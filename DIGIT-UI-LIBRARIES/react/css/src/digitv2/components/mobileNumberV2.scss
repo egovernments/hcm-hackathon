@@ -1,0 +1,155 @@
+@import './theme-variables.css';
+@import '../typography.scss';
+
+.digit-mobile-number-container {
+  @apply flex  items-center;
+  width: 100%;
+
+  @media (min-aspect-ratio: 9/16) and (max-aspect-ratio: 3/4)  {
+    /* Media query for tablets */
+    max-width: 27.5rem;
+    min-width: 12.5rem;
+  }
+
+  @media (max-aspect-ratio: 9/16) {
+    /* Media query for mobile */
+    max-width:100%;
+    min-width: 9.75rem;
+    width: 100%;
+  }
+
+  @media (min-aspect-ratio: 3/4) {
+    /* Media query for desktop */
+    max-width: 37.5rem;
+    min-width: 12.5rem;
+  }
+
+  .digit-text-mobile-input-width {
+    .digit-text-input-width {
+      width: calc(540px - 41px);
+    }
+  }
+  .digit-citizen-card-input--front {
+    @include typography-text-body-s;
+    @extend .light-background;
+    width: fit-content !important;
+    display: flex;
+    align-items: center;
+    /* background: theme("colors.grey.mid"); */
+    border-right: 0;
+    padding-right: 5px;
+  }
+
+  .digit-citizen-card-input {
+    @include typography-text-body-s;
+    @apply pl-sm outline-none block w-full h-10 bg-white leading-10 text-form-field;
+    border: 1px solid var(--digitv2-lightTheme-text-secondary-old);
+    color: var(--digitv2-lightTheme-text-primary);
+  }
+
+  .digit-citizen-card-input--front {
+    @include typography-text-body-s;
+    width: fit-content !important;
+    display: flex;
+    align-items: center;
+    background: theme("colors.grey.mid");
+    border-right: 0;
+    padding-right: 5px;
+  }
+  .digit-employee-card-input-error {
+    @include typography-text-body-s;
+    @extend .light-input-border;
+    @extend .alert-error;
+    @apply mb-lg pl-sm block w-full h-10 outline-none border-2 border-solid bg-white leading-10 text-form-field text-text-primary;
+  }
+
+  // Country code dropdown styles
+  .digit-country-code-dropdown {
+    flex-shrink: 0;
+    width: 7.5rem;
+    position: relative;
+    overflow: visible;
+    height: 40px;
+
+    .digit-dropdown-employee-select-wrap,
+    .digit-dropdown-select-wrap {
+      width: 100%;
+      min-width: unset;
+      max-width: unset;
+      overflow: visible;
+    }
+
+    .digit-dropdown-select,
+    .digit-dropdown-select-active {
+      height: var(--digitv2-spacers-spacer10);
+      border-top-right-radius: 0 !important;
+      border-bottom-right-radius: 0 !important;
+      border-right: none !important;
+      border-top-left-radius: var(--digitv2-borderRadius-radius2);
+      border-bottom-left-radius: var(--digitv2-borderRadius-radius2);
+    }
+
+    .digit-dropdown-employee-select-wrap--elipses {
+      @apply font-bold;
+      font-size: var(--digitv2-spacers-spacer4);
+      color: var(--digitv2-lightTheme-text-secondary);
+    }
+  }
+
+  &.has-country-dropdown {
+    // The text input field should take remaining width
+    > .digit-text-input-field {
+      flex: 1;
+      min-width: 0;
+    }
+
+    // Remove left border-radius from inputs so they merge with dropdown
+    .digit-text-input-field {
+      .digit-employeeCard-input,
+      .digit-citizenCard-input,
+      .digit-employeeCard-inputError,
+      .digit-card-inputError {
+        border-top-left-radius: 0 !important;
+        border-bottom-left-radius: 0 !important;
+      }
+    }
+
+    .digit-dropdown-select {
+      border-color: #787878;
+    }
+
+    .digit-country-code-dropdown {
+        .digit-dropdown-select,
+        .digit-dropdown-select-active {
+          border-right: none !important;
+
+          &.disabled{
+            input{
+                color: #6B6B6B;
+            }
+          }
+        }
+    }
+
+    // Unified focus state — highlight both dropdown and input as one unit
+    &:focus-within {
+      .digit-country-code-dropdown {
+        .digit-dropdown-select,
+        .digit-dropdown-select-active {
+          border-color: var(--digitv2-lightTheme-primary-1) !important;
+          border-right: none !important;
+        }
+      }
+
+      .digit-text-input-field {
+        .digit-employeeCard-input,
+        .digit-citizenCard-input,
+        .digit-employeeCard-inputError,
+        .digit-card-inputError {
+          border-color: var(--digitv2-lightTheme-primary-1) !important;
+        }
+      }
+    }
+  }
+}
+

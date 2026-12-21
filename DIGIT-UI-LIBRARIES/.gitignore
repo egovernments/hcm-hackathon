@@ -1,0 +1,15 @@
+.DS_Store
+.idea
+index.lock
+
+#react 
+node_modules/
+dist/
+build/
+storybook-static/
+
+yarn.lock
+package-lock.json
+yarn-error.log
+
+webpack/CLAUDE.md

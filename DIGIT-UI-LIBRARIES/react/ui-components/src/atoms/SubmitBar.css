@@ -1,0 +1,15 @@
+.spanWrapper .digit-submit-bar:focus-visible{
+    outline: 2px solid var(--digitv2-lightTheme-focus-visible-color,#b91900);
+}
+
+.focus-visible-outline {
+  outline: 2px solid var(--digitv2-lightTheme-focus-visible-color, #b91900);
+}
+
+.focus-no-outline {
+  outline: none !important;
+}
+
+.digit-stepper-container{
+  overflow: unset !important;
+}

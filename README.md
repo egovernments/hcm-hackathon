@@ -1,79 +1,73 @@
 # hcm-hackathon
 
-Workspace scaffolding for the HCM hackathon.
+Source snapshot of the eGov HCM stack for the hackathon, consolidated into a
+single repository.
 
-This repo contains **no application code**. It holds one script that clones the
-six eGov repos you need into a consistent layout. Each clone is an independent
-git repository with its own `.git`, cloned directly from `egovernments` — there
-are no forks, and this folder is not a parent of them in git terms.
+This is a **flat snapshot**, not a set of forks or submodules. The six source
+repositories were cloned from `egovernments`, their `.git` directories removed,
+and their files committed here as ordinary content. There is no upstream link:
+`git pull` will not bring in changes from the original repos, and changes here
+cannot be sent back as pull requests.
 
-## Setup
+## Provenance
 
-```bash
-git clone https://github.com/egovernments/hcm-hackathon.git
-cd hcm-hackathon
-./setup-workspace.sh
-```
+Every directory below was taken from a public `egovernments` repository at an
+exact commit. To diff against upstream or re-sync by hand, use these:
 
-The script is idempotent: re-running it leaves existing clones alone and creates
-only what is missing.
+| Directory | Source repo | Branch | Commit | Subtree taken |
+|---|---|---|---|--- |
+| `DIGIT-Frontend` | DIGIT-Frontend | `master` | 81cd3724930b | health/micro-ui health/micro-ui-react19 |
+| `DIGIT-Frontend-core` | DIGIT-Frontend | `develop` | 1cdd2903583a | micro-ui |
+| `DIGIT-UI-LIBRARIES` | DIGIT-UI-LIBRARIES | `develop` | 961a464b35bc | react |
+| `health-campaign-devops` | health-campaign-devops | `master` | 22866472b95c | full |
+| `health-campaign-field-worker-app` | health-campaign-field-worker-app | `master` | c091b21626cc | full |
+| `health-campaign-services` | health-campaign-services | `master` | 7176989a28ae | full |
 
-## Layout it produces
+`DIGIT-Frontend` and `DIGIT-Frontend-core` come from the same repository on two
+different branches — the modules are split across `master` and `develop`.
 
-| Directory | Branch | Source repo | Contains |
-|---|---|---|---|
-| `health-campaign-services/` | `master` | `health-campaign-services` | backend services |
-| `health-campaign-devops/` | `master` | `health-campaign-devops` | deployment |
-| `health-campaign-field-worker-app/` | `master` | `health-campaign-field-worker-app` | Flutter app |
-| `DIGIT-Frontend/` | `master` | `DIGIT-Frontend` | health UIs (sparse) |
-| `DIGIT-Frontend-core/` | `develop` | `DIGIT-Frontend` | core + workbench (sparse) |
-| `DIGIT-UI-LIBRARIES/` | `develop` | `DIGIT-UI-LIBRARIES` | shared components (sparse) |
+The three frontend directories are **partial**: only the subtrees listed above
+were checked out, not the whole repository.
 
-`DIGIT-Frontend` is cloned twice because the modules live on two different
-branches and you need both checked out at once.
-
-## Where each module actually lives
+## Where each module lives
 
 Several modules are not where their common names suggest:
 
 | You want | Path |
-|---|---|
+|---|--- |
 | hrms | `DIGIT-Frontend/health/micro-ui-react19/web/packages/modules/health-hrms` |
 | pgr | `DIGIT-Frontend/health/micro-ui-react19/web/packages/modules/pgr` |
 | dashboard | `DIGIT-Frontend/health/micro-ui-react19/web/packages/modules/health-dss` |
 | campaign manager | `DIGIT-Frontend/health/micro-ui-react19/web/packages/modules/campaign-manager` |
 | **microplan** | `DIGIT-Frontend/health/micro-ui/web/micro-ui-internals/packages/modules/microplan` — **not** in the React 19 tree, only in the legacy health tree |
 | core | `DIGIT-Frontend-core/micro-ui/web/packages/modules/core` |
-| **workbench** | `DIGIT-Frontend-core/micro-ui/web/packages/modules/workbench` — module source is on `develop`; React 19 only has a `builds/workbench-ui` shell |
+| **workbench** | `DIGIT-Frontend-core/micro-ui/web/packages/modules/workbench` — module source is on `develop`; the React 19 tree only has a `builds/workbench-ui` shell |
 | **boundary** | not a module — the boundary screens (`BoundaryHierarchyConfig`, `UploadBoundary`, `BoundaryHierarchyTypeAdd`) live inside `workbench` |
 | components / libraries | `DIGIT-UI-LIBRARIES/react/{ui-components,react-components,libraries,css,svg-components}` |
+| backend services | `health-campaign-services/` |
+| deployment | `health-campaign-devops/` |
+| Flutter field worker app | `health-campaign-field-worker-app/` |
 
-## Notes
+## Working here
 
-**Sparse checkouts.** The three frontend clones check out only the subtrees
-listed above. To widen one:
+Clone once and everything is present — no bootstrap step:
 
 ```bash
-git -C DIGIT-Frontend sparse-checkout add <path>
-git -C DIGIT-Frontend sparse-checkout disable   # or take the whole repo
+git clone https://github.com/egovernments/hcm-hackathon.git
 ```
 
-**Partial clones.** All six use `--filter=blob:none`: full history, file
-contents fetched on demand. First `git log -p` on an old commit will pause to
-download.
+Commit directly to this repo. Because there is no fork relationship, pushing
+here never touches the production `egovernments` repositories.
 
-**No writable remote.** `origin` points at the production `egovernments` repo in
-every clone. Do not push there. Add your own remote before committing shared
-work.
+## Pulling an upstream fix
 
-**macOS ref collision.** `DIGIT-Frontend` upstream has branches differing only
-by case (`Fix` / `fix/...`). Fetching all of them into loose refs fails on a
-case-insensitive filesystem. Cloning is fine (refs arrive packed). If a later
-`git fetch` errors with `cannot lock ref ... non-empty directory`, restrict the
-refspec:
+There is no automatic path. Fetch the file from the source repo and apply it:
 
 ```bash
-git -C DIGIT-Frontend config --unset-all remote.origin.fetch
-git -C DIGIT-Frontend config --add remote.origin.fetch '+refs/heads/master:refs/remotes/origin/master'
-git -C DIGIT-Frontend config --add remote.origin.fetch '+refs/heads/develop:refs/remotes/origin/develop'
+# example: refresh one module from upstream DIGIT-Frontend master
+git clone --filter=blob:none --no-checkout https://github.com/egovernments/DIGIT-Frontend.git /tmp/df
+git -C /tmp/df sparse-checkout set health/micro-ui-react19/web/packages/modules/pgr
+git -C /tmp/df checkout master
+rsync -a --delete /tmp/df/health/micro-ui-react19/web/packages/modules/pgr/ \
+  DIGIT-Frontend/health/micro-ui-react19/web/packages/modules/pgr/
 ```

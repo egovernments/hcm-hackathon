@@ -1,13 +1,17 @@
-# The six workspace repos are independent clones, each with its own .git.
-# They are deliberately NOT tracked here — run ./setup-workspace.sh to create
-# them. Without these entries git would record them as bare gitlinks with no
-# .gitmodules, and a fresh clone would produce six empty directories.
-/DIGIT-Frontend/
-/DIGIT-Frontend-core/
-/DIGIT-UI-LIBRARIES/
-/health-campaign-devops/
-/health-campaign-field-worker-app/
-/health-campaign-services/
+# Dependency and build output — not part of the source snapshot.
+node_modules/
+.dart_tool/
+.packages
+.flutter-plugins
+.flutter-plugins-dependencies
+target/
+*.class
 
-setup.log
 .DS_Store
+*.log
+
+# EXCLUDED DELIBERATELY: contains a live Azure AKS cluster credential
+# (cluster CA cert, API server host, clusterUser password). It is tracked in the
+# public egovernments/health-campaign-devops repo and should be rotated there.
+# Not mirrored here.
+health-campaign-devops/infra-as-code/terraform/dev/terraform.tfstate

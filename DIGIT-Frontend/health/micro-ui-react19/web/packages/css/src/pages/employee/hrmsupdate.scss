@@ -1,0 +1,38 @@
+.custom-form {
+  .label-field-wrapper {
+    width: 100% !important;
+  }
+
+  .custom-label-pair {
+    margin-bottom: 0rem;
+  }
+
+  .digit-submit-bar {
+    width: fit-content;
+    margin-left: auto;
+  }
+}
+
+.custom-form-employee-create{
+  .digit-card-component{
+    gap: 0rem;
+  }
+  .digit-header-content{
+    line-height: normal;
+    margin-bottom: 1.5rem;
+  }
+  hr{
+    margin-bottom: 1.5rem;
+  }
+}
+
+.assign-button-popup{
+  padding: 0rem !important;
+}
+
+.assign-button-toast-wrapper {
+  position: fixed;
+  top: 1rem;
+  right: 1rem;
+  z-index: 10001;
+}

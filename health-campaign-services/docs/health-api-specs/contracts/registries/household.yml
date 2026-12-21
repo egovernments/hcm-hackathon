@@ -1,0 +1,1055 @@
+openapi: 3.0.1
+info:
+  title: Household Registry
+  version: 1.1.4
+  description: >
+    This module facilitates maintenance of a household registry.
+  contact:
+    name: Digit
+    email: info@egovernments.org
+servers:
+  - url: http://localhost:8080/household
+    description: Local server
+  - url: https://unified-dev.digit.org/household
+    description: Development server url
+  - url: https://unified-qa.digit.org/household
+    description: Unified QA server
+x-common-path: >-
+  https://raw.githubusercontent.com/egovernments/egov-services/master/docs/common/contracts/v1-1-1.yml
+paths:
+  /v1/_create:
+    post:
+      tags:
+        - Household
+      summary: Create/Add a new household
+      description: Create a new household
+      operationId: householdV1CreatePost_1
+      parameters:
+        - name: echoResource
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: true
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HouseholdRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/HouseholdResponse'
+        '400':
+          description: Bad Request
+          content:
+            '*/*':
+              schema:
+                $ref: >-
+                  https://raw.githubusercontent.com/egovernments/egov-services/master/docs/common/contracts/v1-1-1.yml#/definitions/ErrorRes
+  /v1/bulk/_create:
+    post:
+      tags:
+        - Household
+      summary: Create/Add new households in bulk
+      description: Create new households in bulk
+      operationId: householdV1CreatePost
+      parameters:
+        - name: echoResource
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: true
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HouseholdBulkRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ResponseInfo'
+        '400':
+          description: Bad Request
+          content:
+            '*/*':
+              schema:
+                $ref: >-
+                  https://raw.githubusercontent.com/egovernments/egov-services/master/docs/common/contracts/v1-1-1.yml#/definitions/ErrorRes
+  /v1/_update:
+    post:
+      tags:
+        - Household
+      summary: Update the details of an existing household
+      description: Update the details of an existing household
+      operationId: householdV1UpdatePost
+      parameters:
+        - name: echoResource
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: true
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HouseholdRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/HouseholdResponse'
+        '400':
+          description: Bad Request
+          content:
+            '*/*':
+              schema:
+                $ref: >-
+                  https://raw.githubusercontent.com/egovernments/egov-services/master/docs/common/contracts/v1-1-1.yml#/definitions/ErrorRes
+  /v1/bulk/_update:
+    post:
+      tags:
+        - Household
+      summary: Update the details of an existing household in bulk
+      description: Update the details of an existing household in bulk
+      operationId: householdV1BulkUpdatePost
+      parameters:
+        - name: echoResource
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: true
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HouseholdBulkRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ResponseInfo'
+        '400':
+          description: Bad Request
+          content:
+            '*/*':
+              schema:
+                $ref: >-
+                  https://raw.githubusercontent.com/egovernments/egov-services/master/docs/common/contracts/v1-1-1.yml#/definitions/ErrorRes
+  /v1/_delete:
+    post:
+      tags:
+        - Household
+      summary: Soft delete the details of a existing household
+      description: Soft delete the details of a existing household
+      operationId: householdV1DeletePost_1
+      parameters:
+        - name: echoResource
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: true
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HouseholdRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/HouseholdResponse'
+        '400':
+          description: Bad Request
+          content:
+            '*/*':
+              schema:
+                $ref: >-
+                  https://raw.githubusercontent.com/egovernments/egov-services/master/docs/common/contracts/v1-1-1.yml#/definitions/ErrorRes
+  /v1/bulk/_delete:
+    post:
+      tags:
+        - Household
+      summary: Soft delete the details of an existing households in bulk
+      description: Soft delete the details of an existing households in bulk
+      operationId: householdV1DeletePost
+      parameters:
+        - name: echoResource
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: true
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HouseholdBulkRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ResponseInfo'
+        '400':
+          description: Bad Request
+          content:
+            '*/*':
+              schema:
+                $ref: >-
+                  https://raw.githubusercontent.com/egovernments/egov-services/master/docs/common/contracts/v1-1-1.yml#/definitions/ErrorRes
+  /v1/_search:
+    post:
+      tags:
+        - Household
+      summary: Search existing household
+      description: Search existing household
+      operationId: householdV1SearchPost
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HouseholdSearchRequest'
+        required: true
+      parameters:
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/offset'
+        - $ref: '#/components/parameters/tenantId'
+        - $ref: '#/components/parameters/lastChangedSince'
+        - $ref: '#/components/parameters/includeDeleted'
+      responses:
+        '200':
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/HouseholdBulkResponse'
+        '400':
+          description: Bad Request
+          content:
+            '*/*':
+              schema:
+                $ref: >-
+                  https://raw.githubusercontent.com/egovernments/egov-services/master/docs/common/contracts/v1-1-1.yml#/definitions/ErrorRes
+  /member/v1/_create:
+    post:
+      tags:
+        - Household Member
+      summary: Add a new household member
+      description: Add a new member to a household
+      operationId: householdMemberV1CreatePost
+      parameters:
+        - name: echoResource
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: true
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HouseholdMemberRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/HouseholdMemberResponse'
+        '400':
+          description: Bad Request
+          content:
+            '*/*':
+              schema:
+                $ref: >-
+                  https://raw.githubusercontent.com/egovernments/egov-services/master/docs/common/contracts/v1-1-1.yml#/definitions/ErrorRes
+  /member/v1/bulk/_create:
+    post:
+      tags:
+        - Household Member
+      summary: Add new household members in bulk
+      description: Add new household members in bulk
+      operationId: householdMemberV1BulkCreatePost
+      parameters:
+        - name: echoResource
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: true
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HouseholdMemberBulkRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ResponseInfo'
+        '400':
+          description: Bad Request
+          content:
+            '*/*':
+              schema:
+                $ref: >-
+                  https://raw.githubusercontent.com/egovernments/egov-services/master/docs/common/contracts/v1-1-1.yml#/definitions/ErrorRes
+  /member/v1/_update:
+    post:
+      tags:
+        - Household Member
+      summary: Update the linkage details of an existing household member
+      description: Update the linkage details of an existing household member
+      operationId: householdMemberV1UpdatePost
+      parameters:
+        - name: echoResource
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: true
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HouseholdMemberRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/HouseholdMemberResponse'
+        '400':
+          description: Bad Request
+          content:
+            '*/*':
+              schema:
+                $ref: >-
+                  https://raw.githubusercontent.com/egovernments/egov-services/master/docs/common/contracts/v1-1-1.yml#/definitions/ErrorRes
+  /member/v1/bulk/_update:
+    post:
+      tags:
+        - Household Member
+      summary: Update the linkage details of an existing household members in bulk
+      description: Update the linkage details of an existing household members in bulk
+      operationId: householdMemberV1BulkUpdatePost
+      parameters:
+        - name: echoResource
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: true
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HouseholdMemberBulkRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ResponseInfo'
+        '400':
+          description: Bad Request
+          content:
+            '*/*':
+              schema:
+                $ref: >-
+                  https://raw.githubusercontent.com/egovernments/egov-services/master/docs/common/contracts/v1-1-1.yml#/definitions/ErrorRes
+  /member/v1/_delete:
+    post:
+      tags:
+        - Household Member
+      summary: Soft delete the linking of existing household member household
+      description: Soft delete the linking of existing household member household
+      operationId: householdMemberV1DeletePost
+      parameters:
+        - name: echoResource
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: true
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HouseholdMemberRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/HouseholdMemberResponse'
+        '400':
+          description: Bad Request
+          content:
+            '*/*':
+              schema:
+                $ref: >-
+                  https://raw.githubusercontent.com/egovernments/egov-services/master/docs/common/contracts/v1-1-1.yml#/definitions/ErrorRes
+  /member/v1/bulk/_delete:
+    post:
+      tags:
+        - Household Member
+      summary: Soft delete the linking of existing household members in bulk from a household
+      description: Soft delete the linking of existing household members in bulk from a household
+      operationId: householdMemberV1BulkDeletePost
+      parameters:
+        - name: echoResource
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: true
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HouseholdMemberBulkRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ResponseInfo'
+        '400':
+          description: Bad Request
+          content:
+            '*/*':
+              schema:
+                $ref: >-
+                  https://raw.githubusercontent.com/egovernments/egov-services/master/docs/common/contracts/v1-1-1.yml#/definitions/ErrorRes
+  /member/v1/_search:
+    post:
+      tags:
+        - Household Member
+      summary: Search existing household member
+      description:  Search existing household member
+      operationId: householdMemberV1SearchPost
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HouseholdMemberSearchRequest'
+        required: true
+      parameters:
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/offset'
+        - $ref: '#/components/parameters/tenantId'
+        - $ref: '#/components/parameters/lastChangedSince'
+        - $ref: '#/components/parameters/includeDeleted'
+      responses:
+        '200':
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/HouseholdMemberBulkResponse'
+        '400':
+          description: Bad Request
+          content:
+            '*/*':
+              schema:
+                $ref: >-
+                  https://raw.githubusercontent.com/egovernments/egov-services/master/docs/common/contracts/v1-1-1.yml#/definitions/ErrorRes
+components:
+  schemas:
+    AdditionalFields:
+      type: object
+      properties:
+        schema:
+          maxLength: 64
+          minLength: 2
+          type: string
+        version:
+          minimum: 1
+          type: integer
+          format: int32
+        fields:
+          type: array
+          items:
+            $ref: '#/components/schemas/Field'
+    Address:
+      required:
+        - tenantId
+      type: object
+      properties:
+        id:
+          maxLength: 64
+          minLength: 2
+          type: string
+        clientReferenceId:
+          maxLength: 64
+          minLength: 2
+          type: string
+        tenantId:
+          maxLength: 1000
+          minLength: 2
+          type: string
+        doorNo:
+          maxLength: 64
+          minLength: 2
+          type: string
+        latitude:
+          maximum: 90
+          exclusiveMaximum: false
+          minimum: -90
+          exclusiveMinimum: false
+          type: number
+          format: double
+        longitude:
+          maximum: 180
+          exclusiveMaximum: false
+          minimum: -180
+          exclusiveMinimum: false
+          type: number
+          format: double
+        locationAccuracy:
+          minimum: 0
+          exclusiveMinimum: false
+          type: number
+          format: double
+        type:
+          type: string
+          enum:
+            - PERMANENT
+            - CORRESPONDENCE
+            - OTHER
+        addressLine1:
+          maxLength: 256
+          minLength: 2
+          type: string
+        addressLine2:
+          maxLength: 256
+          minLength: 2
+          type: string
+        landmark:
+          maxLength: 256
+          minLength: 2
+          type: string
+        city:
+          maxLength: 256
+          minLength: 2
+          type: string
+        pincode:
+          maxLength: 64
+          minLength: 2
+          type: string
+        buildingName:
+          maxLength: 256
+          minLength: 2
+          type: string
+        street:
+          maxLength: 256
+          minLength: 2
+          type: string
+        locality:
+          $ref: '#/components/schemas/Boundary'
+    AuditDetails:
+      type: object
+      properties:
+        createdBy:
+          type: string
+        lastModifiedBy:
+          type: string
+        createdTime:
+          type: integer
+          format: int64
+        lastModifiedTime:
+          type: integer
+          format: int64
+    Boundary:
+      required:
+        - code
+      type: object
+      properties:
+        id:
+          type: string
+        tenantId:
+          type: string
+        code:
+          type: string
+        geometry:
+          $ref: '#/components/schemas/JsonNode'
+        auditDetails:
+          $ref: '#/components/schemas/AuditDetails'
+        additionalDetails:
+          $ref: '#/components/schemas/JsonNode'
+    Field:
+      required:
+        - key
+        - value
+      type: object
+      properties:
+        key:
+          maxLength: 64
+          minLength: 2
+          type: string
+        value:
+          maxLength: 10000
+          minLength: 1
+          type: string
+    Household:
+      required:
+        - memberCount
+        - tenantId
+      type: object
+      properties:
+        id:
+          maxLength: 64
+          minLength: 2
+          type: string
+        tenantId:
+          maxLength: 1000
+          minLength: 2
+          type: string
+        status:
+          type: string
+        source:
+          type: string
+        rowVersion:
+          type: integer
+          format: int32
+        applicationId:
+          type: string
+        hasErrors:
+          type: boolean
+        additionalFields:
+          $ref: '#/components/schemas/AdditionalFields'
+        auditDetails:
+          $ref: '#/components/schemas/AuditDetails'
+        clientReferenceId:
+          maxLength: 64
+          minLength: 2
+          type: string
+        clientAuditDetails:
+          $ref: '#/components/schemas/AuditDetails'
+        memberCount:
+          type: integer
+          format: int32
+        address:
+          $ref: '#/components/schemas/Address'
+        isDeleted:
+          type: boolean
+    HouseholdBulkRequest:
+      required:
+        - Households
+        - RequestInfo
+      type: object
+      properties:
+        RequestInfo:
+          $ref: '#/components/schemas/RequestInfo'
+        Households:
+          maxItems: 2147483647
+          minItems: 1
+          type: array
+          items:
+            $ref: '#/components/schemas/Household'
+    JsonNode:
+      type: object
+    PlainAccessRequest:
+      type: object
+      properties:
+        recordId:
+          type: string
+        plainRequestFields:
+          type: array
+          items:
+            type: string
+    RequestInfo:
+      type: object
+      properties:
+        apiId:
+          type: string
+        ver:
+          type: string
+        ts:
+          type: integer
+          format: int64
+        action:
+          type: string
+        did:
+          type: string
+        key:
+          type: string
+        msgId:
+          type: string
+        authToken:
+          type: string
+        correlationId:
+          type: string
+        plainAccessRequest:
+          $ref: '#/components/schemas/PlainAccessRequest'
+        userInfo:
+          $ref: '#/components/schemas/User'
+    Role:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        code:
+          type: string
+        tenantId:
+          type: string
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        userName:
+          type: string
+        name:
+          type: string
+        type:
+          type: string
+        mobileNumber:
+          type: string
+        emailId:
+          type: string
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/Role'
+        tenantId:
+          type: string
+        uuid:
+          type: string
+    ResponseInfo:
+      type: object
+      properties:
+        apiId:
+          type: string
+        ver:
+          type: string
+        ts:
+          type: integer
+          format: int64
+        resMsgId:
+          type: string
+        msgId:
+          type: string
+        status:
+          type: string
+    HouseholdRequest:
+      required:
+        - Household
+        - RequestInfo
+      type: object
+      properties:
+        RequestInfo:
+          $ref: '#/components/schemas/RequestInfo'
+        Household:
+          $ref: '#/components/schemas/Household'
+    HouseholdResponse:
+      required:
+        - ResponseInfo
+      type: object
+      properties:
+        ResponseInfo:
+          $ref: '#/components/schemas/ResponseInfo'
+        Household:
+          $ref: '#/components/schemas/Household'
+    HouseholdSearch:
+      type: object
+      properties:
+        id:
+          type: array
+          items:
+            type: string
+        clientReferenceId:
+          type: array
+          items:
+            type: string
+        boundaryCode:
+          type: string
+        latitude:
+          maximum: 90
+          exclusiveMaximum: false
+          minimum: -90
+          exclusiveMinimum: false
+          type: number
+          format: double
+        longitude:
+          maximum: 180
+          exclusiveMaximum: false
+          minimum: -180
+          exclusiveMinimum: false
+          type: number
+          format: double
+        searchRadius:
+          minimum: 0
+          exclusiveMinimum: false
+          type: number
+          format: double
+    HouseholdSearchRequest:
+      required:
+        - Household
+        - RequestInfo
+      type: object
+      properties:
+        RequestInfo:
+          $ref: '#/components/schemas/RequestInfo'
+        Household:
+          $ref: '#/components/schemas/HouseholdSearch'
+    HouseholdBulkResponse:
+      required:
+        - ResponseInfo
+      type: object
+      properties:
+        ResponseInfo:
+          $ref: '#/components/schemas/ResponseInfo'
+        Households:
+          type: array
+          items:
+            $ref: '#/components/schemas/Household'
+        TotalCount:
+          type: integer
+          format: int64
+    HouseholdMember:
+      required:
+        - tenantId
+      type: object
+      properties:
+        id:
+          maxLength: 64
+          minLength: 2
+          type: string
+        tenantId:
+          maxLength: 1000
+          minLength: 2
+          type: string
+        status:
+          type: string
+        source:
+          type: string
+        rowVersion:
+          type: integer
+          format: int32
+        applicationId:
+          type: string
+        hasErrors:
+          type: boolean
+        additionalFields:
+          $ref: '#/components/schemas/AdditionalFields'
+        auditDetails:
+          $ref: '#/components/schemas/AuditDetails'
+        clientReferenceId:
+          maxLength: 64
+          minLength: 2
+          type: string
+        clientAuditDetails:
+          $ref: '#/components/schemas/AuditDetails'
+        householdId:
+          maxLength: 64
+          minLength: 2
+          type: string
+        householdClientReferenceId:
+          maxLength: 64
+          minLength: 2
+          type: string
+        individualId:
+          maxLength: 64
+          minLength: 2
+          type: string
+        individualClientReferenceId:
+          maxLength: 64
+          minLength: 2
+          type: string
+        isHeadOfHousehold:
+          type: boolean
+        isDeleted:
+          type: boolean
+    HouseholdMemberBulkRequest:
+      required:
+        - HouseholdMembers
+        - RequestInfo
+      type: object
+      properties:
+        RequestInfo:
+          $ref: '#/components/schemas/RequestInfo'
+        HouseholdMembers:
+          maxItems: 2147483647
+          minItems: 1
+          type: array
+          items:
+            $ref: '#/components/schemas/HouseholdMember'
+    HouseholdMemberRequest:
+      required:
+        - HouseholdMember
+        - RequestInfo
+      type: object
+      properties:
+        RequestInfo:
+          $ref: '#/components/schemas/RequestInfo'
+        HouseholdMember:
+          $ref: '#/components/schemas/HouseholdMember'
+    HouseholdMemberResponse:
+      required:
+        - ResponseInfo
+      type: object
+      properties:
+        ResponseInfo:
+          $ref: '#/components/schemas/ResponseInfo'
+        HouseholdMember:
+          $ref: '#/components/schemas/HouseholdMember'
+    HouseholdMemberSearch:
+      type: object
+      properties:
+        id:
+          type: array
+          items:
+            type: string
+        clientReferenceId:
+          type: array
+          items:
+            type: string
+        householdId:
+          type: array
+          items:
+            type: string
+        householdClientReferenceId:
+          type: array
+          items:
+            type: string
+        individualId:
+          type: array
+          items:
+            type: string
+        individualClientReferenceId:
+          type: array
+          items:
+            type: string
+        isHeadOfHousehold:
+          type: boolean
+    HouseholdMemberSearchRequest:
+      required:
+        - HouseholdMember
+        - RequestInfo
+      type: object
+      properties:
+        RequestInfo:
+          $ref: '#/components/schemas/RequestInfo'
+        HouseholdMember:
+          $ref: '#/components/schemas/HouseholdMemberSearch'
+    HouseholdMemberBulkResponse:
+      required:
+        - ResponseInfo
+      type: object
+      properties:
+        ResponseInfo:
+          $ref: '#/components/schemas/ResponseInfo'
+        TotalCount:
+          type: integer
+          format: int64
+        HouseholdMembers:
+          type: array
+          items:
+            $ref: '#/components/schemas/HouseholdMember'
+  parameters:
+    tenantId:
+      name: tenantId
+      in: query
+      description: Unique id for a tenant.
+      required: true
+      schema:
+        type: string
+        format: varchar
+
+    lastChangedSince:
+      name: lastChangedSince
+      description: |
+        epoch of the time since when the changes on the object should be picked up. Search results from this parameter should include both newly created objects since this time as well as any modified objects since this time. This criterion is included to help polling clients to get the changes in system since a last time they synchronized with the platform.
+      in: query
+      required: false
+      schema:
+        type: integer
+        format: int64
+
+    echoResource:
+      name: echoResource
+      in: query
+      required: false
+      schema:
+        type: boolean
+        default: true
+      description: Client can specify if the resource in request body needs to be sent back in the response. This is being used to limit amount of data that needs to flow back from the server to the client in low bandwidth scenarios. Server will always send the server generated id for validated requests.
+
+    serverHandlesErrors:
+      name: serverHandlesErrors
+      in: query
+      required: false
+      schema:
+        type: boolean
+        default: false
+      description: Client can specify that it is incapable of handling any errors with the requests and server should route these for manual intervention if required.
+
+    limit:
+      name: limit
+      description: Pagination - limit records in response
+      in: query
+      schema:
+        type: integer
+        minimum: 0
+        maximum: 1000
+      required: true
+
+    offset:
+      name: offset
+      description: Pagination - offset from which records should be returned in response
+      in: query
+      schema:
+        type: integer
+        minimum: 0
+      required: true
+
+    includeDeleted:
+      name: includeDeleted
+      description: Used in search APIs to specify if (soft) deleted records should be included in search results.
+      in: query
+      schema:
+        type: boolean
+        default: false
+      required: false
