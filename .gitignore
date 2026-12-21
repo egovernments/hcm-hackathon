@@ -1,0 +1,13 @@
+# The six workspace repos are independent clones, each with its own .git.
+# They are deliberately NOT tracked here — run ./setup-workspace.sh to create
+# them. Without these entries git would record them as bare gitlinks with no
+# .gitmodules, and a fresh clone would produce six empty directories.
+/DIGIT-Frontend/
+/DIGIT-Frontend-core/
+/DIGIT-UI-LIBRARIES/
+/health-campaign-devops/
+/health-campaign-field-worker-app/
+/health-campaign-services/
+
+setup.log
+.DS_Store
