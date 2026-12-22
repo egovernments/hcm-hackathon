@@ -6,8 +6,8 @@ Every evening a field supervisor has to close the day and set up tomorrow for fi
 
 ## What this submission is today (22 December)
 
-- **Works:** a clickable design mock of the supervisor's web console, plus twelve phone screens, served by our service. Behind it, the nine rules, the daily run, the store, the decisions and the plan check work through the API (`/api/days/2`), with 59 tests, **on sample data**. No-reply follow-up, the day summary and the campaign summary are also served by the API.
-- **Not built yet:** reading the shared database, the screen on the API, and deployment. No rule runs against real data, a click on the screen is not stored, and nothing is read from or written to HCM.
+- **Works:** a clickable design mock of the supervisor's web console, plus twelve phone screens, served by our service. Behind it, the nine rules, the daily run, the store, the decisions and the plan check work through the API (`/api/days/2`), with 60 tests, **on sample data**. The Close-the-day screen stores decisions, plan changes and the plan confirmation through that API. No-reply follow-up, the day summary and the campaign summary are also served by the API.
+- **Not built yet:** reading the shared database, and deployment. No rule runs against real data, the figures on the screen still come from the mock and not from the API, and nothing is read from or written to HCM.
 - **Data:** every figure in the mock is a sample value. The repo holds no campaign data and no credentials.
 
 Programme documents, in reading order:
@@ -180,8 +180,8 @@ The full plan, with every change, what it depends on and its proof, is in [six-p
 | Wave | Changes | What it delivers | Done when | Status |
 |---|---|---|---|---|
 | 0. Understand and design | W0-01 to W0-05 | Use case claimed, data check, the 42-point plan reviewed, frozen mock, intent, spec and plan | All five changes pushed | Done, 22 December |
-| 1. Working slice on real data | W1-01 to W1-12 | Service skeleton, rules file, daily run, store, decisions, tomorrow's plan, plan check, the screen on the API, deployment | The Close-the-day journey passes on real aggregates from the deployed service | Started: skeleton, rules, daily run, store, decisions, tomorrow's plan and plan check are built and tested **on sample data**. Not started: reading the shared database, the screen on the API, deployment |
-| 2. Follow-up and summaries | W2-01 to W2-04 | No-reply follow-up by the next run, generated day summary, campaign summary, risk lifecycle | An unanswered action reopens by itself; the day summary matches the day's decisions | Not started |
+| 1. Working slice on real data | W1-01 to W1-12 | Service skeleton, rules file, daily run, store, decisions, tomorrow's plan, plan check, the screen on the API, deployment | The Close-the-day journey passes on real aggregates from the deployed service | Started: skeleton, rules, daily run, store, decisions, tomorrow's plan and plan check are built and tested **on sample data**. The Close-the-day screen stores decisions and the plan through the API; its figures still come from the mock. Not started: reading the shared database, deployment |
+| 2. Follow-up and summaries | W2-01 to W2-04 | No-reply follow-up by the next run, generated day summary, campaign summary, risk lifecycle | An unanswered action reopens by itself; the day summary matches the day's decisions | W2-01 to W2-03 built on sample data in the API; the screen does not show them from the API yet. W2-04 not started |
 | 3. Demo | W3-01 to W3-05 | Demo script, slides, video, final `SUBMISSION.md`, a run-through by someone outside the team | That person completes the journey unaided | Started 22 December (owner: Pradeep): demo script and slides drafted; the 13 journey steps pass in an automated browser at desktop and phone width; a silent recording of the journey exists. Not done: the narrated video, the run-through by a person outside the team, and the last pass on this file once Waves 1 and 2 land |
 
 Wave 1 runs as three streams in parallel: data and rules; store, decisions and plan; screen and deploy. It is planned for 23 December, to be pushed before the 22:00 evaluation. Wave 2 items not built by then are shown from the mock, and we say so.
