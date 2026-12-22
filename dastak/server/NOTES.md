@@ -46,9 +46,11 @@ fixture client, so `/`, `/api/health`, `/api/duplicate/check` and
 ## How to test
 
 ```bash
-npm run typecheck
+npm run lint           # ESLint + typescript-eslint (eslint.config.mjs)
+npm run typecheck      # server, config, contracts and the four web modules
+npm test               # every module's tests, offline (scripts/run-tests.mjs)
+npm run test:brain     # the brain's unit tests only, no API call
 npm run test:hcm       # ALL the live checks, against HCM_URL. See below.
-npm run test:brain     # the brain's unit tests, no API call
 npm run eval:brain     # the brain against the live model (needs ANTHROPIC_API_KEY)
 curl -s localhost:8080/api/health | jq     # 200 even with nothing configured
 ```
