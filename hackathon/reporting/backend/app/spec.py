@@ -49,9 +49,7 @@ class Sort(Strict):
 
 
 class ReportSpec(Strict):
-    dataset: Literal["distribution", "child_list", "stock_facility", "stock_user", "stock_transactions"] = (
-        "distribution"
-    )
+    dataset: str = "distribution"  # checked against the catalogue below
     title: Name = "Coverage report"
     columns: list[Name] = Field(min_length=1, max_length=60)
     cycles: list[Cycle] = Field(

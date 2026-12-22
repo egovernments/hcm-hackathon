@@ -96,7 +96,8 @@ class ListReport:
 
     def estimate_rows(self, spec: ReportSpec) -> int:
         condition, params = self.where(spec, self._codes(spec))
-        query = f"SELECT uniqExact(t.id) AS n FROM {self.source['table']} AS t WHERE {condition}"
+        counted = self.source.get("count", "uniqExact(t.id)")
+        query = f"SELECT {counted} AS n FROM {self.source['table']} AS t WHERE {condition}"
         return int(clickhouse.query(query, params)[0]["n"])
 
     def too_large(self, rows: int) -> bool:

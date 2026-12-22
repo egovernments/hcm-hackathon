@@ -2,7 +2,7 @@
 
 Ask for a campaign report in plain language. Get the table, the logic behind it, a short summary, and ways to share it.
 
-Status: planning. No application code yet.
+Status: stage 1 is running. To run and test it, see [backend/README.md](backend/README.md).
 
 | Your role | Read |
 | --- | --- |
