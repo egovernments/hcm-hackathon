@@ -34,7 +34,11 @@ export interface Gps {
  * `brain/`. Frames are base64 JPEG payloads WITHOUT a data: URL prefix.
  */
 export interface VisitCapture {
-  /** Client-generated id for this visit. Also used as the HCM `clientReferenceId` seed. */
+  /**
+   * Client-generated id for this visit, and the seed for every HCM
+   * `clientReferenceId` it produces. Those are capped at 64 characters
+   * (`EgovOfflineModel`), so a bare UUID plus a short suffix is the budget.
+   */
   visitId: string;
   /** The logged-in field worker. HCM: user uuid, used as task `createdBy` / referrer. */
   workerId: string;
@@ -68,7 +72,11 @@ export interface DuplicateCheckRequest {
 export interface DuplicateMatch {
   /** HCM household id (or clientReferenceId when the id is not known locally). */
   householdId: string;
-  /** ISO 8601 date of the earlier delivery. HCM: task `actualDeliveryDate`. */
+  /**
+   * ISO 8601 date of the earlier delivery.
+   * HCM: task `actualStartDate` (epoch ms). There is no `actualDeliveryDate`
+   * field — the task date fields are plannedStart/End and actualStart/End.
+   */
   servedOn: string;
   delivered: DeliveredItem[];
 }
@@ -94,11 +102,16 @@ export interface DuplicateCheckResponse {
 export interface VisitHousehold {
   /** Name of the head of household, as spoken. HCM: the head individual's name. */
   headName: string;
-  /** HCM: household `memberCount`. */
+  /** HCM: household `memberCount` (`@NotNull`, so this is always required). */
   memberCount: number;
   /** HCM: household `address.landmark`. */
   landmark: string;
-  /** Administrative boundary this door sits in. HCM: household `address.locality.code`. */
+  /**
+   * Administrative boundary this door sits in.
+   * HCM: household `address.locality.code` — the only part of the Boundary
+   * object that is persisted. Named `boundaryCode` to match the key household
+   * `_search` uses for the same value.
+   */
   boundaryCode: string;
   lat: number;
   lng: number;
@@ -106,12 +119,23 @@ export interface VisitHousehold {
 
 /** One person heard about at the door. HCM: an Individual (+ a HouseholdMember link). */
 export interface VisitIndividual {
+  /** HCM: individual `name.givenName`. */
   name: string;
-  /** HCM: household member `isHeadOfHousehold`. */
+  /**
+   * HCM: household member `isHeadOfHousehold`. Exactly one member per
+   * household must be head, and the first member created for a new household
+   * must be one, or HCM rejects the whole request.
+   */
   isHead: boolean;
+  /** HCM has no age field — this is converted to `dateOfBirth` on the way out. */
   age?: number;
+  /** HCM: individual `gender`, which is a case-sensitive enum. */
   gender?: string;
-  /** Relationship to the head, as spoken. */
+  /**
+   * Relationship to the head, as spoken — free text.
+   * NOT the same as HCM's `memberRelationships`, whose `relationshipType` is
+   * validated against an MDMS master we do not yet have the codes for.
+   */
   relationship?: string;
 }
 
@@ -145,7 +169,12 @@ export interface DeliveryLine {
   status: 'delivered' | 'partial' | 'not_delivered';
   /** Who took it, when that is not the head. */
   recipientName?: string;
-  /** Why `counted` differs from `due`, in the worker's words. */
+  /**
+   * Why `counted` differs from `due`, in the worker's words.
+   * HCM: task resource `deliveryComment` (≤1000 chars; the DB column is still
+   * named `reasonIfNotDelivered`). There is no `reason` field on the task
+   * itself — the task-level reason is carried by `status`.
+   */
   reason?: string;
 }
 

@@ -969,7 +969,142 @@ products* for a matched household in one round trip.
 
 ## g. Referrals
 
-*(pending — filled in from the referral research pass.)*
+The `referralmanagement` service (context path `/referralmanagement`,
+`HCS/referralmanagement/src/main/resources/application.properties:1`) exposes
+**three independent referral-ish resources**, and choosing the wrong one is
+the main risk here.
+
+| Resource | Create endpoint | Body key | What it means |
+|---|---|---|---|
+| `HFReferral` | `POST /referralmanagement/hf-referral/v1/_create` (`RM/web/controllers/HFReferralApiController.java:69-70`) | `"HFReferral"` | Refer this person to a **health facility**. **This is the one the app writes.** |
+| `Referral` | `POST /referralmanagement/v1/_create` (`RM/web/controllers/ReferralManagementApiController.java:62-63`) | `"Referral"` | Richer: refer to a **staff member or facility**, with `reasons[]` and an optional `sideEffect` link |
+| `SideEffect` | `POST /referralmanagement/side-effect/v1/_create` (`RM/web/controllers/SideEffectApiController.java:53-54`) | `"SideEffect"` | An adverse event, anchored to a delivery **Task** |
+
+(`RM` abbreviates
+`HCS/referralmanagement/src/main/java/org/egov/referralmanagement`.)
+
+### Dastak uses HFReferral
+
+Three reasons: it is the only one the reference app actually creates, it is
+the simplest to satisfy, and it is the one that means "send this person to a
+clinic" — which is what the `health_referral` scenario is.
+
+`HFReferral` (`models/referralmanagement/hfreferral/HFReferral.java`):
+
+| Field | Required | Cite |
+|---|---|---|
+| `tenantId` | **yes** `@NotNull` | `EgovModel.java:27-30` |
+| **`symptom`** | **yes** `@NotNull @Size(2,256)` — a **singular String**, not a list | `HFReferral.java:31-34` |
+| `projectId` | no, but validated if present | `HFReferral.java:23-25` |
+| `projectFacilityId` | no, but validated if present | `HFReferral.java:27-29` |
+| `beneficiaryId` | no, `@Size(max=100)`, **unvalidated free text** | `HFReferral.java:40-42` |
+| `referralCode` | no | `HFReferral.java:44-46` |
+| `symptomSurveyId`, `nationalLevelId` | no | `HFReferral.java:36-50` |
+
+**The strictly minimal valid body is `tenantId` + `symptom`.** Unlike
+`Referral`, there is no `HfrRequiredLinkValidator`, so `clientReferenceId` is
+not structurally required (`HfrExistentEntityValidator.java:77` skips blank
+ones). Dastak sends it anyway — without it there is no idempotency on retry.
+
+One thing to watch: `projectId` and `projectFacilityId` existence checks are
+**always live** for HFReferral (`RM/service/HFReferralService.java:64-67`) —
+they are *not* gated behind `referralmanagement.relationship.validation` the
+way the `Referral` chain is. So sending a wrong facility id is a hard
+rejection, while omitting it is fine.
+
+```json
+POST /referralmanagement/hf-referral/v1/_create
+{
+  "RequestInfo": { "...": "standard envelope" },
+  "HFReferral": {
+    "tenantId": "kb",
+    "clientReferenceId": "<derived from visitId>",
+    "symptom": "FEVER",
+    "beneficiaryId": "<individual id or client reference>",
+    "rowVersion": 1
+  }
+}
+```
+
+### Referral reason / symptom values
+
+**The backend enforces nothing.** `HFReferral.symptom` is a free String
+(2–256 chars) and `Referral.reasons` is an unvalidated `List<String>`. There
+is no enum and no MDMS lookup in the service.
+
+The vocabulary is app/MDMS convention, fetched at runtime from MDMS schema
+**`HCM.REFERRAL_REASONS`**
+(`health-campaign-field-worker-app/apps/health_campaign_field_worker_app/lib/models/entities/mdms_master_enums.dart:12-13`;
+requested at `.../lib/data/repositories/remote/mdms.dart:130`). The master
+data itself is **not in this repo**, but the app's hardcoded fallback gives
+the four canonical codes
+(`.../lib/sampleJsonConfigs/hf_referral.dart:1413-1459`):
+
+- `FEVER`
+- `SICK`
+- `DRUG_SE_CC` — drug side effect, current cycle
+- `DRUG_SE_PC` — drug side effect, previous cycle
+
+These are hardcoded a second time in Dart, mapping each to a follow-up
+checklist page (`packages/digit_flow_builder/lib/utils/function_registry.dart:2149-2155`),
+which means an MDMS reason outside these four renders a radio option that
+leads nowhere. Dastak should read the master at runtime but fall back to these
+four.
+
+The chosen value lands on **`HFReferral.symptom`** — note the rename from
+`referralReason` (`packages/digit_flow_builder/lib/data/transformer_config.dart:1566-1567`).
+
+### Referring does NOT create a Task
+
+This is the finding that matters most for `hcmOutcome: "referred"`.
+
+`TaskStatus.BENEFICIARY_REFERRED` exists in the Java enum
+(`models/project/TaskStatus.java:94`) — but a grep for it across the whole of
+`health-campaign-services` returns **exactly one hit: the enum declaration
+itself**. Nothing reads or writes it. There is no foreign key from either
+referral table to `project_task`.
+
+On the app side the referral `CREATE_EVENT` emits **only** an
+`HFReferralModel` (`transformer_config.dart:1553-1591`, whose `models` block
+contains nothing else), and the app's own `TaskStatus` constants class has no
+`beneficiaryReferred` member at all (`function_registry.dart:143-155`).
+
+What "BENEFICIARY_REFERRED" actually is in the app is a **derived UI state**:
+a tag rendered when `hasReferralForCurrentCycle(item.hFReferral)` is true
+(`registration_smc_flows.dart:1107-1113`), and a search filter that pivots to
+the **HFReferral index** rather than filtering on `Task.status`
+(`registration_smc_flows.dart:2270-2292`).
+
+**So for `hcmOutcome: "referred"` Dastak writes an HFReferral, and — if the
+rest of the household was still served — a normal delivery Task alongside it.
+It does not write a task with status `BENEFICIARY_REFERRED`.** The
+`health_referral` draft scenario in `config/tenants/kb.json` says exactly
+this: complete the delivery for the rest of the household *and* record the
+referral.
+
+### If we ever need the richer `Referral`
+
+Two traps, both worth writing down now:
+
+- **`recipientType` is a plain String with no `@NotNull`, but a null value
+  NPEs.** `RmRecipientIdValidator` switches on it directly
+  (`RM/validator/RmRecipientIdValidator.java:72-86`), so null gives an opaque
+  500 rather than a validation error. The only accepted values are `STAFF`
+  and `FACILITY` (`RM/Constants.java:16-17`); `HOUSEHOLD` is declared at
+  `Constants.java:18` but rejected by the switch.
+- **`reasons` is `@NotNull @Size(min=1)`** (`Referral.java:48-51`), and
+  `clientReferenceId` plus one of the two beneficiary links is required by
+  `RmRequiredLinkValidator` (`RM/validator/RmRequiredLinkValidator.java:34-59`).
+
+A `SideEffect` is always anchored to a Task — `taskClientReferenceId` is
+`@NotNull` (`SideEffect.java:28-31`) and the DDL column is `NOT NULL`. Dastak
+has no adverse-event flow, so this is noted only to explain why
+`Referral.sideEffect` exists.
+
+Finally: **`HFReferral` is absent from the OpenAPI contract entirely** —
+`health-campaign-services/docs/health-api-specs/contracts/referral-management.yml`
+has no `hf-referral` path and no `HFReferral` schema. The Java annotations are
+the only contract.
 
 ---
 
