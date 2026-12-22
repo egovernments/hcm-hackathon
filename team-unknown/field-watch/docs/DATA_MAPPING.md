@@ -1,6 +1,6 @@
 # Mapping HCM data to FieldWatch tables
 
-Where each check can find its data in HCM. The Java engine in `engine/` reads HCM's own Postgres
+Where each check can find its data in HCM. The Java engine in `team-unknown/fieldwatch` reads HCM's own Postgres
 tables, read only. **Never commit real data.**
 
 | Data | Columns the checks use | HCM source (model / table) |

@@ -5,7 +5,7 @@ The backend runs as two services in our team's space on the sandbox (`team-unkno
 | Service | Folder | Command | Address from other services | Memory |
 |---|---|---|---|---|
 | `db`: our own Postgres for flags, audit trail and rules | `db/` | `hack-deploy db --port 5432 --mem 1Gi` | `db:5432` | 1 Gi |
-| `api`: the FieldWatch engine (Spring Boot) | `engine/` | `hack-deploy api --mem 2Gi` | `http://api:8080` | 2 Gi |
+| `api`: the FieldWatch engine (Spring Boot) | `../fieldwatch/` | `hack-deploy api --mem 2Gi` | `http://api:8080` | 2 Gi |
 
 The dashboard will be a third service later. Together they fit well inside the team limit of 8 CPUs, 16 Gi and 20 containers.
 
@@ -14,12 +14,13 @@ The dashboard will be a third service later. Together they fit well inside the t
 Checked against the sandbox's `hack` tool on 22 Dec 2026.
 
 - **Only four environment variables:** `PORT`, `HCM_URL`, `TEAM` and `DATABASE_URL`. `hack-deploy` has no option to set others. That is why each folder has a `secrets/` folder, ignored by git, that is built into the image on the sandbox only.
-- **`DATABASE_URL` is the shared read-only hackathon database** (`ngcentralprd`, the raw HCM tables per state schema such as `zf.project_task`). The engine reads the campaign day from it, so no login has to be set for that. It is not our flag store. It is a `postgresql://` URL, not a JDBC URL.
+- **`DATABASE_URL` is the shared read-only hackathon database** (the raw HCM tables, one schema per state). The engine reads the campaign day from it, so no login has to be set for that. It is not our flag store. It is a `postgresql://` URL, not a JDBC URL.
 - **No volumes.** A container keeps its files only until it restarts. If `db` restarts or is redeployed, every flag, audit row and rule version is lost. Deploy `db` once and avoid redeploying it.
+  **After `db` restarts, redeploy `api` too:** only its start creates the tables and the demo supervisors. Until then `/health` shows `"data":"failed"`.
 - **No health checks.** `hack-deploy` only waits up to 120 s for the container to start. A crash after that shows up only in `hack-logs`.
 - **Network rules for our containers:**
   - Our containers can reach each other by service name.
-  - They can reach the internet (Maven, email, Telegram, the Claude API) and the hackathon database at `172.31.2.45:5432`.
+  - They can reach the internet (Maven, email, Telegram, the Claude API) and the hackathon database in `DATABASE_URL`.
   - They cannot reach any other private address.
 - **Every service gets a public web address** (`<name>-unknown.hack.digit.org`), `db` included. Postgres does not speak HTTP, so that address does not expose the database, but nothing in the database should rely on it staying private.
 
@@ -28,7 +29,7 @@ Checked against the sandbox's `hack` tool on 22 Dec 2026.
 Do this once per person who deploys. Never commit the `secrets/` files, and never copy them off the sandbox.
 
 ```sh
-ssh unknown@15.207.58.151                 # with the team key
+ssh <team>@<sandbox host>                 # with the team key; ask the team for both
 git clone https://github.com/egovernments/hcm-hackathon.git
 cd hcm-hackathon && git switch unknown
 cd team-unknown/field-watch
@@ -37,43 +38,51 @@ cd team-unknown/field-watch
 1. **Write the database password** (any long random text):
 
    ```sh
+   umask 077                              # only you can read the files you write now
    openssl rand -hex 24 > db/secrets/db_password
    ```
 
-2. **Write the engine settings** in `engine/secrets/engine.env`. It is read by `sh`, so wrap any value that contains `$`, spaces or quotes in single quotes:
+2. **Write the engine settings** in `../fieldwatch/secrets/engine.env`. It is read by `sh`, so wrap any value that contains `$`, spaces or quotes in single quotes:
 
    ```sh
    FIELDWATCH_DB_URL=jdbc:postgresql://db:5432/fieldwatch
    FIELDWATCH_DB_USER=fieldwatch
    FIELDWATCH_DB_PASSWORD='<the same text as db/secrets/db_password>'
-   # Sign-in (PR 32, 35). Demo supervisors fs-001..., ds-01..., cm and tester all use one password; only its hash goes here.
+   # Demo supervisors fs-001..., ds-01... and cm use one password. Keep it in the team: cm sees every district.
+   # Make each hash with: htpasswd -nBC 10 '' | tr -d ':\n'   (it asks for the password)
    FIELDWATCH_DEMO=true
-   FIELDWATCH_DEMO_PASSWORD_HASH='<htpasswd -nbBC 10 "" "the-demo-password" | tr -d ":\n">'
+   FIELDWATCH_DEMO_PASSWORD_HASH='<hash of the demo password>'
    FIELDWATCH_DEMO_MAIL_TO=
-   # Optional named users with their own passwords: user_id:bcrypt_hash, comma-separated
-   FIELDWATCH_AUTH_USERS=''
-   # Optional: the dashboard's address, so the browser may call the engine
-   FIELDWATCH_ALLOWED_ORIGINS=
-   FIELDWATCH_SALT='<long random text, 16 characters or more>'
-   FIELDWATCH_TENANT=zf
+   # Users with their own passwords: user_id:bcrypt_hash, comma-separated. tester's password is public, in SUBMISSION.md.
+   FIELDWATCH_AUTH_USERS='tester:<hash of the published password>'
+   # The addresses the dashboard runs on. It replaces the default, so keep the two localhost entries.
+   # FIELDWATCH_ALLOWED_ORIGINS='https://<dashboard address>,http://localhost:[*],http://127.0.0.1:[*]'
+   FIELDWATCH_SALT=                         # openssl rand -hex 24; changing it later raises every flag again
+   FIELDWATCH_TENANT=<state tenant>
    FIELDWATCH_CAMPAIGN=<campaign number>
-   FIELDWATCH_DAY=<campaign day, e.g. 2026-05-14>
+   FIELDWATCH_DAY=<campaign day, YYYY-MM-DD>
    ```
 
 3. **Deploy the database first, then the engine.** The engine stops at start-up if it cannot reach its database.
 
    ```sh
    (cd db && hack-deploy db --port 5432 --mem 1Gi)
-   (cd engine && hack-deploy api --mem 2Gi)
+   (cd ../fieldwatch && hack-deploy api --mem 2Gi)
    hack-list                      # shows the addresses
    hack-logs api                  # follow the engine's log
    ```
 
 4. **Check it:** `https://api-unknown.hack.digit.org/health` should show `"data":"ready"`. `/docs` lists every call.
-   Sign in with `POST /api/login` as `tester` and the demo password; `GET /api/me` shows the tester's block.
+   Sign in with `POST /api/login` in `/docs`, as `tester` with the published password; `GET /api/me` shows the tester's block.
+   Check that the published password does not open `cm`.
    The demo supervisors are made when the day first loads, only if the `assignment` table is empty.
 
-To update the engine, run `git pull`, then `cd engine && hack-deploy api --mem 2Gi` again. Do not redeploy `db` unless you mean to empty it.
+**The engine moved** on 22 December from `field-watch/engine` to `team-unknown/fieldwatch`. If you deployed before that, move your settings once after `git pull`, from the top of the repository:
+`mv team-unknown/field-watch/engine/secrets/engine.env team-unknown/fieldwatch/secrets/`
+
+To update the engine, run `git pull`, then `cd team-unknown/fieldwatch && hack-deploy api --mem 2Gi` again. Do not redeploy `db` unless you mean to empty it.
+If your `engine.env` is older than this guide, go through step 2 again first: the tester needs its own entry in `FIELDWATCH_AUTH_USERS`,
+and the demo password must not be the published one. Repeat the checks of step 4 after every update.
 
 ## Open problems
 

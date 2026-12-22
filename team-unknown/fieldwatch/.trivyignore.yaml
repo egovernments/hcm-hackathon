@@ -1,0 +1,13 @@
+# Known security problems we accept for now, in the format and under the rules of DIGIT-DevOps/.trivy:
+# one entry per problem, with the reason and a date on which it ends. Anything else that is critical stops the build.
+vulnerabilities:
+  - id: CVE-2026-47884
+    statement: >-
+      Spring's XsltView. The engine renders no views. Only Spring Boot 4 fixes it, and eGov's shared build accepts it
+      for all services until the same date (.trivy/reusable-build.trivyignore.yaml).
+    expired_at: 2027-03-31
+  - id: CVE-2026-47890
+    statement: >-
+      Spring's event streams that contain view fragments. The engine renders no views, so it cannot send such a stream.
+      Only Spring Boot 4 fixes it. Leave with the move to Spring Boot 4, together with the entry above.
+    expired_at: 2027-03-31

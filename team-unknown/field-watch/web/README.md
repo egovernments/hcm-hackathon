@@ -6,7 +6,7 @@ each flag from *New* to *Closed* or *Dismissed* with an audit trail, lets rules
 owners tune thresholds without code, and shows how fast flags are handled.
 
 The engine (Spring Boot and Postgres, reading ClickHouse) is in
-[`../engine`](../engine/README.md). It has built sign-in and the flag calls; the
+[`../../fieldwatch`](../../fieldwatch/README.md). It has built sign-in and the flag calls; the
 stream, replay, rules, suggestions and metrics are still to come. The
 dashboard calls the API in [`../api-contract/openapi.yaml`](../api-contract/openapi.yaml)
 and copes with the calls that are not built yet.

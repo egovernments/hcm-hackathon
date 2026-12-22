@@ -1,0 +1,82 @@
+package org.egov.fieldwatch.engine;
+
+import jakarta.annotation.PostConstruct;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import org.egov.fieldwatch.auth.DemoSupervisors;
+import org.egov.fieldwatch.checks.Delivery;
+import org.egov.fieldwatch.checks.Finding;
+import org.egov.fieldwatch.checks.RuleBook;
+import org.egov.fieldwatch.config.FieldWatchProperties;
+import org.egov.fieldwatch.store.FindingStore;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.core.NestedExceptionUtils;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+/** Loads the day once, then runs the checks each time the campaign clock has moved. */
+@Component
+public class EngineRunner {
+    private static final Logger log = LoggerFactory.getLogger(EngineRunner.class);
+
+    private final FieldWatchProperties properties;
+    private final DeliverySource source;
+    private final CampaignDay day;
+    private final RuleBook rules;
+    private final FindingStore store;
+    private final DemoSupervisors demo;
+    /** Rest after a failed read, because all teams share that database. */
+    Duration pause = Duration.ofMinutes(1);
+    private Instant nextLoad = Instant.MIN;
+    private Instant lastRun;
+    private volatile String state = "not_configured";
+
+    EngineRunner(FieldWatchProperties properties, DeliverySource source, CampaignDay day, RuleBook rules, FindingStore store,
+                 DemoSupervisors demo) {
+        this.properties = properties;
+        this.source = source;
+        this.day = day;
+        this.rules = rules;
+        this.store = store;
+        this.demo = demo;
+    }
+
+    @PostConstruct
+    void saveRules() {
+        store.saveRules(rules.rules());
+    }
+
+    public String state() {
+        return state;
+    }
+
+    @Scheduled(fixedDelayString = "${fieldwatch.run-every-ms}")
+    void tick() {
+        if (!properties.hasSource() || !day.isLoaded() && Instant.now().isBefore(nextLoad)) return;
+        try {
+            if (!day.isLoaded()) {
+                state = "loading";
+                List<Delivery> rows = source.loadDay();
+                if (rows.isEmpty()) throw new IllegalStateException("No deliveries found for FIELDWATCH_DAY");
+                log.info("Loaded {} deliveries", rows.size());
+                demo.seed(rows.stream().map(Delivery::areaPath).toList()); // before the first flag, so it has a supervisor
+                day.load(rows);
+            }
+            Instant now = day.now();
+            if (!now.equals(lastRun)) {
+                List<Finding> findings = rules.run(day.arrivedBy(now), properties.campaign(), properties.timezone());
+                long created = findings.stream().filter(f -> store.save(f, now)).count();
+                log.info("Run at {}: {} findings, {} new flags", now, findings.size(), created);
+                lastRun = now;
+            }
+            store.checkAvailable();
+            state = "ready";
+        } catch (Exception e) {
+            state = "failed";
+            nextLoad = Instant.now().plus(pause);
+            log.error("Engine run failed, will retry: {}", NestedExceptionUtils.getMostSpecificCause(e).getMessage());
+        }
+    }
+}

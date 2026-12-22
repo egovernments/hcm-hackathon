@@ -1,0 +1,179 @@
+package org.egov.fieldwatch;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.Map;
+import org.egov.fieldwatch.alerts.AlertSender;
+import org.egov.fieldwatch.alerts.EmailChannel;
+import org.egov.fieldwatch.checks.Finding;
+import org.egov.fieldwatch.checks.Rule;
+import org.egov.fieldwatch.checks.RuleBook;
+import org.egov.fieldwatch.store.FindingStore;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.kafka.KafkaException;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+@SpringBootTest
+class AlertTest {
+    /** 11:40 in India, so the next full hour is 20 minutes away. */
+    private static final Instant NOW = Instant.parse("2026-01-15T06:10:00Z");
+
+    @DynamicPropertySource
+    static void database(DynamicPropertyRegistry registry) throws IOException {
+        EmbeddedPostgres postgres = EmbeddedPostgres.start();
+        registry.add("spring.datasource.url", () -> postgres.getJdbcUrl("postgres", "postgres"));
+    }
+
+    @Autowired FindingStore store;
+    @Autowired AlertSender sender;
+    @Autowired RuleBook rules;
+    @Autowired JdbcClient db;
+    @MockBean EmailChannel email;
+
+    @BeforeEach
+    void people() {
+        db.sql("TRUNCATE outbox, flag_event, flag, assignment").update();
+        db.sql("INSERT INTO assignment VALUES ('s','d1/b1/',1,'s@example.org'), ('d','d1/',2,'d@example.org'), ('m','d1/',3,'m@example.org')").update();
+        when(email.isReady()).thenReturn(true);
+    }
+
+    void raise(String severity, String worker) {
+        Rule rule = rules.rules().stream().filter(r -> r.severity().equals(severity)).findFirst().orElseThrow();
+        store.save(new Finding(rule, "c1", worker, "d1/b1/a1/", LocalDate.of(2026, 1, 15), BigDecimal.valueOf(21),
+                BigDecimal.valueOf(20), NOW, Map.of()), NOW);
+    }
+
+    int sendAt(Duration later) {
+        return sender.send(NOW.plus(later), NOW.plus(later));
+    }
+
+    int level() {
+        return db.sql("SELECT level FROM flag").query(Integer.class).single();
+    }
+
+    @Test
+    void highFlagSendsOneEmailOnly() {
+        raise("high", "W-1");
+        assertThat(sendAt(Duration.ZERO)).isEqualTo(1);
+        assertThat(sendAt(Duration.ofMinutes(1))).isZero();
+        ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+        verify(email, times(1)).send(eq("s@example.org"), contains("Please check"), body.capture());
+        assertThat(body.getValue()).contains("Measured: 21, limit: 20", "d1/b1/a1/", "/flags/").doesNotContain("W-1");
+    }
+
+    @Test
+    void mediumFlagsWaitForTheHourAndShareOneEmail() {
+        raise("medium", "W-1");
+        raise("medium", "W-2");
+        assertThat(sendAt(Duration.ofMinutes(19))).isZero();
+        assertThat(sendAt(Duration.ofMinutes(20))).isEqualTo(1);
+        verify(email).send(eq("s@example.org"), eq("2 medium flags to check"), any());
+    }
+
+    @Test
+    void aLongDigestListsFiftyFlagsAndLinksToTheRest() {
+        for (int i = 0; i < 51; i++) raise("medium", "W-" + i);
+        assertThat(sendAt(Duration.ofMinutes(20))).isEqualTo(1);
+        ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+        verify(email).send(any(), eq("51 medium flags to check"), body.capture());
+        assertThat(body.getValue().split("Measured:")).hasSize(51); // the text before the first flag, then 50 flags
+        assertThat(body.getValue()).contains("And 1 more: http://localhost:5173/\n");
+        assertThat(db.sql("SELECT DISTINCT state FROM outbox").query(String.class).list()).containsExactly("SENT");
+    }
+
+    @Test
+    void lowFlagsWaitForMidnightAndNeverEscalate() {
+        raise("low", "W-1");
+        assertThat(sendAt(Duration.ofHours(12))).isZero();
+        assertThat(sendAt(Duration.ofMinutes(740))).isEqualTo(1);
+        assertThat(store.escalate(NOW.plus(Duration.ofDays(9)))).isZero();
+    }
+
+    @Test
+    void failedEmailIsRetriedThreeTimesThenMarkedFailed() {
+        doThrow(new KafkaException("down")).when(email).send(any(), any(), any());
+        raise("high", "W-1");
+        int[][] triesByMinute = {{0, 1}, {0, 1}, {1, 2}, {5, 2}, {6, 3}, {20, 3}, {21, 4}, {60, 4}}; // waits 1, 5 and 15 minutes
+        for (int[] t : triesByMinute) {
+            sendAt(Duration.ofMinutes(t[0]));
+            verify(email, times(t[1])).send(any(), any(), any());
+        }
+        assertThat(db.sql("SELECT state FROM outbox").query(String.class).single()).isEqualTo("FAILED");
+    }
+
+    @Test
+    void retryWorksWhenKafkaIsBack() {
+        doThrow(new KafkaException("down")).doNothing().when(email).send(any(), any(), any());
+        raise("high", "W-1");
+        assertThat(sender.send(NOW, NOW)).isZero();
+        assertThat(sender.send(NOW, NOW.plusSeconds(60))).isEqualTo(1);
+    }
+
+    @Test
+    void unopenedHighFlagGoesUpOncePerLevel() {
+        raise("high", "W-1");
+        assertThat(store.escalate(NOW.plus(Duration.ofMinutes(29)))).isZero();
+        assertThat(store.escalate(NOW.plus(Duration.ofMinutes(30)))).isEqualTo(1);
+        assertThat(store.escalate(NOW.plus(Duration.ofMinutes(59)))).isZero();
+        assertThat(store.escalate(NOW.plus(Duration.ofMinutes(60)))).isEqualTo(1);
+        assertThat(store.escalate(NOW.plus(Duration.ofDays(2)))).isZero();
+        assertThat(level()).isEqualTo(3);
+        assertThat(db.sql("SELECT recipient FROM outbox ORDER BY level").query(String.class).list())
+                .containsExactly("s@example.org", "d@example.org", "m@example.org");
+        assertThat(db.sql("SELECT count(*) FROM flag_event WHERE action = 'ESCALATED'").query(Integer.class).single()).isEqualTo(2);
+        assertThat(db.sql("SELECT row_version FROM flag").query(Integer.class).single()).isEqualTo(1);
+    }
+
+    @Test
+    void reviewedFlagGoesUpOnlyWhenNotClosedInTime() {
+        raise("high", "W-1");
+        db.sql("UPDATE flag SET status = 'IN_REVIEW', ack_due_at = NULL").update();
+        assertThat(store.escalate(NOW.plus(Duration.ofMinutes(239)))).isZero();
+        assertThat(store.escalate(NOW.plus(Duration.ofMinutes(240)))).isEqualTo(1);
+        assertThat(store.escalate(NOW.plus(Duration.ofDays(2)))).isZero();
+        assertThat(level()).isEqualTo(2);
+    }
+
+    @Test
+    void mediumStopsAtTheDistrictAndEscalatedAlertsGoAtOnce() {
+        raise("medium", "W-1");
+        assertThat(store.escalate(NOW.plus(Duration.ofHours(4)))).isEqualTo(1);
+        assertThat(store.escalate(NOW.plus(Duration.ofDays(3)))).isZero();
+        sendAt(Duration.ofHours(4));
+        verify(email).send(eq("d@example.org"), contains("Escalated"), any());
+    }
+
+    @Test
+    void finishedFlagsAndMissingKafkaSendNothing() {
+        raise("high", "W-1");
+        when(email.isReady()).thenReturn(false);
+        assertThat(sendAt(Duration.ZERO)).isZero();
+        assertThat(db.sql("SELECT state FROM outbox").query(String.class).single()).isEqualTo("PENDING");
+        when(email.isReady()).thenReturn(true);
+        db.sql("UPDATE flag SET status = 'DISMISSED'").update();
+        assertThat(sendAt(Duration.ZERO)).isZero();
+        verify(email, never()).send(any(), any(), any());
+        assertThat(db.sql("SELECT state FROM outbox").query(String.class).single()).isEqualTo("SKIPPED");
+    }
+}
