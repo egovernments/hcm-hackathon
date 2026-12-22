@@ -3,6 +3,8 @@ package org.egov.fieldwatch.engine;
 import jakarta.annotation.PostConstruct;
 import java.time.Instant;
 import java.util.List;
+import org.egov.fieldwatch.auth.DemoSupervisors;
+import org.egov.fieldwatch.checks.Delivery;
 import org.egov.fieldwatch.checks.Finding;
 import org.egov.fieldwatch.checks.RuleBook;
 import org.egov.fieldwatch.config.FieldWatchProperties;
@@ -22,15 +24,18 @@ public class EngineRunner {
     private final CampaignDay day;
     private final RuleBook rules;
     private final FindingStore store;
+    private final DemoSupervisors demo;
     private Instant lastRun;
     private volatile String state = "not_configured";
 
-    EngineRunner(FieldWatchProperties properties, ClickHouseSource source, CampaignDay day, RuleBook rules, FindingStore store) {
+    EngineRunner(FieldWatchProperties properties, ClickHouseSource source, CampaignDay day, RuleBook rules, FindingStore store,
+                 DemoSupervisors demo) {
         this.properties = properties;
         this.source = source;
         this.day = day;
         this.rules = rules;
         this.store = store;
+        this.demo = demo;
     }
 
     @PostConstruct
@@ -48,7 +53,9 @@ public class EngineRunner {
         try {
             if (!day.isLoaded()) {
                 state = "loading";
-                day.load(source.loadDay());
+                List<Delivery> rows = source.loadDay();
+                demo.seed(rows.stream().map(Delivery::areaPath).toList()); // before the first flag, so it has a supervisor
+                day.load(rows);
             }
             Instant now = day.now();
             if (!now.equals(lastRun)) {

@@ -20,6 +20,15 @@ fieldwatch:
     session-ttl: ${FIELDWATCH_SESSION_TTL:12h}
     max-failures: 5
     lockout: 30m   # same cool-down as egov-user
+    # HCM role codes for levels 1, 2 and 3. Shown to the dashboard; access still uses the level.
+    roles: ${FIELDWATCH_ROLES:FIELD_SUPERVISOR,DISTRICT_SUPERVISOR,NATIONAL_SUPERVISOR}
+  # Demo supervisors made from the campaign's areas. All of them sign in with one password hash.
+  demo:
+    enabled: ${FIELDWATCH_DEMO:false}
+    password-hash: ${FIELDWATCH_DEMO_PASSWORD_HASH:}
+    mail-to: ${FIELDWATCH_DEMO_MAIL_TO:}
+    # Optional: boundary level of field supervisors, then of district supervisors, from area-levels. Such as four,three.
+    levels: ${FIELDWATCH_DEMO_LEVELS:}
   salt: ${FIELDWATCH_SALT:}
   timezone: ${FIELDWATCH_TIMEZONE:Asia/Kolkata}
   tenant: ${FIELDWATCH_TENANT:}
