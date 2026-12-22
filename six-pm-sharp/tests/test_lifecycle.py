@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from service import rules, sample, settings
+from service import rules, settings
 from service.days import Days
 from service.store import Store
 
