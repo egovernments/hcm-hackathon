@@ -2,33 +2,86 @@
   "_comment": [
     "Tenant config for the hackathon sandbox tenant 'kb'.",
     "",
+    "Campaign: SMC (seasonal malaria chemoprevention) with SPAQ. ALL campaign",
+    "content below - the campaign block, the SPAQ products and age bands, the",
+    "sopScenarios and their messages - is DRAFT, written from the generic WHO",
+    "SMC delivery flow. It is not any real campaign's SOP and must be replaced",
+    "before this is put in front of a real field worker.",
+    "",
     "Placeholders: projectId and every productVariantId are PLACEHOLDERS. They",
     "are resolved at runtime from HCM (project search, product variant search)",
-    "and overlaid over this file. See config/NOTES.md.",
-    "",
-    "The sopScenarios below are DRAFTS written from the generic HCM delivery",
-    "flow. They are not any real campaign's SOP and must be replaced before",
-    "this is put in front of a real field worker."
+    "and overlaid over this file. See config/NOTES.md."
   ],
 
   "tenantId": "kb",
   "projectId": "PLACEHOLDER-RESOLVE-FROM-HCM-PROJECT-SEARCH",
 
+  "_campaignComment": [
+    "DRAFT. Everything the brain needs to know about the campaign that is not",
+    "an SOP scenario. The eligibility window and age bands drive dosing: a",
+    "child outside 3-59 months is recorded but never dosed, and that is",
+    "correct practice, not a gap. ageMandatoryUnderYears is why age is a",
+    "mandatory field for young children: the SPAQ age band depends on it."
+  ],
+  "campaign": {
+    "draft": true,
+    "id": "smc",
+    "name": "Seasonal Malaria Chemoprevention (SMC)",
+    "medicine": "SPAQ (sulfadoxine-pyrimethamine + amodiaquine)",
+    "eligibility": {
+      "minAgeMonths": 3,
+      "maxAgeMonths": 59,
+      "note": "Children outside 3-59 months are recorded as household members but are not dosed. Not dosing them is never a gap."
+    },
+    "ageMandatoryUnderYears": 5,
+    "dosesPerEligibleChild": 1,
+    "ageBands": [
+      {
+        "id": "infant_3_11m",
+        "label": "3 to 11 months",
+        "minAgeMonths": 3,
+        "maxAgeMonths": 11,
+        "productVariantId": "PLACEHOLDER-PVAR-SPAQ-3-11M"
+      },
+      {
+        "id": "child_12_59m",
+        "label": "12 to 59 months",
+        "minAgeMonths": 12,
+        "maxAgeMonths": 59,
+        "productVariantId": "PLACEHOLDER-PVAR-SPAQ-12-59M"
+      }
+    ],
+    "sickChildRule": "A child with fever or signs of illness is NOT given SPAQ and is referred to the health facility. Giving SPAQ to a sick child is a blocking error."
+  },
+
   "products": [
     {
-      "productVariantId": "PLACEHOLDER-PVAR-BEDNET",
-      "name": "bed net",
-      "aliases": ["net", "nets", "bednet", "bed nets", "mosquito net"],
-      "unit": "net"
+      "productVariantId": "PLACEHOLDER-PVAR-SPAQ-3-11M",
+      "name": "SPAQ infant blister (3-11 months)",
+      "aliases": ["spaq", "infant dose", "small blister", "baby dose", "malaria medicine"],
+      "unit": "blister",
+      "ageBandId": "infant_3_11m"
+    },
+    {
+      "productVariantId": "PLACEHOLDER-PVAR-SPAQ-12-59M",
+      "name": "SPAQ child blister (12-59 months)",
+      "aliases": ["spaq", "child dose", "big blister", "malaria medicine"],
+      "unit": "blister",
+      "ageBandId": "child_12_59m"
     }
   ],
 
+  "_quantityRuleComment": [
+    "Unused by the SMC brain: SPAQ is dosed per ELIGIBLE CHILD per round",
+    "(campaign.dosesPerEligibleChild, banded by campaign.ageBands), not per",
+    "household member. Kept because the config loader requires the shape."
+  ],
   "quantityRule": {
-    "kind": "per_members",
-    "membersPerUnit": 2,
+    "kind": "fixed",
+    "membersPerUnit": 1,
     "unitsPer": 1,
     "rounding": "up",
-    "min": 1,
+    "min": 0,
     "max": null
   },
 
@@ -99,9 +152,13 @@
     "askByVoice is the point of this list. Only an askByVoice:true field can",
     "ever become a spoken 'mandatory_field' gap. A system-generated individual",
     "ID is mandatory for HCM and must never be read out at a door, so the",
-    "system-generated fields are listed here explicitly rather than omitted —",
+    "system-generated fields are listed here explicitly rather than omitted -",
     "being absent from the list and being excluded from it look the same",
-    "otherwise."
+    "otherwise.",
+    "",
+    "The 'individual.age' entry is a DRAFT campaign rule, not an HCM",
+    "validation: SMC cannot dose a child without knowing the age band, so age",
+    "is mandatory for children under campaign.ageMandatoryUnderYears."
   ],
 
   "mandatoryFields": [
@@ -125,7 +182,7 @@
       "source": "speech",
       "askByVoice": true,
       "prompt": "How many people live here?",
-      "note": "@NotNull on Household. Also drives the quantityRule."
+      "note": "@NotNull on Household."
     },
     {
       "entity": "household",
@@ -176,6 +233,15 @@
       "askByVoice": true,
       "prompt": "What is the name?",
       "note": "HCM requires the name object but no sub-field, so an empty name technically passes. Dastak requires givenName anyway - a nameless individual is useless to the campaign."
+    },
+    {
+      "entity": "individual",
+      "field": "age",
+      "source": "speech",
+      "askByVoice": true,
+      "prompt": "How old is the child?",
+      "appliesToChildrenUnderYears": 5,
+      "note": "DRAFT SMC rule, not HCM validation. Mandatory for children under campaign.ageMandatoryUnderYears because the SPAQ age band depends on it. Converted to dateOfBirth on the way to HCM. Never required for adults; DOB itself stays optional."
     },
     {
       "entity": "householdMember",
@@ -267,14 +333,14 @@
       "field": "resources.productVariantId",
       "source": "config",
       "askByVoice": false,
-      "note": "@NotNull. Resolved from HCM product variant search."
+      "note": "@NotNull. Resolved from HCM product variant search; the SPAQ variant follows from the child's age band."
     },
     {
       "entity": "projectTask",
       "field": "resources.quantity",
       "source": "speech",
       "askByVoice": true,
-      "prompt": "How many did you hand over?",
+      "prompt": "How many blisters did you hand over?",
       "note": "@NotNull. A Double in Java but an integer in the DB; send whole numbers."
     },
     {
@@ -286,32 +352,40 @@
     }
   ],
 
+  "_sopScenariosComment": [
+    "DRAFT SMC scenarios written from the generic WHO SMC delivery flow, not",
+    "any real campaign's SOP. blockingIfMissed lists the SOP lines that change",
+    "the HCM record when skipped; everything else missed is advisory."
+  ],
   "sopScenarios": [
     {
       "id": "normal_delivery",
       "draft": true,
       "cues": [
-        "here are your nets",
-        "how many people live here",
-        "hang it above the bed",
-        "tuck it under the mattress",
-        "sign here"
+        "here is the medicine",
+        "spaq",
+        "malaria medicine",
+        "how old is",
+        "give the first dose",
+        "swallow"
       ],
       "requiredActions": [
         "Greet the household and state the purpose of the visit",
-        "Confirm the head of household and count the people living there",
-        "Hand over the correct number of nets for the household size",
-        "Show how to hang and tuck the net"
+        "Confirm the head of household and list the children under five with their ages",
+        "Check each child for fever or illness before dosing",
+        "Give the correct SPAQ blister for each eligible child's age band (3-11 months or 12-59 months)",
+        "Give the first dose in front of the caregiver and watch the child swallow it"
       ],
       "messages": [
-        "Explain that the net must be used every night, all year",
-        "Explain how to wash the net without damaging it",
-        "Say when the next visit or round is due"
+        "Explain the remaining amodiaquine doses the caregiver gives at home on day two and day three",
+        "Explain that if the child vomits within half an hour the dose must be repeated",
+        "Say when the next monthly round is due"
       ],
       "hcmOutcome": "delivered",
       "blockingIfMissed": [
-        "Confirm the head of household and count the people living there",
-        "Hand over the correct number of nets for the household size"
+        "Confirm the head of household and list the children under five with their ages",
+        "Check each child for fever or illness before dosing",
+        "Give the correct SPAQ blister for each eligible child's age band (3-11 months or 12-59 months)"
       ]
     },
     {
@@ -321,20 +395,20 @@
         "we don't want",
         "no thank you",
         "not interested",
-        "we already have",
+        "made him sick last time",
         "come back later"
       ],
       "requiredActions": [
-        "Ask the reason for declining and record it in the household's own words",
-        "Confirm the household is in the campaign area and eligible"
+        "Ask the reason for declining and record it in the caregiver's own words",
+        "Confirm the household is in the campaign area and the children are age-eligible"
       ],
       "messages": [
-        "Explain the benefit of the net once, without pressing",
-        "Say the household can still collect from the health post later"
+        "Explain once, without pressing, that SPAQ protects the child through the malaria season",
+        "Say the household can still collect SPAQ from the health post during this round"
       ],
       "hcmOutcome": "refused",
       "blockingIfMissed": [
-        "Ask the reason for declining and record it in the household's own words"
+        "Ask the reason for declining and record it in the caregiver's own words"
       ]
     },
     {
@@ -343,30 +417,32 @@
       "cues": [
         "he is not at home",
         "she is out",
-        "come back when",
+        "at the market",
         "only the children are here",
-        "at the market"
+        "come back when"
       ],
       "requiredActions": [
-        "Establish who is present and whether they can receive on the household's behalf",
-        "Record the head of household's name and the household size from whoever is present",
-        "Agree a time to return, or hand over to a responsible adult"
+        "Establish who is present and whether they can receive the SPAQ on the household's behalf",
+        "Record the name of the person who received the medicine",
+        "Record the head of household's name and the children under five from whoever is present",
+        "Agree a time to return if nobody can receive today"
       ],
       "messages": [
-        "Explain what the household must do if nobody can receive today",
+        "Explain the day two and day three doses to whoever receives the medicine",
         "Leave the return date with whoever is present"
       ],
       "hcmOutcome": "closed",
       "_outcomeNote": [
-        "closed -> CLOSED_HOUSEHOLD rather than BENEFICIARY_ABSENT, even though",
-        "the head being out is not literally a closed household. The reference",
-        "app's own closed-household flow lists ABSENT as one of its reasons, so",
-        "absence is covered by that status; the specific reason is carried in",
-        "additionalFields. BENEFICIARY_ABSENT is also valid in HCM and is a",
-        "one-line change here if the campaign prefers it."
+        "closed -> CLOSED_HOUSEHOLD covers the door where nobody could receive;",
+        "the reference app's closed-household flow lists ABSENT among its",
+        "reasons, so absence is carried by that status with the detail in",
+        "additionalFields. When a responsible adult DID receive the SPAQ the",
+        "brain files 'delivered' instead, with recipientName on the delivery",
+        "line - that is why the recipient's name is a blocking requirement."
       ],
       "blockingIfMissed": [
-        "Establish who is present and whether they can receive on the household's behalf"
+        "Establish who is present and whether they can receive the SPAQ on the household's behalf",
+        "Record the name of the person who received the medicine"
       ]
     },
     {
@@ -375,24 +451,26 @@
       "cues": [
         "fever",
         "has been sick",
+        "vomiting",
         "not eating",
-        "pregnant",
         "go to the health centre",
         "clinic"
       ],
       "requiredActions": [
-        "Record who is unwell and the symptoms described",
-        "Complete the delivery for the rest of the household if it can go ahead",
-        "Refer the person to the nearest health facility and record the referral"
+        "Record which child is unwell and the symptoms described",
+        "Do not give SPAQ to the sick child",
+        "Refer the sick child to the nearest health facility and record the referral",
+        "Complete the SPAQ delivery for the other eligible children if they are well"
       ],
       "messages": [
         "Name the facility to go to and say when to go",
-        "Explain the warning signs that mean going immediately"
+        "Explain the danger signs that mean going immediately"
       ],
       "hcmOutcome": "referred",
       "blockingIfMissed": [
-        "Record who is unwell and the symptoms described",
-        "Refer the person to the nearest health facility and record the referral"
+        "Record which child is unwell and the symptoms described",
+        "Do not give SPAQ to the sick child",
+        "Refer the sick child to the nearest health facility and record the referral"
       ]
     }
   ]
