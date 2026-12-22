@@ -9,6 +9,9 @@ export const config = {
   trustProxy: e.TRUST_PROXY === "true",
   smtpUrl: e.SMTP_URL || "",
   mailFrom: e.MAIL_FROM || "",
+  // Questions need Claude: a key, or the sign-in that "ant auth login" keeps on this computer
+  askEnabled: Boolean(e.ANTHROPIC_API_KEY) || e.ASK_ENABLED === "true",
+  askDailyLimit: Number(e.ASK_DAILY_LIMIT) || 300,
   hcm: {
     baseUrl: (e.HCM_BASE_URL || "").replace(/\/$/, ""),
     tenantId: e.HCM_TENANT_ID || "",
@@ -16,6 +19,8 @@ export const config = {
     password: e.HCM_ADMIN_PASSWORD || "",
     hierarchyType: e.HCM_HIERARCHY_TYPE || "ADMIN",
     districtLevel: e.HCM_DISTRICT_LEVEL || "LGA",
+    // Campaigns whose name matches this pattern are left out, for example "test"
+    exclude: e.HCM_EXCLUDE_NAMES ? new RegExp(e.HCM_EXCLUDE_NAMES, "i") : null,
     syncMinutes: Number(e.HCM_SYNC_MINUTES) || 10,
   },
 };
