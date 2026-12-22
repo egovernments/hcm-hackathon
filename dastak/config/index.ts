@@ -1,0 +1,210 @@
+/**
+ * Tenant configuration.
+ *
+ * Nothing campaign-specific or state-specific belongs in Dastak's code. Every
+ * such value is read from `config/tenants/<TENANT>.json` and, where HCM/MDMS
+ * can tell us the real answer, overlaid at runtime by what we read from HCM.
+ *
+ * The file is the fallback and the shape definition; HCM is the truth.
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+
+// ---------------------------------------------------------------------------
+// Shape
+// ---------------------------------------------------------------------------
+
+/** A product a worker can hand over, and how Dastak names it aloud. */
+export interface ProductConfig {
+  /** HCM `TaskResource.productVariantId`. Resolve from HCM product variant search. */
+  productVariantId: string;
+  /** What the worker calls it. Used in speech, both directions. */
+  name: string;
+  /** Other words the worker might say for it, for matching the transcript. */
+  aliases: string[];
+  /** Unit the quantity is counted in, for the readback ("3 nets"). */
+  unit: string;
+}
+
+/**
+ * How many units a household is due.
+ *
+ * `per_members`: ceil(memberCount / membersPerUnit) * unitsPer, clamped to
+ * [min, max]. "1 net per 2 members, round up" is membersPerUnit 2, unitsPer 1.
+ */
+export interface QuantityRule {
+  kind: 'per_members' | 'fixed';
+  membersPerUnit: number;
+  unitsPer: number;
+  rounding: 'up' | 'down' | 'nearest';
+  min: number;
+  /** null = no cap. */
+  max: number | null;
+}
+
+/** Where a required value comes from — and therefore whether voice ever asks for it. */
+export type FieldSource =
+  /** The worker says it at the door. */
+  | 'speech'
+  /** The phone supplies it (GPS, clock, camera). */
+  | 'device'
+  /** Dastak or HCM generates it. NEVER asked by voice. */
+  | 'system'
+  /** This config or HCM/MDMS supplies it. NEVER asked by voice. */
+  | 'config';
+
+/**
+ * One field HCM requires, and how Dastak obtains it.
+ *
+ * `askByVoice` is the point of this list: a system-generated individual id is
+ * mandatory for HCM and must never be read out at a door, while a head of
+ * household's name is mandatory and must be. Only `askByVoice: true` fields
+ * can ever become a `mandatory_field` gap.
+ */
+export interface MandatoryField {
+  entity: 'household' | 'householdMember' | 'individual' | 'projectBeneficiary' | 'projectTask';
+  /** Dotted path on the HCM entity, e.g. "address.latitude". */
+  field: string;
+  source: FieldSource;
+  askByVoice: boolean;
+  /** What the earphone says when this is missing. Required when askByVoice. */
+  prompt?: string;
+  note?: string;
+}
+
+/** One line of an SOP: something the worker must do, or must say. */
+export interface SopItem {
+  item: string;
+  kind: 'action' | 'message';
+}
+
+/**
+ * A delivery scenario and the SOP that goes with it.
+ *
+ * DRAFT in the shipped config. These are placeholders written from the generic
+ * HCM delivery flow, NOT from any real campaign SOP. The campaign's actual SOP
+ * replaces them before this is used with real workers.
+ */
+export interface SopScenario {
+  id: string;
+  /** Marks a scenario as a stand-in. True for every scenario we wrote ourselves. */
+  draft: boolean;
+  /** Phrases in the transcript that suggest this scenario. */
+  cues: string[];
+  requiredActions: string[];
+  messages: string[];
+  /** How a door in this scenario is filed in HCM. */
+  hcmOutcome: 'delivered' | 'refused' | 'referred' | 'closed' | 'ineligible';
+  /** SOP lines that, if missed, block filing until the worker fixes them. */
+  blockingIfMissed: string[];
+}
+
+export interface TenantConfig {
+  tenantId: string;
+  /** HCM project this campaign runs under. Placeholder until read from HCM. */
+  projectId: string;
+  products: ProductConfig[];
+  quantityRule: QuantityRule;
+  /** Metres. A household already served inside this radius is a possible match. */
+  duplicateRadiusM: number;
+  mandatoryFields: MandatoryField[];
+  sopScenarios: SopScenario[];
+}
+
+/**
+ * The slice of config HCM/MDMS can answer authoritatively at runtime. Anything
+ * present here wins over the file.
+ */
+export type LiveTenantOverlay = Partial<
+  Pick<TenantConfig, 'projectId' | 'products' | 'quantityRule' | 'mandatoryFields' | 'sopScenarios'>
+>;
+
+// ---------------------------------------------------------------------------
+// Loading
+// ---------------------------------------------------------------------------
+
+function tenantsDir(): string {
+  const candidates = [
+    path.resolve(__dirname, '..', '..', 'config', 'tenants'), // dist/config -> app root
+    path.resolve(__dirname, 'tenants'), // running from source
+    path.resolve(process.cwd(), 'config', 'tenants'),
+  ];
+  return candidates.find((c) => fs.existsSync(c)) ?? candidates[0]!;
+}
+
+const cache = new Map<string, TenantConfig>();
+
+/**
+ * Load the config for a tenant from disk.
+ *
+ * Throws if the tenant has no file — an unknown tenant is a deployment mistake
+ * worth failing loudly on, and the caller decides whether that is fatal.
+ */
+export function loadTenantConfig(tenantId: string = process.env.TENANT ?? 'kb'): TenantConfig {
+  const cached = cache.get(tenantId);
+  if (cached) return cached;
+
+  const file = path.join(tenantsDir(), `${tenantId}.json`);
+  if (!fs.existsSync(file)) {
+    throw new Error(`no tenant config for "${tenantId}" (looked in ${tenantsDir()})`);
+  }
+
+  const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as TenantConfig;
+  assertUsable(parsed, file);
+
+  cache.set(tenantId, parsed);
+  return parsed;
+}
+
+/** Enough validation to catch a truncated or wrong-shaped file at boot. */
+function assertUsable(config: TenantConfig, file: string): void {
+  const missing: string[] = [];
+  if (!config.tenantId) missing.push('tenantId');
+  if (!Array.isArray(config.products)) missing.push('products');
+  if (!config.quantityRule) missing.push('quantityRule');
+  if (typeof config.duplicateRadiusM !== 'number') missing.push('duplicateRadiusM');
+  if (!Array.isArray(config.mandatoryFields)) missing.push('mandatoryFields');
+  if (!Array.isArray(config.sopScenarios)) missing.push('sopScenarios');
+  if (missing.length) {
+    throw new Error(`tenant config ${file} is missing: ${missing.join(', ')}`);
+  }
+}
+
+/**
+ * Overlay what we read live from HCM/MDMS onto the file-based config.
+ *
+ * Replace-not-merge per key: a half-file, half-HCM product list would be worse
+ * than either on its own, because a stale placeholder variant id would sit
+ * alongside real ones and look just as valid.
+ */
+export function applyLiveOverlay(base: TenantConfig, live: LiveTenantOverlay): TenantConfig {
+  return {
+    ...base,
+    ...Object.fromEntries(Object.entries(live).filter(([, v]) => v !== undefined && v !== null)),
+  };
+}
+
+/** Units due for a household of `memberCount` people, per the tenant's rule. */
+export function quantityDue(rule: QuantityRule, memberCount: number): number {
+  if (rule.kind === 'fixed') return clamp(rule.unitsPer, rule);
+
+  const raw = (memberCount / rule.membersPerUnit) * rule.unitsPer;
+  const rounded =
+    rule.rounding === 'up'
+      ? Math.ceil(raw)
+      : rule.rounding === 'down'
+        ? Math.floor(raw)
+        : Math.round(raw);
+  return clamp(rounded, rule);
+}
+
+function clamp(n: number, rule: QuantityRule): number {
+  const lower = Math.max(n, rule.min);
+  return rule.max === null ? lower : Math.min(lower, rule.max);
+}
+
+/** Test seam — the cache would otherwise outlive a config change in-process. */
+export function clearTenantConfigCache(): void {
+  cache.clear();
+}
