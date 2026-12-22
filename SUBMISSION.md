@@ -79,7 +79,7 @@ curl -s -X POST http://localhost:8080/campaign-calendar/v1/subscriptions/_subscr
 
 **The 96% from step 3, worked out:** same two districts, 40 × 2/2 = 40. Six shared days out of seven, 30 × 6/7 = 25.71. Both polio, 30. Total 95.71, shown as 96%. From 60% it is flagged, from 80% it is a strong match.
 
-Live service: host `calendar-exceptionhandlers.hack.digit.org`, path `/campaign-calendar` (open it over HTTPS). No login. It runs an older version, so some numbers differ and command D is not there yet.
+Live service: host `calendar-exceptionhandlers.hack.digit.org`, path `/campaign-calendar` (open it over HTTPS). No login. It may run an older version than this branch, so some numbers can differ.
 
 ## The ten baseline items
 
