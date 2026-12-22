@@ -14,6 +14,7 @@ export const categoryFromHcm = (type) => HCM_TYPES.find(([re]) => re.test(type |
 const COMBINABLE = [
   { set: ["Measles-rubella", "Mass drug administration", "Vitamin A", "Deworming", "Nutrition screening"], why: "both can be offered at the same visit or post" },
   { set: ["Polio", "Vitamin A", "Deworming", "Nutrition screening"], why: "both reach young children house to house" },
-  { set: ["Bednet distribution", "Seasonal malaria chemoprevention", "Nutrition screening"], why: "both visit households, and the first two share the malaria programme" },
+  { set: ["Bednet distribution", "Seasonal malaria chemoprevention"], why: "both visit households for the malaria programme" },
+  { set: ["Bednet distribution", "Seasonal malaria chemoprevention", "Nutrition screening"], why: "both visit households" },
 ];
 export const combineReason = (a, b) => (a === b ? null : COMBINABLE.find(({ set }) => set.includes(a) && set.includes(b))?.why || null);

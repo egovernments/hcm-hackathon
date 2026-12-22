@@ -60,3 +60,5 @@ fieldset { border: 1px solid var(--line); border-radius: .3rem; margin: 0 0 .75r
 .code { font: 700 1.5rem ui-monospace, monospace; background: var(--soft); padding: .75rem; user-select: all; }
 #toast { position: fixed; bottom: 1.25rem; left: 50%; transform: translateX(-50%); background: var(--text); color: #fff; padding: .7rem 1.2rem; border-radius: .3rem; } #toast:empty { display: none; }
 @media (max-width: 40rem) { .top, .filters, main { padding-left: .75rem; padding-right: .75rem; } .legend { margin-left: 0; } .bar { padding: 0 .2rem; font-size: .75rem; } }
+summary { cursor: pointer; padding: .4rem 0; font-weight: 600; }
+details .cards { margin-top: .4rem; }

@@ -45,7 +45,10 @@ const typeLabel = { clash: "Clash", combine: "Chance to combine" };
 const visible = () => campaigns.filter((c) => (state.status ? c.status === state.status : c.status !== "cancelled")
   && (!state.district || c.districts.includes(state.district)) && (!state.category || c.category === state.category)
   && (!state.source || sourceKind(c) === state.source) && (!state.from || c.end >= state.from) && (!state.to || c.start <= state.to));
-const visibleOverlaps = () => { const ids = new Set(visible().map((c) => c.id)); return overlaps.filter((o) => (ids.has(o.a) || ids.has(o.b)) && (!state.district || o.districts.includes(state.district))); };
+/** With a district chosen, only what happens there counts as an overlap. */
+const isHere = (o) => !state.district || o.districts.includes(state.district);
+const overlapsOf = (c) => overlaps.filter((o) => o.a === c.id || o.b === c.id);
+const visibleOverlaps = () => { const ids = new Set(visible().map((c) => c.id)); return overlaps.filter((o) => (ids.has(o.a) || ids.has(o.b)) && isHere(o)); };
 
 /* The view and filters live in the address, so any view can be shared as a link */
 const readHash = () => {
@@ -70,7 +73,7 @@ const refresh = async () => {
 /* ---------- dialog and forms ---------- */
 const openDialog = (title, ...content) => {
   const d = $("dialog");
-  d.replaceChildren(el("div", { class: "dialog-head" }, el("h2", { id: "dialog-title" }, title), el("button", { type: "button", class: "icon", "aria-label": "Close", onclick: () => d.close() }, "×")), ...content);
+  d.replaceChildren(el("div", { class: "dialog-head" }, el("h2", { id: "dialog-title" }, title), el("button", { type: "button", class: "icon", "aria-label": "Close", onclick: () => d.close() }, "×")), ...content.filter(Boolean));
   if (!d.open) d.showModal();
 };
 const field = (label, control, hint) => el("label", { class: "field" }, el("span", {}, label), control, hint && el("small", { class: "muted" }, hint));
@@ -190,10 +193,13 @@ const shareDialog = () => {
 };
 
 const detailsDialog = (c) => {
-  const related = overlaps.filter((o) => o.a === c.id || o.b === c.id);
+  const related = overlapsOf(c);
+  const here = related.filter(isHere), elsewhere = related.filter((o) => !isHere(o));
   openDialog(c.name,
     el("dl", {}, [["Organisation", c.org], ["Category", c.category], ["Dates", range(c.start, c.end)], ["Districts", c.districts.length > 4 ? c.districts.map(districtName).join(", ") : places(c.districts)], ["Status", c.status], ["Planned in", c.source], ["Last updated", date(new Date(c.updated).toISOString().slice(0, 10))]].flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])),
-    related.length ? el("h3", {}, plural(related.length, "overlap")) : "", el("ul", { class: "cards" }, related.slice(0, 10).map(overlapCard)),
+    related.length > 0 && el("h3", {}, state.district ? `${plural(here.length, "overlap")} in ${districtName(state.district)}` : plural(related.length, "overlap")),
+    el("ul", { class: "cards" }, here.map(overlapCard)),
+    elsewhere.length > 0 && el("details", {}, el("summary", {}, `${plural(elsewhere.length, "overlap")} in other districts`), el("ul", { class: "cards" }, elsewhere.map(overlapCard))),
     el("div", { class: "row" },
       el("button", { class: "primary", onclick: () => needOrg(() => campaignDialog(null, { start: c.start, end: c.end, districts: c.districts })) }, "Add another on these dates"),
       boot.org?.id === c.orgId && el("button", { onclick: () => campaignDialog(c) }, "Edit"),
@@ -211,7 +217,7 @@ const overlapCard = (o) => {
     try { await api("POST", "/api/overlaps/decision", { key: o.key, decision, note: e.target.closest("li").querySelector("input").value }); await refresh(); $("dialog").close(); render(); toast("Decision saved"); } catch (x) { e.target.disabled = false; toast(x.message); }
   };
   return el("li", { class: `card ${o.decision === "dismissed" ? "quiet" : type}` },
-    el("div", { class: "row" }, el("span", { class: `tag ${type}` }, typeLabel[type]), el("strong", {}, places(o.districts))),
+    el("div", { class: "row" }, el("span", { class: `tag ${type}` }, typeLabel[type]), el("strong", {}, places([...o.districts].sort((x, y) => (y === state.district) - (x === state.district))))),
     el("p", {}, `${a.name} (${a.org}), ${range(a.start, a.end)}`, el("br"), `${b.name} (${b.org}), ${range(b.start, b.end)}`),
     el("p", { class: "muted" }, o.reason),
     o.decision && el("p", {}, `Decided by ${o.decidedBy}: ${o.decision === "dismissed" ? "no action needed" : typeLabel[o.decision].toLowerCase()}${o.note ? `. “${o.note}”` : ""}`),
@@ -239,7 +245,7 @@ const views = {
           b.style.gridColumn = i + 1; row.append(b);
         });
         bars.forEach(({ campaign, lane, from, span }) => {
-          const flagged = overlaps.some((o) => (o.a === campaign.id || o.b === campaign.id) && o.type === "clash" && !o.decision);
+          const flagged = overlapsOf(campaign).some((o) => isHere(o) && o.type === "clash" && !o.decision);
           const b = el("button", { class: `bar ${sourceKind(campaign)} ${campaign.status}`, title: `${campaign.name} (${campaign.org})`, "aria-label": `${campaign.name}, ${campaign.org}, ${range(campaign.start, campaign.end)}${flagged ? ", has a clash" : ""}`, onclick: () => detailsDialog(campaign) }, `${flagged ? "⚠ " : ""}${campaign.name}`);
           b.style.gridColumn = `${from + 1} / span ${span}`; b.style.gridRow = lane + 2; row.append(b);
         });
