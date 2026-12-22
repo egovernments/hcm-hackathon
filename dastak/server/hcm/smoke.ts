@@ -311,6 +311,78 @@ async function phaseOffline(): Promise<void> {
     }
   });
 
+  await check('a failed HCM write tells the phone nothing about HCM', async () => {
+    const forced = process.env.DASTAK_HCM_CLIENT;
+    process.env.DASTAK_HCM_CLIENT = 'fixture';
+    resetHcmClient();
+    const client = getHcmClient();
+    let failure: HcmError;
+    client.writeVisit = client.writeSkip = async () => {
+      throw failure;
+    };
+    const logged: string[] = [];
+    const realError = console.error;
+    console.error = (...parts: unknown[]) => void logged.push(parts.join(' '));
+
+    const at = { lat: DOOR.lat, lng: DOOR.lng };
+    const calls = {
+      confirm: {
+        capture: { visitId: 'dastak-test-502', transcript: 'test door' },
+        result: {
+          household: { memberCount: 1, ...at },
+          individuals: [{ name: 'Testhead', isHead: true, age: 34 }],
+          delivery: [],
+          gaps: [],
+          allClear: true,
+        },
+      },
+      skip: { visitId: 'dastak-test-502s', reason: 'closed', ...at },
+    };
+    const failures = [
+      {
+        error: new HcmError(
+          'create household: HTTP 400 VALIDATION_ERROR — secret-body-text',
+          'create household',
+          400,
+          'VALIDATION_ERROR',
+        ),
+        log: 'create household: HTTP 400 VALIDATION_ERROR',
+      },
+      {
+        error: new HcmError('create household: secret-host timed out', 'create household'),
+        log: 'secret-host timed out',
+      },
+    ];
+
+    try {
+      for (const [route, body] of Object.entries(calls)) {
+        for (const { error, log: wanted } of failures) {
+          failure = error;
+          logged.length = 0;
+          const res = await fetch(`${await appBaseUrl()}/api/visit/${route}`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(body),
+          });
+          const text = await res.text();
+          const answer = JSON.parse(text) as Record<string, unknown>;
+          assert(res.status === 502, `${route}: HTTP ${res.status}`);
+          assert(answer['spoken'] === "Couldn't save to HCM. Trying again.", `${route}: ${text}`);
+          assert(Object.keys(answer).join() === 'visitId,error,spoken', `${route}: ${text}`);
+          assert(!/secret|HTTP|household/.test(text), `${route} leaked detail: ${text}`);
+          assert(logged.join().includes(wanted), `${route}: the log lost the detail`);
+          assert(!logged.join().includes('secret-body-text'), `${route}: logged HCM's message`);
+        }
+      }
+      return 'confirm and skip answer 502 with the spoken line only; status and code are logged';
+    } finally {
+      console.error = realError;
+      if (forced === undefined) delete process.env.DASTAK_HCM_CLIENT;
+      else process.env.DASTAK_HCM_CLIENT = forced;
+      resetHcmClient();
+    }
+  });
+
   await check('confirm refuses a visit with a blocking gap open, and writes nothing', async () => {
     // The fixture client with a counting spy: a regression fails here without
     // putting a half-understood household into the shared sandbox.

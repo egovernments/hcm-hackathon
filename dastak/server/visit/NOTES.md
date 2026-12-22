@@ -65,8 +65,15 @@ transcripts carry real names, so a request dump would put both in the log. The
 one line each route logs is the visit id and a count:
 `visit fx-h11 filed: 6 individuals, 3 children (2 delivered, 1 not_due)`.
 
-`HcmError` messages are already stripped of request bodies by `hcm/http.ts`,
-so an HCM failure cannot put an auth token in a log line either.
+A failed HCM write answers `502` with `{visitId, error, spoken}`, both lines
+reading *"Couldn't save to HCM. Trying again."* The server does not retry after
+answering, so **the phone has to resend**, which is safe because record ids
+come from the visit id. It should cap the retries: a rejected record will fail
+every time.
+
+The log gets the step, HTTP status and HCM error code, never HCM's message,
+which quotes its response body. To debug a rejection further, reproduce it with
+`npm run test:hcm`.
 
 ## How to run
 

@@ -230,6 +230,25 @@ function summarise(receipt: VisitReceipt): string {
 }
 
 // ---------------------------------------------------------------------------
+// When HCM cannot be written
+// ---------------------------------------------------------------------------
+
+/** All the phone is told: these routes are public and the text is read aloud. */
+const HCM_SAVE_FAILED = "Couldn't save to HCM. Trying again.";
+
+/**
+ * What the server log says about a failed write. With an HTTP status, the
+ * error's message quotes HCM's response body, so only the step, status and code
+ * are kept. Without one, the message is our own: a timeout, a refused
+ * connection, a missing setting.
+ */
+function logDetail(err: unknown): string {
+  if (!(err instanceof HcmError)) return String(err);
+  if (err.httpStatus === undefined) return err.message;
+  return `${err.step}: HTTP ${err.httpStatus}${err.code ? ` ${err.code}` : ''}`;
+}
+
+// ---------------------------------------------------------------------------
 // POST /api/visit/analyse
 // ---------------------------------------------------------------------------
 
@@ -318,11 +337,10 @@ export async function confirmVisitHandler(req: Request, res: Response): Promise<
   try {
     receipt = await getHcmClient().writeVisit(capture, result);
   } catch (err) {
-    // HcmError messages are already stripped of request bodies by http.ts, so
-    // this cannot put an auth token in a log line.
-    const why = err instanceof HcmError ? err.message : String(err);
-    console.error(`visit ${capture.visitId} could not be filed to HCM:`, why);
-    res.status(502).json({ visitId: capture.visitId, error: 'HCM rejected the visit', detail: why });
+    console.error(`visit ${capture.visitId} could not be filed to HCM:`, logDetail(err));
+    res
+      .status(502)
+      .json({ visitId: capture.visitId, error: HCM_SAVE_FAILED, spoken: HCM_SAVE_FAILED });
     return;
   }
 
@@ -365,9 +383,8 @@ export async function skipVisitHandler(req: Request, res: Response): Promise<voi
   try {
     receipt = await getHcmClient().writeSkip(skip);
   } catch (err) {
-    const why = err instanceof HcmError ? err.message : String(err);
-    console.error(`skip ${skip.visitId} could not be filed to HCM:`, why);
-    res.status(502).json({ visitId: skip.visitId, error: 'HCM rejected the skip', detail: why });
+    console.error(`skip ${skip.visitId} could not be filed to HCM:`, logDetail(err));
+    res.status(502).json({ visitId: skip.visitId, error: HCM_SAVE_FAILED, spoken: HCM_SAVE_FAILED });
     return;
   }
 
