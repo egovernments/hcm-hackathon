@@ -40,7 +40,8 @@ A field supervisor who looks after many health workers in one area. Today unusua
 | Flag store with audit trail and no duplicates | Works |
 | API set 1: move a flag, update its context | Works |
 | API set 2: list, details, hourly activity, summary | Works |
-| Five more checks | Planned, rules drafted in `rules.yaml` |
+| Sync check: records that reach the server more than 24 hours late, or not at all (worked the day before, nothing synced all day while others in the block worked) | Works in tests and in a dry run on the real day: 237 of 2,971 workers flagged. The sandbox gets it with the next deploy |
+| Four more checks | Planned, rules drafted in `rules.yaml` |
 | Sign-in and access by area | Works on the sandbox. Each user sees only their areas; a district supervisor can act on a flag only once it is escalated to them |
 | Demo supervisors | Works on the sandbox: one per block and district, and a campaign manager, made from the campaign's areas |
 | Metrics: counts, dismissal rate and median times, per rule and per area, for the user's own areas | Works on the sandbox. Waiting times stay empty there, because the campaign clock stands at the end of the day |
@@ -69,11 +70,11 @@ A field supervisor who looks after many health workers in one area. Today unusua
 
 ## Tests
 
-Run `mvn verify` in the engine folder. It runs the tests, a linter and a code analysis with security rules. All 143 tests pass. They cover the check's limits, the full flag cycle, refused moves, conflicting edits, filters, browser access from the dashboard, an audit trail that cannot be changed, sign-in and lockout, access by area, acting only once escalated, and demo supervisors.
+Run `mvn verify` in the engine folder. It runs the tests, a linter and a code analysis with security rules. All 200 tests pass. They cover the check's limits, the full flag cycle, refused moves, conflicting edits, filters, browser access from the dashboard, an audit trail that cannot be changed, sign-in and lockout, access by area, acting only once escalated, and demo supervisors.
 
 Ten of them cover alert timing, digests, retries, escalation and the exact message the HCM mail service reads. We also replayed the real campaign day at high speed for one area, with the released `egov-notification-mail` image and a test inbox: all 69 alerts arrived once.
 
-Nine of them read a small made-up HCM database: day limits, duplicates, other campaigns, missing boundary levels and refused writes. Ten more check the metrics: totals, per rule and per area, medians, and only the signed-in user's areas.
+Nine of them read a small made-up HCM database: day limits, duplicates, other campaigns, missing boundary levels and refused writes. Ten more check the metrics: totals, per rule and per area, medians, and only the signed-in user's areas. Ten check late and missing syncs, including that a quiet block is a rest day, not a missing sync.
 
 The newest ones cover the run loop when a database is away, the working hours limit, deadlines, what anyone can do without signing in, and requests that are too large or malformed.
 
@@ -96,6 +97,6 @@ Run `npm test` in the `fieldwatch-ui` folder. The 19 tests cover sign-in, read-o
 ## Roadmap
 
 1. Deploy the dashboard next to the engine, then finish one full journey from a real flag to a closed one.
-2. Add the remaining checks, starting with late sync, and connect a real mail server.
+2. Add the remaining checks, starting with load mismatch, and connect a real mail server.
 3. Add the dashboard, AI wording and suggested limits from dismissal reasons.
 4. After the hackathon: read HCM's live events instead of replaying a day.
