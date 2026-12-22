@@ -114,18 +114,20 @@ Nine rules, listed with their conditions, severities, suggested actions and sour
 
 | Call | What it does |
 |---|---|
-| `POST /runs` | Start a run for a campaign day; returns the run number |
-| `GET /days/{day}` | Data check, today's result by team and by person, recommendations, plan |
-| `POST /recommendations/{id}/decision` | Record the action chosen and a remark |
-| `DELETE /recommendations/{id}/decision` | Undo, while the day is open |
-| `POST /recommendations` | Add the supervisor's own recommendation, up or down |
-| `PUT /days/{day}/plan` | Change a target or move work between teams |
-| `POST /days/{day}/plan/validate` | Run the plan check; returns problems, warnings and a better split |
-| `POST /days/{day}/plan/confirm` | Confirm the plan as a new version; refused while a problem stands |
-| `GET /days/{day}/summary` | What went well, what went badly, what was done |
-| `GET /campaign/summary` | Reach per day, each team's total, risks closed |
+| `POST /api/days/{day}/runs` | Start a run for the day (`include_late` counts data that arrived after the first run); returns the day |
+| `GET /api/days/{day}` | Data check, today's result by team and by person, recommendations, plan |
+| `POST /api/days/{day}/decisions` | Record the action chosen and a remark for a recommendation key. A sensitive action needs `confirmed` |
+| `DELETE /api/days/{day}/decisions?key=` | Undo, while the day is open |
+| `POST /api/days/{day}/own` | Add the supervisor's own recommendation |
+| `PUT /api/days/{day}/plan` | Change a target or move work between teams |
+| `POST /api/days/{day}/plan/validate` | Run the plan check; returns problems, warnings and a better split |
+| `POST /api/days/{day}/plan/confirm` | Confirm the plan as a new version; refused while a problem stands |
+| `GET /api/days/{day}/summary` | What went well, what went badly, what was done. Not built yet |
+| `GET /api/campaign/summary` | Reach per day, each team's total, risks closed. Not built yet |
 
 Changes to a day before today are refused (R11).
+
+Status 22 Dec: all calls except the two summaries are built and tested, on sample data.
 
 ## 7. Tomorrow's plan and the plan check
 
