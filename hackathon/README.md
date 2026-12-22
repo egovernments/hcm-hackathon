@@ -41,3 +41,19 @@ python3 -m http.server -d docs 8000             # then open localhost:8000
 
 The deployed dashboard rebuilds automatically on every push to `main`, and on a
 5-minute cron as a backstop. The page itself re-reads `data.json` every 3 minutes.
+
+## Branch policy
+
+`main` is protected:
+
+- **Force pushes and deletion are blocked.** Nobody can rewrite or remove the
+  branch. There is no second copy of this repo, so this is the rule that
+  matters most.
+- **Changes reach `main` through a pull request.** No approval is required, so
+  you can open a PR and merge it yourself — including at 3am. The PR exists so
+  the change is visible and revertible, not to make you wait for someone.
+- **Your own branches are unprotected.** Push to `team/<slug>/...` as often and
+  as roughly as you like; force-push them freely.
+
+The dashboard scans every branch, so your work shows up on the board whether or
+not it has been merged to `main`.
