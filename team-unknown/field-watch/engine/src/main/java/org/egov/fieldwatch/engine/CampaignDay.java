@@ -30,15 +30,23 @@ public class CampaignDay {
         return deliveries != null;
     }
 
+    /** Midnight at the start of the day, in the campaign's own time zone. */
+    Instant start() {
+        return properties.day().atStartOfDay(properties.timezone()).toInstant();
+    }
+
+    /** The replay runs one day longer than the campaign day, so late records can still arrive. */
+    Instant end() {
+        return start().plus(Duration.ofDays(2));
+    }
+
     public Instant now() {
         if (properties.day() == null) return Instant.now();
-        Instant start = properties.day().atStartOfDay(properties.timezone()).toInstant();
-        Instant end = start.plus(Duration.ofDays(2));
-        if (properties.replaySpeed() <= 0) return end;
-        if (startedAt == null) return start;
+        if (properties.replaySpeed() <= 0) return end();
+        if (startedAt == null) return start();
         long elapsed = Duration.between(startedAt, Instant.now()).toMillis();
-        Instant now = start.plusMillis((long) (elapsed * properties.replaySpeed()));
-        return now.isAfter(end) ? end : now;
+        Instant now = start().plusMillis((long) (elapsed * properties.replaySpeed()));
+        return now.isAfter(end()) ? end() : now;
     }
 
     /** Only what the server had received by the given time. */

@@ -11,6 +11,9 @@
   <version>0.1.0-SNAPSHOT</version>
   <properties>
     <java.version>17</java.version>
+    <!-- Same security fixes as the HCM services on health-campaign-services master. -->
+    <tomcat.version>10.1.62</tomcat.version>
+    <postgresql.version>42.7.15</postgresql.version>
   </properties>
   <dependencies>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-web</artifactId></dependency>

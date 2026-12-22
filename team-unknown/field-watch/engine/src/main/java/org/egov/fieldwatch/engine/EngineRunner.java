@@ -11,6 +11,7 @@ import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.egov.fieldwatch.store.FindingStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -20,7 +21,7 @@ public class EngineRunner {
     private static final Logger log = LoggerFactory.getLogger(EngineRunner.class);
 
     private final FieldWatchProperties properties;
-    private final ClickHouseSource source;
+    private final DeliverySource source;
     private final CampaignDay day;
     private final RuleBook rules;
     private final FindingStore store;
@@ -28,7 +29,7 @@ public class EngineRunner {
     private Instant lastRun;
     private volatile String state = "not_configured";
 
-    EngineRunner(FieldWatchProperties properties, ClickHouseSource source, CampaignDay day, RuleBook rules, FindingStore store,
+    EngineRunner(FieldWatchProperties properties, DeliverySource source, CampaignDay day, RuleBook rules, FindingStore store,
                  DemoSupervisors demo) {
         this.properties = properties;
         this.source = source;
@@ -54,6 +55,7 @@ public class EngineRunner {
             if (!day.isLoaded()) {
                 state = "loading";
                 List<Delivery> rows = source.loadDay();
+                log.info("Loaded {} deliveries", rows.size());
                 demo.seed(rows.stream().map(Delivery::areaPath).toList()); // before the first flag, so it has a supervisor
                 day.load(rows);
             }
@@ -65,11 +67,9 @@ public class EngineRunner {
                 lastRun = now;
             }
             state = "ready";
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
         } catch (Exception e) {
             state = "failed";
-            log.error("Engine run failed, will retry: {}", e.getMessage());
+            log.error("Engine run failed, will retry: {}", NestedExceptionUtils.getMostSpecificCause(e).getMessage());
         }
     }
 }

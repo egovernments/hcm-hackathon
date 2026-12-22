@@ -65,16 +65,30 @@ Run the tests with `mvn test`. They start their own temporary Postgres and need 
 |---|---|---|
 | `api` | Padma | Both API sets, allowed moves (`Move`), context fields (`ContextRules`) |
 | `checks` | Ramya | One class per check. Copy `DeliveryRateCheck` |
-| `engine`, `store`, `config` | Shivam | ClickHouse source, campaign clock, run loop, flag store, settings |
+| `engine`, `store`, `config` | Shivam | Reading HCM's database, campaign clock, run loop, flag store, settings |
 | `alerts` | Shivam | Decides which alert is due and hands it to HCM's mail service. Escalation is in `FindingStore` |
 | `resources/rules.yaml` | Ramya | Rules and limits |
 | `resources/db/migration` | Shivam | Tables. Never edit a released file. New files: Padma V100 to V199, Shivam V200 to V299, Ramya V300 to V399 |
 
 ## Add a check
 
-1. Write a class that implements `Check`, with tests just below, at and just above its limit.
-2. If it needs another column, add it to `Delivery` and to the query in `ClickHouseSource`.
+1. Write a class that implements `Check`, with tests just below, at and just above its limit. Name the evidence fields as in
+   `../api-contract/README.md`, because the dashboard has a label for each of them.
+2. If it needs other data, inject `HcmDatabase` and load it in your own class, as described below. Do not change `Delivery` or `DeliverySource`, because every check uses them. Compare arrival times with `CampaignDay.now()`.
 3. Set `enabled: true` for its rule. The engine will not start if an enabled rule has no class.
+
+## Read HCM's database
+
+The campaign records come from HCM's own Postgres tables, through the read-only `DATABASE_URL`. The flags are in our own
+database (`FIELDWATCH_DB_URL`), because that login cannot write.
+
+- `hcm.query(sql, row)` runs one SELECT in the schema of the state in `FIELDWATCH_TENANT`, so table names need no prefix.
+  It can use `:tenant`, `:campaign`, `:salt`, `:day_start`, `:day_end` and `:replay_end`.
+- `hcm.areas()` gives the area path of every project in the campaign. Select `projectid` (or `referenceid` for stock), look it
+  up there and skip rows it does not contain. Do not join `project` in SQL: Postgres misjudges that join and it takes minutes.
+- Limit big tables by `tenantid` and `createdtime` (server time). Phone time has no index.
+- Use `HcmDatabase.hashed(column, "W")` for ids, so a real id never leaves the database.
+- The team shares 20 connections. Load once and keep the result; do not query on every run.
 
 ## Alerts and escalation
 
@@ -106,7 +120,7 @@ The emails appear on `http://localhost:8025`.
 ## Rules we keep
 
 - Real data only. Tests use small made-up records, which are never shown as results.
-- Worker ids are hashed inside ClickHouse. Rows stay in memory and are never saved to a file.
+- Worker ids are hashed inside HCM's database. Rows stay in memory and are never saved to a file.
 - No names, GPS points or child data in responses or logs.
 - Use `CampaignDay.now()`, never the system time.
 - Every change to a flag writes an audit row in the same transaction.
