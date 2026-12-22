@@ -54,7 +54,8 @@ class FlagRepository {
                  ORDER BY array_position(ARRAY['high','medium','low'], f.severity), f.ack_due_at NULLS LAST, f.id
                 LIMIT :limit OFFSET :offset""").params(params).query((rs, n) -> new Dto.FlagItem(rs.getLong("id"),
                 read(rs, "body").path("title").asText(), rs.getString("severity"), rs.getString("status"), rs.getInt("level"),
-                rs.getString("worker_ref"), rs.getString("area_path"), time(rs, "event_at"), time(rs, "ack_due_at"))).list();
+                rs.getString("tenant"), rs.getString("campaign"), rs.getString("worker_ref"), rs.getString("area_path"),
+                time(rs, "event_at"), time(rs, "ack_due_at"))).list();
         long next = offset + items.size();
         return new Dto.FlagPage(items, total, next < total ? String.valueOf(next) : null);
     }
@@ -88,7 +89,8 @@ class FlagRepository {
             BigDecimal measured = rs.getBigDecimal("measured"), threshold = rs.getBigDecimal("threshold");
             return new Dto.Flag(id, status, rs.getString("severity"), rs.getInt("level"), rs.getInt("row_version"),
                     rule.path("title").asText(), explain(rule, measured, threshold), rule.path("innocent_reason").asText(),
-                    rs.getString("worker_ref"), rs.getString("area_path"), rs.getObject("day", LocalDate.class),
+                    rs.getString("tenant"), rs.getString("campaign"), rs.getString("worker_ref"), rs.getString("area_path"),
+                    rs.getObject("day", LocalDate.class),
                     new Dto.RuleInfo(rs.getString("rule_id"), rs.getInt("rule_version"), rule.path("params")),
                     measured, threshold, read(rs, "evidence"), read(rs, "context"), time(rs, "event_at"),
                     time(rs, "detected_at"), time(rs, "ack_due_at"), time(rs, "close_due_at"), actions, List.of());

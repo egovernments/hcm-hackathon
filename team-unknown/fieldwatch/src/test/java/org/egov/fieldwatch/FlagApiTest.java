@@ -47,6 +47,7 @@ class FlagApiTest {
         postgres = EmbeddedPostgres.start();
         registry.add("spring.datasource.url", () -> postgres.getJdbcUrl("postgres", "postgres"));
         registry.add("fieldwatch.auth.users", TestUsers::all);
+        registry.add("fieldwatch.tenant", () -> "aa");
     }
 
     @Autowired MockMvc mvc;
@@ -114,6 +115,15 @@ class FlagApiTest {
                 .andExpect(jsonPath("$.explanation").value("24 deliveries were recorded in 10 minutes. The limit is 20."));
         assertThat(db.sql("SELECT recipient FROM outbox").query(String.class).list()).containsExactly("s1@example.org");
         assertThat(db.sql("SELECT count(*) FROM flag").query(Long.class).single()).isEqualTo(1);
+    }
+
+    @Test
+    void aFlagSaysWhichStateCampaignAndAreaItIsAbout() throws Exception {
+        call(get("/api/flags")).andExpect(jsonPath("$.items[0].tenant").value("aa")).andExpect(jsonPath("$.items[0].campaign").value("c1"))
+                .andExpect(jsonPath("$.items[0].area_path").value("d1/b1/a1/"));
+        call(get("/api/flags/" + id)).andExpect(jsonPath("$.tenant").value("aa")).andExpect(jsonPath("$.campaign").value("c1"));
+        db.sql("UPDATE flag SET tenant = NULL").update(); // raised before the column existed
+        call(get("/api/flags/" + id)).andExpect(status().isOk()).andExpect(jsonPath("$.tenant").isEmpty());
     }
 
     @Test
