@@ -34,7 +34,8 @@ def load_settings() -> Settings:
     _load_dotenv()
     env = os.environ.get
     return Settings(
-        data_source=env("DATA_SOURCE", "sample"),
+        # On the sandbox a service is handed DATABASE_URL and nothing else, so its presence selects the real area.
+        data_source=env("DATA_SOURCE") or ("sandbox" if env("DATABASE_URL") else "sample"),
         database_url=env("DATABASE_URL", ""),
         hcm_url=env("HCM_URL", "").rstrip("/"),
         hcm_tenant=env("HCM_TENANT", "kb"),

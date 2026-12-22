@@ -112,3 +112,15 @@ def test_second_request_and_cancel_do_not_duplicate_or_strand_work(api):
     assert tasks and all(t["date"] >= "2026-12-26" for t in tasks if t["date"])      # the later request takes the work over
     for worker in api.get("/workers").json():
         assert not api.get(f"/workers/{worker['id']}/tasks", params={"on": "2026-12-23"}).json()["visits"]
+
+
+def test_data_source_follows_database_url_when_not_set(monkeypatch):
+    from app.config import load_settings
+    monkeypatch.delenv("DATA_SOURCE", raising=False)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setattr("app.config._load_dotenv", lambda: None)
+    assert load_settings().data_source == "sample"
+    monkeypatch.setenv("DATABASE_URL", "postgresql://example.invalid/db")
+    assert load_settings().data_source == "sandbox"
+    monkeypatch.setenv("DATA_SOURCE", "sample")
+    assert load_settings().data_source == "sample"
