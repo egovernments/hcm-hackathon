@@ -182,6 +182,30 @@ How HCM's status is read. **The action decides first**, because HCM Console's fi
 - no action, or another action: `drafted` becomes DRAFT, `creating` and `created` become PLANNED, `failed`
   becomes FAILED, `cancelled` becomes CANCELLED, `completed` becomes COMPLETED.
 
+### `POST /v1/campaign/_import` (many campaigns from a file)
+
+For partners who keep their plan in a spreadsheet. Send a `.csv` or `.xlsx` (first sheet) as multipart `file`, at most
+200 campaigns and 2 MB. `GET /v1/campaign/import-template.csv` gives an example to fill in.
+
+```bash
+curl -F file=@campaigns.csv "http://localhost:8080/campaign-calendar/v1/campaign/_import?dryRun=true"
+```
+
+- `dryRun=true` checks the file and saves nothing. Leave it out to add the campaigns.
+- Needed columns, in any order: `Campaign name`, `Campaign type`, `Start date`, `End date`, `Areas`. Optional:
+  `Organisation`, `Owner email`, `Stage`, `Campaign id`, `Series id`.
+- Dates are written `2027-11-10`, or are date cells in Excel. A date such as 10/11/2027 is refused, because it can be
+  read two ways.
+- `Areas` are names from the country down, with `;` between places: `Nigeria / Plateau / Jos North; Nigeria / Plateau / Bassa`.
+  Where no area list is loaded, use a column `Area codes` with district codes instead.
+- Every row gets the same checks as `addToCalendar`. A wrong row is reported with its row number and the others are still added.
+- Uploading the same file again adds nothing: its rows come back as `ALREADY_IN_CALENDAR`. A campaign already in the
+  calendar is not changed by an upload; use `syncToCalendar`.
+- A cell can't have a line break in a `.csv`, and a file can have at most 1,000 rows counting empty ones.
+
+It returns `rows`, `added`, `alreadyInCalendar`, `failed`, and `results[]` with the row, the name, what happened, the
+number of overlaps (`flags`) and any errors. A file that can't be read gives `400 INVALID_CAMPAIGN_FILE`.
+
 ### `POST /v1/campaign/_search`
 
 `{"SearchCriteria": {"area"?, "country"?, "tenantId"?, "ids"?, "externalIds"?, "boundaryCodes"?, "projectTypes"?, "tags"?, "sourceSystem"?, "status"?, "fromDate"?, "toDate"?, "limit"? (1-200, default 50), "offset"?}}`
