@@ -400,6 +400,20 @@ async function phaseOffline(): Promise<void> {
     return 'tenant boundary searched every time; the late result added STUB_OTHER';
   });
 
+  await check('only one unscoped search runs at a time', async () => {
+    clearBoundaryHints();
+    const { client, searched } = stubSearch(() => [], 150);
+    const scans = () => searched.filter((code) => !code).length;
+    await checkDuplicate(DOOR, { client });
+    await checkDuplicate(HUNDRED_METRES_AWAY, { client });
+    assert(scans() === 1, `two quick checks started ${scans()} unscoped searches`);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    await checkDuplicate(DOOR, { client });
+    assert(scans() === 2, 'no new unscoped search after the first one finished');
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    return 'a second check while one was running started none';
+  });
+
   await check('a failed boundary search is not reported as clear', async () => {
     clearBoundaryHints();
     const { client } = stubSearch(() => {

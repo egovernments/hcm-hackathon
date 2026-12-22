@@ -130,12 +130,15 @@ export async function checkDuplicate(
   };
 }
 
+let scanning = false;
+
 /**
  * Search the tenant's boundary and any learned for this cell, in parallel.
  *
  * A cell with nothing learned also gets an unscoped search, which is **not**
  * awaited: it outlives this answer and teaches the next door which other
- * boundaries have households here.
+ * boundaries have households here. Only one of those runs at a time: on the
+ * sandbox, two at once slow a scoped search from 50 ms to 3-7 s.
  */
 async function search(
   request: DuplicateCheckRequest,
@@ -147,11 +150,22 @@ async function search(
   const home = tenantBoundaryCode();
   const codes = [...new Set([...(home ? [home] : []), ...learned])];
 
-  if (!learned.length) {
+  // No boundary configured or learned: the unscoped search is all there is.
+  if (!codes.length) {
     const unscoped = client.searchHouseholdsNear(lat, lng, radiusM);
     void unscoped.then((households) => learnFrom(lat, lng, households)).catch(() => undefined);
-    // No boundary configured: the unscoped search is all there is.
-    if (!codes.length) return unscoped;
+    return unscoped;
+  }
+
+  if (!learned.length && !scanning) {
+    scanning = true;
+    void client
+      .searchHouseholdsNear(lat, lng, radiusM)
+      .then((households) => learnFrom(lat, lng, households))
+      .catch(() => undefined)
+      .finally(() => {
+        scanning = false;
+      });
   }
 
   const settled = await Promise.allSettled(

@@ -68,7 +68,8 @@ So the answer always comes from **scoped** searches, run in parallel:
 
 A cell with nothing learned also starts an **unscoped** search in the
 background. It is never awaited; when it lands it teaches the cell which other
-boundaries have households there.
+boundaries have households there. Only one runs at a time: one scan leaves a
+scoped search under 200 ms, two push it to 3-7 s, past the budget.
 
 "Clear" is only said when every scoped search answered. If one failed and
 nothing was found, the worker hears "couldn't check".
@@ -102,8 +103,9 @@ first check, and `clear` 100 m south, both under 2 s.
 
 ## Status
 
-**Passes offline; not yet run against the sandbox.** `HCM_URL` was not
-available when this was built, so no live timing exists for this version.
+**Passing against the sandbox** on 22 Dec: `possible_match` in 55 ms at a
+household written with no boundary, `clear` 100 m south in 48 ms. Not yet
+tested on the deployed app.
 
 ## Known issues
 
