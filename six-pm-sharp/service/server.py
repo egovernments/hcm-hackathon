@@ -121,5 +121,10 @@ def make_handler(settings: Settings, rules: dict, days: Days = None):
 
 def build(settings: Settings) -> ThreadingHTTPServer:
     rules = rules_mod.load(settings.rules_path)
-    days = Days(Store(settings.store_path), rules)
+    if settings.data_source == "postgres":
+        from . import campaign as campaign_mod, pg, read
+        layer = read.ReadLayer(campaign_mod.load(settings.campaign_path), pg.runner(settings))
+        days = Days(Store(settings.store_path), rules, facts_for=layer.day_facts, today=settings.today, known_days=layer.days)
+    else:
+        days = Days(Store(settings.store_path), rules)
     return ThreadingHTTPServer((settings.host, settings.port), make_handler(settings, rules, days))

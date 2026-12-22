@@ -53,6 +53,8 @@ Read from environment variables. None are needed to start.
 | `PORT` | Port to listen on | `8080` |
 | `CLICKHOUSE_HOST`, `CLICKHOUSE_USER`, `CLICKHOUSE_PASSWORD` | Read-only login for the shared database. All three must be set, otherwise the service runs on sample data | not set |
 | `CLICKHOUSE_DATABASE` | Database name | `analytics` |
+| `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`, `PGSSLMODE` | Read-only login for the shared Postgres database. With host, database, user and password set, the service reads real aggregates for the campaign in `campaign.json` (needs `pip install -r requirements.txt`). See [../docs/read-layer.md](../docs/read-layer.md) | not set |
+| `TODAY` | The campaign day treated as today when reading the shared database | `2` |
 | `STORE_PATH` | Where the SQLite store file is kept | the system temp folder |
 
 Never put these values in the repo.
