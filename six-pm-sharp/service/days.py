@@ -1,4 +1,6 @@
 """What the API does for one day: run, read, decide, change the plan, check it, confirm it."""
+import math
+
 from . import evaluate as evaluate_mod
 from . import plan as plan_mod
 from . import sample
@@ -45,16 +47,81 @@ class Days:
         run, recs, decisions, changes = self._state(day)
         facts = run["facts"]
         versions = self.store.versions(day)
+        shown = [dict(r, decision=decisions.get(r["key"]), follow_up=_follow_up(r, decisions.get(r["key"]), run["run_no"])) for r in recs]
         return dict(
             day=day, today=self.today, editable=day >= self.today, source=run["source"],
             run=dict(number=run["run_no"], at=run["at"], include_late=run["include_late"], rules_version=run["rules_version"]),
             teams=facts["teams"],
-            recommendations=[dict(r, decision=decisions.get(r["key"])) for r in recs],
+            recommendations=shown,
             open=sum(1 for r in recs if r["key"] not in decisions),
+            no_reply=sum(1 for r in shown if r["follow_up"] and r["follow_up"]["status"] == "no_reply"),
+            resolved=self._resolved(day, recs, decisions),
             plan=dict(teams=plan_mod.build(facts, recs, decisions, changes), changes=changes,
                       check=plan_mod.check(facts, recs, decisions, changes),
                       versions=[dict(version=v["version"], at=v["at"], total=v["total"]) for v in versions],
                       confirmed=bool(versions) and versions[-1]["changes"] == changes and versions[-1]["decisions"] == _acts(decisions)))
+
+    def _resolved(self, day, recs, decisions):
+        """Decided risks that the latest run no longer raises."""
+        current = {r["key"] for r in recs}
+        out = []
+        for key, d in sorted(decisions.items()):
+            if key in current:
+                continue
+            rec = self.store.earlier_recommendation(day, key)
+            if rec:
+                out.append(dict(key=key, name=rec["name"], place=rec["place"], action=rec["actions"][d["action"]]["label"]))
+        return out
+
+    def summary(self, day):
+        """What went well, what went badly and what was done, from the day's run and decisions."""
+        v = self.view(day)
+        teams = v["teams"]
+        met = [t for t in teams if t["sync"] != "none" and t["done"] >= t["planned"] * (1 - plan_mod.BUFFER)]
+        below = [t for t in teams if t["sync"] != "none" and t not in met]
+        silent = [t for t in teams if t["sync"] == "none"]
+        planned, done = sum(t["planned"] for t in teams), sum(t["done"] for t in teams)
+        well = [f"{t['name']} reached {t['done']} of {t['planned']}." for t in met]
+        well += [f"{r['name']} in {r['place']} is no longer raised after: {r['action']}." for r in v["resolved"]]
+        badly = [f"{t['name']} reached {t['done']} of {t['planned']}, {t['planned'] - t['done']} short." for t in below]
+        badly += [f"{t['name']} sent no data." for t in silent]
+        badly += [r["what"] for r in v["recommendations"] if r["severity"] in ("critical", "high") and r["rule_id"] not in ("coverage_below_plan", "nothing_received")]
+        decided = [dict(key=r["key"], name=r["name"], place=r["place"], action=r["actions"][r["decision"]["action"]]["label"],
+                        note=r["decision"]["note"], follow_up=(r["follow_up"] or {}).get("status"))
+                   for r in v["recommendations"] if r["decision"]]
+        versions = v["plan"]["versions"]
+        return dict(day=day, source=v["source"], run=v["run"],
+                    totals=dict(planned=planned, done=done, percent=round(100 * done / planned) if planned else 0,
+                                teams=len(teams), teams_met=len(met), teams_below=len(below), teams_no_data=len(silent)),
+                    went_well=well, went_badly=badly, decided=decided,
+                    still_open=[dict(key=r["key"], name=r["name"], place=r["place"], severity=r["severity"])
+                                for r in v["recommendations"] if not r["decision"]],
+                    no_reply=v["no_reply"],
+                    plan=dict(confirmed=v["plan"]["confirmed"], version=versions[-1]["version"] if versions else None,
+                              total=v["plan"]["check"]["total"]))
+
+    def campaign(self):
+        """Reach per day, each team's total and the risks raised and decided, from the stored runs up to today."""
+        days, team_totals, total_days, planned_day = [], {}, None, 0
+        for day in [d for d in self.known_days() if d <= self.today]:
+            run, recs, decisions, _ = self._state(day)
+            teams, total_days = run["facts"]["teams"], run["facts"]["total_days"]
+            planned_day = sum(t["planned"] for t in teams)
+            done = sum(t["done"] for t in teams)
+            days.append(dict(day=day, planned=planned_day, done=done, percent=round(100 * done / planned_day) if planned_day else 0,
+                             risks=len(recs), decided=sum(1 for r in recs if r["key"] in decisions),
+                             open=sum(1 for r in recs if r["key"] not in decisions)))
+            for t in teams:
+                row = team_totals.setdefault(t["id"], dict(id=t["id"], name=t["name"], planned=0, done=0))
+                row["planned"] += t["planned"]
+                row["done"] += t["done"]
+        done = sum(d["done"] for d in days)
+        target = planned_day * (total_days or 0)
+        pace = done / len(days) if days else 0
+        return dict(source=self.store.latest_run(days[-1]["day"])["source"] if days else None, today=self.today, total_days=total_days,
+                    target=target, done=done, left=max(0, target - done), percent=round(100 * done / target) if target else 0,
+                    finish_day=math.ceil(target / pace) if pace else None,
+                    days=days, teams=sorted(team_totals.values(), key=lambda t: t["id"]))
 
     # deciding
     def decide(self, day, key, action, note="", confirmed=False):
@@ -67,7 +134,7 @@ class Days:
             raise Refused("No such action for this recommendation.", 400)
         if rec["actions"][action].get("needs_confirmation") and not confirmed:
             raise Refused("This action affects a person's pay or record. Confirm it to go ahead.", 409, needs_confirmation=True)
-        self.store.decide(day, key, action, str(note)[:500])
+        self.store.decide(day, key, action, str(note)[:500], self.store.latest_run(day)["run_no"])
         return self.view(day)
 
     def undo(self, day, key):
@@ -138,6 +205,22 @@ class Days:
             total=check["total"], warnings=check["warnings"], changes=changes, decisions=_acts(decisions),
             teams=[dict(id=t["id"], target=t["target"], parts=t["parts"], tell=t["tell"]) for t in teams]))
         return self.view(day)
+
+
+def _follow_up(rec, decision, run_no):
+    """For an action with a check time: waiting until a later run, then 'no reply' if that run still raises the risk."""
+    if not decision or decision["action"] >= len(rec["actions"]):
+        return None
+    action = rec["actions"][decision["action"]]
+    if not action.get("check_by"):
+        return None
+    if decision["run_no"] >= run_no:
+        return dict(status="waiting", check_by=action["check_by"])
+    nxt = decision["action"] + 1
+    more = nxt < len(rec["actions"])
+    return dict(status="no_reply", check_by=action["check_by"], next_action=nxt if more else None,
+                next_label=rec["actions"][nxt]["label"] if more else None,
+                text=f"'{action['label']}' did not clear this: the next run still raises it.")
 
 
 def _acts(decisions):
