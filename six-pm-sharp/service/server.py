@@ -105,7 +105,10 @@ def make_handler(settings: Settings, rules: dict, days: Days = None, sessions: S
                 raise Refused("Sign-in is not set up on this service.", 404)
             body = self._body()
             try:
-                token, user = sessions.sign_in(settings.hcm_url, settings.login_tenant, body.get("username"), body.get("password"), self.client_address[0])
+                if "token" in body:  # the HCM Console is already signed in
+                    token, user = sessions.sign_in_with_token(settings.hcm_url, body.get("token"), self.client_address[0])
+                else:
+                    token, user = sessions.sign_in(settings.hcm_url, settings.login_tenant, body.get("username"), body.get("password"), self.client_address[0])
             except SignInFailed as e:
                 raise Refused(str(e), 401) from None
             return self._json(dict(state, signed_in=True, name=user["name"], roles=user["roles"]), cookie=token)

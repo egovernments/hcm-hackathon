@@ -44,11 +44,32 @@ def hcm_login(hcm_url, tenant, username, password, timeout=15):
     return dict(id=user["uuid"], name=str(user.get("name") or user.get("userName") or "HCM user")[:60], roles=roles)
 
 
+def hcm_user(hcm_url, token, timeout=15):
+    """Ask HCM whose token this is: the token the HCM Console already holds for its signed-in user. Returns dict(id, name, roles)."""
+    url = hcm_url.rstrip("/") + "/user/_details?" + urllib.parse.urlencode(dict(access_token=token))
+    if not url.startswith(("https://", "http://")):
+        raise SignInFailed("The HCM address is not set up correctly.")
+    req = urllib.request.Request(url, data=b"", method="POST")  # noqa: S310 - scheme checked above
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310
+            user = json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        with e:
+            raise SignInFailed("Your HCM Console session is not valid any more. Sign in to the HCM Console again." if e.code in (400, 401, 403)
+                               else "HCM could not be reached. Try again.") from None
+    except (urllib.error.URLError, TimeoutError, ValueError):
+        raise SignInFailed("HCM could not be reached. Try again.") from None
+    if not isinstance(user, dict) or not user.get("uuid"):
+        raise SignInFailed("Your HCM Console session is not valid any more. Sign in to the HCM Console again.")
+    roles = sorted({r.get("code") for r in user.get("roles") or [] if r.get("code")})
+    return dict(id=user["uuid"], name=str(user.get("name") or user.get("userName") or "HCM user")[:60], roles=roles)
+
+
 class Sessions:
     """Signed-in people, in memory. A restart signs everyone out."""
 
-    def __init__(self, login=hcm_login, allowed_roles=(), now=time.time):
-        self.login, self.allowed, self.now = login, set(allowed_roles), now
+    def __init__(self, login=hcm_login, allowed_roles=(), now=time.time, who=hcm_user):
+        self.login, self.who, self.allowed, self.now = login, who, set(allowed_roles), now
         self._by_token, self._tries, self._lock = {}, {}, threading.Lock()
 
     def sign_in(self, hcm_url, tenant, username, password, address=""):
@@ -59,7 +80,20 @@ class Sessions:
             if len(recent) >= MAX_TRIES:
                 raise SignInFailed("Too many attempts. Wait a minute and try again.")
             self._tries[address] = recent + [self.now()]
-        user = self.login(hcm_url, tenant, username.strip()[:100], password[:200])
+        return self._open(self.login(hcm_url, tenant, username.strip()[:100], password[:200]))
+
+    def sign_in_with_token(self, hcm_url, token, address=""):
+        """The HCM Console is already signed in: its token is checked with HCM and then dropped."""
+        if not isinstance(token, str) or not 10 <= len(token) <= 4000:
+            raise SignInFailed("Sign in to the HCM Console first.")
+        with self._lock:
+            recent = [t for t in self._tries.get(address, []) if t > self.now() - WINDOW]
+            if len(recent) >= MAX_TRIES * 4:
+                raise SignInFailed("Too many attempts. Wait a minute and try again.")
+            self._tries[address] = recent + [self.now()]
+        return self._open(self.who(hcm_url, token))
+
+    def _open(self, user):
         if self.allowed and not self.allowed & set(user["roles"]):
             raise SignInFailed("This HCM account does not have a supervisor role for this screen.")
         token = secrets.token_urlsafe(32)
