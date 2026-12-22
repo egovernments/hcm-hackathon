@@ -69,8 +69,11 @@ ul,ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:
  padding:11px 15px;display:flex;align-items:center;gap:12px}
 .lb.lead{background:var(--live);color:var(--live-on);border-color:var(--live)}
 .lb .rk{font-weight:850;font-size:20px;min-width:1.6em;font-variant-numeric:tabular-nums}
-.lb .nm{font-weight:800;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;
+.lb .nmwrap{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.lb .nm{font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lb .next{font-size:11.5px;opacity:.8;overflow:hidden;text-overflow:ellipsis;
  white-space:nowrap}
+.lb .next b{font-weight:800}
 .lb .tot{font-family:var(--mono);font-weight:850;font-size:20px;
  font-variant-numeric:tabular-nums}
 .bars{display:flex;gap:8px;flex:none;margin-right:14px}
@@ -81,6 +84,8 @@ ul,ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:
  text-align:center;text-transform:uppercase;letter-spacing:.04em}
 .lb .flag{font-size:11px;font-weight:800;color:var(--hot);white-space:nowrap}
 .unranked{border-style:dashed;opacity:.7;font-size:12.5px}
+.lb.shared{background:transparent;border-style:dashed;font-size:12.5px;opacity:.85}
+.lb.shared .nm{font-weight:650;white-space:normal}
 .row{background:var(--surface);border:2.5px solid var(--tier);border-radius:10px;
  padding:12px 15px}
 .row.now{background:var(--live);color:var(--live-on);border-color:var(--live)}
@@ -156,7 +161,8 @@ body.tv .lb{padding:0 calc(1.2*var(--u));gap:calc(1.2*var(--u));
  border-width:calc(.2*var(--u));border-radius:calc(.56*var(--u));
  min-height:0;overflow:hidden}
 body.tv .lb .rk{font-size:calc(2.2*var(--u))}
-body.tv .lb .nm{font-size:calc(2*var(--u))}
+body.tv .lb .nm{font-size:calc(1.75*var(--u))}
+body.tv .lb .next{font-size:calc(1.05*var(--u))}
 body.tv .lb .tot{font-size:calc(2.4*var(--u))}
 body.tv .lb .logo{width:calc(2.6*var(--u));height:calc(2.6*var(--u))}
 body.tv .bars{gap:calc(.5*var(--u));margin-right:calc(.9*var(--u))}
@@ -390,6 +396,15 @@ function renderBoard(){
                              .sort((a,b) => a.rank - b.rank);
   const rest = scores.teams.filter(t => !t.ranked);
 
+  // A tip every team shares is a notice, not guidance. Lift those out so each
+  // row shows what is specific to that team.
+  const freq = {};
+  ranked.forEach(t => (t.next||[]).forEach(n => freq[n.do] = (freq[n.do]||0)+1));
+  const shared = Object.entries(freq)
+                       .filter(([,c]) => ranked.length > 1 && c === ranked.length)
+                       .map(([d]) => d);
+  const sharedSet = new Set(shared);
+
   const rows = ranked.map(t => {
     const bars = AREAS.map(([k,label]) => {
       const a = t.areas[k] || {score:0,max:0};
@@ -404,7 +419,11 @@ function renderBoard(){
            ⚑ ${t.flags.length} to review</span>` : "";
     return `<li class="lb${t.rank===1?" lead":""}">
       <span class="rk">${t.rank}</span>${logoOf(t.slug)}
-      <span class="nm">${esc(t.name)}</span>${flag}
+      <span class="nmwrap"><span class="nm">${esc(t.name)}</span>${
+        (() => {
+          const n = (t.next||[]).find(x => !sharedSet.has(x.do)) || (t.next||[])[0];
+          return n ? `<span class="next">↑ ${esc(n.do)} <b>+${n.worth}</b></span>` : "";
+        })()}</span>${flag}
       <span class="bars">${bars}</span>
       <span class="tot">${t.total}</span></li>`;
   }).join("");
@@ -413,7 +432,10 @@ function renderBoard(){
     ? `<li class="lb unranked"><span class="nm">Not yet ranked —
         ${esc(rest.map(t=>t.name).join(", "))}</span>
         <span>${esc(rest[0].why_unranked||"")}</span></li>` : "";
-  el.innerHTML = rows + tail;
+  const note = shared.length
+    ? `<li class="lb shared"><span class="nm">Everyone can gain:
+        ${esc(shared.join(" · "))}</span></li>` : "";
+  el.innerHTML = note + rows + tail;
 }
 
 async function load(){

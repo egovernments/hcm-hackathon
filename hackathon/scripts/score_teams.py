@@ -116,7 +116,7 @@ def score_team(slug, name, usecase):
                 "stats": {"commits": len(commits), "files": 0, "added": 0},
                 "why_unranked": "no code pushed yet"}
 
-    areas = {}
+    areas, tips = {}, []
 
     # ---- Delivery: do their builds pass ------------------------------
     # Delivery is a BONUS, never part of the base. As a scored area it made
@@ -135,19 +135,29 @@ def score_team(slug, name, usecase):
         bonus = 0
         delivery = {"max": DELIVERY_BONUS, "score": 0, "bonus": True,
                     "note": "no CI yet — add one, it can only help"}
+        tips.append(("Add a CI workflow that builds and tests", DELIVERY_BONUS))
 
     # ---- Hygiene: five equal checks ----------------------------------
     h, hn = 0, []
     if not junk: h += 5
-    else: hn.append(f"{len(junk)} dependency/build files committed")
+    else:
+        hn.append(f"{len(junk)} dependency/build files committed")
+        tips.append((f"Stop committing build output and node_modules "
+                     f"({len(junk)} files)", 5))
     if not big: h += 5
-    else: hn.append(f"{len(big)} very large files")
+    else:
+        hn.append(f"{len(big)} very large files")
+        tips.append((f"Remove {len(big)} very large committed files", 5))
     if any(DOC.search(f["filename"]) for f in authored): h += 5
-    else: hn.append("no README or spec")
+    else:
+        hn.append("no README or spec")
+        tips.append(("Add a README explaining what you built", 5))
     allprs = gh(f"repos/{REPO}/pulls?state=all&per_page=100", []) or []
     prs = [p for p in allprs if (p.get("head") or {}).get("ref", "").startswith(slug)]
     if prs: h += 5
-    else: hn.append("no pull request opened")
+    else:
+        hn.append("no pull request opened")
+        tips.append(("Open a pull request — no approval needed", 5))
     if adds and len(authored) <= 150: h += 5
     elif adds: hn.append("very wide change set")
     areas["hygiene"] = {"max": 25, "score": h, "note": "; ".join(hn) or "clean"}
@@ -168,6 +178,12 @@ def score_team(slug, name, usecase):
            or (len(m) >= 20 and m.lower() not in ("fix", "update", "changes", "wip")):
             good += 1
     m_score = round(7 * good / len(commits)) if commits else 0
+    if t_score < 10:
+        tips.append(("Add tests next to your code", 10 - t_score))
+    if m_score < 7:
+        tips.append(("Write commit messages that say what changed", 7 - m_score))
+    if c_score < 8:
+        tips.append(("Commit in smaller, focused changes", 8 - c_score))
     areas["craft"] = {"max": 25, "score": t_score + c_score + m_score,
                       "note": f"{len(tests)} test files, {len(commits)} commits, "
                               f"{good} clear messages"}
@@ -177,13 +193,19 @@ def score_team(slug, name, usecase):
     paths = " ".join(f["filename"] for f in authored)
     p, pn = 0, []
     if PLATFORM.search(paths) or PLATFORM.search(body): p += 10
-    else: pn.append("no visible HCM/DIGIT integration")
+    else:
+        pn.append("no visible HCM/DIGIT integration")
+        tips.append(("Call an existing HCM/DIGIT service instead of rebuilding it", 10))
     if any(re.search(r"(?i)(application\.(properties|ya?ml)|\.env|mdms|config)", f["filename"])
            for f in authored): p += 8
-    else: pn.append("no externalised configuration")
+    else:
+        pn.append("no externalised configuration")
+        tips.append(("Move settings into config or env, not hardcoded", 8))
     hc = HARDCODED.findall(body)
     if not hc: p += 7
-    else: pn.append(f"{len(hc)} hardcoded environment URLs")
+    else:
+        pn.append(f"{len(hc)} hardcoded environment URLs")
+        tips.append((f"Replace {len(hc)} hardcoded environment URLs", 7))
     areas["platform"] = {"max": 25, "score": p, "note": "; ".join(pn) or "well integrated"}
 
     possible = sum(a["max"] for a in areas.values())
@@ -196,6 +218,8 @@ def score_team(slug, name, usecase):
         "slug": slug, "name": name, "usecase": usecase,
         "ranked": ranked, "total": total if ranked else None,
         "areas": areas, "flags": flags,
+        "next": [{"do": d, "worth": w}
+                 for d, w in sorted(tips, key=lambda x: -x[1])[:3] if w > 0],
         "stats": {"commits": len(commits), "files": len(authored), "added": adds},
         "why_unranked": None if ranked else
             f"needs {MIN_COMMITS} commits with code ({len(commits)} so far)",

@@ -101,5 +101,10 @@ wall display is worse than a missed one.
 **Not yet ranked.** A team needs 3 commits containing code before it appears,
 so a late start shows as "not yet ranked" rather than last place.
 
+**How a team raises its score.** Each leaderboard row shows the single
+highest-value thing that team could do next, with the points it is worth.
+Advice every team shares is lifted into one line above the table, so a row
+only ever shows what is specific to that team.
+
 Views: `?tv=1` rotates activity and leaderboard every 40s; `?tv=1&view=board`
 or `&view=activity` pins one.
