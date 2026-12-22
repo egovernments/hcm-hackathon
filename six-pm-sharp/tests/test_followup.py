@@ -98,6 +98,19 @@ class SummaryTest(unittest.TestCase):
         self.assertEqual((c["target"], c["done"], c["left"], c["percent"]), (10800, 2852, 7948, 26))
         self.assertEqual(c["finish_day"], 8)
         self.assertEqual(sum(t["done"] for t in c["teams"]), c["done"])
+        self.assertEqual(c["arrived_later"], 0)
+
+    def test_campaign_summary_counts_records_that_arrived_after_their_days_run(self):
+        def more_from_day_one(day, include_late=False):
+            facts = sample.day_facts(day, include_late=include_late)
+            if day == 2:
+                facts["done_before"] += 400  # 400 of Day 1's children reached the server after Day 1's run
+            return facts
+
+        c = Days(Store(Path(self.dir.name) / "late.sqlite"), RULES, facts_for=more_from_day_one).campaign()
+        self.assertEqual([(d["day"], d["done"]) for d in c["days"]], [(1, 1361), (2, 1491)])
+        self.assertEqual((c["arrived_later"], c["done"], c["left"]), (400, 3252, 7548))
+        self.assertEqual(c["finish_day"], 7)  # the same sum as the will-not-finish rule: 10800 / (3252 / 2)
         self.assertEqual(c["days"][1]["open"], 9)
 
 

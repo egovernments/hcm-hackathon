@@ -134,7 +134,11 @@ class Days:
                               total=v["plan"]["check"]["total"]))
 
     def campaign(self):
-        """Reach per day, each team's total and the risks raised and decided, from the stored runs up to today."""
+        """Reach per day, each team's total and the risks raised and decided, from the stored runs up to today.
+
+        days and teams count each day as of its own run. done, left, percent and finish_day also count arrived_later:
+        records of earlier days that reached the server after that day's run.
+        """
         days, team_totals, total_days, planned_day = [], {}, None, 0
         for day in [d for d in self.known_days() if d <= self.today]:
             run, recs, decisions, _ = self._state(day)
@@ -148,11 +152,14 @@ class Days:
                 row = team_totals.setdefault(t["id"], dict(id=t["id"], name=t["name"], planned=0, done=0))
                 row["planned"] += t["planned"]
                 row["done"] += t["done"]
-        done = sum(d["done"] for d in days)
+        # Earlier days as the latest run knew them: records that arrived after a day's own run count here, as they do in the rules.
+        at_runs = sum(d["done"] for d in days)
+        later = max(0, run["facts"].get("done_before", 0) - sum(d["done"] for d in days[:-1])) if days else 0
+        done = at_runs + later
         target = planned_day * (total_days or 0)
         pace = done / len(days) if days else 0
         return dict(source=self.store.latest_run(days[-1]["day"])["source"] if days else None, today=self.today, total_days=total_days,
-                    target=target, done=done, left=max(0, target - done), percent=round(100 * done / target) if target else 0,
+                    target=target, done=done, arrived_later=later, left=max(0, target - done), percent=round(100 * done / target) if target else 0,
                     finish_day=math.ceil(target / pace) if pace else None,
                     days=days, teams=sorted(team_totals.values(), key=lambda t: t["id"]))
 

@@ -176,7 +176,7 @@
             ? '<div class="c1" title="Day ' + d.day + ': not started"><b class="small">not started</b><i style="height:0"></i></div>'
             : '<div class="c1" title="Day ' + d.day + ': ' + fmt(d.done) + ' children, plan ' + fmt(d.planned) + '"><b>' + fmt(d.done) + '</b><i style="height:' + (d.done / mx * 100) + '%"></i></div>')).join('') +
           '</div><div class="colx">' + all.map((d) => '<span>Day ' + d.day + '</span>').join('') + '</div></div>' +
-          '<span class="small">Each day is counted as of its evening run. Records that arrive later are added when that day is refreshed.</span></div></div>' +
+          '<span class="small">Each column is the day as of its evening run.' + (c.arrived_later ? ' ' + fmt(c.arrived_later) + ' more children from earlier days arrived after their run. They are in the totals above, not in the columns or the team rows.' : '') + '</span></div></div>' +
           '<div class="panel"><div class="ph"><h3 class="grow">By team · Day 1 to Day ' + c.today + '</h3><span class="small">Against the plan for these days</span></div><div class="pb">' + c.teams.map((t) => {
             const p = pct(t.done, t.planned), k = kind(p);
             return '<div><div class="row between" style="margin-bottom:5px"><span class="strong">' + esc(t.name) + '</span><span class="row"><span class="small num">' + fmt(t.done) + ' of ' + fmt(t.planned) + ' · ' + p + '%</span><span class="pill ' + k[0] + '">' + k[1] + '</span></span></div>' +
