@@ -8,7 +8,7 @@ const read = (f) => JSON.parse(readFileSync(new URL(f, import.meta.url), "utf8")
 
 /** Fills an empty calendar. Districts and HCM campaigns come from live HCM when it is configured. */
 export const seed = async (store, { live = false, today }) => {
-  const options = { timeZone: config.timeZone, districtLevel: config.hcm.districtLevel };
+  const options = { timeZone: config.timeZone, districtLevel: config.hcm.districtLevel, exclude: config.hcm.exclude };
   if (live) applyHcm(store, await fetchHcm(), options);
   else {
     const sample = read("./hcm-sample.json");
