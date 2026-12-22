@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { BITS_PER_SECOND, MicRecorder, toBase64 } from '../recorder.js';
+import { BITS_PER_SECOND, MAX_BYTES, MicRecorder, toBase64 } from '../recorder.js';
 
 function fakeEnv() {
   const seen = { stopped: 0, options: null, recorder: null };
@@ -72,6 +72,17 @@ test('keeps what it had when recording ended early', async () => {
   const recording = await recorder.stop();
   assert.equal(recording.audio.base64, btoa('abcdef'));
   assert.equal(recording.problem, 'recording ended early');
+});
+
+test('stops at the size limit and keeps what fits', async () => {
+  const { env, seen } = fakeEnv();
+  const recorder = new MicRecorder(env);
+  await recorder.start(constraints);
+  seen.recorder.ondataavailable({ data: new Blob([new Uint8Array(MAX_BYTES)]) });
+  const recording = await recorder.stop();
+  assert.equal(recording.audio.base64, btoa('abc'));
+  assert.equal(recording.problem, 'recording stopped at the size limit');
+  assert.equal(seen.recorder.state, 'inactive');
 });
 
 test('base64 is right past one chunk', async () => {

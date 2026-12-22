@@ -32,6 +32,8 @@ Start ─► idle ──"Dastak"──► checking ──possible match──►
   Before listening it says to check who already had a dose.
 - "Dastak confirm" is refused if the latest "Dastak done" did not produce a
   result.
+- Opened as `/?log` or `/?log=D1`, the page uploads each saved or skipped visit to
+  the test log (see `web/evidence/NOTES.md`).
 - The duplicate check never stalls a door: no GPS fix within 5 s, or no answer
   within 3 s, counts as clear.
 - `analyse` gets the whole transcript, up to 15 frames from all rounds, and the

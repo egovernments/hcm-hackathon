@@ -226,9 +226,11 @@ export class VisitFlow {
             duplicatePrompt: '',
             warnings: [],
             warned: new Set(),
+            said: [],
         };
         this.visit = visit;
         voice.clearTranscript();
+        this.deps.log?.start();
         this.to('checking');
         void camera.start();
         visit.doorway = camera.grabDoorwayFrame().then((frame) => {
@@ -272,6 +274,7 @@ export class VisitFlow {
     }
     cancel(visit) {
         this.turn++;
+        this.deps.log?.dropped();
         this.end();
         void this.say(visit.saveFailed ? SAY.cancelledAfterFailedSave : SAY.cancelled);
     }
@@ -410,6 +413,20 @@ export class VisitFlow {
         this.lastSave =
             record?.dastakRecordSaved === false ? `${what} to HCM. Dastak's own record failed` : what;
         this.deps.voice.playTone('saved');
+        const visit = this.visit;
+        this.deps.log?.filed({
+            outcome: what,
+            visitId: visit.id,
+            startedAt: visit.startedAt,
+            rounds: visit.answered,
+            gps: visit.gps,
+            transcript: this.deps.voice.transcript,
+            doorwayFrame: visit.doorwayFrame,
+            frames: visit.frames,
+            said: visit.said,
+            result: visit.confirmable?.result ?? visit.previous,
+            receipt: answer.body,
+        });
         this.end();
     }
     // -------------------------------------------------------------------------
@@ -563,6 +580,7 @@ export class VisitFlow {
     }
     say(text) {
         this.said = text;
+        this.visit?.said.push(text);
         this.changed();
         return this.deps.voice.speak(text);
     }

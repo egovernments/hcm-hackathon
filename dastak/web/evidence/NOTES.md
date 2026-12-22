@@ -5,7 +5,11 @@ team's test log: a Drive folder (photos, audio, transcript) and one row in the
 "Runs" tab. The receiver is a Google Apps Script,
 `specs/evidence-apps-script.gs`, whose header documents the payload.
 
-The visit app (`/`) saves nothing here.
+The visit app saves nothing here unless opened as `/?log`. Then each saved or
+skipped visit uploads by itself: photos, audio, transcript, what Dastak said, and
+the result. `/?log=D1` puts `D1` in the Test column. Cancelled visits are never
+uploaded. The audio is a second mic stream (opus, 16 kbit/s, cut off under
+10 MB); `&record=0` turns it off.
 
 ## Pages
 

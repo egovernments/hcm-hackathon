@@ -94,11 +94,35 @@ export interface Screen {
   lastSave: string;
 }
 
+/** A filed visit or skip, for the test log. Cancelled visits are never reported. */
+export interface VisitLog {
+  outcome: 'Visit saved' | 'Skip saved';
+  visitId: string;
+  startedAt: string;
+  rounds: number;
+  gps: Gps | null;
+  transcript: string;
+  doorwayFrame: string;
+  frames: string[];
+  said: string[];
+  result?: VisitResult;
+  /** The server's answer to the save. */
+  receipt: unknown;
+}
+
+/** Told when a visit opens, then whether it was filed or dropped. */
+export interface VisitLogger {
+  start(): void;
+  filed(log: VisitLog): void;
+  dropped(): void;
+}
+
 export interface FlowDeps {
   voice: VoiceEngine;
   camera: CameraModule;
   fetch: typeof fetch;
   onChange?: (screen: Screen) => void;
+  log?: VisitLogger;
   now?: () => Date;
   newId?: () => string;
   timings?: Partial<Timings>;
@@ -143,6 +167,8 @@ interface Visit {
   /** Camera problems, held until the worker is not expected to be talking. */
   warnings: string[];
   warned: Set<string>;
+  /** Every line spoken during this visit. */
+  said: string[];
 }
 
 interface Answer {
@@ -325,9 +351,11 @@ export class VisitFlow {
       duplicatePrompt: '',
       warnings: [],
       warned: new Set(),
+      said: [],
     };
     this.visit = visit;
     voice.clearTranscript();
+    this.deps.log?.start();
     this.to('checking');
 
     void camera.start();
@@ -374,6 +402,7 @@ export class VisitFlow {
 
   private cancel(visit: Visit): void {
     this.turn++;
+    this.deps.log?.dropped();
     this.end();
     void this.say(visit.saveFailed ? SAY.cancelledAfterFailedSave : SAY.cancelled);
   }
@@ -506,11 +535,25 @@ export class VisitFlow {
     return answer;
   }
 
-  private saved(what: string, answer: Answer): void {
+  private saved(what: VisitLog['outcome'], answer: Answer): void {
     const record = answer.body as { dastakRecordSaved?: boolean } | null;
     this.lastSave =
       record?.dastakRecordSaved === false ? `${what} to HCM. Dastak's own record failed` : what;
     this.deps.voice.playTone('saved');
+    const visit = this.visit!;
+    this.deps.log?.filed({
+      outcome: what,
+      visitId: visit.id,
+      startedAt: visit.startedAt,
+      rounds: visit.answered,
+      gps: visit.gps,
+      transcript: this.deps.voice.transcript,
+      doorwayFrame: visit.doorwayFrame,
+      frames: visit.frames,
+      said: visit.said,
+      result: visit.confirmable?.result ?? visit.previous,
+      receipt: answer.body,
+    });
     this.end();
   }
 
@@ -667,6 +710,7 @@ export class VisitFlow {
 
   private say(text: string): Promise<void> {
     this.said = text;
+    this.visit?.said.push(text);
     this.changed();
     return this.deps.voice.speak(text);
   }

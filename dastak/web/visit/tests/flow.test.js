@@ -595,6 +595,32 @@ test('a blocked microphone leaves the Start button to be tapped again', async (t
   assert.equal(flow.screen.state, 'off');
   assert.deepEqual(voice.spoken, ['Microphone blocked.']);
 });
+
+test('a filed visit is reported for the test log, a cancelled one is not', async (t) => {
+  const good = result();
+  const s = await shift(t, { '/api/visit/analyse': [[200, good]], '/api/visit/confirm': [SAVED] });
+  const seen = [];
+  const filed = [];
+  s.flow.deps.log = {
+    start: () => seen.push('start'),
+    dropped: () => seen.push('dropped'),
+    filed: (log) => {
+      seen.push('filed');
+      filed.push(log);
+    },
+  };
+
+  await s.run('dastak', say(TALK), 'dastak_cancel');
+  assert.equal(filed.length, 0);
+
+  await s.run('dastak', say(TALK), 'dastak_done', 'dastak_confirm');
+  assert.deepEqual(seen, ['start', 'dropped', 'start', 'filed']);
+  assert.equal(filed[0].outcome, 'Visit saved');
+  assert.equal(filed[0].transcript, TALK);
+  assert.deepEqual(filed[0].said, [SAY.checking, good.summarySpoken]);
+  assert.equal(filed[0].frames.length, 10);
+});
+
 test('after a failed "done", confirm does not file the earlier all clear', async (t) => {
   const good = result();
   const s = await shift(t, {

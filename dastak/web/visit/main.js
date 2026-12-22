@@ -1,5 +1,10 @@
 /** The phone's page: the real mic and camera, one Start tap, and a screen for onlookers. */
 import { createCamera } from '../camera/index.js';
+import { createFields } from '../evidence/fields.js';
+import { buildPayload } from '../evidence/payload.js';
+import { MicRecorder } from '../evidence/recorder.js';
+import { saveRun } from '../evidence/save.js';
+import { DEFAULT_AUDIO, micConstraints, preferredMic } from '../voice/browser.js';
 import { createVoice } from '../voice/index.js';
 import { VisitFlow } from './flow.js';
 const LABELS = {
@@ -25,11 +30,51 @@ function render(screen) {
     byId('round').textContent = screen.round ? String(screen.round) : '—';
     byId('saved').textContent = screen.lastSave || '—';
 }
+// Off unless opened as /?log or /?log=D1: it uploads photos, voices and words of real households.
+function testLog() {
+    const params = new URLSearchParams(location.search);
+    const testId = params.get('log')?.trim().slice(0, 20);
+    if (testId === undefined)
+        return undefined;
+    const fields = createFields(byId('who'), { testId });
+    byId('testid').textContent = testId || 'none';
+    byId('log').hidden = false;
+    // A second mic stream; ?record=0 turns it off if it disturbs the voice engine.
+    const record = params.get('record') !== '0';
+    const recorder = new MicRecorder();
+    const sameMic = async () => micConstraints(DEFAULT_AUDIO, preferredMic(await navigator.mediaDevices.enumerateDevices()));
+    return {
+        start: () => void (record && recorder.start(sameMic)),
+        dropped: () => void (record && recorder.stop()),
+        filed(log) {
+            // Stopped before any await, so the next door gets its own recording.
+            const stopped = record ? recorder.stop() : Promise.resolve(null);
+            const who = fields.read();
+            const { doorwayFrame, frames, transcript, outcome, ...details } = log;
+            const summary = [
+                outcome,
+                `${log.rounds} rounds`,
+                `${log.result?.individuals.length ?? 0} people`,
+                `${frames.length} photos`,
+            ].join(', ');
+            void stopped.then((recording) => saveRun(buildPayload({
+                kind: 'visit',
+                who,
+                summary,
+                transcript,
+                photos: [doorwayFrame, ...frames],
+                audio: recording?.audio,
+                details: { ...details, ...(recording?.problem ? { audio: recording.problem } : {}) },
+            }), byId('runs')));
+        },
+    };
+}
 const flow = new VisitFlow({
     voice: createVoice(),
     camera: createCamera(),
     fetch: window.fetch,
     onChange: render,
+    log: testLog(),
 });
 // The camera holds the screen on during a visit; the mic needs it between doors too.
 async function keepScreenOn() {
