@@ -1,0 +1,162 @@
+package org.egov.fieldwatch.api;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.math.BigDecimal;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+@Repository
+class FlagRepository {
+    record Current(long id, String status, int rowVersion, ObjectNode context) {}
+
+    record Filter(Set<String> status, Set<String> severity, String ruleId, String area, Boolean escalated,
+                  LocalDate from, LocalDate to) {}
+
+    private static final String OPEN = "f.status NOT IN ('CLOSED', 'DISMISSED')";
+    private final JdbcClient db;
+    private final ObjectMapper mapper;
+
+    FlagRepository(JdbcClient db, ObjectMapper mapper) {
+        this.db = db;
+        this.mapper = mapper;
+    }
+
+    Dto.FlagPage search(Filter filter, int limit, long offset) {
+        Map<String, Object> params = new HashMap<>();
+        String where = where(filter, params);
+        long total = db.sql("SELECT count(*) FROM flag f" + where).params(params).query(Long.class).single();
+        params.put("limit", limit);
+        params.put("offset", offset);
+        List<Dto.FlagItem> items = db.sql("""
+                SELECT f.*, r.body FROM flag f JOIN rule_version r ON r.rule_id = f.rule_id AND r.version = f.rule_version
+                """ + where + """
+                 ORDER BY array_position(ARRAY['high','medium','low'], f.severity), f.ack_due_at NULLS LAST, f.id
+                LIMIT :limit OFFSET :offset""").params(params).query((rs, n) -> new Dto.FlagItem(rs.getLong("id"),
+                read(rs, "body").path("title").asText(), rs.getString("severity"), rs.getString("status"), rs.getInt("level"),
+                rs.getString("worker_ref"), rs.getString("area_path"), time(rs, "event_at"), time(rs, "ack_due_at"))).list();
+        long next = offset + items.size();
+        return new Dto.FlagPage(items, total, next < total ? String.valueOf(next) : null);
+    }
+
+    private static String where(Filter f, Map<String, Object> params) {
+        StringBuilder sql = new StringBuilder(" WHERE true");
+        if (!f.status().isEmpty()) add(sql, params, " AND f.status IN (:status)", "status", f.status());
+        if (!f.severity().isEmpty()) add(sql, params, " AND f.severity IN (:severity)", "severity", f.severity());
+        if (f.ruleId() != null) add(sql, params, " AND f.rule_id = :rule", "rule", f.ruleId());
+        if (f.area() != null) add(sql, params, " AND starts_with(f.area_path, :area)", "area", f.area());
+        if (f.escalated() != null) add(sql, params, " AND (f.level > 1) = :escalated", "escalated", f.escalated());
+        if (f.from() != null) add(sql, params, " AND f.day >= :from", "from", f.from());
+        if (f.to() != null) add(sql, params, " AND f.day <= :to", "to", f.to());
+        return sql.toString();
+    }
+
+    private static void add(StringBuilder sql, Map<String, Object> params, String clause, String name, Object value) {
+        sql.append(clause);
+        params.put(name, value);
+    }
+
+    Optional<Dto.Flag> find(long id) {
+        List<Dto.TrailItem> trail = db.sql("SELECT * FROM flag_event WHERE flag_id = ? ORDER BY id").param(id)
+                .query((rs, n) -> new Dto.TrailItem(time(rs, "at"), rs.getString("actor"), rs.getString("action"),
+                        rs.getString("from_status"), rs.getString("to_status"), rs.getString("reason_code"), rs.getString("note"))).list();
+        return db.sql("""
+                SELECT f.*, r.body FROM flag f JOIN rule_version r ON r.rule_id = f.rule_id AND r.version = f.rule_version
+                WHERE f.id = ?""").param(id).query((rs, n) -> {
+            JsonNode rule = read(rs, "body");
+            String status = rs.getString("status");
+            BigDecimal measured = rs.getBigDecimal("measured"), threshold = rs.getBigDecimal("threshold");
+            return new Dto.Flag(id, status, rs.getString("severity"), rs.getInt("level"), rs.getInt("row_version"),
+                    rule.path("title").asText(), explain(rule, measured, threshold), rule.path("innocent_reason").asText(),
+                    rs.getString("worker_ref"), rs.getString("area_path"), rs.getObject("day", LocalDate.class),
+                    new Dto.RuleInfo(rs.getString("rule_id"), rs.getInt("rule_version"), rule.path("params")),
+                    measured, threshold, read(rs, "evidence"), read(rs, "context"), time(rs, "event_at"),
+                    time(rs, "detected_at"), time(rs, "ack_due_at"), time(rs, "close_due_at"), Move.allowedFrom(status), trail);
+        }).optional();
+    }
+
+    Optional<Current> lock(long id) {
+        return db.sql("SELECT id, status, row_version, context FROM flag WHERE id = ? FOR UPDATE").param(id)
+                .query((rs, n) -> new Current(id, rs.getString("status"), rs.getInt("row_version"), (ObjectNode) read(rs, "context")))
+                .optional();
+    }
+
+    void saveContext(long id, ObjectNode context) {
+        db.sql("UPDATE flag SET context = ?::jsonb, row_version = row_version + 1 WHERE id = ?")
+                .params(context.toString(), id).update();
+    }
+
+    void saveMove(long id, ObjectNode context, String status) {
+        db.sql("""
+                UPDATE flag SET context = :context::jsonb, status = :status, row_version = row_version + 1, ack_due_at = NULL,
+                       close_due_at = CASE WHEN :final THEN NULL ELSE close_due_at END WHERE id = :id""")
+                .param("context", context.toString()).param("status", status).param("final", Move.FINAL.contains(status))
+                .param("id", id).update();
+    }
+
+    void audit(long id, String actor, String action, String from, String to, String reason, String note, ObjectNode changes, Instant at) {
+        db.sql("""
+                INSERT INTO flag_event (flag_id, actor, action, from_status, to_status, reason_code, note, changes, at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?)""")
+                .params(Arrays.asList(id, actor, action, from, to, reason, note,
+                        changes.isEmpty() ? null : changes.toString(), at.atOffset(ZoneOffset.UTC))).update();
+    }
+
+    long countExisting(List<Long> ids) {
+        return ids.isEmpty() ? 0 : db.sql("SELECT count(*) FROM flag WHERE id IN (:ids)").param("ids", ids).query(Long.class).single();
+    }
+
+    List<Long> othersOfWorker(Dto.Flag flag) {
+        if (flag.workerRef() == null) return List.of();
+        return db.sql("SELECT id FROM flag WHERE worker_ref = ? AND id <> ? ORDER BY id").params(flag.workerRef(), flag.id())
+                .query(Long.class).list();
+    }
+
+    Dto.Summary summary() {
+        List<Dto.AreaCount> areas = db.sql("""
+                SELECT f.area_path, count(*) AS open, count(*) FILTER (WHERE f.severity = 'high') AS high
+                FROM flag f WHERE\s""" + OPEN + " GROUP BY f.area_path ORDER BY high DESC, open DESC, f.area_path")
+                .query((rs, n) -> new Dto.AreaCount(rs.getString(1), rs.getLong(2), rs.getLong(3))).list();
+        long escalated = db.sql("SELECT count(*) FROM flag f WHERE f.level > 1 AND " + OPEN).query(Long.class).single();
+        return new Dto.Summary(areas.stream().mapToLong(Dto.AreaCount::open).sum(),
+                areas.stream().mapToLong(Dto.AreaCount::high).sum(), escalated, areas);
+    }
+
+    private static String explain(JsonNode rule, BigDecimal measured, BigDecimal threshold) {
+        String text = rule.path("explanation").asText().replace("{measured}", measured.stripTrailingZeros().toPlainString())
+                .replace("{threshold}", threshold.stripTrailingZeros().toPlainString());
+        for (Iterator<Map.Entry<String, JsonNode>> it = rule.path("params").fields(); it.hasNext(); ) {
+            var p = it.next();
+            text = text.replace("{" + p.getKey() + "}", p.getValue().asText());
+        }
+        return text;
+    }
+
+    private JsonNode read(ResultSet rs, String column) throws SQLException {
+        try {
+            return mapper.readTree(rs.getString(column));
+        } catch (JsonProcessingException e) {
+            throw new SQLException("Bad JSON in " + column, e);
+        }
+    }
+
+    private static Instant time(ResultSet rs, String column) throws SQLException {
+        OffsetDateTime t = rs.getObject(column, OffsetDateTime.class);
+        return t == null ? null : t.toInstant();
+    }
+}
