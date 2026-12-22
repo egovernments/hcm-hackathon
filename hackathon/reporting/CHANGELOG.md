@@ -4,10 +4,22 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Security
+- The server answers only to the host names in `ALLOWED_HOSTS`, which blocks DNS rebinding, and sends a strict content policy. The page's script and styles moved to their own files.
+- Typed questions and database error text are no longer written to the logs.
+- The container runs read-only, with no extra privileges.
+
+### Fixed
+- Request fields and chat length are limited.
+- Large children lists no longer exceed the database's query size limit.
+
 ### Changed
+- Code is formatted and linted with Ruff (`backend/pyproject.toml`); the page has light and dark themes.
+- Data notes: prefer `*_entity` tables for detail reports, and link stock to a campaign through its project.
 - Moved the reporting layer from `reporting/` to `hackathon/reporting/`.
 
 ### Added
+- SPAQ stock in hand to date, by health facility or by user, through chat or the column picker. User details are masked unless `SHOW_PERSONAL_DATA=true`.
 - Coverage and distribution report by area and cycle, with its SQL and a plain-language explanation.
 - Children list, one row per child and dose. Personal details are masked unless `SHOW_PERSONAL_DATA=true`.
 - Chat with Claude: asks until report type, area and period are settled, previews with made-up data, refuses what it cannot answer.

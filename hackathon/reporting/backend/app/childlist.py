@@ -1,12 +1,14 @@
 """The children list: one row per child and dose. Rows go to the user only, never to the AI."""
+
 from datetime import date
 
 from . import clickhouse, config, report
-from .catalog import AREA_LEVELS, CHILD_BY_KEY, code_column
+from .catalog import AREA_LEVELS, CHILD_BY_KEY, code_column, mask
 from .clickhouse import quote_list
 from .spec import ReportSpec
 
 ROW_LIMIT = 5000
+ID_BATCH = 2000  # keeps each query under ClickHouse's query size limit
 AREAS = ("country", "state", "lga", "ward", "health_facility", "community")
 TASKS = "analytics.project_task_entity"
 
@@ -24,7 +26,9 @@ def resolve(spec: ReportSpec) -> tuple[ReportSpec, list[str]]:
     if spec.last_days:
         last = date.fromisoformat(str(report.campaign_info()["last_date"]))
         start = date.fromordinal(last.toordinal() - spec.last_days + 1)
-        spec = ReportSpec.model_validate({**spec.model_dump(mode="json"), "date_from": str(start), "date_to": str(last)})
+        spec = ReportSpec.model_validate(
+            {**spec.model_dump(mode="json"), "date_from": str(start), "date_to": str(last)}
+        )
         notes.append(f"'Last {spec.last_days} days' counts back from the latest delivery date, {last}.")
     if not config.SHOW_PERSONAL_DATA and any(CHILD_BY_KEY[c].sensitivity == "restricted" for c in spec.columns):
         notes.append("Personal details are masked on this server.")
@@ -40,7 +44,7 @@ def where(spec: ReportSpec, area_codes: list[list[str]]) -> tuple[str, dict]:
     if spec.date_to:
         sql += " AND task_dates <= {date_to:Date32}"
         params["date_to"] = str(spec.date_to)
-    for i, (area, codes) in enumerate(zip(spec.area_filters, area_codes)):
+    for i, (area, codes) in enumerate(zip(spec.area_filters, area_codes, strict=True)):
         sql += f" AND {code_column(AREA_LEVELS[area.level])} IN {{area{i}:Array(String)}}"
         params[f"area{i}"] = codes
     if spec.cycles:
@@ -68,68 +72,62 @@ def explain(spec: ReportSpec) -> list[str]:
 
 
 def sample_rows(columns: list[str], count: int = 3) -> list[dict]:
-    fake = {"date": "2000-01-01", "cycle": 1, "dose": 1, "product": "Sample product", "status": "Sample status",
-            "quantity": 1, "gender": "Sample", "age_months": 24, "latitude": 0.0, "longitude": 0.0}
+    fake = {
+        "date": "2000-01-01",
+        "cycle": 1,
+        "dose": 1,
+        "product": "Sample product",
+        "status": "Sample status",
+        "quantity": 1,
+        "gender": "Sample",
+        "age_months": 24,
+        "latitude": 0.0,
+        "longitude": 0.0,
+    }
     return [{k: fake.get(k, f"Sample {CHILD_BY_KEY[k].label} {'ABC'[i]}") for k in columns} for i in range(count)]
 
 
-def mask(key: str, value):
-    if value in (None, ""):
-        return value
-    if key in ("latitude", "longitude"):
-        return "hidden"
-    text = str(value)
-    if key in ("beneficiary_id", "username"):
-        return "***" + text[-3:]
-    return " ".join(word[0] + "***" for word in text.split())
+def _batches(refs: set[str]):
+    ordered = sorted(refs)
+    for start in range(0, len(ordered), ID_BATCH):
+        yield quote_list(ordered[start : start + ID_BATCH])
 
 
 def _people(refs: set[str], params: dict) -> dict[str, dict]:
-    if not refs:
-        return {}
-    rows = clickhouse.query(
-        "SELECT client_reference_id AS ref, any(individual_id) AS beneficiary_id,"
-        " any(trimBoth(concat(given_name, ' ', family_name))) AS name, toString(any(date_of_birth)) AS dob"
-        " FROM analytics.stg_individual WHERE tenant_id = {tenant:String}"
-        f" AND client_reference_id IN {quote_list(refs)} GROUP BY client_reference_id",
-        params,
-    )
-    return {r["ref"]: r for r in rows}
+    people = {}
+    for ids in _batches(refs):
+        rows = clickhouse.query(
+            "SELECT client_reference_id AS ref, any(individual_id) AS beneficiary_id,"
+            " any(trimBoth(concat(given_name, ' ', family_name))) AS name, toString(any(date_of_birth)) AS dob"
+            " FROM analytics.stg_individual WHERE tenant_id = {tenant:String}"
+            f" AND client_reference_id IN {ids} GROUP BY client_reference_id",
+            params,
+        )
+        people.update({r["ref"]: r for r in rows})
+    return people
 
 
 def _household_heads(children: set[str], params: dict) -> dict[str, str]:
     """Child reference -> reference of the head of that child's household."""
-    if not children:
-        return {}
-    members = clickhouse.query(
-        "SELECT DISTINCT individual_client_reference_id AS child, household_client_reference_id AS household"
-        f" FROM analytics.household_member_entity WHERE {report.BASE}"
-        f" AND individual_client_reference_id IN {quote_list(children)} AND household_client_reference_id != ''",
-        params,
-    )
-    if not members:
-        return {}
-    heads = clickhouse.query(
-        "SELECT household_client_reference_id AS household, any(individual_client_reference_id) AS head"
-        f" FROM analytics.household_member_entity WHERE {report.BASE} AND is_head_of_household AND NOT is_deleted"
-        f" AND household_client_reference_id IN {quote_list({m['household'] for m in members})}"
-        " GROUP BY household_client_reference_id",
-        params,
-    )
-    by_household = {h["household"]: h["head"] for h in heads}
+    members = []
+    for ids in _batches(children):
+        members += clickhouse.query(
+            "SELECT DISTINCT individual_client_reference_id AS child, household_client_reference_id AS household"
+            f" FROM analytics.household_member_entity FINAL WHERE {report.BASE} AND NOT is_deleted"
+            f" AND individual_client_reference_id IN {ids} AND household_client_reference_id != ''",
+            params,
+        )
+    by_household = {}
+    for ids in _batches({m["household"] for m in members}):
+        heads = clickhouse.query(
+            "SELECT household_client_reference_id AS household, any(individual_client_reference_id) AS head"
+            f" FROM analytics.household_member_entity FINAL WHERE {report.BASE}"
+            f" AND is_head_of_household AND NOT is_deleted AND household_client_reference_id IN {ids}"
+            " GROUP BY household_client_reference_id",
+            params,
+        )
+        by_household.update({h["household"]: h["head"] for h in heads})
     return {m["child"]: by_household.get(m["household"], "") for m in members}
-
-
-def _area_names(codes: set[str], params: dict) -> dict[str, str]:
-    if not codes:
-        return {}
-    rows = clickhouse.query(
-        "SELECT code, any(value) AS name FROM analytics.boundary_hierarchy_localization_dim"
-        " WHERE tenant_id = {tenant:String} AND locale = {locale:String}"
-        f" AND code IN {quote_list(codes)} GROUP BY code",
-        params,
-    )
-    return {r["code"]: r["name"] for r in rows}
 
 
 def _age_months(dob: str, on: str):
@@ -163,14 +161,18 @@ def run(spec: ReportSpec) -> dict:
         refs |= children
     refs |= {h for h in heads.values() if h}
     people = _people(refs, params)
-    names = _area_names({t[a] for t in tasks for a in AREAS if a in wanted and t[a]}, params)
+    names = report.area_names({t[a] for t in tasks for a in AREAS if a in wanted and t[a]}, params)
 
     rows = []
     for t in tasks:
         child = people.get(t["child"], {})
-        row = {**t, "child_name": child.get("name"), "beneficiary_id": child.get("beneficiary_id"),
-               "age_months": _age_months(child.get("dob", ""), t["date"]),
-               "household_head": people.get(heads.get(t["child"], ""), {}).get("name")}
+        row = {
+            **t,
+            "child_name": child.get("name"),
+            "beneficiary_id": child.get("beneficiary_id"),
+            "age_months": _age_months(child.get("dob", ""), t["date"]),
+            "household_head": people.get(heads.get(t["child"], ""), {}).get("name"),
+        }
         for a in AREAS:
             row[a] = names.get(t[a], t[a])
         out = {k: row[k] for k in spec.columns}
@@ -179,7 +181,9 @@ def run(spec: ReportSpec) -> dict:
         rows.append(out)
     for s in reversed(spec.sort):
         if s.key in wanted:
-            rows.sort(key=lambda r: (r[s.key] is None, r[s.key] if r[s.key] is not None else 0), reverse=s.dir == "desc")
+            rows.sort(
+                key=lambda r: (r[s.key] is None, r[s.key] if r[s.key] is not None else 0), reverse=s.dir == "desc"
+            )
     if truncated:
         notes.append(f"Only the first {ROW_LIMIT} rows are shown. Narrow by date or area.")
     return {

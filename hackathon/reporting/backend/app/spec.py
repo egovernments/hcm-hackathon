@@ -1,12 +1,17 @@
 """The report spec: the one object that chat and the column picker both edit."""
+
 from datetime import date
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from .catalog import AREA_LEVELS, BY_KEY, DATASETS
+from .catalog import AREA_LEVELS, DATASETS
 
-MEASURE_KEYS = {k for k, c in BY_KEY.items() if c.kind != "dimension"}
+MEASURE_KEYS = {c.key for _, columns in DATASETS.values() for c in columns if c.kind != "dimension"}
+
+
+Name = Annotated[str, Field(max_length=200)]
+Cycle = Annotated[int, Field(ge=1, le=255)]
 
 
 class Strict(BaseModel):
@@ -15,7 +20,7 @@ class Strict(BaseModel):
 
 class AreaFilter(Strict):
     level: str
-    names: list[str] = Field(min_length=1, max_length=50)
+    names: list[Name] = Field(min_length=1, max_length=50)
 
     @field_validator("level")
     @classmethod
@@ -44,16 +49,18 @@ class Sort(Strict):
 
 
 class ReportSpec(Strict):
-    dataset: Literal["distribution", "child_list"] = "distribution"
-    title: str = "Coverage report"
-    columns: list[str] = Field(min_length=1)
-    cycles: list[int] = []  # empty = latest cycle, or every cycle when "cycle" is a column
-    area_filters: list[AreaFilter] = []
-    measure_filters: list[MeasureFilter] = []
+    dataset: Literal["distribution", "child_list", "stock_facility", "stock_user"] = "distribution"
+    title: Name = "Coverage report"
+    columns: list[Name] = Field(min_length=1, max_length=60)
+    cycles: list[Cycle] = Field(
+        default=[], max_length=20
+    )  # empty = latest cycle, or every cycle when "cycle" is a column
+    area_filters: list[AreaFilter] = Field(default=[], max_length=10)
+    measure_filters: list[MeasureFilter] = Field(default=[], max_length=20)
     last_days: int | None = Field(default=None, ge=1, le=366)
     date_from: date | None = None
     date_to: date | None = None
-    sort: list[Sort] = []
+    sort: list[Sort] = Field(default=[], max_length=10)
 
     @model_validator(mode="after")
     def columns_belong_to_dataset(self):
@@ -63,5 +70,13 @@ class ReportSpec(Strict):
             raise ValueError(f"Unknown columns for {self.dataset}: {', '.join(unknown)}")
         if self.dataset == "child_list" and self.measure_filters:
             raise ValueError("A children list cannot be filtered on totals such as coverage.")
+        foreign = [f.key for f in self.measure_filters if f.key not in allowed]
+        if foreign:
+            raise ValueError(f"Cannot filter {self.dataset} on: {', '.join(foreign)}")
+        if self.dataset.startswith("stock_"):
+            if self.cycles or self.last_days or self.date_from or self.date_to:
+                raise ValueError("Stock in hand is only available for the whole campaign to date.")
+            if any(f.level == "community" for f in self.area_filters):
+                raise ValueError("Stock cannot be filtered by community.")
         self.columns = list(dict.fromkeys(self.columns))
         return self

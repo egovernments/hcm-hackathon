@@ -1,4 +1,5 @@
 """The only columns a report may use. The AI picks from these; it never writes SQL."""
+
 from dataclasses import asdict, dataclass
 
 
@@ -67,10 +68,67 @@ CHILD_COLUMNS = [
     _restricted("longitude", "Longitude", "Where it was recorded"),
 ]
 CHILD_BY_KEY = {c.key: c for c in CHILD_COLUMNS}
+# SPAQ stock, one row per holder, with a set of quantities for each product.
+PRODUCTS = {"spaq1": "SPAQ 1", "spaq2": "SPAQ 2"}
+_PLACE = [
+    Column("country", "Country", "dimension", "Country", True),
+    Column("state", "State", "dimension", "State, also called province", True),
+    Column("lga", "LGA", "dimension", "Local government area", True),
+    Column("ward", "Ward", "dimension", "Ward", True),
+    Column("health_facility", "Health Facility", "dimension", "Health facility", True),
+]
+
+
+def _quantities(*measures: tuple[str, str, str, bool]) -> list[Column]:
+    return [
+        Column(f"{key}_{m}", f"{name} {label}", "measure", f"{description} ({name})", default)
+        for key, name in PRODUCTS.items()
+        for m, label, description, default in measures
+    ]
+
+
+_RECEIVED = ("received", "received", "Accepted stock received", True)
+_RETURNED = ("returned", "returned", "Stock returned", True)
+_LOST = ("lost", "lost or damaged", "Lost or damaged", False)
+_TRANSIT = ("in_transit", "in transit", "Sent to the holder, not yet accepted", True)
+_IN_HAND = ("in_hand", "in hand", "Stock in hand", True)
+STOCK_FACILITY_COLUMNS = _PLACE + _quantities(
+    _RECEIVED, ("issued", "issued", "Issued to users or other facilities", True), _RETURNED, _LOST, _TRANSIT, _IN_HAND
+)
+STOCK_USER_COLUMNS = (
+    _PLACE
+    + [
+        _restricted("username", "Username", "User holding the stock", True),
+        _restricted("name_of_user", "Name of user", "Name of that user", True),
+    ]
+    + _quantities(
+        _RECEIVED,
+        ("administered", "administered", "Used in successful administrations", True),
+        ("issued", "passed on", "Passed on to another holder", False),
+        _RETURNED,
+        _LOST,
+        _TRANSIT,
+        _IN_HAND,
+    )
+)
+
 DATASETS = {
     "distribution": ("Coverage and distribution", COLUMNS),
     "child_list": ("Children list, one row per child and dose", CHILD_COLUMNS),
+    "stock_facility": ("SPAQ stock in hand by health facility", STOCK_FACILITY_COLUMNS),
+    "stock_user": ("SPAQ stock in hand by user", STOCK_USER_COLUMNS),
 }
+
+
+def mask(key: str, value):
+    if value in (None, ""):
+        return value
+    if key in ("latitude", "longitude"):
+        return "hidden"
+    text = str(value)
+    if key in ("beneficiary_id", "username"):
+        return "***" + text[-3:]
+    return " ".join(word[0] + "***" for word in text.split())
 
 
 def as_dicts(columns) -> list[dict]:

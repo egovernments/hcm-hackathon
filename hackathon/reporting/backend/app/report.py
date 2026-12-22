@@ -1,4 +1,5 @@
 """Turns a validated spec into parameterised SQL, runs it, and explains it."""
+
 import random
 from datetime import timedelta
 
@@ -8,10 +9,7 @@ from .spec import ReportSpec
 
 PAGE_LIMIT = 5000
 BASE = "tenant_id = {tenant:String} AND campaign_number = {campaign:String}"
-REACHED = (
-    "delivered_to = 'INDIVIDUAL' AND administration_status = 'ADMINISTRATION_SUCCESS'"
-    " AND cycle_index > 0"
-)
+REACHED = "delivered_to = 'INDIVIDUAL' AND administration_status = 'ADMINISTRATION_SUCCESS' AND cycle_index > 0"
 
 
 class ReportError(ValueError):
@@ -73,6 +71,19 @@ WHERE lowerUTF8(n.name) IN {{names:Array(String)}}""",
     return [r["code"] for r in rows]
 
 
+def area_names(codes: set[str], params: dict) -> dict[str, str]:
+    """Display names for area codes."""
+    if not codes:
+        return {}
+    rows = clickhouse.query(
+        "SELECT code, any(value) AS name FROM analytics.boundary_hierarchy_localization_dim"
+        " WHERE tenant_id = {tenant:String} AND locale = {locale:String}"
+        f" AND code IN {clickhouse.quote_list(codes)} GROUP BY code",
+        params,
+    )
+    return {r["code"]: r["name"] for r in rows}
+
+
 def resolve(spec: ReportSpec) -> tuple[ReportSpec, list[str]]:
     """Fill defaults that depend on the data, and say what was assumed."""
     info = campaign_info()
@@ -114,7 +125,7 @@ def build(spec: ReportSpec, area_codes: list[list[str]]) -> tuple[str, dict]:
     group_codes = [code_column(AREA_LEVELS[k]) for k in dims]
 
     area_sql = ""
-    for i, (area, codes) in enumerate(zip(spec.area_filters, area_codes)):
+    for i, (area, codes) in enumerate(zip(spec.area_filters, area_codes, strict=True)):
         area_sql += f" AND {code_column(AREA_LEVELS[area.level])} IN {{area{i}:Array(String)}}"
         params[f"area{i}"] = codes
 
@@ -132,8 +143,9 @@ def build(spec: ReportSpec, area_codes: list[list[str]]) -> tuple[str, dict]:
         params["cycles"] = "[" + ",".join(str(int(c)) for c in spec.cycles) + "]"
 
     fact_group = group_codes + (["cycle_index"] if by_cycle else [])
+    totals = ["uniqExactMerge(administered_uniq) AS reached", "sum(resource_quantity_sum) AS quantity"]
     reached = (
-        f"SELECT {', '.join(fact_group + ['uniqExactMerge(administered_uniq) AS reached', 'sum(resource_quantity_sum) AS quantity'])}\n"
+        f"SELECT {', '.join(fact_group + totals)}\n"
         f"    FROM analytics.dm_smc_administered_by_beneficiary\n"
         f"    WHERE {BASE} AND {REACHED}{area_sql}{fact_sql}"
         + (f"\n    GROUP BY {', '.join(fact_group)}" if fact_group else "")
@@ -152,11 +164,16 @@ def build(spec: ReportSpec, area_codes: list[list[str]]) -> tuple[str, dict]:
         cycles = (
             "arrayJoin({cycles:Array(UInt8)})"
             if wanted
-            else f"arrayJoin((SELECT arraySort(groupUniqArray(cycle_index)) FROM analytics.dm_smc_administered_by_beneficiary WHERE {BASE} AND {REACHED}))"
+            else "arrayJoin((SELECT arraySort(groupUniqArray(cycle_index))"
+            f" FROM analytics.dm_smc_administered_by_beneficiary WHERE {BASE} AND {REACHED}))"
         )
         target = f"SELECT *, {cycles} AS cycle_index FROM ({target})"
     keys = group_codes + (["cycle_index"] if by_cycle else [])
-    join = f"LEFT JOIN (\n    {reached}\n) AS r USING ({', '.join(keys)})" if keys else f"CROSS JOIN (\n    {reached}\n) AS r"
+    join = (
+        f"LEFT JOIN (\n    {reached}\n) AS r USING ({', '.join(keys)})"
+        if keys
+        else f"CROSS JOIN (\n    {reached}\n) AS r"
+    )
 
     selects, name_joins = [], []
     for i, key in enumerate(dims):
@@ -164,7 +181,8 @@ def build(spec: ReportSpec, area_codes: list[list[str]]) -> tuple[str, dict]:
         selects.append(f"if(n{i}.name = '', t.{column}, n{i}.name) AS {key}")
         name_joins.append(
             f"LEFT JOIN (SELECT code, any(value) AS name FROM analytics.boundary_hierarchy_localization_dim\n"
-            f"    WHERE tenant_id = {{tenant:String}} AND locale = {{locale:String}} GROUP BY code) AS n{i} ON n{i}.code = t.{column}"
+            f"    WHERE tenant_id = {{tenant:String}} AND locale = {{locale:String}}"
+            f" GROUP BY code) AS n{i} ON n{i}.code = t.{column}"
         )
     if by_cycle:
         selects.append("t.cycle_index AS cycle")
@@ -175,16 +193,18 @@ def build(spec: ReportSpec, area_codes: list[list[str]]) -> tuple[str, dict]:
         "round(100 * r.reached / nullIf(t.target, 0), 1) AS coverage_pct",
         "toInt64(t.target) - toInt64(r.reached) AS gap",
     ]
-    inner = (
-        "SELECT " + ",\n    ".join(selects) + f"\nFROM (\n    {target}\n) AS t\n{join}\n" + "\n".join(name_joins)
-    )
+    inner = "SELECT " + ",\n    ".join(selects) + f"\nFROM (\n    {target}\n) AS t\n{join}\n" + "\n".join(name_joins)
 
     filters = []
     for i, f in enumerate(spec.measure_filters):
         filters.append(f"{f.key} {f.op} {{m{i}:Float64}}")
         params[f"m{i}"] = f.value
     visible = dims + (["cycle"] if by_cycle else [])
-    order = [f"{s.key} {s.dir.upper()}" for s in spec.sort if s.key in BY_KEY and (s.key in visible or BY_KEY[s.key].kind != "dimension")]
+    order = [
+        f"{s.key} {s.dir.upper()}"
+        for s in spec.sort
+        if s.key in BY_KEY and (s.key in visible or BY_KEY[s.key].kind != "dimension")
+    ]
     order += [k for k in visible if k not in [s.key for s in spec.sort]]
     sql = f"SELECT * FROM (\n{inner}\n)"
     if filters:
@@ -233,8 +253,14 @@ def sample_rows(columns: list[str], count: int = 3) -> list[dict]:
     for i in range(count):
         target = 1000
         reached = rng.randrange(600, 950, 10)
-        values = {"target": target, "reached": reached, "quantity": reached, "cycle": 1,
-                  "coverage_pct": round(reached / target * 100, 1), "gap": target - reached}
+        values = {
+            "target": target,
+            "reached": reached,
+            "quantity": reached,
+            "cycle": 1,
+            "coverage_pct": round(reached / target * 100, 1),
+            "gap": target - reached,
+        }
         rows.append({k: values.get(k, f"Sample {BY_KEY[k].label} {'ABC'[i]}") for k in columns})
     return rows
 
@@ -247,7 +273,9 @@ def run(spec: ReportSpec) -> dict:
     truncated = len(rows) > PAGE_LIMIT
     rows = [{k: row[k] for k in spec.columns} for row in rows[:PAGE_LIMIT]]
     if any(k in AREA_LEVELS for k in spec.columns):
-        notes.append("A child recorded in two areas counts in each, so rows can add up to slightly more than the total.")
+        notes.append(
+            "A child recorded in two areas counts in each, so rows can add up to slightly more than the total."
+        )
     if truncated:
         notes.append(f"Only the first {PAGE_LIMIT} rows are shown. Narrow by area or cycle.")
     shown_params = {k: v for k, v in params.items() if k not in ("tenant", "campaign")}

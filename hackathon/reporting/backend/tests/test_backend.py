@@ -1,9 +1,11 @@
 from types import SimpleNamespace
 
 import pytest
+from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from app import agent, childlist, config, report, scope
+from app import agent, childlist, config, report, scope, stock
+from app.main import app
 from app.spec import ReportSpec
 
 
@@ -11,7 +13,9 @@ from app.spec import ReportSpec
 def campaign(monkeypatch):
     monkeypatch.setattr(config, "TENANT", "t")
     monkeypatch.setattr(config, "CAMPAIGN", "c")
-    monkeypatch.setattr(report, "campaign_info", lambda: {"latest_cycle": 4, "first_date": "2026-04-01", "last_date": "2026-07-24"})
+    monkeypatch.setattr(
+        report, "campaign_info", lambda: {"latest_cycle": 4, "first_date": "2026-04-01", "last_date": "2026-07-24"}
+    )
     monkeypatch.setattr(report, "estimate_rows", lambda spec: 10)
     monkeypatch.setattr(report, "find_areas", lambda level, search="": ["Somewhere"])
 
@@ -42,8 +46,11 @@ def test_dates_cannot_add_up_cycles():
 
 
 def test_values_are_parameters_not_sql_text():
-    s = spec(cycles=[4], area_filters=[{"level": "lga", "names": ["x'; DROP TABLE y"]}],
-             measure_filters=[{"key": "coverage_pct", "op": "<", "value": 80}])
+    s = spec(
+        cycles=[4],
+        area_filters=[{"level": "lga", "names": ["x'; DROP TABLE y"]}],
+        measure_filters=[{"key": "coverage_pct", "op": "<", "value": 80}],
+    )
     sql, params = report.build(s, [["CODE_1"]])
     assert "DROP" not in sql and "CODE_1" not in sql
     assert params["area0"] == ["CODE_1"] and params["m0"] == 80 and params["depth"] == 4
@@ -76,8 +83,10 @@ def reply(name, args, call_id="t1"):
 
 
 def test_question_then_answer_returns_tool_result():
-    client = FakeClient(reply("ask_user", {"question": "Which level?", "options": ["Ward"]}),
-                        reply("refuse", {"reason": "Not available."}, "t2"))
+    client = FakeClient(
+        reply("ask_user", {"question": "Which level?", "options": ["Ward"]}),
+        reply("refuse", {"reason": "Not available."}, "t2"),
+    )
     session = {}
     assert agent.chat(session, "coverage", None, client)["type"] == "question"
     assert agent.chat(session, "ward", None, client)["type"] == "refusal"
@@ -106,9 +115,27 @@ def test_child_columns_only_in_child_list():
 
 
 def test_child_list_masks_personal_details_by_default(monkeypatch):
-    task = {"id": "1", "child": "r1", "country": "K", "state": "S", "lga": "L", "ward": "W", "health_facility": "H", "community": "C",
-            "date": "2026-07-23", "cycle": 4, "dose": 1, "gender": "x", "product": "p", "status": "s",
-            "quantity": 1, "username": "user-123", "name_of_user": "N", "latitude": 1.0, "longitude": 2.0}
+    task = {
+        "id": "1",
+        "child": "r1",
+        "country": "K",
+        "state": "S",
+        "lga": "L",
+        "ward": "W",
+        "health_facility": "H",
+        "community": "C",
+        "date": "2026-07-23",
+        "cycle": 4,
+        "dose": 1,
+        "gender": "x",
+        "product": "p",
+        "status": "s",
+        "quantity": 1,
+        "username": "user-123",
+        "name_of_user": "N",
+        "latitude": 1.0,
+        "longitude": 2.0,
+    }
     monkeypatch.setattr(childlist.clickhouse, "query", lambda sql, params=None: [task])
     monkeypatch.setattr(childlist, "_people", lambda refs, p: {"r1": {"name": "Test Child", "dob": "2024-07-01"}})
     monkeypatch.setattr(config, "SHOW_PERSONAL_DATA", False)
@@ -147,3 +174,96 @@ def test_scope_defaults_validates_and_overrides():
         scope.use("so", None)
     with pytest.raises(ValueError):
         scope.use("so", "x' OR 1=1")
+
+
+def test_stock_has_no_period_and_only_its_own_filters():
+    with pytest.raises(ValidationError):
+        spec(dataset="stock_user", columns=["username"], cycles=[4])
+    with pytest.raises(ValidationError):
+        spec(
+            dataset="stock_user", columns=["username"], measure_filters=[{"key": "coverage_pct", "op": "<", "value": 1}]
+        )
+    spec(dataset="stock_user", columns=["username"], measure_filters=[{"key": "spaq1_in_hand", "op": "<", "value": 0}])
+
+
+def flow(**kw):
+    base = {
+        "holder": "h1",
+        "product": "SPAQ 1",
+        "holder_name": "Holder",
+        "supplier": "Facility",
+        "received": 0,
+        "issued": 0,
+        "returned_in": 0,
+        "returned_out": 0,
+        "lost": 0,
+        "in_transit": 0,
+    }
+    codes = {f"{a}_code": a for a in ("country", "state", "lga", "ward", "health_facility")}
+    return {**base, **codes, **kw}
+
+
+def test_user_balance_takes_off_returns_and_administered():
+    used = [{"holder": "h1", "product": "SPAQ 1", "administered": 70, "username": "u", "name_of_user": "n"}]
+    row = stock._pivot([flow(received=100, returned_out=10, in_transit=5)], used, True)[0]["row"]
+    assert (row["spaq1_returned"], row["spaq1_in_hand"], row["spaq2_in_hand"]) == (10, 20, 0)
+
+
+def test_facility_balance_adds_user_returns_and_takes_off_returns_sent_up():
+    row = stock._pivot([flow(received=100, issued=60, returned_in=8, returned_out=3, lost=2)], [], False)[0]["row"]
+    assert (row["spaq1_returned"], row["spaq1_in_hand"]) == (5, 43)
+
+
+def test_stock_is_linked_through_the_project():
+    sql = stock.flow_sql()
+    assert "s.project_id IN (SELECT project_id FROM analytics.project_entity" in sql
+    assert "s.campaign_number" not in sql
+
+
+def test_stock_masks_user_details_by_default(monkeypatch):
+    used = {"holder": "h1", "product": "SPAQ 1", "administered": 1, "username": "user-123", "name_of_user": "Test User"}
+    monkeypatch.setattr(
+        stock.clickhouse,
+        "query",
+        lambda sql, params=None: [used] if "project_task_entity" in sql else [flow(received=1)],
+    )
+    monkeypatch.setattr(config, "SHOW_PERSONAL_DATA", False)
+    result = stock.run(spec(dataset="stock_user", columns=["username", "name_of_user"]))
+    assert result["rows"] == [{"username": "***123", "name_of_user": "T*** U***"}]
+
+
+def test_stock_proposal_needs_the_holder_choice_but_no_period():
+    s = spec(dataset="stock_user", columns=["username"])
+    with pytest.raises(ValueError, match="area"):
+        agent.check_basis({"report_type": "stock"}, s, said("stock in hand"), None)
+    agent.check_basis({"report_type": "stock", "area": "by user"}, s, said("stock in hand by user"), None)
+
+
+def test_other_host_names_are_refused_and_headers_are_set():
+    assert TestClient(app, base_url="http://attacker.example").get("/").status_code == 400
+    response = TestClient(app, base_url="http://localhost").get("/")
+    assert response.status_code == 200
+    assert "default-src 'self'" in response.headers["content-security-policy"]
+    assert response.headers["cache-control"] == "no-store"
+
+
+def test_request_fields_are_bounded():
+    for bad in ({"cycles": [999]}, {"title": "x" * 201}, {"sort": [{"key": "ward"}] * 11}):
+        with pytest.raises(ValidationError):
+            spec(**bad)
+
+
+def test_long_id_lists_are_batched(monkeypatch):
+    sent = []
+    monkeypatch.setattr(childlist.clickhouse, "query", lambda sql, params=None: sent.append(sql) or [])
+    childlist._people({str(i) for i in range(childlist.ID_BATCH + 1)}, {})
+    assert len(sent) == 2
+
+
+def test_stock_holder_without_tasks_is_still_named(monkeypatch):
+    monkeypatch.setattr(
+        stock.clickhouse, "query", lambda sql, params=None: [] if "project_task_entity" in sql else [flow(received=1)]
+    )
+    monkeypatch.setattr(config, "SHOW_PERSONAL_DATA", True)
+    result = stock.run(spec(dataset="stock_user", columns=["username"]))
+    assert result["rows"] == [{"username": "Holder"}]

@@ -1,6 +1,6 @@
 # Backend (stage 1)
 
-Chat, preview and one report: coverage and distribution by area and cycle. Needs Docker.
+Chat, preview and these reports: coverage and distribution by area and cycle, the children list, and SPAQ stock in hand by health facility or user. Needs Docker.
 
 ## Settings (outside the repository)
 In `~/.config/unifyhack/`:
@@ -8,7 +8,7 @@ In `~/.config/unifyhack/`:
 | File | Keys |
 | --- | --- |
 | `clickhouse.env` | `CLICKHOUSE_HOST`, `CLICKHOUSE_PORT`, `CLICKHOUSE_USER`, `CLICKHOUSE_PASSWORD` (read-only account) |
-| `app.env` | `TENANT_ID`, `CAMPAIGN_NUMBER`; optional `CLAUDE_MODEL`, `BOUNDARY_LOCALE` |
+| `app.env` | `TENANT_ID`, `CAMPAIGN_NUMBER`; optional `CLAUDE_MODEL`, `BOUNDARY_LOCALE`, `ALLOWED_HOSTS` |
 | `anthropic.env` | `ANTHROPIC_API_KEY` |
 
 ## Tenant and campaign
@@ -19,6 +19,7 @@ so anyone who can reach the server can pick any campaign. Take both from the sig
 ```
 ./run.sh        # http://127.0.0.1:8100
 ./run.sh test
+ruff check app tests && ruff format --check app tests
 ```
 Without an API key, "Start without chat" still previews and generates the report.
 
@@ -28,6 +29,7 @@ Without an API key, "Start without chat" still previews and generates the report
 | `app/catalog.py` | Allowed columns |
 | `app/spec.py` | Report spec and validation |
 | `app/report.py` | SQL builder, run, logic, preview sample |
+| `app/stock.py` | Stock in hand by health facility or user |
 | `app/agent.py` | Claude chat: ask, refuse or propose |
 | `app/main.py` | API |
 
