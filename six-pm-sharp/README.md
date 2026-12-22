@@ -18,4 +18,4 @@ The mock uses sample figures only. It contains no campaign data and no credentia
 
 ## Team
 
-Hari Prasad, Pradeep Kumar C M
+Hari Prasad, Pradeep Kumar C M, Nikhil Mulinti
