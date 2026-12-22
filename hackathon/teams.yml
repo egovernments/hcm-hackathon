@@ -47,7 +47,8 @@
     - { name: Varun Reddy,   github: varunreddy-egov }
     - { name: Mithun Hegde,  github: mithunhegde-egov }
     - { name: Anish Sharma,  github: anishEgov }
-    - { name: Aaradhya Sahu, github: null }
+    - { name: Aaradhya Sahu, github: aaradhya-egov }
+    - { name: Kavi,          github: kavi-egov }
 
 - slug: unifyhack
   name: UnifyHack
@@ -91,7 +92,7 @@
 - slug: six-pm-sharp
   name: Six PM Sharp
   lead: Hari Prasad
-  usecase: null
+  usecase: "03"
   members:
-    - { name: Hari Prasad,       github: null }
+    - { name: Hari Prasad,       github: Hari-egov }
     - { name: Pradeep Kumar C M, github: pradeepkumarcm-egov }
