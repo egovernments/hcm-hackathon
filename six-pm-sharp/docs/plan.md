@@ -1,0 +1,122 @@
+# Plan: Supervisor Next Best Action — hackathon plan
+
+Intent: [intent.md](intent.md) (draft, 2026-12-22).
+
+Spec: [spec.md](spec.md) (draft). This plan assumes the recommended answers to its concerns C1–C6. If one changes, the affected rows here change with it.
+
+Status: **Draft, 2026-12-22. Not yet agreed by the team.**
+
+**What this plan is.**
+- It cuts the work into **changes**, gives their order and what can run in parallel, and names the proof for each.
+- **Wave 0 is done. Wave 1 is planned in detail.** Waves 2 and 3 are outlined.
+- **Every row is one change:** one branch or commit set, with its proof shown before the next row that depends on it starts.
+- **No owners yet.** The team assigns them when it agrees this plan.
+
+## 1. How we work
+
+- One owner per change. Claim it before starting, so two people never work on the same change.
+- Each change touches only the files it names. Anything else is raised with the team first.
+- Tests first for the rules, the plan calculation and the plan check.
+- Push to `six-pm-sharp` at the end of each change. The dashboard and the 22:00 evaluator read the branch.
+- The mock is frozen. New ideas go to §6, not into the build.
+
+## 2. Wave 0: understand and design (done)
+
+| ID | Change | Proof (how we know it is done) | Status |
+|---|---|---|---|
+| **W0-01** | Claim the use case and set up the branch | `teams.yml` shows the use case; `six-pm-sharp` exists | Done |
+| **W0-02** | Check what the shared data supports | Each rule is mapped to a table that has rows (spec §3); what the data does not hold is written down | Done |
+| **W0-03** | Team plan, version 2, and its review against the data | 42 points, each marked Mock, Build, Later, Changed or Out (`SUBMISSION.md`) | Done |
+| **W0-04** | Frozen mock: four web views and twelve phone screens | Click-through tests pass with no errors; all phone screens fit their frames | Done |
+| **W0-05** | Intent, spec, plan and `SUBMISSION.md` in the repo | Pushed to `six-pm-sharp` | Done |
+
+**Wave 0 exit:** all five rows done. Met on 22 December.
+
+## 3. Wave 1: the working slice on real data
+
+### 3.1 The changes
+
+| ID | Change | Depends on | Proof (how we know it is done) |
+|---|---|---|---|
+| **W1-01** | **Service skeleton.** Folder, `Dockerfile`, health endpoint on port 8080, settings from the environment, start-up on recorded sample data when there is no database login | W0-05 | `docker build` and run work; the health endpoint answers; a secret scan passes |
+| **W1-02** | **Choose the campaign and days** (C1), and write the team mapping (C2) as configuration | W0-02 | One page of row counts for the chosen campaign; the mapping loads |
+| **W1-03** | **Rules file** with the nine rules, their thresholds and versions | W0-05 | The file loads and is validated; each rule has a test that fires and one that stays quiet |
+| **W1-04** | **Read layer.** One query per need in spec §3, aggregates only | W1-01, W1-02 | Each query's figure matches a hand query for one day |
+| **W1-05** | **Daily run.** Read, evaluate the rules, store the run and its recommendations | W1-03, W1-04, W1-06 | The same day run twice gives the same recommendations (S1); each has its six parts and rule version (S2) |
+| **W1-06** | **Store** with the tables in spec §5 | W1-01 | Tables are created on start; a row written is read back after a restart |
+| **W1-07** | **Decisions API.** Decide, undo, add own recommendation; refuse changes to earlier days | W1-06 | A decision survives a restart; a second run keeps it (S3); a change to an earlier day is refused |
+| **W1-08** | **Tomorrow's plan.** Calculation, supervisor changes, moves between teams, versions | W1-07 | Totals add up to the suggested plan before changes (S4); a confirmed plan is a version and an edit makes a new one |
+| **W1-09** | **Plan check** | W1-08 | The 500-for-50 case is blocked with a fix; an over-capacity team returns a better split (S5) |
+| **W1-10** | **Screen on the API: Close the day.** The mock's four steps read and write through the API | W1-05, W1-07, W1-08, W1-09 | The Close-the-day part of the `SUBMISSION.md` journey passes on real aggregates |
+| **W1-11** | **Screen on the API: Today so far.** By team and by person, projection, risk, ways to finish | W1-04 | Figures match the read layer; people appear by code only (S8) |
+| **W1-12** | **Deploy** on the dev server with `hack-deploy`; update `SUBMISSION.md` run and journey | W1-10 | The deployed address serves the journey; the 22:00 evaluation picks up the new commit |
+
+### 3.2 Wave 1 exit
+
+**Wave 1 is done when** W1-01 to W1-10 and W1-12 are done, **and** the Close-the-day journey passes on real aggregates from the deployed service.
+
+W1-11 does not gate the exit. If it is not ready, Today so far is shown from the mock and said to be a mock.
+
+### 3.3 Order of work and parallel streams
+
+Three streams can run at once after W1-01:
+
+| Stream | Rows, in order |
+|---|---|
+| **A. Data and rules** | W1-02 → W1-04 → W1-03 → W1-05 |
+| **B. Store, decisions and plan** | W1-06 → W1-07 → W1-08 → W1-09 |
+| **C. Screen and deploy** | W1-10 (starts on sample data as soon as W1-07 has an API shape) → W1-11 → W1-12 |
+
+Streams A and B meet at W1-05. Stream C meets them at W1-10.
+
+Target times: streams A and B by the afternoon of 23 December; W1-10 and W1-12 before 22:00 on 23 December.
+
+## 4. Waves 2 and 3 (outline)
+
+| Wave | Scope | Done when |
+|---|---|---|
+| **2. Follow-up and summaries** | **W2-01** no-reply follow-up done by the next run · **W2-02** day summary generated from the rules · **W2-03** campaign summary from stored runs · **W2-04** risk lifecycle: resolved and came back | S6 passes; the day summary matches the day's recommendations and decisions |
+| **3. Demo** | **W3-01** demo script · **W3-02** slides · **W3-03** video of 3 to 5 minutes · **W3-04** final `SUBMISSION.md` · **W3-05** a run-through by a person outside the team | S7 passes; deck, video and `SUBMISSION.md` tell the same story |
+
+Anything in Wave 2 that is not built by the evening of 23 December is shown from the mock.
+
+## 5. Proof: success criteria → where they are proven
+
+| Criterion | First proven in | Then kept by |
+|---|---|---|
+| S1 a repeatable run on real data | W1-05 | The run test |
+| S2 every recommendation explained | W1-03, W1-05 | Rule tests |
+| S3 decisions stored and kept | W1-07 | The store test |
+| S4 the plan adds up | W1-08 | Plan tests |
+| S5 the plan check blocks mistakes | W1-09 | Plan tests |
+| S6 no reply comes back | W2-01 | The follow-up test |
+| S7 the journey completes unaided | W1-10, W1-12, W3-05 | The journey test; the 22:00 evaluation |
+| S8 no secrets, aggregates only | W1-01, W1-04, W1-11 | The secret scan; review of every query |
+| S9 another campaign by configuration | W1-02, W1-03 | Shown once by pointing the service at a second campaign, if time allows |
+
+## 6. Explicitly later
+
+- Maps, household markers and routes.
+- Risks raised by the teams themselves.
+- Real notifications through HCM's push service.
+- The supervisor screen inside the HCM console.
+- A working phone app. The phone screens stay as pictures.
+- Planning before the campaign starts.
+
+## 7. Risks (plan level)
+
+| Risk | What we do |
+|---|---|
+| The service is not ready for a 22:00 run | W1-01 starts on sample data, so every push has something the evaluator can start |
+| One stream blocks the others | Stream C starts on sample data and does not wait for A |
+| The data for the chosen campaign is thin | W1-02 is first in stream A; a rule with no data is switched off and listed |
+| Scope grows | The mock is frozen; new ideas go to §6 |
+| Two people change the same file | One owner per change; each change names its files |
+
+## 8. What you agree when you agree this plan
+
+1. The changes in §3.1 and §4, and the Wave 1 exit in §3.2.
+2. Their order and the three parallel streams.
+3. The recommended answers to concerns C1–C6 in the spec.
+4. That Wave 2 items not built by the evening of 23 December are shown from the mock, and said to be a mock.
+5. The first action after agreement is **W1-01**, the service skeleton, with W1-02 and W1-06 starting right after it.
