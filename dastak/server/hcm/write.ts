@@ -64,6 +64,8 @@ export interface HcmWriter {
 export interface WriteContext {
   /** The campaign project every beneficiary, task and referral hangs off. */
   projectId: string;
+  /** Used when the visit or skip names no boundary, which the brain never does. */
+  boundaryCode?: string;
   /** `"SPAQ 1"` → `"PVAR-2024-09-23-000001"`. */
   productVariantId(productName: string): string;
 }
@@ -233,8 +235,10 @@ export async function writeVisit(
   writer: HcmWriter,
   context: WriteContext,
   capture: VisitCapture,
-  result: VisitResult,
+  visit: VisitResult,
 ): Promise<VisitReceipt> {
+  const boundaryCode = visit.household.boundaryCode || context.boundaryCode || '';
+  const result: VisitResult = { ...visit, household: { ...visit.household, boundaryCode } };
   const notes: string[] = [];
   const startedAt = Date.parse(capture.startedAt) || Date.now();
   const endedAt = Date.parse(capture.endedAt) || startedAt;
@@ -498,6 +502,7 @@ export async function writeSkip(
 ): Promise<SkipReceipt> {
   const notes: string[] = [];
   const at = options.at ?? Date.now();
+  const boundaryCode = options.boundaryCode ?? context.boundaryCode;
   const headName = skip.headName.trim() || UNKNOWN_HEAD_NAME;
   if (!skip.headName.trim()) {
     notes.push(`no head name was given; HCM's closed household records "${UNKNOWN_HEAD_NAME}"`);
@@ -522,7 +527,7 @@ export async function writeSkip(
         lat: skip.lat,
         lng: skip.lng,
         ...(options.accuracyM !== undefined ? { accuracyM: options.accuracyM } : {}),
-        ...(options.boundaryCode ? { boundaryCode: options.boundaryCode } : {}),
+        ...(boundaryCode ? { boundaryCode } : {}),
       }),
     {
       id: '',
@@ -578,7 +583,7 @@ export async function writeSkip(
         resources: [],
         lat: skip.lat,
         lng: skip.lng,
-        ...(options.boundaryCode ? { boundaryCode: options.boundaryCode } : {}),
+        ...(boundaryCode ? { boundaryCode } : {}),
         additionalFields: { dastakVisitId: skip.visitId, source: 'dastak-skip' },
       }),
     { id: '', clientReferenceId: taskRef, status: 'CLOSED_HOUSEHOLD' as HcmTaskStatus },

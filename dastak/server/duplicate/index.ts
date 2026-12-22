@@ -20,16 +20,16 @@
  * check that confidently says "clear" at a door we served this morning is
  * worse than no check at all.
  *
- * Two searches, not one. A radius search scoped to a boundary answers in
- * 50 ms; the same search unscoped takes 5.5 seconds, which does not fit in any
- * budget a worker would tolerate. So the fast path runs whenever a boundary is
- * known for this patch of ground, and the slow path runs otherwise — against
- * the deadline, and left running afterwards so the next door is fast. See
- * `hints.ts` for the measurements and what the approach costs.
+ * A radius search scoped to a boundary answers in 50 ms; the same search
+ * unscoped takes 5.5 seconds, which does not fit in the budget. So the answer
+ * always comes from scoped searches: the tenant's own boundary, where every
+ * household Dastak writes is filed, plus any learned for this patch of ground.
+ * The unscoped search only runs in the background, to learn the others. See
+ * `hints.ts`.
  */
 
 import type { DuplicateCheckRequest, DuplicateCheckResponse } from '../../contracts';
-import type { HcmClient, NearbyHousehold } from '../hcm';
+import { tenantBoundaryCode, type HcmClient, type NearbyHousehold } from '../hcm';
 import { loadTenantConfig } from '../../config';
 import { boundaryHints, learnBoundary } from './hints';
 
@@ -131,42 +131,42 @@ export async function checkDuplicate(
 }
 
 /**
- * The fast path when a boundary is known for this ground, the slow one when it
- * is not.
+ * Search the tenant's boundary and any learned for this cell, in parallel.
  *
- * On the slow path the search is deliberately **not** cancelled when the
- * caller gives up on it: it is the only thing that can teach us the boundary
- * for this cell, and the five seconds it takes are five seconds the worker is
- * already spending talking to the household.
+ * A cell with nothing learned also gets an unscoped search, which is **not**
+ * awaited: it outlives this answer and teaches the next door which other
+ * boundaries have households here.
  */
 async function search(
   request: DuplicateCheckRequest,
   radiusM: number,
   client: HcmClient,
 ): Promise<NearbyHousehold[]> {
-  const hints = boundaryHints(request.lat, request.lng);
+  const { lat, lng } = request;
+  const learned = boundaryHints(lat, lng);
+  const home = tenantBoundaryCode();
+  const codes = [...new Set([...(home ? [home] : []), ...learned])];
 
-  if (!hints.length) {
-    const slow = client.searchHouseholdsNear(request.lat, request.lng, radiusM);
-    // Learn even if the caller has already timed out and walked away.
-    void slow
-      .then((households) => learnFrom(request.lat, request.lng, households))
-      .catch(() => undefined);
-    return slow;
+  if (!learned.length) {
+    const unscoped = client.searchHouseholdsNear(lat, lng, radiusM);
+    void unscoped.then((households) => learnFrom(lat, lng, households)).catch(() => undefined);
+    // No boundary configured: the unscoped search is all there is.
+    if (!codes.length) return unscoped;
   }
 
-  // A cell can straddle two or three communities; each is its own indexed
-  // query, and all of them together still cost less than one unscoped search.
-  const perHint = await Promise.all(
-    hints.map((code) =>
-      client
-        .searchHouseholdsNear(request.lat, request.lng, radiusM, code)
-        .catch(() => [] as NearbyHousehold[]),
-    ),
+  const settled = await Promise.allSettled(
+    codes.map((code) => client.searchHouseholdsNear(lat, lng, radiusM, code)),
   );
 
   const byId = new Map<string, NearbyHousehold>();
-  for (const household of perHint.flat()) byId.set(household.id, household);
+  for (const outcome of settled) {
+    if (outcome.status !== 'fulfilled') continue;
+    for (const household of outcome.value) byId.set(household.id, household);
+  }
+  // "Clear" is only said when every search answered.
+  if (!byId.size && settled.some((outcome) => outcome.status === 'rejected')) {
+    throw new Error('a boundary search failed');
+  }
   return [...byId.values()].sort((a, b) => (a.distanceM ?? 0) - (b.distanceM ?? 0));
 }
 

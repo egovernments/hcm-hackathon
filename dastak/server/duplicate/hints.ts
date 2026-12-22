@@ -15,17 +15,14 @@
  * an index scan over a few hundred rows.
  *
  * The worker cannot speak a boundary code and `DuplicateCheckRequest` does not
- * carry one, so Dastak learns it instead. Every search result names the
- * boundary of each household it found; those codes are remembered against a
- * coarse grid cell, and the next door in the same community is answered from
- * the fast path.
+ * carry one. The tenant's own boundary (`boundaryCode` in the tenant config) is
+ * always searched; this cache holds any **other** boundaries seen on the ground.
+ * Every search result names the boundary of each household it found; those
+ * codes are remembered against a coarse grid cell.
  *
- * What this costs: the first door in a community is answered on the slow path
- * — usually "couldn't check" within the budget — and a household filed under a
- * *different* boundary code 30 m away is invisible to the fast path. Both are
- * acceptable for a check that informs rather than blocks, and both go away
- * entirely if `DuplicateCheckRequest` ever gains a `boundaryCode`. That change
- * is recommended in the report and deliberately not made here.
+ * What this costs: a household filed under another boundary is invisible to
+ * the first check in its cell, which only searches the tenant's own, and a
+ * household filed under no boundary at all is never found.
  *
  * In-process and deliberately so: this is a cache, not state. It is lost on
  * redeploy and nothing depends on it surviving.

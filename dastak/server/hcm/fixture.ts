@@ -54,6 +54,7 @@ import {
   writeVisit as planVisit,
   type WriteContext,
 } from './write';
+import { tenantBoundaryCode } from './boundary';
 
 /**
  * The one household the fixture knows about, and the point `searchHouseholdsNear`
@@ -65,7 +66,8 @@ export const FIXTURE_HOUSEHOLD = {
   memberCount: 4,
   lat: -13.234567,
   lng: 34.567891,
-  boundaryCode: 'FIXTURE_BOUNDARY',
+  // The tenant's own, so the duplicate check finds it as it would on the sandbox.
+  boundaryCode: 'IN_KA_001_001_001_0001',
 } as const;
 
 export class FixtureHcmClient implements HcmClient {
@@ -187,8 +189,10 @@ export class FixtureHcmClient implements HcmClient {
    * dosed and a sibling referred produces the same shape either way.
    */
   private writeContext(): WriteContext {
+    const boundaryCode = tenantBoundaryCode();
     return {
       projectId: 'fixture-project-0001',
+      ...(boundaryCode ? { boundaryCode } : {}),
       // The product NAME stands in for the variant id. A caller that mixes
       // the two up therefore fails here rather than three calls into HCM.
       productVariantId: (productName: string): string => `fixture-variant-${productName}`,

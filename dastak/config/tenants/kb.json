@@ -20,6 +20,12 @@
   "tenantId": "kb",
   "projectName": "Dastak_Dec_2026",
   "projectId": "9dd5c232-2071-4edd-8307-bab285c0ef4d",
+  "_boundaryComment": [
+    "The demo locality: the boundary of the Community project above. Every",
+    "household Dastak writes is filed under it, and the duplicate check always",
+    "searches it (0.05 s, against 5.5 s for an unscoped radius search)."
+  ],
+  "boundaryCode": "IN_KA_001_001_001_0001",
   "_campaignComment": [
     "DRAFT. Everything the brain needs to know about the campaign that is not",
     "an SOP scenario. The eligibility window and age bands drive dosing: a",

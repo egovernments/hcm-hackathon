@@ -26,6 +26,7 @@ import { createApp } from '../index';
 import { pgConfigFor, probeDatabase, probeHcm } from '../health';
 import { checkDuplicate, DUPLICATE_SPOKEN, effectiveRadiusM } from '../duplicate';
 import { boundaryHints, clearBoundaryHints } from '../duplicate/hints';
+import { tenantBoundaryCode } from './boundary';
 import { getVisit, saveVisit, visitRecord, visitStoreError, visitStorePath } from '../db/visits';
 import type {
   DeliveryLine,
@@ -39,12 +40,13 @@ import type {
 import { loadTenantConfig } from '../../config';
 import { loadDotEnv } from './env';
 import { HcmError } from './client';
-import type { HcmTaskStatus, VisitReceipt } from './client';
+import type { HcmClient, HcmTaskStatus, NearbyHousehold, VisitReceipt } from './client';
 import { distanceMetres } from './geo';
 import { hcmPost } from './http';
 import { dateOfBirthFromAge, HCM_PATHS, LiveHcmClient, metresToSearchRadiusKm } from './live';
 import { clientRef, DASTAK_PREFIX, REF_SUFFIX } from './refs';
 import { symptomForReason } from './write';
+import { FixtureHcmClient } from './fixture';
 import { getHcmClient, resetHcmClient } from './index';
 
 // ---------------------------------------------------------------------------
@@ -354,6 +356,107 @@ async function phaseOffline(): Promise<void> {
       resetHcmClient();
     }
   });
+
+  /** Records which boundaries were searched; `unscopedMs` delays the bare radius search. */
+  const stubSearch = (
+    answer: (boundaryCode: string | undefined) => NearbyHousehold[],
+    unscopedMs = 0,
+  ) => {
+    const searched: Array<string | undefined> = [];
+    const client = {
+      searchHouseholdsNear: async (_lat: number, _lng: number, _r: number, code?: string) => {
+        searched.push(code);
+        if (!code) await new Promise((resolve) => setTimeout(resolve, unscopedMs));
+        return answer(code);
+      },
+    } as unknown as HcmClient;
+    return { client, searched };
+  };
+  const elsewhere = { id: 'stub-1', boundaryCode: 'STUB_OTHER', distanceM: 1 };
+
+  await check('a slow unscoped search never delays the answer, and still teaches', async () => {
+    clearBoundaryHints();
+    const home = tenantBoundaryCode();
+    assert(home, 'no boundaryCode in the tenant config');
+    const { client, searched } = stubSearch(
+      (code) => (code === home ? [] : [elsewhere]),
+      150,
+    );
+    const first = await checkDuplicate(DOOR, { client, budgetMs: 50 });
+    assert(first.spoken === 'Clear, go ahead.', `first answer: "${first.spoken}"`);
+    assert(searched.includes(home), 'the tenant boundary was not searched');
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    assert(
+      boundaryHints(DOOR.lat, DOOR.lng).includes('STUB_OTHER'),
+      'the search that finished after the budget taught nothing',
+    );
+    searched.length = 0;
+    await checkDuplicate(DOOR, { client, budgetMs: 50 });
+    assert(
+      searched.includes(home) && searched.includes('STUB_OTHER'),
+      `the next check searched ${searched.join(', ')}`,
+    );
+    clearBoundaryHints();
+    return 'tenant boundary searched every time; the late result added STUB_OTHER';
+  });
+
+  await check('a failed boundary search is not reported as clear', async () => {
+    clearBoundaryHints();
+    const { client } = stubSearch(() => {
+      throw new Error('stub');
+    });
+    const answer = await checkDuplicate(DOOR, { client });
+    assert(answer.spoken !== 'Clear, go ahead.', 'a failed search was spoken as clear');
+    return `"${answer.spoken}"`;
+  });
+
+  await check('a visit or skip with no boundary is filed under the tenant boundary', async () => {
+    const fixture = new FixtureHcmClient();
+    const at = { lat: DOOR.lat, lng: DOOR.lng };
+    const skip = await fixture.writeSkip({
+      visitId: 'dastak-test-boundary',
+      ...at,
+      doorwayFrame: '',
+      reason: 'closed',
+      spokenReason: '',
+      headName: 'Testhead',
+      hcmOutcome: 'closed',
+    });
+    assert(
+      skip.household?.boundaryCode === tenantBoundaryCode(),
+      `the skip's household has boundary ${skip.household?.boundaryCode ?? '(none)'}`,
+    );
+    const visit = await fixture.writeVisit(
+      {
+        visitId: 'dastak-test-boundary-v',
+        workerId: '',
+        startedAt: '',
+        endedAt: '',
+        gps: { ...at, accuracyM: 5 },
+        doorwayFrame: '',
+        frames: [],
+        transcript: 'test door',
+        round: 1,
+      },
+      {
+        household: { headName: 'Testhead', memberCount: 1, landmark: '', boundaryCode: '', ...at },
+        individuals: [{ name: 'Testhead', isHead: true, age: 34 }],
+        scenario: { id: 'normal_delivery', confidence: 1 },
+        sop: [],
+        delivery: [],
+        eligibility: [],
+        gaps: [],
+        hcmOutcome: 'delivered',
+        allClear: true,
+        summarySpoken: '',
+      },
+    );
+    assert(
+      visit.household?.boundaryCode === tenantBoundaryCode(),
+      `the visit's household has boundary ${visit.household?.boundaryCode ?? '(none)'}`,
+    );
+    return `both filed under ${tenantBoundaryCode()}`;
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -612,8 +715,8 @@ async function phaseA(state: SmokeState): Promise<void> {
   });
 
   await check('e. the first door in a new area answers within the budget', async () => {
-    // No hint yet, so this takes the slow path and should come back with the
-    // honest caveat rather than a confident "clear".
+    // Nothing learned yet. This household is filed under another boundary, so
+    // only the background search can find it.
     clearBoundaryHints();
     const { body, ms } = await postDuplicateCheck(DOOR);
     assert(ms < 2000, `took ${ms} ms`);
@@ -622,7 +725,7 @@ async function phaseA(state: SmokeState): Promise<void> {
   });
 
   await check('e. POST /api/duplicate/check says possible_match, under 2 s', async () => {
-    // The slow search above is still running and will teach us the boundary.
+    // The background search above is still running and will teach us the boundary.
     const learned = await waitForBoundaryHint(DOOR.lat, DOOR.lng);
     assert(learned, 'the slow path never produced a boundary hint');
 
@@ -849,6 +952,15 @@ async function phaseB(state: SmokeState, project: SmcProject): Promise<void> {
       `${project.address?.boundaryType ?? '?'} level at ${project.address?.boundary ?? '-'}, ` +
       `isTaskEnabled ${project.isTaskEnabled}`
     );
+  });
+
+  await check('a. the configured boundaryCode is this campaign\'s', async () => {
+    const configured = tenantBoundaryCode(TENANT());
+    assert(
+      configured === project.address?.boundary,
+      `kb.json names ${configured}, the campaign project is at ${project.address?.boundary}`,
+    );
+    return `${configured}`;
   });
 
   await check('a. the configured SPAQ variants are the campaign\'s own', async () => {
@@ -1693,6 +1805,39 @@ async function phaseC(state: SmokeState): Promise<void> {
       `${before.tasks.length} tasks before the resend, ${after.tasks.length} after`,
     );
     return `every record came back already present; 1 household, ${after.tasks.length} task`;
+  });
+
+  log('\nPHASE C - the duplicate check at a door Dastak wrote');
+
+  const written = { lat: 12.933, lng: 77.6245, accuracyM: 5 };
+  const south = { ...written, lat: written.lat - 0.0009 };
+
+  await check('a household written with no boundary is filed under the tenant\'s', async () => {
+    const visitId = `${VISIT_ID}-dup`;
+    await client.writeSkip({ ...skip, visitId, lat: written.lat, lng: written.lng });
+    const found = await client.findVisit(visitId);
+    assert(
+      found.household?.boundaryCode === tenantBoundaryCode(),
+      `boundary is ${found.household?.boundaryCode ?? '(none)'}`,
+    );
+    noteCreated('household (duplicate check)', clientRef(visitId, 'hh'), found.household!.id);
+    return `${found.household!.id} under ${found.household!.boundaryCode}`;
+  });
+
+  await check('first check in a new area: possible_match at that door, under 2 s', async () => {
+    clearBoundaryHints();
+    const { body, ms } = await postDuplicateCheck(written);
+    assert(body.status === 'possible_match', `status "${body.status}" - "${body.spoken}"`);
+    assert(ms < 2000, `took ${ms} ms`);
+    return `${ms} ms`;
+  });
+
+  await check('100 m south of it: clear, under 2 s', async () => {
+    clearBoundaryHints();
+    const { body, ms } = await postDuplicateCheck(south);
+    assert(body.spoken === 'Clear, go ahead.', `"${body.spoken}"`);
+    assert(ms < 2000, `took ${ms} ms`);
+    return `${ms} ms`;
   });
 
   await check("Dastak's own record holds what HCM has no field for", async () => {

@@ -54,6 +54,7 @@ import {
   writeVisit as planVisit,
   type WriteContext,
 } from './write';
+import { tenantBoundaryCode } from './boundary';
 
 // ---------------------------------------------------------------------------
 // Paths
@@ -721,8 +722,10 @@ export class LiveHcmClient implements HcmClient {
    */
   private writeContext(): WriteContext {
     const config = loadTenantConfig(this.tenantId);
+    const boundaryCode = tenantBoundaryCode(this.tenantId);
     return {
       projectId: config.projectId,
+      ...(boundaryCode ? { boundaryCode } : {}),
       productVariantId: (productName: string): string => {
         const match = config.products.find(
           (product) => product.name.toLowerCase() === productName.toLowerCase(),

@@ -20,6 +20,7 @@ export { FixtureHcmClient, FIXTURE_HOUSEHOLD } from './fixture';
 export { LiveHcmClient, HCM_PATHS, metresToSearchRadiusKm, dateOfBirthFromAge } from './live';
 export { symptomForReason, visitRefs, isDuplicate, CLOSED_HOUSEHOLD_MEMBER_COUNT } from './write';
 export { distanceMetres } from './geo';
+export { tenantBoundaryCode } from './boundary';
 export { hcmHost } from './http';
 
 let singleton: HcmClient | undefined;
