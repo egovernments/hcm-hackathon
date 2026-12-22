@@ -106,7 +106,7 @@ def make_handler(settings: Settings, rules: dict, days: Days = None, sessions: S
             body = self._body()
             try:
                 if "token" in body:  # the HCM Console is already signed in
-                    token, user = sessions.sign_in_with_token(settings.hcm_url, body.get("token"), self.client_address[0])
+                    token, user = sessions.sign_in_with_token(settings.hcm_url, settings.login_tenant, body.get("token"), body.get("user"), self.client_address[0])
                 else:
                     token, user = sessions.sign_in(settings.hcm_url, settings.login_tenant, body.get("username"), body.get("password"), self.client_address[0])
             except SignInFailed as e:

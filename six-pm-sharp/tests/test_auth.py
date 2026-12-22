@@ -14,6 +14,7 @@ from service.hcm_auth import Sessions, SignInFailed, hcm_login, hcm_user
 from service.server import build
 
 GOOD = ("made-up-supervisor", "made-up-pass")
+TOKEN, UID, OTHER = "0a0a0a0a-0000-4000-8000-000000000001", "0b0b0b0b-0000-4000-8000-000000000002", "0c0c0c0c-0000-4000-8000-000000000003"
 
 
 class FakeHcm(BaseHTTPRequestHandler):
@@ -21,9 +22,11 @@ class FakeHcm(BaseHTTPRequestHandler):
     seen = []
 
     def do_POST(self):
-        if self.path.startswith("/user/_details"):
-            ok = self.path.endswith("access_token=made-up-token")
-            data = json.dumps(dict(uuid="u-1", name="Made-up Supervisor", roles=[dict(code="EMPLOYEE")]) if ok else dict(error="bad")).encode()
+        if self.path == "/user/_search":
+            ask = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            ok = ask["RequestInfo"]["authToken"] == TOKEN
+            users = [dict(uuid=UID, name="Made-up Supervisor", mobileNumber="0000000000", roles=[dict(code="EMPLOYEE")])] if ask["uuid"] == [UID] else []
+            data = json.dumps(dict(user=users) if ok else dict(Errors=[dict(code="InvalidAccessTokenException")])).encode()
             self.send_response(200 if ok else 401)
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
@@ -69,9 +72,10 @@ class HcmLoginTest(Base):
         self.assertNotIn("made-up-token", str(e.exception))
 
     def test_a_console_token_is_checked_with_hcm(self):
-        self.assertEqual(hcm_user(self.hcm_url, "made-up-token"), dict(id="u-1", name="Made-up Supervisor", roles=["EMPLOYEE"]))
-        with self.assertRaises(SignInFailed):
-            hcm_user(self.hcm_url, "some-other-token")
+        self.assertEqual(hcm_user(self.hcm_url, "kb", TOKEN, UID), dict(id=UID, name="Made-up Supervisor", roles=["EMPLOYEE"]))
+        for token, user in ((OTHER, UID), (TOKEN, OTHER)):  # a token HCM refuses; a user HCM does not have
+            with self.assertRaises(SignInFailed):
+                hcm_user(self.hcm_url, "kb", token, user)
 
     def test_hcm_down_or_a_bad_address(self):
         for url in ("http://127.0.0.1:1", "file:///etc/passwd"):
@@ -158,8 +162,9 @@ class ApiSignInTest(Base):
         self.assertEqual(day["recommendations"][0]["decision"]["by"], "u-1")
 
         self.assertEqual(self.call("DELETE", "/api/session", cookie=cookie)[1]["signed_in"], False)
-        self.assertEqual(self.call("POST", "/api/session", dict(token="some-other-token"))[0], 401)
-        status, body, set_cookie = self.call("POST", "/api/session", dict(token="made-up-token"))
+        self.assertEqual(self.call("POST", "/api/session", dict(token=OTHER, user=UID))[0], 401)
+        self.assertEqual(self.call("POST", "/api/session", dict(token=TOKEN))[0], 401)
+        status, body, set_cookie = self.call("POST", "/api/session", dict(token=TOKEN, user=UID))
         self.assertEqual((status, body["name"]), (200, "Made-up Supervisor"))
         self.assertEqual(self.call("GET", "/api/days/2", cookie=set_cookie.split(";")[0])[0], 200)
         self.call("DELETE", "/api/session", cookie=set_cookie.split(";")[0])

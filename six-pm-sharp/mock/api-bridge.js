@@ -300,7 +300,9 @@
     }
     if (session && session.available && !session.signed_in) { // same address as the HCM Console: use the login it already has
       const held = (localStorage.getItem('Employee.token') || localStorage.getItem('token') || '').replace(/^"|"$/g, '');
-      if (held) session = await call('POST', '/api/session', {token: held}).catch(() => session);
+      let who = '';
+      try { const info = JSON.parse(localStorage.getItem('Employee.user-info') || '{}'); who = (info.value || info).uuid || ''; } catch (e) { who = ''; }
+      if (held && who) session = await call('POST', '/api/session', {token: held, user: who}).catch(() => session);
     }
     if (session && session.required && !session.signed_in) {
       say('Sign in with your HCM account to see the campaign');

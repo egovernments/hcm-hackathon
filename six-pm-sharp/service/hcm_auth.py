@@ -5,6 +5,7 @@ for the life of the session. The HCM token is not kept, and nothing from the exc
 """
 import base64
 import json
+import re
 import secrets
 import threading
 import time
@@ -17,6 +18,8 @@ MAX_TRIES, WINDOW = 5, 60  # sign-in attempts per address per minute
 _CLIENT = base64.b64encode(b"egov-user-client:").decode()  # HCM's public web-client id; it is not a secret
 
 
+EXPIRED = "Your HCM Console session is not valid any more. Sign in to the HCM Console again."
+ID = re.compile(r"[0-9a-fA-F-]{20,64}")  # HCM tokens and user ids are UUIDs
 class SignInFailed(Exception):
     """Shown to the person as it is. Never carries HCM's own response, which can hold a token."""
 
@@ -44,25 +47,29 @@ def hcm_login(hcm_url, tenant, username, password, timeout=15):
     return dict(id=user["uuid"], name=str(user.get("name") or user.get("userName") or "HCM user")[:60], roles=roles)
 
 
-def hcm_user(hcm_url, token, timeout=15):
-    """Ask HCM whose token this is: the token the HCM Console already holds for its signed-in user. Returns dict(id, name, roles)."""
-    url = hcm_url.rstrip("/") + "/user/_details?" + urllib.parse.urlencode(dict(access_token=token))
+def hcm_user(hcm_url, tenant, token, user_id, timeout=15):
+    """Check the login the HCM Console already holds, and read that user's name and roles. Returns dict(id, name, roles).
+
+    HCM's gateway refuses the request when the token is not a live one. HCM offers no "whose token is this" call
+    through its gateway, so the user id is the one the console states: checked to exist, not proven to own the token.
+    """
+    url = hcm_url.rstrip("/") + "/user/_search"
     if not url.startswith(("https://", "http://")):
         raise SignInFailed("The HCM address is not set up correctly.")
-    req = urllib.request.Request(url, data=b"", method="POST")  # noqa: S310 - scheme checked above
+    ask = dict(RequestInfo=dict(apiId="six-pm-sharp", authToken=token, msgId="1|en_IN"), tenantId=tenant, uuid=[user_id], pageSize=1)
+    req = urllib.request.Request(url, data=json.dumps(ask).encode(), headers={"Content-Type": "application/json"})  # noqa: S310 - scheme checked above
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310
-            user = json.loads(r.read())
+            found = (json.loads(r.read()).get("user") or [None])[0]
     except urllib.error.HTTPError as e:
         with e:
-            raise SignInFailed("Your HCM Console session is not valid any more. Sign in to the HCM Console again." if e.code in (400, 401, 403)
-                               else "HCM could not be reached. Try again.") from None
-    except (urllib.error.URLError, TimeoutError, ValueError):
+            raise SignInFailed(EXPIRED if e.code in (400, 401, 403) else "HCM could not be reached. Try again.") from None
+    except (urllib.error.URLError, TimeoutError, ValueError, AttributeError):
         raise SignInFailed("HCM could not be reached. Try again.") from None
-    if not isinstance(user, dict) or not user.get("uuid"):
-        raise SignInFailed("Your HCM Console session is not valid any more. Sign in to the HCM Console again.")
-    roles = sorted({r.get("code") for r in user.get("roles") or [] if r.get("code")})
-    return dict(id=user["uuid"], name=str(user.get("name") or user.get("userName") or "HCM user")[:60], roles=roles)
+    if not isinstance(found, dict) or found.get("uuid") != user_id or found.get("active") is False:
+        raise SignInFailed(EXPIRED)
+    roles = sorted({r.get("code") for r in found.get("roles") or [] if r.get("code")})
+    return dict(id=user_id, name=str(found.get("name") or "HCM user")[:60], roles=roles)
 
 
 class Sessions:
@@ -82,16 +89,16 @@ class Sessions:
             self._tries[address] = recent + [self.now()]
         return self._open(self.login(hcm_url, tenant, username.strip()[:100], password[:200]))
 
-    def sign_in_with_token(self, hcm_url, token, address=""):
+    def sign_in_with_token(self, hcm_url, tenant, token, user_id, address=""):
         """The HCM Console is already signed in: its token is checked with HCM and then dropped."""
-        if not isinstance(token, str) or not 10 <= len(token) <= 4000:
+        if not all(isinstance(v, str) and ID.fullmatch(v) for v in (token, user_id)):
             raise SignInFailed("Sign in to the HCM Console first.")
         with self._lock:
             recent = [t for t in self._tries.get(address, []) if t > self.now() - WINDOW]
             if len(recent) >= MAX_TRIES * 4:
                 raise SignInFailed("Too many attempts. Wait a minute and try again.")
             self._tries[address] = recent + [self.now()]
-        return self._open(self.who(hcm_url, token))
+        return self._open(self.who(hcm_url, tenant, token, user_id))
 
     def _open(self, user):
         if self.allowed and not self.allowed & set(user["roles"]):
