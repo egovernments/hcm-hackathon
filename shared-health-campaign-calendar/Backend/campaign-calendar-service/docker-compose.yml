@@ -1,0 +1,34 @@
+# Local run: PostgreSQL + the service with demo data.
+#   docker compose up --build
+#   API: http://localhost:8080/campaign-calendar
+services:
+  db:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: campaign_calendar
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "${DB_HOST_PORT:-5433}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d campaign_calendar"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  campaign-calendar:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: demo
+      DB_URL: jdbc:postgresql://db:5432/campaign_calendar
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      CALENDAR_AI_ENABLED: ${CALENDAR_AI_ENABLED:-false}
+      # demo only: change it for any shared environment
+      CALENDAR_ADMIN_KEY: ${CALENDAR_ADMIN_KEY:-demo-admin-key}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    ports:
+      - "${APP_HOST_PORT:-8080}:8080"
