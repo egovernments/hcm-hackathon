@@ -125,10 +125,10 @@ test('optional-field gaps are dropped outright', () => {
   assert.equal(out[0]!.blocking, true);
 });
 
-test('sop gaps block only when the item is in blockingIfMissed', () => {
+test('sop gaps block only when the SOP file marks the step ifMissed blocking', () => {
   const scenario = config.sopScenarios.find((s) => s.id === 'refusal')!;
-  const blockingItem = scenario.blockingIfMissed[0]!;
-  const advisoryItem = scenario.messages[0]!;
+  const blockingItem = scenario.requiredActions.find((s) => s.ifMissed === 'blocking')!.item;
+  const advisoryItem = scenario.messages[0]!.item;
   const out = enforceGapRules(
     [
       gap({ type: 'sop', blocking: true, item: blockingItem, spoken: 'ask why they refused' }),

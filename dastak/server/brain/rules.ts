@@ -5,7 +5,7 @@
  * about gaps is enforced here in code, not in the prompt:
  *
  *  - blocking is allowed only for a missing askByVoice mandatory field, or a
- *    missed SOP step listed in the scenario's blockingIfMissed;
+ *    missed SOP step the SOP file marks ifMissed "blocking";
  *  - optional fields (DOB, gender, phone, address lines) never produce a gap;
  *  - at most 3 advisory gaps are spoken, by priority;
  *  - on round 2+, advisory gaps already spoken are not repeated;
@@ -18,9 +18,8 @@ import type {
   VisitCapture,
   VisitResult,
 } from '../../contracts';
-import type { BrainTenantConfig } from './config';
+import type { BrainSopScenario, BrainTenantConfig } from './config';
 import type { RawGap, RawModelResult } from './schema';
-import type { SopScenario } from '../../config';
 
 const MAX_ADVISORY_SPOKEN = 3;
 
@@ -41,12 +40,16 @@ export function gapKey(gap: { type: string; field?: string | null; item?: string
 export function enforceGapRules(
   gaps: RawGap[],
   config: BrainTenantConfig,
-  scenario: SopScenario | undefined,
+  scenario: BrainSopScenario | undefined,
 ): RawGap[] {
   const askByVoiceFields = new Set(
     config.mandatoryFields.filter((f) => f.askByVoice).map((f) => norm(f.field)),
   );
-  const blockingItems = new Set((scenario?.blockingIfMissed ?? []).map(norm));
+  const blockingItems = new Set(
+    [...(scenario?.requiredActions ?? []), ...(scenario?.messages ?? [])]
+      .filter((step) => step.ifMissed === 'blocking')
+      .map((step) => norm(step.item)),
+  );
 
   const result: RawGap[] = [];
   for (const gap of gaps) {
@@ -136,8 +139,8 @@ export function toVisitResult(
   // Keep only SOP lines that exist in the chosen scenario's config, so the
   // readback never scores the worker against an SOP line nobody wrote.
   const scenarioItems = new Map<string, 'action' | 'message'>();
-  for (const item of scenario?.requiredActions ?? []) scenarioItems.set(norm(item), 'action');
-  for (const item of scenario?.messages ?? []) scenarioItems.set(norm(item), 'message');
+  for (const step of scenario?.requiredActions ?? []) scenarioItems.set(norm(step.item), 'action');
+  for (const step of scenario?.messages ?? []) scenarioItems.set(norm(step.item), 'message');
   const sop = raw.sop
     .filter((s) => scenarioItems.has(norm(s.item)))
     .map((s) => ({ ...s, kind: scenarioItems.get(norm(s.item))! }));

@@ -1,0 +1,193 @@
+{
+  "_comment": [
+    "SOP scenarios for the SMC campaign (tenant kb points here via \"sop\":",
+    "\"smc\"). One file per campaign: to stand up a new campaign, copy this",
+    "file, edit the scenarios, and point the tenant config at the new name.",
+    "",
+    "The four core scenarios from specs/smc-scenarios.md, with",
+    "specs/smc-campaign-config.md's corrections applied (no redose record, no",
+    "comment fields). Wording is still DRAFT: WHO 2023 field guide plus the",
+    "four counselling steps made up for the demo.",
+    "",
+    "Every step carries its own ifMissed: \"blocking\" stops the visit until",
+    "fixed, \"advisory\" is read out once and never stops it. Nothing about",
+    "which steps block lives in code. Name and age-in-months blocking comes",
+    "from the tenant's mandatoryFields, not from a step here."
+  ],
+  "draft": true,
+  "campaign": "smc",
+  "scenarios": [
+    {
+      "id": "normal_delivery",
+      "draft": true,
+      "cues": [
+        "who lives here",
+        "is she well",
+        "any fever",
+        "spaq",
+        "malaria medicine",
+        "swallow"
+      ],
+      "requiredActions": [
+        {
+          "item": "Ask who lives here and record each name, and age in months for every child under five",
+          "ifMissed": "advisory",
+          "_note": "A missing name or age blocks through mandatoryFields, not through this step."
+        },
+        {
+          "item": "Ask the eligibility questions: is the child well, any fever",
+          "ifMissed": "blocking"
+        },
+        {
+          "item": "Give today's dose for the age band (SPAQ 1 for 3-11 months, SPAQ 2 for 12-59 months), watched by the worker",
+          "ifMissed": "blocking"
+        },
+        {
+          "item": "Hand over the tablets for days 2 and 3",
+          "ifMissed": "blocking"
+        },
+        {
+          "item": "Give the health talk",
+          "ifMissed": "blocking"
+        }
+      ],
+      "messages": [
+        {
+          "item": "SMC prevents malaria but is not 100% effective, so seek care for any fever",
+          "ifMissed": "advisory"
+        },
+        {
+          "item": "Do not share medicines",
+          "ifMissed": "advisory"
+        },
+        {
+          "item": "Keep the empty blister packs",
+          "ifMissed": "advisory"
+        },
+        {
+          "item": "Say the next visit date",
+          "ifMissed": "advisory"
+        },
+        {
+          "item": "If the child vomits within 30 minutes, rest 10 minutes and repeat the dose",
+          "ifMissed": "advisory"
+        }
+      ],
+      "hcmOutcome": "delivered",
+      "_note": "The vomiting message is an SOP message only - the redose record was removed from HCM."
+    },
+    {
+      "id": "refusal",
+      "draft": true,
+      "cues": [
+        "we don't want",
+        "no thank you",
+        "people say it makes children sick",
+        "relatives told us",
+        "not giving"
+      ],
+      "requiredActions": [
+        {
+          "item": "Ask the reason for declining and record it in the caregiver's own words",
+          "ifMissed": "blocking"
+        },
+        {
+          "item": "Counsel: listen without arguing, answer the specific worry, explain the benefit once, leave the door open",
+          "ifMissed": "advisory"
+        },
+        {
+          "item": "Respect the decision",
+          "ifMissed": "advisory"
+        }
+      ],
+      "messages": [
+        {
+          "item": "Side effects are usually mild, such as a little vomiting or tiredness, and the worker stays to watch",
+          "ifMissed": "advisory"
+        },
+        {
+          "item": "The medicine protects the child from malaria through the rainy season, and it is free",
+          "ifMissed": "advisory"
+        },
+        {
+          "item": "The family can say yes at the next visit, or ask at the health facility",
+          "ifMissed": "advisory"
+        }
+      ],
+      "hcmOutcome": "refused",
+      "_note": "Unable to Deliver: refused. HCM has no comment field; the reason lives in Dastak's record (delivery line refusalReason). A missed counselling step is advisory."
+    },
+    {
+      "id": "head_of_household_away",
+      "draft": true,
+      "cues": [
+        "at work",
+        "not at home",
+        "i look after",
+        "grandmother",
+        "aunt",
+        "come back later"
+      ],
+      "requiredActions": [
+        {
+          "item": "Confirm the adult present is the child's caregiver",
+          "ifMissed": "advisory"
+        },
+        {
+          "item": "Record the name of the adult who received the medicine",
+          "ifMissed": "blocking"
+        },
+        {
+          "item": "Give today's dose for the age band, watched by the worker",
+          "ifMissed": "advisory"
+        },
+        {
+          "item": "Give the health talk and ask the adult to pass it on",
+          "ifMissed": "advisory"
+        }
+      ],
+      "messages": [
+        {
+          "item": "Ask the adult to pass the messages on to the head of household",
+          "ifMissed": "advisory"
+        }
+      ],
+      "hcmOutcome": "delivered",
+      "_note": "Delivered with the recipient recorded. HCM has no field for the recipient; the name lives in Dastak's record (delivery line recipientName)."
+    },
+    {
+      "id": "health_referral",
+      "draft": true,
+      "cues": [
+        "fever",
+        "has been sick",
+        "not eating",
+        "vomiting",
+        "rash",
+        "clinic"
+      ],
+      "requiredActions": [
+        {
+          "item": "Do not dose the sick child; the dose is held",
+          "ifMissed": "blocking"
+        },
+        {
+          "item": "Record the referral with its reason: child sick, child vomiting or allergic reaction (telling the family to visit a clinic is not recording a referral)",
+          "ifMissed": "blocking"
+        },
+        {
+          "item": "Tell the family where to go and when",
+          "ifMissed": "advisory"
+        }
+      ],
+      "messages": [
+        {
+          "item": "The dose resumes at the next visit once the child is cleared",
+          "ifMissed": "advisory"
+        }
+      ],
+      "hcmOutcome": "referred",
+      "_note": "Refer and hold, decided PER CHILD: healthy siblings are still dosed (then the household summary is delivered and the sick child's line is referred)."
+    }
+  ]
+}

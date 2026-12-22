@@ -24,9 +24,12 @@ export function buildSystemPrompt(config: BrainTenantConfig): string {
 
   const scenarios = config.sopScenarios
     .map((s) => {
-      const actions = s.requiredActions.map((a) => `    - [action] ${a}`).join('\n');
-      const messages = s.messages.map((m) => `    - [message] ${m}`).join('\n');
-      const blocking = s.blockingIfMissed.map((b) => `    - ${b}`).join('\n');
+      const actions = s.requiredActions.map((a) => `    - [action] ${a.item}`).join('\n');
+      const messages = s.messages.map((m) => `    - [message] ${m.item}`).join('\n');
+      const blocking = [...s.requiredActions, ...s.messages]
+        .filter((step) => step.ifMissed === 'blocking')
+        .map((step) => `    - ${step.item}`)
+        .join('\n');
       return [
         `- id: ${s.id} (default household summary: hcmOutcome "${s.hcmOutcome}")`,
         `  cues: ${s.cues.join('; ')}`,
