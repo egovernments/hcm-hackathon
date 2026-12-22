@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { headNameFromReply, headNameIn, reasonIn } from '../heard.js';
+import { headNameFromReply, headNameIn, reasonIn } from './heard.js';
 
 test('the skip reason comes from what was said', () => {
   for (const words of ['Nobody home.', 'No one is at home', 'The door is locked.', 'They are away today']) {

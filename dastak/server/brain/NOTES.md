@@ -64,8 +64,9 @@ requiredActions, messages, hcmOutcome), set each step's `ifMissed` to
 `"blocking"` or `"advisory"`, and point the tenant config at it
 (`"sop": "<name>"` in `config/tenants/<tenant>.json`). Blocking steps stop the
 visit until fixed; advisory steps are read out once and never stop it. Every
-step needs a unique `id` and a `spoken` line (no "Must fix:" prefix, code adds
-it); the field and summary lines are under `lines`. Optional step flags:
+step needs a unique `id` and a `spoken` line (no "Must fix:" prefix: code wraps
+blocking lines in `lines.summary.mustFix`); the field and summary lines are
+under `lines`. Optional step flags:
 `speakOnlyIf`, `about`, `needs`, `whenSickChildDosed` (see `config.ts`). Keep
 `"draft": true` until the wording is checked against the campaign's real SOP.
 Name, age and member-count blocking is in `rules.ts`, not in SOP steps.

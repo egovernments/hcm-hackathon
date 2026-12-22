@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 
+import { currentTenantId } from '../config';
 import { visitStoreError } from './db/visits';
 import { getHcmClient, hcmClientReason, hcmHost, HcmError } from './hcm';
 
@@ -172,7 +173,7 @@ export async function healthHandler(_req: Request, res: Response): Promise<void>
       service: 'dastak',
       status: 'ok',
       team: process.env.TEAM ?? null,
-      tenant: process.env.TENANT ?? 'kb',
+      tenant: currentTenantId(),
       time: new Date().toISOString(),
       dependencies: {
         hcm: { status: hcm.status },

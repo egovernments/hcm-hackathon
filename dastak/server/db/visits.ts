@@ -155,7 +155,7 @@ export function openVisitStore(): SqliteLike | null {
   try {
     // Required lazily: on a runtime without node:sqlite this must degrade, not
     // crash the process at import time.
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { DatabaseSync } = require('node:sqlite') as {
       DatabaseSync: new (path: string) => SqliteLike;
     };

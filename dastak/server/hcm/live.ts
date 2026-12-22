@@ -22,7 +22,7 @@
  */
 
 import type { SkipRecord, VisitCapture, VisitResult } from '../../contracts';
-import { loadTenantConfig } from '../../config';
+import { currentTenantId, loadTenantConfig } from '../../config';
 import type {
   BeneficiaryInput,
   BeneficiaryRecord,
@@ -231,7 +231,7 @@ export class LiveHcmClient implements HcmClient {
   private pending: Promise<HcmToken> | undefined;
 
   constructor(options: LiveHcmClientOptions = {}) {
-    this.tenantId = options.baseUrlTenant ?? process.env.TENANT ?? 'kb';
+    this.tenantId = options.baseUrlTenant ?? currentTenantId();
     this.username = options.username ?? process.env.HCM_USERNAME ?? '';
     this.password = options.password ?? process.env.HCM_PASSWORD ?? '';
   }

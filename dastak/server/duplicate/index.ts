@@ -31,6 +31,7 @@
 import type { DuplicateCheckRequest, DuplicateCheckResponse } from '../../contracts';
 import { tenantBoundaryCode, type HcmClient, type NearbyHousehold } from '../hcm';
 import { loadTenantConfig } from '../../config';
+import { loadBrainConfig } from '../brain/config';
 import { boundaryHints, learnBoundary } from './hints';
 
 /**
@@ -96,7 +97,7 @@ export async function checkDuplicate(
 
   // `null` is "we never got an answer", which is not the same as "no matches"
   // and must not be read out as "clear, go ahead" without a caveat.
-  let nearby: NearbyHousehold[] | null = null;
+  let nearby: NearbyHousehold[] | null;
   try {
     nearby = await withBudget(search(request, searchRadiusM, deps.client), budgetMs, null);
   } catch {
@@ -106,14 +107,14 @@ export async function checkDuplicate(
   }
 
   if (nearby === null) {
-    return { status: 'clear', spoken: "Couldn't check for repeats. Go ahead." };
+    return { status: 'clear', spoken: duplicateLines().couldNotCheck };
   }
 
   learnFrom(request.lat, request.lng, nearby);
 
   const closest = nearby[0];
   if (!closest) {
-    return { status: 'clear', spoken: 'Clear, go ahead.' };
+    return { status: 'clear', spoken: duplicateLines().clear };
   }
 
   return {
@@ -200,9 +201,17 @@ async function search(
  * `DuplicateMatch.delivered` stays empty for the same reason — see
  * `server/db/NOTES.md` for what filling it would cost.
  */
-export const DUPLICATE_SPOKEN =
-  'This household was already visited near here. Say Dastak revisit or Dastak new house.';
-
 export function spokenForMatch(_match: NearbyHousehold): string {
-  return DUPLICATE_SPOKEN;
+  return duplicateLines().match;
+}
+
+/** Every line the duplicate check speaks: `lines.duplicate` in the SOP file. */
+export function duplicateLines(): Record<'match' | 'clear' | 'couldNotCheck' | 'noLocation', string> {
+  const lines = loadBrainConfig().lines.duplicate;
+  return {
+    match: lines.match.spoken,
+    clear: lines.clear.spoken,
+    couldNotCheck: lines.couldNotCheck.spoken,
+    noLocation: lines.noLocation.spoken,
+  };
 }

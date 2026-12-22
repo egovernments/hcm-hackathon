@@ -92,10 +92,14 @@ export interface SpokenLines {
   summary: Record<
     | 'allGood' | 'memberOne' | 'membersMany' | 'dosedNone' | 'dosedOne' | 'dosedMany'
     | 'refused' | 'referredOne' | 'referredMany' | 'absentOne' | 'absentMany'
-    | 'confirm' | 'fixOne' | 'fixMany' | 'reminders',
+    | 'confirm' | 'fixOne' | 'fixMany' | 'reminders' | 'mustFix',
     SpokenLine
   >;
   couldNotProcess: SpokenLine;
+  /** The visit route's own answers, before filing. */
+  visit: Record<'askAge' | 'notClear' | 'analyseFailed', SpokenLine>;
+  /** The duplicate check's answers at the door. */
+  duplicate: Record<'match' | 'clear' | 'couldNotCheck' | 'noLocation', SpokenLine>;
   /** A sick child who was dosed, until the referral is recorded. */
   breach: Record<'fever' | 'sick', SpokenLine>;
   /** Advisory checks on facts the AI reports. */
@@ -191,10 +195,12 @@ function assertSopFileUsable(sop: SopFile, file: string): void {
     ...Object.values(sop.lines?.fields ?? {}),
     ...Object.values(sop.lines?.summary ?? {}),
     sop.lines?.couldNotProcess,
+    ...Object.values(sop.lines?.duplicate ?? {}),
+    ...Object.values(sop.lines?.visit ?? {}),
     ...Object.values(sop.lines?.breach ?? {}),
     ...Object.values(sop.lines?.checks ?? {}),
   ];
-  if (lines.length < 27 || lines.some((l) => !l?.spoken)) {
+  if (lines.length < 35 || lines.some((l) => !l?.spoken)) {
     throw new Error(`SOP file ${file} is missing spoken lines`);
   }
   const ids = new Set<string>();

@@ -55,6 +55,7 @@ import {
   writeVisit as planVisit,
   type WriteContext,
 } from './write';
+import { currentTenantId } from '../../config';
 import { tenantBoundaryCode } from './boundary';
 
 /**
@@ -68,7 +69,9 @@ export const FIXTURE_HOUSEHOLD = {
   lat: -13.234567,
   lng: 34.567891,
   // The tenant's own, so the duplicate check finds it as it would on the sandbox.
-  boundaryCode: 'IN_KA_001_001_001_0001',
+  get boundaryCode(): string | undefined {
+    return tenantBoundaryCode();
+  },
 } as const;
 
 export class FixtureHcmClient implements HcmClient {
@@ -90,8 +93,8 @@ export class FixtureHcmClient implements HcmClient {
         userName: 'fixture',
         name: 'Fixture Field Worker',
         type: 'EMPLOYEE',
-        tenantId: process.env.TENANT ?? 'kb',
-        roles: [{ id: 1, name: 'Distributor', code: 'DISTRIBUTOR', tenantId: 'kb' }],
+        tenantId: currentTenantId(),
+        roles: [{ id: 1, name: 'Distributor', code: 'DISTRIBUTOR', tenantId: currentTenantId() }],
       },
       // Far enough out that nothing ever tries to refresh it.
       expiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000,

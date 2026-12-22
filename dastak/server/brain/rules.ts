@@ -123,7 +123,17 @@ function sopLine(step: SopStep, raw: RawModelResult, facts: ChildFacts): string 
   return fill(step.spoken, { child: joinNames(about.map((i) => raw.individuals[i]?.name ?? '')) });
 }
 
-function sopGaps(reports: StepReport[], raw: RawModelResult, facts: ChildFacts): Gap[] {
+/** A blocking line as the worker hears it: the SOP file's `mustFix` template. */
+function mustFix(config: BrainTenantConfig, line: string): string {
+  return fill(config.lines.summary.mustFix.spoken, { line });
+}
+
+function sopGaps(
+  reports: StepReport[],
+  raw: RawModelResult,
+  facts: ChildFacts,
+  config: BrainTenantConfig,
+): Gap[] {
   return reports.flatMap(({ step, status, silent }) => {
     if (silent) return [];
     const blocking = step.ifMissed === 'blocking';
@@ -136,7 +146,7 @@ function sopGaps(reports: StepReport[], raw: RawModelResult, facts: ChildFacts):
         type: 'sop' as const,
         blocking,
         priority: blocking ? (1 as const) : (3 as const),
-        spoken: blocking ? `Must fix: ${line}` : capitalise(line),
+        spoken: blocking ? mustFix(config, line) : capitalise(line),
       },
     ];
   });
@@ -157,7 +167,7 @@ function breachLines(
         child: safeName(child?.name ?? '') || 'the child',
         them: pronouns(child?.gender).them,
       };
-      return `Must fix: ${capitalise(fill(template, values))}`;
+      return mustFix(config, capitalise(fill(template, values)));
     });
 }
 
@@ -228,7 +238,7 @@ export function memberCountLine(
     missing === 1
       ? fill(f.name.spoken, { ordinal: ordinalWord(named + 1) })
       : fill(f.names.spoken, { count: numberWord(missing) });
-  return `Must fix: ${line}`;
+  return mustFix(config, line);
 }
 
 /** Why a result may not be written to HCM, as lines for the earphone. */
@@ -273,7 +283,7 @@ function fieldGaps(raw: RawModelResult, config: BrainTenantConfig, facts: ChildF
 
   return [
     ...(count ? [count] : []),
-    ...lines.map((line) => `Must fix: ${line}`),
+    ...lines.map((line) => mustFix(config, line)),
   ].map((spoken) => ({ type: 'mandatory_field', blocking: true, priority: 1, spoken }));
 }
 
@@ -351,7 +361,7 @@ export function toVisitResult(
     priority: blocking ? 1 : 2,
     spoken,
   });
-  const steps = sopGaps(reports, raw, facts);
+  const steps = sopGaps(reports, raw, facts, config);
   const unclear =
     raw.photos.unclear && capture.frames.length > 0 && facts.dosed.size
       ? [gap('evidence', false, config.lines.checks.unclearPhotos.spoken)]

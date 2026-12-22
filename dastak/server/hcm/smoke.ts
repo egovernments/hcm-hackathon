@@ -24,7 +24,7 @@ import path from 'node:path';
 
 import { createApp } from '../index';
 import { pgConfigFor, probeDatabase, probeHcm } from '../health';
-import { checkDuplicate, DUPLICATE_SPOKEN, effectiveRadiusM } from '../duplicate';
+import { checkDuplicate, duplicateLines, effectiveRadiusM } from '../duplicate';
 import { boundaryHints, clearBoundaryHints } from '../duplicate/hints';
 import { tenantBoundaryCode } from './boundary';
 import { getVisit, saveVisit, visitRecord, visitStoreError, visitStorePath } from '../db/visits';
@@ -37,7 +37,7 @@ import type {
   VisitCapture,
   VisitResult,
 } from '../../contracts';
-import { loadTenantConfig } from '../../config';
+import { currentTenantId, loadTenantConfig, type TenantConfig } from '../../config';
 import { loadDotEnv } from './env';
 import { HcmError } from './client';
 import type { HcmClient, HcmTaskStatus, NearbyHousehold, VisitReceipt } from './client';
@@ -48,7 +48,7 @@ import { clientRef, DASTAK_PREFIX, REF_SUFFIX } from './refs';
 import { symptomForReason } from './write';
 import { FixtureHcmClient } from './fixture';
 import { getHcmClient, resetHcmClient } from './index';
-import { analyseLogDetail } from '../brain';
+import { analyseLogDetail, spokenLines } from '../brain';
 import { analyseVisitWithModel } from '../brain/analyse';
 
 // ---------------------------------------------------------------------------
@@ -101,15 +101,26 @@ const HUNDRED_METRES_AWAY = { lat: DOOR.lat + 0.0009, lng: DOOR.lng, accuracyM: 
  * Note this is NOT the boundary the SMC projects carry - those hold codes like
  * `OzQoGbRMhHfim2TlYUK9Lf`, which the boundary service does not know at all.
  */
-const BOUNDARY_CODE = 'IN_KA_020_001_002_0005';
+const BOUNDARY_CODE = (): string => smokeConfig().boundaryCode;
 
 /** The SMC campaign's project type. Shared with the older `SMCKarnataka`. */
-const SMC_PROJECT_TYPE = 'MR-DN';
+const SMC_PROJECT_TYPE = (): string => smokeConfig().smcProjectType;
+
+/** The smoke's own values, from the tenant file's `smoke` block. */
+function smokeConfig(): { boundaryCode: string; smcProjectType: string } {
+  const smoke = (loadTenantConfig() as TenantConfig & {
+    smoke?: { boundaryCode?: string; smcProjectType?: string };
+  }).smoke;
+  if (!smoke?.boundaryCode || !smoke.smcProjectType) {
+    throw new Error('tenant config has no smoke.boundaryCode and smoke.smcProjectType');
+  }
+  return { boundaryCode: smoke.boundaryCode, smcProjectType: smoke.smcProjectType };
+}
 
 /** The campaign this build is pointed at, created by the organisers on 22 Dec. */
 const CAMPAIGN_NAME = 'Dastak_Dec_2026';
 
-const TENANT = (): string => process.env.TENANT ?? 'kb';
+const TENANT = (): string => currentTenantId();
 
 // ---------------------------------------------------------------------------
 // A very small harness
@@ -401,7 +412,7 @@ async function phaseOffline(): Promise<void> {
       const text = await res.text();
       const answer = JSON.parse(text) as Record<string, unknown>;
       assert(res.status === 502, `HTTP ${res.status}`);
-      assert(answer['spoken'] === "Couldn't check the visit. Say Dastak done again.", text);
+      assert(answer['spoken'] === spokenLines().visit.analyseFailed.spoken, text);
       assert(Object.keys(answer).join() === 'visitId,error,spoken', text);
       assert(!/ANTHROPIC|API|secret/.test(text), `leaked detail: ${text}`);
       assert(logged.join().includes('status=none code=MISSING_API_KEY'), logged.join());
@@ -564,7 +575,7 @@ async function phaseOffline(): Promise<void> {
       150,
     );
     const first = await checkDuplicate(DOOR, { client, budgetMs: 50 });
-    assert(first.spoken === 'Clear, go ahead.', `first answer: "${first.spoken}"`);
+    assert(first.spoken === duplicateLines().clear, `first answer: "${first.spoken}"`);
     assert(searched.includes(home), 'the tenant boundary was not searched');
     await new Promise((resolve) => setTimeout(resolve, 250));
     assert(
@@ -601,7 +612,7 @@ async function phaseOffline(): Promise<void> {
       throw new Error('stub');
     });
     const answer = await checkDuplicate(DOOR, { client });
-    assert(answer.spoken !== 'Clear, go ahead.', 'a failed search was spoken as clear');
+    assert(answer.spoken !== duplicateLines().clear, 'a failed search was spoken as clear');
     return `"${answer.spoken}"`;
   });
 
@@ -748,7 +759,7 @@ async function phaseA(state: SmokeState): Promise<void> {
     assert((res.Project ?? []).length > 0, 'no projects at all in tenant kb');
 
     const counts: string[] = [];
-    for (const type of [SMC_PROJECT_TYPE, 'AZT']) {
+    for (const type of [SMC_PROJECT_TYPE(), 'AZT']) {
       const typed = await client.rawPost<{ TotalCount?: number; Project?: unknown[] }>(
         HCM_PATHS.projectSearch,
         { Projects: [{ tenantId: TENANT(), projectType: type }] },
@@ -820,7 +831,7 @@ async function phaseA(state: SmokeState): Promise<void> {
         lat: DOOR.lat,
         lng: DOOR.lng,
         accuracyM: DOOR.accuracyM,
-        boundaryCode: BOUNDARY_CODE,
+        boundaryCode: BOUNDARY_CODE(),
         landmark: 'Dastak smoke test',
       }));
     state.householdId = household.id;
@@ -900,12 +911,12 @@ async function phaseA(state: SmokeState): Promise<void> {
     // about a threshold - just the number, recorded where it can be checked.
     const unscoped = await timed(() => client.searchHouseholdsNear(DOOR.lat, DOOR.lng, 30));
     const scoped = await timed(() =>
-      client.searchHouseholdsNear(DOOR.lat, DOOR.lng, 30, BOUNDARY_CODE),
+      client.searchHouseholdsNear(DOOR.lat, DOOR.lng, 30, BOUNDARY_CODE()),
     );
     assert(scoped.ms < unscoped.ms, 'the boundary-scoped search was not faster');
     return (
       `unscoped ${unscoped.ms} ms (${unscoped.value.length} found), ` +
-      `scoped to ${BOUNDARY_CODE} ${scoped.ms} ms (${scoped.value.length} found)`
+      `scoped to ${BOUNDARY_CODE()} ${scoped.ms} ms (${scoped.value.length} found)`
     );
   });
 
@@ -930,7 +941,7 @@ async function phaseA(state: SmokeState): Promise<void> {
     // The exact words, because they name the two commands the worker must say
     // next and they claim nothing about doses - household _search does not
     // return what was handed over, so a count here would be invented.
-    assert(body.spoken === DUPLICATE_SPOKEN, `the spoken line was "${body.spoken}"`);
+    assert(body.spoken === duplicateLines().match, `the spoken line was "${body.spoken}"`);
     assert(!/\d/.test(body.spoken), 'the spoken line names a number; it must not claim a dose count');
     return `${ms} ms (boundary ${learned}) - "${body.spoken}"`;
   });
@@ -1061,11 +1072,13 @@ async function findCampaign(
 }
 
 /** The older SMC campaign, kept so the inventory check still reports it. */
+// Nothing calls this yet; see docs/reports/2026-12-23-quality.md.
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 async function findSmcProject(client: LiveHcmClient): Promise<SmcProject | null> {
   try {
     const res = await client.rawPost<{ Project?: SmcProject[]; TotalCount?: number }>(
       HCM_PATHS.projectSearch,
-      { Projects: [{ tenantId: TENANT(), projectType: SMC_PROJECT_TYPE }] },
+      { Projects: [{ tenantId: TENANT(), projectType: SMC_PROJECT_TYPE() }] },
       'search SMC projects',
       { tenantId: TENANT(), limit: 1, offset: 0 },
     );
@@ -1282,6 +1295,7 @@ async function phaseB(state: SmokeState, project: SmcProject): Promise<void> {
       if (isMissingProjectType(err)) {
         throw new Error(
           'BLOCKED - the project type is not in MDMS, so HCM cannot resolve beneficiaryType',
+          { cause: err },
         );
       }
       throw err;
@@ -1307,7 +1321,7 @@ async function phaseB(state: SmokeState, project: SmcProject): Promise<void> {
         resources: [{ productVariantId, quantity: 1, isDelivered: true }],
         lat: DOOR.lat,
         lng: DOOR.lng,
-        boundaryCode: BOUNDARY_CODE,
+        boundaryCode: BOUNDARY_CODE(),
         additionalFields: { scenario: 'normal_delivery', source: 'dastak-smoke' },
       });
       noteCreated('project task (delivered)', task.clientReferenceId, task.id);
@@ -1338,7 +1352,7 @@ async function phaseB(state: SmokeState, project: SmcProject): Promise<void> {
         resources: [],
         lat: DOOR.lat,
         lng: DOOR.lng,
-        boundaryCode: BOUNDARY_CODE,
+        boundaryCode: BOUNDARY_CODE(),
         additionalFields: { scenario: 'refusal', source: 'dastak-smoke' },
       });
       noteCreated('project task (refusal)', task.clientReferenceId, task.id);
@@ -1516,7 +1530,7 @@ async function phaseB(state: SmokeState, project: SmcProject): Promise<void> {
         resources: [{ productVariantId: spaq1.productVariantId, quantity: 1, isDelivered: true }],
         lat: DOOR.lat,
         lng: DOOR.lng,
-        boundaryCode: BOUNDARY_CODE,
+        boundaryCode: BOUNDARY_CODE(),
       });
       noteCreated('task (11-month probe)', task.clientReferenceId, task.id);
       return `YES - ${task.status}, 1 x ${spaq1.productVariantId}, dateOfBirth ${dob}`;
@@ -1651,7 +1665,11 @@ const PHASE_C_FIXTURES = [
  * is not actually over them — HCM does not check one against the other — so
  * the coordinate is the honest part and the boundary is the campaign's.
  */
-const CAMPAIGN_BOUNDARY = 'IN_KA_001_001_001_0001';
+const CAMPAIGN_BOUNDARY = (): string => {
+  const code = tenantBoundaryCode();
+  if (!code) throw new Error('tenant config has no boundaryCode');
+  return code;
+};
 
 /** Visit ids for Phase C. Fixed, so a tenth run writes what the first did. */
 const phaseCVisitId = (fixture: string): string => `${VISIT_ID}-${fixture.slice(0, 3)}`;
@@ -1733,7 +1751,7 @@ function resultFromFixture(fixture: FixtureFile): VisitResult {
       headName: expected.headName,
       memberCount: expected.memberCount,
       landmark: '',
-      boundaryCode: CAMPAIGN_BOUNDARY,
+      boundaryCode: CAMPAIGN_BOUNDARY(),
       lat: capture.gps.lat,
       lng: capture.gps.lng,
     },
@@ -2030,7 +2048,7 @@ async function phaseC(state: SmokeState): Promise<void> {
   await check('100 m south of it: clear, under 2 s', async () => {
     clearBoundaryHints();
     const { body, ms } = await postDuplicateCheck(south);
-    assert(body.spoken === 'Clear, go ahead.', `"${body.spoken}"`);
+    assert(body.spoken === duplicateLines().clear, `"${body.spoken}"`);
     assert(ms < 2000, `took ${ms} ms`);
     return `${ms} ms`;
   });

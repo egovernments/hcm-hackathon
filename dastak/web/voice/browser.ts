@@ -117,6 +117,8 @@ export function browserEnv(audio: AudioSettings = DEFAULT_AUDIO): VoiceEnv {
   let context: AudioContext | undefined;
   let worklet: Promise<void> | undefined;
   let keeper: HTMLAudioElement | undefined;
+  // Written, never read: holding the utterance keeps it alive until `end` fires.
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   let speaking: SpeechSynthesisUtterance | undefined;
   let hushes = 0;
 

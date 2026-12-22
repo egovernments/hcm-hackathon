@@ -22,7 +22,8 @@
 import type { Request, Response } from 'express';
 
 import type { SkipRecord, VisitCapture, VisitResult } from '../../contracts';
-import { analyseLogDetail, analyseVisit, filingBlockers } from '../brain';
+import { analyseLogDetail, analyseVisit, filingBlockers, spokenLines } from '../brain';
+import { fill } from '../brain/wording';
 import { saveVisit, skipRecord, visitRecord } from '../db/visits';
 import { getHcmClient, HcmError } from '../hcm';
 import type { SkipReceipt, VisitReceipt } from '../hcm';
@@ -177,12 +178,13 @@ function openBlockers(result: VisitResult): string[] {
   for (const line of result.delivery) {
     const child = asRecord(result.individuals[line.individualIndex]);
     if (num(child?.['age']) === null) {
-      blockers.push(`How old is ${str(child?.['name']) || 'the child'}, in months?`);
+      const name = str(child?.['name']) || 'the child';
+      blockers.push(fill(spokenLines().visit.askAge.spoken, { child: name }));
     }
   }
 
   if (!blockers.length && (result.allClear !== true || !Array.isArray(result.gaps))) {
-    blockers.push('This visit is not all clear yet. Say Dastak done again.');
+    blockers.push(spokenLines().visit.notClear.spoken);
   }
   return blockers;
 }
@@ -250,7 +252,19 @@ function logDetail(err: unknown): string {
 // POST /api/visit/analyse
 // ---------------------------------------------------------------------------
 
-const ANALYSE_FAILED = "Couldn't check the visit. Say Dastak done again.";
+/**
+ * Said when the analysis fails: `lines.visit.analyseFailed` in the SOP file.
+ * That failure is usually a config that will not load, so when the SOP file
+ * cannot be read either, this one fixed line is the last resort.
+ */
+function analyseFailedLine(): string {
+  try {
+    return spokenLines().visit.analyseFailed.spoken;
+  } catch {
+    return "Couldn't check the visit. Say Dastak done again.";
+  }
+}
+
 
 /**
  * Hand the door to the brain. Writes nothing, anywhere.
@@ -284,7 +298,8 @@ export async function analyseVisitHandler(req: Request, res: Response): Promise<
     // here means operator misconfiguration or a bug, not a bad door.
     const { visitId } = parsed.capture;
     console.error(`visit ${visitId} could not be analysed:`, analyseLogDetail(err));
-    res.status(502).json({ visitId, error: ANALYSE_FAILED, spoken: ANALYSE_FAILED });
+    const failed = analyseFailedLine();
+    res.status(502).json({ visitId, error: failed, spoken: failed });
   }
 }
 

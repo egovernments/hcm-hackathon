@@ -47,6 +47,10 @@
       }
     },
     "summary": {
+      "mustFix": {
+        "spoken": "Must fix: {line}",
+        "draft": true
+      },
       "reminders": {
         "spoken": "Reminders:",
         "draft": true
@@ -105,6 +109,38 @@
       },
       "fixMany": {
         "spoken": "{count} things to fix.",
+        "draft": true
+      }
+    },
+    "duplicate": {
+      "match": {
+        "spoken": "This household was already visited near here. Say Dastak revisit or Dastak new house.",
+        "draft": true
+      },
+      "clear": {
+        "spoken": "Clear, go ahead.",
+        "draft": true
+      },
+      "couldNotCheck": {
+        "spoken": "Couldn't check for repeats. Go ahead.",
+        "draft": true
+      },
+      "noLocation": {
+        "spoken": "Couldn't check for repeats — no location. Go ahead.",
+        "draft": true
+      }
+    },
+    "visit": {
+      "askAge": {
+        "spoken": "How old is {child}, in months?",
+        "draft": true
+      },
+      "notClear": {
+        "spoken": "This visit is not all clear yet. Say Dastak done again.",
+        "draft": true
+      },
+      "analyseFailed": {
+        "spoken": "Couldn't check the visit. Say Dastak done again.",
         "draft": true
       }
     },

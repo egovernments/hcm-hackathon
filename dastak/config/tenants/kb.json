@@ -413,5 +413,15 @@
   "frames": {
     "maxPerVisit": 8,
     "longSidePx": 768
+  },
+  "_smokeComment": [
+    "Used only by the live smoke script (npm run test:hcm). boundaryCode is a",
+    "real locality the boundary service knows, for the smoke's own writes; it",
+    "is not the campaign's. smcProjectType is the project type the older SMC",
+    "campaign SMCKarnataka shares with Dastak_Dec_2026."
+  ],
+  "smoke": {
+    "boundaryCode": "IN_KA_020_001_002_0005",
+    "smcProjectType": "MR-DN"
   }
 }

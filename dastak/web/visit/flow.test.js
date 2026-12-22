@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { StubCamera, STUB_GPS } from '../../camera/stub.js';
-import { TEST_IMAGE } from '../../camera/test-image.js';
-import { StubVoiceEngine } from '../../voice/stub.js';
-import { SAY, VisitFlow } from '../flow.js';
+import { StubCamera, STUB_GPS } from '../camera/stub.js';
+import { TEST_IMAGE } from '../camera/test-image.js';
+import { StubVoiceEngine } from '../voice/stub.js';
+import { SAY, VisitFlow } from './flow.js';
 
 const NOW = '2026-12-23T10:00:00.000Z';
 const MATCH =
