@@ -20,6 +20,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Adds a file of campaigns to the calendar. Every row goes through the same checks as a campaign added on its own.
@@ -40,8 +41,9 @@ public class CampaignImportService {
         List<CampaignFileReader.Entry> entries = CampaignFileReader.read(file, fileName,
                 properties.getClash().getDefaultCheckBoundaryType(), ZoneId.of(properties.getTimezone()));
         List<CampaignImportResult.Row> rows = new ArrayList<>();
+        List<CampaignService.Unsaved> earlier = new ArrayList<>();
         for (CampaignFileReader.Entry e : entries) {
-            rows.add(e.errors().isEmpty() ? add(e, dryRun, user) : failed(e, e.errors()));
+            rows.add(e.errors().isEmpty() ? add(e, dryRun, user, earlier) : failed(e, e.errors()));
         }
         return CampaignImportResult.builder()
                 .responseInfo(ResponseInfoFactory.create(null, true))
@@ -54,19 +56,30 @@ public class CampaignImportService {
                 .build();
     }
 
-    private CampaignImportResult.Row add(CampaignFileReader.Entry e, boolean dryRun, User user) {
+    /** @param earlier in a dry run, the campaigns of the rows above, which are not saved */
+    private CampaignImportResult.Row add(CampaignFileReader.Entry e, boolean dryRun, User user, List<CampaignService.Unsaved> earlier) {
         CampaignDetails details = e.details();
+        // the same row from two partners is two campaigns: a made id is the partner's own
+        if (user != null && details.getId().startsWith(CampaignFileReader.MADE_ID)) {
+            details.setId(details.getId() + "-" + user.id());
+        }
         try {
             validator.validateForUpsert(details, false);
             StoredCampaign same = repository.findIdBySource(CampaignFileReader.SOURCE_SYSTEM, details.getId())
                     .map(repository::findById).orElse(null);
             if (same != null) {
                 // two partners may both number their campaigns 1, 2, 3: never report one as the other
-                return same.getName().equalsIgnoreCase(details.getCampaignName()) ? row(e, Action.ALREADY_IN_CALENDAR).build()
+                boolean own = Objects.equals(same.getCreatedBy(), user == null ? null : user.id());
+                return own && same.getName().equalsIgnoreCase(details.getCampaignName()) ? row(e, Action.ALREADY_IN_CALENDAR).build()
                         : failed(e, Map.of(ErrorCodes.INVALID_CAMPAIGN_ID, "Campaign id " + details.getId()
                                 + " is already used by another campaign. Give another id, or leave it empty"));
             }
             if (dryRun) {
+                CampaignService.Unsaved c = campaignService.prepare(details, user);
+                if (campaignService.isInCalendar(c) || earlier.stream().anyMatch(c::sameAs)) {
+                    return row(e, Action.ALREADY_IN_CALENDAR).build();
+                }
+                earlier.add(c);
                 return row(e, Action.WOULD_ADD).flags(clashService.check(null, details, false).getResults().size()).build();
             }
             CampaignCalendarResponse saved = campaignService.addToCalendar(null, details, user);

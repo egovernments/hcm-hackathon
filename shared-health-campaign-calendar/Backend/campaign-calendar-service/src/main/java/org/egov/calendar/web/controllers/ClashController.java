@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Clash APIs. No login is needed for now; RequestInfo and its authToken are optional and not checked.
+ * Clash APIs. Partners may sign in; RequestInfo and its authToken are optional and not checked.
  */
 @RestController
 @RequestMapping("/v1/clash")
@@ -31,6 +31,7 @@ public class ClashController {
     private final SavedClashService savedClashService;
     private final org.egov.calendar.service.RecheckService recheckService;
     private final org.egov.calendar.config.AdminKeyGuard adminKeyGuard;
+    private final org.egov.calendar.service.auth.AuthService authService;
 
     /**
      * Works every saved flag out again with today's rules (admin only, header X-Admin-Key). Runs by itself every
@@ -71,10 +72,13 @@ public class ClashController {
 
     /** Records a campaign owner's decision on a saved clash. */
     @PostMapping(value = "/_decide", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<ClashDecisionResponse> decide(@RequestBody(required = false) ClashDecisionRequest request) {
+    public ResponseEntity<ClashDecisionResponse> decide(@RequestBody(required = false) ClashDecisionRequest request,
+            @org.springframework.web.bind.annotation.RequestHeader(name = org.springframework.http.HttpHeaders.AUTHORIZATION,
+                    required = false) String authorization) {
+        var user = authService.userFrom(authorization).orElse(null);
         if (request == null) {
             throw new CustomException(ErrorCodes.MISSING_CLASH_DECISION, "Decision is required");
         }
-        return ResponseEntity.ok(savedClashService.decide(request.getRequestInfo(), request.getDecision()));
+        return ResponseEntity.ok(savedClashService.decide(request.getRequestInfo(), request.getDecision(), user));
     }
 }

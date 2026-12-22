@@ -283,6 +283,17 @@ public class CampaignRepository {
         return out;
     }
 
+    /**
+     * Campaigns of this type (or saved before types were kept) that start on one day and end on another, each day
+     * given as its first and last millisecond, oldest first. Cancelled and failed ones are left out: they can be added again.
+     */
+    public List<StoredCampaign> findByTypeAndDays(String campaignType, long startFrom, long startTo, long endFrom, long endTo) {
+        return jdbcTemplate.query("SELECT " + COLUMNS + ", 0 AS boundary_count FROM calendar_campaign c "
+                        + "WHERE (c.campaign_type = ? OR c.campaign_type IS NULL) AND c.start_date BETWEEN ? AND ? "
+                        + "AND c.end_date BETWEEN ? AND ? AND c.status NOT IN ('CANCELLED', 'FAILED') ORDER BY c.created_time, c.id",
+                CAMPAIGN, campaignType, startFrom, startTo, endFrom, endTo);
+    }
+
     /** Every boundary of one campaign, as {code, type}, sorted by type then code. */
     public List<String[]> findBoundaries(UUID campaignId) {
         return jdbcTemplate.query("SELECT boundary_code, boundary_type FROM calendar_campaign_boundary "
