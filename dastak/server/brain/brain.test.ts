@@ -19,6 +19,7 @@ import { createApp } from '../index';
 import { analyseVisitWithModel } from './analyse';
 import { loadBrainConfig } from './config';
 import { prepareFrames, sampleFrames } from './frames';
+import { buildSystemPrompt } from './prompt';
 import { toVisitResult } from './rules';
 import { parseModelOutput, type RawModelResult } from './schema';
 
@@ -409,6 +410,12 @@ test('parseModelOutput rejects a delivery line pointing at no individual', () =>
   const bad = makeRaw();
   bad.delivery[0]!.individualIndex = 9;
   assert.throws(() => parseModelOutput(JSON.stringify(bad)), /individualIndex/);
+});
+
+test('the prompt carries the known mishearings', () => {
+  const prompt = buildSystemPrompt(config);
+  assert.match(prompt, /"doors" may mean "dose"/);
+  assert.match(prompt, /"the stuck" may mean "Dastak"/);
 });
 
 // ---------------------------------------------------------------------------

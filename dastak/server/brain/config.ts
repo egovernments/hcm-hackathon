@@ -139,6 +139,16 @@ export interface BrainTenantConfig extends Omit<TenantConfig, 'sopScenarios'> {
   /** Loaded from the SOP file, never from the tenant file. */
   sopScenarios: BrainSopScenario[];
   lines: SpokenLines;
+  /** Known speech-to-text errors: heard -> meant (config/speech-glossary.json). */
+  mishearings: Record<string, string>;
+}
+
+function loadMishearings(): Record<string, string> {
+  const file = path.join(sopsDir(), '..', 'speech-glossary.json');
+  const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as {
+    mishearings?: Record<string, string>;
+  };
+  return parsed.mishearings ?? {};
 }
 
 function sopsDir(): string {
@@ -230,5 +240,10 @@ export function loadBrainConfig(tenantId?: string): BrainTenantConfig {
     );
   }
   const sop = loadSopFile(config.sop);
-  return { ...config, sopScenarios: sop.scenarios, lines: sop.lines };
+  return {
+    ...config,
+    sopScenarios: sop.scenarios,
+    lines: sop.lines,
+    mishearings: loadMishearings(),
+  };
 }

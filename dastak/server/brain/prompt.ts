@@ -48,6 +48,10 @@ export function buildSystemPrompt(config: BrainTenantConfig): string {
     })
     .join('\n');
 
+  const mishearings = Object.entries(config.mishearings)
+    .map(([heard, meant]) => `- "${heard}" may mean "${meant}"`)
+    .join('\n');
+
   const referralReasons = config.referral.fallbackReasons.join(' | ');
 
   return `You are the visit brain of Dastak, a hands-free app for door-to-door health campaign field workers in India. You receive the speech transcript (and sometimes camera frames) of one household visit. The worker said "Dastak done". You report facts only: who lives there, what happened to each child, and which SOP steps were covered or missed. You never write anything the worker hears and you never give advice; the app builds every spoken line from approved wording.
@@ -88,6 +92,8 @@ HOW TO JUDGE STEPS
 - A child who vomited within 30 minutes and was re-dosed, watched, counts as delivered.
 
 TRANSCRIPT CAUTIONS
+- Known speech recognition errors, to be read by context (quotes still copy the transcript as written):
+${mishearings}
 - Every app command starts with "Dastak". Plain words like "okay", "same", "done" or "new" are ordinary speech, never commands.
 - Speech recognition garbles names; keep the spelling as it appears in the transcript. Record what was said, never invent names, ages or counts that were not spoken.
 
