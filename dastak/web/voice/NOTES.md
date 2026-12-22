@@ -105,9 +105,12 @@ and is skipped if `ELEVENLABS_API_KEY` is not set.
 
 ## Status
 
-Built and unit-tested; run in desktop headless Chrome with a fake microphone and
-a fake speech socket. **No real speech has been sent to ElevenLabs and nothing
-has been tried on a phone**: the key in `.env` was rejected. The checklist is in
+Built and unit-tested; the live token test passes. On 23 Dec 2026 synthetic
+speech (macOS en-IN voice) through the real engine to ElevenLabs scored 10/10:
+seven commands recognised, three ordinary sentences with no command, no
+protocol errors. Also run in desktop headless Chrome with a fake microphone.
+
+**Not yet tried with a real voice or on a phone.** The checklist is in
 `docs/reports/2026-12-22-s2-voice.md`.
 
 ## Known issues
