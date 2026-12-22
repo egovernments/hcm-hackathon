@@ -4,6 +4,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Added (data)
+- Draft reporting marts in `hackathon/ddl/17`–`19`, built once per campaign: stock movements and holder totals (same rules as the stock in hand report), bednet household registration and distribution, users, work per user per day, last sync per user, and registrations per minute and per 5 m square for the anomalies report. Checked on an empty local ClickHouse with tables made from the data dictionary; not yet built on the server.
+
 ### Security
 - The server answers only to the host names in `ALLOWED_HOSTS`, which blocks DNS rebinding, and sends a strict content policy. The page's script and styles moved to their own files.
 - Typed questions and database error text are no longer written to the logs.
