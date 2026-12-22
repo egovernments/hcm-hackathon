@@ -60,7 +60,8 @@ Run it before every pull request; `mvn test` runs the tests only. They start the
 credentials and never read a real database, also not in a shell where `.env` is loaded.
 
 GitHub does the same on every pull request into `unknown` that changes this folder, and then scans the build with Trivy, as
-eGov's shared build does: a critical problem without a written reason stops it.
+eGov's shared build does: a critical problem without a written reason stops it. The result is a table in the summary of the run
+and in a comment on the pull request.
 
 `.trivyignore.yaml` lists the known problems in our libraries that we accept for now, each with a reason and an end date.
 

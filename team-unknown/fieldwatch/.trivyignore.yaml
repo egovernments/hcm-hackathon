@@ -8,6 +8,7 @@ vulnerabilities:
     expired_at: 2027-03-31
   - id: CVE-2026-47890
     statement: >-
-      Spring's event streams that contain view fragments. The engine renders no views, so it cannot send such a stream.
+      Spring's event streams that contain view fragments. The engine renders no views and its one stream (GET /api/stream)
+      sends only JSON, so it cannot send such a stream.
       Only Spring Boot 4 fixes it. Leave with the move to Spring Boot 4, together with the entry above.
     expired_at: 2027-03-31

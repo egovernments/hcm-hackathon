@@ -70,36 +70,27 @@ jobs:
         working-directory: ${{ env.ENGINE }}
         run: mvn -B -ntp verify
 
-      # The scan of eGov's shared build (DIGIT-DevOps, reusable-build.yaml): same tool, same settings, only a critical problem stops it.
-      - name: Known security problems in our libraries
+      # The scan of eGov's shared build (DIGIT-DevOps, reusable-build.yaml): same tool, same settings.
+      - name: Security scan
         uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
         env:
           TRIVY_OFFLINE_SCAN: 'true'
           TRIVY_TIMEOUT: 15m
+          TRIVY_SHOW_SUPPRESSED: 'true'
         with:
           scan-type: rootfs
           scan-ref: ${{ env.ENGINE }}/target
           scanners: vuln,secret
           severity: CRITICAL,HIGH,MEDIUM
-          format: table
-          exit-code: '0'
+          format: json
+          output: engine.json
           hide-progress: true
           trivyignores: ${{ env.ENGINE }}/.trivyignore.yaml
-      - name: Stop on a critical problem without a written reason
-        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
-        env:
-          TRIVY_OFFLINE_SCAN: 'true'
-          TRIVY_TIMEOUT: 15m
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          scan-type: rootfs
-          scan-ref: ${{ env.ENGINE }}/target
-          scanners: vuln,secret
-          severity: CRITICAL
-          format: table
-          exit-code: '1'
-          hide-progress: true
-          skip-setup-trivy: true
-          trivyignores: ${{ env.ENGINE }}/.trivyignore.yaml
+          name: scan-engine
+          path: engine.json
+          retention-days: 5
 
   dashboard:
     needs: changes
@@ -125,24 +116,104 @@ jobs:
       - name: Build
         working-directory: ${{ env.DASHBOARD }}
         run: npm run build
-      - name: Known security problems in our libraries
+      - name: Security scan
         uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
         with:
           scan-type: fs
           scan-ref: ${{ env.DASHBOARD }}
           scanners: vuln,secret
           severity: CRITICAL,HIGH,MEDIUM
-          format: table
-          exit-code: '0'
+          format: json
+          output: dashboard.json
           hide-progress: true
-      - name: Stop on a critical problem
-        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          scan-type: fs
-          scan-ref: ${{ env.DASHBOARD }}
-          scanners: vuln,secret
-          severity: CRITICAL
-          format: table
-          exit-code: '1'
-          hide-progress: true
-          skip-setup-trivy: true
+          name: scan-dashboard
+          path: dashboard.json
+          retention-days: 5
+
+  # Runs no code of ours, so it alone may write on the pull request.
+  security:
+    needs: [engine, dashboard]
+    if: ${{ !cancelled() && (needs.engine.result != 'skipped' || needs.dashboard.result != 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true # a part that failed before its scan has no result
+        with:
+          pattern: scan-*
+          merge-multiple: true
+      - id: report
+        name: Write the report
+        env:
+          ENGINE_RESULT: ${{ needs.engine.result }}
+          DASHBOARD_RESULT: ${{ needs.dashboard.result }}
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          cat > report.jq <<'JQ'
+          def text: tostring | gsub("[\r\n]+"; " ") | gsub("`"; "") | gsub("\\|"; "\\|") | gsub("<"; "&lt;") | gsub("@"; "&#64;");
+          def code: "`" + (tostring | gsub("[`|\r\n]"; "")) + "`";
+          def link: if .PrimaryURL then "[\(.VulnerabilityID)](\(.PrimaryURL))" else (.VulnerabilityID // .RuleID // "" | text) end;
+          def count($s): map(select(.Severity == $s)) | length;
+          [.Results[]? | (.Vulnerabilities[]?, .Secrets[]?)] as $all
+          | [.Results[]? | .ExperimentalModifiedFindings[]?] as $accepted
+          | if $view == "row" then
+              "| \($part) | \($all | count("CRITICAL")) | \($all | count("HIGH")) | \($all | count("MEDIUM")) | \($accepted | length) | \(if ($all | count("CRITICAL")) > 0 then "❌ Critical problem" else "✅ Passed" end) |"
+            else
+              (if ($all | length) > 0 then "\n### \($part): problems found\n",
+                "| Severity | Where | Version | Fixed in | Problem |", "|---|---|---|---|---|",
+                ($all | sort_by({CRITICAL: 0, HIGH: 1, MEDIUM: 2}[.Severity], .PkgName)[:100][]
+                  | "| \(.Severity) | \(.PkgName // "a secret in the code" | code) | \(.InstalledVersion // "" | text) | \(.FixedVersion // "no fix yet" | text) | \(link) \(.Title // "" | text) |")
+              else empty end),
+              (if ($accepted | length) > 0 then "\n### \($part): accepted for now\n",
+                "| Severity | Where | Problem | Reason |", "|---|---|---|---|",
+                ($accepted[] | "| \(.Finding.Severity) | \(.Finding.PkgName // "" | code) | \(.Finding | link) | \(.Statement // "" | text) |")
+              else empty end)
+            end
+          JQ
+          # Prints one view of the report for every part that ran.
+          each() {
+            for part in "Engine engine $ENGINE_RESULT" "Dashboard dashboard $DASHBOARD_RESULT"; do
+              read -r name file result <<< "$part"
+              if [ "$result" = skipped ]; then continue; fi
+              if [ -s "$file.json" ]; then jq -r --arg part "$name" --arg view "$1" -f report.jq "$file.json"
+              elif [ "$1" = row ]; then echo "| $name | | | | | ❌ Not scanned, its build failed |"; fi
+            done
+          }
+          {
+            echo '<!-- fieldwatch-security -->'
+            echo '## Security report'
+            echo
+            echo '| Part | Critical | High | Medium | Accepted | Result |'
+            echo '|---|--:|--:|--:|--:|---|'
+            each row
+            each details
+            echo
+            echo "Commit ${COMMIT:0:8}, [this run]($RUN). Only a critical problem stops the build. A part that did not change is not scanned."
+          } > report.md
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+          critical=0
+          for file in engine.json dashboard.json; do
+            if [ -s "$file" ]; then critical=$((critical + $(jq '[.Results[]? | (.Vulnerabilities[]?, .Secrets[]?) | select(.Severity == "CRITICAL")] | length' "$file"))); fi
+          done
+          echo "critical=$critical" >> "$GITHUB_OUTPUT"
+      - name: Show the report on the pull request
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true # a missing comment is no reason to fail the build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          issues="repos/$GITHUB_REPOSITORY/issues"
+          old=$(gh api "$issues/$PR/comments" --paginate --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- fieldwatch-security -->"))) | .id' | head -1)
+          if [ -n "$old" ]; then gh api -X PATCH "$issues/comments/$old" -F body=@report.md --silent
+          else gh api "$issues/$PR/comments" -F body=@report.md --silent; fi
+      - name: Stop on a critical problem
+        if: steps.report.outputs.critical != '0'
+        run: |
+          echo "::error title=Security::A critical problem was found. See the table in the summary of this run."
+          exit 1
