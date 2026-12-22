@@ -26,10 +26,13 @@ Without an API key, "Start without chat" still previews and generates the report
 ## Layout
 | File | Role |
 | --- | --- |
+| `app/report_map.yaml` | The list reports: tables, columns, filters and what is personal. Add a report here |
+| `app/lists.py`, `app/lookups.py` | One engine for every mapped report, and the values it looks up |
 | `app/catalog.py` | Allowed columns |
 | `app/spec.py` | Report spec and validation |
 | `app/report.py` | SQL builder, run, logic, preview sample |
 | `app/stock.py` | Stock in hand by health facility or user |
+| `app/export.py` | CSV and Excel files |
 | `app/agent.py` | Claude chat: ask, refuse or propose |
 | `app/main.py` | API |
 

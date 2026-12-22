@@ -6,8 +6,8 @@ import logging
 import anthropic
 from pydantic import ValidationError
 
-from . import childlist, config, report, stock
-from .catalog import AREA_LEVELS, CHILD_COLUMNS, COLUMNS, STOCK_FACILITY_COLUMNS, STOCK_USER_COLUMNS
+from . import config, lists, report, stock
+from .catalog import AREA_LEVELS, COLUMNS, DATASETS, REPORT_MAP, STOCK_FACILITY_COLUMNS, STOCK_USER_COLUMNS
 from .spec import MEASURE_KEYS, ReportSpec
 
 MAX_TOOL_ROUNDS = 5
@@ -24,12 +24,12 @@ For every user message, end with exactly one of these tools:
 
 These datasets are available:
 - distribution: totals and coverage by area and cycle.
-- child_list: one row per child and dose, with names, date, username and similar details. Use it when the user asks for children, names, who was treated or by whom, dates per child, a line list or "full data".
+{sources}
 - stock_facility: SPAQ stock in hand, one row per health facility.
 - stock_user: SPAQ stock in hand, one row per user.
-Stock is only available as the balance for the whole campaign to date: never ask for a period, and refuse stock by cycle or date, or a list of single stock transactions. If the user asks for stock without saying by health facility or by user, ask which. For stock, "basis" quotes the words that ask for stock (report_type) and that choose health facility or user (area); "period" may be empty.
-A child_list can be very large: if the user gave no date, cycle or area, ask which they want first. You never see its rows; the server shows them to the user.
-Stock transaction history, registration, household, user sync and anomaly reports are not available yet; say so with refuse. Also refuse questions about causes, opinions or anything else not in the columns. Never invent a column, figure or area name.
+The two balances are for the whole campaign to date: never ask them for a period, and refuse a balance by cycle or date. stock_transactions can be for all dates, the last N days or a date range, never a cycle: ask for the period if the user gave none ("all transactions" means all dates), and quote it in "basis" (period). If the user asks for stock without saying by health facility or by user, ask which. For stock, "basis" quotes the words that ask for stock (report_type) and that choose health facility or user (area); "period" may be empty.
+You never see the rows of a report; the server shows them to the user.
+Registration, household, user sync and anomaly reports are not available yet; say so with refuse. Also refuse questions about causes, opinions or anything else not in the columns. Never invent a column, figure or area name.
 
 Propose a report only when exactly one report matches what the user said. Never fill a gap with your own assumption. Three things must come from the user:
 1. Report type: totals and coverage, or a list of individual children. Words like "report", "data", "performance", "status" or "progress" do not decide this.
@@ -40,11 +40,11 @@ In propose_report, "basis" must quote, word for word, the part of the user's mes
 The campaign facts give the latest cycle number: when the user says latest, use that number and never ask for it.
 To compare or show all cycles include the "cycle" column; for the latest or one cycle set "cycles". Coverage is per cycle and must not be added across cycles.
 
-Columns to propose for child_list: the defaults (lga, ward, health_facility, date, cycle, product, status, quantity, gender, age_months, child_name, household_head, username) plus any the user asks for.
+{defaults}
 
 Columns to propose for distribution: the area level asked for, its immediate parent area (so same-named places can be told apart), target, reached and coverage_pct. Add other columns, filters or sorting only when the user asks.
 
-Columns to propose for stock: the area columns (country, state, lga, ward, health_facility; plus username and name_of_user for stock_user) and for both spaq1 and spaq2: received, administered (stock_user) or issued (stock_facility), returned, in_transit and in_hand.
+Columns to propose for stock balances: the area columns (country, state, lga, ward, health_facility; plus username and name_of_user for stock_user) and for both spaq1 and spaq2: received, administered (stock_user) or issued (stock_facility), returned, in_transit and in_hand.
 
 Users may use other words: "province" is state, "district" is usually lga, "settlement" is community. When the user asks to add a column the current dataset has, propose the current report again with it added. If a column is not listed for that dataset, refuse in one or two sentences, say it is not available in this report (never claim the data does not record it: you only know this column list), name the closest columns that are available, and do not suggest switching to a different report unless it would answer the need.
 
@@ -59,19 +59,27 @@ When refining, start from the current spec and change only what the user asked f
 distribution columns:
 {columns}
 
-child_list columns:
-{child}
-
 stock_facility columns:
 {facility}
 
 stock_user columns:
 {user}
+
+{lists}
 """.format(
+    sources="\n".join(f"- {name}: {source['use_when']}" for name, source in REPORT_MAP.items()),
+    defaults="\n".join(
+        f"Columns to propose for {name}: {', '.join(k for k, c in source['columns'].items() if c.get('default'))},"
+        " plus any the user asks for."
+        for name, source in REPORT_MAP.items()
+    ),
     columns="\n".join(f"- {c.key}: {c.label}. {c.description}" for c in COLUMNS),
-    child="\n".join(f"- {c.key}: {c.label}. {c.description}" for c in CHILD_COLUMNS),
     facility=", ".join(c.key for c in STOCK_FACILITY_COLUMNS),
     user=", ".join(c.key for c in STOCK_USER_COLUMNS),
+    lists="\n\n".join(
+        f"{name} columns:\n" + "\n".join(f"- {c.key}: {c.label}. {c.description}" for c in DATASETS[name][1])
+        for name in REPORT_MAP
+    ),
 )
 
 
@@ -79,7 +87,7 @@ def _obj(properties: dict) -> dict:
     return {"type": "object", "properties": properties, "required": list(properties), "additionalProperties": False}
 
 
-_ALL_KEYS = list(dict.fromkeys(c.key for c in COLUMNS + CHILD_COLUMNS + STOCK_FACILITY_COLUMNS + STOCK_USER_COLUMNS))
+_ALL_KEYS = list(dict.fromkeys(c.key for _, columns in DATASETS.values() for c in columns))
 _STRINGS = {"type": "array", "items": {"type": "string"}}
 _LEVEL = {"type": "string", "enum": list(AREA_LEVELS)}
 _NULL_DATE = {"anyOf": [{"type": "string", "format": "date"}, {"type": "null"}]}
@@ -112,7 +120,10 @@ TOOLS = [
                 "basis": _obj(
                     {"report_type": {"type": "string"}, "area": {"type": "string"}, "period": {"type": "string"}}
                 ),
-                "dataset": {"type": "string", "enum": ["distribution", "child_list", "stock_facility", "stock_user"]},
+                "dataset": {
+                    "type": "string",
+                    "enum": ["distribution", "child_list", "stock_facility", "stock_user", "stock_transactions"],
+                },
                 "title": {"type": "string"},
                 "columns": {"type": "array", "items": {"type": "string", "enum": _ALL_KEYS}},
                 "cycles": {"type": "array", "items": {"type": "integer"}},
@@ -203,6 +214,17 @@ def _user_words(messages: list) -> str:
 
 def _slots(spec: dict) -> dict:
     columns = spec.get("columns", [])
+    source = REPORT_MAP.get(spec.get("dataset"))
+    if source:
+        slots = {"report_type": spec["dataset"]}
+        filters = spec.get("area_filters") or []
+        if "area" in source["requires"]:
+            slots["area"] = (sorted(c for c in columns if c in AREA_LEVELS), filters)
+        elif filters:
+            slots["area"] = filters
+        dates = (spec.get("last_days"), str(spec.get("date_from") or ""), str(spec.get("date_to") or ""))
+        slots["period"] = (spec.get("cycles") or [], *dates)
+        return slots
     if spec.get("dataset", "").startswith("stock_"):  # the area is the choice of holder; there is no period
         return {"report_type": "stock", "area": (spec["dataset"], spec.get("area_filters") or [])}
     return {
@@ -303,9 +325,10 @@ def chat(session: dict, message: str, current_spec: dict | None, client=None) ->
 
 
 def engine(spec: ReportSpec):
-    if spec.dataset.startswith("stock_"):
-        return stock
-    return childlist if spec.dataset == "child_list" else report
+    """The map's list reports share one engine; calculations have their own."""
+    if spec.dataset in REPORT_MAP:
+        return lists.ListReport(spec.dataset)
+    return stock if spec.dataset.startswith("stock_") else report
 
 
 def preview(spec: ReportSpec) -> dict:
@@ -319,5 +342,5 @@ def preview(spec: ReportSpec) -> dict:
         "logic": source.explain(spec) + notes,
         "sample_rows": source.sample_rows(spec.columns),
         "estimated_rows": rows,
-        "too_large": spec.dataset == "child_list" and rows > childlist.ROW_LIMIT,
+        "too_large": spec.dataset in REPORT_MAP and source.too_large(rows),
     }

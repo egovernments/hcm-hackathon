@@ -21,11 +21,27 @@ async function api(path, body) {
   if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Something went wrong (HTTP ' + res.status + ').');
   return data;
 }
-async function guarded(work) {
+// An animated bar with the time taken. The database reports no percentage, so none is shown.
+function progress(label) {
+  const time = el('span', { ariaHidden: 'true' }), started = Date.now();
+  const bar = el('div', { className: 'bar' });
+  bar.setAttribute('role', 'progressbar');
+  bar.setAttribute('aria-label', label);
+  const box = say('', el('div', {}, label + ' ', time), bar);
+  const timer = setInterval(() => {
+    const seconds = Math.round((Date.now() - started) / 1000);
+    time.textContent = seconds < 2 ? '' : seconds + ' s' + (seconds >= 8 ? '. Large reports can take a while.' : '');
+  }, 500);
+  return () => { clearInterval(timer); box.remove(); };
+}
+// With a label, shows the progress bar: used only while a report is generated.
+async function guarded(work, label) {
   if (busy) return;
   busy = true;
-  const wait = say('', 'Working…');
-  try { await work(); } catch (e) { say('', e.message); } finally { wait.remove(); busy = false; }
+  let done;
+  if (label) done = progress(label);
+  else { const wait = say('', 'Working…'); done = () => wait.remove(); }
+  try { await work(); } catch (e) { say('', e.message); } finally { done(); busy = false; }
 }
 // With "move", headings can be dragged, or shifted with the arrow buttons.
 function table(cols, rows, move) {
@@ -49,17 +65,21 @@ function table(cols, rows, move) {
 }
 let datasets = {};
 
-// CSV of what is on screen. A leading quote stops spreadsheets running a value as a formula.
-function download(r) {
-  const cell = v => {
-    let t = v === null ? '' : String(v);
-    if (/^[=+\-@\t\r]/.test(t) && isNaN(Number(t))) t = "'" + t;
-    return '"' + t.replaceAll('"', '""') + '"';
-  };
-  const lines = [r.columns.map(c => cell(c.label)), ...r.rows.map(row => r.columns.map(c => cell(row[c.key])))];
-  const url = URL.createObjectURL(new Blob(['\ufeff' + lines.map(l => l.join(',')).join('\r\n')], { type: 'text/csv' }));
-  el('a', { href: url, download: 'report.csv' }).click();
+// The server builds the file, with the same columns, order and masking as the screen.
+async function download(reportSpec, format) {
+  const res = await fetch('/reports/export?format=' + format,
+    { method: 'POST', headers: { 'Content-Type': 'application/json', ...scope }, body: JSON.stringify(reportSpec) });
+  if (!res.ok) throw new Error('The download failed (HTTP ' + res.status + ').');
+  const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '');
+  const url = URL.createObjectURL(await res.blob());
+  el('a', { href: url, download: name ? name[1] : 'report.' + format }).click();
   URL.revokeObjectURL(url);
+}
+function downloadControls(r) {
+  const format = el('select', {}, el('option', { value: 'xlsx' }, 'Excel (.xlsx)'), el('option', { value: 'csv' }, 'CSV'));
+  const button = el('button', { type: 'button' }, 'Download');
+  button.onclick = () => guarded(() => download(r.spec, format.value));
+  return el('div', {}, el('label', {}, 'Format ', format), ' ', button);
 }
 
 function showPreview(p) {
@@ -84,14 +104,31 @@ function showPreview(p) {
     return el('label', {}, input, ' ' + c.label);
   });
   const generate = el('button', { type: 'button', disabled: p.too_large }, p.too_large ? 'Too large: narrow by date or area' : 'Generate report');
-  generate.onclick = () => guarded(async () => showReport(await api('/reports/run', p.spec)));
+  generate.onclick = () => guarded(async () => showReport(await api('/reports/run', p.spec)),
+    'Generating up to ' + p.estimated_rows.toLocaleString() + ' rows…');
   say('', el('div', { className: 'tag' }, 'PREVIEW: sample data, not real'),
     el('strong', {}, spec.title), el('div', {}, 'Drag a heading or use the arrows to arrange columns.'), grid,
     el('div', { className: 'cols' }, ...boxes),
     el('ul', {}, ...p.logic.map(l => el('li', {}, l))),
     el('div', {}, 'Up to ' + p.estimated_rows.toLocaleString() + ' rows.'), generate);
 }
-function showReport(r) {
+// Tick columns on or off, then run the report again in the same place.
+function columnPicker(r, card) {
+  const all = datasets[r.spec.dataset];
+  const boxes = all.map(c => el('input', { type: 'checkbox', value: c.key, checked: r.spec.columns.includes(c.key) }));
+  const apply = el('button', { type: 'button' }, 'Update report');
+  const chosen = () => boxes.filter(b => b.checked).map(b => b.value);
+  boxes.forEach(b => { b.onchange = () => { apply.disabled = !chosen().length; }; });
+  apply.onclick = () => {
+    const ticked = chosen();
+    // Keep the current order; new columns go at the end.
+    const keys = [...r.spec.columns.filter(k => ticked.includes(k)), ...ticked.filter(k => !r.spec.columns.includes(k))];
+    guarded(async () => showReport(await api('/reports/run', { ...r.spec, columns: keys }), card()), 'Updating the report…');
+  };
+  return el('details', {}, el('summary', {}, 'Choose columns'),
+    el('div', { className: 'cols' }, ...boxes.map((b, i) => el('label', {}, b, ' ' + all[i].label))), apply);
+}
+function showReport(r, replaces) {
   spec = r.spec;
   const grid = el('div');
   const reorder = (from, to) => {
@@ -102,11 +139,13 @@ function showReport(r) {
   };
   const draw = () => grid.replaceChildren(table(r.columns, r.rows, reorder));
   draw();
-  say('', el('strong', {}, r.title), el('div', {}, r.rows.length + ' rows'), grid,
-    el('button', { type: 'button', onclick: () => download(r) }, 'Download CSV'),
+  const card = say('', el('strong', {}, r.title), el('div', {}, r.rows.length + ' rows. Drag a heading or use the arrows to arrange columns.'), grid,
+    columnPicker(r, () => card),
+    downloadControls(r),
     el('details', {}, el('summary', {}, 'How this was calculated'),
       el('ul', {}, ...r.logic.map(l => el('li', {}, l))),
       el('pre', {}, r.sql), el('pre', {}, 'Parameters: ' + JSON.stringify(r.params))));
+  if (replaces) replaces.replaceWith(card);
 }
 async function send(text) {
   say('me', text);
@@ -144,8 +183,40 @@ async function useCampaign(headers) {
     log.replaceChildren();
   } catch (e) { scope = previous; throw e; }
 }
-field('use').onclick = () => guarded(() => useCampaign({ 'X-Tenant-Id': field('tenant').value.trim(), 'X-Campaign-Number': field('campaign').value.trim() }));
-useCampaign({}).catch(e => say('', e.message));
+// The box shows "name (number)"; only the number is sent. A typed number works too.
+let campaignLabels = new Map();
+const campaignNumber = text => (/\(([^()]*)\)\s*$/.exec(text)?.[1] ?? text).trim();
+function showLabel() {
+  const number = campaignNumber(field('campaign').value);
+  if (campaignLabels.has(number)) field('campaign').value = campaignLabels.get(number);
+}
+
+// Fill the campaign choices for the tenant typed in.
+async function listCampaigns(tenant) {
+  const list = field('campaigns'), found = field('found');
+  list.replaceChildren();
+  if (!tenant) { found.textContent = ''; return; }
+  found.textContent = 'Finding campaigns…';
+  try {
+    const res = await fetch('/campaigns', { headers: { 'X-Tenant-Id': tenant } });
+    if (!res.ok) throw new Error();
+    const rows = await res.json();
+    if (tenant !== field('tenant').value.trim()) return;  // the tenant changed while waiting
+    campaignLabels = new Map(rows.map(c => [c.campaign, c.name ? c.name + ' (' + c.campaign + ')' : c.campaign]));
+    list.replaceChildren(...rows.map(c =>
+      el('option', { value: campaignLabels.get(c.campaign) }, 'Cycle ' + c.latest_cycle + ', data to ' + c.last_date)));
+    showLabel();
+    found.textContent = rows.length
+      ? rows.length + ' campaigns with delivery data. Clear the campaign box to see them all.'
+      : 'No campaigns with delivery data for this tenant.';
+  } catch { found.textContent = 'Could not list campaigns. You can still type the number.'; }
+}
+field('tenant').onchange = () => {
+  field('campaign').value = '';
+  listCampaigns(field('tenant').value.trim());
+};
+field('use').onclick = () => guarded(() => useCampaign({ 'X-Tenant-Id': field('tenant').value.trim(), 'X-Campaign-Number': campaignNumber(field('campaign').value) }).then(showLabel));
+useCampaign({}).then(() => listCampaigns(field('tenant').value)).catch(e => say('', e.message));
 document.getElementById('manual').onclick = () => guarded(async () =>
   showPreview(await api('/reports/preview', { title: 'Coverage by ward', columns: ['ward', 'target', 'reached', 'coverage_pct'], sort: [{ key: 'coverage_pct', dir: 'asc' }] })));
 api('/datasets').then(d => { datasets = Object.fromEntries(d.map(x => [x.key, x.columns])); }).catch(e => say('', e.message));

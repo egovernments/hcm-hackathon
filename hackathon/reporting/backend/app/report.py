@@ -8,6 +8,7 @@ from .catalog import AREA_LEVELS, BY_KEY, code_column
 from .spec import ReportSpec
 
 PAGE_LIMIT = 5000
+CAMPAIGN_LIMIT = 2000
 BASE = "tenant_id = {tenant:String} AND campaign_number = {campaign:String}"
 REACHED = "delivered_to = 'INDIVIDUAL' AND administration_status = 'ADMINISTRATION_SUCCESS' AND cycle_index > 0"
 
@@ -21,6 +22,32 @@ def _base_params() -> dict:
     if not (tenant and campaign):
         raise ReportError("Choose a tenant and campaign number first.")
     return {"tenant": tenant, "campaign": campaign, "locale": config.LOCALE}
+
+
+def list_campaigns(tenant: str) -> list[dict]:
+    """Campaigns of one tenant that have SMC deliveries, the most recent first."""
+    rows = clickhouse.query(
+        "SELECT campaign_number AS campaign, max(cycle_index) AS latest_cycle, max(event_date) AS last_date"
+        " FROM analytics.dm_smc_administered_by_beneficiary"
+        f" WHERE tenant_id = {{tenant:String}} AND {REACHED}"
+        " GROUP BY campaign_number ORDER BY last_date DESC, sum(task_rows) DESC, campaign LIMIT {limit:UInt32}",
+        {"tenant": tenant, "limit": CAMPAIGN_LIMIT},
+    )
+    names = _campaign_names(tenant, [r["campaign"] for r in rows])
+    return [{**r, "name": names.get(r["campaign"], "")} for r in rows]
+
+
+def _campaign_names(tenant: str, numbers: list[str]) -> dict[str, str]:
+    """A campaign's name is the project name its projects share."""
+    if not numbers:
+        return {}
+    rows = clickhouse.query(
+        "SELECT campaign_number AS campaign, any(project_name) AS name FROM analytics.project_entity"
+        f" WHERE tenant_id = {{tenant:String}} AND campaign_number IN {clickhouse.quote_list(numbers)}"
+        " GROUP BY campaign_number",
+        {"tenant": tenant},
+    )
+    return {r["campaign"]: r["name"] for r in rows}
 
 
 def campaign_info() -> dict:

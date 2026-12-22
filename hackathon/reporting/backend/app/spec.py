@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from .catalog import AREA_LEVELS, DATASETS
+from .catalog import AREA_LEVELS, DATASETS, REPORT_MAP
 
 MEASURE_KEYS = {c.key for _, columns in DATASETS.values() for c in columns if c.kind != "dimension"}
 
@@ -49,7 +49,9 @@ class Sort(Strict):
 
 
 class ReportSpec(Strict):
-    dataset: Literal["distribution", "child_list", "stock_facility", "stock_user"] = "distribution"
+    dataset: Literal["distribution", "child_list", "stock_facility", "stock_user", "stock_transactions"] = (
+        "distribution"
+    )
     title: Name = "Coverage report"
     columns: list[Name] = Field(min_length=1, max_length=60)
     cycles: list[Cycle] = Field(
@@ -63,17 +65,24 @@ class ReportSpec(Strict):
     sort: list[Sort] = Field(default=[], max_length=10)
 
     @model_validator(mode="after")
-    def columns_belong_to_dataset(self):
+    def fits_the_dataset(self):
+        if self.dataset not in DATASETS:
+            raise ValueError(f"Unknown dataset: {self.dataset}")
         allowed = {c.key for c in DATASETS[self.dataset][1]}
         unknown = [c for c in self.columns if c not in allowed]
         if unknown:
             raise ValueError(f"Unknown columns for {self.dataset}: {', '.join(unknown)}")
-        if self.dataset == "child_list" and self.measure_filters:
-            raise ValueError("A children list cannot be filtered on totals such as coverage.")
         foreign = [f.key for f in self.measure_filters if f.key not in allowed]
         if foreign:
             raise ValueError(f"Cannot filter {self.dataset} on: {', '.join(foreign)}")
-        if self.dataset.startswith("stock_"):
+        source = REPORT_MAP.get(self.dataset)
+        if source:
+            if self.cycles and "cycle" not in source:
+                raise ValueError("These records have no cycle. Choose dates instead.")
+            for f in self.area_filters:
+                if not source["columns"].get(f.level, {}).get("filter"):
+                    raise ValueError(f"{self.dataset} cannot be filtered by {f.level.replace('_', ' ')}.")
+        if self.dataset.startswith("stock_") and not source:  # the balances
             if self.cycles or self.last_days or self.date_from or self.date_to:
                 raise ValueError("Stock in hand is only available for the whole campaign to date.")
             if any(f.level == "community" for f in self.area_filters):

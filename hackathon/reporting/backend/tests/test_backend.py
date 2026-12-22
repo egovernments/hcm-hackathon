@@ -1,10 +1,12 @@
+import io
 from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
+from openpyxl import load_workbook
 from pydantic import ValidationError
 
-from app import agent, childlist, config, report, scope, stock
+from app import agent, config, export, lists, lookups, report, scope, stock
 from app.main import app
 from app.spec import ReportSpec
 
@@ -112,35 +114,6 @@ def test_child_columns_only_in_child_list():
     with pytest.raises(ValidationError):
         spec(columns=["child_name"])
     assert spec(dataset="child_list", columns=["child_name"]).columns == ["child_name"]
-
-
-def test_child_list_masks_personal_details_by_default(monkeypatch):
-    task = {
-        "id": "1",
-        "child": "r1",
-        "country": "K",
-        "state": "S",
-        "lga": "L",
-        "ward": "W",
-        "health_facility": "H",
-        "community": "C",
-        "date": "2026-07-23",
-        "cycle": 4,
-        "dose": 1,
-        "gender": "x",
-        "product": "p",
-        "status": "s",
-        "quantity": 1,
-        "username": "user-123",
-        "name_of_user": "N",
-        "latitude": 1.0,
-        "longitude": 2.0,
-    }
-    monkeypatch.setattr(childlist.clickhouse, "query", lambda sql, params=None: [task])
-    monkeypatch.setattr(childlist, "_people", lambda refs, p: {"r1": {"name": "Test Child", "dob": "2024-07-01"}})
-    monkeypatch.setattr(config, "SHOW_PERSONAL_DATA", False)
-    result = childlist.run(spec(dataset="child_list", columns=["child_name", "username", "age_months"]))
-    assert result["rows"] == [{"child_name": "T*** C***", "username": "***123", "age_months": 24}]
 
 
 def said(*texts):
@@ -253,13 +226,6 @@ def test_request_fields_are_bounded():
             spec(**bad)
 
 
-def test_long_id_lists_are_batched(monkeypatch):
-    sent = []
-    monkeypatch.setattr(childlist.clickhouse, "query", lambda sql, params=None: sent.append(sql) or [])
-    childlist._people({str(i) for i in range(childlist.ID_BATCH + 1)}, {})
-    assert len(sent) == 2
-
-
 def test_stock_holder_without_tasks_is_still_named(monkeypatch):
     monkeypatch.setattr(
         stock.clickhouse, "query", lambda sql, params=None: [] if "project_task_entity" in sql else [flow(received=1)]
@@ -267,3 +233,125 @@ def test_stock_holder_without_tasks_is_still_named(monkeypatch):
     monkeypatch.setattr(config, "SHOW_PERSONAL_DATA", True)
     result = stock.run(spec(dataset="stock_user", columns=["username"]))
     assert result["rows"] == [{"username": "Holder"}]
+
+
+RESULT = {
+    "title": "T",
+    "logic": ["How"],
+    "columns": [{"key": "a", "label": "A"}, {"key": "n", "label": "N"}],
+    "rows": [{"a": "=1+1", "n": -5}, {"a": None, "n": 2}],
+}
+
+
+def test_csv_stops_text_running_as_a_formula_but_keeps_numbers():
+    lines = export.to_csv(RESULT).decode("utf-8-sig").splitlines()
+    assert lines == ["A,N", "'=1+1,-5", ",2"]
+
+
+def test_excel_keeps_text_as_text_and_explains_itself():
+    book = load_workbook(io.BytesIO(export.to_xlsx(RESULT)))
+    cell = book["Report"]["A2"]
+    assert (cell.value, cell.data_type, book["Report"]["B2"].value) == ("=1+1", "s", -5)
+    assert book["About"]["A3"].value == "How"
+
+
+def test_export_endpoint_names_the_file_without_campaign_details(monkeypatch):
+    monkeypatch.setattr(report, "run", lambda s: {**RESULT, "spec": s.model_dump(mode="json")})
+    client = TestClient(app, base_url="http://localhost")
+    response = client.post("/reports/export?format=csv", json={"columns": ["ward"]})
+    assert response.status_code == 200
+    assert response.headers["content-disposition"].startswith('attachment; filename="distribution-')
+    assert client.post("/reports/export?format=pdf", json={"columns": ["ward"]}).status_code == 422
+
+
+def test_campaigns_are_listed_with_their_names(monkeypatch):
+    answers = [
+        [{"campaign": "N-1", "latest_cycle": 1, "last_date": "2026-01-01"}],
+        [{"campaign": "N-1", "name": "Name"}],
+    ]
+    monkeypatch.setattr(report.clickhouse, "query", lambda sql, params=None: answers.pop(0))
+    assert report.list_campaigns("t")[0]["name"] == "Name"
+
+
+def test_campaign_list_needs_only_a_valid_tenant(monkeypatch):
+    asked = []
+    monkeypatch.setattr(report, "list_campaigns", lambda tenant: asked.append(tenant) or [])
+    client = TestClient(app, base_url="http://localhost")
+    assert client.get("/campaigns", headers={"X-Tenant-Id": "so"}).status_code == 200
+    assert client.get("/campaigns", headers={"X-Tenant-Id": "x' OR 1=1"}).status_code == 422
+    assert asked == ["so"]
+
+
+def test_all_transactions_needs_no_area():
+    s = spec(dataset="stock_transactions", columns=["date", "ward"])
+    words = "show all the stock transactions"
+    agent.check_basis({"report_type": "stock transactions", "period": "all the stock"}, s, said(words), None)
+
+
+def listing(**kw):
+    return spec(dataset="stock_transactions", **kw)
+
+
+def test_child_list_masks_personal_details_by_default(monkeypatch):
+    row = {"username": "user-123", "child": "r1", "given_on": "2026-07-23"}
+    monkeypatch.setattr(lists.clickhouse, "query", lambda sql, params=None: [dict(row)])
+    monkeypatch.setattr(lookups, "people", lambda refs, p: {"r1": {"name": "Test Child", "dob": "2024-07-01"}})
+    monkeypatch.setattr(config, "SHOW_PERSONAL_DATA", False)
+    s = spec(dataset="child_list", columns=["child_name", "username", "age_months"])
+    result = lists.ListReport("child_list").run(s)
+    assert result["rows"] == [{"child_name": "T*** C***", "username": "***123", "age_months": 24}]
+
+
+def test_long_id_lists_are_batched(monkeypatch):
+    sent = []
+    monkeypatch.setattr(lookups.clickhouse, "query", lambda sql, params=None: sent.append(sql) or [])
+    lookups.people({str(i) for i in range(lookups.ID_BATCH + 1)}, {})
+    assert len(sent) == 2
+
+
+@pytest.mark.parametrize("name", list(lists.REPORT_MAP))
+def test_every_mapped_report_builds_a_query_for_all_its_columns(name):
+    source = lists.REPORT_MAP[name]
+    s = spec(dataset=name, columns=list(source["columns"]))
+    sql, params = lists.ListReport(name).build(s, [], 10)
+    assert "{where}" not in sql and params["campaign"]
+    assert all("sql" in c or "lookup" in c for c in source["columns"].values())
+    assert {j for c in source["columns"].values() if (j := c.get("join"))} <= set(source.get("joins", {}))
+
+
+def test_values_stay_out_of_list_sql():
+    s = listing(columns=["date"], area_filters=[{"level": "ward", "names": ["x'; DROP TABLE y"]}])
+    sql, params = lists.ListReport("stock_transactions").build(s, [["CODE_1"]], 10)
+    assert "DROP" not in sql and "CODE_1" not in sql and params["area0"] == ["CODE_1"]
+
+
+def test_mapped_reports_reject_filters_they_cannot_apply():
+    listing(columns=["date"], last_days=7)
+    for bad in ({"cycles": [4]}, {"area_filters": [{"level": "community", "names": ["a"]}]}):
+        with pytest.raises(ValidationError):
+            listing(columns=["date"], **bad)
+
+
+def test_only_user_holders_are_masked(monkeypatch):
+    row = {"from_name": "Town Clinic", "from_type": "Health Facility", "to_name": "Test User", "to_type": "STAFF"}
+    monkeypatch.setattr(lists.clickhouse, "query", lambda sql, params=None: [dict(row)])
+    monkeypatch.setattr(config, "SHOW_PERSONAL_DATA", False)
+    result = lists.ListReport("stock_transactions").run(listing(columns=["from_name", "to_name"]))
+    assert result["rows"] == [{"from_name": "Town Clinic", "to_name": "T*** U***"}]
+
+
+def test_screen_is_one_page_and_the_file_is_everything(monkeypatch):
+    monkeypatch.setattr(lists.clickhouse, "query", lambda sql, params=None: [{"date": "d"}] * 3)
+    engine, s = lists.ListReport("stock_transactions"), listing(columns=["date"])
+    assert len(engine.run(s, limit=2)["rows"]) == 2
+    assert len(engine.run_all(s)["rows"]) == 3
+
+
+def test_the_map_has_no_names_yaml_turns_into_booleans():
+    def walk(node):
+        if isinstance(node, dict):
+            assert all(isinstance(key, str) for key in node), list(node)
+            for value in node.values():
+                walk(value)
+
+    walk(lists.REPORT_MAP)

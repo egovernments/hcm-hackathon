@@ -3,15 +3,17 @@
 import threading
 import uuid
 from collections import OrderedDict
+from datetime import date
 from pathlib import Path
+from typing import Literal
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import agent, catalog, config, report, scope
+from . import agent, catalog, config, export, report, scope
 from .clickhouse import ClickHouseError
 from .spec import ReportSpec
 
@@ -86,6 +88,12 @@ Tenant = Header(default=None, alias="X-Tenant-Id")
 Campaign = Header(default=None, alias="X-Campaign-Number")
 
 
+@app.get("/campaigns")
+def campaigns(tenant: str | None = Tenant):
+    """The campaigns a tenant can choose from. When sign-in exists, limit this to the user's own."""
+    return _guard(lambda: report.list_campaigns(scope.tenant_only(tenant)))
+
+
 @app.get("/campaign")
 def campaign(tenant: str | None = Tenant, number: str | None = Campaign):
     """Check a tenant and campaign, and say what they cover."""
@@ -122,3 +130,22 @@ def preview(spec: ReportSpec, tenant: str | None = Tenant, number: str | None = 
 @app.post("/reports/run")
 def run(spec: ReportSpec, tenant: str | None = Tenant, number: str | None = Campaign):
     return _guard(lambda: (scope.use(tenant, number), agent.engine(spec).run(spec))[1])
+
+
+@app.post("/reports/export")
+def export_report(
+    spec: ReportSpec,
+    format: Literal["csv", "xlsx"] = "xlsx",
+    tenant: str | None = Tenant,
+    number: str | None = Campaign,
+):
+    """The report as a file. It is run again here, so the same masking and limits apply."""
+    source = agent.engine(spec)
+    everything = getattr(source, "run_all", source.run)  # a list shows one page on screen; the file has it all
+    result = _guard(lambda: (scope.use(tenant, number), everything(spec))[1])
+    build, media_type = export.FORMATS[format]
+    # The name holds no campaign number or typed text.
+    name = f"{result['spec']['dataset']}-{date.today()}.{format}"
+    return Response(
+        build(result), media_type=media_type, headers={"Content-Disposition": f'attachment; filename="{name}"'}
+    )

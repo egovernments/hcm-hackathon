@@ -1,6 +1,9 @@
 """The only columns a report may use. The AI picks from these; it never writes SQL."""
 
 from dataclasses import asdict, dataclass
+from pathlib import Path
+
+import yaml
 
 
 @dataclass(frozen=True)
@@ -43,31 +46,6 @@ def _restricted(key: str, label: str, description: str, default: bool = False) -
     return Column(key, label, "dimension", description, default, "restricted")
 
 
-# One row per child and dose.
-CHILD_COLUMNS = [
-    Column("country", "Country", "dimension", "Country"),
-    Column("state", "State", "dimension", "State, also called province"),
-    Column("lga", "LGA", "dimension", "Local government area", True),
-    Column("ward", "Ward", "dimension", "Ward", True),
-    Column("health_facility", "Health Facility", "dimension", "Health facility catchment", True),
-    Column("community", "Community", "dimension", "Community or settlement"),
-    Column("date", "Date", "dimension", "Date of administration", True),
-    Column("cycle", "Cycle", "dimension", "SMC campaign cycle", True),
-    Column("dose", "Dose", "dimension", "Dose number within the cycle (redose)"),
-    Column("product", "Product", "dimension", "Product given", True),
-    Column("status", "Status", "dimension", "Administration status", True),
-    Column("quantity", "Quantity", "dimension", "Units given", True),
-    Column("gender", "Gender", "dimension", "Gender of the child", True),
-    Column("age_months", "Age (months)", "dimension", "Age on the date of administration", True),
-    _restricted("child_name", "Child name", "Name of the child", True),
-    _restricted("household_head", "Household head", "Name of the household head", True),
-    _restricted("beneficiary_id", "Beneficiary ID", "Readable ID of the child"),
-    _restricted("username", "Username", "User who recorded the dose", True),
-    _restricted("name_of_user", "Name of user", "Name of that user"),
-    _restricted("latitude", "Latitude", "Where it was recorded"),
-    _restricted("longitude", "Longitude", "Where it was recorded"),
-]
-CHILD_BY_KEY = {c.key: c for c in CHILD_COLUMNS}
 # SPAQ stock, one row per holder, with a set of quantities for each product.
 PRODUCTS = {"spaq1": "SPAQ 1", "spaq2": "SPAQ 2"}
 _PLACE = [
@@ -112,11 +90,29 @@ STOCK_USER_COLUMNS = (
     )
 )
 
+# List reports are described in report_map.yaml; calculations are listed here.
+REPORT_MAP = yaml.safe_load((Path(__file__).parent / "report_map.yaml").read_text())
+
+
+def _mapped(source: dict) -> list[Column]:
+    return [
+        Column(
+            key,
+            column["label"],
+            "dimension",
+            column["description"],
+            column.get("default", False),
+            "restricted" if column.get("personal") else "open",
+        )
+        for key, column in source["columns"].items()
+    ]
+
+
 DATASETS = {
     "distribution": ("Coverage and distribution", COLUMNS),
-    "child_list": ("Children list, one row per child and dose", CHILD_COLUMNS),
     "stock_facility": ("SPAQ stock in hand by health facility", STOCK_FACILITY_COLUMNS),
     "stock_user": ("SPAQ stock in hand by user", STOCK_USER_COLUMNS),
+    **{name: (source["label"], _mapped(source)) for name, source in REPORT_MAP.items()},
 }
 
 
