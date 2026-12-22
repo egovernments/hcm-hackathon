@@ -38,14 +38,20 @@
       #transcript, #heard { background: #111c33; border-radius: 0.5rem; padding: 0.75rem; }
       #partial { color: #94a3b8; min-height: 1.5rem; }
       #errors { color: #fbbf24; }
+      a { color: #93c5fd; }
+      #saves button { min-height: 3rem; }
     </style>
   </head>
   <body>
     <h1>Voice test</h1>
     <p>
-      Audio goes to ElevenLabs while listening. Use made-up names only.
+      Audio goes to ElevenLabs while listening.
+      <strong>A recording and the words heard are uploaded</strong> to the team's test folder when
+      you press Stop. Use made-up names only.
       <span id="mode"></span>
     </p>
+
+    <div id="who"></div>
 
     <div class="buttons">
       <button id="start">Start</button>
@@ -57,6 +63,9 @@
     <p id="status" role="status">stopped</p>
     <p id="mic">no microphone</p>
     <ul id="errors" aria-live="assertive"></ul>
+
+    <h2>Saved runs</h2>
+    <div id="saves" aria-live="polite"></div>
 
     <h2>Command heard</h2>
     <p id="last" aria-live="polite"></p>
@@ -81,22 +90,32 @@
     <ul id="heard"></ul>
 
     <script type="module">
-      import { createVoice, StubVoiceEngine } from '/voice/index.js';
+      import { createVoice, DEFAULT_AUDIO, StubVoiceEngine } from '/voice/index.js';
+      import { micConstraints, preferredMic } from '/voice/browser.js';
+      import { buildPayload, createFields, MicRecorder, saveRun, voiceSummary } from '/evidence/index.js';
 
       const $ = (id) => document.getElementById(id);
       const params = new URLSearchParams(location.search);
       const off = (name) => params.get(name) === '0';
       const stub = params.has('stub');
-      const voice = stub
-        ? new StubVoiceEngine({ loop: true })
-        : createVoice({
-            audio: {
-              noiseSuppression: !off('ns'),
-              echoCancellation: !off('ec'),
-              autoGainControl: !off('agc'),
-            },
-          });
+      const audio = {
+        ...DEFAULT_AUDIO,
+        noiseSuppression: !off('ns'),
+        echoCancellation: !off('ec'),
+        autoGainControl: !off('agc'),
+      };
+      const voice = stub ? new StubVoiceEngine({ loop: true }) : createVoice({ audio });
       if (stub) $('mode').textContent = 'STUB: no microphone, fake commands.';
+
+      const fields = createFields($('who'), 'voice');
+      // ?record=0 turns the recording off, to check that it changes nothing the engine hears.
+      const record = !stub && !off('record');
+      const recorder = new MicRecorder();
+      // The same settings and microphone as the engine, so neither disturbs the other.
+      const sameMic = async () =>
+        micConstraints(audio, preferredMic(await navigator.mediaDevices.enumerateDevices()));
+      let run = null;
+      const at = () => Math.round((Date.now() - run.startedAt) / 100) / 10;
 
       const NAMES = {
         dastak: 'Dastak',
@@ -155,6 +174,7 @@
       }
 
       voice.on('command', (command) => {
+        run?.commands.push({ command: NAMES[command], atS: at() });
         if (target && command !== target) counts[target].wrong++;
         else counts[command].heard++;
         render();
@@ -163,12 +183,21 @@
       });
       voice.on('transcript', (text) => ($('transcript').textContent = text));
       voice.on('partial', (text) => ($('partial').textContent = text));
-      voice.on('heard', (text) => addLine('heard', text, 30));
+      voice.on('heard', (text) => {
+        run?.heard.push(text);
+        addLine('heard', text, 30);
+      });
       voice.on('status', (status) => {
+        run?.statuses.push({ status, atS: at() });
+        // Either means the engine has its microphone open.
+        if (record && run && (status === 'listening' || status === 'reconnecting')) {
+          recorder.start(sameMic);
+        }
         $('status').textContent = status;
         $('mic').textContent = voice.micDescription ?? 'stub';
       });
       voice.on('error', (sentence) => {
+        run?.errors.push({ sentence, atS: at() });
         addLine('errors', `${new Date().toLocaleTimeString()} ${sentence}`, 5);
         voice.speak(sentence);
       });
@@ -178,6 +207,9 @@
       $('start').onclick = async () => {
         $('start').disabled = true;
         $('stop').disabled = false;
+        run = { startedAt: Date.now(), commands: [], heard: [], errors: [], statuses: [] };
+        voice.clearTranscript();
+        $('transcript').textContent = '';
         const started = await voice.start();
         // A failed first connection keeps retrying; only a dead mic gives up.
         if (!started && $('status').textContent === 'stopped') {
@@ -185,10 +217,46 @@
           $('stop').disabled = true;
         }
       };
-      $('stop').onclick = () => {
-        voice.stop();
-        $('start').disabled = false;
+      $('stop').onclick = async () => {
         $('stop').disabled = true;
+        // Read before stop(), which releases the microphone.
+        const mic = voice.micDescription ?? 'stub';
+        voice.stop();
+        const finished = run;
+        const durationS = at();
+        run = null;
+        const who = fields.read();
+        const tries = Object.fromEntries(
+          Object.entries(counts).map(([command, count]) => [NAMES[command], { ...count }]),
+        );
+        const transcript = voice.transcript;
+        const recording = record ? await recorder.stop() : null;
+        $('start').disabled = false;
+        const summary = voiceSummary(finished.commands.map((c) => c.command), tries);
+        const payload = buildPayload({
+          kind: 'voice',
+          who,
+          summary: stub ? `STUB (no microphone). ${summary}` : summary,
+          transcript,
+          audio: recording?.audio,
+          details: {
+            durationS,
+            commands: finished.commands,
+            table: tries,
+            errors: finished.errors,
+            mic,
+            audioSettings: audio,
+            stub,
+            recording: recording
+              ? { bytes: recording.bytes, problem: recording.problem ?? null }
+              : 'off',
+            statuses: finished.statuses,
+            userAgent: navigator.userAgent,
+            // Longest last: the sheet cuts details off at 45,000 characters.
+            heard: finished.heard,
+          },
+        });
+        saveRun(payload, $('saves'));
       };
       $('gap').onclick = () => voice.speak(GAP_LINE);
       $('tones').onclick = () => {
