@@ -1,6 +1,8 @@
 # Starting values, still to be agreed with the programme SMEs.
 # To add a check: write a Check class, test it at its limit, then set enabled: true.
 # Raise the version whenever a value changes. Flags keep the version that raised them.
+# A limit approved in the app is saved as a newer version in the database and is used instead of the one here.
+# To replace it from this file, use a version above that one (GET /api/rules shows it).
 - id: R-RATE-01
   version: 1
   check: delivery_rate
