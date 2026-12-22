@@ -1,0 +1,201 @@
+"""The shared date rules, from app/catalogue/ranges.mjs: dates are always from and to, both included, and each figure has a rule for what it does with them.
+apply_range is a copy of applyRange there; tests/test_export.py runs both on every section of the catalogue and compares."""
+import json, re
+from datetime import date, datetime, timedelta
+
+from . import fmt
+
+NONE, OWN = "whole campaign", "own"
+BY_REPLAY = {"day": "dates", "range": "dates", "to date": "to-end", "cycle": "cycle"}
+CUT = ("cycle", "campaign_day")
+
+
+def after(d, n=1):
+    return (date.fromisoformat(d) + timedelta(days=n)).isoformat()
+
+
+def time(a, b):
+    return {"from": f"{a}T00:00:00Z", "to": f"{after(b)}T00:00:00Z"}
+
+
+def period_of(periods, campaign, to):
+    """The cycle that holds the end date, or the last one before it."""
+    mine = [p for p in periods if p["campaign"] == campaign]
+    return next((p for p in reversed(mine) if p["from"] <= to), mine[0] if mine else None)
+
+
+def is_whole(periods, campaign, span):
+    """Dates over every day of the campaign mean no dates: all cycles, and the few records dated outside its days."""
+    mine = [p for p in periods if p["campaign"] == campaign]
+    return bool(mine) and span[0] <= mine[0]["from"] and span[1] >= mine[-1]["to"]
+
+
+def one_cycle(q):
+    """Always one cycle: over several, a map would draw each place once per cycle, and communities would be counted once per cycle."""
+    return q.get("kind") == "points" or q.get("measure") == "places" or "sync_status" in (q.get("dimension"), q.get("by"))
+
+
+def apply_range(query, rule, span, periods, campaign):
+    if not (query or {}).get("kind") or not rule or rule == "none":
+        return query
+    p = period_of(periods, campaign, span[1])
+    if not p:
+        return query
+    a, b = span
+    end = p["to"] if b > p["to"] else p["from"] if b < p["from"] else b
+    if (rule == "dates" or rule == "cycle" and not one_cycle(query)) and is_whole(periods, campaign, span):
+        return query
+    if rule == "cycle":
+        return {**query, "filters": [*(f for f in query.get("filters") or [] if f["dimension"] != "cycle"), {"dimension": "cycle", "op": "eq", "value": p["cycle"]}]}
+    return {**query, "time": time(a, b) if rule == "dates" else time(p["from"], end) if rule == "to-end" else time(end, end)}
+
+
+PARTNER_DATES = "Partners' figures are kept for each cycle, not each day. So this version covers the whole campaign, whatever dates were chosen for the report."
+
+
+def for_partners(spec, cat, w, now):
+    """(the report, whether its dates were changed). A partner's totals have no days: the report's own dates give way to the whole campaign, and the
+    dates they put into its parts go too. What a part asks for by itself, such as one day, stays, and is refused by the data service."""
+    old = Dates(spec, cat, w, now)
+    if not old.set:
+        return spec, False
+    mine = [p for p in old.periods if p["campaign"] == old.campaign]
+    out = []
+    for s in spec["sections"]:
+        q, rule = s.get("query"), None
+        if isinstance(q, dict) and q.get("kind") and not s.get("ownDates"):
+            rule = old.rule({**s, "query": q})
+            put = {rule, "dates", "to-end"} - {"end-day", "none", "cycle"} if rule != "end-day" else set()
+            theirs = [apply_range({"kind": q["kind"]}, x, old.span, old.periods, old.campaign).get("time") for x in put] + [time(*old.span)]
+            if rule != "end-day" and q.get("time") and (s.get("covers") or q["time"] in theirs):
+                q = {k: v for k, v in q.items() if k not in ("time", "compare")}
+            if rule == "cycle" and s.get("dated") and not one_cycle(q):
+                q = {**q, "filters": [f for f in q.get("filters") or [] if not (isinstance(f, dict) and f.get("dimension") == "cycle")]}
+        out.append({**{k: v for k, v in s.items() if k != "covers"}, **({"query": q} if q is not None else {})})
+    return {**{k: v for k, v in spec.items() if k != "dates"}, "sections": out, **({"dates": {"from": mine[0]["from"], "to": mine[-1]["to"]}} if mine else {})}, True
+
+
+def days(a, b):
+    return fmt.span(date.fromisoformat(a), date.fromisoformat(b))
+
+
+class Dates:
+    """The dates of a report and of each of its parts."""
+
+    def __init__(self, spec, cat, w, now):
+        self.periods, self.campaign, self.w, self.now = cat.get("periods") or [], spec.get("campaign") or "", w, now
+        self.measures = {m.get("key"): m.get("overRange") for m in cat.get("measures") or []}
+        self.report_filters = [f for f in spec.get("filters") or [] if isinstance(f, dict)]
+        self.span = self.chosen(spec.get("dates"))
+        self.set = self.span is not None
+        self.mixed = False
+        self.whole = self.set and is_whole(self.periods, self.campaign, self.span)
+
+    def chosen(self, d):
+        if not isinstance(d, dict):
+            return None
+        last = (self.now - timedelta(seconds=1)).date().isoformat()
+        try:
+            if isinstance(d.get("last"), int) and 0 < d["last"] < 4000:
+                return after(last, 1 - d["last"]), last
+            a, b = date.fromisoformat(d["from"][:10]).isoformat(), date.fromisoformat(d["to"][:10]).isoformat()
+            return (a, b) if a <= b else None
+        except (KeyError, TypeError, ValueError):
+            return None
+
+    def rule(self, s):
+        q = s["query"]
+        return s.get("overRange") or BY_REPLAY.get(s.get("replay")) or self.measures.get(q.get("measure") or s.get("mapMeasure")) or ("cycle" if q.get("kind") == "points" else "dates")
+
+    def follow(self, s):
+        """A part's question on the report's dates, when nobody put them there yet."""
+        q = s["query"]
+        if not self.set or s.get("ownDates") or q.get("time"):
+            return q
+        cut = {f.get("dimension") for f in q.get("filters") or [] if isinstance(f, dict)} & set(CUT)
+        if cut and not (cut == {"cycle"} and s.get("overRange") == "cycle"):  # the cycle a catalogue part comes with is only where it starts
+            return q
+        e = q.get("entity") or (self.w.measures.get(q.get("measure")) or {}).get("entity")
+        r = self.rule(s)
+        if r in ("dates", "to-end", "end-day") and s.get("covers"):
+            return q  # the app has looked at this one and says what it covers
+        if r == "cycle" and "cycle" not in self.w.fields.get(e, ()):
+            return q
+        return apply_range(q, r, self.span, self.periods, self.campaign)
+
+    def of(self, q):
+        """What a question covers: (first day, last day), ("cycle", name), OWN for something else, or None for all dates."""
+        fs = [f for f in [*(q.get("filters") or []), *self.report_filters] if isinstance(f, dict)]
+        one = lambda k: next((f for f in fs if f.get("dimension") == k), None)
+        d, c = one("campaign_day"), one("cycle")
+        got = None
+        if d:
+            n = lambda v: int(m[1]) if (m := re.fullmatch(r"(?i)day\s*0*(\d{1,3})", str(v))) else None
+            v = d.get("value") if isinstance(d.get("value"), list) else [d.get("value")]
+            ds = sorted({n(x) for x in v} - {None})
+            names = [c["value"]] if c and isinstance(c.get("value"), str) else c.get("value") if c and isinstance(c.get("value"), list) else [p["cycle"] for p in self.periods if p["campaign"] == self.campaign]
+            p = next((p for p in self.periods if p["campaign"] == self.campaign and len(names) == 1 and p["cycle"] == names[0]), None)
+            if d.get("op", "eq") not in ("eq", "in", "between") or not p or not ds or (d.get("op") != "between" and ds != list(range(ds[0], ds[-1] + 1))):
+                return OWN
+            got = after(p["from"], ds[0] - 1), after(p["from"], ds[-1] - 1)
+        elif q.get("time"):
+            r = fmt.resolve_time(q["time"], self.now)
+            if not r or r[0].hour or r[0].minute or (r[1].hour or r[1].minute):
+                return OWN
+            got = r[0].date().isoformat(), (r[1] - timedelta(seconds=1)).date().isoformat()
+        elif c and c.get("op", "eq") == "eq":
+            return "cycle", str(c.get("value"))
+        return got
+
+    def fits(self, s, got, span, loose):
+        p = period_of(self.periods, self.campaign, span[1])
+        if got is None:
+            return self.whole or self.rule(s) in ("none", "cycle") or bool(s.get("covers"))
+        if got == OWN:
+            return False
+        if got[0] == "cycle":
+            return not p or got[1] == p["cycle"]
+        want = apply_range({"kind": "x"}, self.rule(s), span, self.periods, self.campaign).get("time")
+        ok = [want] if want else []
+        if loose and p:
+            ok += [time(p["from"], min(max(span[1], p["from"]), p["to"])), time(*span)]
+        return got == span or time(*got) in ok
+
+    def settle(self, parts):
+        """Finds the report's dates when they are only in its parts, and whether one set of dates is true for all of them."""
+        have = [(s, self.of(s["query"])) for s in parts]
+        spans = sorted({g for _, g in have if isinstance(g, tuple) and g[0] != "cycle"}, key=lambda g: (date.fromisoformat(g[1]) - date.fromisoformat(g[0]), g))
+        if not self.set:
+            if not spans:
+                self.mixed = any(g == OWN for _, g in have) and len({json.dumps(g) for _, g in have}) > 1
+                return
+            self.span = next((x for loose in (False, True) for x in spans if all(self.fits(s, g, x, loose) for s, g in have)), None)
+            self.mixed = self.span is None
+        self.odd = [s for s, g in have if self.span and not self.fits(s, g, self.span, True)]
+
+    def words(self, s, q):
+        """In the shared title patterns: 3 to 5 July 2026; up to 5 July 2026; on 5 July 2026; Cycle 3, 27 to 31 August 2026; whole campaign."""
+        got = self.of(q)
+        if got is None:
+            return NONE
+        if got == OWN:
+            return fmt.time_words(q["time"], self.now) if q.get("time") else "some days of the campaign"
+        if got[0] == "cycle":
+            p = next((p for p in self.periods if p["campaign"] == self.campaign and p["cycle"] == got[1]), None)
+            return f"{fmt.one_line(got[1], 60)}, {days(p['from'], p['to'])}" if p else fmt.one_line(got[1], 60)
+        rule, p = self.rule(s), period_of(self.periods, self.campaign, got[1])
+        if rule == "end-day" and got[0] == got[1]:
+            return "on " + days(got[1], got[1])
+        if p and got[0] == p["from"] and self.span and got != self.span and got[1] <= p["to"] or rule == "to-end" and p and got[0] == p["from"]:
+            return "up to " + days(got[1], got[1])
+        return days(*got)
+
+    def which(self):
+        """The same dates as days of a cycle."""
+        a, b = self.span
+        hit = [p for p in self.periods if p["campaign"] == self.campaign and p["from"] <= b and p["to"] >= a]
+        if len(hit) != 1 or a < hit[0]["from"] or b > hit[0]["to"]:
+            return " and ".join(p["cycle"] for p in hit) if len(hit) < 4 else ""
+        p = hit[0]
+        n = lambda x: (date.fromisoformat(x) - date.fromisoformat(p["from"])).days + 1
+        return p["cycle"] + (", every day of it" if (a, b) == (p["from"], p["to"]) else f", day {n(a)}" if a == b else f", days {n(a)} to {n(b)}")
