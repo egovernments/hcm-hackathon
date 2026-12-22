@@ -1,0 +1,55 @@
+package org.egov.fieldwatch.api;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import java.time.LocalDate;
+import java.util.Set;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/flags")
+@Tag(name = "2. Anomaly details")
+class AnomalyDetailsController {
+    private final FlagService service;
+    private final FlagRepository flags;
+
+    AnomalyDetailsController(FlagService service, FlagRepository flags) {
+        this.service = service;
+        this.flags = flags;
+    }
+
+    @GetMapping
+    @Operation(summary = "List flags, most urgent first")
+    Dto.FlagPage list(@RequestParam(defaultValue = "") Set<String> status, @RequestParam(defaultValue = "") Set<String> severity,
+                      @RequestParam(name = "rule_id", required = false) String ruleId, @RequestParam(required = false) String area,
+                      @RequestParam(required = false) Boolean escalated, @RequestParam(required = false) LocalDate from,
+                      @RequestParam(required = false) LocalDate to, @RequestParam(defaultValue = "50") int limit,
+                      @RequestParam(defaultValue = "0") long cursor) {
+        if (area != null && !area.endsWith("/")) throw new ApiException(422, "INVALID", "An area ends with a slash.", "area");
+        if (limit < 1 || limit > 200) throw new ApiException(422, "INVALID", "Limit is 1 to 200.", "limit");
+        if (cursor < 0) throw new ApiException(422, "INVALID", "Use the cursor from the last page.", "cursor");
+        return flags.search(new FlagRepository.Filter(status, severity, ruleId, area, escalated, from, to), limit, cursor);
+    }
+
+    @GetMapping("/summary")
+    @Operation(summary = "Open flags in total and per area")
+    Dto.Summary summary() {
+        return flags.summary();
+    }
+
+    @GetMapping("/{id}")
+    @Operation(summary = "Everything the flag card shows")
+    Dto.Flag get(@PathVariable long id) {
+        return service.get(id);
+    }
+
+    @GetMapping("/{id}/activity")
+    @Operation(summary = "The worker's day in hourly counts")
+    Dto.Activity activity(@PathVariable long id) {
+        return service.activity(id);
+    }
+}

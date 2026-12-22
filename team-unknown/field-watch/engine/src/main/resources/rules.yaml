@@ -1,0 +1,66 @@
+# Starting values, still to be agreed with the programme SMEs.
+# To add a check: write a Check class, test it at its limit, then set enabled: true.
+# Raise the version whenever a value changes. Flags keep the version that raised them.
+- id: R-RATE-01
+  version: 1
+  check: delivery_rate
+  title: Unusually many deliveries in a short time
+  severity: high
+  params: {window_minutes: 10, max_events: 20}
+  explanation: "{measured} deliveries were recorded in {window_minutes} minutes. The limit is {threshold}."
+  innocent_reason: Records may have been entered together after the visits.
+  enabled: true
+- id: R-AREA-01
+  version: 1
+  check: outside_area
+  title: Deliveries far from the assigned area
+  severity: high
+  params: {max_distance_m: 1000, max_share_pct: 50, accuracy_multiplier: 2}
+  explanation: "{measured}% of deliveries were far from the area centre. The limit is {threshold}%."
+  innocent_reason: The phone may have had a poor GPS signal.
+  enabled: false
+- id: R-LOAD-01
+  version: 1
+  check: load_mismatch
+  title: Issued stock does not match deliveries
+  severity: high
+  params: {max_unaccounted_pct: 5}
+  explanation: "{measured}% of issued stock is unaccounted for. The limit is {threshold}%."
+  innocent_reason: A return may not have been recorded yet.
+  enabled: false
+- id: R-HOURS-01
+  version: 1
+  check: outside_hours
+  title: Deliveries at unusual hours
+  severity: medium
+  params: {start_hour: 5, end_hour: 22, max_events: 4}
+  explanation: "{measured} deliveries were recorded before {start_hour}:00 or after {end_hour}:00. The limit is {threshold}."
+  innocent_reason: Extra hours may have been approved.
+  enabled: false
+- id: R-SYNC-01
+  version: 1
+  check: late_sync
+  title: Records waited a long time to sync
+  severity: medium
+  params: {max_wait_hours: 24}
+  explanation: "A record waited {measured} hours to sync. The limit is {threshold}."
+  innocent_reason: The area may have had no network.
+  enabled: false
+- id: R-SKIP-01
+  version: 1
+  check: coverage_gap
+  title: Part of the area may not have been reached
+  severity: medium
+  params: {max_uncovered_pct: 20}
+  explanation: "{measured}% of the target has no recorded visit. The limit is {threshold}%."
+  innocent_reason: Another team may be covering the area.
+  enabled: false
+- id: R-DUP-01
+  version: 1
+  check: duplicate_beneficiary
+  title: Same beneficiary recorded more than once
+  severity: low
+  params: {max_records_per_day: 1}
+  explanation: "The same beneficiary was recorded {measured} times in one day."
+  innocent_reason: The campaign may give more than one product.
+  enabled: false
