@@ -22,15 +22,16 @@ const event = ({ uid, start, end, title, description, status, updated }) => [
   `SUMMARY:${esc(title)}`, `DESCRIPTION:${esc(description)}`, `STATUS:${status}`, "TRANSP:TRANSPARENT", "END:VEVENT",
 ];
 
-export const buildIcs = ({ title, campaigns, overlaps, districtName }) => {
+export const buildIcs = ({ title, campaigns, overlaps, rounds = [], districtName }) => {
   const names = (codes) => codes.map(districtName).join(", ");
+  const jointWith = (c) => rounds.filter((r) => r.accepted.some((m) => m.campaignId === c.id)).map((r) => `\nJoint round in ${names(r.districts)} with ${r.accepted.filter((m) => m.campaignId !== c.id).map((m) => `${m.campaign.name} (${m.campaign.org})`).join(", ")}`).join("");
   const lines = [
     "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Shared Campaign Calendar//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
     `X-WR-CALNAME:${esc(title)}`, "REFRESH-INTERVAL;VALUE=DURATION:PT1H", "X-PUBLISHED-TTL:PT1H",
     ...campaigns.flatMap((c) => event({
       uid: `${c.id}@campaign-calendar`, start: c.start, end: c.end, title: `${c.name} (${c.org})`, updated: c.updated,
       status: { confirmed: "CONFIRMED", completed: "CONFIRMED", cancelled: "CANCELLED" }[c.status] || "TENTATIVE",
-      description: `${c.category}\nOrganisation: ${c.org}\nStatus: ${c.status}\nDistricts: ${names(c.districts) || "not set yet"}\nSource: ${c.source}`,
+      description: `${c.category}\nOrganisation: ${c.org}\nStatus: ${c.status}\nDistricts: ${names(c.districts) || "not set yet"}\nSource: ${c.source}${jointWith(c)}`,
     })),
     ...overlaps.flatMap((o) => event({
       uid: `overlap-${o.key.replace("|", "-")}@campaign-calendar`, start: o.start, end: o.start, updated: Math.max(o.a.updated, o.b.updated), status: "CONFIRMED",
