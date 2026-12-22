@@ -13,14 +13,25 @@ set -a; . ./.env; set +a
 mvn spring-boot:run
 ```
 
-- `http://localhost:8080/docs` lists every call. Use **Authorize** with your `FIELDWATCH_ACCESS_TOKEN`.
+- `http://localhost:8080/docs` lists every call. Call `POST /api/login` with a user from `FIELDWATCH_AUTH_USERS`,
+  then use **Authorize** with the token it returns.
 - `http://localhost:8080/health` shows whether the campaign day has loaded (`data: ready`).
+
+## Sign-in and areas
+
+- `POST /api/login` with `{"user_id": "...", "password": "..."}` returns a token for 12 hours. Send it as
+  `Authorization: Bearer <token>` on every other `/api` call. `POST /api/logout` ends it; `GET /api/me` shows the user and areas.
+- Passwords are kept only as bcrypt hashes in `FIELDWATCH_AUTH_USERS`. Five wrong passwords lock the user out for 15 minutes.
+- A user sees only flags inside their areas in the `assignment` table: area `d1/` covers `d1/b1/a1/`, but `d1/b1/a1/`
+  does not cover `d1/b1/a10/`. A flag outside them answers 404, as if it did not exist. A user with no areas sees nothing.
+- Sessions live in memory, so restarting the engine signs everyone out.
 
 Run the tests with `mvn test`. They start their own temporary Postgres and need no credentials.
 
 ## Connect the dashboard
 
-- Send `Authorization: Bearer <access token>` on every `/api` call. Get the token from whoever runs the engine; never commit it.
+- Sign in with `POST /api/login`, keep the returned token in memory only, and send `Authorization: Bearer <token>`
+  on every other `/api` call. On a 401, show the sign-in screen again.
 - A dashboard on `http://localhost` (any port) may call the API. For any other address, set `FIELDWATCH_ALLOWED_ORIGINS`.
 - To share a laptop with the team, start the engine with `SERVER_ADDRESS` set to its private network address.
 
