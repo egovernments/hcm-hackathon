@@ -22,6 +22,7 @@ public final class ErrorCodes {
     public static final String PAIR_NOT_FOUND = "PAIR_NOT_FOUND";
     public static final String ADMIN_KEY_REQUIRED = "ADMIN_KEY_REQUIRED";
     public static final String INVALID_AREA_FILE = "INVALID_AREA_FILE";
+    public static final String INVALID_CAMPAIGN_FILE = "INVALID_CAMPAIGN_FILE";
     public static final String INVALID_HIERARCHY_TYPE = "INVALID_HIERARCHY_TYPE";
     public static final String AREA_NOT_FOUND = "AREA_NOT_FOUND";
     public static final String AREA_AMBIGUOUS = "AREA_AMBIGUOUS";
