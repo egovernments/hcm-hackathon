@@ -2,6 +2,7 @@ package org.egov.fieldwatch.engine;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -57,7 +58,8 @@ class EngineRunnerTest {
     void oneFinding() {
         runner.pause = Duration.ZERO;
         when(source.loadDay()).thenReturn(List.of(DELIVERY));
-        when(rules.run(any(), any(), any())).thenReturn(List.of(FINDING));
+        when(rules.enabled()).thenReturn(List.of(FINDING.rule()));
+        when(rules.run(any(), any(), any(), any())).thenReturn(List.of(FINDING));
     }
 
     private List<String> statesAfter(int ticks) {
@@ -75,7 +77,7 @@ class EngineRunnerTest {
         when(store.save(any(), any())).thenThrow(new IllegalStateException("away")).thenReturn(true);
         assertThat(statesAfter(4)).containsExactly("failed", "failed", "ready", "ready");
         verify(source, times(2)).loadDay();
-        verify(rules, times(2)).run(List.of(DELIVERY), "CMP-1", ZONE);
+        verify(rules, times(2)).run(FINDING.rule(), List.of(DELIVERY), "CMP-1", ZONE);
         verify(store, times(2)).save(FINDING, CLOCK);
     }
 
@@ -85,6 +87,17 @@ class EngineRunnerTest {
         when(source.loadDay()).thenThrow(new IllegalStateException("away"));
         assertThat(statesAfter(3)).containsExactly("failed", "failed", "failed");
         verify(source, times(1)).loadDay();
+    }
+
+    @Test
+    void oneFailingCheckDoesNotHoldBackTheOthers() {
+        Rule broken = new Rule("R-0", 1, "b", "t", "high", Map.of(), "", "", true);
+        when(rules.enabled()).thenReturn(List.of(broken, FINDING.rule()));
+        when(rules.run(eq(broken), any(), any(), any())).thenThrow(new IllegalStateException("away")).thenReturn(List.of());
+        assertThat(statesAfter(1)).containsExactly("failed");
+        verify(store).save(FINDING, CLOCK);
+        assertThat(statesAfter(1)).containsExactly("ready");
+        verify(rules, times(2)).run(eq(broken), any(), any(), any());
     }
 
     @Test

@@ -35,8 +35,11 @@ public class RuleBook {
         return rules;
     }
 
-    public List<Finding> run(List<Delivery> arrived, String campaign, ZoneId zone) {
-        return rules.stream().filter(Rule::enabled)
-                .flatMap(rule -> checks.get(rule.check()).run(arrived, rule, campaign, zone).stream()).toList();
+    public List<Rule> enabled() {
+        return rules.stream().filter(Rule::enabled).toList();
+    }
+
+    public List<Finding> run(Rule rule, List<Delivery> arrived, String campaign, ZoneId zone) {
+        return checks.get(rule.check()).run(arrived, rule, campaign, zone);
     }
 }

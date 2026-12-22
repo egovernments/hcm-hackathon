@@ -27,7 +27,8 @@ class RuleBookTest {
         Instant eleven = Instant.parse("2026-01-15T17:30:00Z"); // 23:00 in India
         List<Delivery> late = IntStream.range(0, 60).mapToObj(i -> eleven.plusSeconds(i * 5L))
                 .map(at -> new Delivery("W-1", "d1/b1/a1/", at, at)).toList();
-        assertThat(book.run(late, "c1", ZoneId.of("Asia/Kolkata"))).extracting(f -> f.rule().id(), f -> f.measured().intValue())
+        List<Finding> findings = book.enabled().stream().flatMap(rule -> book.run(rule, late, "c1", ZoneId.of("Asia/Kolkata")).stream()).toList();
+        assertThat(findings).extracting(f -> f.rule().id(), f -> f.measured().intValue())
                 .containsExactlyInAnyOrder(tuple("R-RATE-01", 60), tuple("R-HOURS-01", 60));
     }
 

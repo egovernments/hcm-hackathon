@@ -7,6 +7,7 @@ import java.util.List;
 import org.egov.fieldwatch.auth.DemoSupervisors;
 import org.egov.fieldwatch.checks.Delivery;
 import org.egov.fieldwatch.checks.Finding;
+import org.egov.fieldwatch.checks.Rule;
 import org.egov.fieldwatch.checks.RuleBook;
 import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.egov.fieldwatch.store.FindingStore;
@@ -66,9 +67,7 @@ public class EngineRunner {
             }
             Instant now = day.now();
             if (!now.equals(lastRun)) {
-                List<Finding> findings = rules.run(day.arrivedBy(now), properties.campaign(), properties.timezone());
-                long created = findings.stream().filter(f -> store.save(f, now)).count();
-                log.info("Run at {}: {} findings, {} new flags", now, findings.size(), created);
+                runChecks(now);
                 lastRun = now;
             }
             store.checkAvailable();
@@ -76,7 +75,28 @@ public class EngineRunner {
         } catch (Exception e) {
             state = "failed";
             nextLoad = Instant.now().plus(pause);
-            log.error("Engine run failed, will retry: {}", NestedExceptionUtils.getMostSpecificCause(e).getMessage());
+            log.error("Engine run failed, will retry: {}", cause(e));
         }
+    }
+
+    /** A check that cannot read its own data does not hold back the others. The run still counts as failed, so it is repeated. */
+    private void runChecks(Instant now) {
+        List<Delivery> arrived = day.arrivedBy(now);
+        RuntimeException failure = null;
+        for (Rule rule : rules.enabled()) {
+            try {
+                List<Finding> findings = rules.run(rule, arrived, properties.campaign(), properties.timezone());
+                long created = findings.stream().filter(f -> store.save(f, now)).count();
+                log.info("{} at {}: {} findings, {} new flags", rule.id(), now, findings.size(), created);
+            } catch (RuntimeException e) {
+                log.warn("{} failed: {}", rule.id(), cause(e));
+                failure = e;
+            }
+        }
+        if (failure != null) throw failure;
+    }
+
+    private static String cause(Exception e) {
+        return NestedExceptionUtils.getMostSpecificCause(e).getMessage();
     }
 }
