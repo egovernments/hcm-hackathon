@@ -20,8 +20,15 @@ import java.util.Map;
 public class CampaignSearchCriteria {
     /** Optional: only campaigns from this tenant. The calendar is shared, so usually left out. */
     private String tenantId;
+    /**
+     * Free text, case does not matter. Every word must be found in the campaign's id, number, name, project type,
+     * campaign type (code or name), organisation, source system, country, area names, HCM codes or tags.
+     */
+    private String text;
     /** Country name, e.g. Nigeria. */
     private String country;
+    /** Country names, any of them (together with country). */
+    private List<String> countries;
     /** A place by name path (Nigeria/Plateau) or HCM code: campaigns in it or anywhere under it, never above. */
     private String area;
     /** true: only campaigns the signed-in partner added ("my campaigns"). Needs sign-in. */
@@ -33,6 +40,10 @@ public class CampaignSearchCriteria {
     private List<String> externalIds;
     private List<String> boundaryCodes;
     private String sourceSystem;
+    /** Source systems, any of them (together with sourceSystem): HCM, DHIS2, COMMCARE, REVEAL, MANUAL, ... */
+    private List<String> sourceSystems;
+    /** Organisations (partners) by name, any of them; case and surrounding spaces do not matter. */
+    private List<String> organisations;
     /** Campaign types (projectType), any of them; case does not matter. */
     private List<String> projectTypes;
     /** Tags, any of them; case does not matter. */

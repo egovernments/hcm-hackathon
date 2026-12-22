@@ -21,6 +21,9 @@ import static org.egov.calendar.exception.ErrorCodes.*;
 public class CampaignValidator {
 
     public static final int MAX_SEARCH_LIMIT = 200;
+    public static final int MAX_SEARCH_TEXT = 200;
+    /** Most values one multi-value search filter (countries, sourceSystems, organisations) takes. */
+    public static final int MAX_FILTER_VALUES = 50;
 
     private final CalendarProperties properties;
 
@@ -63,6 +66,12 @@ public class CampaignValidator {
                 || (criteria.getCountry() != null && criteria.getCountry().length() > 64)) {
             errors.put(INVALID_FIELD_LENGTH, "SearchCriteria.area (at most 1000 characters) or country (at most 64) is too long");
         }
+        if (criteria.getText() != null && criteria.getText().length() > MAX_SEARCH_TEXT) {
+            errors.put(INVALID_FIELD_LENGTH, "SearchCriteria.text must be at most " + MAX_SEARCH_TEXT + " characters");
+        }
+        checkList(errors, "countries", criteria.getCountries(), 64);
+        checkList(errors, "sourceSystems", criteria.getSourceSystems(), 32);
+        checkList(errors, "organisations", criteria.getOrganisations(), 256);
         if (criteria.getLimit() != null && (criteria.getLimit() < 1 || criteria.getLimit() > MAX_SEARCH_LIMIT)) {
             errors.put(INVALID_PAGINATION, "SearchCriteria.limit must be between 1 and " + MAX_SEARCH_LIMIT);
         }
@@ -169,6 +178,19 @@ public class CampaignValidator {
                 errors.put(INVALID_PLAN_URL, "CampaignDetails.planUrl must be a web link starting with https:// "
                         + "(at most 1000 characters)");
             }
+        }
+    }
+
+    private static void checkList(Map<String, String> errors, String field, List<String> values, int maxLength) {
+        if (values == null) {
+            return;
+        }
+        if (values.size() > MAX_FILTER_VALUES) {
+            errors.putIfAbsent(INVALID_FIELD_LENGTH, "SearchCriteria." + field + " has more than " + MAX_FILTER_VALUES
+                    + " values");
+        } else if (values.stream().anyMatch(v -> v != null && v.length() > maxLength)) {
+            errors.putIfAbsent(INVALID_FIELD_LENGTH, "Each value of SearchCriteria." + field + " must be at most "
+                    + maxLength + " characters");
         }
     }
 
