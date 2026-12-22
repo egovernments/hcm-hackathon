@@ -4,7 +4,7 @@ Team Unknown. Use case 05: Field Activity and Anomaly Flags.
 
 FieldWatch spots unusual field activity during a health campaign and helps the supervisor check it, act on it and close it.
 
-_Last updated: 22 December 2026. This file separates what works now from what is planned._
+_Last updated: 22 December 2026, evening. This file separates what works now from what is planned._
 
 ## Who it is for
 
@@ -25,8 +25,8 @@ A field supervisor who looks after many health workers in one area. Today unusua
 | Item | Value |
 |---|---|
 | Address | Engine API: https://api-unknown.hack.digit.org. Every call is listed at `/docs`; `/health` shows `"data":"ready"` once the day has loaded |
-| Test login | User `tester`, password `fw-demo-a83a52db`. A demo field supervisor for one block: sign in with `POST /api/login`, or in `/docs` with Authorize after signing in. Demo users only, on synthetic data |
-| Walk the journey | In `/docs`: `POST /api/login`, then `GET /api/flags`, `GET /api/flags/{id}`, `POST /api/flags/{id}/transition` with `START_REVIEW`, `CONFIRM`, `RECORD_ACTION` and `CLOSE` |
+| Test login | User `tester`, password `fw-demo-a83a52db`. A demo field supervisor for one block: sign in with `POST /api/login`, or in `/docs` with Authorize after signing in. A demo user, not a real person: the flags come from a real, anonymised campaign day, and worker ids are hashed. This public login is never locked; every other one is |
+| Walk the journey | In `/docs`: `POST /api/login`, `GET /api/flags?status=NEW`, `GET /api/flags/{id}`, then `POST /api/flags/{id}/transition` four times with the actions `START_REVIEW`, `CONFIRM`, `RECORD_ACTION` and `CLOSE`. Send the flag's current `row_version` each time: 1 for a new flag, then one higher after each step. `CONFIRM` also needs `context.finding`, `RECORD_ACTION` needs `context.action_type` such as `CALL`, and `CLOSE` needs `context.outcome` |
 | Code | `team-unknown/field-watch/engine` |
 | Run locally | See `team-unknown/field-watch/engine/README.md` |
 
@@ -43,9 +43,9 @@ A field supervisor who looks after many health workers in one area. Today unusua
 | Five more checks | Planned, rules drafted in `rules.yaml` |
 | Sign-in and access by area | Works on the sandbox. Each user sees only their areas; a district supervisor can act on a flag only once it is escalated to them |
 | Demo supervisors | Works on the sandbox: one per block and district, and a campaign manager, made from the campaign's areas |
-| Metrics: counts, dismissal rate and median times, per rule and per area, for the user's own areas | Works in tests. On the sandbox after the next `api` redeploy |
-| Email alerts and escalation | Works on a laptop through HCM's own `egov-notification-mail` and a test inbox. No real mail server is connected yet |
-| React dashboard | Planned in this repository |
+| Metrics: counts, dismissal rate and median times, per rule and per area, for the user's own areas | Works on the sandbox. Waiting times stay empty there, because the campaign clock stands at the end of the day |
+| Email alerts and escalation | Works on a laptop through HCM's own `egov-notification-mail` and a test inbox, with the campaign clock running. No real mail server is connected yet, and nothing escalates on the sandbox while its clock stands still |
+| React dashboard | Screens built in `team-unknown/field-watch/web`, still on made-up data. Next: connect them to the engine's sign-in |
 | AI wording and suggested limits | Planned |
 | Sandbox deployment | Works: the engine, reading HCM's Postgres, and its own Postgres for flags. The dashboard is not deployed yet |
 
@@ -60,7 +60,7 @@ A field supervisor who looks after many health workers in one area. Today unusua
 
 ## Fit with HCM
 
-- Same Java and Spring Boot versions as the HCM services we checked.
+- Java 17 and Spring Boot 3, like the HCM services. We use the newest 3.5 release for its security fixes.
 - Reads HCM's own tables, read only: `project_task`, `project`, `project_address`, `eg_cm_campaign_details` and `boundary_relationship`. Each state has the same tables in its own schema, chosen by the tenant setting.
 - Tenant, campaign, day, time zone and boundary levels are settings. Limits live in a rules file, with a version kept on every flag.
 - Alert emails use HCM's existing path: a message on `egov.core.notification.email`, sent by `egov-notification-mail`, unchanged.
@@ -69,11 +69,19 @@ A field supervisor who looks after many health workers in one area. Today unusua
 
 ## Tests
 
-Run `mvn test` in the engine folder. All 61 tests pass. They cover the check's limits, the full flag cycle, refused moves, conflicting edits, filters, browser access from the dashboard, an audit trail that cannot be changed, sign-in and lockout, access by area, acting only once escalated, and demo supervisors.
+Run `mvn verify` in the engine folder. It runs the tests, a linter and a code analysis with security rules. All 141 tests pass. They cover the check's limits, the full flag cycle, refused moves, conflicting edits, filters, browser access from the dashboard, an audit trail that cannot be changed, sign-in and lockout, access by area, acting only once escalated, and demo supervisors.
 
 Ten of them cover alert timing, digests, retries, escalation and the exact message the HCM mail service reads. We also replayed the real campaign day at high speed for one area, with the released `egov-notification-mail` image and a test inbox: all 69 alerts arrived once.
 
 Nine of them read a small made-up HCM database: day limits, duplicates, other campaigns, missing boundary levels and refused writes. Ten more check the metrics: totals, per rule and per area, medians, and only the signed-in user's areas.
+
+The newest ones cover the run loop when a database is away, the working hours limit, deadlines, what anyone can do without signing in, and requests that are too large or malformed.
+
+## Security
+
+- Only `/health` and the sign-in call are open. A test walks through every call and fails if another one opens.
+- Every query uses bound values. Requests over 64 KB are not read. Logs hold counts only, no names, areas or addresses.
+- We scan the built engine with Trivy, with the settings of eGov's shared build. On 22 December nothing of high severity was left and three known problems in Spring remained: two critical, one medium. Only Spring Boot 4 fixes them. The two critical ones need web views, which the engine does not have. `engine/.trivyignore.yaml` lists both with the reason and an end date, in eGov's own format; eGov's build accepts the first one in the same way.
 
 ## Assumptions and gaps
 
