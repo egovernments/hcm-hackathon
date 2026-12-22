@@ -110,6 +110,17 @@ class CoverageSourceTest {
     }
 
     @Test
+    void aMalariaCampaignIsComparedWithTheTargetForPeople() {
+        admin.sql("INSERT INTO aa.project VALUES ('root', 'aa', NULL, '{\"projectType\": {\"beneficiaryType\": \"INDIVIDUAL\"}}')").update();
+        try {
+            visit("village1", "a", GIVEN, "2026-01-15T10:00:00", "2026-01-15T11:00:00");
+            assertThat(areas().get("d1/b1/f1/")).isEqualTo(new AreaCoverage("d1/b1/f1/", false, 1, 100, 1));
+        } finally {
+            admin.sql("DELETE FROM aa.project WHERE id = 'root'").update();
+        }
+    }
+
+    @Test
     void leavesOutWhatIsNotAVisitOnOrBeforeTheDay() {
         visit("village1", "a", GIVEN, "2026-01-15T23:59:59", "2026-01-16T11:59:59"); // synced just in time
         visit("village1", "late", GIVEN, "2026-01-15T10:00:00", "2026-01-16T12:00:00");
@@ -134,6 +145,7 @@ class CoverageSourceTest {
         Map<Integer, Long> everyDay = IntStream.rangeClosed(0, 25).boxed().collect(Collectors.toMap(d -> -d, d -> 1000L));
         assertThat(CoverageSource.roundBegan(everyDay)).isEqualTo(20);
         assertThat(CoverageSource.roundBegan(Map.of(-20, 1000L))).isEqualTo(20);
+        assertThat(CoverageSource.roundBegan(Map.of())).isEqualTo(20); // no records at all
         assertThat(CoverageSource.roundBegan(Map.of(0, 1000L, -1, 100L))).isEqualTo(1);
         assertThat(CoverageSource.roundBegan(Map.of(0, 1000L, -1, 99L))).isZero();
     }
