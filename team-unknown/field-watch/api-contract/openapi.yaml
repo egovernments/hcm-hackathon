@@ -1,0 +1,1251 @@
+openapi: 3.0.3
+info:
+  title: FieldWatch engine API
+  version: 1.2.0-draft
+  description: |
+    The contract between the FieldWatch engine (Java 17, Spring Boot 3.2) and
+    the supervisor dashboard (team-unknown/field-watch/web).
+
+    Sources, in order:
+
+    1. The engine code: pull request 26, branch `team/unknown/engine-starter`
+       (`team-unknown/field-watch/engine`). Its Swagger page is `/docs`.
+    2. The "FieldWatch engine design" site in the team hub (API reference,
+       flag cycle, checks, alerts, data and plan pages).
+
+    Every operation and field carries `x-origin`:
+
+    - `engine-built`: in the engine code today. Shapes here match it.
+    - `engine-design`: named in the design site and still to be built (its
+      owner is in the summary). The shape here is our proposal.
+    - `proposed`: the dashboard needs it and the design does not mention it.
+      The engine team should accept, change or reject it.
+
+    Conventions:
+
+    - All paths are under `/api`, except `/health`. Bodies are JSON with
+      snake_case names. Unknown body properties are refused (422 INVALID).
+    - Times are ISO 8601 instants in UTC, for example `2026-01-15T10:30:00Z`.
+      The dashboard shows them in the campaign time zone (Asia/Kolkata unless
+      the engine is set otherwise). Dates are `YYYY-MM-DD` campaign days.
+    - Every timer and "now" comes from the campaign clock (`CampaignDay.now()`),
+      never the server clock, so a replay at speed moves the deadlines too.
+    - Until sign-in is built, every `/api` call needs
+      `Authorization: Bearer <FIELDWATCH_ACCESS_TOKEN>`, or answers
+      401 SIGN_IN. The browser never holds this token: the dashboard's dev
+      proxy (and later its web server) adds it. Every change is recorded as
+      `demo-supervisor` until sign-in exists.
+    - Access by area is not built yet: every flag is visible. Once it is, a
+      flag outside the user's areas answers 404, never 403.
+    - No response ever contains a worker name, a GPS point or child data.
+      Workers appear only as hashed `worker_ref` values (`W-0A1B2C3D4E`).
+      `worker_ref` is null when a flag is about an area, not a worker.
+    - Real campaign data has no confirmed anomalies, so no call reports
+      accuracy (recall or precision). SMEs review a sample of flags instead.
+  license:
+    name: MIT
+servers:
+  - url: http://localhost:8080
+    description: Engine on a laptop (the dashboard proxies /api to it). Swagger at /docs.
+tags:
+  - name: Session
+  - name: Flag cycle
+    description: API set 1 in the engine design. Built.
+  - name: Anomaly details
+    description: API set 2 in the engine design. Built.
+  - name: Health
+  - name: Map
+  - name: Live and replay
+  - name: Rules and tuning
+  - name: Scoreboard
+
+paths:
+  /api/demo-users:
+    get:
+      tags: [Session]
+      operationId: listDemoUsers
+      x-origin: proposed
+      summary: The demo identities the sign-in screen offers (no password)
+      security: []
+      responses:
+        "200":
+          description: Demo users, lowest level first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/DemoUser" }
+
+  /api/login:
+    post:
+      tags: [Session]
+      operationId: login
+      x-origin: engine-design
+      summary: "Demo sign-in; sets the session cookie (to build)"
+      description: |
+        The design names this call ("starts a session for a supervisor"). The
+        body and response are proposed. Until it exists, the dashboard keeps
+        the demo user it offers in the browser tab and the engine records every
+        change as `demo-supervisor`.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_id]
+              properties:
+                user_id: { type: string, example: sup-aisha }
+      responses:
+        "200":
+          description: Signed in. Same body as GET /api/me.
+          headers:
+            Set-Cookie:
+              schema: { type: string, example: fw_session=...; HttpOnly; SameSite=Lax; Path=/ }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /api/logout:
+    post:
+      tags: [Session]
+      operationId: logout
+      x-origin: proposed
+      summary: Clear the session cookie
+      responses:
+        "204": { description: Signed out }
+
+  /api/me:
+    get:
+      tags: [Session]
+      operationId: getMe
+      x-origin: proposed
+      summary: Who is signed in, their level, areas and permissions
+      description: The dashboard calls this on load to restore a session and to know whether to show the replay and rule controls.
+      responses:
+        "200":
+          description: The signed-in user
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/flags:
+    get:
+      tags: [Anomaly details]
+      operationId: listFlags
+      x-origin: engine-built
+      summary: Flags, most urgent first (severity, then ack_due_at, then id)
+      parameters:
+        - name: status
+          in: query
+          description: Comma-separated statuses
+          schema: { type: string, example: "NEW,IN_REVIEW" }
+        - name: severity
+          in: query
+          description: Comma-separated severities
+          schema: { type: string, example: high }
+        - name: rule_id
+          in: query
+          description: One rule id
+          schema: { type: string, example: R-RATE-01 }
+        - name: area
+          in: query
+          description: An area path ending in a slash (422 INVALID otherwise); includes everything below it
+          schema: { type: string, example: d1/b1/ }
+        - name: escalated
+          in: query
+          description: true for flags whose level is above 1, false for level 1
+          schema: { type: boolean }
+        - name: from
+          in: query
+          description: Campaign day (`day`), inclusive
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          description: Campaign day (`day`), inclusive
+          schema: { type: string, format: date }
+        - name: limit
+          in: query
+          description: 1 to 200 (422 INVALID otherwise)
+          schema: { type: integer, default: 50, minimum: 1, maximum: 200 }
+        - name: cursor
+          in: query
+          description: next_cursor from the previous page. Opaque; today it is an offset.
+          schema: { type: string }
+      responses:
+        "200":
+          description: One page of flags
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total, next_cursor]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/FlagListItem" }
+                  total: { type: integer, description: All matching flags, not just this page }
+                  next_cursor: { type: string, nullable: true }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /api/flags/summary:
+    get:
+      tags: [Anomaly details]
+      operationId: getFlagSummary
+      x-origin: engine-built
+      summary: Open flags in total and per area
+      description: |
+        Register this route before `/api/flags/{id}` so "summary" is not read
+        as an id.
+      responses:
+        "200":
+          description: Counts across the user's areas
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Summary" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/flags/{id}:
+    get:
+      tags: [Anomaly details]
+      operationId: getFlag
+      x-origin: engine-built
+      summary: Everything the flag card shows, in one call
+      parameters:
+        - $ref: "#/components/parameters/FlagId"
+      responses:
+        "200":
+          description: The flag
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FlagDetail" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/flags/{id}/activity:
+    get:
+      tags: [Anomaly details]
+      operationId: getFlagActivity
+      x-origin: engine-built
+      summary: The worker's day in hourly counts, for the chart on the flag card
+      description: For a flag about an area (no worker_ref), the counts are the area's deliveries that day.
+      parameters:
+        - $ref: "#/components/parameters/FlagId"
+      responses:
+        "200":
+          description: Hourly counts; no single GPS points, no child or household data
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Activity" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/flags/{id}/transition:
+    post:
+      tags: [Flag cycle]
+      operationId: transitionFlag
+      x-origin: engine-built
+      summary: Move a flag one step, saving the note and any context with it
+      description: |
+        | Action | From | To | Must include |
+        |---|---|---|---|
+        | START_REVIEW | NEW | IN_REVIEW | nothing; stops the start-review timer |
+        | CONFIRM | IN_REVIEW | VALIDATED | context.finding |
+        | RECORD_ACTION | VALIDATED | ACTION | context.action_type |
+        | CLOSE | ACTION | CLOSED | context.outcome; stops the close timer |
+        | DISMISS | NEW, IN_REVIEW, VALIDATED | DISMISSED | reason_code and note; stops both timers |
+
+        CLOSED and DISMISSED are final. The change and its audit row are
+        written in one transaction. Checks, in order: 404 NOT_FOUND,
+        409 CHANGED (row_version is not the current one), 422 FINAL,
+        422 MOVE_NOT_ALLOWED, 422 INVALID (bad context value or unknown
+        linked flag), 422 MISSING_FIELD (`fields` names what is missing).
+        Context sent with a move is merged into the saved context first, so
+        CONFIRM works with a finding saved earlier through PATCH /context.
+      parameters:
+        - $ref: "#/components/parameters/FlagId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TransitionRequest" }
+            examples:
+              recordAction:
+                value:
+                  action: RECORD_ACTION
+                  row_version: 4
+                  note: Visited the team at the health post
+                  context: { action_type: VISIT, action_due: "2026-01-16" }
+              dismiss:
+                value:
+                  action: DISMISS
+                  reason_code: BULK_ENTRY
+                  note: Entered at the health post after the round
+                  row_version: 3
+      responses:
+        "200":
+          description: The full flag after the move, same shape as GET /api/flags/{id}
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FlagDetail" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/ReadOnly" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /api/flags/{id}/context:
+    patch:
+      tags: [Flag cycle]
+      operationId: updateFlagContext
+      x-origin: engine-built
+      summary: Update what the supervisor knows without moving the flag
+      description: |
+        Only the fields sent change; null clears a field. An unknown field or
+        a wrong value is refused (422 INVALID, `fields` names it). Once the
+        flag is CLOSED or DISMISSED every change is refused (422 FINAL).
+        Writes a CONTEXT_UPDATED audit row.
+      parameters:
+        - $ref: "#/components/parameters/FlagId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [row_version, context]
+              properties:
+                row_version: { type: integer }
+                context: { $ref: "#/components/schemas/Context" }
+            example:
+              row_version: 3
+              context: { contact_made: CALL, finding: Records were entered together at 11:00 }
+      responses:
+        "200":
+          description: The full flag after the change
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FlagDetail" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/ReadOnly" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /api/areas:
+    get:
+      tags: [Map]
+      operationId: listAreas
+      x-origin: proposed
+      summary: The user's areas as GeoJSON, for the map
+      description: |
+        `GET /api/flags/summary` gives counts per `area_path` but no shapes
+        or names, so the map needs this. Until it exists the dashboard shows
+        the per-area table only. Real area paths are HCM boundary codes for
+        the levels in `FIELDWATCH_AREA_LEVELS` (default three, four, five);
+        the names could come from boundary localisation. Geometry is a Polygon when the boundary has
+        one (or from /hcm-maps GeoJSON), otherwise a Point at the area's
+        median delivery location. Never individual delivery points.
+      responses:
+        "200":
+          description: A GeoJSON FeatureCollection
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AreaCollection" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/stream:
+    get:
+      tags: [Live and replay]
+      operationId: stream
+      x-origin: engine-design
+      summary: "Server-Sent Events telling the dashboard which flag changed (to build)"
+      description: |
+        The design names this call. The event format is proposed. Until it
+        exists the dashboard reloads the list and summary every 15 seconds.
+
+        `Content-Type: text/event-stream`. Events, each with a JSON `data` line:
+
+        - `event: flag` with `{"id": 1042, "change": "created" | "updated" | "escalated" | "evidence", "status": "NEW", "row_version": 2}`
+          (only flags the user can see)
+        - `event: clock` with a ReplayState, at most once a second while the
+          replay runs
+        - `event: reset` with a ReplayState after `POST /api/replay` RESET; the
+          dashboard drops everything it has cached and reloads
+        - a comment line `: ping` every 15 seconds to keep proxies open
+
+        The dashboard reloads the flag, the list and the summary on a `flag`
+        event. If the stream drops it reconnects, and polls every 15 s until
+        it is back.
+      responses:
+        "200":
+          description: An open event stream
+          content:
+            text/event-stream:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/replay:
+    get:
+      tags: [Live and replay]
+      operationId: getReplay
+      x-origin: proposed
+      summary: The campaign clock and replay state
+      description: Until it exists the dashboard hides the replay bar.
+      responses:
+        "200":
+          description: Current state
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReplayState" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [Live and replay]
+      operationId: controlReplay
+      x-origin: engine-design
+      summary: "Demo admin: start, pause, speed, reset (to build)"
+      description: |
+        The design names this call. The body is proposed. Only users with
+        permissions.replay may call it (403 otherwise). Today the engine's
+        speed is fixed by FIELDWATCH_REPLAY_SPEED (campaign seconds per real
+        second; 0 shows the finished day).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [command]
+              properties:
+                command: { type: string, enum: [START, PAUSE, RESET, SPEED] }
+                speed:
+                  type: integer
+                  description: Campaign seconds per real second; needed with SPEED, optional with START
+                  enum: [1, 10, 60, 300, 900]
+      responses:
+        "200":
+          description: The new state
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReplayState" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/ReadOnly" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /api/rules:
+    get:
+      tags: [Rules and tuning]
+      operationId: listRules
+      x-origin: engine-design
+      summary: "The active version of every rule, with its dismissal history (to build)"
+      description: |
+        The design names this call. The response shape is proposed: each item
+        is the rule as in `rules.yaml` (stored in `rule_version.body`) plus the
+        proposed fields for the Rules page.
+      responses:
+        "200":
+          description: Active rules
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  rules_version: { type: integer, description: Highest version across rules, for display }
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Rule" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/rules/{rule_id}/versions:
+    get:
+      tags: [Rules and tuning]
+      operationId: listRuleVersions
+      x-origin: proposed
+      summary: Every version of one rule, newest first
+      parameters:
+        - $ref: "#/components/parameters/RuleId"
+      responses:
+        "200":
+          description: Versions
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/RuleVersion" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [Rules and tuning]
+      operationId: createRuleVersion
+      x-origin: engine-design
+      summary: "Save an approved threshold as a new rule version (to build)"
+      description: |
+        The design names this call. The body is proposed. Creates version
+        base_version + 1 and makes it active. Flags already raised keep the
+        version that raised them. 409 if base_version is not the active one.
+        Only users with permissions.edit_rules (403 otherwise).
+      parameters:
+        - $ref: "#/components/parameters/RuleId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RuleChange" }
+      responses:
+        "201":
+          description: The new active version
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Rule" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/ReadOnly" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /api/rules/{rule_id}/preview:
+    post:
+      tags: [Rules and tuning]
+      operationId: previewRule
+      x-origin: proposed
+      summary: What a changed threshold would have flagged on the replay day (FR-18)
+      description: Runs the one check on the loaded day with the given params. Writes nothing.
+      parameters:
+        - $ref: "#/components/parameters/RuleId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [params]
+              properties:
+                params: { type: object, additionalProperties: { type: number } }
+      responses:
+        "200":
+          description: The counts
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RulePreview" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /api/rules/draft:
+    post:
+      tags: [Rules and tuning]
+      operationId: draftRule
+      x-origin: proposed
+      summary: Draft a rule from a plain-English sentence (FR-16, stretch)
+      description: |
+        AI turns the sentence into a rule in the fixed format for one of the
+        seven checks; the engine then previews it. Nothing is saved: a person
+        reviews the draft and saves it through POST /api/rules/{rule_id}/versions.
+        Answers 503 AI_UNAVAILABLE when AI is off or fails.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: { type: string, maxLength: 500, example: Flag anyone who makes more than 25 deliveries in 10 minutes }
+      responses:
+        "200":
+          description: A draft for review
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  draft: { $ref: "#/components/schemas/RuleChange" }
+                  rule_id: { type: string, description: The existing rule the draft changes }
+                  check: { $ref: "#/components/schemas/Check" }
+                  preview: { $ref: "#/components/schemas/RulePreview" }
+                  source: { type: string, enum: [ai] }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "503": { $ref: "#/components/responses/AiUnavailable" }
+
+  /api/suggestions:
+    get:
+      tags: [Rules and tuning]
+      operationId: listSuggestions
+      x-origin: engine-design
+      summary: "Threshold suggestions computed from dismissals (to build)"
+      description: The design names this call. The response follows the `suggestion` table plus proposed fields.
+      parameters:
+        - name: decision
+          in: query
+          description: PENDING for undecided ones (default), or ALL
+          schema: { type: string, enum: [PENDING, ALL], default: PENDING }
+      responses:
+        "200":
+          description: Suggestions
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Suggestion" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/suggestions/{id}/decision:
+    post:
+      tags: [Rules and tuning]
+      operationId: decideSuggestion
+      x-origin: engine-design
+      summary: "Approve or reject a suggestion (to build)"
+      description: |
+        The design names this call. The body is proposed. APPROVE creates
+        a new rule version with the proposed value (same effect as POST
+        /api/rules/{rule_id}/versions). A decided suggestion answers 409.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [APPROVE, REJECT] }
+                note: { type: string, maxLength: 500 }
+      responses:
+        "200":
+          description: The decided suggestion, and the new rule when approved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  suggestion: { $ref: "#/components/schemas/Suggestion" }
+                  rule:
+                    allOf: [{ $ref: "#/components/schemas/Rule" }]
+                    nullable: true
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/ReadOnly" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/metrics:
+    get:
+      tags: [Scoreboard]
+      operationId: getMetrics
+      x-origin: engine-design
+      summary: "Review and response numbers for the scoreboard (to build)"
+      description: |
+        The design names this call ("review and response numbers"). The
+        response shape is proposed. No accuracy figures: real data has no
+        confirmed anomalies.
+      responses:
+        "200":
+          description: Metrics over the flags the user can see
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Metrics" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/brief:
+    get:
+      tags: [Scoreboard]
+      operationId: getBrief
+      x-origin: proposed
+      summary: A short end-of-day brief for the signed-in user (FR-20, stretch)
+      parameters:
+        - name: date
+          in: query
+          description: Campaign day; defaults to the clock's day
+          schema: { type: string, format: date }
+      responses:
+        "200":
+          description: The brief
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Brief" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /health:
+    get:
+      tags: [Health]
+      operationId: health
+      x-origin: engine-built
+      summary: Whether the engine is up and the campaign day has loaded
+      description: Outside /api, so it needs no token.
+      security: []
+      responses:
+        "200":
+          description: Engine state
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: UP }
+                  data: { type: string, enum: [not_configured, loading, ready, failed] }
+
+components:
+  securitySchemes:
+    accessToken:
+      type: http
+      scheme: bearer
+      description: |
+        Built. The shared FIELDWATCH_ACCESS_TOKEN, needed on every /api call
+        until sign-in exists. Added by the dashboard's proxy, never by
+        browser code.
+    session:
+      type: apiKey
+      in: cookie
+      name: fw_session
+      description: Proposed. The session cookie POST /api/login would set.
+
+  parameters:
+    FlagId:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, example: 1042 }
+    RuleId:
+      name: rule_id
+      in: path
+      required: true
+      schema: { type: string, example: R-RATE-01 }
+
+  responses:
+    Unauthorized:
+      description: |
+        Today: the access token is missing or wrong. After sign-in: not
+        signed in, and the dashboard goes to sign-in.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { code: SIGN_IN, message: Sign in first., fields: [] }
+    ReadOnly:
+      description: |
+        To be agreed, not built. The user can see the flag but it has not
+        been escalated to their level. Code proposed: READ_ONLY.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { code: READ_ONLY, message: This flag has not been escalated to you., fields: [] }
+    NotFound:
+      description: No such record, or it is outside the user's areas. Never hints that it exists.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { code: NOT_FOUND, message: Flag not found., fields: [] }
+    Conflict:
+      description: Someone changed it first. The dashboard reloads and keeps the typed text.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { code: CHANGED, message: Someone else changed this flag. Reload it., fields: [] }
+    Unprocessable:
+      description: |
+        MOVE_NOT_ALLOWED (not possible from this status), MISSING_FIELD
+        (a field the move needs is empty), INVALID (a value is wrong or
+        unknown) or FINAL (closed or dismissed). `fields` lists what to mark.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { code: MISSING_FIELD, message: Fill in the missing fields first., fields: [context.finding] }
+    AiUnavailable:
+      description: AI is switched off or did not answer in time
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { code: AI_UNAVAILABLE, message: Rule drafting is not available. Edit the threshold instead., fields: [] }
+
+  schemas:
+    Severity:
+      type: string
+      enum: [high, medium, low]
+    Status:
+      type: string
+      enum: [NEW, IN_REVIEW, VALIDATED, ACTION, CLOSED, DISMISSED]
+    Action:
+      type: string
+      enum: [START_REVIEW, CONFIRM, RECORD_ACTION, CLOSE, DISMISS]
+    ReasonCode:
+      type: string
+      enum: [BULK_ENTRY, GPS_ERROR, APPROVED_HOURS, SHARED_DEVICE, AREA_CHANGED, THRESHOLD_TOO_STRICT, OTHER]
+      description: Stored on the DISMISS audit row; threshold suggestions use them (which ones count is still to be agreed).
+    Check:
+      type: string
+      description: The `check` names in rules.yaml. Only delivery_rate is built so far.
+      enum: [delivery_rate, outside_area, load_mismatch, outside_hours, late_sync, coverage_gap, duplicate_beneficiary]
+
+    Error:
+      type: object
+      required: [code, message, fields]
+      properties:
+        code:
+          type: string
+          description: READ_ONLY and AI_UNAVAILABLE are proposed; the rest are built.
+          enum: [SIGN_IN, READ_ONLY, NOT_FOUND, CHANGED, MOVE_NOT_ALLOWED, MISSING_FIELD, INVALID, FINAL, AI_UNAVAILABLE]
+        message: { type: string, description: Plain words the dashboard can show as is }
+        fields:
+          type: array
+          items: { type: string }
+          description: Dotted field names to mark (context.finding, reason_code, area); empty when none
+
+    DemoUser:
+      type: object
+      x-origin: proposed
+      required: [user_id, display_name, role, level]
+      properties:
+        user_id: { type: string, example: sup-aisha }
+        display_name: { type: string, example: Aisha Bello }
+        role: { type: string, enum: [FIELD_SUPERVISOR, DISTRICT_SUPERVISOR, CAMPAIGN_MANAGER] }
+        level: { type: integer, enum: [1, 2, 3] }
+        areas_label: { type: string, example: "Block 1: areas a1 to a3" }
+
+    Me:
+      type: object
+      x-origin: proposed
+      required: [user_id, display_name, role, level, areas, permissions, campaign]
+      properties:
+        user_id: { type: string }
+        display_name: { type: string }
+        role: { type: string, enum: [FIELD_SUPERVISOR, DISTRICT_SUPERVISOR, CAMPAIGN_MANAGER] }
+        level: { type: integer, enum: [1, 2, 3] }
+        areas:
+          type: array
+          description: Rows of the assignment table for this user
+          items:
+            type: object
+            properties:
+              area_path: { type: string, example: d1/b1/a1/ }
+              name: { type: string, example: Ward 3 north }
+        permissions:
+          type: object
+          properties:
+            replay: { type: boolean, description: May call POST /api/replay }
+            edit_rules: { type: boolean, description: May save rule versions and decide suggestions }
+        campaign:
+          type: object
+          properties:
+            id: { type: string, description: Campaign number (FIELDWATCH_CAMPAIGN) }
+            name: { type: string }
+            day: { type: string, format: date, description: The replayed campaign day (FIELDWATCH_DAY) }
+            tz: { type: string, example: Asia/Kolkata, description: FIELDWATCH_TIMEZONE }
+            synthetic: { type: boolean, description: True for the mock's made-up day }
+
+    Context:
+      type: object
+      additionalProperties: false
+      description: Written by supervisors only. The engine never writes it.
+      properties:
+        contact_made: { type: string, enum: [NONE, CALL, VISIT], nullable: true }
+        finding: { type: string, maxLength: 500, nullable: true }
+        action_type: { type: string, enum: [CALL, VISIT, RETRAIN, STOCK_RECOUNT, DATA_FIX, OTHER], nullable: true }
+        action_due: { type: string, format: date, nullable: true }
+        outcome: { type: string, maxLength: 500, nullable: true }
+        linked_flag_ids:
+          type: array
+          maxItems: 50
+          items: { type: integer }
+          nullable: true
+          description: Ids of existing flags (422 INVALID if one is not found), FR-17 grouping
+
+    TransitionRequest:
+      type: object
+      required: [action, row_version]
+      properties:
+        action: { $ref: "#/components/schemas/Action" }
+        row_version: { type: integer }
+        note: { type: string, maxLength: 500, description: Required with DISMISS }
+        reason_code:
+          allOf: [{ $ref: "#/components/schemas/ReasonCode" }]
+          description: Required with DISMISS
+        context: { $ref: "#/components/schemas/Context" }
+
+    FlagListItem:
+      type: object
+      required: [id, title, severity, status, level, worker_ref, area_path, event_at, ack_due_at]
+      description: |
+        The engine returns the first nine fields. The proposed ones let a row
+        show the measured value and close timer without opening the flag; the
+        dashboard works without them.
+      properties:
+        id: { type: integer, example: 1042 }
+        title: { type: string, example: Unusually many deliveries in a short time }
+        severity: { $ref: "#/components/schemas/Severity" }
+        status: { $ref: "#/components/schemas/Status" }
+        level: { type: integer, description: Current escalation level, 1 to 3 }
+        worker_ref: { type: string, nullable: true, example: W-0A1B2C3D4E, description: Null when the flag is about an area }
+        area_path: { type: string, example: d1/b1/a1/ }
+        event_at: { type: string, format: date-time }
+        ack_due_at: { type: string, format: date-time, nullable: true }
+        rule_id: { type: string, x-origin: proposed, example: R-RATE-01 }
+        measured: { type: number, x-origin: proposed, example: 24 }
+        threshold: { type: number, x-origin: proposed, example: 20 }
+        unit: { type: string, x-origin: proposed, example: deliveries in 10 min }
+        close_due_at: { type: string, format: date-time, nullable: true, x-origin: proposed }
+        area_name: { type: string, x-origin: proposed, example: Ward 3 north }
+        can_act:
+          type: boolean
+          x-origin: proposed
+          description: False when the user may only read it (not escalated to their level)
+
+    FlagDetail:
+      type: object
+      required: [id, status, severity, level, row_version, title, explanation, innocent_reason, worker_ref, area_path, day, rule, measured, threshold, evidence, context, event_at, detected_at, ack_due_at, close_due_at, allowed_actions, trail]
+      properties:
+        id: { type: integer }
+        status: { $ref: "#/components/schemas/Status" }
+        severity: { $ref: "#/components/schemas/Severity" }
+        level: { type: integer, description: Current escalation level, starting at 1 }
+        row_version: { type: integer, description: Goes up on status and context changes only, so fresh evidence never causes a conflict }
+        title: { type: string, description: The rule's title }
+        explanation: { type: string, example: 24 deliveries were recorded in 10 minutes. The limit is 20., description: The rule's explanation template filled in }
+        explanation_source:
+          type: string
+          enum: [template, ai]
+          x-origin: proposed
+          description: The dashboard labels AI wording as AI-written
+        innocent_reason: { type: string, example: Records may have been entered together after the visits. }
+        worker_ref: { type: string, nullable: true, description: Null when the flag is about an area }
+        area_path: { type: string, description: Always ends with a slash }
+        area_name: { type: string, x-origin: proposed }
+        day: { type: string, format: date, description: Campaign day in local time }
+        rule:
+          type: object
+          required: [id, version, params]
+          properties:
+            id: { type: string, example: R-RATE-01 }
+            version: { type: integer, description: The version that raised the flag }
+            params: { type: object, additionalProperties: true, example: { window_minutes: 10, max_events: 20 } }
+        measured: { type: number }
+        threshold: { type: number }
+        unit: { type: string, x-origin: proposed, example: deliveries in 10 min }
+        evidence:
+          type: object
+          additionalProperties: true
+          description: Written by the engine only. Counts and times, never names or GPS points. Its keys depend on the check; see the README.
+        context: { $ref: "#/components/schemas/Context" }
+        event_at: { type: string, format: date-time, description: When the limit was crossed }
+        detected_at: { type: string, format: date-time, description: When the engine found it }
+        ack_due_at: { type: string, format: date-time, nullable: true, description: Start review by; cleared by any move }
+        close_due_at: { type: string, format: date-time, nullable: true, description: Close by; cleared when the flag becomes final }
+        allowed_actions:
+          type: array
+          items: { $ref: "#/components/schemas/Action" }
+          description: The buttons the dashboard draws. Today the moves possible from the status; with access by level, empty when the user may only read.
+        read_only_reason:
+          type: string
+          nullable: true
+          x-origin: proposed
+          example: Not escalated to you yet. The field supervisor is responsible.
+        trail:
+          type: array
+          items: { $ref: "#/components/schemas/TrailEntry" }
+
+    TrailEntry:
+      type: object
+      required: [at, actor, action, from_status, to_status, reason_code, note]
+      properties:
+        at: { type: string, format: date-time }
+        actor: { type: string, description: "engine, demo-supervisor until sign-in, then a user id" }
+        actor_label: { type: string, x-origin: proposed, example: Aisha Bello (field supervisor) }
+        action:
+          type: string
+          description: |
+            Built: RAISED, CONTEXT_UPDATED and the five moves. Proposed, so the
+            card can show alert delivery and escalation once they are built:
+            EVIDENCE_UPDATED, EMAIL_SENT, EMAIL_FAILED, ESCALATED.
+          enum: [RAISED, EVIDENCE_UPDATED, CONTEXT_UPDATED, EMAIL_SENT, EMAIL_FAILED, ESCALATED, START_REVIEW, CONFIRM, RECORD_ACTION, CLOSE, DISMISS]
+        from_status: { allOf: [{ $ref: "#/components/schemas/Status" }], nullable: true }
+        to_status: { allOf: [{ $ref: "#/components/schemas/Status" }], nullable: true }
+        reason_code: { allOf: [{ $ref: "#/components/schemas/ReasonCode" }], nullable: true }
+        note: { type: string, nullable: true }
+        changes:
+          type: object
+          nullable: true
+          x-origin: proposed
+          additionalProperties: true
+          description: |
+            The context fields sent with the change, with their new values
+            (null = cleared). The engine already stores this in
+            flag_event.changes; proposed: return it too.
+          example: { finding: Records were entered together, contact_made: CALL }
+
+    Activity:
+      type: object
+      required: [worker_ref, area_path, date, hours, last_sync_at, other_flags]
+      properties:
+        worker_ref: { type: string, nullable: true }
+        area_path: { type: string }
+        date: { type: string, format: date }
+        hours:
+          type: array
+          items:
+            type: object
+            properties:
+              hour: { type: integer, minimum: 0, maximum: 23 }
+              deliveries: { type: integer }
+        last_sync_at: { type: string, format: date-time, nullable: true }
+        other_flags:
+          type: array
+          items: { type: integer }
+          description: Other flags for this worker (empty for an area flag)
+
+    Summary:
+      type: object
+      required: [open, high, escalated, areas]
+      description: The engine returns open, high, escalated and areas[area_path, open, high], areas sorted by high then open. The rest is proposed.
+      properties:
+        open: { type: integer, description: Flags not CLOSED or DISMISSED }
+        high: { type: integer, description: Open flags with severity high }
+        escalated: { type: integer, description: Open flags with level above 1 }
+        overdue: { type: integer, x-origin: proposed, description: Open flags past ack_due_at or close_due_at }
+        by_status:
+          type: object
+          x-origin: proposed
+          additionalProperties: { type: integer }
+          example: { NEW: 3, IN_REVIEW: 2, VALIDATED: 0, ACTION: 1, CLOSED: 4, DISMISSED: 2 }
+        areas:
+          type: array
+          items:
+            type: object
+            properties:
+              area_path: { type: string }
+              open: { type: integer }
+              high: { type: integer }
+              name: { type: string, x-origin: proposed }
+              escalated: { type: integer, x-origin: proposed }
+
+    AreaCollection:
+      type: object
+      x-origin: proposed
+      required: [type, features]
+      properties:
+        type: { type: string, enum: [FeatureCollection] }
+        features:
+          type: array
+          items:
+            type: object
+            required: [type, geometry, properties]
+            properties:
+              type: { type: string, enum: [Feature] }
+              geometry:
+                type: object
+                description: GeoJSON Polygon or Point, coordinates in [longitude, latitude] order
+                properties:
+                  type: { type: string, enum: [Polygon, Point] }
+                  coordinates: { type: array, items: {} }
+              properties:
+                type: object
+                properties:
+                  area_path: { type: string }
+                  name: { type: string }
+                  parent_path: { type: string, nullable: true }
+                  households_target: { type: integer, nullable: true }
+
+    ReplayState:
+      type: object
+      x-origin: proposed
+      required: [state, speed, now]
+      properties:
+        state: { type: string, enum: [STOPPED, RUNNING, PAUSED, FINISHED] }
+        speed: { type: integer, description: Campaign seconds per real second }
+        now: { type: string, format: date-time, description: clock.now() }
+        day_start: { type: string, format: date-time }
+        day_end: { type: string, format: date-time }
+        events_released: { type: integer }
+        events_total: { type: integer }
+
+    Rule:
+      type: object
+      x-origin: proposed
+      description: |
+        The rules.yaml fields (its `id` is returned as rule_id, to match the
+        suggestion table) plus proposed fields for the Rules page.
+      required: [rule_id, version, check, title, severity, enabled, params]
+      properties:
+        rule_id: { type: string, example: R-RATE-01 }
+        version: { type: integer }
+        check: { $ref: "#/components/schemas/Check" }
+        title: { type: string }
+        severity: { $ref: "#/components/schemas/Severity" }
+        enabled: { type: boolean, description: False while its check is not built }
+        explanation: { type: string, example: "{measured} deliveries were recorded in {window_minutes} minutes. The limit is {threshold}." }
+        params: { type: object, additionalProperties: { type: number } }
+        threshold_param: { type: string, example: max_events, description: The param compared with the measured value }
+        unit: { type: string, example: deliveries in 10 min }
+        tunable:
+          type: array
+          description: Which params a person may change, with labels for the form
+          items:
+            type: object
+            properties:
+              param: { type: string, example: max_events }
+              label: { type: string, example: Most deliveries allowed in the window }
+              unit: { type: string, example: deliveries }
+              min: { type: number }
+              max: { type: number }
+              step: { type: number }
+        innocent_reason: { type: string }
+        approved_by: { type: string, nullable: true }
+        approved_by_label: { type: string, nullable: true, x-origin: proposed, example: Samuel Mensah (campaign manager) }
+        approved_at: { type: string, format: date-time, nullable: true }
+        stats:
+          type: object
+          description: Over all flags this rule raised on the current day, any version
+          properties:
+            flags: { type: integer }
+            open: { type: integer }
+            closed: { type: integer }
+            dismissed: { type: integer }
+            dismissal_rate: { type: number, description: 0 to 1 }
+            dismiss_reasons:
+              type: object
+              additionalProperties: { type: integer }
+              example: { GPS_ERROR: 2, THRESHOLD_TOO_STRICT: 1 }
+        pending_suggestions: { type: integer }
+
+    RuleVersion:
+      type: object
+      x-origin: proposed
+      properties:
+        version: { type: integer }
+        params: { type: object, additionalProperties: { type: number } }
+        severity: { $ref: "#/components/schemas/Severity" }
+        enabled: { type: boolean }
+        active: { type: boolean }
+        approved_by: { type: string, nullable: true }
+        approved_by_label: { type: string, nullable: true, example: Samuel Mensah (campaign manager) }
+        approved_at: { type: string, format: date-time, nullable: true }
+        note: { type: string, nullable: true }
+        suggestion_id: { type: integer, nullable: true }
+
+    RuleChange:
+      type: object
+      x-origin: proposed
+      required: [base_version]
+      properties:
+        base_version: { type: integer, description: The active version the change starts from }
+        params: { type: object, additionalProperties: { type: number } }
+        severity: { $ref: "#/components/schemas/Severity" }
+        enabled: { type: boolean }
+        note: { type: string, maxLength: 500 }
+
+    RulePreview:
+      type: object
+      x-origin: proposed
+      properties:
+        date: { type: string, format: date }
+        params: { type: object, additionalProperties: { type: number } }
+        would_flag: { type: integer, description: Flags the rule would have raised with these params }
+        currently_flagged: { type: integer, description: Flags it raised with the active params }
+        confirmed_kept: { type: integer, description: Of the confirmed (VALIDATED, ACTION or CLOSED) flags, how many it would still raise }
+        confirmed_total: { type: integer }
+        dismissed_avoided: { type: integer, description: Of the dismissed flags, how many it would no longer raise }
+        dismissed_total: { type: integer }
+
+    Suggestion:
+      type: object
+      x-origin: proposed
+      required: [id, rule_id, param, current_value, proposed_value]
+      properties:
+        id: { type: integer }
+        rule_id: { type: string }
+        rule_title: { type: string }
+        param: { type: string }
+        current_value: { type: number }
+        proposed_value: { type: number, nullable: true, description: null when no safe value exists }
+        evidence:
+          type: object
+          properties:
+            dismissals: { type: integer }
+            reasons: { type: object, additionalProperties: { type: integer } }
+            largest_dismissed_measured: { type: number }
+            smallest_confirmed_measured: { type: number, nullable: true }
+            would_remove: { type: integer }
+            confirmed_kept: { type: integer }
+            confirmed_total: { type: integer }
+        note: { type: string, example: Would remove 4 of 5 false alarms and keep all 3 confirmed flags. }
+        note_source: { type: string, enum: [template, ai] }
+        decision: { type: string, enum: [APPROVE, REJECT], nullable: true }
+        decided_by: { type: string, nullable: true }
+        decided_by_label: { type: string, nullable: true, x-origin: proposed, example: Meera Nair (district supervisor) }
+        decided_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+
+    MetricsBlock:
+      type: object
+      x-origin: proposed
+      description: Review and response numbers. No recall or precision; real data has no confirmed anomalies.
+      properties:
+        flags_raised: { type: integer }
+        open: { type: integer }
+        closed: { type: integer }
+        dismissed: { type: integer }
+        escalated: { type: integer, description: Flags that reached level 2 or 3 }
+        median_event_to_flag_min: { type: number, nullable: true, description: From event_at to detected_at }
+        median_flag_to_review_min: { type: number, nullable: true, description: From detected_at to START_REVIEW }
+        median_flag_to_close_min: { type: number, nullable: true, description: Over CLOSED flags }
+        dismissal_rate: { type: number, nullable: true, description: 0 to 1 }
+
+    Metrics:
+      type: object
+      x-origin: proposed
+      required: [as_of, current]
+      properties:
+        as_of: { type: string, format: date-time }
+        rules_version: { type: integer }
+        current:
+          allOf: [{ $ref: "#/components/schemas/MetricsBlock" }]
+          description: The replayed day, as it stands
+        by_rule:
+          type: array
+          items:
+            type: object
+            properties:
+              rule_id: { type: string }
+              title: { type: string }
+              flags: { type: integer }
+              closed: { type: integer }
+              dismissed: { type: integer }
+              dismissal_rate: { type: number, nullable: true }
+              median_flag_to_close_min: { type: number, nullable: true }
+        by_area:
+          type: array
+          description: District summary (FR-15), one row per area the user can see
+          items:
+            type: object
+            properties:
+              area_path: { type: string }
+              name: { type: string }
+              supervisor_label: { type: string, example: Aisha Bello }
+              open: { type: integer }
+              closed: { type: integer }
+              dismissed: { type: integer }
+              escalated: { type: integer }
+              dismissal_rate: { type: number, nullable: true }
+              coverage_gaps: { type: integer, description: Open coverage-gap (R-SKIP-01) flags }
+              median_flag_to_close_min: { type: number, nullable: true }
+
+    Brief:
+      type: object
+      x-origin: proposed
+      properties:
+        date: { type: string, format: date }
+        text: { type: string }
+        source: { type: string, enum: [template, ai] }
+        open: { type: integer }
+        high_open: { type: integer }
+        closed: { type: integer }
+        dismissed: { type: integer }
+        overdue: { type: integer }
+
+security:
+  - accessToken: []
