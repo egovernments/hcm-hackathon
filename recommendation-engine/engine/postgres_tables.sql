@@ -8,21 +8,24 @@ CREATE TABLE IF NOT EXISTS nba.recommendation (
   recommendation_id uuid PRIMARY KEY, campaign_number text NOT NULL, campaign_type text NOT NULL, day date NOT NULL, campaign_day int NOT NULL, facility text NOT NULL,
   rule_id text NOT NULL, rule_version int NOT NULL, severity text NOT NULL, rank int NOT NULL, areas text[] NOT NULL, area_names text[] NOT NULL, workers text[] NOT NULL,
   issue text NOT NULL, detail text NOT NULL, action text NOT NULL, action_by text NOT NULL, ai_reason text, ai_model text, prompt_version text,
-  source text NOT NULL, plan_id text NOT NULL, penalty real NOT NULL, days_in_a_row int NOT NULL, run_id uuid NOT NULL,
+  source text NOT NULL, plan_id text NOT NULL, priority real, penalty real NOT NULL, days_in_a_row int NOT NULL, run_id uuid NOT NULL,
   is_current boolean NOT NULL DEFAULT true,       -- false: a later run of the same day no longer has it
   saved_at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS recommendation_day ON nba.recommendation (campaign_number, day, facility);
--- What the supervisor did. Rows are only added: a changed mind is a new row, and the newest one counts.
+-- The supervisor's feedback. It never changes the rules or that day's list. Rows are only added: a changed mind is a new row, and the newest one counts.
 CREATE TABLE IF NOT EXISTS nba.decision (
   decision_id uuid PRIMARY KEY,                   -- made on the phone, so sending twice is safe
   recommendation_id uuid NOT NULL REFERENCES nba.recommendation,
   decision text NOT NULL CHECK (decision IN ('ACCEPTED', 'CHANGED', 'REJECTED')),
   shown_action text NOT NULL,                     -- the text on the phone at that moment
-  final_action text, final_severity text CHECK (final_severity IN ('critical', 'high', 'medium', 'low')), reason text,
+  final_action text,                              -- the supervisor's own action; severity comes only from the rules
+  reason_code text CHECK (reason_code IN ('UNSUITABLE_ACTION', 'NO_RESOURCES', 'WRONG_TIME', 'INACCURATE_EVIDENCE', 'ALREADY_DONE', 'DUPLICATE', 'OUTSIDE_RESPONSIBILITY', 'OTHER_PRIORITY', 'OTHER')),
+  reason text,
   decided_by text NOT NULL, decided_by_role text NOT NULL, decided_at timestamptz NOT NULL, received_at timestamptz NOT NULL DEFAULT now(),
   device_id text, app_version text,
-  CHECK (decision = 'ACCEPTED' OR length(trim(coalesce(reason, ''))) > 0),
-  CHECK (decision <> 'CHANGED' OR length(trim(coalesce(final_action, ''))) > 0 OR final_severity IS NOT NULL));
+  CHECK (decision = 'ACCEPTED' OR reason_code IS NOT NULL),
+  CHECK (reason_code IS DISTINCT FROM 'OTHER' OR length(trim(coalesce(reason, ''))) > 0),
+  CHECK (decision <> 'CHANGED' OR length(trim(coalesce(final_action, ''))) > 0));
 CREATE INDEX IF NOT EXISTS decision_rec ON nba.decision (recommendation_id, received_at DESC);
 CREATE OR REPLACE FUNCTION nba.no_change() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'nba.decision rows cannot be changed or deleted'; END $$;
 CREATE OR REPLACE TRIGGER decision_append_only BEFORE UPDATE OR DELETE ON nba.decision FOR EACH ROW EXECUTE FUNCTION nba.no_change();
@@ -33,8 +36,8 @@ SELECT r.recommendation_id, r.campaign_number, r.campaign_type, r.plan_id, r.day
   r.areas, r.workers, r.issue, r.detail, r.days_in_a_row,
   coalesce(d.decision, 'NO_RESPONSE') AS decision, coalesce(d.shown_action, r.action) AS recommended_action,
   CASE d.decision WHEN 'ACCEPTED' THEN d.shown_action WHEN 'CHANGED' THEN coalesce(d.final_action, d.shown_action) WHEN 'REJECTED' THEN d.final_action END AS final_action,
-  r.severity AS recommended_severity, coalesce(d.final_severity, r.severity) AS final_severity,
-  d.reason, d.decided_by, d.decided_by_role, d.decided_at,
+  r.severity,
+  d.reason_code, d.reason, d.decided_by, d.decided_by_role, d.decided_at,
   CASE WHEN EXISTS (SELECT 1 FROM nba.facility_day f WHERE f.campaign_number = r.campaign_number AND f.facility = r.facility AND f.day = r.day + 1)
     THEN NOT EXISTS (SELECT 1 FROM nba.recommendation n WHERE n.campaign_number = r.campaign_number AND n.facility = r.facility AND n.day = r.day + 1
                      AND n.rule_id = r.rule_id AND n.is_current AND (r.areas = '{}' OR n.areas && r.areas)) END AS solved_next_day

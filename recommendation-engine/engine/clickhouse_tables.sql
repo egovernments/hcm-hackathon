@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS {db}.recommendation (
   areas Array(String), area_names Array(String), workers Array(String), children UInt32, issue String, detail String, evidence String, days_in_a_row UInt16,
   source LowCardinality(String),                 -- rule | ai_suggestion
   action String,                                 -- what the supervisor sees: the AI action, or the standard action
-  standard_action String, plan_id LowCardinality(String), penalty Float32, action_by LowCardinality(String), ai_reason String, ai_model LowCardinality(String), prompt_version LowCardinality(String),
+  standard_action String, plan_id LowCardinality(String), priority Nullable(Float32), penalty Float32, score Nullable(Float32), score_parts String, action_by LowCardinality(String), ai_reason String, ai_model LowCardinality(String), prompt_version LowCardinality(String),
   created_at DateTime64(3, 'UTC')
 ) ENGINE = MergeTree ORDER BY (campaign_number, day, facility, run_id, rank);
 CREATE TABLE IF NOT EXISTS {db}.rule_check (      -- every check, also the ones that found nothing
@@ -39,7 +39,7 @@ CREATE VIEW IF NOT EXISTS {db}.action_list AS     -- Superset table: the six col
     severity AS `Severity`, arrayStringConcat(arrayMap(w -> left(w, 8), workers), ', ') AS `Team`,
     if(empty(area_names), f.facility_name, arrayStringConcat(area_names, ', ')) AS `Locality`,
     issue AS `Issue`, detail AS `Detail`, action AS `Action for tomorrow`,
-    days_in_a_row > 1 AS also_flagged_yesterday, days_in_a_row, children, rule_id, rule_version, plan_id, penalty, source, action_by, ai_reason, ai_model, prompt_version, areas, area_names, workers
+    days_in_a_row > 1 AS also_flagged_yesterday, days_in_a_row, children, rule_id, rule_version, plan_id, priority, penalty, score, score_parts, source, action_by, ai_reason, ai_model, prompt_version, areas, area_names, workers
   FROM {db}.recommendation AS r INNER JOIN {db}.facility_day AS f ON f.run_id = r.run_id AND f.facility = r.facility
   WHERE r.run_id IN (SELECT run_id FROM {db}.latest_run);
 CREATE VIEW IF NOT EXISTS {db}.facility_list AS   -- Superset header and facility filter: also facilities without any problem

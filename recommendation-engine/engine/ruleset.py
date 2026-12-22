@@ -5,8 +5,8 @@ import string
 from pathlib import Path
 
 from .mdms import DEFAULT, Mdms
+from .score import SEVERITIES
 
-SEVERITIES = ["critical", "high", "medium", "low"]
 # rule -> (limits it must have, facts its texts and conditions may use)
 RULES = {
     "TEAMS_NOT_SYNCED": ({"min_synced_share"}, {"waiting", "teams", "synced_pct"}),
@@ -29,8 +29,8 @@ COMMON = {"day", "days_left", "days_in_a_row", "coverage", "forecast"}   # known
 TEXT = {"n", "total", "places", "who", "today"}                          # only in texts: count, children in all places, first 3 places, first 3 teams, "today" or "so far"
 TOP = {"code", "campaignType", "campaignNumber", "tenantId", "version", "timezone", "targetType", "ageMonths", "status", "penalty", "rules"}
 OWN = {"startDate", "plannedDays", "previousRounds"}                    # only a campaign's own record has these, the default record does not
-PENALTY = {"startSlowly", "changePlanAbove", "examplesForAi"}
-KEYS = {"ruleId", "name", "enabled", "severity", "levels", "params", "issue", "groupIssue", "detail", "planOfAction", "plansByCause", "lowerWhenTargetMet", "lowerWhenCommon", "changeNote"}
+PENALTY = {"weights", "moreEachDay", "moreDaysAtMost", "teamHour", "suitability", "repeat", "wrongTime", "startGood", "startBad", "changePlanAbove", "examplesForAi"}   # see engine/score.py
+KEYS = {"ruleId", "name", "enabled", "severity", "levels", "params", "issue", "groupIssue", "detail", "planOfAction", "effect", "teamHours", "plansByCause", "lowerWhenTargetMet", "lowerWhenCommon", "changeNote"}
 
 
 class RuleError(ValueError):
@@ -57,8 +57,11 @@ def check(data: dict) -> dict:
         raise RuleError(f"rule record has no {sorted(need - set(data))}")
     if data["code"] != f"{data['campaignType']}.{data['campaignNumber']}":
         raise RuleError(f"code {data['code']!r} is not campaignType.campaignNumber")
-    if set(data["penalty"]) != PENALTY or not all(_number(v) and v >= 0 for v in data["penalty"].values()):
-        raise RuleError(f"penalty must have {sorted(PENALTY)}")
+    s = data["penalty"]
+    if set(s) != PENALTY or set(s["weights"]) != set(SEVERITIES) or len(s["repeat"]) != 3:
+        raise RuleError(f"penalty must have {sorted(PENALTY)}, a weight for each of {SEVERITIES}, and three numbers in repeat")
+    if not all(_number(v) and v >= 0 for v in [*s["weights"].values(), *s["repeat"], *(v for k, v in s.items() if k not in ("weights", "repeat"))]) or not s["startGood"] + s["startBad"]:
+        raise RuleError("penalty: every value must be a number, not below 0, and startGood + startBad must be above 0")
     if len(data["ageMonths"]) != 2 or not all(map(_number, data["ageMonths"])):
         raise RuleError("ageMonths must be [youngest, oldest]")
     seen = set()
@@ -86,6 +89,9 @@ def check(data: dict) -> dict:
         ids = [x.get("id") for x in plans] + ["standard"]
         if not all(ids) or len(set(ids)) != len(ids):
             raise RuleError(f"{rid}: every plan needs its own id")
+        for x in [r] + plans:
+            if not _number(x.get("effect")) or not 0 <= x["effect"] <= 1 or not _number(x.get("teamHours")) or x["teamHours"] < 0:
+                raise RuleError(f"{rid}: every plan needs effect (0 to 1) and teamHours (0 or more)")
         texts = [r.get("issue"), r.get("detail"), r.get("planOfAction")] + [x.get("planOfAction") for x in plans]
         free = [r.get("groupIssue")] + texts[:3] + [x.get("planOfAction") for x in plans if "spare_min" not in x["when"]]
         if any("{spare" in (t or "") for t in free):

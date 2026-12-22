@@ -31,12 +31,23 @@ class Results:
         for stmt in filter(None, (s.strip() for s in text.split(";"))):
             self.ch.command(stmt)
 
-    def previous(self, campaign, rules_hash, day) -> dict:
-        """Yesterday's streaks, only from the same rules: a changed limit starts a new count."""
-        rows = self.ch.query(f"SELECT facility, rule_id, area, worker_id, max(days_in_a_row) AS n FROM {self.db}.signal WHERE run_id = "
-                             f"(SELECT argMax(run_id, finished_at) FROM {self.db}.run WHERE status = 'success' AND campaign_number = {lit(campaign)} "
-                             f"AND rules_hash = {lit(rules_hash)} AND day = {lit(str(date.fromisoformat(day) - timedelta(days=1)))}) GROUP BY facility, rule_id, area, worker_id")
-        return {(r["facility"], r["rule_id"], r["area"], r["worker_id"]): int(r["n"]) for r in rows}
+    def previous(self, rules, day) -> dict:
+        """Days in a row up to yesterday, from yesterday's newest list. Only a rule whose limits were changed since then starts a new count."""
+        run = self.ch.query(f"SELECT run_id, rules FROM {self.db}.run WHERE status = 'success' AND campaign_number = {lit(rules['campaignNumber'])} "
+                            f"AND day = {lit(str(date.fromisoformat(day) - timedelta(days=1)))} ORDER BY finished_at DESC LIMIT 1")
+        if not run:
+            return {}
+        limits = lambda d: {r["ruleId"]: r["params"] for r in d["rules"]}
+        old, new = limits(json.loads(run[0]["rules"])), limits(rules)
+        rows = self.ch.query(f"SELECT facility, rule_id, area, worker_id, max(days_in_a_row) AS n FROM {self.db}.signal WHERE run_id = {lit(run[0]['run_id'])} GROUP BY facility, rule_id, area, worker_id")
+        return {(r["facility"], r["rule_id"], r["area"], r["worker_id"]): int(r["n"]) for r in rows if old.get(r["rule_id"]) == new.get(r["rule_id"])}
+
+    def shown(self, campaign, day) -> dict:
+        """(facility, rule, plan) -> on how many of the last two days it was proposed."""
+        d = date.fromisoformat(day)
+        rows = self.ch.query(f"SELECT facility, rule_id, plan_id, uniqExact(day) AS n FROM {self.db}.recommendation WHERE run_id IN (SELECT run_id FROM {self.db}.latest_run WHERE campaign_number = {lit(campaign)} "
+                             f"AND day >= {lit(str(d - timedelta(days=2)))} AND day < {lit(day)}) GROUP BY facility, rule_id, plan_id")
+        return {(r["facility"], r["rule_id"], r["plan_id"]): int(r["n"]) for r in rows}
 
     def saved_answer(self, sheet_hash, model, version):
         rows = self.ch.query(f"SELECT result FROM {self.db}.ai_answer WHERE sheet_hash = {lit(sheet_hash)} AND model = {lit(model)} "
@@ -69,10 +80,10 @@ class Results:
 
 
 def output_rows(run, day_no, rows, names) -> list[dict]:
-    keep = ("facility", "rank", "severity", "areas", "workers", "days_in_a_row", "source", "ai_model", "prompt_version", "plan_id", "penalty")
+    keep = ("facility", "rank", "severity", "areas", "workers", "days_in_a_row", "source", "ai_model", "prompt_version", "plan_id", "penalty", "priority", "score")
     say = lambda text: named(text, names)
     return [{**{k: r[k] for k in keep}, "recommendation_id": rec_id(run["campaign_number"], run["day"], run["rules_hash"], r), "run_id": run["run_id"],
              "campaign_number": run["campaign_number"], "campaign_type": run["campaign_type"], "day": run["day"], "campaign_day": day_no, "rule_id": r["rule"], "rule_version": run["rule_version"],
              "severity_rank": SEVERITIES.index(r["severity"]) + 1, "children": r["children"], "area_names": [names.get(a, a) for a in r["areas"]],
-             "issue": say(r["issue"]), "detail": say(r["detail"]), "evidence": json.dumps(r["evidence"]), "standard_action": say(r["action"]),
+             "issue": say(r["issue"]), "detail": say(r["detail"]), "evidence": json.dumps(r["evidence"]), "score_parts": json.dumps({"size": r["size"], "group_priority": r["group_priority"], "plans": [{k: v for k, v in p.items() if k != "action"} for p in r["plans"]]} if r["plans"] else {}), "standard_action": say(r["action"]),
              "action": say(r["ai_action"] or r["action"]), "action_by": "ai" if r["ai_action"] else "rule", "ai_reason": say(r["ai_reason"]), "created_at": now()} for r in rows]

@@ -2,7 +2,7 @@
   "code": "AZT.DEFAULT",
   "campaignType": "AZT",
   "campaignNumber": "DEFAULT",
-  "version": 2,
+  "version": 3,
   "tenantId": "kb",
   "timezone": "Asia/Kolkata",
   "targetType": "INDIVIDUAL",
@@ -29,7 +29,24 @@
     ]
   },
   "penalty": {
-    "startSlowly": 10,
+    "weights": {
+      "critical": 100,
+      "high": 60,
+      "medium": 30,
+      "low": 10
+    },
+    "moreEachDay": 0.1,
+    "moreDaysAtMost": 3,
+    "teamHour": 3,
+    "suitability": 10,
+    "repeat": [
+      0,
+      2,
+      5
+    ],
+    "wrongTime": 5,
+    "startGood": 4,
+    "startBad": 1,
     "changePlanAbove": 0.5,
     "examplesForAi": 3
   },
@@ -45,6 +62,8 @@
       "issue": "{waiting} of {teams} teams have not synced today",
       "detail": "Only {synced_pct}% of the teams have synced today, so the list for this facility is not complete.",
       "planOfAction": "Ask {who} to sync now, during the meeting. Then open the list again.",
+      "effect": 0.5,
+      "teamHours": 0,
       "changeNote": "Only used while the day's records are still arriving. In a test on three past days, low coverage seen at 18:00 matched the complete data in 7 to 9 of 10 facilities where 75% of the teams had synced. On the two days when most teams had not synced, it matched in only 2 to 5 of 10 of the other facilities."
     },
     {
@@ -76,6 +95,8 @@
       "issue": "Coverage {coverage}%, plan {plan}%",
       "detail": "{given} of {target} children reached. At this pace about {end_short} children will be left at the end.",
       "planOfAction": "No single cause stands out, so more team time is needed: about {team_days} team-days at {per_team} children a day. Ask the LGA supervisor for a team or an extra day, and check that the target is right.",
+      "effect": 0.25,
+      "teamHours": 4,
       "plansByCause": [
         {
           "id": "not-reached-with-free-team",
@@ -83,35 +104,45 @@
             "unreached_pct_min": 40,
             "spare_min": 0
           },
-          "planOfAction": "Send teams first to the communities not reached yet: {places}. About {unreached} children are expected there. Ask {spare_team} first, it had only {spare} children today."
+          "planOfAction": "Send teams first to the communities not reached yet: {places}. About {unreached} children are expected there. Ask {spare_team} first, it had only {spare} children today.",
+          "effect": 0.6,
+          "teamHours": 0
         },
         {
           "id": "not-reached",
           "when": {
             "unreached_pct_min": 40
           },
-          "planOfAction": "Send teams first to the communities not reached yet: {places}. About {unreached} children are expected there."
+          "planOfAction": "Send teams first to the communities not reached yet: {places}. About {unreached} children are expected there.",
+          "effect": 0.5,
+          "teamHours": 1
         },
         {
           "id": "not-reached-and-more-time",
           "when": {
             "unreached_min": 50
           },
-          "planOfAction": "First visit {places} (about {unreached} children). This alone is not enough: about {team_days} more team-days are needed at {per_team} children a day. Ask the LGA supervisor today for a team or an extra day."
+          "planOfAction": "First visit {places} (about {unreached} children). This alone is not enough: about {team_days} more team-days are needed at {per_team} children a day. Ask the LGA supervisor today for a team or an extra day.",
+          "effect": 0.55,
+          "teamHours": 3
         },
         {
           "id": "start-early",
           "when": {
             "late_teams_min": 2
           },
-          "planOfAction": "Start all teams before 09:00 tomorrow: {late_teams} teams started late today. About {team_days} more team-days are needed to reach the target."
+          "planOfAction": "Start all teams before 09:00 tomorrow: {late_teams} teams started late today. About {team_days} more team-days are needed to reach the target.",
+          "effect": 0.2,
+          "teamHours": 0
         },
         {
           "id": "slow-team",
           "when": {
             "spare_min": 0
           },
-          "planOfAction": "Ask {spare_team} why it had only {spare} children today, and give it the area with the most children left. About {team_days} more team-days are needed to reach the target."
+          "planOfAction": "Ask {spare_team} why it had only {spare} children today, and give it the area with the most children left. About {team_days} more team-days are needed to reach the target.",
+          "effect": 0.2,
+          "teamHours": 0
         }
       ],
       "changeNote": "Tested on 3 rounds. Day 1 does not tell how a facility ends, so the rule starts on day 2. On day 3, 71% of facilities with a forecast below 60% ended below 80%; for a forecast below 70% it was 65%."
@@ -148,6 +179,8 @@
       "groupIssue": "{n} communities with no deliveries {today}, about {total} children left",
       "detail": "{given} of about {expected} expected children reached, none {today}.",
       "planOfAction": "Ask the team of {places} if the community is finished. If not, finish it tomorrow.",
+      "effect": 0.2,
+      "teamHours": 0,
       "plansByCause": [
         {
           "id": "never-reached-with-free-team",
@@ -155,14 +188,18 @@
             "given_max": 0,
             "spare_min": 0
           },
-          "planOfAction": "Visit {places} first tomorrow. Ask {spare_team} to go, it had only {spare} children today. If a community is not in this round's plan, mark it so."
+          "planOfAction": "Visit {places} first tomorrow. Ask {spare_team} to go, it had only {spare} children today. If a community is not in this round's plan, mark it so.",
+          "effect": 0.6,
+          "teamHours": 0
         },
         {
           "id": "never-reached",
           "when": {
             "given_max": 0
           },
-          "planOfAction": "Visit {places} first tomorrow and name the team that will go. If a community is not in this round's plan, mark it so."
+          "planOfAction": "Visit {places} first tomorrow and name the team that will go. If a community is not in this round's plan, mark it so.",
+          "effect": 0.5,
+          "teamHours": 1
         }
       ],
       "changeNote": "Expected children = the lower of the two earlier rounds, because community targets in the data are facility totals. On day 4, 90% of communities with no visit at all stayed below half of the expected children, and only 15% were visited later."
@@ -188,6 +225,8 @@
       "issue": "{missed} registered children have no dose",
       "detail": "{missed} of {registered} registered children of the right age have no dose yet ({pct}%).",
       "planOfAction": "Go back to these households tomorrow with the list of children. Start with {places}.",
+      "effect": 0.6,
+      "teamHours": 2,
       "changeNote": "Only children inside the age limit are counted. Without the age limit 8 of 10 were household heads. Only 9% of missed children got a dose later, so a planned revisit is needed."
     },
     {
@@ -211,6 +250,8 @@
       "issue": "{repeats} children recorded with a second dose",
       "detail": "{repeats} of {children} children recorded today already had a dose record in this round ({pct}%).",
       "planOfAction": "Compare the lists of the teams that recorded these children. If a child really got two doses, follow the campaign safety guidance. Divide the areas clearly between teams tomorrow.",
+      "effect": 0.4,
+      "teamHours": 0,
       "changeNote": "Counted per child in the whole round. Most repeats are made by two different teams, which a check per worker does not see."
     },
     {
@@ -234,6 +275,8 @@
       "groupIssue": "{n} teams with many entries per minute",
       "detail": "{burst_records} of {visits} records were made in {minutes} busy minutes, up to {most} in one minute.",
       "planOfAction": "Visit a few of the households recorded in the busy minutes with {who}, and ask when the records were entered.",
+      "effect": 0.4,
+      "teamHours": 1,
       "changeNote": "4 records in a minute can be one large family, so one or two such minutes are normal. 5 busy minutes: about 6% of workers."
     },
     {
@@ -249,6 +292,8 @@
       "groupIssue": "Refusals in {n} communities today",
       "detail": "{refused} of {visits} visits refused ({pct}%).",
       "planOfAction": "Send a community mobiliser or leader to {places} and plan a revisit.",
+      "effect": 0.5,
+      "teamHours": 1,
       "changeNote": "Vomiting is not counted as a refusal."
     },
     {
@@ -264,6 +309,8 @@
       "groupIssue": "Refusals to date in {n} communities",
       "detail": "{refused} of {visits} visits refused since day 1 ({pct}%).",
       "planOfAction": "Ask the LGA supervisor for a sensitisation visit to {places} before the mop-up.",
+      "effect": 0.4,
+      "teamHours": 0,
       "changeNote": "Vomiting is not counted as a refusal."
     },
     {
@@ -279,13 +326,17 @@
       "groupIssue": "Stock lost for {n} products",
       "detail": "{product}: {lost} of {moved} units wasted or received short ({pct}%).",
       "planOfAction": "Compare the stock with the waybill and check how the medicine is stored and carried.",
+      "effect": 0.4,
+      "teamHours": 0,
       "plansByCause": [
         {
           "id": "check-entry",
           "when": {
             "pct_min": 100
           },
-          "planOfAction": "The loss is bigger than the stock that moved, so first check the entry in the app. Then compare with the waybill."
+          "planOfAction": "The loss is bigger than the stock that moved, so first check the entry in the app. Then compare with the waybill.",
+          "effect": 0.5,
+          "teamHours": 0
         }
       ],
       "changeNote": ""
@@ -303,6 +354,8 @@
       "groupIssue": "{n} stock counts do not match",
       "detail": "{product}: counted {counted}, records say {expected}.",
       "planOfAction": "Count the store again and compare with the stock movements of the day.",
+      "effect": 0.5,
+      "teamHours": 0,
       "changeNote": ""
     },
     {
@@ -318,6 +371,8 @@
       "groupIssue": "{n} teams recorded outside their area",
       "detail": "{outside} of {visits} records are in another facility's area ({pct}%).",
       "planOfAction": "Ask {who} why. Correct the team's area, or show how to choose the right place in the app.",
+      "effect": 0.4,
+      "teamHours": 0,
       "changeNote": ""
     },
     {
@@ -344,6 +399,8 @@
       "groupIssue": "{n} teams started after {limit}",
       "detail": "First dose at {first}, after {limit}.",
       "planOfAction": "Ask {who} what delayed the start (stock, transport, distance) and fix it tonight.",
+      "effect": 0.4,
+      "teamHours": 0,
       "changeNote": "Checked per team, not per community: about 1 in 4 teams serves more than one community in a day. Teams that started after 12:00 reached 11 to 22% fewer children."
     },
     {
@@ -369,6 +426,8 @@
       "groupIssue": "{n} teams synced more than a day late",
       "detail": "Half of {records} records took more than {hours} hours to arrive.",
       "planOfAction": "Ask {who} to sync before the evening meeting and check the phone's network.",
+      "effect": 0.4,
+      "teamHours": 0,
       "changeNote": "More than a day late, because then the evening list is wrong. With 6 hours, half of all teams were listed."
     }
   ]

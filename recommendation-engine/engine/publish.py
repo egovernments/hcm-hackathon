@@ -16,7 +16,7 @@ def messages(results, campaign: str, tenant: str, day: str) -> list[tuple[str, d
     where, rows = f"WHERE campaign_number = {lit(campaign)} AND day = {lit(day)}", defaultdict(list)
     for r in results.ch.query(f"SELECT * FROM {results.db}.action_list {where} ORDER BY facility, rank"):
         rows[r["facility"]].append({
-            "recommendationId": r["recommendation_id"], "rank": r["rank"], "severity": r["Severity"], "ruleId": r["rule_id"], "ruleVersion": r["rule_version"], "planId": r["plan_id"], "penalty": round(r["penalty"], 2),
+            "recommendationId": r["recommendation_id"], "rank": r["rank"], "severity": r["Severity"], "ruleId": r["rule_id"], "ruleVersion": r["rule_version"], "planId": r["plan_id"], "priority": r["priority"], "penalty": round(r["penalty"], 2),
             "source": r["source"], "issue": r["Issue"], "detail": r["Detail"], "action": r["Action for tomorrow"], "actionBy": r["action_by"], "reason": r["ai_reason"],
             "aiModel": r["ai_model"], "promptVersion": r["prompt_version"], "areas": r["areas"], "areaNames": r["area_names"], "workers": r["workers"],
             "children": r["children"], "daysInARow": r["days_in_a_row"], "campaignDay": r["campaign_day"], "campaignType": r["campaign_type"]})

@@ -1,12 +1,14 @@
 """Step 2: apply the rules, find the likely cause, choose the action, set severity and order. No AI here."""
+import hashlib
 import re
 from collections import Counter, defaultdict
 from datetime import date, timedelta
 from math import ceil
 from statistics import median
 
+from . import score
 from .feedback import Feedback
-from .ruleset import SEVERITIES
+from .score import SEVERITIES
 
 AREA = re.compile(r"\b[A-Z]{2}(?:_[A-Z0-9]+)+\b")
 STAKE = {   # how many children (or records) one finding is about: decides the order inside a severity
@@ -189,11 +191,16 @@ def signals(f: dict, rules: dict, day: str) -> tuple[list[dict], dict]:
     return out, F
 
 
-def actions(sig: list[dict], F: dict, rules: dict, previous: dict, feedback: Feedback | None = None) -> list[dict]:
-    """The penalty changes the plan and the order inside a severity. It never lowers the severity: a rejected plan does not make the problem smaller.
-    One row per facility + rule + place; more than groupAbove places of one rule become one row.
-    previous: (facility, rule, area, worker) -> days in a row up to yesterday."""
-    R, run, feedback = {r["ruleId"]: r for r in rules["rules"]}, F["_run"], feedback or Feedback()
+def plan_id(plan: dict) -> str:
+    """The text is part of the id: when the campaign manager writes a new plan, rejections of the old one do not count against it."""
+    return f"{plan['id']}-{hashlib.sha256(plan['planOfAction'].encode()).hexdigest()[:6]}"
+
+
+def actions(sig: list[dict], F: dict, rules: dict, previous: dict, feedback: Feedback | None = None, shown: dict | None = None) -> list[dict]:
+    """First the priority of every problem, then the best plan for it (engine/score.py). One row per facility + rule + place; more than groupAbove places of one rule become one row.
+    previous: (facility, rule, area, worker) -> days in a row up to yesterday. shown: (facility, rule, plan) -> on how many of the last two days it was proposed."""
+    R, run, S = {r["ruleId"]: r for r in rules["rules"]}, F["_run"], rules["penalty"]
+    feedback, shown = feedback or Feedback([], S), shown or {}
     groups, everyone = defaultdict(list), len(F) - 1
     for s in sig:
         s["days_in_a_row"] = previous.get((s["facility"], s["rule"], s["area"], s["worker"]), 0) + 1
@@ -217,19 +224,29 @@ def actions(sig: list[dict], F: dict, rules: dict, previous: dict, feedback: Fee
                 severity = "low"
             if "lowerWhenCommon" in rule and share > rule["lowerWhenCommon"]:
                 severity, note = "low", note + f" Seen in {round(100 * share)}% of facilities today, so it is not only a local problem."
-            fits = [v for v in rule.get("plansByCause", []) if _holds(v["when"], ev)] + [{"id": "standard", "planOfAction": rule["planOfAction"]}]
-            plan, penalty = feedback.choose(rid, code, fits)
+            fits = [v for v in rule.get("plansByCause", []) if _holds(v["when"], ev)] + [{**rule, "id": "standard"}]
+            sizes = [score.size(rid, s["evidence"], rule["params"]) for s in part]
+            big = min(sum(sizes) if rid == "NO_DELIVERIES" else max(sizes), 2)          # communities without a visit add up, rates do not
             say = lambda text, e: text.format(**{k: _fmt(v) for k, v in e.items()})
             by[code].append({
                 "facility": code, "rule": rid, "severity": severity, "areas": areas, "workers": workers, "places": n, "children": total if stake else 0,
                 "issue": say(rule.get("groupIssue") or rule["issue"], ev) if n > 1 else say(rule["issue"], ev),
                 "detail": "; ".join(say(rule["detail"], {**ev, **s["evidence"]}).rstrip(".") for s in part[:3]) + (f"; and {n - 3} more" if n > 3 else "") + "." + note,
-                "action": say(plan["planOfAction"], ev), "plan_id": plan["id"], "penalty": penalty,
+                "priority": score.priority(severity, big, streak, S), "size": round(big, 2),
+                "fits": [{"id": plan_id(v), "action": say(v["planOfAction"], ev), "effect": v["effect"], "teamHours": v["teamHours"]} for v in fits],
                 "days_in_a_row": streak, "source": "rule", "ai_action": "", "ai_reason": "", "ai_model": "", "prompt_version": "",
                 "evidence": [{k: s[k] for k in ("area", "worker", "days_in_a_row", "evidence")} for s in part]})
     order = {r["ruleId"]: i for i, r in enumerate(rules["rules"])}
-    for group in by.values():
-        group.sort(key=lambda r: (r["rule"] != "TEAMS_NOT_SYNCED", SEVERITIES.index(r["severity"]), -r["children"] * (1 - r["penalty"]), -r["days_in_a_row"], order[r["rule"]], r["areas"], r["workers"]))
+    for code, group in by.items():
+        need = {}
+        for r in group:
+            k = score.GROUP.get(r["rule"], r["rule"])
+            need[k] = max(need.get(k, 0), r["priority"])
+        for r in group:
+            r["group_priority"] = need[score.GROUP.get(r["rule"], r["rule"])]
+            r["plans"] = score.plans(r.pop("fits"), r["group_priority"], r["severity"], r["rule"], code, feedback, shown, S)
+            r.update(action=r["plans"][0]["action"], plan_id=r["plans"][0]["id"], penalty=r["plans"][0]["penalty"], score=r["plans"][0]["score"])
+        group.sort(key=lambda r: (r["rule"] != "TEAMS_NOT_SYNCED", SEVERITIES.index(r["severity"]), -r["score"], -r["priority"], -r["children"], -r["days_in_a_row"], order[r["rule"]], r["areas"], r["workers"]))
         for i, r in enumerate(group, 1):
             r["rank"] = i
     return [r for group in by.values() for r in group]
@@ -243,7 +260,7 @@ def labels(code: str, rows: list[dict], F: dict) -> dict:
 
 def fact_sheet(code: str, rows: list[dict], F: dict, day: str, feedback: Feedback | None = None) -> dict:
     """All facts about one facility, for the AI and for the summary. No names, logins or GPS points."""
-    past = {r["rule"]: feedback.for_ai(r["rule"], code) for r in rows if r["severity"] != "low"} if feedback else {}
+    past = {rule: feedback.for_ai(rule, code) for rule in [r["rule"] for r in rows if r["severity"] != "low"] + ["AI_SUGGESTION"]} if feedback else {}
     x, run, ward, team = F[code], F["_run"], code.rsplit("_", 1)[0], labels(code, rows, F)
     near = [y["coverage"] for c, y in F.items() if c not in (code, "_run") and c.rsplit("_", 1)[0] == ward and y["coverage"] is not None]
 
@@ -276,8 +293,15 @@ def fact_sheet(code: str, rows: list[dict], F: dict, day: str, feedback: Feedbac
             "warnings": warn,
             "issues": [{"rank": r["rank"], "rule": r["rule"], "severity": r["severity"], "issue": r["issue"], "detail": hide(r["detail"]),
                         "areas": r["areas"][:10], "teams": [team[w] for w in r["workers"]][:10], "days_in_a_row": r["days_in_a_row"],
-                        "standard_action": hide(r["action"])} for r in sorted(rows, key=lambda r: r["rank"])],
+                        "priority": r["priority"], "standard_action": hide(r["action"]), **_plan_facts(r, hide)} for r in sorted(rows, key=lambda r: r["rank"])],
             **({"past_feedback": {k: v for k, v in past.items() if v}} if any(past.values()) else {})}
+
+
+def _plan_facts(r, hide):
+    """What the penalty model knows about the standard action, and the other approved plans that fit. Left out when there is nothing to tell."""
+    p, others = r["plans"][0], r["plans"][1:3]
+    return {"suitability": p["suitability"], **({"proposed_before": True} if p["repeat"] else {}), **({"warning": p["leftOut"]} if p["leftOut"] else {}),
+            **({"other_plans": [{"action": hide(v["action"]), **({"left_out": v["leftOut"]} if v["leftOut"] else {})} for v in others]} if others else {})}
 
 
 def summary(sheet: dict, rows: list[dict]) -> str:

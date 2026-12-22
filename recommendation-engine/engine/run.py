@@ -29,7 +29,7 @@ def run_day(source, results, rules, rules_source, day, as_of=None, model=None, a
             raise RuntimeError(f"no delivery records for {day}: not writing an empty list")
         names = {p["code"]: p["name"] for p in f["places"]}
         sig, F = evaluate.signals(f, rules, day)
-        past = feedback.Feedback(settings=rules["penalty"])
+        past = feedback.Feedback([], rules["penalty"], day)
         if pg_url:
             try:
                 past = feedback.load(pg_url, rules["campaignType"], day, rules["penalty"])
@@ -37,7 +37,7 @@ def run_day(source, results, rules, rules_source, day, as_of=None, model=None, a
                 print("feedback NOT used:", type(e).__name__, e, file=sys.stderr, flush=True)
         run["feedback_rows"] = sum(map(len, past.by_rule.values()))
         by, sheets = defaultdict(list), {}
-        for r in evaluate.actions(sig, F, rules, results.previous(run["campaign_number"], run["rules_hash"], day), past):
+        for r in evaluate.actions(sig, F, rules, results.previous(rules, day), past, results.shown(run["campaign_number"], day)):
             by[r["facility"]].append(r)
         for code in [c for c in F if c != "_run"]:
             rows = by[code]
@@ -45,7 +45,7 @@ def run_day(source, results, rules, rules_source, day, as_of=None, model=None, a
             s = sheets[code] = {"sheet": sheet, "hash": hashlib.sha256(json.dumps(sheet, sort_keys=True).encode()).hexdigest()[:16],
                                 "summary": evaluate.summary(sheet, rows), "summary_by": "rule"}
             if model and code in ai_facilities:
-                res = ai.answer(results, client, model, sheet, s["hash"], rules.get("maxAiSuggestions", 0), budget)
+                res = ai.answer(results, client, model, sheet, s["hash"], rules.get("maxAiSuggestions", 0), budget, round(past.suitability("", "", ""), 2))
                 if text := ai.apply(rows, model, res, evaluate.labels(code, rows, F)):
                     s.update(summary=text, summary_by="ai")
         out = store.output_rows(run, F["_run"]["day_no"], [r for rows in by.values() for r in rows], names)

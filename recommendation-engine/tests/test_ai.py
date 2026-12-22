@@ -17,6 +17,11 @@ def test_good_answer_passes():
     assert ai.problems({**GOOD, "summary": "44 children are left, about 7 team-days."}, SHEET, 2) == []
 
 
+def test_priority_is_not_for_the_supervisor():
+    sheet = {**SHEET, "issues": [{**SHEET["issues"][0], "priority": 88.0, "suitability": 0.67}, SHEET["issues"][1]]}
+    assert ai.problems(GOOD, sheet, 2) == [] and ai.problems({**GOOD, "summary": "Priority 88."}, sheet, 2)
+
+
 @pytest.mark.parametrize("change", [
     {"summary": "Visit 40 houses."}, {"summary": "Go to IN_9_9_9_9."}, {"summary": "Ask Team B."}, {"summary": "44 households are left."}, {"summary": "Visit 777 huts."}, {"summary": " "},
     {"actions": []}, {"actions": GOOD["actions"] * 2}, {"actions": [{"rank": 1, "action": " ", "reason": ""}]},
