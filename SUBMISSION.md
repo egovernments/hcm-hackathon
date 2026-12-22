@@ -38,8 +38,8 @@ A field supervisor who looks after many health workers in one area. Today unusua
 | API set 1: move a flag, update its context | Works |
 | API set 2: list, details, hourly activity, summary | Works |
 | Six more checks | Planned, rules drafted in `rules.yaml` |
-| Sign-in and access by area | Planned. A shared token protects the API until then |
-| Email alerts and escalation | Built and tested with a local mail server. No real mail server is connected yet |
+| Sign-in and access by area | Works |
+| Email alerts and escalation | Works on a laptop through HCM's own `egov-notification-mail` and a test inbox. No real mail server is connected yet |
 | React dashboard | Planned in this repository |
 | AI wording and suggested limits | Planned |
 | Sandbox deployment | Planned |
@@ -57,13 +57,14 @@ A field supervisor who looks after many health workers in one area. Today unusua
 - Same Java and Spring Boot versions as the HCM services we checked.
 - Reads HCM's own analytics tables and boundary codes.
 - Tenant, campaign, day, time zone and boundary levels are settings. Limits live in a rules file, with a version kept on every flag.
-- Planned: rules in MDMS, sign-in and boundaries from HCM, email through HCM's notification topic.
+- Alert emails use HCM's existing path: a message on `egov.core.notification.email`, sent by `egov-notification-mail`, unchanged.
+- Planned: rules in MDMS, sign-in and boundaries from HCM.
 
 ## Tests
 
 Run `mvn test` in the engine folder. The 16 tests cover the check's limits, the full flag cycle, refused moves, conflicting edits, filters, browser access from the dashboard, and an audit trail that cannot be changed.
 
-Nine more tests cover alert timing, digests, retries and escalation. We also replayed the real campaign day at high speed: every unopened high flag went up twice, and no email was sent twice or lost.
+Ten more tests cover alert timing, digests, retries, escalation and the exact message the HCM mail service reads. We also replayed the real campaign day at high speed for one area, with the released `egov-notification-mail` image and a test inbox: all 69 alerts arrived once.
 
 ## Assumptions and gaps
 

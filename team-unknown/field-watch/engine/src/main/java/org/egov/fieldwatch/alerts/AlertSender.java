@@ -13,10 +13,10 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.mail.MailException;
+import org.springframework.kafka.KafkaException;
 import org.springframework.stereotype.Component;
 
-/** Sends waiting alerts. Emails hold counts and an area code, never a name, a GPS point or child data. */
+/** Hands waiting alerts to HCM's mail service. Emails hold counts and an area code, never a name, a GPS point or child data. */
 @Component
 public class AlertSender {
     private static final Logger log = LoggerFactory.getLogger(AlertSender.class);
@@ -42,7 +42,7 @@ public class AlertSender {
         this.dashboard = properties.dashboardUrl().replaceAll("/+$", "");
     }
 
-    /** campaignNow decides what is due. realNow is used only for retries. Returns how many emails went out. */
+    /** campaignNow decides what is due. realNow is used only for retries. Returns how many emails were handed over. */
     public int send(Instant campaignNow, Instant realNow) {
         if (!email.isReady()) return 0;
         db.sql("""
@@ -64,16 +64,16 @@ public class AlertSender {
             List<Long> ids = group.stream().map(Alert::id).toList();
             try {
                 email.send(group.get(0).recipient(), subject(group), body(group));
-            } catch (MailException e) {
+            } catch (KafkaException e) {
                 retryLater(ids, group.stream().mapToInt(Alert::attempts).max().orElse(0), realNow);
-                log.warn("Alert email failed: {}", e.getClass().getSimpleName());
+                log.warn("Alert email was not handed over: {}", e.getClass().getSimpleName());
                 break;
             }
             db.sql("UPDATE outbox SET state = 'SENT', attempts = attempts + 1, sent_at = :at WHERE id IN (:ids)")
                     .param("at", realNow.atOffset(ZoneOffset.UTC)).param("ids", ids).update();
             sent++;
         }
-        if (sent > 0) log.info("Sent {} alert emails", sent);
+        if (sent > 0) log.info("Handed {} alert emails to the mail service", sent);
         return sent;
     }
 

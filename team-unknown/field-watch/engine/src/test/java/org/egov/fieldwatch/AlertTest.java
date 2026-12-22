@@ -30,7 +30,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.mail.MailSendException;
+import org.springframework.kafka.KafkaException;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -101,7 +101,7 @@ class AlertTest {
 
     @Test
     void failedEmailIsRetriedThreeTimesThenMarkedFailed() {
-        doThrow(new MailSendException("down")).when(email).send(any(), any(), any());
+        doThrow(new KafkaException("down")).when(email).send(any(), any(), any());
         raise("high", "W-1");
         for (int minute : new int[] {0, 0, 1, 5, 6, 20, 21, 60}) sendAt(Duration.ofMinutes(minute));
         verify(email, times(4)).send(any(), any(), any());
@@ -109,8 +109,8 @@ class AlertTest {
     }
 
     @Test
-    void retryWorksWhenTheMailServerIsBack() {
-        doThrow(new MailSendException("down")).doNothing().when(email).send(any(), any(), any());
+    void retryWorksWhenKafkaIsBack() {
+        doThrow(new KafkaException("down")).doNothing().when(email).send(any(), any(), any());
         raise("high", "W-1");
         assertThat(sender.send(NOW, NOW)).isZero();
         assertThat(sender.send(NOW, NOW.plusSeconds(60))).isEqualTo(1);
@@ -151,7 +151,7 @@ class AlertTest {
     }
 
     @Test
-    void finishedFlagsAndMissingMailServerSendNothing() {
+    void finishedFlagsAndMissingKafkaSendNothing() {
         raise("high", "W-1");
         when(email.isReady()).thenReturn(false);
         assertThat(sendAt(Duration.ZERO)).isZero();

@@ -12,18 +12,18 @@ spring:
   jackson:
     property-naming-strategy: SNAKE_CASE
     deserialization.fail-on-unknown-properties: true
-  mail:
-    host: ${FIELDWATCH_SMTP_HOST:}
-    port: ${FIELDWATCH_SMTP_PORT:587}
-    username: ${FIELDWATCH_SMTP_USER:}
-    password: ${FIELDWATCH_SMTP_PASSWORD:}
-    properties:
-      mail.smtp.auth: ${FIELDWATCH_SMTP_AUTH:true}
-      mail.smtp.starttls.enable: ${FIELDWATCH_SMTP_TLS:true}
-      mail.smtp.starttls.required: ${FIELDWATCH_SMTP_TLS:true}
-      mail.smtp.connectiontimeout: 5000
-      mail.smtp.timeout: 5000
-      mail.smtp.writetimeout: 5000
+  # Same setting name as the HCM services. Alerts stay queued while it is empty.
+  kafka:
+    bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:}
+    producer:
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        spring.json.add.type.headers: false
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 10000
+# The topic egov-notification-mail listens to. egov-hrms uses the same setting.
+kafka.topics.notification.email: ${KAFKA_TOPICS_NOTIFICATION_EMAIL:egov.core.notification.email}
 springdoc.swagger-ui.path: /docs
 fieldwatch:
   auth:
@@ -48,7 +48,5 @@ fieldwatch:
     url: ${CLICKHOUSE_URL:}
     user: ${CLICKHOUSE_USER:}
     password: ${CLICKHOUSE_PASSWORD:}
-  # Alerts stay queued until a mail server and a sender are set.
   alerts:
-    from: ${FIELDWATCH_MAIL_FROM:}
     dashboard-url: ${FIELDWATCH_DASHBOARD_URL:http://localhost:3000}

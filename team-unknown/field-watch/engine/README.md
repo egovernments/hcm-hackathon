@@ -45,7 +45,7 @@ Run the tests with `mvn test`. They start their own temporary Postgres and need 
 | `api` | Padma | Both API sets, allowed moves (`Move`), context fields (`ContextRules`) |
 | `checks` | Ramya | One class per check. Copy `DeliveryRateCheck` |
 | `engine`, `store`, `config` | Shivam | ClickHouse source, campaign clock, run loop, flag store, settings |
-| `alerts` | Shivam | Alert emails, digests and retries. Escalation is in `FindingStore` |
+| `alerts` | Shivam | Decides which alert is due and hands it to HCM's mail service. Escalation is in `FindingStore` |
 | `resources/rules.yaml` | Ramya | Rules and limits |
 | `resources/db/migration` | Shivam | Tables. Never edit a released file. New files: Padma V100 to V199, Shivam V200 to V299, Ramya V300 to V399 |
 
@@ -65,9 +65,22 @@ Run the tests with `mvn test`. They start their own temporary Postgres and need 
 
 - A high or medium flag that is opened but not closed in time also goes to level 2.
 - People and their areas come from the `assignment` table.
-- Nothing is sent until `FIELDWATCH_SMTP_HOST` and `FIELDWATCH_MAIL_FROM` are set. Alerts wait in `outbox`.
-- A failed email is retried after 1, 5 and 15 minutes, then marked `FAILED`. Retries use real time, everything else campaign time.
+- The engine does not send email itself. It puts the message on Kafka topic `egov.core.notification.email`, and
+  HCM's `egov-notification-mail` sends it. `egov-hrms` and `project-factory` send their emails the same way.
+- Nothing is handed over until `SPRING_KAFKA_BOOTSTRAP_SERVERS` is set. Alerts wait in `outbox`.
+- If Kafka does not accept a message, it is tried again after 1, 5 and 15 minutes, then marked `FAILED`. `SENT` means Kafka accepted it.
+  What happens after that is in the log of `egov-notification-mail`.
+- Retries use real time, everything else campaign time.
 - To see escalation, set `FIELDWATCH_REPLAY_SPEED`, for example 600 for ten campaign minutes a second. At 0 the clock stands still.
+
+To try it on a laptop, run the real `egov-notification-mail` image with a test inbox:
+
+```sh
+docker compose -f ../notifications/docker-compose.yml up -d
+export SPRING_KAFKA_BOOTSTRAP_SERVERS=127.0.0.1:9092    # then start the engine
+```
+
+The emails appear on `http://localhost:8025`.
 
 ## Rules we keep
 
