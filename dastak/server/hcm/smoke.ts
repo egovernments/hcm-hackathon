@@ -48,7 +48,7 @@ import { clientRef, DASTAK_PREFIX, REF_SUFFIX } from './refs';
 import { symptomForReason } from './write';
 import { FixtureHcmClient } from './fixture';
 import { getHcmClient, resetHcmClient } from './index';
-import { analyseLogDetail } from '../brain';
+import { analyseLogDetail, spokenLines } from '../brain';
 import { analyseVisitWithModel } from '../brain/analyse';
 
 // ---------------------------------------------------------------------------
@@ -412,7 +412,7 @@ async function phaseOffline(): Promise<void> {
       const text = await res.text();
       const answer = JSON.parse(text) as Record<string, unknown>;
       assert(res.status === 502, `HTTP ${res.status}`);
-      assert(answer['spoken'] === "Couldn't check the visit. Say Dastak done again.", text);
+      assert(answer['spoken'] === spokenLines().visit.analyseFailed.spoken, text);
       assert(Object.keys(answer).join() === 'visitId,error,spoken', text);
       assert(!/ANTHROPIC|API|secret/.test(text), `leaked detail: ${text}`);
       assert(logged.join().includes('status=none code=MISSING_API_KEY'), logged.join());

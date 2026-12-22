@@ -130,6 +130,20 @@
         "draft": true
       }
     },
+    "visit": {
+      "askAge": {
+        "spoken": "How old is {child}, in months?",
+        "draft": true
+      },
+      "notClear": {
+        "spoken": "This visit is not all clear yet. Say Dastak done again.",
+        "draft": true
+      },
+      "analyseFailed": {
+        "spoken": "Couldn't check the visit. Say Dastak done again.",
+        "draft": true
+      }
+    },
     "couldNotProcess": {
       "spoken": "I could not process this visit. Please say Dastak done again.",
       "draft": true

@@ -15,12 +15,17 @@
 
 import type { VisitCapture, VisitResult } from '../../contracts';
 import { analyseVisitWithModel } from './analyse';
-import { loadBrainConfig } from './config';
+import { loadBrainConfig, type SpokenLines } from './config';
 import * as rules from './rules';
 
 export { analyseLogDetail } from './log';
 
 /** The brain's filing rule, for the confirm route: any line means do not write. */
+/** The fixed wording in the tenant's SOP file (`lines`). */
+export function spokenLines(): SpokenLines {
+  return loadBrainConfig().lines;
+}
+
 export function filingBlockers(result: VisitResult): string[] {
   return rules.filingBlockers(result, loadBrainConfig());
 }
