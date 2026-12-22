@@ -265,6 +265,16 @@ details .log{padding:0 16px 12px}
 .phone .tell{line-height:1.35}
 .screen{height:765px}
 </style>
+<style>
+/* ?embed=1: shown inside the HCM Console. Only the working screen stays; the mock's own frame, side rail and phone mock-ups go. */
+.embed body{padding:0;background:transparent}
+.embed .wrap{max-width:none;margin:0}
+.embed .head,.embed .wrap>.sec>h2,.embed .wrap>.sec>.lede,.embed .wrap>.sec~*,.embed .chrome,.embed .rail,.embed .avatar{display:none}
+.embed .scroll{overflow:visible}
+.embed .browser{border:0;border-radius:0;box-shadow:none;min-width:0;background:transparent}
+.embed .shell{display:block}
+</style>
+<script>if(new URLSearchParams(location.search).has('embed'))document.documentElement.classList.add('embed');</script>
 </head>
 <body>
 <div class="wrap">

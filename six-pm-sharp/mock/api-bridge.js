@@ -22,8 +22,10 @@
     'background:#fff;border:1px solid #c9cfe3;color:#1A2550;box-shadow:0 1px 4px rgba(26,37,80,.15);max-width:70vw';
   const say = (text, bad) => { chip.textContent = text; chip.style.borderColor = bad ? '#b3261e' : '#c9cfe3'; chip.style.color = bad ? '#b3261e' : '#1A2550'; };
 
+  // The screen may be served under a prefix (behind the HCM Console's address), so every call is made relative to the page.
+  const ROOT = location.pathname.replace(/[^/]*$/, ''), EMBED = new URLSearchParams(location.search).has('embed');
   async function call(method, path, body) {
-    const r = await fetch(path, {method, headers: body ? {'Content-Type': 'application/json'} : {}, body: body ? JSON.stringify(body) : undefined});
+    const r = await fetch(ROOT + path.replace(/^\//, ''), {method, headers: body ? {'Content-Type': 'application/json'} : {}, body: body ? JSON.stringify(body) : undefined});
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(data.error || ('The service answered ' + r.status));
     return data;
@@ -245,6 +247,7 @@
     if (!box) { box = el('span', {id: 'sps-who'}); box.style.cssText = 'display:inline-flex;gap:8px;align-items:center;font-size:12.5px'; if (avatar) avatar.before(box); }
     box.textContent = '';
     if (!session || !session.available) return;
+    if (EMBED) return; // inside the HCM Console the console shows who is signed in
     if (session.signed_in) {
       if (avatar) { avatar.textContent = session.name.charAt(0).toUpperCase(); avatar.title = session.name; }
       box.append(el('span', {textContent: session.name}), el('button', {className: 'btn', textContent: 'Sign out', onclick: async () => { await call('DELETE', '/api/session'); location.reload(); }}));
@@ -295,8 +298,13 @@
     } catch (e) {
       return say('Mock only: the service is not reachable');
     }
+    if (session && session.available && !session.signed_in) { // same address as the HCM Console: use the login it already has
+      const held = (localStorage.getItem('Employee.token') || localStorage.getItem('token') || '').replace(/^"|"$/g, '');
+      if (held) session = await call('POST', '/api/session', {token: held}).catch(() => session);
+    }
     if (session && session.required && !session.signed_in) {
       say('Sign in with your HCM account to see the campaign');
+      if (EMBED) return say('Sign in to the HCM Console first, then open this page again', true);
       await askSignIn();
     }
     showWho();
