@@ -12,21 +12,30 @@ def _chosen(recs, decisions):
 
 
 def build(facts, recs, decisions, changes=None, with_changes=True):
-    """Per team: target, the parts it is made of, capacity and instructions."""
+    """Per team: target, the parts it is made of, capacity, instructions, and `next`: what the team does tomorrow.
+
+    Every team has a `next` list, also one with no risk: first its target and why, then what it was told by the
+    decisions taken, in the order the recommendations are ranked.
+    """
     changes = changes if (changes and with_changes) else dict(adjust={}, moves=[])
     names = {t["id"]: t["name"] for t in facts["teams"]}
     out = []
     for t in facts["teams"]:
         parts, v, cap, tell = [], t["planned"], t["capacity"], []
         gap = t["planned"] - t["done"]
+        why = "as planned"
         if t["sync"] == "none":
             parts.append("no data, kept as planned")
+            why = "today's data has not arrived, so the plan is unchanged"
         elif gap > BUFFER * t["planned"]:
             v += gap
             parts.append(f"+{gap} carried")
+            why = f"{t['planned']} planned and {gap} not reached today"
         elif gap < 0:
             v += gap
             parts.append(f"-{-gap} ahead")
+            why = f"{t['planned']} planned, {-gap} already done ahead of plan"
+        base = len(parts)
         for r, a in _chosen(recs, decisions):
             fx = (a.get("fx") or {}).get(t["id"])
             if fx:
@@ -46,8 +55,11 @@ def build(facts, recs, decisions, changes=None, with_changes=True):
         if adj:
             v += adj
             parts.append(f"{'+' if adj > 0 else '-'}{abs(adj)} by you")
+        target = max(0, v)
+        first = f"Reach {target} children: {why}" + (f", then {', '.join(parts[base:])}." if parts[base:] else ".")
+        sync_first = ["Sync your devices before starting."] if t["sync"] == "none" else []
         out.append(dict(id=t["id"], name=t["name"], planned=t["planned"], done=t["done"], sync=t["sync"],
-                        raw=v, target=max(0, v), parts=parts, capacity=cap, tell=tell))
+                        raw=v, target=target, parts=parts, capacity=cap, tell=tell, next=[first, *sync_first, *tell]))
     return out
 
 

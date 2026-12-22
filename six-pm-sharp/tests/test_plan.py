@@ -20,6 +20,25 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(teams["T2"]["target"], 360)            # within the 5% buffer
         self.assertEqual(teams["T6"]["target"], 360)            # no data: kept as planned
 
+    def test_every_team_is_told_what_to_do_next(self):
+        facts, recs = setup()
+        teams = {t["id"]: t for t in plan.build(facts, recs, {})}
+        self.assertTrue(all(t["next"] for t in teams.values()))
+        self.assertEqual(teams["T2"]["next"], ["Reach 360 children: as planned."])
+        self.assertEqual(teams["T4"]["next"], ["Reach 533 children: 360 planned and 173 not reached today."])
+        self.assertEqual(teams["T1"]["next"], ["Reach 348 children: 360 planned, 12 already done ahead of plan."])
+        self.assertEqual(teams["T6"]["next"], ["Reach 360 children: today's data has not arrived, so the plan is unchanged.",
+                                               "Sync your devices before starting."])
+
+    def test_next_follows_the_decisions_in_rank_order(self):
+        facts, recs = setup()
+        decided = {r["key"]: dict(action=0) for r in recs}
+        for t in plan.build(facts, recs, decided, dict(adjust=dict(T2=10), moves=[])):
+            self.assertTrue(t["next"][0].startswith(f"Reach {t['target']} children: "), t["id"])
+            self.assertEqual(t["next"][-len(t["tell"]):] if t["tell"] else [], t["tell"], t["id"])
+        t2 = next(t for t in plan.build(facts, recs, {}, dict(adjust=dict(T2=10), moves=[])) if t["id"] == "T2")
+        self.assertEqual(t2["next"], ["Reach 370 children: as planned, then +10 by you."])
+
     def test_a_move_between_teams_keeps_the_total(self):
         facts, recs = setup()
         before = sum(t["target"] for t in plan.build(facts, recs, {}))
