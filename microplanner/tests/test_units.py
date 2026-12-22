@@ -2,14 +2,14 @@ from __future__ import annotations
 
 import pytest
 
-from microplanner.adapters.file_readers import RawSheet, read_file
-from microplanner.adapters.llm.fake import FakeLLM
-from microplanner.domain import commands
-from microplanner.domain.models import FieldValue, ValueChoice
-from microplanner.domain.profile import load_profile
-from microplanner.pipeline.state import merge_issues
-from microplanner.services.calculation.formulas import FormulaError, evaluate, round_half_up, variables
-from microplanner.services.ingestion.column_mapping import map_sheet
+from app.adapters.file_readers import RawSheet, read_file
+from app.adapters.llm.fake import FakeLLM
+from app.domain import commands
+from app.domain.models import FieldValue, ValueChoice
+from app.domain.profile import load_profile
+from app.pipeline.state import merge_issues
+from app.services.calculation.formulas import FormulaError, evaluate, round_half_up, variables
+from app.services.ingestion.column_mapping import map_sheet
 from tests.conftest import FIXTURES
 
 

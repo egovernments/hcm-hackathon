@@ -5,10 +5,10 @@ from typing import Any
 
 import pytest
 
-from microplanner.adapters.hcm.boundary import StaticBoundarySource
-from microplanner.adapters.llm.fake import FakeLLM
-from microplanner.pipeline.builder import build_graph
-from microplanner.pipeline.deps import Deps
+from app.adapters.hcm.boundary import StaticBoundarySource
+from app.adapters.llm.fake import FakeLLM
+from app.pipeline.builder import build_graph
+from app.pipeline.deps import Deps
 
 FIXTURES = Path(__file__).parent / "fixtures"
 

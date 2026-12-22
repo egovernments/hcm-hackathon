@@ -6,8 +6,8 @@ from typing import Any
 
 from langgraph.types import Command
 
-from microplanner.domain.models import FieldValue
-from microplanner.domain.package import MicroplanPackage
+from app.domain.models import FieldValue
+from app.domain.package import MicroplanPackage
 
 
 def _pending(graph: Any, cfg: dict[str, Any]) -> dict[str, Any] | None:

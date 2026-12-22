@@ -137,7 +137,7 @@ Open contract change requests are tracked at the bottom of this file. Anything n
 
 - **Branches:** `niramaya` is the integration branch. Work on `niramaya/kd-<desc>` or `niramaya/va-<desc>`. Open small PRs, under 400 lines if you can, and merge **at least once a day**. Never force-push to `niramaya`.
 - **Merging:** the owner merges their own-area PRs once CI is green. Shared-file PRs need both approvals.
-- **Done means:** `ruff format`, `ruff check`, `mypy src` and `pytest` are all green, and `test_contract.py` and `test_pipeline_e2e.py` pass.
+- **Done means:** `ruff format`, `ruff check`, `mypy app` and `pytest` are all green, and `test_contract.py` and `test_pipeline_e2e.py` pass.
 - **Daily 10-minute sync:**
   1. What I merged.
   2. What I'm doing next.

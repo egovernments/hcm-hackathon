@@ -79,7 +79,7 @@ Full discussion is in `docs/LAYER_DESIGN.md` (kept locally, not in git; ask Vans
 
 | ID | Decision | Consequence in code |
 |---|---|---|
-| D1 | **No RAG.** The agent gets domain context through `get_context(name)` returning curated JSON. | `adapters/llm/context.py`, `src/microplanner/context/*.json` |
+| D1 | **No RAG.** The agent gets domain context through `get_context(name)` returning curated JSON. | `adapters/llm/context.py`, `app/context/*.json` |
 | D2 | **AI never writes numbers.** It returns pointers (column → field, name → code). A reconciliation **gate** proves every number traces back to an uploaded cell. | `checks/gate.py`, structured-output schemas contain no numeric data fields |
 | D3 | One predefined canonical structure. | `domain/models.py`, `domain/package.py` |
 | D4–D7 | Files may be combined or separate; keep both submitted and computed values and show the comparison; no linking to external IDs at ingest. | `FieldValue.submitted/computed`, `mismatch` flag |
@@ -295,7 +295,7 @@ microplanner/
 ├── pyproject.toml           ← deps, ruff, mypy, pytest config
 ├── .env.example             ← copy to .env
 ├── docker-compose.yml       ← local Postgres+PostGIS (later: persistence)
-├── src/microplanner/
+├── app/                           ← the Python package (imports: `from app.services… import …`)
 │   ├── cli.py                     ← `microplanner run …`
 │   ├── api/main.py                ← FastAPI (thin)
 │   ├── pipeline/                  ← LangGraph: state, deps, builder (the flow), nodes/
@@ -357,7 +357,7 @@ AI is used only where rules can't do the job, and it never owns a number.
 2. **Pointers, not numbers (D2).** Output schemas return choices from an allowed list, such as a field name, a boundary code or a row index. They have no free-form numeric data. Validate the answer against the allowed list, and drop anything outside it.
 3. **AI answers alone are never final.** An AI answer that code doesn't confirm goes to a human checkpoint.
 4. **Structured output only.** Use `LLMProvider.structured(system, prompt, schema)` with a Pydantic schema. Don't parse free text.
-5. **Context through `get_context(name)` (D1).** Curated JSON lives in `src/microplanner/context/`. There is no RAG or vector database.
+5. **Context through `get_context(name)` (D1).** Curated JSON lives in `app/context/`. There is no RAG or vector database.
 6. **Prompts live in files** under `adapters/llm/prompts/*.md`, loaded with `load_prompt(name)`. They are reviewed in PRs like code.
 7. **No PII to the LLM.** Send headers, and distinct values of category (enum) columns only. Never send other cell values.
 8. **Tests never call the real API.** Use `FakeLLM` and register a handler per schema. CI must pass offline.
@@ -471,7 +471,7 @@ Enforced by tooling; CI and the PR checklist run the same commands.
 ```bash
 uv run ruff format .        # formatting (line length 110)
 uv run ruff check .         # lint: E,F,W,I,B,UP,SIM,N,RUF,PL,S
-uv run mypy src             # strict typing
+uv run mypy app             # strict typing
 MP_ENV=test uv run pytest -q
 ```
 
@@ -489,7 +489,7 @@ MP_ENV=test uv run pytest -q
   - node names are verbs: `match_boundaries`.
 - **Docstrings:** every module gets a one-paragraph docstring saying what it is for. Public functions get one line on *what* and *why*, not *how*.
 - **Comments** explain *why*. Mark unfinished work as `TODO(<layer or name>): …`.
-- Make imports absolute (`from microplanner.domain.models import Issue`). Don't use star imports.
+- Make imports absolute (`from app.domain.models import Issue`). Don't use star imports.
 - Don't use `print` in library code; use `logging.getLogger(__name__)`. `print` is fine in `cli.py`.
 - No magic numbers in logic. Thresholds go in `core/config.py`, campaign values in profiles.
 
@@ -582,7 +582,7 @@ uv run microplanner run tests/fixtures/messy_microplan.csv \
     --boundaries tests/fixtures/boundaries.json --scope TST_DIST --out var/package.json
 
 # 3. API
-uv run uvicorn microplanner.api.main:app --reload    # http://localhost:8000/docs
+uv run uvicorn app.api.main:app --reload    # http://localhost:8000/docs
 
 # 4. Real Claude (optional)
 ant auth login        # or set ANTHROPIC_API_KEY in your shell
