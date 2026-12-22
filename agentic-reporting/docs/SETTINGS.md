@@ -1,0 +1,53 @@
+# Settings
+
+Every address is a setting with a default on this machine. Set it in the environment of each program that uses it.
+
+## Where the parts are reached
+
+| Setting | Part | Default |
+|---|---|---|
+| `HOME_URL` | Front door | `http://127.0.0.1:8500` |
+| `OPEN_DATA_URL` | Campaign data without the policy | `http://127.0.0.1:8510` |
+| `EXPORT_URL` | Export | `http://127.0.0.1:8514` |
+| `SHARE_URL` | Share | `http://127.0.0.1:8515` |
+| `INBOX_URL` | Test inbox | `http://127.0.0.1:8516` |
+| `SUPERSET_URL` | Superset | `http://127.0.0.1:8517` |
+| `APP_URL` | App | `http://127.0.0.1:8518` |
+| `CHAT_URL` | Chat engine (not in this copy) | `http://127.0.0.1:8519` |
+| `IDENTITY_URL` | Keycloak | `http://127.0.0.1:8520` |
+| `BRIDGE_URL` | Link between Superset and reports (later) | `http://127.0.0.1:8521` |
+| `S3_URL` | File store | `http://127.0.0.1:8522` |
+| `S3_ADMIN_URL` | File store's admin screen | `http://127.0.0.1:8523` |
+| `CLICKHOUSE_URL` | ClickHouse | `http://127.0.0.1:8524` |
+| `SQL_URL` | SQL page | `http://127.0.0.1:8525` |
+| `ACCESS_URL` | Access console | `http://127.0.0.1:8526` |
+| `WRITER_URL` | Report writer | `http://127.0.0.1:8527` |
+| `FILES_URL` | Files service | `http://127.0.0.1:8528` |
+| `TRIAL_SUPERSET_URL` | A second Superset, for tests only | `http://127.0.0.1:8533` |
+| `DATA_URL` | Campaign data with the policy | `http://127.0.0.1:8535` |
+| `CONSOLE_URL` | Console | `http://127.0.0.1:8540` |
+| `TASKS_URL` | Background tasks | `http://127.0.0.1:8542` |
+
+Some programs also have an older name of their own, such as `WRITER_LENS`, `SHARE_DATA_URL` or `REPORT_BRIDGE_URL`. It wins over the name above.
+
+## Where a part listens
+
+| Setting | For |
+|---|---|
+| `HOST`, `PORT` | App, console, front door, share, files service, SQL page, bridge, data service |
+| `WRITER_HOST`, `WRITER_PORT`; `EXPORT_HOST`, `EXPORT_PORT`; `ACCESS_HOST`, `ACCESS_PORT` | Report writer; export; access console |
+| `TASKS_PORT` | Background tasks, served by the files service |
+| `BIND` with `IDENTITY_PORT`, `SUPERSET_PORT`, `CLICKHOUSE_PORT`, `S3_PORT`, `INBOX_PORT` | Ports of the containers |
+| `S3_ADMIN_PORT`, `SMTP_PORT` | On this machine only, whatever `BIND` says |
+
+## Special cases
+
+- **Set at build time:** `VITE_HOME_URL` and `VITE_SUPERSET_URL`, the two links inside the web app. `VITE_SUPERSET_REPORTS=1` shows the hint about starting a report in Superset; leave it off until that link follows.
+- **Keycloak** must know each address people come back to. Set the names above when you run `./identity up`; for a running Keycloak, use `./identity sync-clients`.
+- **ClickHouse** reads files from `S3_URL` and `S3_HOST`, as its container reaches them.
+- **`ALLOWED_ORIGINS`** and **`WRITER_FRAMES`** say which pages may call the share service and show the writer inside them.
+- **The web app's server:** `SIGN_IN` (`both`; `token` ends the demo people), `DASHBOARDS` (off; `1` shows the Dashboards page), `DASHBOARD_FRAME` and `SHARED_ORIGIN` (off; only for Superset on the app's own address), `APP_ACCOUNT` (off; `1` reads descriptions with the app's own account), `TENANT` (`HCMDEMO`), `MINE` (`state/mine`, people's unfinished work) and `OPENED` (`state/opened`, who opened what, without names).
+- **The share service:** accepts demo people only with `SHARE_SIGN_IN=both`. Without it, only a real sign-in counts.
+- **Made-up data only:** the app says "Made-up data" only for `MADE_UP_DATA_URL`, and the writer works only with ports 8510, 8535 and `WRITER_MADE_UP_PORT`.
+- **Files of settings:** `home/links.json` (the tools on the home page), `platform/access/readers.json`, `platform/access/data-service/config.json` and `app/lenspack.yaml`. `platform/identity/issuers.json` is written by `./identity`.
+- **Not settings:** addresses inside a container, and made-up addresses in tests.

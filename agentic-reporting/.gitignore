@@ -1,0 +1,27 @@
+.env
+.env.*
+!.env.example
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+*.log
+dist*/
+state/
+secrets/
+.secrets/
+.local/
+lenspack/
+app/data/
+platform/access/compiled/
+platform/storage/vendor/
+platform/writer/runs/
+platform/writer/claims/released/
+services/export/superset/data/
+services/export/superset/backups/
+ui/console/web/app.js
+ui/console/web/app.css
+# copied from ui/shared by platform/identity/theme/sync.py
+platform/identity/theme/digit/login/resources/css/fonts/
+platform/identity/theme/digit/login/resources/css/tokens.css
+platform/identity/theme/digit/login/resources/css/digit.css
