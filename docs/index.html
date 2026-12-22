@@ -265,8 +265,8 @@ function tier(iso){
 const LABEL = {live:"coding now", recent:"just pushed", earlier:"earlier today", quiet:"quiet"};
 
 let data = null, scores = null, fetchedAt = 0;
-const AREAS = [["delivery","build"],["hygiene","hygiene"],["craft","craft"],
-               ["platform","platform"]];
+const AREAS = [["hygiene","hygiene"],["craft","craft"],["platform","platform"],
+               ["delivery","ci bonus"]];
 
 // Runs every second. Only rewrites the clock, progress bar and status —
 // rebuilding the team rows at 1Hz would flicker and drop hover tooltips.

@@ -80,10 +80,15 @@ every team.
 
 | Area | Points | Measured |
 |---|---|---|
-| Delivery | 25 | share of the team's own CI runs that pass. Not counted until a team adds CI, rather than scored zero |
 | Hygiene | 25 | no dependency or build output committed, no huge files, a README or spec, a pull request, a focused change set |
 | Craft | 25 | tests alongside code, focused commits, readable commit messages |
 | Platform fit | 25 | builds on HCM/DIGIT rather than beside it, configuration externalised, no hardcoded environment URLs |
+| CI bonus | +10 | share of the team's own CI runs that pass, **added on top**, never subtracted |
+
+Delivery is a bonus rather than a scored area on purpose. Scored as a fourth
+area out of 100 it made adopting CI irrational: a team with a strong base
+diluted it by adding an area they could not yet score well, so CI only paid
+off above roughly a 76% pass rate. As a bonus, adding CI can only help.
 
 Areas that cannot yet be measured are dropped from the denominator, so a team
 is never punished for a check that has not started.

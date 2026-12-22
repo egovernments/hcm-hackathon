@@ -19,6 +19,7 @@ HACK, DOCS = ROOT / "hackathon", ROOT / "docs"
 REPO = os.environ.get("PULSE_REPO", "egovernments/hcm-hackathon")
 BASE = "main"
 MIN_COMMITS = 3          # below this a team is shown as Unranked, not last
+DELIVERY_BONUS = 10      # added on top of the base; never subtracted
 BOTS = {"dependabot[bot]", "github-actions[bot]", "renovate[bot]"}
 # Our own dashboard workflows run on every branch and must never be mistaken
 # for a team's build.
@@ -118,15 +119,22 @@ def score_team(slug, name, usecase):
     areas = {}
 
     # ---- Delivery: do their builds pass ------------------------------
+    # Delivery is a BONUS, never part of the base. As a scored area it made
+    # adopting CI irrational: a team with a strong base diluted it by adding a
+    # fourth area they could not yet score well, so CI only paid off above
+    # roughly a 76% pass rate. A bonus can only ever help.
     wr = gh(f"repos/{REPO}/actions/runs?branch={slug}&per_page=20", {}) or {}
     team_runs = [r for r in (wr.get("workflow_runs") or [])
                  if r.get("name") not in OURS][:10]
     if team_runs:
         ok = sum(1 for r in team_runs if r.get("conclusion") == "success")
-        areas["delivery"] = {"max": 25, "score": round(25 * ok / len(team_runs)),
-                             "note": f"{ok}/{len(team_runs)} builds green"}
+        bonus = round(DELIVERY_BONUS * ok / len(team_runs))
+        delivery = {"max": DELIVERY_BONUS, "score": bonus, "bonus": True,
+                    "note": f"{ok}/{len(team_runs)} builds green"}
     else:
-        areas["delivery"] = {"max": 0, "score": 0, "note": "no CI yet — not counted"}
+        bonus = 0
+        delivery = {"max": DELIVERY_BONUS, "score": 0, "bonus": True,
+                    "note": "no CI yet — add one, it can only help"}
 
     # ---- Hygiene: five equal checks ----------------------------------
     h, hn = 0, []
@@ -180,7 +188,8 @@ def score_team(slug, name, usecase):
 
     possible = sum(a["max"] for a in areas.values())
     got = sum(a["score"] for a in areas.values())
-    total = round(100 * got / possible) if possible else 0
+    total = min(100, round(100 * got / possible) + bonus) if possible else 0
+    areas["delivery"] = delivery
 
     ranked = len(commits) >= MIN_COMMITS and adds > 0
     return {
