@@ -86,6 +86,7 @@ function parseCapture(raw: unknown): { capture: VisitCapture } | { error: string
       frames,
       transcript,
       round: num(body['round']) ?? 1,
+      ...(str(body['householdId']) ? { householdId: str(body['householdId']).slice(0, 64) } : {}),
     },
   };
 }

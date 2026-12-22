@@ -150,14 +150,48 @@ test('no nearby household: one visit, done, confirm', async (t) => {
   assert.equal(s.voice.transcript, '');
 });
 
-test('possible match, then revisit: nothing recorded', async (t) => {
-  const s = await shift(t, { '/api/duplicate/check': [POSSIBLE] });
-  await s.run('dastak', 'dastak_done', 'dastak_revisit');
+test('possible match, then revisit: a visit on that household through done and confirm', async (t) => {
+  const good = result();
+  const s = await shift(t, {
+    '/api/duplicate/check': [
+      [200, { status: 'possible_match', spoken: MATCH, match: { householdId: 'hh-7' } }],
+    ],
+    '/api/visit/analyse': [[200, good]],
+    '/api/visit/confirm': [SAVED],
+  });
 
-  assert.deepEqual(s.calls, [DUPLICATE]);
-  assert.deepEqual(s.voice.spoken, [SAY.ready, MATCH, MATCH, SAY.alreadyVisited]);
-  assert.deepEqual(s.voice.tones, []);
+  await s.run('dastak', 'dastak_revisit');
+  assert.equal(s.flow.screen.state, 'visit');
+  assert.equal(s.voice.spoken.at(-1), MATCH, 'nothing more is said: straight to listening');
+
+  await s.run(say(TALK), 'dastak_done', 'dastak_confirm');
+  const linked = { householdId: 'hh-7' };
+  const [, body] = confirm({}, good);
+  assert.deepEqual(s.calls, [
+    DUPLICATE,
+    ['/api/visit/analyse', { ...capture(), ...linked }],
+    ['/api/visit/confirm', { ...body, capture: { ...body.capture, ...linked } }],
+  ]);
   assert.equal(s.flow.screen.state, 'idle');
+});
+
+test('revisit, then skip: no second household is filed', async (t) => {
+  const s = await shift(t, {
+    '/api/duplicate/check': [
+      [200, { status: 'possible_match', spoken: MATCH, match: { householdId: 'hh-7' } }],
+    ],
+  });
+  await s.run('dastak', 'dastak_revisit', 'dastak_skip');
+  assert.equal(s.voice.spoken.at(-1), SAY.skipOnRevisit);
+  assert.equal(s.flow.screen.state, 'visit');
+  assert.equal(s.calls.length, 1);
+});
+
+test('a bare "Dastak" at the duplicate prompt asks the question again', async (t) => {
+  const s = await shift(t, { '/api/duplicate/check': [POSSIBLE] });
+  await s.run('dastak', 'dastak');
+  assert.equal(s.voice.spoken.at(-1), MATCH);
+  assert.equal(s.flow.screen.state, 'duplicate');
 });
 
 test('possible match, then new house: a normal visit', async (t) => {

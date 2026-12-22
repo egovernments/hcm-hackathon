@@ -246,3 +246,12 @@ different ids), `AZT`, `POLIO` and `Bednet`.
   worker's project from their staff record — which `spare2_admin` does not
   have — so every door Dastak files lands under that one community whatever
   its coordinates say.
+
+## Revisit (`capture.householdId`)
+
+`readHousehold` searches the household, its members, their individuals,
+beneficiaries (by `beneficiaryId`) and tasks. `writeVisit` then creates only
+what is missing: no second household, no second head, and no task for a child
+already recorded as delivered. Existing rows are never updated, so
+`memberCount` stays as it was. These searches have not been run against the
+sandbox.

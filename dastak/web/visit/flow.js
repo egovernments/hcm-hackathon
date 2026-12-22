@@ -8,7 +8,7 @@ import { headNameFromReply, headNameIn, reasonIn } from './heard.js';
 export const SAY = {
     ready: 'Dastak ready. Say Dastak at each door.',
     checking: 'Checking',
-    alreadyVisited: 'This household was already visited. Nothing to do here.',
+    skipOnRevisit: 'This house is already recorded. Say Dastak done, or Dastak cancel.',
     stillOpen: 'Visit still open. Say Dastak confirm, skip or cancel.',
     noVisit: 'No visit open. Say Dastak at the door.',
     stillChecking: 'Still checking. Please wait.',
@@ -129,6 +129,9 @@ export class VisitFlow {
                 void this.say(SAY.noVisit);
             return;
         }
+        // A bare "Dastak" here is a half-heard answer, so ask the question again.
+        if (command === 'dastak' && state === 'duplicate')
+            return void this.say(visit.duplicatePrompt);
         if (command === 'dastak')
             return void this.say(SAY.stillOpen);
         if (state === 'saving')
@@ -137,10 +140,15 @@ export class VisitFlow {
             case 'dastak_cancel':
                 return this.cancel(visit);
             case 'dastak_skip':
+                // A skip files a new closed household, which a revisit must not.
+                if (visit.householdId)
+                    return void this.say(SAY.skipOnRevisit);
                 return this.skip(visit);
             case 'dastak_revisit':
-                if (state === 'duplicate')
-                    this.revisit();
+                if (state === 'duplicate') {
+                    visit.householdId = visit.matchedId;
+                    void this.begin(visit, ++this.turn);
+                }
                 return;
             case 'dastak_new_house':
                 if (state === 'duplicate')
@@ -238,6 +246,7 @@ export class VisitFlow {
             const check = answer?.status === 200 ? answer.body : null;
             if (check?.status === 'possible_match') {
                 visit.duplicatePrompt = check.spoken;
+                visit.matchedId = check.match?.householdId;
                 this.to('duplicate');
                 void this.say(check.spoken);
                 return;
@@ -252,11 +261,6 @@ export class VisitFlow {
             return;
         this.deps.voice.playTone('start');
         this.to('visit');
-    }
-    revisit() {
-        this.turn++;
-        this.end();
-        void this.say(SAY.alreadyVisited);
     }
     cancel(visit) {
         this.turn++;
@@ -307,6 +311,7 @@ export class VisitFlow {
             frames: visit.frames,
             transcript: voice.transcript,
             round: visit.round,
+            ...(visit.householdId ? { householdId: visit.householdId } : {}),
         };
         const answer = await this.post('/api/visit/analyse', visit.previous ? { ...capture, previous: visit.previous } : capture, this.timings.analyseMs);
         if (turn !== this.turn)

@@ -6,8 +6,8 @@ after that needs the screen.
 
 ```
 Start ─► idle ──"Dastak"──► checking ──possible match──► duplicate
-          ▲                    │ clear                     │ "revisit" ─► idle
-          │                    ▼                           │ "new house"
+          ▲                    │ clear                     │ "new house", or
+          │                    ▼                           │ "revisit" (keeps the household id)
           │                  visit ◄───────────────────────┘
           │                    │ "done"
           │                    ▼
@@ -25,7 +25,10 @@ Start ─► idle ──"Dastak"──► checking ──possible match──►
 ## Rules it keeps
 
 - While a visit is open, "Dastak" starts nothing. A visit closes only on
-  confirm, skip, cancel or revisit.
+  confirm, skip or cancel. A bare "Dastak" at the duplicate prompt repeats the
+  question.
+- A revisit sends `householdId` with `analyse` and `confirm`; the server adds to
+  that household. "Skip" is refused on a revisit, as it would file a new one.
 - The duplicate check never stalls a door: no GPS fix within 5 s, or no answer
   within 3 s, counts as clear.
 - `analyse` gets the whole transcript, up to 15 frames from all rounds, and the
@@ -76,7 +79,7 @@ network or key.
 
 ## Status
 
-33 tests pass. On 23 Dec 2026 the real page also ran in desktop headless Chrome
+37 tests pass, including the confirm route on a revisit. On 23 Dec 2026 the real page also ran in desktop headless Chrome
 with a fake camera, speech service and speech output, against the real
 duplicate, confirm and skip routes on the fixture HCM client (`analyse` was
 mocked). **Not yet tried on a phone**; the checklist is in

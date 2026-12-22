@@ -29,6 +29,7 @@ import type { SkipRecord, VisitCapture, VisitResult } from '../../contracts';
 import type {
   BeneficiaryInput,
   BeneficiaryRecord,
+  ExistingHousehold,
   HcmClient,
   HcmToken,
   HouseholdInput,
@@ -153,6 +154,13 @@ export class FixtureHcmClient implements HcmClient {
       clientReferenceId: input.clientReferenceId,
       symptom: input.symptom,
     };
+  }
+
+  /** The fixed household, with nobody recorded in it. Tests stub the members. */
+  async readHousehold(householdId: string): Promise<ExistingHousehold | null> {
+    return householdId === FIXTURE_HOUSEHOLD.id
+      ? { household: { ...FIXTURE_HOUSEHOLD }, members: [] }
+      : null;
   }
 
   /**

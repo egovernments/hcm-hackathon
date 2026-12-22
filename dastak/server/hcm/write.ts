@@ -24,6 +24,8 @@ import type {
 import type {
   BeneficiaryRecord,
   ChildReceipt,
+  ExistingHousehold,
+  ExistingMember,
   HcmTaskStatus,
   HouseholdRecord,
   IndividualRecord,
@@ -43,6 +45,7 @@ import { clientRef, REF_SUFFIX } from './refs';
 
 /** The primitive creates. Both `LiveHcmClient` and `FixtureHcmClient` satisfy it. */
 export interface HcmWriter {
+  readHousehold(householdId: string): Promise<ExistingHousehold | null>;
   createHousehold(
     input: Parameters<import('./client').HcmClient['createHousehold']>[0],
   ): Promise<HouseholdRecord>;
@@ -216,6 +219,39 @@ async function createOrAccept<T>(create: () => Promise<T>, onDuplicate: T): Prom
 // ---------------------------------------------------------------------------
 
 /**
+ * Pair the people heard on a revisit with those already recorded, by full
+ * name and then by a first name that only one of each has.
+ */
+function matchMembers(
+  people: VisitResult['individuals'],
+  members: ExistingMember[],
+): Map<number, ExistingMember> {
+  const full = (name: string) => name.trim().toLowerCase().replace(/\s+/g, ' ');
+  const first = (name: string) => full(name).split(' ')[0] ?? '';
+  const matched = new Map<number, ExistingMember>();
+  const used = new Set<ExistingMember>();
+  const pair = (index: number, member: ExistingMember) => {
+    matched.set(index, member);
+    used.add(member);
+  };
+
+  people.forEach((person, index) => {
+    const member = members.find(
+      (m) => !used.has(m) && full(person.name) && full(m.individual.name) === full(person.name),
+    );
+    if (member) pair(index, member);
+  });
+  people.forEach((person, index) => {
+    const name = first(person.name);
+    if (matched.has(index) || !name) return;
+    const candidates = members.filter((m) => !used.has(m) && first(m.individual.name) === name);
+    const namesakes = people.filter((p, i) => !matched.has(i) && first(p.name) === name);
+    if (candidates.length === 1 && namesakes.length === 1) pair(index, candidates[0]!);
+  });
+  return matched;
+}
+
+/**
  * File a whole visit.
  *
  * Order: individuals → household → members → per child (beneficiary → task,
@@ -243,8 +279,27 @@ export async function writeVisit(
   const startedAt = Date.parse(capture.startedAt) || Date.now();
   const endedAt = Date.parse(capture.endedAt) || startedAt;
 
+  // A revisit adds to the recorded household and never registers a second one.
+  const existing = capture.householdId ? await writer.readHousehold(capture.householdId) : null;
+  if (capture.householdId && !existing) {
+    throw new HcmError('revisit: the recorded household was not found', 'read household');
+  }
+  const known = matchMembers(result.individuals, existing?.members ?? []);
+  const hasHead = existing?.members.some((m) => m.isHeadOfHousehold) ?? false;
+  if (existing) {
+    notes.push(
+      `revisit of a recorded household: ${known.size} member(s) already there, ` +
+        `${result.individuals.length - known.size} added; member count not changed`,
+    );
+  }
+
   const individuals: IndividualRecord[] = [];
   for (const [index, person] of result.individuals.entries()) {
+    const member = known.get(index);
+    if (member) {
+      individuals.push(member.individual);
+      continue;
+    }
     const ref = clientRef(capture.visitId, REF_SUFFIX.individual(index));
     const [record] = await createOrAccept(
       () =>
@@ -260,7 +315,9 @@ export async function writeVisit(
   }
 
   const householdRef = clientRef(capture.visitId, REF_SUFFIX.household);
-  const [household] = await createOrAccept(
+  const [household] = existing
+    ? [existing.household]
+    : await createOrAccept(
     () =>
       writer.createHousehold({
         clientReferenceId: householdRef,
@@ -283,7 +340,8 @@ export async function writeVisit(
   const members: MemberRecord[] = [];
   for (const [index, person] of result.individuals.entries()) {
     const individual = individuals[index];
-    if (!individual) continue;
+    if (!individual || known.has(index)) continue;
+    const isHead = person.isHead && !hasHead;
     const ref = clientRef(capture.visitId, REF_SUFFIX.member(index));
     const [record] = await createOrAccept(
       () =>
@@ -295,9 +353,9 @@ export async function writeVisit(
           ...(household.id ? { householdId: household.id } : {}),
           individualClientReferenceId: individual.clientReferenceId,
           ...(individual.id ? { individualId: individual.id } : {}),
-          isHeadOfHousehold: person.isHead,
+          isHeadOfHousehold: isHead,
         }),
-      { id: '', clientReferenceId: ref, isHeadOfHousehold: person.isHead },
+      { id: '', clientReferenceId: ref, isHeadOfHousehold: isHead },
     );
     members.push(record);
   }
@@ -305,10 +363,17 @@ export async function writeVisit(
   const children: ChildReceipt[] = [];
   for (const line of [...result.delivery].sort((a, b) => a.individualIndex - b.individualIndex)) {
     children.push(
-      await writeChild(writer, context, capture, result, line, individuals, notes, {
-        startedAt,
-        endedAt,
-      }),
+      await writeChild(
+        writer,
+        context,
+        capture,
+        result,
+        line,
+        individuals,
+        notes,
+        { startedAt, endedAt },
+        known.get(line.individualIndex),
+      ),
     );
   }
 
@@ -332,6 +397,7 @@ async function writeChild(
   individuals: IndividualRecord[],
   notes: string[],
   when: { startedAt: number; endedAt: number },
+  member?: ExistingMember,
 ): Promise<ChildReceipt> {
   const index = line.individualIndex;
   const child = individuals[index];
@@ -364,8 +430,16 @@ async function writeChild(
     return base;
   }
 
+  // One dose per child per round: a delivery already recorded is left as it is.
+  if (member?.dosed && line.status !== 'referred') {
+    notes.push(`${name}: a delivery is already recorded, so no new task was written`);
+    return { ...base, beneficiary: member.beneficiary, alreadyPresent: true };
+  }
+
   const beneficiaryRef = clientRef(capture.visitId, REF_SUFFIX.beneficiary(index));
-  const [beneficiary, beneficiaryExisted] = await createOrAccept(
+  const [beneficiary, beneficiaryExisted] = member?.beneficiary
+    ? [member.beneficiary, true]
+    : await createOrAccept(
     () =>
       writer.createBeneficiary({
         clientReferenceId: beneficiaryRef,

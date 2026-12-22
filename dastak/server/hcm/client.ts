@@ -242,6 +242,24 @@ export interface ReferralRecord {
 }
 
 // ---------------------------------------------------------------------------
+// Reading a recorded household, for a revisit
+// ---------------------------------------------------------------------------
+
+export interface ExistingMember {
+  individual: IndividualRecord;
+  isHeadOfHousehold: boolean;
+  /** This project's beneficiary for the person, if they have one. */
+  beneficiary: BeneficiaryRecord | null;
+  /** True when a successful delivery is already recorded for them. */
+  dosed: boolean;
+}
+
+export interface ExistingHousehold {
+  household: HouseholdRecord;
+  members: ExistingMember[];
+}
+
+// ---------------------------------------------------------------------------
 // Proximity search — the duplicate check's only HCM dependency
 // ---------------------------------------------------------------------------
 
@@ -362,6 +380,9 @@ export interface HcmClient {
   createBeneficiary(input: BeneficiaryInput): Promise<BeneficiaryRecord>;
   createTask(input: TaskInput): Promise<TaskRecord>;
   createReferral(input: ReferralInput): Promise<ReferralRecord>;
+
+  /** A household by its HCM `id`, with its members; null when there is none. */
+  readHousehold(householdId: string): Promise<ExistingHousehold | null>;
 
   /**
    * Households within `radiusM` metres of a point.
