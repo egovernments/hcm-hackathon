@@ -595,3 +595,29 @@ test('a blocked microphone leaves the Start button to be tapped again', async (t
   assert.equal(flow.screen.state, 'off');
   assert.deepEqual(voice.spoken, ['Microphone blocked.']);
 });
+test('after a failed "done", confirm does not file the earlier all clear', async (t) => {
+  const good = result();
+  const s = await shift(t, {
+    '/api/visit/analyse': [[200, good], 'offline', [200, good]],
+    '/api/visit/confirm': [SAVED],
+  });
+  await s.run('dastak', say(TALK), 'dastak_done');
+  await s.run(say('One more child, Diya.'), 'dastak_done', 'dastak_confirm');
+  assert.equal(s.voice.spoken.at(-1), SAY.doneAgain);
+  assert.ok(s.calls.every(([url]) => url !== '/api/visit/confirm'));
+  assert.equal(s.flow.screen.allClear, false);
+
+  await s.run('dastak_done', 'dastak_confirm');
+  assert.equal(s.flow.screen.lastSave, 'Visit saved');
+});
+
+test('after "could not process", confirm asks for "done" again', async (t) => {
+  const failed = {
+    ...result({ people: 0 }),
+    allClear: false,
+    gaps: [{ type: 'evidence', blocking: true, priority: 1, spoken: 'I could not process this visit.' }],
+  };
+  const s = await shift(t, { '/api/visit/analyse': [[200, failed]] });
+  await s.run('dastak', say(TALK), 'dastak_done', 'dastak_confirm');
+  assert.equal(s.voice.spoken.at(-1), SAY.doneAgain);
+});

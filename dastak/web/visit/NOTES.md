@@ -30,6 +30,8 @@ Start ─► idle ──"Dastak"──► checking ──possible match──►
 - A revisit sends `householdId` with `analyse` and `confirm`; the server adds to
   that household. "Skip" is refused on a revisit, as it would file a new one.
   Before listening it says to check who already had a dose.
+- "Dastak confirm" is refused if the latest "Dastak done" did not produce a
+  result.
 - The duplicate check never stalls a door: no GPS fix within 5 s, or no answer
   within 3 s, counts as clear.
 - `analyse` gets the whole transcript, up to 15 frames from all rounds, and the

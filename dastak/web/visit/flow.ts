@@ -29,6 +29,7 @@ export const SAY = {
   nothingHeard: "I haven't heard anything yet. Carry on, then say Dastak done.",
   analyseFailed: "Couldn't check the visit. Say Dastak done again.",
   notReady: 'Not ready to save. Say Dastak done first.',
+  doneAgain: 'Say Dastak done again first.',
   confirmFailed: "Couldn't save. Say Dastak confirm to try again.",
   skipFailed: "Couldn't save. Say Dastak skip to try again.",
   askReason: 'Is the house closed, or did they refuse?',
@@ -129,6 +130,8 @@ interface Visit {
   previous?: VisitResult;
   /** Set only while the latest result is all clear. */
   confirmable?: { capture: VisitCapture; result: VisitResult };
+  /** The latest "Dastak done" has not produced a result. */
+  doneFailed: boolean;
   skip?: Skip;
   /** A skip that failed to save, resent unchanged. */
   unsavedSkip?: SkipRecord;
@@ -318,6 +321,7 @@ export class VisitFlow {
       answered: 0,
       round: 0,
       saveFailed: false,
+      doneFailed: false,
       duplicatePrompt: '',
       warnings: [],
       warned: new Set(),
@@ -392,6 +396,9 @@ export class VisitFlow {
     if (!voice.transcript.trim()) return void this.say(SAY.nothingHeard);
     const turn = ++this.turn;
     visit.unsavedSkip = undefined;
+    // An earlier all clear does not cover what has been said since.
+    visit.confirmable = undefined;
+    visit.doneFailed = true;
     visit.round = visit.answered + 1;
     this.to('analysing');
     voice.playTone('briefing_done');
@@ -437,6 +444,8 @@ export class VisitFlow {
     // The server's "could not process" result names nobody; keep the earlier one.
     if (result.individuals.length) visit.previous = result;
     visit.confirmable = result.allClear ? { capture, result } : undefined;
+    // The server's "could not process" result is a failure too: its one gap blocks as evidence.
+    visit.doneFailed = result.gaps.some((gap) => gap.type === 'evidence' && gap.blocking);
     this.to('reading');
     const lines = result.gaps.map((gap) => gap.spoken);
     if (result.allClear || !lines.length) lines.push(result.summarySpoken);
@@ -462,7 +471,7 @@ export class VisitFlow {
   }
 
   private async confirm(visit: Visit): Promise<void> {
-    if (!visit.confirmable) return void this.say(SAY.notReady);
+    if (!visit.confirmable) return void this.say(visit.doneFailed ? SAY.doneAgain : SAY.notReady);
     const turn = ++this.turn;
     const { capture, result } = visit.confirmable;
     this.to('saving');
