@@ -1,0 +1,91 @@
+# HCM Hackathon use cases. Source of truth — edit via PR.
+# Teams claim a use case by adding its id to their entry in teams.yml.
+# Several teams may claim the same use case.
+
+- id: "01"
+  name: Shared Health Campaign Calendar
+  summary: >-
+    Hundreds of campaigns a year, dozens of partners, no shared view. What if
+    every campaign lived on one calendar everyone actually wants to use?
+  spoc: [Subham, Andrew]
+  smes: [Subham, Sathish P]
+
+- id: "02"
+  name: Smart Microplanning
+  summary: >-
+    Messy files in, a campaign-ready microplan out. Find the settlements the
+    plan missed before the field does.
+  spoc: [Subham, Andrew]
+  smes: [Subhashini, Sandra]
+
+- id: "03"
+  name: Supervisor Next Best Action
+  summary: >-
+    Turn tonight's dashboard into tomorrow's game plan: a short, ranked list of
+    what each team should do next.
+  spoc: [Subham, Andrew]
+  smes: [Subham, Sathish P, Ghanshyam]
+
+- id: "04A"
+  name: "Focused Deduplication: Find first"
+  summary: >-
+    One child, one record. Make finding an existing child quicker than
+    registering a new one.
+  spoc: [Subham, Andrew]
+  smes: [Subhashini, Subham]
+
+- id: "04B"
+  name: "Focused Deduplication: Catch it live"
+  summary: >-
+    One child, one record. Spot a likely repeat in the household before it is
+    saved.
+  spoc: [Subham, Andrew]
+  smes: [Subhashini, Subham]
+
+- id: "04C"
+  name: "Focused Deduplication: Clean up after"
+  summary: >-
+    One child, one record. Flag likely duplicates after sync, ready for
+    supervisors to merge.
+  spoc: [Subham, Andrew]
+  smes: [Subhashini, Subham]
+
+- id: "05"
+  name: Field Activity & Anomaly Flags
+  summary: >-
+    Spot what doesn't add up in the field while there's still time to fix it,
+    and follow every flag through to closure.
+  spoc: [Subham, Andrew]
+  smes: [Ghanshyam, Anirudh, Sandra]
+
+- id: "06"
+  name: Agentic Reporting Layer
+  summary: >-
+    Ask for the report you need in plain words, and have it in minutes instead
+    of days.
+  spoc: [Subham, Andrew]
+  smes: [Subhashini, Subham, Anirudh]
+
+- id: "07"
+  name: Integrated Health Campaigns
+  summary: >-
+    Teams running several campaigns in one area have to work in each one
+    separately, with no combined view.
+  spoc: [Subham, Andrew]
+  smes: [Ghanshyam, Jojo, Rahul Nayak]
+
+- id: "08"
+  name: One Framework - One HCM App
+  summary: >-
+    HCM's front ends run on three UI stacks and three versions of one design
+    system, so features and fixes are built more than once.
+  spoc: [Subham, Andrew]
+  smes: [Sathish P, Kavi, Naveen J, Ghanshyam, Rahul Nayak]
+
+- id: "09"
+  name: "Programme SOP to Automated Tests: A Single Click to Campaign UAT"
+  summary: >-
+    Campaigns are configured and configurations are checked against programme
+    SOPs by hand, if at all.
+  spoc: [Subham, Andrew]
+  smes: [Subhashini, Sandra, Ghanshyam, Rahul Nayak]

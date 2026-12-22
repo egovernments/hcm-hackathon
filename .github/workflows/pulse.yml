@@ -1,0 +1,72 @@
+name: Pulse dashboard
+
+on:
+  push:
+    # main only. The github-pages environment allows deployments from main
+    # alone, so a push on any other branch ran the whole job and then failed
+    # at the deploy step. Opening the environment to all branches is not an
+    # option: a push event runs the workflow file from the TRIGGERING branch,
+    # so anyone with push access could rewrite this file on their own branch
+    # and publish whatever they liked. Team-branch commits reach the board on
+    # the 5-minute cron below instead.
+    branches: [main]
+  schedule:
+    - cron: "*/5 * * * *"     # 5 min is GitHub's minimum; runs can be delayed
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+# Build and deploy are separate jobs on purpose. Run as one job, deploy-pages
+# queries the artifact API a few hundred milliseconds after upload-pages-artifact
+# finalises, and intermittently sees zero artifacts -- "No artifacts named
+# github-pages were found". The job boundary gives the artifact API time to
+# become consistent, and matches GitHub's own Pages workflow.
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Always build from main: a team branch must not be able to change
+          # the collector or break the deploy.
+          ref: main
+          # The repo carries the whole HCM snapshot; only these paths are needed.
+          sparse-checkout: |
+            hackathon
+            docs
+          sparse-checkout-cone-mode: true
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install --quiet pyyaml
+
+      - name: Collect activity
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULSE_REPO: ${{ github.repository }}
+        run: python3 hackathon/scripts/build_pulse_data.py
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
