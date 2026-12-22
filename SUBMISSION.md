@@ -87,7 +87,7 @@ Run `mvn verify` in the engine folder. It runs the tests, a linter and a code an
 
 Ten of them cover alert timing, digests, retries, escalation and the exact message the HCM mail service reads. We also replayed the real campaign day at high speed for one area, with the released `egov-notification-mail` image and a test inbox: all 69 alerts arrived once.
 
-Nine of them read a small made-up HCM database: day limits, duplicates, other campaigns, missing boundary levels and refused writes. Ten more check the metrics: totals, per rule and per area, medians, and only the signed-in user's areas. Ten check late and missing syncs, including that a quiet block is a rest day, not a missing sync. Sixteen check stock: each limit, returns, a product never issued, stock not yet accepted, stock in the bag during a round, when a round closes, and reading HCM's stock and task resource tables.
+About 30 of them read a small made-up HCM database: day limits, duplicates, other campaigns, missing boundary levels and refused writes. Eleven check the metrics: totals, per rule and per area, medians, and only the signed-in user's areas. Fifteen check late and missing syncs, including that a quiet block is a rest day, not a missing sync. More than 20 check stock: each limit, returns, a product never issued, stock not yet accepted, stock in the bag during a round, when a round closes, and reading HCM's stock and task resource tables.
 
 One test runs the whole engine, with the real rules file, on a made-up campaign of 31 cases with known answers. Each limit has a case just over it, which must be flagged, and one just under it, which must not.
 
@@ -106,7 +106,7 @@ Run `npm test` in the `fieldwatch-ui` folder. The 19 tests cover sign-in, read-o
 ## Assumptions and gaps
 
 - The limits are our proposals. The programme experts have not agreed them yet.
-- Real data has no confirmed anomalies, so we do not claim how many flags are real problems. We plan an expert review of a sample. What we did check is that the engine applies its rules correctly: we wrote every rule a second time in SQL and compared the two flag by flag, on the busiest day of 16 campaigns. That showed that the engine stopped on most big states. With the fix, all 9,529 flags of the ten campaigns run again so far match: same worker, same area. The other six are running.
+- Real data has no confirmed anomalies, so we do not claim how many flags are real problems. We plan an expert review of a sample. What we did check is that the engine applies its rules correctly: we wrote every rule a second time in SQL and compared the two flag by flag, on the busiest day of 16 campaigns. That showed that the engine stopped on most big states. With the fix, all six rules run on each of the 16, and all 19,302 flags match: same worker, same area, same value. Both sides follow the same written rules, so this shows that the rules are applied correctly, not that the limits are right.
 - The campaign data has no field or district supervisor roles, so the demo makes its own from the campaign's areas: one field supervisor per block, one district supervisor per district and one campaign manager.
 - A flag is a reason to look, not proof of wrongdoing. Every rule carries a possible innocent reason.
 - A campaign whose stock is counted in another unit than its doses, such as azithromycin in bottles and millilitres, gets no stock flags. HCM does not hold the bottle size.
