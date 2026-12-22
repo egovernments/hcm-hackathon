@@ -108,64 +108,68 @@ a{color:inherit}
 :focus-visible{outline:3px solid var(--hot);outline-offset:2px}
 
 /* ---- Projector mode: ?tv=1 ------------------------------------------
-   Everything sizes in vw/vh so one stylesheet fits a 1080p TV, a 4K panel
-   and a laptop preview. Nothing scrolls; the grid holds all teams at once
-   so no team has to wait for its card to come round. */
-body.tv{overflow:hidden}
-body.tv .wrap{max-width:none;width:100vw;height:100vh;padding:2.4vh 2vw 1.8vh;
- display:flex;flex-direction:column;gap:1.4vh}
-body.tv header{padding-bottom:1vh;border-bottom-width:0.4vh;gap:2vw}
-body.tv .eyebrow{font-size:1.05vw;letter-spacing:.18em}
-body.tv h1{font-size:4.2vw;margin-top:.3vh}
-body.tv .sub{font-size:1.15vw;margin-top:.5vh}
-body.tv .day{font-size:3.4vw}
-body.tv .left{font-size:2vw;margin-top:.2vh}
-body.tv .left b{font-size:2.3vw}
-body.tv .pulse{font-size:.85vw;margin-top:.6vh}
-body.tv .dot{width:.7vw;height:.7vw}
-body.tv .track{height:.9vh;margin-top:0}
-body.tv .tiles{grid-template-columns:repeat(4,1fr);gap:.9vw;margin-top:0}
-body.tv .tile{padding:1.1vh 1.1vw;border-width:.35vh;border-radius:1vh}
-body.tv .tile .v{font-size:3.2vw}
-body.tv .tile .k{font-size:.88vw;margin-top:.2vh}
+   Every size is a multiple of --u, which is the smaller of 1vw and the
+   equivalent share of height. Sizing on width alone meant a window shorter
+   than 16:9 kept full-size type with less room for it, and commit messages
+   were sliced through the middle. Scaling on both axes keeps the 1080p
+   proportions on any window and nothing ever overflows its card. */
+body.tv{--u:min(1vw, 1.7778vh);overflow:hidden}
+body.tv .wrap{max-width:none;width:100vw;height:100vh;
+ padding:calc(1.35*var(--u)) calc(2*var(--u)) var(--u);
+ display:flex;flex-direction:column;gap:calc(.8*var(--u))}
+body.tv header{padding-bottom:calc(.56*var(--u));border-bottom-width:calc(.22*var(--u));
+ gap:calc(2*var(--u))}
+body.tv .eyebrow{font-size:calc(1.05*var(--u));letter-spacing:.18em}
+body.tv h1{font-size:calc(4.2*var(--u));margin-top:calc(.17*var(--u))}
+body.tv .sub{font-size:calc(1.15*var(--u));margin-top:calc(.28*var(--u))}
+body.tv .day{font-size:calc(3.4*var(--u))}
+body.tv .left{font-size:calc(2*var(--u));margin-top:calc(.11*var(--u))}
+body.tv .left b{font-size:calc(2.3*var(--u))}
+body.tv .pulse{font-size:calc(.85*var(--u));margin-top:calc(.34*var(--u))}
+body.tv .dot{width:calc(.7*var(--u));height:calc(.7*var(--u))}
+body.tv .track{height:calc(.5*var(--u));margin-top:0}
+body.tv .tiles{grid-template-columns:repeat(4,1fr);gap:calc(.9*var(--u));margin-top:0}
+body.tv .tile{padding:calc(.62*var(--u)) calc(1.1*var(--u));
+ border-width:calc(.2*var(--u));border-radius:calc(.56*var(--u))}
+body.tv .tile .v{font-size:calc(3.2*var(--u))}
+body.tv .tile .k{font-size:calc(.88*var(--u));margin-top:calc(.11*var(--u))}
 body.tv h2{display:none}
-body.tv ul{flex:1;min-height:0;display:grid;gap:.9vw;
+body.tv ul{flex:1;min-height:0;display:grid;gap:calc(.9*var(--u));
  grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,minmax(0,1fr))}
-body.tv .row{padding:1.1vh 1vw;border-width:.35vh;border-radius:1vh;
- display:flex;flex-direction:column;justify-content:space-between;gap:.5vh;
- min-height:0;overflow:hidden}
-body.tv .top{gap:.55vw .7vw;align-items:center;flex-wrap:wrap;flex:none}
-body.tv .logo{order:1}
-body.tv .team{order:2;flex:0 1 auto;min-width:0}
-body.tv .uc{order:3}
-body.tv .when{order:4;margin-left:auto}
-body.tv .logo{width:3.4vw;height:3.4vw}
-body.tv .team{font-size:1.55vw;line-height:1.1}
-body.tv .uc{font-size:1vw;padding:.2vh .5vw}
-body.tv .when{font-size:1.15vw}
+body.tv .row{padding:calc(.62*var(--u)) var(--u);border-width:calc(.2*var(--u));
+ border-radius:calc(.56*var(--u));display:flex;flex-direction:column;
+ justify-content:space-between;gap:calc(.28*var(--u));min-height:0;overflow:hidden}
+body.tv .top{gap:calc(.31*var(--u)) calc(.7*var(--u));align-items:center;
+ flex-wrap:wrap;flex:none}
+body.tv .logo{order:1;width:calc(3.4*var(--u));height:calc(3.4*var(--u))}
+body.tv .team{order:2;flex:0 1 auto;min-width:0;font-size:calc(1.55*var(--u));
+ line-height:1.1}
+body.tv .uc{order:3;font-size:var(--u);padding:calc(.11*var(--u)) calc(.5*var(--u))}
+body.tv .when{order:4;margin-left:auto;font-size:calc(1.15*var(--u))}
 body.tv .ppl,body.tv .mod,body.tv .sha,body.tv .br{display:none}
-/* the message fills the card and answers "what are they building right now" */
-body.tv .msg{display:flex;flex-direction:column;gap:.3vh;font-size:1.12vw;
- line-height:1.3;margin-top:.2vh;flex:1 1 auto;min-height:0;overflow:hidden}
 /* clamp the message only -- clamping the whole block sliced the author line */
+body.tv .msg{display:flex;flex-direction:column;gap:calc(.17*var(--u));
+ font-size:calc(1.12*var(--u));line-height:1.3;margin-top:calc(.11*var(--u));
+ flex:1 1 auto;min-height:0;overflow:hidden}
 body.tv .mtext{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
  overflow:hidden}
-body.tv .msg .by{font-size:.92vw;opacity:.75}
-body.tv .meta{margin-top:0;gap:.5vw;flex:none}
-body.tv .spark{height:3.2vh;gap:.18vw}
-body.tv .spark i{width:.62vw}
-body.tv .stat{font-size:1.02vw}
+body.tv .msg .by{font-size:calc(.92*var(--u));opacity:.75}
+body.tv .meta{margin-top:0;gap:calc(.5*var(--u));flex:none}
+body.tv .spark{height:calc(1.8*var(--u));gap:calc(.18*var(--u))}
+body.tv .spark i{width:calc(.62*var(--u))}
+body.tv .stat{font-size:calc(1.02*var(--u))}
 body.tv footer{display:none}
 
 /* commit ticker along the bottom */
-body.tv .feed{flex:none;height:4.4vh;border-width:.35vh;border-radius:1vh;
- display:flex;align-items:center;overflow:hidden;padding:0}
-body.tv .fi{border-bottom:none;padding:0 1.4vw;font-size:1.05vw;flex:none;gap:.8vw}
-body.tv .fi .fm{max-width:26vw;flex:none}
+body.tv .feed{flex:none;height:calc(2.45*var(--u));border-width:calc(.2*var(--u));
+ border-radius:calc(.56*var(--u));display:flex;align-items:center;overflow:hidden;padding:0}
+body.tv .fi{border-bottom:none;padding:0 calc(1.4*var(--u));font-size:calc(1.05*var(--u));
+ flex:none;gap:calc(.8*var(--u))}
+body.tv .fi .fm{max-width:calc(26*var(--u));flex:none}
 body.tv .feed .lane{display:flex;align-items:center;white-space:nowrap;
  animation:slide 42s linear infinite}
 @keyframes slide{from{transform:translateX(0)}to{transform:translateX(-50%)}}
-body.tv .empty{padding:0 1.4vw;font-size:1.05vw}
+body.tv .empty{padding:0 calc(1.4*var(--u));font-size:calc(1.05*var(--u))}
 @media (prefers-reduced-motion:reduce){body.tv .feed .lane{animation:none}}
 </style>
 </head>
