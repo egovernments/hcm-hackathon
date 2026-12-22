@@ -88,15 +88,6 @@
     - { name: Tahera Bharmal, github: null }
     - { name: Sanjana Jain,   github: null }
 
-- slug: dc
-  name: DC++
-  lead: Sanjana Jain
-  usecase: null
-  members:
-    - { name: Sanjana Jain,   github: null }
-    - { name: Tahera Bharmal, github: null }
-    - { name: Tulika Kundu,   github: null }
-
 - slug: six-pm-sharp
   name: Six PM Sharp
   lead: Hari Prasad
