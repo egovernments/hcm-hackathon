@@ -5,8 +5,8 @@ Activity & Anomaly Flags), Team Unknown. It shows flags worth checking, walks
 each flag from *New* to *Closed* or *Dismissed* with an audit trail, lets rules
 owners tune thresholds without code, and shows how fast flags are handled.
 
-The engine (Spring Boot and Postgres, reading ClickHouse) is on the
-`team/unknown/engine-starter` branch. It has built the flag calls; sign-in, the
+The engine (Spring Boot and Postgres, reading ClickHouse) is in
+[`../engine`](../engine/README.md). It has built sign-in and the flag calls; the
 stream, replay, rules, suggestions and metrics are still to come. The
 dashboard calls the API in [`../api-contract/openapi.yaml`](../api-contract/openapi.yaml)
 and copes with the calls that are not built yet.
@@ -29,38 +29,38 @@ it works offline with no backend.
 | Mode | Set in `.env.local` | Header shows | What answers |
 |---|---|---|---|
 | Mock (default) | nothing | Mock API | The whole contract, mocked: replay clock, access by area and level, escalation, emails, rules, suggestions, scoreboard |
-| Mock: engine today | `VITE_MOCK_PROFILE=engine` | Mock: engine today | Only what the engine has built, with its exact fields and error codes |
-| Engine | `VITE_USE_MOCK=false` and `FIELDWATCH_ACCESS_TOKEN` | Engine | The FieldWatch engine, through the dev server's proxy |
+| Mock: engine today | `VITE_MOCK_PROFILE=engine` | Mock: engine today | Only the engine's flag calls, with their exact fields and error codes. No passwords or access by area |
+| Engine | `VITE_USE_MOCK=false` | Engine | The FieldWatch engine, through the dev server's proxy |
 
 Copy `.env.example` to `.env.local` to set these. `.env` and `.env.local` are
 git-ignored; never commit either.
 
 ### Against the engine
 
-1. Start the engine (see its README on the engine branch); by default it
-   listens on `http://localhost:8080`.
+1. Start the engine (see its README); by default it listens on
+   `http://localhost:8080`. It needs at least one user in
+   `FIELDWATCH_AUTH_USERS`, with areas in its `assignment` table.
 2. In `web/.env.local`:
 
    ```bash
    VITE_USE_MOCK=false
    VITE_API_PROXY=http://localhost:8080
-   FIELDWATCH_ACCESS_TOKEN=<the engine's access token>
    ```
 
-3. Run `npm run dev` (restart it after changing `.env.local`).
+3. Run `npm run dev` (restart it after changing `.env.local`) and sign in with
+   the engine's user id and password.
 
-The engine wants `Authorization: Bearer <token>` on every `/api` call. The Vite
-dev proxy adds it (`vite.config.js`); the variable has no `VITE_` prefix, so
-it never reaches the browser bundle. Without it, or with a wrong one, every
-screen says the engine refused the request. If the engine is not running, the
-screens say it did not answer.
+The engine's token is kept in memory only, so **reloading the page signs you
+out**. It also ends after 12 hours or when the engine restarts; the dashboard
+then shows the sign-in screen again.
 
-While the engine has only the flag calls:
+Before it sends a password, the dashboard checks `/health` to make sure the
+address is the engine and not another program on the same port. After sign-in
+it warns when the campaign day is not loaded, so an empty list is not mistaken
+for "nothing to check".
 
-- **Sign-in** stays in the browser tab. You still pick a demo user, but the
-  engine shows every area, lets everyone act and records every step as
-  `demo-supervisor`. Set `VITE_ENGINE_SIGN_IN=true` once the engine has
-  `POST /api/login` and `GET /api/me`.
+While the engine has only sign-in and the flag calls:
+
 - **No map:** areas with open flags are listed in a table until the engine
   serves `GET /api/areas`.
 - **No replay bar or live stream:** screens refresh every 15 seconds, and
@@ -72,10 +72,9 @@ While the engine has only the flag calls:
 The dashboard tells "not built yet" from a real answer by the status: a 404
 without a `code` is Spring's answer for a path the engine does not have.
 
-`VITE_API_BASE` (calling the engine on another origin) does not work while the
-engine needs the token, since only the dev proxy adds it. Hosting the
-dashboard is not set up; the design plan has its nginx pass `/api` to the
-engine, which would also have to add the token.
+`VITE_API_BASE` calls the engine on another origin. The engine must allow the
+dashboard's address in `FIELDWATCH_ALLOWED_ORIGINS`, and the `/health` checks
+are skipped, because the engine allows other origins on `/api` only.
 
 ### All variables
 
@@ -83,11 +82,9 @@ engine, which would also have to add the token.
 |---|---|---|
 | `VITE_USE_MOCK` | `true` | `false` calls the engine instead of the mock |
 | `VITE_MOCK_PROFILE` | `full` | `engine`: mock only what the engine has built |
-| `VITE_API_PROXY` | `http://localhost:8080` | Where the dev server proxies `/api` |
-| `FIELDWATCH_ACCESS_TOKEN` | (empty) | The engine's token, added by the dev proxy only |
-| `VITE_ENGINE_SIGN_IN` | `false` | `true` once the engine has sign-in |
-| `VITE_CAMPAIGN_TIMEZONE` | `Asia/Kolkata` | Time zone for showing times until `GET /api/me` exists |
-| `VITE_API_BASE` | (empty) | Call the engine on another origin (not usable with the token) |
+| `VITE_API_PROXY` | `http://localhost:8080` | Where the dev server proxies `/api` and `/health` |
+| `VITE_CAMPAIGN_TIMEZONE` | `Asia/Kolkata` | Time zone for showing times; the engine does not send it |
+| `VITE_API_BASE` | (empty) | Call the engine on another origin |
 | `VITE_MAP_TILE_URL` | OpenStreetMap | Street tiles; off by default in the UI, needs internet |
 
 ## The mock
@@ -122,6 +119,12 @@ Mock limits worth knowing:
 
 Other scripts: `npm run build` (production build in `dist/`), `npm run preview`.
 
+## Tests
+
+`npm test` runs the tests in `test/`. They fake the engine and need no backend.
+They cover sign-in and the token, the fields each move asks for, stale flags,
+hidden evidence and the hourly counts.
+
 ## What's where
 
 ```
@@ -132,7 +135,8 @@ src/
     errors.js                 ApiError, notBuilt()
     fieldwatch/
       FieldWatchService.js    one function per contract operation
-      localSession.js         the tab-only demo sign-in while the engine has none
+      engineSession.js        sign-in against the engine, and its health check
+      localSession.js         the tab-only demo sign-in of the engine-today mock
       stream.js               Server-Sent Events, the mock's subscription, or polling
   hooks/fieldwatch/index.js   React Query hooks, cache keys, live updates, not-built handling
   mock/
@@ -162,6 +166,9 @@ src/
   many are dismissed; subject-matter experts review a sample instead.
 - **Writes are safe to retry and to race.** Every write sends `row_version`; on a
   `409` the flag reloads and the user's text is kept.
+- **Private data is held back twice.** The engine should send none; the evidence
+  table also hides nested values and keys that suggest a name, GPS point or
+  child data, and says how many items it hid.
 - **Live, then polling.** The stream invalidates the flag, list and counters
   (batched every 400 ms); without a stream the dashboard polls every 15 s, and
   skips the calls the engine does not have.

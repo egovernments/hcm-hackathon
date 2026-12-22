@@ -69,7 +69,7 @@ export function FlagFilters({ filters, onChange, onReset, rules = [], areas = []
       <select id="f-area" className="fw-select" value={filters.area} onChange={(e) => set({ area: e.target.value })}>
         <option value="">All my areas</option>
         {areas.map((a) => (
-          <option key={a.area_path} value={a.area_path}>{a.name || a.area_path}</option>
+          <option key={a.area_path} value={a.area_path}>{a.name || areaShort(a.area_path)}</option>
         ))}
       </select>
       {onReset && isFiltered(filters) && (

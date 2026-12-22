@@ -45,7 +45,7 @@ A field supervisor who looks after many health workers in one area. Today unusua
 | Demo supervisors | Works on the sandbox: one per block and district, and a campaign manager, made from the campaign's areas |
 | Metrics: counts, dismissal rate and median times, per rule and per area, for the user's own areas | Works in tests. On the sandbox after the next `api` redeploy |
 | Email alerts and escalation | Works on a laptop through HCM's own `egov-notification-mail` and a test inbox. No real mail server is connected yet |
-| React dashboard | Planned in this repository |
+| React dashboard | Works, run locally: sign-in, flag list, flag card and every move. The map, rules, replay and scoreboard screens wait for engine calls |
 | AI wording and suggested limits | Planned |
 | Sandbox deployment | Works: the engine, reading HCM's Postgres, and its own Postgres for flags. The dashboard is not deployed yet |
 
@@ -74,6 +74,8 @@ Run `mvn test` in the engine folder. All 61 tests pass. They cover the check's l
 Ten of them cover alert timing, digests, retries, escalation and the exact message the HCM mail service reads. We also replayed the real campaign day at high speed for one area, with the released `egov-notification-mail` image and a test inbox: all 69 alerts arrived once.
 
 Nine of them read a small made-up HCM database: day limits, duplicates, other campaigns, missing boundary levels and refused writes. Ten more check the metrics: totals, per rule and per area, medians, and only the signed-in user's areas.
+
+Run `npm test` in the `web` folder. The 19 tests cover sign-in, read-only flags, the fields each move needs, conflicting edits, hidden evidence and hourly counts.
 
 ## Assumptions and gaps
 
