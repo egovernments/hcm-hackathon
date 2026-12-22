@@ -37,6 +37,7 @@ class PlantedCampaignTest {
     private static final String GIVEN = "ADMINISTRATION_SUCCESS";
 
     private static EmbeddedPostgres postgres;
+    private static final List<Object[]> PLACES = new ArrayList<>();
     private static final Map<String, List<String>> EXPECTED = new TreeMap<>();
     private static final List<Object[]> TASKS = new ArrayList<>(), PACKS = new ArrayList<>(), STOCK = new ArrayList<>();
 
@@ -95,6 +96,11 @@ class PlantedCampaignTest {
         for (int i = 0; i < 4; i++) one(four, START + 22 * HOUR + i * 10 * MINUTE);
         one(four, START + 22 * HOUR - 1);
         one(four, START + 5 * HOUR);
+
+        // Many homes at one spot: more than 20, and more than half of the worker's day
+        homes(worker("21 of 31 homes at one spot", "R-SPOT-01"), 21, 0);
+        homes(worker("exactly 20 homes at one spot"), 20, 0);
+        homes(worker("30 of 60 homes at one spot"), 30, 20);
 
         // Late or missing sync: over 24 hours, or nothing sent all day while others in the block worked
         task(worker("a record took over 24 hours", "R-SYNC-01"), "f1", "slow", GIVEN, START + 12 * HOUR + 1, START + 36 * HOUR + 2, "1", 1);
@@ -184,6 +190,15 @@ class PlantedCampaignTest {
         }
     }
 
+    /** Homes at one spot, and others 110 metres apart, five minutes from one to the next. */
+    private static void homes(String worker, int atSpot, int elsewhere) {
+        for (int i = 0; i < atSpot + elsewhere; i++) {
+            long at = START + 13 * HOUR + i * 5 * MINUTE;
+            one(worker, at);
+            PLACES.add(new Object[] {worker + at, i < atSpot ? 10.5 : 11 + i * 0.001});
+        }
+    }
+
     private static void task(String worker, String area, String child, String status, long phone, long server, String dose, int packs) {
         String id = "t" + TASKS.size();
         TASKS.add(new Object[] {id, area, status, worker, child, phone, server,
@@ -219,11 +234,14 @@ class PlantedCampaignTest {
                 CREATE TABLE aa.project_address (projectid text, boundary text);
                 CREATE TABLE aa.project_target (projectid text, beneficiarytype text, targetno bigint, isdeleted boolean);
                 CREATE TABLE aa.project_task (id text, tenantid text, projectid text, status text, clientcreatedby text, createdby text,
-                    projectbeneficiaryclientreferenceid text, clientcreatedtime bigint, createdtime bigint, additionaldetails jsonb, isdeleted boolean);
+                    projectbeneficiaryclientreferenceid text, clientcreatedtime bigint, createdtime bigint, additionaldetails jsonb, isdeleted boolean, addressid text);
                 CREATE TABLE aa.task_resource (id text, tenantid text, taskid text, productvariantid text, quantity numeric, isdelivered boolean,
                     createdtime bigint, createdby text, isdeleted boolean);
                 CREATE TABLE aa.stock (tenantid text, productvariantid text, referenceidtype text, transactiontype text, referenceid text, sendertype text,
                     receivertype text, receiverid text, senderid text, quantity bigint, createdtime bigint, additionaldetails jsonb, isdeleted boolean);
+                CREATE TABLE aa.address (id text, latitude double precision, longitude double precision);
+                CREATE TABLE aa.household_member (householdclientreferenceid text, individualclientreferenceid text, isdeleted boolean);
+                CREATE TABLE IF NOT EXISTS aa.project_beneficiary (clientreferenceid text, beneficiaryclientreferenceid text);
                 INSERT INTO aa.eg_cm_campaign_details VALUES ('aa', 'CMP-1', 'root', 'ADMIN'), ('aa', 'CMP-2', 'root2', 'ADMIN');
                 INSERT INTO aa.project VALUES ('root', 'aa', NULL, '{}'), ('other', 'aa', 'root2.other', '{}');
                 INSERT INTO aa.project_address VALUES ('other', 'f1');
@@ -241,6 +259,9 @@ class PlantedCampaignTest {
                 INSERT INTO aa.project_task (id, tenantid, projectid, status, clientcreatedby, projectbeneficiaryclientreferenceid,
                     clientcreatedtime, createdtime, additionaldetails) VALUES (?, 'aa', ?, ?, ?, ?, ?, ?, ?::jsonb)""", TASKS);
         db.update("UPDATE aa.project_task SET createdby = clientcreatedby");
+        db.batchUpdate("INSERT INTO aa.address VALUES (?, ?, 7.5)", PLACES);
+        db.update("UPDATE aa.project_task SET addressid = projectbeneficiaryclientreferenceid");
+        db.update("INSERT INTO aa.project_beneficiary SELECT DISTINCT projectbeneficiaryclientreferenceid, projectbeneficiaryclientreferenceid FROM aa.project_task");
         db.batchUpdate("""
                 INSERT INTO aa.task_resource (taskid, tenantid, productvariantid, isdelivered, quantity, createdtime, createdby)
                 VALUES (?, 'aa', 'P1', true, ?, ?, ?)""", PACKS);
