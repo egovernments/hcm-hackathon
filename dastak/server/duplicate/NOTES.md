@@ -6,7 +6,26 @@ talking.
 
 The rule: a household already served within `duplicateRadiusM` (30 m for `kb`)
 is a `possible_match`, never an automatic reject. The worker decides by saying
-`same` or `new` — the check informs them, it does not block them.
+**"Dastak revisit"** or **"Dastak new house"** — the check informs them, it
+does not block them.
+
+## What it says, exactly
+
+> *"This household was already visited near here. Say Dastak revisit or Dastak
+> new house."*
+
+One constant, `DUPLICATE_SPOKEN`, and `test:hcm` asserts it word for word.
+Two deliberate choices in that sentence:
+
+- **It names both commands in full.** Every Dastak command starts with
+  "Dastak" (`contracts/index.ts`, `Command`) precisely so that ordinary speech
+  is never mistaken for one — which means "same house or new?" was not an
+  answerable question, because "new" on its own is not a command.
+- **It claims nothing about doses.** Household `_search` returns the
+  household, never what was handed over to it, so any count here would be
+  invented. The test asserts the line contains no digit at all. Saying "one
+  child dosed" at a door where three were is worse than saying nothing,
+  because the worker would believe it.
 
 | File | What it is |
 |---|---|
@@ -82,17 +101,20 @@ and the fail-open path.
 
 ## Status
 
-**Working.** Measured through the route against the sandbox: 1817 ms for the
-first door in a new area, 108 ms for a `possible_match`, 52 ms for a `clear`.
+**Working.** Measured through the route against the sandbox on 22 Dec:
+1825 ms for the first door in a new area, 164 ms for a `possible_match`,
+56 ms for a `clear`.
 
 ## Known issues
 
 - **`DuplicateMatch.servedOn` and `delivered` are empty.** Household `_search`
   does not carry the delivery, and the spoken line says what we know rather
-  than inventing a date. Filling them needs a project task search for the
-  matched household, which is a second round trip and is not wired yet — so
-  the earphone currently says "a household of 4 is already registered right
-  here" rather than "three nets here on Tuesday".
+  than inventing a date — which is why it names no dose count. Filling them
+  needs a project task search for the matched household: a second round trip,
+  not wired yet. It is now cheaper than the M1 pass thought — a task search
+  scoped by `clientReferenceId` measured **47 ms** during this pass, against
+  the 30 s an unscoped one took — but it still needs reference ids the
+  household search does not return. See `server/db/NOTES.md`.
 - **Phone GPS accuracy at a doorway is often worse than 30 m.** The radius is
   widened by the reported accuracy and capped at double, which keeps a bad fix
   from matching the whole street, but a genuinely bad fix still produces more

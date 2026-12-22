@@ -7,7 +7,8 @@ payload itself.
 | File | What it is |
 |---|---|
 | `client.ts` | The `HcmClient` interface and its input/output types. The whole surface the rest of Dastak sees. |
-| `live.ts` | The real client against `HCM_URL`. Paths, payload mapping, `writeVisit`. |
+| `write.ts` | `writeVisit` and `writeSkip` — one door turned into HCM records. **Both** clients run this, so the fixture and the sandbox cannot drift. |
+| `live.ts` | The real client against `HCM_URL`. Paths, payload mapping, auth, `findVisit`. |
 | `fixture.ts` | Fixed data, no network. Lets `brain/`, `duplicate/` and the phone app be built without the sandbox. |
 | `http.ts` | The POST helpers. Also the only place HCM's error messages are made safe to log. |
 | `auth` (inside `live.ts`) | Token minting and caching, and the `RequestInfo` envelope. |
@@ -20,6 +21,49 @@ payload itself.
 `live` is chosen only when `HCM_URL`, `HCM_USERNAME` and `HCM_PASSWORD` are
 all set; otherwise the fixture, so the service still runs on a laptop with no
 credentials. `DASTAK_HCM_CLIENT=fixture` forces the fixture.
+
+## The campaign
+
+**`Dastak_Dec_2026`, tenant `kb`.** Created by the organisers on 22 Dec 2026
+and verified live the same day.
+
+| | |
+|---|---|
+| Campaign reference | `CMP-2026-12-22-000685` |
+| Project type | `MR-DN`, id `644c4356-5214-11ee-be56-0242ac120002` |
+| `beneficiaryType` | **`INDIVIDUAL`** — the beneficiary is a **child**, not a household |
+| Eligible ages | 3 to 62 months (`validMinAge` / `validMaxAge`) |
+| Cycles | 1 × 3 deliveries (`DIRECT`, then two `INDIRECT`), `observationStrategy: DOT1` |
+| Dose criteria | `3<=age and age<=11` → 1 × `PVAR-2024-09-23-000001` (SPAQ 1); `12<=age and age<=59` → 1 × `PVAR-2024-09-23-000002` (SPAQ 2) |
+| Dates | 22 to 31 Dec 2026 |
+
+### It is six projects, not one
+
+One per boundary level, chained by `parent`, all sharing that campaign
+reference:
+
+| Project id | Level | Boundary |
+|---|---|---|
+| `595d7da2-6091-498a-82a4-816ec649d10e` | Country | `INA` |
+| `8daf9dee-cbd5-47bc-8650-56d024c7370c` | State | `IN_KA` |
+| `f426d48b-3637-443a-95dc-de7eea38f012` | LGA | `IN_KA_001` |
+| `8832ea6b-255d-4519-a900-02f19e962697` | Ward | `IN_KA_001_001` |
+| `7a1cc9ab-7a7d-4263-a02e-834d51cdd700` | Health Facility | `IN_KA_001_001_001` |
+| **`9dd5c232-2071-4edd-8307-bab285c0ef4d`** | **Community** | **`IN_KA_001_001_001_0001`** |
+
+`config/tenants/kb.json` names the **Community** one, because that is the leaf
+and the leaf is where the reference app files tasks. Change that one value to
+move Dastak to a different patch of ground.
+
+**Find it by name, never by project type.** Tenant `kb` holds 11,096 `MR-DN`
+projects — the older `SMCKarnataka` campaign is almost all of them — so a
+search by `projectType` finds one of those first.
+
+### `isTaskEnabled` is `false`, and it does not matter
+
+Every project in this campaign carries `isTaskEnabled: false`. It is a flag
+the Flutter app reads to decide which screens to show; the task service does
+not look at it. Tasks were created against these projects without complaint.
 
 ## How to run
 
@@ -42,17 +86,64 @@ claim worth making.
 npm run test:hcm
 ```
 
-Runs Phase A and Phase B against the real sandbox. It is safe to run
-repeatedly: every `clientReferenceId` is derived from one fixed visit id
-(`s1-smoke-0001`), and it finds before it creates, so a tenth run creates no
-records a first run did not. It never updates or deletes anything.
+**One command, everything live.** Phase A is auth, health, the tenant
+inventory and M5. Phase B is the campaign's own configuration and the traps.
+Phase C writes four of S4's scripted households and a skip through
+`writeVisit` / `writeSkip` and finds each one again with its per-child
+statuses.
+
+It is safe to run repeatedly: every `clientReferenceId` is derived from one
+fixed visit id (`s1-smoke-0001`, override with `DASTAK_SMOKE_VISIT_ID`), and
+it finds before it creates, so a tenth run creates no records a first run did
+not. It never updates or deletes anything.
 
 ## Status
 
-**Working against the sandbox.** Auth, household, individual, member,
-beneficiary, task, referral, proximity search and `writeVisit` are all
-implemented and all but one exercised live. See
-`docs/reports/2026-12-22-s1-server.md` for what passed and what is blocked.
+**Working end to end against `Dastak_Dec_2026`.** 54 passed, 0 failed.
+`writeVisit` and `writeSkip` have both been run against the sandbox and the
+records read back.
+
+## How a visit becomes HCM records
+
+The unit of work is a **child**, because `beneficiaryType` is `INDIVIDUAL`.
+
+```
+individuals  →  household  →  members  →  per child under five:
+                                            beneficiary  →  task | referral | nothing
+```
+
+| `DeliveryLine.status` | Beneficiary | Then | Resources |
+|---|---|---|---|
+| `delivered` | yes | task `ADMINISTRATION_SUCCESS` | 1 × the band's SPAQ variant |
+| `refused` | yes | task `BENEFICIARY_REFUSED` | **none** |
+| `absent` | yes | task `BENEFICIARY_ABSENT` | **none** |
+| `referred` | yes | `HFReferral` — **no task at all** | n/a |
+| `not_due` | **no** | nothing. Registered as a member and owes no dose. | n/a |
+
+A household where one child is dosed and a sibling is referred is therefore
+not a special case: it is two independent per-child records under one
+household. H11 proves the two-band case live (Tom SPAQ 1, Sara SPAQ 2, Anna
+registered and not dosed).
+
+`writeSkip` follows the reference app's `closeHouseholdRegistration`
+transformer exactly: household (`memberCount: 2`, the reference app's own
+hardcoded value), one individual carrying `headName`, a member flagged head,
+a beneficiary, and a `CLOSED_HOUSEHOLD` task with no resources. **No reason
+reaches HCM** — the campaign configures none and the task has no comment
+field.
+
+### Resends create nothing
+
+Every `clientReferenceId` is `dastak-<visitId>-<suffix>`, and every suffix
+below the household is keyed on the child's `individualIndex` — not on the
+order the writes happen in. So the same child always lands in the same place,
+whether it is the only one at the door or the third of four, and whether the
+first attempt died before or after the beneficiary.
+
+`DUPLICATE_ENTITY` is read as **success**, not as an error. A transient
+failure (timeout, 5xx, `Failed to obtain JDBC Connection`) is retried once —
+safe only because the ids are deterministic: a write we gave up on still
+lands, so the retry meets its own record.
 
 ## What the sandbox does that the models do not predict
 
@@ -62,12 +153,13 @@ they are the things most likely to waste somebody's afternoon.
 1. **MDMS is at `/mdms-v2/v2/_search`.** `/egov-mdms-service/v2/_search`,
    which `specs/SUMMARY.md` section f recommends, is an nginx 404.
 2. **Household `_search` answers under `Households`** (plural) while the
-   create answers under `Household` (singular).
+   create answers under `Household` (singular). Likewise `Tasks` /
+   `ProjectBeneficiaries` / `HFReferrals` on search.
 3. **`/project/v2/_search` is 401** for our user; `/project/v1/_search` is
    fine.
 4. **`/project/v1/_search` rejects a tenant-only filter** with
-   `PROJECT_SEARCH_FIELDS`. It needs at least one real field — we send
-   `startDate: 1`.
+   `PROJECT_SEARCH_FIELDS`. It needs at least one real field — `name` for the
+   campaign, `startDate: 1` for a sweep.
 5. **`Task.address` is mandatory in practice.** It carries no `@NotNull` and
    the model calls it optional, but the service dereferences it unguarded:
    omitting it is a bare `NullPointerException`, not a validation error.
@@ -79,14 +171,20 @@ they are the things most likely to waste somebody's afternoon.
    in this repo does; do not use it.
 7. **`HFReferral.projectId` is not optional in practice.** Omitting it makes
    the service NPE on `existingProjects`.
-8. **A project whose `projectTypeId` is missing from MDMS cannot take a
-   beneficiary at all** — `BeneficiaryValidator` resolves `beneficiaryType`
-   from an MDMS-backed map and dereferences the result unguarded. This is
-   exactly the state the SMC project is in; see the report.
-9. **`project.relationship.validation` is ON.** A task whose project
+8. **`project.relationship.validation` is ON.** A task whose project
    beneficiary does not exist is rejected with `NON_EXISTENT_RELATED_ENTITY`,
    not accepted-and-sorted-out-later as the repo default would have it. So the
-   beneficiary must land before the task, and `writeVisit` awaits it.
+   beneficiary must land before the task, and `write.ts` awaits it.
+9. **HCM validates nothing about the dose.** `doseCriteria` is campaign
+   configuration the Flutter app reads; the task service never checks it. SPAQ
+   2 for an eleven-month-old — outside every condition on the project — was
+   accepted without comment. **The age band is entirely Dastak's job**, and
+   reading the record back is the only way to prove it was right.
+10. **`HFReferral.symptom` is unvalidated free text.** An invented
+    `"child_vomiting"` was accepted. Tenant `kb`'s `HCM.REFERRAL_REASONS`
+    master does hold four real codes (`SICK`, `FEVER`, `DRUG_SE_CC`,
+    `DRUG_SE_PC`), so `write.ts` sends those, because a dashboard that groups
+    referrals groups them by code.
 
 ### One of them is a leak, not a quirk
 
@@ -97,13 +195,24 @@ logged-in user's `mobileNumber`. `http.ts` lifts out the `errorCode` and
 a truncated echo still begins with the token. Nothing else in this folder may
 put an HCM message into a log line without going through `firstError`.
 
+### And one that was fixed
+
+**The MDMS gap is closed.** On the M1 pass, the SMC project type was absent
+from `HCM-PROJECT-TYPES.projectTypes` for tenant `kb`, so no project
+beneficiary could be created at all — `BeneficiaryValidator` resolves
+`beneficiaryType` from an MDMS-backed map and dereferences it unguarded. The
+organisers added it. `kb` now holds five project types: `MR-DN` (twice, under
+different ids), `AZT`, `POLIO` and `Bednet`.
+
 ## Known issues
 
 - **Writes are slow and the timeout is generous because of it.** A first write
-  against a cold service can take 20–30 s. A write we gave up on still lands —
-  a household member that "timed out" at 20 s was in the database — so the
-  timeout is 60 s and retries rely on the deterministic `clientReferenceId`
-  coming back as `DUPLICATE_ENTITY`.
+  against a cold service can take 20–30 s, and one write genuinely timed out
+  at 60 s during this pass. A write we gave up on still lands, so the timeout
+  is 60 s and the retry relies on the deterministic `clientReferenceId`.
+- **The sandbox is unstable under load.** `Failed to obtain JDBC Connection`
+  came back as an HTTP 400 mid-run, with nothing wrong with the payload. The
+  single retry in `write.ts` covers it; a demo should know it happens.
 - **No token refresh.** The sandbox issues 7-day tokens and the client
   re-mints 5 minutes before expiry by logging in again. The `refresh_token`
   grant is never used and its shape is still unverified.
@@ -113,7 +222,16 @@ put an HCM message into a log line without going through `firstError`.
   rather than one.
 - **`memberRelationships` is never sent.** `relationshipType` is validated
   against an MDMS master whose codes we do not have, and a missing master
-  fails the whole request.
-- **`writeVisit` has not been run end to end against the sandbox.** Its
-  individual steps all have, and `brain/` does not yet produce a `VisitResult`
-  to feed it.
+  fails the whole request. So HCM knows who is in the household and not who is
+  whose mother — `VisitIndividual.relationship` is heard and dropped.
+- **The referral reason map is lossy and lives in code.** `child_vomiting` and
+  `allergic_reaction` both become `DRUG_SE_CC`, because that is as fine as the
+  MDMS master gets. The exact reason survives in `server/db`. The map belongs
+  in `config/tenants/kb.json` next to `referral`; it is in `write.ts` only
+  because this pass was scoped to changing the project and variant ids in that
+  file.
+- **One project id for the whole service.** `kb.json` names the Community
+  project for `IN_KA_001_001_001_0001`. A real deployment resolves the
+  worker's project from their staff record — which `spare2_admin` does not
+  have — so every door Dastak files lands under that one community whatever
+  its coordinates say.
