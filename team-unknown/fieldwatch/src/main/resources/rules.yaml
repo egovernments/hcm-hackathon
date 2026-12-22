@@ -38,14 +38,15 @@
   innocent_reason: Extra hours may have been approved.
   enabled: true
 - id: R-SYNC-01
-  version: 1
+  version: 2
   check: late_sync
-  title: Records waited a long time to sync
+  title: Records reached the server late, or not at all
   severity: medium
-  params: {max_wait_hours: 24}
-  explanation: "A record waited {measured} hours to sync. The limit is {threshold}."
-  innocent_reason: The area may have had no network.
-  enabled: false
+  # flag_no_sync: also flag a worker who worked the day before but synced nothing all day, while others in the block worked.
+  params: {max_wait_hours: 24, flag_no_sync: true}
+  explanation: "This worker's records were off the server for {measured} hours. The limit is {threshold}."
+  innocent_reason: The area may have had no network, or the worker may have had a day off.
+  enabled: true
 - id: R-SKIP-01
   version: 1
   check: coverage_gap
