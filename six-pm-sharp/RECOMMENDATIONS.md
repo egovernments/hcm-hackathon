@@ -62,6 +62,8 @@ In the mock the supervisor taps "No reply". In the service the next run does thi
 
 For each team: planned target, plus today's gap if it is outside the 5% buffer, minus work done ahead, plus the effect of each decision. The supervisor can then change any target, move children from one team to another, and add instructions. Each change is marked "by you".
 
+**What each team does next.** Every team gets a short list for tomorrow, also a team with no risk. The first line is its target and the reason, for example "Reach 327 children: 210 planned and 117 not reached today." A change from a decision or from the supervisor follows in plain words ("Then hand over 47"), and after it the instructions from the decisions taken, in the order the risks are ranked. A team with no data today is told to sync before starting.
+
 After the plan is confirmed, "Edit plan" reopens it as a new version. The old version is kept.
 
 ## 7. Plan check before it goes out
