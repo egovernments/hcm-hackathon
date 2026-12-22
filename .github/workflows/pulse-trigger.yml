@@ -1,0 +1,32 @@
+name: Pulse trigger
+
+# Rebuilds the board as soon as anyone pushes to a team branch.
+#
+# The main workflow cannot run its deploy from a team branch: the
+# github-pages environment only permits deployments from main. So instead of
+# deploying here, this dispatches the main workflow on main, which is allowed
+# and which always builds from main's own scripts.
+#
+# Safe despite running a workflow file that lives on a team branch: a team
+# member could edit this file, but the environment still refuses any Pages
+# deployment that does not originate from main, so the worst they can do is
+# trigger a rebuild.
+on:
+  push:
+    branches-ignore: [main]
+
+permissions:
+  actions: write
+
+concurrency:
+  group: pulse-trigger-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Rebuild the dashboard now
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pulse.yml --ref main --repo "${{ github.repository }}"
