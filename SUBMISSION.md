@@ -83,7 +83,7 @@ curl -sL -o /dev/null -w "%{http_code}\n" "https://$HOST/docs"      # 200, the p
 
 ## Tests
 
-Run `mvn verify` in the engine folder. It runs the tests, a linter and a code analysis with security rules. All 243 tests pass. They cover the check's limits, the full flag cycle, refused moves, conflicting edits, filters, browser access from the dashboard, an audit trail that cannot be changed, sign-in and lockout, access by area, acting only once escalated, and demo supervisors.
+Run `mvn verify` in the engine folder. It runs the tests, a linter and a code analysis with security rules. All 248 tests pass. They cover the check's limits, the full flag cycle, refused moves, conflicting edits, filters, browser access from the dashboard, an audit trail that cannot be changed, sign-in and lockout, access by area, acting only once escalated, and demo supervisors.
 
 Ten of them cover alert timing, digests, retries, escalation and the exact message the HCM mail service reads. We also replayed the real campaign day at high speed for one area, with the released `egov-notification-mail` image and a test inbox: all 69 alerts arrived once.
 
@@ -104,7 +104,7 @@ Run `npm test` in the `fieldwatch-ui` folder. The 19 tests cover sign-in, read-o
 ## Assumptions and gaps
 
 - The limits are our proposals. The programme experts have not agreed them yet.
-- Real data has no confirmed anomalies, so we do not claim how many flags are real problems. We plan an expert review of a sample. What we did check is that the engine applies its rules correctly: we wrote every rule a second time in SQL and compared the two flag by flag, on the busiest day of 16 campaigns.
+- Real data has no confirmed anomalies, so we do not claim how many flags are real problems. We plan an expert review of a sample. What we did check is that the engine applies its rules correctly: we wrote every rule a second time in SQL and compared the two flag by flag, on the busiest day of 16 campaigns. That showed that the engine stopped on most big states. With the fix, all 9,529 flags of the ten campaigns run again so far match: same worker, same area. The other six are running.
 - The campaign data has no field or district supervisor roles, so the demo makes its own from the campaign's areas: one field supervisor per block, one district supervisor per district and one campaign manager.
 - A flag is a reason to look, not proof of wrongdoing. Every rule carries a possible innocent reason.
 - A campaign whose stock is counted in another unit than its doses, such as azithromycin in bottles and millilitres, gets no stock flags. HCM does not hold the bottle size.
