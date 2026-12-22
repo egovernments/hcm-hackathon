@@ -1,0 +1,94 @@
+/**
+ * A compressed copy of the microphone for the test log. It opens its own stream
+ * and never touches the voice engine's, and no failure here stops a test.
+ */
+export const BITS_PER_SECOND = 16_000;
+const PREFERRED = 'audio/webm;codecs=opus';
+const STOP_TIMEOUT_MS = 2000;
+export class MicRecorder {
+    env;
+    run = null;
+    constructor(env) {
+        this.env = env;
+    }
+    /** Does nothing if already recording. */
+    start(constraints) {
+        if (this.run)
+            return this.run.opened;
+        const run = { chunks: [], cancelled: false, opened: Promise.resolve() };
+        this.run = run;
+        run.opened = this.open(run, constraints);
+        return run.opened;
+    }
+    async stop() {
+        const run = this.run;
+        if (!run)
+            return { audio: null, bytes: 0, problem: 'recording never started' };
+        this.run = null;
+        run.cancelled = true;
+        const { recorder } = run;
+        if (recorder) {
+            // Already inactive means the microphone went away mid-run.
+            if (recorder.state === 'inactive')
+                run.problem ??= 'recording ended early';
+            else
+                recorder.stop();
+            await Promise.race([
+                run.stopped,
+                new Promise((resolve) => setTimeout(resolve, STOP_TIMEOUT_MS)),
+            ]);
+        }
+        release(run);
+        if (!run.chunks.length) {
+            return { audio: null, bytes: 0, problem: run.problem ?? 'nothing was recorded' };
+        }
+        const blob = new Blob(run.chunks);
+        // The logger picks the file extension from the type; codec parameters only confuse Drive.
+        const mimeType = (recorder?.mimeType || PREFERRED).split(';')[0];
+        return {
+            audio: { mimeType, base64: await toBase64(blob) },
+            bytes: blob.size,
+            ...(run.problem ? { problem: run.problem } : {}),
+        };
+    }
+    async open(run, constraints) {
+        try {
+            const env = this.env ?? {
+                getUserMedia: (c) => navigator.mediaDevices.getUserMedia(c),
+                MediaRecorder,
+            };
+            const stream = await env.getUserMedia(await constraints());
+            run.stream = stream;
+            if (run.cancelled)
+                return release(run);
+            const recorder = new env.MediaRecorder(stream, {
+                audioBitsPerSecond: BITS_PER_SECOND,
+                ...(env.MediaRecorder.isTypeSupported(PREFERRED) ? { mimeType: PREFERRED } : {}),
+            });
+            recorder.ondataavailable = (event) => {
+                if (event.data.size)
+                    run.chunks.push(event.data);
+            };
+            run.stopped = new Promise((resolve) => (recorder.onstop = () => resolve()));
+            recorder.onerror = () => (run.problem = 'the recorder reported an error');
+            // In slices, so a run cut short still has audio.
+            recorder.start(1000);
+            run.recorder = recorder;
+        }
+        catch (error) {
+            run.problem = `could not record (${error?.name ?? 'error'})`;
+            release(run);
+        }
+    }
+}
+function release(run) {
+    run.stream?.getTracks().forEach((track) => track.stop());
+}
+export async function toBase64(blob) {
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let binary = '';
+    for (let at = 0; at < bytes.length; at += 0x8000) {
+        binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+    }
+    return btoa(binary);
+}
