@@ -20,7 +20,7 @@ import { headNameFromReply, headNameIn, reasonIn, type SkipReason } from './hear
 export const SAY = {
   ready: 'Dastak ready. Say Dastak at each door.',
   checking: 'Checking',
-  alreadyVisited: 'This household was already visited. Nothing to do here.',
+  skipOnRevisit: 'This house is already recorded. Say Dastak done, or Dastak cancel.',
   stillOpen: 'Visit still open. Say Dastak confirm, skip or cancel.',
   noVisit: 'No visit open. Say Dastak at the door.',
   stillChecking: 'Still checking. Please wait.',
@@ -133,6 +133,9 @@ interface Visit {
   unsavedSkip?: SkipRecord;
   saveFailed: boolean;
   duplicatePrompt: string;
+  matchedId?: string;
+  /** Set by "Dastak revisit": the visit adds to this household. */
+  householdId?: string;
   /** Camera problems, held until the worker is not expected to be talking. */
   warnings: string[];
   warned: Set<string>;
@@ -237,6 +240,8 @@ export class VisitFlow {
       else void this.say(SAY.noVisit);
       return;
     }
+    // A bare "Dastak" here is a half-heard answer, so ask the question again.
+    if (command === 'dastak' && state === 'duplicate') return void this.say(visit.duplicatePrompt);
     if (command === 'dastak') return void this.say(SAY.stillOpen);
     if (state === 'saving') return void this.say(SAY.stillSaving);
 
@@ -244,9 +249,14 @@ export class VisitFlow {
       case 'dastak_cancel':
         return this.cancel(visit);
       case 'dastak_skip':
+        // A skip files a new closed household, which a revisit must not.
+        if (visit.householdId) return void this.say(SAY.skipOnRevisit);
         return this.skip(visit);
       case 'dastak_revisit':
-        if (state === 'duplicate') this.revisit();
+        if (state === 'duplicate') {
+          visit.householdId = visit.matchedId;
+          void this.begin(visit, ++this.turn);
+        }
         return;
       case 'dastak_new_house':
         if (state === 'duplicate') void this.begin(visit, ++this.turn);
@@ -336,6 +346,7 @@ export class VisitFlow {
       const check = answer?.status === 200 ? (answer.body as DuplicateCheckResponse | null) : null;
       if (check?.status === 'possible_match') {
         visit.duplicatePrompt = check.spoken;
+        visit.matchedId = check.match?.householdId;
         this.to('duplicate');
         void this.say(check.spoken);
         return;
@@ -350,12 +361,6 @@ export class VisitFlow {
     if (turn !== this.turn) return;
     this.deps.voice.playTone('start');
     this.to('visit');
-  }
-
-  private revisit(): void {
-    this.turn++;
-    this.end();
-    void this.say(SAY.alreadyVisited);
   }
 
   private cancel(visit: Visit): void {
@@ -409,6 +414,7 @@ export class VisitFlow {
       frames: visit.frames,
       transcript: voice.transcript,
       round: visit.round,
+      ...(visit.householdId ? { householdId: visit.householdId } : {}),
     };
     const answer = await this.post(
       '/api/visit/analyse',

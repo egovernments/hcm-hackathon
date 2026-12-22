@@ -55,6 +55,8 @@ export interface VisitCapture {
   transcript: string;
   /** Campaign round / cycle number this visit belongs to. HCM: project cycle. */
   round: number;
+  /** Set on a revisit: the recorded household this visit adds to. HCM: household `id`. */
+  householdId?: string;
 }
 
 // ---------------------------------------------------------------------------

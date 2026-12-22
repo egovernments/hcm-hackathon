@@ -26,6 +26,7 @@ import { loadTenantConfig } from '../../config';
 import type {
   BeneficiaryInput,
   BeneficiaryRecord,
+  ExistingHousehold,
   HcmClient,
   HcmToken,
   HcmUserInfo,
@@ -65,6 +66,7 @@ export const HCM_PATHS = {
   householdCreate: '/household/v1/_create',
   householdSearch: '/household/v1/_search',
   memberCreate: '/household/member/v1/_create',
+  memberSearch: '/household/member/v1/_search',
   individualCreate: '/individual/v1/_create',
   individualSearch: '/individual/v1/_search',
   beneficiaryCreate: '/project/beneficiary/v1/_create',
@@ -662,6 +664,97 @@ export class LiveHcmClient implements HcmClient {
         ? { lng: wire.address.longitude }
         : {}),
       ...(wire.address?.locality?.code ? { boundaryCode: wire.address.locality.code } : {}),
+    };
+  }
+
+  /**
+   * A recorded household and who is in it, for a revisit. Searches only. Any
+   * failure throws: guessing "nobody there" would register everyone twice.
+   */
+  async readHousehold(householdId: string): Promise<ExistingHousehold | null> {
+    const params = { ...this.searchParams(100), includeDeleted: false };
+    const search = (path: string, entity: Record<string, unknown>, step: string) =>
+      this.rawPost<unknown>(path, entity, step, params);
+
+    const wire = pick<WireHousehold>(
+      await search(HCM_PATHS.householdSearch, { Household: { id: [householdId] } }, 'read household'),
+      'Households',
+      'Household',
+    );
+    if (!wire?.id) return null;
+    const household = {
+      id: wire.id,
+      clientReferenceId: wire.clientReferenceId ?? '',
+      memberCount: wire.memberCount ?? 0,
+    };
+
+    const members = pickAll<WireMember>(
+      await search(
+        HCM_PATHS.memberSearch,
+        { HouseholdMember: { householdId: [wire.id] } },
+        'read household members',
+      ),
+      'HouseholdMembers',
+      'HouseholdMember',
+    );
+    const ids = members.flatMap((m) => (m.individualId ? [m.individualId] : []));
+    if (!ids.length) return { household, members: [] };
+
+    const [individualsRes, beneficiariesRes] = await Promise.all([
+      search(HCM_PATHS.individualSearch, { Individual: { id: ids } }, 'read individuals'),
+      search(
+        HCM_PATHS.beneficiarySearch,
+        { ProjectBeneficiary: { beneficiaryId: ids, projectId: [this.writeContext().projectId] } },
+        'read beneficiaries',
+      ),
+    ]);
+    const individuals = pickAll<WireIndividual>(individualsRes, 'Individual', 'Individuals');
+    const beneficiaries = pickAll<WireBeneficiary & { beneficiaryId?: string }>(
+      beneficiariesRes,
+      'ProjectBeneficiaries',
+      'ProjectBeneficiary',
+    );
+
+    const tasks = beneficiaries.length
+      ? pickAll<WireTask>(
+          await search(
+            HCM_PATHS.taskSearch,
+            { Task: { projectBeneficiaryId: beneficiaries.map((b) => b.id) } },
+            'read tasks',
+          ),
+          'Tasks',
+          'Task',
+        )
+      : [];
+
+    return {
+      household,
+      members: members.flatMap((member) => {
+        const person = individuals.find((i) => i.id === member.individualId);
+        if (!person?.id) return [];
+        const beneficiary = beneficiaries.find((b) => b.beneficiaryId === person.id);
+        return [
+          {
+            individual: {
+              id: person.id,
+              clientReferenceId: person.clientReferenceId ?? '',
+              name: person.name?.givenName ?? '',
+            },
+            isHeadOfHousehold: member.isHeadOfHousehold ?? false,
+            beneficiary: beneficiary?.id
+              ? {
+                  id: beneficiary.id,
+                  clientReferenceId: beneficiary.clientReferenceId ?? '',
+                  projectId: beneficiary.projectId ?? '',
+                }
+              : null,
+            dosed: tasks.some(
+              (t) =>
+                t.projectBeneficiaryId === beneficiary?.id && t.status === 'ADMINISTRATION_SUCCESS',
+            ),
+          },
+        ];
+      }),
     };
   }
 
