@@ -125,7 +125,7 @@ class ClashControllerTest {
     @Test
     void corsAllowsTheWorkbenchOrigin() throws Exception {
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options("/v1/clash/_check")
-                        .header("Origin", "https://unified-dev.digit.org")
+                        .header("Origin", "https://console.example.org")
                         .header("Access-Control-Request-Method", "POST"))
                 .andExpect(status().isOk());
     }
