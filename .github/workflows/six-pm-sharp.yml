@@ -1,0 +1,36 @@
+name: Six PM Sharp build
+
+on:
+  push:
+    branches: [six-pm-sharp]
+    paths: ["six-pm-sharp/**", ".github/workflows/six-pm-sharp.yml"]
+  pull_request:
+    paths: ["six-pm-sharp/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: six-pm-sharp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Lint and static security checks
+        run: |
+          pip install ruff==0.17.8
+          ruff check .
+      - name: Tests
+        run: python -m unittest discover -s tests
+      - name: Docker build and health check
+        run: |
+          docker build -t six-pm-sharp .
+          docker run -d --name sps -p 8080:8080 six-pm-sharp
+          for i in 1 2 3 4 5 6 7 8 9 10; do curl -fs http://localhost:8080/health && break; sleep 1; done
+          curl -fs http://localhost:8080/api/days/2 > /dev/null
+          docker rm -f sps
