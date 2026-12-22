@@ -29,7 +29,7 @@ def test_non_dict_inputs_yield_nothing():
     ("integer", [0, 3, -1], [1.5, "1", True, None, {"a": 1}, [1], 10**13]),
     ("number", [1, 1.5, -12.97], ["1.5", True, float("nan"), float("inf"), {"a": 1}, 10**7]),
     ("boolean", [True, False], [1, 0, "true", None]),
-    ("token", ["DELIVERY", "HOUSE_TO_HOUSE", "a b-c.d"], ["a@b.com", "x" * 41, "", {"k": "v"}, ["a"], 5, "a;b"]),
+    ("token", ["DELIVERY", "HOUSE_TO_HOUSE", "a b-c.d"], ["a@example.com", "x" * 41, "", {"k": "v"}, ["a"], 5, "a;b"]),
     ("date_like", [1700000000000, 1700000000, "2025-01-05", "2025-01-05T10:00:00Z", "05/01/2025"],
      ["yesterday", "John Smith", -1, 5_000_000_000_000, {"d": 1}, True]),
 ])
