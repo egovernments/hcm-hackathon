@@ -194,7 +194,7 @@ def test_database_error_rolls_back_and_reports_only_sqlstate(db):
     # force a database-side failure: break the staging contract by removing a privilege mid-test is not possible here, so use
     # a role without access: the loader role cannot write meta, and a bogus role name must fail with a SQLSTATE only
     with pytest.raises(ld.LoaderError) as e:
-        ld.Loader(target(db), KEY, role="no_such_role").load(d)
+        ld.Loader(target(db), KEY, role="no_such_role").load(d, SCOPE)
     assert re.fullmatch(r"[0-9A-Z]{5}", e.value.code) and count(db, "project_task") == 0
 
 
