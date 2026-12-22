@@ -82,5 +82,5 @@ server checks and the config route with fakes. **One test is live:** with
   move to the new mic.
 - Anyone who can reach the server can read `EVIDENCE_URL`, and anyone with that
   address can add to the log.
-- The Apps Script appends text as given, so a value starting with `=` becomes a
-  formula in the sheet.
+- The Apps Script stores text that looks like a formula as plain text. A changed
+  script takes effect only after a new version of the web app is deployed.
