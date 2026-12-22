@@ -14,6 +14,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Large children lists no longer exceed the database's query size limit.
 
 ### Changed
+- Tests are split into one file per module, with new tests for the database client, scope and lookups.
 - List reports (children, stock transactions) are described in `report_map.yaml` and built by one engine, so a new report is a new entry in the map.
 - Code is formatted and linted with Ruff (`backend/pyproject.toml`); the page has light and dark themes.
 - Data notes: prefer `*_entity` tables for detail reports, and link stock to a campaign through its project.
