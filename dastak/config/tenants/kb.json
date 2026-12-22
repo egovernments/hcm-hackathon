@@ -2,20 +2,20 @@
   "_comment": [
     "Tenant config for the hackathon sandbox tenant 'kb'.",
     "",
-    "Campaign: SMC (seasonal malaria chemoprevention) with SPAQ. ALL campaign",
-    "content below - the campaign block, the SPAQ products and age bands, the",
-    "sopScenarios and their messages - is DRAFT, written from the generic WHO",
-    "SMC delivery flow. It is not any real campaign's SOP and must be replaced",
-    "before this is put in front of a real field worker.",
+    "Campaign: SMC (seasonal malaria chemoprevention) with SPAQ, configured in",
+    "HCM as Dastak_Dec_2026. The source of truth for scenarios is",
+    "specs/smc-scenarios.md; specs/smc-campaign-config.md says what HCM",
+    "actually allows and wins where they differ. The SOP wording below is",
+    "still DRAFT (WHO 2023 field guide, counselling steps made up for the",
+    "demo).",
     "",
     "Placeholders: projectId and every productVariantId are PLACEHOLDERS. They",
-    "are resolved at runtime from HCM (project search, product variant search)",
-    "and overlaid over this file. See config/NOTES.md."
+    "are resolved at runtime from HCM (project search by projectName, product",
+    "variant search) and overlaid over this file. See config/NOTES.md."
   ],
-
   "tenantId": "kb",
+  "projectName": "Dastak_Dec_2026",
   "projectId": "PLACEHOLDER-RESOLVE-FROM-HCM-PROJECT-SEARCH",
-
   "_campaignComment": [
     "DRAFT. Everything the brain needs to know about the campaign that is not",
     "an SOP scenario. The eligibility window and age bands drive dosing: a",
@@ -26,51 +26,67 @@
   "campaign": {
     "draft": true,
     "id": "smc",
-    "name": "Seasonal Malaria Chemoprevention (SMC)",
+    "name": "Seasonal Malaria Chemoprevention (SMC), campaign Dastak_Dec_2026",
     "medicine": "SPAQ (sulfadoxine-pyrimethamine + amodiaquine)",
+    "deliveryType": "DOT N, 2 cycles of 3 deliveries each; the MVP covers one delivery visit: dose 1 watched by the worker, days 2 and 3 given at home by the caregiver",
     "eligibility": {
       "minAgeMonths": 3,
       "maxAgeMonths": 59,
-      "note": "Children outside 3-59 months are recorded as household members but are not dosed. Not dosing them is never a gap."
+      "note": "Children outside 3-59 months are registered as household members with no delivery due. Not dosing them is never a gap."
     },
     "ageMandatoryUnderYears": 5,
     "dosesPerEligibleChild": 1,
     "ageBands": [
       {
-        "id": "infant_3_11m",
-        "label": "3 to 11 months",
+        "id": "spaq_1",
+        "label": "SPAQ 1, 3 to 11 months",
         "minAgeMonths": 3,
         "maxAgeMonths": 11,
-        "productVariantId": "PLACEHOLDER-PVAR-SPAQ-3-11M"
+        "productVariantId": "PLACEHOLDER-PVAR-SPAQ-1"
       },
       {
-        "id": "child_12_59m",
-        "label": "12 to 59 months",
+        "id": "spaq_2",
+        "label": "SPAQ 2, 12 to 59 months",
         "minAgeMonths": 12,
         "maxAgeMonths": 59,
-        "productVariantId": "PLACEHOLDER-PVAR-SPAQ-12-59M"
+        "productVariantId": "PLACEHOLDER-PVAR-SPAQ-2"
       }
     ],
-    "sickChildRule": "A child with fever or signs of illness is NOT given SPAQ and is referred to the health facility. Giving SPAQ to a sick child is a blocking error."
+    "sickChildRule": "A child who is sick (with or without fever), vomiting at a later dose, or showing a reaction is NOT dosed: the dose is held and the child is referred (reason: child sick, child vomiting or allergic reaction). Dosing a sick child is a blocking error. Referral is decided PER CHILD - healthy siblings are still dosed.",
+    "vomitingRule": "A child who vomits within 30 minutes rests 10 minutes and the dose is repeated, watched. This stays an SOP message only: HCM's redose record was REMOVED, nothing is written for it.",
+    "skipReasons": [
+      "closed",
+      "refused"
+    ],
+    "_skipComment": "Dastak skip is used only before any names are given: door locked, nobody home, or a refusal at the threshold. HCM's closed household takes village, GPS accuracy and the head's name - the reason is Dastak-only."
   },
-
   "products": [
     {
-      "productVariantId": "PLACEHOLDER-PVAR-SPAQ-3-11M",
-      "name": "SPAQ infant blister (3-11 months)",
-      "aliases": ["spaq", "infant dose", "small blister", "baby dose", "malaria medicine"],
+      "productVariantId": "PLACEHOLDER-PVAR-SPAQ-1",
+      "name": "SPAQ 1",
+      "aliases": [
+        "spaq",
+        "infant dose",
+        "small blister",
+        "baby dose",
+        "malaria medicine"
+      ],
       "unit": "blister",
-      "ageBandId": "infant_3_11m"
+      "ageBandId": "spaq_1"
     },
     {
-      "productVariantId": "PLACEHOLDER-PVAR-SPAQ-12-59M",
-      "name": "SPAQ child blister (12-59 months)",
-      "aliases": ["spaq", "child dose", "big blister", "malaria medicine"],
+      "productVariantId": "PLACEHOLDER-PVAR-SPAQ-2",
+      "name": "SPAQ 2",
+      "aliases": [
+        "spaq",
+        "child dose",
+        "big blister",
+        "malaria medicine"
+      ],
       "unit": "blister",
-      "ageBandId": "child_12_59m"
+      "ageBandId": "spaq_2"
     }
   ],
-
   "_quantityRuleComment": [
     "Unused by the SMC brain: SPAQ is dosed per ELIGIBLE CHILD per round",
     "(campaign.dosesPerEligibleChild, banded by campaign.ageBands), not per",
@@ -84,7 +100,6 @@
     "min": 0,
     "max": null
   },
-
   "_duplicateRadiusComment": [
     "Seed value. The tenant's own radius is MDMS HCM.APP_CONFIG",
     "PROXIMITY_SEARCH_RANGE; when that is present it overlays this.",
@@ -93,23 +108,25 @@
     "door in the district a possible match."
   ],
   "duplicateRadiusM": 30,
-
   "_hcmOutcomesComment": [
-    "How each hcmOutcome becomes a project task. Tenant-configurable because",
-    "campaigns genuinely disagree: the SMC flows record a refusal as",
-    "BENEFICIARY_REFUSED while the Polio flows record the same field action as",
-    "ADMINISTRATION_FAILED. We use the semantically correct value.",
+    "How each household-level hcmOutcome becomes a project task. Since the",
+    "delivery went per child (delivery[].status), the real outcomes live on",
+    "the lines: delivered / refused / absent (Unable to Deliver) / referred /",
+    "not_due. hcmOutcome stays the coarse household summary: delivered if any",
+    "child was dosed, else referred, else refused, else closed. The contract",
+    "enum has no 'absent', so an absent-only visit summarises as 'closed' and",
+    "the hcm layer writes Unable to Deliver: absent from the line status (the",
+    "reference app's closed-household flow lists ABSENT among its reasons).",
     "",
     "'resources' is not a style choice. HCM couples resources and status in",
     "BOTH directions: a status in its no-resource list MUST have empty",
     "resources, and any other status MUST have some. Getting it backwards is a",
     "non-recoverable rejection.",
     "",
-    "ineligible is the sharp edge: INELIGIBLE is NOT in HCM's no-resource list,",
-    "so a task carrying it needs resources - even though the reference app",
-    "sends none. See specs/SUMMARY.md section d."
+    "ineligible is kept only because the contract enum carries it; the SMC",
+    "campaign has no ineligible outcome in the MVP (exclusion questions C4-C8",
+    "are open items in specs/smc-scenarios.md)."
   ],
-
   "hcmOutcomes": {
     "delivered": {
       "taskStatus": "ADMINISTRATION_SUCCESS",
@@ -137,13 +154,15 @@
       "note": "No task. Writes an HFReferral. If the rest of the household was still served, that delivery is a separate task with the delivered outcome. BENEFICIARY_REFERRED exists in the enum but nothing in HCM or the reference app ever writes it."
     }
   },
-
   "referral": {
     "mdmsSchemaCode": "HCM.REFERRAL_REASONS",
-    "_comment": "Read live from MDMS; these four are the reference app's hardcoded fallback and the only ones with follow-up flows wired up.",
-    "fallbackReasons": ["FEVER", "SICK", "DRUG_SE_CC", "DRUG_SE_PC"]
+    "_comment": "The reasons actually configured in HCM for Dastak_Dec_2026 (specs/smc-campaign-config.md). Referral is decided per child. There is no comment field; 'caregiver declined to go' stays in Dastak's own record.",
+    "fallbackReasons": [
+      "child_sick",
+      "child_vomiting",
+      "allergic_reaction"
+    ]
   },
-
   "_mandatoryFieldsComment": [
     "Every field HCM requires, and where Dastak gets it. Sourced from the",
     "bean validation annotations and validator classes cited in",
@@ -160,7 +179,6 @@
     "validation: SMC cannot dose a child without knowing the age band, so age",
     "is mandatory for children under campaign.ageMandatoryUnderYears."
   ],
-
   "mandatoryFields": [
     {
       "entity": "household",
@@ -239,9 +257,25 @@
       "field": "age",
       "source": "speech",
       "askByVoice": true,
-      "prompt": "How old is the child?",
+      "prompt": "How old is the child, in months?",
       "appliesToChildrenUnderYears": 5,
-      "note": "DRAFT SMC rule, not HCM validation. Mandatory for children under campaign.ageMandatoryUnderYears because the SPAQ age band depends on it. Converted to dateOfBirth on the way to HCM. Never required for adults; DOB itself stays optional."
+      "note": "Age in months (4 years is 48 months) decides SPAQ 1 (3-11m) or SPAQ 2 (12-59m). Mandatory for every child under campaign.ageMandatoryUnderYears. Never required for adults; DOB itself stays optional and is never asked."
+    },
+    {
+      "entity": "individual",
+      "field": "eligibility.sickOrFever",
+      "source": "speech",
+      "askByVoice": true,
+      "prompt": "Is the child well today? Any fever?",
+      "appliesToChildrenUnderYears": 5,
+      "note": "HCM eligibility screen: child sick, child having fever. Asked for every child under five who is present; never asked for an absent child."
+    },
+    {
+      "entity": "individual",
+      "field": "eligibility.spaqRecently",
+      "source": "speech",
+      "askByVoice": false,
+      "note": "HCM eligibility screen: SPAQ given before. The scripted SOP never asks it aloud; when a child is dosed without mention it is recorded as no, otherwise unknown. Never a spoken gap."
     },
     {
       "entity": "householdMember",
@@ -351,42 +385,48 @@
       "note": "@NotNull. Derived from whether counted > 0, not asked."
     }
   ],
-
   "_sopScenariosComment": [
-    "DRAFT SMC scenarios written from the generic WHO SMC delivery flow, not",
-    "any real campaign's SOP. blockingIfMissed lists the SOP lines that change",
-    "the HCM record when skipped; everything else missed is advisory."
+    "The four core scenarios from specs/smc-scenarios.md, with",
+    "specs/smc-campaign-config.md's corrections applied (no redose record, no",
+    "comment fields). Wording is still DRAFT: WHO 2023 field guide plus the",
+    "four counselling steps made up for the demo. blockingIfMissed lists the",
+    "SOP lines that block the visit when skipped; everything else missed is",
+    "advisory. Name and age-in-months blocking comes from mandatoryFields."
   ],
   "sopScenarios": [
     {
       "id": "normal_delivery",
       "draft": true,
       "cues": [
-        "here is the medicine",
+        "who lives here",
+        "is she well",
+        "any fever",
         "spaq",
         "malaria medicine",
-        "how old is",
-        "give the first dose",
         "swallow"
       ],
       "requiredActions": [
-        "Greet the household and state the purpose of the visit",
-        "Confirm the head of household and list the children under five with their ages",
-        "Check each child for fever or illness before dosing",
-        "Give the correct SPAQ blister for each eligible child's age band (3-11 months or 12-59 months)",
-        "Give the first dose in front of the caregiver and watch the child swallow it"
+        "Ask who lives here and record each name, and age in months for every child under five",
+        "Ask the eligibility questions: is the child well, any fever",
+        "Give today's dose for the age band (SPAQ 1 for 3-11 months, SPAQ 2 for 12-59 months), watched by the worker",
+        "Hand over the tablets for days 2 and 3",
+        "Give the health talk"
       ],
       "messages": [
-        "Explain the remaining amodiaquine doses the caregiver gives at home on day two and day three",
-        "Explain that if the child vomits within half an hour the dose must be repeated",
-        "Say when the next monthly round is due"
+        "SMC prevents malaria but is not 100% effective, so seek care for any fever",
+        "Do not share medicines",
+        "Keep the empty blister packs",
+        "Say the next visit date",
+        "If the child vomits within 30 minutes, rest 10 minutes and repeat the dose"
       ],
       "hcmOutcome": "delivered",
       "blockingIfMissed": [
-        "Confirm the head of household and list the children under five with their ages",
-        "Check each child for fever or illness before dosing",
-        "Give the correct SPAQ blister for each eligible child's age band (3-11 months or 12-59 months)"
-      ]
+        "Ask the eligibility questions: is the child well, any fever",
+        "Give today's dose for the age band (SPAQ 1 for 3-11 months, SPAQ 2 for 12-59 months), watched by the worker",
+        "Hand over the tablets for days 2 and 3",
+        "Give the health talk"
+      ],
+      "_note": "The checklist items block (smc-scenarios.md core table: name, age in months, checklist items). The vomiting message is an SOP message only - the redose record was removed from HCM."
     },
     {
       "id": "refusal",
@@ -394,56 +434,51 @@
       "cues": [
         "we don't want",
         "no thank you",
-        "not interested",
-        "made him sick last time",
-        "come back later"
+        "people say it makes children sick",
+        "relatives told us",
+        "not giving"
       ],
       "requiredActions": [
         "Ask the reason for declining and record it in the caregiver's own words",
-        "Confirm the household is in the campaign area and the children are age-eligible"
+        "Counsel: listen without arguing, answer the specific worry, explain the benefit once, leave the door open",
+        "Respect the decision"
       ],
       "messages": [
-        "Explain once, without pressing, that SPAQ protects the child through the malaria season",
-        "Say the household can still collect SPAQ from the health post during this round"
+        "Side effects are usually mild, such as a little vomiting or tiredness, and the worker stays to watch",
+        "The medicine protects the child from malaria through the rainy season, and it is free",
+        "The family can say yes at the next visit, or ask at the health facility"
       ],
       "hcmOutcome": "refused",
       "blockingIfMissed": [
         "Ask the reason for declining and record it in the caregiver's own words"
-      ]
+      ],
+      "_note": "Unable to Deliver: refused. HCM has no comment field; the reason lives in Dastak's record (delivery line refusalReason). A missed counselling step is advisory."
     },
     {
       "id": "head_of_household_away",
       "draft": true,
       "cues": [
-        "he is not at home",
-        "she is out",
-        "at the market",
-        "only the children are here",
-        "come back when"
+        "at work",
+        "not at home",
+        "i look after",
+        "grandmother",
+        "aunt",
+        "come back later"
       ],
       "requiredActions": [
-        "Establish who is present and whether they can receive the SPAQ on the household's behalf",
-        "Record the name of the person who received the medicine",
-        "Record the head of household's name and the children under five from whoever is present",
-        "Agree a time to return if nobody can receive today"
+        "Confirm the adult present is the child's caregiver",
+        "Record the name of the adult who received the medicine",
+        "Give today's dose for the age band, watched by the worker",
+        "Give the health talk and ask the adult to pass it on"
       ],
       "messages": [
-        "Explain the day two and day three doses to whoever receives the medicine",
-        "Leave the return date with whoever is present"
+        "Ask the adult to pass the messages on to the head of household"
       ],
-      "hcmOutcome": "closed",
-      "_outcomeNote": [
-        "closed -> CLOSED_HOUSEHOLD covers the door where nobody could receive;",
-        "the reference app's closed-household flow lists ABSENT among its",
-        "reasons, so absence is carried by that status with the detail in",
-        "additionalFields. When a responsible adult DID receive the SPAQ the",
-        "brain files 'delivered' instead, with recipientName on the delivery",
-        "line - that is why the recipient's name is a blocking requirement."
-      ],
+      "hcmOutcome": "delivered",
       "blockingIfMissed": [
-        "Establish who is present and whether they can receive the SPAQ on the household's behalf",
-        "Record the name of the person who received the medicine"
-      ]
+        "Record the name of the adult who received the medicine"
+      ],
+      "_note": "Delivered with the recipient recorded. HCM has no field for the recipient; the name lives in Dastak's record (delivery line recipientName)."
     },
     {
       "id": "health_referral",
@@ -451,27 +486,25 @@
       "cues": [
         "fever",
         "has been sick",
-        "vomiting",
         "not eating",
-        "go to the health centre",
+        "vomiting",
+        "rash",
         "clinic"
       ],
       "requiredActions": [
-        "Record which child is unwell and the symptoms described",
-        "Do not give SPAQ to the sick child",
-        "Refer the sick child to the nearest health facility and record the referral",
-        "Complete the SPAQ delivery for the other eligible children if they are well"
+        "Do not dose the sick child; the dose is held",
+        "Record the referral with its reason: child sick, child vomiting or allergic reaction",
+        "Tell the family where to go and when"
       ],
       "messages": [
-        "Name the facility to go to and say when to go",
-        "Explain the danger signs that mean going immediately"
+        "The dose resumes at the next visit once the child is cleared"
       ],
       "hcmOutcome": "referred",
       "blockingIfMissed": [
-        "Record which child is unwell and the symptoms described",
-        "Do not give SPAQ to the sick child",
-        "Refer the sick child to the nearest health facility and record the referral"
-      ]
+        "Do not dose the sick child; the dose is held",
+        "Record the referral with its reason: child sick, child vomiting or allergic reaction"
+      ],
+      "_note": "Refer and hold, decided PER CHILD: healthy siblings are still dosed (then the household summary is delivered and the sick child's line is referred)."
     }
   ]
 }
