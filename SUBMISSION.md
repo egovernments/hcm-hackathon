@@ -6,8 +6,8 @@ Every evening a field supervisor has to close the day and set up tomorrow for fi
 
 ## What this submission is today (22 December)
 
-- **Works:** a clickable design mock of the supervisor's web console, plus twelve phone screens. It runs in a browser with no back end.
-- **Not built yet:** the service. No rule runs against real data, and nothing is read from or written to HCM.
+- **Works:** a clickable design mock of the supervisor's web console, plus twelve phone screens, served by our service. The service also answers `/health` and returns the nine rules at `/api/rules`.
+- **Not built yet:** the daily run, the store and the decisions API. No rule runs against real data, the screen still uses sample figures, and nothing is read from or written to HCM.
 - **Data:** every figure in the mock is a sample value. The repo holds no campaign data and no credentials.
 
 Programme documents, in reading order:
@@ -22,10 +22,10 @@ Programme documents, in reading order:
 ## run
 
 ```run
-python3 -m http.server 8080 --directory six-pm-sharp/mock
+cd six-pm-sharp && python3 -m service
 ```
 
-Then open `http://localhost:8080/`. There is nothing to build and no environment variable is needed.
+Then open `http://localhost:8080/`. The service uses the Python standard library only, so there is nothing to install and no environment variable is needed. With Docker: `docker build -t six-pm-sharp six-pm-sharp && docker run -p 8080:8080 six-pm-sharp`.
 
 ## journey
 
@@ -179,7 +179,7 @@ The full plan, with every change, what it depends on and its proof, is in [six-p
 | Wave | Changes | What it delivers | Done when | Status |
 |---|---|---|---|---|
 | 0. Understand and design | W0-01 to W0-05 | Use case claimed, data check, the 42-point plan reviewed, frozen mock, intent, spec and plan | All five changes pushed | Done, 22 December |
-| 1. Working slice on real data | W1-01 to W1-12 | Service skeleton, rules file, daily run, store, decisions, tomorrow's plan, plan check, the screen on the API, deployment | The Close-the-day journey passes on real aggregates from the deployed service | Not started |
+| 1. Working slice on real data | W1-01 to W1-12 | Service skeleton, rules file, daily run, store, decisions, tomorrow's plan, plan check, the screen on the API, deployment | The Close-the-day journey passes on real aggregates from the deployed service | Started: skeleton and rules file built; the rest not started |
 | 2. Follow-up and summaries | W2-01 to W2-04 | No-reply follow-up by the next run, generated day summary, campaign summary, risk lifecycle | An unanswered action reopens by itself; the day summary matches the day's decisions | Not started |
 | 3. Demo | W3-01 to W3-05 | Demo script, slides, video, final `SUBMISSION.md`, a run-through by someone outside the team | That person completes the journey unaided | Not started |
 
@@ -189,7 +189,8 @@ Risks, open questions and decisions are kept in one place each: risks in [plan.m
 
 ## Known gaps
 
-- No service, no API, no real data yet. The next step is the daily run against the shared ClickHouse database and the store for recommendations and decisions.
+- The service is a skeleton: no daily run, no store, no real data yet. The next step is the daily run against the shared ClickHouse database and the store for recommendations and decisions.
+- The Docker build has not been run yet.
 - The phone screens are pictures, not a working app.
 - Thresholds (5% buffer, capacity of about 460 a team a day, 30% for an unusual change) are assumed and need agreeing.
 

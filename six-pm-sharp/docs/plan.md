@@ -8,7 +8,7 @@ Status: **Draft, 2026-12-22. Not yet agreed by the team.**
 
 **What this plan is.**
 - It cuts the work into **changes**, gives their order and what can run in parallel, and names the proof for each.
-- **Wave 0 is done. Wave 1 is planned in detail.** Waves 2 and 3 are outlined.
+- **Wave 0 is done. Wave 1 is planned in detail and has started** (status in §3.1). Waves 2 and 3 are outlined.
 - **Every row is one change:** one branch or commit set, with its proof shown before the next row that depends on it starts.
 - **No owners yet.** The team assigns them when it agrees this plan.
 
@@ -38,9 +38,9 @@ Status: **Draft, 2026-12-22. Not yet agreed by the team.**
 
 | ID | Change | Depends on | Proof (how we know it is done) |
 |---|---|---|---|
-| **W1-01** | **Service skeleton.** Folder, `Dockerfile`, health endpoint on port 8080, settings from the environment, start-up on recorded sample data when there is no database login | W0-05 | `docker build` and run work; the health endpoint answers; a secret scan passes |
+| **W1-01** | **Service skeleton.** Folder, `Dockerfile`, health endpoint on port 8080, settings from the environment, start-up on recorded sample data when there is no database login.<br>**Status 22 Dec: built.** The service starts and serves the screen, `/health` and `/api/rules`; tests pass. **Still open:** `docker build` has not been run, and no secret scan is set up | W0-05 | `docker build` and run work; the health endpoint answers; a secret scan passes |
 | **W1-02** | **Choose the campaign and days** (C1), and write the team mapping (C2) as configuration | W0-02 | One page of row counts for the chosen campaign; the mapping loads |
-| **W1-03** | **Rules file** with the nine rules, their thresholds and versions | W0-05 | The file loads and is validated; each rule has a test that fires and one that stays quiet |
+| **W1-03** | **Rules file** with the nine rules, their thresholds and versions.<br>**Status 22 Dec: partly built.** The file and its validation exist, with tests. **Still open:** the rules are not evaluated yet, so there are no fire and stay-quiet tests | W0-05 | The file loads and is validated; each rule has a test that fires and one that stays quiet |
 | **W1-04** | **Read layer.** One query per need in spec §3, aggregates only | W1-01, W1-02 | Each query's figure matches a hand query for one day |
 | **W1-05** | **Daily run.** Read, evaluate the rules, store the run and its recommendations | W1-03, W1-04, W1-06 | The same day run twice gives the same recommendations (S1); each has its six parts and rule version (S2) |
 | **W1-06** | **Store** with the tables in spec §5 | W1-01 | Tables are created on start; a row written is read back after a restart |
