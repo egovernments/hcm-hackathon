@@ -387,126 +387,25 @@
       "note": "@NotNull. Derived from whether counted > 0, not asked."
     }
   ],
-  "_sopScenariosComment": [
-    "The four core scenarios from specs/smc-scenarios.md, with",
-    "specs/smc-campaign-config.md's corrections applied (no redose record, no",
-    "comment fields). Wording is still DRAFT: WHO 2023 field guide plus the",
-    "four counselling steps made up for the demo. blockingIfMissed lists the",
-    "SOP lines that block the visit when skipped; everything else missed is",
-    "advisory. Name and age-in-months blocking comes from mandatoryFields."
+  "_sopComment": [
+    "The SOP scenarios moved to config/sops/smc.json (one file per campaign);",
+    "'sop' names which file this tenant uses. Each step there carries its own",
+    "ifMissed: blocking or advisory - nothing about which steps block stays",
+    "in code. The empty sopScenarios array below is kept only because the",
+    "shared config loader requires the key (like quantityRule above); the",
+    "brain ignores it and loads the SOP file instead."
   ],
-  "sopScenarios": [
-    {
-      "id": "normal_delivery",
-      "draft": true,
-      "cues": [
-        "who lives here",
-        "is she well",
-        "any fever",
-        "spaq",
-        "malaria medicine",
-        "swallow"
-      ],
-      "requiredActions": [
-        "Ask who lives here and record each name, and age in months for every child under five",
-        "Ask the eligibility questions: is the child well, any fever",
-        "Give today's dose for the age band (SPAQ 1 for 3-11 months, SPAQ 2 for 12-59 months), watched by the worker",
-        "Hand over the tablets for days 2 and 3",
-        "Give the health talk"
-      ],
-      "messages": [
-        "SMC prevents malaria but is not 100% effective, so seek care for any fever",
-        "Do not share medicines",
-        "Keep the empty blister packs",
-        "Say the next visit date",
-        "If the child vomits within 30 minutes, rest 10 minutes and repeat the dose"
-      ],
-      "hcmOutcome": "delivered",
-      "blockingIfMissed": [
-        "Ask the eligibility questions: is the child well, any fever",
-        "Give today's dose for the age band (SPAQ 1 for 3-11 months, SPAQ 2 for 12-59 months), watched by the worker",
-        "Hand over the tablets for days 2 and 3",
-        "Give the health talk"
-      ],
-      "_note": "The checklist items block (smc-scenarios.md core table: name, age in months, checklist items). The vomiting message is an SOP message only - the redose record was removed from HCM."
-    },
-    {
-      "id": "refusal",
-      "draft": true,
-      "cues": [
-        "we don't want",
-        "no thank you",
-        "people say it makes children sick",
-        "relatives told us",
-        "not giving"
-      ],
-      "requiredActions": [
-        "Ask the reason for declining and record it in the caregiver's own words",
-        "Counsel: listen without arguing, answer the specific worry, explain the benefit once, leave the door open",
-        "Respect the decision"
-      ],
-      "messages": [
-        "Side effects are usually mild, such as a little vomiting or tiredness, and the worker stays to watch",
-        "The medicine protects the child from malaria through the rainy season, and it is free",
-        "The family can say yes at the next visit, or ask at the health facility"
-      ],
-      "hcmOutcome": "refused",
-      "blockingIfMissed": [
-        "Ask the reason for declining and record it in the caregiver's own words"
-      ],
-      "_note": "Unable to Deliver: refused. HCM has no comment field; the reason lives in Dastak's record (delivery line refusalReason). A missed counselling step is advisory."
-    },
-    {
-      "id": "head_of_household_away",
-      "draft": true,
-      "cues": [
-        "at work",
-        "not at home",
-        "i look after",
-        "grandmother",
-        "aunt",
-        "come back later"
-      ],
-      "requiredActions": [
-        "Confirm the adult present is the child's caregiver",
-        "Record the name of the adult who received the medicine",
-        "Give today's dose for the age band, watched by the worker",
-        "Give the health talk and ask the adult to pass it on"
-      ],
-      "messages": [
-        "Ask the adult to pass the messages on to the head of household"
-      ],
-      "hcmOutcome": "delivered",
-      "blockingIfMissed": [
-        "Record the name of the adult who received the medicine"
-      ],
-      "_note": "Delivered with the recipient recorded. HCM has no field for the recipient; the name lives in Dastak's record (delivery line recipientName)."
-    },
-    {
-      "id": "health_referral",
-      "draft": true,
-      "cues": [
-        "fever",
-        "has been sick",
-        "not eating",
-        "vomiting",
-        "rash",
-        "clinic"
-      ],
-      "requiredActions": [
-        "Do not dose the sick child; the dose is held",
-        "Record the referral with its reason: child sick, child vomiting or allergic reaction (telling the family to visit a clinic is not recording a referral)",
-        "Tell the family where to go and when"
-      ],
-      "messages": [
-        "The dose resumes at the next visit once the child is cleared"
-      ],
-      "hcmOutcome": "referred",
-      "blockingIfMissed": [
-        "Do not dose the sick child; the dose is held",
-        "Record the referral with its reason: child sick, child vomiting or allergic reaction (telling the family to visit a clinic is not recording a referral)"
-      ],
-      "_note": "Refer and hold, decided PER CHILD: healthy siblings are still dosed (then the household summary is delivered and the sick child's line is referred)."
-    }
-  ]
+  "sop": "smc",
+  "sopScenarios": [],
+  "_framesComment": [
+    "Frame budget for the brain's Claude call (latency: the camera sends up",
+    "to 15 frames at 1280 px). Before the call the brain keeps at most",
+    "maxPerVisit frames - evenly spaced, the first and last always kept - and",
+    "downscales each to longSidePx on its long side. Frames already smaller",
+    "are passed through untouched."
+  ],
+  "frames": {
+    "maxPerVisit": 8,
+    "longSidePx": 768
+  }
 }

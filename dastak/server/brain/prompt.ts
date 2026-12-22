@@ -11,6 +11,7 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import type { VisitCapture, VisitResult } from '../../contracts';
 import type { BrainTenantConfig } from './config';
+import { prepareFrames } from './frames';
 
 export function buildSystemPrompt(config: BrainTenantConfig): string {
   const c = config.campaign;
@@ -24,9 +25,12 @@ export function buildSystemPrompt(config: BrainTenantConfig): string {
 
   const scenarios = config.sopScenarios
     .map((s) => {
-      const actions = s.requiredActions.map((a) => `    - [action] ${a}`).join('\n');
-      const messages = s.messages.map((m) => `    - [message] ${m}`).join('\n');
-      const blocking = s.blockingIfMissed.map((b) => `    - ${b}`).join('\n');
+      const actions = s.requiredActions.map((a) => `    - [action] ${a.item}`).join('\n');
+      const messages = s.messages.map((m) => `    - [message] ${m.item}`).join('\n');
+      const blocking = [...s.requiredActions, ...s.messages]
+        .filter((step) => step.ifMissed === 'blocking')
+        .map((step) => `    - ${step.item}`)
+        .join('\n');
       return [
         `- id: ${s.id} (default household summary: hcmOutcome "${s.hcmOutcome}")`,
         `  cues: ${s.cues.join('; ')}`,
@@ -109,11 +113,16 @@ TRANSCRIPT CAUTIONS
 - Speech recognition garbles names; keep the most plausible spelling as heard. Record what was said, never invent names, ages or counts that were not spoken.`;
 }
 
-/** The user-turn content: visit metadata, transcript, frames, previous result. */
-export function buildUserContent(
+/**
+ * The user-turn content: visit metadata, transcript, frames, previous result.
+ * Async because the frame budget (config.frames: at most maxPerVisit frames,
+ * downscaled to longSidePx) is applied here, before the call.
+ */
+export async function buildUserContent(
   capture: VisitCapture,
+  config: BrainTenantConfig,
   previous?: VisitResult,
-): Anthropic.ContentBlockParam[] {
+): Promise<Anthropic.ContentBlockParam[]> {
   const blocks: Anthropic.ContentBlockParam[] = [];
 
   const meta = [
@@ -142,8 +151,7 @@ export function buildUserContent(
 
   blocks.push({ type: 'text', text });
 
-  for (const frame of capture.frames.slice(0, 8)) {
-    if (!frame) continue;
+  for (const frame of await prepareFrames(capture.frames, config.frames)) {
     blocks.push({
       type: 'image',
       source: { type: 'base64', media_type: 'image/jpeg', data: frame },

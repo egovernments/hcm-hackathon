@@ -89,7 +89,7 @@ export async function analyseVisitWithModel(
 ): Promise<VisitResult> {
   const config = loadBrainConfig();
   const system = buildSystemPrompt(config);
-  const content = buildUserContent(capture, previous);
+  const content = await buildUserContent(capture, config, previous);
 
   // A missing key is operator misconfiguration, not a model failure: throw
   // before the retry loop rather than quietly answering with the fallback.

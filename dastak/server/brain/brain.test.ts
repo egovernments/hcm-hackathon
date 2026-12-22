@@ -9,9 +9,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import sharp from 'sharp';
+
 import type { VisitCapture, VisitResult } from '../../contracts';
 import { analyseVisitWithModel } from './analyse';
 import { loadBrainConfig } from './config';
+import { prepareFrames, sampleFrames } from './frames';
 import { capAdvisory, dropRepeatedAdvisory, enforceGapRules, toVisitResult } from './rules';
 import { parseModelOutput, type RawGap, type RawModelResult } from './schema';
 
@@ -125,10 +128,10 @@ test('optional-field gaps are dropped outright', () => {
   assert.equal(out[0]!.blocking, true);
 });
 
-test('sop gaps block only when the item is in blockingIfMissed', () => {
+test('sop gaps block only when the SOP file marks the step ifMissed blocking', () => {
   const scenario = config.sopScenarios.find((s) => s.id === 'refusal')!;
-  const blockingItem = scenario.blockingIfMissed[0]!;
-  const advisoryItem = scenario.messages[0]!;
+  const blockingItem = scenario.requiredActions.find((s) => s.ifMissed === 'blocking')!.item;
+  const advisoryItem = scenario.messages[0]!.item;
   const out = enforceGapRules(
     [
       gap({ type: 'sop', blocking: true, item: blockingItem, spoken: 'ask why they refused' }),
@@ -139,6 +142,23 @@ test('sop gaps block only when the item is in blockingIfMissed', () => {
   );
   assert.equal(out[0]!.blocking, true);
   assert.equal(out[1]!.blocking, false);
+});
+
+test('dose watched and health talk are advisory: no delivery checklist in HCM for this campaign', () => {
+  const scenario = config.sopScenarios.find((s) => s.id === 'normal_delivery')!;
+  const dose = scenario.requiredActions.find((s) => s.item.includes('watched by the worker'))!;
+  const talk = scenario.requiredActions.find((s) => s.item === 'Give the health talk')!;
+  assert.equal(dose.ifMissed, 'advisory');
+  assert.equal(talk.ifMissed, 'advisory');
+  const out = enforceGapRules(
+    [
+      gap({ type: 'sop', blocking: true, item: dose.item, spoken: 'watch the dose' }),
+      gap({ type: 'sop', blocking: true, item: talk.item, spoken: 'give the health talk' }),
+    ],
+    config,
+    scenario,
+  );
+  assert.deepEqual(out.map((g) => g.blocking), [false, false]);
 });
 
 test('delivery and evidence gaps never block', () => {
@@ -222,6 +242,48 @@ test('parseModelOutput rejects a delivery line pointing at no individual', () =>
   const bad = makeRaw();
   bad.delivery[0]!.individualIndex = 9;
   assert.throws(() => parseModelOutput(JSON.stringify(bad)), /individualIndex/);
+});
+
+// ---------------------------------------------------------------------------
+// Frame budget (config.frames: at most maxPerVisit frames, longSidePx long side)
+// ---------------------------------------------------------------------------
+
+test('sampleFrames picks evenly, first and last always kept', () => {
+  const fifteen = Array.from({ length: 15 }, (_, i) => `f${i}`);
+  assert.deepEqual(sampleFrames(fifteen, 8), ['f0', 'f2', 'f4', 'f6', 'f8', 'f10', 'f12', 'f14']);
+  const three = ['a', 'b', 'c'];
+  assert.deepEqual(sampleFrames(three, 8), three); // fewer than the cap: all kept
+  assert.deepEqual(sampleFrames(fifteen, 2), ['f0', 'f14']);
+});
+
+test('prepareFrames enforces the configured budget: count capped, frames downscaled', async () => {
+  assert.equal(config.frames.maxPerVisit, 8);
+  assert.equal(config.frames.longSidePx, 768);
+
+  const big = (
+    await sharp({
+      create: { width: 1280, height: 720, channels: 3, background: { r: 80, g: 120, b: 60 } },
+    })
+      .jpeg()
+      .toBuffer()
+  ).toString('base64');
+  const small = (
+    await sharp({
+      create: { width: 320, height: 240, channels: 3, background: { r: 10, g: 20, b: 30 } },
+    })
+      .jpeg()
+      .toBuffer()
+  ).toString('base64');
+
+  const out = await prepareFrames([big, '', small, ...Array(12).fill(big)], config.frames);
+  assert.equal(out.length, config.frames.maxPerVisit);
+
+  const meta = await sharp(Buffer.from(out[0]!, 'base64')).metadata();
+  assert.equal(Math.max(meta.width!, meta.height!), config.frames.longSidePx);
+
+  // A frame already inside the budget passes through byte-identical.
+  const untouched = await prepareFrames([small], config.frames);
+  assert.equal(untouched[0], small);
 });
 
 // ---------------------------------------------------------------------------
