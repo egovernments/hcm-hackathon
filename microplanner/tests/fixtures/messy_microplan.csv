@@ -1,11 +1,11 @@
-Microplan district TEST (données fictives / synthetic data),,,,,,,
+Microplan district TEST (synthetic data),,,,,,,
 ,,,,,,,
-Aire de santé,Nom du site,Village/Quartier,Population,Type de résidence,Distance (km),Moyen de transport,Nom du responsable
-CS Alpha,Site Alpha 1,Kalgoa 1,900,Zone Urbaine,0,Moto,Responsable Test
+Health Area,Site Name,Village,Population,Residence Type,Distance (km),Transport,Contact Person
+HA Alpha,Site Alpha 1,Kalgoa 1,900,Urban,0,Motorbike,Test Person
 ,,Kalgoa 2,831,,2,,
 ,,Dembe,600,,5,,
 ,Total Site Alpha 1,,2331,,,,
-CS Beta,Site Beta 1,Mouroum,1200,Zone Rurale,4,Moto,
+HA Beta,Site Beta 1,Mouroum,1200,Rural,4,Motor bike,
 ,,Tikem Nord,450,,7,,
-,,Nouveau Quartier,300,,3,,
+,,New Settlement,300,,3,,
 ,,,,,,,

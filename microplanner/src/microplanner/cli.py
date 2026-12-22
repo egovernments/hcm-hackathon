@@ -17,11 +17,11 @@ from typing import Any
 
 from langgraph.types import Command
 
-from microplanner.domain.models import new_id
-from microplanner.graph.builder import build_graph
-from microplanner.graph.deps import Deps
-from microplanner.integrations.hcm.boundary import StaticBoundarySource
-from microplanner.llm import build_llm
+from microplanner.adapters.hcm.boundary import StaticBoundarySource
+from microplanner.adapters.llm import build_llm
+from microplanner.pipeline.builder import build_graph
+from microplanner.pipeline.deps import Deps
+from microplanner.utils.ids import new_id
 
 
 def auto_answer(checkpoint: dict[str, Any]) -> dict[str, Any]:

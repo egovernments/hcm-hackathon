@@ -1,54 +1,39 @@
 {
   "profile_id": "llin_mass_campaign",
-  "version": 1,
+  "version": 2,
   "label": "LLIN (bed net) mass distribution",
-  "_note": "Values are EXAMPLES from the Chad KRIM-KRIM template. Real values are confirmed at campaign setup (LAYER_DESIGN 2.10a).",
+  "_note": "Assumption values are EXAMPLES. Real values are confirmed by the user at campaign setup (LAYER_DESIGN 2.10a).",
 
   "levels": ["district", "health_area", "settlement"],
 
   "columns": {
-    "health_area":         {"level": "health_area", "synonyms": ["health area", "health centre", "health center", "aire de sante", "centre de sante", "cs", "formation sanitaire"]},
-    "site":                {"level": "delivery_point", "synonyms": ["site", "site name", "nom du site", "point de distribution", "distribution site", "spp", "sfd"]},
-    "settlement":          {"level": "settlement", "synonyms": ["village", "villages", "village/quartier", "villages/quartiers", "quartier", "locality", "localite", "settlement"]},
-    "population":          {"type": "number", "synonyms": ["population", "pop", "total population", "est pop", "nombre d habitants", "habitants"]},
-    "residence_type":      {"type": "enum", "glossary": "residence_type", "synonyms": ["residence type", "type de residence", "milieu", "zone"]},
-    "distance_to_site_km": {"type": "number", "synonyms": ["distance", "distance km", "distance (km)", "distance du site au village", "distance to site"]},
-    "transport_mode":      {"type": "enum", "glossary": "vehicle", "level": "delivery_point", "synonyms": ["transport", "moyen de transport", "means of transport", "vehicle"]},
-    "lat":                 {"type": "number", "synonyms": ["lat", "latitude", "gps lat"]},
-    "lon":                 {"type": "number", "synonyms": ["lon", "long", "lng", "longitude", "gps long"]},
-    "pii":                 {"type": "drop", "synonyms": ["nom", "name of", "telephone", "phone", "contact", "responsable"]}
+    "health_area":         {"description": "Health area or health-facility catchment the village belongs to", "level": "health_area", "hints": ["health area", "health facility", "health centre", "health center", "catchment"]},
+    "site":                {"description": "Distribution site or fixed post that serves the village", "level": "delivery_point", "hints": ["site", "site name", "distribution site", "distribution point", "fixed post"]},
+    "settlement":          {"description": "Village, neighbourhood or locality name", "level": "settlement", "hints": ["village", "villages", "settlement", "locality", "community", "neighbourhood"]},
+    "population":          {"description": "Number of people living there (a count of people, not households)", "type": "number", "hints": ["population", "pop", "total population", "estimated population"]},
+    "residence_type":      {"description": "Urban / rural / camp classification of the settlement", "type": "enum", "values": ["urban", "rural", "rural_dense", "rural_sparse", "refugee_camp", "nomadic_camp"], "hints": ["residence type", "area type", "setting"]},
+    "distance_to_site_km": {"description": "Distance from the village to its site, in km", "type": "number", "hints": ["distance", "distance (km)", "distance to site"]},
+    "transport_mode":      {"description": "Vehicle used to bring stock to the site", "type": "enum", "level": "delivery_point", "values": ["motorbike", "tricycle", "pickup", "truck_6t", "cart", "canoe"], "default": "motorbike", "hints": ["transport", "means of transport", "vehicle"]},
+    "lat":                 {"description": "Latitude in decimal degrees", "type": "number", "hints": ["lat", "latitude"]},
+    "lon":                 {"description": "Longitude in decimal degrees", "type": "number", "hints": ["lon", "long", "longitude"]},
+    "pii":                 {"description": "Names, phone numbers or other personal details of people (dropped, never stored)", "type": "drop", "hints": ["contact person", "contact", "phone", "phone number", "telephone", "focal person", "responsible person"]}
   },
 
   "required_columns": ["health_area", "settlement", "population"],
-
-  "glossary": {
-    "residence_type": {"zone urbaine": "urban", "urban": "urban", "urbain": "urban",
-                       "zone rurale": "rural", "rural": "rural",
-                       "zone rurale - fortement peuplee": "rural_dense", "zone rurale - faiblement peuplee": "rural_sparse",
-                       "camp de refugies": "refugee_camp", "campement nomade": "nomadic_camp"},
-    "vehicle": {"moto": "motorbike", "motorbike": "motorbike", "tricycle": "tricycle",
-                "pick-up": "pickup", "pickup": "pickup", "camion": "truck_6t", "truck": "truck_6t",
-                "charrette": "cart", "cart": "cart", "pirogue": "canoe"}
-  },
 
   "assumptions": [
     {"key": "people_per_household", "value": 5,  "unit": "people",     "source": "profile", "note": "example; confirm at setup"},
     {"key": "people_per_net",       "value": 2,  "unit": "people",     "source": "profile", "note": "LLIN universal coverage: 1 net per 2 people"},
     {"key": "nets_per_bale",        "value": 50, "unit": "nets",       "source": "profile", "note": "supplier-specific; confirm"},
-    {"key": "hh_per_team_day",      "value": 70, "unit": "households", "source": "profile", "note": "example (KRIM-KRIM urban door-to-door)"},
+    {"key": "hh_per_team_day",      "value": 70, "unit": "households", "source": "profile", "note": "example (door-to-door)"},
     {"key": "distribution_days",    "value": 8,  "unit": "days",       "source": "profile"},
     {"key": "agents_per_team",      "value": 2,  "unit": "agents",     "source": "profile"}
   ],
-
-  "defaults": {"delivery_point": {"transport_mode": "motorbike"}},
 
   "lookups": {
     "vehicle": {"key": "vehicle", "columns": ["bales_per_trip", "fuel_l_per_km"],
                 "rows": {"motorbike": [2, 0.05], "tricycle": [22, 0.05], "pickup": [22, 0.15], "truck_6t": [110, 0.18], "cart": [8, 0], "canoe": [15, 0.10]}}
   },
-  "derived_lookups": [
-    {"name": "vehicle_bales_per_trip", "table": "vehicle", "key_field": "transport_mode", "column": "bales_per_trip", "level": "delivery_point"}
-  ],
 
   "formulas": [
     {"output": "households", "level": "settlement",     "expression": "round(population / people_per_household)"},
@@ -60,7 +45,7 @@
     {"output": "teams",      "level": "delivery_point", "expression": "max(1, ceil(households / (hh_per_team_day * distribution_days)))"},
     {"output": "agents",     "level": "delivery_point", "expression": "teams * agents_per_team"},
     {"output": "days",       "level": "delivery_point", "expression": "ceil(households / (hh_per_team_day * teams))"},
-    {"output": "trips",      "level": "delivery_point", "expression": "ceil(bales / vehicle_bales_per_trip)"}
+    {"output": "trips",      "level": "delivery_point", "expression": "ceil(bales / lookup('vehicle', transport_mode, 'bales_per_trip'))"}
   ],
 
   "measures": [

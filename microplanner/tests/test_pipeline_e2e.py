@@ -24,11 +24,11 @@ def test_full_run_with_human_checkpoints(graph: Any, initial_state: dict[str, An
     cfg = {"configurable": {"thread_id": "e2e"}}
     graph.invoke(initial_state, cfg)
 
-    # 1) boundary checkpoint: "Nouveau Quartier" is not in the tenant boundaries
+    # 1) boundary checkpoint: "New Settlement" is not in the tenant boundaries
     pending = _pending(graph, cfg)
     assert pending and pending["type"] == "resolve_boundaries"
     names = {i["name_in_file"] for i in pending["items"]}
-    assert "Nouveau Quartier" in names
+    assert "New Settlement" in names
     resolutions = []
     for item in pending["items"]:
         top = item["candidates"][0] if item["candidates"] else None

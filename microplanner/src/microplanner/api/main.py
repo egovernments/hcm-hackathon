@@ -17,12 +17,12 @@ from fastapi import FastAPI, HTTPException, UploadFile
 from langgraph.types import Command
 from pydantic import BaseModel
 
-from microplanner.config import get_settings
-from microplanner.domain.models import new_id, sha256_bytes
-from microplanner.graph.builder import build_graph
-from microplanner.graph.deps import Deps
-from microplanner.integrations.hcm.boundary import HcmBoundarySource
-from microplanner.llm import build_llm
+from microplanner.adapters.hcm.boundary import HcmBoundarySource
+from microplanner.adapters.llm import build_llm
+from microplanner.core.config import get_settings
+from microplanner.pipeline.builder import build_graph
+from microplanner.pipeline.deps import Deps
+from microplanner.utils.ids import new_id, sha256_bytes
 
 logging.basicConfig(level=get_settings().log_level)
 app = FastAPI(title="Smart Microplanning Tool", version="0.1.0")

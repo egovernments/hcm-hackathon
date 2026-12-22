@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import pytest
 
+from microplanner.adapters.file_readers import RawSheet, read_file
+from microplanner.adapters.llm.fake import FakeLLM
 from microplanner.domain import commands
 from microplanner.domain.models import FieldValue, ValueChoice
 from microplanner.domain.profile import load_profile
-from microplanner.engine.formulas import FormulaError, evaluate, round_half_up, variables
-from microplanner.graph.state import merge_issues
-from microplanner.ingest.mapping import map_sheet
-from microplanner.ingest.reader import read_file
+from microplanner.pipeline.state import merge_issues
+from microplanner.services.calculation.formulas import FormulaError, evaluate, round_half_up, variables
+from microplanner.services.ingestion.column_mapping import map_sheet
 from tests.conftest import FIXTURES
 
 
@@ -31,16 +32,106 @@ def test_formula_missing_variable() -> None:
         evaluate("population / 2", {})
 
 
-# ---------- mapping
-def test_mapping_finds_header_and_drops_pii() -> None:
-    sheet = read_file("F1", FIXTURES / "messy_microplan.csv")[0]
-    m = map_sheet(sheet, load_profile("llin_mass_campaign"), auto_accept=90)
+# ---------- formulas: lookup tables
+def test_formula_lookup_function() -> None:
+    profile = load_profile("llin_mass_campaign")
+    expr = "ceil(bales / lookup('vehicle', transport_mode, 'bales_per_trip'))"
+    env = {"bales": 24, "transport_mode": "tricycle"}
+    assert evaluate(expr, env, {"lookup": profile.lookup}) == 2
+    with pytest.raises(FormulaError, match="lookup"):
+        evaluate(expr, env)  # lookup() not provided -> not callable
+
+
+# ---------- mapping (code only: AI unavailable)
+PROFILE = "llin_mass_campaign"
+
+
+def _sheet() -> RawSheet:
+    return read_file("F1", FIXTURES / "messy_microplan.csv")[0]
+
+
+def test_mapping_without_ai_finds_header_values_and_pii() -> None:
+    m = map_sheet(_sheet(), load_profile(PROFILE), auto_accept=90)
     assert m is not None and m.header_row == 2 and not m.missing_required
     fields = {c.header: c.field for c in m.columns}
-    assert fields["Aire de santé"] == "health_area"
-    assert fields["Village/Quartier"] == "settlement"
-    assert fields["Nom du site"] == "site"
-    assert fields["Nom du responsable"] == "pii"
+    assert fields["Health Area"] == "health_area"
+    assert fields["Village"] == "settlement"
+    assert fields["Site Name"] == "site"
+    assert fields["Contact Person"] == "pii"
+    assert {v.raw: v.code for v in m.value_maps["transport_mode"]} == {
+        "Motorbike": "motorbike",
+        "Motor bike": "motorbike",  # fuzzy, still confident
+    }
+    assert not m.needs_confirmation  # code alone is confident about everything in this file
+
+
+# ---------- mapping (AI first)
+def _fake_ai(column_answers: dict[str, str], value_answers: dict[tuple[str, str], str]) -> FakeLLM:
+    llm = FakeLLM()
+    llm.register(
+        "_AIColumns",
+        lambda _p: {
+            "columns": [
+                {"header": h, "field": f, "confidence": 0.9, "reason": "test"}
+                for h, f in column_answers.items()
+            ]
+        },
+    )
+    llm.register(
+        "_AIValues",
+        lambda _p: {
+            "values": [
+                {"field": f, "raw": r, "code": c, "confidence": 0.9} for (f, r), c in value_answers.items()
+            ]
+        },
+    )
+    return llm
+
+
+AI_COLUMNS = {
+    "Health Area": "health_area",
+    "Site Name": "site",
+    "Village": "settlement",
+    "Population": "population",
+    "Residence Type": "residence_type",
+    "Distance (km)": "distance_to_site_km",
+    "Transport": "transport_mode",
+    "Contact Person": "pii",
+}
+AI_VALUES = {
+    ("transport_mode", "Motorbike"): "motorbike",
+    ("transport_mode", "Motor bike"): "motorbike",
+    ("residence_type", "Urban"): "urban",
+    ("residence_type", "Rural"): "rural",
+}
+
+
+def test_ai_and_code_agree_so_nothing_to_confirm() -> None:
+    m = map_sheet(_sheet(), load_profile(PROFILE), auto_accept=90, llm=_fake_ai(AI_COLUMNS, AI_VALUES))
+    assert m is not None
+    assert {c.method for c in m.columns} == {"llm+rule"}
+    assert not m.needs_confirmation
+
+
+def test_ai_disagreement_goes_to_human() -> None:
+    columns = {**AI_COLUMNS, "Distance (km)": "unmapped", "Village": "site", "Site Name": "settlement"}
+    m = map_sheet(_sheet(), load_profile(PROFILE), auto_accept=90, llm=_fake_ai(columns, AI_VALUES))
+    assert m is not None and m.needs_confirmation
+    village = next(c for c in m.columns if c.header == "Village")
+    assert (village.field, village.rule_field, village.confirmed) == ("site", "settlement", False)
+    distance = next(c for c in m.columns if c.header == "Distance (km)")
+    assert distance.field == "distance_to_site_km" and not distance.confirmed  # code was sure, AI was not
+
+
+def test_ai_cannot_invent_fields_or_codes() -> None:
+    columns = {**AI_COLUMNS, "Population": "total_people"}  # not a profile field
+    values = {**AI_VALUES, ("transport_mode", "Motorbike"): "helicopter"}  # not an allowed code
+    m = map_sheet(_sheet(), load_profile(PROFILE), auto_accept=90, llm=_fake_ai(columns, values))
+    assert m is not None
+    population = next(c for c in m.columns if c.header == "Population")
+    assert population.field == "population" and not population.confirmed  # AI answer dropped -> code's
+    moto = m.value_code("transport_mode", "Motorbike")
+    assert moto is not None and moto.code == "motorbike" and not moto.confirmed
 
 
 # ---------- commands

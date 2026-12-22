@@ -34,11 +34,11 @@ Krishnadev never waits for Vansh.**
 ### Krishnadev: Ingest (Layer 1)
 | # | Task | Done when |
 |---|---|---|
-| K1 | **C1/C2:** add `record_id` to settlement matches; add `file_id`/`sheet` to `excluded_rows` | Contract test is updated, and so are the golden files (shared PR) |
+| K1 | **C1:** add `record_id` to settlement matches (C2 is already done) | Contract test is updated, and so are the golden files (shared PR) |
 | K2 | xlsx robustness: several sheets, merged cells, header across 2 rows, blank columns | New messy synthetic fixtures pass |
 | K3 | Better subtotal detection: label **or** sum-check (a row equals the sum of the rows above it) | Fixture with an unlabelled subtotal is excluded |
 | K4 | More PII patterns: phone regex in any column, columns named like person names | A `pii_dropped` count covers them |
-| K5 | LLM column mapping: tune `map_columns.md`, add a schema test with FakeLLM, and do one manual run with real Claude | Odd headers map; output is still pointers only |
+| K5 | AI mapping is built (columns + values, D16): tune `map_columns.md` / `map_values.md` on odd synthetic headers and do one manual run with real Claude | Odd headers map; output is still pointers only |
 | K6 | Multiple files per plan: merge records and detect the same village appearing in two files | Raises an issue (`ingest_duplicate_across_files`) |
 
 ### Vansh: Plan & engine (Layers 2–3)
@@ -89,7 +89,7 @@ Krishnadev never waits for Vansh.**
 | Hotspot | Rule |
 |---|---|
 | `domain/models.py` | Only add fields. Changes go through a contract PR (CONTRACT §4). |
-| `graph/builder.py` | Only add your own nodes and edges. Do it in a separate small PR and say so in chat. |
+| `pipeline/builder.py` | Only add your own nodes and edges. Do it in a separate small PR and say so in chat. |
 | `profiles/*.json` | Stick to your keys (CONTRACT §1). |
 | `tests/test_pipeline_e2e.py` | Add your assertions in your own `# --- Krishnadev` / `# --- Vansh` block |
 | `pyproject.toml` / `uv.lock` | Add a dependency only in its own PR. After pulling, run `uv sync`. |

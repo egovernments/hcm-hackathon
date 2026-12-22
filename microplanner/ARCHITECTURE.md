@@ -44,12 +44,12 @@ The PM's six pain points we solve:
 
 | # | Pain point | Where we solve it |
 |---|---|---|
-| 1 | Every file has a different shape | `ingest/` — header detection, column mapping (rules → fuzzy → AI), extraction |
-| 2 | Village names don't match official boundaries | `matching/` + `resolve_boundaries` human checkpoint |
-| 3 | Numbers are wrong / inconsistent | `engine/` recalculates everything from formulas; `checks/` flags mismatches |
+| 1 | Every file has a different shape | `services/ingestion/`: header detection, AI-first column and value mapping (checked by code), extraction |
+| 2 | Village names don't match official boundaries | `services/boundary_matching/` + `resolve_boundaries` human checkpoint |
+| 3 | Numbers are wrong / inconsistent | `services/calculation/` recalculates everything from formulas; `services/validation/` flags mismatches |
 | 4 | Nobody knows where a number came from | **Lineage** on every value (file, sheet, cell, or formula) |
-| 5 | No guidance on better choices | `suggest/` (e.g. transport) + `review` human checkpoint |
-| 6 | Output isn't in a usable format | `export/` → our generic **Microplan Package**; HCM export later |
+| 5 | No guidance on better choices | `services/suggestions/` (e.g. transport) + `review` human checkpoint |
+| 6 | Output isn't in a usable format | `services/export/` → our generic **Microplan Package**; HCM export later |
 
 **Not in scope:** ML training, demos-first work, generic multi-platform support (see D12).
 
@@ -79,17 +79,21 @@ Full discussion is in `docs/LAYER_DESIGN.md` (kept locally, not in git; ask Vans
 
 | ID | Decision | Consequence in code |
 |---|---|---|
-| D1 | **No RAG.** The agent gets domain context through `get_context(name)` returning curated JSON. | `llm/context.py`, `src/microplanner/context/*.json` |
+| D1 | **No RAG.** The agent gets domain context through `get_context(name)` returning curated JSON. | `adapters/llm/context.py`, `src/microplanner/context/*.json` |
 | D2 | **AI never writes numbers.** It returns pointers (column → field, name → code). A reconciliation **gate** proves every number traces back to an uploaded cell. | `checks/gate.py`, structured-output schemas contain no numeric data fields |
 | D3 | One predefined canonical structure. | `domain/models.py`, `domain/package.py` |
 | D4–D7 | Files may be combined or separate; keep both submitted and computed values and show the comparison; no linking to external IDs at ingest. | `FieldValue.submitted/computed`, `mismatch` flag |
-| D8 | **Drop PII** (names, phones) at extraction. Count it, never store it. | `ingest/extract.py`, `pii_dropped` issue |
+| D8 | **Drop PII** (names, phones) at extraction. Count it, never store it. | `services/ingestion/record_extraction.py`, `pii_dropped` issue |
 | D9 | Synthetic test data only. Real microplans never enter git. | `tests/fixtures/` |
 | D10 | Uploaded files contain **only ground data**. Strategy (assumptions, formulas) comes from the profile + the user. | `profiles/*.json`, `set_assumption` command |
-| D11 | Boundary matching: user picks a scope → fuzzy match top-down inside it → human resolves the rest. | `matching/boundaries.py`, `resolve_boundaries` |
+| D11 | Boundary matching: user picks a scope → fuzzy match top-down inside it → human resolves the rest. | `services/boundary_matching/matcher.py`, `resolve_boundaries` |
 | D12 | **HCM-specific for now.** Use eGov/HCM services directly. The engine keeps its own internal format; only the export is HCM-shaped. | `integrations/hcm/`, `export/` |
 | D13 | Product flow above; our package is the primary goal. | §2 |
-| D14 | **LangGraph** orchestrates; nodes call plain functions (no lock-in). | `graph/` |
+| D14 | **LangGraph** orchestrates; nodes call plain functions (no lock-in). | `pipeline/` |
+| D15 | **Self-explanatory folders:** `services/` (business logic), `adapters/` (outside world), `utils/` (generic helpers), `core/` (settings), `pipeline/` (flow). | §4, §7 |
+| D16 | **AI-first mapping, checked by code.** The AI maps every column and every category value (pointers only). Code cross-checks; agreement means auto-confirmed, disagreement goes to the human. If the AI is unavailable, code alone decides and the human confirms the rest. | `services/ingestion/column_mapping.py` |
+| D17 | **Input data is in English.** No French or other synonyms; profile `hints` are optional English examples. | profiles, fixtures |
+| D18 | **Own database** for the microplanner (Postgres + PostGIS). The eGov DB is read-only and is only used through HCM APIs. | planned: `adapters/db/` |
 
 > Default values in profiles (people per net, nets per bale…) are **examples**, not universal truths.
 > They are always shown to the user and can be changed. Never hardcode them in Python.
@@ -98,41 +102,43 @@ Full discussion is in `docs/LAYER_DESIGN.md` (kept locally, not in git; ask Vans
 
 ## 4. System architecture
 
-Hexagonal (ports & adapters): the core is pure Python with no I/O; adapters sit at the edges.
+Hexagonal (ports & adapters). Every folder answers one question:
+
+| Folder | Question it answers | May import |
+|---|---|---|
+| `api/`, `cli.py` | How does a user reach the engine? (HTTP, terminal) | everything |
+| `pipeline/` | In which order do the steps run, and where do we pause for a human? (LangGraph) | `services`, `domain`, `adapters` (via `Deps`) |
+| `services/` | **What is the business logic of each step?** Pure functions, one sub-folder per stage | `domain`, `utils`, adapter *interfaces* |
+| `domain/` | What are the things we talk about? (models, commands, profile, package) | `utils`, `core` |
+| `adapters/` | How do we talk to the outside world? (files, Claude, HCM, later the DB) | `domain`, `utils`, `core` |
+| `utils/` | Small generic helpers with no business meaning (text, ids, numbers) | nothing in this project |
+| `core/` | Settings (and later logging) | nothing in this project |
 
 ```
-              ┌──────────────── adapters (I/O) ─────────────────┐
-  HTTP  ───►  │ api/main.py (FastAPI)      cli.py               │
-              └───────────────┬──────────────────────────────────┘
-                              ▼
-              ┌──────────── orchestration ──────────────────────┐
-              │ graph/  LangGraph StateGraph, checkpointer,      │
-              │         interrupts (human checkpoints)           │
-              └───────────────┬──────────────────────────────────┘
-                              ▼  nodes call ↓ pure functions
-  ┌─────────────────────────── core (pure, tested) ─────────────────────────────┐
-  │ ingest/   reader · mapping · extract      matching/  boundary fuzzy match   │
-  │ plan/     build canonical plan            engine/    formulas · recalculate │
-  │ checks/   rules · gate                    suggest/   transport …            │
-  │ export/   package builder                 domain/    models · commands ·    │
-  │                                                      profile · package      │
-  └──────────────────────────────┬───────────────────────────────────────────────┘
-                                 ▼ ports (Protocols)
-              ┌──────────────────┴───────────────────────────────┐
-              │ LLMProvider:  ClaudeProvider | FakeLLM            │
-              │ BoundarySource: HcmBoundarySource | StaticBoundarySource │
-              └──────────────────────────────────────────────────┘
+  user ──► api/ · cli.py
+              │
+              ▼
+           pipeline/   LangGraph: builder (the flow), state, deps, nodes/ (thin glue)
+              │  each node calls ↓
+              ▼
+           services/   ingestion · boundary_matching · planning · calculation ·
+              │        validation · suggestions · export          (pure business logic)
+              │  uses ↓                           receives ↓ (as arguments, through interfaces)
+              ▼                                   │
+           domain/     models · commands ·        adapters/  file_readers · llm · hcm · (db)
+                       profile · package
+                    utils/ (text, ids, numbers) · core/ (config) are used by all of the above
 ```
 
 **Rules of the layers**
 
-- `domain/` imports nothing from other packages in this project.
-- Core modules (`ingest`, `matching`, `plan`, `engine`, `checks`, `suggest`, `export`) import only
-  `domain/` and receive their dependencies as arguments. **No network, no LLM import, no global state.**
-  (`ingest/mapping.py` takes an `LLMProvider` *argument*; it does not build one.)
-- `graph/nodes/*` are thin glue: read state → call core → return a state update.
-- Adapters (`llm/`, `integrations/`) implement Protocols from `llm/base.py` and
-  `integrations/hcm/boundary.py`. Swap implementations in `graph/deps.py`, never inside core code.
+- `utils/` and `core/` import nothing else from this project. `domain/` imports only those two.
+- `services/` never builds an adapter and never does I/O itself. It receives what it needs as
+  arguments: `services/ingestion/column_mapping.py` gets an `LLMProvider`, `pipeline/nodes/boundaries.py`
+  passes it boundary nodes, and so on. **No network, no LangGraph, no global state.**
+- `pipeline/nodes/*` are thin glue: read state → call a service → return a state update.
+- Adapters implement small interfaces (`FileReader`, `LLMProvider`, `BoundarySource`). Swap
+  implementations in `pipeline/deps.py`, never inside services.
 
 ---
 
@@ -167,7 +173,7 @@ in the checkpointer, and the API returns the payload to the UI. The UI answers w
 > `interrupt()`. Keep the expensive work (LLM calls, matching) in the node *before* the checkpoint, so
 > it never runs twice. Code before `interrupt()` in a checkpoint node must be cheap and idempotent.
 
-### State contract (`graph/state.py`)
+### State contract (`pipeline/state.py`)
 
 State is a `TypedDict` of **JSON-serialisable values only** (dicts/lists/str/num). Store Pydantic
 models with `model_dump(mode="json")`, rebuild with `Model.model_validate(d)`. Never put objects,
@@ -193,8 +199,9 @@ All in `domain/`. The DBML version of the full model (for the database later) is
 
 ### Entities and links
 
-`Entity(entity_id, kind, name, parent_id, boundary_code)` with `kind` ∈
-`district | health_area | delivery_point | settlement`. A settlement is served by a delivery point via
+`Entity(entity_id, kind, level, name, parent_id, boundary_code, lat, lon)`. `kind` ∈
+`area | delivery_point | settlement` says *what* it is; `level` (`district`, `health_area`, `site`,
+`settlement`) says *where* it sits in the tree. A settlement is served by a delivery point via
 `service_links`. IDs are stable (`stable_id(...)`): re-running on the same file gives the same IDs.
 
 ### FieldValue: one number, fully explained
@@ -220,10 +227,10 @@ Every user or agent change goes through `domain/commands.py`:
 
 | Command | What it does |
 |---|---|
-| `set_override(data, entity_id, field, value, reason, actor)` | Human override (reason required) |
-| `choose_value(data, entity_id, field, choice, actor)` | Pick submitted vs computed |
-| `set_assumption(data, key, value, actor)` | Change a strategy assumption |
-| `decide_issue(data, issue_id, decision, note, actor)` | Accept / reject an issue or suggestion |
+| `set_override(field_values, entity_id, field, value, *, reason, actor, actor_id, dry_run)` | Human override (reason required) |
+| `choose_value(field_values, entity_id, field, choice, *, actor, actor_id, dry_run)` | Pick submitted vs computed vs override |
+| `set_assumption(assumptions, key, value, *, actor, actor_id, dry_run)` | Change a strategy assumption |
+| `decide_issue(issue, decision, *, note, actor_id)` | Accept / edit / reject an issue or suggestion |
 
 Each command **deep-copies** the input and returns `(new_data, Event)`. With `dry_run=True` it
 validates without changing anything (used for previews). It raises `CommandError` on invalid input.
@@ -234,29 +241,34 @@ Events are appended to `state["events"]`: that is our audit log and undo history
 ### Issues
 
 `Issue(issue_id, rule, severity: info|warning|error|fatal, message, entity_id?, status, dedupe_key,
-suggested_fix?)`. `fatal` stops the graph (see routes in `graph/builder.py`). `suggested_fix` is a
+suggested_fix?)`. `fatal` stops the graph (see routes in `pipeline/builder.py`). `suggested_fix` is a
 command description, e.g. `{"command":"set_override","entity_id":…,"field":"transport_mode","value":"tricycle"}`.
 Accepting a suggestion in `review` executes exactly that command.
 
 ### Campaign Profile (`profiles/<campaign>.json`, loaded by `domain/profile.py`)
 
 Data, not code. It contains:
-- **columns**: canonical fields with FR/EN synonyms, `pii: true` for fields to drop
-- **required_columns**
-- **glossaries**: e.g. `"urbain" → "urban"`
-- **assumptions**: defaults with labels (examples only)
-- **lookups**: e.g. vehicle → bales_per_trip
-- **formulas**: per entity kind, using the safe expression language (below)
-- **measures**: which fields become package Facts
-- **suggestion_rules**
+| Key | Question it answers | Example |
+|---|---|---|
+| `columns` | Which fields can a row have? (the AI's target list) | `population`: `{type: number, description: "Number of people…"}`; `transport_mode`: `{type: enum, values: [motorbike, tricycle, …], default: motorbike}`; `pii`: `{type: drop}` |
+| `required_columns` | Without which fields can't we plan? | health_area, settlement, population |
+| `assumptions` | Which strategy numbers? (**examples**, the user confirms) | people_per_net = 2 |
+| `lookups` | Which reference tables? | vehicle → bales_per_trip: motorbike 2, tricycle 22 |
+| `formulas` | What is the maths, per level? | `trips = ceil(bales / lookup('vehicle', transport_mode, 'bales_per_trip'))` |
+| `measures` | Which fields are exported, under which generic code? | site `bales` → `commodity.llin.bales` (section commodities) |
+| `totals_headline`, `dictionary` | Labels for the package and UI | |
+| `suggestion_rules` | Settings for suggestions | transport: min_trips_saved 5, candidates [tricycle, pickup] |
+
+`hints` on a column are optional English header examples: they help the AI and let code cross-check it.
 
 A new campaign type means a new JSON file plus a test. Python changes only if it needs a new
 *kind* of logic.
 
-### Formula language (`engine/formulas.py`)
+### Formula language (`services/calculation/formulas.py`)
 
-A whitelist AST evaluator, so there is **never `eval`**. It allows numbers, variables,
-`+ - * / // % **`, comparisons, and `ceil floor round min max abs`.
+A whitelist AST evaluator, so there is **never `eval`**. It allows numbers, `'text'`, variables,
+`+ - * / % **`, parentheses, `ceil floor round min max abs`, and `lookup('table', key, 'column')`
+(provided by the calculation service). The result must be a number.
 `round` is Excel-style half-up, so 2.5 becomes 3. Example:
 `bales = ceil(nets / nets_per_bale)`.
 
@@ -265,8 +277,8 @@ A whitelist AST evaluator, so there is **never `eval`**. It allows numbers, vari
 This is the fixed output, generic across campaign types: `header`, `dictionary`, `geography`,
 `strategy`, `results`, `schedule`, `quality` and `lineage`.
 
-`results` holds five sections of `Fact(entity_id, measure, value, unit, lineage)`: population,
-targets, commodities, operations and logistics.
+`results` holds five sections of `Fact(measure, entity, value, unit, origin, lineage, formula)`:
+**targets, workforce, commodities, logistics, cost**.
 
 The full spec, tested against LLIN, polio, SMC and IRS, is in `docs/MICROPLAN_PACKAGE_SPEC.md`.
 
@@ -284,22 +296,26 @@ microplanner/
 ├── .env.example             ← copy to .env
 ├── docker-compose.yml       ← local Postgres+PostGIS (later: persistence)
 ├── src/microplanner/
-│   ├── config.py            ← Settings (env vars MP_*)
-│   ├── cli.py               ← `microplanner run …`
-│   ├── api/main.py          ← FastAPI (thin)
-│   ├── domain/              ← models, commands, profile, package   (no deps)
-│   ├── ingest/              ← reader (csv/xlsx), mapping, extract
-│   ├── matching/            ← boundary fuzzy matching
-│   ├── plan/                ← build canonical plan from records
-│   ├── engine/              ← formulas, recalculate
-│   ├── checks/              ← rule registry, reconciliation gate
-│   ├── suggest/             ← suggestion generators
-│   ├── export/              ← package builder (later: HCM exporters)
-│   ├── llm/                 ← LLMProvider port, Claude + Fake adapters, prompts/, context
-│   ├── integrations/hcm/    ← HCM service clients (boundary; later MDMS, project-factory)
-│   ├── graph/               ← state, deps, builder, nodes/
-│   ├── profiles/            ← campaign profiles (JSON)
-│   └── context/             ← get_context() JSON (D1)
+│   ├── cli.py                     ← `microplanner run …`
+│   ├── api/main.py                ← FastAPI (thin)
+│   ├── pipeline/                  ← LangGraph: state, deps, builder (the flow), nodes/
+│   ├── services/                  ← BUSINESS LOGIC (pure)
+│   │   ├── ingestion/             ← column_mapping (AI-first + code check), record_extraction
+│   │   ├── boundary_matching/     ← matcher (fuzzy, top-down inside the scope)
+│   │   ├── planning/              ← build_plan (records → entities + field values)
+│   │   ├── calculation/           ← formulas (safe evaluator), recalculate
+│   │   ├── validation/            ← rules (registry), gate (D2 proof)
+│   │   ├── suggestions/           ← transport …
+│   │   └── export/                ← package_builder (later: HCM exporters)
+│   ├── adapters/                  ← OUTSIDE WORLD
+│   │   ├── file_readers/          ← base (RawSheet, FileReader), csv_reader, xlsx_reader, registry
+│   │   ├── llm/                   ← LLMProvider, ClaudeProvider, FakeLLM, prompts/, get_context
+│   │   └── hcm/                   ← boundary client (later MDMS, project-factory)
+│   ├── domain/                    ← models, commands, profile, package
+│   ├── utils/                     ← text (norm, slug), ids (new_id, stable_id), numbers (to_number)
+│   ├── core/                      ← config (Settings, env vars MP_* + ANTHROPIC_API_KEY)
+│   ├── profiles/                  ← campaign profiles (JSON)
+│   └── context/                   ← get_context() JSON (D1)
 └── tests/
     ├── conftest.py          ← fixtures: fake_llm, deps, graph, initial_state
     ├── fixtures/            ← synthetic messy CSV + boundary tree
@@ -335,14 +351,15 @@ microplanner/
 
 AI is used only where rules can't do the job, and it never owns a number.
 
-1. **Code first, AI last.** Exact synonym → fuzzy → AI, only for what is left over.
-   For example, `ingest/mapping.py` calls the LLM only for columns that rules and fuzzy matching couldn't map.
+1. **AI first, checked by code (D16).** The AI proposes, code cross-checks, a human settles disagreements.
+   For example, `services/ingestion/column_mapping.py` asks the AI for every column; a column is only
+   auto-confirmed when code independently reaches the same answer.
 2. **Pointers, not numbers (D2).** Output schemas return choices from an allowed list, such as a field name, a boundary code or a row index. They have no free-form numeric data. Validate the answer against the allowed list, and drop anything outside it.
-3. **AI answers start unconfirmed.** Anything the AI decides is marked unconfirmed and goes to a human checkpoint.
+3. **AI answers alone are never final.** An AI answer that code doesn't confirm goes to a human checkpoint.
 4. **Structured output only.** Use `LLMProvider.structured(system, prompt, schema)` with a Pydantic schema. Don't parse free text.
 5. **Context through `get_context(name)` (D1).** Curated JSON lives in `src/microplanner/context/`. There is no RAG or vector database.
-6. **Prompts live in files** under `llm/prompts/*.md`, loaded with `load_prompt(name)`. They are reviewed in PRs like code.
-7. **No PII to the LLM.** Send headers and sample values only after PII columns have been dropped.
+6. **Prompts live in files** under `adapters/llm/prompts/*.md`, loaded with `load_prompt(name)`. They are reviewed in PRs like code.
+7. **No PII to the LLM.** Send headers, and distinct values of category (enum) columns only. Never send other cell values.
 8. **Tests never call the real API.** Use `FakeLLM` and register a handler per schema. CI must pass offline.
 9. **Handle failure.** `ClaudeProvider` raises `LLMRefusalError` or `LLMError`. A node must catch these, log them, raise an `Issue` and carry on with the rule-based result. A pipeline run must never crash because of the LLM.
 10. **Model and effort come from config** (`MP_LLM_MODEL`, `MP_LLM_EFFORT`). Never hardcode them. `ClaudeProvider` turns on server-side refusal fallbacks (`fallbacks="default"`).
@@ -359,7 +376,7 @@ To add an AI step:
 
 ## 10. HCM integration
 
-Code lives in `integrations/hcm/`. Always use Protocols so tests can use the static fakes.
+Code lives in `adapters/hcm/`. Always use Protocols so tests can use the static fakes.
 
 **Verified in the HCM code:**
 - **Boundaries:** call `POST {base}/boundary-service/boundary-relationships/_search?tenantId=&hierarchyType=&codes=&includeChildren=true`, with body `{RequestInfo}`.
@@ -381,13 +398,13 @@ Code lives in `integrations/hcm/`. Always use Protocols so tests can use the sta
 
 ## 11. How to work on a node
 
-### The node contract (`graph/nodes/_base.py`)
+### The node contract (`pipeline/nodes/_base.py`)
 
 ```python
 @node("my_node")
 def my_node(state: PlanState, *, deps: Deps) -> dict[str, Any]:
-    profile = deps.profile(state["campaign_type"])      # dependencies come from deps
-    result = my_core_function(state["records"], profile)  # pure function in a core module
+    profile = deps.profile(state["campaign_type"])  # dependencies come from deps
+    result = my_service_function(state["records"], profile)  # pure function in services/
     return {"my_key": result, "issues": [...], "events": [...]}  # only the keys you changed
 ```
 
@@ -396,29 +413,28 @@ A node must:
 - Not mutate `state`. Return a new update.
 - Do no I/O except through `deps`.
 - Not raise on bad data. Turn it into an `Issue`. Raise only on programming errors.
-- Keep logic in core modules. A node body should be about 10–30 lines.
+- Keep logic in `services/`. A node body should be about 10–30 lines.
 
 ### Add a new node
 
-1. Write the logic as a pure function in the right core module, with unit tests.
-2. Add the node in `graph/nodes/<layer>.py` with `@node("name")`.
-3. If it needs new state keys, add them to `graph/state.py` and document them here in §5.
-4. Wire it in `graph/builder.py`: `add_node` and edges.
+1. Write the logic as a pure function in the right `services/<stage>/` module, with unit tests.
+2. Add the node in `pipeline/nodes/<layer>.py` with `@node("name")`.
+3. If it needs new state keys, add them to `pipeline/state.py` and document them here in §5.
+4. Wire it in `pipeline/builder.py`: `add_node` and edges.
 5. Extend `tests/test_pipeline_e2e.py` if it changes the flow.
 
 ### Add a check rule
 
 ```python
 @rule("population_too_high")
-def population_too_high(plan: PlanData) -> list[Issue]:
-    ...
+def population_too_high(plan: PlanData) -> list[Issue]: ...
 ```
 
-Add it in `checks/rules.py`. It is picked up automatically by `run_checks`. Give every issue a `dedupe_key`.
+Add it in `services/validation/rules.py`. It is picked up automatically by `run_checks`. Give every issue a `dedupe_key`.
 
 ### Add a suggestion
 
-Write a function in `suggest/` that returns `Issue`s with a `suggested_fix` command. Call it from the `suggest` node. The `review` node already applies accepted fixes and triggers a recalculation.
+Write a function in `services/suggestions/` that returns `Issue`s with a `suggested_fix` command. Call it from the `suggest` node. The `review` node already applies accepted fixes and triggers a recalculation.
 
 ### Add a campaign type
 
@@ -434,15 +450,15 @@ One owner per layer. The owner reviews every PR touching that layer. Look for `T
 
 | Layer | Nodes / modules | Owner | Next tasks |
 |---|---|---|---|
-| L1 Ingest | `receive, read_files, map_columns, confirm_mapping, extract_records` · `ingest/` | _TBD_ | multi-sheet xlsx, merged cells, LLM mapping prompt tuning, multi-file merge |
-| L4 Boundaries | `match_boundaries, resolve_boundaries` · `matching/`, `integrations/hcm/boundary.py` | _TBD_ | localization names, real HCM call, map / lat-long resolution, phonetic matching |
-| L2/L3 Plan & engine | `build_plan, run_checks, gate, recalculate` · `plan/ engine/ checks/` | _TBD_ | more rules, gate on all measures, assumptions UI commands, scenarios |
-| L5–L7 Insights & export | `compare_sources, suggest, review, export_package` · `suggest/ export/` | _TBD_ | external comparison (Layer 6), more suggestions, HCM export (option A) |
-| Platform | `api/ cli.py config.py graph/builder.py` · CI · DB | _TBD_ | Postgres checkpointer, persistence, auth, UI endpoints |
+| L1 Ingest | `receive, read_files, map_columns, confirm_mapping, extract_records` · `services/ingestion/`, `adapters/file_readers/` | _TBD_ | multi-sheet xlsx, merged cells, LLM mapping prompt tuning, multi-file merge |
+| L4 Boundaries | `match_boundaries, resolve_boundaries` · `services/boundary_matching/`, `adapters/hcm/` | _TBD_ | localization names, real HCM call, map / lat-long resolution, phonetic matching |
+| L2/L3 Plan & engine | `build_plan, run_checks, gate, recalculate` · `services/planning/ calculation/ validation/` | _TBD_ | more rules, gate on all measures, assumptions UI commands, scenarios |
+| L5–L7 Insights & export | `compare_sources, suggest, review, export_package` · `services/suggestions/ export/` | _TBD_ | external comparison (Layer 6), more suggestions, HCM export (option A) |
+| Platform | `api/ cli.py core/ pipeline/builder.py adapters/db/` · CI · DB | _TBD_ | Postgres checkpointer, persistence, auth, UI endpoints |
 
 Team: Vansh Aggarwal (lead), Krishnadev, Shanoor. Fill this table in during the first sync.
 
-**Shared files** need a heads-up in the team chat before you edit them: `domain/*`, `graph/state.py`, `graph/builder.py`, `pyproject.toml` and the package spec.
+**Shared files** need a heads-up in the team chat before you edit them: `domain/*`, `pipeline/state.py`, `pipeline/builder.py`, `pyproject.toml` and the package spec.
 
 ---
 
@@ -475,7 +491,7 @@ MP_ENV=test uv run pytest -q
 - **Comments** explain *why*. Mark unfinished work as `TODO(<layer or name>): …`.
 - Make imports absolute (`from microplanner.domain.models import Issue`). Don't use star imports.
 - Don't use `print` in library code; use `logging.getLogger(__name__)`. `print` is fine in `cli.py`.
-- No magic numbers in logic. Thresholds go in `config.py`, campaign values in profiles.
+- No magic numbers in logic. Thresholds go in `core/config.py`, campaign values in profiles.
 
 ### Errors
 
@@ -520,7 +536,7 @@ MP_ENV=test uv run pytest -q
 |---|---|---|
 | Unit | `tests/test_<module>.py` | Every pure function. Fast, no I/O. |
 | Pipeline e2e | `tests/test_pipeline_e2e.py` | The whole graph with FakeLLM and StaticBoundarySource, answering every interrupt |
-| Fixtures | `tests/fixtures/` | **Synthetic only.** Make them realistic and messy: French headers, title rows, subtotals, fill-down |
+| Fixtures | `tests/fixtures/` | **Synthetic only.** Make them realistic and messy: odd headers, title rows, subtotals, fill-down, misspelled values |
 | LLM | n/a | Never call the real API in tests. Use a `FakeLLM` handler per schema |
 
 - Each bug fix comes with a test that fails without the fix.
@@ -558,6 +574,7 @@ MP_ENV=test uv run pytest -q
 cd microplanner
 uv sync                                   # creates .venv from uv.lock
 cp .env.example .env                      # defaults run fully offline (fake LLM)
+                                          # for real Claude: ANTHROPIC_API_KEY=... and MP_LLM_PROVIDER=claude
 
 # 2. Check that everything works
 MP_ENV=test uv run pytest -q              # PowerShell: $env:MP_ENV="test"; uv run pytest -q
@@ -590,6 +607,8 @@ ant auth login        # or set ANTHROPIC_API_KEY in your shell
 4. Insights: `compare_sources` against external data (Open Buildings, WorldPop; Layer 6), more suggestions.
 5. Export: HCM project-factory templates (option A), then plan-service.
 6. Platform: Postgres checkpointer and persistence, auth, UI endpoints, CI workflow.
+7. Own database (D18): `adapters/db/` with SQLAlchemy + Alembic. Plan tables from `docs/layer2_canonical_model.dbml`, plus the LangGraph checkpoint tables.
+8. Chat copilot (to be designed as its own layer): `chat_session` / `chat_message` tables, `POST /plans/{id}/chat`, Claude with read-only tools plus `propose_command` (dry-run first, then the user confirms).
 
 **Open design questions:** Layer 2 questions 1–5 and 8–10 in `docs/LAYER_DESIGN.md`.
 

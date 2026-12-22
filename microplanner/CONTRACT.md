@@ -18,16 +18,19 @@
 
 | Owner | Folders / files (owner merges freely, other person optional reviewer) |
 |---|---|
-| **Krishnadev** | `ingest/` · `matching/` · `integrations/hcm/` · `graph/nodes/ingest.py` · `graph/nodes/boundaries.py` · `llm/prompts/map_columns.md` · `tests/test_ingest*.py` · `tests/test_matching*.py` · `tests/fixtures/ingest/` |
-| **Vansh** | `plan/` · `engine/` · `checks/` · `suggest/` · `export/` · `graph/nodes/plan.py` · `graph/nodes/insights.py` · `api/` · `cli.py` · `tests/test_plan*.py`, `test_engine*.py`, `test_checks*.py`, `test_export*.py` |
-| **Shared** (both approve, §4) | `domain/*` · `graph/state.py` · `graph/builder.py` · `graph/deps.py` · `config.py` · `llm/base.py` · `profiles/*.json` · `pyproject.toml` + `uv.lock` · `tests/conftest.py` · `tests/fixtures/contract/` · `tests/test_contract.py` · `tests/test_pipeline_e2e.py` · `CONTRACT.md` · `ARCHITECTURE.md` |
+| **Krishnadev** | `services/ingestion/` · `services/boundary_matching/` · `adapters/file_readers/` · `adapters/hcm/` · `pipeline/nodes/ingest.py` · `pipeline/nodes/boundaries.py` · `adapters/llm/prompts/map_*.md` · `tests/test_ingest*.py` · `tests/test_matching*.py` · `tests/fixtures/ingest/` |
+| **Vansh** | `services/planning/` · `services/calculation/` · `services/validation/` · `services/suggestions/` · `services/export/` · `pipeline/nodes/plan.py` · `pipeline/nodes/insights.py` · `api/` · `cli.py` · `adapters/db/` (new) · `tests/test_plan*.py`, `test_engine*.py`, `test_checks*.py`, `test_export*.py` |
+| **Shared** (both approve, §4) | `domain/*` · `utils/*` · `pipeline/state.py` · `pipeline/builder.py` · `pipeline/deps.py` · `core/config.py` · `adapters/llm/base.py` · `profiles/*.json` · `pyproject.toml` + `uv.lock` · `tests/conftest.py` · `tests/fixtures/contract/` · `tests/test_contract.py` · `tests/test_pipeline_e2e.py` · `CONTRACT.md` · `ARCHITECTURE.md` |
 
 **Profile JSON is split by key**, so you won't edit the same lines:
 
 | Keys | Owner |
 |---|---|
-| `columns`, `required_columns`, `glossary` | Krishnadev |
-| `assumptions`, `lookups`, `derived_lookups`, `formulas`, `measures`, `totals_headline`, `dictionary`, `suggestion_rules` | Vansh |
+| `columns` (descriptions, hints, types, allowed `values`), `required_columns` | Krishnadev |
+| `assumptions`, `lookups`, `formulas`, `measures`, `totals_headline`, `dictionary`, `suggestion_rules` | Vansh |
+
+> One cross-key link: the allowed `values` of `columns.transport_mode` must equal the row keys of
+> `lookups.vehicle`. Changing either is a shared change.
 
 ---
 
@@ -49,7 +52,7 @@ After the `resolve_boundaries` node finishes, the graph state **must** contain t
 ```json
 {
   "record_id": "F1:Sheet1:7",
-  "values":  { "health_area": "CS Alpha", "site": "Site Alpha 1", "settlement": "Kalgoa 1",
+  "values":  { "health_area": "HA Alpha", "site": "Site Alpha 1", "settlement": "Kalgoa 1",
                "population": 900, "residence_type": "rural", "transport_mode": "motorbike" },
   "lineage": { "population": { "lineage_id": "L…", "file_id": "F1", "sheet": "Sheet1",
                                "cell": "D7", "raw": "900", "transforms": ["to_number"] }, "…": {} }
@@ -63,7 +66,7 @@ After the `resolve_boundaries` node finishes, the graph state **must** contain t
 | R1 | `record_id` = `"{file_id}:{sheet}:{1-based row}"`. It is unique and stable when the same file is re-run. |
 | R2 | Keys in `values` are **canonical field names from the profile `columns`** only. There are no unknown keys. |
 | R3 | Every record has a non-empty `settlement` and a numeric `population`. `health_area` is present whenever the file has it, after fill-down. |
-| R4 | Types: fields of type `number` hold an `int` or `float`, never a string. `enum` fields hold the **canonical glossary value**, e.g. `"rural"`, or the raw trimmed text if no glossary entry matched. |
+| R4 | Types: fields of type `number` hold an `int` or `float`, never a string. `enum` fields hold an **allowed code** from the column's `values` (via the confirmed value map), e.g. `"motorbike"`. If a value was not recognised, the raw trimmed text is kept and its lineage carries `unrecognised_value`. |
 | R5 | **Every key in `values` has an entry in `lineage`**, pointing to a real cell. Fill-down adds `fill_down:<cell>` to `transforms`. |
 | R6 | There are **no PII fields** (`pii: true` columns never appear) and no subtotal, title or empty rows. Those rows go to `excluded_rows` instead. |
 | R7 | Records keep their file order. Values are never invented. If a cell is empty, the key is absent. |
@@ -106,14 +109,14 @@ This is `domain/models.py::BoundaryMatch`, serialised with `model_dump(mode="jso
 
 | # | Rule |
 |---|---|
-| S1 | **State:** JSON values only (`model_dump(mode="json")`). A node returns only the keys it writes. A key is written by **one owner's nodes**, as listed in `graph/state.py`. |
+| S1 | **State:** JSON values only (`model_dump(mode="json")`). A node returns only the keys it writes. A key is written by **one owner's nodes**, as listed in `pipeline/state.py`. |
 | S2 | **Issues:** `rule` names are prefixed by area: `ingest_*`, `boundary_*` (Krishnadev); `plan_*`, `calc_*`, `suggest_*`, `gate_*` (Vansh). Every issue has a `dedupe_key`. Severity meanings are fixed: `fatal` stops the graph, `error` must be fixed before export, `warning` asks for review, `info` is for display. |
 | S3 | **Events:** `command` names are verbs in snake_case and unique (`receive_files`, `confirm_mapping`, `resolve_boundary`, `create_plan_from_ingest`, `set_override`, …). Add yours to the table in ARCHITECTURE.md §6. |
 | S4 | **IDs:** use `stable_id(...)` for anything that must survive a re-run. `new_id()` is only for events and lineage. |
 | S5 | **No numbers from AI (D2):** an AI output schema holds pointers only. This applies to both sides. |
 | S6 | **No secrets, PII or real microplan data** in code, tests or logs. |
 | S7 | **Interrupt payloads** (`confirm_mapping`, `resolve_boundaries`, `review_suggestions`) belong to the node owner, but the UI depends on them. A change to their shape is a contract change. |
-| S8 | **Settings:** add new ones to `config.py` with a default and to `.env.example` in the same PR. |
+| S8 | **Settings:** add new ones to `core/config.py` with a default and to `.env.example` in the same PR. |
 
 ---
 
@@ -152,4 +155,4 @@ Open contract change requests are tracked at the bottom of this file. Anything n
 | Request | Proposed by | Status |
 |---|---|---|
 | **C1:** add `record_id` to settlement-level `BoundaryMatch`; `build_plan` joins on it instead of the name path | Vansh | proposed |
-| **C2:** `excluded_rows` items include `file_id` and `sheet`, not only `row` | Vansh | proposed |
+| **C2:** `excluded_rows` items include `file_id` and `sheet`, not only `row` | Vansh | **done** (in the v1.0 draft) |

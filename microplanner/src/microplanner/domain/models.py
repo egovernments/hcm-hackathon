@@ -6,37 +6,12 @@ convert back with ``Model.model_validate(d)`` when you need behaviour.
 
 from __future__ import annotations
 
-import hashlib
-import re
-import unicodedata
-import uuid
-from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-
-def new_id(prefix: str) -> str:
-    return f"{prefix}-{uuid.uuid4().hex[:10]}"
-
-
-def now_iso() -> str:
-    return datetime.now(UTC).isoformat(timespec="seconds")
-
-
-def slug(text: str) -> str:
-    """Stable, accent-free slug used to build our internal entity IDs from name paths."""
-    ascii_text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
-    return re.sub(r"[^a-z0-9]+", "-", ascii_text.lower()).strip("-") or "x"
-
-
-def stable_id(*parts: str) -> str:
-    return "/".join(slug(p) for p in parts)
-
-
-def sha256_bytes(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
+from microplanner.utils.ids import new_id, now_iso
 
 
 class _Model(BaseModel):
