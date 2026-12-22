@@ -77,6 +77,9 @@ npm run build && npm start
 curl -s localhost:8080/api/health | jq .dependencies.hcm
 ```
 
+The endpoint is public and returns statuses only. To see why a dependency is
+not `ok`, run `npm run test:hcm` with the same environment.
+
 `/api/health` reports HCM `ok` **only when a user token was actually
 obtained**. The gateway answers 200 to anything, so reachability was never a
 claim worth making.

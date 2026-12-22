@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 
-import { countVisits, visitStoreError, visitStorePath } from './db/visits';
+import { visitStoreError } from './db/visits';
 import { getHcmClient, hcmClientReason, hcmHost, HcmError } from './hcm';
 
 /**
@@ -10,13 +10,16 @@ import { getHcmClient, hcmClientReason, hcmHost, HcmError } from './hcm';
  * A missing or broken dependency is information to report, not a reason to
  * fail — the sandbox uses this endpoint to decide the container is alive, and
  * we want to see *which* dependency is missing rather than a dead container.
+ *
+ * The endpoint is public, so it answers with statuses only: no hosts, user
+ * names, addresses, paths or error text. A probe's `detail` stays in-process.
  */
 
 export type DepStatus = 'not set' | 'unreachable' | 'ok';
 
 export interface DepReport {
   status: DepStatus;
-  /** Safe to show: never the URL itself, which carries credentials. */
+  /** For `test:hcm`, never for the response. Still never carries a credential. */
   detail: string;
 }
 
@@ -143,24 +146,11 @@ export async function probeDatabase(url: string | undefined): Promise<DepReport>
  * Dastak's own record — the refusal reasons, recipient names, skip reasons and
  * SOP checks HCM has no field for.
  *
- * Reported alongside HCM and Postgres because it is a dependency in exactly
- * the same sense: if it is unreachable, visits still reach HCM and the
- * campaign still counts them, and the part only Dastak holds is silently
- * gone. `path` is included so a redeploy that moved it is visible, and the
- * status is `ok` even with zero rows — an empty store is a fresh container,
- * not a broken one.
+ * Reported alongside HCM and Postgres because if it is unreachable, visits
+ * still reach HCM and the part only Dastak holds is silently gone.
  */
-export function probeVisitStore(): DepReport & { visits: number; path: string } {
-  const error = visitStoreError();
-  const path = visitStorePath();
-  if (error) return { status: 'unreachable', detail: error, visits: 0, path };
-  const visits = countVisits();
-  return {
-    status: 'ok',
-    detail: `${visits} visit${visits === 1 ? '' : 's'} held locally; lost on redeploy`,
-    visits,
-    path,
-  };
+export function probeVisitStore(): DepStatus {
+  return visitStoreError() ? 'unreachable' : 'ok';
 }
 
 function describe(err: unknown): string {
@@ -184,9 +174,13 @@ export async function healthHandler(_req: Request, res: Response): Promise<void>
       team: process.env.TEAM ?? null,
       tenant: process.env.TENANT ?? 'kb',
       time: new Date().toISOString(),
-      dependencies: { hcm, database, dastakRecord: probeVisitStore() },
+      dependencies: {
+        hcm: { status: hcm.status },
+        database: { status: database.status },
+        dastakRecord: { status: probeVisitStore() },
+      },
     });
-  } catch (err) {
+  } catch {
     // Belt and braces: the probes already swallow their own failures, so
     // reaching here means a bug in this handler. Still answer 200 — a crashing
     // health check is worse than a degraded one.
@@ -194,7 +188,6 @@ export async function healthHandler(_req: Request, res: Response): Promise<void>
       service: 'dastak',
       status: 'degraded',
       time: new Date().toISOString(),
-      error: describe(err),
     });
   }
 }

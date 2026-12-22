@@ -291,13 +291,6 @@ export function recentVisits(limit = 50): StoredVisit[] {
   ).map(toStored);
 }
 
-export function countVisits(): number {
-  const store = openVisitStore();
-  if (!store) return 0;
-  const row = store.prepare('select count(*) as n from visits').get() as { n: number } | undefined;
-  return row?.n ?? 0;
-}
-
 // ---------------------------------------------------------------------------
 // Building a record from what the routes hold
 // ---------------------------------------------------------------------------

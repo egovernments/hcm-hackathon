@@ -275,6 +275,42 @@ async function phaseOffline(): Promise<void> {
     return `any sslmode -> TLS, unverified; DATABASE_URL here: ${report.status} (${report.detail})`;
   });
 
+  await check('/api/health says nothing but statuses', async () => {
+    // Unreachable on purpose, so each probe has a host and a user to leak.
+    const fake = {
+      HCM_URL: 'http://secret-hcm.invalid',
+      HCM_USERNAME: 'secret-user',
+      HCM_PASSWORD: 'secret-password',
+      DATABASE_URL: 'postgres://secret-user:secret-password@127.0.0.1:1/secret-db',
+      DASTAK_HCM_CLIENT: '',
+    };
+    const saved = Object.keys(fake).map((key) => [key, process.env[key]] as const);
+    Object.assign(process.env, fake);
+    resetHcmClient();
+    try {
+      const res = await fetch(`${await appBaseUrl()}/api/health`);
+      const text = await res.text();
+      const { dependencies } = JSON.parse(text) as {
+        dependencies: Record<string, Record<string, string>>;
+      };
+      for (const [name, report] of Object.entries(dependencies)) {
+        assert(Object.keys(report).join() === 'status', `${name} has ${Object.keys(report).join()}`);
+      }
+      assert(!/secret|127\.0\.0\.1|sqlite/.test(text), 'the response names a host, user or path');
+      assert(dependencies['hcm']?.['status'] === 'unreachable', 'hcm not reported unreachable');
+      assert(dependencies['database']?.['status'] === 'unreachable', 'database not unreachable');
+      return Object.entries(dependencies)
+        .map(([name, report]) => `${name} ${report['status']}`)
+        .join(', ');
+    } finally {
+      for (const [key, value] of saved) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+      resetHcmClient();
+    }
+  });
+
   await check('confirm refuses a visit with a blocking gap open, and writes nothing', async () => {
     // The fixture client with a counting spy: a regression fails here without
     // putting a half-understood household into the shared sandbox.

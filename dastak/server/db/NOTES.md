@@ -49,8 +49,7 @@ the entire fix — one environment variable — and
 *can a service have storage that survives a redeploy?*
 
 `/api/health` reports the store as a dependency alongside HCM and Postgres,
-with the row count and the path, so a redeploy that wiped it is visible rather
-than discovered.
+as `ok` or `unreachable` only.
 
 ## Why `node:sqlite`
 
@@ -107,8 +106,7 @@ candidates are unchanged:
   of things to look for: `H-2026-12-22-20413692` through `…96` were all written
   through `HCM_URL` today.
 - **`/api/health` now opens the store on every call.** It is a local file and
-  the handle is cached after the first open, so this is a `count(*)`, not a
-  connection — but it is no longer a pure read of memory.
+  the handle is cached after the first open.
 - The four traps in `SUMMARY.md` section e still apply to any SQL written
   against `DATABASE_URL`: the resource table is `task_resource`, `address` is
   one physical table shared by three services, household-to-address is
