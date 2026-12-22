@@ -1,0 +1,146 @@
+[
+    {
+        "code": "HCM_CALENDAR_SHARE_HEADING",
+        "message": "Share this campaign on the shared calendar?",
+        "module": "hcm-campaignmanager",
+        "locale": "en_IN"
+    },
+    {
+        "code": "HCM_CALENDAR_SHARE_MESSAGE",
+        "message": "Partners working in the same areas will see this campaign's name, type, dates and areas, and you will get an alert about overlaps with their campaigns.",
+        "module": "hcm-campaignmanager",
+        "locale": "en_IN"
+    },
+    {
+        "code": "HCM_CALENDAR_SHARE_ACCEPT",
+        "message": "Share on calendar",
+        "module": "hcm-campaignmanager",
+        "locale": "en_IN"
+    },
+    {
+        "code": "HCM_CALENDAR_SHARE_DECLINE",
+        "message": "Don't share",
+        "module": "hcm-campaignmanager",
+        "locale": "en_IN"
+    },
+    {
+        "code": "HCM_CALENDAR_SHARE_FAILED_HEADING",
+        "message": "Campaign created, but not added to the calendar",
+        "module": "hcm-campaignmanager",
+        "locale": "en_IN"
+    },
+    {
+        "code": "HCM_CALENDAR_SHARE_FAILED_MESSAGE",
+        "message": "Your campaign is saved in HCM, but adding it to the shared calendar didn't work. Try again, or continue without the calendar.",
+        "module": "hcm-campaignmanager",
+        "locale": "en_IN"
+    },
+    {
+        "code": "HCM_CALENDAR_SHARE_RETRY",
+        "message": "Retry",
+        "module": "hcm-campaignmanager",
+        "locale": "en_IN"
+    },
+    {
+        "code": "HCM_CALENDAR_SHARE_SKIP",
+        "message": "Continue without calendar",
+        "module": "hcm-campaignmanager",
+        "locale": "en_IN"
+    },
+    {
+        "code": "HCM_CALENDAR_SHARE_HEADING",
+        "message": "Partilhar esta campanha no calendário partilhado?",
+        "module": "hcm-campaignmanager",
+        "locale": "pt_IN"
+    },
+    {
+        "code": "HCM_CALENDAR_SHARE_MESSAGE",
+        "message": "Os parceiros que trabalham nas mesmas áreas verão o nome, o tipo, as datas e as áreas desta campanha, e receberá um aviso sobre sobreposições com as campanhas deles.",
+        "module": "hcm-campaignmanager",
+        "locale": "pt_IN"
+    },
+    {
+        "code": "HCM_CALENDAR_SHARE_ACCEPT",
+        "message": "Partilhar no calendário",
+        "module": "hcm-campaignmanager",
+        "locale": "pt_IN"
+    },
+    {
+        "code": "HCM_CALENDAR_SHARE_DECLINE",
+        "message": "Não partilhar",
+        "module": "hcm-campaignmanager",
+        "locale": "pt_IN"
+    },
+    {
+        "code": "HCM_CALENDAR_SHARE_FAILED_HEADING",
+        "message": "Campanha criada, mas não adicionada ao calendário",
+        "module": "hcm-campaignmanager",
+        "locale": "pt_IN"
+    },
+    {
+        "code": "HCM_CALENDAR_SHARE_FAILED_MESSAGE",
+        "message": "A sua campanha foi guardada no HCM, mas não foi possível adicioná-la ao calendário partilhado. Tente novamente ou continue sem o calendário.",
+        "module": "hcm-campaignmanager",
+        "locale": "pt_IN"
+    },
+    {
+        "code": "HCM_CALENDAR_SHARE_RETRY",
+        "message": "Tentar novamente",
+        "module": "hcm-campaignmanager",
+        "locale": "pt_IN"
+    },
+    {
+        "code": "HCM_CALENDAR_SHARE_SKIP",
+        "message": "Continuar sem o calendário",
+        "module": "hcm-campaignmanager",
+        "locale": "pt_IN"
+    },
+    {
+        "code": "HCM_CALENDAR_SHARE_HEADING",
+        "message": "Partager cette campagne dans le calendrier partagé ?",
+        "module": "hcm-campaignmanager",
+        "locale": "fr_IN"
+    },
+    {
+        "code": "HCM_CALENDAR_SHARE_MESSAGE",
+        "message": "Les partenaires qui travaillent dans les mêmes zones verront le nom, le type, les dates et les zones de cette campagne, et vous recevrez une alerte en cas de chevauchement avec leurs campagnes.",
+        "module": "hcm-campaignmanager",
+        "locale": "fr_IN"
+    },
+    {
+        "code": "HCM_CALENDAR_SHARE_ACCEPT",
+        "message": "Partager dans le calendrier",
+        "module": "hcm-campaignmanager",
+        "locale": "fr_IN"
+    },
+    {
+        "code": "HCM_CALENDAR_SHARE_DECLINE",
+        "message": "Ne pas partager",
+        "module": "hcm-campaignmanager",
+        "locale": "fr_IN"
+    },
+    {
+        "code": "HCM_CALENDAR_SHARE_FAILED_HEADING",
+        "message": "Campagne créée, mais non ajoutée au calendrier",
+        "module": "hcm-campaignmanager",
+        "locale": "fr_IN"
+    },
+    {
+        "code": "HCM_CALENDAR_SHARE_FAILED_MESSAGE",
+        "message": "Votre campagne est enregistrée dans HCM, mais son ajout au calendrier partagé a échoué. Réessayez ou continuez sans le calendrier.",
+        "module": "hcm-campaignmanager",
+        "locale": "fr_IN"
+    },
+    {
+        "code": "HCM_CALENDAR_SHARE_RETRY",
+        "message": "Réessayer",
+        "module": "hcm-campaignmanager",
+        "locale": "fr_IN"
+    },
+    {
+        "code": "HCM_CALENDAR_SHARE_SKIP",
+        "message": "Continuer sans le calendrier",
+        "module": "hcm-campaignmanager",
+        "locale": "fr_IN"
+    }
+]
