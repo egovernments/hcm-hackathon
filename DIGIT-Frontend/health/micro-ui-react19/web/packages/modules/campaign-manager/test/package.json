@@ -1,0 +1,22 @@
+{
+  "name": "campaign-manager-calendar-tests",
+  "private": true,
+  "description": "Isolated lint and unit tests for the campaign-manager shared-calendar code. Kept apart so the module's package.json and the workspace yarn.lock stay unchanged.",
+  "scripts": {
+    "lint": "eslint --no-eslintrc -c .eslintrc.json --ext .js ../src/utils/campaignCalendar.js ../src/components/CalendarSharePopUps.js .",
+    "test": "jest --config jest.config.js --coverage"
+  },
+  "devDependencies": {
+    "@babel/core": "7.29.21",
+    "@babel/preset-env": "7.29.20",
+    "@babel/preset-react": "7.29.17",
+    "@testing-library/react": "16.3.3",
+    "babel-jest": "29.7.0",
+    "eslint": "8.57.1",
+    "eslint-plugin-react": "7.37.5",
+    "jest": "29.7.0",
+    "jest-environment-jsdom": "29.7.0",
+    "react": "19.0.0",
+    "react-dom": "19.0.0"
+  }
+}

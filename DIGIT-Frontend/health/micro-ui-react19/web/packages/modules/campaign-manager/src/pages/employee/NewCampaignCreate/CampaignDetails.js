@@ -1,4 +1,4 @@
-import { AlertCard, Button, CardText, HeaderComponent, Footer, Loader, Tag, Toast, PopUp } from "@egovernments/digit-ui-components";
+import { AlertCard, Button, HeaderComponent, Footer, Loader, Tag, Toast, PopUp } from "@egovernments/digit-ui-components";
 import { useTranslation } from "react-i18next";
 import React, { Fragment, useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
@@ -13,6 +13,7 @@ import { downloadExcelWithCustomName } from "../../../utils";
 import { convertEpochToNewDateFormat } from "../../../utils/convertEpochToNewDateFormat";
 import QRButton from "../../../components/CreateCampaignComponents/QRButton";
 import { I18N_KEYS } from "../../../utils/i18nKeyConstants";
+import { CalendarSharePopUp, CalendarShareRetryPopUp } from "../../../components/CalendarSharePopUps";
 import { srOnlyStyle } from "../../../utils";
 import useCampaignStore from "../../../hooks/useCampaignStore";
 import { getCampaignDeliveryMethods, getRoundType, usesDeliveryMethods } from "../../../utils/deliveryMethods";
@@ -1171,84 +1172,17 @@ const CampaignDetails = () => {
           showAlertAsSvg={true}
         />
       )}
-      {/* Asked before the final create, as the calendar's whiteboard flow requires: nothing is
-          shared unless the owner says so. Closing the popup cancels the create. */}
+      {/* Asked before the final create: nothing is shared unless the owner says so. Closing cancels the create. */}
       {showCalendarSharePopUp && (
-        <PopUp
-          type={"default"}
-          heading={t(I18N_KEYS.CAMPAIGN_CREATE.HCM_CALENDAR_SHARE_HEADING)}
-          children={[
-            <div key="calendar-share-message">
-              <CardText style={{ margin: 0 }}>{t(I18N_KEYS.CAMPAIGN_CREATE.HCM_CALENDAR_SHARE_MESSAGE)}</CardText>
-            </div>,
-          ]}
-          onOverlayClick={() => setShowCalendarSharePopUp(false)}
+        <CalendarSharePopUp
+          onShare={() => submitCampaign(true)}
+          onDecline={() => submitCampaign(false)}
           onClose={() => setShowCalendarSharePopUp(false)}
-          footerclassName={"hierarchy-change-popup-footer"}
-          equalWidthButtons={true}
-          footerChildren={[
-            <Button
-              key="calendar-share-decline"
-              type="button"
-              size="large"
-              variation="secondary"
-              label={t(I18N_KEYS.CAMPAIGN_CREATE.HCM_CALENDAR_SHARE_DECLINE)}
-              title={t(I18N_KEYS.CAMPAIGN_CREATE.HCM_CALENDAR_SHARE_DECLINE)}
-              onClick={() => submitCampaign(false)}
-              id="campaign-details-calendar-share-decline"
-            />,
-            <Button
-              key="calendar-share-accept"
-              type="button"
-              size="large"
-              variation="primary"
-              label={t(I18N_KEYS.CAMPAIGN_CREATE.HCM_CALENDAR_SHARE_ACCEPT)}
-              title={t(I18N_KEYS.CAMPAIGN_CREATE.HCM_CALENDAR_SHARE_ACCEPT)}
-              onClick={() => submitCampaign(true)}
-              id="campaign-details-calendar-share-accept"
-            />,
-          ]}
         />
       )}
       {/* HCM saved the campaign but the calendar call failed. The HCM save stands either way. */}
       {calendarRetry && (
-        <PopUp
-          type={"default"}
-          heading={t(I18N_KEYS.CAMPAIGN_CREATE.HCM_CALENDAR_SHARE_FAILED_HEADING)}
-          children={[
-            <div key="calendar-share-failed-message">
-              <CardText style={{ margin: 0 }}>{t(I18N_KEYS.CAMPAIGN_CREATE.HCM_CALENDAR_SHARE_FAILED_MESSAGE)}</CardText>
-            </div>,
-          ]}
-          onOverlayClick={skipCalendarShare}
-          onClose={skipCalendarShare}
-          footerclassName={"hierarchy-change-popup-footer"}
-          equalWidthButtons={true}
-          footerChildren={[
-            <Button
-              key="calendar-share-skip"
-              type="button"
-              size="large"
-              variation="secondary"
-              label={t(I18N_KEYS.CAMPAIGN_CREATE.HCM_CALENDAR_SHARE_SKIP)}
-              title={t(I18N_KEYS.CAMPAIGN_CREATE.HCM_CALENDAR_SHARE_SKIP)}
-              onClick={skipCalendarShare}
-              isDisabled={isCalendarRetrying}
-              id="campaign-details-calendar-share-skip"
-            />,
-            <Button
-              key="calendar-share-retry"
-              type="button"
-              size="large"
-              variation="primary"
-              label={t(I18N_KEYS.CAMPAIGN_CREATE.HCM_CALENDAR_SHARE_RETRY)}
-              title={t(I18N_KEYS.CAMPAIGN_CREATE.HCM_CALENDAR_SHARE_RETRY)}
-              onClick={retryCalendarShare}
-              isDisabled={isCalendarRetrying}
-              id="campaign-details-calendar-share-retry"
-            />,
-          ]}
-        />
+        <CalendarShareRetryPopUp onRetry={retryCalendarShare} onSkip={skipCalendarShare} isRetrying={isCalendarRetrying} />
       )}
       {showToast && (
         <Toast
