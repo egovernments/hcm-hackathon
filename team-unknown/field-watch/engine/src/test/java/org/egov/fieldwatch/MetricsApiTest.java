@@ -1,0 +1,147 @@
+package org.egov.fieldwatch;
+
+import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
+import java.io.IOException;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import org.egov.fieldwatch.checks.RuleBook;
+import org.egov.fieldwatch.store.FindingStore;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+
+/** Flags are inserted directly, with times chosen so every expected number can be counted by hand. */
+@SpringBootTest
+@AutoConfigureMockMvc
+class MetricsApiTest {
+    private static final OffsetDateTime RAISED = OffsetDateTime.parse("2026-01-15T06:00:00Z");
+    private static final LocalDate DAY = LocalDate.parse("2026-01-15");
+    private static final String RATE = "R-RATE-01", HOURS = "R-HOURS-01";
+    private static EmbeddedPostgres postgres;
+
+    @DynamicPropertySource
+    static void database(DynamicPropertyRegistry registry) throws IOException {
+        postgres = EmbeddedPostgres.start();
+        registry.add("spring.datasource.url", () -> postgres.getJdbcUrl("postgres", "postgres"));
+        registry.add("fieldwatch.access-token", () -> "test-token");
+    }
+
+    @Autowired MockMvc mvc;
+    @Autowired FindingStore findings;
+    @Autowired RuleBook rules;
+    @Autowired JdbcClient db;
+    int count;
+
+    @BeforeEach
+    void empty() {
+        db.sql("TRUNCATE outbox, flag_event, flag, assignment").update();
+        findings.saveRules(rules.rules());
+    }
+
+    /** reviewed and closed are minutes after the flag was raised, or null when it never happened. */
+    void flag(String rule, LocalDate day, String status, Integer reviewed, Integer closed) {
+        long id = db.sql("""
+                INSERT INTO flag (fingerprint, rule_id, rule_version, severity, campaign, worker_ref, area_path, day,
+                                  measured, threshold, evidence, status, event_at, detected_at)
+                VALUES (?, ?, 1, 'high', 'c1', 'W-1', 'd1/b1/a1/', ?, 21, 20, '{}', ?, ?, ?) RETURNING id""")
+                .params("f" + count++, rule, day, status, RAISED.minusMinutes(5), RAISED).query(Long.class).single();
+        event(id, "RAISED", "NEW", 0);
+        if (reviewed != null) {
+            event(id, "START_REVIEW", "IN_REVIEW", reviewed);
+            event(id, "CONTEXT_UPDATED", "IN_REVIEW", reviewed + 5); // must not count as a second review
+        }
+        if (closed != null) event(id, "CLOSE", "CLOSED", closed);
+    }
+
+    void event(long flag, String action, String to, int minutes) {
+        db.sql("INSERT INTO flag_event (flag_id, actor, action, to_status, at) VALUES (?, 'test', ?, ?, ?)")
+                .params(flag, action, to, RAISED.plusMinutes(minutes)).update();
+    }
+
+    ResultActions metrics(String query) throws Exception {
+        return mvc.perform(get("/api/metrics" + query).header("Authorization", "Bearer test-token"));
+    }
+
+    @Test
+    void tenFlagsMatchAHandCount() throws Exception {
+        flag(RATE, DAY, "CLOSED", 10, 60);
+        flag(RATE, DAY, "CLOSED", 20, 120);
+        flag(RATE, DAY, "CLOSED", 30, 180);
+        flag(RATE, DAY, "CLOSED", 40, 240);
+        flag(RATE, DAY, "CLOSED", 50, 600);
+        flag(RATE, DAY, "DISMISSED", 60, null);
+        flag(RATE, DAY, "DISMISSED", 70, null);
+        flag(RATE, DAY, "DISMISSED", null, null); // dismissed without a review
+        flag(RATE, DAY, "IN_REVIEW", 80, null);
+        flag(RATE, DAY, "NEW", null, null);
+
+        metrics("").andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].rule_id").value(RATE))
+                .andExpect(jsonPath("$[0].raised").value(10))
+                .andExpect(jsonPath("$[0].open").value(2))
+                .andExpect(jsonPath("$[0].confirmed").value(5))
+                .andExpect(jsonPath("$[0].dismissed").value(3))
+                .andExpect(jsonPath("$[0].dismissal_pct").value(30.0))
+                .andExpect(jsonPath("$[0].median_minutes_to_review").value(45.0)) // between 40 and 50
+                .andExpect(jsonPath("$[0].median_minutes_to_close").value(180.0));
+    }
+
+    @Test
+    void confirmedCountsFlagsThatAreNotClosedYet() throws Exception {
+        flag(RATE, DAY, "VALIDATED", 10, null);
+        flag(RATE, DAY, "ACTION", 10, null);
+        flag(RATE, DAY, "DISMISSED", 10, null);
+        metrics("").andExpect(jsonPath("$[0].confirmed").value(2)).andExpect(jsonPath("$[0].open").value(2))
+                .andExpect(jsonPath("$[0].dismissal_pct").value(33.3));
+    }
+
+    @Test
+    void medianNeedsFiveFlagsAndRulesStaySeparate() throws Exception {
+        for (int i = 1; i <= 4; i++) flag(HOURS, DAY, "CLOSED", i, i * 10);
+        flag(HOURS, DAY, "NEW", null, null); // five raised, but only four have times
+        for (int i = 1; i <= 5; i++) flag(RATE, DAY, "CLOSED", i, i * 10);
+        metrics("").andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].rule_id").value(HOURS)).andExpect(jsonPath("$[0].raised").value(5))
+                .andExpect(jsonPath("$[0].median_minutes_to_review").isEmpty())
+                .andExpect(jsonPath("$[0].median_minutes_to_close").isEmpty())
+                .andExpect(jsonPath("$[1].rule_id").value(RATE))
+                .andExpect(jsonPath("$[1].median_minutes_to_review").value(3.0))
+                .andExpect(jsonPath("$[1].median_minutes_to_close").value(30.0));
+    }
+
+    @Test
+    void daysAreIncludedAtBothEnds() throws Exception {
+        for (int i = -1; i <= 2; i++) flag(RATE, DAY.plusDays(i), "NEW", null, null);
+        metrics("?from=2026-01-15&to=2026-01-16").andExpect(jsonPath("$[0].raised").value(2));
+        metrics("?from=2026-01-15").andExpect(jsonPath("$[0].raised").value(3));
+        metrics("?to=2026-01-15").andExpect(jsonPath("$[0].raised").value(2));
+        metrics("?from=2026-01-16&to=2026-01-15").andExpect(status().is(422)).andExpect(jsonPath("$.code").value("INVALID"));
+        metrics("?from=yesterday").andExpect(status().is(422)).andExpect(jsonPath("$.fields[0]").value("from"));
+    }
+
+    @Test
+    void noFlagsGivesAnEmptyList() throws Exception {
+        metrics("").andExpect(status().isOk()).andExpect(content().json("[]", true));
+    }
+
+    @Test
+    void needsTheTokenAndNamesNobody() throws Exception {
+        mvc.perform(get("/api/metrics")).andExpect(status().isUnauthorized());
+        flag(RATE, DAY, "NEW", null, null);
+        metrics("").andExpect(jsonPath("$[0].keys()", containsInAnyOrder("rule_id", "raised", "open", "confirmed", "dismissed",
+                "dismissal_pct", "median_minutes_to_review", "median_minutes_to_close")));
+    }
+}
