@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Puts campaigns into the calendar, keeps them in step with HCM, and lists them. No login is needed for now. */
+/** Puts campaigns into the calendar, keeps them in step with HCM, and lists them. Partners may sign in. */
 @RestController
 @RequestMapping("/v1/campaign")
 @RequiredArgsConstructor

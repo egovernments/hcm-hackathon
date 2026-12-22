@@ -34,6 +34,9 @@ class SavedClashControllerTest {
     private MockMvc mvc;
 
     @MockBean
+    private org.egov.calendar.service.auth.AuthService authService;
+
+    @MockBean
     private org.egov.calendar.service.RecheckService recheckService;
 
     @MockBean
@@ -44,7 +47,7 @@ class SavedClashControllerTest {
 
     @Test
     void decisionIsPassedOnAndTheUpdatedClashReturned() throws Exception {
-        when(savedClashService.decide(any(), any())).thenReturn(ClashDecisionResponse.builder()
+        when(savedClashService.decide(any(), any(), any())).thenReturn(ClashDecisionResponse.builder()
                 .clash(SavedClash.builder().id("c1").status(ClashStatus.CONFIRMED_CLASH).build()).build());
 
         mvc.perform(post("/v1/clash/_decide").contentType(MediaType.APPLICATION_JSON).content("""

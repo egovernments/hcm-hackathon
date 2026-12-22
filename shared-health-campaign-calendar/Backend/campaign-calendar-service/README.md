@@ -52,9 +52,13 @@ From the command line: `npx newman run postman/campaign-calendar.postman_collect
   to `POST /v1/auth/google` `{"idToken": "..."}`. The calendar checks it (signed by Google, for our client id, not
   expired, email verified), keeps the partner (Google id, email, name, organisation; no password or Google access)
   and answers with its own `token` (valid 12 hours). Send it as `Authorization: Bearer <token>` from then on.
-- **No roles yet:** a signed-in partner can do what anyone can. What sign-in adds: campaigns they add are marked as
-  theirs, their email becomes the campaign's `ownerEmail` and their organisation its `organisationName` unless the
-  request gives others, and `SearchCriteria.mine: true` lists their own campaigns (`addedByMe` in results).
+- **Only your own campaigns:** everyone can see every campaign. A signed-in partner changes, and decides for, only the
+  campaigns they added; anyone else gets `403 NOT_YOUR_CAMPAIGN`, also without a sign-in. Campaigns from HCM are changed
+  only through HCM Console, so a signed-in partner cannot send `sourceSystem: HCM`. Campaigns added without a sign-in
+  have no owner and are changed without a sign-in.
+- What else sign-in adds: the partner's email becomes the campaign's `ownerEmail` and their organisation its
+  `organisationName` unless the request gives others, and `SearchCriteria.mine: true` lists their own campaigns
+  (`addedByMe` in results).
 - A wrong or expired calendar token gives `401 AUTH_TOKEN_INVALID`; a token that is not the calendar's (for example a
   DIGIT one) is ignored.
 
@@ -99,7 +103,7 @@ already has. Unknown fields are ignored.
 2. Rounds of one campaign (same owner, and the same `seriesId` or the same name) are never compared. The owner is
    the organisation (else the source system and tenant). A campaign that is probably the same one entered twice
    (same type, same areas and same dates, or a very similar name at overlapping dates) gets a
-   `POSSIBLE_DUPLICATE` warning.
+   `POSSIBLE_DUPLICATE` warning. A partner's own campaign added twice is refused (see `addToCalendar`).
 3. The two must share at least one area. Coarser campaigns are expanded to the areas under them.
 4. They must share a day, or have at most `windowDays` (14) between the end of one and the start of the other.
 5. Two settled campaigns (both confirmed, or both ongoing) with no shared day: nothing.
@@ -153,7 +157,15 @@ as `_check`; `campaignName` is required, and `id` (its id in HCM or the system i
 partner adding a campaign by hand (`sourceSystem` other than `HCM`): then an id `CAL-...` is made and returned in
 `Campaign.externalId`. A campaign is known by `(sourceSystem, id)`; HCM campaign ids are UUIDs, so no tenant is
 needed. If it is already in the calendar, it is refused with `409 CAMPAIGN_ALREADY_IN_CALENDAR`, which points to
-`syncToCalendar`. Area names are checked before anything is saved: a name in two places gives
+`syncToCalendar`.
+
+A partner's campaign is also refused with that `409` when it is in the calendar under another id: the same name
+(capitals, spaces and punctuation don't count), type, first and last day, areas (in any order) and owner. The owner is
+the organisation; when one of the two gives none, the signed-in partner. The same details from another organisation are
+added with a `POSSIBLE_DUPLICATE` warning, and different dates are a different campaign, because rounds often share a
+name. A cancelled campaign can be added again. HCM's own campaigns are known by their HCM id only.
+
+Area names are checked before anything is saved: a name in two places gives
 `400 AREA_AMBIGUOUS` (add the level above), an unknown one `400 AREA_NOT_FOUND` with close names.
 
 ### `POST /v1/campaign/syncToCalendar` (after HCM updates a campaign)
@@ -191,7 +203,9 @@ For partners who keep their plan in a spreadsheet. Send a `.csv` or `.xlsx` (fir
 curl -F file=@campaigns.csv "http://localhost:8080/campaign-calendar/v1/campaign/_import?dryRun=true"
 ```
 
-- `dryRun=true` checks the file and saves nothing. Leave it out to add the campaigns.
+- `POST /v1/campaign/_validate` with the same `file` checks it and saves nothing: each row comes back as `WOULD_ADD`,
+  `ALREADY_IN_CALENDAR` (also when a row repeats one above it) or `FAILED` with the reason. Call it when the partner picks
+  the file, before adding. `_import?dryRun=true` does the same. `_import` makes the same checks again when it adds.
 - Needed columns, in any order: `Campaign name`, `Campaign type`, `Start date`, `End date`, `Areas`. Optional:
   `Organisation`, `Owner email`, `Stage`, `Campaign id`, `Series id`.
 - Dates are written `2027-11-10`, or are date cells in Excel. A date such as 10/11/2027 is refused, because it can be
@@ -199,8 +213,9 @@ curl -F file=@campaigns.csv "http://localhost:8080/campaign-calendar/v1/campaign
 - `Areas` are names from the country down, with `;` between places: `Nigeria / Plateau / Jos North; Nigeria / Plateau / Bassa`.
   Where no area list is loaded, use a column `Area codes` with district codes instead.
 - Every row gets the same checks as `addToCalendar`. A wrong row is reported with its row number and the others are still added.
-- Uploading the same file again adds nothing: its rows come back as `ALREADY_IN_CALENDAR`. A campaign already in the
-  calendar is not changed by an upload; use `syncToCalendar`.
+- Uploading the same file again adds nothing: its rows come back as `ALREADY_IN_CALENDAR`. So does a campaign added
+  another way with the same details (see `addToCalendar`). A campaign already in the calendar is not changed by an
+  upload; use `syncToCalendar`.
 - A cell can't have a line break in a `.csv`, and a file can have at most 1,000 rows counting empty ones.
 
 It returns `rows`, `added`, `alreadyInCalendar`, `failed`, and `results[]` with the row, the name, what happened, the
@@ -274,10 +289,9 @@ find each other (tested: 15 saved at once in one area give all 105 pairs).
 stages follow the dates and flags of finished campaigns close. `POST /v1/clash/_recheck` (header `X-Admin-Key`)
 does it now, for example after a settings change or an area list upload. The demo profile does it at startup.
 
-There's no login yet, so the API trusts `actingCampaignId` (which of the two campaigns the person
-speaks for) and `actedBy` (a name or email). `actedBy` is stored but **never returned** (history shows it
-only as `system` for automatic steps), so no one's email is exposed. Once login exists, both will come
-from the signed-in user.
+`actingCampaignId` is the campaign the person speaks for: a signed-in partner can speak only for one they added.
+`actedBy` (a name or email) is taken as sent. It is stored but **never returned** (history shows it only as `system`
+for automatic steps), so no one's email is exposed.
 
 ### `POST /v1/clash/_search`
 
@@ -306,6 +320,7 @@ It returns the updated `Clash` with its history.
 |---|---|---|
 | 400 | `INVALID_CLASH_ID`, `INVALID_DECISION`, `INVALID_ACTING_CAMPAIGN` | the request is incomplete or wrong |
 | 400 | `NOT_PART_OF_CLASH` | `actingCampaignId` is not one of the two campaigns |
+| 403 | `NOT_YOUR_CAMPAIGN` | `actingCampaignId` was added by another partner, or comes from HCM and a partner is signed in |
 | 404 | `CLASH_NOT_FOUND` | no clash with that id |
 | 409 | `NOT_COMBINABLE` | combine suggested for the same intervention, or for types that cannot be combined |
 | 409 | `DECISION_NOT_ALLOWED` | not allowed right now (for example accepting your own suggestion) |
@@ -571,7 +586,9 @@ When AI is on, the call opts into Anthropic's server-side refusal fallback (`fal
 
 ## Not done yet
 
-- Roles and ownership rules (who may change which campaign): sign-in exists, roles do not yet. HCM tokens are not checked.
+- HCM tokens are not checked, so anyone who can reach the service can change HCM's campaigns, and those added without a
+  sign-in, by calling it without a sign-in.
+- Roles, and sharing a campaign between people of one organisation: only the person who added it can change it.
 - Owner emails come only from `ownerEmail`. HCM Console has to send it (for example the signed-in user's email);
   it is not taken from `RequestInfo`.
 - Busy-area notices as their own API for the calendar screen (today they come with `_check`).

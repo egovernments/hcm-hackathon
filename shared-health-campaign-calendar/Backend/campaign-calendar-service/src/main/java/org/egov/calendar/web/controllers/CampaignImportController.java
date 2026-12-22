@@ -36,6 +36,17 @@ public class CampaignImportController {
     private final CampaignImportService importService;
     private final AuthService authService;
 
+    /**
+     * Check a .csv or .xlsx file against the calendar before adding it: which campaigns are new, which are in the
+     * calendar already and which rows have errors. Saves nothing; the same as _import with dryRun=true.
+     */
+    @PostMapping(value = "/_validate", consumes = MediaType.MULTIPART_FORM_DATA_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<CampaignImportResult> validateFile(
+            @RequestPart("file") MultipartFile file,
+            @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorization) throws IOException {
+        return importFile(file, true, authorization);
+    }
+
     /** Add the campaigns in a .csv or .xlsx file. With dryRun=true the file is only checked. */
     @PostMapping(value = "/_import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<CampaignImportResult> importFile(

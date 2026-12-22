@@ -191,6 +191,67 @@ class CampaignServiceTest {
         verify(validator).validateForUpsert(d, true);
     }
 
+    private static final User PARTNER = new User(UUID.randomUUID(), "sub", "partner@example.org", "Partner", "Org A", 1L, 1L);
+
+    /** A saved partner campaign with the same type and days as the one being added. */
+    private void saved(StoredCampaign c, String... areas) {
+        org.mockito.Mockito.doAnswer(a -> stored(status, a.getArgument(1)).toBuilder().sourceSystem("MANUAL")
+                        .organisationName(((CampaignDetails) a.getArgument(0)).getOrganisationName()).build())
+                .when(mapper).toStored(any(), anyString(), anyString(), anyLong());
+        when(repository.findByTypeAndDays(eq("SMC"), anyLong(), anyLong(), anyLong(), anyLong())).thenReturn(List.of(c));
+        when(repository.findListedAreas(List.of(c.getId()))).thenReturn(java.util.Map.of(c.getId(),
+                java.util.Arrays.stream(areas).map(k -> new PlaceResolver.Listed(k, 3)).toList()));
+    }
+
+    private static StoredCampaign partnerCampaign(String organisation) {
+        return stored("PLANNED", "CSV-1").toBuilder().sourceSystem("CSV").name("smc - jos north").organisationName(organisation).build();
+    }
+
+    private static CampaignDetails withoutId() {
+        CampaignDetails d = details();
+        d.setId(null);
+        return d;
+    }
+
+    @Test
+    void theSameDetailsUnderAnotherIdAreAConflictAndWriteNothing() {
+        saved(partnerCampaign("Org A"), "nigeria/plateau/jos north");
+
+        assertThatThrownBy(() -> service.addToCalendar(null, withoutId(), PARTNER))
+                .isInstanceOfSatisfying(CustomException.class, e -> {
+                    assertThat(e.getErrors()).containsKey(ErrorCodes.CAMPAIGN_ALREADY_IN_CALENDAR);
+                    assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                });
+        assertThat(service.isInCalendar(service.prepare(details(), PARTNER))).isTrue();
+        verify(repository, never()).upsert(any(), any(), any(), anyBoolean());
+    }
+
+    @Test
+    void anotherOrganisationOrOtherAreasAreNotTheSameCampaign() {
+        saved(partnerCampaign("Org B"), "nigeria/plateau/jos north");
+        assertThat(service.addToCalendar(null, withoutId(), PARTNER).getAction()).isEqualTo(CampaignService.CREATED);
+
+        saved(partnerCampaign("Org A"), "nigeria/plateau/bassa");
+        assertThat(service.addToCalendar(null, withoutId(), PARTNER).getAction()).isEqualTo(CampaignService.CREATED);
+    }
+
+    @Test
+    void hcmCampaignsAreKnownByTheirIdOnly() {
+        service.addToCalendar(null, details());
+        verify(repository, never()).findByTypeAndDays(anyString(), anyLong(), anyLong(), anyLong(), anyLong());
+    }
+
+    @Test
+    void aPartnerCannotChangeSomeoneElsesCampaign() {
+        UUID existing = UUID.randomUUID();
+        when(repository.findIdBySource("MANUAL", "HCM-1")).thenReturn(Optional.of(existing));
+        when(repository.findById(existing)).thenReturn(partnerCampaign("Org A").toBuilder().createdBy(UUID.randomUUID()).build());
+
+        assertThatThrownBy(() -> service.syncToCalendar(null, details(), PARTNER))
+                .isInstanceOfSatisfying(CustomException.class, e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
+        verify(repository, never()).upsert(any(), any(), any(), anyBoolean());
+    }
+
     @Test
     void myCampaignsNeedASignIn() {
         CampaignSearchCriteria mine = CampaignSearchCriteria.builder().mine(true).build();
