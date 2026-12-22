@@ -82,8 +82,8 @@ public class StockSource {
             CROSS JOIN LATERAL jsonb_path_query(p.additionaldetails,
                 '$.projectType.cycles[*].deliveries[*].doseCriteria[*].ProductVariants[*] ? (@.quantity.double() > 1)') AS v
             WHERE c.tenantid = :tenant AND c.campaignnumber = :campaign""";
-    /** Up to four months of records, so a big state is read in parts that each stay under the 60 second limit. */
-    private static final int GROUP = 300;
+    /** Up to four months of records, so a big state is read in small parts. With 300 accounts one part took over 60 seconds. */
+    private static final int GROUP = 100;
 
     private static final Logger log = LoggerFactory.getLogger(StockSource.class);
 
