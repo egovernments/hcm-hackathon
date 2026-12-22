@@ -1,0 +1,13 @@
+node_modules
+dist
+.env
+.env.*
+*.sqlite
+*.sqlite3
+*.db
+frames/
+captures/
+recordings/
+docs/
+*.log
+.DS_Store

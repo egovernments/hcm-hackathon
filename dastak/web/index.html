@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0f172a" />
+    <title>Dastak</title>
+    <style>
+      /* Placeholder shell. The real app is voice-driven: this screen exists so
+         the worker can see the phone is alive and which door it thinks it is at.
+         Nothing here is meant to be tapped during a visit. */
+      :root {
+        color-scheme: dark;
+        --bg: #0f172a;
+        --fg: #f1f5f9;
+        --muted: #94a3b8;
+        --line: #1e293b;
+        --ok: #4ade80;
+        --warn: #fbbf24;
+        --bad: #f87171;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: max(1.25rem, env(safe-area-inset-top)) 1.25rem
+          max(1.25rem, env(safe-area-inset-bottom));
+        min-height: 100dvh;
+        background: var(--bg);
+        color: var(--fg);
+        font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+        display: flex;
+        flex-direction: column;
+        gap: 1.5rem;
+      }
+      header h1 {
+        margin: 0;
+        font-size: 2rem;
+        letter-spacing: -0.02em;
+      }
+      header p {
+        margin: 0.25rem 0 0;
+        color: var(--muted);
+      }
+      .card {
+        border: 1px solid var(--line);
+        border-radius: 0.75rem;
+        padding: 1rem;
+        background: #111c33;
+      }
+      h2 {
+        margin: 0 0 0.75rem;
+        font-size: 0.8rem;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--muted);
+      }
+      dl {
+        margin: 0;
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 0.4rem 1rem;
+      }
+      dt {
+        color: var(--muted);
+      }
+      dd {
+        margin: 0;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      .ok {
+        color: var(--ok);
+      }
+      .warn {
+        color: var(--warn);
+      }
+      .bad {
+        color: var(--bad);
+      }
+      ol {
+        margin: 0;
+        padding-left: 1.25rem;
+      }
+      li {
+        margin-bottom: 0.4rem;
+      }
+      code {
+        background: #0b1220;
+        padding: 0.1rem 0.35rem;
+        border-radius: 0.25rem;
+      }
+      footer {
+        margin-top: auto;
+        color: var(--muted);
+        font-size: 0.85rem;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Dastak</h1>
+      <p>Hands-free door-to-door capture. Scaffold only — no capture yet.</p>
+    </header>
+
+    <section class="card">
+      <h2>Service</h2>
+      <dl id="health">
+        <dt>Server</dt>
+        <dd id="s-server">checking…</dd>
+        <dt>HCM</dt>
+        <dd id="s-hcm">checking…</dd>
+        <dt>Database</dt>
+        <dd id="s-db">checking…</dd>
+        <dt>Tenant</dt>
+        <dd id="s-tenant">—</dd>
+      </dl>
+    </section>
+
+    <section class="card">
+      <h2>The voice journey</h2>
+      <ol>
+        <li>Say <code>dastak</code> at the door to start.</li>
+        <li>Talk to the household as normal. The phone listens and watches.</li>
+        <li>Say <code>dastak done</code> when you walk away.</li>
+        <li>Listen to the readback; answer the gaps out loud.</li>
+        <li>Say <code>okay</code> to file it.</li>
+      </ol>
+    </section>
+
+    <footer>Needs a phone with a microphone, a camera and Chrome.</footer>
+
+    <script>
+      // The only live behaviour in the placeholder: show whether the service
+      // can see its dependencies, so a deploy can be checked from the phone.
+      (async () => {
+        const set = (id, text, cls) => {
+          const el = document.getElementById(id);
+          el.textContent = text;
+          if (cls) el.className = cls;
+        };
+        const cls = (s) => (s === 'ok' ? 'ok' : s === 'not set' ? 'warn' : 'bad');
+        try {
+          const res = await fetch('/api/health');
+          const body = await res.json();
+          set('s-server', `${body.status} (${res.status})`, res.ok ? 'ok' : 'bad');
+          set('s-hcm', body.dependencies?.hcm?.status ?? 'unknown', cls(body.dependencies?.hcm?.status));
+          set('s-db', body.dependencies?.database?.status ?? 'unknown', cls(body.dependencies?.database?.status));
+          set('s-tenant', body.tenant ?? '—');
+        } catch (err) {
+          set('s-server', 'unreachable', 'bad');
+          set('s-hcm', '—');
+          set('s-db', '—');
+        }
+      })();
+    </script>
+  </body>
+</html>
