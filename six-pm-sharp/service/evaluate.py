@@ -2,8 +2,10 @@
 import math
 
 
-def _rec(rule, place, what, evidence, actions, key=None):
+def _rec(rule, place, what, evidence, actions, key=None, stake=(0, "children")):
+    """One recommendation. stake is what is lost if nothing is done: a number and its unit. The list is ranked by it."""
     return dict(
+        at_stake=dict(value=max(0, round(stake[0])), unit=stake[1]),
         key=f"{rule['id']}:{key or place}", rule_id=rule["id"], rule_version=rule["version"], name=rule["name"],
         severity=rule["severity"], place=place, what=what,
         evidence=[dict(value=str(v), label=label) for v, label in zip(evidence, rule["evidence"], strict=True)],
@@ -38,7 +40,8 @@ def nothing_received(rule, th, facts):
             share = {o: t["planned"] // len(others) for o in others} if others else {}
             yield _rec(rule, t["name"], f"{t['name']} had {t['planned']} children planned today and no records have arrived.",
                        [0, t["planned"], f"{t.get('hours_since', '?')} h"],
-                       _acts(rule, {0: dict(team=t["id"]), 2: dict(fx={t["id"]: -t["planned"], **share}, team=t["id"])}), key=t["id"])
+                       _acts(rule, {0: dict(team=t["id"]), 2: dict(fx={t["id"]: -t["planned"], **share}, team=t["id"])}), key=t["id"],
+                       stake=(t["planned"], "children not accounted for"))
 
 
 def missed_children(rule, th, facts):
@@ -49,7 +52,8 @@ def missed_children(rule, th, facts):
             yield _rec(rule, v["place"], f"{v['missed']} children were missed in {v['place']} today, {round(share * 100)}% of those visited.",
                        [v["missed"], f"{round(share * 100)}%", v["days_running"]],
                        _acts(rule, {0: dict(fx={v["team"]: v["missed"]}, team=v["team"]),
-                                    1: dict(fx={other: v["missed"]}, team=other) if other else {}}))
+                                    1: dict(fx={other: v["missed"]}, team=other) if other else {}}),
+                       stake=(v["missed"], "children missed"))
 
 
 def coverage_below_plan(rule, th, facts):
@@ -63,35 +67,37 @@ def coverage_below_plan(rule, th, facts):
             yield _rec(rule, t["name"], f"{t['name']} reached {t['done']} of {t['planned']} today.",
                        [f"{round(t['done'] / t['planned'] * 100)}%", gap, tomorrow],
                        _acts(rule, {0: dict(fx={t["id"]: -over, best: over}, team=best) if best else {},
-                                    1: dict(cap={t["id"]: 90}, team=t["id"])}), key=t["id"])
+                                    1: dict(cap={t["id"]: 90}, team=t["id"])}), key=t["id"], stake=(gap, "children short today"))
 
 
 def outside_assigned_area(rule, th, facts):
     for o in facts["outside"]:
         if o["records"] >= th["min_records"]:
             yield _rec(rule, o["place"], f"{o['records']} records by {_team_name(facts, o['team'])} fall in {o['place']}, which is not on its list.",
-                       [o["records"], o["people"], o["minutes"]], _acts(rule, {0: dict(team=o["team"])}))
+                       [o["records"], o["people"], o["minutes"]], _acts(rule, {0: dict(team=o["team"])}),
+                       stake=(o["records"], "records to check"))
 
 
 def refusals(rule, th, facts):
     for r in facts["refusals"]:
         if r["households"] >= th["min_households"] and r["rate"] >= th["refusal_rate"]:
             yield _rec(rule, r["place"], f"{r['households']} households refused in {r['place']}.",
-                       [r["households"], f"{round(r['rate'] * 100)}%", r["places"]], _acts(rule, {0: dict(team=r["team"])}))
+                       [r["households"], f"{round(r['rate'] * 100)}%", r["places"]], _acts(rule, {0: dict(team=r["team"])}),
+                       stake=(r["households"], "households refusing"))
 
 
 def stock_count_gap(rule, th, facts):
     for s in facts["stock"]:
         if s["share"] >= th["gap_share"]:
             yield _rec(rule, s["place"], f"Issued minus returned differs from doses recorded by {s['gap']} units.",
-                       [s["gap"], f"{round(s['share'] * 100)}%", s["days"]], _acts(rule))
+                       [s["gap"], f"{round(s['share'] * 100)}%", s["days"]], _acts(rule), stake=(abs(s["gap"]), "doses unexplained"))
 
 
 def another_team_here(rule, th, facts):
     for o in facts["other_team"]:
         if o["records"] >= th["min_records"]:
             yield _rec(rule, o["place"], f"{o['records']} records in {o['place']} came from another supervisor's team.",
-                       [o["records"], o["days_running"], o["other_teams"]], _acts(rule))
+                       [o["records"], o["days_running"], o["other_teams"]], _acts(rule), stake=(o["records"], "records to check"))
 
 
 def will_not_finish(rule, th, facts):
@@ -103,7 +109,8 @@ def will_not_finish(rule, th, facts):
     finish = math.ceil(planned_day * facts["total_days"] / pace)
     if finish - facts["total_days"] >= th["days_late"]:
         yield _rec(rule, "Campaign", f"At the pace so far the work runs to Day {finish}, past the planned end on Day {facts['total_days']}.",
-                   [f"{round(done / (planned_day * facts['day']) * 100)}%", f"Day {finish}", f"Day {facts['total_days']}"], _acts(rule))
+                   [f"{round(done / (planned_day * facts['day']) * 100)}%", f"Day {finish}", f"Day {facts['total_days']}"], _acts(rule),
+                   stake=((planned_day - pace) * facts["total_days"], "children unreached at the planned end"))
 
 
 def person_no_data(rule, th, facts):
@@ -112,7 +119,8 @@ def person_no_data(rule, th, facts):
             yield _rec(rule, f"Distributor {p['person']} · {_team_name(facts, p['team'])}",
                        f"One person on {_team_name(facts, p['team'])} has sent no data for {p['days']} days.",
                        [f"{p['days']} days", f"about {p['maybe_records']}", p["synced"]],
-                       _acts(rule, {1: dict(team=p["team"]), 2: dict(team=p["team"])}), key=p["person"])
+                       _acts(rule, {1: dict(team=p["team"]), 2: dict(team=p["team"])}), key=p["person"],
+                       stake=(p["maybe_records"], "children possibly unrecorded"))
 
 
 EVALUATORS = dict(nothing_received=nothing_received, missed_children=missed_children, coverage_below_plan=coverage_below_plan,
@@ -127,4 +135,10 @@ def evaluate(rules: dict, facts: dict) -> list:
         fn = EVALUATORS.get(rule["id"])
         if fn:
             out.extend(fn(rule, rule["thresholds"], facts))
-    return sorted(out, key=lambda r: (_ORDER[r["severity"]], r["key"]))
+    return rank(out)
+
+
+def rank(recs: list) -> list:
+    """Order the list and number it: most severe first, and within a severity the one with the most at stake first."""
+    ordered = sorted(recs, key=lambda r: (_ORDER[r["severity"]], -r["at_stake"]["value"], r["key"]))
+    return [dict(r, rank=i) for i, r in enumerate(ordered, 1)]

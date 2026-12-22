@@ -27,6 +27,24 @@ class EvaluateTest(unittest.TestCase):
                 self.assertEqual(len(r["evidence"]), 3, r["key"])
                 self.assertIsInstance(r["rule_version"], int)
 
+    def test_the_list_is_ranked_by_severity_then_by_what_is_at_stake(self):
+        order = dict(critical=0, high=1, medium=2)
+        for day in sample.days():
+            recs = evaluate.evaluate(RULES, sample.day_facts(day))
+            self.assertEqual([r["rank"] for r in recs], list(range(1, len(recs) + 1)))
+            self.assertEqual(recs, sorted(recs, key=lambda r: (order[r["severity"]], -r["at_stake"]["value"])))
+            for r in recs:
+                self.assertGreater(r["at_stake"]["value"], 0, r["key"])
+                self.assertTrue(r["at_stake"]["unit"], r["key"])
+
+    def test_a_bigger_shortfall_ranks_higher(self):
+        facts = copy.deepcopy(sample.day_facts(2))
+        base = {r["key"]: r["rank"] for r in evaluate.evaluate(RULES, facts)}
+        next(v for v in facts["villages"] if v["place"] == "Village 12")["missed"] = 900
+        after = {r["key"]: r["rank"] for r in evaluate.evaluate(RULES, facts)}
+        self.assertLess(after["missed_children:Village 12"], base["missed_children:Village 12"])
+        self.assertLess(after["missed_children:Village 12"], after["coverage_below_plan:T4"])
+
     def test_keys_are_unique_and_critical_comes_first(self):
         recs = evaluate.evaluate(RULES, sample.day_facts(2))
         self.assertEqual(len({r["key"] for r in recs}), len(recs))
