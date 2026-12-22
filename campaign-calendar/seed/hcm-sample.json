@@ -1,0 +1,15 @@
+{
+  "note": "Made-up places and campaigns in the shape project-factory and boundary-service return. startInDays is turned into real epoch dates by seed.js so the demo never goes stale.",
+  "districts": [
+    { "code": "DEMO_ASHWATI", "name": "Ashwati", "state": "Demo State" }, { "code": "DEMO_BELUR", "name": "Belur North", "state": "Demo State" },
+    { "code": "DEMO_CHANDRA", "name": "Chandrapuri", "state": "Demo State" }, { "code": "DEMO_DEVNAGAR", "name": "Devnagar", "state": "Demo State" },
+    { "code": "DEMO_HARITA", "name": "Harita", "state": "Demo State" }, { "code": "DEMO_KAVERI", "name": "Kaveri West", "state": "Demo State" },
+    { "code": "DEMO_MALNAD", "name": "Malnad", "state": "Demo State" }, { "code": "DEMO_SAGARA", "name": "Sagara", "state": "Demo State" }
+  ],
+  "campaigns": [
+    { "campaignNumber": "CMP-DEMO-001", "campaignName": "Bednet round 2027", "projectType": "Bednet", "status": "created", "startInDays": 31, "days": 5, "slots": [1, 2, 3] },
+    { "campaignNumber": "CMP-DEMO-002", "campaignName": "SMC cycle 1", "projectType": "MR-DN", "status": "created", "startInDays": 12, "days": 4, "slots": [4, 5] },
+    { "campaignNumber": "CMP-DEMO-003", "campaignName": "SMC cycle 2", "projectType": "MR-DN", "status": "drafted", "startInDays": 40, "days": 4, "slots": [4, 5] },
+    { "campaignNumber": "CMP-DEMO-004", "campaignName": "Polio national days", "projectType": "POLIO", "status": "drafted", "startInDays": 55, "days": 3, "slots": "all" }
+  ]
+}

@@ -1,0 +1,76 @@
+import { config } from "./config.js";
+import { categoryFromHcm } from "./categories.js";
+import { dayInZone, isDay } from "./dates.js";
+
+const PAGE = 100;
+const STATUS = { drafted: "planned", creating: "planned", created: "confirmed", failed: "planned", cancelled: "cancelled" };
+
+/** Turns one HCM campaign, exactly as project-factory returns it, into the common record. */
+export const fromHcm = (c, { timeZone, districtLevel, districts: known }) => {
+  if (!c.startDate || !c.endDate || !c.campaignName) return null;
+  const boundaries = c.boundaries || [];
+  const level = districtLevel.toLowerCase();
+  let districts = boundaries.filter((b) => String(b.type).toLowerCase() === level).map((b) => b.code);
+  // A campaign for a whole state or country lists only that boundary: take the districts inside it
+  if (!districts.length) {
+    const whole = new Set(boundaries.filter((b) => b.includeAllChildren).map((b) => b.code));
+    districts = known.filter((d) => d.within?.some((code) => whole.has(code))).map((d) => d.code);
+  }
+  const start = dayInZone(c.startDate, timeZone), end = dayInZone(c.endDate, timeZone);
+  if (!isDay(start) || !isDay(end) || end < start) return null;
+  return { reference: c.campaignNumber || c.id, name: c.campaignName, category: categoryFromHcm(c.projectType), start, end, status: STATUS[c.status] || "planned", source: "HCM", districts: [...new Set(districts)] };
+};
+
+export const fetchHcm = async (hcm = config.hcm) => {
+  const call = async (path, init) => {
+    const res = await fetch(hcm.baseUrl + path, { ...init, method: "POST", signal: AbortSignal.timeout(30000) });
+    if (!res.ok) throw new Error(`HCM answered ${res.status} for ${path.split("?")[0]}`);
+    return res.json();
+  };
+  const login = await call("/user/oauth/token", {
+    // The public client id that every DIGIT web app sends: "egov-user-client" with no secret
+    headers: { authorization: `Basic ${Buffer.from("egov-user-client:").toString("base64")}`, "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ username: hcm.username, password: hcm.password, tenantId: hcm.tenantId, userType: "EMPLOYEE", scope: "read", grant_type: "password" }),
+  });
+  const post = (path, body) => call(path, { headers: { "content-type": "application/json" }, body: JSON.stringify({ RequestInfo: { apiId: "Rainmaker", authToken: login.access_token, userInfo: login.UserRequest, msgId: `${Date.now()}|en_IN` }, ...body }) });
+
+  const tree = await post(`/boundary-service/boundary-relationships/_search?tenantId=${encodeURIComponent(hcm.tenantId)}&hierarchyType=${encodeURIComponent(hcm.hierarchyType)}&includeChildren=true`, {});
+  const messages = await post(`/localization/messages/v1/_search?module=hcm-boundary-${encodeURIComponent(hcm.hierarchyType.toLowerCase())}&locale=en_IN&tenantId=${encodeURIComponent(hcm.tenantId)}`, {}).catch(() => ({}));
+  const names = new Map((messages.messages || []).map((m) => [m.code, m.message]));
+  const districts = [];
+  const walk = (node, state, within) => {
+    const here = /^(state|province)$/i.test(node.boundaryType) ? names.get(node.code) || node.code : state;
+    if (node.boundaryType.toLowerCase() === hcm.districtLevel.toLowerCase()) districts.push({ code: node.code, name: names.get(node.code) || node.code, state: here, within });
+    else (node.children || []).forEach((child) => walk(child, here, [...within, node.code]));
+  };
+  (tree.TenantBoundary?.[0]?.boundary || []).forEach((node) => walk(node, "", []));
+  // An empty answer is a fault, not "every campaign is gone": keep the last good copy
+  if (!districts.length) throw new Error("HCM returned no districts");
+
+  const campaigns = [];
+  let page;
+  do {
+    // isActive makes this a valid search on its own; id order keeps the pages stable
+    page = (await post("/project-factory/v1/project-type/search", { CampaignDetails: { tenantId: hcm.tenantId, isActive: true, pagination: { sortBy: "id", sortOrder: "asc", limit: PAGE, offset: campaigns.length } } })).CampaignDetails;
+    if (!Array.isArray(page)) throw new Error("HCM returned no campaign list");
+    campaigns.push(...page);
+  } while (page.length === PAGE);
+  return { districts, campaigns };
+};
+
+/** Saves an HCM snapshot. A campaign that has gone from HCM is marked cancelled, not deleted. */
+export const applyHcm = (store, { districts, campaigns }, options) => {
+  store.saveDistricts(districts);
+  const org = store.systemOrg("HCM");
+  const records = campaigns.map((c) => fromHcm(c, { ...options, districts })).filter(Boolean);
+  const seen = new Set(records.map((r) => r.reference));
+  const counts = { created: 0, updated: 0, unchanged: 0, skipped: campaigns.length - records.length, removed: 0 };
+  store.transaction(() => {
+    records.forEach((r) => counts[store.saveCampaign(org.id, r).result]++);
+    store.all("SELECT id, reference FROM campaigns WHERE org_id = ? AND status <> 'cancelled'", org.id).filter((r) => !seen.has(r.reference)).forEach((r) => {
+      store.run("UPDATE campaigns SET status = 'cancelled', updated = ? WHERE id = ?", Date.now(), r.id);
+      counts.removed++;
+    });
+  });
+  return counts;
+};

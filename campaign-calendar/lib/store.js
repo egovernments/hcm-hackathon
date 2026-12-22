@@ -1,0 +1,122 @@
+import { DatabaseSync } from "node:sqlite";
+import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
+import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
+import { findOverlaps } from "./overlaps.js";
+
+const sha = (v) => createHash("sha256").update(v).digest("hex");
+const hashCode = (code, salt = randomBytes(16).toString("hex")) => `${salt}:${scryptSync(code, salt, 32).toString("hex")}`;
+const codeMatches = (code, stored) => {
+  const [salt, hash] = stored.split(":");
+  return timingSafeEqual(scryptSync(code, salt, 32), Buffer.from(hash, "hex"));
+};
+const SESSION_MS = 7 * 86400000;
+
+export const openStore = (path) => {
+  if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
+  const db = new DatabaseSync(path);
+  db.exec(`
+    PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;
+    CREATE TABLE IF NOT EXISTS districts (code TEXT PRIMARY KEY, name TEXT NOT NULL, state TEXT NOT NULL DEFAULT '');
+    CREATE TABLE IF NOT EXISTS orgs (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, role TEXT NOT NULL, code TEXT);
+    CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, org_id TEXT NOT NULL REFERENCES orgs(id), expires INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS campaigns (
+      id TEXT PRIMARY KEY, org_id TEXT NOT NULL REFERENCES orgs(id), reference TEXT NOT NULL, name TEXT NOT NULL, category TEXT NOT NULL,
+      start TEXT NOT NULL, end TEXT NOT NULL, status TEXT NOT NULL, source TEXT NOT NULL, created INTEGER NOT NULL, updated INTEGER NOT NULL,
+      UNIQUE (org_id, reference));
+    CREATE TABLE IF NOT EXISTS campaign_districts (campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE, district TEXT NOT NULL, PRIMARY KEY (campaign_id, district));
+    CREATE TABLE IF NOT EXISTS overlaps (key TEXT PRIMARY KEY, start TEXT NOT NULL, type TEXT NOT NULL, first_seen INTEGER NOT NULL, decision TEXT, note TEXT, decided_by TEXT, decided_at INTEGER, resolved_at INTEGER, basis TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS subscribers (id TEXT PRIMARY KEY, email TEXT NOT NULL, district TEXT NOT NULL, token TEXT NOT NULL UNIQUE, confirmed INTEGER NOT NULL DEFAULT 0, UNIQUE (email, district));
+    CREATE TABLE IF NOT EXISTS sent (subscriber_id TEXT NOT NULL REFERENCES subscribers(id) ON DELETE CASCADE, item TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (subscriber_id, item));
+    CREATE TABLE IF NOT EXISTS events (at INTEGER NOT NULL, type TEXT NOT NULL, org_id TEXT, detail TEXT NOT NULL DEFAULT '{}');
+  `);
+  const all = (sql, ...a) => db.prepare(sql).all(...a);
+  const one = (sql, ...a) => db.prepare(sql).get(...a);
+  const run = (sql, ...a) => db.prepare(sql).run(...a);
+  const transaction = (fn) => {
+    db.exec("BEGIN");
+    try { const r = fn(); db.exec("COMMIT"); return r; } catch (e) { db.exec("ROLLBACK"); throw e; }
+  };
+
+  const store = {
+    all, one, run, transaction, close: () => db.close(),
+    log: (type, orgId = null, detail = {}) => run("INSERT INTO events VALUES (?,?,?,?)", Date.now(), type, orgId, JSON.stringify(detail)),
+
+    districts: () => all("SELECT * FROM districts ORDER BY name"),
+    saveDistricts: (list) => transaction(() => list.forEach((d) => run("INSERT INTO districts VALUES (?,?,?) ON CONFLICT(code) DO UPDATE SET name=excluded.name, state=excluded.state", d.code, d.name, d.state || ""))),
+
+    /** Returns the access code, which is stored only as a hash and cannot be shown again. */
+    createOrg: (name, role = "partner") => {
+      const id = randomUUID(), code = randomBytes(9).toString("base64url");
+      run("INSERT INTO orgs VALUES (?,?,?,?)", id, name, role, hashCode(code));
+      return { id, name, role, code };
+    },
+    /** An organisation no one can sign in to: it only owns campaigns read from HCM. */
+    systemOrg: (name) => {
+      run("INSERT INTO orgs VALUES (?,?,'system',NULL) ON CONFLICT(name) DO NOTHING", randomUUID(), name);
+      return one("SELECT id, name, role FROM orgs WHERE name = ? AND role = 'system'", name);
+    },
+    signIn: (name, code) => {
+      const org = one("SELECT * FROM orgs WHERE name = ?", name);
+      if (!org?.code || !codeMatches(code, org.code)) return null;
+      const token = randomBytes(32).toString("base64url");
+      run("DELETE FROM sessions WHERE expires < ?", Date.now());
+      run("INSERT INTO sessions VALUES (?,?,?)", sha(token), org.id, Date.now() + SESSION_MS);
+      return { token, org: { id: org.id, name: org.name, role: org.role } };
+    },
+    orgForToken: (token) => (token ? one("SELECT o.id, o.name, o.role FROM sessions s JOIN orgs o ON o.id = s.org_id WHERE s.token = ? AND s.expires > ?", sha(token), Date.now()) || null : null),
+    signOut: (token) => run("DELETE FROM sessions WHERE token = ?", sha(token)),
+
+    campaigns: () => {
+      const byCampaign = Map.groupBy(all("SELECT * FROM campaign_districts ORDER BY district"), (r) => r.campaign_id);
+      return all("SELECT c.id, c.name, c.category, c.start, c.end, c.status, c.source, c.reference, c.updated, c.org_id AS orgId, o.name AS org FROM campaigns c JOIN orgs o ON o.id = c.org_id ORDER BY c.start, c.name")
+        .map((c) => ({ ...c, districts: (byCampaign.get(c.id) || []).map((r) => r.district) }));
+    },
+    addCampaign: (orgId, c) => store.saveCampaign(orgId, c, null, true),
+    /** Creates or updates by (organisation, reference), so importing the same file twice is safe. */
+    saveCampaign: (orgId, c, id = null, isNew = false) => {
+      const reference = c.reference || (id ? one("SELECT reference FROM campaigns WHERE id = ?", id)?.reference : null) || randomUUID();
+      const old = isNew ? null : id ? one("SELECT * FROM campaigns WHERE id = ? AND org_id = ?", id, orgId) : one("SELECT * FROM campaigns WHERE org_id = ? AND reference = ?", orgId, reference);
+      const now = Date.now();
+      if (!old) {
+        const newId = randomUUID();
+        run("INSERT INTO campaigns VALUES (?,?,?,?,?,?,?,?,?,?,?)", newId, orgId, reference, c.name, c.category, c.start, c.end, c.status, c.source, now, now);
+        c.districts.forEach((d) => run("INSERT INTO campaign_districts VALUES (?,?)", newId, d));
+        return { id: newId, result: "created" };
+      }
+      const before = all("SELECT district FROM campaign_districts WHERE campaign_id = ? ORDER BY district", old.id).map((r) => r.district).join();
+      const same = ["name", "category", "start", "end", "status", "source"].every((k) => old[k] === c[k]) && old.reference === reference && before === [...c.districts].sort().join();
+      if (same) return { id: old.id, result: "unchanged" };
+      run("UPDATE campaigns SET name=?, category=?, start=?, end=?, status=?, source=?, reference=?, updated=? WHERE id=?", c.name, c.category, c.start, c.end, c.status, c.source, reference, now, old.id);
+      run("DELETE FROM campaign_districts WHERE campaign_id = ?", old.id);
+      c.districts.forEach((d) => run("INSERT INTO campaign_districts VALUES (?,?)", old.id, d));
+      return { id: old.id, result: "updated" };
+    },
+
+    /**
+     * Current overlaps with the decision made on each. Also records when each was first flagged, and
+     * when it went away because a campaign was moved or cancelled.
+     */
+    overlaps: (windowDays) => {
+      const list = findOverlaps(store.campaigns(), windowDays);
+      const read = () => new Map(all("SELECT * FROM overlaps").map((r) => [r.key, r]));
+      const before = read();
+      const current = new Set(list.map((o) => o.key));
+      const save = db.prepare(`INSERT INTO overlaps (key, start, type, first_seen, basis) VALUES (?,?,?,?,?) ON CONFLICT(key) DO UPDATE SET
+        start = excluded.start, type = excluded.type, basis = excluded.basis, resolved_at = NULL, decision = nullif(decision, 'dismissed')`);
+      transaction(() => {
+        list.forEach((o) => {
+          // "No action needed" was about these dates and places. If they change, people need to look again.
+          const basis = [o.a.start, o.a.end, o.b.start, o.b.end, o.type, ...o.districts].join();
+          const old = before.get(o.key);
+          if (!old || old.basis !== basis || old.resolved_at) save.run(o.key, o.start, o.type, Date.now(), basis);
+        });
+        before.forEach((r) => { if (!r.resolved_at && !current.has(r.key)) run("UPDATE overlaps SET resolved_at = ? WHERE key = ?", Date.now(), r.key); });
+      });
+      const saved = read();
+      return list.map((o) => { const r = saved.get(o.key); return { ...o, decision: r.decision, note: r.note, decidedBy: r.decided_by }; });
+    },
+  };
+  store.systemOrg("HCM"); // takes the name before anyone can join with it
+  return store;
+};

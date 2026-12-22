@@ -1,0 +1,18 @@
+{
+  "note": "Made-up partner organisations. Districts are positions in the sorted district list, so this works with the sample districts and with a live HCM tenant.",
+  "organisations": [
+    { "name": "State Coordination Cell", "role": "coordinator", "campaigns": [] },
+    { "name": "Child Health Trust", "campaigns": [
+      { "reference": "CHT-VITA-1", "name": "Vitamin A round 1", "category": "Vitamin A", "source": "DHIS2", "status": "confirmed", "startInDays": 33, "days": 5, "slots": [2, 3, 6] },
+      { "reference": "CHT-DEW-1", "name": "School deworming", "category": "Deworming", "source": "Spreadsheet", "status": "planned", "startInDays": 56, "days": 4, "slots": [1, 7] },
+      { "reference": "CHT-NUT-1", "name": "Nutrition screening week", "category": "Nutrition screening", "source": "DHIS2", "status": "planned", "startInDays": 32, "days": 6, "slots": [1, 2] }
+    ] },
+    { "name": "Malaria Relief Network", "campaigns": [
+      { "reference": "MRN-NET-7", "name": "Net top-up for remote villages", "category": "Bednet distribution", "source": "Spreadsheet", "status": "planned", "startInDays": 37, "days": 6, "slots": [3, 8] }
+    ] },
+    { "name": "Immunisation Alliance", "campaigns": [
+      { "reference": "IA-MR-3", "name": "Measles-rubella catch-up", "category": "Measles-rubella", "source": "Partner tool", "status": "confirmed", "startInDays": 34, "days": 10, "slots": [6, 7] },
+      { "reference": "IA-HPV-1", "name": "HPV school campaign", "category": "HPV vaccination", "source": "Partner tool", "status": "planned", "startInDays": 14, "days": 5, "slots": [5] }
+    ] }
+  ]
+}
