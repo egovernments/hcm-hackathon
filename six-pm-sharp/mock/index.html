@@ -584,7 +584,7 @@ const ai=l=>ic(/raise/i.test(l)?'flag':/message/i.test(l)?'send':/add a person/i
 const sevP={crit:['p-crit','Critical'],high:['p-high','High'],med:['p-med','Medium']};
 const now=()=>'18:'+String(4+S.log.length*2).padStart(2,'0');
 const log=m=>{S.log.unshift([now(),m]);};
-const save=()=>window.claude?.hot?.snapshot(()=>S);
+const save=()=>{window.claude?.hot?.snapshot(()=>S);window.SPS&&window.SPS.sync();};
 const done=t=>S.refreshed&&t.late?t.late:t.done;
 const syncOf=t=>S.refreshed&&t.sync==='late'?'ok':t.sync;
 const cap=t=>CAP+R.reduce((s,r)=>{const a=r.acts[S.dec[r.id]];return s+((a&&a.cap&&a.cap[t.id])||0)},0);
@@ -884,5 +884,6 @@ $('stage').onclick=e=>{const d=e.target.closest('button');if(!d)return;const ds=
 const boot=d=>{if(d&&d.log)S=Object.assign(S,d);if(!S.days){S.days={1:D1};S.day=TODAY;}swapDay();if(!S.exp)S.exp={};if(!S.tried)S.tried={};if(!S.adj)S.adj={};if(!S.mv)S.mv=[];if(!S.ver)S.ver=2;draw();};
 window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data);
 </script>
+<script>if(location.protocol.startsWith('http')&&!window.claude){const s=document.createElement('script');s.src='api-bridge.js';document.body.appendChild(s);}</script>
 </body>
 </html>
