@@ -6,7 +6,11 @@ import java.util.regex.Pattern;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Component;
 
-/** The users who may sign in, read from settings. Holds bcrypt hashes only. */
+/**
+ * The users who may sign in. Holds bcrypt hashes only.
+ * Users listed in FIELDWATCH_AUTH_USERS come first. With FIELDWATCH_DEMO=true, every other user in the assignment table
+ * signs in with the one demo password hash.
+ */
 @Component
 class UserDirectory {
     private static final Pattern USER_ID = Pattern.compile("[A-Za-z0-9._-]{1,64}");
@@ -17,7 +21,15 @@ class UserDirectory {
     // Checked when the user id is unknown, so a wrong user id takes as long as a wrong password.
     private final String decoy = encoder.encode("not-a-real-password");
 
-    UserDirectory(AuthProperties properties) {
+    private final String demoHash;
+    private final Assignments assignments;
+
+    UserDirectory(AuthProperties properties, DemoProperties demo, Assignments assignments) {
+        this.assignments = assignments;
+        if (demo.enabled() && !BCRYPT.matcher(demo.passwordHash()).matches()) {
+            throw new IllegalStateException("FIELDWATCH_DEMO is on, so set FIELDWATCH_DEMO_PASSWORD_HASH to a bcrypt hash.");
+        }
+        this.demoHash = demo.enabled() ? demo.passwordHash() : null;
         for (String entry : properties.users()) {
             String trimmed = entry.trim();
             if (trimmed.isEmpty()) continue;
@@ -36,12 +48,18 @@ class UserDirectory {
     }
 
     boolean exists(String userId) {
-        return hashes.containsKey(userId);
+        return hashOf(userId) != null;
     }
 
     boolean passwordMatches(String userId, String password) {
-        String hash = hashes.get(userId);
+        String hash = hashOf(userId);
         boolean ok = encoder.matches(password, hash == null ? decoy : hash);
         return hash != null && ok;
+    }
+
+    private String hashOf(String userId) {
+        String hash = hashes.get(userId);
+        if (hash != null || demoHash == null || !USER_ID.matcher(userId).matches()) return hash;
+        return assignments.of(userId).isEmpty() ? null : demoHash;
     }
 }

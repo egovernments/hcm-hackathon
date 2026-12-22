@@ -26,18 +26,23 @@ import org.springframework.web.bind.annotation.RestController;
 class AuthController {
     record LoginRequest(@NotBlank @Size(max = 64) String userId, @NotBlank @Size(max = 200) String password) {}
 
-    record LoginResponse(String token, String userId, Instant expiresAt, List<String> areas) {}
+    /** One area the user supervises, with its level and the matching HCM role code. */
+    record Assignment(String areaPath, int level, String role) {}
 
-    record Me(String userId, List<String> areas) {}
+    record LoginResponse(String token, String userId, Instant expiresAt, List<String> areas, List<Assignment> assignments) {}
+
+    record Me(String userId, List<String> areas, List<Assignment> assignments) {}
 
     private final UserDirectory users;
     private final SessionStore sessions;
     private final Assignments assignments;
+    private final AuthProperties properties;
 
-    AuthController(UserDirectory users, SessionStore sessions, Assignments assignments) {
+    AuthController(UserDirectory users, SessionStore sessions, Assignments assignments, AuthProperties properties) {
         this.users = users;
         this.sessions = sessions;
         this.assignments = assignments;
+        this.properties = properties;
     }
 
     @PostMapping(SignInFilter.LOGIN)
@@ -55,8 +60,9 @@ class AuthController {
         }
         sessions.clearFailures(userId);
         SessionStore.Issued issued = sessions.open(userId);
+        Viewer viewer = new Viewer(userId, assignments.of(userId));
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(new LoginResponse(issued.token(), userId, issued.expiresAt(), new Viewer(userId, assignments.of(userId)).areas()));
+                .body(new LoginResponse(issued.token(), userId, issued.expiresAt(), viewer.areas(), describe(viewer)));
     }
 
     @PostMapping("/api/logout")
@@ -69,7 +75,11 @@ class AuthController {
     @GetMapping("/api/me")
     @Operation(summary = "Who is signed in, and which areas they see")
     Me me(@Parameter(hidden = true) @RequestAttribute(Viewer.ATTRIBUTE) Viewer viewer) {
-        return new Me(viewer.userId(), viewer.areas());
+        return new Me(viewer.userId(), viewer.areas(), describe(viewer));
+    }
+
+    private List<Assignment> describe(Viewer viewer) {
+        return viewer.assignments().stream().map(a -> new Assignment(a.path(), a.level(), properties.roleOf(a.level()))).toList();
     }
 
     private static ResponseEntity<Dto.ErrorBody> failure(HttpStatus status, String code, String message) {

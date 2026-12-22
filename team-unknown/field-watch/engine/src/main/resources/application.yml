@@ -12,6 +12,18 @@ spring:
   jackson:
     property-naming-strategy: SNAKE_CASE
     deserialization.fail-on-unknown-properties: true
+  # Same setting name as the HCM services. Alerts stay queued while it is empty.
+  kafka:
+    bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:}
+    producer:
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        spring.json.add.type.headers: false
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 10000
+# The topic egov-notification-mail listens to. egov-hrms uses the same setting.
+kafka.topics.notification.email: ${KAFKA_TOPICS_NOTIFICATION_EMAIL:egov.core.notification.email}
 springdoc.swagger-ui.path: /docs
 fieldwatch:
   auth:
@@ -20,6 +32,15 @@ fieldwatch:
     session-ttl: ${FIELDWATCH_SESSION_TTL:12h}
     max-failures: 5
     lockout: 30m   # same cool-down as egov-user
+    # HCM role codes for levels 1, 2 and 3. Shown to the dashboard; access still uses the level.
+    roles: ${FIELDWATCH_ROLES:FIELD_SUPERVISOR,DISTRICT_SUPERVISOR,NATIONAL_SUPERVISOR}
+  # Demo supervisors made from the campaign's areas. All of them sign in with one password hash.
+  demo:
+    enabled: ${FIELDWATCH_DEMO:false}
+    password-hash: ${FIELDWATCH_DEMO_PASSWORD_HASH:}
+    mail-to: ${FIELDWATCH_DEMO_MAIL_TO:}
+    # Optional: boundary level of field supervisors, then of district supervisors, from area-levels. Such as four,three.
+    levels: ${FIELDWATCH_DEMO_LEVELS:}
   salt: ${FIELDWATCH_SALT:}
   timezone: ${FIELDWATCH_TIMEZONE:Asia/Kolkata}
   tenant: ${FIELDWATCH_TENANT:}
@@ -36,3 +57,5 @@ fieldwatch:
     url: ${CLICKHOUSE_URL:}
     user: ${CLICKHOUSE_USER:}
     password: ${CLICKHOUSE_PASSWORD:}
+  alerts:
+    dashboard-url: ${FIELDWATCH_DASHBOARD_URL:http://localhost:3000}
