@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { Button, Card, ErrorState, Field, Loader, Notice } from "../../components/ui.jsx";
 import { useDemoUsers, useLogin } from "../../hooks/fieldwatch/index.js";
 import { ROLES } from "../../utils/constants.js";
-import { LOCAL_SESSION, MOCK_PROFILE, USE_MOCK } from "../../services/http.js";
+import { LOCAL_SESSION, MOCK_PROFILE, USE_MOCK, sessionEnded } from "../../services/http.js";
 
 function PasswordForm({ login, onSubmit }) {
   const [userId, setUserId] = useState("");
@@ -68,6 +68,7 @@ export default function SignIn() {
       {users.isLoading && <Loader label="Loading demo users" />}
       {users.error && <ErrorState error={users.error} onRetry={users.refetch} />}
       {login.error && <Notice tone="error">{login.error.message}</Notice>}
+      {sessionEnded() && <Notice tone="warn" title="Your session ended">Sign in again to go back to the page you were on. Anything you had not saved is lost.</Notice>}
       {!USE_MOCK && <PasswordForm login={login} onSubmit={signIn} />}
       <div className="fw-users">
         {users.data?.map((u) => (

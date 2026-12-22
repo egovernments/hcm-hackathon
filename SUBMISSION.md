@@ -63,7 +63,7 @@ A field supervisor who looks after many health workers in one area. Today unusua
 
 Run `mvn test` in the engine folder. The 16 tests cover the check's limits, the full flag cycle, refused moves, conflicting edits, filters, browser access from the dashboard, and an audit trail that cannot be changed.
 
-Run `npm test` in the `web` folder. The 16 tests cover sign-in, the fields each move needs, conflicting edits, hidden evidence and hourly counts.
+Run `npm test` in the `web` folder. The 19 tests cover sign-in, read-only flags, the fields each move needs, conflicting edits, hidden evidence and hourly counts.
 
 ## Assumptions and gaps
 

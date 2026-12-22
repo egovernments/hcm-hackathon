@@ -7,7 +7,7 @@ import { Link } from "react-router-dom";
 import { Button, Card, ErrorState, Loader, Notice, SeverityTag, StatusTag } from "./ui.jsx";
 import { MeasureBar, Trail } from "./FlagParts.jsx";
 import { TransitionDialog } from "./TransitionDialog.jsx";
-import { ACTIONS, ACTION_ORDER, CHECKS, LEVELS, RULE_INFO, STATUS_ORDER, STATUS } from "../utils/constants.js";
+import { ACTIONS, ACTION_ORDER, CHECKS, FINAL_STATUSES, LEVELS, RULE_INFO, STATUS_ORDER, STATUS } from "../utils/constants.js";
 import { formatDateTime, formatTime, timerFor } from "../utils/format.js";
 import { useFlag } from "../hooks/fieldwatch/index.js";
 
@@ -31,6 +31,9 @@ export function FlagSummary({ flag, tz, now, variant = "panel" }) {
   const [action, setAction] = useState(null);
   const timer = timerFor(flag, now, tz);
   const actions = ACTION_ORDER.filter((a) => flag.allowed_actions.includes(a));
+  // The engine sends no reason: an open flag without actions has not reached the user's level.
+  const readOnly = flag.read_only_reason || (!actions.length && !FINAL_STATUSES.includes(flag.status)
+    ? "This flag has not been escalated to your level. You can read it, and act on it once it is." : null);
   // The engine's flag carries the rule id only; the check and unit come from the rule list.
   const info = RULE_INFO[flag.rule.id] || {};
   const check = flag.check || info.check;
@@ -81,7 +84,7 @@ export function FlagSummary({ flag, tz, now, variant = "panel" }) {
         )}
       </dl>
       <div className="fw-actions">
-        {flag.read_only_reason && <Notice tone="info" title="Read only">{flag.read_only_reason}</Notice>}
+        {readOnly && <Notice tone="info" title="Read only">{readOnly}</Notice>}
         {actions.length > 0 && (
           <div className="fw-btn-row">
             {actions.map((a) => (
@@ -89,8 +92,8 @@ export function FlagSummary({ flag, tz, now, variant = "panel" }) {
             ))}
           </div>
         )}
-        {!actions.length && !flag.read_only_reason && (
-          <p className="fw-small fw-muted">{flag.status === "CLOSED" ? "Closed. No further steps." : flag.status === "DISMISSED" ? "Dismissed. No further steps." : "No steps available."}</p>
+        {!actions.length && !readOnly && (
+          <p className="fw-small fw-muted">{STATUS[flag.status].label}. No further steps.</p>
         )}
       </div>
       {variant === "panel" && (

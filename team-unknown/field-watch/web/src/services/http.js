@@ -16,7 +16,10 @@ const BASE = (import.meta.env.VITE_API_BASE || "").replace(/\/$/, "");
 
 // The engine's sign-in token. In memory only: never in storage, a URL or a log.
 let token = null;
-export const setToken = (value) => { token = value; };
+let ended = false;
+export const setToken = (value) => { token = value; ended = false; };
+/** True when the engine ended the session, rather than the user signing out. */
+export const sessionEnded = () => ended;
 export const hasToken = () => token !== null;
 
 /** Call the FieldWatch API. Resolves to the JSON body; rejects with ApiError. */
@@ -44,7 +47,10 @@ export async function api(method, path, body) {
     // The dev proxy answers 500 with no body when the engine is not running.
     throw new ApiError(res.status, { code: "NETWORK", message: `The FieldWatch engine did not answer (HTTP ${res.status}). Check that it is running and that VITE_API_PROXY points at it.` });
   }
-  if (res.status === 401) token = null; // expired, or the engine restarted
+  if (res.status === 401 && token) { // expired, or the engine restarted
+    token = null;
+    ended = true;
+  }
   if (!res.ok) throw new ApiError(res.status, data || { message: res.statusText });
   return data;
 }

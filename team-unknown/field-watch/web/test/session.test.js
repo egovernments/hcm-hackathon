@@ -4,7 +4,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 const TOKEN = "made-up-test-value";
 const LOGIN = { token: TOKEN, user_id: "s1", areas: ["d1/b1/"], expires_at: "2030-01-01T12:00:00Z" };
 const reply = (status, body) => new Response(status === 204 ? null : JSON.stringify(body), { status });
-let answers, sent, S;
+let answers, sent, S, sessionEnded;
 
 beforeEach(async () => {
   vi.stubEnv("VITE_USE_MOCK", "false");
@@ -16,6 +16,7 @@ beforeEach(async () => {
     return answers[url.split("?")[0]]();
   });
   S = (await import("../src/services/fieldwatch/FieldWatchService.js")).FieldWatchService;
+  ({ sessionEnded } = await import("../src/services/http.js"));
 });
 const signIn = () => S.login({ userId: "s1", password: "pw" });
 
@@ -49,6 +50,7 @@ test("a stopped engine is reported as such", async () => {
 test("a wrong password shows the engine's message", async () => {
   answers["/api/login"] = () => reply(401, { code: "SIGN_IN_FAILED", message: "The user id or password is wrong.", fields: [] });
   await expect(signIn()).rejects.toThrow("The user id or password is wrong.");
+  expect(sessionEnded()).toBe(false);
   expect(await S.me()).toBeNull();
 });
 
@@ -57,6 +59,9 @@ test("an expired session drops the token", async () => {
   answers["/api/flags/summary"] = () => reply(401, { code: "SIGN_IN", message: "Sign in first.", fields: [] });
   await expect(S.summary()).rejects.toMatchObject({ status: 401 });
   expect(await S.me()).toBeNull();
+  expect(sessionEnded()).toBe(true);
+  await signIn();
+  expect(sessionEnded()).toBe(false);
 });
 
 test("signing out drops the token even when the engine is gone", async () => {
