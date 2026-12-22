@@ -1,0 +1,41 @@
+import { fmtRange } from "./dates";
+import { diseaseOf, span } from "./model";
+import { OrgBadge, SourceTag } from "./parts";
+import { useCalendarText } from "./text";
+
+const WIDTH = 290;
+
+/** Follows the pointer over a campaign in the month and timeline views. */
+const HoverCard = ({ c, x, y, today, countryName }) => {
+  const { t, n, locale, diseaseShort } = useCalendarText();
+  const d = diseaseOf(c.disease);
+  const sp = span(c);
+  const left = Math.min(window.innerWidth - WIDTH - 12, Math.max(12, x - WIDTH / 2));
+  const below = y + 220 < window.innerHeight;
+  const when = sp.e < today ? t("SHCC_FINISHED") : sp.s <= today ? t("SHCC_TONE_RUNNING_NOW") : n(sp.s - today, "SHCC_STARTS_IN_N_DAYS");
+  return (
+    <div
+      className="hcal-hover"
+      role="tooltip"
+      style={{ left, width: WIDTH, top: below ? y + 16 : undefined, bottom: below ? undefined : window.innerHeight - y + 16, "--c": d.colour }}
+    >
+      <div className="hcal-hover-top">
+        <OrgBadge name={c.organisation} size="md" />
+        <span className="hcal-hover-when">{when}</span>
+      </div>
+      <strong>{c.name}</strong>
+      <span>
+        {diseaseShort(c.disease)}
+        {c.intervention ? ` · ${c.intervention}` : ""}
+      </span>
+      <span>
+        {fmtRange(sp.s, sp.e, locale)}
+        {c.rounds.length > 1 ? ` · ${n(c.rounds.length, "SHCC_N_ROUNDS")}` : ""}
+      </span>
+      <span className="hcal-muted">{[c.areas?.join(", "), countryName(c.countryKey)].filter(Boolean).join(", ")}</span>
+      <SourceTag source={c.source} />
+    </div>
+  );
+};
+
+export default HoverCard;
