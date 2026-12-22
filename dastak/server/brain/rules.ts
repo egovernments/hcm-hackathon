@@ -287,10 +287,16 @@ function toDeliveryLines(raw: RawModelResult, config: BrainTenantConfig): Delive
         norm(p.name) === norm(line.product) ||
         p.aliases.some((a) => norm(a) === norm(line.product)),
     );
+    // By name only: both products share aliases such as "spaq".
+    const given =
+      line.status === 'delivered'
+        ? config.products.find((p) => norm(p.name) === norm(line.packGiven ?? ''))
+        : undefined;
     return {
       individualIndex: line.individualIndex,
       product: configured?.name ?? line.product,
       status: line.status,
+      ...(given ? { packGiven: given.name } : {}),
       ...(line.referralReason ? { referralReason: line.referralReason } : {}),
       ...(line.refusalReason ? { refusalReason: line.refusalReason } : {}),
       ...(line.recipientName ? { recipientName: line.recipientName } : {}),

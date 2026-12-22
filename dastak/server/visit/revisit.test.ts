@@ -92,6 +92,37 @@ test('confirm on a revisit adds to the recorded household only', async (t) => {
   assert.equal(tasks.mock.callCount(), 2);
 });
 
+test('the pack handed over is the one written to HCM', async (t) => {
+  process.env.DASTAK_HCM_CLIENT = 'fixture';
+  resetHcmClient();
+  const client = getHcmClient();
+  const tasks = t.mock.method(client, 'createTask');
+
+  await client.writeVisit(
+    {
+      visitId: 'pack-1',
+      workerId: '',
+      startedAt: '',
+      endedAt: '',
+      gps: { lat: 1, lng: 2, accuracyM: 5 },
+      doorwayFrame: '',
+      frames: [],
+      transcript: 'x',
+      round: 1,
+    },
+    {
+      ...result,
+      individuals: result.individuals.slice(0, 2),
+      delivery: [{ ...result.delivery[0]!, packGiven: 'SPAQ 1' }],
+    },
+  );
+
+  assert.equal(
+    tasks.mock.calls[0]!.arguments[0]!.resources[0]!.productVariantId,
+    'fixture-variant-SPAQ 1',
+  );
+});
+
 test('a revisit whose household cannot be read writes nothing', async (t) => {
   process.env.DASTAK_HCM_CLIENT = 'fixture';
   resetHcmClient();

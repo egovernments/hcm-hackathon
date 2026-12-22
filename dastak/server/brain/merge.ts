@@ -141,7 +141,7 @@ export function mergeWithPrevious(
     if (!line) {
       delivery.push({
         referralQuote: null,
-        packGiven: null,
+        packGiven: old.packGiven ?? null,
         individualIndex: index,
         product: old.product,
         status: old.status,
@@ -151,6 +151,7 @@ export function mergeWithPrevious(
       });
       continue;
     }
+    line.packGiven ??= old.packGiven ?? null;
     line.refusalReason ??= old.refusalReason ?? null;
     line.recipientName ??= old.recipientName ?? null;
   }
@@ -181,6 +182,7 @@ export function mergeWithPrevious(
     if (notGiven || !isSick(line.individualIndex)) continue;
     line.status = 'delivered';
     line.product = old.product;
+    line.packGiven = old.packGiven ?? null;
   }
 
   // A referral on a dosed child counts only if it was said, for a sick child.

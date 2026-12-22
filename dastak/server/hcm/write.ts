@@ -407,7 +407,7 @@ async function writeChild(
     individualIndex: index,
     name,
     status: line.status,
-    ...(line.product ? { product: line.product } : {}),
+    ...(line.product ? { product: line.packGiven ?? line.product } : {}),
     beneficiary: null,
     task: null,
     referral: null,
@@ -477,7 +477,7 @@ async function writeChild(
     line.status === 'delivered'
       ? [
           {
-            productVariantId: context.productVariantId(line.product),
+            productVariantId: context.productVariantId(line.packGiven ?? line.product),
             quantity: 1,
             isDelivered: true,
           },

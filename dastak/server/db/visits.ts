@@ -337,7 +337,7 @@ export function visitRecord(
       individualIndex: line.individualIndex,
       name: result.individuals[line.individualIndex]?.name ?? '',
       status: line.status,
-      ...(line.product ? { product: line.product } : {}),
+      ...(line.product ? { product: line.packGiven ?? line.product } : {}),
       ...(line.referralReason ? { referralReason: line.referralReason } : {}),
       ...(line.refusalReason ? { refusalReason: line.refusalReason } : {}),
       ...(line.recipientName ? { recipientName: line.recipientName } : {}),

@@ -507,6 +507,15 @@ test('wrong pack, count mismatch and unclear photos are fixed reminders', () => 
   assert.equal(blurred.allClear, true);
 });
 
+test('the pack handed over is kept, and stays through a later round', () => {
+  const raw = makeRaw();
+  raw.delivery[0]!.packGiven = 'SPAQ 1';
+  const first = run(raw);
+  assert.equal(first.delivery[0]!.product, 'SPAQ 2');
+  assert.equal(first.delivery[0]!.packGiven, 'SPAQ 1');
+  assert.equal(run(makeRaw(), first).delivery[0]!.packGiven, 'SPAQ 1');
+});
+
 test('no wrong-pack line is spoken for a sick child', () => {
   const raw = makeRaw({
     eligibility: [{ individualIndex: 1, sick: true, fever: true, spaqRecently: false }],
