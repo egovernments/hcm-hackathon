@@ -1,0 +1,7 @@
+# Tests never use our databases, also not in a shell where .env is loaded.
+spring.datasource:
+  username: ""
+  password: ""
+fieldwatch:
+  database-url: ""
+  demo.enabled: false
