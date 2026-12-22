@@ -2,14 +2,16 @@
 
 Plan row: **W3-01** ([plan.md](plan.md) §4). Journey: [SUBMISSION.md](../../SUBMISSION.md).
 
-Status: **Draft, 2026-12-22. Not yet agreed by the team.** Written against the service as it is on 22 December: the screen is the frozen mock, and every figure is a made-up sample value.
+Status: **Draft, updated 2026-12-23. Not yet agreed by the team.** Written against the branch as it is on 23 December: the service is deployed and reads the shared database (Postgres, read-only); run locally with no settings it shows made-up sample figures.
+
+**Proposed, to agree:** the walk-through runs on **sample data**, because only there do all nine rules and the scripted clicks appear. It ends with a 20-second **proof on real data** at the deployed address, where Day 2 raises two risks.
 
 **What this script is.**
 - One spoken walk-through of **4 minutes**, for the live demo on 24 December. The same words and clicks are the shot list for the video (W3-03).
 - A check list for the hour before, and what to do when something breaks.
 - The sheet for the run-through by a person outside the team (W3-05).
 
-**Lines marked `[changes]`** depend on work that is not built yet. §6 says which plan row changes each one.
+**Lines marked `[changes]`** depend on work that is not finished. §6 says which plan row changes each one.
 
 ## 1. The one sentence
 
@@ -21,11 +23,12 @@ Say it first and last. Everything else in the demo is evidence for it.
 
 | Check | How |
 |---|---|
-| The service is up | `cd six-pm-sharp && python3 -m service`, then `http://localhost:8080/health` answers `"status": "ok"` |
-| You know which data it is on | The same answer shows `"data_source"`. Today it is `sample`. **Say what it shows; never say "real data" while it says `sample`** |
-| A clean start | Restart the service and reload the page, so no earlier decision or plan version is on screen |
-| Browser | One window, one tab, zoom 100%, Day 2 showing. A second tab at phone width if you show step 9 |
-| Tests | `python3 -m unittest discover -s tests` passes (69 tests on 22 December) |
+| The sample service is up (walk-through) | `cd six-pm-sharp && python3 -m service`, then `http://localhost:8080/health` answers `"status": "ok"` and `"data_source": "sample"` |
+| The deployed service is up (proof) | `https://spare1.hack.digit.org/health` answers `"status": "ok"` and `"data_source": "postgres"` |
+| You know which data each tab is on | **Say what `/health` shows; never say "real data" on a tab that says `sample`** |
+| A clean start | Decisions and plan versions are now stored and come back on reload, so a reload does not clear them. Start each day again before the demo: on sample data `POST /api/days/2/reset`; on real data the reset is still being built `[changes]` |
+| Browser | One window, zoom 100%. Tab 1: local, Day 2. Tab 2: the deployed address, Close the day, Day 2. A third tab at phone width if you show step 9 |
+| Tests | `python3 -m unittest discover -s tests` passes (97 tests on 23 December) |
 | Fallback | A recording of this walk-through is open in another window (§5) |
 
 One person speaks, one person clicks. The person who clicks does not speak.
@@ -34,7 +37,7 @@ One person speaks, one person clicks. The person who clicks does not speak.
 
 | Time | Click | Say |
 |---|---|---|
-| **0:00** | Nothing. The console shows "Today so far", Day 2 | The one sentence from §1. Then: "This is a supervisor's console for one campaign. Today is Day 2. `[changes]` Every figure you see is a sample value: the rules and the plan run in our service, and reading the shared database is the next change." |
+| **0:00** | Nothing. The console shows "Today so far", Day 2 | The one sentence from §1. Then: "This is a supervisor's console for one campaign. Today is Day 2. Every figure in this walk-through is a sample value, so that you see all nine rules. At the end I show the same service on real aggregates from the shared database." |
 | **0:25** | Point at the team table, the projection and "ways to finish" | "Before closing the day the supervisor sees where each team is, when the campaign finishes at this pace, and what it takes to finish on time. The assumptions behind the projection are written on the screen." |
 | **0:45** | Click the **Team 5** row | "Inside a team, people are shown by code only, never by name. One person here has sent no data for three days. That is a risk of its own." |
 | **1:00** | Click **Close the day**, then step 3 **Choose next actions** | "At six the daily run turns the day into a short list. Each item has the same six parts: what happened, where, the evidence, the risk if nothing is done, the suggested actions, and the version of the rule that raised it. Nine rules, in one file, with thresholds a programme can change." |
@@ -46,7 +49,7 @@ One person speaks, one person clicks. The person who clicks does not speak.
 | **3:10** | Click **Confirm plan and notify teams** | "Confirmed, as Version 2. Every run, recommendation, decision and plan version is kept, so anyone can ask later what was known and who decided." |
 | **3:25** | Click **Day summary**, then **Campaign summary** | "The day ends with what went well, what went badly and what was done about it. The same record builds the end-of-campaign view." |
 | **3:40** | Scroll to **Mobile app** | "And this is what a team lead receives. These twelve phone screens are pictures of the design, not a working app." |
-| **3:50** | Stop on the phone screens | "What is real today: nine rules, the daily run, stored decisions, the plan and the plan check, behind an API with 69 tests. `[changes]` What is next: the shared database and the screen on that API." Then the one sentence from §1. |
+| **3:50** | Switch to tab 2: the deployed address, **Close the day**, Day 2 | "The same service, deployed, reading the shared database read-only: one ward of a campaign in Punjab, six teams, aggregates only. On this day it raises two risks: Team 4 is below its plan, and at this pace the campaign will not finish on time. `[changes]` Only two, because missed children and another team in the area are not read yet. Nine rules, stored decisions, a checked plan, 97 tests." Then the one sentence from §1. |
 
 **If you have 3 minutes,** drop 0:25 and 3:25. **If you have 5,** add Day 1 after 0:45: click **Day 1**, show the "view only" note and the starting plan, and say that earlier days can be read but not changed.
 
@@ -54,7 +57,7 @@ One person speaks, one person clicks. The person who clicks does not speak.
 
 | We say | We do not say |
 |---|---|
-| "Sample figures", for as long as `/health` shows `sample` | "Real data", "live", "production" |
+| "Sample figures" on the local tab. "Real aggregates, read-only" only on the deployed tab, while its `/health` shows `postgres` | "Live", "production"; "real data" on a tab that shows `sample` |
 | "The supervisor decides" | That the system assigns, penalises or pays anyone |
 | "Nothing is sent" for notifications | That teams receive messages |
 | "Pictures of the design" for the phone screens | "The mobile app" |
@@ -65,7 +68,7 @@ One person speaks, one person clicks. The person who clicks does not speak.
 
 | Question | Answer |
 |---|---|
-| Is this on real campaign data? | Not yet. The rules run on recorded sample facts. Each rule is mapped to a table in the shared database that has rows (spec §3); the read layer is the next change. `[changes]` |
+| Is this on real campaign data? | The deployed service is: it reads aggregates from the shared database, read-only, for one ward and four days of one campaign. Team totals for Day 2 were checked by hand against a separate query. The walk-through itself is on sample figures. Not read on real data: missed children and another team in the area; "Today so far" is greyed out there `[changes]` |
 | Is this machine learning? | No. Nine written rules with stated thresholds, so every recommendation can be explained and repeated. |
 | What happens if a device never syncs? | We warn and do not block. The plan is labelled as based on incomplete data, and a late sync updates it on the next run. |
 | Does it change anything in HCM? | No. It reads aggregates and writes only to its own store. |
@@ -78,7 +81,7 @@ One person speaks, one person clicks. The person who clicks does not speak.
 |---|---|
 | The page does not load | Check `/health`. If it does not answer, restart the service; the reload takes a few seconds. Keep talking through §1 |
 | A click does nothing or shows the wrong state | Reload the page and start again from the last row of §3 you finished. Say "let me reload" and nothing more |
-| The deployed address is down | Use the local service. Say that it is local |
+| The deployed address is down | Skip the proof at 3:50. Say that the real-data run is deployed but not reachable now; do not describe figures you cannot show |
 | Nothing works | Play the recording (W3-03) and speak over it |
 | A figure differs from what you rehearsed | Read what is on the screen. Do not explain the difference live |
 
@@ -88,12 +91,14 @@ Do not fix anything in front of the audience.
 
 | Line | Changes when | To |
 |---|---|---|
-| 0:00 "every figure is a sample value" | W1-02 and W1-04 are done and `/health` shows `clickhouse` | Name the campaign and days, and say "aggregates from the shared database, read-only" |
-| 1:30 and 3:10 decisions and plan "are kept" | W1-10 is done. Until then a click on the screen is not stored; only the API stores | No change to the words. Until W1-10, do not reload the page to "prove" it |
-| 1:50 "here I press the button" | W2-01 is done | "The next run reopened it by itself" and start a run instead of pressing No reply |
-| 3:25 summaries | W2-02 and W2-03 are done | "Generated from today's recommendations and decisions". Until then say "shown from the mock" |
-| 3:50 "what is real today" | Each Wave 1 or Wave 2 row that lands | Move the row from "next" to "real". Recount the tests |
-| Address in §2 | W1-12 is done | The deployed address, with the local command as the fallback |
+| Sample walk-through, real proof | The team decides otherwise | If the whole demo moves to real data, §3 must be rewritten: Team 5, Team 6 and the 500 move are sample cases |
+| 1:30 and 3:10 decisions and plan "are kept" | **Done 23 December (W1-10).** A click on the screen is stored, on sample and on real data, and restored on reload | No change to the words |
+| 1:50 "here I press the button" | W2-01 is built in the service. Not yet rehearsed on the screen | If a second run on the screen reopens the risk in rehearsal: "The next run reopened it by itself", and start a run instead of pressing No reply |
+| 3:25 summaries | W2-02 and W2-03 are built in the service. On sample data the screen still shows the mock's wording; on real data the Day summary is drawn from the API | On the sample tab say "shown from the mock" if asked |
+| 3:50 "only two risks" | Missed children or another team's area is read on real data | Read the risks that are on the screen |
+| 3:50 figures | Any change to the read layer or the rules | Read what the screen shows. Recount the tests |
+| §2 clean start on real data | The real-data reset lands | The reset address, before each rehearsal |
+| 0:25 and 0:45 "Today so far" | W1-11 is done | Until then show it on the sample tab only; it is greyed out on real data |
 
 Check this table again on the morning of 24 December, against plan.md §3.1.
 
@@ -103,7 +108,7 @@ Check this table again on the morning of 24 December, against plan.md §3.1.
 - Record the screen at 1920×1080 with the browser at 100%. Record the voice separately and lay it over, so a slip in one does not cost the other.
 - Use §3 unchanged: the Time column is the cut list, the Say column is the narration.
 - First frame: team name, use case and the one sentence. Last frame: the branch `six-pm-sharp` and the three team names.
-- Put the words **"sample figures"** on screen as a caption for as long as that is true.
+- Put the words **"sample figures"** on screen as a caption up to 3:50, and **"real aggregates, read-only"** from 3:50.
 - Record after the last change to the screen, or record again. A video that shows an older screen than the deck breaks "deck, video and `SUBMISSION.md` tell the same story".
 
 ## 8. Run-through by a person outside the team (W3-05)
