@@ -12,9 +12,9 @@
   lead: Vansh Aggarwal
   usecase: null
   members:
-    - { name: Vansh Aggarwal, github: null }
-    - { name: Krishnadev,     github: null }
-    - { name: Shanoor,        github: null }
+    - { name: Vansh Aggarwal, github: [Vansh4664, vanshaggarwal-eng4664] }
+    - { name: Krishnadev,     github: kdev-egov }
+    - { name: Shanoor,        github: shanoorb }
     - { name: Rudra,          github: null }
 
 - slug: the-daily-dozen
@@ -33,10 +33,10 @@
   lead: Susanta Kumar Behera
   usecase: null
   members:
-    - { name: Susanta Kumar Behera, github: null }
-    - { name: Sai Ramya,            github: null }
+    - { name: Susanta Kumar Behera, github: egov-skb }
+    - { name: Sai Ramya,            github: sairamya-egov }
     - { name: Shivam Upadhyay,      github: shivam-eGov }
-    - { name: Sri Padma,            github: null }
+    - { name: Sri Padma,            github: SriPadma8997-egov }
     - { name: Sudha Kannaiah,       github: Sudha-Kannaiah }
 
 - slug: the-outliers
@@ -47,7 +47,8 @@
     - { name: Varun Reddy,   github: varunreddy-egov }
     - { name: Mithun Hegde,  github: mithunhegde-egov }
     - { name: Anish Sharma,  github: anishEgov }
-    - { name: Aaradhya Sahu, github: null }
+    - { name: Aaradhya Sahu, github: aaradhya-egov }
+    - { name: Kavi,          github: kavi-egov }
 
 - slug: unifyhack
   name: UnifyHack
@@ -85,13 +86,13 @@
   lead: Tahera Bharmal
   usecase: null
   members:
-    - { name: Tahera Bharmal, github: null }
+    - { name: Tahera Bharmal, github: Nimbus1992 }
     - { name: Sanjana Jain,   github: null }
 
 - slug: six-pm-sharp
   name: Six PM Sharp
   lead: Hari Prasad
-  usecase: null
+  usecase: "03"
   members:
-    - { name: Hari Prasad,       github: null }
+    - { name: Hari Prasad,       github: Hari-egov }
     - { name: Pradeep Kumar C M, github: pradeepkumarcm-egov }

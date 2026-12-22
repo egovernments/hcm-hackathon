@@ -50,8 +50,16 @@ def module_of(path):
 def main():
     now = datetime.now(timezone.utc)
     teams = yaml.safe_load((HACK / "teams.yml").read_text())
-    who = {m["github"].lower(): (t["slug"], m["name"])
-           for t in teams for m in t["members"] if m["github"]}
+    # A member may own more than one GitHub account: people push with one and
+    # commit under another's email. github: may be a string or a list.
+    who = {}
+    for t in teams:
+        for m in t["members"]:
+            g = m.get("github")
+            if not g:
+                continue
+            for login in ([g] if isinstance(g, str) else g):
+                who[login.lower()] = (t["slug"], m["name"])
 
     since = START.strftime("%Y-%m-%dT%H:%M:%SZ")
     branches = [b["name"] for b in gh(f"repos/{REPO}/branches?per_page=100")
