@@ -62,7 +62,7 @@ function table(heads, rows, empty = "Nothing yet.") {
   if (!rows.length) return el("p", { class: "muted" }, empty);
   return el("div", { class: "scroll" }, el("table", {},
     el("thead", {}, el("tr", {}, heads.map((h) => el("th", { class: h.num ? "num" : null, scope: "col" }, h.label || h)))),
-    el("tbody", {}, rows.map((r) => el("tr", {}, r.map((c, i) => el("td", { class: heads[i].num ? "num" : null }, c)))))));
+    el("tbody", {}, rows.map((r) => el("tr", {}, r.map((c, i) => el("td", { class: heads[i].num ? "num" : heads[i].nowrap ? "nowrap" : null }, c)))))));
 }
 function verdictBadge(f) { const [cls, label] = VERDICT[f.verdict] || ["plain", f.verdict]; return el("span", { class: "badge " + cls }, label); }
 
@@ -121,7 +121,7 @@ async function programmeDesk() {
       el("div", {}, card("New request", form), card(`${me.name}: who is eligible`, rules,
         el("p", { class: "small muted", style: "margin-top:.5rem" }, `${me.beneficiary_type === "HOUSEHOLD" ? "Delivered per household" : "Delivered per person"}${me.needs_cold_chain ? " · needs cold chain" : ""}`))),
       card("All requests", table(
-        ["Programme", "Window", "Answer", { label: "Tasks placed", num: true }, "Why not", ""], rows,
+        ["Programme", { label: "Window", nowrap: true }, "Answer", { label: "Tasks placed", num: true }, "Why not", ""], rows,
         "No requests yet. Post one for each programme to see them planned together."))));
 }
 
