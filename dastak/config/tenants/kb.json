@@ -350,6 +350,14 @@
         "Leave the return date with whoever is present"
       ],
       "hcmOutcome": "closed",
+      "_outcomeNote": [
+        "closed -> CLOSED_HOUSEHOLD rather than BENEFICIARY_ABSENT, even though",
+        "the head being out is not literally a closed household. The reference",
+        "app's own closed-household flow lists ABSENT as one of its reasons, so",
+        "absence is covered by that status; the specific reason is carried in",
+        "additionalFields. BENEFICIARY_ABSENT is also valid in HCM and is a",
+        "one-line change here if the campaign prefers it."
+      ],
       "blockingIfMissed": [
         "Establish who is present and whether they can receive on the household's behalf"
       ]
