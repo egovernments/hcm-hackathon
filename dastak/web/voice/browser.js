@@ -90,6 +90,8 @@ export function browserEnv(audio = DEFAULT_AUDIO) {
     let context;
     let worklet;
     let keeper;
+    // Written, never read: holding the utterance keeps it alive until `end` fires.
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     let speaking;
     let hushes = 0;
     const audioContext = () => (context ??= new AudioContext({ sampleRate: SAMPLE_RATE }));

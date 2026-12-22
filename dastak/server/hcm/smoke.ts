@@ -1061,6 +1061,8 @@ async function findCampaign(
 }
 
 /** The older SMC campaign, kept so the inventory check still reports it. */
+// Nothing calls this yet; see docs/reports/2026-12-23-quality.md.
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 async function findSmcProject(client: LiveHcmClient): Promise<SmcProject | null> {
   try {
     const res = await client.rawPost<{ Project?: SmcProject[]; TotalCount?: number }>(
@@ -1282,6 +1284,7 @@ async function phaseB(state: SmokeState, project: SmcProject): Promise<void> {
       if (isMissingProjectType(err)) {
         throw new Error(
           'BLOCKED - the project type is not in MDMS, so HCM cannot resolve beneficiaryType',
+          { cause: err },
         );
       }
       throw err;

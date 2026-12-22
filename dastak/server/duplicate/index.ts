@@ -96,7 +96,7 @@ export async function checkDuplicate(
 
   // `null` is "we never got an answer", which is not the same as "no matches"
   // and must not be read out as "clear, go ahead" without a caveat.
-  let nearby: NearbyHousehold[] | null = null;
+  let nearby: NearbyHousehold[] | null;
   try {
     nearby = await withBudget(search(request, searchRadiusM, deps.client), budgetMs, null);
   } catch {
