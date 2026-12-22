@@ -18,7 +18,8 @@ BOTS = {"dependabot[bot]", "github-actions[bot]", "renovate[bot]"}
 # Hackathon window, IST (UTC+5:30). Kickoff was 10:00 on day 1.
 START = datetime(2026, 12, 22, 4, 30, tzinfo=timezone.utc)   # 10:00 IST
 END   = datetime(2026, 12, 24, 12, 30, tzinfo=timezone.utc)  # 18:00 IST day 3
-BUCKET_H = 3
+BUCKET_H = 1      # one bar per hour
+SPARK_HOURS = 24  # rolling window shown on each card
 
 
 def gh(path):
@@ -65,14 +66,28 @@ def main():
     branches = [b["name"] for b in gh(f"repos/{REPO}/branches?per_page=100")
                 if not b["name"].startswith("dependabot/")]
 
-    seen, commits = set(), []
+    # A commit usually exists on several branches once it is merged. Record
+    # every branch it appears on rather than whichever happened to be scanned
+    # first, which was alphabetical and so essentially arbitrary.
+    by_sha = {}
     for br in branches:
         for c in gh(f"repos/{REPO}/commits?sha={br}&per_page=100&since={since}"):
-            if c["sha"] in seen:
-                continue
-            seen.add(c["sha"])
-            c["_branch"] = br
-            commits.append(c)
+            e = by_sha.setdefault(c["sha"], {"commit": c, "branches": set()})
+            e["branches"].add(br)
+    commits = []
+    for e in by_sha.values():
+        e["commit"]["_branches"] = e["branches"]
+        commits.append(e["commit"])
+
+
+    def pick_branch(brs, slug):
+        """Where the work actually lives: merged -> main, else the team's own
+        branch, else whichever branch holds it."""
+        if "main" in brs:
+            return "main"
+        if slug in brs:
+            return slug
+        return sorted(brs)[0]
 
     act = {t["slug"]: {"commits": [], "buckets": defaultdict(int), "people": set(),
                        "branches": set(), "modules": defaultdict(int),
@@ -95,12 +110,12 @@ def main():
         a = act[slug]
         a["commits"].append({"when": when, "by": name, "sha": c["sha"][:7],
                              "msg": c["commit"]["message"].split("\n")[0][:90],
-                             "branch": c["_branch"]})
+                             "branch": pick_branch(c["_branches"], slug)})
         idx = int((dt - START).total_seconds() // 3600 // BUCKET_H)
         if 0 <= idx < nb:
             a["buckets"][idx] += 1
         a["people"].add(name)
-        a["branches"].add(c["_branch"])
+        a["branches"] |= c["_branches"]
 
     for a in act.values():
         if not a["commits"]:
@@ -121,6 +136,13 @@ def main():
         sn = who.get(login.lower())
         if sn:
             pr_count[sn[0]] += 1
+
+    # A rolling window of the last 24 hours, and only the hours that have
+    # actually happened. Spanning the full 56 hours from the start left every
+    # card with a row of empty stubs that read as a broken rule, and momentum
+    # over the last day is what matters during the event anyway.
+    elapsed = min(nb, int((now - START).total_seconds() // 3600 // BUCKET_H) + 1)
+    lo = max(0, elapsed - SPARK_HOURS)
 
     h1 = (now - timedelta(hours=1)).isoformat()
     feed = []
@@ -143,14 +165,14 @@ def main():
             "prs": pr_count.get(t["slug"], 0),
             "modules": [m for m, _ in sorted(a["modules"].items(), key=lambda x: -x[1])[:3]],
             "add": a["add"], "dele": a["dele"],
-            "spark": [a["buckets"].get(i, 0) for i in range(nb)],
+            "spark": [a["buckets"].get(i, 0) for i in range(lo, elapsed)],
         })
 
     DOCS.mkdir(exist_ok=True)
     (DOCS / "data.json").write_text(json.dumps({
         "repo": REPO, "generated": now.isoformat(timespec="seconds"),
         "start": START.isoformat(), "end": END.isoformat(),
-        "bucket_hours": BUCKET_H, "buckets": nb,
+        "bucket_hours": BUCKET_H, "spark_hours": min(SPARK_HOURS, elapsed - lo),
         "teams": out, "feed": feed[:15], "bots_skipped": bots,
         "branches_scanned": len(branches),
     }, separators=(",", ":")))

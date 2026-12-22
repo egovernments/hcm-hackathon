@@ -129,28 +129,32 @@ body.tv .tile{padding:1.1vh 1.1vw;border-width:.35vh;border-radius:1vh}
 body.tv .tile .v{font-size:3.2vw}
 body.tv .tile .k{font-size:.88vw;margin-top:.2vh}
 body.tv h2{display:none}
-body.tv ul{flex:1;min-height:0;display:grid;gap:.8vw;
- grid-template-columns:repeat(5,1fr);grid-auto-rows:1fr}
-body.tv .row{padding:1.2vh 1vw;border-width:.35vh;border-radius:1vh;
- display:flex;flex-direction:column;justify-content:space-between;gap:.6vh}
-body.tv .top{gap:.55vw .7vw;align-items:center;flex-wrap:wrap}
+body.tv ul{flex:1;min-height:0;display:grid;gap:.9vw;
+ grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,minmax(0,1fr))}
+body.tv .row{padding:1.1vh 1vw;border-width:.35vh;border-radius:1vh;
+ display:flex;flex-direction:column;justify-content:space-between;gap:.5vh;
+ min-height:0;overflow:hidden}
+body.tv .top{gap:.55vw .7vw;align-items:center;flex-wrap:wrap;flex:none}
 body.tv .logo{order:1}
-body.tv .team{order:2;flex:1 1 55%}
+body.tv .team{order:2;flex:0 1 auto;min-width:0}
 body.tv .uc{order:3}
 body.tv .when{order:4;margin-left:auto}
-body.tv .logo{width:3.2vw;height:3.2vw}
-body.tv .team{font-size:1.3vw;line-height:1.1}
-body.tv .uc{font-size:.8vw;padding:.1vh .4vw}
-body.tv .when{font-size:.95vw}
+body.tv .logo{width:3.4vw;height:3.4vw}
+body.tv .team{font-size:1.55vw;line-height:1.1}
+body.tv .uc{font-size:1vw;padding:.2vh .5vw}
+body.tv .when{font-size:1.15vw}
 body.tv .ppl,body.tv .mod,body.tv .sha,body.tv .br{display:none}
 /* the message fills the card and answers "what are they building right now" */
-body.tv .msg{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;
- overflow:hidden;font-size:1.02vw;line-height:1.35;margin-top:0;flex:1;min-height:0}
-body.tv .msg .by{display:block;font-size:.85vw;opacity:.75;margin-top:.3vh}
-body.tv .meta{margin-top:0;gap:.5vw}
-body.tv .spark{height:3vh;gap:.15vw}
-body.tv .spark i{width:.55vw}
-body.tv .stat{font-size:.95vw}
+body.tv .msg{display:flex;flex-direction:column;gap:.3vh;font-size:1.12vw;
+ line-height:1.3;margin-top:.2vh;flex:1 1 auto;min-height:0;overflow:hidden}
+/* clamp the message only -- clamping the whole block sliced the author line */
+body.tv .mtext{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+ overflow:hidden}
+body.tv .msg .by{font-size:.92vw;opacity:.75}
+body.tv .meta{margin-top:0;gap:.5vw;flex:none}
+body.tv .spark{height:3.2vh;gap:.18vw}
+body.tv .spark i{width:.62vw}
+body.tv .stat{font-size:1.02vw}
 body.tv footer{display:none}
 
 /* commit ticker along the bottom */
@@ -290,7 +294,8 @@ function render(){
                        width="42" height="42" loading="lazy">`;
     const uc = t.usecase ? `<span class="uc">UC ${esc(t.usecase)}</span>` : "";
     const msg = t.last
-      ? `<div class="msg">${esc(t.last.msg)} <span class="by">— ${esc(t.last.by)}</span>
+      ? `<div class="msg"><span class="mtext">${esc(t.last.msg)}</span>
+           <span class="by">— ${esc(t.last.by)}</span>
            <span class="br">${esc(t.last.branch)}</span> <span class="sha">${esc(t.last.sha)}</span></div>`
       : `<div class="msg none">no commits yet</div>`;
     const mods = (t.modules||[]).map(m => `<span class="mod">${esc(m)}</span>`).join("");
