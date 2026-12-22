@@ -1,6 +1,7 @@
 package org.egov.fieldwatch.engine;
 
 import jakarta.annotation.PostConstruct;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import org.egov.fieldwatch.auth.DemoSupervisors;
@@ -26,6 +27,9 @@ public class EngineRunner {
     private final RuleBook rules;
     private final FindingStore store;
     private final DemoSupervisors demo;
+    /** Rest after a failed read, because all teams share that database. */
+    Duration pause = Duration.ofMinutes(1);
+    private Instant nextLoad = Instant.MIN;
     private Instant lastRun;
     private volatile String state = "not_configured";
 
@@ -50,11 +54,12 @@ public class EngineRunner {
 
     @Scheduled(fixedDelayString = "${fieldwatch.run-every-ms}")
     void tick() {
-        if (!properties.hasSource()) return;
+        if (!properties.hasSource() || !day.isLoaded() && Instant.now().isBefore(nextLoad)) return;
         try {
             if (!day.isLoaded()) {
                 state = "loading";
                 List<Delivery> rows = source.loadDay();
+                if (rows.isEmpty()) throw new IllegalStateException("No deliveries found for FIELDWATCH_DAY");
                 log.info("Loaded {} deliveries", rows.size());
                 demo.seed(rows.stream().map(Delivery::areaPath).toList()); // before the first flag, so it has a supervisor
                 day.load(rows);
@@ -66,9 +71,11 @@ public class EngineRunner {
                 log.info("Run at {}: {} findings, {} new flags", now, findings.size(), created);
                 lastRun = now;
             }
+            store.checkAvailable();
             state = "ready";
         } catch (Exception e) {
             state = "failed";
+            nextLoad = Instant.now().plus(pause);
             log.error("Engine run failed, will retry: {}", NestedExceptionUtils.getMostSpecificCause(e).getMessage());
         }
     }

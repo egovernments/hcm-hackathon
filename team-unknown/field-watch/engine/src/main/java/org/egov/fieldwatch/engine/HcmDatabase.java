@@ -112,6 +112,7 @@ public class HcmDatabase {
         pool.setUsername(decode(m.group(1)));
         pool.setPassword(decode(m.group(2)));
         pool.addDataSourceProperty("prepareThreshold", "0"); // named statements do not survive a pooler
+        pool.addDataSourceProperty("socketTimeout", "90"); // longer than statement_timeout, for a connection that was cut silently
         pool.setReadOnly(true);
         pool.setAutoCommit(false);
         // The whole team shares 20 connections, so take few and give them back when idle.

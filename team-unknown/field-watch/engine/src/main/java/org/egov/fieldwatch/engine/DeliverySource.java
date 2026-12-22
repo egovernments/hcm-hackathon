@@ -15,7 +15,7 @@ public class DeliverySource {
             SELECT DISTINCT ON (clientcreatedby, projectbeneficiaryclientreferenceid)
                    %s AS worker, projectid, clientcreatedtime, createdtime
             FROM project_task
-            WHERE tenantid = :tenant AND status = 'ADMINISTRATION_SUCCESS' AND clientcreatedby <> ''
+            WHERE tenantid = :tenant AND status = 'ADMINISTRATION_SUCCESS' AND clientcreatedby <> '' AND projectid <> ''
               AND clientcreatedtime >= :day_start AND clientcreatedtime < :day_end
               AND createdtime >= clientcreatedtime
               AND createdtime >= :day_start AND createdtime <= :replay_end -- server time, the indexed column

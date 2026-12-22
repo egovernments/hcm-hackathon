@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
 import org.egov.fieldwatch.checks.Delivery;
@@ -73,7 +74,7 @@ class DeliverySourceTest {
 
     static void task(String worker, String child, String project, String status, String phoneTime, String serverTime) {
         admin.sql("INSERT INTO aa.project_task VALUES ('aa', ?, ?, ?, ?, ?, ?)")
-                .params(project, status, worker, child, at(phoneTime).toEpochMilli(), at(serverTime).toEpochMilli()).update();
+                .params(Arrays.asList(project, status, worker, child, at(phoneTime).toEpochMilli(), at(serverTime).toEpochMilli())).update();
     }
 
     static void given(String worker, String child, String phoneTime, String serverTime) {
@@ -117,6 +118,7 @@ class DeliverySourceTest {
         task("w", "refused", "village", "BENEFICIARY_REFUSED", "2026-01-15T10:00", "2026-01-15T11:00");
         task("w", "other-campaign", "elsewhere", "ADMINISTRATION_SUCCESS", "2026-01-15T10:00", "2026-01-15T11:00");
         task("", "no-worker", "village", "ADMINISTRATION_SUCCESS", "2026-01-15T10:00", "2026-01-15T11:00");
+        task("w", "no-project", null, "ADMINISTRATION_SUCCESS", "2026-01-15T10:00", "2026-01-15T11:00");
         given("w", "arrived-before-it-happened", "2026-01-15T10:00", "2026-01-15T09:00");
         given("w", "after-the-replay", "2026-01-15T10:00", "2026-01-17T00:01");
         assertThat(load()).isEmpty();
@@ -137,6 +139,13 @@ class DeliverySourceTest {
         HcmDatabase other = new HcmDatabase(properties, new CampaignDay(properties));
         assertThatThrownBy(other::areas).hasMessageContaining("FIELDWATCH_CAMPAIGN").hasMessageNotContaining("NO-SUCH");
         other.close();
+    }
+
+    @Test
+    void aShortSaltIsRefused() {
+        var properties = new FieldWatchProperties("fifteen-letters", ZONE, "aa", "CMP-1", LocalDate.of(2026, 1, 15), List.of("three"),
+                List.of(), 0, 0, "postgresql://postgres:postgres@localhost:" + postgres.getPort() + "/postgres");
+        assertThatThrownBy(new HcmDatabase(properties, new CampaignDay(properties))::areas).hasMessageContaining("FIELDWATCH_SALT");
     }
 
     @Test

@@ -35,6 +35,11 @@ public class FindingStore {
         }
     }
 
+    /** Fails when the flag store is gone, for example after its container restarted empty. */
+    public void checkAvailable() {
+        db.sql("SELECT count(*) FROM rule_version").query(Long.class).single();
+    }
+
     /** Returns true for a new flag. A known fingerprint only gets fresh evidence, so a re-run never duplicates. */
     @Transactional
     public boolean save(Finding f, Instant now) {
