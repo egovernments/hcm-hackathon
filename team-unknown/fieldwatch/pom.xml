@@ -17,6 +17,7 @@
     <jackson-bom.version>2.21.10</jackson-bom.version>
     <log4j2.version>2.26.1</log4j2.version>
     <commons-lang3.version>3.22.0</commons-lang3.version>
+    <opentelemetry.version>1.69.1</opentelemetry.version>
   </properties>
   <dependencyManagement>
     <dependencies>
