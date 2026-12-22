@@ -21,7 +21,7 @@ Each has a severity (Critical, High, Medium) and a tag: "New today" or "Came bac
 
 1. **Run.** After the day's data arrives, a run reads the aggregates for the supervisor's teams. Runs are numbered. A second run with late data keeps the decisions already made and marks what changed.
 2. **Rules.** Each rule compares the day's figures with the plan and with a threshold. A rule that fires creates one recommendation with its evidence.
-3. **Order.** Critical first, then High, then Medium. An action that got no reply goes to the top of its group.
+3. **Rank.** Every recommendation states what is at stake if nothing is done, as one number with its unit (for example "173 children short today"). The list is numbered: Critical first, then High, then Medium, and within each group the one with the most at stake first. An action that got no reply goes to the top of its group.
 4. **Decision.** The supervisor taps the suggested action or another choice. A remark is optional. Medium risks can be accepted in bulk; High and Critical cannot.
 5. **Effect.** The decision changes tomorrow's plan at once: a team's target, its capacity, or what it is told.
 6. **Record.** The run, the rule version, the recommendation, the decision, who took it and when are all stored.

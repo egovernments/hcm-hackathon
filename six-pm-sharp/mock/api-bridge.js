@@ -58,8 +58,8 @@
       return x;
     });
     return {id: r.key, key: r.key, rule: r.rule_id, sev: SEV[r.severity] || 'med', place: esc(r.place), issue: esc(r.name),
-      tag: esc(r.history ? r.history.label : 'New today'), what: esc(r.what), ev: r.evidence.map((e) => [esc(e.value), esc(e.label)]),
-      risk: esc(r.risk), rec: 'Suggested first step: ' + acts[0].l.charAt(0).toLowerCase() + acts[0].l.slice(1) + '.', acts};
+      tag: (r.rank ? 'Priority ' + r.rank + ' · ' : '') + esc(r.history ? r.history.label : 'New today'), what: esc(r.what), ev: r.evidence.map((e) => [esc(e.value), esc(e.label)]),
+      risk: (r.at_stake && r.at_stake.value ? 'At stake: ' + fmt(r.at_stake.value) + ' ' + esc(r.at_stake.unit) + '. ' : '') + esc(r.risk), rec: 'Suggested first step: ' + acts[0].l.charAt(0).toLowerCase() + acts[0].l.slice(1) + '.', acts};
   }
 
   function stateOf(v, recs) {
