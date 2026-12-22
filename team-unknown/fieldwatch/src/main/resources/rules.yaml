@@ -12,7 +12,7 @@
   enabled: true
 # The ages come from the campaign's project type in HCM: SPAQ 1 for 3 to 11 months, SPAQ 2 for 12 to 59 months, or for
 # azithromycin 4 ml for 5 to 11 months. A campaign without ages there, such as bednets, gets no flags.
-# On the real campaign day 399 of 2,973 workers had at least one such child, and 196 had more than 2.
+# On the real campaign day 184 of 2,971 workers gave it to more than 2 children.
 - id: R-DOSE-01
   version: 1
   check: medicine_age
