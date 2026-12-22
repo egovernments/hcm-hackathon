@@ -1,11 +1,15 @@
 """HTTP API of the integrated-delivery service."""
 import time
 from collections import defaultdict
+import hmac
 from datetime import date
+from pathlib import Path
 from typing import Optional
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import Request, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import grid, planner, sources
@@ -16,7 +20,23 @@ from .hcm import HcmClient, HcmError
 settings = load_settings()
 state = sources.load(settings)
 app = FastAPI(title="Integrated delivery", version="0.1.0")
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+# The web interface is served from this same address, so no other origin is allowed unless one is listed.
+if settings.allowed_origins:
+    app.add_middleware(CORSMiddleware, allow_origins=list(settings.allowed_origins),
+                       allow_methods=["GET", "POST", "PUT"], allow_headers=["Content-Type", "X-Programme-Id", "X-Access-Key"])
+
+_API_ROOTS = {"programmes", "area", "possible-same-household", "requests", "plan", "tasks", "workers", "facilities",
+              "coverage", "events", "telemetry", "reset", "docs", "redoc", "openapi.json"}
+
+
+@app.middleware("http")
+async def access_key(request: Request, call_next):
+    """When ACCESS_KEY is set, every API call must carry it. The pages themselves and /health stay open."""
+    root = request.url.path.strip("/").split("/")[0]
+    if settings.access_key and root in _API_ROOTS and request.method != "OPTIONS":
+        if not hmac.compare_digest(request.headers.get("x-access-key", ""), settings.access_key):
+            return JSONResponse({"detail": "Access key needed"}, status_code=401)
+    return await call_next(request)
 
 
 def reset_state() -> None:
@@ -42,8 +62,8 @@ class RequestEdit(BaseModel):
 
 
 class PlanIn(BaseModel):
-    start_date: str
-    days: int = Field(default=3, ge=1, le=31)
+    start_date: Optional[str] = None
+    days: Optional[int] = Field(default=None, ge=1, le=31)
 
 
 class OutcomeIn(BaseModel):
@@ -84,7 +104,15 @@ def _task_out(t) -> dict:
 @app.get("/health")
 def health():
     return {"ok": True, "data_source": settings.data_source, "note": state.source_note,
-            "hcm_write": settings.hcm_write, "households": len(state.households)}
+            "hcm_write": settings.hcm_write, "households": len(state.households),
+            "access_key_needed": bool(settings.access_key)}
+
+
+@app.post("/reset")
+def reset():
+    """Drop every request, task and visit and load the area again. For demos."""
+    reset_state()
+    return {"ok": True}
 
 
 @app.get("/programmes")
@@ -109,9 +137,18 @@ def area(res: int = grid.WORK_RES, programme_id: Optional[str] = None):
                 cover[grid.parent(c, res) if res != grid.WORK_RES else c].add((p.id, code))
     for h in state.households.values():
         homes[grid.parent(h.cell, res) if res != grid.WORK_RES else h.cell] += 1
+    progress = defaultdict(lambda: defaultdict(int))
+    for t in state.tasks.values():
+        if (programme_id and t.programme_id != programme_id) or state.requests[t.request_id].status != "OPEN" \
+                or t.reason == "OUTSIDE_AREA":
+            continue
+        c = state.households[t.household_id].cell
+        key = "delivered" if t.hcm_status in DELIVERED_STATUSES else "not_placed" if t.state == "UNASSIGNED" else "planned"
+        progress[grid.parent(c, res) if res != grid.WORK_RES else c][key] += 1
     return {"resolution": res, "cells": [
         {"cell": c, "outline": grid.boundary_of(c), "programmes": sorted({p for p, _ in pairs}),
-         "boundaries": [{"programme_id": p, "code": code} for p, code in sorted(pairs)], "households": homes.get(c, 0)}
+         "boundaries": [{"programme_id": p, "code": code} for p, code in sorted(pairs)], "households": homes.get(c, 0),
+         "tasks": {k: progress[c].get(k, 0) for k in ("planned", "delivered", "not_placed")}}
         for c, pairs in sorted(cover.items())]}
 
 
@@ -148,6 +185,7 @@ def create_request(body: RequestIn, x_programme_id: Optional[str] = Header(defau
             raise HTTPException(400, f"Not this programme's boundary codes: {unknown}")
         cells = set().union(*[programme.boundaries[c] for c in codes])
     req = planner.post_request(state, programme.id, cells, body.start_date, body.days, x_programme_id, body.note)
+    planner.plan(state)
     return _request_out(req)
 
 
@@ -157,11 +195,17 @@ def edit_request(request_id: str, body: RequestEdit, x_programme_id: Optional[st
         raise HTTPException(404, f"No request '{request_id}'")
     req = state.requests[request_id]
     _own(req, x_programme_id)
+    if body.start_date is not None:
+        try:
+            date.fromisoformat(body.start_date)
+        except ValueError:
+            raise HTTPException(400, "start_date must be YYYY-MM-DD")
     for name in ("start_date", "days", "note", "status"):
         value = getattr(body, name)
         if value is not None:
             setattr(req, name, value)
     planner.log(state, "request_edited", request_id=req.id)
+    planner.plan(state)
     return _request_out(req)
 
 
@@ -173,7 +217,7 @@ def request_feasibility(request_id: str):
 
 
 @app.post("/plan")
-def run_plan(body: PlanIn):
+def run_plan(body: PlanIn = PlanIn()):
     try:
         return planner.plan(state, body.start_date, body.days)
     except ValueError:
@@ -208,7 +252,7 @@ def worker_tasks(worker_id: str, on: Optional[str] = None):
     for v in visits:
         h = state.households[v.household_id]
         out.append({"visit_id": v.id, "date": v.date, "order": v.order, "household_id": h.id,
-                    "latitude": h.lat, "longitude": h.lon, "member_count": h.member_count,
+                    "cell": h.cell, "member_count": h.member_count,
                     "pick_up": [{**p, "facility_name": state.facilities[p["facility_id"]].name} for p in v.pickups],
                     "tasks": [_task_out(state.tasks[i]) for i in v.task_ids]})
     return {"worker_id": worker_id, "visits": out}
@@ -233,9 +277,15 @@ def task_outcome(task_id: str, body: OutcomeIn):
     if body.status not in HCM_STATUSES:
         raise HTTPException(400, f"status must be one of HCM's task statuses: {sorted(HCM_STATUSES)}")
     task = state.tasks[task_id]
-    if task.state not in (ASSIGNED, DONE):
+    if task.state == DONE:
+        raise HTTPException(409, "This task already has a result")
+    if task.state != ASSIGNED:
         raise HTTPException(409, "Only an assigned task can be completed")
     on = body.date or date.today().isoformat()
+    try:
+        date.fromisoformat(on)
+    except ValueError:
+        raise HTTPException(400, "date must be YYYY-MM-DD")
     planner.record_outcome(state, task_id, body.status, on)
     programme = state.programmes[task.programme_id]
     if settings.hcm_write and programme.hcm_project_id:
@@ -279,3 +329,10 @@ def view_opened(body: ViewIn):
 @app.get("/telemetry")
 def telemetry():
     return planner.telemetry(state)
+
+
+# The web interface, served from the same address as the API. Registered last so API routes win.
+_WEB = next((d for d in (Path(__file__).resolve().parents[1] / "web", Path(__file__).resolve().parents[2] / "web")
+             if d.is_dir()), None)
+if _WEB:
+    app.mount("/", StaticFiles(directory=_WEB, html=True), name="web")

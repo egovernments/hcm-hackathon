@@ -5,7 +5,7 @@ delivery requests. The service lines the programmes' boundaries up on an H3 grid
 household tasks, groups them into visits, assigns each visit to a worker who can do it, and reports
 coverage per programme and combined.
 
-Status: the API runs on synthetic sample data (`DATA_SOURCE=sample`) and on a small real area read from the
+Status: the API and a web interface run on synthetic sample data (`DATA_SOURCE=sample`) and on a small real area read from the
 hackathon sandbox database (`DATA_SOURCE=sandbox`). Saving deliveries to HCM is written but not yet run.
 
 ## Run it
@@ -17,7 +17,23 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt pytest
 .venv/bin/uvicorn app.main:app --port 8080
 ```
 
-Interactive API docs: http://localhost:8080/docs
+Open http://localhost:8080 for the web interface. Interactive API docs: http://localhost:8080/docs
+
+One service serves both the API and the pages in `web/`, so there is one thing to deploy:
+`docker build -t integrated-delivery .` from this folder.
+
+## The web interface
+
+Plain HTML, CSS and JavaScript in `web/`; no build step.
+
+| Screen | Who it is for | What it shows |
+|---|---|---|
+| Programme desk | A programme team | Post or cancel the programme's own requests; see every request with its answer and reasons |
+| Supervisor | A supervisor | All programmes or one: coverage, the shared grid, tasks, worker load and the measures |
+| Worker | A field worker (phone width) | One visit list across programmes, in order, with pick-ups; record each result |
+| Supply | A store keeper | Stock at each pick-up point and how much the plan has set aside |
+
+The grid is drawn from cell outlines with counts only. No household positions are sent to the browser.
 
 Settings come from environment variables, or from `integrated-delivery/.env` (copy `.env.example`; the file is
 git-ignored). The names match the variables the hackathon sandbox gives each deployed service.
@@ -29,7 +45,6 @@ for p in PRG-SMC PRG-ITN PRG-POLIO; do
   curl -s -X POST localhost:8080/requests -H "Content-Type: application/json" -H "X-Programme-Id: $p" \
     -d "{\"programme_id\":\"$p\",\"start_date\":\"2026-12-23\",\"days\":3}" > /dev/null
 done
-curl -s -X POST localhost:8080/plan -H "Content-Type: application/json" -d '{"start_date":"2026-12-23","days":3}'
 curl -s localhost:8080/requests            # each request with its feasibility answer
 curl -s localhost:8080/workers/WKR-1/tasks # one task list across programmes
 curl -s localhost:8080/coverage
@@ -43,13 +58,23 @@ curl -s localhost:8080/coverage
 | `GET /area` | The common grid: which programmes cover each cell, and household counts. No points |
 | `POST /requests`, `PUT /requests/{id}` | A programme posts or edits its own request (`X-Programme-Id` header) |
 | `GET /requests` | Every request with its feasibility answer; open to all |
-| `POST /plan` | Expand requests into tasks and assign them over a date window. Safe to run again |
+| `POST /plan` | Plan again. Posting or editing a request already does this; each request is planned inside its own dates |
+| `POST /reset` | Drop every request, task and visit. For demos |
 | `GET /workers/{id}/tasks` | One task list for a worker, in visiting order, with pick-up points |
 | `POST /tasks/{id}/outcome` | Record the result with an HCM task status |
 | `GET /coverage` | Coverage per programme and two combined figures, each with a note on how it is built |
 | `GET /facilities` | Pick-up points with stock available and reserved |
 | `GET /possible-same-household` | Records from different programmes in the same 20 m cell, for a person to confirm |
 | `GET /telemetry`, `POST /events/view` | The five measures in the brief |
+
+## Access
+
+This is a prototype and has no sign-in. The `X-Programme-Id` header says which programme is calling and is
+trusted as sent; in a real deployment it would come from the caller's HCM token. Until then:
+
+- Set `ACCESS_KEY` to require the key in `X-Access-Key` on every API call. The pages ask for it once.
+- Other web addresses cannot call the API unless listed in `ALLOWED_ORIGINS`.
+- A task takes one result; a second attempt is refused.
 
 ## How tasks are assigned
 

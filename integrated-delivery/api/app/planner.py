@@ -110,7 +110,7 @@ def _check(state, ledger, worker, tasks, household, day):
 
 def _place(state, ledger, tasks, household, days, split):
     """Give the tasks to the least-loaded capable worker on the earliest possible day."""
-    furthest = 0
+    furthest = REASON_ORDER.index("NO_CAPACITY") if not days else 0     # no day in the window is open to these tasks
     for day in days:
         for worker in sorted(state.workers.values(), key=lambda w: (ledger.visits[(w.id, day)], w.id)):
             pickups, reason = _check(state, ledger, worker, tasks, household, day)
@@ -149,10 +149,24 @@ def _order_routes(state: State) -> None:
             left.remove(nxt)
 
 
-def plan(state: State, start_date: str, days: int) -> dict:
-    """Expand every open request, then assign all tasks that are not yet done. Safe to run again."""
+def _days(start_date: str, days: int) -> list:
+    return [(date.fromisoformat(start_date) + timedelta(days=i)).isoformat() for i in range(days)]
+
+
+def plan(state: State, start_date: str = None, days: int = None) -> dict:
+    """Expand every open request, then assign all tasks that are not yet done. Safe to run again.
+
+    Each request is planned inside its own date window. A start date and number of days, when given,
+    narrow planning to those days.
+    """
     started = time.time()
-    window = [(date.fromisoformat(start_date) + timedelta(days=i)).isoformat() for i in range(days)]
+    request_days = {r.id: set(_days(r.start_date, r.days)) for r in state.requests.values() if r.status == "OPEN"}
+    window = sorted(set().union(*request_days.values())) if request_days else []
+    if start_date and days:
+        window = [d for d in window if d in set(_days(start_date, days))]
+
+    def allowed(tasks):
+        return [d for d in window if all(d in request_days[t.request_id] for t in tasks)]
     for req in state.requests.values():
         if req.status == "OPEN":
             expand(state, req)
@@ -181,7 +195,7 @@ def plan(state: State, start_date: str, days: int) -> dict:
                                                            -len({t.programme_id for t in kv[1]}), kv[0]))
     for household_id, tasks in groups:
         household = state.households[household_id]
-        if _place(state, ledger, tasks, household, window, split=False) is None:
+        if _place(state, ledger, tasks, household, allowed(tasks), split=False) is None:
             continue
         # No single worker can do it all. Keep as many programmes together as possible, largest groups first.
         by_programme = defaultdict(list)
@@ -192,7 +206,7 @@ def plan(state: State, start_date: str, days: int) -> dict:
         while left and size >= 1:
             for combo in combinations(sorted(left), size):
                 part = [t for pid in combo for t in by_programme[pid]]
-                reason = _place(state, ledger, part, household, window, split=True)
+                reason = _place(state, ledger, part, household, allowed(part), split=True)
                 if reason is None:
                     left -= set(combo)
                     break

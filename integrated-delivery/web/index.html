@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Integrated delivery</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">Integrated delivery</div>
+  <nav aria-label="Screens">
+    <a href="#/programme">Programme desk</a>
+    <a href="#/supervisor">Supervisor</a>
+    <a href="#/worker">Worker</a>
+    <a href="#/supply">Supply</a>
+  </nav>
+  <div class="top-right">
+    <button id="refresh" type="button">Refresh</button>
+    <button id="reset" type="button" class="quiet">Clear all requests</button>
+  </div>
+</header>
+<p id="source" class="source"></p>
+<form id="keybar" class="keybar" hidden>
+  <label for="key">This service needs an access key</label>
+  <input id="key" type="password" autocomplete="off">
+  <button type="submit">Use key</button>
+</form>
+<p id="error" class="error" role="alert" hidden></p>
+<main id="view" tabindex="-1"></main>
+<div id="tip" class="tip" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>
