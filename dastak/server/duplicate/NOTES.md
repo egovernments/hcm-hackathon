@@ -8,27 +8,99 @@ The rule: a household already served within `duplicateRadiusM` (30 m for `kb`)
 is a `possible_match`, never an automatic reject. The worker decides by saying
 `same` or `new` — the check informs them, it does not block them.
 
+| File | What it is |
+|---|---|
+| `index.ts` | `checkDuplicate`, the radius widening, the budget. |
+| `hints.ts` | The boundary cache that makes it fast. Read this one first. |
+| `route.ts` | `POST /api/duplicate/check`. |
+
+## Metres in, kilometres out
+
+HCM's `HouseholdSearch.searchRadius` is in **kilometres** — the distance
+formula uses 6371.4, the Earth's radius in km, and the field's own javadoc
+says so. Dastak thinks in metres everywhere else, because a doorway is 30 m
+from the last one and not 0.03 of anything.
+
+**So 30 m goes on the wire as `0.03`.** A factor-of-1000 error here would make
+every door in the district a possible match. The conversion lives in exactly
+one function, `metresToSearchRadiusKm` in `server/hcm/live.ts`, and
+`test:hcm` asserts it.
+
+## Why it is fast, and what that costs
+
+Measured against tenant `kb` on 2026-12-22:
+
+| household `_search` | time |
+|---|---|
+| `searchRadius` alone | 5.5 s |
+| `searchRadius` + `boundaryCode` | 0.05 s |
+
+A hundredfold, and the reason is in the schema: there is **no index on
+`address(latitude, longitude)`**, so a bare radius search computes an `acos`
+over every household in the tenant. `address.localitycode` *is* indexed, so
+adding a boundary turns the same query into an index scan.
+
+Nobody at a door can speak a boundary code and `DuplicateCheckRequest` does
+not carry one, so the check learns them. Every result names the boundary of
+each household it found; those codes are remembered against a ~1 km grid cell,
+and the next door in the same community takes the fast path.
+
+What that costs:
+
+- **The first door in a new community is answered on the slow path**, which
+  usually means the budget expires and the worker hears "couldn't check for
+  repeats, go ahead". The search is deliberately left running afterwards,
+  because it is the only thing that can teach us the boundary.
+- **A household filed under a different boundary code 30 m away is invisible
+  to the fast path.** A cell keeps up to four codes and searches all of them
+  in parallel, which covers the ordinary case of a cell straddling two
+  communities, but not a mis-filed boundary.
+
+Both go away entirely if `DuplicateCheckRequest` gains a `boundaryCode` — the
+phone knows its project's boundary. That change is recommended in the report
+and deliberately **not** made here, because `contracts/` was out of scope for
+this pass.
+
 ## How to run
 
-Nothing to run yet.
+```bash
+npm run build && npm start
+curl -s -X POST localhost:8080/api/duplicate/check \
+  -H 'content-type: application/json' \
+  -d '{"lat":12.9716,"lng":77.5946,"accuracyM":5}' | jq
+```
+
+With no HCM credentials this answers from the fixture, which has one household
+at `-13.234567, 34.567891`.
 
 ## How to test
 
-Intended: synthetic households at known offsets (5 m, 25 m, 35 m, 200 m) from
-a point, asserting the boundary behaviour, plus GPS accuracy worse than the
-radius, where the honest answer is "possible match" rather than "clear".
+`npm run test:hcm` covers it end to end through the real route against the
+real sandbox: the conversion, the test household found at its own point and
+not found 100 m away, both answers inside the budget, the accuracy widening,
+and the fail-open path.
 
 ## Status
 
-Empty. The SQL for the 30 m query is drafted in `specs/SUMMARY.md`.
+**Working.** Measured through the route against the sandbox: 1817 ms for the
+first door in a new area, 108 ms for a `possible_match`, 52 ms for a `clear`.
 
 ## Known issues
 
-- Phone GPS accuracy at a doorway is often worse than 30 m, which can make
-  every door a possible match. The doorway frame is in the contract to help
-  disambiguate, but how it is used is not designed yet.
-- Depends on the unresolved question of whether `DATABASE_URL` sees records
-  written during the event (see `server/db/NOTES.md`). Doors served earlier
-  the same day may be invisible to a Postgres-only check.
-- Must fail open: if the database is unreachable, return `clear` with a spoken
-  caveat rather than stalling the worker at the door.
+- **`DuplicateMatch.servedOn` and `delivered` are empty.** Household `_search`
+  does not carry the delivery, and the spoken line says what we know rather
+  than inventing a date. Filling them needs a project task search for the
+  matched household, which is a second round trip and is not wired yet — so
+  the earphone currently says "a household of 4 is already registered right
+  here" rather than "three nets here on Tuesday".
+- **Phone GPS accuracy at a doorway is often worse than 30 m.** The radius is
+  widened by the reported accuracy and capped at double, which keeps a bad fix
+  from matching the whole street, but a genuinely bad fix still produces more
+  possible matches than it should. `doorwayFrame` is in the contract to help
+  disambiguate; how it is used is not designed yet.
+- **The boundary hint cache is in-process and lost on redeploy.** That is
+  deliberate — it is a cache, not state — but it means the first door after
+  every deploy is on the slow path.
+- **It must fail open, and does.** Unreachable HCM, a slow search or a
+  malformed body all return `clear` with a spoken caveat and HTTP 200. A 400
+  would be invisible to a worker whose phone is on their chest.
