@@ -21,6 +21,7 @@
   enabled: false
 # Stock per worker and product, from the start of the campaign: received and accepted, against given out plus returned.
 # A gap counts only when it is over max_unaccounted_pct of what was received and at least min_units packs.
+# A product the worker never received at all is flagged from the first pack they give out.
 # A product that is not given in whole packs, such as azithromycin in millilitres, is left out.
 - id: R-LOAD-01
   version: 2
