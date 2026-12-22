@@ -1,0 +1,38 @@
+# Campaign the daily run evaluates. One block per campaign.
+# Cycle start dates and planned days come from the data itself
+# (days with > 5,000 children dosed, checked 2026-12-22 on the ClickHouse snapshot):
+# each cycle = 4 main days + 2 mop-up days.
+campaigns:
+  - tenant_id: ko                       # Maharashtra (anonymised copy)
+    campaign_number: TWW-2903-56-02-702042
+    campaign_type: SMC (console)
+    utc_offset_minutes: 330             # data guide: India time = UTC + 5:30
+    meeting_time_local: "18:00"
+    planned_days_per_cycle: 4
+    cycle_days_with_mopup: 6            # a day outside start..start+5 is "no cycle"
+    # Snapshot data ends in 2026: a scheduled run with no campaign_day replays this day.
+    # Remove it for a live campaign (then the run uses today in local time).
+    replay_day: "2026-04-24"
+    cycles:
+      1: "2026-02-27"
+      2: "2026-03-26"
+      3: "2026-04-23"
+      4: "2026-05-21"
+      5: "2026-06-18"
+  # Made-up campaign in the LOCAL ClickHouse (localdata/generate.py), for local tests.
+  - tenant_id: lt
+    campaign_number: LOCAL-TEST-001
+    campaign_type: SMC (generated test data)
+    utc_offset_minutes: 330
+    meeting_time_local: "18:00"
+    planned_days_per_cycle: 4
+    cycle_days_with_mopup: 6
+    replay_day: "2026-04-24"
+    cycles:
+      1: "2026-04-23"
+
+    # Boundary levels are NOT here: names come from boundary-service, the base level
+    # from the lowest level any MDMS rule uses.
+    # Rules and thresholds are NOT here: they come from MDMS
+    # (schema HCM-SUPERVISOR-NBA.rules, tenant kb). A record with this
+    # campaignNumber overrides the '*' record of the same ruleId.
