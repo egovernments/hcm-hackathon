@@ -27,8 +27,8 @@ main { padding: 1rem 1.5rem 3rem; outline: none; }
 .narrow { max-width: 36rem; margin: 3rem auto; background: #fff; }
 .field { display: flex; flex-direction: column; margin-bottom: .75rem; } .field > span { font-weight: 600; font-size: .9rem; }
 .month h2 { min-width: 11rem; margin: 0; text-align: center; } .month { margin-bottom: .75rem; }
-.legend { margin-left: auto; display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; font-size: .9rem; }
-.legend i { width: .9rem; height: .9rem; border-radius: .15rem; margin-left: .6rem; } .legend .planned { border: 2px dashed var(--muted); }
+.legend { margin-left: auto; display: flex; flex-wrap: wrap; gap: .3rem 1rem; font-size: .9rem; } .legend span { display: inline-flex; align-items: center; gap: .4rem; }
+.legend i { width: .9rem; height: .9rem; border-radius: .15rem; } .legend .planned { border: 2px dashed var(--muted); }
 .legend .hcm, .bar.hcm { background: var(--brand); } .legend .partner, .bar.partner { background: var(--partner); }
 .grid { border: 1px solid var(--line); border-radius: .3rem; background: #fff; overflow: hidden; }
 .weekdays, .week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
@@ -39,7 +39,7 @@ main { padding: 1rem 1.5rem 3rem; outline: none; }
 .day span { min-width: 1.6rem; text-align: center; border-radius: 1rem; } .day.today span { background: var(--action); color: #fff; font-weight: 700; }
 .bar { z-index: 1; display: block; min-width: 0; min-height: 0; margin: 0 3px; padding: 0 .4rem; border: 0; font-size: .85rem; line-height: 1.5rem; color: #fff; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bar.planned { background: #fff; border: 1.5px dashed var(--brand); color: var(--brand); line-height: 1.3rem; } .bar.partner.planned { border-color: var(--partner); color: var(--partner); }
-.bar.completed, .bar.cancelled { opacity: .75; } .bar.cancelled { text-decoration: line-through; }
+.bar.cancelled { opacity: .75; text-decoration: line-through; }
 .more { z-index: 1; margin: 0 .3rem; font-size: .85rem; }
 .cards { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: .6rem; } .cards.wide { grid-template-columns: repeat(auto-fill, minmax(min(26rem, 100%), 1fr)); }
 .card { background: #fff; border: 1px solid var(--line); border-left: 4px solid var(--muted); border-radius: .3rem; padding: .7rem .9rem; overflow-wrap: anywhere; } .card p { margin: .25rem 0; }
@@ -47,7 +47,7 @@ main { padding: 1rem 1.5rem 3rem; outline: none; }
 .tag { color: #fff; border-radius: .2rem; padding: 0 .4rem; font-size: .85rem; background: var(--muted); } .tag.clash { background: var(--clash); } .tag.combine { background: var(--combine); }
 .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr)); gap: 1.5rem; margin-top: 1rem; }
 .scroll { overflow-x: auto; background: #fff; border: 1px solid var(--line); } table { border-collapse: collapse; width: 100%; }
-th, td { padding: .35rem .5rem; border-bottom: 1px solid var(--line); text-align: center; white-space: nowrap; } th:first-child { text-align: left; }
+th, td { padding: .35rem .5rem; border-bottom: 1px solid var(--line); text-align: center; white-space: nowrap; } th:first-child { position: sticky; left: 0; background: #fff; text-align: left; }
 td { color: var(--muted); } .some { color: var(--text); background: #e6eef1; } .heavy { background: var(--clash); color: #fff; font-weight: 700; }
 .metrics { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 1rem; } .metrics > div { display: flex; flex-direction: column-reverse; background: #fff; border: 1px solid var(--line); border-radius: .3rem; padding: 1rem; }
 .metrics dd { margin: 0; font-size: 1.8rem; font-weight: 700; color: var(--brand); }
@@ -62,5 +62,6 @@ fieldset { border: 1px solid var(--line); border-radius: .3rem; margin: 0 0 .75r
 @media (max-width: 40rem) { .top, .filters, main { padding-left: .75rem; padding-right: .75rem; } .legend { margin-left: 0; } .bar { padding: 0 .2rem; font-size: .75rem; } }
 summary { cursor: pointer; padding: .4rem 0; font-weight: 600; }
 details .cards { margin-top: .4rem; }
+.filters details { flex-basis: 100%; }
 .legend.key { margin: .75rem 0 0; }
 .legend.key i { border: 1px solid #b8b8b8; } .legend .none { background: #fff; }
