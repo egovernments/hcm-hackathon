@@ -2,7 +2,14 @@ name: Pulse dashboard
 
 on:
   push:
-    branches: ['**']          # any team branch push rebuilds the board
+    # main only. The github-pages environment allows deployments from main
+    # alone, so a push on any other branch ran the whole job and then failed
+    # at the deploy step. Opening the environment to all branches is not an
+    # option: a push event runs the workflow file from the TRIGGERING branch,
+    # so anyone with push access could rewrite this file on their own branch
+    # and publish whatever they liked. Team-branch commits reach the board on
+    # the 5-minute cron below instead.
+    branches: [main]
   schedule:
     - cron: "*/5 * * * *"     # 5 min is GitHub's minimum; runs can be delayed
   workflow_dispatch:
