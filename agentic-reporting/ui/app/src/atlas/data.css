@@ -1,0 +1,70 @@
+/* The map, the list and the page for one thing. Needs only the shared tokens. */
+:root { --sea: color-mix(in oklab, var(--chart-1) 17%, var(--bg)); --shoal: color-mix(in oklab, var(--chart-1) 30%, var(--bg)); --tint: 30%; --land-base: var(--surface); --halo: var(--surface); --tar: var(--text-2); }
+[data-theme="field"] { --sea: #d9ebfa; --shoal: #a9cdec; --tint: 26%; --tar: #000; }
+[data-theme="night"] { --sea: #0c1a29; --shoal: #1d3a57; --tint: 34%; --tar: #dbe5ee; }
+.atlas-data {
+/* The map: a school-atlas political map, drawn from the catalogue */
+.map { flex: 1; overflow: auto; min-width: 0; }
+.map-sheet { position: relative; }
+.map-sheet > svg { display: block; position: absolute; inset: 0; }
+.shoal { stroke: var(--shoal); } .s3 { stroke-width: 58; opacity: .22; } .s2 { stroke-width: 34; opacity: .32; } .s1 { stroke-width: 14; opacity: .7; }
+.land { fill: color-mix(in oklab, var(--c) var(--tint), var(--land-base)); stroke: color-mix(in oklab, var(--c) var(--tint), var(--land-base)); stroke-width: 1; }
+.wild { fill: url(#wild); } .wild-a { fill: var(--surface-2); } .wild-b { stroke: var(--border); stroke-width: 3; } .coast.dashed { stroke-dasharray: 5 5; }
+.coast { stroke: color-mix(in oklab, var(--chart-1) 65%, var(--text)); stroke-width: 1.4; }
+.frontier { stroke: var(--text-2); stroke-width: 1.5; stroke-dasharray: 9 4 2 4; opacity: .65; }
+.road .casing { stroke: var(--halo); stroke-width: 5; opacity: .75; } .road .tar { stroke: var(--tar); stroke-width: 1.7; opacity: .5; }
+.road.hot .tar { stroke-width: 3; opacity: 1; } .road.hot .casing { stroke-width: 7; opacity: 1; }
+.road.on .casing { stroke: var(--text); stroke-width: 11; opacity: 1; } .road.on .tar { stroke: var(--chart-2); stroke-width: 6; opacity: 1; }
+.stub { stroke: var(--tar); stroke-width: 2; opacity: .42; }
+.map-note { position: absolute; left: 50%; translate: -50% 0; bottom: 2px; width: max-content; max-width: 96%; margin: 0; padding: 0 var(--space-3); border-radius: 6px; background: var(--sea); text-align: center; font-size: var(--text-xs); color: var(--text-2); pointer-events: none; }
+.country { position: absolute; translate: -50% -50%; font: 700 var(--text-lg)/1 var(--font-serif); letter-spacing: .16em; color: var(--text-2); opacity: .8; pointer-events: none; white-space: nowrap; }
+.town { position: absolute; translate: -50% -20px; display: grid; justify-items: center; gap: 2px; background: none; border: 0; padding: 0 var(--space-1) var(--space-1); line-height: 1.15; text-align: center; min-height: 0; transition: opacity var(--motion); border-radius: 6px; }
+.town .name, .town .count { text-shadow: 0 0 3px var(--halo), 0 0 3px var(--halo), 0 0 5px var(--halo), 0 0 8px var(--halo); }
+.town .name { font-weight: 600; font-size: var(--text-base); } .town .count { font-size: var(--text-base); font-variant-numeric: tabular-nums; color: var(--text); } .town .count.none { font-size: var(--text-xs); }
+.pin { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--surface); color: var(--text); border: 2.5px solid color-mix(in oklab, var(--c) 78%, var(--text)); flex: none; }
+.pin.big { width: 56px; height: 56px; }
+.town:hover .pin { background: color-mix(in oklab, var(--c) 25%, var(--surface)); }
+.town.sel .pin { background: var(--text); color: var(--surface); border-color: var(--text); scale: 1.12; }
+.town.faint { opacity: .42; } .town.faint:hover, .town.faint:focus-visible { opacity: 1; }
+.town.later .pin { width: 30px; height: 30px; border-style: dashed; border-width: 2px; } .town.later .name { font-weight: 400; font-size: var(--text-sm); }
+.country.wild-name { letter-spacing: 0; font-size: var(--text-base); opacity: 1; white-space: normal; width: 90%; text-align: center; }
+.road.track .tar { stroke-dasharray: 3 7; }
+.signpost { position: absolute; translate: -50% -50%; background: var(--surface); color: var(--text); border: 1px solid var(--border-control); padding: 2px var(--space-2); font-size: var(--text-xs); width: 132px; text-align: center; line-height: 1.25; pointer-events: none; }
+
+/* The same as a list */
+.gazetteer { flex: 1; overflow: auto; background: var(--surface); padding: var(--card); }
+.gazetteer section + section { margin-top: var(--space-6); } .gazetteer h2 { padding-bottom: var(--space-2); border-bottom: 3px solid var(--c); }
+.entry { width: 100%; display: flex; gap: var(--space-4); align-items: center; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--border); padding: var(--space-3) var(--space-2); }
+.entry:hover { background: var(--surface); } .entry.sel { background: var(--selected); color: var(--selected-text); }
+.entry-main { flex: 1; display: grid; gap: 2px; min-width: 0; } .entry-links { color: var(--text-2); font-size: var(--text-sm); } .entry-count { font-size: var(--text-lg); }
+
+.thing-head { display: flex; gap: var(--space-4); align-items: start; } .thing-head p { margin-top: var(--space-1); }
+.thing-count b { font-size: var(--text-2xl); font-variant-numeric: tabular-nums; margin-right: var(--space-1); }
+.measures li { border-bottom: 1px solid var(--border); } .measures { border-top: 1px solid var(--border); }
+.measure { width: 100%; display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-4); text-align: left; background: none; border: 0; padding: var(--space-3) var(--space-1); } .measure:hover { background: var(--surface-2); }
+.measure small { display: block; } .measure .num { font-size: var(--text-lg); font-weight: 600; white-space: nowrap; }
+.fields { display: grid; gap: var(--space-3); } .fields dt { font-weight: 600; } .fields em { color: var(--text-muted); font-style: normal; }
+.samples { display: flex; flex-wrap: wrap; gap: 2px var(--space-4); } .samples b { font-weight: 600; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.chips, .offers { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.chips button { background: var(--surface); border: var(--border-w) solid var(--border-control); border-radius: var(--radius-pill); padding: var(--space-1) var(--space-4); text-align: left; } .chips button:hover { background: var(--selected); } .chips button[aria-pressed=true] { background: var(--text); color: var(--surface); border-color: var(--text); font-weight: 600; } .chips button.off { border-style: dashed; color: var(--text-muted); }
+.links { display: grid; gap: var(--space-1); } .links li { display: flex; gap: var(--space-3); align-items: baseline; flex-wrap: wrap; } .links button { background: none; border: 0; padding: 0; color: var(--link); font-weight: 600; text-decoration: underline; text-underline-offset: .2em; }
+.waits { display: grid; gap: var(--space-3); } .waits li { padding-left: var(--space-3); border-left: 3px dashed var(--border-control); }
+.entry.later .pin { border-style: dashed; } .entry.later strong { font-weight: 600; } .gazetteer .later > p { margin: var(--space-2) 0; color: var(--text-2); }
+@media (max-width: 860px) { .country { font-size: var(--text-base); letter-spacing: .1em; } .signpost { display: none; } .country.wild-name { font-size: 1rem; width: 74%; translate: -50% -15%; } }
+
+}
+/* Base rules for use outside Atlas, kept inside the wrapper so they touch nothing else */
+.atlas-data { display: flex; height: 100%; min-height: 0; background: var(--sea); color: var(--text); font: 400 var(--text-base)/var(--leading) var(--font-sans); }
+.atlas-data > section { flex: 1; min-width: 0; display: flex; } .atlas-data > aside { width: clamp(380px, 34%, 540px); overflow-y: auto; background: var(--surface); border-left: var(--border-w) solid var(--border); }
+.atlas-data * { box-sizing: border-box; }
+.atlas-data :is(h1, h2, h3, p, ul, ol, dl, dd) { margin: 0; padding: 0; } .atlas-data ul { list-style: none; }
+.atlas-data :is(h1, h2) { font-family: var(--font-head); font-weight: var(--head-weight); line-height: var(--leading-tight); } .atlas-data h1 { font-size: var(--text-xl); } .atlas-data h2 { font-size: var(--text-lg); }
+.atlas-data button { font: inherit; color: inherit; cursor: pointer; } .atlas-data button:not(.town) { min-height: var(--control-h); } .atlas-data button:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.atlas-data .panel-body { padding: var(--space-4) var(--card) var(--card); display: grid; gap: var(--space-4); grid-template-columns: minmax(0, 1fr); } .atlas-data .panel-body section { display: grid; gap: var(--space-3); margin-top: var(--space-3); grid-template-columns: minmax(0, 1fr); }
+.atlas-data .act { display: flex; flex-wrap: wrap; gap: var(--space-3); } .atlas-data .act button { background: var(--surface); border: var(--border-w) solid var(--border-control); border-radius: var(--radius-control); padding: 0 var(--space-4); } .atlas-data .act .primary { background: var(--primary); color: var(--primary-text); border-color: var(--primary-border); font-weight: 600; }
+.atlas-data button.quiet { background: none; border: 0; color: var(--link); text-decoration: underline; justify-self: start; padding: 0; } .atlas-data .close { margin: var(--space-2) var(--card) 0; }
+.atlas-data :is(.hint, small) { color: var(--text-muted); font-size: var(--text-sm); } .atlas-data .tech { color: var(--text-muted); font-size: var(--text-xs); overflow-wrap: anywhere; }
+.atlas-data .msg { background: var(--info-bg); color: var(--info-text); padding: var(--space-3) var(--space-4); }
+.atlas-data .techlist { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-1) var(--space-4); font-size: var(--text-sm); background: var(--surface-2); padding: var(--space-3) var(--space-4); overflow-wrap: anywhere; } .atlas-data .techlist dt { color: var(--text-muted); }
+.atlas-data .reports li { border-bottom: 1px solid var(--border); } .atlas-data .reports button { width: 100%; text-align: left; background: none; border: 0; padding: var(--space-3) var(--space-1); display: grid; } .atlas-data .reports strong { color: var(--link); }
+@media (max-width: 860px) { .atlas-data { display: block; height: auto; } .atlas-data > section { display: block; } .atlas-data > aside { position: fixed; inset: 0; width: auto; z-index: 30; border: 0; } .atlas-data .panel-body { padding: var(--space-4) var(--space-4) var(--space-8); } }

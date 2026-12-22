@@ -1,0 +1,38 @@
+/* French is a draft for a fluent reader to check, like the rest of the app's. */
+const en = {
+  open: "Ask AI", title: "Ask AI", close: "Close chat", fresh: "New chat", standIn: "Stand-in, not AI", standInNote: "Scripted words over real queries. The AI itself is not connected.",
+  sees: "Looking at", wholePage: { home: "Home", ask: "Ask", reports: "Reports", data: "Data", edit: "" } as Record<string, string>, report: "Report", part: "Part", unpin: "Stop looking at this part", untitled: "Untitled part",
+  hello: "Ask about this campaign, or ask for a change to the report.", helloNote: "Figures come from the data and each sentence is checked against them. Nothing changes and nothing is sent until you press the button.",
+  aboutReport: "About this report", aboutData: "About the campaign",
+  sayReport: "What does this report show?", explain: "Explain “{x}”", addIdea: "Add “{x}” to this report",
+  box: "Your question", placeholder: "Ask a question", send: "Send", stop: "Stop", tooLong: "Keep it under 2,000 characters.",
+  starting: "Reading your question", slow: "Still working. Some questions take a minute.", verySlow: "This is taking much longer than usual. You can keep waiting or stop.",
+  stopped: "Stopped. What is above stays.", limit: "It stopped here because this question reached its limit.", retry: "Try again", askAgain: "Ask again",
+  offline: "No connection. Your question is still here.", cut: "The connection broke, so this answer is not complete.", failed: "That didn't work.", gone: "This chat has ended. Your next question starts a new one.",
+  off: "Everything else works as usual.", checkAgain: "Check again", checking: "Checking whether AI chat is on",
+  corrected: "Corrected", unchecked: "Not checked", withheld: "Left out", agrees: "Matches the figures", figures: "Figures checked", figuresRight: "Figures checked. The wording isn't.", was: "It first said:", uncheckedWhy: "Compare this with the report yourself.", from: "From",
+  howPlain: "How it is worked out", howCovers: "What it covers", howRecords: "Records counted", readAt: "Read from the data at {t}", truncated: "Only the first rows are shown.",
+  add: "Add to report", added: "Added. Undo", addedNew: "Added to a report",
+  proposes: "Suggested change", proposesNew: "Suggested report", accept: "Accept", inEditor: "Open in the editor", copy: "Make my own copy", replaces: "This replaces your unsaved report. Go on?", dismiss: "Dismiss", openNew: "Open this report", dismissed: "Dismissed. The report has not changed.", accepted: "Done. It is not saved yet.", undo: "Undo", undone: "Undone. The report is as it was.", see: "See it on the page", left: "Could not be done", noReport: "Open the report first, then accept.",
+  newOpened: "Opened as a draft. It is not saved yet.", wouldAdd: "Would be added here", wouldRemove: "Would be removed", wouldChange: "Would become", nothingYet: "Nothing has changed yet.", backToChat: "Back to chat",
+  sends: "This reaches other people.", notYet: "Nothing happens until you press the button.", cancel: "Cancel", cancelled: "Cancelled. Nothing was sent or saved.", working: "Working", ran: "Done", testOnly: "Test only", openSaved: "Open the saved report", downloaded: "Downloaded: {x}",
+};
+const fr: typeof en = {
+  open: "Chat IA", title: "Chat IA", close: "Fermer le chat", fresh: "Nouveau", standIn: "Doublure, pas une IA", standInNote: "Phrases écrites d’avance sur de vraies requêtes. L’IA n’est pas branchée.",
+  sees: "Vous regardez", wholePage: { home: "Accueil", ask: "Demander", reports: "Rapports", data: "Données", edit: "" }, report: "Rapport", part: "Partie", unpin: "Ne plus regarder cette partie", untitled: "Partie sans titre",
+  hello: "Posez une question sur la campagne, ou demandez un changement dans le rapport.", helloNote: "Les chiffres viennent des données et chaque phrase est comparée à ces chiffres. Rien ne change et rien n’est envoyé avant que vous appuyiez sur le bouton.",
+  aboutReport: "Sur ce rapport", aboutData: "Sur la campagne",
+  sayReport: "Que montre ce rapport ?", explain: "Expliquer « {x} »", addIdea: "Ajouter « {x} » à ce rapport",
+  box: "Votre question", placeholder: "Posez une question", send: "Envoyer", stop: "Arrêter", tooLong: "Restez sous 2 000 caractères.",
+  starting: "Lecture de la question", slow: "Calcul en cours. Certaines questions prennent une minute.", verySlow: "C’est bien plus long que d’habitude. Vous pouvez attendre ou arrêter.",
+  stopped: "Arrêté. Ce qui est au-dessus reste.", limit: "La réponse s’arrête ici : cette question a atteint sa limite.", retry: "Réessayer", askAgain: "Redemander",
+  offline: "Pas de connexion. Votre question est toujours là.", cut: "La connexion a été coupée : cette réponse est incomplète.", failed: "Cela n’a pas marché.", gone: "Ce chat est terminé. Votre prochaine question en ouvre un nouveau.",
+  off: "Tout le reste fonctionne normalement.", checkAgain: "Vérifier à nouveau", checking: "Vérification du chat IA",
+  corrected: "Corrigé", unchecked: "Non vérifié", withheld: "Retiré", agrees: "Conforme aux chiffres", figures: "Chiffres vérifiés", figuresRight: "Chiffres vérifiés. La formulation ne l’est pas.", was: "Première version :", uncheckedWhy: "Comparez vous-même avec le rapport.", from: "Source",
+  howPlain: "Comment c’est calculé", howCovers: "Ce que cela couvre", howRecords: "Enregistrements comptés", readAt: "Lu dans les données à {t}", truncated: "Seules les premières lignes sont affichées.",
+  add: "Ajouter au rapport", added: "Ajouté. Annuler", addedNew: "Ajouté à un rapport",
+  proposes: "Changement proposé", proposesNew: "Rapport proposé", accept: "Accepter", inEditor: "Ouvrir dans l’éditeur", copy: "Faire ma propre copie", replaces: "Cela remplace votre rapport non enregistré. Continuer ?", dismiss: "Refuser", openNew: "Ouvrir ce rapport", dismissed: "Refusé. Le rapport n’a pas changé.", accepted: "Fait. Ce n’est pas encore enregistré.", undo: "Annuler", undone: "Annulé. Le rapport est comme avant.", see: "Voir sur la page", left: "Impossible à faire", noReport: "Ouvrez d’abord le rapport, puis acceptez.",
+  newOpened: "Ouvert comme brouillon. Pas encore enregistré.", wouldAdd: "Serait ajouté ici", wouldRemove: "Serait retiré", wouldChange: "Deviendrait", nothingYet: "Rien n’a encore changé.", backToChat: "Retour au chat",
+  sends: "Ceci parvient à d’autres personnes.", notYet: "Rien ne se passe avant que vous appuyiez sur le bouton.", cancel: "Annuler", cancelled: "Annulé. Rien n’a été envoyé ni enregistré.", working: "En cours", ran: "Fait", testOnly: "Essai seulement", openSaved: "Ouvrir le rapport enregistré", downloaded: "Téléchargé : {x}",
+};
+export const STR = { en, fr };

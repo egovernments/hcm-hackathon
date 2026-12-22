@@ -1,0 +1,120 @@
+import "./styles.css";
+import "./layout.css";
+import "./guide/guide.css";
+import "./data.css";
+import "./shell.css";
+import "./digit.css";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { getJson, loadPack, PackCtx, uid } from "./lib";
+import { inDates, modern, setDates } from "./dates";
+import type { Report } from "./types";
+import { AppCtx, FALLBACK_ROLES, fromReport, newSpec, reportsFor, openSaved, readFormats, type App, type Format, type Role, type Saved } from "./store";
+import { AskPlace, HomePlace, Shell, type At } from "./Shell";
+import { openPlace } from "./openReport";
+import { openDraft } from "./supersetParts";
+import { campFor } from "./guide/ask.ts";
+import { hasDashboards, whoIsSignedIn } from "./access.ts";
+import { startMine } from "./mine.ts";
+import * as g from "./guide/store.ts";
+import type { Pack, Section, Spec } from "./types";
+
+const Dashboards = lazy(() => import("./Dashboards")), DataPage = lazy(() => import("./Data")), Editor = lazy(() => import("./Editor").then((m) => ({ default: m.Editor }))), Gallery = lazy(() => import("./Gallery").then((m) => ({ default: m.Gallery })));
+const reportId = () => /^#\/report\/([^?]+)/.exec(location.hash)?.[1];
+type Open = { key: string; spec: Spec; saved: Saved | null; fresh: boolean; send?: boolean };
+/** What the page they were reading was about. A report opened from it must be about the same. */
+type Link = { campaign: string; place?: { dimension: string; op: string; value: string }; dates?: { from: string; to: string } | "all" };
+const readThing = () => /^#\/data\/([\w-]+)/.exec(location.hash)?.[1] ?? "";
+const PLACES: At[] = ["home", "ask", "reports", "dashboards", "data"];
+const readHash = (): At | "edit" => { const h = /^#\/(\w*)/.exec(location.hash)?.[1] ?? ""; return h === "edit" || h === "report" ? "edit" : PLACES.includes(h as At) && (h !== "dashboards" || hasDashboards.value) ? (h as At) : "home"; };
+
+function Root() {
+  const [pack, setPack] = useState<Pack | null>(null), [err, setErr] = useState(""), [at, setAt] = useState<At | "edit">(readHash), [open, setOpen] = useState<Open | null>(null), [thing, setThing] = useState(readThing);
+  const draft = g.draft.value, setDraft = useCallback((s: Spec | null) => { g.draft.value = s; }, []);
+  const [svc, setSvc] = useState<{ formats: Format[] | null; share: boolean; roles: Role[]; checked: boolean }>({ formats: null, share: false, roles: FALLBACK_ROLES, checked: false });
+  // One person, campaign and theme for the whole app, kept in one place.
+  const person = g.person.value, theme = g.theme.value, me = g.me.value;
+  const toast = useCallback((t: string) => g.toast(t), []);
+  const load = () => { const who = g.person.value.id, same = () => who === g.person.value.id; setErr(""); loadPack().then((x) => same() && setPack(x)).catch((e) => same() && setErr(e.message)); };
+  const recheck = useCallback(() => { getJson("/studio/services").then((s) => setSvc({ formats: s.formats ? readFormats(s.formats) : null, share: !!s.roles, roles: s.roles?.roles?.length ? s.roles.roles : FALLBACK_ROLES, checked: true })).catch(() => setSvc((o) => ({ ...o, checked: true }))); g.loadServices(); }, []);
+  // The editor's description of the data waits until Home or Ask has what it needs: on a slow phone the first figure comes first.
+  const asked = useRef(false), need = at !== "home" && at !== "ask" && at !== "dashboards" || !!g.model.value && !g.model.value.home || /[?&](report|template)=/.test(location.search);
+  useEffect(() => { if (need && !asked.current) { asked.current = true; load(); } }, [need]);
+  useEffect(() => { if (at !== "home" && g.model.value?.home) g.loadModel(); }, [at, g.model.value]);
+  useEffect(() => { recheck(); g.loadModel(); const t = setInterval(recheck, 60000), m = setInterval(g.loadModel, 60000); return () => { clearInterval(t); clearInterval(m); }; }, []);
+  const was = useRef(person.id); // the description of the data is cut to one person, so a new person gets a new one
+  useEffect(() => { g.me.value = null; g.inbox.value = []; g.loadMe(); if (was.current !== person.id) { was.current = person.id; g.model.value = null; g.pending.value = null; g.loadModel(); if (asked.current) { setPack(null); load(); } } }, [person.id]);
+  useEffect(() => { if (g.pending.value && at !== "ask") { g.model.value = g.pending.value; g.pending.value = null; } }, [g.pending.value, at]);
+  const app: App = useMemo(() => ({ role: person.role, setRole: (r) => { g.personId.value = r; }, roles: svc.roles, me: me && me.role === person.role ? me : null, share: svc.share, formats: me?.files && svc.formats ? svc.formats.filter((f) => me.files!.includes(f.key)) : svc.formats, checked: svc.checked, theme, setTheme: (t) => { g.theme.value = t; }, toast, recheck }), [person.id, svc, me, theme]);
+
+  const sendRef = useRef(false); // a reading page's Send button: the editor opens with that window
+  const edit = (given: Spec, saved: Saved | null, fresh: boolean) => { const own = person.role === "partner" ? { ...given, audience: "partner" as const } : given, spec = pack ? modern(pack, own) : own; setOpen({ key: uid(), spec, saved, fresh, send: sendRef.current }); sendRef.current = false; setAt("edit"); history.pushState(null, "", saved ? "#/report/" + saved.id : "#/edit"); scrollTo(0, 0); };
+  const use = (s: Spec) => edit({ ...structuredClone(s), sections: s.sections.map((x) => ({ ...x, id: uid() })) }, null, true);
+  const fromLink = (r: Report, l: Link) => {
+    const s = fromReport(pack!, r, l.campaign); if (s.campaign !== l.campaign) throw new Error(`"${r.title}" can't be made for ${l.campaign}.`);
+    const t = l.dates ? setDates(pack!, s, l.dates === "all" ? undefined : l.dates) : s; use(l.place ? { ...t, filters: [...t.filters, l.place] } : t);
+  };
+  const openId = (id: string, template = false, link?: Link) => openSaved(app, id, template).then((s) => { if (!s?.spec) throw new Error("That report isn't among yours, and the sharing service doesn't have it."); if (template) { const r = pack?.reports.find((x) => x.key === s.catalogueKey); return r ? link ? fromLink(r, link) : use(fromReport(pack!, r, campRef.current)) : use({ ...s.spec, id: "" }); } edit(draft?.id && draft.id === s.id ? draft : s.spec, s, false); }).catch((e) => { sendRef.current = false; toast(e.message); if (template || readHash() === "edit") g.go("reports"); });
+
+  const camp = g.ctx.value ? campFor(g.ctx.value, g.home.value) : g.campaign.value;
+  useEffect(() => { if (!pack) return; const r = reportsFor(pack, person.role, camp || pack.campaigns[0]?.name || ""); g.ready.value = { all: r.list.length, full: r.full }; }, [pack, person.id, camp]);
+
+  const campRef = useRef(camp); campRef.current = camp;
+  // Home and Ask hand their work to the editor through here.
+  useEffect(() => { g.target.value = draft?.sections?.length ? draft.title : null; }, [draft]);
+  useEffect(() => {
+    if (!pack) return;
+    g.bridge.add = (secs, title, campaign) => {
+      const parts = secs.map(({ ask: _a, scoped: _s, ...s }) => ({ ...s, id: uid(), query: { ...s.query, filters: (s.query.filters ?? []).filter((f) => f.dimension !== "campaign") } })) as Section[];
+      const base = draft?.sections.length && draft.campaign === campaign ? draft : newSpec({ title: `${campaign}, ${title.charAt(0).toUpperCase() + title.slice(1)}`, subtitle: secs[0]?.title ?? "", campaign, filters: [{ dimension: "campaign", op: "eq", value: campaign }], audience: person.role === "partner" ? "partner" : "internal" });
+      const next = inDates(pack, { ...base, sections: [...base.sections, ...parts.map((s) => s.query.time || base.range ? { ...s, ownDates: true } : s)] });
+      // Each part keeps the dates it was asked for.
+      setDraft(next); edit(next, null, false); toast(base === draft ? `Added to "${base.title}"` : "Started a report with this part");
+    };
+    g.bridge.template = (key, area, campaign) => { const r = pack.reports.find((x) => x.key === key); if (!r) return; const s = fromReport(pack, r, campaign); use(area && !g.home.value ? { ...s, filters: [...s.filters, { dimension: area.dim, op: "eq", value: area.value }] } : s); };
+    g.bridge.start = (spec) => use(spec);
+    g.bridge.open = (id) => { openId(id, id.startsWith("t_")); }; // what somebody shared can be a template too
+    g.bridge.fresh = () => { setDraft(null); toast("The next answer starts a new report"); };
+  });
+
+  useEffect(() => { openPlace.value = { at, thing, campaign: camp }; }, [at, thing, camp]);
+  // A draft another tool made: #/reports?draft=<id>. Parts that brought their own figures stay internal unless told otherwise.
+  const draftFrom = () => { const id = /^#\/reports\?(?:.*&)?draft=([\w.-]+)/.exec(location.hash)?.[1]; if (!id) return; history.replaceState(null, "", "#/reports"); openDraft(id).then((s) => edit({ ...newSpec(), ...s, id: "", sections: s.sections.map((x) => ({ ...x, id: uid(), query: x.query ?? {}, internalOnly: x.data ? x.internalOnly ?? true : x.internalOnly })) }, null, true)).catch((e) => toast(e.message)); };
+  const openRef = useRef<Open | null>(null) as { current: Open | null; kept?: Spec; id: (id: string) => void; edit: (s: Spec) => void; draft: Spec | null };
+  if (openRef.current?.key !== open?.key) openRef.kept = undefined;
+  openRef.current = open; openRef.id = openId; openRef.edit = (s) => edit(s, null, false); openRef.draft = draft;
+  const draftRef = useRef(draftFrom); draftRef.current = draftFrom;
+  // Open what a link names: ?report= and ?template= (from a message), or #/report/<id>.
+  const done = useRef(false);
+  useEffect(() => {
+    if (!pack || !svc.checked || done.current) return; done.current = true;
+    const q = new URLSearchParams(location.search), rid = q.get("report") ?? /^#\/report\/(.+)$/.exec(location.hash)?.[1], tid = q.get("template");
+    const slug = q.get("campaign"), of = slug && pack.campaigns.find((c) => c.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") === slug)?.name, k = ["facility", "ward", "lga", "state"].find((x) => q.get(x)), from = q.get("from"), to = q.get("to"), day = /^\d{4}-\d\d-\d\d$/;
+    const link: Link | undefined = of ? { campaign: of, ...(k ? { place: { dimension: k, op: "eq", value: q.get(k)! } } : {}), ...(from && to && day.test(from) && day.test(to) && from <= to ? { dates: { from, to } } : q.get("dates") === "all" ? { dates: "all" as const } : {}) } : undefined;
+    if (link) g.campaign.value = link.campaign; sendRef.current = q.get("do") === "send" && !!(rid || tid);
+    if (slug && !of && tid) { toast("That campaign isn't among yours."); history.replaceState(null, "", location.pathname); g.go("reports"); return; }
+    if (q.size) history.replaceState(null, "", location.pathname + location.hash);
+    if (/[?&]draft=/.test(location.hash)) draftRef.current(); else if (rid || tid) openId((rid ?? tid)!, !!tid, link); else if (location.hash.startsWith("#/edit")) { if (draft) edit(draft, null, false); else g.go("reports"); }
+  }, [pack, svc.checked]);
+  useEffect(() => {
+    const on = () => { if (/[?&]draft=/.test(location.hash) && done.current) return draftRef.current(); const h = readHash(); setThing(readThing()); 
+      // Back to a report: as the person left it, never the original again. An address of another report opens that one.
+      const rid = reportId(); if (h === "edit" && done.current) { const o = openRef.current; if (!o || (rid && o.saved?.id !== rid)) { if (rid) openRef.id(rid); else if (openRef.draft) openRef.edit(openRef.draft); else g.go("reports"); return; } setOpen((x) => x && { ...x, spec: openRef.kept ?? x.spec }); }
+      setAt((was) => { if (h !== "edit" && was !== h) scrollTo(0, 0); return h; }); };
+    addEventListener("hashchange", on); addEventListener("popstate", on); return () => { removeEventListener("hashchange", on); removeEventListener("popstate", on); };
+  }, []);
+
+  if (err) return <div className="boot"><h1>We cannot reach the data right now.</h1><p>Your reports are safe. {err}</p><button className="btn primary" onClick={load}>Try again</button></div>;
+  const opening = <div className="boot"><p>Laying out the reports…</p></div>;
+  return <AppCtx.Provider value={app}>
+    <Shell at={at}>
+      {at === "home" ? <HomePlace /> : at === "ask" ? <AskPlace /> : at === "dashboards" ? <Suspense fallback={null}><Dashboards key={person.id} /></Suspense> : !pack ? opening : <PackCtx.Provider value={pack}>
+        <Suspense fallback={opening}>{at === "data" ? g.model.value?.home ? opening : <DataPage key={person.id} thing={thing} /> : at === "reports" ? <Gallery key={person.id} draft={draft} onDraft={() => draft && edit(draft, null, false)} onUse={use} onOpen={(s) => edit(s.spec, s, false)} />
+          : open ? <Editor key={open.key} start={open.spec} savedStart={open.saved} fresh={open.fresh} send={open.send} onHome={() => g.go("reports")} onDraft={setDraft} onKeep={(s, saved) => { openRef.kept = s; if (openRef.current) openRef.current.saved = saved; }} /> : opening}</Suspense>
+      </PackCtx.Provider>}
+    </Shell>
+  </AppCtx.Provider>;
+}
+// "Make a report" inside a dashboard's frame leads here. This app is a whole page and never sits in a frame, so the window follows.
+if (self !== top) { try { top!.location.href = location.href; } catch { /* another site's frame: the browser refuses that by itself */ } }
+else whoIsSignedIn().then(() => startMine()).finally(() => createRoot(document.getElementById("root")!).render(<Root />));
