@@ -1,0 +1,159 @@
+{
+ "version": 1,
+ "lang": "fr",
+ "title": "SMC 2030 : 83 % de la cible atteints ; Corvane : 55 %",
+ "subtitle": "SMC 2030 (du 3 juin au 1er août 2030)",
+ "kind": "Note pour le Ministre",
+ "origin": "",
+ "header": [
+  "Brouillon, non approuvé",
+  "Données fictives",
+  "Version interne",
+  "Données jusqu'au 1er août 2030",
+  "Français à faire relire"
+ ],
+ "draft": true,
+ "legend": "Faible : moins de 70 % de la cible. Moyen : de 70 % à moins de 95 %. Élevé : 95 % ou plus.",
+ "status_words": {
+  "low": "Faible",
+  "moderate": "Moyen",
+  "high": "Élevé",
+  "no_target": "Sans cible",
+  "low_activity": "Peu d'activité"
+ },
+ "blocks": [
+  {
+   "type": "text",
+   "id": "story",
+   "title": "",
+   "paragraphs": [
+    "SMC 2030 a administré 24 337 des 29 347 traitements prévus, soit 83 % de sa cible : un résultat moyen.",
+    "Corvane a atteint 55 % de sa cible, le résultat le plus faible des 5 districts.",
+    "La campagne a atteint 83 % de la cible au Cycle 1 et 83 % au Cycle 3.",
+    "240 des 6 240 ménages enregistrés n'ont jamais été visités (4 %)."
+   ]
+  },
+  {
+   "type": "chart",
+   "id": "chart-areas",
+   "title": "Corvane a le résultat le plus faible, 55 % de sa cible",
+   "about": "Les districts par rapport à leur cible",
+   "chart": "bar",
+   "unit": "percent",
+   "target": 1.0,
+   "target_label": "Cible",
+   "note": "",
+   "rows": [
+    {
+     "name": "Corvane",
+     "value": 0.5532944120100083,
+     "shown": "55 %",
+     "status": "low",
+     "status_word": "Faible"
+    },
+    {
+     "name": "Brindle",
+     "value": 0.8993208828522921,
+     "shown": "90 %",
+     "status": "moderate",
+     "status_word": "Moyen"
+    },
+    {
+     "name": "Amberley",
+     "value": 0.8993850358729074,
+     "shown": "90 %",
+     "status": "moderate",
+     "status_word": "Moyen"
+    },
+    {
+     "name": "Dunmore",
+     "value": 0.8996533795493934,
+     "shown": "90 %",
+     "status": "moderate",
+     "status_word": "Moyen"
+    },
+    {
+     "name": "Eastwold",
+     "value": 0.9021925316889345,
+     "shown": "90 %",
+     "status": "moderate",
+     "status_word": "Moyen"
+    }
+   ]
+  },
+  {
+   "type": "chart",
+   "id": "chart-cycles",
+   "title": "Le Cycle 1 a atteint 83 % de la cible, le Cycle 3 83 %",
+   "about": "Chaque cycle par rapport à sa cible",
+   "chart": "column",
+   "unit": "percent",
+   "target": 1.0,
+   "target_label": "Cible",
+   "note": "",
+   "rows": [
+    {
+     "name": "Cycle 1",
+     "value": 0.8294232148345456,
+     "shown": "83 %",
+     "status": "moderate",
+     "status_word": "Moyen"
+    },
+    {
+     "name": "Cycle 2",
+     "value": 0.8257378245906768,
+     "shown": "83 %",
+     "status": "moderate",
+     "status_word": "Moyen"
+    },
+    {
+     "name": "Cycle 3",
+     "value": 0.8325497649294789,
+     "shown": "83 %",
+     "status": "moderate",
+     "status_word": "Moyen"
+    }
+   ]
+  },
+  {
+   "type": "actions",
+   "id": "actions",
+   "title": "À décider",
+   "columns": [
+    "Quoi",
+    "Parce que",
+    "Qui décide"
+   ],
+   "rows": [
+    [
+     "Décider si Corvane bénéficie d'une tournée de rattrapage avant la prochaine campagne.",
+     "Corvane a atteint 55 % de sa cible, le résultat le plus faible des 5 districts.",
+     "Ministère de la Santé"
+    ]
+   ]
+  },
+  {
+   "type": "text",
+   "id": "careful",
+   "title": "À lire avec prudence",
+   "paragraphs": [
+    "Les téléphones ont été synchronisés avant la fin de la journée 93 % des jours de travail : des visites peuvent donc manquer dans ces chiffres.",
+    "Ces chiffres montrent ce qui s'est passé et où. Ils ne disent pas pourquoi : il faut une visite."
+   ]
+  }
+ ],
+ "method": {
+  "title": "Comment ces chiffres sont comptés",
+  "paragraphs": [
+   "La part de la cible atteinte est le nombre de traitements administrés ÷ la cible, pour les seuls établissements qui ont une cible. Les doublons sont inclus, comme dans les rapports de terrain actuels.",
+   "La cible compte chaque enfant une fois par cycle : sur toute la campagne, elle compte donc des traitements, pas des enfants.",
+   "13 phrases et 520 chiffres ont été vérifiés avec les données avant la création de ce fichier."
+  ],
+  "measures": [],
+  "measures_columns": [
+   "Mesure",
+   "Formule"
+  ],
+  "warning": "Un texte ou un chiffre modifié ensuite dans ce fichier n'est plus vérifié."
+ }
+}

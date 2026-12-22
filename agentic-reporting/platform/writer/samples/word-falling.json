@@ -1,0 +1,678 @@
+{
+ "version": 1,
+ "lang": "en",
+ "title": "SMC 2030 reached 83.0% of its target",
+ "subtitle": "SMC 2030 (3 June to 1 August 2030)",
+ "kind": "End-of-campaign review",
+ "origin": "",
+ "header": [
+  "Draft, not approved",
+  "Made-up data",
+  "Internal version",
+  "Data up to 1 August 2030"
+ ],
+ "draft": true,
+ "legend": "Low: under 70%. Moderate: 70% to under 95%. High: 95% or more.",
+ "status_words": {
+  "low": "Low",
+  "moderate": "Moderate",
+  "high": "High",
+  "no_target": "No target",
+  "low_activity": "Low activity"
+ },
+ "blocks": [
+  {
+   "type": "text",
+   "id": "summary",
+   "title": "In short",
+   "paragraphs": [
+    "SMC 2030 gave 24,360 of 29,347 planned treatments, 83.0% of its target: a moderate result.",
+    "That leaves 4,987 planned treatments not given, a gap of 17.0 points.",
+    "The campaign fell from 95.0% of its target in Cycle 1 to 71.3% in Cycle 3, a loss of 23.7 points.",
+    "240 of 6,240 registered households were never visited (3.8%).",
+    "7,200 of 10,000 enrolled children were treated in every cycle (72.0%).",
+    "The 5 districts are close together, from 82.7% of planned treatments in Brindle to 83.4% in Eastwold."
+   ]
+  },
+  {
+   "type": "heading",
+   "id": "h-result",
+   "text": "What was achieved"
+  },
+  {
+   "type": "chart",
+   "id": "chart-cycles",
+   "title": "The result fell from 95.0% of target in Cycle 1 to 71.3% in Cycle 3",
+   "about": "Each cycle against its target",
+   "chart": "column",
+   "unit": "percent",
+   "target": 1.0,
+   "target_label": "Target",
+   "note": "",
+   "rows": [
+    {
+     "name": "Cycle 1",
+     "value": 0.9502100194652188,
+     "shown": "95.0%",
+     "status": "high",
+     "status_word": "High"
+    },
+    {
+     "name": "Cycle 2",
+     "value": 0.829909271039733,
+     "shown": "83.0%",
+     "status": "moderate",
+     "status_word": "Moderate"
+    },
+    {
+     "name": "Cycle 3",
+     "value": 0.7129138741622487,
+     "shown": "71.3%",
+     "status": "moderate",
+     "status_word": "Moderate"
+    }
+   ]
+  },
+  {
+   "type": "chart",
+   "id": "chart-days",
+   "title": "Each day against its own target",
+   "about": "Each day against its own target",
+   "chart": "line",
+   "unit": "percent",
+   "target": 1.0,
+   "target_label": "Target",
+   "note": "",
+   "rows": [
+    {
+     "name": "3 June",
+     "value": 0.9490954985275557,
+     "shown": "94.9%"
+    },
+    {
+     "name": "4 June",
+     "value": 0.9494909945184025,
+     "shown": "94.9%"
+    },
+    {
+     "name": "5 June",
+     "value": 0.9500213583938488,
+     "shown": "95.0%"
+    },
+    {
+     "name": "6 June",
+     "value": 0.9521896343913219,
+     "shown": "95.2%"
+    },
+    {
+     "name": "1 July",
+     "value": 0.8289755679382769,
+     "shown": "82.9%"
+    },
+    {
+     "name": "2 July",
+     "value": 0.8282617757398916,
+     "shown": "82.8%"
+    },
+    {
+     "name": "3 July",
+     "value": 0.8278388278388278,
+     "shown": "82.8%"
+    },
+    {
+     "name": "4 July",
+     "value": 0.8345833333333333,
+     "shown": "83.5%"
+    },
+    {
+     "name": "29 July",
+     "value": 0.7144019528071603,
+     "shown": "71.4%"
+    },
+    {
+     "name": "30 July",
+     "value": 0.712241653418124,
+     "shown": "71.2%"
+    },
+    {
+     "name": "31 July",
+     "value": 0.7133655394524959,
+     "shown": "71.3%"
+    },
+    {
+     "name": "1 August",
+     "value": 0.7116975187081528,
+     "shown": "71.2%"
+    }
+   ]
+  },
+  {
+   "type": "heading",
+   "id": "h-where",
+   "text": "Where it fell short"
+  },
+  {
+   "type": "chart",
+   "id": "chart-areas",
+   "title": "The 5 districts range from 82.7% of planned treatments to 83.4%",
+   "about": "Districts against their target",
+   "chart": "bar",
+   "unit": "percent",
+   "target": 1.0,
+   "target_label": "Target",
+   "note": "",
+   "rows": [
+    {
+     "name": "Brindle",
+     "value": 0.8268251273344652,
+     "shown": "82.7%",
+     "status": "moderate",
+     "status_word": "Moderate"
+    },
+    {
+     "name": "Amberley",
+     "value": 0.8279808677827126,
+     "shown": "82.8%",
+     "status": "moderate",
+     "status_word": "Moderate"
+    },
+    {
+     "name": "Dunmore",
+     "value": 0.8289428076256499,
+     "shown": "82.9%",
+     "status": "moderate",
+     "status_word": "Moderate"
+    },
+    {
+     "name": "Corvane",
+     "value": 0.8323603002502085,
+     "shown": "83.2%",
+     "status": "moderate",
+     "status_word": "Moderate"
+    },
+    {
+     "name": "Eastwold",
+     "value": 0.8341897910243234,
+     "shown": "83.4%",
+     "status": "moderate",
+     "status_word": "Moderate"
+    }
+   ]
+  },
+  {
+   "type": "table",
+   "id": "table-areas",
+   "title": "Districts against their target",
+   "note": "",
+   "columns": [
+    {
+     "label": "District",
+     "align": "left"
+    },
+    {
+     "label": "Cycle 1",
+     "align": "right"
+    },
+    {
+     "label": "Cycle 2",
+     "align": "right"
+    },
+    {
+     "label": "Cycle 3",
+     "align": "right"
+    },
+    {
+     "label": "Target achievement",
+     "align": "right"
+    },
+    {
+     "label": "Status",
+     "align": "left"
+    },
+    {
+     "label": "Never visited",
+     "align": "right"
+    },
+    {
+     "label": "Every cycle",
+     "align": "right"
+    }
+   ],
+   "rows": [
+    [
+     {
+      "text": "Brindle"
+     },
+     {
+      "text": "94.8%"
+     },
+     {
+      "text": "82.8%"
+     },
+     {
+      "text": "71.3%"
+     },
+     {
+      "text": "82.7%"
+     },
+     {
+      "text": "Moderate",
+      "status": "moderate"
+     },
+     {
+      "text": "3.8%"
+     },
+     {
+      "text": "72.0%"
+     }
+    ],
+    [
+     {
+      "text": "Amberley"
+     },
+     {
+      "text": "94.8%"
+     },
+     {
+      "text": "82.8%"
+     },
+     {
+      "text": "71.3%"
+     },
+     {
+      "text": "82.8%"
+     },
+     {
+      "text": "Moderate",
+      "status": "moderate"
+     },
+     {
+      "text": "3.8%"
+     },
+     {
+      "text": "72.0%"
+     }
+    ],
+    [
+     {
+      "text": "Dunmore"
+     },
+     {
+      "text": "94.6%"
+     },
+     {
+      "text": "82.8%"
+     },
+     {
+      "text": "71.5%"
+     },
+     {
+      "text": "82.9%"
+     },
+     {
+      "text": "Moderate",
+      "status": "moderate"
+     },
+     {
+      "text": "3.8%"
+     },
+     {
+      "text": "72.0%"
+     }
+    ],
+    [
+     {
+      "text": "Corvane"
+     },
+     {
+      "text": "95.4%"
+     },
+     {
+      "text": "83.3%"
+     },
+     {
+      "text": "71.1%"
+     },
+     {
+      "text": "83.2%"
+     },
+     {
+      "text": "Moderate",
+      "status": "moderate"
+     },
+     {
+      "text": "3.8%"
+     },
+     {
+      "text": "72.0%"
+     }
+    ],
+    [
+     {
+      "text": "Eastwold"
+     },
+     {
+      "text": "95.4%"
+     },
+     {
+      "text": "83.2%"
+     },
+     {
+      "text": "71.3%"
+     },
+     {
+      "text": "83.4%"
+     },
+     {
+      "text": "Moderate",
+      "status": "moderate"
+     },
+     {
+      "text": "3.8%"
+     },
+     {
+      "text": "72.0%"
+     }
+    ]
+   ]
+  },
+  {
+   "type": "heading",
+   "id": "h-whom",
+   "text": "Who was missed, and why"
+  },
+  {
+   "type": "chart",
+   "id": "chart-why",
+   "title": "The most common reason was that the person was absent: 759 of 1,278 visits",
+   "about": "Why visits did not end in treatment",
+   "chart": "bar",
+   "unit": "count",
+   "target": null,
+   "target_label": null,
+   "note": "",
+   "rows": [
+    {
+     "name": "Absent",
+     "value": 759.0,
+     "shown": "759"
+    },
+    {
+     "name": "Refused",
+     "value": 519.0,
+     "shown": "519"
+    }
+   ]
+  },
+  {
+   "type": "heading",
+   "id": "h-again",
+   "text": "Did children come back every cycle?"
+  },
+  {
+   "type": "text",
+   "id": "again",
+   "title": "",
+   "paragraphs": [
+    "300 enrolled children were never treated."
+   ]
+  },
+  {
+   "type": "table",
+   "id": "table-children",
+   "title": "Districts, lowest first",
+   "note": "",
+   "columns": [
+    {
+     "label": "District",
+     "align": "left"
+    },
+    {
+     "label": "Treated in every cycle",
+     "align": "right"
+    },
+    {
+     "label": "Children treated in every cycle",
+     "align": "right"
+    },
+    {
+     "label": "Children enrolled",
+     "align": "right"
+    },
+    {
+     "label": "Drop-off, cycle 1 to 3",
+     "align": "right"
+    }
+   ],
+   "rows": [
+    [
+     {
+      "text": "Amberley"
+     },
+     {
+      "text": "72.0%"
+     },
+     {
+      "text": "1,440"
+     },
+     {
+      "text": "2,000"
+     },
+     {
+      "text": "11.1%"
+     }
+    ],
+    [
+     {
+      "text": "Brindle"
+     },
+     {
+      "text": "72.0%"
+     },
+     {
+      "text": "1,440"
+     },
+     {
+      "text": "2,000"
+     },
+     {
+      "text": "11.1%"
+     }
+    ],
+    [
+     {
+      "text": "Corvane"
+     },
+     {
+      "text": "72.0%"
+     },
+     {
+      "text": "1,440"
+     },
+     {
+      "text": "2,000"
+     },
+     {
+      "text": "11.1%"
+     }
+    ],
+    [
+     {
+      "text": "Dunmore"
+     },
+     {
+      "text": "72.0%"
+     },
+     {
+      "text": "1,440"
+     },
+     {
+      "text": "2,000"
+     },
+     {
+      "text": "11.1%"
+     }
+    ],
+    [
+     {
+      "text": "Eastwold"
+     },
+     {
+      "text": "72.0%"
+     },
+     {
+      "text": "1,440"
+     },
+     {
+      "text": "2,000"
+     },
+     {
+      "text": "11.1%"
+     }
+    ]
+   ]
+  },
+  {
+   "type": "heading",
+   "id": "h-trust",
+   "text": "Supplies, and how far to trust the figures"
+  },
+  {
+   "type": "text",
+   "id": "trust",
+   "title": "",
+   "paragraphs": [
+    "Phones synced by the end of the day on 92.5% of working days, so some visits may be missing from these figures.",
+    "519 visit records (2.0%) have a problem, such as a missing location (240 records).",
+    "Visits still on a phone are missing from every figure. A place can look worse than it is until its phones have synced."
+   ]
+  },
+  {
+   "type": "actions",
+   "id": "actions",
+   "title": "What to do next",
+   "columns": [
+    "What",
+    "Because",
+    "Who decides"
+   ],
+   "rows": [
+    [
+     "Ask the teams what happened between Cycle 1 and Cycle 3, and write it down before memories fade.",
+     "The result lost 23.7 points between Cycle 1 and Cycle 3.",
+     "State programme manager"
+    ],
+    [
+     "Give each family the date of the next cycle, and start with the children who were not seen last time.",
+     "72.0% of enrolled children were treated in every cycle.",
+     "District health team"
+    ]
+   ]
+  },
+  {
+   "type": "heading",
+   "id": "h-unknowns",
+   "text": "What these figures cannot tell us"
+  },
+  {
+   "type": "list",
+   "id": "unknowns",
+   "items": [
+    "The figures show what happened and where. They do not show why: that needs a visit.",
+    "People who were never registered appear in no figure, so the true number missed may be larger.",
+    "The data does not record whether a problem was dealt with."
+   ]
+  }
+ ],
+ "method": {
+  "title": "How these figures are counted",
+  "paragraphs": [
+   "Target achievement means treatments given ÷ target, counting only health facilities that have a target. Duplicate records are included, as in today's field reports.",
+   "The target counts each child once per cycle, so over the whole campaign it counts treatments, not children.",
+   "23 sentences and 516 figures were checked against the data before this file was made."
+  ],
+  "measures": [
+   {
+    "label": "Treated, facilities with a target",
+    "formula": "treated, only in facilities with a target"
+   },
+   {
+    "label": "Target",
+    "formula": "sum of targets"
+   },
+   {
+    "label": "Target achievement",
+    "formula": "treated ÷ target"
+   },
+   {
+    "label": "Still to reach",
+    "formula": "target − done"
+   },
+   {
+    "label": "Households never visited",
+    "formula": "enrolled households with no visit"
+   },
+   {
+    "label": "Enrolled households",
+    "formula": "count of enrolled households"
+   },
+   {
+    "label": "Never visited, share",
+    "formula": "enrolled households with no visit ÷ enrolled households"
+   },
+   {
+    "label": "Children treated in every cycle",
+    "formula": "children with 3 of 3"
+   },
+   {
+    "label": "Children enrolled",
+    "formula": "count of enrolled children"
+   },
+   {
+    "label": "Treated in every cycle",
+    "formula": "children with 3 of 3 ÷ children enrolled"
+   },
+   {
+    "label": "Absent",
+    "formula": "visits marked absent"
+   },
+   {
+    "label": "Not treated",
+    "formula": "visits not marked treated"
+   },
+   {
+    "label": "Refused",
+    "formula": "visits marked refused"
+   },
+   {
+    "label": "Children never treated",
+    "formula": "children with 0 of 3"
+   },
+   {
+    "label": "Drop-off, cycle 1 to 3",
+    "formula": "lost by cycle 3 ÷ treated in cycle 1"
+   },
+   {
+    "label": "Sync rate",
+    "formula": "days synced ÷ distributor days"
+   },
+   {
+    "label": "Records with a problem",
+    "formula": "records with one or more problems, each once"
+   },
+   {
+    "label": "Records with a problem, share",
+    "formula": "records with a problem ÷ records"
+   },
+   {
+    "label": "Missing location",
+    "formula": "records with this problem"
+   }
+  ],
+  "measures_columns": [
+   "Measure",
+   "Formula"
+  ],
+  "warning": "Text or numbers changed in this file after that are no longer checked."
+ }
+}

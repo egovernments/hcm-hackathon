@@ -1,0 +1,344 @@
+{
+ "version": 1,
+ "lang": "en",
+ "title": "Amberley: 107.2% of target reached",
+ "subtitle": "SMC 2030, Amberley (3 June to 1 August 2030)",
+ "kind": "District action report",
+ "origin": "",
+ "header": [
+  "Draft, not approved",
+  "Made-up data",
+  "Internal version",
+  "Data up to 1 August 2030"
+ ],
+ "draft": true,
+ "legend": "Low: under 70%. Moderate: 70% to under 95%. High: 95% or more.",
+ "status_words": {
+  "low": "Low",
+  "moderate": "Moderate",
+  "high": "High",
+  "no_target": "No target",
+  "low_activity": "Low activity"
+ },
+ "blocks": [
+  {
+   "type": "text",
+   "id": "lead",
+   "title": "",
+   "paragraphs": [
+    "Amberley gave 6,278 treatments against a plan of 5,854, 107.2% of its target.",
+    "None of the 4 health facilities ended under 70% of their target.",
+    "Amberley Clinic B recorded 2,310 treatments given against a target of 1,444, 160.0% of its target.",
+    "A result above the target usually means that the target was too low or that some records are duplicates. It is not counted as success here."
+   ]
+  },
+  {
+   "type": "actions",
+   "id": "actions",
+   "title": "What to do next",
+   "columns": [
+    "What",
+    "Because",
+    "Who decides"
+   ],
+   "rows": [
+    [
+     "Give each family the date of the next cycle, and start with the children who were not seen last time.",
+     "72.0% of enrolled children were treated in every cycle.",
+     "District health team"
+    ],
+    [
+     "Check the target and look for duplicate records in Amberley Clinic B before calling this a success.",
+     "Amberley Clinic B stands at 160.0% of its target.",
+     "Data officer"
+    ]
+   ]
+  },
+  {
+   "type": "blank_lines",
+   "id": "notes",
+   "title": "Notes from the visit",
+   "lines": 6,
+   "fields": [
+    "Filled in by",
+    "Date"
+   ]
+  },
+  {
+   "type": "chart",
+   "id": "chart-cycles",
+   "title": "Cycle 1 reached 106.4% of target, Cycle 3 reached 107.4%",
+   "about": "Each cycle against its target",
+   "chart": "column",
+   "unit": "percent",
+   "target": 1.0,
+   "target_label": "Target",
+   "note": "",
+   "rows": [
+    {
+     "name": "Cycle 1",
+     "value": 1.0636223704463827,
+     "shown": "106.4%",
+     "status": "high",
+     "status_word": "High"
+    },
+    {
+     "name": "Cycle 2",
+     "value": 1.0797644539614561,
+     "shown": "108.0%",
+     "status": "high",
+     "status_word": "High"
+    },
+    {
+     "name": "Cycle 3",
+     "value": 1.074128620520373,
+     "shown": "107.4%",
+     "status": "high",
+     "status_word": "High"
+    }
+   ]
+  },
+  {
+   "type": "chart",
+   "id": "chart-why",
+   "title": "The most common reason was that the person was absent: 200 of 332 visits",
+   "about": "Why visits did not end in treatment",
+   "chart": "bar",
+   "unit": "count",
+   "target": null,
+   "target_label": null,
+   "note": "",
+   "rows": [
+    {
+     "name": "Absent",
+     "value": 200.0,
+     "shown": "200"
+    },
+    {
+     "name": "Refused",
+     "value": 132.0,
+     "shown": "132"
+    }
+   ]
+  },
+  {
+   "type": "text",
+   "id": "behind",
+   "title": "What else the figures show",
+   "paragraphs": [
+    "Amberley reached 106.4% of target in Cycle 1 and 107.4% in Cycle 3.",
+    "48 of 1,248 registered households were never visited (3.8%).",
+    "1,440 of 2,000 enrolled children were treated in every cycle (72.0%).",
+    "60 enrolled children were never treated.",
+    "Phones synced by the end of the day on 92.5% of working days, so some visits may be missing from these figures.",
+    "The figures show what happened and where. They do not show why: that needs a visit."
+   ]
+  },
+  {
+   "type": "table",
+   "id": "table-all",
+   "title": "Every facility in the district",
+   "note": "",
+   "columns": [
+    {
+     "label": "Health facility",
+     "align": "left"
+    },
+    {
+     "label": "Target achievement",
+     "align": "right"
+    },
+    {
+     "label": "Target",
+     "align": "right"
+    },
+    {
+     "label": "Treated, facilities with a target",
+     "align": "right"
+    },
+    {
+     "label": "Refused",
+     "align": "right"
+    },
+    {
+     "label": "Absent",
+     "align": "right"
+    },
+    {
+     "label": "House closed",
+     "align": "right"
+    }
+   ],
+   "rows": [
+    [
+     {
+      "text": "Amberley Clinic A"
+     },
+     {
+      "text": "89.4%"
+     },
+     {
+      "text": "1,463"
+     },
+     {
+      "text": "1,308"
+     },
+     {
+      "text": "27"
+     },
+     {
+      "text": "42"
+     },
+     {
+      "text": "0"
+     }
+    ],
+    [
+     {
+      "text": "Amberley Clinic C"
+     },
+     {
+      "text": "90.1%"
+     },
+     {
+      "text": "1,531"
+     },
+     {
+      "text": "1,380"
+     },
+     {
+      "text": "30"
+     },
+     {
+      "text": "43"
+     },
+     {
+      "text": "0"
+     }
+    ],
+    [
+     {
+      "text": "Amberley Clinic D"
+     },
+     {
+      "text": "90.4%"
+     },
+     {
+      "text": "1,416"
+     },
+     {
+      "text": "1,280"
+     },
+     {
+      "text": "27"
+     },
+     {
+      "text": "41"
+     },
+     {
+      "text": "0"
+     }
+    ],
+    [
+     {
+      "text": "Amberley Clinic B"
+     },
+     {
+      "text": "160.0%"
+     },
+     {
+      "text": "1,444"
+     },
+     {
+      "text": "2,310"
+     },
+     {
+      "text": "48"
+     },
+     {
+      "text": "74"
+     },
+     {
+      "text": "0"
+     }
+    ]
+   ]
+  }
+ ],
+ "method": {
+  "title": "How these figures are counted",
+  "paragraphs": [
+   "Target achievement means treatments given ÷ target, counting only health facilities that have a target. Duplicate records are included, as in today's field reports.",
+   "Visits still on a phone are missing from every figure. A place can look worse than it is until its phones have synced.",
+   "The target counts each child once per cycle, so over the whole campaign it counts treatments, not children.",
+   "20 sentences and 211 figures were checked against the data before this file was made."
+  ],
+  "measures": [
+   {
+    "label": "Treated, facilities with a target",
+    "formula": "treated, only in facilities with a target"
+   },
+   {
+    "label": "Target",
+    "formula": "sum of targets"
+   },
+   {
+    "label": "Target achievement",
+    "formula": "treated ÷ target"
+   },
+   {
+    "label": "Treated in every cycle",
+    "formula": "children with 3 of 3 ÷ children enrolled"
+   },
+   {
+    "label": "Absent",
+    "formula": "visits marked absent"
+   },
+   {
+    "label": "Not treated",
+    "formula": "visits not marked treated"
+   },
+   {
+    "label": "Refused",
+    "formula": "visits marked refused"
+   },
+   {
+    "label": "Households never visited",
+    "formula": "enrolled households with no visit"
+   },
+   {
+    "label": "Enrolled households",
+    "formula": "count of enrolled households"
+   },
+   {
+    "label": "Never visited, share",
+    "formula": "enrolled households with no visit ÷ enrolled households"
+   },
+   {
+    "label": "Children treated in every cycle",
+    "formula": "children with 3 of 3"
+   },
+   {
+    "label": "Children enrolled",
+    "formula": "count of enrolled children"
+   },
+   {
+    "label": "Children never treated",
+    "formula": "children with 0 of 3"
+   },
+   {
+    "label": "Sync rate",
+    "formula": "days synced ÷ distributor days"
+   },
+   {
+    "label": "House closed",
+    "formula": "visits marked house closed"
+   }
+  ],
+  "measures_columns": [
+   "Measure",
+   "Formula"
+  ],
+  "warning": "Text or numbers changed in this file after that are no longer checked."
+ }
+}
