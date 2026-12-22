@@ -1,4 +1,4 @@
-import { AlertCard, Button, HeaderComponent, Footer, Loader, Tag, Toast, PopUp } from "@egovernments/digit-ui-components";
+import { AlertCard, Button, CardText, HeaderComponent, Footer, Loader, Tag, Toast, PopUp } from "@egovernments/digit-ui-components";
 import { useTranslation } from "react-i18next";
 import React, { Fragment, useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
@@ -17,6 +17,11 @@ import { srOnlyStyle } from "../../../utils";
 import useCampaignStore from "../../../hooks/useCampaignStore";
 import { getCampaignDeliveryMethods, getRoundType, usesDeliveryMethods } from "../../../utils/deliveryMethods";
 import { resetCreateCampaignData, campaignStore } from "../../../store/campaignStore";
+import {
+  addCampaignToCalendar,
+  buildCalendarCampaignDetails,
+  syncCampaignToCalendar,
+} from "../../../utils/campaignCalendar";
 
 function transformCampaignData(inputObj = {}) {
   const deliveryRule = inputObj.deliveryRules?.[0] || {};
@@ -210,6 +215,11 @@ const CampaignDetails = () => {
   const afterUpload = location.state?.afterUpload;
   const [isPolling, setIsPolling] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // Shared Health Campaign Calendar: the share question shown before the final create, and the
+  // campaign held for a retry when HCM saved it but the calendar call failed.
+  const [showCalendarSharePopUp, setShowCalendarSharePopUp] = useState(false);
+  const [calendarRetry, setCalendarRetry] = useState(null);
+  const [isCalendarRetrying, setIsCalendarRetrying] = useState(false);
 
   useEffect(() => {
     if (!afterUpload) return;
@@ -793,6 +803,26 @@ const CampaignDetails = () => {
     return !validateCampaignDates(cycles, campaignData);
   }, [isStrategyCopyDraft, campaignData]);
 
+  const goToCreateResponse = (createdCampaignNumber) => {
+    sessionStorage.setItem("HCM_SELECTED_TAB_INDEX", "1"); // Set to upcoming tab
+    navigate(
+      `/${window.contextPath}/employee/campaign/response?isSuccess=${true}&campaignId=${createdCampaignNumber}`,
+      {
+        state: {
+          message: t(I18N_KEYS.COMMON.ES_CAMPAIGN_CREATE_SUCCESS_RESPONSE),
+          text: t(I18N_KEYS.COMMON.ES_CAMPAIGN_CREATE_SUCCESS_RESPONSE_TEXT),
+          info: t(I18N_KEYS.COMMON.ES_CAMPAIGN_SUCCESS_INFO_TEXT),
+          secondaryActionLabel: "BACK_TO__CAMPAIGN_HOME",
+          secondaryActionLink: `/${window.contextPath}/employee`,
+          actionLabel: "GO_TO_MY_CAMPAIGNS",
+          actionLink: `/${window?.contextPath}/employee/campaign/my-campaign-new`,
+          primaryActionVariation:"primary",
+          footerClassName:"campaign-response-screen"
+        },
+      }
+    );
+  };
+
   const onsubmit = async () => {
     if (isSubmitting) return;
     const valideDates = validateCampaignDates(campaignData?.deliveryRules?.[0]?.cycles, campaignData);
@@ -800,34 +830,42 @@ const CampaignDetails = () => {
       setShowToast({ key: "error", label: "INVALID_DATES" });
       return;
     }
+    // The owner decides whether the campaign is shared before it is created; the popup's buttons
+    // call submitCampaign with that answer.
+    setShowCalendarSharePopUp(true);
+  };
+
+  // shareToCalendar: the owner's answer to the share popup.
+  const submitCampaign = (shareToCalendar) => {
+    setShowCalendarSharePopUp(false);
     setIsSubmitting(true);
+    const body = transformUpdateCreateData({ campaignData });
+    // Kept on the HCM campaign so later edits can tell whether its owner agreed to share it.
+    body.CampaignDetails.additionalDetails = {
+      ...(body.CampaignDetails.additionalDetails || {}),
+      shareToCalendar,
+    };
     mutationUpdate.mutate(
       {
         url: `/project-factory/v1/project-type/update`,
-        body: transformUpdateCreateData({ campaignData }),
+        body,
         config: {
           enabled: true,
         },
       },
       {
         onSuccess: async (data) => {
-          sessionStorage.setItem("HCM_SELECTED_TAB_INDEX", "1"); // Set to upcoming tab
-          navigate(
-            `/${window.contextPath}/employee/campaign/response?isSuccess=${true}&campaignId=${data?.CampaignDetails?.campaignNumber}`,
-            {
-              state: {
-                message: t(I18N_KEYS.COMMON.ES_CAMPAIGN_CREATE_SUCCESS_RESPONSE),
-                text: t(I18N_KEYS.COMMON.ES_CAMPAIGN_CREATE_SUCCESS_RESPONSE_TEXT),
-                info: t(I18N_KEYS.COMMON.ES_CAMPAIGN_SUCCESS_INFO_TEXT),
-                secondaryActionLabel: "BACK_TO__CAMPAIGN_HOME",
-                secondaryActionLink: `/${window.contextPath}/employee`,
-                actionLabel: "GO_TO_MY_CAMPAIGNS",
-                actionLink: `/${window?.contextPath}/employee/campaign/my-campaign-new`,
-                primaryActionVariation:"primary",
-                footerClassName:"campaign-response-screen"
-              },
+          const createdCampaignNumber = data?.CampaignDetails?.campaignNumber;
+          if (shareToCalendar) {
+            // HCM has saved the campaign; the calendar call can fail without undoing that.
+            const calendarDetails = buildCalendarCampaignDetails(body.CampaignDetails, data?.CampaignDetails);
+            const result = await addCampaignToCalendar(calendarDetails);
+            if (!result.ok) {
+              setCalendarRetry({ calendarDetails, createdCampaignNumber });
+              return;
             }
-          );
+          }
+          goToCreateResponse(createdCampaignNumber);
         },
         onError: (error, result) => {
           setIsSubmitting(false);
@@ -882,6 +920,29 @@ const CampaignDetails = () => {
     );
   }
 
+  // The campaign is already created in HCM when this runs, so both ways out end on the response
+  // screen. Retry uses syncToCalendar, which adds the campaign if the first call never reached it.
+  const retryCalendarShare = async () => {
+    if (!calendarRetry || isCalendarRetrying) return;
+    setIsCalendarRetrying(true);
+    const result = await syncCampaignToCalendar(calendarRetry.calendarDetails);
+    setIsCalendarRetrying(false);
+    if (result.ok) {
+      const { createdCampaignNumber } = calendarRetry;
+      setCalendarRetry(null);
+      goToCreateResponse(createdCampaignNumber);
+      return;
+    }
+    setShowToast({ key: "error", label: I18N_KEYS.CAMPAIGN_CREATE.HCM_CALENDAR_SHARE_FAILED_HEADING });
+  };
+
+  const skipCalendarShare = () => {
+    if (!calendarRetry || isCalendarRetrying) return;
+    const { createdCampaignNumber } = calendarRetry;
+    setCalendarRetry(null);
+    goToCreateResponse(createdCampaignNumber);
+  };
+
   const isMutationLoading = isSubmitting;
 
   const week = `${convertEpochToNewDateFormat(campaignData?.startDate)} - ${convertEpochToNewDateFormat(campaignData?.endDate)}`;
@@ -894,7 +955,8 @@ const CampaignDetails = () => {
     // <main> with display: contents: the employee layout has no main landmark (axe landmark-one-main /
     // region); display: contents keeps the layout exactly as before
     <main style={{ display: "contents" }}>
-      {isMutationLoading && <Loader page={true} variant={"OverlayLoader"} loaderText={t(I18N_KEYS.COMPONENTS.HCM_CAMPAIGN_CREATION_PROGRESS)}/>}
+      {/* Hidden while the calendar retry popup is open: the create is done and waits on the user */}
+      {isMutationLoading && !calendarRetry && <Loader page={true} variant={"OverlayLoader"} loaderText={t(I18N_KEYS.COMPONENTS.HCM_CAMPAIGN_CREATION_PROGRESS)}/>}
       <div className="campaign-details-header">
         <div style={{ display: "flex", alignItems: "baseline", gap: "1rem" }}>
           {/* h1: the campaign name is the page heading (axe page-has-heading-one) */}
@@ -1107,6 +1169,85 @@ const CampaignDetails = () => {
             />,
           ]}
           showAlertAsSvg={true}
+        />
+      )}
+      {/* Asked before the final create, as the calendar's whiteboard flow requires: nothing is
+          shared unless the owner says so. Closing the popup cancels the create. */}
+      {showCalendarSharePopUp && (
+        <PopUp
+          type={"default"}
+          heading={t(I18N_KEYS.CAMPAIGN_CREATE.HCM_CALENDAR_SHARE_HEADING)}
+          children={[
+            <div key="calendar-share-message">
+              <CardText style={{ margin: 0 }}>{t(I18N_KEYS.CAMPAIGN_CREATE.HCM_CALENDAR_SHARE_MESSAGE)}</CardText>
+            </div>,
+          ]}
+          onOverlayClick={() => setShowCalendarSharePopUp(false)}
+          onClose={() => setShowCalendarSharePopUp(false)}
+          footerclassName={"hierarchy-change-popup-footer"}
+          equalWidthButtons={true}
+          footerChildren={[
+            <Button
+              key="calendar-share-decline"
+              type="button"
+              size="large"
+              variation="secondary"
+              label={t(I18N_KEYS.CAMPAIGN_CREATE.HCM_CALENDAR_SHARE_DECLINE)}
+              title={t(I18N_KEYS.CAMPAIGN_CREATE.HCM_CALENDAR_SHARE_DECLINE)}
+              onClick={() => submitCampaign(false)}
+              id="campaign-details-calendar-share-decline"
+            />,
+            <Button
+              key="calendar-share-accept"
+              type="button"
+              size="large"
+              variation="primary"
+              label={t(I18N_KEYS.CAMPAIGN_CREATE.HCM_CALENDAR_SHARE_ACCEPT)}
+              title={t(I18N_KEYS.CAMPAIGN_CREATE.HCM_CALENDAR_SHARE_ACCEPT)}
+              onClick={() => submitCampaign(true)}
+              id="campaign-details-calendar-share-accept"
+            />,
+          ]}
+        />
+      )}
+      {/* HCM saved the campaign but the calendar call failed. The HCM save stands either way. */}
+      {calendarRetry && (
+        <PopUp
+          type={"default"}
+          heading={t(I18N_KEYS.CAMPAIGN_CREATE.HCM_CALENDAR_SHARE_FAILED_HEADING)}
+          children={[
+            <div key="calendar-share-failed-message">
+              <CardText style={{ margin: 0 }}>{t(I18N_KEYS.CAMPAIGN_CREATE.HCM_CALENDAR_SHARE_FAILED_MESSAGE)}</CardText>
+            </div>,
+          ]}
+          onOverlayClick={skipCalendarShare}
+          onClose={skipCalendarShare}
+          footerclassName={"hierarchy-change-popup-footer"}
+          equalWidthButtons={true}
+          footerChildren={[
+            <Button
+              key="calendar-share-skip"
+              type="button"
+              size="large"
+              variation="secondary"
+              label={t(I18N_KEYS.CAMPAIGN_CREATE.HCM_CALENDAR_SHARE_SKIP)}
+              title={t(I18N_KEYS.CAMPAIGN_CREATE.HCM_CALENDAR_SHARE_SKIP)}
+              onClick={skipCalendarShare}
+              isDisabled={isCalendarRetrying}
+              id="campaign-details-calendar-share-skip"
+            />,
+            <Button
+              key="calendar-share-retry"
+              type="button"
+              size="large"
+              variation="primary"
+              label={t(I18N_KEYS.CAMPAIGN_CREATE.HCM_CALENDAR_SHARE_RETRY)}
+              title={t(I18N_KEYS.CAMPAIGN_CREATE.HCM_CALENDAR_SHARE_RETRY)}
+              onClick={retryCalendarShare}
+              isDisabled={isCalendarRetrying}
+              id="campaign-details-calendar-share-retry"
+            />,
+          ]}
         />
       )}
       {showToast && (
