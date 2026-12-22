@@ -95,6 +95,25 @@ def main():
 
     days = [(now.date() - timedelta(days=i)).isoformat() for i in range(DAYS - 1, -1, -1)]
     d1 = (now - timedelta(days=1)).isoformat()
+    h1 = (now - timedelta(hours=1)).isoformat()
+
+    def streak(daymap):
+        """Consecutive days with at least one commit, counting back from today."""
+        n = 0
+        for d in reversed(days):
+            if daymap.get(d):
+                n += 1
+            elif n:
+                break
+        return n
+
+    feed = []
+    for t in teams:
+        for c in act[t["slug"]]["commits"][:12]:
+            feed.append({**c, "team": t["name"]})
+    feed.sort(key=lambda x: x["when"], reverse=True)
+    feed = feed[:12]
+
     out = []
     for t in teams:
         a = act[t["slug"]]
@@ -108,12 +127,14 @@ def main():
             "prs": pr_count.get(t["slug"], 0),
             "modules": [m for m, _ in sorted(a["modules"].items(), key=lambda x: -x[1])[:3]],
             "add": a["add"], "dele": a["dele"],
+            "hour": sum(1 for c in cs if c["when"] > h1),
+            "streak": streak(a["days"]),
             "spark": [a["days"].get(d, 0) for d in days],
         })
 
     DOCS.mkdir(exist_ok=True)
     data = {"repo": REPO, "generated": now.isoformat(timespec="seconds"),
-            "days": days, "teams": out, "bots_skipped": bots}
+            "days": days, "teams": out, "feed": feed, "bots_skipped": bots}
     (DOCS / "data.json").write_text(json.dumps(data, separators=(",", ":")))
     print(f"docs/data.json  teams={len(out)} "
           f"active={sum(1 for t in out if t['total'])} bots_skipped={bots}")
