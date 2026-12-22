@@ -24,7 +24,7 @@ Only SPAQ 1 and SPAQ 2 are configured. Children outside 3 to 59 months are regis
 
 ## Delivery checklist
 
-Not configurable in the app. The app's default items stand. "Dose watched" could not be added, so Dastak checks it from the frames as an SOP step in its own record.
+The SMC campaign has no delivery checklist in HCM (confirmed 22 Dec). "Dose watched", "health talk given" and the other planned items do not exist as HCM fields. Dastak checks them only as SOP steps in its own record.
 
 ## Outcomes and reasons
 
