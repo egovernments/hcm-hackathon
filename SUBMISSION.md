@@ -36,10 +36,11 @@ A field supervisor who looks after many health workers in one area. Today unusua
 |---|---|
 | Reading a real campaign day from HCM's own Postgres tables through `DATABASE_URL` | Works on the sandbox. ClickHouse is no longer used: it is a copy of the same tables, and the day's deliveries match it exactly |
 | Delivery rate check | Works on real data |
+| Working hours check | Works on real data. The sandbox gets it with the next deploy |
 | Flag store with audit trail and no duplicates | Works |
 | API set 1: move a flag, update its context | Works |
 | API set 2: list, details, hourly activity, summary | Works |
-| Six more checks | Planned, rules drafted in `rules.yaml` |
+| Five more checks | Planned, rules drafted in `rules.yaml` |
 | Sign-in and access by area | Works on the sandbox. Each user sees only their areas; a district supervisor can act on a flag only once it is escalated to them |
 | Demo supervisors | Works on the sandbox: one per block and district, and a campaign manager, made from the campaign's areas |
 | Metrics: counts, dismissal rate and median times, per rule and per area, for the user's own areas | Works in tests. On the sandbox after the next `api` redeploy |
