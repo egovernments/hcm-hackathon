@@ -142,16 +142,14 @@ def score_team(slug, name, usecase):
     t_pts = min(10, round(10 * len(tests) / max(1, len(src)) * 3)) if src else 0
     if t_pts < 10:
         tips.append(("Add tests next to your code", 10 - t_pts))
-    lint_cfg = any(re.search(r"(?i)(eslintrc|\.eslint|ruff|flake8|checkstyle|pmd|"
-                             r"analysis_options\.yaml|setup\.cfg|pyproject\.toml)",
-                             f["filename"]) for f in authored)
-    if lint_cfg:
-        area("code_quality", 20, t_pts + 10, f"{len(tests)} test files, linter configured")
-    else:
-        # Half the area cannot be measured yet, so only the half that can is counted.
-        areas["code_quality"] = {"max": 10, "score": t_pts,
-                                 "note": f"{len(tests)} test files; no linter config yet"}
-        tips.append(("Add a linter config so code quality can be measured", 10))
+    # The lint half needs a linter to actually run and report issues per 1,000
+    # lines. Awarding 10 points for the presence of a config file measured
+    # whether a file existed, not whether the code was clean, and handed a team
+    # with one test file more than a team with thirteen.
+    areas["code_quality"] = {"max": 10, "score": t_pts,
+                             "note": f"{len(tests)} test files "
+                                     f"({len(tests)}:{len(src)} test-to-source); "
+                                     f"lint not scored yet"}
 
     # 2. Builds 15 — share of the team's own CI runs that pass
     wr = gh(f"repos/{REPO}/actions/runs?branch={slug}&per_page=20", {}) or {}
@@ -171,13 +169,6 @@ def score_team(slug, name, usecase):
         sec -= min(14, 7 * len(flags))
         sn.append(f"{len(flags)} credential/personal-data findings")
         tips.append(("Remove committed credentials or real personal data", 14))
-    deps = [f for f in authored
-            if re.search(r"(package\.json|requirements\.txt|pom\.xml|build\.gradle|"
-                         r"pubspec\.yaml)$", f["filename"])]
-    if deps and not team_runs:
-        sec -= 6
-        sn.append("new dependencies with no CI to scan them")
-        tips.append(("Run a dependency scan in CI", 6))
     area("security", 20, max(0, sec), "; ".join(sn) or "clean")
 
     # 4. Reusability 15 — built on the platform, configurable, documented
@@ -258,7 +249,17 @@ def score_team(slug, name, usecase):
 
     possible = sum(a["max"] for a in areas.values())
     got = sum(a["score"] for a in areas.values())
-    total = round(100 * got / possible) if possible else 0
+    with_builds = round(100 * got / possible) if possible else 0
+    # Without Builds, so that switching CI on can only ever help. Scored as a
+    # plain area it punished adoption: a strong team diluted its average by
+    # adding an area it could not yet score well, and only broke even around
+    # a 76% pass rate.
+    wo_p = possible - areas["builds"]["max"]
+    wo_g = got - areas["builds"]["score"]
+    without_builds = round(100 * wo_g / wo_p) if wo_p else 0
+    total = max(with_builds, without_builds)
+    if areas["builds"]["max"] and with_builds < without_builds:
+        areas["builds"]["note"] += " — not counted, it would lower your score"
     counted = sum(1 for a in areas.values() if a["max"])
 
     ranked = len(commits) >= MIN_COMMITS and adds > 0 \

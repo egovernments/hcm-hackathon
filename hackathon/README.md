@@ -80,9 +80,9 @@ every team.
 
 | Area | Points | Measured |
 |---|---|---|
-| Code quality | 20 | tests alongside code; lint once a linter config is present |
-| Builds | 15 | share of the team's own CI runs that pass |
-| Security & privacy | 20 | no committed credentials; only synthetic data; dependencies scanned |
+| Code quality | 20 | tests alongside code. The lint half is not scored until a linter actually runs and reports issues — a config file on its own is not code quality |
+| Builds | 15 | share of the team's own CI runs that pass. **Counted only when it helps you**: adopting CI can never lower your score |
+| Security & privacy | 20 | no committed credentials; only synthetic data. Adding dependencies is building something, not a failing, and is not penalised |
 | Reusability | 15 | built on HCM/DIGIT, settings externalised, no hardcoded environment URLs |
 | Commit quality | 10 | structured messages, focused commits, issue references |
 | Hygiene | 10 | no build output or huge files committed, work goes through a PR |
