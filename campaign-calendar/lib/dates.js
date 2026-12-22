@@ -12,3 +12,5 @@ export const dayInZone = (epoch, timeZone) =>
 const readableFormat = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
 export const readable = (day) => readableFormat.format(new Date(day));
 export const readableRange = (a, b) => (a === b ? readable(a) : `${readable(a)} to ${readable(b)}`);
+/** The Monday on or before a day. */
+export const startOfWeek = (day) => addDays(day, -((new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7));
