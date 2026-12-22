@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Dastak voice test</title>
+    <style>
+      :root { color-scheme: dark; }
+      body {
+        margin: 0 auto;
+        max-width: 40rem;
+        padding: 1rem;
+        background: #0f172a;
+        color: #f1f5f9;
+        font: 16px/1.5 system-ui, sans-serif;
+      }
+      button {
+        min-height: 3.5rem;
+        padding: 0 1rem;
+        border: 0;
+        border-radius: 0.75rem;
+        background: #2563eb;
+        color: #fff;
+        font-size: 1.1rem;
+        font-weight: 600;
+      }
+      button:disabled { background: #334155; color: #94a3b8; }
+      .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+      #status { font-size: 2rem; text-align: center; margin: 0.75rem 0 0; }
+      #mic { text-align: center; color: #94a3b8; margin: 0; }
+      #last { font-size: 1.8rem; text-align: center; min-height: 2.7rem; }
+      table { width: 100%; border-collapse: collapse; }
+      td, th { border-bottom: 1px solid #334155; padding: 0.6rem 0.4rem; text-align: right; }
+      td:first-child, th:first-child { text-align: left; }
+      tbody th { font-weight: 400; }
+      tbody th button { min-height: 2.5rem; width: 100%; background: #1e293b; text-align: left; }
+      tbody th button[aria-pressed='true'] { background: #15803d; }
+      #transcript, #heard { background: #111c33; border-radius: 0.5rem; padding: 0.75rem; }
+      #partial { color: #94a3b8; min-height: 1.5rem; }
+      #errors { color: #fbbf24; }
+    </style>
+  </head>
+  <body>
+    <h1>Voice test</h1>
+    <p>
+      Audio goes to ElevenLabs while listening. Use made-up names only.
+      <span id="mode"></span>
+    </p>
+
+    <div class="buttons">
+      <button id="start">Start</button>
+      <button id="stop" disabled>Stop</button>
+      <button id="gap">Speak a gap line</button>
+      <button id="tones">Play the tones</button>
+    </div>
+
+    <p id="status" role="status">stopped</p>
+    <p id="mic">no microphone</p>
+    <ul id="errors" aria-live="assertive"></ul>
+
+    <h2>Command heard</h2>
+    <p id="last" aria-live="polite"></p>
+    <label><input type="checkbox" id="beep" checked /> Beep on each command</label>
+
+    <h2>20 tries per command</h2>
+    <p>Tap the command you are about to say, then say it 20 times.</p>
+    <table>
+      <thead>
+        <tr><th scope="col">Command</th><th scope="col">Heard / 20</th><th scope="col">Wrong</th></tr>
+      </thead>
+      <tbody id="counts"></tbody>
+    </table>
+    <p>"Wrong" is a different command heard while this one was selected.</p>
+    <div class="buttons"><button id="reset">Reset counts</button></div>
+
+    <h2>Transcript kept for the brain</h2>
+    <p id="transcript"></p>
+    <p id="partial"></p>
+
+    <h2>As recognised</h2>
+    <ul id="heard"></ul>
+
+    <script type="module">
+      import { createVoice, StubVoiceEngine } from '/voice/index.js';
+
+      const $ = (id) => document.getElementById(id);
+      const params = new URLSearchParams(location.search);
+      const off = (name) => params.get(name) === '0';
+      const stub = params.has('stub');
+      const voice = stub
+        ? new StubVoiceEngine({ loop: true })
+        : createVoice({
+            audio: {
+              noiseSuppression: !off('ns'),
+              echoCancellation: !off('ec'),
+              autoGainControl: !off('agc'),
+            },
+          });
+      if (stub) $('mode').textContent = 'STUB: no microphone, fake commands.';
+
+      const NAMES = {
+        dastak: 'Dastak',
+        dastak_done: 'Dastak done',
+        dastak_revisit: 'Dastak revisit',
+        dastak_new_house: 'Dastak new house',
+        dastak_skip: 'Dastak skip',
+        dastak_confirm: 'Dastak confirm',
+        dastak_cancel: 'Dastak cancel',
+      };
+      const GAP_LINE = 'You haven’t said the name of the adult who received the items.';
+
+      let target = null;
+      let counts = {};
+      let times = 0;
+      const zero = () =>
+        (counts = Object.fromEntries(Object.keys(NAMES).map((key) => [key, { heard: 0, wrong: 0 }])));
+
+      const rows = Object.entries(NAMES).map(([command, name]) => {
+        const row = document.createElement('tr');
+        const head = document.createElement('th');
+        head.scope = 'row';
+        const pick = document.createElement('button');
+        pick.textContent = name;
+        pick.setAttribute('aria-pressed', 'false');
+        pick.onclick = () => {
+          target = command;
+          rows.forEach((other) => other.pick.setAttribute('aria-pressed', String(other.pick === pick)));
+        };
+        head.append(pick);
+        const heard = document.createElement('td');
+        const wrong = document.createElement('td');
+        row.append(head, heard, wrong);
+        $('counts').append(row);
+        return { command, pick, heard, wrong };
+      });
+
+      function render() {
+        for (const { command, heard, wrong } of rows) {
+          heard.textContent = `${counts[command].heard} / 20`;
+          wrong.textContent = counts[command].wrong;
+        }
+      }
+      zero();
+      render();
+      $('reset').onclick = () => {
+        zero();
+        render();
+      };
+
+      function addLine(list, text, limit) {
+        const item = document.createElement('li');
+        item.textContent = text;
+        $(list).prepend(item);
+        while ($(list).children.length > limit) $(list).lastChild.remove();
+      }
+
+      voice.on('command', (command) => {
+        if (target && command !== target) counts[target].wrong++;
+        else counts[command].heard++;
+        render();
+        $('last').textContent = `${++times}. ${NAMES[command]}`;
+        if ($('beep').checked) voice.playTone('start');
+      });
+      voice.on('transcript', (text) => ($('transcript').textContent = text));
+      voice.on('partial', (text) => ($('partial').textContent = text));
+      voice.on('heard', (text) => addLine('heard', text, 30));
+      voice.on('status', (status) => {
+        $('status').textContent = status;
+        $('mic').textContent = voice.micDescription ?? 'stub';
+      });
+      voice.on('error', (sentence) => {
+        addLine('errors', `${new Date().toLocaleTimeString()} ${sentence}`, 5);
+        voice.speak(sentence);
+      });
+      // Device changes do not change the status.
+      setInterval(() => ($('mic').textContent = voice.micDescription ?? 'stub'), 2000);
+
+      $('start').onclick = async () => {
+        $('start').disabled = true;
+        $('stop').disabled = false;
+        const started = await voice.start();
+        // A failed first connection keeps retrying; only a dead mic gives up.
+        if (!started && $('status').textContent === 'stopped') {
+          $('start').disabled = false;
+          $('stop').disabled = true;
+        }
+      };
+      $('stop').onclick = () => {
+        voice.stop();
+        $('start').disabled = false;
+        $('stop').disabled = true;
+      };
+      $('gap').onclick = () => voice.speak(GAP_LINE);
+      $('tones').onclick = () => {
+        ['start', 'briefing_done', 'saved'].forEach((kind, i) =>
+          setTimeout(() => voice.playTone(kind), i * 900),
+        );
+      };
+    </script>
+  </body>
+</html>

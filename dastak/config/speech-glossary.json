@@ -1,0 +1,21 @@
+{
+  "keyTerms": [
+    "Dastak",
+    "Dastak done",
+    "Dastak revisit",
+    "Dastak new house",
+    "Dastak skip",
+    "Dastak confirm",
+    "Dastak cancel",
+    "SPAQ",
+    "dose",
+    "months",
+    "fever"
+  ],
+  "mishearings": {
+    "doors": "dose",
+    "those": "dose",
+    "the stuck": "Dastak",
+    "dust duck": "Dastak"
+  }
+}

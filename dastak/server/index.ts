@@ -7,6 +7,7 @@ import {
   confirmVisitHandler,
   skipVisitHandler,
 } from './visit/route';
+import { voiceTokenHandler } from './voice/route';
 import { WEB_ROOT } from './paths';
 import { getHcmClient, hcmClientReason } from './hcm';
 import { loadDotEnv } from './hcm/env';
@@ -28,6 +29,7 @@ export function createApp(): express.Express {
   // Always-on liveness + dependency report. Mounted before the static handler so
   // a stray web/api-health file can never shadow it.
   app.get('/api/health', healthHandler);
+  app.get('/api/voice/token', voiceTokenHandler);
 
   // M5. Answers before the worker starts talking, so it is mounted with the
   // rest of the API rather than behind anything that could add latency.
