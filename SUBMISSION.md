@@ -4,7 +4,7 @@ Team Unknown. Use case 05: Field Activity and Anomaly Flags.
 
 FieldWatch spots unusual field activity during a health campaign and helps the supervisor check it, act on it and close it.
 
-_Last updated: 22 December 2026, evening. This file separates what works now from what is planned._
+_Last updated: 23 December 2026, night. This file separates what works now from what is planned._
 
 ## Who it is for
 
@@ -45,20 +45,21 @@ curl -sL -o /dev/null -w "%{http_code}\n" "https://$HOST/docs"      # 200, the p
 | Reading a real campaign day from HCM's own Postgres tables through `DATABASE_URL` | Works on the sandbox. ClickHouse is no longer used: it is a copy of the same tables, and the day's deliveries match it exactly |
 | Delivery rate check | Works on the sandbox, on a real campaign day |
 | Working hours check | Works on the sandbox, on a real campaign day |
-| Coverage gap check: areas where over 20% of the children expected by that day of the round were not visited | Works on a real campaign day, not on the sandbox yet. It flags 223 of 591 areas; 123 of them had no visit at all |
+| Coverage gap check: areas where over 20% of the children expected by that day of the round were not visited. Bednets are planned per household, so an area is judged on households and only once its round should be over | Works on the sandbox, on a real campaign day. It flags 223 of 591 areas; 123 of them had no visit at all |
 | Flag store with audit trail and no duplicates | Works |
 | API set 1: move a flag, update its context | Works |
 | API set 2: list, details, hourly activity, summary | Works |
-| Sync check: records that reach the server more than 24 hours late, or not at all (worked the day before, nothing synced all day while others in the block worked) | Works in tests and in a dry run on the real day: 237 of 2,971 workers flagged. The sandbox gets it with the next deploy |
-| Stock checks: a worker gave out or returned more of a product than they received (over 5% and at least 10 packs), or packs were neither given out nor returned after their round closed (over 20% and at least 30 packs) | Works in tests. Read from HCM's stock and task resource tables: one pack per child's course (first dose), redoses count. On the real campaign, about 5% of workers had given out more than they received by the replay day, and 246,212 packs were unaccounted for before round 3. The sandbox gets it with the next deploy |
+| Sync check: records that reach the server more than 24 hours late, or not at all (worked the day before, nothing synced all day while others in the block worked) | Works on the sandbox, on a real campaign day: 237 of 2,971 workers flagged |
+| Stock checks: a worker gave out or returned more of a product than they received (over 5% and at least 10 packs), or packs were neither given out nor returned after their round closed (over 20% and at least 30 packs) | Works on a real campaign day. Read from HCM's stock and task resource tables: one pack per child's course (first dose), redoses count. 187 of 3,524 workers had given out more than they received, and 663 had not returned packs from an earlier round |
 | Outside the area check | Planned, rule drafted in `rules.yaml` |
 | Sign-in and access by area | Works on the sandbox. Each user sees only their areas; a district supervisor can act on a flag only once it is escalated to them |
-| Demo supervisors | Works on the sandbox: one per block and district, and a campaign manager, made from the campaign's areas |
+| Demo supervisors | Works on the sandbox: one per block and district, and a campaign manager, made from the areas in the campaign's plan. With the next deploy areas nobody visited get one too, so every flag has a supervisor |
 | Metrics: counts, dismissal rate and median times, per rule and per area, for the user's own areas | Works on the sandbox. Waiting times stay empty there, because the campaign clock stands at the end of the day |
 | Live updates: `GET /api/stream` tells an open dashboard which flags changed, for the user's own areas only | Works on a laptop, on a real campaign day with the clock running. The dashboard still refreshes on a timer |
 | Email alerts and escalation | Works on a laptop through HCM's own `egov-notification-mail` and a test inbox, with the campaign clock running. No real mail server is connected yet, and nothing escalates on the sandbox while its clock stands still |
 | React dashboard | Works, run locally: sign-in, flag list, flag card and every move. The map, rules, replay and scoreboard screens wait for engine calls |
-| AI wording and suggested limits | Planned |
+| AI insights: patterns across flags, with a supervisor accepting or rejecting each one | Built and tested on made-up flags, switched off until the organisers approve sending flag data to an AI service. The dashboard has no screen for it yet |
+| Suggested limits | Planned |
 | Automatic build | GitHub builds, tests and scans the part that changed, engine or dashboard, on every pull request and again after the merge |
 | Sandbox deployment | Works: the engine reads HCM's Postgres. Flags are kept in a small Postgres container for now, and will move to our own schema in the hackathon database so they survive a redeploy. The dashboard is not deployed yet |
 
@@ -82,11 +83,13 @@ curl -sL -o /dev/null -w "%{http_code}\n" "https://$HOST/docs"      # 200, the p
 
 ## Tests
 
-Run `mvn verify` in the engine folder. It runs the tests, a linter and a code analysis with security rules. All 234 tests pass. They cover the check's limits, the full flag cycle, refused moves, conflicting edits, filters, browser access from the dashboard, an audit trail that cannot be changed, sign-in and lockout, access by area, acting only once escalated, and demo supervisors.
+Run `mvn verify` in the engine folder. It runs the tests, a linter and a code analysis with security rules. All 243 tests pass. They cover the check's limits, the full flag cycle, refused moves, conflicting edits, filters, browser access from the dashboard, an audit trail that cannot be changed, sign-in and lockout, access by area, acting only once escalated, and demo supervisors.
 
 Ten of them cover alert timing, digests, retries, escalation and the exact message the HCM mail service reads. We also replayed the real campaign day at high speed for one area, with the released `egov-notification-mail` image and a test inbox: all 69 alerts arrived once.
 
 Nine of them read a small made-up HCM database: day limits, duplicates, other campaigns, missing boundary levels and refused writes. Ten more check the metrics: totals, per rule and per area, medians, and only the signed-in user's areas. Ten check late and missing syncs, including that a quiet block is a rest day, not a missing sync. Sixteen check stock: each limit, returns, a product never issued, stock not yet accepted, stock in the bag during a round, when a round closes, and reading HCM's stock and task resource tables.
+
+One test runs the whole engine, with the real rules file, on a made-up campaign of 31 cases with known answers. Each limit has a case just over it, which must be flagged, and one just under it, which must not.
 
 The newest ones cover the run loop when a database is away, the working hours limit, deadlines, what anyone can do without signing in, and requests that are too large or malformed.
 
@@ -96,19 +99,19 @@ Run `npm test` in the `fieldwatch-ui` folder. The 19 tests cover sign-in, read-o
 
 - Only `/health` and the sign-in call are open. A test walks through every call and fails if another one opens.
 - Every query uses bound values. Requests over 64 KB are not read. Logs hold counts only, no names, areas or addresses.
-- We scan the built engine with Trivy, with the settings of eGov's shared build. On 22 December nothing of high severity was left and three known problems in Spring remained: two critical, one medium. Only Spring Boot 4 fixes them. The two critical ones need web views, which the engine does not have. `engine/.trivyignore.yaml` lists both with the reason and an end date, in eGov's own format; eGov's build accepts the first one in the same way.
+- We scan the built engine with Trivy, with the settings of eGov's shared build. On 22 December nothing of high severity was left and three known problems in Spring remained: two critical, one medium. Only Spring Boot 4 fixes them. The two critical ones need web views, which the engine does not have. `team-unknown/fieldwatch/.trivyignore.yaml` lists both with the reason and an end date, in eGov's own format; eGov's build accepts the first one in the same way.
 
 ## Assumptions and gaps
 
 - The limits are our proposals. The programme experts have not agreed them yet.
-- Real data has no confirmed anomalies, so we do not claim an accuracy figure. We plan an expert review of a sample of flags.
+- Real data has no confirmed anomalies, so we do not claim how many flags are real problems. We plan an expert review of a sample. What we did check is that the engine applies its rules correctly: we wrote every rule a second time in SQL and compared the two flag by flag, on the busiest day of 16 campaigns.
 - The campaign data has no field or district supervisor roles, so the demo makes its own from the campaign's areas: one field supervisor per block, one district supervisor per district and one campaign manager.
 - A flag is a reason to look, not proof of wrongdoing. Every rule carries a possible innocent reason.
-- Only one state has been tested so far. We plan to test a second.
+- A campaign whose stock is counted in another unit than its doses, such as azithromycin in bottles and millilitres, gets no stock flags. HCM does not hold the bottle size.
 
 ## Roadmap
 
 1. Deploy the dashboard next to the engine, then finish one full journey from a real flag to a closed one.
 2. Add the outside the area check, and connect a real mail server.
-3. Add the dashboard, AI wording and suggested limits from dismissal reasons.
+3. Switch on the AI insights once approved, and suggest limits from dismissal reasons.
 4. After the hackathon: read HCM's live events instead of replaying a day.
