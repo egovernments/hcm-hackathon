@@ -7,16 +7,16 @@ Reference copy of the organisers' guide (HCM Hackathon Hub, Docs, "Deploy your s
 | Item | Value |
 | --- | --- |
 | Server login | `ssh -i ~/.ssh/dastak.env spare2@15.207.58.151` (team handle `spare2`; key already added) |
-| Folder with the Dockerfile | `hcm-hackathon/dastak/` on branch `dastak` |
-| Deploy command | `hack-deploy dastak`, run from that folder |
-| Expected address | `https://dastak-spare2.hack.digit.org` (confirm from the hack-deploy output) |
-| New version | `git pull`, then `hack-deploy dastak` again |
+| Folder with the Dockerfile | `hcm-hackathon/dastak/` on branch `dastak` (a copy already sits in the team's home folder on the server) |
+| Deploy command | `hack-deploy dastak --env-file .env`, run from that folder |
+| Secrets | In `dastak/.env` on the server only, never in git: `ANTHROPIC_API_KEY`, `HCM_USERNAME`, `HCM_PASSWORD`, `TENANT=kb`. Don't put `HCM_URL` or `DATABASE_URL` in it: the server sets those |
+| Live address | `https://dastak-spare2.hack.digit.org` (first deployed 22 Dec, 18:23). Other services reach it at `http://dastak:8080` |
+| New version | `git pull`, then `hack-deploy dastak --env-file .env` again |
 | Logs | `hack-logs dastak` |
 | Variables the service gets | `HCM_URL`, `DATABASE_URL`, `PORT`, `TEAM` |
 
-Open questions for the organisers:
+Open question for the organisers:
 
-- How to pass `ANTHROPIC_API_KEY` (and the HCM login) into the service. The guide doesn't say.
 - Whether a service can have storage that survives a redeploy. The guide says SQLite inside the container is lost on every redeploy, which would lose the data only Dastak holds (refusal reasons, recipient names, skip reasons, SOP checks).
 
 ## 1. What you need
@@ -34,6 +34,16 @@ Open questions for the organisers:
 5. To deploy a new version: `git pull`, then `hack-deploy` again.
 
 Other port: `hack-deploy --port 3000`. Image from a public registry, no code on the server: `hack-deploy --image <image>`.
+
+### Secrets and other values
+
+| Command | What it does |
+| --- | --- |
+| `hack-deploy --env-file .env` | Loads the `KEY=VALUE` lines from the file into the service |
+| `hack-deploy --env-file .env --env DEBUG=1` | `--env` adds one more value, or overrides the file's |
+| `hack-deploy --env-clear` | Removes the values you set |
+
+Keep the file out of git, and readable only by you (`chmod 600 .env`).
 
 ## 3. More than one service
 
