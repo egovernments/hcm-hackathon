@@ -1,0 +1,10 @@
+{
+  "name": "hcm-hackathon",
+  "version": "0.1.0",
+  "description": "Claude Code skills for team Unknown in the eGov HCM Hackathon: stack map, Flutter verify/build/flow-config/security checks for the field worker app, hackathon git workflow, and code maps for use cases 05 (anomaly flags), 07 (integrated campaigns) and 09 (SOP to automated UAT).",
+  "author": {
+    "name": "Team Unknown, HCM Hackathon"
+  },
+  "repository": "https://github.com/egovernments/hcm-hackathon",
+  "keywords": ["hcm", "digit", "egov", "flutter", "hackathon"]
+}

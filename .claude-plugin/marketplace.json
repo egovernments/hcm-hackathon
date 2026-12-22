@@ -1,0 +1,16 @@
+{
+  "name": "hcm-hackathon-team-unknown",
+  "owner": {
+    "name": "Team Unknown, HCM Hackathon"
+  },
+  "metadata": {
+    "description": "Claude Code plugins for working in the hcm-hackathon repo."
+  },
+  "plugins": [
+    {
+      "name": "hcm-hackathon",
+      "source": "./claude-plugins/hcm-hackathon",
+      "description": "Stack map, Flutter tooling, hackathon git workflow and use-case code maps (05, 07, 09) for the HCM Hackathon."
+    }
+  ]
+}
