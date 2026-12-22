@@ -13,8 +13,8 @@
   usecase: null
   members:
     - { name: Vansh Aggarwal, github: vanshaggarwal-eng4664 }
-    - { name: Krishnadev,     github: null }
-    - { name: Shanoor,        github: null }
+    - { name: Krishnadev,     github: kdev-egov }
+    - { name: Shanoor,        github: shanoorb }
     - { name: Rudra,          github: null }
 
 - slug: the-daily-dozen
