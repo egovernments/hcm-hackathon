@@ -68,8 +68,8 @@ class MetricsApiTest {
         long id = db.sql("""
                 INSERT INTO flag (fingerprint, rule_id, rule_version, severity, campaign, worker_ref, area_path, day,
                                   measured, threshold, evidence, status, event_at, detected_at)
-                VALUES (?, ?, 1, 'high', 'c1', 'W-1', ?, ?, 21, 20, '{}', ?, ?, ?) RETURNING id""")
-                .params("f" + count++, rule, area, day, status, RAISED.minusMinutes(5), RAISED).query(Long.class).single();
+                VALUES (?, ?, (SELECT max(version) FROM rule_version WHERE rule_id = ?), 'high', 'c1', 'W-1', ?, ?, 21, 20, '{}', ?, ?, ?) RETURNING id""")
+                .params("f" + count++, rule, rule, area, day, status, RAISED.minusMinutes(5), RAISED).query(Long.class).single();
         event(id, "RAISED", "NEW", 0);
         if (reviewed != null) {
             event(id, "START_REVIEW", "IN_REVIEW", reviewed);

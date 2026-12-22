@@ -37,6 +37,7 @@ A field supervisor who looks after many health workers in one area. Today unusua
 | Reading a real campaign day from HCM's own Postgres tables through `DATABASE_URL` | Works on the sandbox. ClickHouse is no longer used: it is a copy of the same tables, and the day's deliveries match it exactly |
 | Delivery rate check | Works on the sandbox, on a real campaign day |
 | Working hours check | Works on the sandbox, on a real campaign day |
+| Coverage gap check: areas where over 20% of the children expected by that day of the round were not visited | Works on a real campaign day, not on the sandbox yet. It flags 223 of 591 areas; 123 of them had no visit at all |
 | Flag store with audit trail and no duplicates | Works |
 | API set 1: move a flag, update its context | Works |
 | API set 2: list, details, hourly activity, summary | Works |

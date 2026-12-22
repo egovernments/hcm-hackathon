@@ -87,6 +87,17 @@ credentials and never read a real database, also not in a shell where `.env` is 
 2. If it needs other data, inject `HcmDatabase` and load it in your own class, as described below. Do not change `Delivery` or `DeliverySource`, because every check uses them. Compare arrival times with `CampaignDay.now()`.
 3. Set `enabled: true` for its rule. The engine will not start if an enabled rule has no class.
 
+## How the coverage gap check counts
+
+`R-SKIP-01` flags an area, not a worker, when too few children were visited so far in this treatment round.
+
+- **Target:** `project_target` with type `INDIVIDUAL`, the number of children for the whole round. An area without a target is skipped.
+- **Expected by now:** a round takes `round_days` days (5), so on day 2 it is 40% of the target. Against the full target, 588 of the 591 real areas would be flagged on that day.
+- **Visited:** different children with any recorded result since the round began, also absent or refused.
+- **The round's first day** comes from the records: back from the campaign day until three quiet days. HCM keeps round dates in the
+  project type, but in the hackathon copy they do not match the records.
+- It runs once, 12 hours after the day ends, so that phones can sync. The limits are starting values, to be agreed with the programme.
+
 ## Read HCM's database
 
 The campaign records come from HCM's own Postgres tables, through the read-only `DATABASE_URL`. The flags are in our own
