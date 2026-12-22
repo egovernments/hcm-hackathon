@@ -325,6 +325,8 @@ async function phaseOffline(): Promise<void> {
       return { status: res.status, body: (await res.json()) as { error?: string; spoken?: string } };
     };
 
+    // Fresh ids, so a row an earlier run left in the local store cannot count.
+    const run = Date.now();
     const ask = 'How old is the child, in months?';
     const refused: Array<[string, VisitResult]> = [
       ['no age, gap raised', visit(undefined, { allClear: false, gaps: [gap('mandatory_field', ask)] })],
@@ -335,7 +337,7 @@ async function phaseOffline(): Promise<void> {
 
     try {
       for (const [index, [what, result]] of refused.entries()) {
-        const visitId = `dastak-test-blocked-${index}`;
+        const visitId = `dastak-test-${run}-${index}`;
         const { status, body } = await confirm(visitId, result);
         assert(status === 422, `${what}: HTTP ${status}, expected 422`);
         assert(body.error && body.spoken, `${what}: the refusal does not say why`);
