@@ -118,14 +118,8 @@ database (`FIELDWATCH_DB_URL`), because that login cannot write.
 - Retries use real time, everything else campaign time.
 - To see escalation, set `FIELDWATCH_REPLAY_SPEED`, for example 600 for ten campaign minutes a second. At 0 the clock stands still.
 
-To try it on a laptop, run the real `egov-notification-mail` image with a test inbox:
-
-```sh
-docker compose -f ../notifications/docker-compose.yml up -d
-export SPRING_KAFKA_BOOTSTRAP_SERVERS=127.0.0.1:9092    # then start the engine
-```
-
-The emails appear on `http://localhost:8025`.
+To try it on a laptop, start a Kafka, the released `egov-notification-mail` image and a test inbox such as Mailpit. Then start
+the engine with `SPRING_KAFKA_BOOTSTRAP_SERVERS` set to that Kafka.
 
 ## Rules we keep
 
