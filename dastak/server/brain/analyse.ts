@@ -14,6 +14,7 @@ import { loadBrainConfig, type BrainTenantConfig } from './config';
 import { buildSystemPrompt, buildUserContent } from './prompt';
 import { MODEL_OUTPUT_SCHEMA, parseModelOutput, type RawModelResult } from './schema';
 import { safeFallbackResult, toVisitResult } from './rules';
+import { analyseLogDetail } from './log';
 
 let client: Anthropic | undefined;
 
@@ -62,11 +63,11 @@ async function callClaude(
   });
 
   if (response.stop_reason === 'refusal') {
-    throw new Error('model declined the request');
+    throw Object.assign(new Error('model declined the request'), { code: 'MODEL_REFUSED' });
   }
   const text = response.content.find((b) => b.type === 'text');
   if (!text || text.type !== 'text') {
-    throw new Error('model returned no text block');
+    throw Object.assign(new Error('model returned no text block'), { code: 'NO_TEXT_BLOCK' });
   }
   return text.text;
 }
@@ -105,6 +106,10 @@ export async function analyseVisitWithModel(
       // one shot, then the safe result. The error may name the model or the
       // endpoint but never carries the key - the SDK does not echo it.
       lastError = err instanceof Error ? err.message : 'request failed';
+      console.error(
+        `visit ${capture.visitId} AI call failed, attempt ${attempt + 1} of 2:`,
+        analyseLogDetail(err),
+      );
       continue;
     }
     try {

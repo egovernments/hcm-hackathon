@@ -48,7 +48,8 @@ import { clientRef, DASTAK_PREFIX, REF_SUFFIX } from './refs';
 import { symptomForReason } from './write';
 import { FixtureHcmClient } from './fixture';
 import { getHcmClient, resetHcmClient } from './index';
-import { analyseLogDetail } from '../visit/route';
+import { analyseLogDetail } from '../brain';
+import { analyseVisitWithModel } from '../brain/analyse';
 
 // ---------------------------------------------------------------------------
 // What this suite writes
@@ -413,6 +414,45 @@ async function phaseOffline(): Promise<void> {
       console.error = realError;
       if (key === undefined) delete process.env.ANTHROPIC_API_KEY;
       else process.env.ANTHROPIC_API_KEY = key;
+    }
+  });
+
+  await check('a failed AI call is logged by status and code only', async () => {
+    const logged: string[] = [];
+    const realError = console.error;
+    console.error = (...parts: unknown[]) => void logged.push(parts.join(' '));
+    try {
+      const at = { lat: DOOR.lat, lng: DOOR.lng, accuracyM: 5 };
+      const result = await analyseVisitWithModel(
+        {
+          visitId: 'dastak-test-ai',
+          workerId: '',
+          startedAt: '',
+          endedAt: '',
+          gps: at,
+          doorwayFrame: '',
+          frames: [],
+          transcript: 'secret-transcript',
+          round: 1,
+        },
+        undefined,
+        async () => {
+          throw Object.assign(new Error('secret-reply-text'), {
+            status: 401,
+            type: 'authentication_error',
+          });
+        },
+      );
+      assert(!result.allClear, 'a failed call came back all clear');
+      assert(logged.length === 2, `${logged.length} log lines for two attempts`);
+      assert(
+        logged.every((line) => line.endsWith('analyse: status=401 code=authentication_error')),
+        logged.join(' / '),
+      );
+      assert(!/secret/.test(logged.join()), 'the log quotes the transcript or the error');
+      return 'two attempts, two lines: analyse: status=401 code=authentication_error';
+    } finally {
+      console.error = realError;
     }
   });
 

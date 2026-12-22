@@ -22,7 +22,7 @@
 import type { Request, Response } from 'express';
 
 import type { SkipRecord, VisitCapture, VisitResult } from '../../contracts';
-import { analyseVisit } from '../brain';
+import { analyseLogDetail, analyseVisit } from '../brain';
 import { saveVisit, skipRecord, visitRecord } from '../db/visits';
 import { getHcmClient, HcmError } from '../hcm';
 import type { SkipReceipt, VisitReceipt } from '../hcm';
@@ -253,13 +253,6 @@ function logDetail(err: unknown): string {
 // ---------------------------------------------------------------------------
 
 const ANALYSE_FAILED = "Couldn't check the visit. Say Dastak done again.";
-
-/** Step, status and code only: an error message here can quote the visit. */
-export function analyseLogDetail(err: unknown): string {
-  const { status, code, name, message } = (err ?? {}) as Record<string, unknown>;
-  const why = /ANTHROPIC_API_KEY/.test(String(message)) ? 'MISSING_API_KEY' : (code ?? name);
-  return `analyse: status=${String(status ?? 'none')} code=${String(why ?? 'unknown')}`;
-}
 
 /**
  * Hand the door to the brain. Writes nothing, anywhere.

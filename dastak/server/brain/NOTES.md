@@ -20,6 +20,8 @@ error message, not in a request dump.
 - `index.ts` — `analyseVisit(capture, previous?) → Promise<VisitResult>`.
   The only export anyone else needs. Never throws for a model problem; a
   missing API key throws (operator misconfiguration).
+- `log.ts` — the only thing logged about a failed AI call: status and code,
+  never the prompt, transcript or reply.
 - `analyse.ts` — the one Claude call per round: structured output
   (`output_config.format` pins the JSON schema), hand validation on top, one
   retry quoting the parse error, then a safe "say Dastak done again" result.

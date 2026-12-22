@@ -16,6 +16,8 @@
 import type { VisitCapture, VisitResult } from '../../contracts';
 import { analyseVisitWithModel } from './analyse';
 
+export { analyseLogDetail } from './log';
+
 export async function analyseVisit(
   capture: VisitCapture,
   previous?: VisitResult,
