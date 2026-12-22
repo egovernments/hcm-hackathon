@@ -65,10 +65,10 @@
 - slug: null-junction
   name: Null Junction
   lead: Rahul Jose
-  usecase: 06
+  usecase: "06"
   members:
     - { name: Rahul Jose,            github: rahuljose-egov }
-    - { name: Elzan,                 github: elzanmathew-egov }
+    - { name: Elzan,                 github: elzanmathew-eGov }
     - { name: Karthikeyan,           github: reframe-egov }
     - { name: Kanav Dwevedi,         github: KDwevedi }
 
