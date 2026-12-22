@@ -52,6 +52,7 @@ public class SavedClashService {
             + "campaign types or stages changed, or the match score is now below the cut-off.";
 
     private final ClashRepository repository;
+    private final org.egov.calendar.repository.CampaignRepository campaigns;
     private final ClashValidator validator;
     private final CalendarProperties properties;
     private final TelemetryService telemetry;
@@ -153,9 +154,14 @@ public class SavedClashService {
         }
     }
 
-    /** An owner's decision on a clash. Two decisions on the same clash at once are handled one after the other. */
+    /**
+     * An owner's decision on a clash. Two decisions on the same clash at once are handled one after the other.
+     *
+     * @param user the signed-in partner, or null; a partner decides only for a campaign they added
+     */
     @Transactional
-    public ClashDecisionResponse decide(RequestInfo requestInfo, ClashDecisionInput input) {
+    public ClashDecisionResponse decide(RequestInfo requestInfo, ClashDecisionInput input,
+                                        org.egov.calendar.repository.UserRepository.User user) {
         validator.validateDecision(input);
         UUID clashId = UUID.fromString(input.getClashId().trim());
         ClashRecord clash = repository.lockById(clashId);
@@ -163,6 +169,7 @@ public class SavedClashService {
             throw new CustomException(ErrorCodes.CLASH_NOT_FOUND, "No clash with id " + clashId, HttpStatus.NOT_FOUND);
         }
         UUID acting = actingSide(clash, input.getActingCampaignId().trim());
+        CampaignOwner.require(campaigns.findById(acting), user);
 
         ClashDecisionRules.Outcome outcome = ClashDecisionRules.apply(
                 clash.type(), clash.status(), clash.proposedByCampaignId(), input.getDecision(), acting);

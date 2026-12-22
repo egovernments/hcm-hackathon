@@ -66,6 +66,9 @@ public final class CampaignFileReader {
     public record Entry(int row, String name, CampaignDetails details, Map<String, String> errors) {
     }
 
+    /** How an id made for a row without one begins. */
+    static final String MADE_ID = "CSV-";
+
     private CampaignFileReader() {
     }
 
@@ -167,7 +170,7 @@ public final class CampaignFileReader {
     private static String madeId(CampaignDetails d, String places) {
         String key = String.join("\n", String.valueOf(d.getOrganisationName()), d.getCampaignName(), d.getProjectType(),
                 d.getStartDate().toString(), d.getEndDate().toString(), places).toLowerCase(Locale.ROOT);
-        return "CSV-" + UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8));
+        return MADE_ID + UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8));
     }
 
     private static LocalDate date(String value, String label, Map<String, String> errors) {

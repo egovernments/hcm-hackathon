@@ -118,8 +118,25 @@ public class CampaignMapper {
                 .endDate(days.end())
                 .createdTime(now)
                 .lastModifiedTime(now)
+                .activities(activities(d.getActivities(), ZoneId.of(properties.getTimezone())))
                 .sharedBoundaryCodes(List.of())
                 .build();
+    }
+
+    /** The team's activities as saved: whole days in the calendar's zone, the text trimmed, earliest first. */
+    static List<org.egov.calendar.domain.Activity> activities(List<org.egov.calendar.web.models.CampaignActivity> given,
+                                                              ZoneId zone) {
+        if (given == null) {
+            return List.of();
+        }
+        return given.stream()
+                .map(a -> {
+                    DeliveryWindow days = wholeDays(a.getStartDate(), a.getEndDate(), zone);
+                    return new org.egov.calendar.domain.Activity(days.start(), days.end(), a.getWhat().trim());
+                })
+                .sorted(java.util.Comparator.comparingLong(org.egov.calendar.domain.Activity::startDate)
+                        .thenComparingLong(org.egov.calendar.domain.Activity::endDate))
+                .toList();
     }
 
     public String additionalDetailsJson(CampaignDetails d) {
@@ -166,6 +183,10 @@ public class CampaignMapper {
                 .boundaryCount(c.getBoundaryCount())
                 .createdTime(c.getCreatedTime())
                 .lastModifiedTime(c.getLastModifiedTime())
+                .activities(c.getActivities() == null ? List.of() : c.getActivities().stream()
+                        .map(a -> org.egov.calendar.web.models.CampaignActivity.builder()
+                                .startDate(a.startDate()).endDate(a.endDate()).what(a.what()).build())
+                        .toList())
                 .build();
     }
 

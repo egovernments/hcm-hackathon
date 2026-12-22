@@ -43,6 +43,8 @@ public class StoredCampaign {
     long createdTime;
     long lastModifiedTime;
     int boundaryCount;
+    /** What happens during the campaign, as its team told it, earliest first; null or empty when none was given. */
+    List<Activity> activities;
     /** Filled only in a clash check: the boundary codes it shares with the checked campaign. */
     List<String> sharedBoundaryCodes;
 }

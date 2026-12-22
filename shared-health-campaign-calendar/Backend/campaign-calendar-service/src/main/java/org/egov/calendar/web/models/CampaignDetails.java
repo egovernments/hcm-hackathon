@@ -63,4 +63,9 @@ public class CampaignDetails {
     private String stage;
     /** Rounds of one campaign share a series id and are never compared with each other. */
     private String seriesId;
+    /**
+     * What happens during the campaign, as its team tells it, step by step with dates inside the campaign's dates
+     * (at most 20). Mostly for non-digital campaigns. A sync replaces the list; leave it out to clear it.
+     */
+    private List<CampaignActivity> activities;
 }

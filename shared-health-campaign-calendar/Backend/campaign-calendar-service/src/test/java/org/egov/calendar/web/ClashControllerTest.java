@@ -44,6 +44,9 @@ class ClashControllerTest {
     private MockMvc mvc;
 
     @MockBean
+    private org.egov.calendar.service.auth.AuthService authService;
+
+    @MockBean
     private org.egov.calendar.service.RecheckService recheckService;
 
     @MockBean

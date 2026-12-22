@@ -35,7 +35,7 @@ public class CampaignRepository {
     private static final String COLUMNS = "c.id, c.tenant_id, c.source_system, c.external_id, c.campaign_number, "
             + "c.name, c.project_type, c.organisation_name, c.hierarchy_type, c.status, c.start_date, c.end_date, "
             + "c.created_time, c.last_modified_time, c.tags, c.plan_url, c.campaign_type, c.owner_stage, c.series_id, "
-            + "c.country_key, c.owner_email, c.owner_email_optout, c.created_by, c.last_modified_by";
+            + "c.country_key, c.owner_email, c.owner_email_optout, c.created_by, c.last_modified_by, c.activities";
 
     private static final int BATCH = 1000;
 
@@ -140,9 +140,9 @@ public class CampaignRepository {
                 "INSERT INTO calendar_campaign (id, tenant_id, source_system, external_id, campaign_number, name, "
                         + "project_type, organisation_name, hierarchy_type, status, start_date, end_date, "
                         + "additional_details, created_time, last_modified_time, tags, plan_url, campaign_type, "
-                        + "owner_stage, series_id, country_key, owner_email, created_by, last_modified_by) "
+                        + "owner_stage, series_id, country_key, owner_email, created_by, last_modified_by, activities) "
                         + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, "
-                        + "ARRAY(SELECT jsonb_array_elements_text(?::jsonb)), ?, ?, ?, ?, ?, ?, ?, ?) "
+                        + "ARRAY(SELECT jsonb_array_elements_text(?::jsonb)), ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb) "
                         + "ON CONFLICT (source_system, external_id) DO UPDATE SET "
                         + "tenant_id = EXCLUDED.tenant_id, "
                         + "campaign_number = EXCLUDED.campaign_number, name = EXCLUDED.name, "
@@ -153,6 +153,7 @@ public class CampaignRepository {
                         + "tags = EXCLUDED.tags, plan_url = EXCLUDED.plan_url, campaign_type = EXCLUDED.campaign_type, "
                         + "owner_stage = EXCLUDED.owner_stage, series_id = EXCLUDED.series_id, "
                         + "country_key = EXCLUDED.country_key, last_modified_by = EXCLUDED.last_modified_by, "
+                        + "activities = EXCLUDED.activities, "
                         + "owner_email = CASE WHEN " + ownerEmailGiven + " THEN EXCLUDED.owner_email "
                         + "  ELSE calendar_campaign.owner_email END, "
                         + "owner_email_optout = CASE WHEN " + ownerEmailGiven + " AND EXCLUDED.owner_email "
@@ -165,7 +166,8 @@ public class CampaignRepository {
                 c.getName(), c.getProjectType(), c.getOrganisationName(), c.getHierarchyType(), c.getStatus(),
                 c.getStartDate(), c.getEndDate(), additionalDetailsJson, c.getCreatedTime(), c.getLastModifiedTime(),
                 json(c.getTags()), c.getPlanUrl(), c.getCampaignType(), c.getOwnerStage(), c.getSeriesId(),
-                c.getCountryKey(), c.getOwnerEmail(), c.getCreatedBy(), c.getLastModifiedBy());
+                c.getCountryKey(), c.getOwnerEmail(), c.getCreatedBy(), c.getLastModifiedBy(),
+                activitiesJson(c.getActivities()));
 
         jdbcTemplate.update("DELETE FROM calendar_campaign_boundary WHERE campaign_id = ?", id);
         batch("INSERT INTO calendar_campaign_boundary (campaign_id, boundary_code, boundary_type) VALUES (?, ?, ?)",
@@ -283,6 +285,17 @@ public class CampaignRepository {
         return out;
     }
 
+    /**
+     * Campaigns of this type (or saved before types were kept) that start on one day and end on another, each day
+     * given as its first and last millisecond, oldest first. Cancelled and failed ones are left out: they can be added again.
+     */
+    public List<StoredCampaign> findByTypeAndDays(String campaignType, long startFrom, long startTo, long endFrom, long endTo) {
+        return jdbcTemplate.query("SELECT " + COLUMNS + ", 0 AS boundary_count FROM calendar_campaign c "
+                        + "WHERE (c.campaign_type = ? OR c.campaign_type IS NULL) AND c.start_date BETWEEN ? AND ? "
+                        + "AND c.end_date BETWEEN ? AND ? AND c.status NOT IN ('CANCELLED', 'FAILED') ORDER BY c.created_time, c.id",
+                CAMPAIGN, campaignType, startFrom, startTo, endFrom, endTo);
+    }
+
     /** Every boundary of one campaign, as {code, type}, sorted by type then code. */
     public List<String[]> findBoundaries(UUID campaignId) {
         return jdbcTemplate.query("SELECT boundary_code, boundary_type FROM calendar_campaign_boundary "
@@ -331,9 +344,18 @@ public class CampaignRepository {
             where.append(" AND c.tenant_id = ?");
             args.add(s.getTenantId().trim());
         }
-        if (StringUtils.hasText(s.getCountry())) {
-            where.append(" AND c.country_key = ?");
-            args.add(org.egov.calendar.service.area.AreaNames.nameKey(s.getCountry()));
+        List<String> countries = countryKeys(s);
+        if (!countries.isEmpty()) {
+            where.append(" AND c.country_key = ANY(?)");
+            args.add(SqlArray.ofText(countries));
+        }
+        if (s.getOrganisations() != null && s.getOrganisations().stream().anyMatch(StringUtils::hasText)) {
+            where.append(" AND lower(c.organisation_name) = ANY(?)");
+            args.add(SqlArray.ofText(s.getOrganisations().stream().filter(StringUtils::hasText)
+                    .map(o -> o.trim().toLowerCase(Locale.ROOT)).distinct().toList()));
+        }
+        for (String word : searchWords(s.getText())) {
+            appendTextMatch(where, args, word);
         }
         if (StringUtils.hasText(s.getArea())) {
             where.append(" AND ").append(inPlace());
@@ -351,9 +373,11 @@ public class CampaignRepository {
             where.append(" AND c.external_id = ANY(?)");
             args.add(SqlArray.ofText(s.getExternalIds()));
         }
-        if (StringUtils.hasText(s.getSourceSystem())) {
-            where.append(" AND c.source_system = ?");
-            args.add(s.getSourceSystem().trim().toUpperCase(Locale.ROOT));
+        List<String> sources = merged(s.getSourceSystem(), s.getSourceSystems()).stream()
+                .map(v -> v.toUpperCase(Locale.ROOT)).distinct().toList();
+        if (!sources.isEmpty()) {
+            where.append(" AND c.source_system = ANY(?)");
+            args.add(SqlArray.ofText(sources));
         }
         if (StringUtils.hasText(s.getStatus())) {
             where.append(" AND c.status = ?");
@@ -388,6 +412,99 @@ public class CampaignRepository {
             args.add(SqlArray.ofText(s.getBoundaryCodes()));
         }
         return where.toString();
+    }
+
+    /** At most this many words of free text are used. */
+    public static final int MAX_SEARCH_WORDS = 10;
+
+    /**
+     * The words of a free-text search: split on spaces, at most {@link #MAX_SEARCH_WORDS}. One-letter words are left
+     * out: they match nearly every campaign and no index can serve them ("vitamin a" searches for "vitamin").
+     */
+    public static List<String> searchWords(String text) {
+        if (!StringUtils.hasText(text)) {
+            return List.of();
+        }
+        return java.util.Arrays.stream(text.trim().split("\\s+")).filter(w -> w.codePointCount(0, w.length()) > 1)
+                .distinct().limit(MAX_SEARCH_WORDS).toList();
+    }
+
+    /**
+     * One word of a free-text search: found in any of the campaign's text fields, its type's name, its area names
+     * or its HCM codes. Area and country keys are compared the way places are stored (lower case, no accents).
+     */
+    private static void appendTextMatch(StringBuilder where, List<Object> args, String word) {
+        // the word as typed and without accents ("quelimáne" also finds "Quelimane"); backslash is LIKE's escape
+        List<String> likes = textPatterns(word);
+        String key = org.egov.calendar.service.area.AreaNames.nameKey(word);
+        List<String> keyLikes = key.isEmpty() ? likes : List.of("%" + escapeLike(key) + "%");
+        // Shaped for the trigram indexes (V20261223100000): one plain ILIKE per pattern (GIN cannot serve
+        // ILIKE ANY), the campaign's own columns in one OR (combined as a BitmapOr), and each other table in its
+        // own part of a UNION, so every part can use its index. IN (not "= ANY(ARRAY(...))") keeps the join
+        // linear when a word matches most campaigns.
+        where.append(" AND c.id IN (SELECT m.id FROM calendar_campaign m WHERE ");
+        List<String> own = new ArrayList<>();
+        for (String column : List.of("m.name", "m.external_id", "m.campaign_number", "m.project_type", "m.campaign_type",
+                "m.organisation_name", "m.source_system", "calendar_tags_text(m.tags)")) {
+            own.add(anyLike(column, "ILIKE", likes, args));
+        }
+        own.add(anyLike("m.country_key", "LIKE", keyLikes, args));
+        where.append(String.join(" OR ", own));
+        where.append(" UNION SELECT a.campaign_id FROM calendar_campaign_area a WHERE ")
+                .append(anyLike("a.area_key", "LIKE", keyLikes, args));
+        where.append(" UNION SELECT b.campaign_id FROM calendar_campaign_boundary b WHERE ")
+                .append(anyLike("b.boundary_code", "ILIKE", likes, args));
+        where.append(" UNION SELECT m.id FROM calendar_campaign m JOIN calendar_campaign_type t ON t.code = m.campaign_type"
+                + " WHERE ").append(anyLike("t.name", "ILIKE", likes, args)).append(")");
+    }
+
+    /** "(column ILIKE ? OR column ILIKE ?)", one per pattern, with the patterns added to args. */
+    private static String anyLike(String column, String op, List<String> patterns, List<Object> args) {
+        List<String> parts = new ArrayList<>();
+        for (String p : patterns) {
+            parts.add(column + " " + op + " ?");
+            args.add(p);
+        }
+        return "(" + String.join(" OR ", parts) + ")";
+    }
+
+    /** "%word%" as typed, and also without accents when it has any. */
+    static List<String> textPatterns(String word) {
+        String plain = java.text.Normalizer.normalize(word, java.text.Normalizer.Form.NFKD).replaceAll("\\p{M}", "");
+        return java.util.stream.Stream.of(word, plain).distinct().map(w -> "%" + escapeLike(w) + "%").toList();
+    }
+
+    /** Escapes LIKE's own characters, so % and _ in a search are matched as typed. */
+    static String escapeLike(String s) {
+        return s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+    }
+
+    /** The countries of a search (country and countries together) as stored: "Burkina Faso" is "burkina faso". */
+    public static List<String> countryKeys(CampaignSearchCriteria s) {
+        return merged(s.getCountry(), s.getCountries()).stream()
+                .map(org.egov.calendar.service.area.AreaNames::nameKey).filter(k -> !k.isEmpty()).distinct().toList();
+    }
+
+    /** A single value and a list of values for the same filter, trimmed and without blanks. */
+    private static List<String> merged(String one, List<String> many) {
+        List<String> out = new ArrayList<>();
+        if (StringUtils.hasText(one)) {
+            out.add(one.trim());
+        }
+        if (many != null) {
+            many.stream().filter(StringUtils::hasText).map(String::trim).forEach(out::add);
+        }
+        return out;
+    }
+
+    /** Published campaigns (no drafts or failed ones) that match a search, for a calendar file. */
+    public List<StoredCampaign> searchForFeed(CampaignSearchCriteria criteria, int limit) {
+        List<Object> args = new ArrayList<>();
+        String sql = "SELECT " + COLUMNS + ", 0 AS boundary_count FROM calendar_campaign c "
+                + buildSearchWhere(criteria, args) + " AND c.status = ANY(?) ORDER BY c.start_date, c.id LIMIT ?";
+        args.add(new SqlArray("text", FEED_STATUSES));
+        args.add(limit);
+        return jdbcTemplate.query(sql, SqlArray.binder(args), CAMPAIGN);
     }
 
     private void batch(String sql, List<Object[]> rows) {
@@ -428,6 +545,7 @@ public class CampaignRepository {
                 .ownerEmailOptout(rs.getBoolean("owner_email_optout"))
                 .createdBy(rs.getObject("created_by", UUID.class))
                 .lastModifiedBy(rs.getObject("last_modified_by", UUID.class))
+                .activities(activities(rs.getString("activities")))
                 .sharedBoundaryCodes(Collections.emptyList());
     }
 
@@ -438,6 +556,30 @@ public class CampaignRepository {
             return JSON.writeValueAsString(list == null ? List.of() : list);
         } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
             throw new IllegalStateException("A list could not be written as JSON", e);
+        }
+    }
+
+    private static final com.fasterxml.jackson.core.type.TypeReference<List<org.egov.calendar.domain.Activity>> ACTIVITIES =
+            new com.fasterxml.jackson.core.type.TypeReference<>() {
+            };
+
+    /** The activities as stored: a JSON array, never null. */
+    static String activitiesJson(List<org.egov.calendar.domain.Activity> activities) {
+        try {
+            return JSON.writeValueAsString(activities == null ? List.of() : activities);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new IllegalStateException("The activities could not be written as JSON", e);
+        }
+    }
+
+    static List<org.egov.calendar.domain.Activity> activities(String json) {
+        if (json == null || json.isBlank()) {
+            return List.of();
+        }
+        try {
+            return JSON.readValue(json, ACTIVITIES);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new IllegalStateException("Stored activities are not valid JSON", e);
         }
     }
 

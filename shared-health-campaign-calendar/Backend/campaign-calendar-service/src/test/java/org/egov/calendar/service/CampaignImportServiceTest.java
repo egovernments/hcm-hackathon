@@ -50,6 +50,7 @@ class CampaignImportServiceTest {
         saved.setId("saved-id");
         when(repository.findIdBySource(anyString(), anyString())).thenReturn(Optional.empty());
         when(clashes.check(any(), any(), anyBoolean())).thenReturn(none);
+        when(campaigns.prepare(any(), any())).thenReturn(new CampaignService.Unsaved(StoredCampaign.builder().name("A").campaignType("SMC").build(), null));
         when(campaigns.addToCalendar(any(), any(), any()))
                 .thenReturn(CampaignCalendarResponse.builder().campaign(saved).clashCheck(none).build());
     }
@@ -81,6 +82,23 @@ class CampaignImportServiceTest {
         var r = service.importFile(file(row("A", "")), "c.csv", true, null);
         assertThat(r.getResults().get(0).getAction()).isEqualTo(Action.WOULD_ADD);
         verify(campaigns, never()).addToCalendar(any(), any(), any());
+    }
+
+    @Test
+    void aDryRunTellsWhatIsInTheCalendarAlready() throws IOException {
+        when(campaigns.isInCalendar(any())).thenReturn(true);
+        var r = service.importFile(file(row("A", "")), "c.csv", true, null);
+        assertThat(r.getResults().get(0).getAction()).isEqualTo(Action.ALREADY_IN_CALENDAR);
+    }
+
+    @Test
+    void anotherPartnersIdIsNotReportedAsYourCampaign() throws IOException {
+        UUID saved = UUID.randomUUID();
+        when(repository.findIdBySource(eq("CSV"), eq("1"))).thenReturn(Optional.of(saved));
+        when(repository.findById(saved)).thenReturn(StoredCampaign.builder().id(saved).name("Polio").createdBy(UUID.randomUUID()).build());
+        var me = new org.egov.calendar.repository.UserRepository.User(UUID.randomUUID(), "s", "me@example.org", "Me", "Org", 1L, 1L);
+        var r = service.importFile(file(row("Polio", "1")), "c.csv", false, me);
+        assertThat(r.getResults().get(0).getErrors().get(0).getCode()).isEqualTo(ErrorCodes.INVALID_CAMPAIGN_ID);
     }
 
     @Test

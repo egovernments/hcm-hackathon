@@ -53,6 +53,14 @@ class CampaignImportControllerTest {
     }
 
     @Test
+    void validateOnlyChecksTheFile() throws Exception {
+        when(importService.importFile(any(), eq("c.csv"), eq(true), any()))
+                .thenReturn(CampaignImportResult.builder().dryRun(true).rows(1).results(List.of()).build());
+        mvc.perform(multipart("/v1/campaign/_validate").file(new MockMultipartFile("file", "c.csv", "text/csv", "x".getBytes())))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.dryRun").value(true));
+    }
+
+    @Test
     void anEmptyOrLargeFileIsRefused() throws Exception {
         for (int size : new int[]{0, 2 * 1024 * 1024 + 1}) {
             mvc.perform(multipart("/v1/campaign/_import").file(new MockMultipartFile("file", "c.csv", "text/csv", new byte[size])))

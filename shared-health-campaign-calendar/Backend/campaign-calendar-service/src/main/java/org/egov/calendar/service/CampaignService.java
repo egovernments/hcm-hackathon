@@ -3,6 +3,7 @@ package org.egov.calendar.service;
 import lombok.RequiredArgsConstructor;
 import org.egov.calendar.config.CalendarProperties;
 import org.egov.calendar.domain.CampaignStatus;
+import org.egov.calendar.domain.DeliveryWindow;
 import org.egov.calendar.domain.StoredCampaign;
 import org.egov.calendar.exception.CustomException;
 import org.egov.calendar.exception.ErrorCodes;
@@ -20,8 +21,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
+import java.time.ZoneId;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -46,7 +48,8 @@ public class CampaignService {
 
     /**
      * A campaign just created in HCM (or added by a partner) goes into the calendar. Refused (409) when the same
-     * campaign (source system and its id there) is already there: use {@link #syncToCalendar} for changes.
+     * campaign is already there, by its id or, for a partner's campaign, by its details ({@link SameCampaign}): use
+     * {@link #syncToCalendar} for changes.
      */
     @Transactional
     public CampaignCalendarResponse addToCalendar(RequestInfo requestInfo, CampaignDetails details) {
@@ -87,19 +90,7 @@ public class CampaignService {
      */
     private CampaignCalendarResponse save(RequestInfo requestInfo, CampaignDetails details, boolean addOnly,
                                           org.egov.calendar.repository.UserRepository.User user) {
-        if (user != null && details != null) {
-            // a signed-in partner: their email and organisation unless the request gives others
-            if (addOnly && details.getOwnerEmail() == null) {
-                details.setOwnerEmail(user.email());
-            }
-            if (!org.springframework.util.StringUtils.hasText(details.getOrganisationName()) && user.organisation() != null) {
-                details.setOrganisationName(user.organisation());
-            }
-            // a signed-in partner's campaign is entered in the calendar, not taken from HCM
-            if (!org.springframework.util.StringUtils.hasText(details.getSourceSystem())) {
-                details.setSourceSystem("MANUAL");
-            }
-        }
+        fillFromPartner(details, addOnly, user);
         String source = details == null ? null : CampaignMapper.sourceSystem(details);
         // a partner adding a campaign by hand may have no id of their own: one is made for them
         boolean idOptional = addOnly && !CampaignMapper.DEFAULT_SOURCE_SYSTEM.equals(source);
@@ -112,11 +103,7 @@ public class CampaignService {
         // areas are checked before anything is written, so a wrong name changes nothing
         ClashService.Resolved resolved = clashService.resolve(details);
         String countryKey = resolved.places().countryKey();
-        StoredCampaign toSave = mapper.toStored(details, externalId, resolved.type().code(), System.currentTimeMillis()).toBuilder()
-                .countryKey(countryKey)
-                .createdBy(user == null ? null : user.id())
-                .lastModifiedBy(user == null ? null : user.id())
-                .build();
+        StoredCampaign toSave = toStored(details, externalId, resolved, user);
         // one save at a time, so two campaigns saved together still find each other
         repository.lockForSave();
 
@@ -127,6 +114,15 @@ public class CampaignService {
             throw new CustomException(ErrorCodes.CAMPAIGN_ALREADY_IN_CALENDAR,
                     "Campaign " + externalId + " is already in the calendar. "
                             + "Use /v1/campaign/syncToCalendar to update it.", HttpStatus.CONFLICT);
+        }
+        if (before != null) {
+            CampaignOwner.require(before, user);
+        } else {
+            findSame(toSave, resolved.places()).ifPresent(same -> {
+                throw new CustomException(ErrorCodes.CAMPAIGN_ALREADY_IN_CALENDAR, "\"" + same.getName()
+                        + "\" is already in the calendar with the same type, dates and areas (id " + same.getExternalId()
+                        + "). Use /v1/campaign/syncToCalendar to update it.", HttpStatus.CONFLICT);
+            });
         }
 
         // the stored copy before the change, for the audit log (with its codes and areas)
@@ -190,6 +186,78 @@ public class CampaignService {
                     .previousStatus(before.getStatus());
         }
         return response.build();
+    }
+
+    /** A signed-in partner's email, organisation and source, unless the request gives others. */
+    private static void fillFromPartner(CampaignDetails details, boolean addOnly,
+                                        org.egov.calendar.repository.UserRepository.User user) {
+        if (user == null || details == null) {
+            return;
+        }
+        if (addOnly && details.getOwnerEmail() == null) {
+            details.setOwnerEmail(user.email());
+        }
+        if (!org.springframework.util.StringUtils.hasText(details.getOrganisationName()) && user.organisation() != null) {
+            details.setOrganisationName(user.organisation());
+        }
+        // a signed-in partner's campaign is entered in the calendar, not taken from HCM
+        if (!org.springframework.util.StringUtils.hasText(details.getSourceSystem())) {
+            details.setSourceSystem("MANUAL");
+        }
+        CampaignOwner.requireNotHcm(details.getSourceSystem(), user);
+    }
+
+    private StoredCampaign toStored(CampaignDetails details, String externalId, ClashService.Resolved resolved,
+                                    org.egov.calendar.repository.UserRepository.User user) {
+        return mapper.toStored(details, externalId, resolved.type().code(), System.currentTimeMillis()).toBuilder()
+                .countryKey(resolved.places().countryKey())
+                .createdBy(user == null ? null : user.id())
+                .lastModifiedBy(user == null ? null : user.id())
+                .build();
+    }
+
+    /** A partner's campaign as it would be saved, with its places. */
+    public record Unsaved(StoredCampaign campaign, org.egov.calendar.service.match.PlaceResolver.Places places) {
+
+        /** The same campaign twice in one file. */
+        public boolean sameAs(Unsaved o) {
+            return SameCampaign.sameName(campaign.getName(), o.campaign.getName())
+                    && campaign.getCampaignType().equals(o.campaign.getCampaignType())
+                    && campaign.getStartDate() == o.campaign.getStartDate() && campaign.getEndDate() == o.campaign.getEndDate()
+                    && SameCampaign.sameOwner(campaign, o.campaign) && SameCampaign.sameAreas(places, o.places);
+        }
+    }
+
+    /** What would be saved for this partner campaign. Its type and areas are checked; nothing is saved. */
+    public Unsaved prepare(CampaignDetails details, org.egov.calendar.repository.UserRepository.User user) {
+        fillFromPartner(details, true, user);
+        ClashService.Resolved resolved = clashService.resolve(details);
+        return new Unsaved(toStored(details, details.getId(), resolved, user), resolved.places());
+    }
+
+    /** Whether this campaign is in the calendar already under another id. */
+    public boolean isInCalendar(Unsaved c) {
+        return findSame(c.campaign(), c.places()).isPresent();
+    }
+
+    /** The same campaign saved under another id. HCM's own campaigns are known by their HCM id only. */
+    private Optional<StoredCampaign> findSame(StoredCampaign c, org.egov.calendar.service.match.PlaceResolver.Places places) {
+        if (CampaignMapper.DEFAULT_SOURCE_SYSTEM.equals(c.getSourceSystem())) {
+            return Optional.empty();
+        }
+        ZoneId zone = ZoneId.of(properties.getTimezone());
+        DeliveryWindow first = CampaignMapper.wholeDays(c.getStartDate(), c.getStartDate(), zone);
+        DeliveryWindow last = CampaignMapper.wholeDays(c.getEndDate(), c.getEndDate(), zone);
+        List<StoredCampaign> close = repository.findByTypeAndDays(c.getCampaignType(), first.start(), first.end(),
+                        last.start(), last.end()).stream()
+                .filter(o -> o.getCampaignType() != null || CampaignTypeService.key(o.getProjectType()).equals(c.getCampaignType()))
+                .filter(o -> SameCampaign.sameName(o.getName(), c.getName()) && SameCampaign.sameOwner(o, c))
+                .toList();
+        List<UUID> ids = close.stream().map(StoredCampaign::getId).toList();
+        var listed = repository.findListedAreas(ids);
+        var keys = repository.findIndexKeys(ids);
+        return close.stream().filter(o -> SameCampaign.sameAreas(places,
+                ClashService.storedPlaces(o, listed.get(o.getId()), keys.get(o.getId())))).findFirst();
     }
 
     /**
