@@ -303,8 +303,19 @@ export interface HcmClient {
    * — so 30 m goes out as `0.03`. Getting this wrong by a factor of 1000 makes
    * every door in the district a possible match. The conversion happens once,
    * in `live.ts`, and nowhere else.
+   *
+   * `boundaryCode` narrows the search to one locality. It is optional because
+   * nobody at a door knows it, and it matters because a radius search without
+   * one takes 5.5 seconds against tenant `kb` while the same search with one
+   * takes 50 ms — there is no index on latitude and longitude, and there is
+   * one on locality. See `duplicate/hints.ts`.
    */
-  searchHouseholdsNear(lat: number, lng: number, radiusM: number): Promise<NearbyHousehold[]>;
+  searchHouseholdsNear(
+    lat: number,
+    lng: number,
+    radiusM: number,
+    boundaryCode?: string,
+  ): Promise<NearbyHousehold[]>;
 
   /**
    * File a whole visit, in HCM's required order:

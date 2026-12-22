@@ -3,7 +3,7 @@ import express from 'express';
 import { duplicateCheckHandler } from './duplicate/route';
 import { healthHandler } from './health';
 import { WEB_ROOT } from './paths';
-import { hcmClientReason } from './hcm';
+import { getHcmClient, hcmClientReason } from './hcm';
 import { loadDotEnv } from './hcm/env';
 import { loadTenantConfig } from '../config';
 
@@ -63,7 +63,19 @@ if (require.main === module) {
 
     // Which HCM client this process will use, and why. Never prints a credential
     // — only which variables are absent.
-    console.log(`hcm client: ${hcmClientReason()}`);
+    const reason = hcmClientReason();
+    console.log(`hcm client: ${reason}`);
+
+    // Mint the token now rather than at the first door. A login costs about a
+    // second against the sandbox, and the first "dastak" of a shift is exactly
+    // where that second is least affordable. Never fatal: /api/health reports
+    // a failed login, and the duplicate check fails open regardless.
+    if (reason === 'live') {
+      getHcmClient()
+        .getToken()
+        .then((token) => console.log(`hcm token: ready for ${token.userInfo.userName}`))
+        .catch((err) => console.error('hcm token:', err instanceof Error ? err.message : err));
+    }
   });
 
   // The sandbox stops containers with SIGTERM. Close cleanly so in-flight

@@ -493,17 +493,20 @@ export class LiveHcmClient implements HcmClient {
             ? { clientReferenceId: resource.clientReferenceId }
             : {}),
         })),
-        ...(input.lat !== undefined && input.lng !== undefined
-          ? {
-              address: {
-                tenantId: this.tenantId,
-                type: 'PERMANENT',
-                latitude: input.lat,
-                longitude: input.lng,
-                ...(input.boundaryCode ? { locality: { code: input.boundaryCode } } : {}),
-              },
-            }
-          : {}),
+        // ALWAYS sent, even with no coordinates. `Task.address` carries no
+        // `@NotNull` and the model calls it optional, but the deployed service
+        // dereferences it unconditionally: a task without one comes back as a
+        // bare NullPointerException, not a validation error. Verified against
+        // the sandbox on 2026-12-22 — a refusal task identical but for the
+        // address failed, and succeeded the moment one was added.
+        // `address.locality` really is optional; only the object is needed.
+        address: {
+          tenantId: this.tenantId,
+          type: 'PERMANENT',
+          ...(input.lat !== undefined ? { latitude: input.lat } : {}),
+          ...(input.lng !== undefined ? { longitude: input.lng } : {}),
+          ...(input.boundaryCode ? { locality: { code: input.boundaryCode } } : {}),
+        },
         ...(input.additionalFields
           ? {
               // The escape hatch for everything HCM has no field for — the
@@ -571,6 +574,7 @@ export class LiveHcmClient implements HcmClient {
     lat: number,
     lng: number,
     radiusM: number,
+    boundaryCode?: string,
   ): Promise<NearbyHousehold[]> {
     const body = {
       RequestInfo: await this.requestInfo('_search'),
@@ -579,6 +583,13 @@ export class LiveHcmClient implements HcmClient {
         longitude: lng,
         // METRES IN, KILOMETRES OUT. See `metresToSearchRadiusKm`.
         searchRadius: metresToSearchRadiusKm(radiusM),
+        // The JSON key is `boundaryCode` while the Java field is
+        // `localityCode` — deliberate upstream, because the query builder
+        // reflects on the field name to reach `address.localitycode`.
+        // Proximity mode still engages: it needs lat, lng and radius all
+        // non-null, which they are, and the boundary is simply another
+        // predicate. Without it this query is a hundred times slower.
+        ...(boundaryCode ? { boundaryCode } : {}),
       },
     };
 

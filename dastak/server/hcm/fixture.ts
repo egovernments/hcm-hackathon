@@ -147,7 +147,11 @@ export class FixtureHcmClient implements HcmClient {
     lat: number,
     lng: number,
     radiusM: number,
+    boundaryCode?: string,
   ): Promise<NearbyHousehold[]> {
+    // The fixture has one household in one boundary, so a scope that is not
+    // its own excludes it — enough for callers to exercise both paths.
+    if (boundaryCode && boundaryCode !== FIXTURE_HOUSEHOLD.boundaryCode) return [];
     const distanceM = distanceMetres(
       lat,
       lng,

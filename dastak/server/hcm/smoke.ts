@@ -23,6 +23,7 @@ import type { AddressInfo } from 'node:net';
 import { createApp } from '../index';
 import { probeHcm } from '../health';
 import { checkDuplicate, effectiveRadiusM } from '../duplicate';
+import { boundaryHints, clearBoundaryHints } from '../duplicate/hints';
 import type { DuplicateCheckResponse } from '../../contracts';
 import { loadDotEnv } from './env';
 import { HcmError } from './client';
@@ -187,6 +188,27 @@ async function appBaseUrl(): Promise<string> {
   }
   const address = appServer.address() as AddressInfo;
   return `http://127.0.0.1:${address.port}`;
+}
+
+/** Milliseconds alongside the value, for the measurements worth recording. */
+async function timed<T>(fn: () => Promise<T>): Promise<{ value: T; ms: number }> {
+  const started = Date.now();
+  return { value: await fn(), ms: Date.now() - started };
+}
+
+/**
+ * Waits for the slow path's background search to teach us a boundary.
+ *
+ * It takes about five seconds against tenant kb, which is why the check it
+ * feeds exists at all.
+ */
+async function waitForBoundaryHint(lat: number, lng: number): Promise<string | null> {
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const [hint] = boundaryHints(lat, lng);
+    if (hint) return hint;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  return null;
 }
 
 async function postDuplicateCheck(
@@ -422,12 +444,40 @@ async function phaseA(state: SmokeState): Promise<void> {
     return `${Math.round(gap)} m away: ${near.length} households within 30 m, ours not among them`;
   });
 
+  await check('e. an unscoped radius search is too slow for a door', async () => {
+    // The measurement the whole fast-path design rests on. Not an assertion
+    // about a threshold - just the number, recorded where it can be checked.
+    const unscoped = await timed(() => client.searchHouseholdsNear(DOOR.lat, DOOR.lng, 30));
+    const scoped = await timed(() =>
+      client.searchHouseholdsNear(DOOR.lat, DOOR.lng, 30, BOUNDARY_CODE),
+    );
+    assert(scoped.ms < unscoped.ms, 'the boundary-scoped search was not faster');
+    return (
+      `unscoped ${unscoped.ms} ms (${unscoped.value.length} found), ` +
+      `scoped to ${BOUNDARY_CODE} ${scoped.ms} ms (${scoped.value.length} found)`
+    );
+  });
+
+  await check('e. the first door in a new area answers within the budget', async () => {
+    // No hint yet, so this takes the slow path and should come back with the
+    // honest caveat rather than a confident "clear".
+    clearBoundaryHints();
+    const { body, ms } = await postDuplicateCheck(DOOR);
+    assert(ms < 2000, `took ${ms} ms`);
+    assert(body.spoken.length > 0, 'no spoken line');
+    return `${ms} ms, status ${body.status} - "${body.spoken}"`;
+  });
+
   await check('e. POST /api/duplicate/check says possible_match, under 2 s', async () => {
+    // The slow search above is still running and will teach us the boundary.
+    const learned = await waitForBoundaryHint(DOOR.lat, DOOR.lng);
+    assert(learned, 'the slow path never produced a boundary hint');
+
     const { body, ms } = await postDuplicateCheck(DOOR);
     assert(body.status === 'possible_match', `status was "${body.status}"`);
     assert(body.spoken.length > 0, 'no spoken line');
     assert(ms < 2000, `took ${ms} ms`);
-    return `${ms} ms - "${body.spoken}"`;
+    return `${ms} ms (boundary ${learned}) - "${body.spoken}"`;
   });
 
   await check('e. POST /api/duplicate/check says clear 100 m away, under 2 s', async () => {
@@ -457,6 +507,16 @@ async function phaseA(state: SmokeState): Promise<void> {
   log('\nPHASE A - open questions');
 
   await check('f. (6) does the gateway fill RequestInfo.userInfo from the token?', async () => {
+    // An earlier run already settled this: the probe record only exists if a
+    // create with no userInfo once succeeded. Re-sending it would come back
+    // DUPLICATE_ENTITY from the validator that runs *before* enrichment, which
+    // says nothing either way - so look first rather than probe blind.
+    const alreadyProven = await client.findIndividualByRef(REFS.probeNoUserInfo);
+    if (alreadyProven) {
+      noteCreated('individual (q6 probe)', REFS.probeNoUserInfo, alreadyProven.id);
+      return `YES - ${alreadyProven.id} was created with no userInfo on an earlier run`;
+    }
+
     const token = await client.getToken();
     const ts = Date.now();
     try {
@@ -525,6 +585,61 @@ async function findSmcProject(client: LiveHcmClient): Promise<SmcProject | null>
   }
 }
 
+/**
+ * Which project types tenant `kb`'s MDMS actually knows about.
+ *
+ * This matters more than it looks. `BeneficiaryValidator` resolves a project's
+ * `beneficiaryType` out of an MDMS-backed map keyed by `projectTypeId`, and
+ * dereferences the result with no null check — so a project whose type is
+ * missing from MDMS cannot take a beneficiary at all. It fails with an NPE on
+ * `ProjectType.getBeneficiaryType()`, not a validation error.
+ */
+async function mdmsProjectTypeIds(client: LiveHcmClient): Promise<Set<string>> {
+  try {
+    const res = await client.rawPost<{ mdms?: Array<{ uniqueIdentifier?: string }> }>(
+      HCM_PATHS.mdmsSearch,
+      {
+        MdmsCriteria: {
+          tenantId: TENANT(),
+          schemaCode: 'HCM-PROJECT-TYPES.projectTypes',
+          limit: 500,
+        },
+      },
+      'search MDMS project types',
+    );
+    return new Set((res.mdms ?? []).map((row) => row.uniqueIdentifier).filter(Boolean) as string[]);
+  } catch {
+    return new Set();
+  }
+}
+
+/**
+ * A project whose type MDMS does know, for the checks that only need *some*
+ * project to answer. Returns null when every project in the tenant is in the
+ * same state as the SMC one.
+ */
+async function findProjectWithKnownType(
+  client: LiveHcmClient,
+  knownTypeIds: Set<string>,
+): Promise<SmcProject | null> {
+  const res = await client.rawPost<{ Project?: SmcProject[] }>(
+    HCM_PATHS.projectSearch,
+    { Projects: [{ tenantId: TENANT(), startDate: 1 }] },
+    'search projects for a known type',
+    { tenantId: TENANT(), limit: 100, offset: 0 },
+  );
+  return (
+    (res.Project ?? []).find(
+      (candidate) => candidate.projectTypeId && knownTypeIds.has(candidate.projectTypeId),
+    ) ?? null
+  );
+}
+
+/** True for the NPE that means "this project's type is not in MDMS". */
+function isMissingProjectType(err: unknown): boolean {
+  return err instanceof HcmError && err.message.includes('getBeneficiaryType');
+}
+
 async function phaseB(state: SmokeState, project: SmcProject): Promise<void> {
   const { client } = state;
   const type = project.additionalDetails?.projectType;
@@ -550,31 +665,83 @@ async function phaseB(state: SmokeState, project: SmcProject): Promise<void> {
     );
   });
 
+  const knownTypeIds = await mdmsProjectTypeIds(client);
+  const smcTypeInMdms = Boolean(project.projectTypeId && knownTypeIds.has(project.projectTypeId));
+
+  await check('a. the SMC project type is resolvable from MDMS', async () => {
+    assert(
+      smcTypeInMdms,
+      `projectTypeId ${project.projectTypeId} is not in HCM-PROJECT-TYPES.projectTypes ` +
+        `for tenant ${TENANT()} (which holds ${knownTypeIds.size}: ${[...knownTypeIds].join(', ')}). ` +
+        'Project beneficiaries and tasks on this project are blocked until the organisers add it.',
+    );
+    return `projectTypeId ${project.projectTypeId} is present in MDMS`;
+  });
+
   // Which record the beneficiary points at is the project type's decision, not
   // the request's: BeneficiaryValidator switches on beneficiaryType.
   const beneficiaryRef = type?.beneficiaryType === 'HOUSEHOLD' ? REFS.household : REFS.head;
   const beneficiaryTargetId =
     type?.beneficiaryType === 'HOUSEHOLD' ? state.householdId : state.headId;
 
+  /**
+   * The project the remaining checks run against.
+   *
+   * Preferably the SMC one. When its type is missing from MDMS, these checks
+   * would otherwise report nothing at all about whether Dastak's task payloads
+   * are right — so they fall back to a project whose type MDMS does know, and
+   * say so in every line they print.
+   */
+  let target = project;
+  let targetRefs = REFS;
+  let onSmc = true;
+
+  if (!smcTypeInMdms) {
+    const fallback = await findProjectWithKnownType(client, knownTypeIds);
+    if (fallback) {
+      target = fallback;
+      onSmc = false;
+      // Separate client references, so the records written against the
+      // fallback project are never confused with the SMC ones.
+      targetRefs = {
+        ...REFS,
+        beneficiary: clientRef(VISIT_ID, 'pbx'),
+        taskDelivered: clientRef(VISIT_ID, 'ptx'),
+        taskRefused: clientRef(VISIT_ID, 'ptrx'),
+        taskIneligible: clientRef(VISIT_ID, 'ptix'),
+      };
+      log(
+        `\n(the SMC project cannot take a beneficiary; falling back to ` +
+          `"${fallback.name}" ${fallback.projectNumber} for b, c and e)`,
+      );
+    }
+  }
+
+  const where = onSmc ? 'the SMC project' : `the fallback project "${target.name}"`;
   let beneficiaryId: string | undefined;
 
-  await check('b. a project beneficiary for the test household', async () => {
+  await check(`b. a project beneficiary, on ${where}`, async () => {
     assert(beneficiaryTargetId, 'no household or individual to point the beneficiary at');
     try {
       const beneficiary = await client.createBeneficiary({
-        clientReferenceId: REFS.beneficiary,
-        projectId: project.id,
+        clientReferenceId: targetRefs.beneficiary,
+        projectId: target.id,
         beneficiaryClientReferenceId: beneficiaryRef,
         beneficiaryId: beneficiaryTargetId,
         dateOfRegistration: Date.now(),
       });
       beneficiaryId = beneficiary.id;
       noteCreated('project beneficiary', beneficiary.clientReferenceId, beneficiary.id);
-      return `created ${beneficiary.id}, pointing at ${beneficiaryRef} (${type?.beneficiaryType})`;
+      return `created ${beneficiary.id}, pointing at ${beneficiaryRef}`;
     } catch (err) {
       if (err instanceof HcmError && err.code === 'DUPLICATE_ENTITY') {
-        noteCreated('project beneficiary', REFS.beneficiary, '(already present)');
+        noteCreated('project beneficiary', targetRefs.beneficiary, '(already present)');
         return 'already present (HCM answered DUPLICATE_ENTITY)';
+      }
+      if (isMissingProjectType(err)) {
+        throw new Error(
+          'BLOCKED - the project type is not in MDMS, so HCM cannot resolve beneficiaryType',
+        );
       }
       throw err;
     }
@@ -584,13 +751,14 @@ async function phaseB(state: SmokeState, project: SmcProject): Promise<void> {
     type?.cycles?.[0]?.deliveries?.[0]?.doseCriteria?.[0]?.ProductVariants?.[0]?.productVariantId ??
     type?.resources?.[0]?.productVariantId;
 
-  await check('b. a delivered task for the test household', async () => {
+  await check(`b. a delivered task, on ${where}`, async () => {
     assert(productVariantId, 'the project type names no product variant to deliver');
+    assert(beneficiaryId !== undefined || passed('b. a project beneficiary'), 'no beneficiary');
     try {
       const task = await client.createTask({
-        clientReferenceId: REFS.taskDelivered,
-        projectId: project.id,
-        projectBeneficiaryClientReferenceId: REFS.beneficiary,
+        clientReferenceId: targetRefs.taskDelivered,
+        projectId: target.id,
+        projectBeneficiaryClientReferenceId: targetRefs.beneficiary,
         ...(beneficiaryId ? { projectBeneficiaryId: beneficiaryId } : {}),
         status: 'ADMINISTRATION_SUCCESS',
         actualStartDate: Date.now(),
@@ -605,35 +773,38 @@ async function phaseB(state: SmokeState, project: SmcProject): Promise<void> {
       return `created ${task.id}, status ${task.status}, 1 x ${productVariantId}`;
     } catch (err) {
       if (err instanceof HcmError && err.code === 'DUPLICATE_ENTITY') {
-        noteCreated('project task (delivered)', REFS.taskDelivered, '(already present)');
+        noteCreated('project task (delivered)', targetRefs.taskDelivered, '(already present)');
         return 'already present (HCM answered DUPLICATE_ENTITY)';
       }
       throw err;
     }
   });
 
-  await check('c. the task status this project uses for a refusal', async () => {
+  await check('c. the task status used for a refusal', async () => {
     // BENEFICIARY_REFUSED and ADMINISTRATION_FAILED are both legal, and the
     // reference campaigns disagree about which a doorstep refusal is. Send the
     // semantically correct one and let HCM accept or reject it.
     const refusal: HcmTaskStatus = 'BENEFICIARY_REFUSED';
     try {
       const task = await client.createTask({
-        clientReferenceId: REFS.taskRefused,
-        projectId: project.id,
-        projectBeneficiaryClientReferenceId: REFS.beneficiary,
+        clientReferenceId: targetRefs.taskRefused,
+        projectId: target.id,
+        projectBeneficiaryClientReferenceId: targetRefs.beneficiary,
         ...(beneficiaryId ? { projectBeneficiaryId: beneficiaryId } : {}),
         status: refusal,
         actualStartDate: Date.now(),
         // In HCM's no-resource list, so this must carry NO resources.
         resources: [],
+        lat: DOOR.lat,
+        lng: DOOR.lng,
+        boundaryCode: BOUNDARY_CODE,
         additionalFields: { scenario: 'refusal', source: 'dastak-smoke' },
       });
       noteCreated('project task (refusal)', task.clientReferenceId, task.id);
-      return `${refusal}, accepted with no resources - task ${task.id}`;
+      return `${refusal}, accepted with no resources on ${where} - task ${task.id}`;
     } catch (err) {
       if (err instanceof HcmError && err.code === 'DUPLICATE_ENTITY') {
-        noteCreated('project task (refusal)', REFS.taskRefused, '(already present)');
+        noteCreated('project task (refusal)', targetRefs.taskRefused, '(already present)');
         return `${refusal} already recorded (DUPLICATE_ENTITY)`;
       }
       throw err;
@@ -647,9 +818,13 @@ async function phaseB(state: SmokeState, project: SmcProject): Promise<void> {
         clientReferenceId: REFS.referral,
         symptom: 'FEVER',
         beneficiaryId: state.headId,
+        // Sent even though the model calls it optional: omitting it makes the
+        // service NPE on `existingProjects`, so "optional" is true of the model
+        // and not of the code behind it.
+        projectId: project.id,
       });
       noteCreated('hf referral', referral.clientReferenceId, referral.id);
-      return `created ${referral.id}, symptom ${referral.symptom}`;
+      return `created ${referral.id}, symptom ${referral.symptom}, on the SMC project`;
     } catch (err) {
       if (err instanceof HcmError && err.code === 'DUPLICATE_ENTITY') {
         noteCreated('hf referral', REFS.referral, '(already present)');
@@ -659,30 +834,111 @@ async function phaseB(state: SmokeState, project: SmcProject): Promise<void> {
     }
   });
 
-  await check('e. (5) is INELIGIBLE in the no-resource status list?', async () => {
-    // The question has one empirical answer: send INELIGIBLE with NO resources.
-    // If the sandbox patched it into the no-resource list, that is accepted. If
-    // it did not, PtIsResouceEmptyValidator rejects with TASK_NOT_ALLOWED,
-    // which means an ineligible task must carry resources after all.
+  await check('e. (5) the sandbox no-resource status list, from HCM itself', async () => {
+    // HCM names the whole list in the error it raises when a status NOT in it
+    // arrives with empty resources. That beats inferring the list one probe at
+    // a time, and it is the sandbox's own configuration rather than the repo's.
     try {
-      const task = await client.createTask({
-        clientReferenceId: REFS.taskIneligible,
-        projectId: project.id,
-        projectBeneficiaryClientReferenceId: REFS.beneficiary,
+      await client.createTask({
+        clientReferenceId: clientRef(VISIT_ID, 'ptlist'),
+        projectId: target.id,
+        projectBeneficiaryClientReferenceId: targetRefs.beneficiary,
+        ...(beneficiaryId ? { projectBeneficiaryId: beneficiaryId } : {}),
+        status: 'ADMINISTRATION_SUCCESS',
+        actualStartDate: Date.now(),
+        resources: [],
+        lat: DOOR.lat,
+        lng: DOOR.lng,
+      });
+      throw new Error('a delivery with no resources was accepted, which it should not be');
+    } catch (err) {
+      const message = err instanceof HcmError ? err.message : String(err);
+      const list = /can not be empty when (.+?)(?: \(HCM echoed|$)/.exec(message)?.[1];
+      assert(list, `no list in HCM's reply: ${message}`);
+      assert(
+        list.includes('INELIGIBLE'),
+        `INELIGIBLE is NOT in the sandbox list, so an ineligible task must carry resources: ${list}`,
+      );
+      return `YES, INELIGIBLE is in it. The full list: ${list}`;
+    }
+  });
+
+  await check('e. (5) confirmed: INELIGIBLE with resources is rejected', async () => {
+    assert(productVariantId, 'no product variant to send');
+    try {
+      await client.createTask({
+        clientReferenceId: clientRef(VISIT_ID, 'ptineg'),
+        projectId: target.id,
+        projectBeneficiaryClientReferenceId: targetRefs.beneficiary,
         ...(beneficiaryId ? { projectBeneficiaryId: beneficiaryId } : {}),
         status: 'INELIGIBLE',
         actualStartDate: Date.now(),
-        resources: [],
-        additionalFields: { scenario: 'ineligible-probe', source: 'dastak-smoke' },
+        resources: [{ productVariantId, quantity: 0, isDelivered: false }],
+        lat: DOOR.lat,
+        lng: DOOR.lng,
       });
-      noteCreated('project task (ineligible probe)', task.clientReferenceId, task.id);
-      return 'YES - INELIGIBLE with no resources was accepted, so the sandbox list includes it';
+      throw new Error('INELIGIBLE with resources was ACCEPTED - the config is right after all');
     } catch (err) {
-      if (err instanceof HcmError && err.code === 'DUPLICATE_ENTITY') {
-        return 'already probed on an earlier run (DUPLICATE_ENTITY) - see the report';
-      }
-      const why = err instanceof HcmError ? `${err.code ?? ''} ${err.message}`.trim() : String(err);
-      return `NO - INELIGIBLE with no resources was rejected (${why}), so it must carry resources`;
+      const code = err instanceof HcmError ? err.code : undefined;
+      assert(code === 'TASK_NOT_ALLOWED', `rejected with ${code ?? 'no code'}, not TASK_NOT_ALLOWED`);
+      return 'TASK_NOT_ALLOWED - config/tenants/kb.json has ineligible.resources backwards';
+    }
+  });
+
+  log('\nPHASE B - two traps this sandbox sets');
+
+  await check('Task.address is mandatory in practice, whatever the model says', async () => {
+    // No `@NotNull` anywhere on it, but the service dereferences it with no
+    // guard. This check exists so that a future sandbox that fixes it tells us.
+    try {
+      await client.rawPost(
+        HCM_PATHS.taskCreate,
+        {
+          Task: {
+            tenantId: TENANT(),
+            clientReferenceId: clientRef(VISIT_ID, 'ptnoaddr'),
+            projectId: target.id,
+            projectBeneficiaryClientReferenceId: targetRefs.beneficiary,
+            status: 'BENEFICIARY_REFUSED',
+            actualStartDate: Date.now(),
+            resources: [],
+          },
+        },
+        'probe: task with no address',
+        { tenantId: TENANT() },
+        '_create',
+      );
+      return 'no longer mandatory - a task with no address was accepted';
+    } catch (err) {
+      const message = err instanceof HcmError ? err.message : String(err);
+      assert(
+        message.includes('unhandled') || message.includes('NullPointer'),
+        `failed for some other reason: ${message}`,
+      );
+      return 'still mandatory - omitting it is a NullPointerException, not a validation error';
+    }
+  });
+
+  await check('VISITED is not in the deployed TaskStatus enum', async () => {
+    // The trap SUMMARY.md predicted: an unknown status deserialises to null
+    // and surfaces as "status must not be null", which says nothing about the
+    // status. Worth knowing, because our own type still offers VISITED.
+    try {
+      await client.createTask({
+        clientReferenceId: clientRef(VISIT_ID, 'ptvisit'),
+        projectId: target.id,
+        projectBeneficiaryClientReferenceId: targetRefs.beneficiary,
+        status: 'VISITED',
+        actualStartDate: Date.now(),
+        resources: [],
+        lat: DOOR.lat,
+        lng: DOOR.lng,
+      });
+      return 'VISITED was accepted - the deployed enum does have it';
+    } catch (err) {
+      const message = err instanceof HcmError ? err.message : String(err);
+      assert(message.includes('status'), `failed for some other reason: ${message}`);
+      return `rejected as "${message.split('— ').pop()}" - the value never reached the enum`;
     }
   });
 }
