@@ -50,6 +50,7 @@ curl -sL -o /dev/null -w "%{http_code}\n" "https://$HOST/docs"      # 200, the p
 | API set 1: move a flag, update its context | Works |
 | API set 2: list, details, hourly activity, summary | Works |
 | Sync check: records that reach the server more than 24 hours late, or not at all (worked the day before, nothing synced all day while others in the block worked) | Works on the sandbox, on a real campaign day: 237 of 2,971 workers flagged |
+| Phone clock check: over 4 records saved more than 5 minutes after the server got them, so the phone's clock is ahead. The other checks leave such records out, and this one makes sure that nobody disappears that way | Works on a real campaign day: 5 workers flagged |
 | Stock checks: a worker gave out or returned more of a product than they received (over 5% and at least 10 packs), or packs were neither given out nor returned after their round closed (over 20% and at least 30 packs) | Works on a real campaign day. Read from HCM's stock and task resource tables: one pack per child's course (first dose), redoses count. 187 of 3,524 workers had given out more than they received, and 663 had not returned packs from an earlier round |
 | Outside the area check | Planned, rule drafted in `rules.yaml` |
 | Sign-in and access by area | Works on the sandbox. Each user sees only their areas; a district supervisor can act on a flag only once it is escalated to them |
