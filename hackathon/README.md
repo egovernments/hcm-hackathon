@@ -106,5 +106,22 @@ highest-value thing that team could do next, with the points it is worth.
 Advice every team shares is lifted into one line above the table, so a row
 only ever shows what is specific to that team.
 
+### How your score moves
+
+It is recalculated from scratch on every push, from the current diff. Nothing
+is accumulated, so the board catches up within about a minute of you pushing.
+
+Scores go **down** as well as up, because every measure is a ratio rather than
+a count. Volume does not help:
+
+| This costs you | |
+|---|---|
+| Committing `node_modules/`, `dist/`, `build/`, `target/` | −5 |
+| One large unfocused commit (average over 400 added lines per commit) | craft 8 → 5, or → 2 above 1,200 |
+| A run of `wip` / `fix` / `update` commit messages | up to −7 |
+| A newly hardcoded environment URL | −7 |
+
+Every team can still reach 100.
+
 Views: `?tv=1` rotates activity and leaderboard every 40s; `?tv=1&view=board`
 or `&view=activity` pins one.
