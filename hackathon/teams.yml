@@ -23,10 +23,11 @@
   usecase: null
   members:
     - { name: Sruthi Prasad,  github: sruthi-egov }
-    - { name: Jatin Saini,    github: null }
+    - { name: Jatin Saini,    github: JatinS-eGov }
     - { name: Bhaswat Mandal, github: bhaswatmandal-egov }
-    - { name: Salaudeen,      github: null }
-    - { name: Pranav Rustagi, github: null }
+    - { name: Salaudeen,      github: salaudeenn-egov }
+    - { name: Pranav Rustagi, github: pranavrutagi-egov }
+    - { name: Mayank V,       github: mayankv-egov }
 
 - slug: unknown
   name: Unknown
