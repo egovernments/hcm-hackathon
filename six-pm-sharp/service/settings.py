@@ -1,5 +1,6 @@
 """Settings, read from environment variables only. No secret is stored in the repo."""
 import os
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -16,6 +17,7 @@ class Settings:
     clickhouse_database: str = "analytics"
     rules_path: Path = ROOT / "service" / "rules.json"
     mock_dir: Path = ROOT / "mock"
+    store_path: Path = Path(tempfile.gettempdir()) / "six-pm-sharp.sqlite"
 
     @property
     def data_source(self) -> str:
@@ -33,4 +35,5 @@ def load(env=None) -> Settings:
         clickhouse_user=env.get("CLICKHOUSE_USER", ""),
         clickhouse_password=env.get("CLICKHOUSE_PASSWORD", ""),
         clickhouse_database=env.get("CLICKHOUSE_DATABASE", "analytics"),
+        store_path=Path(env.get("STORE_PATH") or Path(tempfile.gettempdir()) / "six-pm-sharp.sqlite"),
     )
