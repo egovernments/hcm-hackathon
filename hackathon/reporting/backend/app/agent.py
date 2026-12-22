@@ -122,7 +122,7 @@ TOOLS = [
                 ),
                 "dataset": {
                     "type": "string",
-                    "enum": ["distribution", "child_list", "stock_facility", "stock_user", "stock_transactions"],
+                    "enum": list(DATASETS),
                 },
                 "title": {"type": "string"},
                 "columns": {"type": "array", "items": {"type": "string", "enum": _ALL_KEYS}},

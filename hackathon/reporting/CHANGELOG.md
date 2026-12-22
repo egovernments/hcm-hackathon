@@ -13,6 +13,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - The container runs read-only, with no extra privileges.
 
 ### Fixed
+- Reports added to the report map can be chosen in chat and generated; two places still had a fixed list.
 - Request fields and chat length are limited.
 - Large children lists no longer exceed the database's query size limit.
 

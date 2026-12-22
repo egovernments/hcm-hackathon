@@ -1,6 +1,7 @@
 import pytest
 
-from app import lists
+from app import agent, lists
+from app.catalog import DATASETS
 from tests.helpers import spec
 
 
@@ -22,3 +23,8 @@ def test_the_map_has_no_names_yaml_turns_into_booleans():
                 walk(value)
 
     walk(lists.REPORT_MAP)
+
+
+def test_the_chat_can_propose_every_report():
+    propose = next(t for t in agent.TOOLS if t["name"] == "propose_report")
+    assert propose["input_schema"]["properties"]["dataset"]["enum"] == list(DATASETS)
