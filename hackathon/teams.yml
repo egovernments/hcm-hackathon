@@ -7,16 +7,6 @@
 #                    attributed and the team will appear to have done nothing.
 #                    Fill this in first.
 
-- slug: team-moonshots
-  name: Team Moonshots
-  lead: Subhashini Srinivasan
-  usecase: null
-  members:
-    - { name: Subhashini Srinivasan, github: null }
-    - { name: Chakshu Gautam,        github: null }
-    - { name: Kanav Dwevedi,         github: null }
-    - { name: Karun Agarwal,         github: singhalkarun }
-
 - slug: niramaya
   name: Niramaya
   lead: Vansh Aggarwal
