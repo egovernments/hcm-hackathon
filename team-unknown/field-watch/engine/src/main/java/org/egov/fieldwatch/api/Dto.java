@@ -39,7 +39,12 @@ public final class Dto {
                        String innocentReason, String workerRef, String areaPath, LocalDate day, RuleInfo rule,
                        BigDecimal measured, BigDecimal threshold, @Schema(type = "object") JsonNode evidence,
                        @Schema(type = "object") JsonNode context, Instant eventAt, Instant detectedAt, Instant ackDueAt,
-                       Instant closeDueAt, List<Move> allowedActions, List<TrailItem> trail) {}
+                       Instant closeDueAt, List<Move> allowedActions, List<TrailItem> trail) {
+        Flag withTrail(List<TrailItem> items) {
+            return new Flag(id, status, severity, level, rowVersion, title, explanation, innocentReason, workerRef, areaPath, day,
+                    rule, measured, threshold, evidence, context, eventAt, detectedAt, ackDueAt, closeDueAt, allowedActions, items);
+        }
+    }
 
     public record HourCount(int hour, long deliveries) {}
 

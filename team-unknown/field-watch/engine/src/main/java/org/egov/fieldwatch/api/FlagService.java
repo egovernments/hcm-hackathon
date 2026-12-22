@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
+import org.egov.fieldwatch.auth.Viewer;
 import org.egov.fieldwatch.checks.Delivery;
 import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.egov.fieldwatch.engine.CampaignDay;
@@ -28,19 +29,19 @@ class FlagService {
         this.zone = properties.timezone();
     }
 
-    Dto.Flag get(long id) {
-        return flags.find(id).orElseThrow(FlagService::notFound);
+    Dto.Flag get(long id, Viewer viewer) {
+        return flags.find(id, viewer).orElseThrow(FlagService::notFound);
     }
 
     @Transactional
-    Dto.Flag transition(long id, Dto.TransitionRequest request, String actor) {
-        FlagRepository.Current flag = editable(id, request.rowVersion());
+    Dto.Flag transition(long id, Dto.TransitionRequest request, Viewer viewer) {
+        FlagRepository.Current flag = editable(id, request.rowVersion(), viewer);
         Move move = request.action();
         if (!move.from.contains(flag.status())) {
             throw new ApiException(422, "MOVE_NOT_ALLOWED", move + " is not possible from " + flag.status() + ".");
         }
         ObjectNode changes = request.context() == null ? JsonNodeFactory.instance.objectNode() : request.context();
-        checkContext(changes);
+        checkContext(changes, viewer);
         ObjectNode context = ContextRules.merge(flag.context(), changes);
 
         List<String> missing = new ArrayList<>();
@@ -55,22 +56,22 @@ class FlagService {
             throw new ApiException(422, "MISSING_FIELD", "Fill in the missing fields first.", missing.toArray(String[]::new));
         }
         flags.saveMove(id, context, move.to);
-        flags.audit(id, actor, move.name(), flag.status(), move.to,
+        flags.audit(id, viewer.userId(), move.name(), flag.status(), move.to,
                 request.reasonCode() == null ? null : request.reasonCode().name(), request.note(), changes, day.now());
-        return get(id);
+        return get(id, viewer);
     }
 
     @Transactional
-    Dto.Flag updateContext(long id, Dto.ContextRequest request, String actor) {
-        FlagRepository.Current flag = editable(id, request.rowVersion());
-        checkContext(request.context());
+    Dto.Flag updateContext(long id, Dto.ContextRequest request, Viewer viewer) {
+        FlagRepository.Current flag = editable(id, request.rowVersion(), viewer);
+        checkContext(request.context(), viewer);
         flags.saveContext(id, ContextRules.merge(flag.context(), request.context()));
-        flags.audit(id, actor, "CONTEXT_UPDATED", flag.status(), flag.status(), null, null, request.context(), day.now());
-        return get(id);
+        flags.audit(id, viewer.userId(), "CONTEXT_UPDATED", flag.status(), flag.status(), null, null, request.context(), day.now());
+        return get(id, viewer);
     }
 
-    Dto.Activity activity(long id) {
-        Dto.Flag flag = get(id);
+    Dto.Activity activity(long id, Viewer viewer) {
+        Dto.Flag flag = get(id, viewer);
         List<Delivery> own = day.arrivedBy(day.now()).stream()
                 .filter(d -> flag.workerRef() != null ? d.workerRef().equals(flag.workerRef()) : d.areaPath().equals(flag.areaPath()))
                 .filter(d -> LocalDate.ofInstant(d.occurredAt(), zone).equals(flag.day())).toList();
@@ -78,11 +79,14 @@ class FlagService {
                 .collect(Collectors.groupingBy(d -> d.occurredAt().atZone(zone).getHour(), TreeMap::new, Collectors.counting()))
                 .entrySet().stream().map(e -> new Dto.HourCount(e.getKey(), e.getValue())).toList();
         Instant lastSync = own.stream().map(Delivery::arrivedAt).max(Instant::compareTo).orElse(null);
-        return new Dto.Activity(flag.workerRef(), flag.areaPath(), flag.day(), hours, lastSync, flags.othersOfWorker(flag));
+        return new Dto.Activity(flag.workerRef(), flag.areaPath(), flag.day(), hours, lastSync, flags.othersOfWorker(flag, viewer));
     }
 
-    private FlagRepository.Current editable(long id, int rowVersion) {
-        FlagRepository.Current flag = flags.lock(id).orElseThrow(FlagService::notFound);
+    private FlagRepository.Current editable(long id, int rowVersion, Viewer viewer) {
+        FlagRepository.Current flag = flags.lock(id, viewer).orElseThrow(FlagService::notFound);
+        if (!viewer.canAct(flag.areaPath(), flag.level())) {
+            throw new ApiException(403, "NOT_ESCALATED", "This flag has not been escalated to your level. You can read it, but not change it.");
+        }
         if (flag.rowVersion() != rowVersion) {
             throw new ApiException(409, "CHANGED", "Someone else changed this flag. Reload it.");
         }
@@ -90,11 +94,11 @@ class FlagService {
         return flag;
     }
 
-    private void checkContext(ObjectNode changes) {
+    private void checkContext(ObjectNode changes, Viewer viewer) {
         ContextRules.check(changes);
         List<Long> linked = new ArrayList<>();
         changes.path("linked_flag_ids").forEach(n -> linked.add(n.asLong()));
-        if (flags.countExisting(linked) != linked.stream().distinct().count()) {
+        if (flags.countExisting(linked, viewer) != linked.stream().distinct().count()) {
             throw new ApiException(422, "INVALID", "A linked flag was not found.", "context.linked_flag_ids");
         }
     }

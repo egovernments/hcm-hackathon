@@ -9,7 +9,7 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.web.filter.CorsFilter;
 
-/** Lets the dashboard call the API from another address. Runs before the token check, because preflight calls carry no token. */
+/** Lets the dashboard call the API from another address. Runs before the sign-in check, because preflight calls carry no token. */
 @Configuration
 class CorsConfig {
     @Bean

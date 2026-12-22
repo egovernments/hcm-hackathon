@@ -18,17 +18,21 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.egov.fieldwatch.auth.Viewer;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 @Repository
 class FlagRepository {
-    record Current(long id, String status, int rowVersion, ObjectNode context) {}
+    record Current(long id, String status, int rowVersion, ObjectNode context, int level, String areaPath) {}
 
     record Filter(Set<String> status, Set<String> severity, String ruleId, String area, Boolean escalated,
                   LocalDate from, LocalDate to) {}
 
     private static final String OPEN = "f.status NOT IN ('CLOSED', 'DISMISSED')";
+    // Only flags inside one of the viewer's areas. An area path ends with a slash, so "a1/" never matches "a10/".
+    private static final String IN_AREAS =
+            " AND EXISTS (SELECT 1 FROM unnest(CAST(:areas AS text[])) AS a(path) WHERE starts_with(f.area_path, a.path))";
     private final JdbcClient db;
     private final ObjectMapper mapper;
 
@@ -37,9 +41,10 @@ class FlagRepository {
         this.mapper = mapper;
     }
 
-    Dto.FlagPage search(Filter filter, int limit, long offset) {
+    Dto.FlagPage search(Filter filter, int limit, long offset, Viewer viewer) {
         Map<String, Object> params = new HashMap<>();
-        String where = where(filter, params);
+        params.put("areas", viewer.areaArray());
+        String where = where(filter, params) + IN_AREAS;
         long total = db.sql("SELECT count(*) FROM flag f" + where).params(params).query(Long.class).single();
         params.put("limit", limit);
         params.put("offset", offset);
@@ -71,28 +76,36 @@ class FlagRepository {
         params.put(name, value);
     }
 
-    Optional<Dto.Flag> find(long id) {
-        List<Dto.TrailItem> trail = db.sql("SELECT * FROM flag_event WHERE flag_id = ? ORDER BY id").param(id)
-                .query((rs, n) -> new Dto.TrailItem(time(rs, "at"), rs.getString("actor"), rs.getString("action"),
-                        rs.getString("from_status"), rs.getString("to_status"), rs.getString("reason_code"), rs.getString("note"))).list();
+    /** Empty when the flag does not exist or lies outside the viewer's areas: callers cannot tell which. */
+    Optional<Dto.Flag> find(long id, Viewer viewer) {
         return db.sql("""
                 SELECT f.*, r.body FROM flag f JOIN rule_version r ON r.rule_id = f.rule_id AND r.version = f.rule_version
-                WHERE f.id = ?""").param(id).query((rs, n) -> {
+                WHERE f.id = :id""" + IN_AREAS).param("id", id).param("areas", viewer.areaArray()).query((rs, n) -> {
             JsonNode rule = read(rs, "body");
             String status = rs.getString("status");
+            // Read-only until the flag reaches the viewer's level, so the dashboard shows no buttons.
+            List<Move> actions = viewer.canAct(rs.getString("area_path"), rs.getInt("level")) ? Move.allowedFrom(status) : List.of();
             BigDecimal measured = rs.getBigDecimal("measured"), threshold = rs.getBigDecimal("threshold");
             return new Dto.Flag(id, status, rs.getString("severity"), rs.getInt("level"), rs.getInt("row_version"),
                     rule.path("title").asText(), explain(rule, measured, threshold), rule.path("innocent_reason").asText(),
                     rs.getString("worker_ref"), rs.getString("area_path"), rs.getObject("day", LocalDate.class),
                     new Dto.RuleInfo(rs.getString("rule_id"), rs.getInt("rule_version"), rule.path("params")),
                     measured, threshold, read(rs, "evidence"), read(rs, "context"), time(rs, "event_at"),
-                    time(rs, "detected_at"), time(rs, "ack_due_at"), time(rs, "close_due_at"), Move.allowedFrom(status), trail);
-        }).optional();
+                    time(rs, "detected_at"), time(rs, "ack_due_at"), time(rs, "close_due_at"), actions, List.of());
+        }).optional().map(flag -> flag.withTrail(trail(id)));
     }
 
-    Optional<Current> lock(long id) {
-        return db.sql("SELECT id, status, row_version, context FROM flag WHERE id = ? FOR UPDATE").param(id)
-                .query((rs, n) -> new Current(id, rs.getString("status"), rs.getInt("row_version"), (ObjectNode) read(rs, "context")))
+    private List<Dto.TrailItem> trail(long id) {
+        return db.sql("SELECT * FROM flag_event WHERE flag_id = ? ORDER BY id").param(id)
+                .query((rs, n) -> new Dto.TrailItem(time(rs, "at"), rs.getString("actor"), rs.getString("action"),
+                        rs.getString("from_status"), rs.getString("to_status"), rs.getString("reason_code"), rs.getString("note"))).list();
+    }
+
+    Optional<Current> lock(long id, Viewer viewer) {
+        return db.sql("SELECT f.id, f.status, f.row_version, f.context, f.level, f.area_path FROM flag f WHERE f.id = :id" + IN_AREAS + " FOR UPDATE")
+                .param("id", id).param("areas", viewer.areaArray())
+                .query((rs, n) -> new Current(id, rs.getString("status"), rs.getInt("row_version"), (ObjectNode) read(rs, "context"),
+                        rs.getInt("level"), rs.getString("area_path")))
                 .optional();
     }
 
@@ -117,22 +130,27 @@ class FlagRepository {
                         changes.isEmpty() ? null : changes.toString(), at.atOffset(ZoneOffset.UTC))).update();
     }
 
-    long countExisting(List<Long> ids) {
-        return ids.isEmpty() ? 0 : db.sql("SELECT count(*) FROM flag WHERE id IN (:ids)").param("ids", ids).query(Long.class).single();
+    /** Counts only flags the viewer may see, so a link cannot reveal a flag in another area. */
+    long countExisting(List<Long> ids, Viewer viewer) {
+        return ids.isEmpty() ? 0 : db.sql("SELECT count(*) FROM flag f WHERE f.id IN (:ids)" + IN_AREAS)
+                .param("ids", ids).param("areas", viewer.areaArray()).query(Long.class).single();
     }
 
-    List<Long> othersOfWorker(Dto.Flag flag) {
+    List<Long> othersOfWorker(Dto.Flag flag, Viewer viewer) {
         if (flag.workerRef() == null) return List.of();
-        return db.sql("SELECT id FROM flag WHERE worker_ref = ? AND id <> ? ORDER BY id").params(flag.workerRef(), flag.id())
+        return db.sql("SELECT f.id FROM flag f WHERE f.worker_ref = :worker AND f.id <> :id" + IN_AREAS + " ORDER BY f.id")
+                .param("worker", flag.workerRef()).param("id", flag.id()).param("areas", viewer.areaArray())
                 .query(Long.class).list();
     }
 
-    Dto.Summary summary() {
+    Dto.Summary summary(Viewer viewer) {
         List<Dto.AreaCount> areas = db.sql("""
                 SELECT f.area_path, count(*) AS open, count(*) FILTER (WHERE f.severity = 'high') AS high
-                FROM flag f WHERE\s""" + OPEN + " GROUP BY f.area_path ORDER BY high DESC, open DESC, f.area_path")
+                FROM flag f WHERE\s""" + OPEN + IN_AREAS + " GROUP BY f.area_path ORDER BY high DESC, open DESC, f.area_path")
+                .param("areas", viewer.areaArray())
                 .query((rs, n) -> new Dto.AreaCount(rs.getString(1), rs.getLong(2), rs.getLong(3))).list();
-        long escalated = db.sql("SELECT count(*) FROM flag f WHERE f.level > 1 AND " + OPEN).query(Long.class).single();
+        long escalated = db.sql("SELECT count(*) FROM flag f WHERE f.level > 1 AND " + OPEN + IN_AREAS)
+                .param("areas", viewer.areaArray()).query(Long.class).single();
         return new Dto.Summary(areas.stream().mapToLong(Dto.AreaCount::open).sum(),
                 areas.stream().mapToLong(Dto.AreaCount::high).sum(), escalated, areas);
     }

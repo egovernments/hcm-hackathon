@@ -41,7 +41,7 @@ class FlagApiTest {
     static void database(DynamicPropertyRegistry registry) throws IOException {
         postgres = EmbeddedPostgres.start();
         registry.add("spring.datasource.url", () -> postgres.getJdbcUrl("postgres", "postgres"));
-        registry.add("fieldwatch.access-token", () -> "test-token");
+        registry.add("fieldwatch.auth.users", TestUsers::all);
     }
 
     @Autowired MockMvc mvc;
@@ -49,13 +49,15 @@ class FlagApiTest {
     @Autowired RuleBook rules;
     @Autowired JdbcClient db;
     long id;
+    String token;
 
     @BeforeEach
-    void oneFlag() {
+    void oneFlag() throws Exception {
         db.sql("TRUNCATE outbox, flag_event, flag, assignment").update();
         db.sql("INSERT INTO assignment VALUES ('s1','d1/b1/a1/',1,'s1@example.org'), ('s10','d1/b1/a10/',1,'s10@example.org'), ('d','d1/',2,'d@example.org')").update();
         assertThat(findings.save(finding(21), NOW)).isTrue();
         id = db.sql("SELECT id FROM flag").query(Long.class).single();
+        token = TestUsers.signIn(mvc, "s1"); // field supervisor of the flag's area, so they can act on it at once
     }
 
     Finding finding(int count) {
@@ -65,7 +67,7 @@ class FlagApiTest {
     }
 
     ResultActions call(MockHttpServletRequestBuilder request) throws Exception {
-        return mvc.perform(request.header("Authorization", "Bearer test-token"));
+        return mvc.perform(request.header("Authorization", "Bearer " + token));
     }
 
     ResultActions move(String body) throws Exception {
