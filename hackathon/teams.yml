@@ -1,0 +1,118 @@
+# HCM Hackathon teams. Source of truth — edit via PR.
+#
+# Each team: add your members' GitHub usernames and claim a use case by id
+# from usecases.yml. Several teams may claim the same use case.
+#
+#   github: null  -> username not yet known. Commits by this person CANNOT be
+#                    attributed and the team will appear to have done nothing.
+#                    Fill this in first.
+
+- slug: team-moonshots
+  name: Team Moonshots
+  lead: Subhashini Srinivasan
+  usecase: null
+  members:
+    - { name: Subhashini Srinivasan, github: null }
+    - { name: Chakshu Gautam,        github: null }
+    - { name: Kanav Dwevedi,         github: null }
+    - { name: Karun Agarwal,         github: singhalkarun }
+
+- slug: niramaya
+  name: Niramaya
+  lead: Vansh Aggarwal
+  usecase: null
+  members:
+    - { name: Vansh Aggarwal, github: null }
+    - { name: Krishnadev,     github: null }
+    - { name: Shanoor,        github: null }
+    - { name: Rudra,          github: null }
+
+- slug: the-daily-dozen
+  name: The Daily Dozen
+  lead: Pranav Rustagi
+  usecase: null
+  members:
+    - { name: Sruthi Prasad,  github: sruthi-egov }
+    - { name: Jatin Saini,    github: null }
+    - { name: Bhaswat Mandal, github: bhaswatmandal-egov }
+    - { name: Salaudeen,      github: null }
+    - { name: Pranav Rustagi, github: null }
+
+- slug: unknown
+  name: Unknown
+  lead: Susanta Kumar Behera
+  usecase: null
+  members:
+    - { name: Susanta Kumar Behera, github: null }
+    - { name: Sai Ramya,            github: null }
+    - { name: Shivam Upadhyay,      github: shivam-eGov }
+    - { name: Sri Padma,            github: null }
+    - { name: Sudha Kannaiah,       github: Sudha-Kannaiah }
+
+- slug: the-outliers
+  name: The Outliers
+  lead: Varun Reddy
+  usecase: null
+  members:
+    - { name: Varun Reddy,   github: varunreddy-egov }
+    - { name: Mithun Hegde,  github: mithunhegde-egov }
+    - { name: Anish Sharma,  github: anishEgov }
+    - { name: Aaradhya Sahu, github: null }
+
+- slug: unifyhack
+  name: UnifyHack
+  lead: Taniya Pushey
+  usecase: null
+  members:
+    - { name: Tulika Kundu,     github: null }
+    - { name: Taniya Pushey,    github: null }
+    - { name: Keerthi Bhaskara, github: KeerthiBhaskara-eGov }
+    - { name: Sahil Gupta,      github: null }
+    - { name: Holash Chand,     github: holashchand }
+
+- slug: null-junction
+  name: Null Junction
+  lead: Rahul Jose
+  usecase: null
+  members:
+    - { name: Rahul Jose,            github: null }
+    - { name: Kanav Dwevedi,         github: null }
+    - { name: Elzan,                 github: null }
+    - { name: Subhashini Srinivasan, github: null }
+    - { name: Karthikeyan,           github: null }
+
+- slug: exception-handlers
+  name: Exception Handlers
+  lead: Naveen R
+  usecase: null
+  members:
+    - { name: Naveen R,          github: naveenr-egov }
+    - { name: Niharika Suri,     github: niharikasuri-bit }
+    - { name: Swathi Chatrathi,  github: Swathi-eGov }
+    - { name: Shivam Kansal,     github: kansalshivam }
+    - { name: Ritik Kumar,       github: ritikegov }
+
+- slug: dastak
+  name: Dastak
+  lead: Tahera Bharmal
+  usecase: null
+  members:
+    - { name: Tahera Bharmal, github: null }
+    - { name: Sanjana Jain,   github: null }
+
+- slug: dc
+  name: DC++
+  lead: Sanjana Jain
+  usecase: null
+  members:
+    - { name: Sanjana Jain,   github: null }
+    - { name: Tahera Bharmal, github: null }
+    - { name: Tulika Kundu,   github: null }
+
+- slug: six-pm-sharp
+  name: Six PM Sharp
+  lead: Hari Prasad
+  usecase: null
+  members:
+    - { name: Hari Prasad,       github: null }
+    - { name: Pradeep Kumar C M, github: pradeepkumarcm-egov }
