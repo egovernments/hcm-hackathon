@@ -47,14 +47,16 @@
   innocent_reason: The area may have had no network.
   enabled: false
 - id: R-SKIP-01
-  version: 1
+  version: 2
   check: coverage_gap
   title: Part of the area may not have been reached
   severity: medium
-  params: {max_uncovered_pct: 20}
-  explanation: "{measured}% of the target has no recorded visit. The limit is {threshold}%."
-  innocent_reason: Another team may be covering the area.
-  enabled: false
+  # The target is for a whole round of round_days days, so on day 2 of 5 only 40% of it is expected.
+  # On the real campaign day this flags 223 of 591 areas. 123 of them had no visit at all.
+  params: {max_uncovered_pct: 20, round_days: 5}
+  explanation: "{measured}% of the children expected by this day of the round have no recorded visit. The limit is {threshold}%."
+  innocent_reason: The target may be out of date, or another team may be covering the area.
+  enabled: true
 # Even one repeat gives a flag: one for each worker, at the end of the day, with the day's total.
 # On the real campaign day that is 1,228 of 2,971 workers. Off until the team agrees.
 - id: R-DUP-01

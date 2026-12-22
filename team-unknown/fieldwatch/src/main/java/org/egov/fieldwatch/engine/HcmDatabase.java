@@ -3,6 +3,8 @@ package org.egov.fieldwatch.engine;
 import com.zaxxer.hikari.HikariDataSource;
 import jakarta.annotation.PreDestroy;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -10,11 +12,13 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.egov.fieldwatch.config.FieldWatchProperties;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.util.UriUtils;
 
@@ -35,6 +39,9 @@ public class HcmDatabase {
 
     private final FieldWatchProperties properties;
     private final CampaignDay day;
+    /** All teams share that database, so it gets a rest after a failed read. */
+    Duration rest = Duration.ofMinutes(1);
+    private volatile Instant restUntil = Instant.MIN;
     private HikariDataSource pool;
     private Map<String, String> areas;
 
@@ -81,12 +88,18 @@ public class HcmDatabase {
         JdbcClient db = JdbcClient.create(template);
         TransactionTemplate readOnly = new TransactionTemplate(new DataSourceTransactionManager(source));
         readOnly.setReadOnly(true);
-        // Set for this transaction only, because the server's pooler hands the connection to others afterwards.
-        return readOnly.execute(tx -> {
-            db.sql("SELECT set_config('search_path', ?, true), set_config('statement_timeout', '60s', true)")
-                    .param(schema() + ", public").query().singleRow();
-            return db.sql(sql).params(values).query(row).list();
-        });
+        if (Instant.now().isBefore(restUntil)) throw new IllegalStateException("The last read from HCM's database failed, waiting before the next");
+        try {
+            // Set for this transaction only, because the server's pooler hands the connection to others afterwards.
+            return readOnly.execute(tx -> {
+                db.sql("SELECT set_config('search_path', ?, true), set_config('statement_timeout', '60s', true)")
+                        .param(schema() + ", public").query().singleRow();
+                return db.sql(sql).params(values).query(row).list();
+            });
+        } catch (DataAccessException | TransactionException e) {
+            restUntil = Instant.now().plus(rest);
+            throw e;
+        }
     }
 
     /** Each state has its own schema, named after the first part of its tenant id. */
