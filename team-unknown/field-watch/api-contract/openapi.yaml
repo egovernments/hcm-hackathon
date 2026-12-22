@@ -4,7 +4,7 @@ info:
   version: 1.2.0-draft
   description: |
     The contract between the FieldWatch engine (Java 17, Spring Boot 3.2) and
-    the supervisor dashboard (team-unknown/field-watch/web).
+    the supervisor dashboard (team-unknown/field-watch-ui).
 
     Sources, in order:
 

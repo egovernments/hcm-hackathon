@@ -1,4 +1,4 @@
-# FieldWatch dashboard (web)
+# FieldWatch dashboard (field-watch-ui)
 
 The supervisor dashboard for **FieldWatch**, hackathon use case 05 (Field
 Activity & Anomaly Flags), Team Unknown. It shows flags worth checking, walks
@@ -6,9 +6,9 @@ each flag from *New* to *Closed* or *Dismissed* with an audit trail, lets rules
 owners tune thresholds without code, and shows how fast flags are handled.
 
 The engine (Spring Boot and Postgres, reading ClickHouse) is in
-[`../../fieldwatch`](../../fieldwatch/README.md). It has built sign-in and the flag calls; the
+[`../fieldwatch`](../fieldwatch/README.md). It has built sign-in and the flag calls; the
 stream, replay, rules, suggestions and metrics are still to come. The
-dashboard calls the API in [`../api-contract/openapi.yaml`](../api-contract/openapi.yaml)
+dashboard calls the API in [`../field-watch/api-contract/openapi.yaml`](../field-watch/api-contract/openapi.yaml)
 and copes with the calls that are not built yet.
 
 ## Run it
@@ -40,7 +40,7 @@ git-ignored; never commit either.
 1. Start the engine (see its README); by default it listens on
    `http://localhost:8080`. It needs at least one user in
    `FIELDWATCH_AUTH_USERS`, with areas in its `assignment` table.
-2. In `web/.env.local`:
+2. In `field-watch-ui/.env.local`:
 
    ```bash
    VITE_USE_MOCK=false

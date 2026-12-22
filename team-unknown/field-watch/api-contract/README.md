@@ -1,6 +1,6 @@
 # FieldWatch engine API — contract for the dashboard
 
-`openapi.yaml` is the API the FieldWatch dashboard (`../web`) calls. It is a
+`openapi.yaml` is the API the FieldWatch dashboard (`../../field-watch-ui`) calls. It is a
 draft for the engine team to review, not a finished spec.
 
 - **Version:** `1.2.0-draft`. It follows the engine starter (Spring Boot, on
@@ -16,7 +16,7 @@ Open it in any OpenAPI viewer (for example the *Swagger Editor*, or the
 *OpenAPI* extension in VS Code); the engine's own Swagger page is at `/docs`.
 The dashboard can answer every call from an in-browser mock that follows this
 file, or only the `engine-built` ones (`VITE_MOCK_PROFILE=engine`); see
-`../web/README.md`.
+`../../field-watch-ui/README.md`.
 
 ## Operations
 
@@ -52,7 +52,7 @@ file, or only the `engine-built` ones (`VITE_MOCK_PROFILE=engine`); see
 - **Access token.** Every `/api/*` call needs `Authorization: Bearer
   <FIELDWATCH_ACCESS_TOKEN>`, or the engine answers `401 SIGN_IN`. The dashboard
   never holds the token: in development the Vite proxy adds it from
-  `web/.env.local`. Until sign-in exists the engine records every step as
+  `field-watch-ui/.env.local`. Until sign-in exists the engine records every step as
   `demo-supervisor` and has no access by area.
 - **Buttons come from `allowed_actions`.** The dashboard never works out who may
   do what. Today the list is the moves possible from the status; an empty list
@@ -90,7 +90,7 @@ file, or only the `engine-built` ones (`VITE_MOCK_PROFILE=engine`); see
 ## Evidence keys per check
 
 `evidence` on the flag is free-form so each check can say what it measured. The
-dashboard labels these keys (`web/src/utils/constants.js`, `EVIDENCE_LABELS`)
+dashboard labels these keys (`field-watch-ui/src/utils/constants.js`, `EVIDENCE_LABELS`)
 and shows any other key with its raw name. Counts and times only. The engine
 has built `delivery_rate`; the other rows are proposals for when each check is
 written.
