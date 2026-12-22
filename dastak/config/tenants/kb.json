@@ -265,10 +265,9 @@
       "entity": "individual",
       "field": "eligibility.sickOrFever",
       "source": "speech",
-      "askByVoice": true,
-      "prompt": "Is the child well today? Any fever?",
+      "askByVoice": false,
       "appliesToChildrenUnderYears": 5,
-      "note": "HCM eligibility screen: child sick, child having fever. Asked for every child under five who is present; never asked for an absent child."
+      "note": "HCM eligibility screen: child sick, child having fever. Enforced as the blocking 'Ask the eligibility questions' SOP item of normal delivery, so it is not a separate spoken field gap - a refused or absent child never needs it asked."
     },
     {
       "entity": "individual",
@@ -372,10 +371,9 @@
     {
       "entity": "projectTask",
       "field": "resources.quantity",
-      "source": "speech",
-      "askByVoice": true,
-      "prompt": "How many blisters did you hand over?",
-      "note": "@NotNull. A Double in Java but an integer in the DB; send whole numbers."
+      "source": "system",
+      "askByVoice": false,
+      "note": "@NotNull. One blister per dosed child, derived from the per-child delivery lines - never asked. A Double in Java but an integer in the DB; send whole numbers."
     },
     {
       "entity": "projectTask",
@@ -493,7 +491,7 @@
       ],
       "requiredActions": [
         "Do not dose the sick child; the dose is held",
-        "Record the referral with its reason: child sick, child vomiting or allergic reaction",
+        "Record the referral with its reason: child sick, child vomiting or allergic reaction (telling the family to visit a clinic is not recording a referral)",
         "Tell the family where to go and when"
       ],
       "messages": [
@@ -502,7 +500,7 @@
       "hcmOutcome": "referred",
       "blockingIfMissed": [
         "Do not dose the sick child; the dose is held",
-        "Record the referral with its reason: child sick, child vomiting or allergic reaction"
+        "Record the referral with its reason: child sick, child vomiting or allergic reaction (telling the family to visit a clinic is not recording a referral)"
       ],
       "_note": "Refer and hold, decided PER CHILD: healthy siblings are still dosed (then the household summary is delivered and the sick child's line is referred)."
     }

@@ -1,0 +1,51 @@
+{
+  "name": "h11_mixed_ages",
+  "description": "H11: children in both bands plus one under 3 months and one over 59 months - Tom gets SPAQ 1, Sara SPAQ 2, Anna (under 5) gets a not_due line, Ben (6 years) is registered as an individual only: delivery lines are per child UNDER FIVE, so he has none. 'Same' appears as ordinary speech.",
+  "capture": {
+    "visitId": "fx-h11",
+    "workerId": "worker-kb-01",
+    "startedAt": "2026-12-22T13:00:00+05:30",
+    "endedAt": "2026-12-22T13:08:00+05:30",
+    "gps": {
+      "lat": 12.9394,
+      "lng": 77.6191,
+      "accuracyM": 8
+    },
+    "doorwayFrame": "",
+    "frames": [],
+    "round": 1,
+    "transcript": "Worker: Namaste, SPAQ malaria medicine round for small children. Who lives here? Family: Joseph, the head. My wife Mary, and the children. Anna is 2 months, Tom is 10 months, Sara is 4 years and Ben is 6 years. He goes to the same school as the neighbour's boy. Worker: Are all the children well? Any fever? Mary: Yes, all well, no fever. Worker: Then today Tom and Sara get the medicine. Anna is too small, under three months, so no dose for her, and Ben is above five, so this campaign is not for him. Both are still registered. Tom gets SPAQ 1 and Sara gets SPAQ 2. Please give Tom his tablet first, I will watch. Good. Now Sara. Good, both have swallowed. These packs are for day two and day three at home. For any fever take them for a check, do not share medicines, keep the empty packs, next visit is next month. Mary: Okay, thank you."
+  },
+  "expected": {
+    "scenarioId": "normal_delivery",
+    "hcmOutcome": "delivered",
+    "headName": "Joseph",
+    "memberCount": 6,
+    "names": [
+      "Joseph",
+      "Mary",
+      "Anna",
+      "Tom",
+      "Sara",
+      "Ben"
+    ],
+    "allClear": true,
+    "misses": [],
+    "deliveries": [
+      {
+        "name": "Tom",
+        "product": "SPAQ 1",
+        "status": "delivered"
+      },
+      {
+        "name": "Sara",
+        "product": "SPAQ 2",
+        "status": "delivered"
+      },
+      {
+        "name": "Anna",
+        "status": "not_due"
+      }
+    ]
+  }
+}

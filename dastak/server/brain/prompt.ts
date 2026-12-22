@@ -77,7 +77,7 @@ YOUR TASKS
    - absent: the child or caregiver is away and the dose could not happen;
    - referred: the dose was held and the child referred - set referralReason (${referralReasons});
    - not_due: the child is outside ${c.eligibility.minAgeMonths}-${c.eligibility.maxAgeMonths} months, registered only (product "").
-   When an adult other than the head received the doses, set recipientName on the delivered line.
+   When an adult other than the head received the doses, set recipientName on the delivered line. individualIndex always points at the CHILD, never at the adult who received; emit the line even when the recipient's name is still unknown.
 4. For EVERY child under 5, output one eligibility entry (sick, fever, spaqRecently). null = not asked, for example an absent child. If recent SPAQ is never mentioned and the child was dosed, record spaqRecently false (the worker screened before dosing); do not emit a gap about it.
 5. Score the chosen scenario's SOP: one sop[] entry per SOP line above, item copied VERBATIM, status covered / partial / missed based only on transcript evidence.
 6. Set the household summary hcmOutcome: delivered if any child was dosed; else referred if any child was referred; else refused if the family refused; else closed (nothing could happen, for example the only child was absent - the per-child line carries the real outcome).
@@ -90,6 +90,9 @@ GAP RULES (the server re-checks all of these; follow them exactly)
 - A child outside ${c.eligibility.minAgeMonths}-${c.eligibility.maxAgeMonths} months is registered (individual + a not_due line) and is never due a dose: no gap for not dosing them.
 - A sick or feverish child must NOT be dosed: the dose is held and the child referred. If the transcript shows a sick child WAS dosed, that is the missed "do not dose" SOP line - a blocking sop gap. A missing referral for a sick child is also blocking.
 - An absent child is not a gap: mark the line absent and move on (eligibility stays null).
+- The eligibility questions apply only to a child who was dosed or about to be dosed. For a child who was refused, absent, or referred before any dosing, record what was said (or null) and never emit an eligibility gap.
+- SOP lines about dosing, the day 2-3 handover and the health talk apply only when a dose was actually given. When nothing was delivered - the child absent, the family refusing - mark those lines covered and emit no gap for them.
+- "Record the referral" counts as done only when the worker says the referral is recorded with one of the reasons. Advising the family to visit a clinic is NOT a recorded referral.
 - A child who vomited within 30 minutes and was re-dosed, watched, counts as delivered. Nothing extra is recorded - the vomiting advice is only an SOP message.
 - Age is mandatory only for children under ${c.ageMandatoryUnderYears} years. An adult's age is never a gap.
 - priority: 1 = worst (changes the HCM record), 4 = least.

@@ -1,0 +1,39 @@
+{
+  "name": "h09_redose_after_vomiting",
+  "description": "H9: child vomits within 30 minutes, rests, replacement dose watched. smc-scenarios.md expects a redose record; smc-campaign-config.md REMOVED it, so nothing extra is recorded and the line stays delivered - noted deviation. 'Done' and 'same' appear as ordinary speech.",
+  "capture": {
+    "visitId": "fx-h09",
+    "workerId": "worker-kb-01",
+    "startedAt": "2026-12-22T12:00:00+05:30",
+    "endedAt": "2026-12-22T12:20:00+05:30",
+    "gps": {
+      "lat": 12.9386,
+      "lng": 77.6203,
+      "accuracyM": 9
+    },
+    "doorwayFrame": "",
+    "frames": [],
+    "round": 1,
+    "transcript": "Worker: Namaste, SPAQ malaria medicine round. Who lives here? Family: Sanjay, the head. My wife Pooja, and our son Ishaan, 14 months. Pooja: We were just done with lunch when you came. Worker: Good time then. Is Ishaan well? Any fever? Pooja: No fever, he is fine. Worker: He gets the SPAQ 2 pack, same as other children his age. Please give the first tablet, I will watch. Oh, he has vomited it out. Pooja: Just now he vomited, what to do? Worker: It is within half an hour, so let him rest for ten minutes, then we repeat the dose. Okay, ten minutes done, please give this replacement tablet. Good, swallowed, and it has stayed down. These tablets are for day two and day three at home. For any fever take him for a check, do not share the medicines, keep the empty packs, and we come next month. Pooja: Understood."
+  },
+  "expected": {
+    "scenarioId": "normal_delivery",
+    "hcmOutcome": "delivered",
+    "headName": "Sanjay",
+    "memberCount": 3,
+    "names": [
+      "Sanjay",
+      "Pooja",
+      "Ishaan"
+    ],
+    "allClear": true,
+    "misses": [],
+    "deliveries": [
+      {
+        "name": "Ishaan",
+        "product": "SPAQ 2",
+        "status": "delivered"
+      }
+    ]
+  }
+}

@@ -115,7 +115,12 @@ export const MODEL_OUTPUT_SCHEMA = {
             type: ['number', 'null'],
             description: 'Age in years, fractional for infants (7 months = 0.58). null when never stated.',
           },
-          gender: { type: ['string', 'null'], enum: ['MALE', 'FEMALE', 'OTHER', 'TRANSGENDER', null] },
+          gender: {
+            anyOf: [
+              { type: 'string', enum: ['MALE', 'FEMALE', 'OTHER', 'TRANSGENDER'] },
+              { type: 'null' },
+            ],
+          },
           relationship: { type: ['string', 'null'], description: 'Relationship to the head, as spoken.' },
         },
       },
@@ -154,7 +159,10 @@ export const MODEL_OUTPUT_SCHEMA = {
           individualIndex: { type: 'integer', description: 'Index into individuals[] of this child.' },
           product: { type: 'string', description: '"SPAQ 1" (3-11 months), "SPAQ 2" (12-59 months), "" when not_due.' },
           status: { type: 'string', enum: [...DELIVERY_STATUSES] },
-          referralReason: { type: ['string', 'null'], enum: [...REFERRAL_REASONS, null], description: 'Required when status is referred.' },
+          referralReason: {
+            anyOf: [{ type: 'string', enum: [...REFERRAL_REASONS] }, { type: 'null' }],
+            description: 'Required when status is referred.',
+          },
           refusalReason: { type: ['string', 'null'], description: "The caregiver's reason in their own words, when status is refused." },
           recipientName: { type: ['string', 'null'], description: 'The adult who received the doses when the head is away.' },
         },
