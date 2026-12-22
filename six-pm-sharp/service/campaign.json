@@ -1,0 +1,88 @@
+{
+ "version": 1,
+ "note": "W1-02: the demo campaign, its days and the team mapping. Ids and boundary codes only: no person, login or household is named here.",
+ "tenant": "go",
+ "campaign_id": "91b8ffa1-5218-4b51-bed7-9490dda663ad",
+ "campaign_name": "Punjab-AZM-Camapign-2026",
+ "project_type": "AZT",
+ "supervisor": {
+  "boundary_type": "Ward",
+  "boundary_code": "IN_PB_014_008"
+ },
+ "days": [
+  {
+   "day": 1,
+   "date": "2026-07-02"
+  },
+  {
+   "day": 2,
+   "date": "2026-07-03"
+  },
+  {
+   "day": 3,
+   "date": "2026-07-04"
+  },
+  {
+   "day": 4,
+   "date": "2026-07-05"
+  }
+ ],
+ "mop_up": {
+  "first": "2026-07-06",
+  "last": "2026-07-09"
+ },
+ "team": {
+  "is_a": "Health Facility project",
+  "workers": "the logins that record tasks under the team's project_id"
+ },
+ "teams": [
+  {
+   "id": "T1",
+   "name": "Team 1",
+   "boundary_code": "IN_PB_014_008_001",
+   "project_id": "a825f1e8-b540-4268-ab31-1a94ecca7ef6",
+   "target": 814,
+   "staff": 3
+  },
+  {
+   "id": "T2",
+   "name": "Team 2",
+   "boundary_code": "IN_PB_014_008_002",
+   "project_id": "a23cdd9b-d85b-4b9b-821d-5f3241b7b4c9",
+   "target": 1387,
+   "staff": 4
+  },
+  {
+   "id": "T3",
+   "name": "Team 3",
+   "boundary_code": "IN_PB_014_008_003",
+   "project_id": "a9ca6dbe-ce66-49db-a965-f9522da2ed77",
+   "target": 839,
+   "staff": 3
+  },
+  {
+   "id": "T4",
+   "name": "Team 4",
+   "boundary_code": "IN_PB_014_008_004",
+   "project_id": "2292360b-3058-4035-b52d-518aee224fed",
+   "target": 1783,
+   "staff": 5
+  },
+  {
+   "id": "T5",
+   "name": "Team 5",
+   "boundary_code": "IN_PB_014_008_005",
+   "project_id": "98ad6452-a95c-4658-a2af-d3626abc0d7c",
+   "target": 934,
+   "staff": 3
+  },
+  {
+   "id": "T6",
+   "name": "Team 6",
+   "boundary_code": "IN_PB_014_008_006",
+   "project_id": "524af12a-27dd-447d-90bc-ffe5d8187570",
+   "target": 957,
+   "staff": 3
+  }
+ ]
+}
