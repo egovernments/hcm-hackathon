@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../integrated_config.dart';
 import '../integrated_service.dart';
 import '../integrated_strings.dart';
 import '../visit_planner.dart';
@@ -244,7 +245,9 @@ class _InterventionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final open = tally.setting.canDeliverAt(now);
+    final phase = tally.intervention.phaseAt(now);
+    final open = phase == InterventionPhase.live;
+    final closed = phase == InterventionPhase.closed;
 
     return Padding(
       key: Key('integrated-intervention-${tally.intervention.code}'),
@@ -253,9 +256,17 @@ class _InterventionRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
-            open ? Icons.check_circle : Icons.schedule,
+            open
+                ? Icons.check_circle
+                : closed
+                    ? Icons.lock_outline
+                    : Icons.schedule,
             size: 20,
-            color: open ? Colors.green.shade700 : Colors.orange.shade800,
+            color: open
+                ? Colors.green.shade700
+                : closed
+                    ? Colors.grey.shade700
+                    : Colors.orange.shade800,
           ),
           const SizedBox(width: 8),
           Expanded(
@@ -266,13 +277,18 @@ class _InterventionRow extends StatelessWidget {
                   tally.intervention.name,
                   style: theme.textTheme.titleSmall,
                 ),
-                Text(describeSetting(strings, tally.setting, now)),
+                Text(describeWindow(strings, tally.intervention, now)),
                 Text(
-                  strings('INTEGRATED_TALLY', {
-                    'delivered': tally.delivered,
-                    'due': tally.due,
-                    'waiting': tally.waiting,
-                  }),
+                  closed
+                      ? strings('INTEGRATED_TALLY_CLOSED', {
+                          'delivered': tally.delivered,
+                          'missed': tally.missed,
+                        })
+                      : strings('INTEGRATED_TALLY', {
+                          'delivered': tally.delivered,
+                          'due': tally.due,
+                          'waiting': tally.waiting,
+                        }),
                   style: theme.textTheme.bodySmall,
                 ),
               ],
@@ -302,6 +318,7 @@ class _HouseholdTile extends StatelessWidget {
     final waiting = visit.countOf(VisitLineStatus.registeredOnly);
     final done = visit.countOf(VisitLineStatus.done);
     final needsInfo = visit.countOf(VisitLineStatus.needsInfo);
+    final missed = visit.countOf(VisitLineStatus.closed);
 
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 4),
@@ -337,6 +354,11 @@ class _HouseholdTile extends StatelessWidget {
                   _Pill(
                     strings('INTEGRATED_CHIP_DONE', {'n': done}),
                     Colors.green.shade800,
+                  ),
+                if (missed > 0)
+                  _Pill(
+                    strings('INTEGRATED_CHIP_MISSED', {'n': missed}),
+                    Colors.grey.shade700,
                   ),
                 if (needsInfo > 0)
                   _Pill(

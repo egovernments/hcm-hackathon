@@ -4,267 +4,245 @@ import 'package:health_campaign_field_worker_app/integrated_campaign/integrated_
 import 'fixtures.dart';
 
 void main() {
-  group('parse', () {
-    test('the sample config parses with no problems', () {
+  Map<String, dynamic> first(List<dynamic> list) =>
+      list.first as Map<String, dynamic>;
+
+  group('reading the list', () {
+    test('every intervention is read, in order', () {
       final result = IntegratedCampaignConfig.parse(sampleConfigJson());
 
       expect(result.problems, isEmpty);
-      expect(result.isUsable, isTrue);
-      final config = result.config!;
-      expect(config.interventions.map((e) => e.code),
-          ['POLIO', 'SMC', 'BEDNET', 'VITA']);
-      expect(config.intervention('BEDNET')!.target,
-          InterventionTarget.household);
-      expect(config.intervention('BEDNET')!.criteria.single.perMembers, 2);
-      expect(config.intervention('SMC')!.criteria, hasLength(2));
+      expect(result.config!.interventions.map((e) => e.code),
+          ['POLIO', 'SMC', 'BEDNET']);
+      expect(result.config!.intervention('SMC')!.name, 'SMC');
+      expect(result.config!.intervention('VITA'), isNull);
     });
 
-    test('a missing block is not an error', () {
+    test('beneficiaryType says who receives it', () {
+      final config = sampleConfig();
+
+      expect(config.intervention('POLIO')!.target,
+          InterventionTarget.individual);
+      expect(config.intervention('BEDNET')!.target,
+          InterventionTarget.household);
+    });
+
+    test('rules, products and perMembers are read', () {
+      final config = sampleConfig();
+      final smc = config.intervention('SMC')!;
+      final nets = config.intervention('BEDNET')!;
+
+      expect(smc.criteria.map((c) => c.condition), ['3<=age<12', '12<=age<60']);
+      expect(smc.criteria.last.products.single.productVariantId,
+          'PVAR-SPAQ-150');
+      expect(nets.criteria.single.perMembers, 2);
+    });
+
+    test('the list is also found inside an object', () {
+      final result = IntegratedCampaignConfig.parse(
+        {'interventions': sampleConfigJson()},
+      );
+
+      expect(result.config!.interventions, hasLength(3));
+    });
+
+    test('nothing gives nothing, without a complaint', () {
       final result = IntegratedCampaignConfig.parse(null);
 
-      expect(result.config, isNull);
+      expect(result.isUsable, isFalse);
       expect(result.problems, isEmpty);
     });
 
-    test('a block that is not an object is reported', () {
-      final result = IntegratedCampaignConfig.parse('nope');
-
-      expect(result.config, isNull);
-      expect(result.problems, isNotEmpty);
+    test('an empty list or the wrong shape is not usable', () {
+      expect(IntegratedCampaignConfig.parse(<dynamic>[]).isUsable, isFalse);
+      expect(IntegratedCampaignConfig.parse('POLIO').isUsable, isFalse);
+      expect(
+        IntegratedCampaignConfig.parse(<String, dynamic>{}).problems,
+        isNotEmpty,
+      );
     });
 
-    test('no interventions means no usable config', () {
-      final result = IntegratedCampaignConfig.parse({'interventions': []});
+    test('writing it back gives the same list', () {
+      final again =
+          IntegratedCampaignConfig.parse(sampleConfig().toJson()).config!;
 
-      expect(result.config, isNull);
-      expect(result.problems.single, contains('interventions'));
+      expect(again.interventions.map((e) => e.code), ['POLIO', 'SMC', 'BEDNET']);
+      expect(again.intervention('SMC')!.startDate,
+          sampleConfig().intervention('SMC')!.startDate);
+      expect(again.intervention('BEDNET')!.criteria.single.perMembers, 2);
+    });
+  });
+
+  group('dates', () {
+    test('numbers are taken as they are', () {
+      final polio = sampleConfig().intervention('POLIO')!;
+
+      expect(polio.startDate, DateTime(2026, 12, 1).millisecondsSinceEpoch);
+      expect(polio.endDate,
+          DateTime(2027, 3, 31, 23, 59, 59).millisecondsSinceEpoch);
     });
 
-    test('a bad intervention is skipped and the rest is kept', () {
+    test('a text start date is the start of that day', () {
+      expect(sampleConfig().intervention('SMC')!.startDate,
+          DateTime(2027, 1, 22).millisecondsSinceEpoch);
+    });
+
+    test('a text end date runs to the end of that day', () {
+      expect(
+        sampleConfig().intervention('SMC')!.endDate,
+        DateTime(2027, 3, 31, 23, 59, 59, 999).millisecondsSinceEpoch,
+      );
+    });
+
+    test('before the start date it is upcoming', () {
+      final smc = sampleConfig().intervention('SMC')!;
+
+      expect(smc.phaseAt(dec22.millisecondsSinceEpoch),
+          InterventionPhase.upcoming);
+      expect(
+        smc.phaseAt(DateTime(2027, 1, 21, 23, 59).millisecondsSinceEpoch),
+        InterventionPhase.upcoming,
+      );
+    });
+
+    test('from the first moment of the start date it is live', () {
+      final smc = sampleConfig().intervention('SMC')!;
+
+      expect(smc.phaseAt(DateTime(2027, 1, 22).millisecondsSinceEpoch),
+          InterventionPhase.live);
+      expect(smc.phaseAt(jan22.millisecondsSinceEpoch), InterventionPhase.live);
+    });
+
+    test('it stays live through the whole end date, then closes', () {
+      final smc = sampleConfig().intervention('SMC')!;
+
+      expect(
+        smc.phaseAt(DateTime(2027, 3, 31, 22).millisecondsSinceEpoch),
+        InterventionPhase.live,
+      );
+      expect(
+        smc.phaseAt(DateTime(2027, 4, 1, 0, 0, 1).millisecondsSinceEpoch),
+        InterventionPhase.closed,
+      );
+      expect(smc.phaseAt(apr5.millisecondsSinceEpoch), InterventionPhase.closed);
+    });
+
+    test('without a start date it is live from the beginning', () {
       final json = sampleConfigJson();
-      (json['interventions'] as List).add({'code': 'BROKEN'});
+      first(json).remove('startDate');
+      final polio = IntegratedCampaignConfig.parse(json).config!.interventions
+          .first;
 
+      expect(polio.phaseAt(0), InterventionPhase.live);
+      expect(polio.phaseAt(apr5.millisecondsSinceEpoch),
+          InterventionPhase.closed);
+    });
+
+    test('without an end date it never closes', () {
+      final json = sampleConfigJson();
+      first(json).remove('endDate');
+      final polio = IntegratedCampaignConfig.parse(json).config!.interventions
+          .first;
+
+      expect(
+        polio.phaseAt(DateTime(2040).millisecondsSinceEpoch),
+        InterventionPhase.live,
+      );
+    });
+  });
+
+  group('mistakes in the list', () {
+    IntegratedConfigParseResult parseWith(
+      void Function(Map<String, dynamic> polio) change,
+    ) {
+      final json = sampleConfigJson();
+      change(first(json));
+
+      return IntegratedCampaignConfig.parse(json);
+    }
+
+    void expectPolioSkipped(IntegratedConfigParseResult result, String hint) {
+      expect(result.config!.interventions.map((e) => e.code), ['SMC', 'BEDNET']);
+      expect(result.problems.join('\n'), contains(hint));
+    }
+
+    test('one bad entry is skipped and the rest still work', () {
+      expectPolioSkipped(parseWith((p) => p.remove('code')), 'code');
+    });
+
+    test('a missing or unknown beneficiaryType skips the entry', () {
+      expectPolioSkipped(
+          parseWith((p) => p.remove('beneficiaryType')), 'beneficiaryType');
+      expectPolioSkipped(
+          parseWith((p) => p['beneficiaryType'] = 'VILLAGE'), 'beneficiaryType');
+    });
+
+    test('an unreadable date skips the entry instead of opening delivery', () {
+      expectPolioSkipped(
+          parseWith((p) => p['startDate'] = 'next week'), 'startDate');
+      expectPolioSkipped(parseWith((p) => p['endDate'] = 'soon'), 'endDate');
+    });
+
+    test('an end date before the start date skips the entry', () {
+      expectPolioSkipped(
+        parseWith((p) {
+          p['startDate'] = '2027-02-01';
+          p['endDate'] = '2027-01-01';
+        }),
+        'before',
+      );
+    });
+
+    test('no rules or no products skips the entry', () {
+      expectPolioSkipped(
+          parseWith((p) => p['doseCriteria'] = <dynamic>[]), 'doseCriteria');
+      expectPolioSkipped(
+        parseWith((p) => p['doseCriteria'] = [
+              {'condition': 'age<60', 'ProductVariants': <dynamic>[]},
+            ]),
+        'ProductVariants',
+      );
+    });
+
+    test('a code used twice keeps the first', () {
+      final json = sampleConfigJson();
+      json.add({...first(json), 'name': 'Polio again'});
       final result = IntegratedCampaignConfig.parse(json);
 
-      expect(result.config!.interventions, hasLength(4));
-      expect(result.problems.single, contains('BROKEN'));
-    });
-
-    test('a duplicate code keeps the first intervention', () {
-      final json = sampleConfigJson();
-      final interventions = json['interventions'] as List;
-      interventions.add({...interventions.first as Map, 'name': 'Again'});
-
-      final result = IntegratedCampaignConfig.parse(json);
-
+      expect(result.config!.interventions, hasLength(3));
       expect(result.config!.intervention('POLIO')!.name, 'Polio');
       expect(result.problems.single, contains('more than once'));
     });
 
-    test('an unknown mode is reported and that setting is dropped', () {
-      final json = sampleConfigJson();
-      (json['villages'] as Map)['RAMPUR']['BEDNET'] = {'mode': 'SOMETIMES'};
+    test('a missing name falls back to the code', () {
+      final result = parseWith((p) => p.remove('name'));
 
-      final result = IntegratedCampaignConfig.parse(json);
-
-      expect(result.problems.single, contains('villages.RAMPUR.BEDNET'));
-      // Dropped, and Bed nets has no default, so it is not active there.
-      expect(
-        result.config!.settingFor('BEDNET', ['RAMPUR']).mode,
-        VillageDeliveryMode.notActive,
-      );
+      expect(result.config!.intervention('POLIO')!.name, 'POLIO');
     });
 
-    test('an unknown intervention in a village is reported', () {
-      final json = sampleConfigJson();
-      (json['villages'] as Map)['RAMPUR']['MEASLES'] = 'REGISTER_ONLY';
-
-      final result = IntegratedCampaignConfig.parse(json);
-
-      expect(result.problems.single, contains('MEASLES'));
-    });
-
-    test('a bad deliverFrom is reported', () {
-      final json = sampleConfigJson();
-      (json['villages'] as Map)['RAMPUR']['SMC'] = {
-        'mode': 'REGISTER_ONLY',
-        'deliverFrom': 'next month',
-      };
-
-      final result = IntegratedCampaignConfig.parse(json);
-
-      expect(result.problems.single, contains('deliverFrom'));
-    });
-
-    test('an intervention mentioned nowhere is flagged', () {
-      final json = sampleConfigJson();
-      (json['villages'] as Map).remove('SITAPUR');
-      ((json['villages'] as Map)['RAMPUR'] as Map).remove('VITA');
-
-      final result = IntegratedCampaignConfig.parse(json);
-
-      expect(result.problems.single, contains('"VITA"'));
-    });
-
-    test('a product without an id makes the criterion unusable', () {
-      final result = IntegratedCampaignConfig.parse({
-        'interventions': [
-          {
-            'code': 'X',
-            'target': 'INDIVIDUAL',
-            'doseCriteria': [
-              {
-                'ProductVariants': [
-                  {'name': 'no id'},
-                ],
-              },
-            ],
-          },
-        ],
+    test('a quantity below one becomes one', () {
+      final result = parseWith((p) {
+        final criteria = p['doseCriteria'] as List<dynamic>;
+        final rule = criteria.first as Map<String, dynamic>;
+        final products = rule['ProductVariants'] as List<dynamic>;
+        (products.first as Map<String, dynamic>)['quantity'] = 0;
       });
 
-      expect(result.config, isNull);
-      expect(result.problems, isNotEmpty);
-    });
-
-    test('rounds are parsed, sorted and validated', () {
-      final result = IntegratedCampaignConfig.parse({
-        'interventions': [
-          {
-            'code': 'SMC',
-            'target': 'INDIVIDUAL',
-            'doseCriteria': [
-              {
-                'ProductVariants': [
-                  {'productVariantId': 'P'},
-                ],
-              },
-            ],
-            'rounds': [
-              {'id': 2, 'startDate': '2027-02-01', 'endDate': '2027-02-05'},
-              {'id': 1, 'startDate': '2027-01-01', 'endDate': '2027-01-05'},
-              {'id': 3, 'startDate': '2027-03-05', 'endDate': '2027-03-01'},
-            ],
-          },
-        ],
-        'defaults': {'SMC': 'REGISTER_AND_DELIVER'},
-      });
-
-      final rounds = result.config!.interventions.single.rounds;
-      expect(rounds.map((e) => e.id), [1, 2]);
-      expect(result.problems.single, contains('rounds[2]'));
-      // The end date covers the whole last day.
       expect(
-        rounds.first.contains(
-            DateTime(2027, 1, 5, 23, 30).millisecondsSinceEpoch),
-        isTrue,
-      );
-      expect(
-        rounds.first.contains(DateTime(2027, 1, 6).millisecondsSinceEpoch),
-        isFalse,
+        result.config!.intervention('POLIO')!.criteria.single.products.single
+            .quantity,
+        1,
       );
     });
 
-    test('round-trips through toJson', () {
-      final first = sampleConfig();
-      final second =
-          IntegratedCampaignConfig.parse(first.toJson());
+    test('when every entry is bad nothing is usable', () {
+      final result = IntegratedCampaignConfig.parse([
+        {'name': 'no code'},
+        'not an object',
+      ]);
 
-      expect(second.problems, isEmpty);
-      expect(second.config!.toJson(), first.toJson());
-    });
-  });
-
-  group('settingFor', () {
-    final config = sampleConfig();
-
-    test('a village setting wins over the default', () {
-      expect(config.settingFor('POLIO', ['DEVGAON']).mode,
-          VillageDeliveryMode.notActive);
-    });
-
-    test('the default applies when the village says nothing', () {
-      expect(config.settingFor('POLIO', ['RAMPUR']).mode,
-          VillageDeliveryMode.registerAndDeliver);
-      expect(config.settingFor('POLIO', ['UNKNOWN_VILLAGE']).mode,
-          VillageDeliveryMode.registerAndDeliver);
-    });
-
-    test('nothing said and no default means not active', () {
-      expect(config.settingFor('SMC', ['DEVGAON']).mode,
-          VillageDeliveryMode.notActive);
-      expect(config.settingFor('SMC', []).mode,
-          VillageDeliveryMode.notActive);
-    });
-
-    test('a setting on an ancestor applies to the villages under it', () {
-      final json = sampleConfigJson();
-      (json['villages'] as Map)['DISTRICT_A'] = {'VITA': 'REGISTER_ONLY'};
-      final withDistrict = IntegratedCampaignConfig.parse(json).config!;
-
-      // A hamlet with no entry of its own inherits the district's setting.
-      expect(
-        withDistrict.settingFor('VITA', ['HAMLET', 'DISTRICT_A']).mode,
-        VillageDeliveryMode.registerOnly,
-      );
-      // The nearest boundary wins: Rampur switches Vitamin A off.
-      expect(
-        withDistrict.settingFor('VITA', ['RAMPUR', 'DISTRICT_A']).mode,
-        VillageDeliveryMode.notActive,
-      );
-    });
-
-    test('active interventions per village', () {
-      expect(config.activeInterventions(['RAMPUR']).map((e) => e.code),
-          ['POLIO', 'SMC', 'BEDNET']);
-      expect(config.activeInterventions(['SITAPUR']).map((e) => e.code),
-          ['POLIO', 'SMC', 'VITA']);
-      expect(config.activeInterventions(['DEVGAON']).map((e) => e.code),
-          ['BEDNET']);
-    });
-  });
-
-  group('canDeliverAt', () {
-    final before = dec22.millisecondsSinceEpoch;
-    final after = jan22.millisecondsSinceEpoch;
-    final date = IntegratedCampaignConfig.parseDate('2027-01-22')!;
-
-    test('not active never delivers', () {
-      expect(VillageSetting.notActive.canDeliverAt(after), isFalse);
-    });
-
-    test('register only opens on its date and stays closed without one', () {
-      final dated = VillageSetting(
-          mode: VillageDeliveryMode.registerOnly, deliverFrom: date);
-      expect(dated.canDeliverAt(before), isFalse);
-      expect(dated.canDeliverAt(date), isTrue);
-      expect(dated.canDeliverAt(after), isTrue);
-
-      const undated = VillageSetting(mode: VillageDeliveryMode.registerOnly);
-      expect(undated.canDeliverAt(after), isFalse);
-    });
-
-    test('register and deliver is open, or waits for its date', () {
-      const open =
-          VillageSetting(mode: VillageDeliveryMode.registerAndDeliver);
-      expect(open.canDeliverAt(before), isTrue);
-
-      final dated = VillageSetting(
-          mode: VillageDeliveryMode.registerAndDeliver, deliverFrom: date);
-      expect(dated.canDeliverAt(before), isFalse);
-      expect(dated.canDeliverAt(after), isTrue);
-    });
-  });
-
-  group('parseDate', () {
-    test('accepts epoch numbers, digit text and ISO dates', () {
-      expect(IntegratedCampaignConfig.parseDate(1700000000000), 1700000000000);
-      expect(
-          IntegratedCampaignConfig.parseDate('1700000000000'), 1700000000000);
-      expect(IntegratedCampaignConfig.parseDate('2027-01-22'),
-          DateTime(2027, 1, 22).millisecondsSinceEpoch);
-      expect(IntegratedCampaignConfig.parseDate('garbage'), isNull);
-      expect(IntegratedCampaignConfig.parseDate(null), isNull);
+      expect(result.isUsable, isFalse);
+      expect(result.problems, hasLength(2));
     });
   });
 }

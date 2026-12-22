@@ -38,7 +38,6 @@ class IntegratedContext {
     required this.beneficiaryType,
     required this.boundaryCode,
     this.boundaryName,
-    this.ancestorBoundaryCodes = const [],
   });
 
   final String projectId;
@@ -51,11 +50,6 @@ class IntegratedContext {
 
   final String boundaryCode;
   final String? boundaryName;
-
-  /// Parents of the selected boundary, nearest first.
-  final List<String> ancestorBoundaryCodes;
-
-  List<String> get boundaryCodes => [boundaryCode, ...ancestorBoundaryCodes];
 }
 
 /// One household with everything needed to show and record its visit.
@@ -136,15 +130,8 @@ class IntegratedVisitService {
 
   DateTime get now => _clock();
 
-  /// The interventions that run in the selected village, with their setting.
-  List<MapEntry<Intervention, VillageSetting>> get villageInterventions {
-    final codes = context.boundaryCodes;
-
-    return [
-      for (final intervention in config.activeInterventions(codes))
-        MapEntry(intervention, config.settingFor(intervention.code, codes)),
-    ];
-  }
+  /// The interventions of the selected project, in configuration order.
+  List<Intervention> get interventions => config.interventions;
 
   /// Every household of the selected village, planned as of now.
   Future<List<HouseholdVisit>> loadVillage() async {
@@ -163,7 +150,6 @@ class IntegratedVisitService {
   VillageSummary summarise(List<HouseholdVisit> visits) {
     return planner.summarise(
       householdLines: visits.map((visit) => visit.lines),
-      boundaryCodes: context.boundaryCodes,
     );
   }
 
@@ -260,7 +246,6 @@ class IntegratedVisitService {
       final subjectIds = [householdId, ...people.map((e) => e.id)];
       final lines = planner.plan(
         household: planned,
-        boundaryCodes: context.boundaryCodes,
         now: current,
         deliveries: [
           for (final id in subjectIds) ...?deliveriesBySubject[id],
@@ -371,9 +356,11 @@ class IntegratedVisitService {
     }
     if (current == null || current.status != VisitLineStatus.due) {
       throw IntegratedDeliveryException(
-        current?.status == VisitLineStatus.done
-            ? 'This delivery is already recorded.'
-            : 'This delivery is not open here yet.',
+        switch (current?.status) {
+          VisitLineStatus.done => 'This delivery is already recorded.',
+          VisitLineStatus.closed => 'This delivery has closed.',
+          _ => 'This delivery is not open here yet.',
+        },
       );
     }
 
@@ -547,6 +534,13 @@ class IntegratedVisitService {
       dateOfBirth: parseDateOfBirth(individual.dateOfBirth),
       gender: individual.gender?.name.toUpperCase(),
       isHead: isHead,
+      // Extra registration answers are kept on the individual's additional
+      // fields; conditions can use them by name.
+      attributes: {
+        for (final field
+            in individual.additionalFields?.fields ?? const <AdditionalField>[])
+          field.key: field.value,
+      },
     );
   }
 

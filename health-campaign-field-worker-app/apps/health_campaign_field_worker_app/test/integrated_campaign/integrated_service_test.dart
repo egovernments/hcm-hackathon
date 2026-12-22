@@ -138,13 +138,9 @@ void main() {
       expect(await serviceFor('DEVGAON').loadVillage(), isEmpty);
     });
 
-    test('village interventions list the active ones with their setting',
-        () async {
-      final entries = serviceFor('RAMPUR').villageInterventions;
-
-      expect(entries.map((e) => e.key.code), ['POLIO', 'SMC', 'BEDNET']);
-      expect(entries[1].value.deliverFrom,
-          DateTime(2027, 1, 22).millisecondsSinceEpoch);
+    test('the project\'s interventions are listed in order', () {
+      expect(serviceFor('RAMPUR').interventions.map((e) => e.code),
+          ['POLIO', 'SMC', 'BEDNET']);
     });
   });
 
@@ -327,6 +323,23 @@ void main() {
         ),
         throwsA(isA<IntegratedDeliveryException>()
             .having((e) => e.message, 'message', contains('not open'))),
+      );
+      expect(data.taskRecords, isEmpty);
+    });
+
+    test('a line cannot be delivered after the end date', () async {
+      // The screen was opened in December and left open until April.
+      final staleLine = lineOf(visit, 'POLIO', 'IND-BABY');
+      today = apr5;
+
+      await expectLater(
+        service.recordDelivery(
+          visit,
+          staleLine,
+          const DeliveryEntry(quantities: {'PVAR-OPV': 1}),
+        ),
+        throwsA(isA<IntegratedDeliveryException>()
+            .having((e) => e.message, 'message', contains('closed'))),
       );
       expect(data.taskRecords, isEmpty);
     });

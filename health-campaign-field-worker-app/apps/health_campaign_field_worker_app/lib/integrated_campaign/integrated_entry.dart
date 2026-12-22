@@ -31,19 +31,6 @@ class IntegratedCampaignEntry {
     if (projectId != null) await IntegratedConfigStore.load(projectId);
   }
 
-  /// The areas above [boundary], nearest first, read from its path
-  /// (`COUNTRY.DISTRICT.VILLAGE`). A setting made on a district then applies
-  /// to its villages.
-  static List<String> ancestorsOf(BoundaryModel boundary) {
-    final code = boundary.code;
-    final parts = (boundary.materializedPath ?? '')
-        .split('.')
-        .where((part) => part.isNotEmpty && part != code)
-        .toList();
-
-    return parts.reversed.toList();
-  }
-
   /// Opens the village screen for the village selected in [context].
   static Future<void> open(
     BuildContext context, {
@@ -86,7 +73,6 @@ class IntegratedCampaignEntry {
         beneficiaryType: context.beneficiaryType,
         boundaryCode: boundary.code ?? '',
         boundaryName: boundary.name ?? boundary.code,
-        ancestorBoundaryCodes: ancestorsOf(boundary),
       ),
     );
 

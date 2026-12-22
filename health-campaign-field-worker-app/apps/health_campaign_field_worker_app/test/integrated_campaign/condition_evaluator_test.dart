@@ -2,6 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:health_campaign_field_worker_app/integrated_campaign/condition_evaluator.dart';
 
 void main() {
+  yesNoValuesAreNotVariables();
+
   bool eval(String? condition, [Map<String, Object?> vars = const {}]) =>
       ConditionEvaluator.evaluate(condition, vars);
 
@@ -166,5 +168,16 @@ void main() {
         throwsA(isA<ConditionSyntaxError>()),
       );
     });
+  });
+}
+
+// Kept apart from the groups above: found when rules began to use yes/no
+// registration answers.
+void yesNoValuesAreNotVariables() {
+  test('true and false are values, not variables', () {
+    expect(
+      ConditionEvaluator.variablesIn("gender=='FEMALE' && pregnant==TRUE"),
+      {'gender', 'pregnant'},
+    );
   });
 }

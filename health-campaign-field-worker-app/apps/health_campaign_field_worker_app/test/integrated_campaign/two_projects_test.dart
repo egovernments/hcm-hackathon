@@ -1,6 +1,6 @@
-// One campaign, two villages with different settings: Rampur delivers Polio
-// and Bed nets (SMC register only); Madhopur delivers Polio and Vitamin A.
-// Polio is common to both, the second delivery differs.
+// One campaign, two villages, each with its own project. Rampur's project
+// lists Polio, SMC and Bed nets; Madhopur's lists Polio and Vitamin A.
+// Polio is common to both, the rest differs, and nothing is shared.
 import 'package:digit_data_model/data_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:health_campaign_field_worker_app/integrated_campaign/integrated_config.dart';
@@ -12,13 +12,18 @@ import 'fixtures.dart';
 
 void main() {
   late FakeIntegratedDataSource data;
-  late IntegratedCampaignConfig config;
 
+  final configs = {
+    'RAMPUR': sampleConfig(),
+    'MADHOPUR': IntegratedCampaignConfig.parse(madhopurConfigJson()).config!,
+  };
+
+  /// What the app builds after the worker selects that village's project.
   IntegratedVisitService serviceFor(String village) => IntegratedVisitService(
-        config: config,
+        config: configs[village]!,
         data: data,
         context: IntegratedContext(
-          projectId: 'PROJECT-1',
+          projectId: 'PROJECT-$village',
           tenantId: 'mz',
           userUuid: 'USER-ASHA',
           beneficiaryType: BeneficiaryType.individual,
@@ -52,14 +57,6 @@ void main() {
   }
 
   setUp(() {
-    final json = sampleConfigJson();
-    (json['villages'] as Map<String, dynamic>)['MADHOPUR'] = {
-      'VITA': {'mode': 'REGISTER_AND_DELIVER'},
-      'SMC': {'mode': 'NOT_ACTIVE'},
-      'BEDNET': {'mode': 'NOT_ACTIVE'},
-    };
-    config = IntegratedCampaignConfig.parse(json).config!;
-
     data = FakeIntegratedDataSource()
       ..addHousehold(
         'HH-DEVI',
@@ -82,15 +79,11 @@ void main() {
       );
   });
 
-  test('each village shows its own deliveries; Polio is in both', () {
-    expect(
-      serviceFor('RAMPUR').villageInterventions.map((e) => e.key.code),
-      ['POLIO', 'SMC', 'BEDNET'],
-    );
-    expect(
-      serviceFor('MADHOPUR').villageInterventions.map((e) => e.key.code),
-      ['POLIO', 'VITA'],
-    );
+  test('each project lists its own deliveries; Polio is in both', () {
+    expect(serviceFor('RAMPUR').interventions.map((e) => e.code),
+        ['POLIO', 'SMC', 'BEDNET']);
+    expect(serviceFor('MADHOPUR').interventions.map((e) => e.code),
+        ['POLIO', 'VITA']);
   });
 
   test('the same kind of family gets different lines in each village',
@@ -112,35 +105,25 @@ void main() {
     });
   });
 
-  test('a village only loads its own families', () async {
-    expect((await serviceFor('RAMPUR').loadVillage()).map((v) => v.title),
-        ['Sunita Devi']);
-    expect((await serviceFor('MADHOPUR').loadVillage()).map((v) => v.title),
-        ['Anita Verma']);
-  });
-
-  test('deliveries are saved per type under the one campaign', () async {
+  test('deliveries are saved under each village\'s own project', () async {
     await deliverAllDue(serviceFor('RAMPUR'), 'HH-DEVI');
     await deliverAllDue(serviceFor('MADHOPUR'), 'HH-VERMA');
 
-    expect(data.taskRecords.map((t) => t.projectId).toSet(), {'PROJECT-1'});
-    String villageOf(TaskModel t) => t.address!.locality!.code;
-    expect(
-      data.taskRecords
-          .where((t) => villageOf(t) == 'RAMPUR')
-          .map(codeOf)
-          .toList()
-        ..sort(),
-      ['BEDNET', 'POLIO'],
-    );
-    expect(
-      data.taskRecords
-          .where((t) => villageOf(t) == 'MADHOPUR')
-          .map(codeOf)
-          .toList()
-        ..sort(),
-      ['POLIO', 'POLIO', 'VITA'],
-    );
+    List<String> codesIn(String village) => data.taskRecords
+        .where((t) => t.projectId == 'PROJECT-$village')
+        .map(codeOf)
+        .toList()
+      ..sort();
+
+    expect(codesIn('RAMPUR'), ['BEDNET', 'POLIO']);
+    expect(codesIn('MADHOPUR'), ['POLIO', 'POLIO', 'VITA']);
+  });
+
+  test('enrolments belong to the village\'s own project', () async {
+    await deliverAllDue(serviceFor('RAMPUR'), 'HH-DEVI');
+
+    expect(data.enrolmentRecords.map((e) => e.projectId).toSet(),
+        {'PROJECT-RAMPUR'});
   });
 
   test('counts stay separate per village', () async {
@@ -151,7 +134,6 @@ void main() {
     expect(madhopurSummary.combinedDelivered, 3);
     expect(madhopurSummary.combinedDeliverable, 3);
 
-    // Rampur is untouched by Madhopur's deliveries.
     final rampur = serviceFor('RAMPUR');
     await rampur.ensureEnrolled((await rampur.loadHousehold('HH-DEVI'))!);
     final rampurSummary = rampur.summarise(await rampur.loadVillage());
@@ -159,7 +141,7 @@ void main() {
     expect(rampurSummary.combinedDeliverable, 2);
   });
 
-  test('a delivery that is off in a village cannot be saved there', () async {
+  test('a delivery that is not in a project cannot be saved there', () async {
     final rampur = serviceFor('RAMPUR');
     final madhopur = serviceFor('MADHOPUR');
     await madhopur.ensureEnrolled((await madhopur.loadHousehold('HH-VERMA'))!);
@@ -168,8 +150,8 @@ void main() {
     // A Vitamin A line planned in Madhopur, pushed at Rampur's family.
     final vitaLine = (await madhopur.loadHousehold('HH-VERMA'))!
         .lines
-        .firstWhere((l) => l.intervention.code == 'VITA' &&
-            l.status == VisitLineStatus.due);
+        .firstWhere((l) =>
+            l.intervention.code == 'VITA' && l.status == VisitLineStatus.due);
     final rampurVisit = (await rampur.loadHousehold('HH-DEVI'))!;
 
     await expectLater(

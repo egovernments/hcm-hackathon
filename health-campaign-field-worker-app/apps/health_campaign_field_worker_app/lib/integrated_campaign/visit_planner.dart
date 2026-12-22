@@ -18,7 +18,12 @@ class VisitPerson {
     this.dateOfBirth,
     this.gender,
     this.isHead = false,
+    this.attributes = const {},
   });
+
+  /// Other answers recorded at registration (for example `pregnant`), by
+  /// name. A condition can use any of them like a built-in value.
+  final Map<String, Object?> attributes;
 
   /// The individual's clientReferenceId.
   final String id;
@@ -97,10 +102,10 @@ enum VisitLineStatus {
   /// Eligible and delivery is open: show the deliver button.
   due,
 
-  /// Eligible and registered, but delivery is not open yet in this village.
+  /// Eligible and registered, but the start date has not come yet.
   registeredOnly,
 
-  /// Already delivered for the current round.
+  /// Already delivered.
   done,
 
   /// Does not meet the intervention's conditions.
@@ -110,8 +115,8 @@ enum VisitLineStatus {
   /// (typically the date of birth).
   needsInfo,
 
-  /// Delivery is allowed in the village but no round is running today.
-  roundClosed,
+  /// Eligible and registered, but the end date has passed undelivered.
+  closed,
 }
 
 class PlannedProduct {
@@ -136,6 +141,7 @@ class VisitLine {
     this.person,
     this.products = const [],
     this.opensOn,
+    this.closedOn,
     this.deliveredOn,
     this.missingInfo,
   });
@@ -150,15 +156,18 @@ class VisitLine {
   /// Null for household-level lines.
   final VisitPerson? person;
 
-  /// Round this line belongs to (1 when the intervention has no rounds).
+  /// Always 1: an intervention is delivered once. Kept on the saved record
+  /// so repeated rounds can be added later without changing old data.
   final int round;
 
   /// What to give, already multiplied out. Empty unless eligible.
   final List<PlannedProduct> products;
 
-  /// When delivery opens, for [VisitLineStatus.registeredOnly] and
-  /// [VisitLineStatus.roundClosed]. Null when no date is known.
+  /// The start date, for [VisitLineStatus.registeredOnly].
   final int? opensOn;
+
+  /// The end date, for [VisitLineStatus.closed].
+  final int? closedOn;
 
   /// When it was delivered, for [VisitLineStatus.done].
   final int? deliveredOn;
@@ -175,12 +184,9 @@ class VisitPlanner {
   final IntegratedCampaignConfig config;
 
   /// Every line for [household], in configuration order and then member
-  /// order. Interventions that are not active in the village produce nothing.
-  ///
-  /// [boundaryCodes] is the village code followed by its ancestors.
+  /// order.
   List<VisitLine> plan({
     required VisitHousehold household,
-    required List<String> boundaryCodes,
     required DateTime now,
     List<RecordedDelivery> deliveries = const [],
   }) {
@@ -188,19 +194,17 @@ class VisitPlanner {
     final nowMillis = now.millisecondsSinceEpoch;
 
     for (final intervention in config.interventions) {
-      final setting = config.settingFor(intervention.code, boundaryCodes);
-      if (!setting.isActive) continue;
-
-      final timing = _timingFor(intervention, setting, nowMillis);
+      final phase = intervention.phaseAt(nowMillis);
 
       if (intervention.target == InterventionTarget.household) {
         lines.add(_lineFor(
           intervention: intervention,
-          timing: timing,
+          phase: phase,
           subjectId: household.id,
           subjectName: household.label ?? household.head?.name ?? '',
           person: null,
-          variables: _variables(household, household.head, now, forHousehold: true),
+          variables:
+              _variables(household, household.head, now, forHousehold: true),
           memberCount: household.effectiveMemberCount,
           deliveries: deliveries,
         ));
@@ -208,7 +212,7 @@ class VisitPlanner {
         for (final member in household.members) {
           lines.add(_lineFor(
             intervention: intervention,
-            timing: timing,
+            phase: phase,
             subjectId: member.id,
             subjectName: member.name,
             person: member,
@@ -223,60 +227,6 @@ class VisitPlanner {
     return lines;
   }
 
-  /// When delivery is possible for an intervention in a village right now.
-  _Timing _timingFor(
-    Intervention intervention,
-    VillageSetting setting,
-    int now,
-  ) {
-    InterventionRound? current;
-    InterventionRound? next;
-    for (final round in intervention.rounds) {
-      if (round.contains(now)) {
-        current = round;
-        break;
-      }
-      if (round.startDate > now && next == null) next = round;
-    }
-
-    final hasRounds = intervention.rounds.isNotEmpty;
-    final villageOpen = setting.canDeliverAt(now);
-
-    if (!villageOpen) {
-      // Waiting for the village's own date. If a round also starts later
-      // than that date, the later of the two is when delivery really opens.
-      var opensOn = setting.deliverFrom;
-      if (hasRounds && current == null) {
-        if (next == null) {
-          opensOn = null;
-        } else if (opensOn == null || next.startDate > opensOn) {
-          opensOn = next.startDate;
-        }
-      }
-
-      return _Timing(
-        open: false,
-        round: current?.id ?? next?.id ?? (hasRounds ? intervention.rounds.last.id : 1),
-        opensOn: opensOn,
-        waitingForVillage: true,
-      );
-    }
-
-    if (!hasRounds) {
-      return const _Timing(open: true, round: 1);
-    }
-    if (current != null) {
-      return _Timing(open: true, round: current.id);
-    }
-
-    return _Timing(
-      open: false,
-      round: next?.id ?? intervention.rounds.last.id,
-      opensOn: next?.startDate,
-      waitingForVillage: false,
-    );
-  }
-
   Map<String, Object?> _variables(
     VisitHousehold household,
     VisitPerson? person,
@@ -286,6 +236,8 @@ class VisitPlanner {
     final months = forHousehold ? null : person?.ageInMonthsAt(now);
 
     return {
+      // Registration answers first, so they can never replace a built-in.
+      if (!forHousehold) ...?person?.attributes,
       'memberCount': household.effectiveMemberCount,
       // Age and gender describe a person, so they have no value on a
       // household-level line; a condition that needs them reports it.
@@ -299,7 +251,7 @@ class VisitPlanner {
 
   VisitLine _lineFor({
     required Intervention intervention,
-    required _Timing timing,
+    required InterventionPhase phase,
     required String subjectId,
     required String subjectName,
     required VisitPerson? person,
@@ -311,6 +263,7 @@ class VisitPlanner {
       VisitLineStatus status, {
       List<PlannedProduct> products = const [],
       int? opensOn,
+      int? closedOn,
       int? deliveredOn,
       String? missingInfo,
     }) {
@@ -320,20 +273,20 @@ class VisitPlanner {
         subjectId: subjectId,
         subjectName: subjectName,
         person: person,
-        round: timing.round,
+        round: 1,
         products: products,
         opensOn: opensOn,
+        closedOn: closedOn,
         deliveredOn: deliveredOn,
         missingInfo: missingInfo,
       );
     }
 
     // A recorded delivery wins over everything else: it stays "done" even
-    // if the person has since aged out or the village was switched back.
+    // if the person has since aged out or the end date has passed.
     RecordedDelivery? recorded;
     for (final delivery in deliveries) {
       if (delivery.interventionCode == intervention.code &&
-          delivery.round == timing.round &&
           delivery.subjectId == subjectId) {
         if (recorded == null || delivery.deliveredAt > recorded.deliveredAt) {
           recorded = delivery;
@@ -378,29 +331,36 @@ class VisitPlanner {
             ))
         .toList();
 
-    if (timing.open) {
-      return line(VisitLineStatus.due, products: products);
+    switch (phase) {
+      case InterventionPhase.live:
+        return line(VisitLineStatus.due, products: products);
+      case InterventionPhase.upcoming:
+        return line(
+          VisitLineStatus.registeredOnly,
+          products: products,
+          opensOn: intervention.startDate,
+        );
+      case InterventionPhase.closed:
+        return line(VisitLineStatus.closed, closedOn: intervention.endDate);
     }
-
-    return line(
-      timing.waitingForVillage
-          ? VisitLineStatus.registeredOnly
-          : VisitLineStatus.roundClosed,
-      products: products,
-      opensOn: timing.opensOn,
-    );
   }
 
   /// Problems in the configuration that only show up against the rules
   /// engine: conditions that do not parse, and unknown variable names.
-  List<String> checkConditions() {
-    const known = {
+  ///
+  /// [registrationAnswers] names the extra answers the registration form
+  /// records (for example `pregnant`), so they are not reported as unknown.
+  List<String> checkConditions({
+    Set<String> registrationAnswers = const {},
+  }) {
+    final known = {
       'age',
       'ageInMonths',
       'ageInYears',
       'memberCount',
       'gender',
       'isHead',
+      ...registrationAnswers,
     };
     final problems = <String>[];
     for (final intervention in config.interventions) {
@@ -436,41 +396,23 @@ class VisitPlanner {
   }
 }
 
-class _Timing {
-  const _Timing({
-    required this.open,
-    required this.round,
-    this.opensOn,
-    this.waitingForVillage = false,
-  });
-
-  final bool open;
-  final int round;
-  final int? opensOn;
-
-  /// True when the village itself has not opened delivery (register-only),
-  /// false when the village is open but no round is running.
-  final bool waitingForVillage;
-}
-
 /// Counts for one intervention in one village.
 class InterventionTally {
-  InterventionTally(this.intervention, this.setting);
+  InterventionTally(this.intervention);
 
   final Intervention intervention;
-  final VillageSetting setting;
 
   /// Eligible people or households that are registered.
   int registered = 0;
   int delivered = 0;
   int due = 0;
 
-  /// Registered and eligible, waiting for delivery to open.
+  /// Registered and eligible, waiting for the start date.
   int waiting = 0;
-  int needsInfo = 0;
 
-  /// Earliest date on which a waiting line opens, when known.
-  int? opensOn;
+  /// Registered and eligible, but the end date passed undelivered.
+  int missed = 0;
+  int needsInfo = 0;
 }
 
 class VillageSummary {
@@ -479,8 +421,8 @@ class VillageSummary {
   final List<InterventionTally> tallies;
 
   /// Deliveries made out of deliveries that could be made today, across all
-  /// interventions. Register-only interventions are left out of both sides,
-  /// so an intervention that is not open yet does not lower the figure.
+  /// interventions. Interventions that have not started are left out of both
+  /// sides, so one that is not open yet does not lower the figure.
   int get combinedDelivered =>
       tallies.fold(0, (sum, tally) => sum + tally.delivered);
 
@@ -497,14 +439,10 @@ extension VillageSummaryBuilder on VisitPlanner {
   /// Adds up the lines of every household of a village.
   VillageSummary summarise({
     required Iterable<List<VisitLine>> householdLines,
-    required List<String> boundaryCodes,
   }) {
     final tallies = <String, InterventionTally>{
-      for (final intervention in config.activeInterventions(boundaryCodes))
-        intervention.code: InterventionTally(
-          intervention,
-          config.settingFor(intervention.code, boundaryCodes),
-        ),
+      for (final intervention in config.interventions)
+        intervention.code: InterventionTally(intervention),
     };
 
     for (final lines in householdLines) {
@@ -519,14 +457,11 @@ extension VillageSummaryBuilder on VisitPlanner {
             tally.registered++;
             tally.delivered++;
           case VisitLineStatus.registeredOnly:
-          case VisitLineStatus.roundClosed:
             tally.registered++;
             tally.waiting++;
-            final opensOn = line.opensOn;
-            if (opensOn != null &&
-                (tally.opensOn == null || opensOn < tally.opensOn!)) {
-              tally.opensOn = opensOn;
-            }
+          case VisitLineStatus.closed:
+            tally.registered++;
+            tally.missed++;
           case VisitLineStatus.needsInfo:
             tally.needsInfo++;
           case VisitLineStatus.notEligible:

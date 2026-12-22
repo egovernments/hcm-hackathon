@@ -56,6 +56,8 @@ class ConditionEvaluator {
     final names = tokens
         .where((t) => t.type == _TokenType.identifier)
         .map((t) => t.text)
+        // `true` and `false` are values, not names of something recorded.
+        .where((name) => !const {'true', 'false'}.contains(name.toLowerCase()))
         .toSet();
     final parser = _Parser(tokens, {for (final name in names) name: 0});
     parser.parseOr();

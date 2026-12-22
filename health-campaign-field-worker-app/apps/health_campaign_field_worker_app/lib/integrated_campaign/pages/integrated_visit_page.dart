@@ -268,12 +268,16 @@ class _IntegratedVisitPageState extends State<IntegratedVisitPage> {
                     ? Icons.medical_services_outlined
                     : line.status == VisitLineStatus.needsInfo
                         ? Icons.help_outline
-                        : Icons.schedule,
+                        : line.status == VisitLineStatus.closed
+                            ? Icons.lock_outline
+                            : Icons.schedule,
             color: done
                 ? Colors.green.shade700
                 : due
                     ? theme.colorScheme.primary
-                    : Colors.orange.shade800,
+                    : line.status == VisitLineStatus.closed
+                        ? Colors.grey.shade700
+                        : Colors.orange.shade800,
           ),
           const SizedBox(width: 12),
           Expanded(

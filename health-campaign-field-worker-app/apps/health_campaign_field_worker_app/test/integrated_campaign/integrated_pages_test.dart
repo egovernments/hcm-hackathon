@@ -84,14 +84,26 @@ void main() {
           findsOneWidget);
       expect(find.byKey(const Key('integrated-intervention-BEDNET')),
           findsOneWidget);
-      // Vitamin A is not active in Rampur.
+      // Vitamin A is not in Rampur's list.
       expect(find.byKey(const Key('integrated-intervention-VITA')),
           findsNothing);
-      expect(find.text('Register only, delivery from 22 Jan 2027'),
+      expect(find.text('Register now, delivery from 22 Jan 2027'),
           findsOneWidget);
-      expect(find.text('Register and deliver'), findsNWidgets(2));
+      expect(find.text('Delivery is live until 31 Mar 2027'), findsNWidgets(2));
       // Polio ×2 and nets ×2 are deliverable; SMC is not counted.
       expect(find.text("Delivered today's due: 0 of 4"), findsOneWidget);
+    });
+
+    testWidgets('after the end date the village shows what was not reached',
+        (tester) async {
+      await enrolEveryone();
+      today = apr5;
+      await pump(tester, IntegratedVillagePage(service: service()));
+
+      expect(find.text('Delivery closed on 31 Mar 2027'), findsNWidgets(3));
+      expect(find.text('0 delivered · 2 not reached'), findsNWidgets(3));
+      expect(find.byKey(const Key('integrated-coverage')), findsNothing);
+      expect(find.text('Due now (0)'), findsOneWidget);
     });
 
     testWidgets('lists families with what is due and what is waiting',
@@ -364,6 +376,32 @@ void main() {
       expect(deliverButton('SMC', 'IND-CHILD'), findsOneWidget);
       expect(deliverButton('POLIO', 'IND-BABY'), findsNothing);
       expect(find.text('Delivered on 22 Dec 2026'), findsOneWidget);
+    });
+
+    testWidgets('after the end date nothing can be delivered any more',
+        (tester) async {
+      await enrolEveryone();
+      final s = service();
+      final visit = (await s.loadHousehold('HH-DEVI'))!;
+      await s.recordDelivery(
+        visit,
+        visit.lines.firstWhere((l) =>
+            l.intervention.code == 'POLIO' && l.subjectId == 'IND-BABY'),
+        const DeliveryEntry(quantities: {'PVAR-OPV': 1}),
+      );
+
+      today = apr5;
+      await open(tester);
+
+      // What was given keeps its green tick.
+      expect(find.text('Delivered on 22 Dec 2026'), findsOneWidget);
+      // What was not given is closed, with no button anywhere.
+      expect(find.text('Not delivered. Delivery closed on 31 Mar 2027'),
+          findsNWidgets(4));
+      expect(deliverButton('POLIO', 'IND-CHILD'), findsNothing);
+      expect(deliverButton('SMC', 'IND-BABY'), findsNothing);
+      expect(deliverButton('BEDNET', 'HH-DEVI'), findsNothing);
+      expect(find.byKey(const Key('integrated-deliver-all')), findsNothing);
     });
 
     testWidgets('a missing family shows a message', (tester) async {

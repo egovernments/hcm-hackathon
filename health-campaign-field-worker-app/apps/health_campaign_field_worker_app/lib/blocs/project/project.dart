@@ -1127,9 +1127,9 @@ class ProjectBloc extends Bloc<ProjectEvent, ProjectState> {
         debugPrint(e.toString());
       }
 
-      // Integrated campaign: the per-village settings live in the project's
+      // Integrated campaign: the project's `interventions` list lives in
       // additionalDetails under a key the typed model does not carry, so the
-      // project is read again as raw JSON and the block kept on the device.
+      // project is read again as raw JSON and the list kept on the device.
       // Never blocks project selection: on any failure the copy already on
       // the device stays in use.
       await IntegratedConfigStore.refresh(

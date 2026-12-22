@@ -3,131 +3,121 @@
 // lost when the preview is closed. On a phone or emulator:
 //   flutter run -t lib/integrated_campaign/demo/demo_main.dart
 // It cannot run in a browser (the app's database library is phone-only).
-// `test/integrated_campaign/screenshots_test.dart` renders it to pictures.
+// `test/integrated_campaign/recording_test.dart` records it as videos.
 import 'package:digit_data_model/data_model.dart';
 import 'package:flutter/material.dart';
 
+import '../condition_evaluator.dart';
 import '../integrated_config.dart';
 import '../integrated_data.dart';
 import '../integrated_service.dart';
 import '../pages/integrated_village_page.dart';
+import 'demo_register_page.dart';
 
 void main() => runApp(const DemoApp());
 
 const _villages = {
   'RAMPUR': 'Rampur',
-  'SITAPUR': 'Sitapur',
-  'DEVGAON': 'Devgaon',
   'MADHOPUR': 'Madhopur',
+  'DEVGAON': 'Devgaon',
 };
 
 final _dates = {
   '22 Dec 2026': DateTime(2026, 12, 22, 10),
-  '22 Jan 2027 (one month later)': DateTime(2027, 1, 22, 10),
+  '22 Jan 2027': DateTime(2027, 1, 22, 10),
+  '5 Feb 2027': DateTime(2027, 2, 5, 10),
+  '5 Apr 2027': DateTime(2027, 4, 5, 10),
 };
 
-const _sampleConfig = <String, Object?>{
-  'version': 1,
-  'interventions': [
+final _dec22 = DateTime(2026, 12, 22).millisecondsSinceEpoch;
+final _jan22 = DateTime(2027, 1, 22).millisecondsSinceEpoch;
+final _feb5 = DateTime(2027, 2, 5).millisecondsSinceEpoch;
+final _jan31 = DateTime(2027, 1, 31, 23, 59, 59).millisecondsSinceEpoch;
+final _mar31 = DateTime(2027, 3, 31, 23, 59, 59).millisecondsSinceEpoch;
+
+Map<String, Object?> _rule(
+  String condition,
+  String id,
+  String name, {
+  int quantity = 1,
+  int? perMembers,
+}) =>
     {
+      'condition': condition,
+      if (perMembers != null) 'perMembers': perMembers,
+      'ProductVariants': [
+        {'productVariantId': id, 'name': name, 'quantity': quantity},
+      ],
+    };
+
+Map<String, Object?> _polio(int startDate) => {
       'code': 'POLIO',
       'name': 'Polio',
-      'target': 'INDIVIDUAL',
-      'doseCriteria': [
-        {
-          'condition': 'age<60',
-          'ProductVariants': [
-            {'productVariantId': 'PVAR-OPV', 'name': 'OPV', 'quantity': 1},
-          ],
-        },
-      ],
-    },
-    {
+      'beneficiaryType': 'INDIVIDUAL',
+      'startDate': startDate,
+      'endDate': _mar31,
+      'doseCriteria': [_rule('age<60', 'PVAR-OPV', 'OPV')],
+    };
+
+Map<String, Object?> _smc(int startDate) => {
       'code': 'SMC',
       'name': 'SMC',
-      'target': 'INDIVIDUAL',
+      'beneficiaryType': 'INDIVIDUAL',
+      'startDate': startDate,
+      'endDate': _mar31,
       'doseCriteria': [
-        {
-          'condition': '3<=age<12',
-          'ProductVariants': [
-            {
-              'productVariantId': 'PVAR-SPAQ-75',
-              'name': 'SPAQ 75mg',
-              'quantity': 1,
-            },
-          ],
-        },
-        {
-          'condition': '12<=age<60',
-          'ProductVariants': [
-            {
-              'productVariantId': 'PVAR-SPAQ-150',
-              'name': 'SPAQ 150mg',
-              'quantity': 1,
-            },
-          ],
-        },
+        _rule('3<=age<12', 'PVAR-SPAQ-75', 'SPAQ 75mg'),
+        _rule('12<=age<60', 'PVAR-SPAQ-150', 'SPAQ 150mg'),
       ],
-    },
-    {
+    };
+
+Map<String, Object?> _bedNets(int startDate, [int? endDate]) => {
       'code': 'BEDNET',
       'name': 'Bed nets',
-      'target': 'HOUSEHOLD',
+      'beneficiaryType': 'HOUSEHOLD',
+      'startDate': startDate,
+      'endDate': endDate ?? _mar31,
       'doseCriteria': [
-        {
-          'condition': 'memberCount>=1',
-          'perMembers': 2,
-          'ProductVariants': [
-            {'productVariantId': 'PVAR-NET', 'name': 'Net', 'quantity': 1},
-          ],
-        },
+        _rule('memberCount>=1', 'PVAR-NET', 'Net', perMembers: 2),
       ],
-    },
-    {
+    };
+
+Map<String, Object?> _vitaminA(int startDate) => {
       'code': 'VITA',
       'name': 'Vitamin A',
-      'target': 'INDIVIDUAL',
+      'beneficiaryType': 'INDIVIDUAL',
+      'startDate': startDate,
+      'endDate': _mar31,
       'doseCriteria': [
-        {
-          'condition': 'age>=6 && age<60',
-          'ProductVariants': [
-            {
-              'productVariantId': 'PVAR-VITA',
-              'name': 'Vitamin A capsule',
-              'quantity': 1,
-            },
-          ],
-        },
+        _rule('age>=6 && age<60', 'PVAR-VITA', 'Vitamin A capsule'),
       ],
-    },
-  ],
-  'defaults': {
-    'POLIO': {'mode': 'REGISTER_AND_DELIVER'},
-  },
-  'villages': {
-    // 3 of 4 active; one of the 3 is register only.
-    'RAMPUR': {
-      'SMC': {'mode': 'REGISTER_ONLY', 'deliverFrom': '2027-01-22'},
-      'BEDNET': {'mode': 'REGISTER_AND_DELIVER'},
-      'VITA': {'mode': 'NOT_ACTIVE'},
-    },
-    'SITAPUR': {
-      'SMC': {'mode': 'REGISTER_AND_DELIVER'},
-      'BEDNET': {'mode': 'NOT_ACTIVE'},
-      'VITA': {'mode': 'REGISTER_AND_DELIVER'},
-    },
-    'DEVGAON': {
-      'POLIO': {'mode': 'NOT_ACTIVE'},
-      'BEDNET': {'mode': 'REGISTER_AND_DELIVER'},
-    },
-    // Two deliveries like Rampur, but only Polio is shared with it: here
-    // the second one is Vitamin A. No SMC and no Bed nets.
-    'MADHOPUR': {
-      'VITA': {'mode': 'REGISTER_AND_DELIVER'},
-      'SMC': {'mode': 'NOT_ACTIVE'},
-      'BEDNET': {'mode': 'NOT_ACTIVE'},
-    },
-  },
+    };
+
+Map<String, Object?> _ironTablets(int startDate) => {
+      'code': 'IFA',
+      'name': 'Iron tablets',
+      'beneficiaryType': 'INDIVIDUAL',
+      'startDate': startDate,
+      'endDate': _mar31,
+      'doseCriteria': [
+        _rule(
+          "gender=='FEMALE' && pregnant==true",
+          'PVAR-IFA',
+          'Iron tablet',
+          quantity: 30,
+        ),
+      ],
+    };
+
+/// One campaign, one project per village. Each project's
+/// `additionalDetails.interventions` lists what runs in that village, with
+/// the dates delivery is open. Every village here has one delivery live from
+/// 22 Dec and two that start later, so their dates overlap. All end on
+/// 31 Mar, except Devgaon's Bed nets, which end early on 31 Jan.
+final _projectInterventions = <String, List<Map<String, Object?>>>{
+  'RAMPUR': [_polio(_dec22), _smc(_jan22), _bedNets(_feb5)],
+  'MADHOPUR': [_vitaminA(_dec22), _polio(_jan22), _ironTablets(_feb5)],
+  'DEVGAON': [_bedNets(_dec22, _jan31), _vitaminA(_jan22), _smc(_feb5)],
 };
 
 class DemoApp extends StatelessWidget {
@@ -172,17 +162,42 @@ class DemoHome extends StatefulWidget {
 
 class _DemoHomeState extends State<DemoHome> {
   final _data = _demoData;
-  final _config = IntegratedCampaignConfig.parse(_sampleConfig).config!;
+
+  /// The settings of the selected village's own project.
+  IntegratedCampaignConfig get _config =>
+      IntegratedCampaignConfig.parse(_projectInterventions[_village]).config!;
   late String _village = widget.village;
   late String _date = widget.dateLabel ?? _dates.keys.first;
-  int _newFamilies = 0;
+
+  /// Which deliveries of the selected village read each question.
+  DemoQuestionUse _questionUse() {
+    final byVariable = <String, List<String>>{};
+    for (final intervention in _config.interventions) {
+      for (final criterion in intervention.criteria) {
+        for (final name in ConditionEvaluator.variablesIn(criterion.condition)) {
+          final list = byVariable.putIfAbsent(name, () => []);
+          if (!list.contains(intervention.name)) list.add(intervention.name);
+        }
+      }
+    }
+    List<String> of(List<String> names) => {
+          for (final name in names) ...?byVariable[name],
+        }.toList();
+
+    return DemoQuestionUse(
+      dateOfBirth: of(['age', 'ageInMonths', 'ageInYears']),
+      memberCount: of(['memberCount']),
+      gender: of(['gender']),
+      pregnant: of(['pregnant']),
+    );
+  }
 
   void _open() {
     final service = IntegratedVisitService(
       config: _config,
       data: _data,
       context: IntegratedContext(
-        projectId: 'DEMO-PROJECT',
+        projectId: 'PROJECT-$_village',
         tenantId: 'demo',
         userUuid: 'DEMO-WORKER',
         beneficiaryType: BeneficiaryType.individual,
@@ -196,14 +211,19 @@ class _DemoHomeState extends State<DemoHome> {
         builder: (_) => IntegratedVillagePage(
           service: service,
           settingsSavedAt: DateTime(2026, 12, 21).millisecondsSinceEpoch,
-          onRegisterNew: (_) async {
+          onRegisterNew: (pageContext) async {
             // Stands in for the app's registration form.
-            _newFamilies++;
-            final id = 'NEW-$_newFamilies';
-            _data.addFamily(id, _village, 4, [
-              ('New Family $_newFamilies', '01/01/1992'),
-              ('New Child $_newFamilies', '15/06/2025'),
-            ]);
+            final family = await Navigator.of(pageContext).push<DemoFamily>(
+              MaterialPageRoute(
+                builder: (_) => DemoRegisterPage(
+                  village: _villages[_village]!,
+                  use: _questionUse(),
+                ),
+              ),
+            );
+            if (family == null) return;
+            final id = 'NEW-${_data.households.length + 1}';
+            _data.addFamily(id, _village, family.memberCount, family.people);
             final visit = await service.loadHousehold('HH-$id');
             if (visit != null) await service.ensureEnrolled(visit);
           },
@@ -220,11 +240,13 @@ class _DemoHomeState extends State<DemoHome> {
         padding: const EdgeInsets.all(16),
         children: [
           const Text(
-            'Sample data only. One campaign with Polio, SMC, Bed nets and '
-            'Vitamin A. Pick a village and a date, then open the visit.',
+            'Sample data only. One campaign; each village has its own '
+            'project with its own deliveries and dates. Pick a village and '
+            'a date, then open the visit.',
           ),
           const SizedBox(height: 16),
           DropdownButtonFormField<String>(
+            key: const Key('demo-village'),
             value: _village,
             decoration: const InputDecoration(
               labelText: 'Village',
@@ -238,6 +260,7 @@ class _DemoHomeState extends State<DemoHome> {
           ),
           const SizedBox(height: 16),
           DropdownButtonFormField<String>(
+            key: const Key('demo-date'),
             value: _date,
             decoration: const InputDecoration(
               labelText: "Today's date on the phone",
@@ -251,15 +274,17 @@ class _DemoHomeState extends State<DemoHome> {
           ),
           const SizedBox(height: 24),
           FilledButton.icon(
+            key: const Key('demo-open'),
             onPressed: _open,
             icon: const Icon(Icons.diversity_1),
             label: const Text('Open Integrated Visit'),
           ),
           const SizedBox(height: 24),
           Text('Delivery records saved so far: ${_data.taskRecords.length}'),
-          for (final task in _data.taskRecords.reversed.take(12))
+          for (final task in _data.taskRecords.reversed.take(16))
             Text(
-              '• ${_field(task, 'interventionName')}: '
+              '• ${task.address?.locality?.name ?? ''}: '
+              '${_field(task, 'interventionName')} to '
               '${_data.nameOf(_field(task, 'integratedSubjectId'))} '
               '(${task.resources?.map((r) => r.quantity).join('+')})',
               style: Theme.of(context).textTheme.bodySmall,
@@ -295,39 +320,19 @@ class _MemoryData implements IntegratedDataSource {
   final taskRecords = <TaskModel>[];
 
   void seed() {
-    addFamily('DEVI', 'RAMPUR', 5, [
-      ('Sunita Devi', '01/05/1996'),
-      ('Baby Devi', '10/04/2026'),
-      ('Ravi Devi', '30/11/2022'),
+    addFamily('DEVI', 'RAMPUR', 5, const [
+      DemoPerson(name: 'Sunita Devi', dateOfBirth: '01/05/1996', female: true),
+      DemoPerson(name: 'Ravi Devi', dateOfBirth: '30/11/2022', female: false),
     ], enrol: true);
-    addFamily('KHAN', 'RAMPUR', 2, [
-      ('Imran Khan', '02/02/1990'),
+    addFamily('VERMA', 'MADHOPUR', 4, const [
+      DemoPerson(name: 'Anita Verma', dateOfBirth: '11/11/1993', female: true),
+      DemoPerson(name: 'Kabir Verma', dateOfBirth: '05/12/2024', female: false),
     ], enrol: true);
-    addFamily('YADAV', 'RAMPUR', 6, [
-      ('Meena Yadav', '12/08/1988'),
-      ('Pinky Yadav', '03/03/2024'),
-      ('Golu Yadav', null),
-    ], enrol: true);
-    addFamily('SINGH', 'SITAPUR', 4, [
-      ('Harpreet Singh', '20/10/1991'),
-      ('Simran Singh', '05/09/2025'),
-    ], enrol: true);
-    addFamily('PATEL', 'SITAPUR', 3, [
-      ('Kiran Patel', '14/02/1995'),
-      ('Aarav Patel', '01/12/2023'),
-    ], enrol: true);
-    addFamily('VERMA', 'MADHOPUR', 5, [
-      ('Anita Verma', '11/11/1993'),
-      ('Kabir Verma', '05/12/2024'),
-      ('Tara Verma', '20/08/2026'),
-    ], enrol: true);
-    addFamily('ANSARI', 'MADHOPUR', 3, [
-      ('Salma Ansari', '07/07/1997'),
-      ('Zoya Ansari', '15/10/2023'),
-    ], enrol: true);
-    addFamily('TIWARI', 'DEVGAON', 7, [
-      ('Ramesh Tiwari', '09/09/1980'),
-      ('Chhotu Tiwari', '18/07/2024'),
+    addFamily('TIWARI', 'DEVGAON', 3, const [
+      DemoPerson(
+          name: 'Ramesh Tiwari', dateOfBirth: '09/09/1980', female: false),
+      DemoPerson(
+          name: 'Chhotu Tiwari', dateOfBirth: '18/07/2024', female: false),
     ], enrol: true);
   }
 
@@ -349,7 +354,7 @@ class _MemoryData implements IntegratedDataSource {
     String id,
     String village,
     int memberCount,
-    List<(String, String?)> family, {
+    List<DemoPerson> family, {
     bool enrol = false,
   }) {
     final householdId = 'HH-$id';
@@ -363,14 +368,24 @@ class _MemoryData implements IntegratedDataSource {
       ),
     ));
     for (var i = 0; i < family.length; i++) {
+      final person = family[i];
       final personId = 'IND-$id-$i';
       people.add(IndividualModel(
         clientReferenceId: personId,
         tenantId: 'demo',
-        dateOfBirth: family[i].$2,
+        dateOfBirth: person.dateOfBirth,
+        gender: person.female == null
+            ? null
+            : (person.female! ? Gender.female : Gender.male),
         name: NameModel(
           individualClientReferenceId: personId,
-          givenName: family[i].$1,
+          givenName: person.name,
+        ),
+        // The extra registration answer travels on the individual, the same
+        // place the real form keeps its additional fields.
+        additionalFields: IndividualAdditionalFields(
+          version: 1,
+          fields: [AdditionalField('pregnant', person.pregnant.toString())],
         ),
       ));
       members.add(HouseholdMemberModel(
@@ -382,7 +397,7 @@ class _MemoryData implements IntegratedDataSource {
       if (enrol) {
         enrolmentRecords.add(ProjectBeneficiaryModel(
           clientReferenceId: 'ENR-$personId',
-          projectId: 'DEMO-PROJECT',
+          projectId: 'PROJECT-$village',
           beneficiaryClientReferenceId: personId,
           dateOfRegistration: 0,
         ));
@@ -416,7 +431,9 @@ class _MemoryData implements IntegratedDataSource {
     List<String> beneficiaryIds,
   ) async =>
       enrolmentRecords
-          .where((e) => beneficiaryIds.contains(e.beneficiaryClientReferenceId))
+          .where((e) =>
+              e.projectId == projectId &&
+              beneficiaryIds.contains(e.beneficiaryClientReferenceId))
           .toList();
 
   @override

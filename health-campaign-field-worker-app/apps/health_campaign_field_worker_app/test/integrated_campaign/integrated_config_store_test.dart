@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:health_campaign_field_worker_app/integrated_campaign/integrated_config.dart';
 import 'package:health_campaign_field_worker_app/integrated_campaign/integrated_config_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -11,7 +10,7 @@ void main() {
   Map<String, dynamic> projectJson({Object? block, bool asString = false}) {
     final details = <String, dynamic>{
       'projectType': {'code': 'MR-DN'},
-      if (block != null) 'integratedCampaign': block,
+      if (block != null) 'interventions': block,
     };
 
     return {
@@ -45,10 +44,10 @@ void main() {
     IntegratedConfigStore.resetCache();
     final stored = await IntegratedConfigStore.load('P1');
     expect(stored!.config.interventions.map((e) => e.code),
-        ['POLIO', 'SMC', 'BEDNET', 'VITA']);
+        ['POLIO', 'SMC', 'BEDNET']);
     expect(
-      stored.config.settingFor('SMC', ['RAMPUR']).mode,
-      VillageDeliveryMode.registerOnly,
+      stored.config.intervention('SMC')!.startDate,
+      DateTime(2027, 1, 22).millisecondsSinceEpoch,
     );
     expect(stored.savedAt, dec22.millisecondsSinceEpoch);
   });
@@ -111,7 +110,33 @@ void main() {
 
     expect(outcome, IntegratedRefreshOutcome.invalid);
     expect(IntegratedConfigStore.cached('P1')!.config.interventions,
-        hasLength(4));
+        hasLength(3));
+  });
+
+  test('a project whose list is empty removes the stored copy', () async {
+    await IntegratedConfigStore.save('P1', sampleConfigJson());
+
+    final outcome = await IntegratedConfigStore.refresh(
+      projectId: 'P1',
+      fetchProject: () async => projectJson(block: <dynamic>[]),
+    );
+
+    expect(outcome, IntegratedRefreshOutcome.removed);
+    expect(IntegratedConfigStore.cached('P1'), isNull);
+  });
+
+  test('two village projects of one campaign keep different lists', () async {
+    await IntegratedConfigStore.save('RAMPUR-PROJECT', sampleConfigJson());
+    await IntegratedConfigStore.save('MADHOPUR-PROJECT', madhopurConfigJson());
+    IntegratedConfigStore.resetCache();
+
+    final rampur = await IntegratedConfigStore.load('RAMPUR-PROJECT');
+    final madhopur = await IntegratedConfigStore.load('MADHOPUR-PROJECT');
+
+    expect(rampur!.config.interventions.map((e) => e.code),
+        ['POLIO', 'SMC', 'BEDNET']);
+    expect(madhopur!.config.interventions.map((e) => e.code),
+        ['POLIO', 'VITA']);
   });
 
   test('each project has its own copy', () async {

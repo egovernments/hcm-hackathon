@@ -38,7 +38,7 @@ class StoredIntegratedConfig {
   final List<String> problems;
 }
 
-/// Keeps the `integratedCampaign` block of each project on the device.
+/// Keeps the `interventions` list of each project on the device.
 ///
 /// The app's typed project model drops keys it does not know, so the block
 /// is read from the raw project JSON at project selection and stored here.
@@ -101,7 +101,8 @@ class IntegratedConfigStore {
     _setCache(projectId, null);
   }
 
-  /// Finds the block inside one project of a project-search response.
+  /// Finds the `interventions` list inside one project of a project-search
+  /// response.
   /// `additionalDetails` is normally an object; a JSON string is accepted too.
   static Object? blockFromProjectJson(Object? project) {
     if (project is! Map) return null;
@@ -115,7 +116,11 @@ class IntegratedConfigStore {
     }
     if (details is! Map) return null;
 
-    return details[IntegratedCampaignConfig.additionalDetailsKey];
+    final block = details[IntegratedCampaignConfig.additionalDetailsKey];
+    // An empty list means the same as no list: nothing is set up.
+    if (block is List && block.isEmpty) return null;
+
+    return block;
   }
 
   /// Downloads the project again as raw JSON. Returns null when the project

@@ -7,23 +7,27 @@ import '../visit_planner.dart';
 String formatDay(int epochMillis) => DateFormat('d MMM yyyy')
     .format(DateTime.fromMillisecondsSinceEpoch(epochMillis));
 
-/// "Register and deliver", "Register only, delivery from 22 Jan 2027", ...
-String describeSetting(IntegratedStrings t, VillageSetting setting, int now) {
-  final from = setting.deliverFrom;
-  final opensLater = from != null && from > now;
-  if (setting.mode == VillageDeliveryMode.registerOnly) {
-    if (from == null) return t('INTEGRATED_MODE_REGISTER_ONLY');
-    if (opensLater) {
-      return t('INTEGRATED_MODE_REGISTER_ONLY_FROM', {'date': formatDay(from)});
-    }
+/// "Delivery is live until 31 Mar 2027", "Register now, delivery from
+/// 22 Jan 2027" or "Delivery closed on 31 Mar 2027".
+String describeWindow(IntegratedStrings t, Intervention intervention, int now) {
+  switch (intervention.phaseAt(now)) {
+    case InterventionPhase.upcoming:
+      return t(
+        'INTEGRATED_PHASE_UPCOMING',
+        {'date': formatDay(intervention.startDate!)},
+      );
+    case InterventionPhase.closed:
+      return t(
+        'INTEGRATED_PHASE_CLOSED',
+        {'date': formatDay(intervention.endDate!)},
+      );
+    case InterventionPhase.live:
+      final end = intervention.endDate;
 
-    return t('INTEGRATED_MODE_DELIVER');
+      return end == null
+          ? t('INTEGRATED_PHASE_LIVE')
+          : t('INTEGRATED_PHASE_LIVE_UNTIL', {'date': formatDay(end)});
   }
-  if (opensLater) {
-    return t('INTEGRATED_MODE_DELIVER_FROM', {'date': formatDay(from)});
-  }
-
-  return t('INTEGRATED_MODE_DELIVER');
 }
 
 String describeAge(IntegratedStrings t, VisitPerson person, DateTime now) {
@@ -52,12 +56,12 @@ String describeLine(IntegratedStrings t, VisitLine line) {
           : t('INTEGRATED_STATUS_DONE_ON', {'date': formatDay(on)});
     case VisitLineStatus.needsInfo:
       return t('INTEGRATED_STATUS_NEEDS_INFO', {'what': line.missingInfo ?? ''});
-    case VisitLineStatus.roundClosed:
-      final opens = line.opensOn;
+    case VisitLineStatus.closed:
+      final closed = line.closedOn;
 
-      return opens == null
-          ? t('INTEGRATED_STATUS_ROUND_CLOSED')
-          : t('INTEGRATED_STATUS_ROUND_FROM', {'date': formatDay(opens)});
+      return closed == null
+          ? t('INTEGRATED_STATUS_CLOSED')
+          : t('INTEGRATED_STATUS_CLOSED_ON', {'date': formatDay(closed)});
     case VisitLineStatus.notEligible:
       return '';
   }
