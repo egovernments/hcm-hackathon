@@ -46,7 +46,14 @@ cd team-unknown/field-watch
    FIELDWATCH_DB_URL=jdbc:postgresql://db:5432/fieldwatch
    FIELDWATCH_DB_USER=fieldwatch
    FIELDWATCH_DB_PASSWORD='<the same text as db/secrets/db_password>'
-   FIELDWATCH_ACCESS_TOKEN='<long random text>'
+   # Sign-in (PR 32, 35). Demo supervisors fs-001..., ds-01..., cm and tester all use one password; only its hash goes here.
+   FIELDWATCH_DEMO=true
+   FIELDWATCH_DEMO_PASSWORD_HASH='<htpasswd -nbBC 10 "" "the-demo-password" | tr -d ":\n">'
+   FIELDWATCH_DEMO_MAIL_TO=
+   # Optional named users with their own passwords: user_id:bcrypt_hash, comma-separated
+   FIELDWATCH_AUTH_USERS=''
+   # Optional: the dashboard's address, so the browser may call the engine
+   FIELDWATCH_ALLOWED_ORIGINS=
    FIELDWATCH_SALT='<long random text, 16 characters or more>'
    CLICKHOUSE_URL=https://clickhouse.hack.digit.org
    CLICKHOUSE_USER=unknown
@@ -66,6 +73,8 @@ cd team-unknown/field-watch
    ```
 
 4. **Check it:** `https://api-unknown.hack.digit.org/health` should show `"data":"ready"`. `/docs` lists every call.
+   Sign in with `POST /api/login` as `tester` and the demo password; `GET /api/me` shows the tester's block.
+   The demo supervisors are made when the day first loads, only if the `assignment` table is empty.
 
 To update the engine, run `git pull`, then `cd engine && hack-deploy api --mem 2Gi` again. Do not redeploy `db` unless you mean to empty it.
 
