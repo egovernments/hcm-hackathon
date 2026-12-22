@@ -122,6 +122,8 @@ ul,ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:
 .fi .fm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;opacity:.82}
 .fi .fw{font-family:var(--mono);font-size:10.5px;white-space:nowrap;opacity:.7}
 .empty{padding:16px 15px;font-size:12.5px;opacity:.7}
+body:not(.tv).show-board #list,body:not(.tv).show-board #h-teams,
+body:not(.tv).show-board .feed,body:not(.tv).show-board #h-feed{display:none}
 footer{margin-top:28px;font-size:11.5px;opacity:.72;border-top:1.5px solid var(--line-soft);
  padding-top:14px;line-height:1.7}
 footer a{text-decoration:underline;font-weight:650}
@@ -231,7 +233,7 @@ body.tv .feed{display:none}
   <h2 id="h-board">Quality leaderboard</h2>
   <ol id="board"></ol>
 
-  <h2>Latest commits</h2>
+  <h2 id="h-feed">Latest commits</h2>
   <div class="feed" id="feed"></div>
 
   <footer id="foot"></footer>
@@ -377,7 +379,9 @@ function render(){
   document.getElementById("foot").innerHTML =
     `Not showing up here? Add your GitHub username to
      <a href="${repoUrl}/blob/main/hackathon/teams.yml">hackathon/teams.yml</a> —
-     only commits from listed members are counted.<br>
+     only commits from listed members are counted.
+     How scoring works:
+     <a href="${repoUrl}/blob/main/hackathon/README.md#quality-leaderboard">the rubric</a>.<br>
      Each bar is ${data.bucket_hours} hours across the 3 days. All branches scanned
      (${data.branches_scanned}). Bot commits ignored. Page refreshes every minute ·
      <a href="${repoUrl}">${esc(data.repo)}</a>
@@ -457,7 +461,7 @@ async function load(){
 }
 if (TV) document.body.classList.add("tv");
 load();
-if (TV && PIN === "board") document.body.classList.add("show-board");
+if (PIN === "board") document.body.classList.add("show-board");
 if (TV && !PIN){
   // Alternate the two views so the wall shows both without anyone touching it.
   setInterval(() => {
