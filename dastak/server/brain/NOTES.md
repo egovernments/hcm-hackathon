@@ -24,17 +24,37 @@ error message, not in a request dump.
   (`output_config.format` pins the JSON schema), hand validation on top, one
   retry quoting the parse error, then a safe "say Dastak done again" result.
 - `prompt.ts` — system prompt + user content, built entirely from
-  `config/tenants/kb.json`. Deterministic per config, so it prompt-caches.
+  `config/tenants/kb.json` plus the SOP file it points at. Deterministic per
+  config, so it prompt-caches.
 - `schema.ts` — the model output schema and `parseModelOutput`. Note:
   nullable enums must be `anyOf: [{enum}, {type: null}]` — the API rejects
   `type: ['string','null']` combined with `enum`.
 - `rules.ts` — deterministic enforcement of every gap promise: the blocking
-  whitelist (mandatory voice fields, `blockingIfMissed` SOP lines), optional
-  fields never gap, at most 3 advisory gaps spoken, round-2 dedupe, allClear.
+  whitelist (mandatory voice fields, SOP steps marked `ifMissed: "blocking"`
+  in the SOP file), optional fields never gap, at most 3 advisory gaps
+  spoken, round-2 dedupe, allClear. Nothing about which steps block lives in
+  code.
 - `config.ts` — brain-typed view of the tenant config (campaign block, SPAQ 1
   and SPAQ 2 bands, vomiting/skip rules) without touching the shared loader.
+  Also loads the SOP scenarios from `config/sops/<sop>.json` (named by the
+  tenant's `sop` key) — the tenant file's own `sopScenarios` array stays
+  empty, kept only because the shared loader requires the key.
 - `env.ts` — key + model. Model defaults to `claude-sonnet-5-6` per the build
   plan; override with `BRAIN_MODEL`. Verified live against the API.
+
+## How to add a campaign's SOPs
+
+SOPs live in one file per campaign, `config/sops/<name>.json`. To stand up a
+new campaign: copy `config/sops/smc.json`, edit the scenarios (id, cues,
+requiredActions, messages, hcmOutcome), set each step's `ifMissed` to
+`"blocking"` or `"advisory"`, and point the tenant config at it
+(`"sop": "<name>"` in `config/tenants/<tenant>.json`). Blocking steps stop the
+visit until fixed; advisory steps are read out once and never stop it. Keep
+`"draft": true` until the campaign's real SOP replaces the wording. Name and
+age blocking comes from the tenant's `mandatoryFields`, not from SOP steps.
+
+Since 22 Dec 2026 the SMC file marks "dose watched" and "give the health
+talk" advisory: HCM has no delivery checklist for this campaign.
 
 ## How to run
 
@@ -45,12 +65,13 @@ Nothing runs standalone; S1's server imports `analyseVisit`. Needs
 
 - `npm run test:brain` — no API, no key: contract parsing (including
   per-child index bounds), gap cap, blocking whitelist, round-2 merging,
-  retry/fallback with a faked model call. 14 tests.
+  retry/fallback with a faked model call. 15 tests.
 - `npm run eval:brain` — the 11 scripted households against the real API.
-  Last full run (22 Dec 2026, `claude-sonnet-5-6`): scenarios 11/11,
-  hcmOutcome 11/11, mandatory fields 100%, names 100%, SOP misses 4/4,
-  per-child line failures 0, optional-field gaps 0, round 2 4/4; response
-  time avg 8.2 s / max 11.7 s against the 8 s target — the only miss.
+  Last full run (22 Dec 2026, `claude-sonnet-5-6`, after the SOP-file
+  refactor): scenarios 11/11, hcmOutcome 11/11, mandatory fields 100%,
+  names 100%, SOP misses 4/4 (H2's health talk now advisory), per-child
+  line failures 0, optional-field gaps 0, round 2 4/4; response time avg
+  8.4 s / max 13.8 s against the 8 s target — the only miss.
 - `fixtures/` — H1–H11 from `specs/smc-scenarios.md` (H12–H15 are not brain
   fixtures: skip, revisit, duplicate-prompt and cancel are voice-flow work).
   H2/H4/H6/H8 are 2-round visits. H1/H4 carry "okay", H9 "done"/"same",
