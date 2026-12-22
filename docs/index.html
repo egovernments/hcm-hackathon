@@ -3,115 +3,123 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>HCM Hackathon — who's coding</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚪</text></svg>">
+<title>Health Campaign Hackathon — who's coding</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='18' fill='%23FFD400'/><text x='50' y='74' font-size='62' font-family='sans-serif' font-weight='bold' text-anchor='middle' fill='%23111'>H</text></svg>">
 <style>
 *,*::before,*::after{box-sizing:border-box}
 :root{
- --ground:#EFF2F5;--surface:#fff;--sunk:#E4E9ED;--ink:#141A20;--muted:#58636D;
- --faint:#8A949D;--line:#DAE0E6;--accent:#1D6FB8;
- --live:#2F7D4F;--live-bg:#E2F0E8;
- --today:#1D6FB8;--today-bg:#E2EDF8;
- --week:#B07012;--week-bg:#F7EEDE;
- --quiet:#8A949D;--quiet-bg:#EAEEF1;
- --on-fill:#fff;
+ --ground:#FFD400;--surface:#FFE45C;--ink:#111111;--muted:#5C4408;--faint:#6B5F33;
+ --line:#111111;--line-soft:rgba(17,17,17,.22);
+ --live:#111111;--live-on:#FFD400;
+ --recent:#0F5C3A;--earlier:#5C4408;--quiet:#6B5F33;
+ --hot:#8A3214;
  --sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
- --ground:#0D1114;--surface:#151A1F;--sunk:#212930;--ink:#E9EDF0;--muted:#8D98A3;
- --faint:#6B757E;--line:#232A31;--accent:#3E8CBF;
- --live:#49A86E;--live-bg:#152318;
- --today:#3E8CBF;--today-bg:#13232E;
- --week:#C2842E;--week-bg:#231B0F;
- --quiet:#6B757E;--quiet-bg:#1C2329;
- --on-fill:#0D1114}}
+ --ground:#111111;--surface:#1C1C1A;--ink:#F7F3E8;--muted:#C9BE93;--faint:#8A8370;
+ --line:#FFD400;--line-soft:rgba(255,212,0,.28);
+ --live:#FFD400;--live-on:#111111;
+ --recent:#5FD39B;--earlier:#E0B44A;--quiet:#8A8370;
+ --hot:#F08A63}}
 :root[data-theme="dark"]{
- --ground:#0D1114;--surface:#151A1F;--sunk:#212930;--ink:#E9EDF0;--muted:#8D98A3;
- --faint:#6B757E;--line:#232A31;--accent:#3E8CBF;
- --live:#49A86E;--live-bg:#152318;
- --today:#3E8CBF;--today-bg:#13232E;
- --week:#C2842E;--week-bg:#231B0F;
- --quiet:#6B757E;--quiet-bg:#1C2329;
- --on-fill:#0D1114}
+ --ground:#111111;--surface:#1C1C1A;--ink:#F7F3E8;--muted:#C9BE93;--faint:#8A8370;
+ --line:#FFD400;--line-soft:rgba(255,212,0,.28);
+ --live:#FFD400;--live-on:#111111;
+ --recent:#5FD39B;--earlier:#E0B44A;--quiet:#8A8370;
+ --hot:#F08A63}
 body{margin:0;background:var(--ground);color:var(--ink);font-family:var(--sans);
  font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}
-.wrap{max-width:900px;margin:0 auto;padding:32px 20px 64px}
-header{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap}
-h1{font-size:26px;font-weight:660;letter-spacing:-.022em;margin:0}
-.sub{color:var(--muted);font-size:13.5px;margin:5px 0 0}
-.status{margin-left:auto;text-align:right;font-family:var(--mono);font-size:11px;
- color:var(--faint);display:flex;align-items:center;gap:7px}
-.dot{width:8px;height:8px;border-radius:50%;background:var(--live);display:inline-block}
-.dot.stale{background:var(--quiet)}
-@keyframes beat{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.82)}}
-.dot.beat{animation:beat 2.4s ease-in-out infinite}
+.wrap{max-width:940px;margin:0 auto;padding:34px 22px 64px}
+
+.eyebrow{font-size:12px;font-weight:800;letter-spacing:.16em;text-transform:uppercase}
+header{display:flex;align-items:flex-end;gap:20px;flex-wrap:wrap;
+ border-bottom:3px solid var(--line);padding-bottom:16px}
+h1{font-size:56px;font-weight:850;letter-spacing:-.035em;line-height:.92;margin:4px 0 0}
+.sub{font-size:14px;font-weight:600;margin:8px 0 0}
+.clock{margin-left:auto;text-align:right}
+.day{font-size:30px;font-weight:850;letter-spacing:-.03em;line-height:1}
+.left{font-family:var(--mono);font-size:12.5px;font-weight:700;margin-top:4px}
+.pulse{display:flex;align-items:center;gap:6px;justify-content:flex-end;margin-top:6px;
+ font-family:var(--mono);font-size:10.5px;text-transform:uppercase;letter-spacing:.08em}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ink);display:inline-block}
+@keyframes beat{0%,100%{opacity:1}50%{opacity:.25}}
+.dot.beat{animation:beat 2s ease-in-out infinite}
+.dot.stale{background:var(--quiet);animation:none}
 @media (prefers-reduced-motion:reduce){.dot.beat{animation:none}}
 
+.track{height:8px;background:var(--line-soft);border-radius:99px;margin:14px 0 0;
+ overflow:hidden}
+.track i{display:block;height:100%;background:var(--ink);border-radius:99px}
+
 .tiles{display:grid;gap:10px;margin-top:22px;
- grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
-.tile{border-radius:8px;padding:13px 15px;display:flex;flex-direction:column;gap:3px;
- color:var(--on-fill)}
-.tile .v{font-size:27px;font-weight:660;letter-spacing:-.025em;line-height:1.05;
+ grid-template-columns:repeat(auto-fit,minmax(152px,1fr))}
+.tile{border:2.5px solid var(--line);border-radius:10px;padding:13px 15px;
+ background:var(--surface)}
+.tile.fill{background:var(--live);border-color:var(--live);color:var(--live-on)}
+.tile .v{font-size:32px;font-weight:850;letter-spacing:-.03em;line-height:1;
  font-variant-numeric:tabular-nums}
-.tile .k{font-size:12px;opacity:.9}
-.t-live{background:var(--live)}.t-today{background:var(--today)}
-.t-week{background:var(--week)}.t-quiet{background:var(--quiet)}
+.tile .k{font-size:11.5px;font-weight:650;margin-top:3px}
 
-h2{font-size:12px;font-family:var(--mono);letter-spacing:.08em;text-transform:uppercase;
- color:var(--faint);font-weight:500;margin:30px 0 10px}
-ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
-.row{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--tier);
- border-radius:7px;padding:12px 15px}
-.row.quiet{opacity:.6}
+h2{font-size:11.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;
+ margin:32px 0 10px}
+ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:9px}
+.row{background:var(--surface);border:2.5px solid var(--tier);border-radius:10px;
+ padding:12px 15px}
+.row.now{background:var(--live);color:var(--live-on);border-color:var(--live)}
+.row.quiet{border-style:dashed;border-color:var(--line-soft);opacity:.72}
 .top{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
-.badge{width:26px;height:26px;border-radius:7px;background:var(--tier);color:var(--on-fill);
- display:grid;place-items:center;font-size:12px;font-weight:700;flex:none}
-.team{font-weight:620;font-size:15.5px}
-.uc{font-family:var(--mono);font-size:11px;background:var(--sunk);color:var(--muted);
- border-radius:4px;padding:2px 6px}
-.uc.none{background:transparent;color:var(--faint)}
-.when{margin-left:auto;font-family:var(--mono);font-size:11px;font-weight:600;
- color:var(--tier);background:var(--tier-bg);border-radius:999px;padding:3px 9px;
- white-space:nowrap}
-.streak{font-size:11px;font-weight:600;color:var(--tier);background:var(--tier-bg);
- border-radius:999px;padding:3px 8px;white-space:nowrap}
-.msg{margin-top:7px;font-size:13.5px;overflow-wrap:anywhere}
-.msg.none{color:var(--faint);font-size:12.5px}
-.by{color:var(--muted)}
-.sha{font-family:var(--mono);font-size:11px;color:var(--faint)}
-.meta{display:flex;align-items:center;gap:7px 13px;margin-top:10px;flex-wrap:wrap}
-.spark{display:inline-flex;align-items:flex-end;gap:2px;height:16px}
-.spark i{width:5px;background:var(--tier);border-radius:1px;display:block}
-.stat{font-family:var(--mono);font-size:11.5px;color:var(--muted);
+.badge{width:28px;height:28px;border-radius:8px;border:2.5px solid currentColor;
+ display:grid;place-items:center;font-size:11.5px;font-weight:850;flex:none}
+.row.now .badge{background:var(--live-on);color:var(--live);border-color:var(--live-on)}
+.team{font-weight:800;font-size:16px;letter-spacing:-.015em}
+.uc{font-family:var(--mono);font-size:10.5px;font-weight:700;border:1.5px solid currentColor;
+ border-radius:5px;padding:1px 6px;opacity:.75}
+.when{margin-left:auto;font-family:var(--mono);font-size:11px;font-weight:800;
+ text-transform:uppercase;letter-spacing:.06em;white-space:nowrap}
+.msg{margin-top:8px;font-size:13.5px;font-weight:550;overflow-wrap:anywhere}
+.msg.none{font-size:12.5px;font-weight:500;opacity:.7}
+.by{font-weight:700}
+.sha,.br{font-family:var(--mono);font-size:10.5px;opacity:.65}
+.meta{display:flex;align-items:center;gap:7px 12px;margin-top:10px;flex-wrap:wrap}
+.spark{display:inline-flex;align-items:flex-end;gap:2px;height:18px}
+.spark i{width:6px;background:currentColor;border-radius:1px;display:block}
+.stat{font-family:var(--mono);font-size:11px;font-weight:600;
  font-variant-numeric:tabular-nums}
-.stat b{color:var(--ink);font-weight:660}
-.mod{font-size:11px;color:var(--muted);background:var(--sunk);border-radius:4px;
- padding:1.5px 6px}
-.ppl{font-size:11.5px;color:var(--faint)}
+.stat b{font-weight:850}
+.mod{font-size:10.5px;font-weight:650;border:1.5px solid currentColor;border-radius:5px;
+ padding:1px 6px;opacity:.8}
+.ppl{font-size:11px;opacity:.72}
 
-.feed{background:var(--surface);border:1px solid var(--line);border-radius:7px;
- padding:4px 0;overflow:hidden}
-.fi{display:flex;gap:10px;align-items:baseline;padding:8px 15px;font-size:13px;
- border-bottom:1px solid var(--line)}
+.feed{border:2.5px solid var(--line);border-radius:10px;overflow:hidden;
+ background:var(--surface)}
+.fi{display:flex;gap:11px;align-items:baseline;padding:9px 15px;font-size:13px;
+ border-bottom:1.5px solid var(--line-soft)}
 .fi:last-child{border-bottom:none}
-.fi .ft{font-weight:600;font-size:12px;white-space:nowrap}
-.fi .fm{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
-.fi .fw{font-family:var(--mono);font-size:11px;color:var(--faint);white-space:nowrap}
-.empty{color:var(--faint);font-size:12.5px;padding:14px 15px}
-footer{margin-top:28px;color:var(--faint);font-size:12px}
-a{color:var(--accent)}
-:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.fi .ft{font-weight:800;font-size:12px;white-space:nowrap}
+.fi .fm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;opacity:.82}
+.fi .fw{font-family:var(--mono);font-size:10.5px;white-space:nowrap;opacity:.7}
+.empty{padding:16px 15px;font-size:12.5px;opacity:.7}
+footer{margin-top:28px;font-size:11.5px;opacity:.72;border-top:1.5px solid var(--line-soft);
+ padding-top:14px}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
     <div>
+      <div class="eyebrow">Health Campaign Hackathon</div>
       <h1>Knock knock</h1>
       <p class="sub" id="sub">Loading…</p>
     </div>
-    <div class="status"><span class="dot beat" id="dot"></span><span id="status">connecting</span></div>
+    <div class="clock">
+      <div class="day" id="day">—</div>
+      <div class="left" id="left"></div>
+      <div class="pulse"><span class="dot beat" id="dot"></span><span id="status">connecting</span></div>
+    </div>
   </header>
+  <div class="track"><i id="prog" style="width:0%"></i></div>
 
   <div class="tiles" id="tiles"></div>
 
@@ -124,34 +132,45 @@ a{color:var(--accent)}
   <footer id="foot"></footer>
 </div>
 <script>
-const REFRESH = 120000;               // 2 minutes
+const REFRESH = 60000;                 // 1 minute
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c =>
   ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
 function ago(iso){
   const s = (Date.now() - new Date(iso).getTime())/1000;
   if (s < 90)    return "just now";
-  if (s < 3600)  return Math.floor(s/60) + " min ago";
-  if (s < 86400) return Math.floor(s/3600) + " hr ago";
+  if (s < 3600)  return Math.floor(s/60) + "m ago";
+  if (s < 86400) return Math.floor(s/3600) + "h ago";
   return Math.floor(s/86400) + "d ago";
 }
 
-// Colour encodes how recently a team pushed. Every tier carries a text label
-// too, so the tier is never communicated by colour alone.
+// A 72-hour sprint, so the tiers are hours not days. Each carries a text
+// label — colour and fill are never the only signal.
 function tier(iso){
   if (!iso) return "quiet";
   const h = (Date.now() - new Date(iso).getTime())/3600000;
-  if (h < 1)  return "live";
-  if (h < 24) return "today";
-  if (h < 168) return "week";
+  if (h < 0.5) return "live";
+  if (h < 2)   return "recent";
+  if (h < 12)  return "earlier";
   return "quiet";
 }
-const TIER_LABEL = {live:"coding now", today:"today", week:"this week", quiet:"quiet"};
+const LABEL = {live:"coding now", recent:"just pushed", earlier:"earlier today", quiet:"quiet"};
 
 let data = null, fetchedAt = 0;
 
 function render(){
   if (!data) return;
+  const start = new Date(data.start), end = new Date(data.end), now = Date.now();
+  const span = end - start, done = Math.min(Math.max(now - start, 0), span);
+  const dayN = Math.min(3, Math.max(1, Math.floor((now - start)/86400000) + 1));
+  document.getElementById("prog").style.width = (100*done/span).toFixed(1) + "%";
+  document.getElementById("day").textContent =
+    now < start ? "Not started" : now > end ? "Finished" : "Day " + dayN;
+  const ms = end - now;
+  document.getElementById("left").textContent = ms > 0
+    ? `${Math.floor(ms/3600000)}h ${Math.floor(ms%3600000/60000)}m left`
+    : "time's up";
+
   const teams = data.teams.slice().sort((a,b) => {
     if (!a.last && !b.last) return a.name.localeCompare(b.name);
     if (!a.last) return 1;
@@ -159,52 +178,48 @@ function render(){
     return b.last.when.localeCompare(a.last.when);
   });
   const peak = Math.max(1, ...data.teams.flatMap(t => t.spark));
-  const counts = {live:0, today:0, week:0, quiet:0};
-  teams.forEach(t => counts[tier(t.last && t.last.when)]++);
-  const totalCommits = teams.reduce((n,t) => n + t.total, 0);
-  const lastHour = teams.reduce((n,t) => n + (t.hour||0), 0);
+  const n = {live:0, recent:0, earlier:0, quiet:0};
+  teams.forEach(t => n[tier(t.last && t.last.when)]++);
+  const total = teams.reduce((s,t) => s + t.total, 0);
 
   document.getElementById("sub").textContent =
-    `${teams.length - counts.quiet} of ${teams.length} teams active in the last 7 days.`;
+    `${teams.length - n.quiet} of ${teams.length} teams pushed in the last 12 hours.`;
 
   document.getElementById("tiles").innerHTML = `
-    <div class="tile t-live"><div class="v">${counts.live}</div>
-      <div class="k">coding in the last hour</div></div>
-    <div class="tile t-today"><div class="v">${counts.today + counts.live}</div>
-      <div class="k">pushed today</div></div>
-    <div class="tile t-week"><div class="v">${totalCommits}</div>
-      <div class="k">commits in 14 days</div></div>
-    <div class="tile t-quiet"><div class="v">${counts.quiet}</div>
-      <div class="k">teams yet to start</div></div>`;
+    <div class="tile fill"><div class="v">${n.live}</div>
+      <div class="k">CODING RIGHT NOW</div></div>
+    <div class="tile"><div class="v">${n.live + n.recent}</div>
+      <div class="k">PUSHED IN LAST 2 HOURS</div></div>
+    <div class="tile"><div class="v">${total}</div>
+      <div class="k">COMMITS THIS HACKATHON</div></div>
+    <div class="tile"><div class="v">${n.quiet}</div>
+      <div class="k">TEAMS YET TO START</div></div>`;
 
   document.getElementById("list").innerHTML = teams.map(t => {
     const k = tier(t.last && t.last.when);
-    const vars = `--tier:var(--${k});--tier-bg:var(--${k}-bg)`;
     const spark = t.spark.map((v,i) =>
-      `<i style="height:${v ? Math.max(3, Math.round(16*v/peak)) : 2}px;opacity:${v?1:.2}"
-          title="${esc(data.days[i])}: ${v} commit${v===1?"":"s"}"></i>`).join("");
-    const uc = t.usecase ? `<span class="uc">${esc(t.usecase)}</span>`
-                         : `<span class="uc none">no use case</span>`;
-    const initials = t.name.split(/\s+/).slice(0,2).map(w => w[0]).join("").toUpperCase();
-    const when = `<span class="when">${esc(t.last ? ago(t.last.when) : TIER_LABEL.quiet)}</span>`;
+      `<i style="height:${v ? Math.max(3, Math.round(18*v/peak)) : 2}px;opacity:${v?1:.25}"
+          title="bucket ${i+1}: ${v} commit${v===1?"":"s"}"></i>`).join("");
+    const ini = t.name.split(/\s+/).slice(0,2).map(w => w[0]).join("").toUpperCase();
+    const uc = t.usecase ? `<span class="uc">UC ${esc(t.usecase)}</span>` : "";
     const msg = t.last
       ? `<div class="msg">${esc(t.last.msg)} <span class="by">— ${esc(t.last.by)}</span>
-           <span class="sha">${esc(t.last.sha)}</span></div>`
+           <span class="br">${esc(t.last.branch)}</span> <span class="sha">${esc(t.last.sha)}</span></div>`
       : `<div class="msg none">no commits yet</div>`;
     const mods = (t.modules||[]).map(m => `<span class="mod">${esc(m)}</span>`).join("");
     const meta = t.total ? `
       <div class="meta">
         <span class="spark">${spark}</span>
         <span class="stat"><b>${t.total}</b> commits</span>
-        ${t.today ? `<span class="stat"><b>${t.today}</b> today</span>` : ""}
-        ${t.streak > 1 ? `<span class="streak">${t.streak}-day streak</span>` : ""}
-        ${t.prs ? `<span class="stat"><b>${t.prs}</b> open PR${t.prs===1?"":"s"}</span>` : ""}
-        ${mods}
-        <span class="ppl">${esc(t.people.join(", "))}</span>
+        ${t.hour ? `<span class="stat"><b>${t.hour}</b> this hour</span>` : ""}
+        ${t.prs ? `<span class="stat"><b>${t.prs}</b> PR${t.prs===1?"":"s"}</span>` : ""}
+        ${mods}<span class="ppl">${esc(t.people.join(", "))}</span>
       </div>` : "";
-    return `<li class="row${t.total ? "" : " quiet"}" style="${vars}">
-      <div class="top"><span class="badge">${esc(initials)}</span>
-        <span class="team">${esc(t.name)}</span>${uc}${when}</div>
+    return `<li class="row ${k==="live"?"now":k==="quiet"?"quiet":""}"
+        style="--tier:var(--${k})">
+      <div class="top"><span class="badge">${esc(ini)}</span>
+        <span class="team">${esc(t.name)}</span>${uc}
+        <span class="when">${esc(t.last ? ago(t.last.when) : LABEL.quiet)}</span></div>
       ${msg}${meta}</li>`;
   }).join("");
 
@@ -215,22 +230,22 @@ function render(){
         <span class="fw">${esc(ago(c.when))}</span></div>`).join("")
     : `<div class="empty">No commits from any team yet.</div>`;
 
-  const stale = Date.now() - fetchedAt > REFRESH * 2;
+  const stale = Date.now() - fetchedAt > REFRESH * 3;
   document.getElementById("dot").className = "dot" + (stale ? " stale" : " beat");
   document.getElementById("status").textContent =
     fetchedAt ? "updated " + ago(new Date(fetchedAt).toISOString()) : "—";
   document.getElementById("foot").innerHTML =
-    `Each bar is one day, 14 days to now. Bot commits ignored. Refreshes every 2 minutes · ` +
-    `<a href="https://github.com/${esc(data.repo)}">${esc(data.repo)}</a> · ` +
-    `data built ${esc(ago(data.generated))}`;
+    `Each bar is ${data.bucket_hours} hours across the 3 days. All branches scanned
+     (${data.branches_scanned}). Bot commits ignored. Page refreshes every minute ·
+     <a href="https://github.com/${esc(data.repo)}">${esc(data.repo)}</a>
+     · data built ${esc(ago(data.generated))}`;
 }
 
 async function load(){
   try{
     const r = await fetch("data.json?t=" + Date.now(), {cache:"no-store"});
     if (!r.ok) throw new Error(r.status);
-    data = await r.json();
-    fetchedAt = Date.now();
+    data = await r.json(); fetchedAt = Date.now();
   }catch(e){
     document.getElementById("status").textContent = "offline — retrying";
     document.getElementById("dot").className = "dot stale";
@@ -240,7 +255,7 @@ async function load(){
 }
 load();
 setInterval(load, REFRESH);
-setInterval(render, 20000);
+setInterval(render, 15000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
 </script>
 </body>

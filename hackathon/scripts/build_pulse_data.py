@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Collect team programming activity into docs/data.json."""
+"""Collect team activity for the 3-day hackathon into docs/data.json.
+
+Walks every branch, not just main: teams work on feature branches and their
+commits would otherwise be invisible.
+"""
 import json, subprocess, sys, os
 from collections import defaultdict
 from datetime import datetime, timezone, timedelta
@@ -10,14 +14,18 @@ ROOT = Path(__file__).resolve().parents[2]
 HACK, DOCS = ROOT / "hackathon", ROOT / "docs"
 REPO = os.environ.get("PULSE_REPO", "egovernments/hcm-hackathon")
 BOTS = {"dependabot[bot]", "github-actions[bot]", "renovate[bot]"}
-DAYS = 14
+
+# Hackathon window, IST (UTC+5:30). Kickoff was 10:00 on day 1.
+START = datetime(2026, 12, 22, 4, 30, tzinfo=timezone.utc)   # 10:00 IST
+END   = datetime(2026, 12, 24, 14, 30, tzinfo=timezone.utc)  # 20:00 IST day 3
+BUCKET_H = 3
 
 
 def gh(path):
     r = subprocess.run(["gh", "api", "--paginate", path],
                        capture_output=True, text=True, timeout=240)
     if r.returncode != 0:
-        print(f"warn: {path}: {r.stderr.strip()[:120]}", file=sys.stderr)
+        print(f"warn: {path}: {r.stderr.strip()[:110]}", file=sys.stderr)
         return []
     try:
         return json.loads(r.stdout) if r.stdout.strip() else []
@@ -26,7 +34,6 @@ def gh(path):
 
 
 def module_of(path):
-    """Human label for the part of the stack a file belongs to."""
     p = path.split("/")
     if p[0] == "health-campaign-services":
         return "/".join(p[1:3]) if len(p) > 2 else p[0]
@@ -46,15 +53,26 @@ def main():
     who = {m["github"].lower(): (t["slug"], m["name"])
            for t in teams for m in t["members"] if m["github"]}
 
-    since = (now - timedelta(days=DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    commits = gh(f"repos/{REPO}/commits?per_page=100&since={since}")
-    prs = gh(f"repos/{REPO}/pulls?state=open&per_page=100")
+    since = START.strftime("%Y-%m-%dT%H:%M:%SZ")
+    branches = [b["name"] for b in gh(f"repos/{REPO}/branches?per_page=100")
+                if not b["name"].startswith("dependabot/")]
 
-    act = {t["slug"]: {"commits": [], "days": defaultdict(int), "people": set(),
-                       "modules": defaultdict(int), "add": 0, "dele": 0}
+    seen, commits = set(), []
+    for br in branches:
+        for c in gh(f"repos/{REPO}/commits?sha={br}&per_page=100&since={since}"):
+            if c["sha"] in seen:
+                continue
+            seen.add(c["sha"])
+            c["_branch"] = br
+            commits.append(c)
+
+    act = {t["slug"]: {"commits": [], "buckets": defaultdict(int), "people": set(),
+                       "branches": set(), "modules": defaultdict(int),
+                       "add": 0, "dele": 0}
            for t in teams}
     bots = 0
 
+    nb = max(1, int((END - START).total_seconds() // 3600 // BUCKET_H))
     for c in commits:
         login = (c.get("author") or {}).get("login") or ""
         if login in BOTS:
@@ -65,14 +83,17 @@ def main():
             continue
         slug, name = sn
         when = c["commit"]["author"]["date"]
+        dt = datetime.strptime(when, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
         a = act[slug]
-        a["commits"].append({"when": when,
+        a["commits"].append({"when": when, "by": name, "sha": c["sha"][:7],
                              "msg": c["commit"]["message"].split("\n")[0][:90],
-                             "by": name, "sha": c["sha"][:7]})
-        a["days"][when[:10]] += 1
+                             "branch": c["_branch"]})
+        idx = int((dt - START).total_seconds() // 3600 // BUCKET_H)
+        if 0 <= idx < nb:
+            a["buckets"][idx] += 1
         a["people"].add(name)
+        a["branches"].add(c["_branch"])
 
-    # Detail only for each team's latest commit — keeps API cost flat.
     for a in act.values():
         if not a["commits"]:
             continue
@@ -85,7 +106,7 @@ def main():
             a["add"], a["dele"] = st.get("additions", 0), st.get("deletions", 0)
 
     pr_count = defaultdict(int)
-    for p in prs:
+    for p in gh(f"repos/{REPO}/pulls?state=open&per_page=100"):
         login = (p.get("user") or {}).get("login") or ""
         if login in BOTS:
             continue
@@ -93,26 +114,12 @@ def main():
         if sn:
             pr_count[sn[0]] += 1
 
-    days = [(now.date() - timedelta(days=i)).isoformat() for i in range(DAYS - 1, -1, -1)]
-    d1 = (now - timedelta(days=1)).isoformat()
     h1 = (now - timedelta(hours=1)).isoformat()
-
-    def streak(daymap):
-        """Consecutive days with at least one commit, counting back from today."""
-        n = 0
-        for d in reversed(days):
-            if daymap.get(d):
-                n += 1
-            elif n:
-                break
-        return n
-
     feed = []
     for t in teams:
-        for c in act[t["slug"]]["commits"][:12]:
+        for c in act[t["slug"]]["commits"][:15]:
             feed.append({**c, "team": t["name"]})
     feed.sort(key=lambda x: x["when"], reverse=True)
-    feed = feed[:12]
 
     out = []
     for t in teams:
@@ -121,23 +128,26 @@ def main():
         out.append({
             "name": t["name"], "slug": t["slug"], "usecase": t["usecase"],
             "total": len(cs),
-            "today": sum(1 for c in cs if c["when"] > d1),
+            "hour": sum(1 for c in cs if c["when"] > h1),
             "last": cs[0] if cs else None,
             "people": sorted(a["people"]),
+            "branches": sorted(a["branches"])[:3],
             "prs": pr_count.get(t["slug"], 0),
             "modules": [m for m, _ in sorted(a["modules"].items(), key=lambda x: -x[1])[:3]],
             "add": a["add"], "dele": a["dele"],
-            "hour": sum(1 for c in cs if c["when"] > h1),
-            "streak": streak(a["days"]),
-            "spark": [a["days"].get(d, 0) for d in days],
+            "spark": [a["buckets"].get(i, 0) for i in range(nb)],
         })
 
     DOCS.mkdir(exist_ok=True)
-    data = {"repo": REPO, "generated": now.isoformat(timespec="seconds"),
-            "days": days, "teams": out, "feed": feed, "bots_skipped": bots}
-    (DOCS / "data.json").write_text(json.dumps(data, separators=(",", ":")))
-    print(f"docs/data.json  teams={len(out)} "
-          f"active={sum(1 for t in out if t['total'])} bots_skipped={bots}")
+    (DOCS / "data.json").write_text(json.dumps({
+        "repo": REPO, "generated": now.isoformat(timespec="seconds"),
+        "start": START.isoformat(), "end": END.isoformat(),
+        "bucket_hours": BUCKET_H, "buckets": nb,
+        "teams": out, "feed": feed[:15], "bots_skipped": bots,
+        "branches_scanned": len(branches),
+    }, separators=(",", ":")))
+    print(f"docs/data.json  branches={len(branches)} commits={len(commits)} "
+          f"active={sum(1 for t in out if t['total'])}/{len(out)} bots={bots}")
 
 
 if __name__ == "__main__":

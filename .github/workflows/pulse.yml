@@ -2,7 +2,7 @@ name: Pulse dashboard
 
 on:
   push:
-    branches: [main]          # rebuild the moment anyone pushes
+    branches: ['**']          # any team branch push rebuilds the board
   schedule:
     - cron: "*/5 * * * *"     # 5 min is GitHub's minimum; runs can be delayed
   workflow_dispatch:
@@ -25,6 +25,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          # Always build from main: a team branch must not be able to change
+          # the collector or break the deploy.
+          ref: main
           # The repo carries the whole HCM snapshot; only these paths are needed.
           sparse-checkout: |
             hackathon
