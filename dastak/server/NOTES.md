@@ -12,6 +12,7 @@ exist before 22. The Dockerfile runs `node:24-alpine`, where it needs no flag.
 | Route | What it does | Writes? |
 |---|---|---|
 | `GET /api/health` | HCM, Postgres and Dastak's own record. Always 200. | no |
+| `GET /api/evidence/config` | `{url}` from `EVIDENCE_URL`, or `{url: null}`, for the test pages. | no |
 | `POST /api/duplicate/check` | "Have we already served this door?" Answers in under 2 s and fails open. | no |
 | `POST /api/visit/analyse` | `VisitCapture` → `VisitResult`, through `brain/`. A proposal. | no |
 | `POST /api/visit/confirm` | `{capture, result}` → HCM records, then Dastak's own record. | **yes** |

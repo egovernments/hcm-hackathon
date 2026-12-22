@@ -93,6 +93,10 @@ npm run build && npm start   # needs ELEVENLABS_API_KEY in dastak/.env
 Test page: `/voice/voice-test.html` (HTTPS or `localhost`). `?stub` runs it
 with fake commands and no microphone.
 
+On Stop the page **uploads a recording, the transcript and the counts** to the
+team's test log (`web/evidence/NOTES.md`), so build `web/evidence` too. The
+recording uses its own mic stream; `?record=0` turns it off.
+
 ## How to test
 
 ```bash
