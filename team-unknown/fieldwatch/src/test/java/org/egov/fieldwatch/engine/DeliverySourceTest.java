@@ -153,6 +153,29 @@ class DeliverySourceTest {
         assertThatThrownBy(new HcmDatabase(properties, new CampaignDay(properties))::areas).hasMessageContaining("FIELDWATCH_SALT");
     }
 
+    private static HcmDatabase with(String tenant, String campaign, List<String> levels, String url) {
+        var properties = new FieldWatchProperties(SALT, ZONE, tenant, campaign, LocalDate.of(2026, 1, 15), levels, List.of(), 0, 0, url);
+        return new HcmDatabase(properties, new CampaignDay(properties));
+    }
+
+    @Test
+    void wrongSettingsAreRefusedByNameBeforeAnyQuery() {
+        String url = "postgresql://postgres:postgres@localhost:" + postgres.getPort() + "/postgres";
+        for (String tenant : List.of("aa\", public; DROP TABLE project_task; --", "AA", "1a", "aa-b")) {
+            HcmDatabase other = with(tenant, "CMP-1", List.of("three"), url);
+            assertThatThrownBy(other::areas).as(tenant).hasMessageContaining("FIELDWATCH_TENANT");
+            other.close();
+        }
+        HcmDatabase level = with("aa", "CMP-1", List.of("three", "eleventh"), url);
+        assertThatThrownBy(level::areas).hasMessageContaining("area-levels");
+        level.close();
+        for (String missing : List.of("url", "tenant", "campaign")) {
+            HcmDatabase other = with(missing.equals("tenant") ? "" : "aa", missing.equals("campaign") ? " " : "CMP-1", List.of("three"),
+                    missing.equals("url") ? "" : url);
+            assertThatThrownBy(other::areas).as(missing).hasMessageContaining("DATABASE_URL, FIELDWATCH_TENANT, FIELDWATCH_CAMPAIGN");
+        }
+    }
+
     @Test
     void cannotChangeHcmData() {
         given("w", "child", "2026-01-15T10:00", "2026-01-15T11:00");
