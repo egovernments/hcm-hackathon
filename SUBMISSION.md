@@ -38,6 +38,80 @@ Then open `http://localhost:8080/`. There is nothing to build and no environment
 13. Scroll down to "Mobile app" for the twelve phone screens, including notifications and what a team lead receives.
 ```
 
+## Plan
+
+### Where we are and where we are going
+
+| | Today (22 December) | Target for the demo (24 December) |
+|---|---|---|
+| Screen | Clickable mock with sample figures | The same screens reading from our service |
+| Risks | Written by hand in the mock | Produced by rules from the day's data |
+| Data | None | Aggregates from the shared ClickHouse database, read-only |
+| Decisions | Kept in the browser only | Stored with run, rule version, who and when |
+| Tomorrow's plan | Calculated in the browser | Calculated, checked and versioned by the service |
+| HCM | Not touched | Not touched: no HCM service changes, no writes to shared data |
+
+### Scope
+
+**In scope**
+
+- Today so far: progress by team and by person, projection with stated assumptions, risk if nothing changes, ways to finish in the days left.
+- Close the day: data check, today's result, a next action for each risk, tomorrow's plan.
+- Follow-up when an action gets no reply.
+- Editable plan with a check before it is confirmed.
+- Day summary and campaign summary.
+- A record of every run, recommendation, decision and plan version.
+
+**Out of scope**
+
+- Road-aware routing and maps (the shared data has no boundary shapes).
+- Machine-learned predictions.
+- Automatic penalties, payment changes or reassignments. The supervisor decides.
+- Household-level location in the demo.
+- Sending real notifications, or changing anything in the shared HCM app.
+
+### Phases
+
+| Phase | What we deliver | How we know it is done | Status |
+|---|---|---|---|
+| 0. Understand | Problem statement, review of the brief, check of what the shared data supports | Each rule is mapped to a table that has rows | Done |
+| 1. Design | Frozen mock: four web views and twelve phone screens | Click-through tests pass with no errors; team agrees the flow | Done |
+| 2. Rules and daily run | Rules file with thresholds; a run that reads one campaign day from ClickHouse and lists the risks | The run gives the same result twice for the same day; figures match a hand query | Not started |
+| 3. Store and API | Tables for run, recommendation, decision, plan version; endpoints to run, list, decide | A decision survives a restart and a second run with late data keeps it | Not started |
+| 4. Tomorrow's plan and check | Plan built from the gap and the decisions; plan check with problems, warnings and a better split | The 500-instead-of-50 case is blocked; totals add up to the suggested plan | Not started |
+| 5. Screen on the API | "Close the day" wired to the service, then "Today so far" | The journey in this file runs against real aggregates | Not started |
+| 6. Follow-up and summaries | No-reply follow-up done by the next run; day summary generated from the rules | A waiting action past its time reopens at the next step | Not started |
+| 7. Demo | Demo script, slides, video, this file updated | A person outside the team completes the journey unaided | Not started |
+
+### Order of work
+
+| When | Work |
+|---|---|
+| 22 December, evening | Phases 0 and 1 pushed. Agree the demo campaign, the days and the thresholds |
+| 23 December, morning | Phase 2 (rules and run) and phase 3 (store and API) in parallel |
+| 23 December, afternoon | Phase 4 (plan and check), then phase 5 (screen on the API) |
+| 23 December, evening | Phase 6. Push before the 22:00 evaluation |
+| 24 December, morning | Phase 7. Fixes only |
+
+If time runs short we keep phases 2 to 5 on real data and show phase 6 and the campaign summary from the mock, and say so in the demo.
+
+### Risks to the plan
+
+| Risk | What we do about it |
+|---|---|
+| The chosen campaign has thin data for some rules | Pick the campaign from the row counts first; switch off a rule that has no data and say so |
+| The shared database is slow or unreachable during the demo | Keep the last run's results in our store; the screen reads the store, not the database |
+| Thresholds are wrong for a real campaign | Keep them in the rules file with a version, and show the version on every recommendation |
+| "Team" does not exist in HCM | Hold our own mapping of team to worker logins; state it as an assumption |
+| Scope grows again | The mock is frozen. New ideas go to a list for after the demo |
+
+### Decisions still open
+
+- Which campaign and which days we demo on.
+- Whether a team is one worker login or a group of them.
+- The thresholds: 5% buffer, capacity of about 460 a team a day, 30% for an unusual change.
+- Where the service keeps its tables on the dev server.
+
 ## Known gaps
 
 - No service, no API, no real data yet. The next step is the daily run against the shared ClickHouse database and the store for recommendations and decisions.
