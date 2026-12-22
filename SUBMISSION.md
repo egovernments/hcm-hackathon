@@ -42,6 +42,7 @@ A field supervisor who looks after many health workers in one area. Today unusua
 | Six more checks | Planned, rules drafted in `rules.yaml` |
 | Sign-in and access by area | Works on the sandbox. Each user sees only their areas; a district supervisor can act on a flag only once it is escalated to them |
 | Demo supervisors | Works on the sandbox: one per block and district, and a campaign manager, made from the campaign's areas |
+| Metrics: counts, dismissal rate and median times, per rule and per area, for the user's own areas | Works in tests. On the sandbox after the next `api` redeploy |
 | Email alerts and escalation | Works on a laptop through HCM's own `egov-notification-mail` and a test inbox. No real mail server is connected yet |
 | React dashboard | Planned in this repository |
 | AI wording and suggested limits | Planned |
@@ -67,11 +68,11 @@ A field supervisor who looks after many health workers in one area. Today unusua
 
 ## Tests
 
-Run `mvn test` in the engine folder. All 51 tests pass. They cover the check's limits, the full flag cycle, refused moves, conflicting edits, filters, browser access from the dashboard, an audit trail that cannot be changed, sign-in and lockout, access by area, acting only once escalated, and demo supervisors.
+Run `mvn test` in the engine folder. All 61 tests pass. They cover the check's limits, the full flag cycle, refused moves, conflicting edits, filters, browser access from the dashboard, an audit trail that cannot be changed, sign-in and lockout, access by area, acting only once escalated, and demo supervisors.
 
 Ten of them cover alert timing, digests, retries, escalation and the exact message the HCM mail service reads. We also replayed the real campaign day at high speed for one area, with the released `egov-notification-mail` image and a test inbox: all 69 alerts arrived once.
 
-Nine of them read a small made-up HCM database: day limits, duplicates, other campaigns, missing boundary levels and refused writes.
+Nine of them read a small made-up HCM database: day limits, duplicates, other campaigns, missing boundary levels and refused writes. Ten more check the metrics: totals, per rule and per area, medians, and only the signed-in user's areas.
 
 ## Assumptions and gaps
 
