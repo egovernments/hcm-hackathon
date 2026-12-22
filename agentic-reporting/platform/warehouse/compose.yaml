@@ -1,0 +1,43 @@
+# ClickHouse for the campaign warehouse. HTTP only, on the private network address. There is no `default` user.
+name: hack-warehouse
+services:
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.8@sha256:0152dd511befe6a2c2ef53e930726179669b08116da78500b37c51c96ff5ee77
+    restart: unless-stopped
+    env_file: .env                         # CH_ADMIN_SHA256, S3_READER_KEY, S3_READER_SECRET (the admin password itself is not passed in)
+    environment: { CLICKHOUSE_SKIP_USER_SETUP: "1", S3_DATASETS: "${S3_URL:-http://127.0.0.1:8522}/datasets/", S3_HOST: "${S3_HOST:-127.0.0.1}" }   # S3 as the container reaches it
+    volumes:
+      - data:/var/lib/clickhouse
+      - ./server/config.xml:/etc/clickhouse-server/config.d/hack.xml:ro
+      - ./server/users.xml:/etc/clickhouse-server/users.d/hack.xml:ro
+    ports: ["${BIND:-127.0.0.1}:${CLICKHOUSE_PORT:-8524}:8123"]
+    mem_limit: 4g
+    memswap_limit: 4g
+    pids_limit: 2048
+    cpus: 6
+    ulimits: { nofile: { soft: 65536, hard: 65536 } }
+    security_opt: ["no-new-privileges:true"]
+    healthcheck: { test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8123/ping"], interval: 10s, timeout: 3s, retries: 12 }
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+  signin:
+    image: node:22-bookworm-slim           # already on this machine
+    restart: unless-stopped
+    # No published port: only ClickHouse, on this compose project's own network, asks it.
+    user: "65534:65534"                    # nobody: files with mode 600 in these folders stay unreadable
+    environment: { ALLOW_TEST_TOKENS: "yes", SERVICE: "yes" }
+    command: ["node", "/platform/warehouse/server/signin.mjs"]
+    volumes:
+      - ./server:/platform/warehouse/server:ro
+      - ./sqlpage:/platform/warehouse/sqlpage:ro
+      - ../storage/lib:/platform/storage/lib:ro
+      - ../access:/platform/access:ro
+      - ../identity/lib:/platform/identity/lib:ro
+      - ../identity/issuers.json:/platform/identity/issuers.json:ro
+    read_only: true
+    mem_limit: 256m
+    pids_limit: 64
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+volumes:
+  data:

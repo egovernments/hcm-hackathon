@@ -1,0 +1,9 @@
+/* Only what the shared DIGIT parts don't cover. */
+.split{display:grid;grid-template-columns:20rem minmax(0,1fr);gap:var(--space-5);align-items:start}
+textarea.dg-input{font:var(--text-sm)/1.5 var(--font-code);resize:vertical}
+#tables{max-height:65vh;overflow:auto;font-size:var(--text-sm)}#tables details{border-bottom:1px solid var(--border)}#tables summary{padding:var(--space-2) 0;cursor:pointer;font-weight:500;overflow-wrap:anywhere}#tables p{margin:0 0 var(--space-2);color:var(--text-muted)}
+#tables dl{margin:0 0 var(--space-3);padding-left:var(--space-4)}#tables dt button{border:0;background:none;padding:var(--space-1) 0;color:var(--link);font:var(--text-xs) var(--font-code);cursor:pointer;text-align:left}#tables dd{margin:0 0 var(--space-2);color:var(--text-muted)}
+#result .dg-table-wrap{max-height:60vh;overflow:auto}#result td,#result th{white-space:nowrap}#result .none{color:var(--text-muted);font-style:italic}
+.narrow{max-width:44rem}.dg-alert small{color:var(--text-2);overflow-wrap:anywhere}
+@media(max-width:860px){.split{grid-template-columns:minmax(0,1fr)}.split aside{order:2}#tables{max-height:20rem}}
+[hidden]{display:none!important}

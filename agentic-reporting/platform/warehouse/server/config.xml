@@ -1,0 +1,35 @@
+<clickhouse>
+  <logger><level>warning</level><size>20M</size><count>2</count><console>1</console></logger>
+  <!-- HTTP is the only way in. The native port stays on the container's loopback, for clickhouse-client by an administrator. -->
+  <listen_host remove="remove"/>
+  <tcp_port remove="remove"/><mysql_port remove="remove"/><postgresql_port remove="remove"/><interserver_http_port remove="remove"/>
+  <protocols>
+    <web><type>http</type><host>0.0.0.0</host><port>8123</port></web>
+    <native><type>tcp</type><host>127.0.0.1</host><port>9000</port></native>
+  </protocols>
+  <http_port remove="remove"/>
+  <max_server_memory_usage>3400000000</max_server_memory_usage>
+  <mark_cache_size>134217728</mark_cache_size><index_mark_cache_size>33554432</index_mark_cache_size><uncompressed_cache_size>0</uncompressed_cache_size>
+  <max_concurrent_queries>40</max_concurrent_queries>
+  <!-- A person's password is their Keycloak access token. ClickHouse asks this address whether the token is good and is theirs. -->
+  <http_authentication_servers>
+    <keycloak_token>
+      <uri>http://signin:8099/</uri>
+      <connection_timeout_ms>1500</connection_timeout_ms><receive_timeout_ms>4000</receive_timeout_ms><send_timeout_ms>1500</send_timeout_ms>
+      <max_tries>2</max_tries>
+    </keycloak_token>
+  </http_authentication_servers>
+  <!-- Read-only key for the `datasets` bucket. Nobody but the administrator may use a named collection. -->
+  <named_collections>
+    <datasets>
+      <url from_env="S3_DATASETS"/>
+      <access_key_id from_env="S3_READER_KEY"/><secret_access_key from_env="S3_READER_SECRET"/>
+      <format>Parquet</format>
+    </datasets>
+  </named_collections>
+  <remote_url_allow_hosts><host from_env="S3_HOST"/></remote_url_allow_hosts>
+  <query_log><database>system</database><table>query_log</table><ttl>event_date + INTERVAL 30 DAY DELETE</ttl><flush_interval_milliseconds>2000</flush_interval_milliseconds></query_log>
+  <query_thread_log remove="remove"/><query_views_log remove="remove"/><trace_log remove="remove"/><metric_log remove="remove"/><asynchronous_metric_log remove="remove"/>
+  <text_log remove="remove"/><processors_profile_log remove="remove"/><part_log remove="remove"/><opentelemetry_span_log remove="remove"/><latency_log remove="remove"/>
+  <query_metric_log remove="remove"/><asynchronous_insert_log remove="remove"/><error_log remove="remove"/><session_log remove="remove"/><blob_storage_log remove="remove"/>
+</clickhouse>

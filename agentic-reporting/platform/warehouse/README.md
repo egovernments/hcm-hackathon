@@ -1,0 +1,48 @@
+# Warehouse: ClickHouse and the SQL page
+
+The campaign data in ClickHouse 25.8, loaded from the Parquet files in SeaweedFS. People run queries as themselves.
+
+| What | Address |
+|---|---|
+| ClickHouse (HTTP) | http://127.0.0.1:8524 |
+| "Ask in SQL" page | http://127.0.0.1:8525 |
+
+## Run
+
+    ./setup.sh                          # server, databases, limits (safe to repeat)
+    ./refresh.sh check [FILE]           # what new campaign data would change; changes nothing
+    ./refresh.sh                        # check, export, load, apply access to ClickHouse, compare, test
+    curl http://127.0.0.1:8524/ping  # health check; the page has /health
+    node --test test/*.test.mjs         # about 40 s
+
+`refresh.sh` also runs `./access apply --tool clickhouse`, the access owner's command. Until that has run, nobody can read a new column.
+
+## How a person signs in
+
+The username is their ClickHouse user (`hcm_<tenant>_<name>`) and the password is their Keycloak token. ClickHouse asks `server/signin.mjs` whether the token is good and belongs to that user ([HTTP authenticator](https://clickhouse.com/docs/operations/external-authenticators/http)). Roles, columns and row rules come from `platform/access`. There is no default user. [Signing in with a token directly](https://clickhouse.com/docs/operations/external-authenticators/jwt) exists only in ClickHouse Cloud.
+
+Every person has the `person_limits` profile: read only, 20 seconds, 10,000 rows, 1 GB of memory, 3 queries at once. Change it with `ALTER`; replacing it cuts the link to its users.
+
+## Why we made our own SQL page
+
+No free tool we checked signs people in with Keycloak **and** runs their queries as their own database user.
+
+| Tool | What stops it |
+|---|---|
+| CloudBeaver Community | [Keycloak and passing the person on](https://github.com/dbeaver/cloudbeaver/wiki/Authentication-methods) are paid |
+| DbGate | [Sign-in](https://docs.dbgate.io/admin/auth/index.html) appears to be Premium (not confirmed) |
+| ch-ui | [Paid for SSO, and everybody queries as one account](https://integrations.goauthentik.io/infrastructure/ch-ui/) |
+| CHouse UI | Free sign-in, but to the tool, not to ClickHouse |
+| LibreDB Studio | Free Keycloak sign-in; we found no way to pass the person on |
+| SQLPad | Archived |
+| [Altinity SQL Browser](https://docs.altinity.com/altinity-sql-browser/deployment.html) | Free and signs in with tokens, but ClickHouse must accept those tokens or have a checker for them. Not tried; the first one to try next |
+
+These come from their documentation; we installed none of them. The page is small: tables you can read, examples, one read-only query at a time, CSV download. It has no saved queries, charts or schema diagrams.
+
+## Limits
+
+- Only analysts may write SQL, by the policy.
+- ClickHouse holds columns some people may not see. Its grants hide them, so grants matter.
+- One server, no copy, no HTTPS.
+
+After a refresh, `node test/same-as-8535.mjs` (about a minute) compares every measure the protected data service gives with ClickHouse, in total and by campaign and state. It isn't part of `refresh.sh`, because it needs 8535 to run on the same data already.
