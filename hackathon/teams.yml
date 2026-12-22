@@ -33,8 +33,8 @@
   lead: Susanta Kumar Behera
   usecase: null
   members:
-    - { name: Susanta Kumar Behera, github: null }
-    - { name: Sai Ramya,            github: null }
+    - { name: Susanta Kumar Behera, github: egov-skb }
+    - { name: Sai Ramya,            github: sairamya-egov }
     - { name: Shivam Upadhyay,      github: shivam-eGov }
     - { name: Sri Padma,            github: SriPadma8997-egov }
     - { name: Sudha Kannaiah,       github: Sudha-Kannaiah }
