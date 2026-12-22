@@ -1,13 +1,17 @@
 // Connects the Close-the-day screen to the service. Loaded only when the page is served by the service;
-// opened as a plain file the screen stays a mock. Today's decisions, plan changes, the second run and the
-// plan confirmation are written through the API and restored on reload. Figures on screen are still the mock's.
-/* global S, draw, log */
+// opened as a plain file the screen stays a mock.
+// On sample data: today's decisions, plan changes, the second run and the plan confirmation are written through
+// the API and restored on reload; the figures on screen are the mock's, which the sample data matches.
+// On real data: the teams, figures, risks, actions and summaries of Close the day and Day summary come from the API.
+// Today so far and Campaign summary are not on the API yet and are switched off.
+/* global S, T, R, TD, RD, TO, TODAY:writable, DAYS:writable, RX:writable, draw, log, esc, gbl, ic */
 (() => {
-  const DAY = 2, base = '/api/days/' + DAY;
-  const KEY = {r1: 'nothing_received:T6', r2: 'missed_children:Village 12', r3: 'coverage_below_plan:T4', r4: 'outside_assigned_area:Village 9',
+  let DAY = 2, base = '/api/days/2', real = false;
+  let KEY = {r1: 'nothing_received:T6', r2: 'missed_children:Village 12', r3: 'coverage_below_plan:T4', r4: 'outside_assigned_area:Village 9',
     r5: 'refusals:Village 7', r6: 'stock_count_gap:Sub-centre North', r7: 'another_team_here:Village 3', r8: 'will_not_finish:Campaign', r9: 'person_no_data:D-21'};
-  const SENSITIVE = {r4: 2}; // suggest excluding from payment: the supervisor must confirm
+  let SENSITIVE = {r4: 2}; // an action that affects a person's pay: the supervisor must confirm
   let connected = false, last = null, queue = Promise.resolve(), failed = '';
+  const views = {}, sums = {};
 
   const chip = document.createElement('div');
   chip.id = 'sps-chip';
@@ -24,9 +28,139 @@
   }
   const snap = () => JSON.parse(JSON.stringify({dec: S.dec, rm: S.rm, adj: S.adj, mv: S.mv, refreshed: !!S.refreshed, confirmed: !!S.confirmed}));
   const planOf = (s) => JSON.stringify([s.adj, s.mv]);
+  const clock = (iso) => new Date(iso).toTimeString().slice(0, 5);
+
+  // ---- real data: the API's day view becomes the screen's teams, risks and state ----
+  const SEV = {critical: 'crit', high: 'high', medium: 'med'};
+  const UP = {district_supervisor: 'District supervisor', campaign_manager: 'Campaign manager'};
+  const signed = (n) => (n > 0 ? '+' : '−') + Math.abs(n);
+  const toTeam = (t) => ({id: t.id, n: esc(t.name), done: t.done, late: t.late_done, sync: t.sync, last: esc(t.last || 'no data'), plan: t.planned, cap: t.capacity});
+
+  function toRec(r, names) {
+    const acts = r.actions.map((a) => {
+      const x = {l: esc(a.label)};
+      if (a.check_by) x.wait = esc(a.check_by);
+      if (a.fx) x.fx = a.fx;
+      if (a.cap) x.cap = a.cap;
+      if (a.effect === 'request_extra_day') x.extra = 1;
+      if (a.tell_team && a.team) x.tell = {[a.team]: esc(a.tell_team)};
+      if (a.up) { x.up = esc(r.name + ' · ' + r.place); x.upTo = UP[a.up] || 'District supervisor'; }
+      if (r.rule_id === 'nothing_received' && a.tell_team && a.team) x.notify = a.team;
+      if (a.sensitive) x.sensitive = true;
+      x.note = a.sensitive ? 'needs your confirmation'
+        : a.fx ? Object.entries(a.fx).map(([k, n]) => (names[k] || k) + ' ' + signed(n)).join(', ')
+          : a.cap ? Object.entries(a.cap).map(([k, n]) => (names[k] || k) + ' capacity +' + n + ' a day').join(', ')
+            : x.extra ? 'needs campaign manager approval' : 'no change to targets';
+      return x;
+    });
+    return {id: r.key, key: r.key, rule: r.rule_id, sev: SEV[r.severity] || 'med', place: esc(r.place), issue: esc(r.name),
+      tag: esc(r.history ? r.history.label : 'New today'), what: esc(r.what), ev: r.evidence.map((e) => [esc(e.value), esc(e.label)]),
+      risk: esc(r.risk), rec: 'Suggested first step: ' + acts[0].l.charAt(0).toLowerCase() + acts[0].l.slice(1) + '.', acts};
+  }
+
+  function stateOf(v, recs) {
+    const dec = {}, rm = {};
+    v.recommendations.forEach((r) => { if (r.decision && r.rule_id !== 'own') { dec[r.key] = r.decision.action; if (r.decision.note) rm[r.key] = r.decision.note; } });
+    const n = v.plan.versions.length;
+    return {own: [], ownTo: 'up1', ownText: '', step: v.editable ? 0 : 1, open: null, dec, rm, refreshed: v.run.include_late, notified: [],
+      confirmed: v.plan.confirmed, adj: v.plan.changes.adjust, mv: v.plan.changes.moves, ver: n + (v.plan.confirmed ? 0 : 1), tried: {},
+      log: [[clock(v.run.at), 'Daily run ' + v.run.number + ' · ' + recs.length + ' risks generated · rules v' + v.run.rules_version]]};
+  }
+
+  function take(d, v) { // one day's view into the screen's per-day tables
+    views[d] = v;
+    const names = Object.fromEntries(v.teams.map((t) => [t.id, esc(t.name)]));
+    Object.assign(TO, names);
+    TD[d] = v.teams.map(toTeam);
+    RD[d] = v.recommendations.filter((r) => r.rule_id !== 'own').map((r) => toRec(r, names));
+    return stateOf(v, RD[d]);
+  }
+
+  function show(d) { // put a day's tables and state on screen
+    T.splice(0, T.length, ...TD[d]);
+    R.splice(0, R.length, ...RD[d]);
+    Object.assign(S, S.days[d]);
+    S.day = d;
+  }
+
+  function keysOf() {
+    KEY = Object.fromEntries(RD[DAY].map((r) => [r.id, r.key]));
+    SENSITIVE = {};
+    RD[DAY].forEach((r) => r.acts.forEach((a, i) => { if (a.sensitive) SENSITIVE[r.id] = i; }));
+  }
+
+  async function loadReal(health) {
+    DAY = health.today;
+    base = '/api/days/' + DAY;
+    const days = health.days.filter((d) => d <= DAY);
+    S.days = {};
+    for (const d of days) {
+      say('Reading Day ' + d + ' from the service…');
+      S.days[d] = take(d, await call('GET', '/api/days/' + d));
+      sums[d] = await call('GET', '/api/days/' + d + '/summary');
+    }
+    const v = views[DAY];
+    TODAY = DAY;
+    DAYS = v.total_days || health.days.length;
+    RX = {
+      get runinfo() { const w = views[S.day]; return 'Run ' + w.run.number + ' · ' + clock(w.run.at) + ' · Rules v' + w.run.rules_version; },
+      versus(pct) { // today's share of the target against the day before
+        const w = views[S.day - 1];
+        if (!w) return '<span class="small">First day, nothing to compare with</span>';
+        const was = Math.round(w.teams.reduce((a, t) => a + t.done, 0) / w.teams.reduce((a, t) => a + t.planned, 0) * 100), diff = pct - was;
+        return '<span class="' + (diff >= 0 ? 'kd' : 'small') + '">' + (diff ? Math.abs(diff) + ' points ' + (diff > 0 ? 'up' : 'down') + ' on' : 'Same as') + ' Day ' + (S.day - 1) + '</span>';
+      },
+      finish(tot) { // the same sum as the service's will-not-finish rule
+        const pace = ((views[S.day].done_before || 0) + tot) / S.day;
+        return pace > 0 ? Math.ceil(T.reduce((a, t) => a + t.plan, 0) * DAYS / pace) : '?';
+      },
+      targetNote: 'Each team\'s campaign target, spread evenly over ' + DAYS + ' days',
+      quiet() {
+        const q = R.filter((r) => r.rule === 'person_no_data'), miss = views[S.day].not_read || [];
+        return (q.length ? '<div class="pb"><div class="warn" style="background:var(--serious-soft);border-left-color:var(--serious)">' + ic('alert') +
+          '<span class="grow"><b>' + (q.length === 1 ? '1 person has' : q.length + ' people have') + ' sent no data while the team synced.</b> ' +
+          q.map((r) => r.place).join(', ') + '</span><button class="btn" data-go="2">' + ic('phone') + 'Contact options</button></div></div>' : '') +
+          (miss.length ? '<div class="pb"><span class="small">Not checked on this data: ' + miss.map(esc).join(' ') + '</span></div>' : '');
+      },
+      wellBadly(d) {
+        const s = sums[d], rows = (a) => (a.length ? a : ['Nothing to list.']).map((x) => [esc(x), '']);
+        return gbl('g', 'What went well', rows(s.went_well)) + gbl('b', 'What went badly', rows(s.went_badly));
+      },
+    };
+    keysOf();
+    show(DAY);
+    if (S.view !== 'sum') S.view = 'close';
+    document.getElementById('days').innerHTML = days.map((d) => '<button data-d="' + d + '">Day ' + d + '</button>').join('');
+    const label = document.querySelector('#daywrap .small');
+    if (label) label.textContent = 'Day';
+    document.querySelectorAll('#views button').forEach((b) => {
+      if (b.dataset.v === 'live' || b.dataset.v === 'end') { b.disabled = true; b.style.opacity = '.45'; b.title = 'Not on real data yet'; }
+    });
+    const note = document.querySelector('.note'), lede = document.querySelector('.lede');
+    if (note) note.textContent = 'Web console: real campaign data, counts only · the phone screens below are still a mock';
+    if (lede) lede.textContent = 'Close the day and Day summary read the service. Today so far and Campaign summary are not on real data yet.';
+    const crumb = document.querySelector('.crumb');
+    if (crumb) crumb.innerHTML = 'HCM Console › ' + esc(v.campaign || 'Campaign') + ' › <b id="crumbday"></b>';
+    last = snap();
+    connected = true;
+    draw();
+    say('Connected to the service · ' + v.source + ' data · Day ' + DAY + ' · run ' + v.run.number);
+  }
 
   async function push(prev, cur) {
-    if (cur.refreshed && !prev.refreshed) await call('POST', base + '/runs', {include_late: true});
+    if (cur.refreshed && !prev.refreshed) {
+      const v = await call('POST', base + '/runs', {include_late: true});
+      if (real) { // a new run can change the figures and the risks: take the service's result as it is
+        const was = {step: S.step, view: S.view, log: S.log, notified: S.notified};
+        S.days[DAY] = Object.assign(take(DAY, v), was);
+        sums[DAY] = await call('GET', base + '/summary');
+        keysOf();
+        show(DAY);
+        last = snap();
+        draw();
+        return 'Run ' + v.run.number + ' stored · ' + R.length + ' risks';
+      }
+    }
     for (const id of Object.keys(KEY)) {
       const a = cur.dec[id], b = prev.dec[id];
       if (a === b && (cur.rm[id] || '') === (prev.rm[id] || '')) continue;
@@ -37,11 +171,13 @@
       const adjust = Object.fromEntries(Object.entries(cur.adj).filter(([, n]) => n));
       await call('PUT', base + '/plan', {adjust, moves: cur.mv});
     }
+    let text = 'Saved to the service';
     if (cur.confirmed && !prev.confirmed) {
       const d = await call('POST', base + '/plan/confirm', {});
-      return 'Plan stored by the service as version ' + d.plan.versions[d.plan.versions.length - 1].version;
+      text = 'Plan stored by the service as version ' + d.plan.versions[d.plan.versions.length - 1].version;
     }
-    return 'Saved to the service';
+    if (real) sums[DAY] = await call('GET', base + '/summary');
+    return text;
   }
 
   function sync() {
@@ -59,27 +195,37 @@
       (e) => { failed = e.message; say('Not stored by the service: ' + e.message, true); });
   }
 
+  async function loadSample() {
+    if (new URLSearchParams(location.search).get('reset') === '1') await call('POST', base + '/reset', {});
+    const d = await call('GET', base);
+    if (S.day !== DAY) return;
+    let n = 0;
+    for (const [id, key] of Object.entries(KEY)) {
+      const rec = d.recommendations.find((r) => r.key === key);
+      if (rec && rec.decision) { S.dec[id] = rec.decision.action; if (rec.decision.note) S.rm[id] = rec.decision.note; n++; }
+    }
+    S.refreshed = S.refreshed || d.run.include_late;
+    if (Object.keys(d.plan.changes.adjust).length || d.plan.changes.moves.length) { S.adj = d.plan.changes.adjust; S.mv = d.plan.changes.moves; }
+    if (d.plan.confirmed) S.confirmed = true;
+    if (n) log('Restored ' + n + ' decisions stored by the service');
+    last = snap();
+    connected = true;
+    draw();
+    say('Connected to the service · ' + d.source + ' data · run ' + d.run.number);
+  }
+
   async function load() {
+    let health;
     try {
-      if (new URLSearchParams(location.search).get('reset') === '1') await call('POST', base + '/reset', {});
-      const d = await call('GET', base);
-      if (S.day === DAY) {
-        let n = 0;
-        for (const [id, key] of Object.entries(KEY)) {
-          const rec = d.recommendations.find((r) => r.key === key);
-          if (rec && rec.decision) { S.dec[id] = rec.decision.action; if (rec.decision.note) S.rm[id] = rec.decision.note; n++; }
-        }
-        S.refreshed = S.refreshed || d.run.include_late;
-        if (Object.keys(d.plan.changes.adjust).length || d.plan.changes.moves.length) { S.adj = d.plan.changes.adjust; S.mv = d.plan.changes.moves; }
-        if (d.plan.confirmed) S.confirmed = true;
-        if (n) log('Restored ' + n + ' decisions stored by the service');
-        last = snap();
-        connected = true;
-        draw();
-        say('Connected to the service · ' + d.source + ' data · run ' + d.run.number);
-      }
+      health = await call('GET', '/health');
     } catch (e) {
-      say('Mock only: the service is not reachable');
+      return say('Mock only: the service is not reachable');
+    }
+    real = health.data_source !== 'sample';
+    try {
+      await (real ? loadReal(health) : loadSample());
+    } catch (e) {
+      say(real ? 'The service could not read the data: ' + e.message : 'Mock only: the service is not reachable', real);
     }
   }
 

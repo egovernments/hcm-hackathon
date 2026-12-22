@@ -526,6 +526,8 @@ details .log{padding:0 16px 12px}
 <script>
 // Sample data only. CAP is an assumed daily capacity used to warn about overload.
 const CAP=460, PLAN=360, BUF=18;
+// A team's own plan and capacity when the service supplies them; the sample figures otherwise. RX is set by api-bridge.js on real data.
+let RX=null;const pl=t=>t.plan??PLAN,bf=t=>t.plan===undefined?BUF:t.plan*.05,cp0=t=>t.cap??CAP,PT=()=>T.reduce((s,t)=>s+pl(t),0);
 const T=[
  {id:'T1',n:'Team 1',done:372,sync:'ok',last:'17:42'},
  {id:'T2',n:'Team 2',done:353,sync:'ok',last:'17:50'},
@@ -558,7 +560,7 @@ const R=[
 ];
 let S={adj:{},mv:[],ver:2,tried:{},view:'live',day:2,exp:{T4:true},own:[],ownTo:'up1',ownText:'',step:2,open:null,dec:{},rm:{},refreshed:false,notified:[],confirmed:false,log:[['18:00','Daily run 1 · 9 risks generated · rules v3'],['11:20','Team 4 target changed · plan v1 kept']]};
 // ---- each day has its own figures, risks and state; days before today are view only ----
-const TODAY=2,RO=()=>S.day<TODAY,DK=['own','ownTo','ownText','step','open','dec','rm','refreshed','notified','confirmed','log','adj','mv','ver','tried'];
+let TODAY=2;const RO=()=>S.day<TODAY,DK=['own','ownTo','ownText','step','open','dec','rm','refreshed','notified','confirmed','log','adj','mv','ver','tried'];
 const TD={2:T.slice(),1:[
  {id:'T1',n:'Team 1',done:262,sync:'ok',last:'17:40'},{id:'T2',n:'Team 2',done:248,sync:'ok',last:'17:46'},{id:'T3',n:'Team 3',done:236,sync:'ok',last:'17:38'},
  {id:'T4',n:'Team 4',done:198,sync:'ok',last:'17:29'},{id:'T5',n:'Team 5',done:215,sync:'ok',last:'17:51'},{id:'T6',n:'Team 6',done:202,sync:'ok',last:'16:10'}]};
@@ -582,17 +584,17 @@ const TO={up1:'District supervisor',up2:'Campaign manager',T1:'Team 1',T2:'Team 
 const dir=a=>(a.up?' · ↑ goes up':'')+(a.tell?' · ↓ '+Object.keys(a.tell).map(k=>TO[k]).join(', '):'');
 const ai=l=>ic(/raise/i.test(l)?'flag':/message/i.test(l)?'send':/add a person/i.test(l)?'adduser':/stand down/i.test(l)?'stop':/one more day/i.test(l)?'cal':/notify|mobiliser/i.test(l)?'send':/call/i.test(l)?'phone':/enquiry|escalate|payment/i.test(l)?'flag':/recount/i.test(l)?'refresh':/agree|accept|keep/i.test(l)?'check':/leave/i.test(l)?'clock':'arrow');
 const sevP={crit:['p-crit','Critical'],high:['p-high','High'],med:['p-med','Medium']};
-const now=()=>'18:'+String(4+S.log.length*2).padStart(2,'0');
+const now=()=>RX?new Date().toTimeString().slice(0,5):'18:'+String(4+S.log.length*2).padStart(2,'0');
 const log=m=>{S.log.unshift([now(),m]);};
 const save=()=>{window.claude?.hot?.snapshot(()=>S);window.SPS&&window.SPS.sync();};
 const done=t=>S.refreshed&&t.late?t.late:t.done;
 const syncOf=t=>S.refreshed&&t.sync==='late'?'ok':t.sync;
-const cap=t=>CAP+R.reduce((s,r)=>{const a=r.acts[S.dec[r.id]];return s+((a&&a.cap&&a.cap[t.id])||0)},0);
+const cap=t=>cp0(t)+R.reduce((s,r)=>{const a=r.acts[S.dec[r.id]];return s+((a&&a.cap&&a.cap[t.id])||0)},0);
 const extraDay=()=>R.some(r=>{const a=r.acts[S.dec[r.id]];return a&&a.extra});
 function target(t){ // tomorrow = planned + carried gap (outside buffer) − work done ahead + decisions
-  const parts=[]; let v=PLAN; const d=done(t), gap=PLAN-d;
+  const parts=[]; let v=pl(t); const d=done(t), gap=pl(t)-d;
   if(syncOf(t)==='none'){parts.push('no data, kept as planned');}
-  else if(gap>BUF){v+=gap;parts.push('+'+gap+' carried');}
+  else if(gap>bf(t)){v+=gap;parts.push('+'+gap+' carried');}
   else if(gap<0){v+=gap;parts.push('−'+(-gap)+' ahead');}
   R.forEach(r=>{const a=r.acts[S.dec[r.id]];if(a&&a.fx&&a.fx[t.id]){v+=a.fx[t.id];parts.push((a.fx[t.id]>0?'+':'−')+Math.abs(a.fx[t.id])+' '+r.place);}});
   if(v<=0&&syncOf(t)==='none'&&!S.adj[t.id]&&!S.mv.some(m=>m.to===t.id))return {v:0,parts:['stood down, work shared']};
@@ -605,10 +607,10 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 const ownBlock=()=>`${S.own.length?`<span class="label">Added by you (${S.own.length})</span>`+S.own.map((o,i)=>`<div class="ddone" style="background:var(--brand-soft)"><span class="dir">${o.to[0]==='u'?'↑':'↓'} ${TO[o.to]}</span><span class="grow">${esc(o.text)}</span><span class="pill p-info">Supervisor</span><button class="btn" data-ownx="${i}">Remove</button></div>`).join(''):''}
     <div class="own"><span class="label">Add your own recommendation, upward or to a team</span><div class="row wrapr"><select id="own-to" aria-label="Send to"><optgroup label="Above you"><option value="up1">↑ District supervisor</option><option value="up2">↑ Campaign manager</option></optgroup><optgroup label="Below you">${T.map(t=>`<option value="${t.id}">↓ ${t.n}</option>`).join('')}</optgroup></select><input id="own-text" class="grow" aria-label="Recommendation" placeholder="What do you recommend?" value="${esc(S.ownText)}"><button class="btn brand" data-own="1">Add</button></div></div>`;
 function draw(){
-  const tot=T.reduce((s,t)=>s+done(t),0), pct=Math.round(tot/(PLAN*T.length)*100);
+  const tot=T.reduce((s,t)=>s+done(t),0), pct=Math.round(tot/(PT())*100);
   const miss=T.filter(t=>syncOf(t)==='none').length, late=T.filter(t=>syncOf(t)==='late').length;
   const nd=Object.keys(S.dec).length;
-  $('runinfo').textContent='Run '+(S.refreshed?2:1)+' · 18:'+(S.refreshed?'30':'00')+' · Rules v3';
+  $('runinfo').textContent=RX?RX.runinfo:'Run '+(S.refreshed?2:1)+' · 18:'+(S.refreshed?'30':'00')+' · Rules v3';
   $('refresh').disabled=S.refreshed; $('refresh').innerHTML=ic(S.refreshed?'check':'refresh')+(S.refreshed?'Up to date':'Refresh with late data');
   $('statusline').innerHTML=`<span class="pill ${miss?'p-high':'p-ok'}">${miss?miss+' team not synced':'All teams synced'}</span>${late?'<span class="pill p-med">'+late+' late</span>':''}<span class="pill ${nd===R.length?'p-ok':'p-info'}">${nd} of ${R.length} decided</span><span class="pill ${S.confirmed?'p-ok':'p-low'}">Plan ${S.confirmed?'confirmed':'is a draft'}</span>`;
   const st=[['Is the data complete?',miss||late?`${miss} missing · ${late} late`:'All received',!(miss||late)],['How did today go?',pct+'% of target',false],['Choose next actions',nd+' of '+R.length+' chosen',nd===R.length],['Plan for tomorrow',S.confirmed?'Confirmed':'Draft',S.confirmed]];
@@ -618,15 +620,15 @@ function draw(){
     stage.innerHTML=`<div class="ph"><h3 class="grow">Step 1 · Is the data complete?</h3><span class="small">You can go on with missing data. The plan will say so.</span></div>
     <table><thead><tr><th>Team</th><th>Data</th><th>Last received</th><th class="c">Records today</th><th></th></tr></thead><tbody>${T.map(t=>{const s=syncOf(t);const m={ok:['var(--ok)','Received on time'],late:['var(--med)','Received late, after the run'],none:['var(--high)','Nothing received']}[s];
       return `<tr><td class="strong">${t.n}</td><td><span class="dot" style="background:${m[0]}"></span>${m[1]}</td><td class="num">${t.last}</td><td class="c">${done(t)}</td><td style="text-align:right">${s==='none'?`<button class="btn" data-notify="${t.id}" ${S.notified.includes(t.id)?'disabled':''}>${S.notified.includes(t.id)?'Notified':'Notify to sync'}</button>`:s==='late'?'<button class="btn" data-refresh="1">Refresh to include</button>':''}</td></tr>`}).join('')}</tbody></table>
-    ${S.day>1?`<div class="pb"><div class="warn" style="background:var(--serious-soft);border-left-color:var(--serious)">${ic('alert')}<span class="grow"><b>1 person has sent no data for 3 days.</b> Distributor D-21 on Team 5, while the rest of the team synced today.</span><button class="btn" data-go="2">${ic('phone')}Contact options</button></div></div>`:''}
+    ${RX?RX.quiet():S.day>1?`<div class="pb"><div class="warn" style="background:var(--serious-soft);border-left-color:var(--serious)">${ic('alert')}<span class="grow"><b>1 person has sent no data for 3 days.</b> Distributor D-21 on Team 5, while the rest of the team synced today.</span><button class="btn" data-go="2">${ic('phone')}Contact options</button></div></div>`:''}
     <div class="foot"><span class="small grow">A refresh makes a new run. Your decisions are kept, and anything that changed is marked.</span><button class="btn brand" data-go="1">Next: today's result</button></div>`;
   } else if(S.step===1){
-    stage.innerHTML=`<div class="ph"><h3 class="grow">Step 2 · How did today go?</h3><span class="small">Target from Health Facility North's microplan</span></div>
-    <div class="pb"><div class="kp"><div><span class="label">Achieved today</span><span class="big">${pct}%</span><span class="small num">${tot.toLocaleString()} of ${(PLAN*T.length).toLocaleString()} children</span>${S.day>1?'<span class="kd">6 points up on Day 1</span>':'<span class="small">First day, nothing to compare with</span>'}</div>
-      <div><span class="label">Expected finish</span><span class="big" style="font-size:26px">Day ${Math.ceil(CAMP/(S.day>1?(1361+tot)/2:tot))}</span><span class="small">${S.day>1?'At the pace of days 1 and 2':'At the pace of Day 1'}. Planned: Day 5.</span></div>
-      <div><span class="label">Teams behind</span><span class="big">${T.filter(t=>syncOf(t)!=='none'&&PLAN-done(t)>BUF).length}</span><span class="small">More than 5% under target</span></div></div>
-    ${T.map(t=>{const d=done(t),p=Math.min(100,Math.round(d/PLAN*100)),s=syncOf(t);const k=s==='none'?['p-low','No data','var(--muted)']:d>=PLAN?['p-ok','Ahead','var(--ok)']:PLAN-d<=BUF?['p-ok','Achieved','var(--ok)']:p<60?['p-high','Far behind','var(--high)']:['p-med','Behind','var(--med)'];
-      return `<div><div class="row between" style="margin-bottom:5px"><span class="strong">${t.n}</span><span class="row"><span class="small num">${d} of ${PLAN}</span><span class="pill ${k[0]}">${k[1]}</span></span></div><div class="track" title="${t.n}: ${d} of ${PLAN} children, ${p}%" style="--f:${k[2]}"><i style="width:${p}%"></i></div></div>`}).join('')}</div>
+    stage.innerHTML=`<div class="ph"><h3 class="grow">Step 2 · How did today go?</h3><span class="small">${RX?RX.targetNote:"Target from Health Facility North's microplan"}</span></div>
+    <div class="pb"><div class="kp"><div><span class="label">Achieved today</span><span class="big">${pct}%</span><span class="small num">${tot.toLocaleString()} of ${(PT()).toLocaleString()} children</span>${RX?RX.versus(pct):S.day>1?'<span class="kd">6 points up on Day 1</span>':'<span class="small">First day, nothing to compare with</span>'}</div>
+      <div><span class="label">Expected finish</span><span class="big" style="font-size:26px">Day ${RX?RX.finish(tot):Math.ceil(CAMP/(S.day>1?(1361+tot)/2:tot))}</span><span class="small">${RX?'At the pace so far':S.day>1?'At the pace of days 1 and 2':'At the pace of Day 1'}. Planned: Day ${DAYS}.</span></div>
+      <div><span class="label">Teams behind</span><span class="big">${T.filter(t=>syncOf(t)!=='none'&&pl(t)-done(t)>bf(t)).length}</span><span class="small">More than 5% under target</span></div></div>
+    ${T.map(t=>{const d=done(t),p=Math.min(100,Math.round(d/pl(t)*100)),s=syncOf(t);const k=s==='none'?['p-low','No data','var(--muted)']:d>=pl(t)?['p-ok','Ahead','var(--ok)']:pl(t)-d<=bf(t)?['p-ok','Achieved','var(--ok)']:p<60?['p-high','Far behind','var(--high)']:['p-med','Behind','var(--med)'];
+      return `<div><div class="row between" style="margin-bottom:5px"><span class="strong">${t.n}</span><span class="row"><span class="small num">${d} of ${pl(t)}</span><span class="pill ${k[0]}">${k[1]}</span></span></div><div class="track" title="${t.n}: ${d} of ${pl(t)} children, ${p}%" style="--f:${k[2]}"><i style="width:${p}%"></i></div></div>`}).join('')}</div>
     <div class="foot"><span class="small grow">Within 5% of target counts as achieved.</span><button class="btn brand" data-go="2">Next: decide on risks</button></div>`;
   } else if(S.step===2){
     const tr=r=>S.tried[r.id]||[],sv={crit:0,high:1,med:2},open=R.filter(r=>S.dec[r.id]===undefined).sort((x,y)=>sv[x.sev]-sv[y.sev]||(tr(y).length*10+(y.pri||0))-(tr(x).length*10+(x.pri||0))), dn=R.filter(r=>S.dec[r.id]!==undefined), medOpen=open.filter(r=>r.sev==='med').length;
@@ -644,7 +646,7 @@ function draw(){
   } else {
     const V=check(),lab={bad:'Problem',warn:'Warning',tip:'Better'},vic={bad:'alert',warn:'info',tip:'bulb'};
     stage.innerHTML=`<div class="ph"><h3 class="grow">Step 4 · Plan for ${RO()?'the next day':'tomorrow'} (Day ${S.day+1})</h3><span class="small">${RO()?'As confirmed on that day':'Filled in for you. Change anything before you confirm.'}</span></div>
-    <table><thead><tr><th>Team</th><th class="c">Done today</th><th class="c">Planned</th><th>Changes</th><th class="c">Tomorrow</th><th></th></tr></thead><tbody>${T.map(t=>{const g=target(t),lk=S.confirmed?'disabled':'';return `<tr><td class="strong">${t.n}</td><td class="c">${syncOf(t)==='none'?'no data':done(t)}</td><td class="c">${PLAN}</td><td class="small">${g.parts.join(' · ')||'as planned'}</td><td class="c"><span class="stp"><button class="btn sq" data-adj="${t.id}:-10" aria-label="10 fewer for ${t.n}" ${lk}>−</button><input class="ti" type="number" step="10" min="0" data-tgt="${t.id}" aria-label="Target tomorrow for ${t.n}" value="${g.v}" ${lk}><button class="btn sq" data-adj="${t.id}:10" aria-label="10 more for ${t.n}" ${lk}>+</button></span></td><td>${V.out.some(o=>o.l==='bad'&&o.t===t.id)?'<span class="pill p-crit">Not possible</span>':g.v>cap(t)?'<span class="pill p-high">Over capacity</span>':V.out.some(o=>o.u&&o.t===t.id)?'<span class="pill p-med">Unusual change</span>':syncOf(t)==='none'?'<span class="pill p-low">Unknown gap</span>':''}${S.adj[t.id]&&!S.confirmed?` <button class="btn" data-rst="${t.id}">Reset</button>`:''}</td></tr>`}).join('')}</tbody></table>
+    <table><thead><tr><th>Team</th><th class="c">Done today</th><th class="c">Planned</th><th>Changes</th><th class="c">Tomorrow</th><th></th></tr></thead><tbody>${T.map(t=>{const g=target(t),lk=S.confirmed?'disabled':'';return `<tr><td class="strong">${t.n}</td><td class="c">${syncOf(t)==='none'?'no data':done(t)}</td><td class="c">${pl(t)}</td><td class="small">${g.parts.join(' · ')||'as planned'}</td><td class="c"><span class="stp"><button class="btn sq" data-adj="${t.id}:-10" aria-label="10 fewer for ${t.n}" ${lk}>−</button><input class="ti" type="number" step="10" min="0" data-tgt="${t.id}" aria-label="Target tomorrow for ${t.n}" value="${g.v}" ${lk}><button class="btn sq" data-adj="${t.id}:10" aria-label="10 more for ${t.n}" ${lk}>+</button></span></td><td>${V.out.some(o=>o.l==='bad'&&o.t===t.id)?'<span class="pill p-crit">Not possible</span>':g.v>cap(t)?'<span class="pill p-high">Over capacity</span>':V.out.some(o=>o.u&&o.t===t.id)?'<span class="pill p-med">Unusual change</span>':syncOf(t)==='none'?'<span class="pill p-low">Unknown gap</span>':''}${S.adj[t.id]&&!S.confirmed?` <button class="btn" data-rst="${t.id}">Reset</button>`:''}</td></tr>`}).join('')}</tbody></table>
     ${S.confirmed?'':`<div class="pb">${S.mv.length?`<span class="label">Work you moved (${S.mv.length})</span>`+S.mv.map((m,i)=>`<div class="ddone" style="background:var(--brand-soft)"><span class="grow"><b>${m.n}</b> children from ${TO[m.from]} to ${TO[m.to]}</span><button class="btn" data-mvx="${i}">Remove</button></div>`).join(''):''}<div class="own mvf"><span class="label">Move work between teams</span><div class="row wrapr"><span class="small">Move</span><input id="mv-n" type="number" min="10" step="10" value="50" style="width:80px" aria-label="Children to move"><span class="small">children from</span><select id="mv-from" aria-label="From team">${T.map(t=>`<option value="${t.id}" ${t.id==='T4'?'selected':''}>${t.n}</option>`).join('')}</select><span class="small">to</span><select id="mv-to" aria-label="To team">${T.map(t=>`<option value="${t.id}">${t.n}</option>`).join('')}</select><button class="btn brand" data-mv="1">Move</button></div></div>${ownBlock()}</div>`}
     ${!S.confirmed&&!RO()&&(S.val||V.nb)?`<div class="pb" style="padding-top:0"><div class="vbox" id="vbox"><div class="row between"><span class="strong">Plan check · 8 rules</span><span class="row">${V.nb?`<span class="pill p-crit">${V.nb} to fix</span>`:''}${V.nw?`<span class="pill p-med">${V.nw} to look at</span>`:''}${!V.nb&&!V.nw?'<span class="pill p-ok">Passes all checks</span>':''}</span></div><span class="small">Most the six teams can do tomorrow: ${fmt(V.mx)}. Your plan: ${fmt(V.tot)}. Suggested plan: ${fmt(V.st)}.</span>${V.out.length?V.out.map(o=>`<div class="vi ${o.l}">${ic(vic[o.l])}<span class="grow"><b>${lab[o.l]}:</b> ${o.m}</span>${o.fix?`<button class="btn" data-fix="${o.fix[1]}">${o.fix[0]}</button>`:''}</div>`).join(''):`<div class="vi ok">${ic('check')}<span>Every team is within capacity, nothing is left out, and no change looks unusual.</span></div>`}</div></div>`:''}
     <div class="foot"><span class="small grow">${S.confirmed?'Version '+S.ver+' is with the teams. Editing makes a new version and keeps this one on record.':nd<R.length?(R.length-nd)+(R.length-nd===1?' risk is':' risks are')+' still open. You can confirm now and decide later.':'All risks decided.'}</span>${S.confirmed?`<button class="btn" data-edit="1">${ic('refresh')}Edit plan</button>`:''}${S.confirmed?'':`<button class="btn" data-val="1">${ic('check')}Validate plan</button>`}<button class="btn pri" data-confirm="1" ${V.nb&&!S.confirmed?'disabled':''}>${S.confirmed?'Plan v'+S.ver+' saved · teams notified':V.nb?'Fix '+V.nb+' problem'+(V.nb>1?'s':'')+' to confirm':'Confirm plan and notify teams'}</button></div>`;
@@ -656,7 +658,7 @@ function draw(){
   const over=T.filter(t=>target(t).v>cap(t));
   const xd=extraDay()?`<div class="warn" style="background:var(--brand-soft);border-left-color:var(--brand)">${ic('cal')}<span>One more day requested. Waiting for the campaign manager.</span></div>`:'';
   $('plan').innerHTML=xd+(miss?`<div class="warn">${ic('info')}<span>Based on incomplete data: ${miss} team has not synced.</span></div>`:'')+(over.length?`<div class="warn" style="background:var(--high-soft);border-left-color:var(--high)">${ic('alert')}<span>${over.map(t=>t.n).join(', ')} over capacity for one day.</span></div>`:'')+
-    `<div>${T.map(t=>{const g=target(t);return `<div class="tm"><div class="row between"><span class="strong">${t.n}</span><span class="row" style="gap:8px">${g.v>cap(t)?'<span class="pill p-crit">Over capacity</span>':''}<span class="tgt">${g.v}</span></span></div><div class="track" title="${t.n}: target ${g.v} tomorrow, capacity about ${cap(t)}" style="--f:${g.v>cap(t)?'var(--high)':'var(--brand)'}"><i style="width:${Math.min(100,g.v/5.6)}%"></i></div><div class="row wrapr">${g.parts.map(p=>`<span class="delta">${p}</span>`).join('')||'<span class="small">as planned</span>'}${cap(t)>CAP?`<span class="delta">capacity +${cap(t)-CAP}</span>`:''}</div>${tells(t).map(x=>`<div class="tell">${x}</div>`).join('')}</div>`}).join('')}</div>${upBlock}`;
+    `<div>${T.map(t=>{const g=target(t);return `<div class="tm"><div class="row between"><span class="strong">${t.n}</span><span class="row" style="gap:8px">${g.v>cap(t)?'<span class="pill p-crit">Over capacity</span>':''}<span class="tgt">${g.v}</span></span></div><div class="track" title="${t.n}: target ${g.v} tomorrow, capacity about ${cap(t)}" style="--f:${g.v>cap(t)?'var(--high)':'var(--brand)'}"><i style="width:${Math.min(100,g.v/cp0(t)*82)}%"></i></div><div class="row wrapr">${g.parts.map(p=>`<span class="delta">${p}</span>`).join('')||'<span class="small">as planned</span>'}${cap(t)>cp0(t)?`<span class="delta">capacity +${cap(t)-cp0(t)}</span>`:''}</div>${tells(t).map(x=>`<div class="tell">${x}</div>`).join('')}</div>`}).join('')}</div>${upBlock}`;
   $('planstate').textContent=S.confirmed?'Version '+S.ver+' · confirmed':'Draft';$('planstate').className='pill '+(S.confirmed?'p-ok':'p-info');
   $('confirm').innerHTML=ic(S.confirmed?'check':'send')+(S.confirmed?'Plan v'+S.ver+' saved · teams notified':'Confirm plan and notify teams');
   $('log').innerHTML=S.log.map(l=>`<div><time>${l[0]}</time>${l[1]}</div>`).join('');
@@ -668,7 +670,7 @@ function draw(){
 }
 
 // ---- Today so far: sample figures at 14:00, field day 08:00 to 18:00 ----
-const NOW=.6,HN=6,HL=4,DAYS=5,NT=T.length,CAMP=PLAN*NT*DAYS,UPD=PLAN/5;
+let DAYS=5;const NOW=.6,HN=6,HL=4,NT=T.length,CAMP=PLAN*NT*DAYS,UPD=PLAN/5;
 const LIVE={1:{before:0,so:{T1:160,T2:150,T3:140,T4:120,T5:130,T6:115},off:[],offU:[],last:{T1:'13:52',T2:'13:47',T3:'13:40',T4:'13:31',T5:'13:49',T6:'13:44'}},
             2:{before:1361,so:{T1:228,T2:214,T3:207,T4:118,T5:172,T6:0},off:['T6'],offU:['D-21'],last:{T1:'13:52',T2:'13:47',T3:'13:40',T4:'13:31',T5:'13:49',T6:'yesterday 16:10'}}};
 const fmt=n=>Math.round(n).toLocaleString('en-US');
@@ -739,18 +741,18 @@ function drawLive(){
 }
 const gbl=(cls,title,items)=>`<div class="gbc ${cls}"><h4>${ic(cls==='g'?'check':'alert')}${title}</h4>${items.map(x=>`<div class="gbi"><span class="mk2">${cls==='g'?'✓':'!'}</span><span><b>${x[0]}</b> ${x[1]}</span></div>`).join('')}</div>`;
 function drawSum(){
-  const day=PLAN*NT,tot=T.reduce((a,t)=>a+done(t),0),pct=Math.round(tot/day*100),nd=Object.keys(S.dec).length;
-  const atT=T.filter(t=>syncOf(t)!=='none'&&PLAN-done(t)<=BUF).length,carry=T.reduce((a,t)=>a+(syncOf(t)!=='none'&&PLAN-done(t)>BUF?PLAN-done(t):0),0);
+  const day=PT(),tot=T.reduce((a,t)=>a+done(t),0),pct=Math.round(tot/day*100),nd=Object.keys(S.dec).length;
+  const atT=T.filter(t=>syncOf(t)!=='none'&&pl(t)-done(t)<=bf(t)).length,carry=T.reduce((a,t)=>a+(syncOf(t)!=='none'&&pl(t)-done(t)>bf(t)?pl(t)-done(t):0),0);
   const ups=R.filter(r=>{const a=r.acts[S.dec[r.id]];return a&&a.up}).length+S.own.filter(o=>o.to[0]==='u').length;
   if(S.view==='sum'){
-    $('runinfo').textContent='Day '+S.day+' · run '+(S.day>1&&S.refreshed?2:1)+' · Rules v3';
-    $('statusline').innerHTML=`<span class="pill p-info">Day ${S.day} of 5</span><span class="pill ${S.confirmed?'p-ok':'p-low'}">Plan for Day ${S.day+1} ${S.confirmed?'confirmed':'is a draft'}</span>`;
+    $('runinfo').textContent=RX?RX.runinfo:'Day '+S.day+' · run '+(S.day>1&&S.refreshed?2:1)+' · Rules v3';
+    $('statusline').innerHTML=`<span class="pill p-info">Day ${S.day} of ${DAYS}</span><span class="pill ${S.confirmed?'p-ok':'p-low'}">Plan for Day ${S.day+1} ${S.confirmed?'confirmed':'is a draft'}</span>`;
     $('sumv').innerHTML=`<div class="panel"><div class="ph"><h3 class="grow">${RO()?'The day':'Today\'s work'} in numbers · Day ${S.day}</h3><span class="small">${RO()?'Closed day, as recorded':'Updates as you decide in Close the day'}</span></div><div class="pb">
       <div class="kp k4"><div><span class="label">Children reached</span><span class="big">${fmt(tot)}</span><span class="small num">of ${fmt(day)} planned · ${pct}%</span></div>
       <div><span class="label">Teams at target</span><span class="big">${atT} of ${NT}</span><span class="small">Within 5% counts as achieved</span></div>
       <div><span class="label">Risks decided</span><span class="big">${nd} of ${R.length}</span><span class="small">${ups} sent upward</span></div>
-      <div><span class="label">Not reached today</span><span class="big">${fmt(carry)}</span><span class="small">children${T.some(t=>syncOf(t)==='none')?', plus Team 6 unknown':' · they sit in the days left'}</span></div></div></div></div>
-    <div class="gb">${S.day===1?gbl('g','What went well',[
+      <div><span class="label">Not reached today</span><span class="big">${fmt(carry)}</span><span class="small">children${T.some(t=>syncOf(t)==='none')?', plus '+T.filter(t=>syncOf(t)==='none').map(t=>t.n).join(', ')+' unknown':' · they sit in the days left'}</span></div></div></div></div>
+    <div class="gb">${RX?RX.wellBadly(S.day):S.day===1?gbl('g','What went well',[
       ['All six teams sent data on time.','Every team synced before the 18:00 run.'],
       ['Every team was in the field.','First records by 08:10, except Team 4.'],
       ['Refusals were low.','4 households across all villages.'],
@@ -765,14 +767,14 @@ function drawSum(){
       ['Coverage is up on Day 1.',`${pct}% today against 63% yesterday.`],
       ['Five of six teams sent data.',S.refreshed?'Team 3\'s late 46 records are now included.':'Team 3 sent 46 records late; refresh to include them.'],
       ['Refusals stayed local.','11 households, all in one hamlet of Village 7.']])}
-    ${S.day===1?'':gbl('b','What went badly',[
+    ${RX||S.day===1?'':gbl('b','What went badly',[
       ['Team 4 reached about half.','187 of 360 (52%), after its target changed at 11:20.'],
       ['Team 6 sent nothing.','360 children planned; the real figure is unknown.'],
       ['Village 12 was missed again.','96 children missed, second day running.'],
       ['One person is silent.','Distributor D-21 has sent no data for 3 days; about 120 records may be on the phone.'],
       ['The campaign is behind.','At this pace it runs to Day 8, three days past the planned end.']])}</div>
-    <div class="sumgrid"><div class="panel"><div class="ph"><h3>By team</h3></div><div class="pb">${T.map(t=>{const d=done(t),pp=Math.min(100,Math.round(d/PLAN*100)),o=syncOf(t)==='none',k=o?['p-low','No data','var(--muted)']:d>=PLAN?['p-ok','Ahead','var(--ok)']:PLAN-d<=BUF?['p-ok','Achieved','var(--ok)']:pp<60?['p-high','Far behind','var(--high)']:['p-med','Behind','var(--med)'];
-      return `<div><div class="row between" style="margin-bottom:5px"><span class="strong">${t.n}</span><span class="row"><span class="small num">${o?'nothing received':d+' of '+PLAN}</span><span class="pill ${k[0]}">${k[1]}</span></span></div><div class="track" title="${t.n}: ${d} of ${PLAN}" style="--f:${k[2]}"><i style="width:${pp}%"></i></div></div>`}).join('')}</div></div>
+    <div class="sumgrid"><div class="panel"><div class="ph"><h3>By team</h3></div><div class="pb">${T.map(t=>{const d=done(t),pp=Math.min(100,Math.round(d/pl(t)*100)),o=syncOf(t)==='none',k=o?['p-low','No data','var(--muted)']:d>=pl(t)?['p-ok','Ahead','var(--ok)']:pl(t)-d<=bf(t)?['p-ok','Achieved','var(--ok)']:pp<60?['p-high','Far behind','var(--high)']:['p-med','Behind','var(--med)'];
+      return `<div><div class="row between" style="margin-bottom:5px"><span class="strong">${t.n}</span><span class="row"><span class="small num">${o?'nothing received':d+' of '+pl(t)}</span><span class="pill ${k[0]}">${k[1]}</span></span></div><div class="track" title="${t.n}: ${d} of ${pl(t)}" style="--f:${k[2]}"><i style="width:${pp}%"></i></div></div>`}).join('')}</div></div>
     <div class="panel"><div class="ph"><h3 class="grow">What you did about it</h3><span class="small">${nd} decisions</span></div><div class="pb">${nd?R.filter(r=>S.dec[r.id]!==undefined).map(r=>`<div class="tell"><span><b>${r.place}:</b> ${r.acts[S.dec[r.id]].l}</span></div>`).join(''):'<span class="small">No decisions yet. Open Close the day and choose the next actions.</span>'}
       ${R.length-nd?`<div class="warn">${ic('info')}<span>${R.length-nd} risks are still open and go into tomorrow.</span></div>`:''}</div>
       <div class="foot"><button class="btn brand grow" data-toclose="1">${RO()?'See the closed day':'Open Close the day'}${ic('arrow')}</button></div></div></div>`;
@@ -847,7 +849,7 @@ function check(){
     if(u){const n=Math.min(x.g.v-x.c,u.c-u.g.v);out.push({l:'tip',m:`Move ${n} children from ${x.t.n} to ${u.t.n}, which has room for ${u.c-u.g.v}. ${n===x.g.v-x.c?x.t.n+' is then within capacity.':''}`,fix:['Apply','mv:'+x.t.id+':'+u.t.id+':'+n]});}});
   return {out,tot,st,mx,nb:out.filter(o=>o.l==='bad').length,nw:out.filter(o=>o.l==='warn').length};
 }
-function refresh(){if(S.refreshed||RO())return;S.refreshed=true;T[2].last='18:25';log('Run 2 after late sync · Team 3 +46 records · decisions kept');save();draw();}
+function refresh(){if(S.refreshed||RO())return;S.refreshed=true;if(RX){log('Run 2 asked for, with late data · decisions kept');save();draw();return;}T[2].last='18:25';log('Run 2 after late sync · Team 3 +46 records · decisions kept');save();draw();}
 function confirmPlan(){if(S.confirmed||RO()||check().nb)return;S.confirmed=true;log('Plan for Day '+(S.day+1)+' confirmed as version '+S.ver+' · teams notified');save();draw();}
 function notify(id){if(!S.notified.includes(id)){S.notified.push(id);log('Sync reminder sent to '+T.find(t=>t.id===id).n);}}
 $('steps').onclick=e=>{const b=e.target.closest('[data-s]');if(b){S.step=+b.dataset.s;save();draw();}};
