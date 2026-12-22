@@ -59,7 +59,7 @@ curl -s localhost:8080/coverage
 | `POST /requests`, `PUT /requests/{id}` | A programme posts or edits its own request (`X-Programme-Id` header) |
 | `GET /requests` | Every request with its feasibility answer; open to all |
 | `POST /plan` | Plan again. Posting or editing a request already does this; each request is planned inside its own dates |
-| `POST /reset` | Drop every request, task and visit. For demos |
+| `POST /reset` | Drop every request, task and visit. Only when `ALLOW_RESET=1` and HCM writing is off |
 | `GET /workers/{id}/tasks` | One task list for a worker, in visiting order, with pick-up points |
 | `POST /tasks/{id}/outcome` | Record the result with an HCM task status |
 | `GET /coverage` | Coverage per programme and two combined figures, each with a note on how it is built |

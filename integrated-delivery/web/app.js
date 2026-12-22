@@ -16,7 +16,7 @@ const VERDICT = {
   DELIVERABLE: ["good", "Can be delivered"],
   PARTLY_DELIVERABLE: ["warn", "Partly deliverable"],
   NOT_DELIVERABLE: ["bad", "Cannot be delivered"],
-  NO_ELIGIBLE_HOUSEHOLDS: ["plain", "No eligible households"],
+  NO_ELIGIBLE_HOUSEHOLDS: ["plain", "Nothing new to deliver"],
 };
 const SUPERVISOR_ID = "SUP-DEMO";
 
@@ -344,6 +344,7 @@ async function start() {
   try {
     const h = await (await fetch("/health")).json();
     $("#source").textContent = `${h.note ? h.note.replace(/\.?\s*$/, ". ") : ""}${h.hcm_write ? "Results are saved to HCM." : "Results are not saved to HCM (dry run)."}`;
+    $("#reset").hidden = !h.reset_allowed;
     if (h.access_key_needed && !sessionStorage.getItem("accessKey")) $("#keybar").hidden = false;
   } catch (e) { showError(new Error("The service is not answering.")); }
   render();

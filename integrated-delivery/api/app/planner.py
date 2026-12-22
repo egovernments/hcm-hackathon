@@ -43,9 +43,12 @@ def _wanted(programme, household) -> list:
 
 
 def expand(state: State, req: Request) -> None:
-    """Create one task per eligible household or member in the requested area. Existing tasks are kept."""
+    """Create one task per eligible household or member in the requested area. Existing tasks are kept.
+
+    A household or member already covered by another request of the same programme gets no second task.
+    """
     programme = state.programmes[req.programme_id]
-    existing = {(t.household_id, t.member_id) for t in state.tasks.values() if t.request_id == req.id}
+    existing = {(t.household_id, t.member_id) for t in state.tasks.values() if t.programme_id == req.programme_id}
     covered = programme.cells
     for household in state.households.values():
         if not household.planned or household.cell not in req.cells:
@@ -160,13 +163,27 @@ def plan(state: State, start_date: str = None, days: int = None) -> dict:
     narrow planning to those days.
     """
     started = time.time()
-    request_days = {r.id: set(_days(r.start_date, r.days)) for r in state.requests.values() if r.status == "OPEN"}
+    request_days = {}
+    for r in state.requests.values():
+        if r.status == "OPEN":
+            try:
+                request_days[r.id] = set(_days(r.start_date, r.days))
+            except (ValueError, OverflowError):
+                request_days[r.id] = set()         # one bad window must not stop planning for everyone
     window = sorted(set().union(*request_days.values())) if request_days else []
     if start_date and days:
         window = [d for d in window if d in set(_days(start_date, days))]
 
     def allowed(tasks):
         return [d for d in window if all(d in request_days[t.request_id] for t in tasks)]
+    # A cancelled request gives up the work that is not done yet, so nobody is sent to do it.
+    dropped = {t.id for t in state.tasks.values() if state.requests[t.request_id].status != "OPEN" and t.state != DONE}
+    for visit in list(state.visits.values()):
+        visit.task_ids = [i for i in visit.task_ids if i not in dropped]
+        if not visit.task_ids:
+            del state.visits[visit.id]
+    for task_id in dropped:
+        del state.tasks[task_id]
     for req in state.requests.values():
         if req.status == "OPEN":
             expand(state, req)
@@ -296,6 +313,9 @@ def telemetry(state: State) -> dict:
     latest = {}
     for e in ev["request_feasibility"]:
         latest[e["request_id"]] = e
+    # count only requests that are still open and asked for some work
+    latest = {i: e for i, e in latest.items() if i in state.requests and state.requests[i].status == "OPEN"
+              and e["verdict"] != "NO_ELIGIBLE_HOUSEHOLDS"}
     reasons = Counter()
     for e in latest.values():
         for r in e["reasons"]:

@@ -2,7 +2,7 @@
 import time
 from collections import defaultdict
 import hmac
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Optional
 
@@ -32,7 +32,7 @@ _API_ROOTS = {"programmes", "area", "possible-same-household", "requests", "plan
 @app.middleware("http")
 async def access_key(request: Request, call_next):
     """When ACCESS_KEY is set, every API call must carry it. The pages themselves and /health stay open."""
-    root = request.url.path.strip("/").split("/")[0]
+    root = request.scope["path"].strip("/").split("/")[0]      # the path the router uses, not one rebuilt from the Host header
     if settings.access_key and root in _API_ROOTS and request.method != "OPTIONS":
         if not hmac.compare_digest(request.headers.get("x-access-key", ""), settings.access_key):
             return JSONResponse({"detail": "Access key needed"}, status_code=401)
@@ -105,12 +105,29 @@ def _task_out(t) -> dict:
 def health():
     return {"ok": True, "data_source": settings.data_source, "note": state.source_note,
             "hcm_write": settings.hcm_write, "households": len(state.households),
-            "access_key_needed": bool(settings.access_key)}
+            "access_key_needed": bool(settings.access_key), "reset_allowed": _reset_allowed()}
+
+
+def _reset_allowed() -> bool:
+    return settings.allow_reset and not settings.hcm_write
+
+
+def _window(start_date: str, days: int) -> None:
+    """Refuse a window that is not a real run of dates near today, before anything is stored."""
+    try:
+        first = date.fromisoformat(start_date)
+        first + timedelta(days=days)
+    except (ValueError, OverflowError, TypeError):
+        raise HTTPException(400, "start_date must be YYYY-MM-DD")
+    if abs((first - date.today()).days) > 366:
+        raise HTTPException(400, "start_date must be within a year of today")
 
 
 @app.post("/reset")
 def reset():
-    """Drop every request, task and visit and load the area again. For demos."""
+    """Drop every request, task and visit and load the area again. For demos; off unless ALLOW_RESET=1."""
+    if not _reset_allowed():
+        raise HTTPException(403, "Reset is switched off")
     reset_state()
     return {"ok": True}
 
@@ -172,10 +189,7 @@ def create_request(body: RequestIn, x_programme_id: Optional[str] = Header(defau
     programme = _programme(body.programme_id)
     if x_programme_id != programme.id:
         raise HTTPException(403, "A programme can post only its own requests. Send its id in X-Programme-Id.")
-    try:
-        date.fromisoformat(body.start_date)
-    except ValueError:
-        raise HTTPException(400, "start_date must be YYYY-MM-DD")
+    _window(body.start_date, body.days)
     if body.cells:
         cells = set(body.cells)
     else:
@@ -195,11 +209,7 @@ def edit_request(request_id: str, body: RequestEdit, x_programme_id: Optional[st
         raise HTTPException(404, f"No request '{request_id}'")
     req = state.requests[request_id]
     _own(req, x_programme_id)
-    if body.start_date is not None:
-        try:
-            date.fromisoformat(body.start_date)
-        except ValueError:
-            raise HTTPException(400, "start_date must be YYYY-MM-DD")
+    _window(body.start_date or req.start_date, body.days or req.days)
     for name in ("start_date", "days", "note", "status"):
         value = getattr(body, name)
         if value is not None:

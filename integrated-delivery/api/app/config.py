@@ -25,6 +25,7 @@ class Settings:
     hcm_password: str
     hcm_write: bool
     access_key: str
+    allow_reset: bool
     allowed_origins: tuple
     team: str
 
@@ -41,6 +42,7 @@ def load_settings() -> Settings:
         hcm_password=env("HCM_PASSWORD", ""),
         hcm_write=env("HCM_WRITE", "0") == "1",
         access_key=env("ACCESS_KEY", ""),
+        allow_reset=env("ALLOW_RESET", "0") == "1",
         allowed_origins=tuple(o.strip() for o in env("ALLOWED_ORIGINS", "").split(",") if o.strip()),
         team=env("TEAM", ""),
     )
