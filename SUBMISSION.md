@@ -31,7 +31,7 @@ Then open `http://localhost:8080/`. The service uses the Python standard library
 ## journey
 
 ```journey
-1. Open http://localhost:8080/ . The web console shows "Today so far" for Day 2: progress by team, the projection, the risk if nothing changes, and ways to finish.
+1. Open http://localhost:8080/?reset=1 (the `reset=1` starts the sample day again, so the steps below always begin from a clean day). The web console shows "Today so far" for Day 2: progress by team, the projection, the risk if nothing changes, and ways to finish.
 2. Click the "Team 5" row. Its five people appear by code; one has sent no data for 3 days.
 3. Click "Day 1" (top right). The figures change, a "view only" note appears, and the starting plan is shown.
 4. Click "Day 2", then "Close the day". Click step 3 "Choose next actions".
@@ -190,8 +190,8 @@ Risks, open questions and decisions are kept in one place each: risks in [plan.m
 
 ## Known gaps
 
-- The service runs on made-up sample figures, not on the shared database. The rules, the store, the decisions and the plan check work through the API (`/api/days/2`), with 59 tests. No-reply follow-up, the day summary and the campaign summary are also served by the API. The next step is the read layer on the shared ClickHouse database.
-- The screen is still the mock: it does not call the API yet, so what you click on the screen is not stored.
+- The service runs on made-up sample figures, not on the shared database. The rules, the store, the decisions and the plan check work through the API (`/api/days/2`), with 60 tests. No-reply follow-up, the day summary and the campaign summary are also served by the API. The next step is the read layer on the shared ClickHouse database.
+- The Close-the-day screen now writes through the API: today's decisions, plan changes, the second run and the plan confirmation are stored by the service and restored on reload (a chip at the bottom right shows the connection). The figures and wording on screen still come from the mock, not from the API, and the two differ in places (for example the service numbers its first confirmed plan version 1, the screen says version 2). Own recommendations and the Today so far view are not connected.
 - The Docker build has not been run yet.
 - The phone screens are pictures, not a working app.
 - Thresholds (5% buffer, capacity of about 460 a team a day, 30% for an unusual change) are assumed and need agreeing.
