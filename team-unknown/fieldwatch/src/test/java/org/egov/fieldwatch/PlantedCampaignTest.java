@@ -81,12 +81,14 @@ class PlantedCampaignTest {
         burst(worker("21 over a full ten minutes"), 21, 30 * SECOND);
         String again = worker("30 records of 15 children");
         for (int i = 0; i < 30; i++) task(again, "f1", "again-" + i % 15, GIVEN, START + 18 * HOUR + i * 10 * SECOND, START + 19 * HOUR, "1", i < 15 ? 1 : 0);
-        String refused = worker("30 refusals"), other = worker("burst in another campaign"), clock = worker("burst with a wrong phone clock");
+        String refused = worker("30 refusals"), other = worker("burst in another campaign"), clock = worker("burst with a wrong phone clock", "R-CLOCK-01");
+        String slightly = worker("4 records from the future");
         for (int i = 0; i < 30; i++) {
             long at = START + 18 * HOUR + i * 10 * SECOND;
             task(refused, "f1", "refused-" + i, "BENEFICIARY_REFUSED", at, at + HOUR, "1", 0);
             task(other, "other", "other-" + i, GIVEN, at, at + HOUR, "1", 1);
             task(clock, "f1", "clock-" + i, GIVEN, at, at - HOUR, "1", 0);
+            if (i < 4) task(slightly, "f1", "slightly-" + i, GIVEN, at, at - HOUR, "1", 0);
         }
 
         // Unusual hours: more than 4 before 05:00 or from 22:00

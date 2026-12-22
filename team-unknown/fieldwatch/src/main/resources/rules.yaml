@@ -60,6 +60,16 @@
   explanation: "This worker's records were off the server for {measured} hours. The limit is {threshold}."
   innocent_reason: The area may have had no network, or the worker may have had a day off.
   enabled: true
+# The other checks leave out a record that says it was saved after it reached the server. This one counts them.
+- id: R-CLOCK-01
+  version: 1
+  check: phone_clock
+  title: The phone's clock is wrong
+  severity: medium
+  params: {spare_minutes: 5, max_records: 4}
+  explanation: "{measured} records carry a time that had not come yet when they reached the server. The limit is {threshold}. The other checks cannot use them."
+  innocent_reason: The date or time on the phone may have been set by hand without anyone noticing.
+  enabled: true
 - id: R-SKIP-01
   version: 3
   check: coverage_gap
