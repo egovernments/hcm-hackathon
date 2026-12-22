@@ -59,26 +59,26 @@ A hundredfold, and the reason is in the schema: there is **no index on
 over every household in the tenant. `address.localitycode` *is* indexed, so
 adding a boundary turns the same query into an index scan.
 
-Nobody at a door can speak a boundary code and `DuplicateCheckRequest` does
-not carry one, so the check learns them. Every result names the boundary of
-each household it found; those codes are remembered against a ~1 km grid cell,
-and the next door in the same community takes the fast path.
+So the answer always comes from **scoped** searches, run in parallel:
+
+- the tenant's own boundary, `boundaryCode` in `config/tenants/kb.json`, where
+  every household Dastak writes is filed (`hcm/write.ts` stamps it, because the
+  brain sends none);
+- plus any other boundaries learned for this ~1 km grid cell.
+
+A cell with nothing learned also starts an **unscoped** search in the
+background. It is never awaited; when it lands it teaches the cell which other
+boundaries have households there.
+
+"Clear" is only said when every scoped search answered. If one failed and
+nothing was found, the worker hears "couldn't check".
 
 What that costs:
 
-- **The first door in a new community is answered on the slow path**, which
-  usually means the budget expires and the worker hears "couldn't check for
-  repeats, go ahead". The search is deliberately left running afterwards,
-  because it is the only thing that can teach us the boundary.
-- **A household filed under a different boundary code 30 m away is invisible
-  to the fast path.** A cell keeps up to four codes and searches all of them
-  in parallel, which covers the ordinary case of a cell straddling two
-  communities, but not a mis-filed boundary.
-
-Both go away entirely if `DuplicateCheckRequest` gains a `boundaryCode` — the
-phone knows its project's boundary. That change is recommended in the report
-and deliberately **not** made here, because `contracts/` was out of scope for
-this pass.
+- **A household filed under another boundary is invisible to the first check in
+  its cell.** It reads "clear"; later checks find it.
+- **A household filed under no boundary is never found.** That includes any
+  filed through the app before this fix.
 
 ## How to run
 
@@ -94,16 +94,16 @@ at `-13.234567, 34.567891`.
 
 ## How to test
 
-`npm run test:hcm` covers it end to end through the real route against the
-real sandbox: the conversion, the test household found at its own point and
-not found 100 m away, both answers inside the budget, the accuracy widening,
-and the fail-open path.
+`npm run test:hcm`. The offline checks (boundary always searched, a late
+unscoped result still learned, a failed search not read as clear, writes
+stamped with the tenant boundary) run with no credentials. The live ones write
+a household with no boundary and expect `possible_match` at its point on the
+first check, and `clear` 100 m south, both under 2 s.
 
 ## Status
 
-**Working.** Measured through the route against the sandbox on 22 Dec:
-1825 ms for the first door in a new area, 164 ms for a `possible_match`,
-56 ms for a `clear`.
+**Passes offline; not yet run against the sandbox.** `HCM_URL` was not
+available when this was built, so no live timing exists for this version.
 
 ## Known issues
 
@@ -121,8 +121,8 @@ and the fail-open path.
   possible matches than it should. `doorwayFrame` is in the contract to help
   disambiguate; how it is used is not designed yet.
 - **The boundary hint cache is in-process and lost on redeploy.** That is
-  deliberate — it is a cache, not state — but it means the first door after
-  every deploy is on the slow path.
+  deliberate: it is a cache, not state. Only other teams' boundaries depend
+  on it.
 - **It must fail open, and does.** Unreachable HCM, a slow search or a
   malformed body all return `clear` with a spoken caveat and HTTP 200. A 400
   would be invisible to a worker whose phone is on their chest.

@@ -12,6 +12,7 @@ payload itself.
 | `fixture.ts` | Fixed data, no network. Lets `brain/`, `duplicate/` and the phone app be built without the sandbox. |
 | `http.ts` | The POST helpers. Also the only place HCM's error messages are made safe to log. |
 | `auth` (inside `live.ts`) | Token minting and caching, and the `RequestInfo` envelope. |
+| `boundary.ts` | The tenant's `boundaryCode`. Every household written without one is filed under it. |
 | `refs.ts` | `clientReferenceId` derivation. Every record starts `dastak-`. |
 | `geo.ts` | Distance in metres, shared by `live.ts` and `fixture.ts`. |
 | `env.ts` | Reads `dastak/.env` without a dependency. Existing environment always wins. |
@@ -86,11 +87,16 @@ claim worth making.
 npm run test:hcm
 ```
 
-**One command, everything live.** Phase A is auth, health, the tenant
-inventory and M5. Phase B is the campaign's own configuration and the traps.
-Phase C writes four of S4's scripted households and a skip through
-`writeVisit` / `writeSkip` and finds each one again with its per-child
-statuses.
+Offline checks run first and need no credentials: database TLS options, the
+`422` refusal on `confirm`, and the duplicate check's boundary logic. Without
+`HCM_URL`, `HCM_USERNAME` and `HCM_PASSWORD` the run stops there and exits 1.
+`HCM_URL` is injected by the sandbox into deployed services only; on a laptop
+it has to be added to `dastak/.env`.
+
+Then live. Phase A is auth, health, the tenant inventory and M5. Phase B is the
+campaign's own configuration and the traps. Phase C writes four of S4's
+scripted households and a skip, finds each one again with its per-child
+statuses, and checks the duplicate answer at a door Dastak wrote.
 
 It is safe to run repeatedly: every `clientReferenceId` is derived from one
 fixed visit id (`s1-smoke-0001`, override with `DASTAK_SMOKE_VISIT_ID`), and
@@ -99,9 +105,12 @@ not. It never updates or deletes anything.
 
 ## Status
 
-**Working end to end against `Dastak_Dec_2026`.** 54 passed, 0 failed.
-`writeVisit` and `writeSkip` have both been run against the sandbox and the
-records read back.
+The last full live run was 54 passed, 0 failed, before the boundary,
+duplicate-check, confirm and database changes of 22 Dec. **Those have passed
+their offline checks only.**
+
+The database is used by `/api/health` alone and connects with TLS, certificate
+not verified. See `pgConfigFor` in `server/health.ts`.
 
 ## How a visit becomes HCM records
 

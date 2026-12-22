@@ -48,6 +48,13 @@ into it), no transcript, no `memberCount`, no coordinates, a delivery line
 whose `individualIndex` points at nobody, a skip `reason` that is not `closed`
 or `refused`.
 
+`confirm` also answers **`422`** and writes nothing, to HCM or locally, when a
+gap is `blocking`, `allClear` is not true, or a child with a delivery line has
+no age. The age is checked here as well as by the brain, because the dose band
+depends on it. The body is `{visitId, error, spoken, blockers[]}`; the phone
+should read `spoken` out and wait for another "Dastak done". The log line
+carries a count only.
+
 What is *not* rejected: a missing GPS fix, an empty worker id, no frames. A
 phone that cannot get a fix must still be able to file a door.
 
@@ -85,7 +92,8 @@ npm run test:hcm
 
 Phase C exercises `writeVisit` and `writeSkip` — the whole of what `confirm`
 and `skip` do, minus the HTTP — against the real sandbox, with four of S4's
-scripted households and a skip.
+scripted households and a skip. The `422` refusal is tested through the route
+with the fixture client, so a regression cannot write to the sandbox.
 
 ## Status
 
