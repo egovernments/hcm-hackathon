@@ -28,13 +28,14 @@ public final class CampaignDiff {
     public record Snapshot(String name, String projectType, String campaignType, long startDate, long endDate,
                            String status, String ownerStage, String seriesId, String organisationName,
                            Set<String> tags, String planUrl, String hierarchyType, String countryKey,
-                           Set<String> boundaryCodes, Set<String> areaKeys, String ownerEmail) {
+                           Set<String> boundaryCodes, Set<String> areaKeys, String ownerEmail,
+                           List<org.egov.calendar.domain.Activity> activities) {
 
         public static Snapshot of(StoredCampaign c, Collection<String> boundaryCodes, Collection<String> areaKeys) {
             return new Snapshot(c.getName(), c.getProjectType(), c.getCampaignType(), c.getStartDate(),
                     c.getEndDate(), c.getStatus(), c.getOwnerStage(), c.getSeriesId(), c.getOrganisationName(),
                     set(c.getTags()), c.getPlanUrl(), c.getHierarchyType(), c.getCountryKey(), set(boundaryCodes),
-                    set(areaKeys), c.getOwnerEmail());
+                    set(areaKeys), c.getOwnerEmail(), c.getActivities() == null ? List.of() : c.getActivities());
         }
     }
 
@@ -60,6 +61,7 @@ public final class CampaignDiff {
         value(out, "countryKey", created ? null : before.countryKey(), after.countryKey());
         members(out, "boundaryCodes", created ? Set.of() : before.boundaryCodes(), after.boundaryCodes());
         members(out, "areas", created ? Set.of() : before.areaKeys(), after.areaKeys());
+        value(out, "activities", created ? null : before.activities(), after.activities());
         ownerEmail(out, created ? null : before.ownerEmail(), after.ownerEmail());
         return out;
     }

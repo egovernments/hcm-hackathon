@@ -202,6 +202,16 @@ public class CalendarFileService {
             }
             sb.append('\n');
         }
+        if (c.getActivities() != null && !c.getActivities().isEmpty()) {
+            ZoneId zone = ZoneId.of(properties.getTimezone());
+            sb.append("What happens (told by the campaign team):\n");
+            for (org.egov.calendar.domain.Activity a : c.getActivities()) {
+                String first = SHORT_DATE.format(Instant.ofEpochMilli(a.startDate()).atZone(zone));
+                String last = SHORT_DATE.format(Instant.ofEpochMilli(a.endDate()).atZone(zone));
+                sb.append("- ").append(first.equals(last) ? first : first + " to " + last).append(": ")
+                        .append(a.what()).append('\n');
+            }
+        }
         if (!notes.isEmpty()) {
             sb.append('\n');
             notes.forEach(n -> sb.append(n).append('\n'));

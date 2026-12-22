@@ -120,6 +120,7 @@ public class CampaignValidator {
         } else if (d.getEndDate() < d.getStartDate()) {
             errors.put(INVALID_DATES, "CampaignDetails.endDate must not be before startDate");
         }
+        validateActivities(d, errors);
 
         if (d.getAreas() != null && !d.getAreas().isEmpty()) {
             // places by name (partners, or HCM when it sends names): checked against the area list when saved
@@ -159,6 +160,55 @@ public class CampaignValidator {
                 return;
             }
         }
+    }
+
+    public static final int MAX_ACTIVITIES = 20;
+    public static final int MAX_ACTIVITY_TEXT = 200;
+
+    /**
+     * Each activity needs its first and last day and a few words; its days must lie within the campaign's days
+     * (compared as whole days in the calendar's zone, so the time of day does not matter).
+     */
+    private void validateActivities(CampaignDetails d, Map<String, String> errors) {
+        List<org.egov.calendar.web.models.CampaignActivity> activities = d.getActivities();
+        if (activities == null || activities.isEmpty()) {
+            return;
+        }
+        if (activities.size() > MAX_ACTIVITIES) {
+            errors.put(INVALID_ACTIVITIES, "CampaignDetails.activities has " + activities.size() + " entries; the limit is "
+                    + MAX_ACTIVITIES);
+            return;
+        }
+        java.time.ZoneId zone = java.time.ZoneId.of(properties.getTimezone());
+        boolean campaignDatesOk = d.getStartDate() != null && d.getEndDate() != null && d.getStartDate() > 0
+                && d.getEndDate() >= d.getStartDate();
+        for (int i = 0; i < activities.size(); i++) {
+            org.egov.calendar.web.models.CampaignActivity a = activities.get(i);
+            String at = "CampaignDetails.activities[" + i + "]";
+            if (a == null || a.getStartDate() == null || a.getEndDate() == null
+                    || a.getStartDate() <= 0 || a.getEndDate() <= 0) {
+                errors.put(INVALID_ACTIVITIES, at + " needs startDate and endDate (epoch milliseconds)");
+                return;
+            }
+            if (a.getEndDate() < a.getStartDate()) {
+                errors.put(INVALID_ACTIVITIES, at + ".endDate must not be before its startDate");
+                return;
+            }
+            if (!StringUtils.hasText(a.getWhat()) || a.getWhat().trim().length() > MAX_ACTIVITY_TEXT) {
+                errors.put(INVALID_ACTIVITIES, at + ".what is required: what happens, in at most " + MAX_ACTIVITY_TEXT
+                        + " characters");
+                return;
+            }
+            if (campaignDatesOk && (day(a.getStartDate(), zone).isBefore(day(d.getStartDate(), zone))
+                    || day(a.getEndDate(), zone).isAfter(day(d.getEndDate(), zone)))) {
+                errors.put(INVALID_ACTIVITIES, at + " must take place within the campaign's dates");
+                return;
+            }
+        }
+    }
+
+    private static java.time.LocalDate day(long epochMillis, java.time.ZoneId zone) {
+        return java.time.LocalDate.ofInstant(java.time.Instant.ofEpochMilli(epochMillis), zone);
     }
 
     public static final int MAX_TAGS = 20;

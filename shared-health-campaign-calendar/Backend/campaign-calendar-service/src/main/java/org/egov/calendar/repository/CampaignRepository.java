@@ -35,7 +35,7 @@ public class CampaignRepository {
     private static final String COLUMNS = "c.id, c.tenant_id, c.source_system, c.external_id, c.campaign_number, "
             + "c.name, c.project_type, c.organisation_name, c.hierarchy_type, c.status, c.start_date, c.end_date, "
             + "c.created_time, c.last_modified_time, c.tags, c.plan_url, c.campaign_type, c.owner_stage, c.series_id, "
-            + "c.country_key, c.owner_email, c.owner_email_optout, c.created_by, c.last_modified_by";
+            + "c.country_key, c.owner_email, c.owner_email_optout, c.created_by, c.last_modified_by, c.activities";
 
     private static final int BATCH = 1000;
 
@@ -140,9 +140,9 @@ public class CampaignRepository {
                 "INSERT INTO calendar_campaign (id, tenant_id, source_system, external_id, campaign_number, name, "
                         + "project_type, organisation_name, hierarchy_type, status, start_date, end_date, "
                         + "additional_details, created_time, last_modified_time, tags, plan_url, campaign_type, "
-                        + "owner_stage, series_id, country_key, owner_email, created_by, last_modified_by) "
+                        + "owner_stage, series_id, country_key, owner_email, created_by, last_modified_by, activities) "
                         + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, "
-                        + "ARRAY(SELECT jsonb_array_elements_text(?::jsonb)), ?, ?, ?, ?, ?, ?, ?, ?) "
+                        + "ARRAY(SELECT jsonb_array_elements_text(?::jsonb)), ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb) "
                         + "ON CONFLICT (source_system, external_id) DO UPDATE SET "
                         + "tenant_id = EXCLUDED.tenant_id, "
                         + "campaign_number = EXCLUDED.campaign_number, name = EXCLUDED.name, "
@@ -153,6 +153,7 @@ public class CampaignRepository {
                         + "tags = EXCLUDED.tags, plan_url = EXCLUDED.plan_url, campaign_type = EXCLUDED.campaign_type, "
                         + "owner_stage = EXCLUDED.owner_stage, series_id = EXCLUDED.series_id, "
                         + "country_key = EXCLUDED.country_key, last_modified_by = EXCLUDED.last_modified_by, "
+                        + "activities = EXCLUDED.activities, "
                         + "owner_email = CASE WHEN " + ownerEmailGiven + " THEN EXCLUDED.owner_email "
                         + "  ELSE calendar_campaign.owner_email END, "
                         + "owner_email_optout = CASE WHEN " + ownerEmailGiven + " AND EXCLUDED.owner_email "
@@ -165,7 +166,8 @@ public class CampaignRepository {
                 c.getName(), c.getProjectType(), c.getOrganisationName(), c.getHierarchyType(), c.getStatus(),
                 c.getStartDate(), c.getEndDate(), additionalDetailsJson, c.getCreatedTime(), c.getLastModifiedTime(),
                 json(c.getTags()), c.getPlanUrl(), c.getCampaignType(), c.getOwnerStage(), c.getSeriesId(),
-                c.getCountryKey(), c.getOwnerEmail(), c.getCreatedBy(), c.getLastModifiedBy());
+                c.getCountryKey(), c.getOwnerEmail(), c.getCreatedBy(), c.getLastModifiedBy(),
+                activitiesJson(c.getActivities()));
 
         jdbcTemplate.update("DELETE FROM calendar_campaign_boundary WHERE campaign_id = ?", id);
         batch("INSERT INTO calendar_campaign_boundary (campaign_id, boundary_code, boundary_type) VALUES (?, ?, ?)",
@@ -543,6 +545,7 @@ public class CampaignRepository {
                 .ownerEmailOptout(rs.getBoolean("owner_email_optout"))
                 .createdBy(rs.getObject("created_by", UUID.class))
                 .lastModifiedBy(rs.getObject("last_modified_by", UUID.class))
+                .activities(activities(rs.getString("activities")))
                 .sharedBoundaryCodes(Collections.emptyList());
     }
 
@@ -553,6 +556,30 @@ public class CampaignRepository {
             return JSON.writeValueAsString(list == null ? List.of() : list);
         } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
             throw new IllegalStateException("A list could not be written as JSON", e);
+        }
+    }
+
+    private static final com.fasterxml.jackson.core.type.TypeReference<List<org.egov.calendar.domain.Activity>> ACTIVITIES =
+            new com.fasterxml.jackson.core.type.TypeReference<>() {
+            };
+
+    /** The activities as stored: a JSON array, never null. */
+    static String activitiesJson(List<org.egov.calendar.domain.Activity> activities) {
+        try {
+            return JSON.writeValueAsString(activities == null ? List.of() : activities);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new IllegalStateException("The activities could not be written as JSON", e);
+        }
+    }
+
+    static List<org.egov.calendar.domain.Activity> activities(String json) {
+        if (json == null || json.isBlank()) {
+            return List.of();
+        }
+        try {
+            return JSON.readValue(json, ACTIVITIES);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new IllegalStateException("Stored activities are not valid JSON", e);
         }
     }
 

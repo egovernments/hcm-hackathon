@@ -52,4 +52,6 @@ public class CalendarCampaign {
     private Integer boundaryCount;
     private Long createdTime;
     private Long lastModifiedTime;
+    /** What happens during the campaign, as its team told it, earliest first. Empty when none was given. */
+    private List<CampaignActivity> activities;
 }

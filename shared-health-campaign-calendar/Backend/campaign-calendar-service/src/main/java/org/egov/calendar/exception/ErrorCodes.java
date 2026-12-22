@@ -17,6 +17,7 @@ public final class ErrorCodes {
     public static final String INVALID_PAGINATION = "INVALID_PAGINATION";
     public static final String INVALID_TAGS = "INVALID_TAGS";
     public static final String INVALID_PLAN_URL = "INVALID_PLAN_URL";
+    public static final String INVALID_ACTIVITIES = "INVALID_ACTIVITIES";
     public static final String INVALID_SETTINGS = "INVALID_SETTINGS";
     public static final String INVALID_COMBINABLE_PAIR = "INVALID_COMBINABLE_PAIR";
     public static final String PAIR_NOT_FOUND = "PAIR_NOT_FOUND";

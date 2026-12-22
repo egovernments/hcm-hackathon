@@ -168,6 +168,24 @@ name. A cancelled campaign can be added again. HCM's own campaigns are known by 
 Area names are checked before anything is saved: a name in two places gives
 `400 AREA_AMBIGUOUS` (add the level above), an unknown one `400 AREA_NOT_FOUND` with close names.
 
+**What happens during the campaign** (optional, mostly for non-digital campaigns, which no other system
+describes): the team lists the steps with their dates.
+
+```json
+"activities": [
+  { "startDate": 1813449600000, "endDate": 1813881599999, "what": "Vaccination at health centres" },
+  { "startDate": 1813881600000, "endDate": 1814486399999, "what": "House-to-house vaccination" }
+]
+```
+
+- At most 20 steps; each needs its first and last day and `what` (at most 200 characters). Every step must lie
+  within the campaign's dates, compared as whole days, so the time of day does not matter. Otherwise
+  `400 INVALID_ACTIVITIES`.
+- Saved as whole days in `CALENDAR_TIMEZONE`, the text trimmed, earliest first. Returned as `Campaign.activities`
+  in search, `GET /v1/campaign/{id}` and the add/sync answer (`[]` when none was given), listed in the calendar
+  file's description, and recorded in the audit log when they change.
+- A sync replaces the list like every other field: leave `activities` out to clear it.
+
 ### `POST /v1/campaign/syncToCalendar` (after HCM updates a campaign)
 
 Makes the calendar match HCM (or the partner) after an edit: dates, areas, campaign type, stage, name and
