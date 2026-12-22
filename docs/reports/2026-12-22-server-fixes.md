@@ -2,16 +2,46 @@
 
 **2026-12-22 · branch `s1-server` · not pushed**
 
-> All three are fixed and pass offline checks. **None has been run against the
-> sandbox or the deployed app**: `HCM_URL` is empty in `dastak/.env`, and the
-> sandbox only injects it into deployed services. `npm run test:hcm` therefore
-> runs its 5 offline checks (all pass), then exits 1.
+> **`npm run test:hcm` against the sandbox: 63 passed, 0 failed.** The first
+> live run failed and exposed a fault in the duplicate fix, now corrected. The
+> **deployed app has not been tested**: it needs a redeploy.
 
-| Fix | Offline | Live |
+| Fix | Sandbox | Deployed app |
 |---|---|---|
-| Duplicate check always searches the tenant boundary | 3 checks pass | **not run** |
-| Database TLS | pass, plus a fake self-signed Postgres | **not run** (needs a redeploy) |
-| `confirm` refuses a blocking gap | pass | not needed to prove the refusal |
+| Duplicate check | pass: `possible_match` 55 ms, 100 m south `clear` 48 ms | **not tested** |
+| Database TLS | **not tested**: `DATABASE_URL` is not set locally (passes against a fake self-signed Postgres) | **not tested** |
+| `confirm` refuses a blocking gap | pass (fixture client through the real route, by design) | **not tested** |
+
+## Live runs
+
+| Run | Result | What happened |
+|---|---|---|
+| 1 | 59 passed, 3 failed | A household member write timed out. The two duplicate checks after it answered "couldn't check". |
+| 2 | 61 passed, 1 failed | 100 m south answered "couldn't check". |
+| 3, after the fix below | **63 passed, 0 failed** | |
+
+**The fault.** Every check in a cell with nothing learned started its own
+unscoped scan. Timed on the sandbox, the scoped search then took:
+
+| Scans running at once | Scoped search |
+|---|---|
+| none | about 50 ms |
+| one | 110 to 190 ms |
+| two | usually 3 to 7 s, past the 1.8 s budget |
+
+Only one scan now runs at a time. A repeated sequence of ten back-to-back
+checks had three or four failures in two runs before the change, and none after.
+
+This limits only this server's own scans. I assume, but did not measure, that
+heavy load from others on the shared server could still cause "couldn't check".
+
+The run 1 failures happened while the sandbox was stalling on a write. The
+door check there ran with no earlier scan of ours in flight, so the fault above
+does not explain it; the cause is not established.
+
+**Records written.** One new closed household, `H-2026-12-22-20413697`, with
+its head, member, beneficiary and task (`dastak-s1-smoke-0001-dup-*`), at
+`12.933, 77.6245`. Everything else was already present from earlier runs.
 
 ## 1. Duplicate check
 
@@ -38,9 +68,8 @@ failure without sandbox access, so the cause above comes from reading the code.
   seconds later should say `possible_match`.
 - Households filed through the app before this fix have no boundary and will
   not be found. Nothing was updated in HCM.
-- Test with a household under the campaign boundary. The new live check writes
-  one `dastak-` household at `12.933, 77.6245` and checks it and a point 100 m
-  south.
+- Test with a household under the campaign boundary, such as the new one at
+  `12.933, 77.6245`.
 
 ## 2. Database
 
@@ -69,9 +98,11 @@ The web app has no confirm call yet. When it does, it should speak `spoken`.
 
 ## To finish
 
-1. Add `HCM_URL` to `dastak/.env`, then run `npm run test:hcm`.
-2. Redeploy, then check `/api/health` (database `ok`) and a duplicate check at
-   `12.933, 77.6245` (`possible_match`, under 2 s).
+Redeploy, then check:
+
+1. `/api/health`: database `ok`.
+2. A duplicate check at `12.933, 77.6245`: `possible_match` in under 2 s.
+3. A check at `12.9321, 77.6245`: `clear`.
 
 Commits: `6018e5b` (database), `7846670` and `2fcb766` (confirm), `fb65bfd`
-(duplicate check).
+and `f00cedd` (duplicate check).

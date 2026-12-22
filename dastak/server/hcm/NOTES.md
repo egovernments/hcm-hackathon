@@ -105,9 +105,8 @@ not. It never updates or deletes anything.
 
 ## Status
 
-The last full live run was 54 passed, 0 failed, before the boundary,
-duplicate-check, confirm and database changes of 22 Dec. **Those have passed
-their offline checks only.**
+**63 passed, 0 failed** against the sandbox on 22 Dec. Writes there can time
+out; an earlier run that day failed for that reason and passed on a rerun.
 
 The database is used by `/api/health` alone and connects with TLS, certificate
 not verified. See `pgConfigFor` in `server/health.ts`.
