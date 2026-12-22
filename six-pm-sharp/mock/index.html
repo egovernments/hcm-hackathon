@@ -1,0 +1,888 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Supervisor app new screens</title>
+<meta name="claude:search" content="A redesigned mock for a health campaign supervisor's end-of-day review, called Close the day. A desktop web console walks through four steps: check the data, see today's result, decide on risks, and confirm tomorrow's plan, with a side panel where tomorrow's team targets change as each decision is made. Four phone screens show the same flow. Sample figures only. Also called a next best action prototype or UI mockup.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one job, "Close the day". Stepper on top, the current step on the left, tomorrow's plan always visible on the right so every decision shows its effect. Phones repeat the same four steps. */
+:root{
+  color-scheme:light;
+  /* eGov Foundation: white base, Light Grey and Soft Blue surfaces, Marian Blue and Deep Navy structure, orange as signal only */
+  --page:#FFFFFF; --surface:#FFFFFF; --sunk:#E8ECF2; --line:#D3DAE6; --phone:#1A2550;
+  --ink:#1A2550; --muted:#4A5578;
+  --brand:#283A7B; --brand-soft:#E1E8F7; --on-brand:#FFFFFF;
+  --accent:#F58522; --accent-soft:#E1E8F7;
+  /* status colours are reserved for state and always carry an icon and a label */
+  --ok:#0aac23; --med:#fbb315; --serious:#f18a59; --high:#dc3c3d;
+  --ok-soft:#E3F5E6; --med-soft:#FEF3D9; --serious-soft:#FDEDE5; --high-soft:#FAE3E3;
+  --display:"DM Sans","Segoe UI",system-ui,sans-serif; --body:"DM Sans","Segoe UI",system-ui,sans-serif;
+  --shadow:0 1px 2px rgba(26,37,80,.06),0 8px 24px -12px rgba(26,37,80,.2);
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--page);color:var(--ink);font:400 15px/1.5 var(--body);padding:28px 20px 56px}
+.wrap{max-width:1320px;margin:0 auto;display:flex;flex-direction:column;gap:28px}
+h1{font:600 30px/1.15 var(--display);margin:0;letter-spacing:-.02em;text-wrap:balance}
+h2{font:600 20px/1.2 var(--display);margin:0;letter-spacing:-.01em}
+h3{font:700 15px/1.3 var(--display);margin:0}
+p{margin:0}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,[tabindex]:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.lede{max-width:66ch;color:var(--muted)}
+.head,.sec{display:flex;flex-direction:column;gap:12px}
+.note{background:var(--sunk);color:var(--ink);font-weight:600;font-size:13px;padding:6px 12px;border-radius:999px;align-self:flex-start}
+.row{display:flex;align-items:center;gap:10px}
+.wrapr{flex-wrap:wrap;gap:6px}
+.between{justify-content:space-between}
+.grow{flex:1;min-width:0}
+.small{font-size:12.5px;color:var(--muted)}
+.strong{font-weight:700}
+.num{font-variant-numeric:tabular-nums}
+.pill{font-size:11.5px;font-weight:700;padding:3px 10px;border-radius:999px;white-space:nowrap;display:inline-block}
+.p-high{background:var(--high-soft);color:var(--ink)} .p-med{background:var(--med-soft);color:var(--ink)}
+.p-ok{background:var(--ok-soft);color:var(--ink)} .p-info{background:var(--brand-soft);color:var(--brand)}
+.p-low{background:var(--sunk);color:var(--muted)} .p-crit{background:var(--high);color:#fff}
+.p-high{background:var(--serious-soft)}
+.pill::before{font-size:9px;margin-right:5px;vertical-align:1px}
+.p-crit::before{content:"!";font-size:11px;font-weight:700}
+.p-high::before{content:"◆";color:var(--serious)}
+.p-med::before{content:"▲";color:#C98A00}
+.p-ok::before{content:"✓";color:var(--ok);font-size:11px}
+.p-info::before{content:"●";color:var(--brand)}
+.track{height:8px;background:color-mix(in srgb,var(--f,var(--brand)) 18%,var(--surface));border-radius:999px;position:relative;overflow:hidden}
+.track i{position:absolute;inset:0 auto 0 0;border-radius:999px;background:var(--f,var(--brand));transition:width .25s}
+@media (prefers-reduced-motion: reduce){.track i{transition:none}}
+.label{font-size:11.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.btn{border:1.5px solid var(--line);background:var(--surface);border-radius:10px;padding:8px 14px;font-size:13px;font-weight:600}
+.btn:hover{border-color:var(--accent)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--ink);font-weight:700}
+.btn.brand{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}
+.btn[aria-pressed="true"]{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}
+.btn:disabled{opacity:.55;cursor:default}
+
+/* ---------- Web ---------- */
+.scroll{overflow-x:auto;border-radius:16px;box-shadow:var(--shadow)}
+.browser{min-width:1080px;background:var(--sunk);border-radius:16px;overflow:hidden;border:1px solid var(--line)}
+.chrome{display:flex;align-items:center;gap:8px;padding:10px 14px;background:var(--surface);border-bottom:1px solid var(--line)}
+.chrome i{width:10px;height:10px;border-radius:50%;background:var(--line)}
+.url{flex:1;background:var(--sunk);border-radius:8px;padding:4px 12px;font-size:12px;color:var(--muted);margin-left:8px}
+.appbar{background:var(--brand);color:var(--on-brand);padding:12px 22px;display:flex;align-items:center;gap:14px}
+.appbar .logo{font:600 15px var(--display)}
+.appbar .ctx{font-size:13px;opacity:.85}
+.appbar .btn{background:transparent;border-color:currentColor;color:inherit}
+.main{padding:20px 22px 24px;display:flex;flex-direction:column;gap:16px}
+.titlerow h3{font-size:22px;font-weight:600}
+.statusline{font-size:14px;font-weight:600;display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.step{background:var(--surface);border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;text-align:left;display:flex;gap:12px;align-items:center}
+.step .n{width:30px;height:30px;border-radius:50%;background:var(--sunk);display:grid;place-items:center;font:600 14px var(--display);flex:none}
+.step .q{font:700 14px var(--display);display:block}
+.step[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 3px var(--brand-soft)}
+.step[aria-pressed="true"] .n{background:var(--brand);color:var(--on-brand)}
+.step.done .n{background:var(--ok-soft);color:var(--ink)}
+.cols{display:grid;grid-template-columns:1fr 350px;gap:16px;align-items:start}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.ph{padding:13px 16px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px}
+.pb{padding:14px 16px;display:flex;flex-direction:column;gap:12px}
+.foot{padding:12px 16px;border-top:1px solid var(--line);display:flex;align-items:center;gap:12px}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th{text-align:left;font-size:11.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;padding:9px 12px;background:var(--sunk)}
+td{padding:11px 12px;border-top:1px solid var(--line);vertical-align:middle}
+td.c,th.c{text-align:right;font-variant-numeric:tabular-nums}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px}
+.item{border-top:1px solid var(--line)}
+.item:first-child{border-top:0}
+.ihead{display:grid;grid-template-columns:28px 1fr auto auto;gap:12px;align-items:center;padding:12px 16px;width:100%;background:transparent;border:0;text-align:left}
+.ihead:hover{background:var(--sunk)}
+
+.rk{font:600 13px var(--display);color:var(--muted)}
+.ibody{padding:4px 16px 16px 56px;display:flex;flex-direction:column;gap:12px}
+.five{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.fact{background:var(--sunk);border-radius:10px;padding:10px 12px;font-size:13px}
+.fact b{display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-bottom:2px}
+.fact.risk{background:var(--high-soft);color:var(--ink);border-left:4px solid var(--high)} .fact.risk b{color:inherit;opacity:.8}
+.fact.rec{background:var(--brand-soft)} .fact.rec b{color:var(--brand)}
+.ev{display:flex;gap:6px}
+.ev div{background:var(--sunk);border-radius:10px;padding:8px 12px;text-align:center;flex:1}
+.ev b{display:block;font:600 18px var(--display);font-variant-numeric:tabular-nums}
+.ev span{font-size:10.5px;color:var(--muted)}
+.fx{font-size:11px;font-weight:700;opacity:.8;display:block}
+textarea{width:100%;border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;font:400 13px var(--body);background:var(--surface);color:var(--ink);resize:vertical;min-height:44px}
+.tm{display:flex;flex-direction:column;gap:5px;padding:10px 0;border-top:1px solid var(--line)}
+.tm:first-child{border-top:0;padding-top:0}
+.tgt{font:600 20px/1 var(--display);font-variant-numeric:tabular-nums}
+.delta{font-size:11.5px;font-weight:700;padding:1px 7px;border-radius:6px;background:var(--sunk);color:var(--ink)}
+.warn{border-left:4px solid var(--med);background:var(--med-soft);color:var(--ink);border-radius:10px;padding:9px 12px;font-size:12.5px;font-weight:600}
+.log{font-size:12.5px;display:flex;flex-direction:column}
+.log div{padding:7px 0;border-top:1px solid var(--line)}
+.log time{color:var(--muted);margin-right:8px;font-variant-numeric:tabular-nums}
+details summary{cursor:pointer;font-weight:700;font-size:13px;padding:12px 16px}
+details .log{padding:0 16px 12px}
+.dcard{border:1px solid var(--line);border-left:5px solid var(--med);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.dcard.s-crit{border-left-color:var(--high)}
+.dcard.s-high{border-left-color:var(--serious)}
+.riskline{color:var(--ink);font-weight:600}
+.riskline::before{content:"▲ ";color:var(--high);font-size:11px}
+.chip{font-size:12px;background:var(--sunk);border-radius:8px;padding:3px 9px;color:var(--muted)} .chip b{color:var(--ink);font-variant-numeric:tabular-nums}
+.sugg{background:var(--brand-soft);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.sugg .label{color:var(--brand)}
+.btn.go{padding:11px 18px;font-size:14px;font-weight:700;white-space:nowrap;text-align:center}
+.ddone{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:12px;padding:8px 12px;background:var(--ok-soft)}
+.ddone .btn{padding:5px 10px}
+.rm{border:1.5px solid var(--line);border-radius:8px;padding:5px 9px;font:400 12.5px var(--body);background:var(--surface);color:var(--ink);width:170px}
+.alldone{background:var(--ok-soft);color:var(--ink);font-weight:700;border-radius:12px;padding:16px;text-align:center}
+.tell{font-size:12.5px;display:flex;gap:6px} .tell::before{content:"→";color:var(--accent);font-weight:700}
+.big{font:600 34px/1 var(--display);font-variant-numeric:tabular-nums}
+.kp{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.kp div{background:var(--sunk);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:4px}
+
+/* ---------- Phones ---------- */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:34px 24px;justify-items:center}
+.col{display:flex;flex-direction:column;gap:12px;width:320px;max-width:100%}
+.cap{display:flex;gap:10px;align-items:baseline}
+.cap b{font:600 13px var(--display);color:var(--brand)}
+.cap span{color:var(--muted);font-size:13px}
+.phone{background:var(--phone);border-radius:42px;padding:10px;box-shadow:0 22px 44px -20px rgba(5,30,42,.6)}
+.screen{background:var(--sunk);border-radius:33px;overflow:hidden;height:660px;display:flex;flex-direction:column}
+.status{display:flex;justify-content:space-between;padding:10px 22px 2px;font:700 12px var(--body);background:var(--surface)}
+.bar{background:var(--surface);padding:8px 18px 12px;display:flex;align-items:center;gap:12px}
+.bar .t{font:600 19px var(--display);flex:1;letter-spacing:-.01em}
+.back{width:32px;height:32px;border-radius:10px;background:var(--sunk);display:grid;place-items:center;font-size:17px;color:var(--brand);font-weight:700}
+.prog{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;padding:0 18px 12px;background:var(--surface);border-bottom:1px solid var(--line)}
+.prog i{height:4px;border-radius:999px;background:var(--line)} .prog i.on{background:var(--accent)} .prog i.dn{background:var(--ok)}
+.body{padding:16px;display:flex;flex-direction:column;gap:12px;overflow-y:auto;flex:1}
+.card{background:var(--surface);border-radius:18px;padding:15px;display:flex;flex-direction:column;gap:10px;box-shadow:0 1px 2px rgba(10,40,55,.06)}
+.stripe{border-left:4px solid var(--serious)} .stripe.m{border-left-color:var(--med)} .stripe.o{border-left-color:var(--ok)}
+.dock{background:var(--surface);padding:12px 16px 14px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+.dock .btn{padding:13px;border-radius:13px;font-size:14px;font-weight:700;text-align:center}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.chk{display:flex;gap:12px;align-items:center}
+.chk .n{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font:600 14px var(--display);background:var(--sunk);flex:none}
+.chk.on .n{background:var(--accent);color:#fff}
+.legend{display:flex;flex-wrap:wrap;gap:8px 18px;color:var(--muted);font-size:13px}
+.legend b{color:var(--ink)}
+.kd{font-size:12px;font-weight:600;color:var(--ink)}.kd::before{content:"▲ ";color:var(--ok);font-size:10px}
+
+/* ---- modern pass: icon rail, light top bar, soft elevation, icons in actions ---- */
+.ic{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.shell{display:grid;grid-template-columns:92px 1fr}
+.rail{background:var(--ink);color:#fff;display:flex;flex-direction:column;align-items:center;gap:6px;padding:20px 10px}
+.rail .lg{font:700 13px var(--display);letter-spacing:.06em;margin-bottom:16px}
+.rail a{width:100%;display:flex;flex-direction:column;align-items:center;gap:6px;padding:11px 4px;border-radius:14px;font-size:11px;font-weight:600;color:#fff;opacity:.68;text-decoration:none}
+.rail a.on{background:var(--brand);opacity:1}
+.rail .ic{width:20px;height:20px}
+.topbar{display:flex;align-items:center;gap:14px;padding:12px 24px;background:var(--surface);border-bottom:1px solid var(--line);font-size:13px}
+.crumb{color:var(--muted)} .crumb b{color:var(--ink);font-weight:600}
+.runchip{display:inline-flex;gap:7px;align-items:center;color:var(--muted);font-weight:500}
+.avatar{width:34px;height:34px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font-weight:700;font-size:13px}
+.main{padding:22px 24px 26px;gap:18px}
+.titleicon{width:48px;height:48px;border-radius:16px;background:var(--brand-soft);color:var(--brand);display:grid;place-items:center;flex:none}
+.titleicon .ic{width:24px;height:24px}
+.titlerow h3{font-size:24px;font-weight:700;letter-spacing:-.01em}
+.browser .panel{border:0;box-shadow:var(--shadow);border-radius:20px}
+.browser .ph{padding:16px 20px} .browser .pb{padding:16px 20px} .browser .foot{padding:14px 20px}
+.step{border:1.5px solid transparent;border-radius:16px;box-shadow:0 1px 2px rgba(26,37,80,.08),0 6px 16px -12px rgba(26,37,80,.25);padding:14px 16px}
+.step .n{width:34px;height:34px}
+.step.done .n{background:var(--ok);color:#fff}
+.browser .btn{display:inline-flex;align-items:center;gap:9px;border-radius:12px;justify-content:center}
+.bt{display:flex;flex-direction:column;align-items:flex-start;text-align:left;line-height:1.25}
+.btn.go{box-shadow:0 6px 14px -6px rgba(245,133,34,.7);padding:12px 18px}
+.dcard{border:0;border-left:5px solid var(--med);border-radius:16px;padding:16px 18px;box-shadow:inset 0 0 0 1px var(--line);gap:12px}
+.dcard.s-crit{background:color-mix(in srgb,var(--high) 5%,var(--surface))}
+.dcard.s-high{background:color-mix(in srgb,var(--serious) 7%,var(--surface))}
+.dcard.s-med{background:color-mix(in srgb,var(--med) 8%,var(--surface))}
+.sugg{background:var(--surface);box-shadow:inset 0 0 0 1px var(--line);border-radius:14px}
+.sugg .label{display:flex;gap:6px;align-items:center}
+.sugg .label .ic{width:14px;height:14px}
+.chip{display:inline-flex;gap:5px;align-items:center;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line);border-radius:999px;padding:3px 10px}
+.tagnew{font-size:11px;font-weight:700;padding:3px 10px;border-radius:999px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line);white-space:nowrap}
+.ddone{border:0;border-radius:14px;padding:9px 12px}
+.okc{width:22px;height:22px;border-radius:50%;background:var(--ok);color:#fff;display:grid;place-items:center;flex:none}
+.okc .ic{width:13px;height:13px;stroke-width:3}
+.rm{border-radius:999px;padding:6px 12px}
+.warn{display:flex;gap:10px;align-items:center;border-radius:14px;padding:11px 14px}
+.tm{padding:13px 0}
+.pct{font-size:12.5px;font-weight:700;white-space:nowrap}
+.ring{position:relative;width:92px;height:92px;flex:none}
+.ring svg{width:92px;height:92px;transform:rotate(-90deg)}
+.ring b{position:absolute;inset:0;display:grid;place-items:center;font:700 22px var(--display)}
+.phone{border-radius:44px}
+.card{border-radius:20px}
+.own{border:1.5px dashed var(--line);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.own select,.own input{border:1.5px solid var(--line);border-radius:10px;padding:9px 11px;font:400 13px var(--body);background:var(--surface);color:var(--ink)}
+.dir{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--brand-soft);color:var(--ink);white-space:nowrap}
+.upbox{border-top:1px solid var(--line);padding-top:12px;display:flex;flex-direction:column;gap:6px}
+.tell.up::before{content:"↑"}
+[hidden]{display:none!important}
+.seg{display:inline-flex;background:var(--surface);border-radius:12px;padding:4px;gap:4px;box-shadow:inset 0 0 0 1px var(--line)}
+.seg button{border:0;background:transparent;border-radius:9px;padding:8px 16px;font-size:13.5px;font-weight:700;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--brand);color:var(--on-brand)}
+.kp.k4{grid-template-columns:repeat(4,1fr)} .kp.k4 .big{font-size:27px}
+.track.mk::after{content:"";position:absolute;left:60%;top:0;bottom:0;width:2px;background:var(--ink)}
+.strip{background:var(--brand-soft);border-radius:14px;padding:11px 14px;font-size:13px;display:flex;gap:10px;align-items:center}
+.lt td{padding:10px 10px}
+.lt tr.team{cursor:pointer} .lt tr.team:hover td{background:var(--sunk)}
+.lt tr.usr td{background:color-mix(in srgb,var(--sunk) 45%,var(--surface));font-size:12.5px;padding:7px 10px}
+.lt tr.usr td:first-child{padding-left:38px}
+.xp{display:inline-block;width:18px;color:var(--muted);font-weight:700}
+.cell2{display:flex;flex-direction:column;gap:4px;min-width:150px}
+.lst{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:13px}
+.opt{border-radius:14px;box-shadow:inset 0 0 0 1px var(--line);padding:11px 13px;display:flex;flex-direction:column;gap:4px;font-size:13px}
+.opt .row{gap:8px}
+.riskbox{background:var(--high-soft);border-left:4px solid var(--high);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:7px;font-size:13px}
+.gb{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.gbc{border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;box-shadow:inset 0 0 0 1px var(--line)}
+.gbc.g{background:color-mix(in srgb,var(--ok) 6%,var(--surface))} .gbc.b{background:color-mix(in srgb,var(--high) 5%,var(--surface))}
+.gbc h4{margin:0;font:700 15px var(--display);display:flex;gap:8px;align-items:center}
+.gbi{display:flex;gap:10px;font-size:13.5px;align-items:flex-start}
+.gbi .mk2{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;flex:none;color:#fff;font-size:11px;font-weight:700;margin-top:1px}
+.g .mk2{background:var(--ok)} .b .mk2{background:var(--high)}
+.sumgrid{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+.colc{position:relative;height:190px;display:grid;grid-template-columns:repeat(5,1fr);gap:18px;align-items:end;padding:0 8px;border-bottom:1px solid var(--line)}
+.colc .c1{display:flex;flex-direction:column;align-items:center;gap:4px;justify-content:flex-end;height:100%}
+.colc .c1 i{display:block;width:100%;max-width:64px;background:var(--brand);border-radius:4px 4px 0 0}
+.colc .c1 b{font-size:12.5px;font-variant-numeric:tabular-nums}
+.colc .tl{position:absolute;left:0;right:0;border-top:2px dashed var(--muted)}
+.colc .tl span{position:absolute;right:0;top:-19px;font-size:11.5px;color:var(--muted);background:var(--surface);padding:0 4px}
+.colx{display:grid;grid-template-columns:repeat(5,1fr);gap:18px;padding:6px 8px 0;text-align:center;font-size:12px;color:var(--muted)}
+.stp{display:inline-flex;gap:6px;align-items:center}
+.ti{width:76px;text-align:right;font:600 18px var(--display);font-variant-numeric:tabular-nums;border:1.5px solid var(--line);border-radius:10px;padding:5px 8px;background:var(--surface);color:var(--ink)}
+.ti:disabled{background:var(--sunk)}
+.browser .btn.sq{padding:4px 0;width:32px;font-size:16px}
+.mvf select,.mvf input{border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;font:400 13px var(--body);background:var(--surface);color:var(--ink)}
+.ro input:disabled,.ro select:disabled{opacity:.6}
+.ro #stage .own{display:none}
+.vbox{border-radius:16px;box-shadow:inset 0 0 0 1px var(--line);padding:14px 16px;display:flex;flex-direction:column;gap:9px}
+.vi{display:flex;gap:10px;align-items:center;border-radius:12px;padding:9px 12px;font-size:13px;border-left:4px solid var(--brand);background:var(--brand-soft)}
+.vi.bad{background:var(--high-soft);border-color:var(--high)} .vi.warn{background:var(--med-soft);border-color:var(--med)} .vi.ok{background:var(--ok-soft);border-color:var(--ok)}
+.vi .btn{white-space:nowrap;padding:6px 12px}
+.pstp{display:inline-flex;gap:8px;align-items:center}
+.pstp .btn{padding:2px 0;width:30px;text-align:center;border-radius:9px}
+.phone .tell{line-height:1.35}
+.screen{height:765px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <span class="note">Draft mock · sample figures, not real campaign data</span>
+    <h1>Supervisor Next Best Action: today so far, then close the day</h1>
+    <p class="lede">During the day the supervisor sees where every team and every person stands, what happens if the day continues like this, and how to finish the pending work in the days left. In the evening the same screen closes the day in four steps and sets up tomorrow.</p>
+  </div>
+
+  <div class="sec">
+    <h2>Web console</h2>
+    <p class="lede">Try it: switch between Day 1 and Day 2 in Today so far, and click a team to see its people. Then open Close the day, go to step 3 and tap a suggested action.</p>
+    <div class="scroll"><div class="browser">
+      <div class="chrome"><i></i><i></i><i></i><div class="url">hcm console / supervisor</div></div>
+      <div class="shell">
+        <div class="rail">
+          <span class="lg">HCM</span>
+          <a class="on"><svg class="ic" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/></svg>Campaign</a>
+          <a><svg class="ic" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5M16 5a3 3 0 010 6M18 15c2 .7 3 2.3 3 5"/></svg>Field teams</a>
+          <a><svg class="ic" viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>Reports</a>
+          <a><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>Settings</a>
+        </div>
+        <div>
+        <div class="topbar">
+          <span class="crumb grow">HCM Console › SMC campaign › Cycle 1 › Health Facility North › <b id="crumbday">Day 2 of 5</b></span>
+          <span class="runchip"><svg class="ic" viewBox="0 0 24 24"><path d="M4 6h16v15H4zM4 10h16M8 3v4M16 3v4"/></svg><span id="runinfo"></span></span>
+          <button class="btn" id="refresh">Refresh with late data</button>
+          <span class="avatar" aria-label="Signed in supervisor">S</span>
+        </div>
+      <div class="main">
+        <div class="row between"><div class="seg" id="views" role="group" aria-label="View"><button data-v="live">Today so far</button><button data-v="close">Close the day</button><button data-v="sum">Day summary</button><button data-v="end">Campaign summary</button></div><div class="row" id="daywrap"><span class="small">Sample day</span><div class="seg" id="days" role="group" aria-label="Sample day"><button data-d="1">Day 1</button><button data-d="2">Day 2</button></div></div></div>
+        <div class="row between titlerow">
+          <div class="row" style="gap:14px"><span class="titleicon"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3v2M5 12H3M21 12h-2M6 6L4.6 4.6M18 6l1.4-1.4M7 16a5 5 0 1110 0M3 20h18"/></svg></span><div><h3 id="vtitle">Close the day</h3><span class="small" style="font-size:13.5px" id="vsub"></span></div></div>
+          <div class="statusline" id="statusline"></div>
+        </div>
+        <div class="strip" id="daynote" hidden></div>
+        <div class="cols" id="live" hidden><div class="panel" id="lmain"></div><div class="panel" id="lside"></div></div>
+        <div id="sumv" hidden style="display:flex;flex-direction:column;gap:16px"></div>
+        <div class="steps" id="steps" role="group" aria-label="Steps"></div>
+        <div class="cols" id="closecols">
+          <div class="panel" id="stage"></div>
+          <div style="display:flex;flex-direction:column;gap:12px">
+            <div class="panel">
+              <div class="ph"><h3 class="grow" id="planh">Tomorrow · Day 3 · targets and actions</h3><span class="pill p-info" id="planstate">Draft</span></div>
+              <div class="pb" id="plan"></div>
+              <div class="foot"><button class="btn pri grow" id="confirm">Confirm plan and notify teams</button></div>
+            </div>
+            <div class="panel"><details><summary>Recorded in the system</summary><div class="log" id="log"></div></details></div>
+          </div>
+        </div>
+      </div>
+    </div></div>
+    </div></div>
+  </div>
+
+  <div class="sec">
+    <h2>Mobile app</h2>
+    <p class="lede">The same flow on the phone, one job per screen: today so far, notifications, the four evening steps with follow-up and plan check, the two summaries, and what a team lead receives. The bar under the title shows where the supervisor is; the main action stays at the bottom.</p>
+  </div>
+  <div class="grid">
+
+    <div class="col">
+      <div class="cap"><b>00</b><h3>Today so far</h3><span>during the day</span></div>
+      <div class="phone"><div class="screen">
+        <div class="status"><span>14:00</span><span>4G · 82%</span></div>
+        <div class="bar"><div class="t">Today so far</div><span class="pill p-info">Day 2 of 5</span></div>
+        <div class="body">
+          <div class="card" style="background:var(--brand);color:var(--on-brand)">
+            <span style="font-size:13px;opacity:.85">Done by 14:00</span>
+            <div class="row" style="gap:16px"><div class="ring"><svg viewBox="0 0 92 92"><circle cx="46" cy="46" r="38" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="9"/><circle cx="46" cy="46" r="38" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-dasharray="103.9 238.8"/></svg><b>43%</b></div><span style="font-size:13.5px;opacity:.92">939 of 2,160 planned today. At this pace: 1,566 by 18:00.</span></div>
+          </div>
+          <div class="card">
+            <span class="label">Teams · tap for people</span>
+            <div class="row between"><span class="strong">Team 4</span><span class="row"><span class="small num">118 of 216</span><span class="pill p-high">Far behind</span></span></div>
+            <div class="row between"><span class="strong">Team 5</span><span class="row"><span class="small num">172 of 216</span><span class="pill p-med">Behind</span></span></div>
+            <div class="row between"><span class="strong">Team 6</span><span class="row"><span class="small num">nothing received</span><span class="pill p-low">No data</span></span></div>
+          </div>
+          <div class="card stripe">
+            <span class="label">Risk if nothing changes</span>
+            <span style="font-size:13.5px">About 3,480 children are unreached when the campaign closes on Day 5.</span>
+            <span class="label">Way to finish</span>
+            <span style="font-size:13.5px">Each team does 438 a day on Days 3 to 5, instead of 360.</span>
+          </div>
+        </div>
+        <div class="dock"><div class="btn pri">See all ways to finish</div></div>
+      </div></div>
+    </div>
+
+
+    <div class="col">
+      <div class="cap"><b>01</b><h3>A team and its people</h3><span>tap a team in Today so far</span></div>
+      <div class="phone"><div class="screen">
+        <div class="status"><span>14:02</span><span>4G · 80%</span></div>
+        <div class="bar"><span class="back">‹</span><div class="t">Team 4</div><span class="pill p-high">Far behind</span></div>
+        
+        <div class="body"><div class="card"><div class="row between"><span class="strong">118 done</span><span class="small num">216 expected by now</span></div><div class="track mk" style="--f:var(--high)"><i style="width:33%"></i></div><span class="small">20 an hour now. Needs 61 an hour to reach 360 today.</span></div><div class="card"><span class="label">People · by code only</span><div class="row between"><span class="strong">D-16</span><span class="row"><span class="small num">27 of 43</span><span class="pill p-med">Behind</span></span></div><div class="row between"><span class="strong">D-17</span><span class="row"><span class="small num">25 of 43</span><span class="pill p-high">Far behind</span></span></div><div class="row between"><span class="strong">D-18</span><span class="row"><span class="small num">24 of 43</span><span class="pill p-high">Far behind</span></span></div><div class="row between"><span class="strong">D-19</span><span class="row"><span class="small num">22 of 43</span><span class="pill p-high">Far behind</span></span></div><div class="row between"><span class="strong">D-20</span><span class="row"><span class="small num">20 of 43</span><span class="pill p-high">Far behind</span></span></div></div><div class="card stripe"><span class="label">For the rest of today</span><span style="font-size:13.5px">It will not catch up today. Move part of its afternoon area to Team 1.</span></div></div>
+        <div class="dock"><div class="duo"><div class="btn">Call team lead</div><div class="btn pri">Move work</div></div></div>
+      </div></div>
+    </div>
+
+    <div class="col">
+      <div class="cap"><b>02</b><h3>Notifications</h3><span>what needs the supervisor</span></div>
+      <div class="phone"><div class="screen">
+        <div class="status"><span>19:02</span><span>4G · 80%</span></div>
+        <div class="bar"><div class="t">Notifications</div><span class="pill p-crit">2 need action</span></div>
+        
+        <div class="body"><div class="card stripe" style="gap:5px;padding:12px 14px"><div class="row between"><span class="strong" style="font-size:14px">No reply from Team 6</span><span class="small num">19:00</span></div><span class="small" style="color:var(--ink)">Sync reminder sent at 18:06. No data and no reply. Next step: call the team lead.</span><span class="pill p-high" style="align-self:flex-start">Action needed</span></div><div class="card stripe" style="gap:5px;padding:12px 14px"><div class="row between"><span class="strong" style="font-size:14px">D-21 silent for 3 days</span><span class="small num">18:00</span></div><span class="small" style="color:var(--ink)">About 120 records may still be on the phone.</span><span class="pill p-high" style="align-self:flex-start">Action needed</span></div><div class="card stripe m" style="gap:5px;padding:12px 14px"><div class="row between"><span class="strong" style="font-size:14px">Late data from Team 3</span><span class="small num">18:25</span></div><span class="small" style="color:var(--ink)">46 records arrived after the run. Refresh to include them.</span></div><div class="card stripe o" style="gap:5px;padding:12px 14px"><div class="row between"><span class="strong" style="font-size:14px">Team 4 lead replied: Got it</span><span class="small num">18:21</span></div><span class="small" style="color:var(--ink)">Revisit Village 12 before 09:00.</span></div><div class="card " style="gap:5px;padding:12px 14px"><div class="row between"><span class="strong" style="font-size:14px">Campaign manager</span><span class="small num">18:40</span></div><span class="small" style="color:var(--ink)">One more day: request received, decision pending.</span></div></div>
+        <div class="dock"><div class="duo"><div class="btn">Mark all read</div><div class="btn pri">Open first</div></div></div>
+      </div></div>
+    </div>
+
+    <div class="col">
+      <div class="cap"><b>03</b><h3>Close the day</h3><span>where things stand</span></div>
+      <div class="phone"><div class="screen">
+        <div class="status"><span>18:04</span><span>4G · 82%</span></div>
+        <div class="bar"><div class="t">Close the day</div><span class="pill p-info">Day 2 of 5</span></div>
+        <div class="prog"><i class="on"></i><i></i><i></i><i></i></div>
+        <div class="body">
+          <div class="card" style="background:var(--brand);color:var(--on-brand)">
+            <span style="font-size:13px;opacity:.85">Today so far</span>
+            <div class="row" style="gap:16px"><div class="ring"><svg viewBox="0 0 92 92"><circle cx="46" cy="46" r="38" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="9"/><circle cx="46" cy="46" r="38" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-dasharray="164.7 238.8"/></svg><b>69%</b></div><span style="font-size:13.5px;opacity:.92">1,491 of 2,160 children reached</span></div>
+            <span style="font-size:13px;opacity:.9">At this pace: finishes Day 8, planned Day 5</span>
+          </div>
+          <div class="card">
+            <div class="chk on"><span class="n">1</span><div class="grow"><div class="strong">Is the data complete?</div><span class="small">1 team missing · 1 late</span></div><span class="pill p-high">Check</span></div>
+            <div class="chk"><span class="n">2</span><div class="grow"><div class="strong">How did today go?</div><span class="small">2 teams behind</span></div></div>
+            <div class="chk"><span class="n">3</span><div class="grow"><div class="strong">Choose next actions</div><span class="small">9 risks · each with a suggestion</span></div></div>
+            <div class="chk"><span class="n">4</span><div class="grow"><div class="strong">Plan for tomorrow</div><span class="small">Draft, filled in for you</span></div></div>
+          </div>
+        </div>
+        <div class="dock"><div class="btn pri">Start · about 5 minutes</div></div>
+      </div></div>
+    </div>
+
+    <div class="col">
+      <div class="cap"><b>04</b><h3>Is the data complete?</h3><span>step 1</span></div>
+      <div class="phone"><div class="screen">
+        <div class="status"><span>18:05</span><span>4G · 82%</span></div>
+        <div class="bar"><span class="back">‹</span><div class="t">Data check</div><span class="small">1 of 4</span></div>
+        <div class="prog"><i class="on"></i><i></i><i></i><i></i></div>
+        <div class="body">
+          <div class="card stripe"><div class="row between"><span class="strong">Team 6</span><span class="pill p-crit">Nothing received</span></div>
+            <span class="small">Planned 360 today. Last data: yesterday 16:10.</span>
+            <div class="btn brand" style="text-align:center">Notify Team 6 to sync</div></div>
+          <div class="card stripe m"><div class="row between"><span class="strong">Team 3</span><span class="pill p-med">Received late</span></div>
+            <span class="small">46 records arrived at 18:25, after the run. Refresh to include them.</span></div>
+          <div class="card stripe"><div class="row between"><span class="strong">D-21 · Team 5</span><span class="pill p-high">Silent 3 days</span></div>
+            <div class="btn" style="text-align:center">Contact options</div></div>
+          <div class="card stripe o"><div class="row between"><span class="strong">Teams 1, 2, 4, 5</span><span class="pill p-ok">On time</span></div></div>
+        </div>
+        <div class="dock"><div class="duo"><div class="btn">Refresh</div><div class="btn pri">Next</div></div><span class="small" style="text-align:center">You can go on. The plan will say data is incomplete.</span></div>
+      </div></div>
+    </div>
+
+    <div class="col">
+      <div class="cap"><b>05</b><h3>An action with no reply comes back</h3><span>step 3, next step up</span></div>
+      <div class="phone"><div class="screen">
+        <div class="status"><span>19:03</span><span>4G · 80%</span></div>
+        <div class="bar"><span class="back">‹</span><div class="t">Team 6</div><span class="small">1 of 9</span></div>
+        <div class="prog"><i class="dn"></i><i class="dn"></i><i class="on"></i><i></i></div>
+        <div class="body"><div class="row wrapr"><span class="pill p-crit">Critical · Nothing received</span><span class="pill p-med">No reply · step 2</span></div><div style="font:600 19px/1.25 var(--display)">Team 6 did not answer the sync reminder</div><div class="warn" style="background:var(--serious-soft);border-left-color:var(--serious)">Already tried at 18:06: Notify team to sync. No reply, no data by 19:00.</div><div class="ev"><div><b>0</b><span>records</span></div><div><b>360</b><span>planned</span></div><div><b>26 h</b><span>since last data</span></div></div><div class="fact risk"><b>If nothing changes</b>Tomorrow is planned without knowing what Team 6 did. Their gap could be 0 or 360.</div></div>
+        <div class="dock"><span class="label" style="color:var(--brand)">Suggested next step</span><div class="btn pri">Call the team lead<span class="fx">check again by 19:30</span></div><div class="duo"><div class="btn">Stand down Team 6</div><div class="btn">Raise upward</div></div></div>
+      </div></div>
+    </div>
+
+    <div class="col">
+      <div class="cap"><b>06</b><h3>Plan for tomorrow, editable</h3><span>step 4, change before you confirm</span></div>
+      <div class="phone"><div class="screen">
+        <div class="status"><span>18:14</span><span>4G · 80%</span></div>
+        <div class="bar"><span class="back">‹</span><div class="t">Tomorrow</div><span class="small">4 of 4</span></div>
+        <div class="prog"><i class="dn"></i><i class="dn"></i><i class="dn"></i><i class="on"></i></div>
+        <div class="body"><div class="warn">Based on incomplete data: Team 6 has not synced.</div><div class="card stripe"><div class="row between"><span class="strong">Team 4</span><span class="pstp"><span class="btn">−</span><span class="tgt">533</span><span class="btn">+</span></span></div><div class="row wrapr"><span class="delta">+173 carried</span><span class="pill p-high">Over capacity (about 460)</span></div></div><div class="fact rec"><b>Better</b>Move 73 children from Team 4 to Team 1, which has room for 112.<div class="btn brand" style="text-align:center;margin-top:8px">Apply</div></div><div class="card stripe o"><div class="row between"><span class="strong">Team 1</span><span class="pstp"><span class="btn">−</span><span class="tgt">348</span><span class="btn">+</span></span></div><div class="row wrapr"><span class="delta">−12 ahead</span></div></div><div class="card stripe m"><div class="row between"><span class="strong">Team 5</span><span class="pstp"><span class="btn">−</span><span class="tgt">439</span><span class="btn">+</span></span></div><div class="row wrapr"><span class="delta">+79 carried</span></div></div></div>
+        <div class="dock"><div class="duo"><div class="btn">Validate plan</div><div class="btn pri">Confirm and notify</div></div></div>
+      </div></div>
+    </div>
+
+    <div class="col">
+      <div class="cap"><b>07</b><h3>Plan check catches a mistake</h3><span>500 typed instead of 50</span></div>
+      <div class="phone"><div class="screen">
+        <div class="status"><span>18:16</span><span>4G · 80%</span></div>
+        <div class="bar"><span class="back">‹</span><div class="t">Plan check</div><span class="pill p-crit">2 to fix</span></div>
+        <div class="prog"><i class="dn"></i><i class="dn"></i><i class="dn"></i><i class="on"></i></div>
+        <div class="body"><span class="small">Most the six teams can do tomorrow: 2,760. Your plan: 2,502. Suggested: 2,462.</span><div class="fact risk"><b>Problem</b>Team 1 gets 921. That is more than one and a half times what a team can do in a day. This looks like a mistake.<div class="btn" style="text-align:center;margin-top:8px">Remove the moves into Team 1</div></div><div class="fact risk"><b>Problem</b>Team 4 would go below zero: 40 more children were taken from it than it has.<div class="btn" style="text-align:center;margin-top:8px">Remove the moves out of Team 4</div></div><div class="warn">Warning: 1 critical risk has no decision yet.</div></div>
+        <div class="dock"><div class="btn pri" style="opacity:.55">Fix 2 problems to confirm</div></div>
+      </div></div>
+    </div>
+
+    <div class="col">
+      <div class="cap"><b>08</b><h3>Day summary</h3><span>what went well, what went badly</span></div>
+      <div class="phone"><div class="screen">
+        <div class="status"><span>19:40</span><span>4G · 80%</span></div>
+        <div class="bar"><div class="t">Day summary</div><span class="pill p-info">Day 2 of 5</span></div>
+        
+        <div class="body"><div class="card" style="background:var(--brand);color:var(--on-brand)"><div class="row" style="gap:16px"><div class="ring"><svg viewBox="0 0 92 92"><circle cx="46" cy="46" r="38" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="9"/><circle cx="46" cy="46" r="38" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-dasharray="164.8 238.8"/></svg><b>69%</b></div><span style="font-size:13.5px;opacity:.92">1,491 of 2,160 children. 2 of 6 teams at target. 314 not reached.</span></div></div><div class="card stripe o"><span class="label">What went well</span><div class="tell" style="font-size:13px">Team 1 finished ahead: 372 of 360</div><div class="tell" style="font-size:13px">Coverage up: 69% against 63% on Day 1</div><div class="tell" style="font-size:13px">Five of six teams sent data</div></div><div class="card stripe"><span class="label">What went badly</span><div class="tell" style="font-size:13px">Team 4 reached about half: 187 of 360</div><div class="tell" style="font-size:13px">Team 6 sent nothing</div><div class="tell" style="font-size:13px">Village 12 missed again: 96 children</div></div></div>
+        <div class="dock"><div class="btn pri">What you did about it · 8 decisions</div></div>
+      </div></div>
+    </div>
+
+    <div class="col">
+      <div class="cap"><b>09</b><h3>An earlier day is view only</h3><span>Day 1 selected</span></div>
+      <div class="phone"><div class="screen">
+        <div class="status"><span>19:42</span><span>4G · 80%</span></div>
+        <div class="bar"><div class="t">Day summary</div><span class="pill p-low">Day 1 · closed</span></div>
+        
+        <div class="body"><div class="strip" style="font-size:12.5px"><span><b>Day 1 is closed: view only.</b> It shows what was recorded and decided that day.</span></div><div class="card" style="background:var(--brand);color:var(--on-brand)"><div class="row" style="gap:16px"><div class="ring"><svg viewBox="0 0 92 92"><circle cx="46" cy="46" r="38" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="9"/><circle cx="46" cy="46" r="38" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-dasharray="150.4 238.8"/></svg><b>63%</b></div><span style="font-size:13.5px;opacity:.92">1,361 of 2,160 children. No team at target. 799 not reached.</span></div></div><div class="card"><span class="label">Decided that day · 4</span><div class="tell" style="font-size:13px">Campaign: keep Day 2 as planned</div><div class="tell" style="font-size:13px">Village 12: left open for tomorrow</div><div class="tell" style="font-size:13px">Village 3: agree with Supervisor C</div><div class="tell" style="font-size:13px">Team 4: start by 08:00</div></div><div class="card"><div class="row between"><span class="strong">Plan for Day 2</span><span class="pill p-ok">Version 1 · confirmed</span></div><span class="small">360 for every team. Cannot be changed now.</span></div></div>
+        <div class="dock"><div class="btn">Back to today · Day 2</div></div>
+      </div></div>
+    </div>
+
+    <div class="col">
+      <div class="cap"><b>10</b><h3>Campaign summary</h3><span>after the last day</span></div>
+      <div class="phone"><div class="screen">
+        <div class="status"><span>18:50</span><span>4G · 80%</span></div>
+        <div class="bar"><div class="t">Campaign</div><span class="pill p-ok">Closed</span></div>
+        
+        <div class="body"><div class="card" style="background:var(--brand);color:var(--on-brand)"><div class="row" style="gap:16px"><div class="ring"><svg viewBox="0 0 92 92"><circle cx="46" cy="46" r="38" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="9"/><circle cx="46" cy="46" r="38" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-dasharray="212.5 238.8"/></svg><b>89%</b></div><span style="font-size:13.5px;opacity:.92">9,612 of 10,800 children reached. 1,188 handed over for mop-up.</span></div></div><div class="card"><span class="label">Children reached each day · target 2,160</span><div class="row" style="gap:8px"><span class="small" style="width:40px">Day 1</span><div class="track grow" title="Day 1: 1,361 children"><i style="width:57%"></i></div><span class="small num" style="width:38px;text-align:right;color:var(--ink)">1,361</span></div><div class="row" style="gap:8px"><span class="small" style="width:40px">Day 2</span><div class="track grow" title="Day 2: 1,537 children"><i style="width:64%"></i></div><span class="small num" style="width:38px;text-align:right;color:var(--ink)">1,537</span></div><div class="row" style="gap:8px"><span class="small" style="width:40px">Day 3</span><div class="track grow" title="Day 3: 2,190 children"><i style="width:91%"></i></div><span class="small num" style="width:38px;text-align:right;color:var(--ink)">2,190</span></div><div class="row" style="gap:8px"><span class="small" style="width:40px">Day 4</span><div class="track grow" title="Day 4: 2,310 children"><i style="width:96%"></i></div><span class="small num" style="width:38px;text-align:right;color:var(--ink)">2,310</span></div><div class="row" style="gap:8px"><span class="small" style="width:40px">Day 5</span><div class="track grow" title="Day 5: 2,214 children"><i style="width:92%"></i></div><span class="small num" style="width:38px;text-align:right;color:var(--ink)">2,214</span></div></div><div class="card stripe o"><span class="label">Went well</span><div class="tell" style="font-size:13px">Pace recovered from Day 3</div><div class="tell" style="font-size:13px">24 of 31 risks closed</div></div><div class="card stripe"><span class="label">Went badly</span><div class="tell" style="font-size:13px">Team 4 stayed short: 78%</div><div class="tell" style="font-size:13px">Two slow days at the start</div></div></div>
+        <div class="dock"><div class="btn pri">For the next cycle · 3 lessons</div></div>
+      </div></div>
+    </div>
+
+    <div class="col">
+      <div class="cap"><b>11</b><h3>What a team receives</h3><span>team lead's phone</span></div>
+      <div class="phone"><div class="screen">
+        <div class="status"><span>18:42</span><span>4G · 80%</span></div>
+        <div class="bar"><div class="t">From your supervisor</div><span class="pill p-info">Day 3</span></div>
+        
+        <div class="body"><div class="card" style="background:var(--brand);color:var(--on-brand)"><span style="font-size:13px;opacity:.85">Team 4 · target tomorrow</span><span class="big">460</span><span style="font-size:13px;opacity:.9">children · plan version 2</span></div><div class="card"><span class="label">What to do</span><div class="tell" style="font-size:13px">Revisit Village 12 before 09:00</div><div class="tell" style="font-size:13px">73 children move to Team 1</div><div class="tell" style="font-size:13px">Start by 08:00</div></div><div class="card stripe m"><span class="label">Reminder</span><span style="font-size:13.5px">Sync every phone before 17:45 tomorrow.</span></div></div>
+        <div class="dock"><div class="btn pri">Got it</div><span class="small" style="text-align:center">Your supervisor sees your reply. No reply by 19:30 is followed up.</span></div>
+      </div></div>
+    </div>
+  </div>
+
+  <div class="sec">
+    <h2>What changed in this redesign, and why</h2>
+    <div class="legend" style="flex-direction:column;gap:8px">
+      <span><b>Two moments in the day.</b> Today so far is for the working day: progress by team and by person, a projection with its assumptions stated, the risk if nothing changes, and ways to finish in the days left. Close the day is for the evening.</span>
+      <span><b>Two summaries.</b> Day summary says what went well, what went badly and what the supervisor did about it. Campaign summary does the same for the whole campaign, with a day-by-day chart and team totals. Days 3 to 5 in it are invented sample figures.</span>
+      <span><b>Day 1 is different.</b> It shows the starting plan and a first estimate from today only. From Day 2 the screen adds the earlier result, what was not reached, and the pace across days.</span>
+      <span><b>One job, in order.</b> Seven separate screens became one flow of four questions, so the supervisor never has to work out where to start.</span>
+      <span><b>Decisions show their effect.</b> Each action button says what it does to tomorrow's target, and the plan on the right changes at once.</span>
+      <span><b>The next action is one tap.</b> Each risk shows its suggested action as the main button, with one or two alternatives beside it. Nothing has to be opened first.</span>
+      <span><b>The list shrinks as you go.</b> A decided risk drops to a single line with Undo, so what is left is always on top.</span>
+      <span><b>The output is an action list.</b> The right panel shows what each team will be told tomorrow, not only their target.</span>
+      <span><b>Warn, never block.</b> Missing data labels the plan as incomplete; it does not stop the supervisor.</span>
+      <span><b>Every risk reads the same way.</b> What happened, the evidence, what happens if nothing changes, and the suggested action.</span>
+      <span><b>Brand and chart rules applied.</b> eGov Foundation colours and DM Sans; orange only for the main action and the active step; state colours always come with an icon and a label, and numbers stay in the text colour.</span>
+      <span><b>A person who has gone silent is a risk of its own.</b> One distributor with no data for 3 days shows up with contact options: call, message, ask the team lead, or raise it upward. People are shown by code, not by name or number.</span>
+      <span><b>An action that gets no reply comes back.</b> Notify, message and call actions carry a time to check by. If there is no reply and nothing changed, the supervisor marks No reply: the risk reopens on top with what was already tried and the next step up suggested, ending in standing the team down or raising it to the district supervisor.</span>
+      <span><b>Notifications close the loop.</b> The supervisor's phone lists what needs action first (no reply, a silent person), then late data and replies. A team lead gets the target and instructions and taps Got it; no reply by the check time comes back to the supervisor as a follow-up.</span>
+      <span><b>The plan is checked before it goes out.</b> Every edit in step 4 is checked at once: an impossible or mistaken figure (for example moving 500 instead of 50) is flagged on the row and blocks Confirm until fixed. Validate plan shows the full check: the most the teams can do, what looks unusual, what is left out, and a better split with an Apply button.</span>
+      <span><b>Earlier days are view only.</b> Day 1 and Day 2 have their own figures, risks and decisions in every view. Selecting an earlier day shows what was recorded and decided, with every control locked; only today can be changed.</span>
+      <span><b>The final plan is editable.</b> In step 4 the supervisor can type or nudge each team's target, move children from one team to another, and add an instruction for a team. Each change is marked "by you" and recorded. After confirming, Edit plan reopens it as a new version and keeps the old one.</span>
+      <span><b>Recommendations go both ways.</b> Each action shows whether it goes down to a team or up to the district supervisor, the supervisor can add their own in either direction, and the plan lists what is going up.</span>
+      <span><b>Three planning actions added.</b> Add a person to a team (raises its capacity), stand down a team and share its work, and request one more day (needs the campaign manager).</span>
+      <span><b>Illustrative only for now:</b> every figure in Today so far, including the 14:00 cut, the 08:00 to 18:00 field day, the capacity of 460 and the +90 for an added person; notifying teams, the capacity figures, moving work between teams, adding a person, standing down a team, requesting an extra day, calling or messaging a person, and sending recommendations upward. They are recorded as decisions here and do not change anything in HCM.</span>
+    </div>
+  </div>
+</div>
+<script>
+// Sample data only. CAP is an assumed daily capacity used to warn about overload.
+const CAP=460, PLAN=360, BUF=18;
+const T=[
+ {id:'T1',n:'Team 1',done:372,sync:'ok',last:'17:42'},
+ {id:'T2',n:'Team 2',done:353,sync:'ok',last:'17:50'},
+ {id:'T3',n:'Team 3',done:298,late:344,sync:'late',last:'18:25'},
+ {id:'T4',n:'Team 4',done:187,sync:'ok',last:'17:31'},
+ {id:'T5',n:'Team 5',done:281,sync:'ok',last:'17:48'},
+ {id:'T6',n:'Team 6',done:0,sync:'none',last:'yesterday 16:10'}
+];
+const R=[
+ {id:'r1',sev:'crit',place:'Team 6',issue:'Planned work, nothing received',tag:'New today',what:'Team 6 had 360 children planned today and no records have arrived.',ev:[['0','records'],['360','planned'],['26 h','since last data']],risk:'Tomorrow is planned without knowing what Team 6 did. Their gap could be 0 or 360.',rec:'Ask the team to sync, then refresh. Call the team lead if nothing arrives by 19:00.',
+  acts:[{l:'Notify team to sync',wait:'19:00',note:'no change to targets',notify:'T6',tell:{T6:'Sync your device tonight'}},{l:'I will call the team lead',wait:'19:30',note:'no change to targets'},{l:'Stand down Team 6 and share its work',fx:{T6:-360,T1:72,T2:72,T3:72,T4:72,T5:72},note:'Team 6 −360, other teams +72 each',tell:{T6:'Stood down for Day 3'}},{l:'Raise to district supervisor',note:'no change to targets',up:'Team 6 has sent no data and does not answer'}]},
+ {id:'r2',sev:'high',place:'Village 12',issue:'Missed children',tag:'Came back, day 2',what:'96 children were missed in Village 12 today, 31% of those visited.',ev:[['96','missed'],['31%','of visited'],['2','days running']],risk:'These children stay unprotected for this cycle.',rec:'Send Team 4 back tomorrow morning. Most were logged "child away" before 09:00.',
+  acts:[{l:'Revisit tomorrow · Team 4',fx:{T4:96},note:'Team 4 +96',tell:{T4:'Revisit Village 12 before 09:00'}},{l:'Give the revisit to Team 2',fx:{T2:96},note:'Team 2 +96',tell:{T2:'Revisit Village 12 before 09:00'}},{l:'Leave open for tomorrow',note:'no change to targets'}]},
+ {id:'r3',sev:'high',place:'Team 4',issue:'Coverage below plan',tag:'New today',what:'Team 4 reached 187 of 360 today, after its target was changed at 11:20.',ev:[['52%','of target'],['173','short'],['533','tomorrow as is']],risk:'Team 4 would need 533 tomorrow, above what any team has done in a day (about 460).',rec:'Move Village 5 (100 children) to Team 1, which is ahead of plan.',
+  acts:[{l:'Move Village 5 to Team 1',fx:{T4:-100,T1:100},note:'Team 4 −100, Team 1 +100',tell:{T1:'Take Village 5 (100 children)',T4:'Village 5 moves to Team 1'}},{l:'Add a person to Team 4',cap:{T4:90},note:'Team 4 capacity +90 a day',tell:{T4:'One more distributor joins you tomorrow'}},{l:'Keep with Team 4',note:'no change to targets'},{l:'Escalate for an extra team',note:'no change to targets',up:'Team 4 needs an extra team for Day 3'}]},
+ {id:'r4',sev:'high',place:'Village 9',issue:'Work outside assigned area',tag:'New today',what:'26 records by one Team 4 distributor fall in Village 9, which is not on Team 4\'s list for any day.',ev:[['26','records'],['1','distributor'],['95 min','time span']],risk:'The work may be paid twice, or Village 9 may be skipped by the team that owns it.',rec:'Ask the team first. Any payment step is a suggestion for you to confirm; nothing is applied automatically.',
+  acts:[{l:'Refer for enquiry',note:'no change to targets',tell:{T4:'Explain the 26 records in Village 9'},up:'Enquiry: 26 records by Team 4 in Village 9'},{l:'Accept as valid help',note:'no change to targets'},{l:'Suggest excluding from payment',note:'needs your confirmation'}]},
+ {id:'r5',sev:'med',place:'Village 7',issue:'Refusals',tag:'New today',what:'11 households refused in one hamlet of Village 7.',ev:[['11','households'],['14%','refusal rate'],['1','hamlet']],risk:'Refusals can spread to the next hamlet if nobody talks to the community.',rec:'Ask the community mobiliser to visit before the team returns.',
+  acts:[{l:'Send mobiliser tomorrow',note:'no change to targets',tell:{T1:'Mobiliser visits Village 7 before you return'}},{l:'Escalate to district',note:'no change to targets',up:'11 refusals in one hamlet of Village 7'}]},
+ {id:'r6',sev:'med',place:'Sub-centre North',issue:'Stock count gap',tag:'New today',what:'Issued minus returned differs from doses recorded by 40 blisters.',ev:[['40','blisters'],['3%','of issued'],['1','day']],risk:'A small gap today becomes a stock-out or unexplained loss by Day 4.',rec:'Recount before tomorrow\'s issue.',
+  acts:[{l:'Recount before issue',note:'no change to targets'},{l:'Leave open for tomorrow',note:'no change to targets'}]},
+ {id:'r7',sev:'med',place:'Village 3',issue:'Another team working here',tag:'Came back, day 2',what:'41 records in Village 3 came from Supervisor C\'s Team 2.',ev:[['41','records'],['2','days running'],['1','other team']],risk:'Some houses may be visited twice while others are skipped.',rec:'Agree with Supervisor C who covers Village 3.',
+  acts:[{l:'Agree with Supervisor C',note:'no change to targets'},{l:'Leave open for tomorrow',note:'no change to targets'}]}
+,
+ {id:'r8',sev:'high',place:'Campaign',issue:'Will not finish by Day 5 at this pace',tag:'New today',what:'Days 1 and 2 reached about 66% of the daily target. At that pace the work runs to Day 8, three days after the planned end.',ev:[['66%','of target, days 1 and 2'],['Day 8','finish at this pace'],['Day 5','planned end']],risk:'About 3,600 children are left unreached when the campaign closes on Day 5.',rec:'Ask the campaign manager for one more day, and raise daily targets within capacity. The end date changes only after they approve.',
+  acts:[{l:'Request one more day',extra:1,note:'needs campaign manager approval',upTo:'Campaign manager',up:'Request: one more day for the campaign'},{l:'Keep the end date',note:'no change to targets'}]}
+,
+ {id:'r9',pri:1,sev:'high',place:'Distributor D-21 · Team 5',issue:'No data for 3 days',tag:'Came back, day 3',what:'One distributor on Team 5 last sent data 3 days ago at 15:20. The rest of Team 5 synced today.',ev:[['3 days','since last data'],['about 120','records may be on the phone'],['4 of 5','team members synced']],risk:'About 120 records may be sitting on one phone. If it is lost or reset, that work is gone and those children look missed.',rec:'Contact the person today and get the phone synced. Raise it upward if you cannot reach them.',
+  acts:[{l:'Call the distributor',wait:'19:00',note:'number on file · logged as contacted'},{l:'Send a message to sync',wait:'19:00',note:'no change to targets',tell:{T5:'D-21: sync your phone today'}},{l:'Ask the team lead to bring the phone',wait:'08:00 tomorrow',note:'no change to targets',tell:{T5:'Bring D-21\'s phone to the facility tomorrow'}},{l:'Raise to district supervisor',note:'no change to targets',up:'D-21 on Team 5 has not sent data for 3 days'}]}
+];
+let S={adj:{},mv:[],ver:2,tried:{},view:'live',day:2,exp:{T4:true},own:[],ownTo:'up1',ownText:'',step:2,open:null,dec:{},rm:{},refreshed:false,notified:[],confirmed:false,log:[['18:00','Daily run 1 · 9 risks generated · rules v3'],['11:20','Team 4 target changed · plan v1 kept']]};
+// ---- each day has its own figures, risks and state; days before today are view only ----
+const TODAY=2,RO=()=>S.day<TODAY,DK=['own','ownTo','ownText','step','open','dec','rm','refreshed','notified','confirmed','log','adj','mv','ver','tried'];
+const TD={2:T.slice(),1:[
+ {id:'T1',n:'Team 1',done:262,sync:'ok',last:'17:40'},{id:'T2',n:'Team 2',done:248,sync:'ok',last:'17:46'},{id:'T3',n:'Team 3',done:236,sync:'ok',last:'17:38'},
+ {id:'T4',n:'Team 4',done:198,sync:'ok',last:'17:29'},{id:'T5',n:'Team 5',done:215,sync:'ok',last:'17:51'},{id:'T6',n:'Team 6',done:202,sync:'ok',last:'16:10'}]};
+const RD={2:R.slice(),1:[
+ {id:'d1',sev:'high',place:'Campaign',issue:'Slow first day',tag:'New today',what:'Day 1 reached 1,361 of 2,160 children, 63% of the target. No team reached its target.',ev:[['63%','of target'],['799','not reached'],['0 of 6','teams at target']],risk:'If every day goes like this, the campaign runs to Day 8.',rec:'Keep Day 2 at 360 a team and look again after one more day of data. One day is too little to change the whole plan.',
+  acts:[{l:'Keep Day 2 as planned, review after Day 2',fx:{T1:-98,T2:-112,T3:-124,T4:-162,T5:-145,T6:-158},note:'gap stays in the days left, targets stay at 360'},{l:'Carry each team\'s gap into Day 2',note:'every team goes above 450'}]},
+ {id:'d2',sev:'high',place:'Village 12',issue:'Missed children',tag:'New today',what:'84 children were missed in Village 12 today, 28% of those visited.',ev:[['84','missed'],['28%','of visited'],['1','day']],risk:'These children stay unprotected for this cycle.',rec:'Send Team 4 back tomorrow morning.',
+  acts:[{l:'Revisit tomorrow · Team 4',fx:{T4:84},note:'Team 4 +84',tell:{T4:'Revisit Village 12 before 09:00'}},{l:'Leave open for tomorrow',note:'no change to targets'}]},
+ {id:'d3',sev:'med',place:'Village 3',issue:'Another team working here',tag:'New today',what:'18 records in Village 3 came from Supervisor C\'s Team 2.',ev:[['18','records'],['1','day'],['1','other team']],risk:'Some houses may be visited twice while others are skipped.',rec:'Agree with Supervisor C who covers Village 3.',
+  acts:[{l:'Agree with Supervisor C',note:'no change to targets'},{l:'Leave open for tomorrow',note:'no change to targets'}]},
+ {id:'d4',sev:'med',place:'Team 4',issue:'Late start',tag:'New today',what:'Team 4\'s first record came at 10:05, two hours after the other teams.',ev:[['10:05','first record'],['198','of 360'],['2 h','lost']],risk:'A late start every day costs Team 4 about a fifth of its target.',rec:'Ask the team lead to start by 08:00.',
+  acts:[{l:'Ask the team lead to start by 08:00',note:'no change to targets',tell:{T4:'Start by 08:00 tomorrow'}},{l:'Leave open for tomorrow',note:'no change to targets'}]}]};
+const D1={own:[],ownTo:'up1',ownText:'',step:1,open:null,dec:{d1:0,d2:1,d3:0,d4:0},rm:{d2:'Team 4 already far behind'},refreshed:false,notified:[],confirmed:true,adj:{},mv:[],ver:1,tried:{},
+ log:[['18:40','Plan for Day 2 confirmed as version 1 · teams notified'],['18:31','Team 4 · Ask the team lead to start by 08:00'],['18:27','Village 3 · Agree with Supervisor C'],['18:20','Village 12 · Leave open for tomorrow'],['18:12','Campaign · Keep Day 2 as planned, review after Day 2'],['18:00','Daily run 1 · 4 risks generated · rules v3']]};
+const swapDay=()=>{T.splice(0,T.length,...TD[S.day]);R.splice(0,R.length,...RD[S.day]);};
+function setDay(d){if(d===S.day)return;S.days[S.day]=Object.fromEntries(DK.map(k=>[k,S[k]]));Object.assign(S,S.days[d]);S.day=d;swapDay();}
+const $=id=>document.getElementById(id);
+const P={check:'<path d="M5 12l5 5 9-10"/>',send:'<path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/>',phone:'<path d="M5 4h4l2 5-3 2a12 12 0 006 6l2-3 5 2v4a2 2 0 01-2 2A17 17 0 013 6a2 2 0 012-2z"/>',alert:'<path d="M12 3l10 18H2zM12 10v5M12 18h.01"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/>',refresh:'<path d="M20 11a8 8 0 10-2.3 6M20 4v7h-7"/>',arrow:'<path d="M5 12h14M13 6l6 6-6 6"/>',flag:'<path d="M5 21V4h12l-2 4 2 4H5"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',cal:'<path d="M4 6h16v15H4zM4 10h16M8 3v4M16 3v4M12 13v5M9.5 15.500h5"/>',adduser:'<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5M19 8v6M16 11h6"/>',stop:'<circle cx="12" cy="12" r="9"/><path d="M6 6l12 12"/>',bulb:'<path d="M9 18h6M10 21h4M12 3a6 6 0 00-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.800 1-2.500A6 6 0 0012 3z"/>'};
+const ic=n=>`<svg class="ic" viewBox="0 0 24 24">${P[n]}</svg>`;
+const TO={up1:'District supervisor',up2:'Campaign manager',T1:'Team 1',T2:'Team 2',T3:'Team 3',T4:'Team 4',T5:'Team 5',T6:'Team 6'};
+const dir=a=>(a.up?' · ↑ goes up':'')+(a.tell?' · ↓ '+Object.keys(a.tell).map(k=>TO[k]).join(', '):'');
+const ai=l=>ic(/raise/i.test(l)?'flag':/message/i.test(l)?'send':/add a person/i.test(l)?'adduser':/stand down/i.test(l)?'stop':/one more day/i.test(l)?'cal':/notify|mobiliser/i.test(l)?'send':/call/i.test(l)?'phone':/enquiry|escalate|payment/i.test(l)?'flag':/recount/i.test(l)?'refresh':/agree|accept|keep/i.test(l)?'check':/leave/i.test(l)?'clock':'arrow');
+const sevP={crit:['p-crit','Critical'],high:['p-high','High'],med:['p-med','Medium']};
+const now=()=>'18:'+String(4+S.log.length*2).padStart(2,'0');
+const log=m=>{S.log.unshift([now(),m]);};
+const save=()=>window.claude?.hot?.snapshot(()=>S);
+const done=t=>S.refreshed&&t.late?t.late:t.done;
+const syncOf=t=>S.refreshed&&t.sync==='late'?'ok':t.sync;
+const cap=t=>CAP+R.reduce((s,r)=>{const a=r.acts[S.dec[r.id]];return s+((a&&a.cap&&a.cap[t.id])||0)},0);
+const extraDay=()=>R.some(r=>{const a=r.acts[S.dec[r.id]];return a&&a.extra});
+function target(t){ // tomorrow = planned + carried gap (outside buffer) − work done ahead + decisions
+  const parts=[]; let v=PLAN; const d=done(t), gap=PLAN-d;
+  if(syncOf(t)==='none'){parts.push('no data, kept as planned');}
+  else if(gap>BUF){v+=gap;parts.push('+'+gap+' carried');}
+  else if(gap<0){v+=gap;parts.push('−'+(-gap)+' ahead');}
+  R.forEach(r=>{const a=r.acts[S.dec[r.id]];if(a&&a.fx&&a.fx[t.id]){v+=a.fx[t.id];parts.push((a.fx[t.id]>0?'+':'−')+Math.abs(a.fx[t.id])+' '+r.place);}});
+  if(v<=0&&syncOf(t)==='none'&&!S.adj[t.id]&&!S.mv.some(m=>m.to===t.id))return {v:0,parts:['stood down, work shared']};
+  S.mv.forEach(m=>{if(m.to===t.id){v+=m.n;parts.push('+'+m.n+' from '+TO[m.from]);}if(m.from===t.id){v-=m.n;parts.push('−'+m.n+' to '+TO[m.to]);}});
+  const aj=S.adj[t.id];if(aj){v+=aj;parts.push((aj>0?'+':'−')+Math.abs(aj)+' by you');}
+  const raw=v;v=Math.max(0,v);
+  return {v,parts,raw};
+}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const ownBlock=()=>`${S.own.length?`<span class="label">Added by you (${S.own.length})</span>`+S.own.map((o,i)=>`<div class="ddone" style="background:var(--brand-soft)"><span class="dir">${o.to[0]==='u'?'↑':'↓'} ${TO[o.to]}</span><span class="grow">${esc(o.text)}</span><span class="pill p-info">Supervisor</span><button class="btn" data-ownx="${i}">Remove</button></div>`).join(''):''}
+    <div class="own"><span class="label">Add your own recommendation, upward or to a team</span><div class="row wrapr"><select id="own-to" aria-label="Send to"><optgroup label="Above you"><option value="up1">↑ District supervisor</option><option value="up2">↑ Campaign manager</option></optgroup><optgroup label="Below you">${T.map(t=>`<option value="${t.id}">↓ ${t.n}</option>`).join('')}</optgroup></select><input id="own-text" class="grow" aria-label="Recommendation" placeholder="What do you recommend?" value="${esc(S.ownText)}"><button class="btn brand" data-own="1">Add</button></div></div>`;
+function draw(){
+  const tot=T.reduce((s,t)=>s+done(t),0), pct=Math.round(tot/(PLAN*T.length)*100);
+  const miss=T.filter(t=>syncOf(t)==='none').length, late=T.filter(t=>syncOf(t)==='late').length;
+  const nd=Object.keys(S.dec).length;
+  $('runinfo').textContent='Run '+(S.refreshed?2:1)+' · 18:'+(S.refreshed?'30':'00')+' · Rules v3';
+  $('refresh').disabled=S.refreshed; $('refresh').innerHTML=ic(S.refreshed?'check':'refresh')+(S.refreshed?'Up to date':'Refresh with late data');
+  $('statusline').innerHTML=`<span class="pill ${miss?'p-high':'p-ok'}">${miss?miss+' team not synced':'All teams synced'}</span>${late?'<span class="pill p-med">'+late+' late</span>':''}<span class="pill ${nd===R.length?'p-ok':'p-info'}">${nd} of ${R.length} decided</span><span class="pill ${S.confirmed?'p-ok':'p-low'}">Plan ${S.confirmed?'confirmed':'is a draft'}</span>`;
+  const st=[['Is the data complete?',miss||late?`${miss} missing · ${late} late`:'All received',!(miss||late)],['How did today go?',pct+'% of target',false],['Choose next actions',nd+' of '+R.length+' chosen',nd===R.length],['Plan for tomorrow',S.confirmed?'Confirmed':'Draft',S.confirmed]];
+  $('steps').innerHTML=st.map((s,i)=>`<button class="step ${s[2]?'done':''}" aria-pressed="${S.step===i}" data-s="${i}"><span class="n">${s[2]?'✓':i+1}</span><span><span class="q">${s[0]}</span><span class="small">${s[1]}</span></span></button>`).join('');
+  const stage=$('stage');
+  if(S.step===0){
+    stage.innerHTML=`<div class="ph"><h3 class="grow">Step 1 · Is the data complete?</h3><span class="small">You can go on with missing data. The plan will say so.</span></div>
+    <table><thead><tr><th>Team</th><th>Data</th><th>Last received</th><th class="c">Records today</th><th></th></tr></thead><tbody>${T.map(t=>{const s=syncOf(t);const m={ok:['var(--ok)','Received on time'],late:['var(--med)','Received late, after the run'],none:['var(--high)','Nothing received']}[s];
+      return `<tr><td class="strong">${t.n}</td><td><span class="dot" style="background:${m[0]}"></span>${m[1]}</td><td class="num">${t.last}</td><td class="c">${done(t)}</td><td style="text-align:right">${s==='none'?`<button class="btn" data-notify="${t.id}" ${S.notified.includes(t.id)?'disabled':''}>${S.notified.includes(t.id)?'Notified':'Notify to sync'}</button>`:s==='late'?'<button class="btn" data-refresh="1">Refresh to include</button>':''}</td></tr>`}).join('')}</tbody></table>
+    ${S.day>1?`<div class="pb"><div class="warn" style="background:var(--serious-soft);border-left-color:var(--serious)">${ic('alert')}<span class="grow"><b>1 person has sent no data for 3 days.</b> Distributor D-21 on Team 5, while the rest of the team synced today.</span><button class="btn" data-go="2">${ic('phone')}Contact options</button></div></div>`:''}
+    <div class="foot"><span class="small grow">A refresh makes a new run. Your decisions are kept, and anything that changed is marked.</span><button class="btn brand" data-go="1">Next: today's result</button></div>`;
+  } else if(S.step===1){
+    stage.innerHTML=`<div class="ph"><h3 class="grow">Step 2 · How did today go?</h3><span class="small">Target from Health Facility North's microplan</span></div>
+    <div class="pb"><div class="kp"><div><span class="label">Achieved today</span><span class="big">${pct}%</span><span class="small num">${tot.toLocaleString()} of ${(PLAN*T.length).toLocaleString()} children</span>${S.day>1?'<span class="kd">6 points up on Day 1</span>':'<span class="small">First day, nothing to compare with</span>'}</div>
+      <div><span class="label">Expected finish</span><span class="big" style="font-size:26px">Day ${Math.ceil(CAMP/(S.day>1?(1361+tot)/2:tot))}</span><span class="small">${S.day>1?'At the pace of days 1 and 2':'At the pace of Day 1'}. Planned: Day 5.</span></div>
+      <div><span class="label">Teams behind</span><span class="big">${T.filter(t=>syncOf(t)!=='none'&&PLAN-done(t)>BUF).length}</span><span class="small">More than 5% under target</span></div></div>
+    ${T.map(t=>{const d=done(t),p=Math.min(100,Math.round(d/PLAN*100)),s=syncOf(t);const k=s==='none'?['p-low','No data','var(--muted)']:d>=PLAN?['p-ok','Ahead','var(--ok)']:PLAN-d<=BUF?['p-ok','Achieved','var(--ok)']:p<60?['p-high','Far behind','var(--high)']:['p-med','Behind','var(--med)'];
+      return `<div><div class="row between" style="margin-bottom:5px"><span class="strong">${t.n}</span><span class="row"><span class="small num">${d} of ${PLAN}</span><span class="pill ${k[0]}">${k[1]}</span></span></div><div class="track" title="${t.n}: ${d} of ${PLAN} children, ${p}%" style="--f:${k[2]}"><i style="width:${p}%"></i></div></div>`}).join('')}</div>
+    <div class="foot"><span class="small grow">Within 5% of target counts as achieved.</span><button class="btn brand" data-go="2">Next: decide on risks</button></div>`;
+  } else if(S.step===2){
+    const tr=r=>S.tried[r.id]||[],sv={crit:0,high:1,med:2},open=R.filter(r=>S.dec[r.id]===undefined).sort((x,y)=>sv[x.sev]-sv[y.sev]||(tr(y).length*10+(y.pri||0))-(tr(x).length*10+(x.pri||0))), dn=R.filter(r=>S.dec[r.id]!==undefined), medOpen=open.filter(r=>r.sev==='med').length;
+    const card=r=>{const t=tr(r),ord=r.acts.map((a,i)=>i).filter(i=>!t.includes(i)),f=ord[0];return `<div class="dcard s-${r.sev}">
+      <div class="row between"><span><span class="pill ${sevP[r.sev][0]}">${sevP[r.sev][1]}</span> <span class="strong" style="font-size:15px;margin-left:4px">${r.place} · ${r.issue}</span></span><span class="tagnew">${t.length?'No reply · step '+(t.length+1):r.tag}</span></div>${t.length?`<div class="warn" style="background:var(--serious-soft);border-left-color:var(--serious)">${ic('clock')}<span>Already tried, no reply and nothing changed: ${t.map(i=>r.acts[i].l).join(', ')}. The next step up is suggested below.</span></div>`:''}
+      <div>${r.what} <span class="riskline">If nothing changes: ${r.risk}</span></div>
+      <div class="row wrapr">${r.ev.map(e=>`<span class="chip"><b>${e[0]}</b> ${e[1]}</span>`).join('')}</div>
+      <div class="sugg"><span class="label">${ic('bulb')}Suggested next action</span><div class="row" style="gap:14px"><span class="grow">${t.length?'The earlier step did not work. Step up: '+r.acts[f].l.toLowerCase()+'.':r.rec}</span><button class="btn pri go" data-r="${r.id}" data-act="${f}">${ai(r.acts[f].l)}<span class="bt"><span>${r.acts[f].l}</span><span class="fx">${r.acts[f].note}${dir(r.acts[f])}</span></span></button></div></div>
+      <div class="row wrapr"><span class="small">Or choose:</span>${ord.slice(1).map(j=>{const x=r.acts[j];return `<button class="btn" data-r="${r.id}" data-act="${j}">${ai(x.l)}<span class="bt"><span>${x.l}</span><span class="fx">${x.note}${dir(x)}</span></span></button>`}).join('')}</div></div>`};
+    stage.innerHTML=`<div class="ph"><h3 class="grow">Step 3 · Choose the next action</h3><span class="small">${open.length} left of ${R.length}</span>${medOpen>1?`<button class="btn" data-all="1">Accept suggestions for ${medOpen} medium risks</button>`:''}</div>
+    <div class="pb"><div class="row"><div class="track grow" style="--f:var(--ok)"><i style="width:${nd/R.length*100}%"></i></div><span class="pct">${Math.round(nd/R.length*100)}% complete</span></div>
+    ${open.length?open.map(card).join(''):'<div class="alldone">Every risk has a next action. Go on to the plan.</div>'}
+    ${dn.length?`<span class="label">Decided (${dn.length})</span>`+dn.map(r=>`<div class="ddone"><span class="okc">${ic('check')}</span><span class="grow"><span class="strong">${r.place}</span> · ${r.acts[S.dec[r.id]].l} <span class="small">· ${r.acts[S.dec[r.id]].note}</span></span>${r.acts[S.dec[r.id]].wait?`<span class="pill p-med">Waiting · check by ${r.acts[S.dec[r.id]].wait}</span><button class="btn" data-nr="${r.id}">No reply</button>`:''}<input class="rm" id="rm-${r.id}" data-rm="${r.id}" aria-label="Remark for ${r.place}" placeholder="Remark (optional)" value="${(S.rm[r.id]||'').replace(/"/g,'&quot;')}"><button class="btn" data-undo="${r.id}">Undo</button></div>`).join(''):''}${ownBlock()}</div>
+    <div class="foot"><span class="small grow">Each choice is saved with your name, the time and the rule version. High and critical risks are never accepted in bulk.</span><button class="btn brand" data-go="3">Next: plan for tomorrow${ic('arrow')}</button></div>`;
+  } else {
+    const V=check(),lab={bad:'Problem',warn:'Warning',tip:'Better'},vic={bad:'alert',warn:'info',tip:'bulb'};
+    stage.innerHTML=`<div class="ph"><h3 class="grow">Step 4 · Plan for ${RO()?'the next day':'tomorrow'} (Day ${S.day+1})</h3><span class="small">${RO()?'As confirmed on that day':'Filled in for you. Change anything before you confirm.'}</span></div>
+    <table><thead><tr><th>Team</th><th class="c">Done today</th><th class="c">Planned</th><th>Changes</th><th class="c">Tomorrow</th><th></th></tr></thead><tbody>${T.map(t=>{const g=target(t),lk=S.confirmed?'disabled':'';return `<tr><td class="strong">${t.n}</td><td class="c">${syncOf(t)==='none'?'no data':done(t)}</td><td class="c">${PLAN}</td><td class="small">${g.parts.join(' · ')||'as planned'}</td><td class="c"><span class="stp"><button class="btn sq" data-adj="${t.id}:-10" aria-label="10 fewer for ${t.n}" ${lk}>−</button><input class="ti" type="number" step="10" min="0" data-tgt="${t.id}" aria-label="Target tomorrow for ${t.n}" value="${g.v}" ${lk}><button class="btn sq" data-adj="${t.id}:10" aria-label="10 more for ${t.n}" ${lk}>+</button></span></td><td>${V.out.some(o=>o.l==='bad'&&o.t===t.id)?'<span class="pill p-crit">Not possible</span>':g.v>cap(t)?'<span class="pill p-high">Over capacity</span>':V.out.some(o=>o.u&&o.t===t.id)?'<span class="pill p-med">Unusual change</span>':syncOf(t)==='none'?'<span class="pill p-low">Unknown gap</span>':''}${S.adj[t.id]&&!S.confirmed?` <button class="btn" data-rst="${t.id}">Reset</button>`:''}</td></tr>`}).join('')}</tbody></table>
+    ${S.confirmed?'':`<div class="pb">${S.mv.length?`<span class="label">Work you moved (${S.mv.length})</span>`+S.mv.map((m,i)=>`<div class="ddone" style="background:var(--brand-soft)"><span class="grow"><b>${m.n}</b> children from ${TO[m.from]} to ${TO[m.to]}</span><button class="btn" data-mvx="${i}">Remove</button></div>`).join(''):''}<div class="own mvf"><span class="label">Move work between teams</span><div class="row wrapr"><span class="small">Move</span><input id="mv-n" type="number" min="10" step="10" value="50" style="width:80px" aria-label="Children to move"><span class="small">children from</span><select id="mv-from" aria-label="From team">${T.map(t=>`<option value="${t.id}" ${t.id==='T4'?'selected':''}>${t.n}</option>`).join('')}</select><span class="small">to</span><select id="mv-to" aria-label="To team">${T.map(t=>`<option value="${t.id}">${t.n}</option>`).join('')}</select><button class="btn brand" data-mv="1">Move</button></div></div>${ownBlock()}</div>`}
+    ${!S.confirmed&&!RO()&&(S.val||V.nb)?`<div class="pb" style="padding-top:0"><div class="vbox" id="vbox"><div class="row between"><span class="strong">Plan check · 8 rules</span><span class="row">${V.nb?`<span class="pill p-crit">${V.nb} to fix</span>`:''}${V.nw?`<span class="pill p-med">${V.nw} to look at</span>`:''}${!V.nb&&!V.nw?'<span class="pill p-ok">Passes all checks</span>':''}</span></div><span class="small">Most the six teams can do tomorrow: ${fmt(V.mx)}. Your plan: ${fmt(V.tot)}. Suggested plan: ${fmt(V.st)}.</span>${V.out.length?V.out.map(o=>`<div class="vi ${o.l}">${ic(vic[o.l])}<span class="grow"><b>${lab[o.l]}:</b> ${o.m}</span>${o.fix?`<button class="btn" data-fix="${o.fix[1]}">${o.fix[0]}</button>`:''}</div>`).join(''):`<div class="vi ok">${ic('check')}<span>Every team is within capacity, nothing is left out, and no change looks unusual.</span></div>`}</div></div>`:''}
+    <div class="foot"><span class="small grow">${S.confirmed?'Version '+S.ver+' is with the teams. Editing makes a new version and keeps this one on record.':nd<R.length?(R.length-nd)+(R.length-nd===1?' risk is':' risks are')+' still open. You can confirm now and decide later.':'All risks decided.'}</span>${S.confirmed?`<button class="btn" data-edit="1">${ic('refresh')}Edit plan</button>`:''}${S.confirmed?'':`<button class="btn" data-val="1">${ic('check')}Validate plan</button>`}<button class="btn pri" data-confirm="1" ${V.nb&&!S.confirmed?'disabled':''}>${S.confirmed?'Plan v'+S.ver+' saved · teams notified':V.nb?'Fix '+V.nb+' problem'+(V.nb>1?'s':'')+' to confirm':'Confirm plan and notify teams'}</button></div>`;
+  }
+  const tells=t=>R.map(r=>{const a=r.acts[S.dec[r.id]];return a&&a.tell&&a.tell[t.id]}).filter(Boolean).concat(S.own.filter(o=>o.to===t.id).map(o=>o.text));
+  const ups=R.map(r=>{const a=r.acts[S.dec[r.id]];return a&&a.up?[a.upTo||'District supervisor',a.up]:null}).filter(Boolean).concat(S.own.filter(o=>o.to[0]==='u').map(o=>[TO[o.to],o.text]));
+  const upBlock=`<div class="upbox"><span class="label">Going up from you (${ups.length})</span>${ups.length?ups.map(u=>`<div class="tell up"><span><b>${u[0]}:</b> ${u[1]}</span></div>`).join(''):'<span class="small">Nothing raised yet.</span>'}</div>`;
+  queueMicrotask(()=>{const s=$('own-to');if(s)s.value=S.ownTo;});
+  const over=T.filter(t=>target(t).v>cap(t));
+  const xd=extraDay()?`<div class="warn" style="background:var(--brand-soft);border-left-color:var(--brand)">${ic('cal')}<span>One more day requested. Waiting for the campaign manager.</span></div>`:'';
+  $('plan').innerHTML=xd+(miss?`<div class="warn">${ic('info')}<span>Based on incomplete data: ${miss} team has not synced.</span></div>`:'')+(over.length?`<div class="warn" style="background:var(--high-soft);border-left-color:var(--high)">${ic('alert')}<span>${over.map(t=>t.n).join(', ')} over capacity for one day.</span></div>`:'')+
+    `<div>${T.map(t=>{const g=target(t);return `<div class="tm"><div class="row between"><span class="strong">${t.n}</span><span class="row" style="gap:8px">${g.v>cap(t)?'<span class="pill p-crit">Over capacity</span>':''}<span class="tgt">${g.v}</span></span></div><div class="track" title="${t.n}: target ${g.v} tomorrow, capacity about ${cap(t)}" style="--f:${g.v>cap(t)?'var(--high)':'var(--brand)'}"><i style="width:${Math.min(100,g.v/5.6)}%"></i></div><div class="row wrapr">${g.parts.map(p=>`<span class="delta">${p}</span>`).join('')||'<span class="small">as planned</span>'}${cap(t)>CAP?`<span class="delta">capacity +${cap(t)-CAP}</span>`:''}</div>${tells(t).map(x=>`<div class="tell">${x}</div>`).join('')}</div>`}).join('')}</div>${upBlock}`;
+  $('planstate').textContent=S.confirmed?'Version '+S.ver+' · confirmed':'Draft';$('planstate').className='pill '+(S.confirmed?'p-ok':'p-info');
+  $('confirm').innerHTML=ic(S.confirmed?'check':'send')+(S.confirmed?'Plan v'+S.ver+' saved · teams notified':'Confirm plan and notify teams');
+  $('log').innerHTML=S.log.map(l=>`<div><time>${l[0]}</time>${l[1]}</div>`).join('');
+  $('planh').textContent=(RO()?'Next day':'Tomorrow')+' · Day '+(S.day+1)+' · targets and actions';
+  document.querySelector('.main').classList.toggle('ro',RO());
+  if(!S.confirmed&&check().nb)$('confirm').disabled=true;else $('confirm').disabled=false;
+  drawView();
+  if(RO()){document.querySelectorAll('#stage button:not([data-go]),#stage input,#stage select,#confirm,#refresh').forEach(e=>e.disabled=true);}
+}
+
+// ---- Today so far: sample figures at 14:00, field day 08:00 to 18:00 ----
+const NOW=.6,HN=6,HL=4,DAYS=5,NT=T.length,CAMP=PLAN*NT*DAYS,UPD=PLAN/5;
+const LIVE={1:{before:0,so:{T1:160,T2:150,T3:140,T4:120,T5:130,T6:115},off:[],offU:[],last:{T1:'13:52',T2:'13:47',T3:'13:40',T4:'13:31',T5:'13:49',T6:'13:44'}},
+            2:{before:1361,so:{T1:228,T2:214,T3:207,T4:118,T5:172,T6:0},off:['T6'],offU:['D-21'],last:{T1:'13:52',T2:'13:47',T3:'13:40',T4:'13:31',T5:'13:49',T6:'yesterday 16:10'}}};
+const fmt=n=>Math.round(n).toLocaleString('en-US');
+function people(t,L){const i=T.indexOf(t),W=[.23,.21,.2,.19,.17];
+  const u=W.map((w,j)=>({c:'D-'+String(i*5+j+1).padStart(2,'0'),w}));
+  u.forEach(x=>{x.off=L.off.includes(t.id)||L.offU.includes(x.c);if(x.off)x.w=0;});
+  const sw=u.reduce((a,x)=>a+x.w,0)||1;let left=L.so[t.id];
+  u.forEach(x=>{x.so=Math.round(L.so[t.id]*x.w/sw);left-=x.so;});
+  const f=u.find(x=>!x.off);if(f)f.so+=left;return u;}
+const lst=(so,exp,off)=>off?['p-low','No data','var(--muted)']:so>=exp?['p-ok','Ahead','var(--ok)']:so>=exp*.95?['p-ok','On track','var(--ok)']:so<exp*.6?['p-high','Far behind','var(--high)']:['p-med','Behind','var(--med)'];
+function drawLive(){
+  const L=LIVE[S.day],left=DAYS-S.day,off=t=>L.off.includes(t.id),day=PLAN*NT;
+  const so=T.reduce((a,t)=>a+L.so[t.id],0),expNow=Math.round(day*NOW);
+  const pj=v=>Math.round(v/NOW),proj=T.reduce((a,t)=>a+pj(L.so[t.id]),0);
+  const cum=L.before+so,rem=CAMP-L.before-proj,need=Math.ceil(rem/(left*NT));
+  const pace=(L.before+proj)/S.day,avgT=Math.round(pace/NT),unre=CAMP-Math.round(L.before+proj+pace*left),fin=Math.ceil(CAMP/pace);
+  const need1=Math.ceil(rem/((left+1)*NT)),act=T.filter(t=>!off(t)).sort((a,b)=>L.so[a.id]-L.so[b.id]),slow=act.slice(0,2),best=act[act.length-1];
+  const need2=Math.ceil((rem-2*90*left)/(left*NT)),short=day-proj,d0=S.day+1;
+  const line=(name,v,tgt,o,cls,attr,sub)=>{const e=tgt*NOW,k=lst(v,e,o),ph=Math.round(v/HN),nh=Math.ceil((tgt-v)/HL);
+    return `<tr class="${cls}" ${attr}><td>${name}${sub?`<div class="small">${sub}</div>`:''}</td>
+    <td><div class="cell2"><span class="num">${o?'nothing received':`<b>${v}</b> <span class="small">of ${Math.round(e)} expected by now</span>`}</span><div class="track mk" title="${v} done, ${Math.round(e)} expected by 14:00, ${tgt} planned today" style="--f:${k[2]}"><i style="width:${Math.min(100,v/tgt*100)}%"></i></div></div></td>
+    <td class="c">${o?'–':`${ph} <span class="small">${v>=e?'on pace':'needs '+nh}</span>`}</td>
+    <td class="c">${o?'unknown':`${pj(v)} <span class="small">of ${tgt}</span>`}</td>
+    <td><span class="pill ${k[0]}">${k[1]}</span></td></tr>`};
+  const rows=T.map(t=>{const o=off(t),x=!!S.exp[t.id];
+    return line(`<span class="xp">${x?'▾':'▸'}</span><span class="strong">${t.n}</span>`,L.so[t.id],PLAN,o,'team',`data-exp="${t.id}" tabindex="0" role="button" aria-expanded="${x}"`,'last received '+L.last[t.id])+
+      (x?people(t,L).map(u=>line(u.c,u.so,UPD,u.off,'usr','',u.off&&!o?'no data for 3 days':'')).join(''):'')}).join('');
+  $('lmain').innerHTML=`<div class="ph"><h3 class="grow">Today so far · Day ${S.day} of ${DAYS} · as of 14:00</h3><span class="small">Only records already received are counted</span></div>
+  <div class="pb">
+    <div class="strip">${ic(S.day===1?'flag':'clock')}<span>${S.day===1
+      ?`<b>Starting plan.</b> ${fmt(CAMP)} children · ${DAYS} days · ${NT} teams · 30 distributors · ${PLAN} a team a day · ${UPD} a distributor a day. First day: there is nothing earlier to compare with.`
+      :`<b>Day 1 result.</b> ${fmt(L.before)} of ${fmt(day)} children (${Math.round(L.before/day*100)}%). ${fmt(day-L.before)} were not reached and sit in the remaining days.`}</span></div>
+    <div class="kp k4">
+      <div><span class="label">Done so far</span><span class="big">${fmt(so)}</span><span class="small num">of ${fmt(expNow)} expected by 14:00 · ${Math.round(so/expNow*100)}%</span></div>
+      <div><span class="label">End of day at this pace</span><span class="big">${fmt(proj)}</span><span class="small num">of ${fmt(day)} planned today · ${Math.round(proj/day*100)}%</span></div>
+      <div><span class="label">Campaign so far</span><span class="big">${Math.round(cum/CAMP*100)}%</span><span class="small num">${fmt(cum)} of ${fmt(CAMP)} children</span></div>
+      <div><span class="label">Finish at this pace</span><span class="big">Day ${fin}</span><span class="small">Planned end: Day ${DAYS} · ${left} days left after today</span></div>
+    </div>
+  </div>
+  <table class="lt"><thead><tr><th>Team / person</th><th>Done so far</th><th class="c">Per hour</th><th class="c">End of day at this pace</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>
+  <div class="foot"><span class="small grow">Click a team to see its people. The mark on each bar is where it should be by 14:00. People are shown by code only.</span></div>`;
+  const beh=T.filter(t=>!off(t)&&L.so[t.id]<PLAN*NOW*.95),far=beh.filter(t=>L.so[t.id]<PLAN*NOW*.6),mid=beh.filter(t=>!far.includes(t));
+  const today=far.map(t=>`<li><b>${t.n}</b> needs ${Math.ceil((PLAN-L.so[t.id])/HL)} an hour to reach ${PLAN} today and has done ${Math.round(L.so[t.id]/HN)} an hour. It will not catch up today: ${beh.length<NT-L.off.length?`move part of its afternoon area to ${best.n}.`:'plan its gap into the days left.'}</li>`).join('')+(mid.length?`<li><b>${mid.map(t=>t.n).join(', ')}</b> ${mid.length>1?'are':'is'} behind by less. ${mid.length>1?'Each needs':'It needs'} ${Math.min(...mid.map(t=>Math.ceil((PLAN-L.so[t.id])/HL)))} to ${Math.max(...mid.map(t=>Math.ceil((PLAN-L.so[t.id])/HL)))} an hour for the rest of the day. Call the team leads and check what is slowing them.</li>`:'');
+  $('lside').innerHTML=`<div class="ph"><h3 class="grow">If the day continues like this</h3></div>
+  <div class="pb">
+    <span class="label">What this assumes</span>
+    <ul class="lst">
+      <li>It is 14:00. The field day runs 08:00 to 18:00, so 60% of it has passed.</li>
+      <li>Each team keeps the pace of its last 6 hours until 18:00.</li>
+      <li>${S.day===1?'There are no earlier days, so the campaign estimate uses today only. Treat it as a first estimate.':'Campaign pace is the average of Day 1 and today at this pace.'}</li>
+      ${L.off.length?`<li>${L.off.map(i=>TO[i]).join(', ')} has sent nothing today. It counts as 0 until it syncs; the real figure could be up to ${PLAN}.</li>`:''}
+      <li>A team can do about ${CAP} a day (assumed).</li>
+    </ul>
+    <span class="label">Risk if nothing changes</span>
+    <div class="riskbox">
+      <span><b>Today:</b> about ${fmt(short)} children planned for today are not reached and move into the ${left} days left.</span>
+      <span><b>Campaign:</b> about ${fmt(unre)} children are still unreached when the campaign closes on Day ${DAYS}. The work would run to Day ${fin}.</span>
+      <span><b>Gap in pace:</b> teams now average ${avgT} a day each. Finishing on time needs ${need}.</span>
+    </div>
+    ${today?`<span class="label">For the rest of today · 4 hours left</span><ul class="lst">${today}</ul>`:''}
+    <span class="label">Ways to finish in the ${left} days left</span>
+    <div class="opt"><div class="row between"><span class="strong">Raise the daily target</span><span class="pill ${need<=CAP?'p-ok':'p-high'}">${need<=CAP?'Fits capacity':'Above capacity'}</span></div><span>Each team does <b>${need}</b> a day on Days ${d0} to ${DAYS}, instead of ${PLAN}. That is ${Math.ceil(need/5)} a distributor a day instead of ${UPD}.</span></div>
+    <div class="opt"><div class="row between"><span class="strong">Ask for one more day</span><span class="pill p-info">Needs approval</span></div><span>Each team does <b>${need1}</b> a day over ${left+1} days. The campaign manager decides.</span></div>
+    <div class="opt"><div class="row between"><span class="strong">Add a person to the two slowest teams</span><span class="pill p-info">Needs people</span></div><span>${slow.map(t=>t.n).join(' and ')} get one more distributor each (about +90 a day each, assumed). The other teams then need <b>${need2}</b> a day.</span></div>
+    ${L.off.length?`<div class="opt"><div class="row between"><span class="strong">Get ${L.off.map(i=>TO[i]).join(', ')} synced first</span><span class="pill p-med">Unknown</span></div><span>Up to ${PLAN} children may already be done. These figures change once the data arrives.</span></div>`:''}
+  </div>
+  <div class="foot"><button class="btn brand grow" data-toclose="1">Decide these in Close the day${ic('arrow')}</button></div>`;
+}
+const gbl=(cls,title,items)=>`<div class="gbc ${cls}"><h4>${ic(cls==='g'?'check':'alert')}${title}</h4>${items.map(x=>`<div class="gbi"><span class="mk2">${cls==='g'?'✓':'!'}</span><span><b>${x[0]}</b> ${x[1]}</span></div>`).join('')}</div>`;
+function drawSum(){
+  const day=PLAN*NT,tot=T.reduce((a,t)=>a+done(t),0),pct=Math.round(tot/day*100),nd=Object.keys(S.dec).length;
+  const atT=T.filter(t=>syncOf(t)!=='none'&&PLAN-done(t)<=BUF).length,carry=T.reduce((a,t)=>a+(syncOf(t)!=='none'&&PLAN-done(t)>BUF?PLAN-done(t):0),0);
+  const ups=R.filter(r=>{const a=r.acts[S.dec[r.id]];return a&&a.up}).length+S.own.filter(o=>o.to[0]==='u').length;
+  if(S.view==='sum'){
+    $('runinfo').textContent='Day '+S.day+' · run '+(S.day>1&&S.refreshed?2:1)+' · Rules v3';
+    $('statusline').innerHTML=`<span class="pill p-info">Day ${S.day} of 5</span><span class="pill ${S.confirmed?'p-ok':'p-low'}">Plan for Day ${S.day+1} ${S.confirmed?'confirmed':'is a draft'}</span>`;
+    $('sumv').innerHTML=`<div class="panel"><div class="ph"><h3 class="grow">${RO()?'The day':'Today\'s work'} in numbers · Day ${S.day}</h3><span class="small">${RO()?'Closed day, as recorded':'Updates as you decide in Close the day'}</span></div><div class="pb">
+      <div class="kp k4"><div><span class="label">Children reached</span><span class="big">${fmt(tot)}</span><span class="small num">of ${fmt(day)} planned · ${pct}%</span></div>
+      <div><span class="label">Teams at target</span><span class="big">${atT} of ${NT}</span><span class="small">Within 5% counts as achieved</span></div>
+      <div><span class="label">Risks decided</span><span class="big">${nd} of ${R.length}</span><span class="small">${ups} sent upward</span></div>
+      <div><span class="label">Not reached today</span><span class="big">${fmt(carry)}</span><span class="small">children${T.some(t=>syncOf(t)==='none')?', plus Team 6 unknown':' · they sit in the days left'}</span></div></div></div></div>
+    <div class="gb">${S.day===1?gbl('g','What went well',[
+      ['All six teams sent data on time.','Every team synced before the 18:00 run.'],
+      ['Every team was in the field.','First records by 08:10, except Team 4.'],
+      ['Refusals were low.','4 households across all villages.'],
+      ['The day was closed properly.','All 4 risks decided and the Day 2 plan confirmed at 18:40.']])+gbl('b','What went badly',[
+      ['Only 63% of the target.','1,361 of 2,160 children.'],
+      ['No team reached its target.','The best was Team 1 with 262 of 360 (73%).'],
+      ['Team 4 started late.','First record at 10:05; 198 of 360 (55%).'],
+      ['Village 12 had missed children.','84 missed, 28% of those visited.'],
+      ['The pace is too slow.','If every day goes like this, the campaign runs to Day 8.']]):gbl('g','What went well',[
+      ['Team 1 finished ahead.','372 of 360 children.'],
+      ['Team 2 reached its target.','353 of 360, within the 5% margin.'],
+      ['Coverage is up on Day 1.',`${pct}% today against 63% yesterday.`],
+      ['Five of six teams sent data.',S.refreshed?'Team 3\'s late 46 records are now included.':'Team 3 sent 46 records late; refresh to include them.'],
+      ['Refusals stayed local.','11 households, all in one hamlet of Village 7.']])}
+    ${S.day===1?'':gbl('b','What went badly',[
+      ['Team 4 reached about half.','187 of 360 (52%), after its target changed at 11:20.'],
+      ['Team 6 sent nothing.','360 children planned; the real figure is unknown.'],
+      ['Village 12 was missed again.','96 children missed, second day running.'],
+      ['One person is silent.','Distributor D-21 has sent no data for 3 days; about 120 records may be on the phone.'],
+      ['The campaign is behind.','At this pace it runs to Day 8, three days past the planned end.']])}</div>
+    <div class="sumgrid"><div class="panel"><div class="ph"><h3>By team</h3></div><div class="pb">${T.map(t=>{const d=done(t),pp=Math.min(100,Math.round(d/PLAN*100)),o=syncOf(t)==='none',k=o?['p-low','No data','var(--muted)']:d>=PLAN?['p-ok','Ahead','var(--ok)']:PLAN-d<=BUF?['p-ok','Achieved','var(--ok)']:pp<60?['p-high','Far behind','var(--high)']:['p-med','Behind','var(--med)'];
+      return `<div><div class="row between" style="margin-bottom:5px"><span class="strong">${t.n}</span><span class="row"><span class="small num">${o?'nothing received':d+' of '+PLAN}</span><span class="pill ${k[0]}">${k[1]}</span></span></div><div class="track" title="${t.n}: ${d} of ${PLAN}" style="--f:${k[2]}"><i style="width:${pp}%"></i></div></div>`}).join('')}</div></div>
+    <div class="panel"><div class="ph"><h3 class="grow">What you did about it</h3><span class="small">${nd} decisions</span></div><div class="pb">${nd?R.filter(r=>S.dec[r.id]!==undefined).map(r=>`<div class="tell"><span><b>${r.place}:</b> ${r.acts[S.dec[r.id]].l}</span></div>`).join(''):'<span class="small">No decisions yet. Open Close the day and choose the next actions.</span>'}
+      ${R.length-nd?`<div class="warn">${ic('info')}<span>${R.length-nd} risks are still open and go into tomorrow.</span></div>`:''}</div>
+      <div class="foot"><button class="btn brand grow" data-toclose="1">${RO()?'See the closed day':'Open Close the day'}${ic('arrow')}</button></div></div></div>`;
+  } else {
+    const D=[1361,1537,2190,2310,2214],TT={T1:1742,T2:1690,T3:1655,T4:1402,T5:1561,T6:1562},sum=D.reduce((a,b)=>a+b,0),mx=2500,tp=PLAN*DAYS;
+    $('runinfo').textContent='Campaign closed · Day 5 · final run';
+    $('statusline').innerHTML='<span class="pill p-info">Sample result</span><span class="pill p-med">Days 3 to 5 are invented figures</span>';
+    $('sumv').innerHTML=`<div class="panel"><div class="ph"><h3 class="grow">The campaign in numbers</h3><span class="small">SMC campaign · Cycle 1 · Health Facility North</span></div><div class="pb">
+      <div class="kp k4"><div><span class="label">Children reached</span><span class="big">${Math.round(sum/CAMP*100)}%</span><span class="small num">${fmt(sum)} of ${fmt(CAMP)}</span></div>
+      <div><span class="label">Not reached</span><span class="big">${fmt(CAMP-sum)}</span><span class="small">List handed over for mop-up</span></div>
+      <div><span class="label">Risks closed</span><span class="big">24 of 31</span><span class="small">5 came back · 2 still open</span></div>
+      <div><span class="label">Suggestions accepted</span><span class="big">26 of 29</span><span class="small">3 changed by the supervisor</span></div></div></div></div>
+    <div class="sumgrid"><div class="panel"><div class="ph"><h3 class="grow">Children reached each day</h3><span class="small">Dashed line: daily target ${fmt(PLAN*NT)}</span></div><div class="pb">
+      <div><div class="colc"><div class="tl" style="bottom:${PLAN*NT/mx*100}%"></div>${D.map((v,i)=>`<div class="c1" title="Day ${i+1}: ${fmt(v)} children, target ${fmt(PLAN*NT)}"><b>${fmt(v)}</b><i style="height:${v/mx*100}%"></i></div>`).join('')}</div><div class="colx">${D.map((v,i)=>`<span>Day ${i+1}</span>`).join('')}</div></div>
+      <span class="small">Days 1 and 2 ran at about two thirds of target. From Day 3, after targets were raised and a person was added to Team 4, each day met the target.</span></div></div>
+    <div class="panel"><div class="ph"><h3 class="grow">By team · whole campaign</h3><span class="small">Target ${fmt(tp)} each</span></div><div class="pb">${T.map(t=>{const d=TT[t.id],pp=Math.round(d/tp*100),k=pp>=95?['p-ok','Achieved','var(--ok)']:pp>=85?['p-med','Short','var(--med)']:['p-high','Well short','var(--high)'];
+      return `<div><div class="row between" style="margin-bottom:5px"><span class="strong">${t.n}</span><span class="row"><span class="small num">${fmt(d)} of ${fmt(tp)} · ${pp}%</span><span class="pill ${k[0]}">${k[1]}</span></span></div><div class="track" title="${t.n}: ${fmt(d)} of ${fmt(tp)}" style="--f:${k[2]}"><i style="width:${pp}%"></i></div></div>`}).join('')}</div></div></div>
+    <div class="gb">${gbl('g','What went well',[
+      ['The pace recovered.','From 67% of target on days 1 and 2 to 104% on days 3 to 5.'],
+      ['Most risks were closed.','24 of 31 did not come back after the decision.'],
+      ['Village 12 was covered.','The morning revisit reached 88 of the 96 missed children.'],
+      ['Data arrived in time.','From Day 3 every team synced before the evening run.']])}
+    ${gbl('b','What went badly',[
+      ['1,188 children were not reached.','Most are in Team 4\'s villages.'],
+      ['Team 4 stayed short.','1,402 of 1,800 (78%), even with one more person.'],
+      ['Two days were lost at the start.','The slow pace of days 1 and 2 was never fully made up.'],
+      ['Two risks are still open.','The stock gap at Sub-centre North and the Village 9 enquiry.']])}</div>
+    <div class="panel"><div class="ph"><h3>For the next cycle</h3></div><div class="pb"><ul class="lst">
+      <li>Start Team 4 with six people, or give it one village fewer.</li>
+      <li>Check that every phone has synced by 14:00 on Day 1, not on Day 2.</li>
+      <li>Plan Village 12 for early morning; most children were away later in the day.</li></ul></div></div>`;
+  }
+}
+function drawView(){
+  const lv=S.view==='live',cl=S.view==='close',sm=S.view==='sum'||S.view==='end';
+  document.querySelectorAll('#views button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===S.view));
+  document.querySelectorAll('#days button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.d===S.day));
+  $('live').hidden=!lv;$('steps').hidden=!cl;$('closecols').hidden=!cl;$('refresh').hidden=!cl||RO();$('sumv').hidden=!sm;$('daywrap').hidden=S.view==='end';
+  $('crumbday').textContent=S.view==='end'?'Campaign closed':'Day '+S.day+' of '+DAYS;
+  $('vtitle').textContent={live:'Today so far',close:'Close the day',sum:'Day summary',end:'Campaign summary'}[S.view];
+  $('vsub').textContent={live:'Where every team and person stands now, where the day is heading, and how to finish.',close:'Review today, choose the next actions, and set up tomorrow.',sum:'What went well, what went badly, and what was done about it today.',end:'How the whole campaign went, day by day and team by team.'}[S.view];
+  const n=$('daynote');n.hidden=!RO()||S.view==='end';
+  n.innerHTML=ic('info')+'<span><b>Day '+S.day+' is closed: view only.</b> It shows what was recorded and decided that day. Switch to Day '+TODAY+' to work on today.</span>';
+  if(sm)drawSum();
+  if(lv){const L=LIVE[S.day];drawLive();$('runinfo').textContent='Live · 14:00 · records received so far';
+    $('statusline').innerHTML=`<span class="pill p-info">As of 14:00</span><span class="pill ${L.off.length?'p-high':'p-ok'}">${L.off.length?L.off.length+' team not synced':'All teams sending'}</span>${L.offU.length?'<span class="pill p-med">1 person silent for 3 days</span>':''}`;}
+}
+$('views').onclick=e=>{const b=e.target.closest('[data-v]');if(b){S.view=b.dataset.v;save();draw();}};
+$('days').onclick=e=>{const b=e.target.closest('[data-d]');if(b){setDay(+b.dataset.d);save();draw();}};
+$('live').onclick=e=>{if(e.target.closest('[data-toclose]')){S.view='close';S.step=2;save();draw();return;}const r=e.target.closest('[data-exp]');if(r){S.exp[r.dataset.exp]=!S.exp[r.dataset.exp];save();draw();}};
+$('sumv').onclick=e=>{if(e.target.closest('[data-toclose]')){S.view='close';S.step=2;save();draw();}};
+$('live').onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-exp]')){e.preventDefault();e.target.click();}};
+// ---- plan check: rules run on every change; Validate shows the full result ----
+const sug=t=>{const a=S.adj,m=S.mv;S.adj={};S.mv=[];const v=target(t).v;S.adj=a;S.mv=m;return v;};
+function check(){
+  const out=[],G=T.map(t=>({t,g:target(t),s:sug(t),c:cap(t)}));
+  G.forEach(({t,g,s,c})=>{const raw=g.raw===undefined?g.v:g.raw,inn=S.mv.some(m=>m.to===t.id),outm=S.mv.some(m=>m.from===t.id);
+    if(raw<0)out.push({l:'bad',t:t.id,m:`${t.n} would go below zero: ${-raw} more children were taken from it than it has.`,fix:outm?['Remove the moves out of '+t.n,'unmv:'+t.id]:['Reset '+t.n+' to the suggested '+s,'rst1:'+t.id]});
+    else if(g.v>c*1.5)out.push({l:'bad',t:t.id,m:`${t.n} gets ${g.v}. That is more than one and a half times what a team can do in a day (about ${c}). This looks like a mistake.`,fix:inn?['Remove the moves into '+t.n,'unmvto:'+t.id]:['Reset '+t.n+' to the suggested '+s,'rst1:'+t.id]});
+    else{
+      if(g.v>c)out.push({l:'warn',t:t.id,m:`${t.n} gets ${g.v}, which is ${g.v-c} above the most a team can do in a day (about ${c}).`});
+      if(s>0&&Math.abs(g.v-s)>s*.3)out.push({l:'warn',u:1,t:t.id,m:`${t.n} is ${Math.abs(g.v-s)} ${g.v>s?'above':'below'} the suggested ${s}, a change of ${Math.round(Math.abs(g.v-s)/s*100)}%. Check this is what you meant.`,fix:['Undo my changes to '+t.n,'undo1:'+t.id]});
+      if(syncOf(t)==='none'&&g.v>s)out.push({l:'warn',t:t.id,m:`${t.n} has sent no data today and you gave it more work.`});
+    }});
+  const tot=G.reduce((a,x)=>a+x.g.v,0),st=G.reduce((a,x)=>a+x.s,0),mx=G.reduce((a,x)=>a+x.c,0);
+  if(tot>mx)out.push({l:'bad',m:`The plan (${fmt(tot)}) is more than all teams together can do in a day (${fmt(mx)}).`});
+  if(tot<st)out.push({l:'warn',m:`Your changes leave ${st-tot} children out of tomorrow's plan. No team has them.`,fix:['Put them back','rstall']});
+  if(tot>st)out.push({l:'warn',m:`Your changes add ${tot-st} children more than the suggested plan.`});
+  const crit=R.filter(r=>r.sev==='crit'&&S.dec[r.id]===undefined).length;
+  if(crit)out.push({l:'warn',m:`${crit} critical risk has no decision yet. The plan can be confirmed, but it is marked incomplete.`});
+  G.filter(x=>x.g.v>x.c&&x.g.v<=x.c*1.5).forEach(x=>{const u=G.filter(y=>y!==x&&syncOf(y.t)!=='none'&&y.c-y.g.v>0).sort((a,b)=>(b.c-b.g.v)-(a.c-a.g.v))[0];
+    if(u){const n=Math.min(x.g.v-x.c,u.c-u.g.v);out.push({l:'tip',m:`Move ${n} children from ${x.t.n} to ${u.t.n}, which has room for ${u.c-u.g.v}. ${n===x.g.v-x.c?x.t.n+' is then within capacity.':''}`,fix:['Apply','mv:'+x.t.id+':'+u.t.id+':'+n]});}});
+  return {out,tot,st,mx,nb:out.filter(o=>o.l==='bad').length,nw:out.filter(o=>o.l==='warn').length};
+}
+function refresh(){if(S.refreshed||RO())return;S.refreshed=true;T[2].last='18:25';log('Run 2 after late sync · Team 3 +46 records · decisions kept');save();draw();}
+function confirmPlan(){if(S.confirmed||RO()||check().nb)return;S.confirmed=true;log('Plan for Day '+(S.day+1)+' confirmed as version '+S.ver+' · teams notified');save();draw();}
+function notify(id){if(!S.notified.includes(id)){S.notified.push(id);log('Sync reminder sent to '+T.find(t=>t.id===id).n);}}
+$('steps').onclick=e=>{const b=e.target.closest('[data-s]');if(b){S.step=+b.dataset.s;save();draw();}};
+$('refresh').onclick=refresh; $('confirm').onclick=confirmPlan;
+$('stage').oninput=e=>{if(RO())return;const k=e.target.dataset.rm;if(k){S.rm[k]=e.target.value;save();}else if(e.target.id==='own-text'){S.ownText=e.target.value;save();}else if(e.target.id==='own-to'){S.ownTo=e.target.value;save();}};
+$('stage').onchange=e=>{const id=e.target.dataset.tgt;if(!id||S.confirmed||RO())return;const t=T.find(x=>x.id===id),tv=target(t).v,nv=Math.max(0,Math.round(+e.target.value||0));if(nv===tv)return;S.adj[id]=(S.adj[id]||0)+nv-tv;log(t.n+' · target set to '+nv+' by supervisor');save();draw();};
+$('stage').onclick=e=>{const d=e.target.closest('button');if(!d)return;const ds=d.dataset;if(RO()&&!ds.go)return;
+  if(ds.go){S.step=+ds.go;}
+  else if(ds.notify){notify(ds.notify);}
+  else if(ds.refresh){return refresh();}
+  else if(ds.confirm){return confirmPlan();}
+  else if(ds.act){const r=R.find(x=>x.id===ds.r),x=r.acts[+ds.act];S.dec[r.id]=+ds.act;log(r.place+' · '+x.l);if(x.notify)notify(x.notify);}
+  else if(ds.own){const x=S.ownText.trim();if(!x)return;S.own.push({to:S.ownTo,text:x});log('Supervisor recommended to '+TO[S.ownTo]+': '+x);S.ownText='';}
+  else if(ds.ownx){const o=S.own.splice(+ds.ownx,1)[0];log('Removed own recommendation to '+TO[o.to]);}
+  else if(ds.nr){const r=R.find(x=>x.id===ds.nr),i=S.dec[r.id];(S.tried[r.id]=S.tried[r.id]||[]).push(i);delete S.dec[r.id];log(r.place+' · no reply to "'+r.acts[i].l+'" · reopened at the next step');}
+  else if(ds.adj){if(S.confirmed)return;const [id,dv]=ds.adj.split(':'),t=T.find(x=>x.id===id),tv=target(t).v,nv=Math.max(0,tv+ +dv);S.adj[id]=(S.adj[id]||0)+nv-tv;log(t.n+' · target set to '+nv+' by supervisor');}
+  else if(ds.rst){delete S.adj[ds.rst];log(TO[ds.rst]+' · your target change removed');}
+  else if(ds.mv){const n=Math.round(+$('mv-n').value),f=$('mv-from').value,to=$('mv-to').value;if(!(n>0)||f===to)return;S.mv.push({from:f,to,n});log('Moved '+n+' children from '+TO[f]+' to '+TO[to]);}
+  else if(ds.mvx){const m=S.mv.splice(+ds.mvx,1)[0];log('Move of '+m.n+' from '+TO[m.from]+' to '+TO[m.to]+' removed');}
+  else if(ds.edit){S.confirmed=false;S.ver++;log('Plan reopened for changes · version '+(S.ver-1)+' kept on record');}
+  else if(ds.val){S.val=true;const V=check();log('Plan checked · '+V.nb+' to fix · '+V.nw+' to look at');}
+  else if(ds.fix){const a=ds.fix.split(':');
+    if(a[0]==='unmv')S.mv=S.mv.filter(m=>m.from!==a[1]);
+    else if(a[0]==='unmvto')S.mv=S.mv.filter(m=>m.to!==a[1]);
+    else if(a[0]==='rst1')delete S.adj[a[1]];
+    else if(a[0]==='undo1'){delete S.adj[a[1]];S.mv=S.mv.filter(m=>m.from!==a[1]&&m.to!==a[1]);}
+    else if(a[0]==='rstall')S.adj={};
+    else if(a[0]==='mv')S.mv.push({from:a[1],to:a[2],n:+a[3]});
+    log('Plan check fix applied · '+d.textContent.trim());}
+  else if(ds.undo){const r=R.find(x=>x.id===ds.undo);delete S.dec[r.id];log(r.place+' · reopened');}
+  else if(ds.all){R.filter(r=>r.sev==='med'&&S.dec[r.id]===undefined).forEach(r=>{S.dec[r.id]=0;log(r.place+' · '+r.acts[0].l+' · accepted as suggested');});}
+  else return;
+  save();draw();};
+const boot=d=>{if(d&&d.log)S=Object.assign(S,d);if(!S.days){S.days={1:D1};S.day=TODAY;}swapDay();if(!S.exp)S.exp={};if(!S.tried)S.tried={};if(!S.adj)S.adj={};if(!S.mv)S.mv=[];if(!S.ver)S.ver=2;draw();};
+window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data);
+</script>
+</body>
+</html>
