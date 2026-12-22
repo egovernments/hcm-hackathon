@@ -92,7 +92,7 @@ export interface SpokenLines {
   summary: Record<
     | 'allGood' | 'memberOne' | 'membersMany' | 'dosedNone' | 'dosedOne' | 'dosedMany'
     | 'refused' | 'referredOne' | 'referredMany' | 'absentOne' | 'absentMany'
-    | 'confirm' | 'fixOne' | 'fixMany' | 'reminders',
+    | 'confirm' | 'fixOne' | 'fixMany' | 'reminders' | 'mustFix',
     SpokenLine
   >;
   couldNotProcess: SpokenLine;
@@ -194,7 +194,7 @@ function assertSopFileUsable(sop: SopFile, file: string): void {
     ...Object.values(sop.lines?.breach ?? {}),
     ...Object.values(sop.lines?.checks ?? {}),
   ];
-  if (lines.length < 27 || lines.some((l) => !l?.spoken)) {
+  if (lines.length < 28 || lines.some((l) => !l?.spoken)) {
     throw new Error(`SOP file ${file} is missing spoken lines`);
   }
   const ids = new Set<string>();

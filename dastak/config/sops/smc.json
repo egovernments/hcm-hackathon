@@ -47,6 +47,10 @@
       }
     },
     "summary": {
+      "mustFix": {
+        "spoken": "Must fix: {line}",
+        "draft": true
+      },
       "reminders": {
         "spoken": "Reminders:",
         "draft": true
