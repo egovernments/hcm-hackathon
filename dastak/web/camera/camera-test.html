@@ -65,6 +65,7 @@
       let ticker;
       let startedAt = 0;
       let visit = 0;
+      let failed = false;
 
       camera.onError(({ code, spoken }) => {
         const item = document.createElement('li');
@@ -91,9 +92,10 @@
         const seconds = Math.floor((Date.now() - startedAt) / 1000);
         const two = (n) => String(n).padStart(2, '0');
         $('timer').textContent = `${two(Math.floor(seconds / 60))}:${two(seconds % 60)}`;
-        $('status').textContent =
-          `Recording. ${camera.capturedCount} frames captured. ` +
-          `Screen lock held: ${camera.screenLockHeld ? 'yes' : 'no'}.`;
+        $('status').textContent = failed
+          ? 'Camera did not start. Press Stop.'
+          : `Recording. ${camera.capturedCount} frames captured. ` +
+            `Screen lock held: ${camera.screenLockHeld ? 'yes' : 'no'}.`;
       }
 
       async function showGps(forVisit) {
@@ -107,6 +109,7 @@
 
       $('start').onclick = async () => {
         visit += 1;
+        failed = false;
         $('start').disabled = true;
         $('door').disabled = $('stop').disabled = false;
         for (const id of ['errors', 'doorway', 'frames']) $(id).replaceChildren();
@@ -116,7 +119,9 @@
         tick();
         ticker = setInterval(tick, 500);
         showGps(visit);
-        if (!(await started)) $('status').textContent = 'Camera did not start. Press Stop.';
+        const forVisit = visit;
+        const ok = await started;
+        if (forVisit === visit) failed = !ok;
       };
 
       $('door').onclick = async () => {

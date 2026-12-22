@@ -202,3 +202,24 @@ test('the stub follows the same interface without a phone', async () => {
   assert.equal((await stub.stop()).length, 10);
 });
 
+
+test('start again retries a blocked camera, but never drops captured frames', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+  const { env, camera, errors } = setup();
+  const working = env.openCamera;
+  env.openCamera = async () => Promise.reject(new DOMException('no', 'NotAllowedError'));
+  assert.equal(await camera.start(), false);
+  env.openCamera = working;
+  assert.equal(await camera.start(), true);
+
+  env.openCamera = async () => Promise.reject(new DOMException('busy', 'NotReadableError'));
+  env.feedState = 'ended';
+  t.mock.timers.tick(GRAB_EVERY_MS);
+  await flush();
+  assert.equal(await camera.start(), false);
+  assert.equal((await camera.stop()).length, 1);
+  assert.deepEqual(
+    errors.map((e) => e.code),
+    ['camera_blocked', 'camera_failed'],
+  );
+});

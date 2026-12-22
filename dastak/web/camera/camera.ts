@@ -65,11 +65,14 @@ export class VisitCamera extends CameraModule {
     return !!lock && !lock.released;
   }
 
-  /** Calling again during a visit does nothing; stop() first to discard one. */
+  /**
+   * Calling again during a visit does nothing, except to retry a camera that
+   * never gave a picture. stop() first to discard a visit.
+   */
   start(): Promise<boolean> {
     const current = this.visit;
     if (current && !current.ended) {
-      if (!current.cameraFailed) return current.ready;
+      if (!current.cameraFailed || current.buffer.size > 0) return current.ready;
       this.end(current);
     }
 
