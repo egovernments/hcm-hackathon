@@ -25,6 +25,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Moved the reporting layer from `reporting/` to `hackathon/reporting/`.
 
 ### Added
+- Lists of registered households and of user sync, added as entries in the report map.
 - List of stock transactions, one row per record, filtered by dates or area. The screen shows the first 5,000; the download has them all.
 - Animated progress bar with the time taken while a report is generated.
 - Columns of a generated report can be shown or hidden in place, as well as rearranged.

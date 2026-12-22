@@ -14,6 +14,7 @@
 #   requires          what the user must choose before the chat proposes it: area, period
 #   narrow_over       ask the user to narrow instead of generating more rows than this (optional)
 #   keys              hidden values the lookups need
+#   count             how to count rows (default: distinct t.id)
 #   joins             named joins; {where} is replaced with the report's condition
 # YAML reads on, off, yes and no as true or false: do not use them as names.
 #
@@ -117,3 +118,58 @@ stock_transactions:
     ward: {label: Ward, description: Ward, sql: t.level_four_code, lookup: area_name, filter: true, default: true}
     username: {label: Username, description: User who made the record, sql: t.user_name, personal: true}
     name_of_user: {label: Name of user, description: Name of that user, sql: t.name_of_user, personal: true}
+
+households:
+  label: Registered households, one row per household
+  use_when: >-
+    every registered household on its own row (when and where it was registered, how many people, by whom).
+    Use it when the user asks for households or household registrations. It can be for all dates, the last N days
+    or a date range, never a cycle: ask for the period if the user gave none.
+  table: analytics.household_entity
+  campaign: own
+  final: true
+  where: "NOT t.is_deleted"
+  date: t.task_dates
+  order: [t.task_dates DESC, t.id]
+  requires: [period]
+  notes: ["One row per registered household. Deleted records are left out."]
+  columns:
+    date: {label: Date, description: Day of registration, sql: toString(t.task_dates), default: true}
+    members: {label: Members, description: People in the household, sql: t.member_count, default: true}
+    country: {label: Country, description: Country, sql: t.level_one_code, lookup: area_name, filter: true}
+    state: {label: State, description: "State, also called province", sql: t.level_two_code, lookup: area_name, filter: true}
+    lga: {label: LGA, description: Local government area, sql: t.level_three_code, lookup: area_name, filter: true, default: true}
+    ward: {label: Ward, description: Ward, sql: t.level_four_code, lookup: area_name, filter: true, default: true}
+    health_facility: {label: Health Facility, description: Health facility catchment, sql: t.level_five_code, lookup: area_name, filter: true, default: true}
+    community: {label: Community, description: Community or settlement, sql: t.level_six_code, lookup: area_name, filter: true}
+    username: {label: Username, description: User who registered it, sql: t.user_name, personal: true, default: true}
+    name_of_user: {label: Name of user, description: Name of that user, sql: t.name_of_user, personal: true}
+    latitude: {label: Latitude, description: Household GPS point, sql: t.address_latitude, personal: true}
+    longitude: {label: Longitude, description: Household GPS point, sql: t.address_longitude, personal: true}
+
+user_sync:
+  label: User sync, one row per user, day and place
+  use_when: >-
+    field users and whether they have sent records from the app: status CREATED means on the staff list, SYNCED
+    means records received. Use it when the user asks about user sync or who has synced. It can be for all dates,
+    the last N days or a date range, never a cycle: ask for the period if the user gave none.
+  table: analytics.dm_user_sync
+  campaign: own
+  count: count()
+  date: t.task_dates
+  order: [t.task_dates DESC, t.src, t.user_name, t.level_four_code]
+  requires: [period]
+  notes: ["CREATED rows are the staff list; SYNCED rows are records received from the app."]
+  columns:
+    date: {label: Date, description: Day, sql: toString(t.task_dates), default: true}
+    status: {label: Status, description: CREATED or SYNCED, sql: t.src, default: true}
+    role: {label: Role, description: Role of the user, sql: t.role, default: true}
+    records: {label: Records, description: Records received, sql: t.records, default: true}
+    country: {label: Country, description: Country, sql: t.level_one_code, lookup: area_name, filter: true}
+    state: {label: State, description: "State, also called province", sql: t.level_two_code, lookup: area_name, filter: true}
+    lga: {label: LGA, description: Local government area, sql: t.level_three_code, lookup: area_name, filter: true, default: true}
+    ward: {label: Ward, description: Ward, sql: t.level_four_code, lookup: area_name, filter: true, default: true}
+    health_facility: {label: Health Facility, description: Health facility catchment, sql: t.level_five_code, lookup: area_name, filter: true}
+    community: {label: Community, description: Community or settlement, sql: t.level_six_code, lookup: area_name, filter: true}
+    username: {label: Username, description: Login of the user, sql: t.user_name, personal: true, default: true}
+    name_of_user: {label: Name of user, description: Name of the user, sql: t.name_of_user, personal: true}
