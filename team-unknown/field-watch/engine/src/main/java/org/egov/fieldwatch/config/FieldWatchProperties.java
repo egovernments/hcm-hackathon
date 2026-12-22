@@ -8,7 +8,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties("fieldwatch")
 public record FieldWatchProperties(
         String accessToken, String salt, ZoneId timezone, String tenant, String campaign, LocalDate day,
-        List<String> areaLevels, double replaySpeed, long runEveryMs, ClickHouse clickhouse) {
+        List<String> areaLevels, List<String> allowedOrigins, double replaySpeed, long runEveryMs, ClickHouse clickhouse) {
 
     public record ClickHouse(String url, String user, String password) {}
 

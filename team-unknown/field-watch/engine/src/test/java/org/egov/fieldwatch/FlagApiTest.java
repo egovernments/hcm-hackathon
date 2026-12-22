@@ -3,8 +3,10 @@ package org.egov.fieldwatch;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -78,6 +80,17 @@ class FlagApiTest {
     void refusesCallsWithoutTheToken() throws Exception {
         mvc.perform(get("/api/flags")).andExpect(status().isUnauthorized());
         mvc.perform(get("/health")).andExpect(status().isOk());
+    }
+
+    @Test
+    void dashboardOnLocalhostMayCallTheApi() throws Exception {
+        mvc.perform(options("/api/flags/1/context").header("Origin", "http://localhost:3000")
+                        .header("Access-Control-Request-Method", "PATCH")
+                        .header("Access-Control-Request-Headers", "authorization,content-type"))
+                .andExpect(status().isOk()).andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:3000"));
+        mvc.perform(options("/api/flags").header("Origin", "https://example.org").header("Access-Control-Request-Method", "GET"))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/flags").header("Origin", "http://localhost:3000")).andExpect(status().isUnauthorized());
     }
 
     @Test

@@ -7,6 +7,8 @@ spring:
     url: ${FIELDWATCH_DB_URL}
     username: ${FIELDWATCH_DB_USER:}
     password: ${FIELDWATCH_DB_PASSWORD:}
+  # Each person numbers migrations in their own range, so they may arrive in any order.
+  flyway.out-of-order: true
   jackson:
     property-naming-strategy: SNAKE_CASE
     deserialization.fail-on-unknown-properties: true
@@ -20,6 +22,8 @@ fieldwatch:
   day: ${FIELDWATCH_DAY:}
   # Boundary levels that form an area path, widest first. Change per state if its hierarchy differs.
   area-levels: ${FIELDWATCH_AREA_LEVELS:three,four,five}
+  # Where the dashboard may run. Separate several with commas.
+  allowed-origins: ${FIELDWATCH_ALLOWED_ORIGINS:http://localhost:[*],http://127.0.0.1:[*]}
   # Campaign seconds per real second. 0 holds the clock one day after the campaign day.
   replay-speed: ${FIELDWATCH_REPLAY_SPEED:0}
   run-every-ms: 5000

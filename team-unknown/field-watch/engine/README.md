@@ -18,6 +18,12 @@ mvn spring-boot:run
 
 Run the tests with `mvn test`. They start their own temporary Postgres and need no credentials.
 
+## Connect the dashboard
+
+- Send `Authorization: Bearer <access token>` on every `/api` call. Get the token from whoever runs the engine; never commit it.
+- A dashboard on `http://localhost` (any port) may call the API. For any other address, set `FIELDWATCH_ALLOWED_ORIGINS`.
+- To share a laptop with the team, start the engine with `SERVER_ADDRESS` set to its private network address.
+
 ## Where things are
 
 | Package | Owner | Holds |
@@ -26,7 +32,7 @@ Run the tests with `mvn test`. They start their own temporary Postgres and need 
 | `checks` | Ramya | One class per check. Copy `DeliveryRateCheck` |
 | `engine`, `store`, `config` | Shivam | ClickHouse source, campaign clock, run loop, flag store, settings |
 | `resources/rules.yaml` | Ramya | Rules and limits |
-| `resources/db/migration` | Shivam | Tables. Add a new numbered file; never edit one that has been released |
+| `resources/db/migration` | Shivam | Tables. Never edit a released file. New files: Padma V100 to V199, Shivam V200 to V299, Ramya V300 to V399 |
 
 ## Add a check
 
