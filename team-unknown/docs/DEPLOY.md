@@ -40,7 +40,7 @@ Do this once per person who deploys. Never commit the `secrets/` files, and neve
 ssh <team>@<sandbox host>                 # with the team key; ask the team for both
 git clone https://github.com/egovernments/hcm-hackathon.git
 cd hcm-hackathon && git switch unknown
-cd team-unknown/field-watch
+cd team-unknown/docs
 ```
 
 1. **Write the engine settings** in `../fieldwatch/secrets/engine.env`. It is read by `sh`, so wrap any value that contains `$`, spaces or quotes in single quotes:
@@ -79,8 +79,8 @@ cd team-unknown/field-watch
    Check that the published password does not open `cm`.
    The demo supervisors are made when the day first loads, only if the `assignment` table is empty.
 
-**The engine moved** on 22 December from `field-watch/engine` to `team-unknown/fieldwatch`. If you deployed before that, move your settings once after `git pull`, from the top of the repository:
-`mv team-unknown/field-watch/engine/secrets/engine.env team-unknown/fieldwatch/secrets/`
+**The engine moved** on 22 December from `field-watch/engine` to `team-unknown/fieldwatch`, and this guide from `field-watch` to `team-unknown/docs`. If you deployed before that, move your settings once after `git pull`, from the top of the repository:
+`mkdir -p team-unknown/fieldwatch/secrets && mv team-unknown/field-watch/engine/secrets/engine.env team-unknown/fieldwatch/secrets/`
 
 To update the engine, run `git pull`, then `cd team-unknown/fieldwatch && hack-deploy api --mem 2Gi` again.
 If your `engine.env` is older than this guide, go through step 1 again first: the tester needs its own entry in `FIELDWATCH_AUTH_USERS`,
