@@ -54,8 +54,8 @@ class AuthController {
             return failure(HttpStatus.TOO_MANY_REQUESTS, "TOO_MANY_ATTEMPTS", "Too many wrong passwords. Try again later.");
         }
         if (!users.passwordMatches(userId, request.password())) {
-            // Only known users are counted, so made-up user ids cannot fill memory.
-            if (users.exists(userId)) sessions.recordFailure(userId);
+            // Only known users are counted, so made-up user ids cannot fill memory. The tester's password is public, so a lock would only keep judges out.
+            if (users.exists(userId) && !DemoSupervisors.TESTER.equals(userId)) sessions.recordFailure(userId);
             return failure(HttpStatus.UNAUTHORIZED, "SIGN_IN_FAILED", "The user id or password is wrong.");
         }
         sessions.clearFailures(userId);

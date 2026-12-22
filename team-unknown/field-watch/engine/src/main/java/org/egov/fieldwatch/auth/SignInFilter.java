@@ -31,7 +31,7 @@ class SignInFilter extends OncePerRequestFilter {
     protected boolean shouldNotFilter(HttpServletRequest request) {
         // The decoded path, as Spring routes it, so an encoded path such as /%61pi/flags is still checked.
         String path = UrlPathHelper.defaultInstance.getPathWithinApplication(request);
-        return !path.startsWith("/api/") || path.equals(LOGIN);
+        return !path.contains("/api/") || path.equals(LOGIN); // contains: a made-up proxy prefix can stand in front
     }
 
     @Override
