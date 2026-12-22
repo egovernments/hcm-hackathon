@@ -815,8 +815,28 @@ components:
       properties:
         user_id: { type: string }
         display_name: { type: string }
-        role: { type: string, enum: [FIELD_SUPERVISOR, DISTRICT_SUPERVISOR, CAMPAIGN_MANAGER] }
-        level: { type: integer, enum: [1, 2, 3] }
+        role:
+          type: string
+          example: FIELD_SUPERVISOR
+          description: |
+            HCM role code of the user's highest level. By default FIELD_SUPERVISOR,
+            DISTRICT_SUPERVISOR and CAMPAIGN_MANAGER for levels 1, 2 and 3; the engine
+            can rename them with FIELDWATCH_ROLES, so show the level's name for a code
+            you do not know. Display only: access uses the level.
+        level: { type: integer, enum: [1, 2, 3], description: The highest level in assignments }
+        assignments:
+          type: array
+          x-origin: engine-built
+          description: |
+            One row of the assignment table per area. A user may hold different
+            levels in different areas; role and level above describe the highest.
+          items:
+            type: object
+            required: [area_path, level, role]
+            properties:
+              area_path: { type: string, example: d1/b1/ }
+              level: { type: integer, enum: [1, 2, 3] }
+              role: { type: string, example: FIELD_SUPERVISOR, description: HCM role code for this level }
         areas:
           type: array
           description: Rows of the assignment table for this user

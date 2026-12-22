@@ -51,7 +51,7 @@ The campaign data has no supervisors, so with `FIELDWATCH_DEMO=true` the engine 
 - Optional: `FIELDWATCH_DEMO_LEVELS=four,three` names the boundary levels of field and district supervisors (from
   `FIELDWATCH_AREA_LEVELS`), for a state whose hierarchy differs. Unset, the rules in the table above apply.
 - Login and `GET /api/me` also return `assignments`: area, level and the HCM role code (`FIELD_SUPERVISOR`,
-  `DISTRICT_SUPERVISOR`, `NATIONAL_SUPERVISOR`, changeable with `FIELDWATCH_ROLES`). Access still uses the level.
+  `DISTRICT_SUPERVISOR`, `CAMPAIGN_MANAGER`, changeable with `FIELDWATCH_ROLES`). Access still uses the level.
 
 ## Test it
 

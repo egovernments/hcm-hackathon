@@ -6,15 +6,28 @@ import { ApiError } from "../errors.js";
 
 const TZ = import.meta.env.VITE_CAMPAIGN_TIMEZONE || "Asia/Kolkata";
 
-/** The engine knows a user id and area paths; the screens also want a name, permissions and the campaign. */
-const toMe = ({ user_id, areas }) => ({
-  user_id,
-  display_name: user_id,
-  areas: areas.map((area_path) => ({ area_path, name: area_path })),
-  all_areas: false,
-  permissions: { replay: true, edit_rules: false },
-  campaign: { id: null, name: "Campaign data from the FieldWatch engine", day: null, tz: TZ, synthetic: false },
-});
+/** The highest-level assignment: the one the header and scoreboard describe. Null for a user with no areas. */
+const topAssignment = (assignments = []) =>
+  assignments.reduce((top, a) => (!top || a.level > top.level ? a : top), null);
+
+/**
+ * The engine knows a user id, area paths and assignments (area, level, HCM role code);
+ * the screens also want a name, a single role and level, permissions and the campaign.
+ */
+const toMe = ({ user_id, areas, assignments }) => {
+  const top = topAssignment(assignments);
+  return {
+    user_id,
+    display_name: user_id,
+    role: top?.role ?? null,
+    level: top?.level ?? null,
+    areas: areas.map((area_path) => ({ area_path, name: area_path })),
+    all_areas: false,
+    // The engine has no rule editing yet, so rules stay read-only for everyone.
+    permissions: { replay: true, edit_rules: false },
+    campaign: { id: null, name: "Campaign data from the FieldWatch engine", day: null, tz: TZ, synthetic: false },
+  };
+};
 
 /** GET /health: { status, data }. Fails when the address answers but is not the engine. */
 export async function health() {

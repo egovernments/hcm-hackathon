@@ -89,7 +89,7 @@ class DemoSupervisorsTest {
         mvc.perform(get("/api/me").header("Authorization", "Bearer " + TestUsers.signIn(mvc, "ds-01")))
                 .andExpect(jsonPath("$.assignments[0].role").value("DISTRICT_SUPERVISOR"));
         mvc.perform(post("/api/login").contentType("application/json").content(TestUsers.body("cm", TestUsers.PASSWORD)))
-                .andExpect(jsonPath("$.assignments.length()").value(2)).andExpect(jsonPath("$.assignments[0].role").value("NATIONAL_SUPERVISOR"));
+                .andExpect(jsonPath("$.assignments.length()").value(2)).andExpect(jsonPath("$.assignments[0].role").value("CAMPAIGN_MANAGER"));
         TestUsers.signIn(mvc, "admin"); // a configured user still works
         // A user id with no assignment row is refused, even with the demo password.
         mvc.perform(post("/api/login").contentType("application/json").content(TestUsers.body("fs-999", TestUsers.PASSWORD)))
