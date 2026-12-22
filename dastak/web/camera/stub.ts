@@ -14,7 +14,7 @@ export class StubCamera extends CameraModule {
 
   async grabDoorwayFrame(): Promise<string | null> {
     if (this.running) return TEST_IMAGE;
-    this.emit('not_started', 'Camera not started. Say Dastak again.');
+    this.emit('not_started', 'Camera not started. Carry on without photos.');
     return null;
   }
 
