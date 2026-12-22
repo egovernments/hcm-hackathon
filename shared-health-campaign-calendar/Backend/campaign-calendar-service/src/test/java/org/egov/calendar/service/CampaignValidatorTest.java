@@ -104,8 +104,8 @@ class CampaignValidatorTest {
                 .satisfies(e -> org.assertj.core.api.Assertions.assertThat(((CustomException) e).getErrors()).containsKey("INVALID_EMAIL"));
         assertThatCode(() -> validator.validateForCheck(valid().ownerEmail("").build())).doesNotThrowAnyException();
         var json = new com.fasterxml.jackson.databind.ObjectMapper();
-        CampaignDetails read = json.readValue("{\"ownerEmail\":\"o@x.org\"}", CampaignDetails.class);
-        org.assertj.core.api.Assertions.assertThat(read.getOwnerEmail()).isEqualTo("o@x.org");
-        org.assertj.core.api.Assertions.assertThat(json.writeValueAsString(read)).doesNotContain("o@x.org");
+        CampaignDetails read = json.readValue("{\"ownerEmail\":\"o@example.org\"}", CampaignDetails.class);
+        org.assertj.core.api.Assertions.assertThat(read.getOwnerEmail()).isEqualTo("o@example.org");
+        org.assertj.core.api.Assertions.assertThat(json.writeValueAsString(read)).doesNotContain("o@example.org");
     }
 }

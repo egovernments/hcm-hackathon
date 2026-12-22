@@ -42,16 +42,16 @@ class SubscriptionControllerTest {
     @MockBean
     private EmailOutbox outbox;
 
-    private static final Subscription SUB = new Subscription(UUID.randomUUID(), "a@x.org", "nigeria/plateau",
+    private static final Subscription SUB = new Subscription(UUID.randomUUID(), "a@example.org", "nigeria/plateau",
             "Nigeria / Plateau <b>", false, "h", 1L, 1L);
 
     @Test
     void signingUpAlwaysAnswersTheSameWay() throws Exception {
         mvc.perform(post("/v1/subscriptions/_subscribe").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"Subscription\":{\"email\":\"a@x.org\",\"area\":\"Nigeria/Plateau\"}}"))
+                        .content("{\"Subscription\":{\"email\":\"a@example.org\",\"area\":\"Nigeria/Plateau\"}}"))
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.message").value(containsString("confirmation link")))
-                .andExpect(content().string(not(containsString("a@x.org"))));
+                .andExpect(content().string(not(containsString("a@example.org"))));
     }
 
     @Test
