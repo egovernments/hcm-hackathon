@@ -90,7 +90,7 @@ credentials and never read a real database, also not in a shell where `.env` is 
 ## Read HCM's database
 
 The campaign records come from HCM's own Postgres tables, through the read-only `DATABASE_URL`. The flags are in our own
-database (`FIELDWATCH_DB_URL`), because that login cannot write.
+schema (`FIELDWATCH_DB_URL`), with a login that may write there, because the `DATABASE_URL` login cannot.
 
 - `hcm.query(sql, row)` runs one SELECT in the schema of the state in `FIELDWATCH_TENANT`, so table names need no prefix.
   It can use `:tenant`, `:campaign`, `:salt`, `:day_start`, `:day_end` and `:replay_end`.

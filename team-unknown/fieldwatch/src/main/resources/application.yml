@@ -8,6 +8,8 @@ spring:
   mvc.formcontent.filter.enabled: false
   datasource:
     url: ${FIELDWATCH_DB_URL}
+    # Each team has 10 connections to the hackathon database, and HcmDatabase takes 2 of them.
+    hikari.maximum-pool-size: ${FIELDWATCH_DB_POOL:5}
     username: ${FIELDWATCH_DB_USER:}
     password: ${FIELDWATCH_DB_PASSWORD:}
   # Each person numbers migrations in their own range, so they may arrive in any order.

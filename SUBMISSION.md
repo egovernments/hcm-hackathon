@@ -47,7 +47,7 @@ A field supervisor who looks after many health workers in one area. Today unusua
 | Email alerts and escalation | Works on a laptop through HCM's own `egov-notification-mail` and a test inbox, with the campaign clock running. No real mail server is connected yet, and nothing escalates on the sandbox while its clock stands still |
 | React dashboard | Works, run locally: sign-in, flag list, flag card and every move. The map, rules, replay and scoreboard screens wait for engine calls |
 | AI wording and suggested limits | Planned |
-| Sandbox deployment | Works: the engine, reading HCM's Postgres, and its own Postgres for flags. The dashboard is not deployed yet |
+| Sandbox deployment | Works: the engine reads HCM's Postgres. Flags are kept in a small Postgres container for now, and will move to our own schema in the hackathon database so they survive a redeploy. The dashboard is not deployed yet |
 
 ## Data
 
