@@ -1,0 +1,5 @@
+tests
+docs
+mock/screens
+**/__pycache__
+*.md
