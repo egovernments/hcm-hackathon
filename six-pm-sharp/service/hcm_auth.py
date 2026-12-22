@@ -1,4 +1,5 @@
-"""Sign-in with an HCM account. The service asks HCM to check the name and password; it keeps neither.
+"""Sign-in with an HCM account, in two ways. Either the service asks HCM to check a name and password, and keeps
+neither; or, inside the HCM Console, it asks HCM about the login the console already holds.
 
 After a sign-in the service holds only: the user's HCM id, a display name and the role codes, in memory,
 for the life of the session. The HCM token is not kept, and nothing from the exchange is logged.
@@ -16,10 +17,10 @@ import urllib.request
 SESSION_HOURS = 10
 MAX_TRIES, WINDOW = 5, 60  # sign-in attempts per address per minute
 _CLIENT = base64.b64encode(b"egov-user-client:").decode()  # HCM's public web-client id; it is not a secret
-
-
 EXPIRED = "Your HCM Console session is not valid any more. Sign in to the HCM Console again."
 ID = re.compile(r"[0-9a-fA-F-]{20,64}")  # HCM tokens and user ids are UUIDs
+
+
 class SignInFailed(Exception):
     """Shown to the person as it is. Never carries HCM's own response, which can hold a token."""
 
@@ -79,25 +80,27 @@ class Sessions:
         self.login, self.who, self.allowed, self.now = login, who, set(allowed_roles), now
         self._by_token, self._tries, self._lock = {}, {}, threading.Lock()
 
+    def _count_try(self, address, limit):
+        """One more attempt from this address, or SignInFailed when it has had too many. Forgets attempts older than the window."""
+        with self._lock:
+            since = self.now() - WINDOW
+            self._tries = {a: [t for t in ts if t > since] for a, ts in self._tries.items() if any(t > since for t in ts)}
+            recent = self._tries.get(address, [])
+            if len(recent) >= limit:
+                raise SignInFailed("Too many attempts. Wait a minute and try again.")
+            self._tries[address] = recent + [self.now()]
+
     def sign_in(self, hcm_url, tenant, username, password, address=""):
         if not isinstance(username, str) or not isinstance(password, str) or not username.strip() or not password:
             raise SignInFailed("Enter your HCM user name and password.")
-        with self._lock:
-            recent = [t for t in self._tries.get(address, []) if t > self.now() - WINDOW]
-            if len(recent) >= MAX_TRIES:
-                raise SignInFailed("Too many attempts. Wait a minute and try again.")
-            self._tries[address] = recent + [self.now()]
+        self._count_try(address, MAX_TRIES)
         return self._open(self.login(hcm_url, tenant, username.strip()[:100], password[:200]))
 
     def sign_in_with_token(self, hcm_url, tenant, token, user_id, address=""):
         """The HCM Console is already signed in: its token is checked with HCM and then dropped."""
         if not all(isinstance(v, str) and ID.fullmatch(v) for v in (token, user_id)):
             raise SignInFailed("Sign in to the HCM Console first.")
-        with self._lock:
-            recent = [t for t in self._tries.get(address, []) if t > self.now() - WINDOW]
-            if len(recent) >= MAX_TRIES * 4:
-                raise SignInFailed("Too many attempts. Wait a minute and try again.")
-            self._tries[address] = recent + [self.now()]
+        self._count_try(address, MAX_TRIES * 4)  # a page load asks once, so the console needs more room than a typed password
         return self._open(self.who(hcm_url, tenant, token, user_id))
 
     def _open(self, user):
@@ -105,6 +108,7 @@ class Sessions:
             raise SignInFailed("This HCM account does not have a supervisor role for this screen.")
         token = secrets.token_urlsafe(32)
         with self._lock:
+            self._by_token = {t: u for t, u in self._by_token.items() if u["until"] >= self.now()}  # forget sessions that have run out
             self._by_token[token] = dict(user, until=self.now() + SESSION_HOURS * 3600)
         return token, user
 

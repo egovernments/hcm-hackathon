@@ -99,6 +99,14 @@ class SessionsTest(unittest.TestCase):
         s.sign_out(token)
         self.assertIsNone(s.user(token))
 
+    def test_old_sessions_and_attempts_are_forgotten(self):
+        s = self.sessions()
+        for n in range(3):
+            s.sign_in("http://hcm", "kb", "a", "b", address="10.0.0.%d" % n)
+        self.clock[0] += 11 * 3600
+        s.sign_in("http://hcm", "kb", "a", "b", address="10.0.0.9")
+        self.assertEqual((len(s._by_token), list(s._tries)), (1, ["10.0.0.9"]))
+
     def test_role_list_and_attempt_limit(self):
         with self.assertRaises(SignInFailed):
             self.sessions(allowed_roles=["HEALTH_FACILITY_SUPERVISOR"]).sign_in("http://hcm", "kb", "a", "b")
