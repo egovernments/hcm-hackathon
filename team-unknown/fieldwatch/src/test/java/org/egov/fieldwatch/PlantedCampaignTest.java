@@ -1,0 +1,253 @@
+package org.egov.fieldwatch;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+
+import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
+import java.time.Duration;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import org.egov.fieldwatch.engine.EngineRunner;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+/**
+ * A made-up campaign with known answers, read, checked and stored by the whole engine with the real rules.yaml.
+ * Each worker is one case: over a limit, exactly at it, or something that must not count. No other flag may appear.
+ */
+@SpringBootTest
+class PlantedCampaignTest {
+    private static final String SALT = "made-up-salt-for-tests";
+    private static final long SECOND = 1000, MINUTE = 60 * SECOND, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
+    private static final long START = LocalDate.of(2026, 1, 15).atStartOfDay(ZoneId.of("Asia/Kolkata")).toInstant().toEpochMilli();
+    private static final String GIVEN = "ADMINISTRATION_SUCCESS";
+
+    private static EmbeddedPostgres postgres;
+    private static final Map<String, List<String>> EXPECTED = new TreeMap<>();
+    private static final List<Object[]> TASKS = new ArrayList<>(), PACKS = new ArrayList<>(), STOCK = new ArrayList<>();
+
+    @Autowired EngineRunner engine;
+    @Autowired JdbcClient flags;
+
+    @DynamicPropertySource
+    static void settings(DynamicPropertyRegistry registry) throws IOException {
+        postgres = EmbeddedPostgres.start();
+        plant();
+        fill();
+        String login = "://postgres:postgres@localhost:" + postgres.getPort() + "/template1";
+        registry.add("spring.datasource.url", () -> postgres.getJdbcUrl("postgres", "postgres"));
+        registry.add("fieldwatch.database-url", () -> "postgresql" + login);
+        registry.add("fieldwatch.salt", () -> SALT);
+        registry.add("fieldwatch.tenant", () -> "aa");
+        registry.add("fieldwatch.campaign", () -> "CMP-1");
+        registry.add("fieldwatch.day", () -> "2026-01-15");
+        registry.add("fieldwatch.run-every-ms", () -> "200");
+    }
+
+    @Test
+    void raisesExactlyTheFlagsThatWerePlanted() {
+        await().atMost(Duration.ofSeconds(30)).until(() -> "ready".equals(engine.state()));
+        Map<String, String> names = new TreeMap<>();
+        EXPECTED.keySet().forEach(who -> names.put(who.endsWith("/") ? who : ref(who), who));
+        Map<String, List<String>> raised = new TreeMap<>();
+        flags.sql("SELECT coalesce(worker_ref, area_path), rule_id FROM flag ORDER BY rule_id").query((rs, n) -> raised
+                .computeIfAbsent(names.getOrDefault(rs.getString(1), rs.getString(1)), who -> new ArrayList<>()).add(rs.getString(2))).list();
+        Map<String, List<String>> expected = new TreeMap<>(EXPECTED);
+        expected.values().removeIf(List::isEmpty);
+        assertThat(raised).isEqualTo(expected);
+        assertThat(EXPECTED).hasSizeGreaterThan(raised.size() + 15); // the cases that must stay quiet are really there
+    }
+
+    /** Every case, with the rules it has to raise. */
+    private static void plant() {
+        // Too many deliveries in a short time: more than 20 within 10 minutes
+        burst(worker("21 in under ten minutes", "R-RATE-01"), 21, 29 * SECOND);
+        burst(worker("exactly 20 in ten minutes"), 20, 10 * SECOND);
+        burst(worker("21 over a full ten minutes"), 21, 30 * SECOND);
+        String again = worker("30 records of 15 children");
+        for (int i = 0; i < 30; i++) task(again, "f1", "again-" + i % 15, GIVEN, START + 18 * HOUR + i * 10 * SECOND, START + 19 * HOUR, "1", i < 15 ? 1 : 0);
+        String refused = worker("30 refusals"), other = worker("burst in another campaign"), clock = worker("burst with a wrong phone clock");
+        for (int i = 0; i < 30; i++) {
+            long at = START + 18 * HOUR + i * 10 * SECOND;
+            task(refused, "f1", "refused-" + i, "BENEFICIARY_REFUSED", at, at + HOUR, "1", 0);
+            task(other, "other", "other-" + i, GIVEN, at, at + HOUR, "1", 1);
+            task(clock, "f1", "clock-" + i, GIVEN, at, at - HOUR, "1", 0);
+        }
+
+        // Unusual hours: more than 4 before 05:00 or from 22:00
+        String late = worker("5 after ten at night", "R-HOURS-01"), four = worker("exactly 4 after ten at night");
+        for (int i = 0; i < 5; i++) one(late, START + 22 * HOUR + i * 10 * MINUTE);
+        for (int i = 0; i < 4; i++) one(four, START + 22 * HOUR + i * 10 * MINUTE);
+        one(four, START + 22 * HOUR - 1);
+        one(four, START + 5 * HOUR);
+
+        // Late or missing sync: over 24 hours, or nothing sent all day while others in the block worked
+        task(worker("a record took over 24 hours", "R-SYNC-01"), "f1", "slow", GIVEN, START + 12 * HOUR + 1, START + 36 * HOUR + 2, "1", 1);
+        task(worker("a record took exactly 24 hours"), "f1", "slow2", GIVEN, START + 12 * HOUR + 1, START + 36 * HOUR + 1, "1", 1);
+        issue(yesterday("nothing sent all day", "f1", "R-SYNC-01"), 10);
+        for (int i = 0; i < 3; i++) issue(yesterday("the whole block rests " + i, "g1"), 10);
+
+        // More stock given out than received: over 5% and at least 10 packs, or a product never received
+        issue(gave("12 packs more", 52, "R-LOAD-01"), 40);
+        issue(gave("9 packs more", 49), 40);
+        issue(gave("exactly 5% more", 420), 400);
+        gave("never received any", 6, "R-LOAD-01");
+        String transit = gave("not accepted yet", 40, "R-LOAD-01");
+        issue(transit, 20);
+        move(transit, 20, "IN_TRANSIT", START - 20 * DAY);
+        String second = gave("second doses", 10);
+        for (int i = 0; i < 20; i++) task(second, "f1", "second-" + i, GIVEN, START + 15 * HOUR + i * 5 * MINUTE, START + 17 * HOUR, "2", 1);
+        issue(second, 10);
+
+        // Not returned after the round: over 20% and at least 30 packs
+        issue(finished("40 of 100 missing", 60, 9, "R-LOAD-02"), 100);
+        issue(finished("exactly 20% missing", 160, 9), 200);
+        issue(finished("29 missing", 71, 9), 100);
+        issue(finished("the round is still open", 60, 5), 100);
+        String returned = finished("the rest was returned", 60, 9);
+        issue(returned, 100);
+        STOCK.add(new Object[] {"f1", "STAFF", "WAREHOUSE", "wh", returned, 40, START - 8 * DAY, "{}"});
+        String unused = named("received 50 and gave none", "R-LOAD-02");
+        move(unused, 50, "ACCEPTED", START - 9 * DAY);
+
+        // Coverage: the round began yesterday, so 40% of the target is expected. More than 20% of that has to be missing.
+        cover("e1", 158, "R-SKIP-01"); // 158 of 200 expected
+        cover("e2", 160);
+        cover("e3", 0, "R-SKIP-01");
+        EXPECTED.put("d1/b1/f1/", List.of());
+    }
+
+    private static String named(String name, String... rules) {
+        assertThat(EXPECTED.put(name, List.of(rules))).isNull();
+        return name;
+    }
+
+    /** Ten deliveries yesterday and ten today, one every half hour, with exactly the stock for them. */
+    private static String worker(String name, String... rules) {
+        named(name, rules);
+        for (int i = 0; i < 20; i++) one(name, START - (i < 10 ? DAY : 0) + 8 * HOUR + i % 10 * 30 * MINUTE);
+        return name;
+    }
+
+    private static String yesterday(String name, String area, String... rules) {
+        named(name, rules);
+        for (int i = 0; i < 10; i++) {
+            long at = START - DAY + 8 * HOUR + i * 30 * MINUTE;
+            task(name, area, name + i, GIVEN, at, at + HOUR, "1", 1);
+        }
+        return name;
+    }
+
+    private static void one(String worker, long at) {
+        task(worker, "f1", worker + at, GIVEN, at, at + HOUR, "1", 1);
+    }
+
+    private static void burst(String worker, int count, long apart) {
+        for (int i = 0; i < count; i++) one(worker, START + 18 * HOUR + i * apart);
+    }
+
+    /** One delivery today that used this many packs. */
+    private static String gave(String name, int packs, String... rules) {
+        task(named(name, rules), "f1", name, GIVEN, START + 9 * HOUR, START + 10 * HOUR, "1", packs);
+        return name;
+    }
+
+    private static String finished(String name, int packs, int daysAgo, String... rules) {
+        long at = START - daysAgo * DAY + 9 * HOUR;
+        task(named(name, rules), "f1", name, GIVEN, at, at + HOUR, "1", packs);
+        return name;
+    }
+
+    private static void cover(String area, int visited, String... rules) {
+        EXPECTED.put("d1/b3/" + area + "/", List.of(rules));
+        String worker = "covers " + area;
+        for (int i = 0; i < visited; i++) {
+            long at = START + 7 * HOUR + i * 3 * MINUTE;
+            task(worker, area, area + i, "BENEFICIARY_ABSENT", at, at + HOUR, "1", 0);
+        }
+    }
+
+    private static void task(String worker, String area, String child, String status, long phone, long server, String dose, int packs) {
+        String id = "t" + TASKS.size();
+        TASKS.add(new Object[] {id, area, status, worker, child, phone, server,
+                "{\"fields\": [{\"key\": \"cycleIndex\", \"value\": \"1\"}, {\"key\": \"doseIndex\", \"value\": \"" + dose + "\"}]}"});
+        if (packs > 0) PACKS.add(new Object[] {id, packs, server, worker});
+    }
+
+    private static void issue(String worker, int packs) {
+        move(worker, packs, "ACCEPTED", START - 20 * DAY);
+    }
+
+    private static void move(String worker, int packs, String status, long at) {
+        STOCK.add(new Object[] {"f1", "WAREHOUSE", "STAFF", worker, "wh", packs, at, "{\"fields\": [{\"key\": \"status\", \"value\": \"" + status + "\"}]}"});
+    }
+
+    private static String ref(String worker) {
+        try {
+            byte[] hash = MessageDigest.getInstance("SHA-256").digest((worker + SALT).getBytes(StandardCharsets.UTF_8));
+            return "W-" + HexFormat.of().withUpperCase().formatHex(hash).substring(0, 10);
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** The parts of HCM's schema the engine reads, with the same names and types. */
+    private static void fill() {
+        JdbcClient hcm = JdbcClient.create(postgres.getTemplateDatabase());
+        hcm.sql("""
+                CREATE TABLE boundary_relationship (tenantid text, hierarchytype text, code text, ancestralmaterializedpath text);
+                CREATE SCHEMA aa;
+                CREATE TABLE aa.eg_cm_campaign_details (tenantid text, campaignnumber text, projectid text, hierarchytype text);
+                CREATE TABLE aa.project (id text, tenantid text, projecthierarchy text, additionaldetails jsonb);
+                CREATE TABLE aa.project_address (projectid text, boundary text);
+                CREATE TABLE aa.project_target (projectid text, beneficiarytype text, targetno bigint, isdeleted boolean);
+                CREATE TABLE aa.project_task (id text, tenantid text, projectid text, status text, clientcreatedby text, createdby text,
+                    projectbeneficiaryclientreferenceid text, clientcreatedtime bigint, createdtime bigint, additionaldetails jsonb, isdeleted boolean);
+                CREATE TABLE aa.task_resource (id text, tenantid text, taskid text, productvariantid text, quantity numeric, isdelivered boolean,
+                    createdtime bigint, createdby text, isdeleted boolean);
+                CREATE TABLE aa.stock (tenantid text, productvariantid text, referenceidtype text, transactiontype text, referenceid text, sendertype text,
+                    receivertype text, receiverid text, senderid text, quantity bigint, createdtime bigint, additionaldetails jsonb, isdeleted boolean);
+                INSERT INTO aa.eg_cm_campaign_details VALUES ('aa', 'CMP-1', 'root', 'ADMIN'), ('aa', 'CMP-2', 'root2', 'ADMIN');
+                INSERT INTO aa.project VALUES ('root', 'aa', NULL, '{}'), ('other', 'aa', 'root2.other', '{}');
+                INSERT INTO aa.project_address VALUES ('other', 'f1');
+                """).update();
+        Map<String, Integer> targets = Map.of("e1", 500, "e2", 500, "e3", 500, "f1", 10, "g1", 10);
+        Map<String, String> blocks = Map.of("e", "b3", "f", "b1", "g", "b2");
+        targets.forEach((area, target) -> {
+            hcm.sql("INSERT INTO boundary_relationship VALUES ('aa', 'ADMIN', ?, ?)").params(area, "c|s1|d1|" + blocks.get(area.substring(0, 1))).update();
+            hcm.sql("INSERT INTO aa.project VALUES (?, 'aa', ?, '{}')").params(area, "root." + area).update();
+            hcm.sql("INSERT INTO aa.project_address VALUES (?, ?)").params(area, area).update();
+            hcm.sql("INSERT INTO aa.project_target VALUES (?, 'INDIVIDUAL', ?, false)").params(area, target).update();
+        });
+        JdbcTemplate db = new JdbcTemplate(postgres.getTemplateDatabase());
+        db.batchUpdate("""
+                INSERT INTO aa.project_task (id, tenantid, projectid, status, clientcreatedby, projectbeneficiaryclientreferenceid,
+                    clientcreatedtime, createdtime, additionaldetails) VALUES (?, 'aa', ?, ?, ?, ?, ?, ?, ?::jsonb)""", TASKS);
+        db.update("UPDATE aa.project_task SET createdby = clientcreatedby");
+        db.batchUpdate("""
+                INSERT INTO aa.task_resource (taskid, tenantid, productvariantid, isdelivered, quantity, createdtime, createdby)
+                VALUES (?, 'aa', 'P1', true, ?, ?, ?)""", PACKS);
+        // The usual cases get exactly the stock they give out, so only the planted stock cases differ.
+        List<String> own = STOCK.stream().map(s -> (String) ("STAFF".equals(s[1]) ? s[4] : s[3])).toList();
+        PACKS.stream().map(p -> (String) p[3]).distinct().filter(w -> !own.contains(w) && !"never received any".equals(w)).forEach(w ->
+                issue(w, PACKS.stream().filter(p -> w.equals(p[3])).mapToInt(p -> (int) p[1]).sum()));
+        db.batchUpdate("""
+                INSERT INTO aa.stock (tenantid, productvariantid, referenceidtype, transactiontype, referenceid, sendertype, receivertype,
+                    receiverid, senderid, quantity, createdtime, additionaldetails)
+                VALUES ('aa', 'P1', 'PROJECT', 'DISPATCHED', ?, ?, ?, ?, ?, ?, ?, ?::jsonb)""", STOCK);
+    }
+}
