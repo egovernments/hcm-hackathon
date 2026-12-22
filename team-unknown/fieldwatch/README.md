@@ -132,4 +132,4 @@ the engine with `SPRING_KAFKA_BOOTSTRAP_SERVERS` set to that Kafka.
 
 ## Deploy to the sandbox
 
-Follow [`../field-watch/DEPLOY.md`](../field-watch/DEPLOY.md). Do not copy `.env.example` there: the sandbox sets `DATABASE_URL` by itself.
+Follow [`../field-watch/DEPLOY.md`](../field-watch/DEPLOY.md). First run `mkdir -p secrets` in this folder: git ignores it, so a new copy does not have it. Do not copy `.env.example` there: the sandbox sets `DATABASE_URL` by itself.
