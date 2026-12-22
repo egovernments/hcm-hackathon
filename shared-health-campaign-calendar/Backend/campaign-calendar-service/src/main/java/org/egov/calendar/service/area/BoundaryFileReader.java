@@ -43,11 +43,40 @@ public final class BoundaryFileReader {
     public static Table read(Path file, String fileName) {
         String lower = fileName == null ? "" : fileName.toLowerCase(Locale.ROOT);
         try {
-            List<List<String>> raw = lower.endsWith(".csv") ? readCsv(file) : readXlsx(file);
+            List<List<String>> raw = lower.endsWith(".csv") ? readCsv(file, Limits.NONE) : readXlsx(file, Limits.NONE);
             return toTable(raw);
         } catch (IOException | javax.xml.stream.XMLStreamException e) {
             throw new CustomException(ErrorCodes.INVALID_AREA_FILE,
                     "The file could not be read as an HCM boundary export (.xlsx or .csv)");
+        }
+    }
+
+    /**
+     * How much of a file is read. A small .xlsx can unpack to gigabytes, so a file anyone may upload needs a limit.
+     *
+     * @param keepRowNumbers put back the empty rows Excel leaves out, so row numbers match what the person sees
+     */
+    public record Limits(long maxUnpackedBytes, int maxRows, int maxColumns, boolean keepRowNumbers) {
+        static final Limits NONE = new Limits(Long.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE, false);
+    }
+
+    /** The file holds more than the limits allow. */
+    private static final class TooLargeException extends IOException {
+        TooLargeException() {
+            super("over the limit");
+        }
+    }
+
+    /** The rows of a .csv, or of the first sheet of an .xlsx, as text. For files other than the boundary export. */
+    public static List<List<String>> readRows(Path file, String fileName, Limits limits) {
+        String lower = fileName == null ? "" : fileName.toLowerCase(Locale.ROOT);
+        try {
+            return lower.endsWith(".csv") ? readCsv(file, limits) : readXlsx(file, limits);
+        } catch (TooLargeException e) {
+            throw new CustomException(ErrorCodes.INVALID_CAMPAIGN_FILE,
+                    "The file has too much in it: at most " + limits.maxRows() + " rows");
+        } catch (IOException | RuntimeException | javax.xml.stream.XMLStreamException e) {
+            throw new CustomException(ErrorCodes.INVALID_CAMPAIGN_FILE, "The file could not be read. Send a .csv or .xlsx file");
         }
     }
 
@@ -87,7 +116,7 @@ public final class BoundaryFileReader {
         return new Table(levels, rows);
     }
 
-    private static List<List<String>> readXlsx(Path file) throws IOException, javax.xml.stream.XMLStreamException {
+    private static List<List<String>> readXlsx(Path file, Limits limits) throws IOException, javax.xml.stream.XMLStreamException {
         XMLInputFactory xml = XMLInputFactory.newFactory();
         xml.setProperty(XMLInputFactory.SUPPORT_DTD, false);
         xml.setProperty("javax.xml.stream.isSupportingExternalEntities", false);
@@ -95,7 +124,7 @@ public final class BoundaryFileReader {
             List<String> shared = new ArrayList<>();
             ZipEntry sst = zip.getEntry("xl/sharedStrings.xml");
             if (sst != null) {
-                try (InputStream in = zip.getInputStream(sst)) {
+                try (InputStream in = limited(zip.getInputStream(sst), limits)) {
                     XMLStreamReader x = xml.createXMLStreamReader(in);
                     StringBuilder current = null;
                     while (x.hasNext()) {
@@ -116,7 +145,7 @@ public final class BoundaryFileReader {
                 throw new IOException("no first sheet");
             }
             List<List<String>> rows = new ArrayList<>();
-            try (InputStream in = zip.getInputStream(sheet)) {
+            try (InputStream in = limited(zip.getInputStream(sheet), limits)) {
                 XMLStreamReader x = xml.createXMLStreamReader(in);
                 Map<Integer, String> row = null;
                 String cellRef = null;
@@ -126,7 +155,12 @@ public final class BoundaryFileReader {
                     int ev = x.next();
                     if (ev == XMLStreamConstants.START_ELEMENT) {
                         switch (x.getLocalName()) {
-                            case "row" -> row = new HashMap<>();
+                            case "row" -> {
+                                row = new HashMap<>();
+                                if (limits.keepRowNumbers()) {
+                                    padTo(rows, x.getAttributeValue(null, "r"), limits);
+                                }
+                            }
                             case "c" -> {
                                 cellRef = x.getAttributeValue(null, "r");
                                 cellType = x.getAttributeValue(null, "t");
@@ -155,10 +189,10 @@ public final class BoundaryFileReader {
                         } else if (x.getLocalName().equals("row") && row != null) {
                             int max = row.keySet().stream().mapToInt(Integer::intValue).max().orElse(-1);
                             List<String> cells = new ArrayList<>();
-                            for (int i = 0; i <= max; i++) {
+                            for (int i = 0; i <= max && i < limits.maxColumns(); i++) {
                                 cells.add(row.getOrDefault(i, ""));
                             }
-                            rows.add(cells);
+                            add(rows, cells, limits);
                             row = null;
                         }
                     }
@@ -166,6 +200,48 @@ public final class BoundaryFileReader {
             }
             return rows;
         }
+    }
+
+    private static void add(List<List<String>> rows, List<String> cells, Limits limits) throws TooLargeException {
+        if (rows.size() >= limits.maxRows()) {
+            throw new TooLargeException();
+        }
+        rows.add(cells);
+    }
+
+    private static void padTo(List<List<String>> rows, String rowNumber, Limits limits) throws TooLargeException {
+        int before = rowNumber == null || !rowNumber.matches("\\d{1,7}") ? 0 : Integer.parseInt(rowNumber) - 1;
+        while (rows.size() < before) {
+            add(rows, List.of(), limits);
+        }
+    }
+
+    /** Stops reading once more than the limit has been unpacked. */
+    private static InputStream limited(InputStream in, Limits limits) {
+        return new java.io.FilterInputStream(in) {
+            private long left = limits.maxUnpackedBytes();
+
+            @Override
+            public int read() throws IOException {
+                int b = super.read();
+                count(b < 0 ? 0 : 1);
+                return b;
+            }
+
+            @Override
+            public int read(byte[] b, int off, int len) throws IOException {
+                int n = super.read(b, off, len);
+                count(Math.max(n, 0));
+                return n;
+            }
+
+            private void count(int n) throws IOException {
+                left -= n;
+                if (left < 0) {
+                    throw new TooLargeException();
+                }
+            }
+        };
     }
 
     /** Column index (0-based) from a cell reference such as "AB12". */
@@ -180,7 +256,7 @@ public final class BoundaryFileReader {
         return n - 1;
     }
 
-    private static List<List<String>> readCsv(Path file) throws IOException {
+    private static List<List<String>> readCsv(Path file, Limits limits) throws IOException {
         List<List<String>> rows = new ArrayList<>();
         try (BufferedReader r = new BufferedReader(new InputStreamReader(Files.newInputStream(file), StandardCharsets.UTF_8))) {
             String line;
@@ -190,7 +266,7 @@ public final class BoundaryFileReader {
                     line = line.substring(1);
                 }
                 first = false;
-                rows.add(parseCsvLine(line));
+                add(rows, parseCsvLine(line), limits);
             }
         }
         return rows;
