@@ -800,15 +800,23 @@ export class LiveHcmClient implements HcmClient {
         // Resources and status are coupled in BOTH directions, so this follows
         // the tenant config rather than whatever the delivery lines happen to
         // hold. Sending the wrong one is a non-recoverable rejection.
+        // Delivery lines are per child now (one SPAQ blister each); the
+        // variant id is resolved from the tenant's product list by name.
+        // No deliveryComment: the SMC campaign has no comment fields, so
+        // refusalReason / recipientName stay in Dastak's own record.
         resources:
           outcome.resources === 'empty'
             ? []
-            : result.delivery.map((line) => ({
-                productVariantId: line.productVariantId,
-                quantity: line.counted,
-                isDelivered: line.status !== 'not_delivered',
-                ...(line.reason ? { deliveryComment: line.reason } : {}),
-              })),
+            : result.delivery
+                .filter((line) => line.status !== 'not_due')
+                .map((line) => ({
+                  productVariantId:
+                    config.products.find(
+                      (p) => p.name.toLowerCase() === line.product.toLowerCase(),
+                    )?.productVariantId ?? line.product,
+                  quantity: 1,
+                  isDelivered: line.status === 'delivered',
+                })),
         lat: result.household.lat,
         lng: result.household.lng,
         ...(result.household.boundaryCode ? { boundaryCode: result.household.boundaryCode } : {}),

@@ -229,14 +229,18 @@ export class FixtureHcmClient implements HcmClient {
         status: result.hcmOutcome === 'delivered' ? 'ADMINISTRATION_SUCCESS' : 'CLOSED_HOUSEHOLD',
         actualStartDate: Date.parse(capture.startedAt) || Date.now(),
         actualEndDate: Date.parse(capture.endedAt) || Date.now(),
+        // Per-child delivery lines; the fixture store takes the product name
+        // as the variant id placeholder. No deliveryComment - the campaign
+        // has no comment fields.
         resources:
           result.hcmOutcome === 'delivered'
-            ? result.delivery.map((line) => ({
-                productVariantId: line.productVariantId,
-                quantity: line.counted,
-                isDelivered: line.counted > 0,
-                ...(line.reason ? { deliveryComment: line.reason } : {}),
-              }))
+            ? result.delivery
+                .filter((line) => line.status !== 'not_due')
+                .map((line) => ({
+                  productVariantId: line.product,
+                  quantity: 1,
+                  isDelivered: line.status === 'delivered',
+                }))
             : [],
         lat: result.household.lat,
         lng: result.household.lng,
