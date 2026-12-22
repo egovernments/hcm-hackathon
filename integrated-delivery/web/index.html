@@ -11,6 +11,8 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<a class="skip" href="#view">Skip to content</a>
+<div class="bar" aria-hidden="true"></div>
 <header class="top">
   <div class="brand">Integrated delivery</div>
   <nav aria-label="Screens">
@@ -20,17 +22,20 @@
     <a href="#/supply">Supply</a>
   </nav>
   <div class="top-right">
+    <span id="updated" class="updated"></span>
     <button id="refresh" type="button">Refresh</button>
-    <button id="reset" type="button" class="quiet">Clear all requests</button>
+    <button id="reset" type="button" class="quiet" hidden>Clear all requests</button>
   </div>
 </header>
 <p id="source" class="source"></p>
 <form id="keybar" class="keybar" hidden>
-  <label for="key">This service needs an access key</label>
-  <input id="key" type="password" autocomplete="off">
-  <button type="submit">Use key</button>
+  <label for="key">This service needs an access key. Your team has it.</label>
+  <input id="key" type="password" autocomplete="off" aria-describedby="keynote">
+  <button type="submit" class="primary">Use key</button>
+  <span id="keynote" class="fieldnote" role="alert"></span>
 </form>
 <p id="error" class="error" role="alert" hidden></p>
+<p id="status" class="toast" role="status" aria-live="polite" hidden></p>
 <main id="view" tabindex="-1"></main>
 <div id="tip" class="tip" hidden></div>
 <script src="app.js"></script>
