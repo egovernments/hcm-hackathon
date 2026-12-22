@@ -84,9 +84,10 @@ packages:
   attendance_management:
     dependency: "direct main"
     description:
-      path: "../../packages/attendance_management"
-      relative: true
-    source: path
+      name: attendance_management
+      sha256: "3ff18959111cd766595c4a0bcf34b0fe718b31f99a7d6b6bff1f9f21f3402c09"
+      url: "https://pub.dev"
+    source: hosted
     version: "1.0.6+2"
   audioplayers:
     dependency: "direct main"
@@ -281,7 +282,7 @@ packages:
     source: hosted
     version: "0.11.0+2"
   camera_android_camerax:
-    dependency: "direct overridden"
+    dependency: transitive
     description:
       name: camera_android_camerax
       sha256: "594b40a5ea0e144fdfe49e4036abe4ec9bd578b2ce3aabdb0668a02db376a1e8"
@@ -475,9 +476,11 @@ packages:
   dart_mappable_builder:
     dependency: "direct dev"
     description:
-      path: "../../packages/dart_mappable_builder"
-      relative: true
-    source: path
+      path: "packages/dart_mappable_builder"
+      ref: master
+      resolved-ref: c091b21626ccdbe96e8aabc9b0f59ebff4fdc59e
+      url: "https://github.com/egovernments/health-campaign-field-worker-app/"
+    source: git
     version: "4.2.3"
   dart_style:
     dependency: transitive
@@ -538,30 +541,34 @@ packages:
   digit_crud_bloc:
     dependency: "direct main"
     description:
-      path: "../../packages/digit_crud_bloc"
-      relative: true
-    source: path
+      name: digit_crud_bloc
+      sha256: "9b3ab22950317b9fe284e1a37cce76c01511ce68d1402f848d76bc67563b601f"
+      url: "https://pub.dev"
+    source: hosted
     version: "0.1.2"
   digit_data_converter:
     dependency: "direct main"
     description:
-      path: "../../packages/digit_data_converter"
-      relative: true
-    source: path
+      name: digit_data_converter
+      sha256: e13994749fec2f458a9e3267a5e98811a4ee7b5bf53460becc9170db277872d9
+      url: "https://pub.dev"
+    source: hosted
     version: "0.0.5"
   digit_data_model:
     dependency: "direct main"
     description:
-      path: "../../packages/digit_data_model"
-      relative: true
-    source: path
+      name: digit_data_model
+      sha256: aa0af70b124e3617ae0b4dfcba35479616c2506f0daf69a9eb1347b3523e2fa6
+      url: "https://pub.dev"
+    source: hosted
     version: "1.5.2"
   digit_dss:
     dependency: "direct main"
     description:
-      path: "../../packages/digit_dss"
-      relative: true
-    source: path
+      name: digit_dss
+      sha256: "4e0f43b07615d13d6a80b75f69f862a8510dd0e2e41c8a905affce70d89ea89e"
+      url: "https://pub.dev"
+    source: hosted
     version: "1.0.5+2"
   digit_face_verification:
     dependency: "direct main"
@@ -573,51 +580,58 @@ packages:
   digit_firebase_services:
     dependency: "direct main"
     description:
-      path: "../../packages/digit_firebase_services"
-      relative: true
-    source: path
-    version: "0.0.2"
+      name: digit_firebase_services
+      sha256: ce76521d797e123b6fc95c9dfad7d4a918a93b97f57aecd0e1d517b46190909d
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.0.1"
   digit_flow_builder:
     dependency: "direct main"
     description:
-      path: "../../packages/digit_flow_builder"
-      relative: true
-    source: path
+      name: digit_flow_builder
+      sha256: "5a9aa31df46c7d356f10f99d098bed38bd339615572cc28a0e5f6deab3fc6219"
+      url: "https://pub.dev"
+    source: hosted
     version: "0.2.4"
   digit_forms_engine:
     dependency: "direct main"
     description:
-      path: "../../packages/digit_forms_engine"
-      relative: true
-    source: path
+      name: digit_forms_engine
+      sha256: "5bbad0c3f77ffde7d2cd67b1530ffe3a0915b674815b3b1fa4602cf31968a56d"
+      url: "https://pub.dev"
+    source: hosted
     version: "0.1.4"
   digit_formula_parser:
     dependency: "direct main"
     description:
-      path: "../../packages/digit_formula_parser"
-      relative: true
-    source: path
+      name: digit_formula_parser
+      sha256: f87d98d6d07a62e7cae681053900c59f27a047add63969d1f155bd8d0162786e
+      url: "https://pub.dev"
+    source: hosted
     version: "1.2.1"
   digit_location_tracker:
     dependency: "direct main"
     description:
-      path: "../../packages/digit_location_tracker"
-      relative: true
-    source: path
+      name: digit_location_tracker
+      sha256: "48734a51b2894a16091fc82355403b9e6a027c2ffce10f4728e2d7d78195adaf"
+      url: "https://pub.dev"
+    source: hosted
     version: "1.0.0+1"
   digit_scanner:
     dependency: "direct main"
     description:
-      path: "../../packages/digit_scanner"
-      relative: true
-    source: path
+      name: digit_scanner
+      sha256: "5da6b821ed0249c9a44df87488dbf44d346c3f9847d209a949e5cb0a535d09d7"
+      url: "https://pub.dev"
+    source: hosted
     version: "1.1.1"
   digit_showcase:
     dependency: "direct main"
     description:
-      path: "../../packages/digit_showcase"
-      relative: true
-    source: path
+      name: digit_showcase
+      sha256: "5d0c017fac85710c3e847be5a11e009fd73a075385478086e31662789b909148"
+      url: "https://pub.dev"
+    source: hosted
     version: "1.0.3+1"
   digit_ui_components:
     dependency: "direct main"
@@ -748,7 +762,7 @@ packages:
     source: hosted
     version: "8.0.7"
   file_selector_linux:
-    dependency: "direct overridden"
+    dependency: transitive
     description:
       name: file_selector_linux
       sha256: "54cbbd957e1156d29548c7d9b9ec0c0ebb6de0a90452198683a7d23aed617a33"
@@ -764,7 +778,7 @@ packages:
     source: hosted
     version: "0.9.4+2"
   file_selector_platform_interface:
-    dependency: "direct overridden"
+    dependency: transitive
     description:
       name: file_selector_platform_interface
       sha256: a3994c26f10378a039faa11de174d7b78eb8f79e4dd0af2a451410c1a5c3f66b
@@ -918,7 +932,7 @@ packages:
     source: hosted
     version: "3.0.7"
   flutter_dropzone_platform_interface:
-    dependency: "direct overridden"
+    dependency: transitive
     description:
       name: flutter_dropzone_platform_interface
       sha256: b4e2df75364bab2f4c3ca32b87193267d786b6e158c3f345c3a1daeb911d82b9
@@ -2135,9 +2149,10 @@ packages:
   survey_form:
     dependency: "direct main"
     description:
-      path: "../../packages/survey_form"
-      relative: true
-    source: path
+      name: survey_form
+      sha256: "8efc39d689ec55f066d78ad2bcec022653e3a0155311dfaaea8db47ddefbde14"
+      url: "https://pub.dev"
+    source: hosted
     version: "1.0.6"
   sync_http:
     dependency: transitive
@@ -2150,9 +2165,10 @@ packages:
   sync_service:
     dependency: "direct main"
     description:
-      path: "../../packages/sync_service"
-      relative: true
-    source: path
+      name: sync_service
+      sha256: "89f22db373a33587fa2acbf91fed81dd62c36458699cb9ef9e8dc756900e62f1"
+      url: "https://pub.dev"
+    source: hosted
     version: "1.0.6"
   synchronized:
     dependency: transitive
@@ -2229,9 +2245,10 @@ packages:
   transit_post:
     dependency: "direct main"
     description:
-      path: "../../packages/transit_post"
-      relative: true
-    source: path
+      name: transit_post
+      sha256: "6e4ecba110806a7dec435811d4a79a2244fefa4adfb986898b2447c5aade8b62"
+      url: "https://pub.dev"
+    source: hosted
     version: "1.0.3"
   type_plus:
     dependency: transitive
@@ -2490,5 +2507,5 @@ packages:
     source: hosted
     version: "3.1.3"
 sdks:
-  dart: ">=3.4.0 <3.9.0"
-  flutter: ">=3.19.2"
+  dart: ">=3.4.3 <3.9.0"
+  flutter: ">=3.22.0"
