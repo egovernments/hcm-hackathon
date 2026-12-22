@@ -1,4 +1,4 @@
-import { EVIDENCE_LABELS } from "./constants.js";
+import { EVIDENCE_LABELS, PARAM_LABELS } from "./constants.js";
 
 const DEFAULT_TZ = "Asia/Kolkata";
 const formatters = new Map();
@@ -94,3 +94,30 @@ export function formatEvidence(key, value, tz) {
 
 /** "1 flag", "3 flags". Pass the singular noun phrase. */
 export const plural = (n, noun) => `${n ?? 0} ${noun}${n === 1 ? "" : "s"}`;
+
+/**
+ * Rule parameters as label, value and unit. The rule's `tunable` list wins;
+ * PARAM_LABELS covers the rest; an unknown key is shown in words.
+ */
+export function paramList(params = {}, tunable = []) {
+  return Object.entries(params || {}).map(([key, value]) => {
+    const spec = tunable?.find((t) => t.param === key) || PARAM_LABELS[key];
+    const label = spec?.label || key.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+    return { key, label, value, unit: spec?.unit || "" };
+  });
+}
+
+/** "20 deliveries", "50%", "2×", "09:00" for one parameter value. */
+export function paramValue({ value, unit }) {
+  if (unit === "%" || unit === "×") return `${value}${unit}`;
+  if (unit === "hour") return `${String(value).padStart(2, "0")}:00`;
+  return unit ? `${value} ${unit}` : String(value);
+}
+
+/** "Window length 10 minutes, Most deliveries allowed 20 deliveries". */
+export const paramText = (params, tunable) =>
+  paramList(params, tunable).map((p) => `${p.label} ${paramValue(p)}`).join(", ");
+
+/** "AB" for "Aisha Bello". */
+export const initials = (name = "") =>
+  name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("") || "?";

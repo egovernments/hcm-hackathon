@@ -9,23 +9,19 @@ import {
   isMissing, useCreateRuleVersion, useDecideSuggestion, useDraftRule, usePreviewRule, useRuleVersions, useRules, useSuggestions,
 } from "../../hooks/fieldwatch/index.js";
 import { CHECKS, REASONS, RULE_INFO, SEVERITY } from "../../utils/constants.js";
-import { formatDateTime, formatPct } from "../../utils/format.js";
+import { formatDateTime, formatPct, paramList, paramText, paramValue } from "../../utils/format.js";
 import { ApiError } from "../../services/errors.js";
 
-const paramLabel = (rule, key) => rule.tunable?.find((t) => t.param === key);
+const paramName = (rule, key) => paramList({ [key]: 0 }, rule?.tunable)[0].label;
 
 function ParamChips({ rule, params }) {
   return (
     <div className="fw-params">
-      {Object.entries(params).map(([k, v]) => {
-        const spec = paramLabel(rule, k);
-        return (
-          <span key={k} className="fw-tag" title={k}>
-            {spec ? spec.label : k.replace(/_/g, " ")}: <b className="fw-num">{v}</b>
-            {spec?.unit && spec.unit !== "%" ? ` ${spec.unit}` : spec?.unit === "%" ? "%" : ""}
-          </span>
-        );
-      })}
+      {paramList(params, rule.tunable).map((p) => (
+        <span key={p.key} className="fw-tag" title={p.key}>
+          {p.label}: <b className="fw-num">{paramValue(p)}</b>
+        </span>
+      ))}
     </div>
   );
 }
@@ -95,7 +91,7 @@ function RuleEditor({ rule, draft, onDone }) {
 
   return (
     <form className="fw-editor" onSubmit={submit} noValidate ref={formRef}>
-      <h4 style={{ marginBottom: 10 }}>New version of {rule.rule_id} (from version {rule.version})</h4>
+      <h4>New version of {rule.rule_id} (from version {rule.version})</h4>
       {draft && <Notice tone="info">Prefilled from an AI draft. Check every value before saving.</Notice>}
       {general && <Notice tone={general.tone}>{general.text}</Notice>}
       <div className="row">
@@ -140,13 +136,13 @@ function RuleEditor({ rule, draft, onDone }) {
   );
 }
 
-function VersionHistory({ ruleId, tz }) {
+function VersionHistory({ ruleId, tunable, tz }) {
   const { data, isLoading, error, refetch } = useRuleVersions(ruleId);
   if (isLoading) return <Loader label="Loading versions" />;
   if (error) return <ErrorState error={error} onRetry={refetch} />;
   if (!data) return <p className="fw-small fw-muted">The engine does not list rule versions yet.</p>;
   return (
-    <div className="fw-table-wrap" style={{ marginTop: 8 }}>
+    <div className="fw-table-wrap fw-mt">
       <table className="fw-table">
         <caption className="fw-sr">Versions of {ruleId}</caption>
         <thead>
@@ -156,7 +152,7 @@ function VersionHistory({ ruleId, tz }) {
           {data.map((v) => (
             <tr key={v.version} className={v.active ? "live" : ""}>
               <td>v{v.version}{v.active ? " (active)" : ""}</td>
-              <td className="fw-num">{Object.entries(v.params).map(([k, x]) => `${k.replace(/_/g, " ")} ${x}`).join(", ")}</td>
+              <td className="fw-num">{paramText(v.params, tunable)}</td>
               <td>{v.approved_by_label || v.approved_by || "–"}<br /><span className="fw-muted fw-small">{v.approved_at ? formatDateTime(v.approved_at, tz) : ""}</span></td>
               <td>{v.note || "–"}</td>
             </tr>
@@ -176,7 +172,7 @@ function RuleItem({ rule, canEdit, editing, onEdit, onCloseEdit, draft, tz }) {
       <div className="fw-rule-head">
         <h3 id={`r-${rule.rule_id}`}>
           {rule.title}
-          <span className="fw-mono fw-muted" style={{ fontWeight: 400 }}>{rule.rule_id} v{rule.version}</span>
+          <span className="fw-mono fw-muted">{rule.rule_id} v{rule.version}</span>
         </h3>
         <div className="fw-btn-row">
           <SeverityTag severity={rule.severity} />
@@ -184,26 +180,27 @@ function RuleItem({ rule, canEdit, editing, onEdit, onCloseEdit, draft, tz }) {
           {rule.pending_suggestions > 0 && <span className="fw-tag escalated">Suggestion waiting</span>}
         </div>
       </div>
-      <p className="fw-small fw-muted" style={{ margin: "2px 0 0" }}>
+      <p className="fw-small fw-muted about">
         {CHECKS[rule.check]} · measured as {rule.unit} · innocent reason shown: “{rule.innocent_reason}”
       </p>
       <ParamChips rule={rule} params={rule.params} />
-      <p className="fw-small" style={{ margin: 0 }}>
+      <p className="fw-small today">
         So far today: <b className="fw-num">{s.flags ?? 0}</b> flag{s.flags === 1 ? "" : "s"}, {s.open ?? 0} open, {s.closed ?? 0} closed,{" "}
         <b className="fw-num">{s.dismissed ?? 0}</b> dismissed ({formatPct(s.dismissal_rate)} false-alarm rate)
         {reasons.length > 0 && <> · reasons: {reasons.map(([k, n]) => `${REASONS[k] || k} ×${n}`).join(", ")}</>}
       </p>
-      <div className="fw-btn-row" style={{ marginTop: 8 }}>
+      <div className="fw-btn-row fw-mt">
         {canEdit && rule.tunable?.length > 0 && !editing && <Button size="small" label="Change threshold" onClick={onEdit} />}
         <Button size="small" variation="link" label={history ? "Hide versions" : "Version history"} onClick={() => setHistory((h) => !h)} aria-expanded={history} />
       </div>
       {editing && <RuleEditor key={JSON.stringify(draft || {})} rule={rule} draft={draft} onDone={onCloseEdit} />}
-      {history && <VersionHistory ruleId={rule.rule_id} tz={tz} />}
+      {history && <VersionHistory ruleId={rule.rule_id} tunable={rule.tunable} tz={tz} />}
     </article>
   );
 }
 
-function Suggestions({ canEdit, tz }) {
+function Suggestions({ canEdit, rules = [], tz }) {
+  const ruleOf = (id) => rules.find((r) => r.rule_id === id);
   const { data, isLoading, error, refetch } = useSuggestions();
   const decide = useDecideSuggestion();
   const toast = useToast();
@@ -239,7 +236,7 @@ function Suggestions({ canEdit, tz }) {
         <div key={s.id} className="fw-suggestion">
           <div className="fw-small fw-muted">{s.rule_id} · {s.rule_title}</div>
           <div className="change fw-num">
-            {s.param.replace(/_/g, " ")}: {s.current_value} → {s.proposed_value ?? "no safe value"}
+            {paramName(ruleOf(s.rule_id), s.param)}: {s.current_value} → {s.proposed_value ?? "no safe value"}
           </div>
           <p>{s.note} {s.note_source === "ai" && <span className="fw-tag ai">AI-written</span>}</p>
           <p className="fw-small fw-muted">
@@ -257,12 +254,12 @@ function Suggestions({ canEdit, tz }) {
         </div>
       ))}
       {decided.length > 0 && (
-        <details style={{ marginTop: 10 }}>
+        <details className="fw-details">
           <summary className="fw-small">Decided ({decided.length})</summary>
           <ul className="fw-small">
             {decided.map((s) => (
               <li key={s.id}>
-                {s.rule_id} {s.param.replace(/_/g, " ")} {s.current_value} → {s.proposed_value ?? "none"}: {s.decision === "APPROVE" ? "approved" : "rejected"} by {s.decided_by_label || s.decided_by} at {formatDateTime(s.decided_at, tz)}
+                {s.rule_id} {paramName(ruleOf(s.rule_id), s.param).toLowerCase()} {s.current_value} → {s.proposed_value ?? "none"}: {s.decision === "APPROVE" ? "approved" : "rejected"} by {s.decided_by_label || s.decided_by} at {formatDateTime(s.decided_at, tz)}
               </li>
             ))}
           </ul>
@@ -270,7 +267,7 @@ function Suggestions({ canEdit, tz }) {
       )}
       {asking && (
         <Modal
-          title={approving ? `Approve ${asking.s.rule_id} ${asking.s.param.replace(/_/g, " ")} ${asking.s.current_value} → ${asking.s.proposed_value}?` : `Reject this suggestion for ${asking.s.rule_id}?`}
+          title={approving ? `Approve ${asking.s.rule_id}: ${paramName(ruleOf(asking.s.rule_id), asking.s.param).toLowerCase()} ${asking.s.current_value} → ${asking.s.proposed_value}?` : `Reject this suggestion for ${asking.s.rule_id}?`}
           description={
             approving
               ? "This saves a new rule version that applies to new records from now on. Flags already raised keep the version that raised them."
@@ -298,7 +295,7 @@ function Suggestions({ canEdit, tz }) {
   );
 }
 
-function DraftRule({ onUseDraft }) {
+function DraftRule({ rules = [], onUseDraft }) {
   const [text, setText] = useState("");
   const draft = useDraftRule();
   const submit = (e) => {
@@ -318,9 +315,7 @@ function DraftRule({ onUseDraft }) {
           <div className="fw-small fw-muted">
             Draft for {d.rule_id} ({CHECKS[d.check]}) <span className="fw-tag ai">AI draft: check it</span>
           </div>
-          <p className="fw-num" style={{ margin: "6px 0" }}>
-            {Object.entries(d.draft.params).map(([k, v]) => `${k.replace(/_/g, " ")} ${v}`).join(", ")}
-          </p>
+          <ParamChips rule={rules.find((r) => r.rule_id === d.rule_id) || {}} params={d.draft.params} />
           <PreviewTiles preview={d.preview} />
           <Button variation="primary" size="small" label="Review in the rule editor" onClick={() => onUseDraft(d)} />
         </div>
@@ -415,12 +410,12 @@ export default function Rules() {
           <Card aria-labelledby="sug-h">
             <h2 id="sug-h" className="fw-section-title">Suggested thresholds</h2>
             <p className="fw-small fw-muted">Computed from dismissals with a threshold-related reason. The number comes from the data; a person decides.</p>
-            <Suggestions canEdit={canEdit} tz={tz} />
+            <Suggestions canEdit={canEdit} rules={data?.items} tz={tz} />
           </Card>
           {canEdit && (
             <Card aria-labelledby="draft-h">
               <h2 id="draft-h" className="fw-section-title">Draft a rule from plain English</h2>
-              <DraftRule onUseDraft={(d) => {
+              <DraftRule rules={data?.items} onUseDraft={(d) => {
                 setEditing({ ruleId: d.rule_id, draft: d.draft });
                 document.getElementById(`r-${d.rule_id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
               }} />

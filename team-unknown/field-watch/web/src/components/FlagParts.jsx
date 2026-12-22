@@ -72,7 +72,7 @@ export function Trail({ trail = [], tz, limit }) {
           <li key={`${e.at}-${i}`} className={cls}>
             <div className="what">
               {TRAIL_ACTION[e.action] || e.action}
-              <span className="fw-muted" style={{ fontWeight: 400 }}>{step}</span>
+              <span className="step">{step}</span>
             </div>
             <div className="when">
               {formatTime(e.at, tz)} · {e.actor_label || ACTORS[e.actor] || e.actor}
@@ -188,7 +188,7 @@ export function ActivityChart({ activity, focusHour, tz }) {
           {String(hover.hour).padStart(2, "0")}:00 · {hover.n} deliveries
         </div>
       )}
-      {activity.last_sync_at && <p className="fw-small fw-muted" style={{ marginTop: 6 }}>Last sync {formatDateTime(activity.last_sync_at, tz)}</p>}
+      {activity.last_sync_at && <p className="fw-small fw-muted fw-mt">Last sync {formatDateTime(activity.last_sync_at, tz)}</p>}
     </div>
   );
 }

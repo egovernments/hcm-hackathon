@@ -11,18 +11,22 @@ import { ACTIONS, ACTION_ORDER, CHECKS, LEVELS, RULE_INFO, STATUS_ORDER, STATUS 
 import { formatDateTime, formatTime, timerFor } from "../utils/format.js";
 import { useFlag } from "../hooks/fieldwatch/index.js";
 
+/** Where the flag is on its way to closure. A dismissed flag stops the track. */
 function StepTrack({ status }) {
   const dismissed = status === "DISMISSED";
   const current = STATUS_ORDER.indexOf(status);
   return (
-    <ol className="fw-btn-row fw-small" aria-label="Flag steps" style={{ listStyle: "none", padding: 0, margin: "4px 0 10px", gap: 4 }}>
-      {STATUS_ORDER.map((s, i) => (
-        <li key={s} className="fw-tag" style={i === current ? { background: "#0b4b66", color: "#fff", borderColor: "#0b4b66" } : i < current ? { borderColor: "#0b4b66" } : { opacity: 0.6 }} aria-current={i === current ? "step" : undefined}>
-          {i < current ? "✓ " : ""}
-          {STATUS[s].label}
-        </li>
-      ))}
-      {dismissed && <li className="fw-tag fw-status DISMISSED" aria-current="step">Dismissed</li>}
+    <ol className={`fw-steps ${dismissed ? "dismissed" : ""}`} aria-label="Flag steps">
+      {STATUS_ORDER.map((s, i) => {
+        const state = dismissed ? "" : i < current || (s === "CLOSED" && i === current) ? "done" : i === current ? "current" : "";
+        return (
+          <li key={s} className={state} aria-current={!dismissed && i === current ? "step" : undefined} title={STATUS[s].hint}>
+            {state === "done" ? "✓ " : ""}
+            {STATUS[s].label}
+          </li>
+        );
+      })}
+      {dismissed && <li className="dismissed" aria-current="step">Dismissed</li>}
     </ol>
   );
 }
@@ -53,7 +57,7 @@ export function FlagSummary({ flag, tz, now, variant = "panel" }) {
         <b>Possible innocent reason:</b> {flag.innocent_reason}
       </p>
       <MeasureBar measured={flag.measured} threshold={flag.threshold} unit={flag.unit || info.unit} />
-      <dl className="fw-facts" style={{ marginTop: 10 }}>
+      <dl className="fw-facts">
         <dt>Rule</dt>
         <dd>
           <span className="fw-mono">{flag.rule.id}</span> version {flag.rule.version}
@@ -97,9 +101,10 @@ export function FlagSummary({ flag, tz, now, variant = "panel" }) {
         <>
           <h3 className="fw-section-title">Latest steps</h3>
           <Trail trail={flag.trail} tz={tz} limit={3} />
-          <p style={{ marginTop: 12 }}>
-            <Link to={`/flags/${flag.id}`}>Open the full card: evidence, worker's day, notes and full trail →</Link>
-          </p>
+          <div className="fw-card-link">
+            <span className="fw-small fw-muted">Evidence, {flag.worker_ref ? "the worker's day" : "the area's day"}, notes and the full trail</span>
+            <Link className="fw-btn small" to={`/flags/${flag.id}`}>Open full card →</Link>
+          </div>
         </>
       )}
       {action && <TransitionDialog flag={flag} action={action} onClose={() => setAction(null)} />}
@@ -113,7 +118,10 @@ export function FlagPanel({ id, tz, now }) {
   if (id == null) {
     return (
       <Card>
-        <p className="fw-empty">Choose a flag from the list to see why it was raised and what you can do.</p>
+        <div className="fw-empty">
+          <span className="fw-empty-icon" aria-hidden="true">←</span>
+          Choose a flag from the list to see why it was raised and what you can do.
+        </div>
       </Card>
     );
   }

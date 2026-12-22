@@ -45,7 +45,7 @@ export function AreaMap({ areas, counts = [], selectedArea, highlightArea, onSel
       if (!map.current) return;
       map.current.invalidateSize();
       if (lastView.current) map.current.setView(lastView.current[0], lastView.current[1]);
-      else if (lastBounds.current) map.current.fitBounds(lastBounds.current, { padding: [24, 24] });
+      else if (lastBounds.current) map.current.fitBounds(lastBounds.current, { padding: [16, 16] });
     });
     observer.observe(el.current);
     return () => {
@@ -91,22 +91,29 @@ export function AreaMap({ areas, counts = [], selectedArea, highlightArea, onSel
       const latlng = centreOf(f);
       bounds.push(latlng);
       if (f.geometry.type === "Polygon") f.geometry.coordinates[0].forEach((p) => bounds.push([p[1], p[0]]));
-      const counted = variant === "page" ? "" : `<br><b>${c.open}</b> open${c.high ? ` · <span class="hi">▲ ${c.high} high</span>` : ""}`;
-      const icon = L.divIcon({ className: "", html: `<div class="fw-area-label">${escapeHtml(f.properties.name)}${counted}</div>`, iconSize: null, iconAnchor: [50, 16] });
+      const counted = variant === "page" ? "" : `<br><b>${c.open}</b> open${c.high ? ` · <span class="hi">▲${c.high}</span>` : ""}`;
+      // No size or anchor: the label centres itself on the point (CSS translate).
+      const icon = L.divIcon({ className: "", html: `<div class="fw-area-label">${escapeHtml(f.properties.name)}${counted}</div>`, iconSize: null });
       const marker = L.marker(latlng, { icon, keyboard: false, interactive: !!onSelectArea });
       if (onSelectArea) marker.on("click", () => onSelectArea(selectedArea === path ? "" : path));
       marker.addTo(layer.current);
     }
     if (bounds.length && !fitted.current) {
       lastBounds.current = bounds;
-      map.current.fitBounds(bounds, { padding: [24, 24] });
+      map.current.fitBounds(bounds, { padding: [16, 16] });
       fitted.current = true;
     }
     if (variant === "page" && highlightArea) {
+      // Frame the flag's area with some of its neighbours' edges around it.
       const target = features.find((f) => f.properties.area_path === highlightArea);
       if (target) {
-        lastView.current = [centreOf(target), 14.5];
-        map.current.setView(centreOf(target), 14.5);
+        const own = target.geometry.type === "Polygon"
+          ? target.geometry.coordinates[0].map((p) => [p[1], p[0]])
+          : [centreOf(target)];
+        const box = L.latLngBounds(own).pad(own.length > 1 ? 0.25 : 0.02);
+        lastView.current = null;
+        lastBounds.current = box;
+        map.current.fitBounds(box, { padding: [12, 12], maxZoom: 15 });
       }
     }
   }, [areas, byPath, selectedArea, highlightArea, onSelectArea, variant]);
@@ -122,9 +129,10 @@ export function AreaMap({ areas, counts = [], selectedArea, highlightArea, onSel
               {RAMP.map((c) => <span key={c} style={{ background: c }} />)}
             </span>
             <span>0 → {RAMP.length - 1}+</span>
+            <span><span className="fw-sev high"><i aria-hidden="true">▲</i></span> high, open</span>
           </>
         )}
-        <label className="fw-check" style={{ marginLeft: "auto" }}>
+        <label className="fw-check">
           <input type="checkbox" checked={street} onChange={(e) => setStreet(e.target.checked)} />
           Street map (online)
         </label>
@@ -139,7 +147,7 @@ export function AreaTable({ counts = [], selectedArea, onSelectArea }) {
   // The engine's summary has no escalated count per area yet.
   const withEscalated = counts.some((a) => a.escalated !== undefined);
   return (
-    <div className="fw-table-wrap" style={{ marginTop: 10 }}>
+    <div className="fw-table-wrap">
       <table className="fw-table">
         <caption className="fw-sr">Open flags per area</caption>
         <thead>

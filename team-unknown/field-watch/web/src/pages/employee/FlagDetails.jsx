@@ -7,8 +7,8 @@ import { ActivityChart, EvidenceTable, Trail } from "../../components/FlagParts.
 import { ContextForm } from "../../components/ContextForm.jsx";
 import { AreaMap } from "../../components/AreaMap.jsx";
 import { useSession } from "../../components/Shell.jsx";
-import { isMissing, useActivity, useAreas, useCampaignNow, useFlag } from "../../hooks/fieldwatch/index.js";
-import { formatTime } from "../../utils/format.js";
+import { isMissing, useActivity, useAreas, useCampaignNow, useFlag, useRules } from "../../hooks/fieldwatch/index.js";
+import { formatTime, paramList, paramValue } from "../../utils/format.js";
 
 export default function FlagDetails() {
   const { id } = useParams();
@@ -17,6 +17,7 @@ export default function FlagDetails() {
   const flag = useFlag(id);
   const activity = useActivity(flag.data ? id : null);
   const areas = useAreas();
+  const rules = useRules();
 
   if (flag.isLoading) return <Loader label="Loading flag" />;
   if (flag.error) {
@@ -31,6 +32,9 @@ export default function FlagDetails() {
   const focusHour = Number(formatTime(f.event_at, tz).slice(0, 2));
   const others = activity.data?.other_flags || [];
   const areaLabel = f.area_name || f.area_path;
+  // The flag carries its rule's settings; the rules list (when built) names them.
+  const tunable = rules.data?.items?.find((r) => r.rule_id === f.rule.id)?.tunable;
+  const params = paramList(f.rule.params, tunable);
   const dayTitle = f.worker_ref ? `${f.worker_ref}'s day, deliveries per hour` : `${areaLabel}, deliveries per hour (whole area)`;
 
   return (
@@ -44,10 +48,18 @@ export default function FlagDetails() {
           <Card aria-labelledby="ev-h">
             <h2 id="ev-h" className="fw-section-title">The data behind the flag</h2>
             <EvidenceTable evidence={f.evidence} tz={tz} />
-            <p className="fw-tiny fw-muted" style={{ marginTop: 8 }}>
-              Rule parameters for version {f.rule.version}:{" "}
-              {Object.entries(f.rule.params || {}).map(([k, v]) => `${k.replace(/_/g, " ")} ${v}`).join(", ")}
-            </p>
+            {params.length > 0 && (
+              <ul className="fw-param-list" aria-label={`Rule ${f.rule.id} version ${f.rule.version} settings`}>
+                <li>
+                  <b className="fw-mono">{f.rule.id}</b> version {f.rule.version}
+                </li>
+                {params.map((p) => (
+                  <li key={p.key}>
+                    {p.label}: <b className="fw-num">{paramValue(p)}</b>
+                  </li>
+                ))}
+              </ul>
+            )}
           </Card>
           <Card aria-labelledby="act-h">
             <h2 id="act-h" className="fw-section-title">{dayTitle}</h2>
@@ -55,7 +67,7 @@ export default function FlagDetails() {
             {activity.error && <ErrorState error={activity.error} onRetry={activity.refetch} />}
             {activity.data && <ActivityChart activity={activity.data} focusHour={focusHour} tz={tz} />}
             {others.length > 0 && (
-              <p className="fw-small" style={{ marginTop: 8 }}>
+              <p className="fw-small fw-mt">
                 Other flags for {f.worker_ref}:{" "}
                 {others.map((o, i) => (
                   <span key={o}>
@@ -72,17 +84,19 @@ export default function FlagDetails() {
             <h2 id="ctx-h" className="fw-section-title">Your notes on this flag</h2>
             <ContextForm flag={f} otherFlags={others} />
           </Card>
+          <Card aria-labelledby="trail-h">
+            <h2 id="trail-h" className="fw-section-title">Audit trail</h2>
+            <Trail trail={f.trail} tz={tz} />
+          </Card>
           <Card aria-labelledby="map-h">
             <h2 id="map-h" className="fw-section-title">Area: {areaLabel}</h2>
             {isMissing(areas) ? (
               <p className="fw-small fw-muted">No map yet: the engine does not serve area shapes (GET /api/areas).</p>
+            ) : areas.error ? (
+              <ErrorState error={areas.error} onRetry={areas.refetch} />
             ) : (
               <AreaMap areas={areas.data} highlightArea={f.area_path} variant="page" label={`Map showing ${areaLabel}`} />
             )}
-          </Card>
-          <Card aria-labelledby="trail-h">
-            <h2 id="trail-h" className="fw-section-title">Audit trail</h2>
-            <Trail trail={f.trail} tz={tz} />
           </Card>
         </div>
       </div>

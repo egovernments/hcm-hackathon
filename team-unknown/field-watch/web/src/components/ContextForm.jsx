@@ -72,7 +72,7 @@ export function ContextForm({ flag, otherFlags = [] }) {
       {locked && <Notice tone="info">This flag is {flag.status === "CLOSED" ? "closed" : "dismissed"}, so its notes are locked.</Notice>}
       {!locked && readOnly && <Notice tone="info">You can read these notes but not change them.</Notice>}
       {general && <Notice tone={general.tone}>{general.text}</Notice>}
-      <fieldset disabled={readOnly} style={{ border: 0, padding: 0, margin: 0 }}>
+      <fieldset disabled={readOnly} className="fw-fieldset">
         <Field label="Contact made" error={errors.contact_made}>
           {(p) => (
             <select {...p} className="fw-select" value={values.contact_made} onChange={(e) => set("contact_made", e.target.value)}>
@@ -84,7 +84,7 @@ export function ContextForm({ flag, otherFlags = [] }) {
         <Field label="What you found" hint="Up to 500 characters." error={errors.finding}>
           {(p) => <textarea {...p} className="fw-textarea" maxLength={500} value={values.finding} onChange={(e) => set("finding", e.target.value)} />}
         </Field>
-        <div className="fw-editor-row" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+        <div className="fw-form-row">
           <Field label="Action" error={errors.action_type}>
             {(p) => (
               <select {...p} className="fw-select" value={values.action_type} onChange={(e) => set("action_type", e.target.value)}>

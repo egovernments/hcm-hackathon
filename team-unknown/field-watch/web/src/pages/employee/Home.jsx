@@ -16,32 +16,97 @@ const EMPTY_BY_VIEW = { open: "No open flags in your areas.", closed: "No closed
 const emptyText = (f) =>
   f.severity || f.rule_id || f.area || f.escalated ? "No flags match these filters." : EMPTY_BY_VIEW[f.view] || EMPTY_BY_VIEW.all;
 
-function Counters({ summary, brief }) {
+/**
+ * The day's numbers. Open, high and escalated are also shortcuts: a click
+ * filters the list to them, a second click clears that filter.
+ */
+function Overview({ summary, brief, filters, onFilter }) {
   const s = summary || {};
   const items = [
-    { label: "Open", value: s.open },
-    { label: "High, open", value: s.high },
-    { label: "Escalated", value: s.escalated },
+    { key: "open", label: "Open", value: s.open, patch: { view: "open", severity: "", escalated: false } },
+    { key: "high", label: "High, open", value: s.high, patch: { view: "open", severity: "high", escalated: false } },
+    { key: "escalated", label: "Escalated", value: s.escalated, patch: { view: "open", severity: "", escalated: true } },
   ];
-  // Proposed in the contract; the engine's summary does not have it yet.
-  if (s.overdue !== undefined) items.push({ label: "Past a deadline", value: s.overdue, alert: s.overdue > 0 });
+  const isOn = (patch) => Object.entries(patch).every(([k, v]) => filters[k] === v);
   return (
-    <div className="fw-counters">
-      {items.map((i) => (
-        <div key={i.label} className={`fw-counter ${i.alert ? "alert" : ""}`}>
-          <b className="fw-num">{i.value ?? "–"}</b>
-          <span>{i.label}</span>
-        </div>
-      ))}
+    <div className={`fw-overview ${brief === null ? "solo" : ""}`}>
+      <div className="fw-counters" role="group" aria-label="Today in your areas">
+        {items.map((i) => {
+          const on = isOn(i.patch);
+          return (
+            <button
+              key={i.key}
+              type="button"
+              className={`fw-counter ${i.key}`}
+              aria-pressed={on}
+              onClick={() => onFilter(on && i.key !== "open" ? { severity: "", escalated: false } : i.patch)}
+            >
+              <b className="fw-num">{i.value ?? "–"}</b>
+              <span>{i.label}</span>
+            </button>
+          );
+        })}
+        {/* Proposed in the contract; the engine's summary does not have it yet. */}
+        {s.overdue !== undefined && (
+          <div className={`fw-counter overdue ${s.overdue > 0 ? "alert" : ""}`}>
+            <b className="fw-num">{s.overdue}</b>
+            <span>Past a deadline</span>
+          </div>
+        )}
+      </div>
       {brief !== null && (
-        <div className="fw-brief" aria-live="polite">
+        <section className="fw-brief" aria-live="polite" aria-label="Day so far">
           <header>
             Day so far {brief?.source === "ai" && <span className="fw-tag ai">AI-written</span>}
           </header>
-          {brief ? brief.text : "…"}
-        </div>
+          <p>{brief ? brief.text : "…"}</p>
+        </section>
       )}
     </div>
+  );
+}
+
+/** The areas as a map (when the engine serves shapes) or a table; both filter the list. */
+function AreasCard({ me, areas, counts, selectedArea, onSelectArea }) {
+  const noMap = isMissing(areas) || !!areas.error;
+  const [view, setView] = useState("map");
+  const showMap = !noMap && view === "map";
+  return (
+    <Card aria-label={showMap ? "Map of your areas" : "Open flags per area"}>
+      <div className="fw-card-head">
+        <h2>{me.all_areas ? "Areas" : "Your areas"}</h2>
+        <div className="fw-btn-row">
+          {selectedArea && (
+            <button type="button" className="fw-btn link small" onClick={() => onSelectArea("")}>Show all areas</button>
+          )}
+          {!noMap && (
+            <div className="fw-segment" role="group" aria-label="Show areas as">
+              <button type="button" aria-pressed={view === "map"} onClick={() => setView("map")}>Map</button>
+              <button type="button" aria-pressed={view === "table"} onClick={() => setView("table")}>Table</button>
+            </div>
+          )}
+        </div>
+      </div>
+      {isMissing(areas) && (
+        <p className="fw-small fw-muted">
+          No map yet: the engine does not serve area shapes (GET /api/areas). Areas with open flags are listed below; choose one to filter the list.
+        </p>
+      )}
+      {showMap ? (
+        <>
+          <AreaMap
+            areas={areas.data}
+            counts={counts}
+            selectedArea={selectedArea}
+            onSelectArea={onSelectArea}
+            label={`Map of ${me.display_name}'s areas, shaded by open flags. The table view has the same numbers.`}
+          />
+          <p className="fw-small fw-muted fw-mt">Counts per area, never single points. Choose an area to filter the list.</p>
+        </>
+      ) : (
+        <AreaTable counts={counts} selectedArea={selectedArea} onSelectArea={onSelectArea} />
+      )}
+    </Card>
   );
 }
 
@@ -60,9 +125,9 @@ export default function Home() {
   const select = (id) => setParams(id ? { flag: String(id) } : {}, { replace: true });
   // A tap in the list on a phone: the card sits below the list, so show it.
   const cardRef = useRef(null);
-  const choose = (id) => {
+  const choose = (id, { keyboard = false } = {}) => {
     select(id);
-    if (window.matchMedia("(max-width: 900px)").matches) {
+    if (!keyboard && window.matchMedia("(max-width: 900px)").matches) {
       requestAnimationFrame(() => cardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
     }
   };
@@ -76,7 +141,6 @@ export default function Home() {
 
   const areaOptions = useMemo(() => summary.data?.areas || [], [summary.data]);
   const setArea = (area) => setFilters((f) => ({ ...f, area }));
-  const noMap = isMissing(areas);
   const ruleOptions = rules.data?.items || RULE_OPTIONS;
 
   return (
@@ -87,42 +151,21 @@ export default function Home() {
           <p>Signals to check, most urgent first. Nothing here changes anything about a worker; every step is yours, and recorded.</p>
         </div>
       </div>
-      <Counters summary={summary.data} brief={isMissing(brief) || brief.error ? null : brief.data} />
+      <Overview
+        summary={summary.data}
+        brief={isMissing(brief) || brief.error ? null : brief.data}
+        filters={filters}
+        onFilter={(patch) => setFilters((f) => ({ ...f, ...patch }))}
+      />
       <div className="fw-home">
         <div className="fw-col-list">
           <Card aria-label="Flag list">
-            <FlagFilters filters={filters} onChange={setFilters} rules={ruleOptions} areas={areaOptions} />
+            <FlagFilters filters={filters} onChange={setFilters} onReset={() => setFilters(DEFAULT_FILTERS)} rules={ruleOptions} areas={areaOptions} />
             <FlagList query={query} selectedId={selectedId} onSelect={choose} now={now} tz={tz} emptyText={emptyText(filters)} />
           </Card>
         </div>
         <div className="fw-col-map">
-          <Card aria-label={noMap ? "Open flags per area" : "Map of your areas"}>
-            <div className="fw-card-head">
-              <h2>{me.all_areas ? "Areas" : "Your areas"}</h2>
-              {filters.area && (
-                <button type="button" className="fw-btn link small" onClick={() => setArea("")}>Show all areas</button>
-              )}
-            </div>
-            {noMap ? (
-              <p className="fw-small fw-muted">
-                No map yet: the engine does not serve area shapes (GET /api/areas). Areas with open flags are listed below; choose one to filter the list.
-              </p>
-            ) : areas.error ? null : (
-              <>
-                <AreaMap
-                  areas={areas.data}
-                  counts={summary.data?.areas}
-                  selectedArea={filters.area}
-                  onSelectArea={setArea}
-                  label={`Map of ${me.display_name}'s areas, shaded by open flags. The table below has the same numbers.`}
-                />
-                <p className="fw-small fw-muted" style={{ marginTop: 8 }}>
-                  Counts per area, never single points. Choose an area to filter the list.
-                </p>
-              </>
-            )}
-            <AreaTable counts={summary.data?.areas} selectedArea={filters.area} onSelectArea={setArea} />
-          </Card>
+          <AreasCard me={me} areas={areas} counts={summary.data?.areas} selectedArea={filters.area} onSelectArea={setArea} />
         </div>
         <div className="fw-col-card" ref={cardRef}>
           <FlagPanel id={selectedId} tz={tz} now={now} />

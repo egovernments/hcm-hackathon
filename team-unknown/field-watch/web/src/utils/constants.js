@@ -113,7 +113,32 @@ export const ROLES = {
   CAMPAIGN_MANAGER: "Campaign manager",
 };
 
+/** One line per role for the sign-in screen. */
+export const ROLE_SUMMARY = {
+  FIELD_SUPERVISOR: "Reviews the flags in their wards and follows each one to closure.",
+  DISTRICT_SUPERVISOR: "Sees every ward in the district, gets flags nobody picked up in time, and approves rule changes.",
+  CAMPAIGN_MANAGER: "Sees the whole campaign, gets the last escalation level, and approves rule changes.",
+};
+
 export const LEVELS = { 1: "Field supervisor", 2: "District supervisor", 3: "Campaign manager" };
+
+/**
+ * Names for rule parameters, for when a rule's own `tunable` list does not
+ * cover a key (the flag card, version history, drafts, the engine's rules.yaml).
+ */
+export const PARAM_LABELS = {
+  window_minutes: { label: "Window length", unit: "minutes" },
+  max_events: { label: "Most deliveries allowed", unit: "deliveries" },
+  max_distance_m: { label: "Distance from the area centre", unit: "m" },
+  max_share_pct: { label: "Share far away that raises a flag", unit: "%" },
+  accuracy_multiplier: { label: "GPS accuracy multiplier", unit: "×" },
+  max_unaccounted_pct: { label: "Largest share of stock unaccounted for", unit: "%" },
+  start_hour: { label: "Working day starts", unit: "hour" },
+  end_hour: { label: "Working day ends", unit: "hour" },
+  max_wait_hours: { label: "Longest wait to sync", unit: "hours" },
+  max_uncovered_pct: { label: "Largest share with no recorded visit", unit: "%" },
+  max_records_per_day: { label: "Most records for one beneficiary a day", unit: "records" },
+};
 
 export const SPEEDS = [
   { value: 1, label: "Real time" },

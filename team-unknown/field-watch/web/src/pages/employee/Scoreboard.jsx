@@ -138,9 +138,9 @@ export default function Scoreboard() {
           </Card>
         )}
       </div>
-      <Card aria-labelledby="area-h" style={{ marginTop: 14 }}>
+      <Card aria-labelledby="area-h">
         <div className="fw-card-head">
-          <h2 id="area-h" className="fw-section-title" style={{ margin: 0 }}>{me.level > 1 ? "District summary" : "Your areas"}</h2>
+          <h2 id="area-h" className="fw-section-title">{me.level > 1 ? "District summary" : "Your areas"}</h2>
           <span className="fw-small fw-muted">Coverage gaps are open “part of the area may not have been reached” flags.</span>
         </div>
         <ByArea rows={data.by_area || []} />

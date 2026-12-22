@@ -1,10 +1,10 @@
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Button, Modal, useToast } from "./ui.jsx";
 import { useLiveUpdates, useLogout, useMe, useReplay, useReplayControl } from "../hooks/fieldwatch/index.js";
 import { API_MODE } from "../services/http.js";
 import { ROLES, SPEEDS } from "../utils/constants.js";
-import { formatDate, formatTime } from "../utils/format.js";
+import { formatDate, formatTime, initials } from "../utils/format.js";
 
 const SessionContext = createContext(null);
 
@@ -24,28 +24,34 @@ function ReplayBar({ tz }) {
     control.mutate({ command, speed }, { onError: (e) => toast(e.message, "error") });
   return (
     <div className="fw-replay" role="region" aria-label="Replay controls (demo admin)">
-      <span className="fw-muted">Campaign time</span>
-      <span className="clock fw-num" aria-live="off">{formatTime(data.now, tz)}</span>
-      <span className="state">{data.state}</span>
-      <Button
-        size="small"
-        variation={running ? "secondary" : "primary"}
-        label={running ? "Pause" : data.state === "FINISHED" ? "Day over" : "Play"}
-        disabled={data.state === "FINISHED" || control.isPending}
-        onClick={() => send(running ? "PAUSE" : "START")}
-      />
-      <label className="fw-small" htmlFor="fw-speed">Speed</label>
-      <select id="fw-speed" value={data.speed} onChange={(e) => send("SPEED", Number(e.target.value))}>
-        {SPEEDS.map((s) => (
-          <option key={s.value} value={s.value}>{s.label}</option>
-        ))}
-      </select>
-      <div className="track" role="progressbar" aria-label="Day replayed" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(done * 100)}>
-        <span style={{ width: `${done * 100}%` }} />
+      <div className="fw-replay-clock">
+        <span className="fw-muted">Campaign time</span>
+        <span className="clock fw-num" aria-live="off">{formatTime(data.now, tz)}</span>
+        <span className={`fw-state ${data.state}`}>{STATE_LABEL[data.state] || data.state}</span>
       </div>
-      <span className="fw-small fw-muted fw-num">
-        {data.events_released?.toLocaleString("en-GB")} of {data.events_total?.toLocaleString("en-GB")} records
-      </span>
+      <div className="fw-replay-controls">
+        <Button
+          size="small"
+          variation={running ? "secondary" : "primary"}
+          label={running ? "Pause" : data.state === "FINISHED" ? "Day over" : "Play"}
+          disabled={data.state === "FINISHED" || control.isPending}
+          onClick={() => send(running ? "PAUSE" : "START")}
+        />
+        <label className="fw-small" htmlFor="fw-speed">Speed</label>
+        <select id="fw-speed" value={data.speed} onChange={(e) => send("SPEED", Number(e.target.value))}>
+          {SPEEDS.map((s) => (
+            <option key={s.value} value={s.value}>{s.label}</option>
+          ))}
+        </select>
+      </div>
+      <div className="fw-replay-progress">
+        <div className="track" role="progressbar" aria-label="Day replayed" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(done * 100)}>
+          <span style={{ width: `${done * 100}%` }} />
+        </div>
+        <span className="fw-tiny fw-muted fw-num">
+          {data.events_released?.toLocaleString("en-GB")} of {data.events_total?.toLocaleString("en-GB")} records replayed
+        </span>
+      </div>
       <Button size="small" label="Reset day" onClick={() => setConfirmReset(true)} />
       {confirmReset && (
         <Modal
@@ -73,6 +79,8 @@ function ReplayBar({ tz }) {
   );
 }
 
+const STATE_LABEL = { RUNNING: "Playing", PAUSED: "Paused", FINISHED: "Day over" };
+
 const MODE_PILL = {
   mock: { label: "Mock API", title: "Answers come from the in-browser mock of the whole engine API" },
   "mock-engine": { label: "Mock: engine today", title: "Answers come from an in-browser mock of only what the engine has built so far" },
@@ -85,6 +93,16 @@ const LIVE_PILL = {
   polling: { label: "Refreshing every 15 s", title: "No live updates from the engine yet, so the screens refresh every 15 seconds", on: false },
 };
 
+/** The FieldWatch mark: a tick in a circle. */
+export function Logo({ size = 26 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 26 26" aria-hidden="true">
+      <circle cx="13" cy="13" r="12" fill="none" stroke="#fff" strokeWidth="2" />
+      <path d="M7 14l4 4 8-9" fill="none" stroke="#f47738" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 function Header({ me, live }) {
   const mode = MODE_PILL[API_MODE];
   const status = LIVE_PILL[live] || LIVE_PILL.connecting;
@@ -94,14 +112,10 @@ function Header({ me, live }) {
   return (
     <header className="fw-header">
       <NavLink to="/" className="fw-brand" aria-label="FieldWatch home">
-        <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
-          <circle cx="13" cy="13" r="12" fill="none" stroke="#fff" strokeWidth="2" />
-          <path d="M7 14l4 4 8-9" fill="none" stroke="#f47738" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-        <span>
+        <Logo />
+        <span className="fw-brand-text">
           <b>FieldWatch</b>
-          <br />
-          <span>Field activity and anomaly flags</span>
+          <small>Field activity and anomaly flags</small>
         </span>
       </NavLink>
       <nav className="fw-nav" aria-label="Main">
@@ -109,28 +123,48 @@ function Header({ me, live }) {
         <NavLink to="/rules">Rules</NavLink>
         <NavLink to="/scoreboard">Scoreboard</NavLink>
       </nav>
-      <div className="fw-header-right">
+      <div className="fw-header-status">
         <span className={`fw-pill ${API_MODE === "engine" ? "engine" : "mock"}`} title={mode.title}>{mode.label}</span>
         <span className="fw-pill" title={status.title}>
           <span className={`dot ${status.on ? "" : "off"}`} aria-hidden="true" />
           {status.label}
         </span>
         {me.campaign?.day && <span className="fw-pill" title={me.campaign.name}>{formatDate(me.campaign.day)}</span>}
-        <div className="fw-user">
-          <span>
-            {me.display_name}
-            <small>{ROLES[me.role]} · {areas}</small>
-          </span>
-          <Button
-            variation="link"
-            size="small"
-            label="Switch user"
-            onClick={() => logout.mutate(undefined, { onSettled: () => navigate("/login") })}
-          />
-        </div>
+      </div>
+      <div className="fw-user">
+        <span className="fw-avatar" aria-hidden="true" title={me.display_name}>{initials(me.display_name)}</span>
+        <span className="fw-user-text">
+          <b>{me.display_name}</b>
+          <small title={`${ROLES[me.role]} · ${areas}`}>{ROLES[me.role]} · {areas}</small>
+        </span>
+        <Button
+          variation="link"
+          size="small"
+          label="Switch user"
+          onClick={() => logout.mutate(undefined, { onSettled: () => navigate("/login") })}
+        />
       </div>
     </header>
   );
+}
+
+/** Keep --fw-top-h equal to the sticky header's height, for sticky columns below it. */
+function useTopHeight(active) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const root = document.documentElement;
+    const update = () => root.style.setProperty("--fw-top-h", `${Math.round(el.getBoundingClientRect().height)}px`);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--fw-top-h");
+    };
+  }, [active]);
+  return ref;
 }
 
 /** Everything behind sign-in: header, replay bar, live updates, page. */
@@ -138,6 +172,7 @@ export function SignedInShell() {
   const { data: me } = useMe();
   const location = useLocation();
   const live = useLiveUpdates(!!me);
+  const topRef = useTopHeight(!!me);
   if (!me) {
     const next = encodeURIComponent(location.pathname + location.search);
     return <Navigate to={`/login?next=${next}`} replace />;
@@ -146,9 +181,11 @@ export function SignedInShell() {
   return (
     <SessionContext.Provider value={{ me, tz }}>
       <div className="fw-app">
-        <a href="#main" className="fw-sr">Skip to content</a>
-        <Header me={me} live={live} />
-        {me.permissions?.replay && <ReplayBar tz={tz} />}
+        <a href="#main" className="fw-sr fw-skip">Skip to content</a>
+        <div className="fw-top" ref={topRef}>
+          <Header me={me} live={live} />
+          {me.permissions?.replay && <ReplayBar tz={tz} />}
+        </div>
         <main id="main" className="fw-main">
           <Outlet />
         </main>
