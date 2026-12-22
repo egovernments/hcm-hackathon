@@ -98,6 +98,8 @@ def make_handler(settings: Settings, rules: dict, days: Days = None):
             body = self._body() if method in ("POST", "PUT") else {}
             if (method, rest) == ("GET", ""):
                 return days.view(day)
+            if (method, rest) == ("GET", "/live"):
+                return days.live(day)
             if (method, rest) == ("GET", "/summary"):
                 return days.summary(day)
             if (method, rest) == ("POST", "/reset"):
@@ -128,12 +130,14 @@ def build(settings: Settings) -> ThreadingHTTPServer:
     rules = rules_mod.load(settings.rules_path)
     if settings.data_source == "postgres":
         from . import campaign as campaign_mod
-        from . import pg, read
+        from . import live, pg, read
         layer = read.ReadLayer(campaign_mod.load(settings.campaign_path), pg.runner(settings))
-        days = Days(Store(settings.store_path), rules, facts_for=layer.day_facts, today=settings.today, known_days=layer.days)
+        days = Days(Store(settings.store_path), rules, facts_for=layer.day_facts, today=settings.today, known_days=layer.days,
+                    live_for=lambda day: live.postgres_live(layer, day), allow_reset=settings.demo_reset)
     elif settings.data_source == "clickhouse":
         reader = Reader(settings)
-        days = Days(Store(settings.store_path), rules, facts_for=reader.day_facts, today=reader.today, known_days=reader.days)
+        days = Days(Store(settings.store_path), rules, facts_for=reader.day_facts, today=reader.today, known_days=reader.days,
+                    live_for=None, allow_reset=settings.demo_reset)
     else:
         days = Days(Store(settings.store_path), rules)
     return ThreadingHTTPServer((settings.host, settings.port), make_handler(settings, rules, days))

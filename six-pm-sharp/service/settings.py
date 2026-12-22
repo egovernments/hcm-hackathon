@@ -24,6 +24,7 @@ class Settings:
     pg_password: str = field(default="", repr=False)  # never shown in logs
     pg_sslmode: str = "require"
     campaign_path: Path = ROOT / "service" / "campaign.json"
+    demo_reset: bool = False  # lets POST /reset clear a day on real data, for rehearsing the demo
     today: int = 2  # the campaign day the demo treats as today, when reading the shared database
     clickhouse_port: int = 443
     # Which campaign, area and cycle to read. All from the environment; none is kept in the repo.
@@ -81,6 +82,7 @@ def load(env=None) -> Settings:
         pg_password=env.get("PGPASSWORD", ""),
         pg_sslmode=env.get("PGSSLMODE", "require"),
         today=int(env.get("TODAY", "2")),
+        demo_reset=env.get("DEMO_RESET") == "1",
         clickhouse_port=int(env.get("CLICKHOUSE_PORT", "443")),
         tenant=env.get("HCM_TENANT", ""),
         campaign_number=env.get("HCM_CAMPAIGN", ""),

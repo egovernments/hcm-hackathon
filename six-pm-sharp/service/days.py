@@ -2,6 +2,7 @@
 import math
 
 from . import evaluate as evaluate_mod
+from . import live as live_mod
 from . import plan as plan_mod
 from . import sample
 
@@ -15,8 +16,15 @@ class Refused(Exception):
 
 
 class Days:
-    def __init__(self, store, rules, facts_for=sample.day_facts, today=sample.TODAY, known_days=sample.days):
+    def __init__(self, store, rules, facts_for=sample.day_facts, today=sample.TODAY, known_days=sample.days, live_for=live_mod.sample_live, allow_reset=False):
         self.store, self.rules, self.facts_for, self.today, self.known_days = store, rules, facts_for, today, known_days
+        self.live_for, self.allow_reset = live_for, allow_reset
+
+    def live(self, day):
+        """Today so far: where each team and person stands part-way through the day. Read each time, not stored."""
+        if self.live_for is None:
+            raise Refused("Today so far is not available on this data source.", 404)
+        return self.live_for(self._day(day))
 
     # reading
     def _day(self, day):
@@ -149,11 +157,11 @@ class Days:
                     days=days, teams=sorted(team_totals.values(), key=lambda t: t["id"]))
 
     def reset(self, day):
-        """Start the day again. Only on sample data: stored decisions on real data are never wiped this way."""
+        """Start the day again: its runs, decisions and plan are removed. On real data only when the demo switch allows it."""
         self._editable(day)
         run = self.store.latest_run(day)
-        if run and run["source"] != "sample":
-            raise Refused("A day on real data cannot be reset.")
+        if run and run["source"] != "sample" and not self.allow_reset:
+            raise Refused("A day on real data cannot be reset. Start the service with DEMO_RESET=1 to allow it.")
         self.store.reset(day)
         return self.run(day)
 

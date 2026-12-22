@@ -59,6 +59,11 @@ class ApiTest(unittest.TestCase):
             self.assertEqual(len(r["evidence"]), 3)
             self.assertTrue(all(a["label"] for a in r["actions"]))
 
+    def test_today_so_far(self):
+        status, d = self.call("GET", "/api/days/2/live")
+        self.assertEqual((status, d["as_of"], len(d["teams"]), d["done_before"]), (200, "14:00", 6, 1361))
+        self.assertEqual(self.call("GET", "/api/days/9/live")[0], 404)
+
     def test_decision_survives_a_restart_and_a_second_run(self):
         key = "coverage_below_plan:T4"
         status, d = self.call("POST", "/api/days/2/decisions", dict(key=key, action=0, note="agreed with team lead"))
