@@ -97,8 +97,9 @@ and in a comment on the pull request.
 `R-SKIP-01` flags an area, not a worker, when too few children were visited so far in this treatment round.
 
 - **Target:** `project_target` with type `INDIVIDUAL`, the number of children for the whole round. An area without a target is skipped.
-  A bednet campaign visits households (`beneficiaryType` in HCM's project type), so there the `HOUSEHOLD` target is used and the round
-  takes `household_round_days` (10). Compared with the target for people, all 1,797 areas of a real one looked missed; now 446 do.
+  A bednet campaign visits households (`beneficiaryType` in HCM's project type), so there the `HOUSEHOLD` target is used. Its teams
+  finish one area before the next, so an area is judged only after `household_round_days` (10). Compared with the target for people
+  on day 2, 1,791 of the 1,797 areas of a real campaign were flagged.
 - **Expected by now:** a round takes `round_days` days (5), so on day 2 it is 40% of the target. Against the full target, 588 of the 591 real areas would be flagged on that day.
 - **Visited:** different children with any recorded result since the round began, also absent or refused.
 - **The round's first day** comes from the records: back from the campaign day until three quiet days. HCM keeps round dates in the

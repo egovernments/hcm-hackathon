@@ -15,7 +15,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Finds areas where fewer children were visited than planned by now. A round takes round_days days, so after two of five
- * days 40% of the target is expected. A bednet campaign has its own round length. Runs once, when phones have had time to sync. The flag is about an area, not a worker.
+ * days 40% of the target is expected. Bednet teams finish one area and then go to the next, so there an area is judged only
+ * when household_round_days have passed. Runs once, when phones have had time to sync. The flag is about an area, not a worker.
  */
 @Component
 public class CoverageGapCheck implements Check {
@@ -44,6 +45,7 @@ public class CoverageGapCheck implements Check {
     /** Null when the area is on track. Whole percent, rounded down, so 20.9% still counts as 20%. */
     static Finding check(AreaCoverage area, Rule rule, String campaign, LocalDate day, Instant dayEnd) {
         int limit = rule.intParam("max_uncovered_pct"), roundDays = rule.intParam(area.households() ? "household_round_days" : "round_days");
+        if (area.households() && area.roundDay() < roundDays) return null;
         // Both sides times round_days, to stay in whole numbers.
         long expected = (long) area.target() * Math.min(area.roundDay(), roundDays), visited = (long) area.visited() * roundDays;
         if (expected <= 0 || visited >= expected) return null;

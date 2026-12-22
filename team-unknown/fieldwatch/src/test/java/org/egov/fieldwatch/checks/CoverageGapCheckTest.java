@@ -43,12 +43,16 @@ class CoverageGapCheckTest {
                 "children_target", 1000, "children_expected", 400, "children_visited", 316, "round_day", 2, "uncovered_pct", 21));
     }
 
+    private static Finding bednets(int roundDay, int visited) {
+        return CoverageGapCheck.check(new AreaCoverage("d1/b1/a1/", true, roundDay, 1000, visited), RULE, "c1", DAY, DAY_END);
+    }
+
     @Test
-    void aBednetRoundIsLongerAndCountsHouseholds() {
-        Finding finding = CoverageGapCheck.check(new AreaCoverage("d1/b1/a1/", true, 2, 1000, 158), RULE, "c1", DAY, DAY_END);
-        assertThat(finding.evidence()).containsExactlyInAnyOrderEntriesOf(Map.of( // 200 expected after two of ten days
-                "households_target", 1000, "households_expected", 200, "households_visited", 158, "round_day", 2, "uncovered_pct", 21));
-        assertThat(CoverageGapCheck.check(new AreaCoverage("d1/b1/a1/", true, 2, 1000, 160), RULE, "c1", DAY, DAY_END)).isNull();
+    void aBednetAreaIsJudgedOnlyWhenTheRoundIsOverAndCountsHouseholds() {
+        assertThat(bednets(9, 0)).isNull(); // the team may still be in another area
+        assertThat(bednets(10, 800)).isNull();
+        assertThat(bednets(10, 790).evidence()).containsExactlyInAnyOrderEntriesOf(Map.of(
+                "households_target", 1000, "households_expected", 1000, "households_visited", 790, "round_day", 10, "uncovered_pct", 21));
     }
 
     @Test

@@ -67,7 +67,8 @@
   severity: medium
   # The target is for a whole round of round_days days, so on day 2 of 5 only 40% of it is expected.
   # On the real campaign day this flags 223 of 591 areas. 123 of them had no visit at all.
-  # Bednets go to households and take longer: 8 to 13 days in the real campaigns, so household_round_days is used there.
+  # Bednets go to households, one area after the other, for 8 to 13 days in the real campaigns. So there an area is judged
+  # only once household_round_days have passed.
   params: {max_uncovered_pct: 20, round_days: 5, household_round_days: 10}
   # A bednet campaign counts households, every other campaign counts children.
   explanation: "{measured}% of the children or households expected by this day of the round have no recorded visit. The limit is {threshold}%."
