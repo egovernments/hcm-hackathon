@@ -1,38 +1,94 @@
 # web/visit
 
-The visit state machine — the part that holds the voice-only flow together.
+The visit state machine: it joins `web/voice`, `web/camera` and the server into
+one hands-free visit. `/` is its page. One tap on **Start** per shift; nothing
+after that needs the screen.
 
 ```
-idle ──"dastak"──► checking duplicate ──► capturing ──"dastak done"──► thinking
-  ▲                      │                    │                          │
-  │                 "same"/"new"          "dastak skip"                   ▼
-  └──────"okay"──── filing ◄──── answering gaps ◄──── readback ◄──────────┘
+Start ─► idle ──"Dastak"──► checking ──possible match──► duplicate
+          ▲                    │ clear                     │ "revisit" ─► idle
+          │                    ▼                           │ "new house"
+          │                  visit ◄───────────────────────┘
+          │                    │ "done"
+          │                    ▼
+          │               analysing ─► reading ─► visit   (again until all clear)
+          │                    visit ──"confirm"──► saving ──► idle
+          └── "cancel", or "skip" ─► skipping (ask_reason, ask_head) ─► saving
 ```
 
-It owns: which state the visit is in, what `web/voice` is allowed to act on in
-that state, when `web/camera` grabs a frame, and what gets posted to the server.
-It assembles the `VisitCapture` and renders the returned `VisitResult` as
-speech, not as a screen.
+| File | What it is |
+|---|---|
+| `flow.ts` | `VisitFlow`: states, commands, server calls, every spoken line (`SAY`) |
+| `heard.ts` | The skip reason and head of household's name, from free speech |
+| `main.ts` | Wires the real mic and camera to the flow and the screen |
+
+## Rules it keeps
+
+- While a visit is open, "Dastak" starts nothing. A visit closes only on
+  confirm, skip, cancel or revisit.
+- The duplicate check never stalls a door: no GPS fix within 5 s, or no answer
+  within 3 s, counts as clear.
+- `analyse` gets the whole transcript, up to 15 frames from all rounds, and the
+  latest result that named anyone as `previous`.
+- `round` is the correction round on `analyse`, and `1` (the campaign cycle,
+  which HCM stores) on `confirm`.
+- `confirm` and `skip` are resent up to 3 times on a 5xx, a timeout (60 s) or
+  no connection. After that the visit stays open and the same command tries
+  again.
+- While a save is in flight, commands get "Still saving".
+- "Cancel" after a save that may have half-written says so, instead of
+  "Nothing recorded".
+- Camera warnings are held until the worker is not expected to be talking.
+  Voice errors are spoken at once.
+- Tones: `start` a visit opens; `briefing_done` at "Checking" and after a
+  readback; `saved` after a confirm or skip.
+
+## Skip
+
+"Dastak skip" waits for 2.5 s of quiet (10 s at most), so words said after the
+command count. It asks "Is the house closed, or did they refuse?" if neither
+was said, and "Say the head of household's name" if no name was. "I don't know"
+is accepted, and HCM then records "Unknown".
 
 ## How to run
 
-Part of the static app; served at `/`.
+Part of the static app, served at `/`. `web/` has no build step, so the
+compiled `.js` is committed next to each `.ts`. **Edit the `.ts`, rebuild,
+commit both.** The root `npm run typecheck` does not cover this folder.
+
+```bash
+cd dastak && npm install && npm --prefix web/visit run build
+npm run build && npm start
+```
+
+`tsconfig.json` builds with `noResolve`, so building here never rewrites
+`web/voice` or `web/camera`. The type check is `tsconfig.check.json`.
 
 ## How to test
 
-Intended: the state machine as a pure reducer over command events, so every
-path — including skip, possible-match-then-`new`, and gaps answered out of
-order — can be tested without a microphone. Then on a phone, at a real door.
+```bash
+cd dastak && npm --prefix web/visit test
+```
+
+Type-checks, builds, then drives every path with the voice and camera stubs and
+a mocked `fetch`, asserting the exact server calls and spoken lines. No phone,
+network or key.
 
 ## Status
 
-Empty. The states above are the design; no code.
+33 tests pass. On 23 Dec 2026 the real page also ran in desktop headless Chrome
+with a fake camera, speech service and speech output, against the real
+duplicate, confirm and skip routes on the fixture HCM client (`analyse` was
+mocked). **Not yet tried on a phone**; the checklist is in
+`docs/reports/2026-12-23-s5-visit.md`.
 
 ## Known issues
 
-- No recovery path if the worker walks away mid-visit, or says `dastak` at the
-  next door without ever saying `dastak done`.
-- A visit that fails to upload has nowhere to go: there is no offline queue,
-  and the container's SQLite is wiped on redeploy.
-- Gaps are read out one at a time by priority, but answering them out of order
-  — which is what people actually do — is not designed yet.
+- An open visit is held in memory. Reloading or closing the page loses it;
+  there is no offline queue.
+- Words said after "all good" are not saved unless "Dastak done" is said again.
+- The skip reason and name are matched as English patterns. When in doubt it
+  asks, but it can also pick up a wrong name said in passing.
+- `previous` is one result, so an advisory gap dropped in round 2 could be read
+  again in round 3.
+- There is no login: `workerId` is sent empty.

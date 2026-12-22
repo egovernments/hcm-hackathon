@@ -26,12 +26,11 @@ a bad GPS fix, and a camera pointing at a wall.
 
 ## Status
 
-Placeholder page only: it shows service health and the five-step journey. No
-microphone, no camera, no capture.
+`/` runs the hands-free visit (`visit/`, using `voice/` and `camera/`): one
+Start tap, then a large read-only screen. Not yet tried on a phone.
 
 ## Known issues
 
-- `webkitSpeechRecognition` is Chrome-only and stops on silence; it needs
-  restarting to run through a whole visit.
-- Screen lock will kill both recognition and camera. Unsolved.
+- Screen lock will kill both the mic and the camera. The page holds the screen
+  on, but pressing the power button still stops them.
 - No offline story yet, and a field worker will lose signal.
