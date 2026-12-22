@@ -84,7 +84,12 @@ class DemoSupervisorsTest {
         String tester = TestUsers.signIn(mvc, "tester");
         mvc.perform(get("/api/me").header("Authorization", "Bearer " + tester))
                 .andExpect(jsonPath("$.user_id").value("tester")).andExpect(jsonPath("$.areas[0]").value("d1/b1/"))
-                .andExpect(jsonPath("$.areas.length()").value(1));
+                .andExpect(jsonPath("$.areas.length()").value(1))
+                .andExpect(jsonPath("$.assignments[0].level").value(1)).andExpect(jsonPath("$.assignments[0].role").value("FIELD_SUPERVISOR"));
+        mvc.perform(get("/api/me").header("Authorization", "Bearer " + TestUsers.signIn(mvc, "ds-01")))
+                .andExpect(jsonPath("$.assignments[0].role").value("DISTRICT_SUPERVISOR"));
+        mvc.perform(post("/api/login").contentType("application/json").content(TestUsers.body("cm", TestUsers.PASSWORD)))
+                .andExpect(jsonPath("$.assignments.length()").value(2)).andExpect(jsonPath("$.assignments[0].role").value("NATIONAL_SUPERVISOR"));
         TestUsers.signIn(mvc, "admin"); // a configured user still works
         // A user id with no assignment row is refused, even with the demo password.
         mvc.perform(post("/api/login").contentType("application/json").content(TestUsers.body("fs-999", TestUsers.PASSWORD)))

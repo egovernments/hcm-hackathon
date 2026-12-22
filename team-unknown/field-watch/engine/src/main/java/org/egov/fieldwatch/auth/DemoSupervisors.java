@@ -7,6 +7,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -22,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>tester: level 1 on the block with the most deliveries, the test login for judges and the feedback bot</li>
  * </ul>
  * User ids are numbered, so no real area code ever reaches Git or a log. Runs only when the assignment table is empty.
+ * FIELDWATCH_DEMO_LEVELS can name the boundary levels instead, for a state whose hierarchy is different.
  */
 @Component
 public class DemoSupervisors {
@@ -30,10 +32,26 @@ public class DemoSupervisors {
 
     private final DemoProperties properties;
     private final JdbcClient db;
+    // How many parts of an area path make a block and a district. 0 means the default: parent of the last part, first part.
+    private final int blockParts;
+    private final int districtParts;
 
-    DemoSupervisors(DemoProperties properties, JdbcClient db) {
+    DemoSupervisors(DemoProperties properties, FieldWatchProperties fieldwatch, JdbcClient db) {
         this.properties = properties;
         this.db = db;
+        List<String> levels = properties.levels().stream().map(String::trim).filter(l -> !l.isEmpty()).toList();
+        if (levels.isEmpty()) {
+            blockParts = 0;
+            districtParts = 0;
+            return;
+        }
+        List<String> area = fieldwatch.areaLevels();
+        if (levels.size() != 2 || !area.containsAll(levels) || area.indexOf(levels.get(1)) >= area.indexOf(levels.get(0))) {
+            throw new IllegalStateException("FIELDWATCH_DEMO_LEVELS must name two of FIELDWATCH_AREA_LEVELS, the field level first "
+                    + "and a wider district level second, such as four,three.");
+        }
+        blockParts = area.indexOf(levels.get(0)) + 1;
+        districtParts = area.indexOf(levels.get(1)) + 1;
     }
 
     /** @param deliveryAreas the area path of every delivery in the day, repeats included */
@@ -43,8 +61,8 @@ public class DemoSupervisors {
         if (db.sql("SELECT count(*) FROM assignment").query(Long.class).single() > 0) return;
 
         Map<String, Long> deliveriesPerBlock = deliveryAreas.stream()
-                .collect(Collectors.groupingBy(DemoSupervisors::block, TreeMap::new, Collectors.counting()));
-        TreeSet<String> districts = deliveriesPerBlock.keySet().stream().map(DemoSupervisors::district)
+                .collect(Collectors.groupingBy(this::block, TreeMap::new, Collectors.counting()));
+        TreeSet<String> districts = deliveriesPerBlock.keySet().stream().map(this::district)
                 .collect(Collectors.toCollection(TreeSet::new));
 
         int n = 0;
@@ -66,14 +84,14 @@ public class DemoSupervisors {
                 .params(userId, areaPath, level, email).update();
     }
 
-    /** "d1/b1/a1/" gives "d1/b1/". A path with one part is its own block. */
-    static String block(String areaPath) {
-        return parent(areaPath, s -> s.length - 1);
+    /** "d1/b1/a1/" gives "d1/b1/" by default. A path with one part is its own block. */
+    String block(String areaPath) {
+        return parent(areaPath, s -> blockParts > 0 ? blockParts : s.length - 1);
     }
 
-    /** "d1/b1/a1/" gives "d1/". */
-    static String district(String areaPath) {
-        return parent(areaPath, s -> 1);
+    /** "d1/b1/a1/" gives "d1/" by default. */
+    String district(String areaPath) {
+        return parent(areaPath, s -> districtParts > 0 ? districtParts : 1);
     }
 
     private static String parent(String areaPath, Function<String[], Integer> keep) {

@@ -45,6 +45,10 @@ The campaign data has no supervisors, so with `FIELDWATCH_DEMO=true` the engine 
 - Ids are numbered, so no real area code is written to Git or a log. `GET /api/me` shows a user's areas.
 - Their alerts go to `FIELDWATCH_DEMO_MAIL_TO`, or to an address that cannot receive mail when it is empty.
 - To start again, empty the `assignment` table and restart.
+- Optional: `FIELDWATCH_DEMO_LEVELS=four,three` names the boundary levels of field and district supervisors (from
+  `FIELDWATCH_AREA_LEVELS`), for a state whose hierarchy differs. Unset, the rules in the table above apply.
+- Login and `GET /api/me` also return `assignments`: area, level and the HCM role code (`FIELD_SUPERVISOR`,
+  `DISTRICT_SUPERVISOR`, `NATIONAL_SUPERVISOR`, changeable with `FIELDWATCH_ROLES`). Access still uses the level.
 
 Run the tests with `mvn test`. They start their own temporary Postgres and need no credentials.
 
