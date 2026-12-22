@@ -57,7 +57,7 @@
   usecase: null
   members:
     - { name: Tulika Kundu,     github: null }
-    - { name: Taniya Pushey,    github: null }
+    - { name: Taniya Pushey,    github: Taniya-eGov }
     - { name: Keerthi Bhaskara, github: KeerthiBhaskara-eGov }
     - { name: Sahil Gupta,      github: null }
     - { name: Holash Chand,     github: holashchand }
