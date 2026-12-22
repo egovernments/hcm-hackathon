@@ -1,0 +1,36 @@
+# Three-minute demo
+
+## Before you start
+
+- Follow **one district** from the phone you will hold up, confirm, and let the first email arrive.
+- Sign in as a partner in one browser, and as the coordinator in another. Add the partner's contact email.
+- Run through it once and note how long the email takes. Keep a screenshot of an earlier alert in case the network fails.
+- The partner organisations are made up. Say so.
+
+## Script
+
+| Time | Do | Say |
+|---|---|---|
+| 0:00 | Title | More than 450 health campaigns are planned worldwide each year, in different tools. Nobody sees them together. |
+| 0:20 | **Calendar**, January | Blue comes from HCM on its own. Purple comes from partners using other tools. |
+| 0:45 | **Add campaign** in the followed district, on dates near a campaign you could combine with | Before we save, it shows who else is there and why. We can join their dates or avoid them. Choose **Join these dates** and save. |
+| 1:25 | Hold up the phone | This district officer has never logged in. |
+| 1:50 | Coordinator opens **Meeting**, opens the overlap, chooses **Plan a joint round**; the partner accepts in a second browser | This is the weekly meeting: what to decide, who decides, by when. The campaigns are linked, not merged, and each keeps its own results. |
+| 2:20 | **District load** | Red weeks are where routine care suffers. |
+| 2:40 | **Impact** | We measure whether overlaps are acted on in time. It is useful to the first partner who joins. |
+
+## Questions to expect
+
+- **Is it live?** HCM is. The header shows when it was last read. The partners are made up.
+- **Is it AI?** The overlap rules are fixed and explained, on purpose. In **Ask AI**, Claude only turns a question into a form; our rules write the answer, so it cannot invent a campaign. An AI assistant can query the calendar through `mcp.js`.
+- **Who acts on a clash?** The two organisations. The coordinator gets a weekly list of what is still undecided.
+- **What happens after a joint round is agreed?** The overlap is settled in the chosen districts and followers are told. Dates change only when an owner changes them.
+- **What if HCM changes afterwards?** The next read updates our copy. The round then asks the partner to look again. We never write to HCM.
+- **Why not merge the campaigns?** Merging is hard to undo and each campaign would lose its own results. Use case 07 in the brief says the same.
+- **Is this the first campaign calendar?** No. The Health Campaign Effectiveness Coalition lists one: <https://campaigneffectiveness.org/campaign-calendar/>. Ours adds overlaps by district, recorded decisions, and alerts for people who never log in. We compared it only with that page, not with the tool itself.
+- **Can anyone join as any organisation?** Today, yes, if the name is free. A rollout needs someone to approve them.
+
+## Sources
+
+- More than 450 campaigns a year since 2020: BMJ Global Health, 2022, <https://gh.bmj.com/content/7/12/e010321.long>
+- Combined campaigns raised vaccination coverage in all four effectiveness studies reviewed. The brief rates this "promising", not proven: <https://zdlh.gavi.org/sites/default/files/2023-09/3_Integrated%20Campaigns_Evidence%20Brief.pdf>
