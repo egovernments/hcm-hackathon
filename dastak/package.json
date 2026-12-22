@@ -13,7 +13,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "start": "node dist/server/index.js",
     "dev": "tsc -p tsconfig.json --watch",
-    "test:brain": "npm run build && node --test dist/server/brain/",
+    "test:brain": "npm run build && node --test \"dist/server/brain/**/*.test.js\"",
     "eval:brain": "npm run build && node dist/server/brain/eval.js",
     "test:hcm": "npm run build && node dist/server/hcm/smoke.js"
   },
