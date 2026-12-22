@@ -4,6 +4,7 @@ import tempfile
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -48,8 +49,24 @@ class Settings:
         return "clickhouse" if full else "sample"
 
 
+def _from_database_url(env) -> dict:
+    """PG settings from DATABASE_URL, which the hackathon platform gives every deployed service.
+
+    Used only when USE_DATABASE_URL=1, so a plain start (the evaluator's) stays on sample data. PG* values win where set.
+    """
+    url = env.get("DATABASE_URL", "")
+    if env.get("USE_DATABASE_URL") != "1" or not url:
+        return {}
+    u = urlsplit(url)
+    found = dict(PGHOST=u.hostname or "", PGPORT=str(u.port or 5432), PGDATABASE=u.path.lstrip("/"),
+                 PGUSER=unquote(u.username or ""), PGPASSWORD=unquote(u.password or ""),
+                 PGSSLMODE=parse_qs(u.query).get("sslmode", ["require"])[0])
+    return {k: v for k, v in found.items() if v and not env.get(k)}
+
+
 def load(env=None) -> Settings:
     env = os.environ if env is None else env
+    env = {**env, **_from_database_url(env)}
     return Settings(
         host=env.get("HOST", "0.0.0.0"),
         port=int(env.get("PORT", "8080")),

@@ -54,6 +54,7 @@ Read from environment variables. None are needed to start.
 | `CLICKHOUSE_HOST`, `CLICKHOUSE_USER`, `CLICKHOUSE_PASSWORD` | Read-only login for the shared database. All three must be set, otherwise the service runs on sample data | not set |
 | `CLICKHOUSE_DATABASE` | Database name | `analytics` |
 | `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`, `PGSSLMODE` | Read-only login for the shared Postgres database. With host, database, user and password set, the service reads real aggregates for the campaign in `campaign.json` (needs `pip install -r requirements.txt`). See [../docs/read-layer.md](../docs/read-layer.md) | not set |
+| `USE_DATABASE_URL` | Set to `1` on the hackathon platform: the Postgres login is then taken from the `DATABASE_URL` the platform gives each service. Without it `DATABASE_URL` is ignored, so a plain start stays on sample data |
 | `TODAY` | The campaign day treated as today when reading the shared database | `2` |
 | `HCM_TENANT`, `HCM_CAMPAIGN`, `HCM_SUPERVISOR_AREA` | Which campaign and which supervisor's area to read. All three must be set, with the login, to leave sample data | not set |
 | `HCM_CYCLE_START`, `HCM_CYCLE_DAYS`, `HCM_TODAY` | First day of the cycle, its length, and which day is today | none, `4`, `2` |
