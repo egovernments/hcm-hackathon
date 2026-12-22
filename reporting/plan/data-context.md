@@ -24,6 +24,22 @@ Creating views needs a separate account with write access.
 - The existing campaign coverage table adds cycles together; do not use it for coverage.
 - Always filter by tenant and campaign. Several tables hold tens of millions of rows or more.
 
+## How the `stg_` tables join
+Reports should be built from these (team guidance, joins checked on one day of data).
+
+| From | To |
+| --- | --- |
+| `stg_household.client_reference_id` | `stg_household_member.household_client_reference_id` |
+| `stg_individual.client_reference_id` | `stg_household_member.individual_client_reference_id` |
+| `stg_project_beneficiary.beneficiary_client_reference_id` | `stg_individual.client_reference_id` (SMC) or `stg_household.client_reference_id` (bednet) |
+| `stg_project_beneficiary.project_id` | `stg_project.id` |
+| `stg_project_task.project_beneficiary_client_reference_id` | `stg_project_beneficiary.client_reference_id` |
+
+- `stg_project.reference_id` holds the campaign number.
+- Stock is in `stg_stock`. Its `campaign_number` can be empty: link with `reference_id` = project ID where `reference_id_type` is `PROJECT`.
+- Task area: `address_id` to `stg_address.locality_code`. Task date: `client_created_time` (milliseconds). Cycle and dose: `additional_details.fields`.
+- The tables are sorted by record ID, so filtering by campaign, date or area is slow at scale. A prepared table sorted by tenant, campaign, date and area would fix that.
+
 ## Sample report columns
 | Report | Columns |
 | --- | --- |

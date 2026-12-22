@@ -6,4 +6,4 @@
 4. Never read individual beneficiary records. Use table structures and aggregated totals.
 5. Use a read-only database account for application code.
 6. Change the shared contracts only after the people who depend on them agree.
-7. Commit or push only when your user asks.
+7. Commit or push only when your user asks. Keep commits small and focused, and add an entry to `CHANGELOG.md` with every change.
