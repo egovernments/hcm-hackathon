@@ -186,6 +186,10 @@
         return {runinfo: 'Campaign so far · Day ' + c.today + ' of ' + c.total_days, html,
           status: '<span class="pill p-info">Day ' + c.today + ' of ' + c.total_days + '</span>' + (left ? '<span class="pill p-med">' + left + (left === 1 ? ' day' : ' days') + ' not started</span>' : '')};
       },
+      next(t, g) { // what the team does tomorrow, from the service's plan; a plain line while a change is still being saved
+        const pt = ((views[S.day].plan || {}).teams || []).find((x) => x.id === t.id);
+        return pt && pt.next && pt.target === g.v ? pt.next.slice(0, pt.next.length - pt.tell.length).map(esc) : ['Reach ' + fmt(g.v) + ' children.'];
+      },
       wellBadly(d) {
         const s = sums[d], rows = (a) => (a.length ? a : ['Nothing to list.']).map((x) => [esc(x), '']);
         return gbl('g', 'What went well', rows(s.went_well)) + gbl('b', 'What went badly', rows(s.went_badly));
