@@ -3,7 +3,7 @@
 // On sample data: today's decisions, plan changes, the second run and the plan confirmation are written through
 // the API and restored on reload; the figures on screen are the mock's, which the sample data matches.
 // On real data: the teams, figures, risks, actions and summaries of Close the day and Day summary come from the API.
-// Today so far reads the API where the data source has it. Campaign summary is not on the API yet and is switched off.
+// Today so far reads the API where the data source has it. Campaign summary shows the campaign so far from the service's stored runs.
 // /?reset=1 starts today again: always on sample data, on real data only when the service was started with DEMO_RESET=1.
 /* global S, T, R, TD, RD, TO, LIVE, fmt, TODAY:writable, DAYS:writable, RX:writable, draw, log, esc, gbl, ic */
 (() => {
@@ -13,7 +13,7 @@
   let SENSITIVE = {r4: 2}; // an action that affects a person's pay: the supervisor must confirm
   let connected = false, last = null, queue = Promise.resolve(), failed = '';
   const views = {}, sums = {};
-  let liveOn = false, resetNote = '';
+  let liveOn = false, resetNote = '', camp = null, campAt = 0;
 
   const chip = document.createElement('div');
   chip.id = 'sps-chip';
@@ -145,23 +145,66 @@
           q.map((r) => r.place).join(', ') + '</span><button class="btn" data-go="2">' + ic('phone') + 'Contact options</button></div></div>' : '') +
           (miss.length ? '<div class="pb"><span class="small">Not checked on this data: ' + miss.map(esc).join(' ') + '</span></div>' : '');
       },
+      campaign() { // the campaign so far, from the service's stored runs
+        if (Date.now() - campAt > 3000) {
+          campAt = Date.now();
+          call('GET', '/api/campaign/summary').then((c) => { const was = JSON.stringify(camp); camp = c; if (S.view === 'end' && was !== JSON.stringify(c)) draw(); }).catch(() => {});
+        }
+        const c = camp, pct = (a, b) => (b ? Math.round(a / b * 100) : 0), dayPlan = c.days.length ? c.days[0].planned : 0;
+        const late = c.finish_day && c.finish_day > c.total_days ? c.finish_day - c.total_days : 0, left = c.total_days - c.today;
+        const risks = c.days.reduce((a, d) => a + d.risks, 0), decided = c.days.reduce((a, d) => a + d.decided, 0);
+        const all = Array.from({length: c.total_days}, (_, i) => c.days.find((d) => d.day === i + 1) || {day: i + 1}), mx = Math.max(dayPlan, ...c.days.map((d) => d.done)) * 1.15 || 1;
+        const kind = (p) => (p >= 95 ? ['p-ok', 'On plan', 'var(--ok)'] : p >= 85 ? ['p-med', 'Short', 'var(--med)'] : ['p-high', 'Well short', 'var(--high)']);
+        const well = [], badly = [];
+        c.days.filter((d) => d.percent >= 90).forEach((d) => well.push(['Day ' + d.day + ' met the plan.', fmt(d.done) + ' of ' + fmt(d.planned) + ' (' + d.percent + '%).']));
+        if (c.days.length > 1 && c.days[c.days.length - 1].percent > c.days[0].percent) well.push(['The pace rose.', 'From ' + c.days[0].percent + '% of the day\'s plan on Day 1 to ' + c.days[c.days.length - 1].percent + '% on Day ' + c.today + '.']);
+        c.teams.filter((t) => pct(t.done, t.planned) >= 95).forEach((t) => well.push([esc(t.name) + ' is on plan.', fmt(t.done) + ' of ' + fmt(t.planned) + '.']));
+        if (decided) well.push([decided + ' of ' + risks + ' risks have a decision.', '']);
+        badly.push([fmt(c.left) + ' children are still to reach.', left + (left === 1 ? ' day is' : ' days are') + ' left after today.']);
+        if (late) badly.push(['The campaign is behind.', 'At this pace the work runs to Day ' + c.finish_day + ', ' + late + (late === 1 ? ' day' : ' days') + ' past the planned end.']);
+        const short = c.teams.filter((t) => pct(t.done, t.planned) < 85).sort((a, b) => pct(a.done, a.planned) - pct(b.done, b.planned));
+        if (short.length > 3) badly.push([short.length + ' of ' + c.teams.length + ' teams are well short of their plan.', 'Lowest: ' + esc(short[0].name) + ', ' + fmt(short[0].done) + ' of ' + fmt(short[0].planned) + ' (' + pct(short[0].done, short[0].planned) + '%).']);
+        else short.forEach((t) => badly.push([esc(t.name) + ' is well short.', fmt(t.done) + ' of ' + fmt(t.planned) + ' (' + pct(t.done, t.planned) + '%).']));
+        if (risks - decided) badly.push([(risks - decided) + ' risks have no decision yet.', '']);
+        const html = '<div class="panel"><div class="ph"><h3 class="grow">The campaign so far</h3><span class="small">' + esc(views[DAY].campaign || '') + ' · counts only</span></div><div class="pb"><div class="kp k4">' +
+          '<div><span class="label">Children reached</span><span class="big">' + c.percent + '%</span><span class="small num">' + fmt(c.done) + ' of ' + fmt(c.target) + '</span></div>' +
+          '<div><span class="label">Still to reach</span><span class="big">' + fmt(c.left) + '</span><span class="small">' + left + (left === 1 ? ' day' : ' days') + ' left after today</span></div>' +
+          '<div><span class="label">Finish at this pace</span><span class="big">' + (c.finish_day ? 'Day ' + c.finish_day : '?') + '</span><span class="small">Planned end: Day ' + c.total_days + '</span></div>' +
+          '<div><span class="label">Risks decided</span><span class="big">' + decided + ' of ' + risks + '</span><span class="small">' + (risks - decided) + ' still open</span></div></div></div></div>' +
+          '<div class="sumgrid"><div class="panel"><div class="ph"><h3 class="grow">Children reached each day</h3><span class="small">Dashed line: the day\'s plan, ' + fmt(dayPlan) + '</span></div><div class="pb">' +
+          '<div><div class="colc"><div class="tl" style="bottom:' + (dayPlan / mx * 100) + '%"></div>' + all.map((d) => (d.done === undefined
+            ? '<div class="c1" title="Day ' + d.day + ': not started"><b class="small">not started</b><i style="height:0"></i></div>'
+            : '<div class="c1" title="Day ' + d.day + ': ' + fmt(d.done) + ' children, plan ' + fmt(d.planned) + '"><b>' + fmt(d.done) + '</b><i style="height:' + (d.done / mx * 100) + '%"></i></div>')).join('') +
+          '</div><div class="colx">' + all.map((d) => '<span>Day ' + d.day + '</span>').join('') + '</div></div>' +
+          '<span class="small">Each day is counted as of its evening run. Records that arrive later are added when that day is refreshed.</span></div></div>' +
+          '<div class="panel"><div class="ph"><h3 class="grow">By team · Day 1 to Day ' + c.today + '</h3><span class="small">Against the plan for these days</span></div><div class="pb">' + c.teams.map((t) => {
+            const p = pct(t.done, t.planned), k = kind(p);
+            return '<div><div class="row between" style="margin-bottom:5px"><span class="strong">' + esc(t.name) + '</span><span class="row"><span class="small num">' + fmt(t.done) + ' of ' + fmt(t.planned) + ' · ' + p + '%</span><span class="pill ' + k[0] + '">' + k[1] + '</span></span></div>' +
+              '<div class="track" title="' + esc(t.name) + ': ' + fmt(t.done) + ' of ' + fmt(t.planned) + '" style="--f:' + k[2] + '"><i style="width:' + Math.min(100, p) + '%"></i></div></div>';
+          }).join('') + '</div></div></div>' +
+          '<div class="gb">' + gbl('g', 'What went well', well.length ? well : [['Nothing to list yet.', '']]) + gbl('b', 'What went badly', badly) + '</div>';
+        return {runinfo: 'Campaign so far · Day ' + c.today + ' of ' + c.total_days, html,
+          status: '<span class="pill p-info">Day ' + c.today + ' of ' + c.total_days + '</span>' + (left ? '<span class="pill p-med">' + left + (left === 1 ? ' day' : ' days') + ' not started</span>' : '')};
+      },
       wellBadly(d) {
         const s = sums[d], rows = (a) => (a.length ? a : ['Nothing to list.']).map((x) => [esc(x), '']);
         return gbl('g', 'What went well', rows(s.went_well)) + gbl('b', 'What went badly', rows(s.went_badly));
       },
     };
+    camp = await call('GET', '/api/campaign/summary');
+    campAt = Date.now();
     keysOf();
     show(DAY);
-    if (S.view === 'end' || (S.view === 'live' && !liveOn)) S.view = 'close';
+    if (S.view === 'live' && !liveOn) S.view = 'close';
     document.getElementById('days').innerHTML = days.map((d) => '<button data-d="' + d + '">Day ' + d + '</button>').join('');
     const label = document.querySelector('#daywrap .small');
     if (label) label.textContent = 'Day';
     document.querySelectorAll('#views button').forEach((b) => {
-      if ((b.dataset.v === 'live' && !liveOn) || b.dataset.v === 'end') { b.disabled = true; b.style.opacity = '.45'; b.title = 'Not on real data yet'; }
+      if (b.dataset.v === 'live' && !liveOn) { b.disabled = true; b.style.opacity = '.45'; b.title = 'Not on real data yet'; }
     });
     const note = document.querySelector('.note'), lede = document.querySelector('.lede');
     if (note) note.textContent = 'Web console: real campaign data, counts only · the phone screens below are still a mock';
-    if (lede) lede.textContent = (liveOn ? 'Today so far, Close the day and Day summary read the service.' : 'Close the day and Day summary read the service. Today so far is not on this data source.') + ' Campaign summary is not on real data yet.';
+    if (lede) lede.textContent = (liveOn ? 'Today so far, Close the day and Day summary read the service.' : 'Close the day and Day summary read the service. Today so far is not on this data source.') + ' Campaign summary shows the campaign so far.';
     const crumb = document.querySelector('.crumb');
     if (crumb) crumb.innerHTML = 'HCM Console › ' + esc(v.campaign || 'Campaign') + ' › <b id="crumbday"></b>';
     last = snap();

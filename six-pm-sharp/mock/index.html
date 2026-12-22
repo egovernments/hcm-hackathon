@@ -789,6 +789,8 @@ function drawSum(){
     <div class="panel"><div class="ph"><h3 class="grow">What you did about it</h3><span class="small">${nd} decisions</span></div><div class="pb">${nd?R.filter(r=>S.dec[r.id]!==undefined).map(r=>`<div class="tell"><span><b>${r.place}:</b> ${r.acts[S.dec[r.id]].l}</span></div>`).join(''):'<span class="small">No decisions yet. Open Close the day and choose the next actions.</span>'}
       ${R.length-nd?`<div class="warn">${ic('info')}<span>${R.length-nd} risks are still open and go into tomorrow.</span></div>`:''}</div>
       <div class="foot"><button class="btn brand grow" data-toclose="1">${RO()?'See the closed day':'Open Close the day'}${ic('arrow')}</button></div></div></div>`;
+  } else if(RX&&RX.campaign){
+    const c=RX.campaign();$('runinfo').textContent=c.runinfo;$('statusline').innerHTML=c.status;$('sumv').innerHTML=c.html;
   } else {
     const D=[1361,1537,2190,2310,2214],TT={T1:1742,T2:1690,T3:1655,T4:1402,T5:1561,T6:1562},sum=D.reduce((a,b)=>a+b,0),mx=2500,tp=PLAN*DAYS;
     $('runinfo').textContent='Campaign closed · Day 5 · final run';
@@ -824,9 +826,9 @@ function drawView(){
   document.querySelectorAll('#views button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===S.view));
   document.querySelectorAll('#days button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.d===S.day));
   $('live').hidden=!lv;$('steps').hidden=!cl;$('closecols').hidden=!cl;$('refresh').hidden=!cl||RO();$('sumv').hidden=!sm;$('daywrap').hidden=S.view==='end';
-  $('crumbday').textContent=S.view==='end'?'Campaign closed':'Day '+S.day+' of '+DAYS;
+  $('crumbday').textContent=S.view==='end'?(RX&&RX.campaign?'Campaign so far':'Campaign closed'):'Day '+S.day+' of '+DAYS;
   $('vtitle').textContent={live:'Today so far',close:'Close the day',sum:'Day summary',end:'Campaign summary'}[S.view];
-  $('vsub').textContent={live:'Where every team and person stands now, where the day is heading, and how to finish.',close:'Review today, choose the next actions, and set up tomorrow.',sum:'What went well, what went badly, and what was done about it today.',end:'How the whole campaign went, day by day and team by team.'}[S.view];
+  $('vsub').textContent={live:'Where every team and person stands now, where the day is heading, and how to finish.',close:'Review today, choose the next actions, and set up tomorrow.',sum:'What went well, what went badly, and what was done about it today.',end:RX&&RX.campaign?'How the campaign is going so far, day by day and team by team.':'How the whole campaign went, day by day and team by team.'}[S.view];
   const n=$('daynote');n.hidden=!RO()||S.view==='end';
   n.innerHTML=ic('info')+'<span><b>Day '+S.day+' is closed: view only.</b> It shows what was recorded and decided that day. Switch to Day '+TODAY+' to work on today.</span>';
   if(sm)drawSum();
