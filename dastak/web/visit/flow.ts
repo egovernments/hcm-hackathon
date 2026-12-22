@@ -20,6 +20,7 @@ import { headNameFromReply, headNameIn, reasonIn, type SkipReason } from './hear
 export const SAY = {
   ready: 'Dastak ready. Say Dastak at each door.',
   checking: 'Checking',
+  checkDosed: 'Check who already had a dose before giving any.',
   skipOnRevisit: 'This house is already recorded. Say Dastak done, or Dastak cancel.',
   stillOpen: 'Visit still open. Say Dastak confirm, skip or cancel.',
   noVisit: 'No visit open. Say Dastak at the door.',
@@ -357,6 +358,10 @@ export class VisitFlow {
 
   private async begin(visit: Visit, turn: number): Promise<void> {
     this.to('checking');
+    if (visit.householdId) {
+      await this.say(SAY.checkDosed);
+      if (turn !== this.turn) return;
+    }
     await this.sayWarnings(visit);
     if (turn !== this.turn) return;
     this.deps.voice.playTone('start');

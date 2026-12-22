@@ -162,7 +162,7 @@ test('possible match, then revisit: a visit on that household through done and c
 
   await s.run('dastak', 'dastak_revisit');
   assert.equal(s.flow.screen.state, 'visit');
-  assert.equal(s.voice.spoken.at(-1), MATCH, 'nothing more is said: straight to listening');
+  assert.equal(s.voice.spoken.at(-1), SAY.checkDosed);
 
   await s.run(say(TALK), 'dastak_done', 'dastak_confirm');
   const linked = { householdId: 'hh-7' };
