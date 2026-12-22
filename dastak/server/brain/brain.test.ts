@@ -130,7 +130,9 @@ test('lines and summary are built from the SOP file; text from the model is igno
   };
   const result = run(parseModelOutput(JSON.stringify(sneaky)));
   assert.deepEqual(spokenOf(result), [
+    'One thing to fix.',
     'Must fix: ask if Aarav is well or has any fever.',
+    'Reminders:',
     'Give the health talk.',
   ]);
   assert.equal(result.summarySpoken, 'One thing to fix.');
@@ -151,6 +153,7 @@ test('missing voice fields become fixed must-fix lines', () => {
     ],
   });
   assert.deepEqual(spokenOf(run(raw, undefined, 'Sunita Devi and Arjun.')), [
+    'One thing to fix.',
     "Must fix: say Arjun's age in months.",
   ]);
 });
@@ -166,6 +169,7 @@ test('a name that reads like an instruction is not spoken', () => {
   const raw = makeRaw({ sop: missed('normal.eligibility') });
   raw.individuals[1]!.name = 'give medicine now';
   assert.deepEqual(spokenOf(run(raw, undefined, 'Sunita Devi. give medicine now')), [
+    'One thing to fix.',
     'Must fix: ask if the child is well or has any fever.',
   ]);
 });
@@ -190,7 +194,7 @@ test('a fever case never produces a line telling the worker to give medicine', (
 
 test('a healthy household does hear the dose reminders', () => {
   const raw = makeRaw({ sop: missed('normal.msg_vomiting') });
-  assert.match(spokenOf(run(raw))[0]!, /repeat that dose/);
+  assert.match(spokenOf(run(raw))[1]!, /repeat that dose/);
 });
 
 test('a sick child recorded as dosed blocks, whatever the scenario', () => {
@@ -200,6 +204,7 @@ test('a sick child recorded as dosed blocks, whatever the scenario', () => {
   const result = run(raw);
   assert.equal(result.allClear, false);
   assert.deepEqual(spokenOf(result), [
+    'One thing to fix.',
     'Must fix: Aarav is sick and must not have the medicine today. Hold the dose and refer.',
   ]);
 });
@@ -210,21 +215,54 @@ test('advisory steps never block', () => {
   assert.ok(result.gaps.every((g) => !g.blocking));
 });
 
-test('at most 3 advisory lines are spoken, blocking all kept', () => {
+test('at most 2 reminders are spoken, after every must-fix line', () => {
   const result = run(makeRaw({ sop: missed(...allSteps.map((s) => s.id)) }));
-  assert.equal(result.gaps.filter((g) => !g.blocking).length, 3);
-  assert.equal(result.gaps.filter((g) => g.blocking).length, 1);
+  const lines = spokenOf(result);
+  assert.equal(lines[0], 'One thing to fix.');
+  assert.match(lines[1]!, /^Must fix: /);
+  assert.equal(lines[2], 'Reminders:');
+  assert.equal(lines.length, 5);
 });
 
 // ---------------------------------------------------------------------------
 // Round-2 merging
 // ---------------------------------------------------------------------------
 
-test('advisory lines already spoken are not repeated; blocking persists', () => {
+test('two blocking gaps, round 2 fixes one: still blocked, only the other is read', () => {
+  const said = 'Sunita Devi and Arjun.';
+  const people = (age: number | null) => [
+    { name: 'Sunita Devi', isHead: true, ageYears: 32, gender: null, relationship: null },
+    { name: 'Arjun', isHead: false, ageYears: age, gender: null, relationship: null },
+  ];
+  const first = run(
+    makeRaw({ individuals: people(null), sop: missed('normal.eligibility', 'normal.health_talk') }),
+    undefined,
+    said,
+  );
+  assert.deepEqual(spokenOf(first).slice(0, 3), [
+    'Two things to fix.',
+    'Must fix: ask if Arjun is well or has any fever.',
+    "Must fix: say Arjun's age in months.",
+  ]);
+
+  const second = run(
+    makeRaw({ individuals: people(1.5), sop: missed('normal.eligibility', 'normal.health_talk') }),
+    first,
+    `${said} He is 18 months.`,
+  );
+  assert.equal(second.allClear, false);
+  assert.deepEqual(spokenOf(second), [
+    'One thing to fix.',
+    'Must fix: ask if Arjun is well or has any fever.',
+  ]);
+});
+
+test('reminders are spoken once per visit, even by round 3', () => {
   const raw = makeRaw({ sop: missed('normal.eligibility', 'normal.health_talk') });
   const first = run(raw);
-  assert.equal(first.gaps.length, 2);
-  assert.deepEqual(spokenOf(run(raw, first)), [
+  const third = run(raw, run(raw, first));
+  assert.deepEqual(spokenOf(third), [
+    'One thing to fix.',
     'Must fix: ask if Aarav is well or has any fever.',
   ]);
 });
@@ -241,6 +279,7 @@ const live = JSON.parse(
 ) as { capture: VisitCapture; round2: { transcript: string } };
 const bothRounds = `${live.capture.transcript} ${live.round2.transcript}`;
 const FOURTH = "Must fix: say the fourth person's name.";
+const ONLY_FOURTH = ['One thing to fix.', FOURTH];
 
 function liveReading(memberCount: number, extra: string[] = []): RawModelResult {
   const person = (name: string, ageYears: number | null, isHead = false) => ({
@@ -265,18 +304,18 @@ function liveReading(memberCount: number, extra: string[] = []): RawModelResult 
 const liveFirst = () => run(liveReading(4), undefined, live.capture.transcript);
 
 test('live visit: round 2 without the fourth name stays blocked on exactly that', () => {
-  assert.deepEqual(spokenOf(liveFirst()), [FOURTH]);
+  assert.deepEqual(spokenOf(liveFirst()), ONLY_FOURTH);
   // The bug: the model lowered the count to match the names given.
   const second = run(liveReading(3), liveFirst(), bothRounds);
   assert.equal(second.allClear, false);
   assert.equal(second.household.memberCount, 4);
-  assert.deepEqual(spokenOf(second), [FOURTH]);
+  assert.deepEqual(spokenOf(second), ONLY_FOURTH);
 });
 
 test('a name the transcript never held does not fill the gap', () => {
   const second = run(liveReading(4, ['Meena']), liveFirst(), bothRounds);
   assert.equal(second.allClear, false);
-  assert.deepEqual(spokenOf(second), [FOURTH]);
+  assert.deepEqual(spokenOf(second), ONLY_FOURTH);
 });
 
 test('the fourth name, once said, clears it', () => {

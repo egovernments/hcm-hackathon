@@ -47,6 +47,10 @@
       }
     },
     "summary": {
+      "reminders": {
+        "spoken": "Reminders:",
+        "draft": true
+      },
       "allGood": {
         "spoken": "All good.",
         "draft": true

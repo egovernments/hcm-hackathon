@@ -264,9 +264,9 @@ async function main(): Promise<void> {
       const result2 = await analyseVisit(capture2, result);
       const ms2 = Date.now() - t1;
       const l2 = checkExpectations(fixture.round2.expected, result2);
-      const r1Advisory = new Set(result.gaps.filter((g) => !g.blocking).map((g) => norm(g.spoken)));
-      for (const g of result2.gaps) {
-        if (!g.blocking && r1Advisory.has(norm(g.spoken))) l2.push(`advisory repeated in round 2: "${g.spoken}"`);
+      const reminded = result.gaps.some((g) => g.spoken === 'Reminders:');
+      if (reminded && result2.gaps.some((g) => g.spoken === 'Reminders:')) {
+        l2.push('reminders spoken again in round 2');
       }
       if (l2.length === 0) round2Ok += 1;
       console.log(`${l2.length === 0 ? '✓' : '✗'} ${fixture.name} round 2 (${ms2} ms)`);

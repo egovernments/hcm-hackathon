@@ -10,7 +10,8 @@
  *  - fewer names than members is itself blocking;
  *  - round 2+ can only supply facts, never take them back (merge.ts);
  *  - no dose instruction is spoken in a household with a sick child;
- *  - at most 3 advisory gaps are spoken, and none is repeated on round 2+;
+ *  - read-back order: "N things to fix.", every "Must fix:" line, then
+ *    "Reminders:" with at most 2 advisory lines, once per visit;
  *  - allClear is true exactly when nothing blocking remains.
  */
 
@@ -29,7 +30,10 @@ import {
   safeName,
 } from './wording';
 
-const MAX_ADVISORY_SPOKEN = 3;
+const MAX_REMINDERS = 2;
+
+/** The phone passes this back as `previous`; the extra field rides along. */
+export type BrainResult = VisitResult & { remindersSpoken?: boolean };
 
 function norm(s: string): string {
   return s.toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
@@ -209,13 +213,33 @@ function toDeliveryLines(raw: RawModelResult, config: BrainTenantConfig): Delive
   });
 }
 
+/** The read-back: a heading line before each group, so the phone needs no logic. */
+function readback(
+  blocking: Gap[],
+  reminders: Gap[],
+  config: BrainTenantConfig,
+): Gap[] {
+  const heading = (spoken: string): Gap => ({
+    type: 'evidence',
+    blocking: false,
+    priority: 1,
+    spoken,
+  });
+  return [
+    ...(blocking.length ? [heading(fixCountLine(config.lines, blocking.length)), ...blocking] : []),
+    ...(reminders.length
+      ? [heading(config.lines.summary.reminders.spoken), ...reminders]
+      : []),
+  ];
+}
+
 /** Turn a parsed model result into the wire VisitResult. */
 export function toVisitResult(
   reading: RawModelResult,
   capture: VisitCapture,
   config: BrainTenantConfig,
-  previous?: VisitResult,
-): VisitResult {
+  previous?: BrainResult,
+): BrainResult {
   const raw = mergeWithPrevious(reading, previous, capture.transcript);
   const scenario = config.sopScenarios.find((s) => s.id === raw.scenario.id);
   const facts = childFacts(raw, config);
@@ -230,10 +254,8 @@ export function toVisitResult(
 
   const all = [...sopGaps(reports, raw, facts), ...fieldGaps(raw, config, facts)];
   const blocking = all.filter((g) => g.blocking);
-  const spokenBefore = new Set(previous?.gaps.map((g) => norm(g.spoken)) ?? []);
-  const advisory = all
-    .filter((g) => !g.blocking && !spokenBefore.has(norm(g.spoken)))
-    .slice(0, MAX_ADVISORY_SPOKEN);
+  const reminded = previous?.remindersSpoken === true;
+  const reminders = reminded ? [] : all.filter((g) => !g.blocking).slice(0, MAX_REMINDERS);
 
   const individuals = raw.individuals.map((p) => ({
     name: p.name,
@@ -273,7 +295,8 @@ export function toVisitResult(
       fever: e.fever,
       spaqRecently: e.spaqRecently,
     })),
-    gaps: [...blocking, ...advisory],
+    gaps: readback(blocking, reminders, config),
+    remindersSpoken: reminded || reminders.length > 0,
     hcmOutcome: raw.hcmOutcome,
     allClear: blocking.length === 0,
     summarySpoken: blocking.length
