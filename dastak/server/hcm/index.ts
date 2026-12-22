@@ -17,7 +17,8 @@ import type { HcmClient } from './client';
 export * from './client';
 export { clientRef, isDastakRef, DASTAK_PREFIX, REF_SUFFIX } from './refs';
 export { FixtureHcmClient, FIXTURE_HOUSEHOLD } from './fixture';
-export { LiveHcmClient, HCM_PATHS, metresToSearchRadiusKm } from './live';
+export { LiveHcmClient, HCM_PATHS, metresToSearchRadiusKm, dateOfBirthFromAge } from './live';
+export { symptomForReason, visitRefs, isDuplicate, CLOSED_HOUSEHOLD_MEMBER_COUNT } from './write';
 export { distanceMetres } from './geo';
 export { hcmHost } from './http';
 

@@ -17,9 +17,15 @@
  * The one piece of real behaviour is `searchHouseholdsNear`, which measures
  * actual distances against a fixed household so the duplicate check's
  * boundary behaviour can be exercised without the sandbox.
+ *
+ * `writeVisit` and `writeSkip` are NOT reimplemented here. Both clients run
+ * the same plan from `write.ts`, so "one child dosed, a sibling referred"
+ * produces the same records whichever client answers — the fixture differs
+ * only in the project id, the variant ids and the fact that nothing leaves
+ * the process.
  */
 
-import type { VisitCapture, VisitResult } from '../../contracts';
+import type { SkipRecord, VisitCapture, VisitResult } from '../../contracts';
 import type {
   BeneficiaryInput,
   BeneficiaryRecord,
@@ -34,12 +40,20 @@ import type {
   NearbyHousehold,
   ReferralInput,
   ReferralRecord,
+  SkipReceipt,
   TaskInput,
   TaskRecord,
+  VisitLookup,
   VisitReceipt,
 } from './client';
 import { distanceMetres } from './geo';
-import { clientRef, REF_SUFFIX } from './refs';
+import {
+  DEFAULT_MAX_INDIVIDUALS,
+  visitRefs,
+  writeSkip as planSkip,
+  writeVisit as planVisit,
+  type WriteContext,
+} from './write';
 
 /**
  * The one household the fixture knows about, and the point `searchHouseholdsNear`
@@ -165,111 +179,54 @@ export class FixtureHcmClient implements HcmClient {
   }
 
   /**
-   * The same ordering the live client uses, so a caller written against the
-   * fixture does not have to change when it is pointed at the sandbox.
+   * The fixture's project and product variants.
+   *
+   * Obviously fake on purpose — `fixture-project-0001` can never be mistaken
+   * for a sandbox project id in a log or a report — but it goes through the
+   * same `write.ts` plan the live client does, so a household with one child
+   * dosed and a sibling referred produces the same shape either way.
    */
-  async writeVisit(capture: VisitCapture, result: VisitResult): Promise<VisitReceipt> {
-    const notes: string[] = [];
-
-    const individuals: IndividualRecord[] = [];
-    for (const [index, person] of result.individuals.entries()) {
-      individuals.push(
-        await this.createIndividual({
-          clientReferenceId: clientRef(capture.visitId, REF_SUFFIX.individual(index)),
-          name: person.name,
-          ...(person.gender ? { gender: person.gender } : {}),
-          ...(person.age !== undefined ? { age: person.age } : {}),
-        }),
-      );
-    }
-
-    const household = await this.createHousehold({
-      clientReferenceId: clientRef(capture.visitId, REF_SUFFIX.household),
-      memberCount: result.household.memberCount,
-      lat: result.household.lat,
-      lng: result.household.lng,
-      accuracyM: capture.gps.accuracyM,
-      ...(result.household.boundaryCode ? { boundaryCode: result.household.boundaryCode } : {}),
-      ...(result.household.landmark ? { landmark: result.household.landmark } : {}),
-    });
-
-    const members: MemberRecord[] = [];
-    for (const [index, person] of result.individuals.entries()) {
-      members.push(
-        await this.addMember({
-          clientReferenceId: clientRef(capture.visitId, REF_SUFFIX.member(index)),
-          householdClientReferenceId: household.clientReferenceId,
-          householdId: household.id,
-          individualClientReferenceId: individuals[index]!.clientReferenceId,
-          individualId: individuals[index]!.id,
-          isHeadOfHousehold: person.isHead,
-        }),
-      );
-    }
-
-    const beneficiary = await this.createBeneficiary({
-      clientReferenceId: clientRef(capture.visitId, REF_SUFFIX.beneficiary),
-      projectId: 'fixture-project-0001',
-      beneficiaryClientReferenceId: household.clientReferenceId,
-      beneficiaryId: household.id,
-      dateOfRegistration: Date.parse(capture.endedAt) || Date.now(),
-    });
-
-    let task: TaskRecord | null = null;
-    if (result.hcmOutcome === 'referred') {
-      // Referring writes no task at all. `BENEFICIARY_REFERRED` exists in the
-      // enum but nothing in HCM or the reference app ever writes it.
-      notes.push('referred: no task written, only an HFReferral');
-    } else {
-      task = await this.createTask({
-        clientReferenceId: clientRef(capture.visitId, REF_SUFFIX.task),
-        projectId: beneficiary.projectId,
-        projectBeneficiaryClientReferenceId: beneficiary.clientReferenceId,
-        projectBeneficiaryId: beneficiary.id,
-        status: result.hcmOutcome === 'delivered' ? 'ADMINISTRATION_SUCCESS' : 'CLOSED_HOUSEHOLD',
-        actualStartDate: Date.parse(capture.startedAt) || Date.now(),
-        actualEndDate: Date.parse(capture.endedAt) || Date.now(),
-        // Per-child delivery lines; the fixture store takes the product name
-        // as the variant id placeholder. No deliveryComment - the campaign
-        // has no comment fields.
-        resources:
-          result.hcmOutcome === 'delivered'
-            ? result.delivery
-                .filter((line) => line.status !== 'not_due')
-                .map((line) => ({
-                  productVariantId: line.product,
-                  quantity: 1,
-                  isDelivered: line.status === 'delivered',
-                }))
-            : [],
-        lat: result.household.lat,
-        lng: result.household.lng,
-        additionalFields: { scenario: result.scenario.id },
-      });
-    }
-
-    const referrals: ReferralRecord[] = [];
-    if (result.hcmOutcome === 'referred') {
-      referrals.push(
-        await this.createReferral({
-          clientReferenceId: clientRef(capture.visitId, REF_SUFFIX.referral(0)),
-          symptom: 'FEVER',
-          ...(individuals[0] ? { beneficiaryId: individuals[0].id } : {}),
-        }),
-      );
-    }
-
-    notes.push('fixture client: nothing was written to HCM');
-
+  private writeContext(): WriteContext {
     return {
-      visitId: capture.visitId,
-      household,
-      individuals,
-      members,
-      beneficiary,
-      task,
-      referrals,
-      notes,
+      projectId: 'fixture-project-0001',
+      // The product NAME stands in for the variant id. A caller that mixes
+      // the two up therefore fails here rather than three calls into HCM.
+      productVariantId: (productName: string): string => `fixture-variant-${productName}`,
+    };
+  }
+
+  async writeVisit(capture: VisitCapture, result: VisitResult): Promise<VisitReceipt> {
+    const receipt = await planVisit(this, this.writeContext(), capture, result);
+    receipt.notes.push('fixture client: nothing was written to HCM');
+    return receipt;
+  }
+
+  async writeSkip(skip: SkipRecord): Promise<SkipReceipt> {
+    const receipt = await planSkip(this, this.writeContext(), skip);
+    receipt.notes.push('fixture client: nothing was written to HCM');
+    return receipt;
+  }
+
+  /**
+   * The fixture keeps no store, so a lookup finds the one fixed household and
+   * nothing else. Enough to let a caller exercise the "find it again" path
+   * without the sandbox; not enough to prove anything about HCM, which is
+   * what `test:hcm` is for.
+   */
+  async findVisit(
+    visitId: string,
+    maxIndividuals: number = DEFAULT_MAX_INDIVIDUALS,
+  ): Promise<VisitLookup> {
+    const refs = visitRefs(visitId, maxIndividuals);
+    return {
+      household:
+        refs.household === FIXTURE_HOUSEHOLD.clientReferenceId
+          ? { ...FIXTURE_HOUSEHOLD }
+          : null,
+      individuals: [],
+      beneficiaries: [],
+      tasks: [],
+      referrals: [],
     };
   }
 }
