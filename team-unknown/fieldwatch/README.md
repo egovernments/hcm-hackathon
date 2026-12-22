@@ -51,7 +51,7 @@ The campaign data has no supervisors, so with `FIELDWATCH_DEMO=true` the engine 
 - Optional: `FIELDWATCH_DEMO_LEVELS=four,three` names the boundary levels of field and district supervisors (from
   `FIELDWATCH_AREA_LEVELS`), for a state whose hierarchy differs. Unset, the rules in the table above apply.
 - Login and `GET /api/me` also return `assignments`: area, level and the HCM role code (`FIELD_SUPERVISOR`,
-  `DISTRICT_SUPERVISOR`, `NATIONAL_SUPERVISOR`, changeable with `FIELDWATCH_ROLES`). Access still uses the level.
+  `DISTRICT_SUPERVISOR`, `CAMPAIGN_MANAGER`, changeable with `FIELDWATCH_ROLES`). Access still uses the level.
 
 ## Test it
 
@@ -83,14 +83,14 @@ credentials and never read a real database, also not in a shell where `.env` is 
 ## Add a check
 
 1. Write a class that implements `Check`, with tests just below, at and just above its limit. Name the evidence fields as in
-   `../field-watch/api-contract/README.md`, because the dashboard has a label for each of them.
+   `EVIDENCE_LABELS` in `../fieldwatch-ui/src/utils/constants.js`, because the dashboard has a label for each of them.
 2. If it needs other data, inject `HcmDatabase` and load it in your own class, as described below. Do not change `Delivery` or `DeliverySource`, because every check uses them. Compare arrival times with `CampaignDay.now()`.
 3. Set `enabled: true` for its rule. The engine will not start if an enabled rule has no class.
 
 ## Read HCM's database
 
 The campaign records come from HCM's own Postgres tables, through the read-only `DATABASE_URL`. The flags are in our own
-database (`FIELDWATCH_DB_URL`), because that login cannot write.
+schema (`FIELDWATCH_DB_URL`), with a login that may write there, because the `DATABASE_URL` login cannot.
 
 - `hcm.query(sql, row)` runs one SELECT in the schema of the state in `FIELDWATCH_TENANT`, so table names need no prefix.
   It can use `:tenant`, `:campaign`, `:salt`, `:day_start`, `:day_end` and `:replay_end`.

@@ -8,6 +8,8 @@ spring:
   mvc.formcontent.filter.enabled: false
   datasource:
     url: ${FIELDWATCH_DB_URL}
+    # Each team has 10 connections to the hackathon database, and HcmDatabase takes 2 of them.
+    hikari.maximum-pool-size: ${FIELDWATCH_DB_POOL:5}
     username: ${FIELDWATCH_DB_USER:}
     password: ${FIELDWATCH_DB_PASSWORD:}
   # Each person numbers migrations in their own range, so they may arrive in any order.
@@ -37,7 +39,7 @@ fieldwatch:
     max-failures: 5
     lockout: 30m   # same cool-down as egov-user
     # HCM role codes for levels 1, 2 and 3. Shown to the dashboard; access still uses the level.
-    roles: ${FIELDWATCH_ROLES:FIELD_SUPERVISOR,DISTRICT_SUPERVISOR,NATIONAL_SUPERVISOR}
+    roles: ${FIELDWATCH_ROLES:FIELD_SUPERVISOR,DISTRICT_SUPERVISOR,CAMPAIGN_MANAGER}
   # Demo supervisors made from the campaign's areas. All of them sign in with one password hash.
   demo:
     enabled: ${FIELDWATCH_DEMO:false}

@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * The scoreboard: how flags in the viewer's own areas are handled, in total, per rule and per area.
- * Never per worker or per supervisor. Field names follow api-contract/openapi.yaml, which the dashboard uses.
+ * Never per worker or per supervisor. Field names match what the dashboard's scoreboard reads (team-unknown/fieldwatch-ui).
  */
 @RestController
 @Tag(name = "3. Metrics")

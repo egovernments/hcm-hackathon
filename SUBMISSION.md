@@ -47,7 +47,7 @@ A field supervisor who looks after many health workers in one area. Today unusua
 | Email alerts and escalation | Works on a laptop through HCM's own `egov-notification-mail` and a test inbox, with the campaign clock running. No real mail server is connected yet, and nothing escalates on the sandbox while its clock stands still |
 | React dashboard | Works, run locally: sign-in, flag list, flag card and every move. The map, rules, replay and scoreboard screens wait for engine calls |
 | AI wording and suggested limits | Planned |
-| Sandbox deployment | Works: the engine, reading HCM's Postgres, and its own Postgres for flags. The dashboard is not deployed yet |
+| Sandbox deployment | Works: the engine reads HCM's Postgres. Flags are kept in a small Postgres container for now, and will move to our own schema in the hackathon database so they survive a redeploy. The dashboard is not deployed yet |
 
 ## Data
 
@@ -77,7 +77,7 @@ Nine of them read a small made-up HCM database: day limits, duplicates, other ca
 
 The newest ones cover the run loop when a database is away, the working hours limit, deadlines, what anyone can do without signing in, and requests that are too large or malformed.
 
-Run `npm test` in the `web` folder. The 19 tests cover sign-in, read-only flags, the fields each move needs, conflicting edits, hidden evidence and hourly counts.
+Run `npm test` in the `fieldwatch-ui` folder. The 19 tests cover sign-in, read-only flags, the fields each move needs, conflicting edits, hidden evidence and hourly counts.
 
 ## Security
 
