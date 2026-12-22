@@ -48,11 +48,13 @@ export const buildCalendarCampaignDetails = (sentDetails = {}, savedDetails = {}
   })),
 });
 
-const withTimeout = (promise) =>
-  Promise.race([
-    promise,
-    new Promise((_, reject) => setTimeout(() => reject(new Error("CAMPAIGN_CALENDAR_TIMEOUT")), CALENDAR_TIMEOUT_MS)),
-  ]);
+const withTimeout = (promise) => {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error("CAMPAIGN_CALENDAR_TIMEOUT")), CALENDAR_TIMEOUT_MS);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+};
 
 const callCalendar = (endpoint, campaignDetails) =>
   withTimeout(
