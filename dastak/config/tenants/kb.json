@@ -34,101 +34,248 @@
 
   "duplicateRadiusM": 30,
 
+  "_hcmOutcomesComment": [
+    "How each hcmOutcome becomes a project task. Tenant-configurable because",
+    "campaigns genuinely disagree: the SMC flows record a refusal as",
+    "BENEFICIARY_REFUSED while the Polio flows record the same field action as",
+    "ADMINISTRATION_FAILED. We use the semantically correct value.",
+    "",
+    "'resources' is not a style choice. HCM couples resources and status in",
+    "BOTH directions: a status in its no-resource list MUST have empty",
+    "resources, and any other status MUST have some. Getting it backwards is a",
+    "non-recoverable rejection.",
+    "",
+    "ineligible is the sharp edge: INELIGIBLE is NOT in HCM's no-resource list,",
+    "so a task carrying it needs resources - even though the reference app",
+    "sends none. See specs/SUMMARY.md section d."
+  ],
+
+  "hcmOutcomes": {
+    "delivered": {
+      "taskStatus": "ADMINISTRATION_SUCCESS",
+      "resources": "required",
+      "note": "isDelivered true on each line."
+    },
+    "refused": {
+      "taskStatus": "BENEFICIARY_REFUSED",
+      "resources": "empty",
+      "note": "In HCM's no-resource list."
+    },
+    "closed": {
+      "taskStatus": "CLOSED_HOUSEHOLD",
+      "resources": "empty",
+      "note": "In HCM's no-resource list."
+    },
+    "ineligible": {
+      "taskStatus": "INELIGIBLE",
+      "resources": "required",
+      "note": "NOT in HCM's no-resource list, so resources must be present with isDelivered false. Needs a live probe against the sandbox."
+    },
+    "referred": {
+      "taskStatus": null,
+      "resources": "empty",
+      "note": "No task. Writes an HFReferral. If the rest of the household was still served, that delivery is a separate task with the delivered outcome. BENEFICIARY_REFERRED exists in the enum but nothing in HCM or the reference app ever writes it."
+    }
+  },
+
+  "referral": {
+    "mdmsSchemaCode": "HCM.REFERRAL_REASONS",
+    "_comment": "Read live from MDMS; these four are the reference app's hardcoded fallback and the only ones with follow-up flows wired up.",
+    "fallbackReasons": ["FEVER", "SICK", "DRUG_SE_CC", "DRUG_SE_PC"]
+  },
+
+  "_mandatoryFieldsComment": [
+    "Every field HCM requires, and where Dastak gets it. Sourced from the",
+    "bean validation annotations and validator classes cited in",
+    "specs/SUMMARY.md sections b and c.",
+    "",
+    "askByVoice is the point of this list. Only an askByVoice:true field can",
+    "ever become a spoken 'mandatory_field' gap. A system-generated individual",
+    "ID is mandatory for HCM and must never be read out at a door, so the",
+    "system-generated fields are listed here explicitly rather than omitted —",
+    "being absent from the list and being excluded from it look the same",
+    "otherwise."
+  ],
+
   "mandatoryFields": [
     {
       "entity": "household",
       "field": "tenantId",
       "source": "config",
       "askByVoice": false,
-      "note": "Always 'kb' here. From TENANT."
+      "note": "@NotNull, 2-1000 chars. Always 'kb' here, from TENANT."
     },
     {
       "entity": "household",
       "field": "clientReferenceId",
       "source": "system",
       "askByVoice": false,
-      "note": "Dastak generates a UUID per visit. Offline-first idempotency key; never spoken."
+      "note": "Client-generated; HCM has no setter for it. Max 64 chars, unique. Derived from visitId so a retry cannot create a second household."
     },
     {
       "entity": "household",
       "field": "memberCount",
       "source": "speech",
       "askByVoice": true,
-      "prompt": "How many people live here?"
+      "prompt": "How many people live here?",
+      "note": "@NotNull on Household. Also drives the quantityRule."
+    },
+    {
+      "entity": "household",
+      "field": "address.tenantId",
+      "source": "config",
+      "askByVoice": false,
+      "note": "@NotNull on the household Address, separately from the household's own."
     },
     {
       "entity": "household",
       "field": "address.latitude",
       "source": "device",
       "askByVoice": false,
-      "note": "Phone GPS. If the fix is missing or poor, that is an 'evidence' gap, not a field question."
+      "note": "Phone GPS, -90..90. A missing or poor fix is an 'evidence' gap, never a field question - nobody can speak their latitude."
     },
     {
       "entity": "household",
       "field": "address.longitude",
       "source": "device",
-      "askByVoice": false
+      "askByVoice": false,
+      "note": "-180..180."
     },
     {
       "entity": "household",
       "field": "address.locality.code",
       "source": "config",
       "askByVoice": false,
-      "note": "Boundary code for the worker's assigned area, from the project/boundary hierarchy."
+      "note": "@NotNull if address.locality is sent, and checked against the boundary service. The only part of the Boundary object HCM persists."
     },
     {
       "entity": "individual",
       "field": "id",
       "source": "system",
       "askByVoice": false,
-      "note": "Server-generated by HCM. Never asked by voice. Listed so it is explicitly excluded."
+      "note": "Server UUID. NEVER asked by voice."
     },
     {
       "entity": "individual",
-      "field": "name.givenName",
+      "field": "individualId",
+      "source": "system",
+      "askByVoice": false,
+      "note": "The formatted individual ID from idgen. Distinct from id. NEVER asked by voice."
+    },
+    {
+      "entity": "individual",
+      "field": "name",
       "source": "speech",
       "askByVoice": true,
-      "prompt": "What is the name?"
+      "prompt": "What is the name?",
+      "note": "HCM requires the name object but no sub-field, so an empty name technically passes. Dastak requires givenName anyway - a nameless individual is useless to the campaign."
+    },
+    {
+      "entity": "householdMember",
+      "field": "clientReferenceId",
+      "source": "system",
+      "askByVoice": false,
+      "note": "MANDATORY here, unlike household and individual: a blank one passes the API but violates a NOT NULL column later and kills the whole persister batch."
+    },
+    {
+      "entity": "householdMember",
+      "field": "householdClientReferenceId",
+      "source": "system",
+      "askByVoice": false,
+      "note": "One of householdId / householdClientReferenceId is required."
+    },
+    {
+      "entity": "householdMember",
+      "field": "individualClientReferenceId",
+      "source": "system",
+      "askByVoice": false,
+      "note": "One of individualId / individualClientReferenceId is required."
     },
     {
       "entity": "householdMember",
       "field": "isHeadOfHousehold",
       "source": "speech",
       "askByVoice": true,
-      "prompt": "Who is the head of the household?"
+      "prompt": "Who is the head of the household?",
+      "note": "Exactly one head per household. The first member created for a new household MUST be the head or HCM rejects the request."
     },
     {
       "entity": "projectBeneficiary",
       "field": "projectId",
       "source": "config",
-      "askByVoice": false
+      "askByVoice": false,
+      "note": "@NotNull. Resolved from HCM project search."
+    },
+    {
+      "entity": "projectBeneficiary",
+      "field": "clientReferenceId",
+      "source": "system",
+      "askByVoice": false,
+      "note": "Required by PbRequiredLinkValidator."
     },
     {
       "entity": "projectBeneficiary",
       "field": "beneficiaryClientReferenceId",
       "source": "system",
       "askByVoice": false,
-      "note": "Links to the household (or individual) Dastak just created."
+      "note": "Points at the household OR the individual depending on the project type's beneficiaryType, which must be read from MDMS. See the open questions in specs/SUMMARY.md."
+    },
+    {
+      "entity": "projectTask",
+      "field": "projectId",
+      "source": "config",
+      "askByVoice": false,
+      "note": "@NotNull."
+    },
+    {
+      "entity": "projectTask",
+      "field": "clientReferenceId",
+      "source": "system",
+      "askByVoice": false,
+      "note": "Required by PtRequiredLinkValidator."
+    },
+    {
+      "entity": "projectTask",
+      "field": "projectBeneficiaryClientReferenceId",
+      "source": "system",
+      "askByVoice": false,
+      "note": "Required link. A task without one is an orphan delivery HCM refuses to store."
     },
     {
       "entity": "projectTask",
       "field": "status",
       "source": "system",
       "askByVoice": false,
-      "note": "Derived from the scenario's hcmOutcome, not asked."
+      "note": "A closed enum, derived from the scenario's hcmOutcome. Never asked. An unknown value fails as 'status must not be null', which is baffling to debug."
+    },
+    {
+      "entity": "projectTask",
+      "field": "resources.tenantId",
+      "source": "config",
+      "askByVoice": false,
+      "note": "@NotNull on each TaskResource, separately from the task's own."
     },
     {
       "entity": "projectTask",
       "field": "resources.productVariantId",
       "source": "config",
-      "askByVoice": false
+      "askByVoice": false,
+      "note": "@NotNull. Resolved from HCM product variant search."
     },
     {
       "entity": "projectTask",
       "field": "resources.quantity",
       "source": "speech",
       "askByVoice": true,
-      "prompt": "How many did you hand over?"
+      "prompt": "How many did you hand over?",
+      "note": "@NotNull. A Double in Java but an integer in the DB; send whole numbers."
+    },
+    {
+      "entity": "projectTask",
+      "field": "resources.isDelivered",
+      "source": "system",
+      "askByVoice": false,
+      "note": "@NotNull. Derived from whether counted > 0, not asked."
     }
   ],
 

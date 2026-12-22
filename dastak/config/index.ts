@@ -100,6 +100,32 @@ export interface SopScenario {
   blockingIfMissed: string[];
 }
 
+/** The five outcomes a door can have. Mirrors `HcmOutcome` in `contracts/`. */
+export type OutcomeId = 'delivered' | 'refused' | 'referred' | 'closed' | 'ineligible';
+
+/**
+ * How one outcome becomes an HCM project task.
+ *
+ * `resources` is not a style choice. HCM couples resources and status in
+ * BOTH directions: a status in its no-resource list must have empty
+ * resources, and any other status must have some. Getting it backwards is a
+ * non-recoverable rejection, so it is config rather than a guess at call time.
+ */
+export interface OutcomeMapping {
+  /** A `TaskStatus` enum value, or null when the outcome writes no task at all. */
+  taskStatus: string | null;
+  resources: 'required' | 'empty';
+  note?: string;
+}
+
+/** Referral vocabulary. HCM validates none of it — it is MDMS convention. */
+export interface ReferralConfig {
+  /** MDMS schema holding the real reason list. */
+  mdmsSchemaCode: string;
+  /** Used until MDMS has been read. */
+  fallbackReasons: string[];
+}
+
 export interface TenantConfig {
   tenantId: string;
   /** HCM project this campaign runs under. Placeholder until read from HCM. */
@@ -108,6 +134,8 @@ export interface TenantConfig {
   quantityRule: QuantityRule;
   /** Metres. A household already served inside this radius is a possible match. */
   duplicateRadiusM: number;
+  hcmOutcomes: Record<OutcomeId, OutcomeMapping>;
+  referral: ReferralConfig;
   mandatoryFields: MandatoryField[];
   sopScenarios: SopScenario[];
 }
@@ -117,7 +145,10 @@ export interface TenantConfig {
  * present here wins over the file.
  */
 export type LiveTenantOverlay = Partial<
-  Pick<TenantConfig, 'projectId' | 'products' | 'quantityRule' | 'mandatoryFields' | 'sopScenarios'>
+  Pick<
+    TenantConfig,
+    'projectId' | 'products' | 'quantityRule' | 'mandatoryFields' | 'sopScenarios' | 'referral'
+  >
 >;
 
 // ---------------------------------------------------------------------------
@@ -164,6 +195,8 @@ function assertUsable(config: TenantConfig, file: string): void {
   if (!Array.isArray(config.products)) missing.push('products');
   if (!config.quantityRule) missing.push('quantityRule');
   if (typeof config.duplicateRadiusM !== 'number') missing.push('duplicateRadiusM');
+  if (!config.hcmOutcomes) missing.push('hcmOutcomes');
+  if (!config.referral) missing.push('referral');
   if (!Array.isArray(config.mandatoryFields)) missing.push('mandatoryFields');
   if (!Array.isArray(config.sopScenarios)) missing.push('sopScenarios');
   if (missing.length) {
