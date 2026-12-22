@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Button, Modal, useToast } from "./ui.jsx";
-import { useLiveUpdates, useLogout, useMe, useReplay, useReplayControl } from "../hooks/fieldwatch/index.js";
+import { Button, Modal, Notice, useToast } from "./ui.jsx";
+import { useHealth, useLiveUpdates, useLogout, useMe, useReplay, useReplayControl } from "../hooks/fieldwatch/index.js";
 import { API_MODE } from "../services/http.js";
 import { ROLES, SPEEDS } from "../utils/constants.js";
 import { formatDate, formatTime, initials } from "../utils/format.js";
@@ -106,7 +106,8 @@ export function Logo({ size = 26 }) {
 function Header({ me, live }) {
   const mode = MODE_PILL[API_MODE];
   const status = LIVE_PILL[live] || LIVE_PILL.connecting;
-  const areas = me.all_areas ? "All areas" : me.areas.map((a) => a.name).join(", ");
+  const areas = me.all_areas ? "All areas" : me.areas.map((a) => a.name).join(", ") || "No areas";
+  const userLine = [ROLES[me.role], areas].filter(Boolean).join(" · ");
   const logout = useLogout();
   const navigate = useNavigate();
   return (
@@ -135,12 +136,12 @@ function Header({ me, live }) {
         <span className="fw-avatar" aria-hidden="true" title={me.display_name}>{initials(me.display_name)}</span>
         <span className="fw-user-text">
           <b>{me.display_name}</b>
-          <small title={`${ROLES[me.role]} · ${areas}`}>{ROLES[me.role]} · {areas}</small>
+          <small title={userLine}>{userLine}</small>
         </span>
         <Button
           variation="link"
           size="small"
-          label="Switch user"
+          label={API_MODE === "engine" ? "Sign out" : "Switch user"}
           onClick={() => logout.mutate(undefined, { onSettled: () => navigate("/login") })}
         />
       </div>
@@ -167,12 +168,31 @@ function useTopHeight(active) {
   return ref;
 }
 
+/** Says when the campaign day is not loaded, so an empty list is not read as "nothing to check". */
+function EngineNotice({ areas }) {
+  const { data, error } = useHealth();
+  if (error) return <Notice tone="error">{error.message}</Notice>;
+  if (data && data.data !== "ready") {
+    return (
+      <Notice tone="warn" title="The campaign day is not loaded">
+        Flags and hourly counts may be missing or old. The engine says: {String(data.data).replace(/_/g, " ")}.
+      </Notice>
+    );
+  }
+  if (API_MODE === "engine" && !areas.length) return <Notice tone="info">No areas are assigned to you, so there are no flags to show.</Notice>;
+  return null;
+}
+
 /** Everything behind sign-in: header, replay bar, live updates, page. */
 export function SignedInShell() {
   const { data: me } = useMe();
   const location = useLocation();
   const live = useLiveUpdates(!!me);
   const topRef = useTopHeight(!!me);
+  // A new page opens at its top; choosing a flag (?flag=) keeps the place.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [location.pathname]);
   if (!me) {
     const next = encodeURIComponent(location.pathname + location.search);
     return <Navigate to={`/login?next=${next}`} replace />;
@@ -187,6 +207,7 @@ export function SignedInShell() {
           {me.permissions?.replay && <ReplayBar tz={tz} />}
         </div>
         <main id="main" className="fw-main">
+          <EngineNotice areas={me.areas} />
           <Outlet />
         </main>
       </div>

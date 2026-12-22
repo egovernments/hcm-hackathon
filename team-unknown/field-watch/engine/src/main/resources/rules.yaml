@@ -36,7 +36,7 @@
   params: {start_hour: 5, end_hour: 22, max_events: 4}
   explanation: "{measured} deliveries were recorded before {start_hour}:00 or after {end_hour}:00. The limit is {threshold}."
   innocent_reason: Extra hours may have been approved.
-  enabled: false
+  enabled: true
 - id: R-SYNC-01
   version: 1
   check: late_sync
