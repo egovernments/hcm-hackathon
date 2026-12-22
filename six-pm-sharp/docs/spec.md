@@ -122,12 +122,12 @@ Nine rules, listed with their conditions, severities, suggested actions and sour
 | `PUT /api/days/{day}/plan` | Change a target or move work between teams |
 | `POST /api/days/{day}/plan/validate` | Run the plan check; returns problems, warnings and a better split |
 | `POST /api/days/{day}/plan/confirm` | Confirm the plan as a new version; refused while a problem stands |
-| `GET /api/days/{day}/summary` | What went well, what went badly, what was done. Not built yet |
-| `GET /api/campaign/summary` | Reach per day, each team's total, risks closed. Not built yet |
+| `GET /api/days/{day}/summary` | What went well, what went badly, what was decided, what is still open |
+| `GET /api/campaign/summary` | Reach per day, each team's total, risks raised and decided, the projected finish day |
 
 Changes to a day before today are refused (R11).
 
-Status 22 Dec: all calls except the two summaries are built and tested, on sample data.
+Status 22 Dec: all calls are built and tested, on sample data.
 
 ## 7. Tomorrow's plan and the plan check
 

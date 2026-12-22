@@ -189,7 +189,7 @@ Risks, open questions and decisions are kept in one place each: risks in [plan.m
 
 ## Known gaps
 
-- The service runs on made-up sample figures, not on the shared database. The rules, the store, the decisions and the plan check work through the API (`/api/days/2`), with 51 tests. The next step is the read layer on the shared ClickHouse database.
+- The service runs on made-up sample figures, not on the shared database. The rules, the store, the decisions and the plan check work through the API (`/api/days/2`), with 59 tests. No-reply follow-up, the day summary and the campaign summary are also served by the API. The next step is the read layer on the shared ClickHouse database.
 - The screen is still the mock: it does not call the API yet, so what you click on the screen is not stored.
 - The Docker build has not been run yet.
 - The phone screens are pictures, not a working app.

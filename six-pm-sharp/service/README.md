@@ -32,6 +32,10 @@ docker run -p 8080:8080 six-pm-sharp
 | `PUT /api/days/{day}/plan` | The supervisor's changes: `{"adjust": {"T2": 10}, "moves": [{"from": "T4", "to": "T1", "n": 73}]}` |
 | `POST /api/days/{day}/plan/validate` | Check a plan without saving it: problems, warnings and a better split |
 | `POST /api/days/{day}/plan/confirm` | Confirm the plan as a new version. Refused while a problem stands |
+| `GET /api/days/{day}/summary` | What went well, what went badly, what was decided and what is still open |
+| `GET /api/campaign/summary` | Reach per day, each team's total, risks raised and decided, the projected finish day |
+
+Follow-up: a decision whose action has a check time shows `follow_up.status` `waiting`. If the next run still raises the risk it becomes `no_reply` and names the next step. A decided risk that a later run no longer raises is listed under `resolved`.
 
 Day 1 is closed: it can be read, not changed. Day 2 is today.
 
