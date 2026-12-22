@@ -18,4 +18,4 @@ public record AuthProperties(
         @DefaultValue List<String> users,
         @DefaultValue("12h") Duration sessionTtl,
         @DefaultValue("5") int maxFailures,
-        @DefaultValue("15m") Duration lockout) {}
+        @DefaultValue("30m") Duration lockout) {}

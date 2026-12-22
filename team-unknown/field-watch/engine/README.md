@@ -21,7 +21,7 @@ mvn spring-boot:run
 
 - `POST /api/login` with `{"user_id": "...", "password": "..."}` returns a token for 12 hours. Send it as
   `Authorization: Bearer <token>` on every other `/api` call. `POST /api/logout` ends it; `GET /api/me` shows the user and areas.
-- Passwords are kept only as bcrypt hashes in `FIELDWATCH_AUTH_USERS`. Five wrong passwords lock the user out for 15 minutes.
+- Passwords are kept only as bcrypt hashes in `FIELDWATCH_AUTH_USERS`. Five wrong passwords lock the user out for 30 minutes, as egov-user does.
 - A user sees only flags inside their areas in the `assignment` table: area `d1/` covers `d1/b1/a1/`, but `d1/b1/a1/`
   does not cover `d1/b1/a10/`. A flag outside them answers 404, as if it did not exist. A user with no areas sees nothing.
 - Sessions live in memory, so restarting the engine signs everyone out.

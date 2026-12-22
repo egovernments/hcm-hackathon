@@ -139,7 +139,9 @@ class SignInAccessTest {
         for (int i = 0; i < 3; i++) login("s10", "wrong").andExpect(status().isUnauthorized());
         login("s10", TestUsers.PASSWORD).andExpect(status().isTooManyRequests()).andExpect(jsonPath("$.code").value("TOO_MANY_ATTEMPTS"));
         login("s1", TestUsers.PASSWORD).andExpect(status().isOk()); // others are not affected
-        clock.advance(Duration.ofMinutes(16));
+        clock.advance(Duration.ofMinutes(29));
+        login("s10", TestUsers.PASSWORD).andExpect(status().isTooManyRequests());
+        clock.advance(Duration.ofMinutes(2));
         login("s10", TestUsers.PASSWORD).andExpect(status().isOk());
     }
 
