@@ -48,7 +48,7 @@ Run the tests with `mvn test`. They start their own temporary Postgres and need 
 ## Add a check
 
 1. Write a class that implements `Check`, with tests just below, at and just above its limit.
-2. If it needs another column, add it to `Delivery` and to the query in `ClickHouseSource`.
+2. If it needs other data, inject `ClickHouseClient` and load it in your own class. Do not change `Delivery` or `ClickHouseSource`, because every check uses them. Compare arrival times with `CampaignDay.now()`.
 3. Set `enabled: true` for its rule. The engine will not start if an enabled rule has no class.
 
 ## Rules we keep
