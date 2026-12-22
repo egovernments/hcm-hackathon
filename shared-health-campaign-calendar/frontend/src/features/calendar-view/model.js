@@ -29,7 +29,28 @@ const DISEASE_WORDS = [
   ["ntd", /\bntds?\b|deworm|albendazole|mebendazole|ivermectin|praziquantel|azithromycin|trachoma|schisto|lymphatic|\blf\b|oncho|filaria/],
 ];
 
-/** Disease group from whatever describes the campaign (type code, type name, tags, name). */
+/**
+ * Disease group of campaign-calendar-service's campaign type codes (its calendar_campaign_type list).
+ * The code decides when it is known: word matching would read the SMC alias "MR-DN" as measles-rubella.
+ */
+const TYPE_DISEASE = Object.freeze({
+  SMC: "malaria",
+  BEDNET: "malaria",
+  IRS: "malaria",
+  POLIO: "polio",
+  MEASLES_RUBELLA: "measles",
+  VITAMIN_A: "vita",
+  DEWORMING: "ntd",
+  NTD_ONCHO: "ntd",
+  NTD_LF: "ntd",
+  NTD_SCHISTO: "ntd",
+  YELLOW_FEVER: "other",
+  MENINGITIS: "other",
+  CHOLERA: "other",
+});
+export const diseaseForType = (code) => TYPE_DISEASE[String(code || "").trim().toUpperCase()] || null;
+
+/** Disease group from whatever describes the campaign (type name, tags, name). */
 export const diseaseFor = (...texts) => {
   const text = texts.flat().filter(Boolean).join(" ").toLowerCase().replace(/_/g, " ");
   const hit = DISEASE_WORDS.find(([, re]) => re.test(text));

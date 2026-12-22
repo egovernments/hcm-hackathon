@@ -3,10 +3,13 @@
  * The search gives one date span per campaign; rounds and areas come from the details call.
  */
 import { toDay } from "./dates";
-import { diseaseFor, sourceFor } from "./model";
+import { diseaseFor, diseaseForType, sourceFor } from "./model";
+
+// Not on the public calendar: cancelled campaigns, and drafts (the service treats a draft as a preview only).
+const HIDDEN_STATUS = new Set(["CANCELLED", "DRAFT"]);
 
 export const mapCalendarCampaign = (c) => {
-  if (!c || String(c.status || "").toUpperCase() === "CANCELLED") return null;
+  if (!c || HIDDEN_STATUS.has(String(c.status || "").toUpperCase())) return null;
   const s = toDay(c.startDate);
   const e = toDay(c.endDate);
   if (s === null || e === null || e < s) return null;
@@ -16,7 +19,7 @@ export const mapCalendarCampaign = (c) => {
     name: c.campaignName || c.campaignNumber || c.id,
     countryKey: c.country || "",
     // campaignType is the service's code from its fixed list (SMC, POLIO, NTD_LF...); projectType is the source's own.
-    disease: diseaseFor(c.campaignType, c.campaignTypeName, c.projectType, c.tags, c.campaignName),
+    disease: diseaseForType(c.campaignType) || diseaseFor(c.campaignTypeName, c.projectType, c.tags, c.campaignName),
     intervention: c.campaignTypeName || c.projectType || "",
     organisation: c.organisationName || "",
     source: sourceFor(c.sourceSystem),

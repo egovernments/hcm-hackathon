@@ -39,6 +39,7 @@ const en = {
   SHCC_FILTERS: "Filters",
   SHCC_FILTER_ORGANISATIONS: "Organisations",
   SHCC_FILTER_SOURCES: "Where it is run",
+  SHCC_COUNTRY_NOT_GIVEN: "Country not given",
   SHCC_FILTER_COUNTRY: "Country",
   SHCC_ALL_COUNTRIES: "All countries ({{count}})",
   SHCC_CLEAR: "Clear",

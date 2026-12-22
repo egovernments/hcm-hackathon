@@ -3,7 +3,7 @@
  * Header with search, a hero with the globe, filters on the side, and five views of the same
  * filtered list: day, week, month, year and timeline. Opening a campaign shows its details.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { BASENAME } from "../../config/appConfig";
 import { ROUTES } from "../../config/routes";
@@ -58,14 +58,19 @@ const CalendarViewPage = () => {
     document.title = t("SHCC_APP_TITLE");
   }, [t]);
 
-  const countryName = (key) => resolve(key).name;
+  // A campaign the service sends without a country is grouped as "Country not given"; it is not a country.
+  const resolveCountry = useCallback(
+    (key) => (key ? resolve(key) : { key: "", code: null, name: t("SHCC_COUNTRY_NOT_GIVEN"), lat: null, lng: null }),
+    [resolve, t]
+  );
+  const countryName = (key) => resolveCountry(key).name;
   const describe = (c) => [diseaseLabel(c.disease), sourceLabel(c.source), countryName(c.countryKey)].join(" ");
 
-  const allCountries = useMemo(() => [...new Set(campaigns.map((c) => c.countryKey))], [campaigns]);
-  const countries = useMemo(
-    () => allCountries.map((key) => resolve(key)).sort((a, b) => a.name.localeCompare(b.name, locale)),
-    [allCountries, resolve, locale]
-  );
+  const allCountries = useMemo(() => [...new Set(campaigns.map((c) => c.countryKey).filter(Boolean))], [campaigns]);
+  const countries = useMemo(() => {
+    const known = allCountries.map(resolveCountry).sort((a, b) => a.name.localeCompare(b.name, locale));
+    return campaigns.some((c) => !c.countryKey) ? [...known, resolveCountry("")] : known;
+  }, [allCountries, campaigns, resolveCountry, locale]);
 
   const base = filterCampaigns(campaigns, { query, ...filters }, describe);
   const list = disease === "all" ? base : base.filter((c) => c.disease === disease);
