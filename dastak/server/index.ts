@@ -12,7 +12,7 @@ import { voiceTokenHandler } from './voice/route';
 import { WEB_ROOT } from './paths';
 import { getHcmClient, hcmClientReason } from './hcm';
 import { loadDotEnv } from './hcm/env';
-import { loadTenantConfig } from '../config';
+import { currentTenantId, loadTenantConfig } from '../config';
 
 /**
  * The whole HTTP surface, as a value.
@@ -66,7 +66,7 @@ if (require.main === module) {
 
     // Report the tenant config at boot so a bad TENANT is obvious immediately
     // rather than at the first visit. Never fatal: /api/health must still serve.
-    const tenant = process.env.TENANT ?? 'kb';
+    const tenant = currentTenantId();
     try {
       const config = loadTenantConfig(tenant);
       console.log(

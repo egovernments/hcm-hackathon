@@ -26,6 +26,7 @@ import { createApp } from '../index';
 import { pgConfigFor, probeDatabase, probeHcm } from '../health';
 import { checkDuplicate, DUPLICATE_SPOKEN, effectiveRadiusM } from '../duplicate';
 import { boundaryHints, clearBoundaryHints } from '../duplicate/hints';
+import { currentTenantId } from '../../config';
 import { tenantBoundaryCode } from './boundary';
 import { getVisit, saveVisit, visitRecord, visitStoreError, visitStorePath } from '../db/visits';
 import type {
@@ -109,7 +110,7 @@ const SMC_PROJECT_TYPE = 'MR-DN';
 /** The campaign this build is pointed at, created by the organisers on 22 Dec. */
 const CAMPAIGN_NAME = 'Dastak_Dec_2026';
 
-const TENANT = (): string => process.env.TENANT ?? 'kb';
+const TENANT = (): string => currentTenantId();
 
 // ---------------------------------------------------------------------------
 // A very small harness

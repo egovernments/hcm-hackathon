@@ -55,6 +55,7 @@ import {
   writeVisit as planVisit,
   type WriteContext,
 } from './write';
+import { currentTenantId } from '../../config';
 import { tenantBoundaryCode } from './boundary';
 
 /**
@@ -90,8 +91,8 @@ export class FixtureHcmClient implements HcmClient {
         userName: 'fixture',
         name: 'Fixture Field Worker',
         type: 'EMPLOYEE',
-        tenantId: process.env.TENANT ?? 'kb',
-        roles: [{ id: 1, name: 'Distributor', code: 'DISTRIBUTOR', tenantId: 'kb' }],
+        tenantId: currentTenantId(),
+        roles: [{ id: 1, name: 'Distributor', code: 'DISTRIBUTOR', tenantId: currentTenantId() }],
       },
       // Far enough out that nothing ever tries to refresh it.
       expiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000,

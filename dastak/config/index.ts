@@ -181,13 +181,21 @@ function tenantsDir(): string {
 
 const cache = new Map<string, TenantConfig>();
 
+/** The tenant used when `TENANT` is unset. The only place this default lives. */
+export const DEFAULT_TENANT_ID = 'kb';
+
+/** The tenant this process serves: `TENANT`, else {@link DEFAULT_TENANT_ID}. */
+export function currentTenantId(): string {
+  return process.env.TENANT ?? DEFAULT_TENANT_ID;
+}
+
 /**
  * Load the config for a tenant from disk.
  *
  * Throws if the tenant has no file — an unknown tenant is a deployment mistake
  * worth failing loudly on, and the caller decides whether that is fatal.
  */
-export function loadTenantConfig(tenantId: string = process.env.TENANT ?? 'kb'): TenantConfig {
+export function loadTenantConfig(tenantId: string = currentTenantId()): TenantConfig {
   const cached = cache.get(tenantId);
   if (cached) return cached;
 
