@@ -52,7 +52,20 @@ class DeliveryRateCheckTest {
     void onePeakPerWorkerAndDay() {
         List<Delivery> list = deliveries(LIMIT + 2, "W-1", START);
         list.addAll(deliveries(LIMIT + 5, "W-1", START.plus(Duration.ofHours(2))));
-        assertThat(run(list)).singleElement().satisfies(f -> assertThat(f.measured()).isEqualByComparingTo("25"));
+        Instant secondBurst = START.plus(Duration.ofHours(2));
+        assertThat(run(list)).singleElement().satisfies(f -> {
+            assertThat(f.measured()).isEqualByComparingTo("25");
+            assertThat(f.eventAt()).isEqualTo(START.plusSeconds(LIMIT * 10L)); // the first time the limit was passed
+            assertThat(f.evidence()).containsEntry("window_start", secondBurst.toString()) // the busiest ten minutes
+                    .containsEntry("window_end", secondBurst.plusSeconds((LIMIT + 4) * 10L).toString());
+        });
+    }
+
+    @Test
+    void ofTwoEquallyBusyWindowsTheFirstIsShown() {
+        List<Delivery> list = deliveries(LIMIT + 2, "W-1", START);
+        list.addAll(deliveries(LIMIT + 2, "W-1", START.plus(Duration.ofHours(2))));
+        assertThat(run(list)).singleElement().satisfies(f -> assertThat(f.evidence()).containsEntry("window_start", START.toString()));
     }
 
     @Test

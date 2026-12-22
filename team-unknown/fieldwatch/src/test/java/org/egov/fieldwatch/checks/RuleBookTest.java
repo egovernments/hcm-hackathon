@@ -44,7 +44,7 @@ class RuleBookTest {
     @Test
     void everyRuleHasWhatTheFlagCardShows() throws IOException {
         List<Rule> rules = realRules().rules();
-        assertThat(rules).extracting(Rule::id).doesNotHaveDuplicates();
+        assertThat(rules).isNotEmpty().extracting(Rule::id).doesNotHaveDuplicates();
         assertThat(rules).allSatisfy(r -> {
             assertThat(r.severity()).isIn("high", "medium", "low");
             assertThat(r.title()).isNotBlank();

@@ -193,4 +193,89 @@ class LoadMismatchCheckTest {
         LoadMismatchCheck later = new LoadMismatchCheck(() -> moved, () -> given, () -> at("2026-06-13T00:00"), () -> DAY);
         assertThat(later.run(List.of(), MORE, "CMP-1", ZONE)).hasSize(1);
     }
+
+    @Test
+    void aWorkerWhoReceivedNothingAtAllIsFlaggedOnce() {
+        List<Given> given = List.of(gave("W-1", "SPAQ1", 3, 4, "2026-06-12T09:00", "2026-06-12T17:00"));
+        assertThat(run(MORE, List.of(), given)).singleElement().satisfies(f -> {
+            assertThat(f.evidence()).containsEntry("never_issued", true).containsEntry("last_issue_at", null)
+                    .containsEntry("last_given_at", at("2026-06-12T17:00").toString());
+            assertThat(f.eventAt()).isEqualTo(at("2026-06-12T17:00"));
+        });
+    }
+
+    @Test
+    void stockThatIsOnItsWayOrWasRejectedDoesNotCountAsNeverIssued() {
+        List<Given> six = List.of(gave("W-1", "SPAQ1", 3, 6, "2026-06-12T09:00", "2026-06-12T17:00"));
+        assertThat(run(MORE, List.of(issue("W-1", "SPAQ1", 50, "IN_TRANSIT", "2026-06-11T08:00")), six)).isEmpty(); // under 10 packs
+        assertThat(run(MORE, List.of(issue("W-1", "SPAQ1", 50, "REJECTED", "2026-06-11T08:00")), List.of())).isEmpty(); // nothing given out
+        List<Movement> halfRejected = List.of(issue("W-1", "SPAQ1", 40, "ACCEPTED", "2026-06-10T08:00"),
+                issue("W-1", "SPAQ1", 40, "REJECTED", "2026-06-10T09:00"));
+        assertThat(run(MORE, halfRejected, List.of(gave("W-1", "SPAQ1", 3, 60, "2026-06-12T09:00", "2026-06-12T17:00"))))
+                .singleElement().satisfies(f -> assertThat(f.evidence()).containsEntry("never_issued", false));
+    }
+
+    @Test
+    void stockOnItsWayCoversTheGapUpToTheLastPack() {
+        List<Movement> moved = List.of(issue("W-1", "SPAQ1", 400, "ACCEPTED", "2026-06-10T08:00"),
+                issue("W-1", "SPAQ1", 100, "IN_TRANSIT", "2026-06-11T08:00"));
+        for (int packs : new int[] {500, 501}) {
+            assertThat(run(MORE, moved, List.of(gave("W-1", "SPAQ1", 3, packs, "2026-06-11T09:00", "2026-06-12T17:00"))))
+                    .singleElement().satisfies(f -> assertThat(f.evidence()).containsEntry("in_transit_covers_gap", packs == 500));
+        }
+    }
+
+    @Test
+    void theTimesAndTheAreaOnTheFlagBelongToTheProductInIt() {
+        List<Movement> moved = List.of(issue("W-1", "SPAQ1", 100, "ACCEPTED", "2026-06-10T08:00"),
+                giveBack("W-1", "SPAQ1", 1, "2026-06-12T11:00"), issue("W-1", "SPAQ2", 100, "ACCEPTED", "2026-06-12T20:00"));
+        List<Given> given = List.of(gave("W-1", "SPAQ1", 3, 150, "2026-06-11T09:00", "2026-06-12T10:00"),
+                new Given("W-1", "d1/b1/v2/", "SPAQ2", 3, 5, at("2026-06-12T18:00"), at("2026-06-12T19:00")));
+        assertThat(run(MORE, moved, given)).singleElement().satisfies(f -> {
+            assertThat(f.evidence()).containsEntry("product", "SPAQ1").containsEntry("last_issue_at", at("2026-06-10T08:00").toString())
+                    .containsEntry("last_given_at", at("2026-06-12T10:00").toString());
+            assertThat(f.eventAt()).isEqualTo(at("2026-06-12T11:00")); // the return, the last thing that happened to SPAQ1
+            assertThat(f.areaPath()).isEqualTo("d1/b1/v2/"); // where the worker was last
+        });
+    }
+
+    @Test
+    void afterARoundTheProductWithTheMostLeftIsShownAndLaterStockIsLeftOut() {
+        List<Movement> moved = List.of(issue("W-1", "SPAQ1", 200, "ACCEPTED", "2026-05-12T08:00"),
+                issue("W-1", "SPAQ2", 200, "ACCEPTED", "2026-05-12T08:00"), issue("W-1", "SPAQ1", 500, "ACCEPTED", "2026-05-24T08:00"));
+        List<Given> given = List.of(gave("W-1", "SPAQ1", 2, 60, "2026-05-14T09:00", "2026-05-21T17:00"),
+                gave("W-1", "SPAQ2", 2, 140, "2026-05-14T09:00", "2026-05-21T17:00"));
+        assertThat(run(LEFT, moved, given)).singleElement().satisfies(f -> {
+            assertThat(f.measured()).isEqualByComparingTo("70.0");
+            assertThat(f.evidence()).containsEntry("product", "SPAQ1").containsEntry("received_accepted", 200L)
+                    .containsEntry("products_over_limit", 2);
+        });
+    }
+
+    @Test
+    void withoutADeliveryTheWaitCountsFromTheLastIssueNotFromAReturn() {
+        List<Movement> moved = List.of(issue("W-1", "SPAQ1", 120, "ACCEPTED", "2026-06-01T08:00"), giveBack("W-1", "SPAQ1", 5, "2026-06-07T08:00"));
+        assertThat(run(LEFT, moved, List.of())).singleElement().satisfies(f -> {
+            assertThat(f.eventAt()).isEqualTo(at("2026-06-08T08:00"));
+            assertThat(f.areaPath()).isEqualTo(AREA);
+        });
+        assertThat(run(LEFT, List.of(giveBack("W-1", "SPAQ1", 50, "2026-06-01T08:00")), List.of())).isEmpty(); // never received any
+    }
+
+    @Test
+    void returningMoreThanWasReceivedIsFlaggedWithoutAnyDelivery() {
+        List<Movement> moved = List.of(issue("W-1", "SPAQ1", 100, "ACCEPTED", "2026-06-10T08:00"), giveBack("W-1", "SPAQ1", 115, "2026-06-12T09:00"));
+        assertThat(run(MORE, moved, List.of())).singleElement().satisfies(f -> {
+            assertThat(f.measured()).isEqualByComparingTo("15.0");
+            assertThat(f.eventAt()).isEqualTo(at("2026-06-12T09:00"));
+            assertThat(f.evidence()).containsEntry("last_given_at", null);
+        });
+    }
+
+    @Test
+    void stockReturnedAfterTheRoundClosedDoesNotTakeTheFlagAway() {
+        List<Movement> moved = List.of(issue("W-1", "SPAQ1", 300, "ACCEPTED", "2026-05-12T08:00"), giveBack("W-1", "SPAQ1", 100, "2026-05-29T08:00"));
+        assertThat(run(LEFT, moved, List.of(gave("W-1", "SPAQ1", 2, 200, "2026-05-14T09:00", "2026-05-21T17:00")))).singleElement()
+                .satisfies(f -> assertThat(f.evidence()).containsEntry("gap_units", 100L).containsEntry("returned", 0L));
+    }
 }
