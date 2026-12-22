@@ -6,6 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 from . import rules as rules_mod
+from .clickhouse import Reader, ReadError
 from .days import Days, Refused
 from .settings import Settings
 from .store import Store
@@ -82,6 +83,8 @@ def make_handler(settings: Settings, rules: dict, days: Days = None):
                 return self._json(self._route(method, url.path, parse_qs(url.query)))
             except Refused as e:
                 return self._json(dict(error=str(e), **e.extra), e.status)
+            except ReadError as e:
+                return self._json(dict(error=str(e)), 502)
 
         def _route(self, method, path, query):
             if days is not None and (method, path.rstrip("/")) == ("GET", "/api/campaign/summary"):
@@ -122,9 +125,13 @@ def make_handler(settings: Settings, rules: dict, days: Days = None):
 def build(settings: Settings) -> ThreadingHTTPServer:
     rules = rules_mod.load(settings.rules_path)
     if settings.data_source == "postgres":
-        from . import campaign as campaign_mod, pg, read
+        from . import campaign as campaign_mod
+        from . import pg, read
         layer = read.ReadLayer(campaign_mod.load(settings.campaign_path), pg.runner(settings))
         days = Days(Store(settings.store_path), rules, facts_for=layer.day_facts, today=settings.today, known_days=layer.days)
+    elif settings.data_source == "clickhouse":
+        reader = Reader(settings)
+        days = Days(Store(settings.store_path), rules, facts_for=reader.day_facts, today=reader.today, known_days=reader.days)
     else:
         days = Days(Store(settings.store_path), rules)
     return ThreadingHTTPServer((settings.host, settings.port), make_handler(settings, rules, days))

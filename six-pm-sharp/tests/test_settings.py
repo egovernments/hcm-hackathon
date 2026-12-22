@@ -12,7 +12,8 @@ class SettingsTest(unittest.TestCase):
         self.assertEqual(s.data_source, "sample")
 
     def test_clickhouse_with_a_full_login(self):
-        s = settings.load({"CLICKHOUSE_HOST": "h", "CLICKHOUSE_USER": "u", "CLICKHOUSE_PASSWORD": "p"})
+        s = settings.load({"CLICKHOUSE_HOST": "h", "CLICKHOUSE_USER": "u", "CLICKHOUSE_PASSWORD": "p",
+                           "HCM_TENANT": "t", "HCM_CAMPAIGN": "c", "HCM_SUPERVISOR_AREA": "n"})
         self.assertEqual(s.data_source, "clickhouse")
 
     def test_password_is_not_shown(self):

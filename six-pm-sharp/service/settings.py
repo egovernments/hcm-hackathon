@@ -2,6 +2,7 @@
 import os
 import tempfile
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -23,16 +24,27 @@ class Settings:
     pg_sslmode: str = "require"
     campaign_path: Path = ROOT / "service" / "campaign.json"
     today: int = 2  # the campaign day the demo treats as today, when reading the shared database
+    clickhouse_port: int = 443
+    # Which campaign, area and cycle to read. All from the environment; none is kept in the repo.
+    tenant: str = ""
+    campaign_number: str = ""
+    supervisor_node: str = ""
+    cycle_start: date = date(2000, 1, 1)
+    cycle_days: int = 4
+    today_day: int = 2
+    target_type: str = "INDIVIDUAL"
+    capacity_factor: float = 1.28  # what a team can do in a day, as a share of its daily plan (assumed)
     rules_path: Path = ROOT / "service" / "rules.json"
     mock_dir: Path = ROOT / "mock"
     store_path: Path = Path(tempfile.gettempdir()) / "six-pm-sharp.sqlite"
 
     @property
     def data_source(self) -> str:
-        """'postgres' or 'clickhouse' when a full read-only login is configured, otherwise 'sample'."""
+        """'postgres' or 'clickhouse' when a full read-only login is configured, otherwise 'sample'. Postgres wins if both are."""
         if self.pg_host and self.pg_database and self.pg_user and self.pg_password:
             return "postgres"
-        full = self.clickhouse_host and self.clickhouse_user and self.clickhouse_password
+        full = (self.clickhouse_host and self.clickhouse_user and self.clickhouse_password
+                and self.tenant and self.campaign_number and self.supervisor_node)
         return "clickhouse" if full else "sample"
 
 
@@ -52,5 +64,14 @@ def load(env=None) -> Settings:
         pg_password=env.get("PGPASSWORD", ""),
         pg_sslmode=env.get("PGSSLMODE", "require"),
         today=int(env.get("TODAY", "2")),
+        clickhouse_port=int(env.get("CLICKHOUSE_PORT", "443")),
+        tenant=env.get("HCM_TENANT", ""),
+        campaign_number=env.get("HCM_CAMPAIGN", ""),
+        supervisor_node=env.get("HCM_SUPERVISOR_AREA", ""),
+        cycle_start=date.fromisoformat(env.get("HCM_CYCLE_START", "2000-01-01")),
+        cycle_days=int(env.get("HCM_CYCLE_DAYS", "4")),
+        today_day=int(env.get("HCM_TODAY", "2")),
+        target_type=env.get("HCM_TARGET_TYPE", "INDIVIDUAL"),
+        capacity_factor=float(env.get("CAPACITY_FACTOR", "1.28")),
         store_path=Path(env.get("STORE_PATH") or Path(tempfile.gettempdir()) / "six-pm-sharp.sqlite"),
     )

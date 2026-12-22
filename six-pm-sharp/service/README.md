@@ -42,7 +42,7 @@ Lifecycle: each recommendation has a `state` (`open`, `decided`, `waiting` or `c
 
 Day 1 is closed: it can be read, not changed. Day 2 is today.
 
-It does not read the shared database yet: the figures are made-up sample data ([sample.py](sample.py)). The Close-the-day screen stores decisions and plan changes through the API ([../mock/api-bridge.js](../mock/api-bridge.js)), but its figures still come from the mock. Both are the next changes in [../docs/plan.md](../docs/plan.md).
+With no database settings it runs on made-up sample data ([sample.py](sample.py)). With the settings below it reads the shared HCM analytics database ([clickhouse.py](clickhouse.py)): read-only, aggregates only, one campaign, one supervisor's area, one cycle. A "team" is then one sub-area under the supervisor's area, shown as Area 1, Area 2 and so on; a team's daily plan is its target divided by the days of the cycle; people appear only as a short code computed in the database. On that data six of the nine rules can fire: the tables we read hold nothing for refusals, work outside the assigned area, or another supervisor's team. The screen's figures are still the mock's in both modes. The Close-the-day screen stores decisions and plan changes through the API ([../mock/api-bridge.js](../mock/api-bridge.js)), but its figures still come from the mock. Both are the next changes in [../docs/plan.md](../docs/plan.md).
 
 ## Settings
 
@@ -55,6 +55,9 @@ Read from environment variables. None are needed to start.
 | `CLICKHOUSE_DATABASE` | Database name | `analytics` |
 | `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`, `PGSSLMODE` | Read-only login for the shared Postgres database. With host, database, user and password set, the service reads real aggregates for the campaign in `campaign.json` (needs `pip install -r requirements.txt`). See [../docs/read-layer.md](../docs/read-layer.md) | not set |
 | `TODAY` | The campaign day treated as today when reading the shared database | `2` |
+| `HCM_TENANT`, `HCM_CAMPAIGN`, `HCM_SUPERVISOR_AREA` | Which campaign and which supervisor's area to read. All three must be set, with the login, to leave sample data | not set |
+| `HCM_CYCLE_START`, `HCM_CYCLE_DAYS`, `HCM_TODAY` | First day of the cycle, its length, and which day is today | none, `4`, `2` |
+| `CAPACITY_FACTOR` | What a team can do in a day, as a share of its daily plan | `1.28` |
 | `STORE_PATH` | Where the SQLite store file is kept | the system temp folder |
 
 Never put these values in the repo.
