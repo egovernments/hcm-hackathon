@@ -100,6 +100,23 @@ schema (`FIELDWATCH_DB_URL`), with a login that may write there, because the `DA
 - Use `HcmDatabase.hashed(column, "W")` for ids, so a real id never leaves the database.
 - The team shares 20 connections. Load once and keep the result; do not query on every run.
 
+## Live updates
+
+`GET /api/stream` stays open and sends one small message for each flag that is created, escalated or updated, about a second
+after it happens. The dashboard then loads that flag with the normal calls.
+
+```
+event:flag
+data:{"id":1042,"change":"updated","status":"IN_REVIEW","row_version":2}
+```
+
+- A user hears only about flags in their own areas. The message has no details of the worker or the place.
+- The sign-in and the areas are checked again every 15 seconds. The stream ends when the user signs out.
+- It needs the `Authorization` header, which the browser's `EventSource` cannot send. Read the stream with `fetch`.
+- After a lost connection, connect again and reload the list: changes in between are not repeated.
+- At most 20 streams per user and 200 in total. More get 503 `TOO_MANY_OPEN`: refresh on a timer instead.
+- The engine looks for changes in the audit trail (`flag_event`) once a second, only while someone is connected. HCM's database is not asked.
+
 ## Alerts and escalation
 
 | Severity | Email | Moves up when not opened | Stops at |
