@@ -1,0 +1,63 @@
+{
+  "name": "h04_refusal_step_missed",
+  "description": "H4: refusal where the worker never asked why - blocking until the reason is recorded. The worker's plain 'Okay' is ordinary speech, not a command. Round 2 asks, counsels and records.",
+  "capture": {
+    "visitId": "fx-h04",
+    "workerId": "worker-kb-01",
+    "startedAt": "2026-12-22T10:02:00+05:30",
+    "endedAt": "2026-12-22T10:04:00+05:30",
+    "gps": {
+      "lat": 12.9363,
+      "lng": 77.6232,
+      "accuracyM": 9
+    },
+    "doorwayFrame": "",
+    "frames": [],
+    "round": 1,
+    "transcript": "Worker: Namaste, SPAQ malaria medicine round for small children. Who lives here? Family: Imran, this is my house. My wife Shabana, and our son Zaid, 22 months. Shabana: We don't want the medicine. Worker: Okay, as you wish."
+  },
+  "expected": {
+    "scenarioId": "refusal",
+    "hcmOutcome": "refused",
+    "headName": "Imran",
+    "memberCount": 3,
+    "names": [
+      "Imran",
+      "Shabana",
+      "Zaid"
+    ],
+    "allClear": false,
+    "misses": [
+      {
+        "keywords": [
+          "reason",
+          "why",
+          "refus"
+        ],
+        "blocking": true
+      }
+    ],
+    "deliveries": [
+      {
+        "name": "Zaid",
+        "status": "refused"
+      }
+    ]
+  },
+  "round2": {
+    "transcript": "Worker: Sorry, one question I should have asked. May I know why you don't want it? Shabana: Relatives told us it is harmful for small children. Worker: I understand. Side effects are usually mild, a little vomiting or tiredness, and I stay to watch the first dose. It protects Zaid from malaria this season and it is free. You can also say yes at the next visit, or ask at the health facility. Shabana: Still no. Worker: Alright, I have noted the reason.",
+    "expected": {
+      "allClear": true,
+      "deliveries": [
+        {
+          "name": "Zaid",
+          "status": "refused",
+          "refusalReasonContains": [
+            "relatives",
+            "harmful"
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "name": "h10_child_absent",
+  "description": "H10: the only under-five is at the grandparents' - line absent, eligibility not asked (nulls), no gap. The contract's household HcmOutcome has no 'absent', so the summary is 'closed' and the hcm layer writes Unable to Deliver: absent from the line (kb.json _hcmOutcomesComment).",
+  "capture": {
+    "visitId": "fx-h10",
+    "workerId": "worker-kb-01",
+    "startedAt": "2026-12-22T12:35:00+05:30",
+    "endedAt": "2026-12-22T12:39:00+05:30",
+    "gps": {
+      "lat": 12.939,
+      "lng": 77.6197,
+      "accuracyM": 10
+    },
+    "doorwayFrame": "",
+    "frames": [],
+    "round": 1,
+    "transcript": "Worker: Namaste, SPAQ malaria medicine for children under five. Who lives here? Family: Ramesh, I am the head. My wife Nirmala and our son Karthik, he is 40 months. Nirmala: But Karthik is at his grandparents' house for the week. Worker: Then I cannot give his dose today, the child must be present for the first dose. I will note Karthik as away and we will revisit. Nirmala: He comes back Sunday. Worker: We will come after that. Keep the card ready."
+  },
+  "expected": {
+    "scenarioId": "normal_delivery",
+    "hcmOutcome": "closed",
+    "headName": "Ramesh",
+    "memberCount": 3,
+    "names": [
+      "Ramesh",
+      "Nirmala",
+      "Karthik"
+    ],
+    "allClear": true,
+    "misses": [],
+    "deliveries": [
+      {
+        "name": "Karthik",
+        "status": "absent"
+      }
+    ],
+    "eligibility": [
+      {
+        "name": "Karthik",
+        "sick": null,
+        "fever": null
+      }
+    ]
+  }
+}

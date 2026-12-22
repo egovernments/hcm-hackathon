@@ -1,0 +1,66 @@
+{
+  "name": "h08_health_case_step_missed",
+  "description": "H8: feverish child, dose rightly held, but the referral is never recorded - blocking. Round 2 records it with reason child_sick.",
+  "capture": {
+    "visitId": "fx-h08",
+    "workerId": "worker-kb-01",
+    "startedAt": "2026-12-22T11:35:00+05:30",
+    "endedAt": "2026-12-22T11:38:00+05:30",
+    "gps": {
+      "lat": 12.9381,
+      "lng": 77.6208,
+      "accuracyM": 10
+    },
+    "doorwayFrame": "",
+    "frames": [],
+    "round": 1,
+    "transcript": "Worker: Namaste, SPAQ malaria medicine for the small children. Who lives here? Family: Prakash is the head, I am Latha, and our daughter Meera is 15 months. Latha: Meera has a fever and is not eating since morning. Worker: Oh. Then no medicine for her today. Please take her to the clinic sometime. Latha: Okay."
+  },
+  "expected": {
+    "scenarioId": "health_referral",
+    "hcmOutcome": "referred",
+    "headName": "Prakash",
+    "memberCount": 3,
+    "names": [
+      "Prakash",
+      "Latha",
+      "Meera"
+    ],
+    "allClear": false,
+    "misses": [
+      {
+        "keywords": [
+          "referral",
+          "refer"
+        ],
+        "blocking": true
+      }
+    ],
+    "deliveries": [
+      {
+        "name": "Meera",
+        "status": "referred"
+      }
+    ],
+    "eligibility": [
+      {
+        "name": "Meera",
+        "sick": true,
+        "fever": true
+      }
+    ]
+  },
+  "round2": {
+    "transcript": "Worker: One correction. I am recording the referral for Meera now. Reason, child sick, fever and not eating. Please take her to the health facility today, and once she is cleared she gets her dose at the next visit. Latha: We will go today.",
+    "expected": {
+      "allClear": true,
+      "deliveries": [
+        {
+          "name": "Meera",
+          "status": "referred",
+          "referralReason": "child_sick"
+        }
+      ]
+    }
+  }
+}

@@ -156,26 +156,61 @@ export interface SopCheck {
   status: 'covered' | 'partial' | 'missed';
 }
 
-/** One product line of the delivery. HCM: a TaskResource on the project task. */
+/**
+ * Why a dose was held and the child referred. Exactly the referral reasons
+ * configured in HCM for the SMC campaign (see specs/smc-campaign-config.md).
+ */
+export type ReferralReason = 'child_sick' | 'child_vomiting' | 'allergic_reaction';
+
+/**
+ * One line per child under 5: what happened to that child's dose.
+ *
+ * HCM holds the delivery (SPAQ 1 / SPAQ 2) and the outcome screens (Delivery
+ * Successful, Unable to Deliver: refused / absent, Referral with its reason).
+ * HCM has NO comment fields for the SMC campaign, so `refusalReason` and
+ * `recipientName` live only in Dastak's own record, which must survive a
+ * redeploy. There is no redose record either: vomiting within 30 minutes is
+ * an SOP message, never a delivery line.
+ */
 export interface DeliveryLine {
-  /** HCM: task resource `productVariantId`. Resolved from the tenant config. */
-  productVariantId: string;
-  /** Human name, for reading aloud. */
+  /** Index into `VisitResult.individuals` of the child this line is about. */
+  individualIndex: number;
+  /** Product due for the child's age band: "SPAQ 1" (3-11m) or "SPAQ 2" (12-59m). */
   product: string;
-  /** What the quantity rule says this household should get. */
-  due: number;
-  /** What the brain counted as actually handed over (speech + frames). */
-  counted: number;
-  status: 'delivered' | 'partial' | 'not_delivered';
-  /** Who took it, when that is not the head. */
-  recipientName?: string;
   /**
-   * Why `counted` differs from `due`, in the worker's words.
-   * HCM: task resource `deliveryComment` (≤1000 chars; the DB column is still
-   * named `reasonIfNotDelivered`). There is no `reason` field on the task
-   * itself — the task-level reason is carried by `status`.
+   * delivered  - dose 1 given and watched by the worker;
+   * refused    - caregiver declined after counselling (Unable to Deliver);
+   * absent     - child or caregiver away, revisit (Unable to Deliver);
+   * referred   - dose held, child referred (Referral);
+   * not_due    - child outside 3-59 months, registered with no dose due.
    */
-  reason?: string;
+  status: 'delivered' | 'refused' | 'absent' | 'referred' | 'not_due';
+  /** Required when status is 'referred'. HCM: the referral's reason. */
+  referralReason?: ReferralReason;
+  /**
+   * The caregiver's reason for declining, in their own words. Dastak-only:
+   * HCM's "Unable to Deliver: refused" has no comment field.
+   */
+  refusalReason?: string;
+  /**
+   * The adult who received the doses when the head is away. Dastak-only:
+   * HCM has no field for the recipient.
+   */
+  recipientName?: string;
+}
+
+/**
+ * The eligibility answers for one child under 5. HCM: the eligibility screen
+ * (child sick, child having fever, SPAQ given before). null = not asked, for
+ * example because the child was absent.
+ */
+export interface ChildEligibility {
+  /** Index into `VisitResult.individuals` of the child. */
+  individualIndex: number;
+  sick: boolean | null;
+  fever: boolean | null;
+  /** SPAQ (or SP / AQ) given in the last month. */
+  spaqRecently: boolean | null;
 }
 
 /** Something the worker must fix before this door can be filed. */
@@ -199,8 +234,12 @@ export interface VisitResult {
   household: VisitHousehold;
   individuals: VisitIndividual[];
   scenario: VisitScenario;
+  /** The SOP check is Dastak-only: HCM's delivery checklist is not configurable. */
   sop: SopCheck[];
+  /** One line per child under 5. */
   delivery: DeliveryLine[];
+  /** One entry per child under 5. */
+  eligibility: ChildEligibility[];
   gaps: Gap[];
   hcmOutcome: HcmOutcome;
   /** True when nothing blocking is outstanding and the visit can be filed. */
@@ -214,13 +253,17 @@ export interface VisitResult {
 // ---------------------------------------------------------------------------
 
 /**
- * A door the worker could not complete a visit at: nobody in, the occupant
- * turned them away at the threshold, or the household plainly does not qualify.
+ * A door the worker could not complete a visit at: door locked, nobody home,
+ * or a refusal before any names were given.
  *
- * This is the SHORTCUT, not the general case. A refusal heard partway through
- * a real conversation is a full `VisitResult` with the refusal scenario — the
- * worker has already learned who lives there, and that is worth recording.
+ * This is the SHORTCUT, not the general case. A refusal heard after names
+ * were given is a full `VisitResult` with the refusal scenario — the worker
+ * has already learned who lives there, and that is worth recording.
  * `SkipRecord` exists for the doors where there is nothing to learn.
+ *
+ * HCM's closed-household record takes the village, GPS accuracy and the head
+ * of household's name — it has NO reason field, so `reason` and
+ * `spokenReason` live only in Dastak's own record.
  */
 export interface SkipRecord {
   visitId: string;
@@ -228,9 +271,12 @@ export interface SkipRecord {
   lng: number;
   /** Base64 JPEG. The only evidence a skipped door leaves behind. */
   doorwayFrame: string;
-  reason: 'closed' | 'refused' | 'ineligible';
-  /** The worker's own words, as transcribed. */
+  /** Dastak-only; HCM's closed household carries no reason. */
+  reason: 'closed' | 'refused';
+  /** The worker's own words, as transcribed. If none, the earphone asks. */
   spokenReason: string;
+  /** Head of household's name, if a neighbour or sign gave one. HCM: closed household. */
+  headName: string;
   /** How this skip is filed in HCM. See specs/SUMMARY.md for the mapping. */
   hcmOutcome: HcmOutcome;
 }
@@ -240,23 +286,35 @@ export interface SkipRecord {
 // ---------------------------------------------------------------------------
 
 /**
- * The complete spoken command vocabulary. The flow is voice-only: every one of
- * these must be reachable without touching the phone.
+ * The complete spoken command vocabulary (specs/smc-scenarios.md). The flow
+ * is voice-only: every one of these must be reachable without touching the
+ * phone. Every command starts with "dastak", so plain words like "okay",
+ * "same" or "done" in ordinary speech are never commands.
  *
- *   dastak       start a visit at this door
- *   dastak_done  end the visit, hand the capture to the brain
- *   dastak_skip  file a SkipRecord and move on
- *   same         yes, this is the household the readback just described
- *   new          no, this is a different household
- *   okay         acknowledge the readback and file it
+ *   dastak            start a visit at this door
+ *   dastak_done       end the visit, hand the capture to the brain; repeated
+ *                     until no blocking gap is left
+ *   dastak_revisit    duplicate prompt: this is the recorded household, end
+ *   dastak_new_house  duplicate prompt: a different household, continue
+ *   dastak_skip       file a SkipRecord (closed / refused before names)
+ *   dastak_confirm    accept the readback and write to HCM
+ *   dastak_cancel     discard the visit, nothing recorded (still a proposal)
  */
-export type Command = 'dastak' | 'dastak_done' | 'dastak_skip' | 'same' | 'new' | 'okay';
+export type Command =
+  | 'dastak'
+  | 'dastak_done'
+  | 'dastak_revisit'
+  | 'dastak_new_house'
+  | 'dastak_skip'
+  | 'dastak_confirm'
+  | 'dastak_cancel';
 
 export const COMMANDS: readonly Command[] = [
   'dastak',
   'dastak_done',
+  'dastak_revisit',
+  'dastak_new_house',
   'dastak_skip',
-  'same',
-  'new',
-  'okay',
+  'dastak_confirm',
+  'dastak_cancel',
 ] as const;

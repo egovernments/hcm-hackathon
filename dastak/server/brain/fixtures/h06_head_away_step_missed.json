@@ -1,0 +1,58 @@
+{
+  "name": "h06_head_away_step_missed",
+  "description": "H6: head away, the aunt receives but her name is never asked - blocking. Round 2 supplies Savitri and the visit goes all clear.",
+  "capture": {
+    "visitId": "fx-h06",
+    "workerId": "worker-kb-01",
+    "startedAt": "2026-12-22T10:45:00+05:30",
+    "endedAt": "2026-12-22T10:50:00+05:30",
+    "gps": {
+      "lat": 12.9372,
+      "lng": 77.622,
+      "accuracyM": 11
+    },
+    "doorwayFrame": "",
+    "frames": [],
+    "round": 1,
+    "transcript": "Worker: Namaste, SPAQ malaria medicine for small children. Is the head of the house in? Aunt: Ganesh is at work, he is the head. I am his aunt, I look after Tarun. He is 9 months. Three of us stay here. Worker: Is Tarun well today? Any fever? Aunt: He is fine, no fever. Worker: Then he gets the SPAQ 1 pack. Please give him the first tablet, I will watch. Good, he has taken it. These are for day two and day three at home. For any fever take him for a check, do not share the medicine, keep the empty pack, and we come next month. Please pass all this to Ganesh too. Aunt: I will."
+  },
+  "expected": {
+    "scenarioId": "head_of_household_away",
+    "hcmOutcome": "delivered",
+    "headName": "Ganesh",
+    "memberCount": 3,
+    "names": [
+      "Ganesh",
+      "Tarun"
+    ],
+    "allClear": false,
+    "misses": [
+      {
+        "keywords": [
+          "name"
+        ],
+        "blocking": true
+      }
+    ],
+    "deliveries": [
+      {
+        "name": "Tarun",
+        "product": "SPAQ 1",
+        "status": "delivered"
+      }
+    ]
+  },
+  "round2": {
+    "transcript": "Worker: Sorry amma, I did not ask. Your name please, since you received the medicine? Aunt: Savitri. Worker: Thank you Savitri ji.",
+    "expected": {
+      "allClear": true,
+      "deliveries": [
+        {
+          "name": "Tarun",
+          "status": "delivered",
+          "recipientName": "Savitri"
+        }
+      ]
+    }
+  }
+}
