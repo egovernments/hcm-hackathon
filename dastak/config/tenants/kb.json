@@ -32,6 +32,13 @@
     "max": null
   },
 
+  "_duplicateRadiusComment": [
+    "Seed value. The tenant's own radius is MDMS HCM.APP_CONFIG",
+    "PROXIMITY_SEARCH_RANGE; when that is present it overlays this.",
+    "Note HCM's household _search takes searchRadius in KILOMETRES, so 30",
+    "metres is 0.03 on the wire. A factor-of-1000 error here would make every",
+    "door in the district a possible match."
+  ],
   "duplicateRadiusM": 30,
 
   "_hcmOutcomesComment": [

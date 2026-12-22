@@ -17,6 +17,30 @@ delivery flow — `normal_delivery`, `refusal`, `head_of_household_away`,
 campaign's SOP and must be replaced by the campaign's own before this goes in
 front of a worker.
 
+**Most of this file is a seed, not a source of truth.** HCM can answer nearly
+all of it at runtime, and where it can, HCM wins:
+
+| Key | Where the real answer lives |
+|---|---|
+| `projectId` | project staff search → project search |
+| `products` | `Project.additionalDetails.projectType...ProductVariants[]` |
+| `quantityRule` | the project type's dose criteria |
+| `duplicateRadiusM` | `HCM.APP_CONFIG.PROXIMITY_SEARCH_RANGE` |
+| `mandatoryFields` | `HCM-ADMIN-CONSOLE.FormConfig`, filtered by project |
+| `referral.fallbackReasons` | `HCM.REFERRAL_REASONS` |
+| `hcmOutcomes` | nothing — the status enum is fixed, the choice is ours |
+| `sopScenarios` | **nothing. This is the one thing HCM does not model.** |
+
+That last row is why this folder exists. HCM has `eligibilityCriteria` and
+`taskProcedure`, but they are free-text string arrays meant for a human to
+read — nothing in HCM expresses "the worker must say how to wash the net" in a
+form that can be checked. `sopScenarios` is genuinely ours, which is also why
+`applyLiveOverlay` deliberately cannot overwrite it.
+
+A useful confirmation from the research: the checked-in `LLIN-Default` project
+type carries `taskProcedure: ["1 bednet is to be distributed per 2 household
+members.", ...]` — our `quantityRule` is that sentence, structured.
+
 `mandatoryFields` marks each required field with where it comes from. Only
 `askByVoice: true` fields can ever become a spoken gap — a system-generated
 individual id is mandatory for HCM and must never be asked at a door.

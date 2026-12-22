@@ -963,7 +963,271 @@ products* for a matched household in one round trip.
 
 ## f. Project and campaign configuration
 
-*(pending — filled in from the config research pass.)*
+### The headline: delivery rules come free with the project
+
+**Dastak does not need an MDMS call to get the campaign's delivery rules.** The
+entire project type — cycles, deliveries, dose criteria, eligibility
+conditions, product variants and quantities — is embedded verbatim inside the
+project record at **`Project.additionalDetails.projectType`**, written there by
+project-factory when the campaign is created
+(`HCS/project-factory/src/server/utils/transforms/projectTypeUtils.ts:50-78`,
+where `additionalDetails.projectType` is set to the whole MDMS projectType
+object).
+
+So **one `/project/v1/_search` call gets the project and its full delivery
+configuration**. MDMS is needed only for app-level config: forms, mandatory
+fields, enum lists and the service registry.
+
+(Caveat at `projectTypeUtils.ts:42-47`: if the campaign had no delivery rules,
+a hardcoded Mozambique `LLIN-mz` record is substituted. Do not rely on that
+path.)
+
+### How a field worker finds their project
+
+Two calls, keyed off the logged-in user's uuid
+(`health-campaign-field-worker-app/apps/health_campaign_field_worker_app/lib/blocs/project/project.dart:218-280`):
+
+1. `POST /project/staff/v1/_search` with `ProjectStaff.staffId = [user.uuid]`
+   (:226-227)
+2. `POST /project/v1/_search` with `id = projectStaff.projectId` (:264-266)
+
+Note the asymmetry: the **search** key is `staffId`, but the entity field is
+`userId` (`models/project/ProjectStaff.java:27-51`).
+
+Project search takes `limit`, `offset` and `tenantId` as **required query
+params**, and the v1 body key is `"Projects"` — an *array* — not `"Project"`
+(`ProjectApiController.java:487-501`; `models/project/ProjectRequest.java:35-39`).
+The v2 search at `/project/v2/_search` takes a singular `"Project"` object
+with a flat `boundaryCode` field; v1 filters boundary as
+`Projects[0].address.boundary` (`ProjectAddressQueryBuilder.java:137`).
+
+One inconsistency to handle: the JSON key is **`referenceID`** (capital ID) on
+`Project.java:56` but **`referenceId`** on `ProjectSearch.java:85`.
+
+### Product variants
+
+Two calls, not one
+(`project.dart:758-784`): `POST /project/resource/v1/_search` with
+`{projectId: [...]}` gives `ProjectResource.resource.productVariantId`
+(`models/project/ProjectProductVariant.java:23-33`), then
+`POST /product/variant/v1/_search` with `{id: [...]}` resolves `sku` and
+`variation` for display.
+
+**But the second call is often unnecessary** — the variants a beneficiary is
+eligible for, *with quantities*, are already in the project payload at
+`additionalDetails.projectType.cycles[].deliveries[].doseCriteria[].ProductVariants[]`,
+each `{ productVariantId, quantity }`
+(`packages/digit_data_model/lib/models/project_type/project_type_model.dart:71-91`).
+Note the JSON key is **`ProductVariants`** with capital P and V.
+
+### Delivery rules and eligibility
+
+```
+projectType
+ └─ cycles[]           { id, startDate, endDate, mandatoryWaitSinceLastCycleInDays }
+     └─ deliveries[]   { id, deliveryStrategy: DIRECT|INDIRECT,
+                         deliveryMethod: HOUSEHOLDSTRATEGY|TRANSITPOST|CLF|OUTSIDEHOUSEHOLD }
+         └─ doseCriteria[]        { condition: "<expr>", ProductVariants[] }
+             └─ ProductVariants[] { productVariantId, quantity }
+```
+
+A real `projectTypes` record is checked in at
+`HCS/project/src/test/resources/responses/mdms-household-response.json`, and
+it is worth reading because it describes exactly our scenario:
+
+```json
+{
+  "code": "LLIN-Default",
+  "group": "MALARIA",
+  "beneficiaryType": "HOUSEHOLD",
+  "eligibilityCriteria": ["All households are eligible.", "Prison inmates are eligible."],
+  "taskProcedure": [
+    "1 bednet is to be distributed per 2 household members.",
+    "If there are 4 household members, 2 bednets should be distributed.",
+    "If there are 5 household members, 3 bednets should be distributed."
+  ],
+  "resources": [
+    { "productVariantId": "943dd353-...", "isBaseUnitVariant": false },
+    { "productVariantId": "07bf993a-...", "isBaseUnitVariant": true }
+  ]
+}
+```
+
+**That `taskProcedure` is our `quantityRule` in prose**, which is a good sign
+the "1 net per 2 members, round up" rule in `config/tenants/kb.json` matches
+the campaign shape. `beneficiaryType: "HOUSEHOLD"` here is the value that
+decides what `ProjectBeneficiary.beneficiaryId` points at (section c) — the
+sibling file `mdms-individual-response.json` is identical but `INDIVIDUAL`.
+
+#### Condition expressions
+
+Conditions are strings like `0<=ageandage<=59`. **The `and` has no spaces** —
+that is not a typo, it is how the console serialises them
+(`DIGIT-Frontend/health/micro-ui-react19/web/packages/modules/campaign-manager/src/utils/transformUpdateCreateData.js:9-27`).
+Real examples at
+`HCS/project-factory/src/server/__tests__/generateUtils.outsideHousehold.test.ts:243,288`.
+
+**`age` is in MONTHS, derived from `dateOfBirth`** — declared in the flow
+config as `"transformations": { "age": { "type": "ageInMonths", "source": "dateOfBirth" } }`
+(`health-campaign-field-worker-app/apps/health_campaign_field_worker_app/lib/sampleJsonConfigs/mdms_jsons_files/polio_household_strategy.json:567-638`),
+and confirmed by the polio `0<=ageandage<=59` rule meaning 0–59 months. Getting
+this wrong turns a 5-year-old into a 5-month-old.
+
+A non-boolean form also exists for quantity, e.g.
+`MIN(CEIL(memberCount/2), 3)` (`transformUpdateCreateData.js:74`) — when the
+expression evaluates to a number rather than a boolean, that number becomes
+the `quantity` on each product variant
+(`packages/digit_flow_builder/lib/blocs/wrapper/computed_list_evaluator.dart:300-306`).
+
+The evaluator sanitises before parsing — `' and ' → ' && '`, then expands
+chained comparisons like `60<=age<=180` into `60<=age&&age<=180`
+(`computed_list_evaluator.dart:325-340`), and evaluates with `FormulaParser`
+(`packages/digit_formula_parser/lib/src/formula_parser_base.dart:17-57`). The
+HCM-specific entry point is
+`apps/health_campaign_field_worker_app/lib/utils/eligibility_navigation_executor.dart:94-146`,
+where a `doseCriteria` with **no condition is eligible by default** (:143).
+
+Current cycle is the one whose `startDate < now < endDate`
+(`project.dart:1207-1216`).
+
+### Configurable mandatory fields
+
+This is the answer to "which fields are mandatory, per tenant": **MDMS
+`HCM-ADMIN-CONSOLE.FormConfig`, filtered by the campaign**
+(`project.dart:1130-1137`):
+
+```
+schemaCode: "HCM-ADMIN-CONSOLE.FormConfig"
+filters:    { "project": <Project.referenceID> }
+```
+
+Each field carries `mandatory: true|false` plus a `validations[]` array
+(`required`, `minLength`, `maxLength`, `pattern`), `fieldName`, `format`,
+`hidden`, `readOnly` and either `enums` or a `schemaCode` pointing at the MDMS
+master supplying its options
+(`DIGIT-Frontend/health/micro-ui-react19/web/packages/modules/campaign-manager/src/pages/employee/NewAppConfiguration/transformers/mdmsToAppConfig.js:369-404`).
+A real one is checked in at
+`health-campaign-field-worker-app/apps/health_campaign_field_worker_app/lib/sampleJsonConfigs/closed_household.dart:1-120`.
+
+**A mandatory field cannot be switched off in the console**
+(`.../NewAppConfiguration/PanelFieldDisplay.js:14`), which makes this a
+genuine source of truth rather than a default.
+
+A naming inconsistency to handle: field-level config uses `mandatory` plus
+`validations[].type == "required"`, while the widgets read a `required`
+boolean (`packages/digit_flow_builder/lib/widgets/implementations/text_input_widget.dart:27`).
+
+There is **no** `HCM-FIELD-APP-CONFIG`, no `requiredFields` key and no
+`isRequired` key — those names do not exist. (`ROW_VERSIONS` does exist, but
+under module `module-version`, and it is a cache-invalidation stamp.)
+
+Coarser, per-tenant app behaviour lives in `HCM.APP_CONFIG`
+(`apps/.../lib/models/app_config/app_config_model.dart:176-191`), which
+notably includes **`PROXIMITY_SEARCH_RANGE`** — the tenant's own duplicate
+radius. Dastak should prefer that over its hardcoded `duplicateRadiusM: 30`
+when it is present.
+
+### MDMS: which service and which shape
+
+Two independent axes, and the defaults disagree across components:
+
+- **Context path**: `egov-mdms-service` vs `mdms-v2`
+- **Request shape**: v1 (`moduleDetails`/`masterDetails`) vs v2 (`schemaCode`/`filters`)
+
+Only the `egov-mdms-service` chart is actually deployed
+(`health-campaign-devops/deploy-as-code/helm/environments/health-dev.yaml:290-301`);
+there is **no `mdms-v2` block in any environment file**.
+
+**Dastak should use `egov-mdms-service/v2/_search`** — exactly what the
+production Flutter app uses
+(`apps/.../lib/utils/environment_config.dart:103-105`).
+
+```json
+POST {HCM_URL}/egov-mdms-service/v2/_search
+{
+  "RequestInfo": { "...": "standard envelope" },
+  "MdmsCriteria": {
+    "tenantId": "kb",
+    "schemaCode": "HCM-PROJECT-TYPES.projectTypes",
+    "filters": { "code": "<projectType>" },
+    "limit": 5000,
+    "isActive": true
+  }
+}
+```
+
+Response is `{ "mdms": [ { id, tenantId, schemaCode, uniqueIdentifier, data, isActive } ] }`
+— the payload is in `data`
+(`apps/.../lib/data/repositories/remote/mdms.dart:30-58`;
+contract at `HCS/project-factory/src/server/models/MDMS.d.ts:28-62`).
+
+The seven modules a field client reads
+(`apps/.../lib/models/entities/mdms_module_enums.dart:7-22`):
+`common-masters`, `HCM`, `HCM-SERVICE-REGISTRY`, `module-version`,
+`RAINMAKER-PGR`, `HCM-ADMIN-CONSOLE`, `HCM-PROJECT-TYPES`.
+
+### The service registry — no hardcoded paths
+
+The reference app hardcodes **no** API paths. They all come from MDMS
+`HCM-SERVICE-REGISTRY.serviceRegistry`, whose records are
+`{ service, actions: [{ entityName, path, action }] }`, assembled into a
+per-entity action map
+(`apps/.../lib/blocs/app_initialization/app_initialization.dart:170-189`;
+`packages/digit_data_model/lib/data/data_repository.dart:49-61`). The single
+exception is the boundary relationship path, hardcoded at
+`apps/.../lib/data/repositories/remote/mdms.dart:104-107`.
+
+Dastak should read the registry too rather than hardcoding the paths in
+section b — but should keep the paths as a fallback, since no actual registry
+record exists in this repo to verify the shape against.
+
+### Boundary hierarchy
+
+`hierarchyType` comes from the **project**, not from configuration:
+`Project.additionalDetails.hierarchyType`
+(`apps/.../lib/utils/runtime_hierarchy.dart:17-33`, which returns it verbatim
+and falls back to the env default `ADMIN`). Values seen in the repo include
+`ADMIN`, `Health`, `TEST_7500` and `CONSOLEHCM` — so the `HCM-Moz-Hierarchy`
+default in the service properties (section e) is *not* necessarily what a
+given project uses.
+
+The worker's scope is the project's own `address.boundaryType` and
+`address.boundary` (`project.dart:1243-1285`). The tree is fetched from
+`/boundary-service/boundary-relationships/_search` with **query params and an
+empty body** — `tenantId`, `codes`, `includeChildren=true`, `hierarchyType`
+(`packages/digit_data_model/lib/data/repositories/remote/boundary.dart:28-39`;
+server-side equivalent at
+`HCS/facility/src/main/java/org/egov/facility/service/BoundaryDescendantService.java:112-121`).
+Response key is `TenantBoundary`, with `[0].boundary` holding the nested tree.
+
+To discover which hierarchies exist for a tenant:
+`POST /boundary-service/boundary-hierarchy-definition/_search` with
+`{"BoundaryTypeHierarchySearchCriteria": {"tenantId": "kb", "limit": N, "offset": M}}`,
+returning `{"BoundaryHierarchy": [{"hierarchyType": "..."}]}`
+(`BoundaryDescendantService.java:137-171`).
+
+### What Dastak reads at runtime vs keeps in config
+
+| Thing | Source | In `kb.json`? |
+|---|---|---|
+| Base URL, tenant | env (`HCM_URL`, `TENANT`) | no |
+| API paths | `HCM-SERVICE-REGISTRY.serviceRegistry` | fallback only |
+| Which project is mine | project staff search → project search | no |
+| `projectId` | the resolved project | **placeholder, overlaid** |
+| Cycles, deliveries, dose criteria, conditions | `Project.additionalDetails.projectType` | no — free with the project |
+| `beneficiaryType` (household vs individual) | same | no |
+| Product variant ids and quantities | same, plus product variant search for names | **placeholders, overlaid** |
+| Mandatory fields and validations | `HCM-ADMIN-CONSOLE.FormConfig` filtered by project | **seed, overlaid** |
+| Duplicate radius | `HCM.APP_CONFIG.PROXIMITY_SEARCH_RANGE` | **seed (30 m), overlaid** |
+| Boundary hierarchy and scope | `Project.additionalDetails.hierarchyType` + `address.boundary` | no |
+| SOP scenarios | **nothing in HCM models these** | **yes — this is genuinely ours** |
+
+That last row is the important one. HCM has `eligibilityCriteria` and
+`taskProcedure` as **free-text string arrays** meant for humans to read, not
+structured SOP steps a machine can check against. Nothing in HCM expresses
+"the worker must say how to wash the net". **That is the gap Dastak fills**,
+and it is why `sopScenarios` lives in our config rather than being read from
+HCM — while everything else that HCM does model is read from HCM.
 
 ---
 
@@ -1146,11 +1410,29 @@ which boundary codes, and which hierarchy (the services default to
 ### 3. Is the project's `beneficiaryType` `HOUSEHOLD` or `INDIVIDUAL`?
 
 `ProjectBeneficiary.beneficiaryId` is polymorphic and the request does not say
-which it is — it is resolved from the project type's `beneficiaryType` read
-from MDMS (`BeneficiaryValidator.java:131-140`). A bed-net campaign that
-registers households and one that registers individuals produce **completely
-different record shapes** from the same conversation. Dastak must read this
-before it can file anything.
+which it is — it is resolved from the project type's `beneficiaryType`
+(`BeneficiaryValidator.java:131-140`). A campaign that registers households
+and one that registers individuals produce **completely different record
+shapes** from the same conversation.
+
+The *retrieval path* is settled (section f): it arrives with the project, at
+`Project.additionalDetails.projectType.beneficiaryType`, with an MDMS lookup
+by `projectTypeId` as the fallback. What is unknown is the **value for `kb`**,
+and that cannot be known until we can call the sandbox. A bed-net campaign is
+usually `HOUSEHOLD` — the checked-in `LLIN-Default` record is
+(`HCS/project/src/test/resources/responses/mdms-household-response.json`) —
+but Dastak must read it, not assume it.
+
+### 3b. Is `Project.additionalDetails` populated at all?
+
+Section f's main finding — that delivery rules ship inside the project — holds
+only for projects created through project-factory
+(`projectTypeUtils.ts:50-78`). `additionalDetails` is an untyped `Object`
+server-side and nothing validates it, so a project created by a direct API
+call would have it empty, and we would have to fall back to an MDMS
+`HCM-PROJECT-TYPES.projectTypes` lookup by `projectTypeId`. **Dastak must
+implement both paths**, as the reference app does
+(`project.dart:1197-1206`).
 
 ### 4. Which validation flags are on in the sandbox?
 
@@ -1197,6 +1479,19 @@ code is `COMMUNITY_CREATOR` for `COMMUNITY` households
 
 ### 8. Smaller unknowns
 
+- **Is `/egov-mdms-service/v2/_search` reachable?** It is **not** in the zuul
+  open-endpoint whitelist (`health-dev.yaml:427` lists only the `v1` paths),
+  so it is presumably reachable authenticated — but that is inferred, not
+  verified. Also, no MDMS service source is in this repo at all, so which
+  binary serves `v2` is inferred from the deployed image tag.
+- **No `HCM-SERVICE-REGISTRY.serviceRegistry` record is checked in**, so the
+  action-map shape is inferred from the parsing code. Dastak keeps the
+  hardcoded paths from section b as a fallback for exactly this reason.
+- **No `HCM-ADMIN-CONSOLE.FormConfig` record is checked in either**, and the
+  one sample is filtered by `"project": "LLIN-mz"` (a type code) while the
+  runtime filter uses `Project.referenceID` (a campaign number like
+  `CMP-2024-07-30-001374`). The clone utility uses the campaign number
+  (`appConfigCloneUtils.ts:108,126`), which suggests the sample is stale.
 - **`HCM.HOUSEHOLD_MEMBER_RELATIONSHIP_TYPES`** — the allowed
   `relationshipType` codes are fetched from MDMS at runtime and are not in
   the repo. Missing master = the **whole request fails**

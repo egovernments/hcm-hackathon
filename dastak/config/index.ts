@@ -144,10 +144,25 @@ export interface TenantConfig {
  * The slice of config HCM/MDMS can answer authoritatively at runtime. Anything
  * present here wins over the file.
  */
+/**
+ * The slice of config HCM/MDMS can answer authoritatively at runtime.
+ *
+ * `sopScenarios` is deliberately absent. HCM models `eligibilityCriteria` and
+ * `taskProcedure` as free-text string arrays for humans to read — nothing in
+ * HCM expresses "the worker must say how to wash the net" in a form a machine
+ * can check against. The SOP is genuinely ours; everything else that HCM does
+ * model is read from HCM.
+ */
 export type LiveTenantOverlay = Partial<
   Pick<
     TenantConfig,
-    'projectId' | 'products' | 'quantityRule' | 'mandatoryFields' | 'sopScenarios' | 'referral'
+    | 'projectId'
+    | 'products'
+    | 'quantityRule'
+    | 'mandatoryFields'
+    | 'referral'
+    /** From `HCM.APP_CONFIG.PROXIMITY_SEARCH_RANGE` when the tenant sets it. */
+    | 'duplicateRadiusM'
   >
 >;
 
