@@ -39,7 +39,7 @@ A field supervisor who looks after many health workers in one area. Today unusua
 | API set 2: list, details, hourly activity, summary | Works |
 | Six more checks | Planned, rules drafted in `rules.yaml` |
 | Sign-in and access by area | Planned. A shared token protects the API until then |
-| Email alerts and escalation | First alerts are queued; sending is planned |
+| Email alerts and escalation | Built and tested with a local mail server. No real mail server is connected yet |
 | React dashboard | Planned in this repository |
 | AI wording and suggested limits | Planned |
 | Sandbox deployment | Planned |
@@ -62,6 +62,8 @@ A field supervisor who looks after many health workers in one area. Today unusua
 ## Tests
 
 Run `mvn test` in the engine folder. The 16 tests cover the check's limits, the full flag cycle, refused moves, conflicting edits, filters, browser access from the dashboard, and an audit trail that cannot be changed.
+
+Nine more tests cover alert timing, digests, retries and escalation. We also replayed the real campaign day at high speed: every unopened high flag went up twice, and no email was sent twice or lost.
 
 ## Assumptions and gaps
 

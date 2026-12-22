@@ -45,6 +45,7 @@ Run the tests with `mvn test`. They start their own temporary Postgres and need 
 | `api` | Padma | Both API sets, allowed moves (`Move`), context fields (`ContextRules`) |
 | `checks` | Ramya | One class per check. Copy `DeliveryRateCheck` |
 | `engine`, `store`, `config` | Shivam | ClickHouse source, campaign clock, run loop, flag store, settings |
+| `alerts` | Shivam | Alert emails, digests and retries. Escalation is in `FindingStore` |
 | `resources/rules.yaml` | Ramya | Rules and limits |
 | `resources/db/migration` | Shivam | Tables. Never edit a released file. New files: Padma V100 to V199, Shivam V200 to V299, Ramya V300 to V399 |
 
@@ -53,6 +54,20 @@ Run the tests with `mvn test`. They start their own temporary Postgres and need 
 1. Write a class that implements `Check`, with tests just below, at and just above its limit.
 2. If it needs another column, add it to `Delivery` and to the query in `ClickHouseSource`.
 3. Set `enabled: true` for its rule. The engine will not start if an enabled rule has no class.
+
+## Alerts and escalation
+
+| Severity | Email | Moves up when not opened | Stops at |
+|---|---|---|---|
+| High | At once | After 30 minutes, then 30 more | Level 3 |
+| Medium | Next full hour, grouped | After 4 hours | Level 2 |
+| Low | End of the day, grouped | Never | Level 1 |
+
+- A high or medium flag that is opened but not closed in time also goes to level 2.
+- People and their areas come from the `assignment` table.
+- Nothing is sent until `FIELDWATCH_SMTP_HOST` and `FIELDWATCH_MAIL_FROM` are set. Alerts wait in `outbox`.
+- A failed email is retried after 1, 5 and 15 minutes, then marked `FAILED`. Retries use real time, everything else campaign time.
+- To see escalation, set `FIELDWATCH_REPLAY_SPEED`, for example 600 for ten campaign minutes a second. At 0 the clock stands still.
 
 ## Rules we keep
 

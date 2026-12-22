@@ -12,6 +12,18 @@ spring:
   jackson:
     property-naming-strategy: SNAKE_CASE
     deserialization.fail-on-unknown-properties: true
+  mail:
+    host: ${FIELDWATCH_SMTP_HOST:}
+    port: ${FIELDWATCH_SMTP_PORT:587}
+    username: ${FIELDWATCH_SMTP_USER:}
+    password: ${FIELDWATCH_SMTP_PASSWORD:}
+    properties:
+      mail.smtp.auth: ${FIELDWATCH_SMTP_AUTH:true}
+      mail.smtp.starttls.enable: ${FIELDWATCH_SMTP_TLS:true}
+      mail.smtp.starttls.required: ${FIELDWATCH_SMTP_TLS:true}
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
 springdoc.swagger-ui.path: /docs
 fieldwatch:
   auth:
@@ -36,3 +48,7 @@ fieldwatch:
     url: ${CLICKHOUSE_URL:}
     user: ${CLICKHOUSE_USER:}
     password: ${CLICKHOUSE_PASSWORD:}
+  # Alerts stay queued until a mail server and a sender are set.
+  alerts:
+    from: ${FIELDWATCH_MAIL_FROM:}
+    dashboard-url: ${FIELDWATCH_DASHBOARD_URL:http://localhost:3000}
