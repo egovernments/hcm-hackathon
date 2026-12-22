@@ -20,6 +20,11 @@ fieldwatch:
     session-ttl: ${FIELDWATCH_SESSION_TTL:12h}
     max-failures: 5
     lockout: 30m   # same cool-down as egov-user
+  # Demo supervisors made from the campaign's areas. All of them sign in with one password hash.
+  demo:
+    enabled: ${FIELDWATCH_DEMO:false}
+    password-hash: ${FIELDWATCH_DEMO_PASSWORD_HASH:}
+    mail-to: ${FIELDWATCH_DEMO_MAIL_TO:}
   salt: ${FIELDWATCH_SALT:}
   timezone: ${FIELDWATCH_TIMEZONE:Asia/Kolkata}
   tenant: ${FIELDWATCH_TENANT:}

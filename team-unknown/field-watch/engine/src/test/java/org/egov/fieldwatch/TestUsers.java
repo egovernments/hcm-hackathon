@@ -15,6 +15,10 @@ final class TestUsers {
 
     private TestUsers() {}
 
+    static String hash() {
+        return HASH;
+    }
+
     static String all() {
         return String.join(",", "s1:" + HASH, "s10:" + HASH, "d:" + HASH, "nobody:" + HASH);
     }

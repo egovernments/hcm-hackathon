@@ -29,6 +29,23 @@ mvn spring-boot:run
   403 `NOT_ESCALATED`. The field supervisor keeps access after escalation.
 - Sessions live in memory, so restarting the engine signs everyone out.
 
+## Demo supervisors
+
+The campaign data has no supervisors, so with `FIELDWATCH_DEMO=true` the engine makes them from the day's areas when the
+`assignment` table is empty:
+
+| User | Level | Area |
+|---|---|---|
+| `fs-001`, `fs-002`, ... | 1, field supervisor | One block each (an area path without its last part) |
+| `ds-01`, `ds-02`, ... | 2, district supervisor | One district each |
+| `cm` | 3, campaign manager | Every district |
+| `tester` | 1 | The block with the most deliveries. The test login in `SUBMISSION.md` |
+
+- They all sign in with one password whose bcrypt hash is `FIELDWATCH_DEMO_PASSWORD_HASH`. Users in `FIELDWATCH_AUTH_USERS` come first.
+- Ids are numbered, so no real area code is written to Git or a log. `GET /api/me` shows a user's areas.
+- Their alerts go to `FIELDWATCH_DEMO_MAIL_TO`, or to an address that cannot receive mail when it is empty.
+- To start again, empty the `assignment` table and restart.
+
 Run the tests with `mvn test`. They start their own temporary Postgres and need no credentials.
 
 ## Connect the dashboard
