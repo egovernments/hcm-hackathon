@@ -54,7 +54,10 @@ public class FindingStore {
                 .param("now", at(now)).param("ack", at(ackDue)).param("close", at(closeDue))
                 .query(Long.class).optional().orElse(null);
         if (id == null) {
-            db.sql("UPDATE flag SET measured = ?, evidence = ?::jsonb WHERE fingerprint = ? AND rule_version = ?")
+            // A finished flag keeps the numbers the supervisor decided on.
+            db.sql("""
+                    UPDATE flag SET measured = ?, evidence = ?::jsonb
+                    WHERE fingerprint = ? AND rule_version = ? AND status NOT IN ('CLOSED', 'DISMISSED')""")
                     .params(f.measured(), json(f.evidence()), f.fingerprint(), f.rule().version()).update();
             return false;
         }

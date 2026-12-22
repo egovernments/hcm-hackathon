@@ -211,6 +211,13 @@ class FlagApiTest {
     }
 
     @Test
+    void aFinishedFlagKeepsTheNumbersItWasDecidedOn() throws Exception {
+        move("{\"action\":\"DISMISS\",\"row_version\":1,\"reason_code\":\"BULK_ENTRY\",\"note\":\"Entered later\"}").andExpect(status().isOk());
+        assertThat(findings.save(finding(60), NOW.plusSeconds(300))).isFalse();
+        call(get("/api/flags/" + id)).andExpect(jsonPath("$.measured").value(21));
+    }
+
+    @Test
     void auditTrailCannotBeChanged() {
         assertThatThrownBy(() -> db.sql("UPDATE flag_event SET actor = 'x'").update()).hasMessageContaining("insert only");
         assertThatThrownBy(() -> db.sql("DELETE FROM flag_event").update()).hasMessageContaining("insert only");
