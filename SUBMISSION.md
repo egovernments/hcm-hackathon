@@ -40,7 +40,7 @@ A field supervisor who looks after many health workers in one area. Today unusua
 | Six more checks | Planned, rules drafted in `rules.yaml` |
 | Sign-in and access by area | Works |
 | Email alerts and escalation | Works on a laptop through HCM's own `egov-notification-mail` and a test inbox. No real mail server is connected yet |
-| React dashboard | Planned in this repository |
+| React dashboard | Works, run locally: sign-in, flag list, flag card and every move. The map, rules, replay and scoreboard screens wait for engine calls |
 | AI wording and suggested limits | Planned |
 | Sandbox deployment | Planned |
 
@@ -63,6 +63,8 @@ A field supervisor who looks after many health workers in one area. Today unusua
 ## Tests
 
 Run `mvn test` in the engine folder. The 16 tests cover the check's limits, the full flag cycle, refused moves, conflicting edits, filters, browser access from the dashboard, and an audit trail that cannot be changed.
+
+Run `npm test` in the `web` folder. The 19 tests cover sign-in, read-only flags, the fields each move needs, conflicting edits, hidden evidence and hourly counts.
 
 Ten more tests cover alert timing, digests, retries, escalation and the exact message the HCM mail service reads. We also replayed the real campaign day at high speed for one area, with the released `egov-notification-mail` image and a test inbox: all 69 alerts arrived once.
 

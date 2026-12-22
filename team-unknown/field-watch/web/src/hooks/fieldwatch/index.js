@@ -6,9 +6,11 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClie
 import { FieldWatchService as S } from "../../services/fieldwatch/FieldWatchService.js";
 import { openStream } from "../../services/fieldwatch/stream.js";
 import { isStatus, notBuilt } from "../../services/errors.js";
+import { USE_MOCK, apiBase } from "../../services/http.js";
 
 export const keys = {
   me: ["me"],
+  health: ["health"],
   demoUsers: ["demo-users"],
   flags: (filters) => ["flags", filters],
   flag: (id) => ["flag", String(id)],
@@ -73,12 +75,16 @@ export function useMe() {
   });
 }
 
-export const useDemoUsers = () => useQuery({ queryKey: keys.demoUsers, queryFn: S.demoUsers, staleTime: Infinity });
+/** The engine's own state, checked every 15 s. Off for the mocks, and on another origin, where the engine does not allow /health. */
+export const useHealth = () =>
+  useQuery({ queryKey: keys.health, queryFn: S.health, enabled: !USE_MOCK && !apiBase(), refetchInterval: 15_000 });
+
+export const useDemoUsers = () => useQuery({ queryKey: keys.demoUsers, queryFn: S.demoUsers, staleTime: Infinity, enabled: USE_MOCK });
 
 export function useLogin() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (userId) => S.login(userId),
+    mutationFn: (who) => S.login(who),
     onSuccess: (me) => {
       qc.clear();
       qc.setQueryData(keys.me, me);

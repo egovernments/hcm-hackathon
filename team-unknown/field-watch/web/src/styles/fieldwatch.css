@@ -486,6 +486,7 @@ button.fw-counter[aria-pressed="true"] { border-color: var(--fw-header); box-sha
 .fw-signin-main { padding: 48px 44px; max-width: 860px; width: 100%; }
 .fw-signin-main h2 { font-size: 24px; margin-bottom: 4px; }
 .fw-signin-main > p { color: var(--fw-ink-2); margin-bottom: 18px; }
+.fw-signin-form { max-width: 420px; }
 .fw-signin { max-width: 860px; margin: 40px auto; padding: 0 16px; }
 .fw-users { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
 .fw-user-card {
