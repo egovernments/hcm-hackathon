@@ -120,7 +120,13 @@ def test_data_source_follows_database_url_when_not_set(monkeypatch):
     monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.setattr("app.config._load_dotenv", lambda: None)
     assert load_settings().data_source == "sample"
+    monkeypatch.delenv("ACCESS_KEY", raising=False)
     monkeypatch.setenv("DATABASE_URL", "postgresql://example.invalid/db")
-    assert load_settings().data_source == "sandbox"
+    real = load_settings()
+    assert real.data_source == "sandbox" and len(real.access_key) >= 16          # real data always gets a key
+    assert load_settings().access_key != real.access_key                         # a fresh one each run
+    monkeypatch.setenv("ACCESS_KEY", "chosen")
+    assert load_settings().access_key == "chosen"
     monkeypatch.setenv("DATA_SOURCE", "sample")
-    assert load_settings().data_source == "sample"
+    monkeypatch.delenv("ACCESS_KEY")
+    assert load_settings().data_source == "sample" and load_settings().access_key == ""

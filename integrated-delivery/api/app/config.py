@@ -1,5 +1,6 @@
 """Settings, read from environment variables (and a local .env when present)."""
 import os
+import secrets
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -33,16 +34,23 @@ class Settings:
 def load_settings() -> Settings:
     _load_dotenv()
     env = os.environ.get
+    data_source = env("DATA_SOURCE") or ("sandbox" if env("DATABASE_URL") else "sample")
+    access_key = env("ACCESS_KEY", "")
+    if data_source == "sandbox" and not access_key:
+        # Real data is never served without a key. With none given, make one for this run and say it once
+        # in the service's own log, which only the team can read.
+        access_key = secrets.token_urlsafe(12)
+        print(f"ACCESS_KEY was not set. Access key for this run: {access_key}", flush=True)
     return Settings(
         # On the sandbox a service is handed DATABASE_URL and nothing else, so its presence selects the real area.
-        data_source=env("DATA_SOURCE") or ("sandbox" if env("DATABASE_URL") else "sample"),
+        data_source=data_source,
         database_url=env("DATABASE_URL", ""),
         hcm_url=env("HCM_URL", "").rstrip("/"),
         hcm_tenant=env("HCM_TENANT", "kb"),
         hcm_username=env("HCM_USERNAME", ""),
         hcm_password=env("HCM_PASSWORD", ""),
         hcm_write=env("HCM_WRITE", "0") == "1",
-        access_key=env("ACCESS_KEY", ""),
+        access_key=access_key,
         allow_reset=env("ALLOW_RESET", "0") == "1",
         allowed_origins=tuple(o.strip() for o in env("ALLOWED_ORIGINS", "").split(",") if o.strip()),
         team=env("TEAM", ""),

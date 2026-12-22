@@ -73,6 +73,8 @@ This is a prototype and has no sign-in. The `X-Programme-Id` header says which p
 trusted as sent; in a real deployment it would come from the caller's HCM token. Until then:
 
 - Set `ACCESS_KEY` to require the key in `X-Access-Key` on every API call. The pages ask for it once.
+- With the sandbox data source a key is always required. If `ACCESS_KEY` is not set, the service makes one at
+  start-up and prints it once in its log (`hack-logs` on the sandbox, the terminal or `docker logs` locally).
 - Other web addresses cannot call the API unless listed in `ALLOWED_ORIGINS`.
 - A task takes one result; a second attempt is refused.
 
