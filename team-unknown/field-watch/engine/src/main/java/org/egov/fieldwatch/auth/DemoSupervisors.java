@@ -95,7 +95,8 @@ public class DemoSupervisors {
     }
 
     private static String parent(String areaPath, Function<String[], Integer> keep) {
-        String[] parts = areaPath.split("/");
+        // Keeps empty parts, so a missing level does not give a supervisor a wider area.
+        String[] parts = areaPath.substring(0, areaPath.length() - 1).split("/", -1);
         int k = Math.max(1, Math.min(parts.length, keep.apply(parts)));
         return String.join("/", List.of(parts).subList(0, k)) + "/";
     }

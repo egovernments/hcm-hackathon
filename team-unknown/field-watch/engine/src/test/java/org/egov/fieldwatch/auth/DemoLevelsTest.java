@@ -26,6 +26,16 @@ class DemoLevelsTest {
     }
 
     @Test
+    void aMissingLevelDoesNotWidenTheArea() {
+        DemoSupervisors demo = with(List.of());
+        assertThat(demo.block("d1/b1//")).isEqualTo("d1/b1/"); // not the whole of d1
+        assertThat(demo.district("d1/b1//")).isEqualTo("d1/");
+        assertThat(demo.block("d1/")).isEqualTo("d1/");
+        assertThat(demo.block("///")).isEqualTo("//"); // a project above every level: its own area, and no crash
+        assertThat(demo.district("///")).isEqualTo("/");
+    }
+
+    @Test
     void namedLevelsCutThePathThere() {
         DemoSupervisors demo = with(List.of("four", "three"));
         assertThat(demo.block(PATH)).isEqualTo("s1/d1/b1/");
