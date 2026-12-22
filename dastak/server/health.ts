@@ -1,5 +1,7 @@
 import type { Request, Response } from 'express';
 
+import { getHcmClient, hcmClientReason, hcmHost, HcmError } from './hcm';
+
 /**
  * Health reporting.
  *
@@ -29,20 +31,47 @@ function safeHost(raw: string): string {
 }
 
 /**
- * Reachability, not correctness. Any HTTP answer — including 401 or 404 —
- * proves something is listening, which is all this endpoint claims.
+ * HCM is `ok` only when a user token was actually obtained.
+ *
+ * Reachability is not the claim being made here. The gateway answers 200 to
+ * anything, including a login with the wrong password, so "something is
+ * listening" tells a judge nothing about whether Dastak can write a household.
+ * A token proves the URL, the credentials and the tenant are all right
+ * together, and that is the only thing worth reporting.
+ *
+ * It stays cheap to call: the client caches its token for the full 7-day
+ * lifetime, so only the first health check after a restart logs in.
  */
 export async function probeHcm(url: string | undefined): Promise<DepReport> {
   if (!url) return { status: 'not set', detail: 'HCM_URL is not set' };
-  const host = safeHost(url);
+
+  const reason = hcmClientReason();
+  if (reason !== 'live') {
+    // Credentials absent, or the fixture forced. Say which, never what.
+    return { status: 'not set', detail: reason };
+  }
+
+  const host = hcmHost();
   try {
-    const res = await fetch(url, {
-      method: 'GET',
-      signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
-    });
-    return { status: 'ok', detail: `${host} responded ${res.status}` };
+    const token = await Promise.race([
+      getHcmClient().getToken(),
+      new Promise<never>((_, reject) =>
+        setTimeout(
+          () => reject(new Error(`timed out after ${PROBE_TIMEOUT_MS}ms`)),
+          PROBE_TIMEOUT_MS,
+        ),
+      ),
+    ]);
+    const tenant = token.userInfo.tenantId;
+    const roles = token.userInfo.roles.length;
+    // The uuid and the roles, never the token itself.
+    return {
+      status: 'ok',
+      detail: `${host}: token for ${token.userInfo.userName ?? 'user'} on tenant ${tenant}, ${roles} roles`,
+    };
   } catch (err) {
-    return { status: 'unreachable', detail: `${host}: ${describe(err)}` };
+    const why = err instanceof HcmError ? err.message : describe(err);
+    return { status: 'unreachable', detail: `${host}: ${why}` };
   }
 }
 

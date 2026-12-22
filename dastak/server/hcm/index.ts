@@ -11,11 +11,15 @@
  */
 
 import { FixtureHcmClient } from './fixture';
+import { LiveHcmClient } from './live';
 import type { HcmClient } from './client';
 
 export * from './client';
 export { clientRef, isDastakRef, DASTAK_PREFIX, REF_SUFFIX } from './refs';
-export { FixtureHcmClient, distanceMetres, FIXTURE_HOUSEHOLD } from './fixture';
+export { FixtureHcmClient, FIXTURE_HOUSEHOLD } from './fixture';
+export { LiveHcmClient, HCM_PATHS, metresToSearchRadiusKm } from './live';
+export { distanceMetres } from './geo';
+export { hcmHost } from './http';
 
 let singleton: HcmClient | undefined;
 
@@ -33,9 +37,7 @@ export function hcmClientReason(): string {
 
 export function getHcmClient(): HcmClient {
   if (!singleton) {
-    // Only the fixture exists today. `live.ts` lands in the next commit and
-    // this is where it is selected; nothing outside this file changes.
-    singleton = new FixtureHcmClient();
+    singleton = hcmClientReason() === 'live' ? new LiveHcmClient() : new FixtureHcmClient();
   }
   return singleton;
 }

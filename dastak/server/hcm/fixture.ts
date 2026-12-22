@@ -38,6 +38,7 @@ import type {
   TaskRecord,
   VisitReceipt,
 } from './client';
+import { distanceMetres } from './geo';
 import { clientRef, REF_SUFFIX } from './refs';
 
 /**
@@ -52,21 +53,6 @@ export const FIXTURE_HOUSEHOLD = {
   lng: 34.567891,
   boundaryCode: 'FIXTURE_BOUNDARY',
 } as const;
-
-/** Metres between two points. Spherical law of cosines, as HCM itself uses. */
-export function distanceMetres(
-  aLat: number,
-  aLng: number,
-  bLat: number,
-  bLng: number,
-): number {
-  const rad = (d: number) => (d * Math.PI) / 180;
-  const cos =
-    Math.cos(rad(aLat)) * Math.cos(rad(bLat)) * Math.cos(rad(bLng) - rad(aLng)) +
-    Math.sin(rad(aLat)) * Math.sin(rad(bLat));
-  // HCM clamps the same way before acos; floating point can push this past 1.
-  return 6371400 * Math.acos(Math.min(Math.max(cos, -1), 1));
-}
 
 export class FixtureHcmClient implements HcmClient {
   readonly kind = 'fixture' as const;
