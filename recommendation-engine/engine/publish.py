@@ -7,7 +7,7 @@ import os
 from collections import defaultdict
 
 from .facts import ClickHouse, lit
-from .store import Results
+from .store import LEVELS, Results
 
 TOPIC = os.environ.get("NBA_TOPIC", "nba-recommendations")
 
@@ -21,7 +21,7 @@ def messages(results, campaign: str, tenant: str, day: str) -> list[tuple[str, d
             "aiModel": r["ai_model"], "promptVersion": r["prompt_version"], "areas": r["areas"], "areaNames": r["area_names"], "workers": r["workers"],
             "children": r["children"], "daysInARow": r["days_in_a_row"], "campaignDay": r["campaign_day"], "campaignType": r["campaign_type"]})
     return [(f"{campaign}|{day}|{f['facility']}", {
-        "tenantId": tenant, "campaignNumber": campaign, "day": day, "facility": f["facility"], "facilityName": f["facility_name"], "runId": f["run_id"], "summary": f["summary"],
+        "tenantId": tenant, "campaignNumber": campaign, "day": day, "facility": f["facility"], "levels": {k: f[k] for k in LEVELS}, "facilityName": f["facility_name"], "runId": f["run_id"], "summary": f["summary"],
         "facts": {k: f[k] for k in ("target", "given", "coverage", "forecast", "plan")}, "recommendations": rows[f["facility"]]})
         for f in results.ch.query(f"SELECT * FROM {results.db}.facility_list {where} ORDER BY facility")]
 

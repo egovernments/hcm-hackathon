@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS {db}.signal (          -- each community or worker fo
   area String, worker_id String, days_in_a_row UInt16, evidence String
 ) ENGINE = MergeTree ORDER BY (campaign_number, day, run_id, facility, rule_id);
 CREATE TABLE IF NOT EXISTS {db}.facility_day (    -- one row per facility: the opening lines of the meeting and the main numbers
+  tenant_id LowCardinality(String), level_two_code LowCardinality(Nullable(String)), level_three_code LowCardinality(Nullable(String)), level_four_code LowCardinality(Nullable(String)), level_five_code LowCardinality(Nullable(String)),   -- state, LGA, ward, facility: for filters
   run_id String, campaign_number LowCardinality(String), day Date, facility LowCardinality(String), facility_name String,
   summary String, summary_by LowCardinality(String), target UInt32, given UInt32, coverage Nullable(Float64), forecast Nullable(Float64), plan Float64,
   sheet String, sheet_hash String                  -- all facts the AI may use
@@ -35,7 +36,7 @@ CREATE TABLE IF NOT EXISTS {db}.ai_answer (       -- unchanged facts never cost 
 CREATE VIEW IF NOT EXISTS {db}.latest_run AS
   SELECT campaign_number, day, argMax(run_id, finished_at) AS run_id FROM {db}.run WHERE status = 'success' GROUP BY campaign_number, day;
 CREATE VIEW IF NOT EXISTS {db}.action_list AS     -- Superset table: the six columns of the mock, plus filters. Kafka sends the same rows.
-  SELECT recommendation_id, run_id, campaign_number, campaign_type, day, campaign_day, facility, f.facility_name AS facility_name, rank, severity_rank,
+  SELECT f.tenant_id AS tenant_id, recommendation_id, run_id, campaign_number, campaign_type, day, campaign_day, facility, f.facility_name AS facility_name, f.level_two_code AS level_two_code, f.level_three_code AS level_three_code, f.level_four_code AS level_four_code, f.level_five_code AS level_five_code, rank, severity_rank,
     severity AS `Severity`, arrayStringConcat(arrayMap(w -> left(w, 8), workers), ', ') AS `Team`,
     if(empty(area_names), f.facility_name, arrayStringConcat(area_names, ', ')) AS `Locality`,
     issue AS `Issue`, detail AS `Detail`, action AS `Action for tomorrow`,

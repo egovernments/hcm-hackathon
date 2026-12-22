@@ -1,11 +1,12 @@
 CREATE SCHEMA IF NOT EXISTS nba;
 -- What the app shows for one facility and day: opening lines and main numbers.
 CREATE TABLE IF NOT EXISTS nba.facility_day (
-  campaign_number text NOT NULL, day date NOT NULL, facility text NOT NULL, facility_name text NOT NULL, summary text NOT NULL, facts jsonb NOT NULL,
+  tenant_id text NOT NULL, campaign_number text NOT NULL, day date NOT NULL, facility text NOT NULL, facility_name text NOT NULL, summary text NOT NULL, facts jsonb NOT NULL,
   run_id uuid NOT NULL, saved_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (campaign_number, day, facility));
 -- Copy of each recommendation the supervisor could see, so an unanswered one is also known.
 CREATE TABLE IF NOT EXISTS nba.recommendation (
-  recommendation_id uuid PRIMARY KEY, campaign_number text NOT NULL, campaign_type text NOT NULL, day date NOT NULL, campaign_day int NOT NULL, facility text NOT NULL,
+  recommendation_id uuid PRIMARY KEY, tenant_id text NOT NULL, campaign_number text NOT NULL, campaign_type text NOT NULL, day date NOT NULL, campaign_day int NOT NULL, facility text NOT NULL,
+  level_two_code text, level_three_code text, level_four_code text, level_five_code text,      -- state, LGA, ward, facility: for filters
   rule_id text NOT NULL, rule_version int NOT NULL, severity text NOT NULL, rank int NOT NULL, areas text[] NOT NULL, area_names text[] NOT NULL, workers text[] NOT NULL,
   issue text NOT NULL, detail text NOT NULL, action text NOT NULL, action_by text NOT NULL, ai_reason text, ai_model text, prompt_version text,
   source text NOT NULL, plan_id text NOT NULL, priority real, penalty real NOT NULL, days_in_a_row int NOT NULL, run_id uuid NOT NULL,
@@ -32,7 +33,7 @@ CREATE OR REPLACE TRIGGER decision_append_only BEFORE UPDATE OR DELETE ON nba.de
 -- What the penalty and the AI learn from: every recommendation with its newest decision (NO_RESPONSE when there is none).
 -- solved_next_day: the next day's list no longer has this problem in this place; null = there is no list for the next day.
 CREATE OR REPLACE VIEW nba.penalty_input AS
-SELECT r.recommendation_id, r.campaign_number, r.campaign_type, r.plan_id, r.day, r.campaign_day, r.facility, r.rule_id, r.rule_version, r.source, r.action_by, r.ai_model, r.prompt_version,
+SELECT r.recommendation_id, r.tenant_id, r.campaign_number, r.campaign_type, r.plan_id, r.day, r.campaign_day, r.facility, r.rule_id, r.rule_version, r.source, r.action_by, r.ai_model, r.prompt_version,
   r.areas, r.workers, r.issue, r.detail, r.days_in_a_row,
   coalesce(d.decision, 'NO_RESPONSE') AS decision, coalesce(d.shown_action, r.action) AS recommended_action,
   CASE d.decision WHEN 'ACCEPTED' THEN d.shown_action WHEN 'CHANGED' THEN coalesce(d.final_action, d.shown_action) WHEN 'REJECTED' THEN d.final_action END AS final_action,

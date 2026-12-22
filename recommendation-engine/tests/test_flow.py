@@ -51,6 +51,13 @@ def test_app_gets_the_same_list_as_superset(go, app, ch):
     assert [(r["severity"], r["issue"], r["action"]) for r in got["recommendations"]] == [tuple(r.values()) for r in table] and len(table) == 2
 
 
+def test_tenant_and_areas_above_the_facility_are_saved(go, app, ch, pg):
+    go(HARD)
+    q = "SELECT DISTINCT tenant_id, level_two_code, level_three_code, level_four_code, level_five_code FROM "
+    want = ("kb", "IN_X", "IN_X_1", "IN_X_1_1", FAC)
+    assert [tuple(r.values()) for x in (ch.ch.query(q + ch.db + ".action_list"), ch.ch.query(q + ch.db + ".facility_list"), pg.execute(q + "nba.recommendation").fetchall()) for r in x] == [want] * 3
+
+
 def test_solved_problem_disappears_and_empty_list_is_sent(go, app):
     go(HARD)
     go(data())
@@ -127,7 +134,7 @@ def test_decided_recommendation_keeps_its_text(go, app, pg):
     go(HARD)
     rec = app.list().json()["recommendations"][0]
     app.post("/nba/v1/decisions", json=[decision(rec, "ACCEPTED")], headers=ME)
-    m = {"campaignNumber": "camp-1", "day": DAY, "facility": FAC, "facilityName": "x", "summary": "x", "facts": {}, "runId": str(uuid.uuid4()), "recommendations": [{**rec, "action": "new text", "campaignDay": 3}]}
+    m = {"tenantId": "kb", "levels": {}, "campaignNumber": "camp-1", "day": DAY, "facility": FAC, "facilityName": "x", "summary": "x", "facts": {}, "runId": str(uuid.uuid4()), "recommendations": [{**rec, "action": "new text", "campaignDay": 3}]}
     app_api.save_message(pg, m)
     assert pg.execute("SELECT action FROM nba.recommendation WHERE recommendation_id = %s", (rec["recommendationId"],)).fetchone()["action"] == rec["action"]
 

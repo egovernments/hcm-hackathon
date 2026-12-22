@@ -37,13 +37,13 @@ def setup(pg):
 
 def save_message(pg, m: dict) -> None:
     """One facility's newest list. Reading a message twice changes nothing. A recommendation that already has a decision keeps its old text."""
-    base = {"campaign_number": m["campaignNumber"], "day": m["day"], "facility": m["facility"], "run_id": m["runId"]}
+    base = {"tenant_id": m["tenantId"], "campaign_number": m["campaignNumber"], "day": m["day"], "facility": m["facility"], "run_id": m["runId"], **m["levels"]}
     cols = [*base, *PG_COLS]
     ids = [r["recommendationId"] for r in m["recommendations"]]
     with pg.transaction(), pg.cursor() as c:
-        c.execute("INSERT INTO nba.facility_day (campaign_number, day, facility, facility_name, summary, facts, run_id) VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT (campaign_number, day, facility) "
+        c.execute("INSERT INTO nba.facility_day (tenant_id, campaign_number, day, facility, facility_name, summary, facts, run_id) VALUES (%s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT (campaign_number, day, facility) "
                   "DO UPDATE SET facility_name = excluded.facility_name, summary = excluded.summary, facts = excluded.facts, run_id = excluded.run_id, saved_at = now()",
-                  (m["campaignNumber"], m["day"], m["facility"], m["facilityName"], m["summary"], Jsonb(m["facts"]), m["runId"]))
+                  (m["tenantId"], m["campaignNumber"], m["day"], m["facility"], m["facilityName"], m["summary"], Jsonb(m["facts"]), m["runId"]))
         c.execute("UPDATE nba.recommendation SET is_current = recommendation_id = ANY(%s::uuid[]) WHERE campaign_number = %s AND day = %s AND facility = %s", (ids, m["campaignNumber"], m["day"], m["facility"]))
         if ids:
             c.executemany(f"INSERT INTO nba.recommendation ({', '.join(cols)}) VALUES ({', '.join(['%s'] * len(cols))}) ON CONFLICT (recommendation_id) DO UPDATE SET "

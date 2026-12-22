@@ -22,6 +22,15 @@ def rec_id(campaign, day, rules_hash, r) -> str:
     return str(uuid.uuid5(NS, json.dumps([campaign, day, rules_hash, r["facility"], r["rule"], r["areas"], r["workers"], extra])))
 
 
+LEVELS = ("level_two_code", "level_three_code", "level_four_code", "level_five_code")      # state, LGA, ward, health facility: same names as in the campaign data
+
+
+def levels(facility: str) -> dict:
+    """The areas above a facility, taken from its code: in most project rows the level columns are empty. The country is left out, its code is not part of the facility code."""
+    parts = facility.split("_")
+    return {name: "_".join(parts[:n]) if len(parts) >= n else None for n, name in enumerate(LEVELS, 2)}
+
+
 class Results:
     def __init__(self, ch, db="nba"):
         self.ch, self.db = ch, db
@@ -68,7 +77,7 @@ class Results:
                         "days_in_a_row": s["days_in_a_row"], "evidence": json.dumps(s["evidence"])} for s in sig])
         ins("rule_check", [{**base, "facility": f, "rule_id": rid, "places": found.get((f, rid), 0),
                             "status": "switched_off" if rid not in on else "found" if (f, rid) in found else "clear"} for f in sheets for rid in PARAMS])
-        ins("facility_day", [{**base, "facility": f, "facility_name": names.get(f, f), "summary": named(s["summary"], names), "summary_by": s["summary_by"], "target": s["sheet"]["target"],
+        ins("facility_day", [{**base, "tenant_id": rules["tenantId"], **levels(f), "facility": f, "facility_name": names.get(f, f), "summary": named(s["summary"], names), "summary_by": s["summary_by"], "target": s["sheet"]["target"],
                               "given": s["sheet"]["given_total"], "coverage": s["sheet"]["coverage_percent"], "forecast": s["sheet"]["forecast_percent_at_this_pace"],
                               "plan": s["sheet"]["plan_percent"], "sheet": json.dumps(s["sheet"], ensure_ascii=False), "sheet_hash": s["hash"]} for f, s in sheets.items()])
         ins("recommendation", rows)

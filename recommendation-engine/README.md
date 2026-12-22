@@ -39,7 +39,7 @@ penalty of a plan     = 10 x (1 - suitability) + shown again (0, 2 or 5) + wrong
 - A plan is left out when its own facility just rejected it as unsuitable, or when suitability falls below 0.5. If no other plan fits, it stays with a warning for the AI, so a problem is never hidden.
 - Feedback never changes the rules, the severity, the priority or that day's list. A plan with a new text in MDMS starts without a penalty.
 - `effect` and `teamHours` are first guesses. The campaign experts must approve them.
-- Not used from the specification: the choice between phone and dashboard (nothing records who viewed what), sharing extra teams between facilities (no data on free teams), and its waiting time of 20 answers in 5 days with at most 0.05 change a day (a campaign here is only 4 days).
+- Not used from the specification: the choice between phone and dashboard (nothing records who viewed what), sharing extra teams between facilities (the data has staff and attendance, but we have not found which team is free), and its waiting time of 20 answers in 5 days with at most 0.05 change a day (a campaign here is only 4 days).
 
 The AI gets no names, logins or GPS points. Workers are "Team A", "Team B". Phone numbers and mail addresses are removed from the supervisors' texts.
 
