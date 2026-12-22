@@ -17,7 +17,7 @@ BOTS = {"dependabot[bot]", "github-actions[bot]", "renovate[bot]"}
 
 # Hackathon window, IST (UTC+5:30). Kickoff was 10:00 on day 1.
 START = datetime(2026, 12, 22, 4, 30, tzinfo=timezone.utc)   # 10:00 IST
-END   = datetime(2026, 12, 24, 14, 30, tzinfo=timezone.utc)  # 20:00 IST day 3
+END   = datetime(2026, 12, 24, 12, 30, tzinfo=timezone.utc)  # 18:00 IST day 3
 BUCKET_H = 3
 
 
