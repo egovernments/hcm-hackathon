@@ -11,7 +11,8 @@ Every evening a field supervisor has to close the day and set up tomorrow for fi
 - **Deployed:** https://spare1.hack.digit.org runs this branch on the real Postgres data (deployed 22 Dec with `hack-deploy`; the browser run of Close the day passed there). Its store lives in the container, so a new deploy clears the decisions; `/?reset=1` starts the demo day again (the deployed service runs with `DEMO_RESET=1`).
 - **Inside the HCM Console:** the screen is a page of the console itself, in its dashboard module: sign in at https://console-spare1.hack.digit.org/console/ (our build of the console, 23 Dec) and open `/console/employee/dss/next-best-action`. It reuses the console login. Checked on 23 Dec in a browser with the team's supervisor login; the link on the console's home page does not show yet, so the page is opened by its address. Details and limits in [six-pm-sharp/docs/hcm-integration.md](six-pm-sharp/docs/hcm-integration.md)
 - **Sign-in with an HCM account:** built and tested against a stand-in for HCM; not yet tried with a real HCM login. The service asks HCM to check the login, keeps no password, and stores which HCM user made each decision. The screen links back to the HCM Console. See [hcm-integration.md](six-pm-sharp/docs/hcm-integration.md).
-- **Not built yet:** Campaign summary on real data. Nothing is written to HCM.
+- **Campaign summary on real data (23 Dec):** shows the campaign so far from the stored runs: reach against the target, what is left, the finish day at this pace, each day and each team. The screen's figures equalled the API's in a browser run on the deployed address.
+- **Not built yet:** nothing is written to HCM.
 - **Data:** every figure in the mock is a sample value. The repo holds no campaign data and no credentials.
 
 Programme documents, in reading order:
