@@ -1,0 +1,169 @@
+# DIGIT health frontend: context for coding agents
+
+Repo: `hcm-hackathon/DIGIT-Frontend` (vendored). Written from code reading on branch `the-daily-dozen`; nothing was built or run.
+"(inferred)" marks claims not confirmed in code. `W` = `DIGIT-Frontend/health/micro-ui-react19/web`.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `W` | **Active app**: React 19, react-router-dom 6, TanStack Query 5, webpack 5, npm/yarn workspaces |
+| `DIGIT-Frontend/health/micro-ui` | Sibling older app (inferred legacy; not analysed) |
+| `hcm-hackathon/DIGIT-Frontend-core` | Separate core frontend (not analysed) |
+| `W/src` | Shell: `index.js` (entry), `Customisations/` (empty registry stub), `globalConfig.js` (not imported anywhere found), `setupProxy.js`, `ComponentRegistry.js` |
+| `W/packages/modules/*` | Local feature modules (below) |
+| `W/packages/css` | `@egovernments/digit-ui-health-css`: SCSS + Tailwind (`src/index.scss`, `components/`, `pages/`) |
+| `W/builds/<variant>` | Per-variant `index.js`, `package.json`, `public/` |
+| `W/docker` | Multi-variant `Dockerfile`, nginx template |
+| `health/micro-ui-react19/{docs,README.md,Jenkinsfile}` | Release notes, docs. Jenkinsfile references `./build/build-config.yml`, which is absent in this vendored copy |
+
+The `builds/README.md` / project README are partly stale (they say `health/micro-ui/web`, list three variants, one local module). Trust the code.
+
+External npm packages (not in this repo): `digit-ui-module-core` (`DigitUI` shell, login, home, sidebar), `digit-ui-libraries` (`window.Digit`: hooks, services, storage), `digit-ui-components` / `digit-ui-react-components` (UI kit), `digit-ui-module-workbench` (MDMS, boundary screens).
+
+## Modules
+
+Each builds to `dist/main.js`; the app imports **dist**, via aliases in `W/webpack.common.js`. Editing `src/` needs a module rebuild or watcher.
+
+| Folder (`W/packages/modules/`) | Package | Route segment | What it does | Init export |
+|---|---|---|---|---|
+| `campaign-manager` | `...module-campaign-manager` | `campaign/` | Campaign create/edit, boundaries, delivery rules, uploads, app (field form) configuration, checklists, attendance registers, commodity/stock, reports config, templates, severity rulesets | `initCampaignComponents` |
+| `pgr` | `...module-health-pgr` | `pgr/` | Complaints: create, inbox, details/workflow | `initPGRComponents` |
+| `health-hrms` | `...module-health-hrms` | `hrms/` (inferred name) | Employees: create/edit, inbox, details, campaign assignment | `initHRMSComponents` |
+| `health-payments` | `...module-health-payments` | `payments/` (inferred name) | Attendance registers, bill generation/verification/approval, payment setup | `initPaymentComponents` |
+| `health-dss` | `...module-health-dss` | `dss/` (inferred name) | Campaign dashboards (L1/L2 drill-down), maps, user activity, reports | `initDSSComponents` |
+
+Common module anatomy: `src/Module.js` (root component + registry), `src/pages/employee/index.js` (routes), `src/components`, `src/hooks`, `src/services` (not campaign-manager; it uses `hooks/services`), `src/configs` or `src/config` (inbox/form configs, `UICustomizations.js`), `src/utils`.
+
+## Variants (`W/builds/`)
+
+| Variant | `enabledModules` | Local modules imported | Context path fallback |
+|---|---|---|---|
+| (default) `W/src/index.js` | Utilities, Workbench, Campaign, Payments, PGR, HRMS, DSS | all five + workbench | `payments-ui` |
+| `workbench-ui` | assignment, Workbench, Utilities, Campaign | campaign | `workbench-ui` |
+| `console` | assignment, Workbench, Utilities, Campaign, DSS, PGR, HRMS | campaign, dss, pgr, hrms | `console` |
+| `core-ui` | assignment, Utilities | none | `workbench-ui` |
+| `dashboard-ui` | Utilities, DSS | dss | `dashboard-ui` |
+| `payments-ui` | Utilities, Payments, PGR, HRMS | payments, pgr, hrms | `payments-ui` |
+
+A variant is applied by copying its `index.js` over `W/src/index.js` and `package.json` over `W/package.json` (the `Dockerfile` does this, plus `public/*`). `workbench-ui/webpack.override.js`: no importer found.
+To change entry behaviour for all variants, edit **each** `builds/*/index.js` and `src/index.js`.
+
+## Boot, registration, routing
+
+Boot (`src/index.js`): `initLibraries()` -> dynamic `import()` of modules with `Promise.allSettled` (a failed module only logs) -> each `init*Components()` -> `initTokens()` -> `<DigitUI stateCode enabledModules defaultLanding="employee">`.
+
+`window.contextPath` and `stateCode` come from `window.globalConfigs.getConfig(...)`, a script loaded by `public/index.html` (`REACT_APP_GLOBAL`).
+
+Registration (in each `Module.js`):
+- `componentsToRegister` map -> `Digit.ComponentRegistryService.setComponent(key, comp)`.
+- Keys core looks up: `<Code>Module` (e.g. `CampaignModule`) and `<Code>Card` (inferred core contract).
+- MDMS/form configs refer to components by these string keys, so renaming a key can break screens silently.
+- Hooks/utils overrides are written onto `window.Digit.Hooks|Utils`; table/inbox behaviour goes through `Digit.Customizations.commonUiConfig` <- `UICustomizations`. `window.Digit` is global and shared across modules.
+- A new module must be: a workspace in `package.json`, an alias in `webpack.common.js`, imported and initialised in the entry file(s), listed in `enabledModules`, added to `build:packages` and `start-dev.js`, and enabled for the tenant in MDMS (tenant part inferred).
+
+Routing:
+- URL: `/<contextPath>/employee/<module>/<page>?query`. State passes mostly through query params (`campaignNumber`, `tenantId`, `key` = wizard step).
+- Routes: `<module>/src/pages/employee/index.js`, RR6 `<Routes>` with relative paths. The large `<Switch>/<PrivateRoute>` block below it in campaign-manager is **commented-out dead code**; do not edit it.
+- Pages are loaded with `lazyWithFallback`. New campaign page = lazy import + `<Route>` + `CampaignBreadCrumb` entry, all in that file.
+- Some paths hardcode `workbench-ui` (`CampaignCard.js` campaign-home link, breadcrumb hide checks, `webpack.dev.js` publicPath/historyApiFallback).
+
+## API, MDMS, localization, state
+
+| Topic | Convention |
+|---|---|
+| Reads | `Digit.Hooks.useCustomAPIHook({url, params, body, changeQueryName, config:{select, enabled}})` |
+| Writes | `Digit.Hooks.useCustomAPIMutationHook(req)`; some code uses `Digit.CustomService` (inferred) |
+| Caching | Hook results are cached; pollers set `options:{useCache:false}` (`health-dss/src/hooks/useReportsInProgress.js`) |
+| Auth | Libraries attach `RequestInfo` (inferred); user in `Digit.SessionStorage "User"` |
+| Main services | campaign: `/project-factory`, `/boundary-service`, `/localization`, `/product`, `/stock`, `/facility`, `/excel-ingestion`, `/dashboard-analytics`; payments: `/health-expense*`, `/health-attendance`; hrms: HRMS context path; dss: `/dashboard-analytics`, `/airflow-trigger-api` |
+| MDMS v2 | `/<mdms-v2>/v2/_search` with `MdmsCriteria{tenantId, schemaCode:"<module>.<master>", filters}`; helper `campaign-manager/src/utils/getMDMSUrl.js` (`getMDMSUrl(true)`) |
+| MDMS v1 | `Digit.Hooks.useCustomMDMS(tenantId, moduleName, [{name}])`, context `egov-mdms-service`; with `{schemaCode}` as last arg for v2 (payments) |
+| Service paths | Overridable via `globalConfigs` (`MDMS_*_CONTEXT_PATH`, `PROJECT_SERVICE_PATH` default `health-project`, HRMS context) |
+| i18n load | `Digit.Services.useStore({stateCode, moduleCode:[...], modulePrefix, language})` in `Module.js`. Campaign: `campaignmanager, admin-schemas, checklist, appconfiguration` with prefix `hcm` (server modules `hcm-*`, inferred) |
+| i18n keys | `t("KEY")`; campaign-manager keeps constants in `src/utils/i18nKeyConstants.js` (`I18N_KEYS.<GROUP>.<NAME>`). Strings live in the localization service, not the repo. A missing key renders as the raw key |
+| State | Campaign wizard: Redux Toolkit `src/store/campaignStore.js`, persisted to IndexedDB, hydrated by `HydrationGate`; reset when leaving create/setup/update routes. Elsewhere: `Digit.SessionStorage` |
+
+## Severity rulesets / Next Best Action (team branch)
+
+Commits `09deef8`, `44fdb80`, `9c97f9d`. All under `W/packages/modules/campaign-manager/`.
+
+| File | Role |
+|---|---|
+| `src/pages/employee/NewCampaignCreate/SeverityRulesets.js` | The whole screen: rules, state, render, save |
+| `src/pages/employee/NewCampaignCreate/CampaignDetails.js` | Card with "Configure severity rulesets" button -> `severity-rulesets?campaignNumber&tenantId` |
+| `src/pages/employee/index.js` | Lazy route `severity-rulesets` + breadcrumb (label hardcoded English) |
+| `src/utils/i18nKeyConstants.js` | `I18N_KEYS.SEVERITY_RULESETS.*`, `CAMPAIGN_CREATE.HCM_SEVERITY_RULESETS_{HEADING,DESC,BUTTON}` |
+| `severity-rulesets-i18n-en.json` | English strings for upload to localization; not imported by code. Lacks the three card keys (they have inline English defaults) |
+
+**Status: NOT wired to any API. UI-only mock.**
+- Rules are the hardcoded `INITIAL_RULES` array (12 rules: id, default severity, `inputType` number/time/null, default value). The source comment says rules and thresholds come from a mock and are not agreed.
+- Number/time rules: a threshold and action text per severity (CRITICAL/HIGH/MEDIUM/LOW). Others: one severity radio and one action.
+- Data flow: `INITIAL_RULES` -> `useState` -> Save calls `console.info` + toast "saved on this page only". Nothing loads or persists; leaving the page loses edits. `campaignNumber`/`tenantId` from the URL are not read. Production builds strip `console.info`.
+- Save payload sketched in code: `{id, values:{SEV}, actions:{SEV}}` or `{id, severity, action}`.
+
+**Backend that exists** (`health-campaign-services/utilities/airflow-dags/`): DAG `dags/supervisor_nba_daily.py`, engine `dags/supervisor_nba/engine.py` (+ optional LLM wording `advisor.py`), `campaign.yaml`, `sql/schema.sql`, `persister/supervisor-nba-persister.yml`.
+- Reads rules from MDMS v2 schema `HCM-SUPERVISOR-NBA.rules` (tenant from `MDMS_TENANT`); record fields: `ruleId, version, campaignNumber ('*' or specific), enabled, severity, level, metric, operator, threshold, evidenceTemplate, action`.
+- Writes Postgres `supervisor_recommendation` / `nba_run_log` (directly or via Kafka + persister).
+- No frontend code reads those recommendations. No MDMS schema or rule data for these rules was found in the repo.
+
+**Gap to close when wiring (model mismatch):**
+- Engine picks **one record per `ruleId`** (one severity, one threshold). The UI holds four thresholds/actions per numeric rule. Agree on one model first (e.g. distinct `ruleId` per severity, or change `choose_rules`).
+- UI records lack `metric`, `operator`, `level`, `evidenceTemplate`, `version`; UI ids are not known to match MDMS `ruleId`s. Preserve those fields on update.
+- Likely shape (inferred): read/write MDMS v2 `HCM-SUPERVISOR-NBA.rules` filtered by `campaignNumber`, with `useCustomAPIHook` as `CampaignDetails.js` does for reports config; also check the tenant the DAG reads equals the one the UI writes.
+- `/mdms-v2` is already in the dev proxy. A new recommendations API would need adding to the `webpack.dev.js` proxy list.
+
+## Run, build, test (from `W`)
+
+| Task | Command |
+|---|---|
+| Install | `yarn install` |
+| Dev | `yarn start` -> `start-dev.js`: builds packages if any `dist` is missing, then watches all packages + webpack on :3000, served at `/workbench-ui/` |
+| Proxy target | env `REACT_APP_PROXY_API` (read by `webpack.dev.js`; `.env.example` mentions `REACT_APP_PROXY_URL`, used by `setupProxy.js`) |
+| One module | `npm run dev:campaign` (`dev:pgr`, `dev:hrms`, `dev:payments`, `dev:dss`, `dev:css`) |
+| Prod build | `yarn build` -> `build:packages` then `webpack.prod.js` into `W/build` |
+| Bundle analysis | `yarn build:analyze` |
+| Docker | `W/docker/Dockerfile`, `--build-arg BUILD_VARIANT=...` (context: `DIGIT-Frontend`), Node 20 |
+| Tests / lint | No test files or test script found. Verify by building the module and exercising the page |
+
+- Env keys: see `W/.env.example`; `.env` is git-ignored.
+- `clean` / `cleancmd` scripts delete `node_modules`, `dist`, `build`.
+- Dev server only reloads manually (`liveReload:false`).
+
+## Where to change X
+
+Paths relative to `W`; `CM` = `packages/modules/campaign-manager/src`.
+
+| Change | Where |
+|---|---|
+| Campaign routes, breadcrumbs | `CM/pages/employee/index.js` |
+| Campaign component registry, i18n modules | `CM/Module.js` |
+| Home cards/links | `CM/components/CampaignCard.js`; other modules: `components/*Card.js` |
+| Campaign overview page (cards) | `CM/pages/employee/NewCampaignCreate/CampaignDetails.js` |
+| Create/setup wizard | `NewCampaignCreate/CreateCampaign.js`, `pages/employee/SetupCampaign.js`, `CM/configs/CampaignConfig.js`, `CampaignCreateConfig.js` |
+| Delivery / cycle rules | `CM/pages/employee/deliveryRule/`, `deliverySetup/`, `CycleConfiguration.js` |
+| Field app configuration | `CM/pages/employee/NewAppConfiguration/` |
+| Uploads | `NewCampaignCreate/{NewUploadScreen,UnifiedUploadScreen}.js`, `CM/configs/*UploadConfig.js` |
+| Commodity/stock | `CM/components/CommodityManagement/` (see `DATA_FLOW.md`) |
+| Severity rulesets | `NewCampaignCreate/SeverityRulesets.js` |
+| Inbox/table behaviour | `<module>/src/configs` (or `config`) `UICustomizations.js` / `UIcustomizations.js` (casing varies) |
+| API hooks | `CM/hooks/` (`index.js`, `services/`); `<module>/src/{hooks,services}` |
+| Translation keys | `CM/utils/i18nKeyConstants.js` + upload strings to localization |
+| Styles | `packages/css/src/` |
+| Enabled modules / boot | `src/index.js` and `builds/*/index.js` |
+| Dev proxy | `webpack.dev.js` |
+| Dashboards | `packages/modules/health-dss/src/{pages,components}` |
+
+## Uncommitted local changes (do not commit or discard)
+
+Likely local dev setup (inferred):
+
+| File | Change |
+|---|---|
+| `W/public/index.html`, `W/builds/*/public/index.html` (5), `DIGIT-Frontend-core/micro-ui/web/public/index.html` | Global config `<script src>` changed for local dev |
+| `W/src/globalConfig.js` | Rewritten for local dev, context `workbench-ui`; removes the `initGlobalConfigs` export |
+| `W/start-dev.js` | Raises Node heap (`--max-old-space-size=6144`) for the dev processes (webpack OOM) |
+
+## Pitfalls
+
+- Stale `dist/` = your source change does not show up.
