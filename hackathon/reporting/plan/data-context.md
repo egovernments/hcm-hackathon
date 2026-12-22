@@ -24,8 +24,23 @@ Creating views needs a separate account with write access.
 - The existing campaign coverage table adds cycles together; do not use it for coverage.
 - Always filter by tenant and campaign. Several tables hold tens of millions of rows or more.
 
+## Which tables to use
+- Detail reports: prefer the `*_entity` tables. They already carry campaign number, area codes, user names and product, so they need fewer joins. They are sorted like the `stg_` tables, so they are not faster by themselves.
+- There is no `individual_entity`: names still come from `stg_individual`.
+- Coverage totals: keep using the `dm_` summary tables.
+
+## Stock
+- A stock record can carry a different campaign number from its project's. Do not filter `stock_entity` by its own `campaign_number`; link through the project:
+  `project_id IN (SELECT project_id FROM analytics.project_entity WHERE tenant_id = ? AND campaign_number = ?)`
+- `project_entity` has several rows per project (one per target type), so use `IN`, not a plain join, or quantities are counted more than once.
+- For SMC, filter by product (`SPAQ 1`, `SPAQ 2`), not by project type: several project types deliver and stock them.
+- `dm_stock_transactions` and `dm_stock_balance` use the stock record's own campaign number. Replace them with a view built on the project link before using them in reports.
+
+- Status and entry type are keys in `stock_campaign_field` (`status`, `stockEntryType`), read with `FINAL`. `facility_*` is the sender and `transacting_facility_*` the receiver.
+- The marts in `hackathon/ddl/11_inventory_marts.sql` refresh only by hand, and group by the stock record's own campaign number.
+
 ## How the `stg_` tables join
-Reports should be built from these (team guidance, joins checked on one day of data).
+Joins checked on one day of data.
 
 | From | To |
 | --- | --- |
@@ -36,7 +51,7 @@ Reports should be built from these (team guidance, joins checked on one day of d
 | `stg_project_task.project_beneficiary_client_reference_id` | `stg_project_beneficiary.client_reference_id` |
 
 - `stg_project.reference_id` holds the campaign number.
-- Stock is in `stg_stock`. Its `campaign_number` can be empty: link with `reference_id` = project ID where `reference_id_type` is `PROJECT`.
+- In `stg_stock`, `campaign_number` can be empty: link with `reference_id` = project ID where `reference_id_type` is `PROJECT`.
 - Task area: `address_id` to `stg_address.locality_code`. Task date: `client_created_time` (milliseconds). Cycle and dose: `additional_details.fields`.
 - The tables are sorted by record ID, so filtering by campaign, date or area is slow at scale. A prepared table sorted by tenant, campaign, date and area would fix that.
 

@@ -17,7 +17,7 @@ A user asks for a report in plain language and gets a correct, permitted report 
 ## To confirm (ask; do not guess)
 | # | Question | Blocks |
 | --- | --- | --- |
-| 1 | Which campaign is the demo? The first choice has no stock records (number and alternative shared privately) | Stock report, test figures |
+| 1 | Which campaign is the demo? (number shared privately) | Test figures |
 | 2 | Which roles may see reports and restricted columns? | Permissions |
 | 3 | May child names appear in the demo, even masked? | Child list |
 | 4 | Which email (SMTP) account and which server? | Sharing, deploy |

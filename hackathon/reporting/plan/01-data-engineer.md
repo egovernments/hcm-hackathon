@@ -10,7 +10,7 @@ Read `00-shared-context.md` and `data-context.md` first. You give the backend cl
 | `rpt_distribution_daily` | `dm_smc_administered_by_beneficiary` (successful, delivered to individual) | level codes, date, cycle, gender, age, administered, quantity |
 | `rpt_targets` | `dm_targets_base` | level, code, target type, target |
 | `rpt_registration` | `dm_household_registry` | level codes, household, members, children, date, cycle |
-| `rpt_stock_movements` | to find (check `dm_stock_transactions`, `stg_stock`) | user, time, event and transaction type, sender, receiver, physical count, bales, waybill quantity |
+| `rpt_stock_movements` | `stock_entity`, linked through the project (see data context) | user, time, event and transaction type, sender, receiver, physical count, bales, waybill quantity |
 | `rpt_stock_in_hand` | to build from stock transactions | one row per health facility and user (columns below) |
 | `rpt_user_access` | `project_staff_entity` | user ID, role, area codes; not deleted |
 | `rpt_smc_child_delivery` | `project_task_entity`, `project_beneficiary_entity`, `stg_individual` | one row per child and dose |
