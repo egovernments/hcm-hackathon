@@ -30,7 +30,7 @@ const Hero = ({ list, mapList, allCountries, today, picked, onPick, world, resol
 
   const stats = [
     ["SHCC_STAT_CAMPAIGNS", list.length],
-    ["SHCC_STAT_COUNTRIES", new Set(list.map((c) => c.countryKey)).size],
+    ["SHCC_STAT_COUNTRIES", new Set(list.map((c) => c.countryKey).filter(Boolean)).size],
     ["SHCC_STAT_ORGANISATIONS", new Set(list.map((c) => c.organisation)).size],
     ["SHCC_STAT_RUNNING_TODAY", live.length],
   ];

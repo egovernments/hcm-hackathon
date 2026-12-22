@@ -132,11 +132,14 @@ const Sidebar = ({ campaigns, filters, setFilter, countries, cursor, today, list
             onChange={(e) => setFilter("countries", e.target.value ? [e.target.value] : [])}
           >
             <option value="">{t("SHCC_ALL_COUNTRIES", { count: campaigns.length })}</option>
-            {countries.map((c) => (
-              <option key={c.key} value={c.key}>
-                {c.name} ({campaigns.filter((x) => x.countryKey === c.key).length})
-              </option>
-            ))}
+            {/* "Country not given" is a group in the views, not a choice: "" already means all countries. */}
+            {countries
+              .filter((c) => c.key)
+              .map((c) => (
+                <option key={c.key} value={c.key}>
+                  {c.name} ({campaigns.filter((x) => x.countryKey === c.key).length})
+                </option>
+              ))}
           </select>
           <Ico name="chevD" size={18} />
         </div>
