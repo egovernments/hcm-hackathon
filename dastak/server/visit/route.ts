@@ -252,6 +252,15 @@ function logDetail(err: unknown): string {
 // POST /api/visit/analyse
 // ---------------------------------------------------------------------------
 
+const ANALYSE_FAILED = "Couldn't check the visit. Say Dastak done again.";
+
+/** Step, status and code only: an error message here can quote the visit. */
+export function analyseLogDetail(err: unknown): string {
+  const { status, code, name, message } = (err ?? {}) as Record<string, unknown>;
+  const why = /ANTHROPIC_API_KEY/.test(String(message)) ? 'MISSING_API_KEY' : (code ?? name);
+  return `analyse: status=${String(status ?? 'none')} code=${String(why ?? 'unknown')}`;
+}
+
 /**
  * Hand the door to the brain. Writes nothing, anywhere.
  *
@@ -280,12 +289,11 @@ export async function analyseVisitHandler(req: Request, res: Response): Promise<
     );
     res.status(200).json(result);
   } catch (err) {
-    // The brain's own failure path already returns a safe result rather than
-    // throwing, so reaching here means ANTHROPIC_API_KEY is missing or the
-    // SDK itself failed — operator misconfiguration, not a bad door.
-    const why = err instanceof Error ? err.message : String(err);
-    console.error('visit analyse failed:', why);
-    res.status(502).json({ error: 'the visit brain is unavailable', detail: why });
+    // The brain answers model failures itself with a safe result, so reaching
+    // here means operator misconfiguration or a bug, not a bad door.
+    const { visitId } = parsed.capture;
+    console.error(`visit ${visitId} could not be analysed:`, analyseLogDetail(err));
+    res.status(502).json({ visitId, error: ANALYSE_FAILED, spoken: ANALYSE_FAILED });
   }
 }
 

@@ -87,8 +87,10 @@ curl -s -X POST localhost:8080/api/visit/skip \
 ```
 
 With no HCM credentials this answers from the fixture client and writes
-nothing to the sandbox. `analyse` needs `ANTHROPIC_API_KEY` and returns a
-`502` naming the missing key without it — that is operator misconfiguration,
+nothing to the sandbox. `analyse` needs `ANTHROPIC_API_KEY`. A failure there
+answers `502` with `{visitId, error, spoken}` reading *"Couldn't check the
+visit. Say Dastak done again."*, and logs only the step, status and code (a
+missing key is `MISSING_API_KEY`) — that is operator misconfiguration,
 not a bad door, so it is not hidden behind the brain's safe fallback.
 
 ## How to test

@@ -48,6 +48,7 @@ import { clientRef, DASTAK_PREFIX, REF_SUFFIX } from './refs';
 import { symptomForReason } from './write';
 import { FixtureHcmClient } from './fixture';
 import { getHcmClient, resetHcmClient } from './index';
+import { analyseLogDetail } from '../visit/route';
 
 // ---------------------------------------------------------------------------
 // What this suite writes
@@ -380,6 +381,38 @@ async function phaseOffline(): Promise<void> {
       if (forced === undefined) delete process.env.DASTAK_HCM_CLIENT;
       else process.env.DASTAK_HCM_CLIENT = forced;
       resetHcmClient();
+    }
+  });
+
+  await check('a failed analyse says one line and logs no error text', async () => {
+    // An empty key makes the real brain throw before any model call.
+    const key = process.env.ANTHROPIC_API_KEY;
+    process.env.ANTHROPIC_API_KEY = '';
+    const logged: string[] = [];
+    const realError = console.error;
+    console.error = (...parts: unknown[]) => void logged.push(parts.join(' '));
+    try {
+      const res = await fetch(`${await appBaseUrl()}/api/visit/analyse`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ visitId: 'dastak-test-analyse', transcript: 'secret-transcript' }),
+      });
+      const text = await res.text();
+      const answer = JSON.parse(text) as Record<string, unknown>;
+      assert(res.status === 502, `HTTP ${res.status}`);
+      assert(answer['spoken'] === "Couldn't check the visit. Say Dastak done again.", text);
+      assert(Object.keys(answer).join() === 'visitId,error,spoken', text);
+      assert(!/ANTHROPIC|API|secret/.test(text), `leaked detail: ${text}`);
+      assert(logged.join().includes('status=none code=MISSING_API_KEY'), logged.join());
+      assert(!/is not set|secret/.test(logged.join()), 'the log quotes the error message');
+
+      const api = Object.assign(new Error('secret-reply-text'), { status: 401, code: 'bad_key' });
+      assert(analyseLogDetail(api) === 'analyse: status=401 code=bad_key', analyseLogDetail(api));
+      return `502 with the spoken line only; log: ${logged.join().split(': ').slice(1).join(': ')}`;
+    } finally {
+      console.error = realError;
+      if (key === undefined) delete process.env.ANTHROPIC_API_KEY;
+      else process.env.ANTHROPIC_API_KEY = key;
     }
   });
 
