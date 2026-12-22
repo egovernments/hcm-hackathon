@@ -36,7 +36,7 @@ class MetricsApiTest {
     static void database(DynamicPropertyRegistry registry) throws IOException {
         postgres = EmbeddedPostgres.start();
         registry.add("spring.datasource.url", () -> postgres.getJdbcUrl("postgres", "postgres"));
-        registry.add("fieldwatch.access-token", () -> "test-token");
+        registry.add("fieldwatch.auth.users", TestUsers::all);
     }
 
     @Autowired MockMvc mvc;
@@ -44,20 +44,27 @@ class MetricsApiTest {
     @Autowired RuleBook rules;
     @Autowired JdbcClient db;
     int count;
+    String token;
 
     @BeforeEach
-    void empty() {
+    void empty() throws Exception {
         db.sql("TRUNCATE outbox, flag_event, flag, assignment").update();
+        db.sql("INSERT INTO assignment VALUES ('s1','d1/b1/a1/',1,'s1@example.org'), ('s10','d1/b1/a10/',1,'s10@example.org'), ('d','d1/',2,'d@example.org')").update();
         findings.saveRules(rules.rules());
+        token = TestUsers.signIn(mvc, "d");
     }
 
     /** reviewed and closed are minutes after the flag was raised, or null when it never happened. */
     void flag(String rule, LocalDate day, String status, Integer reviewed, Integer closed) {
+        flag(rule, day, status, reviewed, closed, "d1/b1/a1/");
+    }
+
+    void flag(String rule, LocalDate day, String status, Integer reviewed, Integer closed, String area) {
         long id = db.sql("""
                 INSERT INTO flag (fingerprint, rule_id, rule_version, severity, campaign, worker_ref, area_path, day,
                                   measured, threshold, evidence, status, event_at, detected_at)
-                VALUES (?, ?, 1, 'high', 'c1', 'W-1', 'd1/b1/a1/', ?, 21, 20, '{}', ?, ?, ?) RETURNING id""")
-                .params("f" + count++, rule, day, status, RAISED.minusMinutes(5), RAISED).query(Long.class).single();
+                VALUES (?, ?, 1, 'high', 'c1', 'W-1', ?, ?, 21, 20, '{}', ?, ?, ?) RETURNING id""")
+                .params("f" + count++, rule, area, day, status, RAISED.minusMinutes(5), RAISED).query(Long.class).single();
         event(id, "RAISED", "NEW", 0);
         if (reviewed != null) {
             event(id, "START_REVIEW", "IN_REVIEW", reviewed);
@@ -72,7 +79,7 @@ class MetricsApiTest {
     }
 
     ResultActions metrics(String query) throws Exception {
-        return mvc.perform(get("/api/metrics" + query).header("Authorization", "Bearer test-token"));
+        return mvc.perform(get("/api/metrics" + query).header("Authorization", "Bearer " + token));
     }
 
     @Test
@@ -138,7 +145,19 @@ class MetricsApiTest {
     }
 
     @Test
-    void needsTheTokenAndNamesNobody() throws Exception {
+    void supervisorsSeeOnlyTheirOwnAreas() throws Exception {
+        flag(RATE, DAY, "NEW", null, null, "d1/b1/a1/");
+        flag(RATE, DAY, "DISMISSED", null, null, "d1/b1/a10/"); // a1 must not match a10
+        flag(RATE, DAY, "NEW", null, null, "d2/b1/a1/");
+        metrics("").andExpect(jsonPath("$[0].raised").value(2)); // d supervises all of d1
+        token = TestUsers.signIn(mvc, "s1");
+        metrics("").andExpect(jsonPath("$[0].raised").value(1)).andExpect(jsonPath("$[0].dismissed").value(0));
+        token = TestUsers.signIn(mvc, "nobody");
+        metrics("").andExpect(status().isOk()).andExpect(content().json("[]", true));
+    }
+
+    @Test
+    void needsSignInAndNamesNobody() throws Exception {
         mvc.perform(get("/api/metrics")).andExpect(status().isUnauthorized());
         flag(RATE, DAY, "NEW", null, null);
         metrics("").andExpect(jsonPath("$[0].keys()", containsInAnyOrder("rule_id", "raised", "open", "confirmed", "dismissed",

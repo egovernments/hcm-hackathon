@@ -1,16 +1,19 @@
 package org.egov.fieldwatch.api;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import org.egov.fieldwatch.auth.Viewer;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** How each rule is doing. Counts are per rule only, never per worker or per supervisor. */
+/** How each rule is doing in the viewer's own areas. Counts are per rule only, never per worker or per supervisor. */
 @RestController
 @Tag(name = "3. Metrics")
 class MetricsController {
@@ -30,7 +33,8 @@ class MetricsController {
                        min(at) FILTER (WHERE to_status = 'CLOSED') AS closed_at
                 FROM flag_event GROUP BY flag_id) e ON e.flag_id = f.id
               WHERE (:from::date IS NULL OR f.day >= :from::date)
-                AND (:to::date IS NULL OR f.day <= :to::date))
+                AND (:to::date IS NULL OR f.day <= :to::date)
+                AND EXISTS (SELECT 1 FROM unnest(:areas::text[]) AS mine(path) WHERE starts_with(f.area_path, mine.path)))
             SELECT rule_id, count(*) AS raised,
                    count(*) FILTER (WHERE status NOT IN ('CLOSED', 'DISMISSED')) AS open,
                    count(*) FILTER (WHERE status IN ('VALIDATED', 'ACTION', 'CLOSED')) AS confirmed,
@@ -54,13 +58,15 @@ class MetricsController {
 
     @GetMapping("/api/metrics")
     @Operation(summary = "Counts, dismissal rate and median times per rule",
-            description = "from and to are campaign days, both included. dismissal_pct is the share of raised flags. "
+            description = "Covers the signed-in user's areas. from and to are campaign days, both included. dismissal_pct is the share of raised flags. "
                     + "A median is null when fewer than 5 flags have that time.")
-    List<RuleMetrics> metrics(@RequestParam(required = false) LocalDate from, @RequestParam(required = false) LocalDate to) {
+    List<RuleMetrics> metrics(@RequestParam(required = false) LocalDate from, @RequestParam(required = false) LocalDate to,
+                              @Parameter(hidden = true) @RequestAttribute(Viewer.ATTRIBUTE) Viewer viewer) {
         if (from != null && to != null && from.isAfter(to)) {
             throw new ApiException(422, "INVALID", "The first day is after the last day.", "from", "to");
         }
         return db.sql(SQL).param("from", from).param("to", to).param("min", MIN_FOR_MEDIAN)
+                .param("areas", viewer.areaArray())
                 .query((rs, n) -> new RuleMetrics(rs.getString("rule_id"), rs.getLong("raised"), rs.getLong("open"),
                         rs.getLong("confirmed"), rs.getLong("dismissed"), rs.getBigDecimal("dismissal_pct"),
                         rs.getBigDecimal("review_median"), rs.getBigDecimal("close_median"))).list();
