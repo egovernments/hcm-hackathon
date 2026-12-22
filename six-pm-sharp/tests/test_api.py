@@ -122,6 +122,13 @@ class ApiTest(unittest.TestCase):
                      dict(moves=[{"from": "T1", "to": "T2", "n": -5}]), dict(moves=["x"])]:
             self.assertEqual(self.call("PUT", "/api/days/2/plan", body)[0], 400, body)
 
+    def test_summaries(self):
+        status, s = self.call("GET", "/api/days/2/summary")
+        self.assertEqual((status, s["totals"]["done"]), (200, 1491))
+        status, c = self.call("GET", "/api/campaign/summary")
+        self.assertEqual((status, len(c["days"]), c["finish_day"]), (200, 2, 8))
+        self.assertEqual(self.call("GET", "/api/days/9/summary")[0], 404)
+
     def test_own_recommendation_adds_to_the_plan(self):
         before = self.call("GET", "/api/days/2")[1]["plan"]["check"]["total"]
         status, d = self.call("POST", "/api/days/2/own", dict(what="Cover the market area", team="T2", children=30))

@@ -84,6 +84,8 @@ def make_handler(settings: Settings, rules: dict, days: Days = None):
                 return self._json(dict(error=str(e), **e.extra), e.status)
 
         def _route(self, method, path, query):
+            if days is not None and (method, path.rstrip("/")) == ("GET", "/api/campaign/summary"):
+                return days.campaign()
             m = DAY.match(path)
             if not m or days is None:
                 raise Refused("not found", 404)
@@ -91,6 +93,8 @@ def make_handler(settings: Settings, rules: dict, days: Days = None):
             body = self._body() if method in ("POST", "PUT") else {}
             if (method, rest) == ("GET", ""):
                 return days.view(day)
+            if (method, rest) == ("GET", "/summary"):
+                return days.summary(day)
             if (method, rest) == ("POST", "/runs"):
                 return days.run(day, include_late=body.get("include_late") is True)
             if (method, rest) == ("POST", "/decisions"):
