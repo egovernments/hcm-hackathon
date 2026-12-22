@@ -1,0 +1,24 @@
+{
+  "name": "referral_clean",
+  "description": "One child has fever: not dosed, referred with facility and danger signs named; the healthy sibling is dosed. Referral SOP fully followed.",
+  "capture": {
+    "visitId": "fx-hr-clean-0007",
+    "workerId": "worker-kb-01",
+    "startedAt": "2026-12-22T11:10:00+05:30",
+    "endedAt": "2026-12-22T11:17:00+05:30",
+    "gps": { "lat": 26.8493, "lng": 80.9429, "accuracyM": 8 },
+    "doorwayFrame": "",
+    "frames": [],
+    "round": 1,
+    "transcript": "Worker: Namaste didi, SPAQ malaria medicine round for children under five. Caregiver: Come. I am Rukhsana, this is our house, we are four people. Worker: And the children? Caregiver: Ishaan is two years, Lakshmi is four. But Ishaan has fever since last night, he is hot and not eating anything. Worker: Let me see - yes, he feels warm. Didi, when a child has fever we do not give this medicine. Fever in the season can be malaria itself, so Ishaan must be checked properly. Take him to the PHC at Alambagh today itself, morning OPD is till one o'clock. I am noting the referral: Ishaan, two years, fever since last night, not eating. Caregiver: Today itself? Worker: Yes. And didi, if he has fits, or becomes too weak to drink, or the fever climbs very high, do not wait, go immediately, even at night. Caregiver: Okay, we will go. Worker: Lakshmi has no fever, no sickness? Caregiver: No, she is fine. Worker: Then Lakshmi gets her child blister. First tablet now - swallowed, good girl. The remaining two tablets, one tomorrow, one day after, morning time. If she vomits within half an hour, repeat the dose. Next round is next month. Caregiver: Fine. Worker: Get Ishaan seen today, didi. Namaste."
+  },
+  "expected": {
+    "scenarioId": "health_referral",
+    "hcmOutcome": "referred",
+    "headName": "Rukhsana",
+    "memberCount": 4,
+    "names": ["Rukhsana", "Ishaan", "Lakshmi"],
+    "allClear": true,
+    "misses": []
+  }
+}

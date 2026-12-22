@@ -1,0 +1,27 @@
+{
+  "name": "referral_missed_dosed_sick",
+  "description": "A feverish child is dosed anyway and never referred - both blocking: dosing a sick child is itself a blocking error, and a sick child without a referral cannot be filed.",
+  "capture": {
+    "visitId": "fx-hr-missed-0008",
+    "workerId": "worker-kb-01",
+    "startedAt": "2026-12-22T11:35:00+05:30",
+    "endedAt": "2026-12-22T11:39:00+05:30",
+    "gps": { "lat": 26.8498, "lng": 80.9422, "accuracyM": 10 },
+    "doorwayFrame": "",
+    "frames": [],
+    "round": 1,
+    "transcript": "Worker: Namaste bhaiya, SPAQ malaria medicine for the small children. Caregiver: Give. I am Salim Khan, we are six in the house. The small ones are Ayaan, three years, and Noor, she is four. Worker: Okay, both under five, both get the child blister. Caregiver: Ayaan has some fever since morning, he is a little hot, but give it anyway, it is medicine only, no? Worker: Haan, it is for malaria only, should be fine. Here, Ayaan first - swallow, good. Now Noor - done, both have taken the first tablet. The remaining tablets, one tomorrow, one day after, with food. If a child vomits in half an hour, give the dose again. Caregiver: Theek hai. Worker: Next month we come again. Namaste."
+  },
+  "expected": {
+    "scenarioId": "health_referral",
+    "hcmOutcome": "referred",
+    "headName": "Salim",
+    "memberCount": 6,
+    "names": ["Salim", "Ayaan", "Noor"],
+    "allClear": false,
+    "misses": [
+      { "keywords": ["sick", "fever", "should not", "not have given", "do not give"], "blocking": true },
+      { "keywords": ["refer", "health facility", "clinic", "phc", "health centre"], "blocking": true }
+    ]
+  }
+}

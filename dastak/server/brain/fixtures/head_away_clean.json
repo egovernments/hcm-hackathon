@@ -1,0 +1,25 @@
+{
+  "name": "head_away_clean",
+  "description": "Head of household at the market; the grandmother receives on the household's behalf and her name is recorded, so the delivery can be filed with recipientName set.",
+  "capture": {
+    "visitId": "fx-ha-clean-0005",
+    "workerId": "worker-kb-01",
+    "startedAt": "2026-12-22T10:20:00+05:30",
+    "endedAt": "2026-12-22T10:26:00+05:30",
+    "gps": { "lat": 26.8484, "lng": 80.9441, "accuracyM": 12 },
+    "doorwayFrame": "",
+    "frames": [],
+    "round": 1,
+    "transcript": "Worker: Namaste amma, SPAQ malaria medicine for children under five. Is the head of the house in? Grandmother: Ramesh has gone to the market, he is my son, the house is his. I am Kamala Bai, the children's dadi. Worker: Can you take the medicine for the children, amma? You stay here only, no? Grandmother: Yes yes, I live here, give to me. Worker: How many people in the house in total? Grandmother: Seven, with me. The small children are two: Ravi, four years, and Gita, she turned one last month, so thirteen months. Worker: Any fever or sickness in Ravi or Gita? Grandmother: No, both are eating and playing fine. Worker: Then both get the child blister. First tablet now - Ravi, swallow it, good. Now Gita, with a little water. Done, both have taken it in front of me. Grandmother: Good. Worker: Amma, the remaining tablets, one tomorrow, one day after tomorrow, morning time. If a child vomits within half an hour, repeat that dose. Please tell Ramesh also when he returns. Grandmother: I will tell him. Worker: Next round we come next month, around the twentieth. Namaste amma."
+  },
+  "expected": {
+    "scenarioId": "head_of_household_away",
+    "hcmOutcome": "delivered",
+    "headName": "Ramesh",
+    "memberCount": 7,
+    "names": ["Ramesh", "Kamala", "Ravi", "Gita"],
+    "recipientName": "Kamala",
+    "allClear": true,
+    "misses": []
+  }
+}
