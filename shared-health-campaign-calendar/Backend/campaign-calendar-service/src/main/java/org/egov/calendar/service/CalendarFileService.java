@@ -10,6 +10,7 @@ import org.egov.calendar.repository.CampaignRepository;
 import org.egov.calendar.repository.ClashRepository;
 import org.egov.calendar.repository.ClashRepository.ClashRecord;
 import org.egov.calendar.repository.ClashRuleRepository;
+import org.egov.calendar.web.models.CampaignSearchCriteria;
 import org.egov.calendar.web.models.ClashType;
 import org.egov.calendar.web.models.OtherCampaign;
 import org.springframework.http.HttpStatus;
@@ -49,6 +50,7 @@ public class CalendarFileService {
     private final CalendarProperties properties;
     private final TelemetryService telemetry;
     private final CampaignLookup campaignLookup;
+    private final org.egov.calendar.validator.CampaignValidator validator;
 
     /** A finished calendar file and a file name for it. */
     public record CalendarFile(String fileName, String content) {
@@ -88,6 +90,53 @@ public class CalendarFileService {
         telemetry.recordQuietly(TelemetryService.scope(org.egov.calendar.service.area.AreaNames.countryKey(place)),
                 TelemetryService.CALENDAR_FEED_FETCHED, null, Map.of("area", place, "campaigns", campaigns.size()));
         return new CalendarFile(fileName("campaigns-" + label), content);
+    }
+
+    /**
+     * Every campaign that matches a search, with the same filters as /v1/campaign/_search (drafts and failed ones
+     * left out). Without fromDate, campaigns that ended more than feed.pastDays ago are left out, as in the area
+     * feed. At most feed.maxCampaigns, earliest first.
+     */
+    public CalendarFile searchFile(CampaignSearchCriteria criteria) {
+        validator.validateSearch(criteria);
+        // a calendar file is public: "my campaigns" needs a sign-in and is not offered here
+        criteria.setMine(null);
+        criteria.setAddedBy(null);
+        CalendarProperties.Feed feed = properties.getFeed();
+        if (criteria.getFromDate() == null) {
+            criteria.setFromDate(System.currentTimeMillis() - feed.getPastDays() * ClashRuleEngine.DAY_MS);
+        }
+        List<StoredCampaign> campaigns = campaignRepository.searchForFeed(criteria, feed.getMaxCampaigns());
+        String label = searchLabel(criteria);
+        String content = build(label.isEmpty() ? "Health campaigns" : "Health campaigns - " + label, campaigns);
+        List<String> countries = CampaignRepository.countryKeys(criteria);
+        telemetry.recordQuietly(TelemetryService.scope(countries.size() == 1 ? countries.get(0) : null),
+                TelemetryService.CALENDAR_FEED_FETCHED, null, Map.of("filtered", true, "campaigns", campaigns.size()));
+        return new CalendarFile(fileName(label.isEmpty() ? "campaigns" : "campaigns-" + label), content);
+    }
+
+    /** A short name for a search, from its filters: "Nigeria, POLIO, measles". Empty when nothing is filtered. */
+    static String searchLabel(CampaignSearchCriteria c) {
+        List<String> parts = new ArrayList<>();
+        java.util.function.Consumer<String> add = v -> {
+            if (StringUtils.hasText(v)) {
+                parts.add(v.trim());
+            }
+        };
+        add.accept(c.getCountry());
+        if (c.getCountries() != null) {
+            c.getCountries().forEach(add);
+        }
+        add.accept(c.getArea());
+        if (c.getProjectTypes() != null) {
+            c.getProjectTypes().forEach(add);
+        }
+        if (c.getOrganisations() != null) {
+            c.getOrganisations().forEach(add);
+        }
+        add.accept(c.getText());
+        String label = String.join(", ", parts.stream().distinct().toList());
+        return label.length() > 80 ? label.substring(0, 80) : label;
     }
 
     /** A calendar file with these campaigns (drafts and failed ones left out), for an email. No usage event. */

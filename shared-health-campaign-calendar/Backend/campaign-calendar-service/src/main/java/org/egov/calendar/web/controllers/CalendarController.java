@@ -3,6 +3,7 @@ package org.egov.calendar.web.controllers;
 import lombok.RequiredArgsConstructor;
 import org.egov.calendar.service.CalendarFileService;
 import org.egov.calendar.service.CalendarFileService.CalendarFile;
+import org.egov.calendar.web.models.CampaignSearchCriteria;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 /**
  * Calendar files for Google Calendar, Outlook and phone calendars. These are plain links (GET), because
@@ -45,6 +47,30 @@ public class CalendarController {
     @GetMapping("/area.ics")
     public ResponseEntity<String> areaByName(@RequestParam(name = "area") String area) {
         return file(calendarFileService.areaFeed(area), false);
+    }
+
+    /**
+     * Every campaign that matches a search: the calendar's current filters as one file, or as a link a calendar
+     * app keeps checking. The parameters are the fields of /v1/campaign/_search; repeat one for several values
+     * (?countries=Nigeria&countries=Chad&projectTypes=POLIO). Without fromDate, campaigns that ended long ago are
+     * left out.
+     */
+    @GetMapping("/campaigns.ics")
+    public ResponseEntity<String> search(@RequestParam(name = "text", required = false) String text,
+                                         @RequestParam(name = "countries", required = false) List<String> countries,
+                                         @RequestParam(name = "area", required = false) String area,
+                                         @RequestParam(name = "projectTypes", required = false) List<String> projectTypes,
+                                         @RequestParam(name = "sourceSystems", required = false) List<String> sourceSystems,
+                                         @RequestParam(name = "organisations", required = false) List<String> organisations,
+                                         @RequestParam(name = "tags", required = false) List<String> tags,
+                                         @RequestParam(name = "status", required = false) String status,
+                                         @RequestParam(name = "fromDate", required = false) Long fromDate,
+                                         @RequestParam(name = "toDate", required = false) Long toDate) {
+        CampaignSearchCriteria criteria = CampaignSearchCriteria.builder()
+                .text(text).countries(countries).area(area).projectTypes(projectTypes).sourceSystems(sourceSystems)
+                .organisations(organisations).tags(tags).status(status).fromDate(fromDate).toDate(toDate)
+                .build();
+        return file(calendarFileService.searchFile(criteria), true);
     }
 
     /** The same feed for one HCM boundary code (older link; ?tenantId= is no longer needed). */

@@ -208,8 +208,21 @@ number of overlaps (`flags`) and any errors. A file that can't be read gives `40
 
 ### `POST /v1/campaign/_search`
 
-`{"SearchCriteria": {"area"?, "country"?, "tenantId"?, "ids"?, "externalIds"?, "boundaryCodes"?, "projectTypes"?, "tags"?, "sourceSystem"?, "status"?, "fromDate"?, "toDate"?, "limit"? (1-200, default 50), "offset"?}}`
+`{"SearchCriteria": {"text"?, "area"?, "country"?, "countries"?, "tenantId"?, "ids"?, "externalIds"?, "boundaryCodes"?, "projectTypes"?, "tags"?, "sourceSystem"?, "sourceSystems"?, "organisations"?, "status"?, "fromDate"?, "toDate"?, "limit"? (1-200, default 50), "offset"?}}`
 returns `Campaigns[]` and `totalCount`. Everything is optional: the calendar is shared.
+- `text` is the search box (at most 200 characters, 10 words). **Every word** must be found, in any case, in the
+  campaign's id, number, name, project type, campaign type (code or name), organisation, source system, country,
+  area names, HCM codes or tags. `polio kano` finds polio campaigns in Kano. A word with accents also matches
+  without them (`quelimáne` finds Quelimane); `%` and `_` are matched as typed, except in area and country names,
+  which ignore punctuation as they do everywhere (`jos-north` finds Jos North). One-letter words are left out
+  (`vitamin a` searches for `vitamin`).
+- The text search is served by trigram indexes (`pg_trgm`, migration `V20261223100000`): on 100,000 campaigns a
+  specific word takes about 40 ms instead of about 650 ms. A word of two letters cannot use them (about 0.8 s at
+  that size). Where the database user may not create the `pg_trgm` extension, the migration skips the indexes
+  with a notice and the search still works, more slowly.
+- `countries`, `sourceSystems` and `organisations` take several values (any of them, at most 50 each), for the
+  calendar's filter lists. `country` and `sourceSystem` still work and are added to the lists. Organisations
+  match by name, ignoring case and surrounding spaces (`["Malaria Consortium", "PSI"]`).
 - `area` is the calendar's place filter: a name path (`Nigeria/Plateau/Jos North`) or an HCM code. It shows
   campaigns **in that place or below it, never above**: picking a district shows the campaigns listed in the
   district or its villages, not a campaign listed only for the whole province.
@@ -320,6 +333,7 @@ Plain links (`GET`), because calendar apps can only open a link. No login.
 | `GET /v1/calendar/campaign/{id}.ics` | Download one campaign. `{id}` is this service's id, or the HCM id (plus `?sourceSystem=` when not HCM). |
 | `GET /v1/calendar/area.ics?area=Nigeria/Plateau/Jos North` | Subscription link for a place and everything under it. Calendar apps fetch it again by themselves and keep it up to date. |
 | `GET /v1/calendar/area/{areaCode}.ics` | The same for one HCM code. |
+| `GET /v1/calendar/campaigns.ics?countries=Nigeria&projectTypes=POLIO` | Every campaign that matches a search: the calendar's current filters as one file (downloaded), or as a subscription link. The parameters are the search fields: `text`, `countries`, `area`, `projectTypes`, `sourceSystems`, `organisations`, `tags`, `status`, `fromDate`, `toDate` (epoch ms). Repeat a parameter for several values (`?countries=Nigeria&countries=Chad`). Without `fromDate`, campaigns that ended more than 180 days ago are left out; at most 1000 campaigns, earliest first. |
 
 In plain words:
 - One all-day entry per campaign, from its first to its last day.
