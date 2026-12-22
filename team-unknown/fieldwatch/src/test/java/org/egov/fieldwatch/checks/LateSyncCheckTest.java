@@ -97,6 +97,16 @@ class LateSyncCheckTest {
     }
 
     @Test
+    void withoutAnEarlierSyncTheSilenceCountsFromTheDayBefore() {
+        List<Delivery> others = List.of(d("W-2", "d1/b1/v2/", "2026-01-15T09:00", "2026-01-15T09:10"));
+        SyncSource.Worker never = new SyncSource.Worker("W-1", "d1/b1/v1/", true, null, List.of(at("2026-01-16T20:00")));
+        assertThat(run(others, List.of(never), at("2026-01-16T19:59"))).singleElement().satisfies(f -> {
+            assertThat(f.measured()).isEqualByComparingTo("48.0");
+            assertThat(f.evidence()).containsEntry("last_sync_before_day", null).containsEntry("came_back_at", null); // not back yet
+        });
+    }
+
+    @Test
     void whenTheMissingRecordsArriveTheSameFlagGetsTheWait() {
         List<Delivery> arrived = List.of(
                 d("W-2", "d1/b1/v2/", "2026-01-15T09:00", "2026-01-15T09:10"),
