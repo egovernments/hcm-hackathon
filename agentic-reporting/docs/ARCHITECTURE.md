@@ -10,9 +10,8 @@ flowchart LR
   APP --> CHAT[Chat<br/>not in this copy]
   APP --> SHARE[Share, schedule, audit<br/>services/share]
   APP --> EXP[PDF, Word, Excel, PowerPoint<br/>services/export]
-  BR --> APP
   W[Report writer<br/>platform/writer] --> EXP
-  APP & CHAT & SHARE & EXP & BR & W --> DATA[Data service<br/>platform/access/data-service]
+  APP & CHAT & SHARE & EXP & W --> DATA[Data service<br/>platform/access/data-service]
   DATA --> LP[lenspack: approved measures]
   LP --> DB[(Campaign data)]
 ```

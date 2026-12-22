@@ -20,53 +20,64 @@ Ask for a campaign report in plain words, check how each number was counted, cha
 - **Files:** PDF, Word, Excel, PowerPoint, CSV, a phone picture, a short message and a Superset bundle.
 - **Sharing, schedules, alerts and an audit trail.** Email goes to a test inbox only. WhatsApp and SMS are previews.
 - **One access policy** for every tool, by role and area: `platform/access/policy.yaml`.
-- **Superset both ways.** A dashboard can become a report draft. Publishing a report to Superset is switched off by default.
+- **Superset:** dashboards for each role, under the same access policy. Turning a dashboard into a report, and back, isn't in this copy yet.
 - **A report writer** that drafts by fixed rules and checks each sentence against the figures. A model can suggest wording; a person accepts or refuses it.
 
 How the parts fit: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). What our three earlier prototypes taught us: [docs/product/PROTOTYPES.md](docs/product/PROTOTYPES.md); their code is not here.
 
 ## What you can run
 
-**This copy does not run end to end yet.** The app gets its figures from [lenspack](https://github.com/theflywheel/lenspack) (Apache-2.0) through a call that answers several queries at once, `POST /api/<pack>/query`. The public version we built on, commit `6a63153`, doesn't have that call. Our addition to lenspack is not published, and neither is the chat engine. Until then:
+With this copy you can start the app on the made-up data and see its figures. They come from [lenspack](https://github.com/theflywheel/lenspack) (Apache-2.0), at its public commit `6a63153` with our changes, which are in [lenspack-changes](lenspack-changes/README.md).
+
+**Not in this copy:** the engine behind "Ask AI". The link between Superset and reports follows in a later push.
 
 | Part | From this copy |
 |---|---|
 | Tests listed below, access policy, sentence checker, report writer's rules | Needs no service |
 | Building the web app and the console | Needs only npm packages |
 | Keycloak with the demo people | Needs Docker |
-| Made-up campaign data, and single queries on it | Needs lenspack at `6a63153`, built |
-| Figures in the app, files, schedules | Needs the unpublished lenspack addition |
-| Ask AI | Needs the unpublished chat engine and a model key |
+| Figures in the app, on made-up campaign data | Needs lenspack with our changes: the steps below |
+| Reports to read and share, and files | Also needs the share and export services: the steps below |
+| Ask AI | Not in this copy |
+| Reports from Superset dashboards | Follows in a later push |
 
-You need Node 24, Python 3.12, [uv](https://docs.astral.sh/uv/) and, for some parts, Docker.
+You need Node 24, pnpm 9, Python 3.12, [uv](https://docs.astral.sh/uv/) and, for some parts, Docker.
 
-The link between Superset and reports follows in a later push.
+### The app with its figures
 
-### The web app
-
-```bash
-cd ui/app && npm ci && npm run build
-cd ../console && node build.mjs
-```
-
-### The made-up data
-
-Clone lenspack into a folder called `lenspack` beside `app/`:
+Run these from this folder. The first part takes several minutes.
 
 ```bash
-git clone https://github.com/theflywheel/lenspack lenspack
-cd lenspack && git checkout 6a63153 && pnpm install && pnpm build && cd ..
-mkdir -p app/data && node app/scripts/build-data.mjs app/data/reporting.duckdb   # 1 to 2 minutes, 90 MB
+lenspack-changes/apply.sh                                     # public lenspack, with our changes, into lenspack/
+(cd lenspack && pnpm install --frozen-lockfile && pnpm build)
+for d in platform/access platform/identity/lib/node services/share ui/app; do (cd $d && npm ci); done
+(cd ui/app && npm run build)
+mkdir -p app/data && node app/scripts/build-data.mjs app/data/reporting.duckdb   # the made-up data, 1 to 2 minutes, 90 MB
+platform/identity/identity render                             # makes this machine's own keys; starts nothing
+(cd services/export && uv venv -p 3.12 .venv && uv pip install -p .venv -r requirements.txt)
 ```
 
-Then serve it, and in a second terminal check that every report in the catalogue has its data:
+Then start four programs, each in its own terminal:
+
+```bash
+cd platform/access && node data-service/server.mjs            # the data, with the access policy: 8535
+cd services/share && SHARE_SIGN_IN=both SHARE_TICKETS=off node server.mjs   # reports, sharing, schedules: 8515
+cd services/export && .venv/bin/python server.py              # files: 8514
+cd ui/app && node server/server.mjs                           # the app: http://127.0.0.1:8518
+```
+
+We tried these steps on 22 December 2026 in a folder that held only this copy, and then ran the four programs in a container without a network. As "National programme manager", the reports for SMC 2026 show a target achievement of 85.2%. A partner sees only their own area. The export service made a PDF, a Word and an Excel file. "Ask AI" says that the chat can't be reached.
+
+`SHARE_TICKETS=off` means that a scheduled report can't fetch figures for people who sign in for real. The made-up people don't need it.
+
+You choose a made-up person at the top right; there is no password. Keep it on your own machine: this is a simulation of roles, for made-up data only.
+
+The report setup screen: `cd ui/console && node build.mjs`. To check that every report in the catalogue has its data:
 
 ```bash
 cd app && mkdir -p state && node ../lenspack/packages/hosts/serve/dist/cli.js serve --config lenspack.yaml
-node app/catalogue/validate.mjs
+node app/catalogue/validate.mjs                               # in a second terminal, from this folder
 ```
-
-This serves without a sign-in, on your own machine only. Keep it that way: it is for the made-up data.
 
 ### Sign-in
 
@@ -116,7 +127,7 @@ Other tests ask the running services the same questions as each made-up person, 
 
 ## Unfinished
 
-- The lenspack addition and the chat engine are not published, so the app can't show figures from this copy alone.
+- The chat engine and the link between Superset and reports are not in this copy.
 - WhatsApp and SMS are not connected. Email reaches only a test inbox.
 - One role and one area for each person. Two roles means no access.
 - It follows DIGIT 3's public documentation, but has not been connected to a DIGIT 3 installation.

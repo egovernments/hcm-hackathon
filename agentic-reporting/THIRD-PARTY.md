@@ -11,6 +11,7 @@
 | Noto Sans | `services/export/fonts` | SIL Open Font License 1.1, `LICENSE-NotoSans.txt` |
 | DejaVu Sans | `services/export/fonts` | Bitstream Vera licence, `LICENSE-DejaVu.txt` |
 | Outlines of African countries, from [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) | `services/export/geo` | Public domain |
+| Parts of [lenspack](https://github.com/theflywheel/lenspack)'s files, as patches with our changes | `lenspack-changes` | Apache 2.0, `LICENSE-lenspack` |
 | Scripts in the page frame of the sign-in theme, from [Keycloak](https://github.com/keycloak/keycloak) 26.8.2 | `platform/identity/theme/digit/login/template.ftl` | Apache 2.0 |
 
 `platform/identity/theme/sync.py` copies the web fonts from `ui/shared` into the sign-in theme when it starts.
