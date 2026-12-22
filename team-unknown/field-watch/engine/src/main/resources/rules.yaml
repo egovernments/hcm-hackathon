@@ -55,12 +55,14 @@
   explanation: "{measured}% of the target has no recorded visit. The limit is {threshold}%."
   innocent_reason: Another team may be covering the area.
   enabled: false
+# Even one repeat gives a flag: one for each worker, at the end of the day, with the day's total.
+# On the real campaign day that is 1,228 of 2,971 workers. Off until the team agrees.
 - id: R-DUP-01
-  version: 1
+  version: 2
   check: duplicate_beneficiary
   title: Same beneficiary recorded more than once
   severity: low
-  params: {max_records_per_day: 1}
-  explanation: "The same beneficiary was recorded {measured} times in one day."
-  innocent_reason: The campaign may give more than one product.
+  params: {max_repeats: 0}
+  explanation: "{measured} repeat(s) in one day: records for children who already had one. No repeat is allowed."
+  innocent_reason: The phone may have saved a record twice, or the family may have moved between two workers.
   enabled: false
