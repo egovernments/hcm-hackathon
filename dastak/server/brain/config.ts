@@ -82,6 +82,14 @@ export interface BrainSopScenario {
   hcmOutcome: 'delivered' | 'refused' | 'referred' | 'closed' | 'ineligible';
 }
 
+/** Frame budget for the Claude call: both numbers live in the tenant file. */
+export interface FramesConfig {
+  /** At most this many frames per visit, evenly spaced, first and last always kept. */
+  maxPerVisit: number;
+  /** Frames larger than this on their long side are downscaled to it. */
+  longSidePx: number;
+}
+
 /** The shape of `config/sops/<name>.json`. */
 export interface SopFile {
   draft: boolean;
@@ -97,6 +105,7 @@ export interface BrainTenantConfig extends Omit<TenantConfig, 'sopScenarios'> {
   campaign: CampaignConfig;
   products: BrainProduct[];
   mandatoryFields: BrainMandatoryField[];
+  frames: FramesConfig;
   /** Loaded from the SOP file, never from the tenant file. */
   sopScenarios: BrainSopScenario[];
 }
@@ -163,6 +172,12 @@ export function loadBrainConfig(tenantId?: string): BrainTenantConfig {
   if (!config.sop) {
     throw new Error(
       `tenant config for "${config.tenantId}" names no SOP file ("sop") - the brain has no scenarios without one`,
+    );
+  }
+  if (!(config.frames?.maxPerVisit > 0) || !(config.frames?.longSidePx > 0)) {
+    throw new Error(
+      `tenant config for "${config.tenantId}" needs a frames block ` +
+        `(frames.maxPerVisit, frames.longSidePx) - the frame budget lives in config, not code`,
     );
   }
   return { ...config, sopScenarios: loadSopScenarios(config.sop) };

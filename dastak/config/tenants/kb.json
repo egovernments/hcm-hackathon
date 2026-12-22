@@ -392,5 +392,16 @@
     "brain ignores it and loads the SOP file instead."
   ],
   "sop": "smc",
-  "sopScenarios": []
+  "sopScenarios": [],
+  "_framesComment": [
+    "Frame budget for the brain's Claude call (latency: the camera sends up",
+    "to 15 frames at 1280 px). Before the call the brain keeps at most",
+    "maxPerVisit frames - evenly spaced, the first and last always kept - and",
+    "downscales each to longSidePx on its long side. Frames already smaller",
+    "are passed through untouched."
+  ],
+  "frames": {
+    "maxPerVisit": 8,
+    "longSidePx": 768
+  }
 }
