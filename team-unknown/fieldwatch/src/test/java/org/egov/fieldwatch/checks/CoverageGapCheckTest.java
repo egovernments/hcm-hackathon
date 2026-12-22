@@ -17,13 +17,14 @@ import org.egov.fieldwatch.engine.CoverageSource;
 import org.junit.jupiter.api.Test;
 
 class CoverageGapCheckTest {
-    private static final Rule RULE = new Rule("R-SKIP-01", 2, "coverage_gap", "t", "medium", Map.of("max_uncovered_pct", 20, "round_days", 5), "", "", true);
+    private static final Rule RULE = new Rule("R-SKIP-01", 3, "coverage_gap", "t", "medium",
+            Map.of("max_uncovered_pct", 20, "round_days", 5, "household_round_days", 10), "", "", true);
     private static final LocalDate DAY = LocalDate.of(2026, 1, 15);
     private static final ZoneId ZONE = ZoneId.of("Asia/Kolkata");
     private static final Instant DAY_END = Instant.parse("2026-01-15T18:30:00Z");
 
     private static Finding check(int roundDay, int target, int visited) {
-        return CoverageGapCheck.check(new AreaCoverage("d1/b1/a1/", roundDay, target, visited), RULE, "c1", DAY, DAY_END);
+        return CoverageGapCheck.check(new AreaCoverage("d1/b1/a1/", false, roundDay, target, visited), RULE, "c1", DAY, DAY_END);
     }
 
     @Test
@@ -40,6 +41,14 @@ class CoverageGapCheckTest {
         assertThat(finding.measured()).isEqualByComparingTo("21");
         assertThat(finding.evidence()).containsExactlyInAnyOrderEntriesOf(Map.of(
                 "children_target", 1000, "children_expected", 400, "children_visited", 316, "round_day", 2, "uncovered_pct", 21));
+    }
+
+    @Test
+    void aBednetRoundIsLongerAndCountsHouseholds() {
+        Finding finding = CoverageGapCheck.check(new AreaCoverage("d1/b1/a1/", true, 2, 1000, 158), RULE, "c1", DAY, DAY_END);
+        assertThat(finding.evidence()).containsExactlyInAnyOrderEntriesOf(Map.of( // 200 expected after two of ten days
+                "households_target", 1000, "households_expected", 200, "households_visited", 158, "round_day", 2, "uncovered_pct", 21));
+        assertThat(CoverageGapCheck.check(new AreaCoverage("d1/b1/a1/", true, 2, 1000, 160), RULE, "c1", DAY, DAY_END)).isNull();
     }
 
     @Test
@@ -74,7 +83,7 @@ class CoverageGapCheckTest {
         assertThat(check.run(List.of(), RULE, "c1", ZONE)).isEmpty();
         verifyNoInteractions(source);
 
-        when(source.areas()).thenReturn(List.of(new AreaCoverage("d1/b1/a1/", 2, 1000, 100), new AreaCoverage("d1/b1/a2/", 2, 1000, 400)));
+        when(source.areas()).thenReturn(List.of(new AreaCoverage("d1/b1/a1/", false, 2, 1000, 100), new AreaCoverage("d1/b1/a2/", false, 2, 1000, 400)));
         when(day.now()).thenReturn(DAY_END.plus(Duration.ofHours(12)));
         assertThat(check.run(List.of(), RULE, "c1", ZONE)).extracting(Finding::areaPath).containsExactly("d1/b1/a1/");
     }

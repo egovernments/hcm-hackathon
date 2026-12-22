@@ -223,7 +223,7 @@ class FlagApiTest {
         raise("R-SKIP-01", null, "d1/b1/a2/", "2026-01-15", NOW); // another area on the same day is another flag
         long area = db.sql("SELECT id FROM flag WHERE worker_ref IS NULL AND area_path = 'd1/b1/a1/'").query(Long.class).single();
         call(get("/api/flags/" + area)).andExpect(jsonPath("$.worker_ref").isEmpty())
-                .andExpect(jsonPath("$.explanation").value("35% of the children expected by this day of the round have no recorded visit. The limit is 20%."));
+                .andExpect(jsonPath("$.explanation").value("35% of the children or households expected by this day of the round have no recorded visit. The limit is 20%."));
         call(get("/api/flags/" + area + "/activity")).andExpect(status().isOk()).andExpect(jsonPath("$.other_flags").isEmpty());
     }
 

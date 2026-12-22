@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Finds areas where fewer children were visited than planned by now. A round takes round_days days, so after two of five
- * days 40% of the target is expected. Runs once, when phones have had time to sync. The flag is about an area, not a worker.
+ * days 40% of the target is expected. A bednet campaign has its own round length. Runs once, when phones have had time to sync. The flag is about an area, not a worker.
  */
 @Component
 public class CoverageGapCheck implements Check {
@@ -43,16 +43,17 @@ public class CoverageGapCheck implements Check {
 
     /** Null when the area is on track. Whole percent, rounded down, so 20.9% still counts as 20%. */
     static Finding check(AreaCoverage area, Rule rule, String campaign, LocalDate day, Instant dayEnd) {
-        int limit = rule.intParam("max_uncovered_pct"), roundDays = rule.intParam("round_days");
+        int limit = rule.intParam("max_uncovered_pct"), roundDays = rule.intParam(area.households() ? "household_round_days" : "round_days");
         // Both sides times round_days, to stay in whole numbers.
         long expected = (long) area.target() * Math.min(area.roundDay(), roundDays), visited = (long) area.visited() * roundDays;
         if (expected <= 0 || visited >= expected) return null;
         int uncovered = (int) (100 * (expected - visited) / expected);
         if (uncovered <= limit) return null;
         Map<String, Object> evidence = new LinkedHashMap<>();
-        evidence.put("children_target", area.target());
-        evidence.put("children_expected", (int) (expected / roundDays));
-        evidence.put("children_visited", area.visited());
+        String counted = area.households() ? "households" : "children";
+        evidence.put(counted + "_target", area.target());
+        evidence.put(counted + "_expected", (int) (expected / roundDays));
+        evidence.put(counted + "_visited", area.visited());
         evidence.put("round_day", area.roundDay());
         evidence.put("uncovered_pct", uncovered);
         return new Finding(rule, campaign, null, area.areaPath(), day, BigDecimal.valueOf(uncovered), BigDecimal.valueOf(limit),

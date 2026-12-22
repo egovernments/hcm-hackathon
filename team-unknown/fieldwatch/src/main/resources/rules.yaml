@@ -21,6 +21,7 @@
   enabled: false
 # Stock per worker and product, from the start of the campaign: received and accepted, against given out plus returned.
 # A gap counts only when it is over max_unaccounted_pct of what was received and at least min_units packs.
+# A product that is not given in whole packs, such as azithromycin in millilitres, is left out.
 - id: R-LOAD-01
   version: 2
   check: load_mismatch
@@ -59,14 +60,16 @@
   innocent_reason: The area may have had no network, or the worker may have had a day off.
   enabled: true
 - id: R-SKIP-01
-  version: 2
+  version: 3
   check: coverage_gap
   title: Part of the area may not have been reached
   severity: medium
   # The target is for a whole round of round_days days, so on day 2 of 5 only 40% of it is expected.
   # On the real campaign day this flags 223 of 591 areas. 123 of them had no visit at all.
-  params: {max_uncovered_pct: 20, round_days: 5}
-  explanation: "{measured}% of the children expected by this day of the round have no recorded visit. The limit is {threshold}%."
+  # Bednets go to households and take longer: 8 to 13 days in the real campaigns, so household_round_days is used there.
+  params: {max_uncovered_pct: 20, round_days: 5, household_round_days: 10}
+  # A bednet campaign counts households, every other campaign counts children.
+  explanation: "{measured}% of the children or households expected by this day of the round have no recorded visit. The limit is {threshold}%."
   innocent_reason: The target may be out of date, or another team may be covering the area.
   enabled: true
 # Even one repeat gives a flag: one for each worker, at the end of the day, with the day's total.

@@ -25,18 +25,19 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 class StockSourceTest {
     private static final ZoneId ZONE = ZoneId.of("Asia/Kolkata");
     private static EmbeddedPostgres postgres;
+    private static JdbcClient admin;
     private static HcmDatabase hcm;
     private static StockSource stock;
 
     @BeforeAll
     static void start() throws IOException {
         postgres = EmbeddedPostgres.start();
-        JdbcClient admin = JdbcClient.create(postgres.getPostgresDatabase());
+        admin = JdbcClient.create(postgres.getPostgresDatabase());
         admin.sql("""
                 CREATE TABLE boundary_relationship (tenantid text, hierarchytype text, code text, ancestralmaterializedpath text);
                 CREATE SCHEMA aa;
                 CREATE TABLE aa.eg_cm_campaign_details (tenantid text, campaignnumber text, projectid text, hierarchytype text);
-                CREATE TABLE aa.project (id text, tenantid text, projecthierarchy text);
+                CREATE TABLE aa.project (id text, tenantid text, projecthierarchy text, additionaldetails jsonb);
                 CREATE TABLE aa.project_address (projectid text, boundary text);
                 CREATE TABLE aa.stock (id text, tenantid text, productvariantid text, quantity bigint, referenceid text,
                     referenceidtype text, transactiontype text, transactionreason text, sendertype text, senderid text,
@@ -125,6 +126,25 @@ class StockSourceTest {
         assertThat(round3.firstAt()).isEqualTo(at("2026-06-11T10:00"));
         assertThat(round3.lastAt()).isEqualTo(at("2026-06-12T10:00"));
         assertThat(round3.workerRef()).isEqualTo(stock.movements().get(0).workerRef()); // the same person in stock and tasks
+    }
+
+    /** Azithromycin is given in millilitres and moved in bottles. Without this, nearly every worker of such a campaign was flagged. */
+    @Test
+    void aProductThatIsNotGivenInWholePacksIsLeftOut() {
+        String dose = """
+                {"projectType": {"cycles": [{"deliveries": [{"doseCriteria": [
+                  {"ProductVariants": [{"productVariantId": "pv1", "quantity": %s}]},
+                  {"ProductVariants": [{"productVariantId": "pv2", "quantity": 1}]}]}]}]}}""";
+        try {
+            admin.sql("UPDATE aa.project SET additionaldetails = ?::jsonb WHERE id = 'root'").param(dose.formatted("1")).update();
+            assertThat(new StockSource(hcm).given()).hasSize(3);
+            admin.sql("UPDATE aa.project SET additionaldetails = ?::jsonb WHERE id = 'root'").param(dose.formatted("4")).update();
+            StockSource millilitres = new StockSource(hcm);
+            assertThat(millilitres.given()).isEmpty();
+            assertThat(millilitres.movements()).isEmpty();
+        } finally {
+            admin.sql("UPDATE aa.project SET additionaldetails = NULL").update();
+        }
     }
 
     @Test
