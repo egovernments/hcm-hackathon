@@ -492,18 +492,18 @@ test('wrong pack, count mismatch and unclear photos are fixed reminders', () => 
   const said = 'Sunita Devi and Tom.';
   assert.deepEqual(spokenOf(run(infant, undefined, said)), [
     'Reminders:',
-    'Reminder: Tom is 10 months, he needs SPAQ 1.',
+    'Tom is 10 months, he needs SPAQ 1.',
   ]);
 
   const short = makeRaw({ photos: { dosesSeen: 0, unclear: false } });
-  assert.deepEqual(spokenOf(run(short)), ['Reminders:', 'Reminder: 1 child due, 0 doses seen.']);
+  assert.deepEqual(spokenOf(run(short)), ['Reminders:', '1 child due, 0 doses seen.']);
 
   const blurred = toVisitResult(
     makeRaw({ photos: { dosesSeen: null, unclear: true } }),
     makeCapture({ frames: ['x'] }),
     config,
   );
-  assert.deepEqual(spokenOf(blurred), ['Reminders:', 'Reminder: hold the packs up to the camera.']);
+  assert.deepEqual(spokenOf(blurred), ['Reminders:', 'Hold the packs up to the camera.']);
   assert.equal(blurred.allClear, true);
 });
 

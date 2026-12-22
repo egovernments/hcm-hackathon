@@ -124,19 +124,19 @@
     },
     "checks": {
       "wrongPack": {
-        "spoken": "Reminder: {child} is {months} months, {he} needs {product}.",
+        "spoken": "{child} is {months} months, {he} needs {product}.",
         "draft": true
       },
       "wrongPackNoGender": {
-        "spoken": "Reminder: {child} is {months} months and needs {product}.",
+        "spoken": "{child} is {months} months and needs {product}.",
         "draft": true
       },
       "countMismatch": {
-        "spoken": "Reminder: {children} due, {doses} seen.",
+        "spoken": "{children} due, {doses} seen.",
         "draft": true
       },
       "unclearPhotos": {
-        "spoken": "Reminder: hold the packs up to the camera.",
+        "spoken": "Hold the packs up to the camera.",
         "draft": true
       }
     }

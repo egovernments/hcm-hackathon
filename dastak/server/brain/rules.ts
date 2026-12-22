@@ -183,12 +183,14 @@ function deliveryChecks(raw: RawModelResult, config: BrainTenantConfig, facts: C
     const { he } = pronouns(raw.individuals[i]?.gender);
     const template = config.lines.checks[he ? 'wrongPack' : 'wrongPackNoGender'].spoken;
     lines.push(
-      fill(template, {
-        child: safeName(raw.individuals[i]?.name ?? '') || 'the child',
-        months: String(age),
-        he: he ?? '',
-        product: due.name,
-      }),
+      capitalise(
+        fill(template, {
+          child: safeName(raw.individuals[i]?.name ?? '') || 'the child',
+          months: String(age),
+          he: he ?? '',
+          product: due.name,
+        }),
+      ),
     );
   }
 
