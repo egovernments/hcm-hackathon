@@ -1,0 +1,119 @@
+/**
+ * The one Claude call per round, with one retry on unusable output.
+ *
+ * Deliberately minimal: no agents, no chains, no tool loop. One request with
+ * structured output (output_config.format pins the JSON schema), a hand
+ * validation on top, one retry that quotes the parse error, and a safe
+ * fallback result when even the retry is unusable.
+ */
+
+import Anthropic from '@anthropic-ai/sdk';
+import type { VisitCapture, VisitResult } from '../../contracts';
+import { anthropicApiKey, brainModel } from './env';
+import { loadBrainConfig, type BrainTenantConfig } from './config';
+import { buildSystemPrompt, buildUserContent } from './prompt';
+import { MODEL_OUTPUT_SCHEMA, parseModelOutput, type RawModelResult } from './schema';
+import { safeFallbackResult, toVisitResult } from './rules';
+
+let client: Anthropic | undefined;
+
+function getClient(): Anthropic {
+  if (!client) {
+    const apiKey = anthropicApiKey();
+    if (!apiKey) {
+      throw new Error('ANTHROPIC_API_KEY is not set (expected in the environment or dastak/.env)');
+    }
+    client = new Anthropic({ apiKey });
+  }
+  return client;
+}
+
+/** Test seam: the real call is one function the tests can swap out. */
+export type ModelCall = (
+  system: string,
+  content: Anthropic.ContentBlockParam[],
+  retryNote?: string,
+) => Promise<string>;
+
+async function callClaude(
+  system: string,
+  content: Anthropic.ContentBlockParam[],
+  retryNote?: string,
+): Promise<string> {
+  const messages: Anthropic.MessageParam[] = [{ role: 'user', content }];
+  if (retryNote) {
+    messages.push({
+      role: 'user',
+      content: `Your previous output was rejected: ${retryNote}. Return the corrected JSON only.`,
+    });
+  }
+
+  const response = await getClient().messages.create({
+    model: brainModel(),
+    max_tokens: 4096,
+    // The readback must land while the worker is still walking; low effort
+    // keeps the single call inside the latency budget.
+    output_config: {
+      effort: 'low',
+      format: { type: 'json_schema', schema: MODEL_OUTPUT_SCHEMA as unknown as Record<string, unknown> },
+    },
+    system,
+    messages,
+  });
+
+  if (response.stop_reason === 'refusal') {
+    throw new Error('model declined the request');
+  }
+  const text = response.content.find((b) => b.type === 'text');
+  if (!text || text.type !== 'text') {
+    throw new Error('model returned no text block');
+  }
+  return text.text;
+}
+
+/** Parse + sanity-check the model output; throws with a quotable reason. */
+export function validateRaw(text: string, config: BrainTenantConfig): RawModelResult {
+  const raw = parseModelOutput(text);
+  if (!config.sopScenarios.some((s) => s.id === raw.scenario.id)) {
+    throw new Error(
+      `scenario.id "${raw.scenario.id}" is not one of: ${config.sopScenarios.map((s) => s.id).join(', ')}`,
+    );
+  }
+  return raw;
+}
+
+export async function analyseVisitWithModel(
+  capture: VisitCapture,
+  previous: VisitResult | undefined,
+  call: ModelCall = callClaude,
+): Promise<VisitResult> {
+  const config = loadBrainConfig();
+  const system = buildSystemPrompt(config);
+  const content = buildUserContent(capture, previous);
+
+  // A missing key is operator misconfiguration, not a model failure: throw
+  // before the retry loop rather than quietly answering with the fallback.
+  if (call === callClaude) getClient();
+
+  let lastError = '';
+  for (let attempt = 0; attempt < 2; attempt++) {
+    let text: string;
+    try {
+      text = await call(system, content, attempt === 0 ? undefined : lastError);
+    } catch (err) {
+      // Network / API failure: a retry with the same inputs is still worth
+      // one shot, then the safe result. The error may name the model or the
+      // endpoint but never carries the key - the SDK does not echo it.
+      lastError = err instanceof Error ? err.message : 'request failed';
+      continue;
+    }
+    try {
+      const raw = validateRaw(text, config);
+      return toVisitResult(raw, capture, config, previous);
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : 'invalid output';
+    }
+  }
+
+  return safeFallbackResult(capture, config);
+}
