@@ -32,6 +32,8 @@ class Store:
         self.path = str(path)
         with closing(self._open()) as c, c:
             c.executescript(SCHEMA)
+            if "decided_by" not in [r["name"] for r in c.execute("PRAGMA table_info(decision)")]:  # stores made before sign-in
+                c.execute("ALTER TABLE decision ADD COLUMN decided_by TEXT NOT NULL DEFAULT ''")
             if "run_no" not in [r["name"] for r in c.execute("PRAGMA table_info(decision)")]:  # stores made before follow-up
                 c.execute("ALTER TABLE decision ADD COLUMN run_no INTEGER NOT NULL DEFAULT 0")
 
@@ -97,17 +99,17 @@ class Store:
         return [json.loads(x["body"]) for x in self._rows("SELECT body FROM own_recommendation WHERE day = ? ORDER BY rowid", (day,))]
 
     # decisions
-    def decide(self, day, key, action, note="", run_no=0):
+    def decide(self, day, key, action, note="", run_no=0, by=""):
         """run_no is the run the supervisor was looking at. The follow-up check compares it with later runs."""
-        self._write("INSERT INTO decision (day, key, action, note, at, run_no) VALUES (?,?,?,?,?,?) ON CONFLICT(day, key) DO UPDATE SET "
-                    "action = excluded.action, note = excluded.note, at = excluded.at, run_no = excluded.run_no",
-                    (day, key, action, note, _now(), run_no))
+        self._write("INSERT INTO decision (day, key, action, note, at, run_no, decided_by) VALUES (?,?,?,?,?,?,?) ON CONFLICT(day, key) DO UPDATE SET "
+                    "action = excluded.action, note = excluded.note, at = excluded.at, run_no = excluded.run_no, decided_by = excluded.decided_by",
+                    (day, key, action, note, _now(), run_no, by))
 
     def undo(self, day, key):
         self._write("DELETE FROM decision WHERE day = ? AND key = ?", (day, key))
 
     def decisions(self, day):
-        return {x["key"]: dict(action=x["action"], note=x["note"], at=x["at"], run_no=x["run_no"])
+        return {x["key"]: dict(action=x["action"], note=x["note"], at=x["at"], run_no=x["run_no"], by=x["decided_by"])
                 for x in self._rows("SELECT * FROM decision WHERE day = ?", (day,))}
 
     # plan

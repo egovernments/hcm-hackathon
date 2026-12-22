@@ -24,6 +24,12 @@ class Settings:
     pg_password: str = field(default="", repr=False)  # never shown in logs
     pg_sslmode: str = "require"
     campaign_path: Path = ROOT / "service" / "campaign.json"
+    # Sign-in with an HCM account. HCM_URL is given by the hackathon platform to every deployed service.
+    hcm_url: str = ""
+    login_tenant: str = "kb"
+    require_login: bool = False  # when set, the day API answers only to a signed-in HCM user
+    login_roles: tuple = ()  # HCM role codes that may sign in; empty means any HCM employee login
+    hcm_console_url: str = ""  # where the screen's 'HCM Console' link goes
     demo_reset: bool = False  # lets POST /reset clear a day on real data, for rehearsing the demo
     today: int = 2  # the campaign day the demo treats as today, when reading the shared database
     clickhouse_port: int = 443
@@ -83,6 +89,11 @@ def load(env=None) -> Settings:
         pg_sslmode=env.get("PGSSLMODE", "require"),
         today=int(env.get("TODAY", "2")),
         demo_reset=env.get("DEMO_RESET") == "1",
+        hcm_url=env.get("HCM_URL", ""),
+        login_tenant=env.get("HCM_LOGIN_TENANT", "kb"),
+        require_login=env.get("REQUIRE_LOGIN") == "1",
+        login_roles=tuple(r.strip() for r in env.get("LOGIN_ROLES", "").split(",") if r.strip()),
+        hcm_console_url=env.get("HCM_CONSOLE_URL", ""),
         clickhouse_port=int(env.get("CLICKHOUSE_PORT", "443")),
         tenant=env.get("HCM_TENANT", ""),
         campaign_number=env.get("HCM_CAMPAIGN", ""),

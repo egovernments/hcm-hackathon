@@ -166,7 +166,7 @@ class Days:
         return self.run(day)
 
     # deciding
-    def decide(self, day, key, action, note="", confirmed=False):
+    def decide(self, day, key, action, note="", confirmed=False, by=""):
         self._editable(day)
         _, recs, _, _ = self._state(day)
         rec = next((r for r in recs if r["key"] == key), None)
@@ -176,7 +176,7 @@ class Days:
             raise Refused("No such action for this recommendation.", 400)
         if rec["actions"][action].get("needs_confirmation") and not confirmed:
             raise Refused("This action affects a person's pay or record. Confirm it to go ahead.", 409, needs_confirmation=True)
-        self.store.decide(day, key, action, str(note)[:500], self.store.latest_run(day)["run_no"])
+        self.store.decide(day, key, action, str(note)[:500], self.store.latest_run(day)["run_no"], by)
         return self.view(day)
 
     def undo(self, day, key):

@@ -8,6 +8,7 @@ from urllib.parse import parse_qs, urlsplit
 from . import rules as rules_mod
 from .clickhouse import Reader, ReadError
 from .days import Days, Refused
+from .hcm_auth import SESSION_HOURS, Sessions, SignInFailed
 from .settings import Settings
 from .store import Store
 
@@ -15,14 +16,19 @@ DAY = re.compile(r"^/api/days/(\d{1,3})(/[a-z/]*)?$")
 MAX_BODY = 64 * 1024
 
 
-def make_handler(settings: Settings, rules: dict, days: Days = None):
+def make_handler(settings: Settings, rules: dict, days: Days = None, sessions: Sessions = None):
     mock_dir = settings.mock_dir.resolve()
+    sessions = sessions or Sessions(allowed_roles=settings.login_roles)
 
     class Handler(BaseHTTPRequestHandler):
-        def _json(self, body, status=200):
+        def _json(self, body, status=200, cookie=None):
             data = json.dumps(body).encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
+            if cookie is not None:
+                secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
+                age = SESSION_HOURS * 3600 if cookie else 0
+                self.send_header("Set-Cookie", f"sps_session={cookie}; HttpOnly; SameSite=Lax; Path=/; Max-Age={age}{secure}")
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
@@ -79,9 +85,39 @@ def make_handler(settings: Settings, rules: dict, days: Days = None):
                 raise Refused("The request body must be a JSON object.", 400)
             return body
 
+        def _token(self):
+            for part in (self.headers.get("Cookie") or "").split(";"):
+                name, _, value = part.strip().partition("=")
+                if name == "sps_session":
+                    return value
+            return ""
+
+        def _session(self, method):
+            """Who is signed in; sign in with an HCM account; sign out. The password is passed to HCM and not kept."""
+            state = dict(required=settings.require_login, available=bool(settings.hcm_url), hcm_console=settings.hcm_console_url)
+            if method == "GET":
+                user = sessions.user(self._token())
+                return self._json(dict(state, signed_in=bool(user), **({"name": user["name"], "roles": user["roles"]} if user else {})))
+            if method == "DELETE":
+                sessions.sign_out(self._token())
+                return self._json(dict(state, signed_in=False), cookie="")
+            if not settings.hcm_url:
+                raise Refused("Sign-in is not set up on this service.", 404)
+            body = self._body()
+            try:
+                token, user = sessions.sign_in(settings.hcm_url, settings.login_tenant, body.get("username"), body.get("password"), self.client_address[0])
+            except SignInFailed as e:
+                raise Refused(str(e), 401) from None
+            return self._json(dict(state, signed_in=True, name=user["name"], roles=user["roles"]), cookie=token)
+
         def _api(self, method, raw):
             url = urlsplit(raw)
             try:
+                if url.path.rstrip("/") == "/api/session" and method in ("GET", "POST", "DELETE"):
+                    return self._session(method)
+                self.user = sessions.user(self._token())
+                if settings.require_login and not self.user:
+                    raise Refused("Sign in with your HCM account.", 401, sign_in=True)
                 return self._json(self._route(method, url.path, parse_qs(url.query)))
             except Refused as e:
                 return self._json(dict(error=str(e), **e.extra), e.status)
@@ -107,7 +143,7 @@ def make_handler(settings: Settings, rules: dict, days: Days = None):
             if (method, rest) == ("POST", "/runs"):
                 return days.run(day, include_late=body.get("include_late") is True)
             if (method, rest) == ("POST", "/decisions"):
-                return days.decide(day, body.get("key"), body.get("action"), body.get("note", ""), body.get("confirmed") is True)
+                return days.decide(day, body.get("key"), body.get("action"), body.get("note", ""), body.get("confirmed") is True, by=(self.user or {}).get("id", ""))
             if (method, rest) == ("DELETE", "/decisions"):
                 return days.undo(day, (query.get("key") or [""])[0])
             if (method, rest) == ("POST", "/own"):

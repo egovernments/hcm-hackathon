@@ -25,6 +25,7 @@ docker run -p 8080:8080 six-pm-sharp
 | `/health` | Status, data source (`sample` or `clickhouse`), rules version, number of rules |
 | `/api/rules` | The rules file: nine rules with thresholds, evidence, risk and actions |
 | `GET /api/days/{day}` | The day: teams, recommendations with their decisions, tomorrow's plan, the plan check, plan versions |
+| `GET`, `POST`, `DELETE /api/session` | Who is signed in; sign in with an HCM user name and password (checked by HCM, not kept); sign out |
 | `GET /api/days/{day}/live` | Today so far: each team and person as of 14:00, the share of the field day that has passed, and the work done before the day. Read each time, not stored |
 | `POST /api/days/{day}/runs` | Run the rules again. `{"include_late": true}` counts data that arrived late. Decisions are kept |
 | `POST /api/days/{day}/decisions` | `{"key", "action", "note"}`. A payment exclusion also needs `"confirmed": true` |
@@ -57,6 +58,7 @@ Read from environment variables. None are needed to start.
 | `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`, `PGSSLMODE` | Read-only login for the shared Postgres database. With host, database, user and password set, the service reads real aggregates for the campaign in `campaign.json` (needs `pip install -r requirements.txt`). See [../docs/read-layer.md](../docs/read-layer.md) | not set |
 | `USE_DATABASE_URL` | Set to `1` on the hackathon platform: the Postgres login is then taken from the `DATABASE_URL` the platform gives each service. Without it `DATABASE_URL` is ignored, so a plain start stays on sample data |
 | `DEMO_RESET` | Set to `1` to let `POST /api/days/{day}/reset` (the screen's `/?reset=1`) clear today on real data, for rehearsing the demo. Sample data can always be reset |
+| `HCM_URL`, `HCM_LOGIN_TENANT`, `REQUIRE_LOGIN`, `LOGIN_ROLES`, `HCM_CONSOLE_URL` | Sign-in with an HCM account and the link back to the HCM Console: see [hcm-integration.md](../docs/hcm-integration.md). Without `HCM_URL` there is no sign-in |
 | `TODAY` | The campaign day treated as today when reading the shared database | `2` |
 | `HCM_TENANT`, `HCM_CAMPAIGN`, `HCM_SUPERVISOR_AREA` | Which campaign and which supervisor's area to read. All three must be set, with the login, to leave sample data | not set |
 | `HCM_CYCLE_START`, `HCM_CYCLE_DAYS`, `HCM_TODAY` | First day of the cycle, its length, and which day is today | none, `4`, `2` |
