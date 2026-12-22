@@ -1,9 +1,11 @@
 import json
+import tempfile
 import threading
 import unittest
 import urllib.error
 import urllib.request
 from dataclasses import replace
+from pathlib import Path
 
 from service import settings
 from service.server import build
@@ -12,7 +14,8 @@ from service.server import build
 class ServerTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.server = build(replace(settings.load({}), host="127.0.0.1", port=0))
+        cls.dir = tempfile.TemporaryDirectory()
+        cls.server = build(replace(settings.load({}), host="127.0.0.1", port=0, store_path=Path(cls.dir.name) / "s.sqlite"))
         cls.base = "http://127.0.0.1:%d" % cls.server.server_address[1]
         threading.Thread(target=cls.server.serve_forever, daemon=True).start()
 
@@ -20,6 +23,7 @@ class ServerTest(unittest.TestCase):
     def tearDownClass(cls):
         cls.server.shutdown()
         cls.server.server_close()
+        cls.dir.cleanup()
 
     def get(self, path):
         with urllib.request.urlopen(self.base + path) as r:

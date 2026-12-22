@@ -1,13 +1,20 @@
-"""HTTP server: health, the rules, and the supervisor screen. Standard library only."""
+"""HTTP server: health, the rules, the day API and the supervisor screen. Standard library only."""
 import json
 import mimetypes
+import re
+from urllib.parse import parse_qs, urlsplit
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import rules as rules_mod
+from .days import Days, Refused
 from .settings import Settings
+from .store import Store
+
+DAY = re.compile(r"^/api/days/(\d{1,3})(/[a-z/]*)?$")
+MAX_BODY = 64 * 1024
 
 
-def make_handler(settings: Settings, rules: dict):
+def make_handler(settings: Settings, rules: dict, days: Days = None):
     mock_dir = settings.mock_dir.resolve()
 
     class Handler(BaseHTTPRequestHandler):
@@ -43,8 +50,62 @@ def make_handler(settings: Settings, rules: dict):
             if path == "/api/rules":
                 return self._json(rules)
             if path.startswith("/api/"):
-                return self._json({"error": "not found"}, 404)
+                return self._api("GET", path)
             return self._file("index.html" if path == "/" else path.lstrip("/"))
+
+        def do_POST(self):
+            self._api("POST", self.path)
+
+        def do_PUT(self):
+            self._api("PUT", self.path)
+
+        def do_DELETE(self):
+            self._api("DELETE", self.path)
+
+        def _body(self):
+            n = int(self.headers.get("Content-Length") or 0)
+            if n > MAX_BODY:
+                raise Refused("Request too large.", 413)
+            if not n:
+                return {}
+            try:
+                body = json.loads(self.rfile.read(n))
+            except ValueError:
+                raise Refused("The request body is not valid JSON.", 400)
+            if not isinstance(body, dict):
+                raise Refused("The request body must be a JSON object.", 400)
+            return body
+
+        def _api(self, method, raw):
+            url = urlsplit(raw)
+            try:
+                return self._json(self._route(method, url.path, parse_qs(url.query)))
+            except Refused as e:
+                return self._json(dict(error=str(e), **e.extra), e.status)
+
+        def _route(self, method, path, query):
+            m = DAY.match(path)
+            if not m or days is None:
+                raise Refused("not found", 404)
+            day, rest = int(m.group(1)), (m.group(2) or "").rstrip("/")
+            body = self._body() if method in ("POST", "PUT") else {}
+            if (method, rest) == ("GET", ""):
+                return days.view(day)
+            if (method, rest) == ("POST", "/runs"):
+                return days.run(day, include_late=body.get("include_late") is True)
+            if (method, rest) == ("POST", "/decisions"):
+                return days.decide(day, body.get("key"), body.get("action"), body.get("note", ""), body.get("confirmed") is True)
+            if (method, rest) == ("DELETE", "/decisions"):
+                return days.undo(day, (query.get("key") or [""])[0])
+            if (method, rest) == ("POST", "/own"):
+                return days.add_own(day, body.get("what"), body.get("team"), body.get("children", 0))
+            if (method, rest) == ("PUT", "/plan"):
+                return days.set_plan(day, body)
+            if (method, rest) == ("POST", "/plan/validate"):
+                return days.validate(day, body or None)
+            if (method, rest) == ("POST", "/plan/confirm"):
+                return days.confirm(day)
+            raise Refused("not found", 404)
 
         def log_message(self, fmt, *args):  # keep request logs short; never log headers
             print("%s %s" % (self.address_string(), fmt % args))
@@ -54,4 +115,5 @@ def make_handler(settings: Settings, rules: dict):
 
 def build(settings: Settings) -> ThreadingHTTPServer:
     rules = rules_mod.load(settings.rules_path)
-    return ThreadingHTTPServer((settings.host, settings.port), make_handler(settings, rules))
+    days = Days(Store(settings.store_path), rules)
+    return ThreadingHTTPServer((settings.host, settings.port), make_handler(settings, rules, days))
