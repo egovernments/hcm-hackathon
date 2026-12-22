@@ -18,7 +18,7 @@ const SUITES = {
   server: ['dist/server/**/*.test.js'],
   voice: ['web/voice/tests/*.test.js'],
   camera: ['web/camera/tests/*.test.js'],
-  visit: ['web/visit/tests/*.test.js'],
+  visit: ['web/visit/*.test.js'],
   evidence: ['web/evidence/tests/*.test.js'],
 };
 

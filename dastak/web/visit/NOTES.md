@@ -75,8 +75,11 @@ npm run build && npm start
 ## How to test
 
 ```bash
-cd dastak && npm --prefix web/visit test
+cd dastak && npm --prefix web/visit test   # this module only
+cd dastak && npm test -- visit               # the same, through the root runner
 ```
+
+The tests sit beside the code they cover: `flow.test.js`, `heard.test.js`.
 
 Type-checks, builds, then drives every path with the voice and camera stubs and
 a mocked `fetch`, asserting the exact server calls and spoken lines. No phone,

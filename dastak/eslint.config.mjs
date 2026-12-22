@@ -11,6 +11,7 @@ export default tseslint.config(
       'dist/**',
       // tsc emits each web module's .js beside its .ts; lint the source only.
       'web/*/*.js',
+      '!web/*/*.test.js',
     ],
   },
   js.configs.recommended,
@@ -31,7 +32,7 @@ export default tseslint.config(
     languageOptions: { globals: { ...globals.browser } },
   },
   {
-    files: ['web/*/tests/**/*.js', '*.mjs', 'scripts/**/*.mjs'],
+    files: ['web/*/tests/**/*.js', 'web/*/*.test.js', '*.mjs', 'scripts/**/*.mjs'],
     languageOptions: { sourceType: 'module', globals: { ...globals.node } },
   },
 );
