@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Niramaya - field activity and anomaly flags</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><b>Niramaya</b><span id="campaign"></span></div>
+  <nav id="tabs">
+    <button data-tab="live" class="on">Live</button><button data-tab="rules">Rules</button>
+    <button data-tab="feedback">Feedback</button><button data-tab="metrics">Metrics</button><button data-tab="phone">Alerts inbox</button>
+  </nav>
+  <div class="clock"><span id="simtime">--:--</span><span class="muted" id="simmeta"></span>
+    <div class="bar"><i id="simbar"></i></div></div>
+  <div class="who"><span id="whoami"></span>
+    <span id="ctl" hidden>
+      <select id="speed"><option value="0">pause</option><option value="60">60x</option><option value="150">150x</option><option value="600">600x</option><option value="1800">1800x</option></select>
+      <button id="reset" class="sm">Reset day</button>
+    </span>
+    <button id="logout" class="sm">Switch user</button></div>
+</header>
+
+<div id="login" class="overlay">
+  <form id="loginform" class="card">
+    <h2>Sign in</h2>
+    <p class="muted">Supervisors see only their own team. The campaign manager sees everything and edits rules.</p>
+    <label>User <select id="loginuser"></select></label>
+    <label>PIN <input id="loginpin" type="password" autocomplete="current-password" required></label>
+    <div id="loginerr" class="err"></div>
+    <button class="primary">Sign in</button>
+  </form>
+</div>
+
+<main>
+  <section id="tab-live">
+    <div class="kpis" id="kpis"></div>
+    <div class="grid">
+      <div class="col">
+        <div class="card">
+          <div class="row"><h3>Flags</h3>
+            <select id="fstatus"><option value="active">Needs action</option><option value="all">All</option><option value="done">Closed / dismissed</option></select></div>
+          <div id="flaglist" class="flaglist"></div>
+        </div>
+      </div>
+      <div class="col wide">
+        <div class="card nopad"><div id="map"></div></div>
+        <div class="card"><h3>Team activity</h3><div class="scroll"><table id="workers"></table></div></div>
+      </div>
+    </div>
+  </section>
+  <section id="tab-rules" hidden></section>
+  <section id="tab-feedback" hidden></section>
+  <section id="tab-metrics" hidden></section>
+  <section id="tab-phone" hidden></section>
+</main>
+
+<aside id="drawer" hidden></aside>
+<footer>Flags are signals to check, not findings against a worker. Nothing on this screen changes a worker's pay, status or record automatically. Replay of a synthetic campaign day; no real data.</footer>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script src="/static/investigation.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>
