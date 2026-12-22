@@ -126,3 +126,13 @@ def test_through_a_real_kafka(ch, pg, monkeypatch):
     admin = AdminClient({"bootstrap.servers": os.environ["KAFKA_BOOTSTRAP"]})
     admin.delete_topics([topic])[topic].result(15)
     assert state == {"read": 1, "error": ""} and pg.execute("SELECT count(*) AS n FROM nba.recommendation").fetchone()["n"] == 2
+
+
+def test_live_run_knows_that_the_day_is_not_complete(ch, monkeypatch):
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+    seen, today = [], datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    monkeypatch.setattr(facts, "load", lambda s, r, day, as_of: seen.append((day, as_of)) or copy.deepcopy(HARD))
+    for d in (today, today - timedelta(days=1), today - timedelta(days=2)):
+        run.run_day(None, ch, {**RULES, "startDate": str(today - timedelta(days=3))}, "file", str(d))
+    assert [bool(a) for _, a in seen] == [True, True, False]

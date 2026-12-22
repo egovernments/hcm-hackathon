@@ -1,7 +1,7 @@
 {
   "campaignType": "AZT",
   "campaignId": "DEFAULT",
-  "version": 1,
+  "version": 2,
   "tenantId": "kb",
   "timezone": "Asia/Kolkata",
   "targetType": "INDIVIDUAL",
@@ -33,6 +33,19 @@
     "examplesForAi": 3
   },
   "rules": [
+    {
+      "ruleId": "TEAMS_NOT_SYNCED",
+      "name": "Teams not synced",
+      "enabled": true,
+      "severity": "high",
+      "params": {
+        "min_synced_share": 0.75
+      },
+      "issue": "{waiting} of {teams} teams have not synced today",
+      "detail": "Only {synced_pct}% of the teams have synced today, so the list for this facility is not complete.",
+      "planOfAction": "Ask {who} to sync now, during the meeting. Then open the list again.",
+      "changeNote": "Only used while the day's records are still arriving. In a test on three past days, low coverage seen at 18:00 matched the complete data in 7 to 9 of 10 facilities where 75% of the teams had synced. On the two days when most teams had not synced, it matched in only 2 to 5 of 10 of the other facilities."
+    },
     {
       "ruleId": "COVERAGE_BELOW_PLAN",
       "name": "Coverage below plan",
@@ -130,9 +143,9 @@
         "min_expected": 50,
         "from_day": 3
       },
-      "issue": "No deliveries today, about {missing} children left",
-      "groupIssue": "{n} communities with no deliveries today, about {total} children left",
-      "detail": "{given} of about {expected} expected children reached so far, none today.",
+      "issue": "No deliveries {today}, about {missing} children left",
+      "groupIssue": "{n} communities with no deliveries {today}, about {total} children left",
+      "detail": "{given} of about {expected} expected children reached, none {today}.",
       "planOfAction": "Ask the team of {places} if the community is finished. If not, finish it tomorrow.",
       "plansByCause": [
         {

@@ -9,6 +9,7 @@ from .mdms import DEFAULT, Mdms
 SEVERITIES = ["critical", "high", "medium", "low"]
 # rule -> (limits it must have, facts its texts and conditions may use)
 RULES = {
+    "TEAMS_NOT_SYNCED": ({"min_synced_share"}, {"waiting", "teams", "synced_pct"}),
     "COVERAGE_BELOW_PLAN": ({"min_target", "pace_factor", "from_day"},
                             {"given", "target", "plan", "short", "end_short", "team_days", "per_team", "unreached", "unreached_n", "unreached_pct", "missed", "late_teams", "spare", "spare_team"}),
     "NO_DELIVERIES": ({"min_hf_deliveries", "min_expected", "from_day"}, {"given", "expected", "missing", "facility_given", "spare", "spare_team"}),
@@ -25,7 +26,7 @@ RULES = {
 }
 PARAMS = {k: v[0] for k, v in RULES.items()}
 COMMON = {"day", "days_left", "days_in_a_row", "coverage", "forecast"}   # known for every rule
-TEXT = {"n", "total", "places", "who"}                                   # only in texts: count, children in all places, first 3 places, first 3 teams
+TEXT = {"n", "total", "places", "who", "today"}                          # only in texts: count, children in all places, first 3 places, first 3 teams, "today" or "so far"
 TOP = {"campaignType", "campaignId", "tenantId", "version", "timezone", "targetType", "ageMonths", "status", "penalty", "rules"}
 OWN = {"startDate", "plannedDays", "previousRounds"}                    # only a campaign's own record has these, the default record does not
 PENALTY = {"startSlowly", "changePlanAbove", "examplesForAi"}

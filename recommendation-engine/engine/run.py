@@ -10,12 +10,16 @@ import sys
 import time
 import uuid
 from collections import Counter, defaultdict
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from . import ai, evaluate, facts, feedback, publish, ruleset, store
 
 
 def run_day(source, results, rules, rules_source, day, as_of=None, model=None, ai_facilities=(), budget=None, client=None, send=None, pg_url=None) -> dict:
+    now = datetime.now(ZoneInfo(rules["timezone"]))
+    if not as_of and day >= str(now.date() - timedelta(days=1)):
+        as_of = now.strftime("%Y-%m-%d %H:%M:%S")                    # a live run: the day's records are still arriving
     run = {"run_id": str(uuid.uuid4()), "campaign_id": rules["campaignId"], "campaign_type": rules["campaignType"], "feedback_rows": 0, "day": day, "as_of": as_of or "", "rules_hash": ruleset.fingerprint(rules),
            "rule_version": rules["version"], "rules_source": rules_source, "rules": json.dumps(rules, ensure_ascii=False), "started_at": store.now()}
     t = time.time()

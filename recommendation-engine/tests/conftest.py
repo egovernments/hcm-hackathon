@@ -22,7 +22,7 @@ def area(n=1, **k):
 
 def worker(**k):
     return {"worker": "aaaaaaaa-1", "project_id": "p", "area": FAC + "_1", "visits": 100, "given": 100, "first_given": "08:00", "burst_minutes": 0, "max_in_minute": 0,
-            "burst_records": 0, "outside": 0, "lag_hours": 1, "late_24h": 0, **k}
+            "burst_records": 0, "given_before": 100, "outside": 0, "lag_hours": 1, "late_24h": 0, **k}
 
 
 def data(given=300, target=400, repeats=0, day=DAY, **k):

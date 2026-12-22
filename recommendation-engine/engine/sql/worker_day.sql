@@ -7,6 +7,7 @@ p AS ({{projects}})
 SELECT t.worker AS worker, topK(1)(t.project_id)[1] AS project_id, countIf(t.d = {{day}}) AS visits,
        if(visits > 0, topKIf(1)(t.area, t.area != '' AND t.d = {{day}}), topKIf(1)(t.area, t.area != ''))[1] AS area,
        uniqExactIf(t.child, t.d = {{day}} AND t.st IN {{given}}) AS given,
+       uniqExactIf(t.child, t.d < {{day}} AND t.st IN {{given}}) AS given_before,
        if(given > 0, formatDateTime(minIf(t.at, t.d = {{day}} AND t.st IN {{given}}), '%H:%i'), '') AS first_given,
        any(m.burst_minutes) AS burst_minutes, any(m.max_in_minute) AS max_in_minute, any(m.burst_records) AS burst_records,
        countIf(t.d = {{day}} AND t.area != '' AND p.facility != '' AND NOT startsWith(t.area, p.facility)) AS outside,

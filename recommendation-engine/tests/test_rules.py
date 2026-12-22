@@ -83,6 +83,39 @@ def test_many_teams_become_one_row():
     assert len(r) == 1 and r[0]["issue"].startswith("4 teams") and r[0]["children"] == 120 and "and 1 more" in r[0]["detail"]
 
 
+def evening(synced=3, waiting=1, given=190, **k):
+    """18:00 on day 3: 190 children up to yesterday, 10 of today's have arrived."""
+    d = data(given=given, day="2026-02-13", worker_day=[worker(given=10, visits=10), worker(worker="bbbbbbbb-2", given=2, visits=2)], **k)
+    d["facility_day"].append({"project_id": "p", "day": DAY, "given": 10, "children_today": 10, "repeats": 0})
+    team = lambda i, day: {"worker": f"{i}{'c' * 7}-x", "project_id": "p", "last_sync": day}
+    return {**d, "partial": True, "team_sync": [team(i, DAY) for i in range(synced)] + [team(9 - i, "2026-02-13") for i in range(waiting)]}
+
+
+def test_evening_list_judges_coverage_up_to_yesterday():
+    r, F = rows(evening())
+    assert r == [] and F[FAC]["coverage"] == 47.5                       # 190 of 400, plan of yesterday is 50%
+    r, F = rows(evening(given=150, history=OLD))
+    assert [(x["rule"], x["severity"], x["plan_id"]) for x in r] == [("COVERAGE_BELOW_PLAN", "medium", "standard")]      # day 2 data: not enough for high
+    assert "Counted up to yesterday" in r[0]["detail"] and "150 of 400" in r[0]["detail"]
+    s = evaluate.fact_sheet(FAC, r, F, DAY)
+    assert evaluate.summary(s, r).startswith("Up to yesterday 150 of 400 children were reached (37.5%), the plan was 50%.") and s["complete_up_to"] == "yesterday"
+
+
+def test_no_coverage_alarm_where_teams_have_not_synced():
+    r, F = rows(evening(synced=2, waiting=2, given=10, history=OLD, missed=[{"project_id": "p", "area": "", "missed": 90, "registered": 100}]))
+    assert [(x["rule"], x["severity"]) for x in r] == [("TEAMS_NOT_SYNCED", "high")] and F[FAC]["coverage"] is None
+    assert r[0]["issue"] == "2 of 4 teams have not synced today" and "Team 8ccccccc, Team 9ccccccc to sync now" in r[0]["action"]
+    s = evaluate.fact_sheet(FAC, r, F, DAY)
+    assert "ccccccc" not in json.dumps(s) and s["teams_not_synced_today"] == ["Team A", "Team B"] and "First step: Ask" in evaluate.summary(s, r)
+
+
+def test_first_evening_has_no_coverage_yet():
+    d = evening()
+    d["facility_day"] = [{"project_id": "p", "day": "2026-02-12", "given": 10, "children_today": 10, "repeats": 0}]
+    r, F = rows(d, day="2026-02-12")
+    assert r == [] and F[FAC]["coverage"] is None and evaluate.summary(evaluate.fact_sheet(FAC, r, F, "2026-02-12"), r).startswith("First day")
+
+
 def decided(decision, n=1, facility=FAC, plan="standard", rule="COVERAGE_BELOW_PLAN", **k):
     return [{"rule_id": rule, "plan_id": plan, "facility": facility, "day": "2026-02-13", "decision": decision, "recommended_action": "Do A", "final_action": None, "reason": None,
              "solved_next_day": None, **k} for _ in range(n)]
@@ -122,9 +155,9 @@ def test_names_replace_codes():
 
 
 @pytest.mark.parametrize("break_it", [
-    lambda r: r["rules"].pop(), lambda r: r["rules"][0]["params"].pop("min_target"), lambda r: r["rules"][0].update(severity="urgent"), lambda r: r["rules"].append(r["rules"][0]),
-    lambda r: r["rules"][0]["params"].update(min_target="20"), lambda r: r.pop("startDate"), lambda r: r.pop("penalty"), lambda r: r["rules"][0].update(planOfAction="Go to {village}"),
-    lambda r: r["rules"][0]["levels"][0]["when"].update(colour_min=1), lambda r: r["rules"][0]["plansByCause"][0].pop("id"), lambda r: r["rules"][0].update(plan_of_action="x")])
+    lambda r: r["rules"].pop(), lambda r: r["rules"][1]["params"].pop("min_target"), lambda r: r["rules"][1].update(severity="urgent"), lambda r: r["rules"].append(r["rules"][1]),
+    lambda r: r["rules"][1]["params"].update(min_target="20"), lambda r: r.pop("startDate"), lambda r: r.pop("penalty"), lambda r: r["rules"][1].update(planOfAction="Go to {village}"),
+    lambda r: r["rules"][1]["levels"][0]["when"].update(colour_min=1), lambda r: r["rules"][1]["plansByCause"][0].pop("id"), lambda r: r["rules"][1].update(plan_of_action="x")])
 def test_bad_rule_record_stops_the_run(break_it):
     r = copy.deepcopy(RULES)
     break_it(r)

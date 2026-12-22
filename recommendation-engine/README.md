@@ -51,5 +51,6 @@ Settings come from the environment, never from a file in this repo:
 ## Known limits
 
 - Only the AZT default rules are tuned with data. Another campaign type needs its own default record.
-- At 18:00 many records of the day have not reached the server yet. In a replay of one day, most facilities then looked critical. Until this is handled, run it later in the evening.
+- In the evening many records are still on the phones (on one past day only 37% had arrived at 18:00). So a live run judges coverage, unreached communities and missed children up to yesterday, and only where at least 75% of the teams have synced today (`TEAMS_NOT_SYNCED`, limit in MDMS). Other facilities are first told which teams must sync. Run it several times in the evening, for example every 30 minutes, so the list gets complete as teams sync.
+- At 18:00 most lists are therefore only partly complete. What they show agreed with the complete data in about 6 to 9 of 10 cases on two past days.
 - The app service checks who the user is, but not yet whether the facility is theirs.

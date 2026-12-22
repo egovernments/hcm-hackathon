@@ -6,7 +6,7 @@ import time
 from .evaluate import AREA
 from .ruleset import SEVERITIES
 
-PROMPT_VERSION = "action-v4"
+PROMPT_VERSION = "action-v5"
 PRICE = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-6": (2, 10), "claude-opus-5-6": (4, 20)}   # $ per 1M tokens, Dec 2026
 AI_SEVERITIES = ("critical", "high", "medium")    # low rows keep the standard action: saves tokens
 
@@ -40,6 +40,7 @@ Facts and wording:
 - A team with few children today may be finished, may have had a problem, or may not have synced: tell the supervisor to ask, do not assume.
 - A cause you infer is a possibility: write "may" or "check whether". Do not accuse a team of false entries.
 - "not_given_other_reason_today" is mostly children who vomited. It is not refusal.
+- complete_up_to "yesterday" means today's records are still arriving: never call today's numbers low, and never say that a team did little today. If teams have not synced, the first step is to sync now, during the meeting.
 - If warnings say data is late or missing, take that into account before calling for extra teams.
 - If extra_team_days_needed is much more than the facility's own teams can do, say that help is needed from the LGA supervisor.
 - Never give medical or dosing advice, such as giving a child the medicine again. Say to follow the campaign guidance or ask the health facility.

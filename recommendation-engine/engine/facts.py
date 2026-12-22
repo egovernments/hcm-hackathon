@@ -5,6 +5,7 @@ import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date, timedelta
 from pathlib import Path
 
 SQL = Path(__file__).parent / "sql"
@@ -62,13 +63,15 @@ def load(ch, rules: dict, day: str, as_of: str | None = None) -> dict:
          "asof": f"AND synced_time_stamp <= toDateTime({lit(as_of)}, {lit(rules['timezone'])})" if as_of else "",
          "given": lit(st["given"]), "not_given": lit(st["notGiven"]), "excluded": lit(st["excluded"]),
          "not_refusal": lit(st["notRefusalReasons"]), "burst": lit(burst), "target_type": lit(rules["targetType"]),
+         "registered_until": lit(str(date.fromisoformat(day) - timedelta(days=1)) if as_of else day),      # a child registered today may get the dose today
          "age_min": lit(rules["ageMonths"][0]), "age_max": lit(rules["ageMonths"][1])}
     v["tasks"], v["projects"] = render("tasks", v), render("projects", v)
     old = []
     for a, b in rules["previousRounds"]:
         o = {**v, "start": lit(a), "day": lit(b), "asof": ""}
         old.append(render("history", {**o, "tasks": render("tasks", o)}))
-    names = ["projects", "targets", "places", "facility_day", "area_day", "area_total", "worker_day", "missed", "stock", "stock_count"]
+    names = (["team_sync"] if as_of else []) + ["projects", "targets", "places", "facility_day", "area_day", "area_total", "worker_day", "missed", "stock", "stock_count"]
     with ThreadPoolExecutor(3) as ex:           # 4 at once are allowed for the whole team: leave one for Superset
         rows = list(ex.map(ch.query, [render(n, v) for n in names] + old))
-    return {**dict(zip(names, rows)), "history": [{r["area"]: r["given"] for r in x} for x in rows[len(names):]]}
+    # with as_of the day is not complete yet: many records are still on the phones
+    return {"partial": bool(as_of), **dict(zip(names, rows)), "history": [{r["area"]: r["given"] for r in x} for x in rows[len(names):]]}
