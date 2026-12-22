@@ -51,6 +51,7 @@ curl -sL -o /dev/null -w "%{http_code}\n" "https://$HOST/docs"      # 200, the p
 | API set 2: list, details, hourly activity, summary | Works |
 | Sync check: records that reach the server more than 24 hours late, or not at all (worked the day before, nothing synced all day while others in the block worked) | Works on the sandbox, on a real campaign day: 237 of 2,971 workers flagged |
 | Stock checks: a worker gave out or returned more of a product than they received (over 5% and at least 10 packs), or packs were neither given out nor returned after their round closed (over 20% and at least 30 packs) | Works on a real campaign day. Read from HCM's stock and task resource tables: one pack per child's course (first dose), redoses count. 187 of 3,524 workers had given out more than they received, and 663 had not returned packs from an earlier round |
+| Warehouse count: the stock counted by hand differs from the records by over 5% and over 10 packs. The flag is for the area, not a worker | Works on real campaign days: none on ours, 114 areas in a bednet campaign |
 | Outside the area check | Planned, rule drafted in `rules.yaml` |
 | Sign-in and access by area | Works on the sandbox. Each user sees only their areas; a district supervisor can act on a flag only once it is escalated to them |
 | Demo supervisors | Works on the sandbox: one per block and district, and a campaign manager, made from the areas in the campaign's plan. With the next deploy areas nobody visited get one too, so every flag has a supervisor |

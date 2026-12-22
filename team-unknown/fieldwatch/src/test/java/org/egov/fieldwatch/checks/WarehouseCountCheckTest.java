@@ -1,12 +1,19 @@
 package org.egov.fieldwatch.checks;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import org.egov.fieldwatch.config.FieldWatchProperties;
+import org.egov.fieldwatch.engine.CampaignDay;
+import org.egov.fieldwatch.engine.WarehouseSource;
 import org.egov.fieldwatch.engine.WarehouseSource.Count;
 import org.junit.jupiter.api.Test;
 
@@ -44,7 +51,8 @@ class WarehouseCountCheckTest {
         assertThat(run(count("d1/b1/f1/", "P", 1000, 950))).isEmpty(); // exactly 5%
         assertThat(run(count("d1/b1/f1/", "P", 1000, 949))).hasSize(1);
         assertThat(run(count("d1/b1/f1/", "P", 20, 10))).isEmpty(); // exactly 10 packs
-        assertThat(run(count("d1/b1/f1/", "P", 20, 9))).hasSize(1);
+        assertThat(run(count("d1/b1/f1/", "P", 20, 9))).singleElement()
+                .satisfies(f -> assertThat(f.evidence()).containsEntry("fewer_than_recorded", true));
     }
 
     @Test
@@ -53,11 +61,28 @@ class WarehouseCountCheckTest {
             assertThat(f.threshold()).isEqualByComparingTo(BigDecimal.TEN);
             assertThat(f.evidence()).containsEntry("records_below_zero", true);
         });
+        assertThat(run(count("d1/b1/f1/", "P", 0, 11))).singleElement()
+                .satisfies(f -> assertThat(f.evidence()).containsEntry("records_below_zero", false));
     }
 
     @Test
     void eachAreaHasItsOwnFlag() {
         assertThat(run(count("d1/b1/f1/", "P", 100, 0), count("d1/b1/f2/", "P", 100, 0), count("d1/b2/f3/", "P", 100, 100)))
                 .extracting(Finding::areaPath).containsExactly("d1/b1/f1/", "d1/b1/f2/");
+    }
+
+    @Test
+    void waitsUntilTheDayIsOver() {
+        Instant midnight = Instant.parse("2026-01-16T00:00:00Z");
+        WarehouseSource source = mock(WarehouseSource.class);
+        CampaignDay clock = mock(CampaignDay.class);
+        WarehouseCountCheck check = new WarehouseCountCheck(source, clock,
+                new FieldWatchProperties("", ZoneOffset.UTC, "aa", "CMP-1", DAY, List.of(), List.of(), 0, 0, ""));
+        when(clock.now()).thenReturn(midnight.minusSeconds(1));
+        assertThat(check.run(List.of(), RULE, "CMP-1", ZoneOffset.UTC)).isEmpty();
+        verifyNoInteractions(source);
+        when(source.counts()).thenReturn(List.of(count("d1/b1/f1/", "P", 100, 0)));
+        when(clock.now()).thenReturn(midnight);
+        assertThat(check.run(List.of(), RULE, "CMP-1", ZoneOffset.UTC)).hasSize(1);
     }
 }
