@@ -212,7 +212,7 @@ The refusal counselling in H3 and H4 follows the four made-up steps under Core f
   - Worker: “Namaste, I’m here for the malaria prevention campaign. Who lives here?” Family: “Suresh, my wife Lakshmi, and our son Arjun. He is 18 months.”
   - Worker: “Is Arjun well today? Any fever?” Family: “No, he’s fine.”
   - Worker hands over the tablets. Lakshmi gives the dose while the worker watches.
-  - Worker gives the messages: seek care for any fever, don’t share medicines, keep the blister pack, give the day 2 and 3 tablets at home.
+  - Worker gives the messages: seek care for any fever, don’t share medicines, keep the blister pack, give the day 2 and 3 tablets at home, and if Arjun vomits within 30 minutes, rest 10 minutes and give the dose again.
   - Worker: “**Dastak done**.” Earphone: “All good. Three members, one child dosed. Say Dastak confirm.”
   - Worker: “**Dastak confirm**.”
 - **Dastak should capture:**
