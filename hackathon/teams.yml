@@ -23,10 +23,11 @@
   usecase: null
   members:
     - { name: Sruthi Prasad,  github: sruthi-egov }
-    - { name: Jatin Saini,    github: null }
+    - { name: Jatin Saini,    github: JatinS-eGov }
     - { name: Bhaswat Mandal, github: bhaswatmandal-egov }
-    - { name: Salaudeen,      github: null }
-    - { name: Pranav Rustagi, github: null }
+    - { name: Salaudeen,      github: salaudeenn-egov }
+    - { name: Pranav Rustagi, github: pranavrutagi-egov }
+    - { name: Mayank V,       github: mayankv-egov }
 
 - slug: unknown
   name: Unknown
@@ -55,10 +56,10 @@
   lead: Taniya Pushey
   usecase: null
   members:
-    - { name: Tulika Kundu,     github: null }
-    - { name: Taniya Pushey,    github: null }
+    - { name: Tulika Kundu,     github: Tulika-eGov }
+    - { name: Taniya Pushey,    github: Taniya-eGov }
     - { name: Keerthi Bhaskara, github: KeerthiBhaskara-eGov }
-    - { name: Sahil Gupta,      github: null }
+    - { name: Sahil Gupta,      github: Sahil-Gupta123 }
     - { name: Holash Chand,     github: holashchand }
 
 - slug: null-junction

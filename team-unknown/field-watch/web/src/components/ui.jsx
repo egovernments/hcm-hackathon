@@ -1,0 +1,178 @@
+// Small UI primitives in the DIGIT console style. Props follow
+// @egovernments/digit-ui-components where they overlap (label, variation,
+// onClick), so these can be swapped for the library once the app is
+// registered inside the console.
+
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from "react";
+import { SEVERITY, STATUS } from "../utils/constants.js";
+import { ApiError, notBuilt } from "../services/errors.js";
+import { LOCAL_SESSION, USE_MOCK } from "../services/http.js";
+
+export function Button({ label, variation = "secondary", size, type = "button", children, className = "", ...rest }) {
+  const cls = ["fw-btn", variation === "primary" && "primary", variation === "link" && "link", size === "small" && "small", className].filter(Boolean).join(" ");
+  return (
+    <button type={type} className={cls} {...rest}>
+      {label ?? children}
+    </button>
+  );
+}
+
+export const Card = ({ className = "", children, ...rest }) => (
+  <section className={`fw-card ${className}`} {...rest}>
+    {children}
+  </section>
+);
+
+export function SeverityTag({ severity }) {
+  const s = SEVERITY[severity] || { label: severity, icon: "●" };
+  return (
+    <span className={`fw-tag fw-sev ${severity}`}>
+      <i aria-hidden="true">{s.icon}</i>
+      {s.label}
+    </span>
+  );
+}
+
+export function StatusTag({ status }) {
+  return <span className={`fw-tag fw-status ${status}`}>{STATUS[status]?.label || status}</span>;
+}
+
+export const Loader = ({ label = "Loading" }) => (
+  <div className="fw-loader" role="status">
+    {label}…
+  </div>
+);
+
+export function Notice({ tone = "info", title, children }) {
+  return (
+    <div className={`fw-notice ${tone}`} role={tone === "error" ? "alert" : undefined}>
+      {title && <b>{title}</b>}
+      {children}
+    </div>
+  );
+}
+
+/** A friendly message for a failed query. 404 never hints that the record exists. */
+export function ErrorState({ error, onRetry }) {
+  if (LOCAL_SESSION && !USE_MOCK && error instanceof ApiError && error.status === 401) {
+    return (
+      <Notice tone="error" title="The engine refused the request">
+        <p>
+          The access token is missing or wrong. Put the engine's token in <code>web/.env.local</code> as <code>FIELDWATCH_ACCESS_TOKEN</code>, then restart <code>npm run dev</code>.
+        </p>
+        {onRetry && <Button size="small" label="Try again" onClick={onRetry} />}
+      </Notice>
+    );
+  }
+  if (notBuilt(error)) {
+    return <Notice tone="info" title="Not built yet">The FieldWatch engine does not answer this yet.</Notice>;
+  }
+  const notFound = error instanceof ApiError && error.status === 404;
+  return (
+    <Notice tone={notFound ? "info" : "error"} title={notFound ? "Not found" : "Something went wrong"}>
+      <p>{notFound ? "There is nothing here for you. It may not exist, or it is outside your areas." : error?.message || "Please try again."}</p>
+      {!notFound && onRetry && <Button size="small" label="Try again" onClick={onRetry} />}
+    </Notice>
+  );
+}
+
+/** Label, hint and error around one control. `children` gets the control's id. */
+export function Field({ label, hint, error, required, children }) {
+  const id = useId();
+  return (
+    <div className={`fw-field ${error ? "invalid" : ""}`}>
+      <label htmlFor={id}>
+        {label}
+        {required && <span className="fw-muted"> (required)</span>}
+      </label>
+      {hint && <span className="hint" id={`${id}-hint`}>{hint}</span>}
+      {error && <span className="error-text" id={`${id}-err`}>{error}</span>}
+      {children({ id, "aria-describedby": [hint && `${id}-hint`, error && `${id}-err`].filter(Boolean).join(" ") || undefined, "aria-invalid": !!error })}
+    </div>
+  );
+}
+
+/** A radio group drawn as cards. */
+export function Choices({ legend, name, options, value, onChange, error, required, hint }) {
+  const id = useId();
+  return (
+    <fieldset className={`fw-field ${error ? "invalid" : ""}`} aria-describedby={error ? `${id}-err` : undefined}>
+      <legend>
+        {legend}
+        {required && <span className="fw-muted"> (required)</span>}
+      </legend>
+      {hint && <span className="hint">{hint}</span>}
+      {error && <span className="error-text" id={`${id}-err`}>{error}</span>}
+      <div className="fw-choices">
+        {Object.entries(options).map(([code, label]) => (
+          <label className="fw-choice" key={code}>
+            <input type="radio" name={name} value={code} checked={value === code} onChange={() => onChange(code)} />
+            {label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+/** Accessible dialog: traps focus loosely, closes on Escape, returns focus on close. */
+export function Modal({ title, description, onClose, children, footer }) {
+  const ref = useRef(null);
+  const titleId = useId();
+  // Callers pass inline callbacks; keep the latest in a ref so focus moves
+  // only when the dialog opens, not on every re-render (live updates).
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const previous = document.activeElement;
+    const first = ref.current?.querySelector("input, select, textarea, button");
+    first?.focus();
+    const onKey = (e) => {
+      if (e.key === "Escape") close.current();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      previous?.focus?.();
+    };
+  }, []);
+  return (
+    <div className="fw-modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="fw-modal" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={ref}>
+        <div className="fw-modal-head">
+          <h2 id={titleId}>{title}</h2>
+          {description && <p>{description}</p>}
+        </div>
+        <div className="fw-modal-body">{children}</div>
+        {footer && <div className="fw-modal-foot">{footer}</div>}
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ toasts
+
+const ToastContext = createContext(() => {});
+
+export function ToastProvider({ children }) {
+  const [toasts, setToasts] = useState([]);
+  const show = useCallback((message, tone = "info") => {
+    const id = Math.random().toString(36).slice(2);
+    setToasts((t) => [...t, { id, message, tone }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), tone === "error" ? 7000 : 4000);
+  }, []);
+  return (
+    <ToastContext.Provider value={show}>
+      {children}
+      <div className="fw-toasts" role="status" aria-live="polite">
+        {toasts.map((t) => (
+          <div key={t.id} className={`fw-toast ${t.tone}`}>
+            {t.message}
+          </div>
+        ))}
+      </div>
+    </ToastContext.Provider>
+  );
+}
+
+export const useToast = () => useContext(ToastContext);
