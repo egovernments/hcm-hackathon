@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from openpyxl import load_workbook
 from pydantic import ValidationError
 
-from app import agent, childlist, config, export, report, scope, stock
+from app import agent, config, export, lists, lookups, report, scope, stock
 from app.main import app
 from app.spec import ReportSpec
 
@@ -114,35 +114,6 @@ def test_child_columns_only_in_child_list():
     with pytest.raises(ValidationError):
         spec(columns=["child_name"])
     assert spec(dataset="child_list", columns=["child_name"]).columns == ["child_name"]
-
-
-def test_child_list_masks_personal_details_by_default(monkeypatch):
-    task = {
-        "id": "1",
-        "child": "r1",
-        "country": "K",
-        "state": "S",
-        "lga": "L",
-        "ward": "W",
-        "health_facility": "H",
-        "community": "C",
-        "date": "2026-07-23",
-        "cycle": 4,
-        "dose": 1,
-        "gender": "x",
-        "product": "p",
-        "status": "s",
-        "quantity": 1,
-        "username": "user-123",
-        "name_of_user": "N",
-        "latitude": 1.0,
-        "longitude": 2.0,
-    }
-    monkeypatch.setattr(childlist.clickhouse, "query", lambda sql, params=None: [task])
-    monkeypatch.setattr(childlist, "_people", lambda refs, p: {"r1": {"name": "Test Child", "dob": "2024-07-01"}})
-    monkeypatch.setattr(config, "SHOW_PERSONAL_DATA", False)
-    result = childlist.run(spec(dataset="child_list", columns=["child_name", "username", "age_months"]))
-    assert result["rows"] == [{"child_name": "T*** C***", "username": "***123", "age_months": 24}]
 
 
 def said(*texts):
@@ -255,13 +226,6 @@ def test_request_fields_are_bounded():
             spec(**bad)
 
 
-def test_long_id_lists_are_batched(monkeypatch):
-    sent = []
-    monkeypatch.setattr(childlist.clickhouse, "query", lambda sql, params=None: sent.append(sql) or [])
-    childlist._people({str(i) for i in range(childlist.ID_BATCH + 1)}, {})
-    assert len(sent) == 2
-
-
 def test_stock_holder_without_tasks_is_still_named(monkeypatch):
     monkeypatch.setattr(
         stock.clickhouse, "query", lambda sql, params=None: [] if "project_task_entity" in sql else [flow(received=1)]
@@ -316,3 +280,40 @@ def test_campaign_list_needs_only_a_valid_tenant(monkeypatch):
     assert client.get("/campaigns", headers={"X-Tenant-Id": "so"}).status_code == 200
     assert client.get("/campaigns", headers={"X-Tenant-Id": "x' OR 1=1"}).status_code == 422
     assert asked == ["so"]
+
+
+def test_child_list_masks_personal_details_by_default(monkeypatch):
+    row = {"username": "user-123", "child": "r1", "given_on": "2026-07-23"}
+    monkeypatch.setattr(lists.clickhouse, "query", lambda sql, params=None: [dict(row)])
+    monkeypatch.setattr(lookups, "people", lambda refs, p: {"r1": {"name": "Test Child", "dob": "2024-07-01"}})
+    monkeypatch.setattr(config, "SHOW_PERSONAL_DATA", False)
+    s = spec(dataset="child_list", columns=["child_name", "username", "age_months"])
+    result = lists.ListReport("child_list").run(s)
+    assert result["rows"] == [{"child_name": "T*** C***", "username": "***123", "age_months": 24}]
+
+
+def test_long_id_lists_are_batched(monkeypatch):
+    sent = []
+    monkeypatch.setattr(lookups.clickhouse, "query", lambda sql, params=None: sent.append(sql) or [])
+    lookups.people({str(i) for i in range(lookups.ID_BATCH + 1)}, {})
+    assert len(sent) == 2
+
+
+@pytest.mark.parametrize("name", list(lists.REPORT_MAP))
+def test_every_mapped_report_builds_a_query_for_all_its_columns(name):
+    source = lists.REPORT_MAP[name]
+    s = spec(dataset=name, columns=list(source["columns"]))
+    sql, params = lists.ListReport(name).build(s, [], 10)
+    assert "{where}" not in sql and params["campaign"]
+    assert all("sql" in c or "lookup" in c for c in source["columns"].values())
+    assert {j for c in source["columns"].values() if (j := c.get("join"))} <= set(source.get("joins", {}))
+
+
+def test_the_map_has_no_names_yaml_turns_into_booleans():
+    def walk(node):
+        if isinstance(node, dict):
+            assert all(isinstance(key, str) for key in node), list(node)
+            for value in node.values():
+                walk(value)
+
+    walk(lists.REPORT_MAP)

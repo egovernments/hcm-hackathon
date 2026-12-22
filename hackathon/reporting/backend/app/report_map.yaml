@@ -1,0 +1,77 @@
+# The map of list reports: one row per record. To add a report, add an entry here; no code is needed
+# unless a column needs a new kind of lookup (see lookups.py). Calculations with their own formulas
+# (coverage, stock balances) stay in code.
+#
+# Each source:
+#   label, use_when   name, and when the chat should pick it
+#   table             the table, always read as "t"
+#   campaign          own: the table has campaign_number; project: linked through its project
+#   where             extra fixed condition (optional)
+#   date              expression used for date filters and ordering
+#   order             default order
+#   final             true: read with FINAL.  latest_per: keep one row per this key, newest first
+#   cycle             expression for cycle filters; leave out if records have no cycle
+#   requires          what the user must choose before the chat proposes it: area, period
+#   narrow_over       ask the user to narrow instead of generating more rows than this (optional)
+#   keys              hidden values the lookups need
+#   joins             named joins; {where} is replaced with the report's condition
+# YAML reads on, off, yes and no as true or false: do not use them as names.
+#
+# Each column:
+#   label, description, sql
+#   default           shown unless the user chooses otherwise
+#   join              a join the column needs
+#   lookup            fills or translates the value after the query
+#   personal          true, or {when: <column or key>, is: <value>} to mask only some rows
+#   filter            area columns: can be used to filter
+
+child_list:
+  label: Children list, one row per child and dose
+  use_when: >-
+    one row per child and dose, with names, date, username and similar details. Use it when the user asks for
+    children, names, who was treated or by whom, dates per child, a line list or "full data". It can be very
+    large: if the user gave no date, cycle or area, ask which they want first.
+  table: analytics.project_task_entity
+  campaign: own
+  where: "t.delivered_to = 'INDIVIDUAL'"
+  date: t.task_dates
+  order: [t.task_dates, t.id]
+  latest_per: {key: t.id, newest: t.last_modified_time}
+  cycle: "toUInt8OrZero(JSONExtractString(arrayFirst(x -> JSONExtractString(x, 'key') = 'cycleIndex', JSONExtractArrayRaw(t.additional_details, 'fields')), 'value'))"
+  requires: [area, period]
+  narrow_over: 5000
+  notes: ["One row per child and dose."]
+  keys: {child: t.individual_id, given_on: toString(t.task_dates)}
+  columns:
+    country: {label: Country, description: Country, sql: t.level_one_code, lookup: area_name, filter: true}
+    state: {label: State, description: "State, also called province", sql: t.level_two_code, lookup: area_name, filter: true}
+    lga: {label: LGA, description: Local government area, sql: t.level_three_code, lookup: area_name, filter: true, default: true}
+    ward: {label: Ward, description: Ward, sql: t.level_four_code, lookup: area_name, filter: true, default: true}
+    health_facility: {label: Health Facility, description: Health facility catchment, sql: t.level_five_code, lookup: area_name, filter: true, default: true}
+    community: {label: Community, description: Community or settlement, sql: t.level_six_code, lookup: area_name, filter: true}
+    date: {label: Date, description: Date of administration, sql: toString(t.task_dates), default: true}
+    cycle:
+      label: Cycle
+      description: SMC campaign cycle
+      sql: "toUInt8OrZero(JSONExtractString(arrayFirst(x -> JSONExtractString(x, 'key') = 'cycleIndex', JSONExtractArrayRaw(t.additional_details, 'fields')), 'value'))"
+      default: true
+    dose:
+      label: Dose
+      description: Dose number within the cycle (redose)
+      sql: "toUInt8OrZero(JSONExtractString(arrayFirst(x -> JSONExtractString(x, 'key') = 'doseIndex', JSONExtractArrayRaw(t.additional_details, 'fields')), 'value'))"
+    product: {label: Product, description: Product given, sql: t.product_name, default: true}
+    status: {label: Status, description: Administration status, sql: t.administration_status, default: true}
+    quantity: {label: Quantity, description: Units given, sql: t.quantity, default: true}
+    gender:
+      label: Gender
+      description: Gender of the child
+      sql: "JSONExtractString(arrayFirst(x -> JSONExtractString(x, 'key') = 'gender', JSONExtractArrayRaw(t.additional_details, 'fields')), 'value')"
+      default: true
+    age_months: {label: Age (months), description: Age on the date of administration, lookup: age_months, default: true}
+    child_name: {label: Child name, description: Name of the child, lookup: person_name, personal: true, default: true}
+    household_head: {label: Household head, description: Name of the household head, lookup: household_head, personal: true, default: true}
+    beneficiary_id: {label: Beneficiary ID, description: Readable ID of the child, lookup: person_id, personal: true}
+    username: {label: Username, description: User who recorded the dose, sql: t.user_name, personal: true, default: true}
+    name_of_user: {label: Name of user, description: Name of that user, sql: t.name_of_user, personal: true}
+    latitude: {label: Latitude, description: Where it was recorded, sql: t.latitude, personal: true}
+    longitude: {label: Longitude, description: Where it was recorded, sql: t.longitude, personal: true}

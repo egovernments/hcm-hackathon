@@ -140,7 +140,9 @@ def export_report(
     number: str | None = Campaign,
 ):
     """The report as a file. It is run again here, so the same masking and limits apply."""
-    result = _guard(lambda: (scope.use(tenant, number), agent.engine(spec).run(spec))[1])
+    source = agent.engine(spec)
+    everything = getattr(source, "run_all", source.run)  # a list shows one page on screen; the file has it all
+    result = _guard(lambda: (scope.use(tenant, number), everything(spec))[1])
     build, media_type = export.FORMATS[format]
     # The name holds no campaign number or typed text.
     name = f"{result['spec']['dataset']}-{date.today()}.{format}"
