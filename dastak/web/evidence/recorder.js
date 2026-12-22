@@ -3,6 +3,8 @@
  * and never touches the voice engine's, and no failure here stops a test.
  */
 export const BITS_PER_SECOND = 16_000;
+/** Under 10 MB once base64: nearly an hour at this bitrate. */
+export const MAX_BYTES = 7_000_000;
 const PREFERRED = 'audio/webm;codecs=opus';
 const STOP_TIMEOUT_MS = 2000;
 export class MicRecorder {
@@ -65,9 +67,16 @@ export class MicRecorder {
                 audioBitsPerSecond: BITS_PER_SECOND,
                 ...(env.MediaRecorder.isTypeSupported(PREFERRED) ? { mimeType: PREFERRED } : {}),
             });
+            let bytes = 0;
             recorder.ondataavailable = (event) => {
-                if (event.data.size)
-                    run.chunks.push(event.data);
+                if (!event.data.size || bytes > MAX_BYTES)
+                    return;
+                bytes += event.data.size;
+                if (bytes <= MAX_BYTES)
+                    return void run.chunks.push(event.data);
+                run.problem = 'recording stopped at the size limit';
+                recorder.stop();
+                release(run);
             };
             run.stopped = new Promise((resolve) => (recorder.onstop = () => resolve()));
             recorder.onerror = () => (run.problem = 'the recorder reported an error');

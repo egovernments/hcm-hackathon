@@ -179,6 +179,8 @@ export interface DeliveryLine {
   individualIndex: number;
   /** Product due for the child's age band: "SPAQ 1" (3-11m) or "SPAQ 2" (12-59m). */
   product: string;
+  /** Pack actually handed over, when heard or seen. Recorded instead of `product`. */
+  packGiven?: string;
   /**
    * delivered  - dose 1 given and watched by the worker;
    * refused    - caregiver declined after counselling (Unable to Deliver);

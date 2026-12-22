@@ -59,7 +59,7 @@
         margin: 0.25rem 0 0;
         font-size: clamp(1.4rem, 6vw, 2.25rem);
       }
-      button {
+      #start {
         width: 100%;
         min-height: 30dvh;
         border: 0;
@@ -68,7 +68,7 @@
         color: var(--bg);
         font: 700 3rem system-ui, sans-serif;
       }
-      button:disabled {
+      #start:disabled {
         opacity: 0.4;
       }
     </style>
@@ -88,6 +88,15 @@
       <dt>Last save</dt>
       <dd id="saved">—</dd>
     </dl>
+    <section id="log" hidden>
+      <p>
+        Test log is on (test <strong id="testid"></strong>): each saved or skipped visit uploads
+        its photos, voice recording and words to the team's Drive folder. Use it only with people
+        who have agreed.
+      </p>
+      <div id="who"></div>
+      <div id="runs" aria-live="polite"></div>
+    </section>
     <script type="module" src="/visit/main.js"></script>
   </body>
 </html>

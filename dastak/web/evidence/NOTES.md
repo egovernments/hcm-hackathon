@@ -5,7 +5,11 @@ team's test log: a Drive folder (photos, audio, transcript) and one row in the
 "Runs" tab. The receiver is a Google Apps Script,
 `specs/evidence-apps-script.gs`, whose header documents the payload.
 
-The visit app (`/`) saves nothing here.
+The visit app saves nothing here unless opened as `/?log`. Then each saved or
+skipped visit uploads by itself: photos, audio, transcript, what Dastak said, and
+the result. `/?log=D1` puts `D1` in the Test column. Cancelled visits are never
+uploaded. The audio is a second mic stream (opus, 16 kbit/s, cut off under
+10 MB); `&record=0` turns it off.
 
 ## Pages
 
@@ -78,5 +82,5 @@ server checks and the config route with fakes. **One test is live:** with
   move to the new mic.
 - Anyone who can reach the server can read `EVIDENCE_URL`, and anyone with that
   address can add to the log.
-- The Apps Script appends text as given, so a value starting with `=` becomes a
-  formula in the sheet.
+- The Apps Script stores text that looks like a formula as plain text. A changed
+  script takes effect only after a new version of the web app is deployed.

@@ -8,6 +8,7 @@ import { headNameFromReply, headNameIn, reasonIn } from './heard.js';
 export const SAY = {
     ready: 'Dastak ready. Say Dastak at each door.',
     checking: 'Checking',
+    checkDosed: 'Check who already had a dose before giving any.',
     skipOnRevisit: 'This house is already recorded. Say Dastak done, or Dastak cancel.',
     stillOpen: 'Visit still open. Say Dastak confirm, skip or cancel.',
     noVisit: 'No visit open. Say Dastak at the door.',
@@ -16,6 +17,7 @@ export const SAY = {
     nothingHeard: "I haven't heard anything yet. Carry on, then say Dastak done.",
     analyseFailed: "Couldn't check the visit. Say Dastak done again.",
     notReady: 'Not ready to save. Say Dastak done first.',
+    doneAgain: 'Say Dastak done again first.',
     confirmFailed: "Couldn't save. Say Dastak confirm to try again.",
     skipFailed: "Couldn't save. Say Dastak skip to try again.",
     askReason: 'Is the house closed, or did they refuse?',
@@ -220,12 +222,15 @@ export class VisitFlow {
             answered: 0,
             round: 0,
             saveFailed: false,
+            doneFailed: false,
             duplicatePrompt: '',
             warnings: [],
             warned: new Set(),
+            said: [],
         };
         this.visit = visit;
         voice.clearTranscript();
+        this.deps.log?.start();
         this.to('checking');
         void camera.start();
         visit.doorway = camera.grabDoorwayFrame().then((frame) => {
@@ -256,6 +261,11 @@ export class VisitFlow {
     }
     async begin(visit, turn) {
         this.to('checking');
+        if (visit.householdId) {
+            await this.say(SAY.checkDosed);
+            if (turn !== this.turn)
+                return;
+        }
         await this.sayWarnings(visit);
         if (turn !== this.turn)
             return;
@@ -264,6 +274,7 @@ export class VisitFlow {
     }
     cancel(visit) {
         this.turn++;
+        this.deps.log?.dropped();
         this.end();
         void this.say(visit.saveFailed ? SAY.cancelledAfterFailedSave : SAY.cancelled);
     }
@@ -284,6 +295,9 @@ export class VisitFlow {
             return void this.say(SAY.nothingHeard);
         const turn = ++this.turn;
         visit.unsavedSkip = undefined;
+        // An earlier all clear does not cover what has been said since.
+        visit.confirmable = undefined;
+        visit.doneFailed = true;
         visit.round = visit.answered + 1;
         this.to('analysing');
         voice.playTone('briefing_done');
@@ -326,6 +340,8 @@ export class VisitFlow {
         if (result.individuals.length)
             visit.previous = result;
         visit.confirmable = result.allClear ? { capture, result } : undefined;
+        // The server's "could not process" result is a failure too: its one gap blocks as evidence.
+        visit.doneFailed = result.gaps.some((gap) => gap.type === 'evidence' && gap.blocking);
         this.to('reading');
         const lines = result.gaps.map((gap) => gap.spoken);
         if (result.allClear || !lines.length)
@@ -354,7 +370,7 @@ export class VisitFlow {
     }
     async confirm(visit) {
         if (!visit.confirmable)
-            return void this.say(SAY.notReady);
+            return void this.say(visit.doneFailed ? SAY.doneAgain : SAY.notReady);
         const turn = ++this.turn;
         const { capture, result } = visit.confirmable;
         this.to('saving');
@@ -397,6 +413,20 @@ export class VisitFlow {
         this.lastSave =
             record?.dastakRecordSaved === false ? `${what} to HCM. Dastak's own record failed` : what;
         this.deps.voice.playTone('saved');
+        const visit = this.visit;
+        this.deps.log?.filed({
+            outcome: what,
+            visitId: visit.id,
+            startedAt: visit.startedAt,
+            rounds: visit.answered,
+            gps: visit.gps,
+            transcript: this.deps.voice.transcript,
+            doorwayFrame: visit.doorwayFrame,
+            frames: visit.frames,
+            said: visit.said,
+            result: visit.confirmable?.result ?? visit.previous,
+            receipt: answer.body,
+        });
         this.end();
     }
     // -------------------------------------------------------------------------
@@ -550,6 +580,7 @@ export class VisitFlow {
     }
     say(text) {
         this.said = text;
+        this.visit?.said.push(text);
         this.changed();
         return this.deps.voice.speak(text);
     }

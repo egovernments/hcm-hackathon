@@ -141,7 +141,7 @@ export function mergeWithPrevious(
     if (!line) {
       delivery.push({
         referralQuote: null,
-        packGiven: null,
+        packGiven: old.packGiven ?? null,
         individualIndex: index,
         product: old.product,
         status: old.status,
@@ -151,6 +151,7 @@ export function mergeWithPrevious(
       });
       continue;
     }
+    line.packGiven ??= old.packGiven ?? null;
     line.refusalReason ??= old.refusalReason ?? null;
     line.recipientName ??= old.recipientName ?? null;
   }
@@ -181,16 +182,19 @@ export function mergeWithPrevious(
     if (notGiven || !isSick(line.individualIndex)) continue;
     line.status = 'delivered';
     line.product = old.product;
+    line.packGiven = old.packGiven ?? null;
   }
 
-  // A referral on a dosed child counts only if it was said, for a sick child.
+  // A referral on a dosed child counts only if it was said. "Child sick" also needs a sick child.
   for (const line of delivery) {
     if (line.status !== 'delivered') continue;
+    const q = normWords(line.referralQuote ?? '');
+    const said = quoted(transcript, line.referralQuote ?? '') && /\brefer/.test(q);
     const recorded =
-      line.referralReason === 'child_sick' &&
-      isSick(line.individualIndex) &&
-      quoted(transcript, line.referralQuote ?? '') &&
-      /\brefer/.test(normWords(line.referralQuote ?? ''));
+      line.referralReason === 'child_sick'
+        ? said && isSick(line.individualIndex)
+        : // "If she vomits, refer her" is advice to the family, not a referral.
+          said && !/\b(if|not|never|don t|won t)\b/.test(q);
     if (!recorded) line.referralReason = null;
   }
   for (const old of previous?.delivery ?? []) {

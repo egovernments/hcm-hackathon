@@ -20,6 +20,7 @@ import { headNameFromReply, headNameIn, reasonIn, type SkipReason } from './hear
 export const SAY = {
   ready: 'Dastak ready. Say Dastak at each door.',
   checking: 'Checking',
+  checkDosed: 'Check who already had a dose before giving any.',
   skipOnRevisit: 'This house is already recorded. Say Dastak done, or Dastak cancel.',
   stillOpen: 'Visit still open. Say Dastak confirm, skip or cancel.',
   noVisit: 'No visit open. Say Dastak at the door.',
@@ -28,6 +29,7 @@ export const SAY = {
   nothingHeard: "I haven't heard anything yet. Carry on, then say Dastak done.",
   analyseFailed: "Couldn't check the visit. Say Dastak done again.",
   notReady: 'Not ready to save. Say Dastak done first.',
+  doneAgain: 'Say Dastak done again first.',
   confirmFailed: "Couldn't save. Say Dastak confirm to try again.",
   skipFailed: "Couldn't save. Say Dastak skip to try again.",
   askReason: 'Is the house closed, or did they refuse?',
@@ -92,11 +94,35 @@ export interface Screen {
   lastSave: string;
 }
 
+/** A filed visit or skip, for the test log. Cancelled visits are never reported. */
+export interface VisitLog {
+  outcome: 'Visit saved' | 'Skip saved';
+  visitId: string;
+  startedAt: string;
+  rounds: number;
+  gps: Gps | null;
+  transcript: string;
+  doorwayFrame: string;
+  frames: string[];
+  said: string[];
+  result?: VisitResult;
+  /** The server's answer to the save. */
+  receipt: unknown;
+}
+
+/** Told when a visit opens, then whether it was filed or dropped. */
+export interface VisitLogger {
+  start(): void;
+  filed(log: VisitLog): void;
+  dropped(): void;
+}
+
 export interface FlowDeps {
   voice: VoiceEngine;
   camera: CameraModule;
   fetch: typeof fetch;
   onChange?: (screen: Screen) => void;
+  log?: VisitLogger;
   now?: () => Date;
   newId?: () => string;
   timings?: Partial<Timings>;
@@ -128,6 +154,8 @@ interface Visit {
   previous?: VisitResult;
   /** Set only while the latest result is all clear. */
   confirmable?: { capture: VisitCapture; result: VisitResult };
+  /** The latest "Dastak done" has not produced a result. */
+  doneFailed: boolean;
   skip?: Skip;
   /** A skip that failed to save, resent unchanged. */
   unsavedSkip?: SkipRecord;
@@ -139,6 +167,8 @@ interface Visit {
   /** Camera problems, held until the worker is not expected to be talking. */
   warnings: string[];
   warned: Set<string>;
+  /** Every line spoken during this visit. */
+  said: string[];
 }
 
 interface Answer {
@@ -317,12 +347,15 @@ export class VisitFlow {
       answered: 0,
       round: 0,
       saveFailed: false,
+      doneFailed: false,
       duplicatePrompt: '',
       warnings: [],
       warned: new Set(),
+      said: [],
     };
     this.visit = visit;
     voice.clearTranscript();
+    this.deps.log?.start();
     this.to('checking');
 
     void camera.start();
@@ -357,6 +390,10 @@ export class VisitFlow {
 
   private async begin(visit: Visit, turn: number): Promise<void> {
     this.to('checking');
+    if (visit.householdId) {
+      await this.say(SAY.checkDosed);
+      if (turn !== this.turn) return;
+    }
     await this.sayWarnings(visit);
     if (turn !== this.turn) return;
     this.deps.voice.playTone('start');
@@ -365,6 +402,7 @@ export class VisitFlow {
 
   private cancel(visit: Visit): void {
     this.turn++;
+    this.deps.log?.dropped();
     this.end();
     void this.say(visit.saveFailed ? SAY.cancelledAfterFailedSave : SAY.cancelled);
   }
@@ -387,6 +425,9 @@ export class VisitFlow {
     if (!voice.transcript.trim()) return void this.say(SAY.nothingHeard);
     const turn = ++this.turn;
     visit.unsavedSkip = undefined;
+    // An earlier all clear does not cover what has been said since.
+    visit.confirmable = undefined;
+    visit.doneFailed = true;
     visit.round = visit.answered + 1;
     this.to('analysing');
     voice.playTone('briefing_done');
@@ -432,6 +473,8 @@ export class VisitFlow {
     // The server's "could not process" result names nobody; keep the earlier one.
     if (result.individuals.length) visit.previous = result;
     visit.confirmable = result.allClear ? { capture, result } : undefined;
+    // The server's "could not process" result is a failure too: its one gap blocks as evidence.
+    visit.doneFailed = result.gaps.some((gap) => gap.type === 'evidence' && gap.blocking);
     this.to('reading');
     const lines = result.gaps.map((gap) => gap.spoken);
     if (result.allClear || !lines.length) lines.push(result.summarySpoken);
@@ -457,7 +500,7 @@ export class VisitFlow {
   }
 
   private async confirm(visit: Visit): Promise<void> {
-    if (!visit.confirmable) return void this.say(SAY.notReady);
+    if (!visit.confirmable) return void this.say(visit.doneFailed ? SAY.doneAgain : SAY.notReady);
     const turn = ++this.turn;
     const { capture, result } = visit.confirmable;
     this.to('saving');
@@ -492,11 +535,25 @@ export class VisitFlow {
     return answer;
   }
 
-  private saved(what: string, answer: Answer): void {
+  private saved(what: VisitLog['outcome'], answer: Answer): void {
     const record = answer.body as { dastakRecordSaved?: boolean } | null;
     this.lastSave =
       record?.dastakRecordSaved === false ? `${what} to HCM. Dastak's own record failed` : what;
     this.deps.voice.playTone('saved');
+    const visit = this.visit!;
+    this.deps.log?.filed({
+      outcome: what,
+      visitId: visit.id,
+      startedAt: visit.startedAt,
+      rounds: visit.answered,
+      gps: visit.gps,
+      transcript: this.deps.voice.transcript,
+      doorwayFrame: visit.doorwayFrame,
+      frames: visit.frames,
+      said: visit.said,
+      result: visit.confirmable?.result ?? visit.previous,
+      receipt: answer.body,
+    });
     this.end();
   }
 
@@ -653,6 +710,7 @@ export class VisitFlow {
 
   private say(text: string): Promise<void> {
     this.said = text;
+    this.visit?.said.push(text);
     this.changed();
     return this.deps.voice.speak(text);
   }
