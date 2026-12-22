@@ -1,0 +1,22 @@
+{
+  "_note": "Synthetic tenant boundaries for tests (shape of boundary-service relationship search).",
+  "tree": [
+    {"code": "TST_DIST", "boundaryType": "District", "children": [
+      {"code": "TST_HA_A", "boundaryType": "HealthArea", "children": [
+        {"code": "TST_A_V1", "boundaryType": "Village", "children": []},
+        {"code": "TST_A_V2", "boundaryType": "Village", "children": []},
+        {"code": "TST_A_V3", "boundaryType": "Village", "children": []}
+      ]},
+      {"code": "TST_HA_B", "boundaryType": "HealthArea", "children": [
+        {"code": "TST_B_V1", "boundaryType": "Village", "children": []},
+        {"code": "TST_B_V2", "boundaryType": "Village", "children": []},
+        {"code": "TST_B_V3", "boundaryType": "Village", "children": []}
+      ]}
+    ]}
+  ],
+  "names": {
+    "TST_DIST": "Test District",
+    "TST_HA_A": "CS Alpha", "TST_A_V1": "Kalgoa 1", "TST_A_V2": "Kalgoa 2", "TST_A_V3": "Dembé",
+    "TST_HA_B": "CS Beta", "TST_B_V1": "Mouroum", "TST_B_V2": "Tikem-Nord", "TST_B_V3": "Tikem Sud"
+  }
+}
