@@ -8,7 +8,7 @@ RUN mvn -q -B package -DskipTests
 FROM eclipse-temurin:17-jre
 WORKDIR /app
 RUN useradd --system app
-COPY --from=build /src/target/fieldwatch-engine.jar app.jar
+COPY --from=build /src/target/fieldwatch.jar app.jar
 # hack-deploy cannot pass our settings as environment variables, so the sandbox copy of
 # this folder holds them in secrets/engine.env (git ignores it). On a laptop, use .env as before.
 COPY --chown=app secrets/ /app/secrets/

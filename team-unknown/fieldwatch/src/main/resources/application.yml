@@ -2,7 +2,7 @@ server:
   port: ${PORT:8080}
   forward-headers-strategy: framework
 spring:
-  application.name: fieldwatch-engine
+  application.name: fieldwatch
   # No call takes a file or a form. Both would be read in full before sign-in.
   servlet.multipart.enabled: false
   mvc.formcontent.filter.enabled: false
