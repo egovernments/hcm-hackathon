@@ -39,10 +39,10 @@ x-java-env: &java-env
   SPRING_DATA_REDIS_HOST: redis
   STATE_LEVEL_TENANT_ID: ${STATE_TENANT_ID:-mz}
   IS_ENVIRONMENT_CENTRAL_INSTANCE: "false"
-  JAVA_TOOL_OPTIONS: ${JAVA_HEAP:--Xmx512m}
+  JAVA_TOOL_OPTIONS: ${JAVA_HEAP:--Xmx512m} -Dhikaricp.configurationFile=/etc/hikari.properties
 
 x-migration-env: &migration-env
-  FLYWAY_URL: jdbc:postgresql://${DB_HOST:-postgres}:${DB_PORT:-5432}/${DB_NAME:-hcm}?sslmode=${DB_SSLMODE:-disable}&currentSchema=public
+  FLYWAY_URL: jdbc:postgresql://${DB_HOST:-postgres}:${DB_PORT:-5432}/${DB_NAME:-hcm}?sslmode=${DB_SSLMODE:-disable}&currentSchema=${DB_SCHEMA:-public}
   FLYWAY_USER: ${DB_USER:-postgres}
   FLYWAY_PASSWORD: ${DB_PASSWORD:-postgres}
   FLYWAY_LOCATIONS: filesystem:/flyway/sql
@@ -60,6 +60,9 @@ x-migration: &migration
 
 x-java-service: &java-service
   restart: unless-stopped
+  configs: &hikari-config
+    - source: hikari
+      target: /etc/hikari.properties
 
 services:
   # ───────────────────────────── infrastructure ─────────────────────────────
@@ -111,6 +114,7 @@ services:
   # rows to Postgres. Without it, creates "succeed" but nothing is stored.
   egov-persister:
     image: egovio/egov-persister:v2.9.4-6a8fbc0
+    configs: *hikari-config
     restart: unless-stopped
     depends_on: *infra-deps
     ports: ["${PORT_PERSISTER:-8100}:8080"]
@@ -134,6 +138,7 @@ services:
       # v2.9.x defaults to the OpenTelemetry JDBC wrapper, which rejects plain jdbc:postgresql:// URLs
       SPRING_DATASOURCE_DRIVER_CLASS_NAME: org.postgresql.Driver
       SPRING_DATASOURCE_URL: jdbc:postgresql://${DB_HOST:-postgres}:${DB_PORT:-5432}/${DB_NAME:-hcm}?sslmode=${DB_SSLMODE:-disable}
+      JAVA_TOOL_OPTIONS: -Dhikaricp.configurationFile=/etc/hikari.properties
       SPRING_DATASOURCE_USERNAME: ${DB_USER:-postgres}
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-postgres}
       KAFKA_CONFIG_BOOTSTRAP_SERVER_CONFIG: kafka:9092
@@ -540,7 +545,7 @@ services:
       DB_NAME: ${DB_NAME:-hcm}
       DB_USER: ${DB_USER:-postgres}
       DB_PASSWORD: ${DB_PASSWORD:-postgres}
-      DB_SCHEMA: public
+      DB_SCHEMA: ${DB_SCHEMA:-public}
       DB_SSL: ${DB_SSL:-false}
       KAFKA_BROKER_HOST: kafka:9092
       REDIS_HOST: redis
@@ -610,7 +615,7 @@ services:
       DB_NAME: ${DB_NAME:-hcm}
       DB_USER: ${DB_USER:-postgres}
       DB_PASSWORD: ${DB_PASSWORD:-postgres}
-      DB_SCHEMA: public
+      DB_SCHEMA: ${DB_SCHEMA:-public}
       DB_SSL: ${DB_SSL:-false}
       KAFKA_BROKER_HOST: kafka:9092
       REDIS_HOST: redis
@@ -662,6 +667,20 @@ services:
       EGOV_MDMS_HOST: ${DIGIT_BASE_URL}
       EGOV_DASHBOARD_ANALYTICS_HOST: http://dashboard-analytics:8080
       SERVICES_ESINDEXER_HOST: http://elasticsearch:9200/
+
+# HikariCP settings for every Java service, read through -Dhikaricp.configurationFile
+# (Spring binds spring.datasource.hikari.* too late here: the pool is already sealed).
+# search_path is set per connection because the eGov DB sits behind a proxy that
+# ignores startup parameters, so "?currentSchema=" does nothing there. Java services
+# use unqualified table names; plan/census tables exist only in public.
+# The eGov DB allows 20 connections per team user, shared by the whole team.
+configs:
+  hikari:
+    content: |
+      connectionInitSql=SET search_path TO ${DB_SCHEMA:-public},public
+      maximumPoolSize=${DB_POOL_SIZE:-10}
+      minimumIdle=${DB_POOL_MIN_IDLE:-10}
+      idleTimeout=30000
 
 volumes:
   pgdata:
