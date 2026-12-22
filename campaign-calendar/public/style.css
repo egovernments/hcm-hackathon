@@ -39,7 +39,8 @@ main { padding: 1rem 1.5rem 3rem; outline: none; }
 .day span { min-width: 1.6rem; text-align: center; border-radius: 1rem; } .day.today span { background: var(--action); color: #fff; font-weight: 700; }
 .bar { z-index: 1; display: block; min-width: 0; min-height: 0; margin: 0 3px; padding: 0 .4rem; border: 0; font-size: .85rem; line-height: 1.5rem; color: #fff; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bar.planned { background: #fff; border: 1.5px dashed var(--brand); color: var(--brand); line-height: 1.3rem; } .bar.partner.planned { border-color: var(--partner); color: var(--partner); }
-.bar.cancelled { opacity: .75; text-decoration: line-through; }
+.bar.completed { background: #dde8ec; border: 1.5px solid var(--brand); color: var(--brand); line-height: 1.3rem; } .bar.partner.completed { background: #efe6f5; border-color: var(--partner); color: var(--partner); }
+.bar.cancelled, .bar.partner.cancelled { background: #fff; border: 1.5px solid #8a8a8a; color: #595959; line-height: 1.3rem; text-decoration: line-through; } .card.cancelled .link { text-decoration: line-through; }
 .more { z-index: 1; margin: 0 .3rem; font-size: .85rem; }
 .cards { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: .6rem; } .cards.wide { grid-template-columns: repeat(auto-fill, minmax(min(26rem, 100%), 1fr)); }
 .card { background: #fff; border: 1px solid var(--line); border-left: 4px solid var(--muted); border-radius: .3rem; padding: .7rem .9rem; overflow-wrap: anywhere; } .card p { margin: .25rem 0; }
@@ -52,7 +53,7 @@ td { color: var(--muted); } .some { color: var(--text); background: #e6eef1; } .
 .metrics { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 1rem; } .metrics > div { display: flex; flex-direction: column-reverse; background: #fff; border: 1px solid var(--line); border-radius: .3rem; padding: 1rem; }
 .metrics dd { margin: 0; font-size: 1.8rem; font-weight: 700; color: var(--brand); }
 dialog { width: min(46rem, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); border: 0; border-radius: .5rem; padding: 1.25rem; color: inherit; } dialog::backdrop { background: rgb(0 0 0 / .45); }
-.dialog-head { display: flex; justify-content: space-between; align-items: start; gap: 1rem; } dialog dl { display: grid; grid-template-columns: 8rem 1fr; gap: .25rem .75rem; } dialog dt { font-weight: 600; } dialog dd { margin: 0; }
+dialog { scroll-padding-top: 5rem; } .dialog-head { position: sticky; top: -1.25rem; z-index: 2; margin: -1.25rem -1.25rem .5rem; padding: 1.25rem 1.25rem .5rem; background: #fff; display: flex; justify-content: space-between; align-items: start; gap: 1rem; } dialog dl { display: grid; grid-template-columns: 8rem 1fr; gap: .25rem .75rem; } dialog dt { font-weight: 600; } dialog dd { margin: 0; }
 .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: 0 1.25rem; }
 fieldset { border: 1px solid var(--line); border-radius: .3rem; margin: 0 0 .75rem; } legend { font-weight: 600; font-size: .9rem; }
 .ticks { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); max-height: 9rem; overflow: auto; margin-top: .4rem; } .tick { display: flex; gap: .4rem; align-items: center; } .tick input { min-height: 0; }
@@ -65,3 +66,23 @@ details .cards { margin-top: .4rem; }
 .filters details { flex-basis: 100%; }
 .legend.key { margin: .75rem 0 0; }
 .legend.key i { border: 1px solid #b8b8b8; } .legend .none { background: #fff; }
+.tag.proposed, .tag.review { background: #8a5300; } .tag.agreed, .tag.done { background: var(--combine); } .card.round { border-left-color: #8a5300; } .card.round.agreed, .card.round.done { border-left-color: var(--combine); }
+.sides { margin: .25rem 0; padding-left: 1.1rem; } .warn { color: #8a5300; } fieldset > .tick { margin: .2rem 0; }
+.decide { display: grid; gap: .4rem; margin-top: .6rem; padding-top: .6rem; border-top: 1px solid var(--line); }
+.agenda { margin: 0; } .agenda th, .agenda td { text-align: left; vertical-align: top; white-space: normal; color: var(--text); } .agenda th { white-space: nowrap; } .agenda { table-layout: fixed; width: 100%; min-width: 60rem; } .agenda th:nth-child(1) { width: 8rem; } .agenda th:nth-child(2) { width: 14%; } .agenda th:nth-child(5) { width: 20%; } .agenda th:nth-child(6) { width: 6rem; } .agenda td { overflow-wrap: anywhere; }
+main h3 { margin-top: 1.25rem; }
+.chat { display: grid; gap: .5rem; } .chat .you { justify-self: end; max-width: 85%; margin: .5rem 0 0; padding: .4rem .8rem; border-radius: .8rem .8rem 0 .8rem; background: var(--brand); color: #fff; overflow-wrap: anywhere; }
+.said { background: var(--soft); border-radius: .3rem; padding: .7rem .9rem; overflow-wrap: anywhere; } .said p { margin: .2rem 0; } .said > div + div { margin-top: .75rem; padding-top: .75rem; border-top: 1px solid var(--line); } .said ol { margin: .4rem 0; padding-left: 1.6rem; } .said li { margin-bottom: .4rem; }
+.next { margin: .75rem 0; } .next button { border-radius: 1.2rem; font-size: .9rem; text-align: left; }
+.ask { position: sticky; bottom: -1.25rem; margin: 0 -1.25rem -1.25rem; padding: .75rem 1.25rem 1.25rem; background: #fff; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; } .ask .field, .ask input { min-width: 0; } .ask .error { grid-column: 1 / -1; grid-row: 2; margin: 0; }
+#ask { position: fixed; right: 1.5rem; bottom: 1.5rem; z-index: 5; gap: .5rem; min-height: 3.2rem; padding: 0 1.3rem 0 1.1rem; border: 2px solid #fff; border-radius: 2rem; background: linear-gradient(120deg, var(--brand), var(--partner)); color: #fff; font-size: 1.05rem; font-weight: 700; box-shadow: 0 4px 16px rgb(0 0 0 / .35); transition: transform .15s; }
+#ask svg { width: 1.5rem; height: 1.5rem; fill: currentColor; } #ask:hover { transform: translateY(-2px); } .asks main { padding-bottom: 6.5rem; }
+.avatar { flex: none; display: inline-grid; place-items: center; width: 1.8rem; height: 1.8rem; border-radius: 50%; background: var(--partner); color: #fff; font: 700 .75rem/1 Roboto, "Segoe UI", system-ui, sans-serif; }
+.who { gap: .5rem; padding-left: .3rem; border-radius: 1.3rem; font-weight: 600; max-width: 18rem; } .who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile { display: flex; gap: 1rem; align-items: center; } .profile h3 { margin: 0; font-size: 1.2rem; overflow-wrap: anywhere; } .profile .avatar { width: 3.5rem; height: 3.5rem; font-size: 1.3rem; }
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; margin: 1.25rem 0; } .tiles button { flex-direction: column; justify-content: center; padding: .75rem .4rem; text-align: center; background: var(--soft); border-color: var(--line); } .tiles button:hover { border-color: var(--action); } .tiles strong { font-size: 1.7rem; line-height: 1.2; color: var(--brand); } .tiles span { font-size: .9rem; }
+.setting { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .8rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; } .setting button { flex: none; }
+.panels { gap: 1rem; } .panels form { display: flex; flex-direction: column; padding: 1rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--soft); } .panels .primary { justify-content: center; margin-top: auto; }
+@media (max-width: 40rem) { #ask { right: .9rem; bottom: .9rem; } .asks #toast { bottom: 5rem; } }
+@media (prefers-reduced-motion: reduce) { #ask { transition: none; } }
+@media print { .top .row, .tabs, .filters, .skip, .screen-only, #ask, #toast { display: none !important; } body { background: #fff; font-size: 11pt; } .decide, .card details { display: none; } .scroll { overflow: visible; border: 0; } .agenda { min-width: 0; } .agenda tr { break-inside: avoid; } h3 { break-after: avoid; } .tag { border: 1px solid currentColor; color: inherit; background: none !important; } main, .top { padding: 0; } }
