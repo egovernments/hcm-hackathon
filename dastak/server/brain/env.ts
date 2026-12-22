@@ -34,7 +34,7 @@ export function anthropicApiKey(): string | undefined {
   return process.env.ANTHROPIC_API_KEY ?? readDotEnvKey('ANTHROPIC_API_KEY');
 }
 
-/** Model the brain calls. The task pins claude-sonnet-5-5; overridable. */
+/** Model the brain calls. The build plan pins claude-sonnet-5-6; overridable. */
 export function brainModel(): string {
-  return process.env.BRAIN_MODEL ?? 'claude-sonnet-5-5';
+  return process.env.BRAIN_MODEL ?? 'claude-sonnet-5-6';
 }

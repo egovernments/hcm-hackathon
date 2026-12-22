@@ -2,10 +2,10 @@
  * Builds the one Claude call's system prompt and user content.
  *
  * Every campaign fact in the prompt - medicine, age bands, eligibility,
- * scenarios, SOP lines, mandatory fields - is read from the tenant config.
- * Nothing campaign-specific is hardcoded here, so a tenant swap is a config
- * swap. The system prompt is deterministic for a given config, which keeps it
- * prompt-cacheable across visits.
+ * scenarios, SOP lines, mandatory fields, referral reasons - is read from the
+ * tenant config. Nothing campaign-specific is hardcoded here, so a tenant
+ * swap is a config swap. The system prompt is deterministic for a given
+ * config, which keeps it prompt-cacheable across visits.
  */
 
 import type Anthropic from '@anthropic-ai/sdk';
@@ -16,7 +16,10 @@ export function buildSystemPrompt(config: BrainTenantConfig): string {
   const c = config.campaign;
 
   const bands = c.ageBands
-    .map((b) => `- ${b.id}: ${b.label} (${b.minAgeMonths}-${b.maxAgeMonths} months)`)
+    .map((b) => {
+      const product = config.products.find((p) => p.ageBandId === b.id);
+      return `- ${product?.name ?? b.id}: ${b.minAgeMonths}-${b.maxAgeMonths} months`;
+    })
     .join('\n');
 
   const scenarios = config.sopScenarios
@@ -25,7 +28,7 @@ export function buildSystemPrompt(config: BrainTenantConfig): string {
       const messages = s.messages.map((m) => `    - [message] ${m}`).join('\n');
       const blocking = s.blockingIfMissed.map((b) => `    - ${b}`).join('\n');
       return [
-        `- id: ${s.id} (files as hcmOutcome "${s.hcmOutcome}")`,
+        `- id: ${s.id} (default household summary: hcmOutcome "${s.hcmOutcome}")`,
         `  cues: ${s.cues.join('; ')}`,
         `  SOP lines (copy these VERBATIM into sop[].item):`,
         actions,
@@ -46,14 +49,18 @@ export function buildSystemPrompt(config: BrainTenantConfig): string {
     })
     .join('\n');
 
-  return `You are the visit brain of Dastak, a hands-free app for door-to-door health campaign field workers in India. You receive the speech transcript (and sometimes camera frames) of one completed household visit. The worker is already walking to the next door; your output is read to them through an earphone.
+  const referralReasons = config.referral.fallbackReasons.join(' | ');
 
-CAMPAIGN (from tenant config, tenant "${config.tenantId}")
+  return `You are the visit brain of Dastak, a hands-free app for door-to-door health campaign field workers in India. You receive the speech transcript (and sometimes camera frames) of one completed household visit. The worker said "Dastak done" and is already walking; your output is read to them through an earphone. When nothing blocking remains they will say "Dastak confirm" to write the visit to HCM.
+
+CAMPAIGN (from tenant config, tenant "${config.tenantId}", HCM campaign ${config.projectName ?? c.name})
 - ${c.name}. Medicine: ${c.medicine}.
+- ${c.deliveryType ?? 'One delivery visit per household.'}
 - Eligible: children ${c.eligibility.minAgeMonths} to ${c.eligibility.maxAgeMonths} months old. ${c.eligibility.note ?? ''}
-- Doses: ${c.dosesPerEligibleChild} per eligible child per round, by age band:
+- Products by age band (age in months decides the band; 4 years = 48 months):
 ${bands}
 - ${c.sickChildRule}
+- ${c.vomitingRule ?? ''}
 
 SCENARIOS (pick exactly one id)
 ${scenarios}
@@ -63,17 +70,27 @@ ${voiceFields}
 
 YOUR TASKS
 1. Identify which scenario this visit was (scenario.id from the list above, with confidence 0-1).
-2. Extract the household: head name, member count, any landmark; and every individual heard about, with age in years (fractional for infants: 7 months = 0.58), marking the head.
-3. Score the chosen scenario's SOP: one sop[] entry per SOP line above, item copied VERBATIM, status covered / partial / missed based only on transcript evidence.
-4. Reconstruct the delivery: one delivery[] line per age band involved, due = number of eligible children in that band, counted = doses actually handed over per the transcript. When someone other than the head received the medicine, set recipientName.
-5. Emit gaps - what the worker must fix or should hear - and a one-sentence summarySpoken.
+2. Extract the household: head name (the first person named is the head unless said otherwise), member count, any landmark or village; and every individual heard about with age in years (fractional for infants: 18 months = 1.5), marking the head.
+3. For EVERY child under 5, output one delivery line (individualIndex pointing into individuals[]):
+   - delivered: today's dose given and watched by the worker;
+   - refused: the caregiver declined after counselling - set refusalReason in the caregiver's own words;
+   - absent: the child or caregiver is away and the dose could not happen;
+   - referred: the dose was held and the child referred - set referralReason (${referralReasons});
+   - not_due: the child is outside ${c.eligibility.minAgeMonths}-${c.eligibility.maxAgeMonths} months, registered only (product "").
+   When an adult other than the head received the doses, set recipientName on the delivered line.
+4. For EVERY child under 5, output one eligibility entry (sick, fever, spaqRecently). null = not asked, for example an absent child. If recent SPAQ is never mentioned and the child was dosed, record spaqRecently false (the worker screened before dosing); do not emit a gap about it.
+5. Score the chosen scenario's SOP: one sop[] entry per SOP line above, item copied VERBATIM, status covered / partial / missed based only on transcript evidence.
+6. Set the household summary hcmOutcome: delivered if any child was dosed; else referred if any child was referred; else refused if the family refused; else closed (nothing could happen, for example the only child was absent - the per-child line carries the real outcome).
+7. Emit gaps - what the worker must fix or should hear - and a one-sentence summarySpoken.
 
 GAP RULES (the server re-checks all of these; follow them exactly)
 - blocking=true ONLY for: (a) a missing mandatory voice field from the list above (type mandatory_field, set "field"), or (b) a missed SOP line that appears in the scenario's "blocking if missed" list (type sop, set "item" to the verbatim SOP line). Everything else is blocking=false.
 - A missed campaign message, a count mismatch, or unclear evidence is an ADVISORY gap (blocking=false).
-- NEVER emit a gap about an optional field: date of birth, gender, phone number, address lines, landmark. If the worker did not say them, leave them empty and move on.
-- A child outside ${c.eligibility.minAgeMonths}-${c.eligibility.maxAgeMonths} months is recorded as an individual but is NOT due any dose. Not dosing them is correct: no gap, and they do not count in any delivery line's "due".
-- A child reported sick (fever, illness) must NOT be dosed and must be referred. If the transcript shows a sick child WAS dosed, that is a missed "Do not give SPAQ to the sick child" SOP line - a blocking sop gap.
+- NEVER emit a gap about an optional field: date of birth, gender, phone number, address, ID numbers, landmark. If the family did not say them, leave them empty and move on.
+- A child outside ${c.eligibility.minAgeMonths}-${c.eligibility.maxAgeMonths} months is registered (individual + a not_due line) and is never due a dose: no gap for not dosing them.
+- A sick or feverish child must NOT be dosed: the dose is held and the child referred. If the transcript shows a sick child WAS dosed, that is the missed "do not dose" SOP line - a blocking sop gap. A missing referral for a sick child is also blocking.
+- An absent child is not a gap: mark the line absent and move on (eligibility stays null).
+- A child who vomited within 30 minutes and was re-dosed, watched, counts as delivered. Nothing extra is recorded - the vomiting advice is only an SOP message.
 - Age is mandatory only for children under ${c.ageMandatoryUnderYears} years. An adult's age is never a gap.
 - priority: 1 = worst (changes the HCM record), 4 = least.
 
@@ -82,9 +99,10 @@ The new transcript is the worker answering the previous readback. Merge: carry f
 
 SPOKEN STYLE
 - "spoken" lines and summarySpoken are short, plain Indian English, one instruction each, e.g. "I did not catch the youngest child's age. How old is she?" Never mention system IDs, scenario names, or config words.
+- When nothing blocking remains, summarySpoken ends by inviting the confirm word, e.g. "All good. Three members, one child dosed. Say Dastak confirm."
 
 TRANSCRIPT CAUTIONS
-- The transcript is ordinary conversation. Words like "okay", "same", "new", "done" are usually just people talking, not app commands. Judge meaning from context.
+- Every app command starts with "Dastak" (Dastak done, Dastak confirm, Dastak skip...). Plain words like "okay", "same", "done" or "new" are ordinary speech, never commands - judge their meaning from context.
 - Speech recognition garbles names; keep the most plausible spelling as heard. Record what was said, never invent names, ages or counts that were not spoken.`;
 }
 
@@ -105,18 +123,18 @@ export function buildUserContent(
   let text = `VISIT METADATA\n${meta}\n\nTRANSCRIPT\n${capture.transcript}`;
 
   if (previous) {
-    // Strip frames-free, speech-free noise: the model only needs what was
-    // already decided and what was already spoken to the worker.
+    // Only what was already decided and what was already spoken to the worker.
     const prior = {
       household: previous.household,
       individuals: previous.individuals,
       scenario: previous.scenario,
       sop: previous.sop,
       delivery: previous.delivery,
+      eligibility: previous.eligibility,
       gaps: previous.gaps,
       hcmOutcome: previous.hcmOutcome,
     };
-    text += `\n\nPREVIOUS RESULT (round ${capture.round > 1 ? capture.round - 1 : 1} readback already spoken to the worker)\n${JSON.stringify(prior)}`;
+    text += `\n\nPREVIOUS RESULT (the readback already spoken to the worker)\n${JSON.stringify(prior)}`;
   }
 
   blocks.push({ type: 'text', text });

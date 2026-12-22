@@ -28,12 +28,18 @@ export interface CampaignConfig {
   id: string;
   name: string;
   medicine: string;
+  /** DOT N and the MVP's one-visit shape, for the prompt. */
+  deliveryType?: string;
   eligibility: { minAgeMonths: number; maxAgeMonths: number; note?: string };
   /** Age is a mandatory field for children younger than this many years. */
   ageMandatoryUnderYears: number;
   dosesPerEligibleChild: number;
   ageBands: AgeBand[];
   sickChildRule: string;
+  /** Vomiting within 30 minutes: an SOP message only, no HCM redose record. */
+  vomitingRule?: string;
+  /** The only reasons a Dastak skip may carry. */
+  skipReasons?: string[];
 }
 
 export interface BrainProduct extends ProductConfig {
@@ -46,6 +52,8 @@ export interface BrainMandatoryField extends MandatoryField {
 }
 
 export interface BrainTenantConfig extends TenantConfig {
+  /** HCM campaign name ("Dastak_Dec_2026"); the projectId placeholder is resolved by it. */
+  projectName?: string;
   campaign: CampaignConfig;
   products: BrainProduct[];
   mandatoryFields: BrainMandatoryField[];
@@ -59,13 +67,4 @@ export function loadBrainConfig(tenantId?: string): BrainTenantConfig {
     );
   }
   return config;
-}
-
-/** The product variant for an age in months, or null when out of every band. */
-export function bandForAgeMonths(config: BrainTenantConfig, ageMonths: number): AgeBand | null {
-  return (
-    config.campaign.ageBands.find(
-      (b) => ageMonths >= b.minAgeMonths && ageMonths <= b.maxAgeMonths,
-    ) ?? null
-  );
 }

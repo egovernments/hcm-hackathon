@@ -42,25 +42,25 @@ function makeRaw(overrides: Partial<RawModelResult> = {}): RawModelResult {
     scenario: { id: 'normal_delivery', confidence: 0.9 },
     sop: [
       {
-        item: 'Greet the household and state the purpose of the visit',
+        item: 'Give the health talk',
         kind: 'action',
         status: 'covered',
       },
     ],
     delivery: [
       {
-        ageBandId: 'child_12_59m',
-        product: 'SPAQ child blister (12-59 months)',
-        due: 1,
-        counted: 1,
+        individualIndex: 1,
+        product: 'child dose',
         status: 'delivered',
+        referralReason: null,
+        refusalReason: null,
         recipientName: null,
-        reason: null,
       },
     ],
+    eligibility: [{ individualIndex: 1, sick: false, fever: false, spaqRecently: false }],
     gaps: [],
     hcmOutcome: 'delivered',
-    summarySpoken: 'Five people, head Sunita Devi, one child dosed.',
+    summarySpoken: 'Five people, head Sunita Devi, one child dosed. Say Dastak confirm.',
     ...overrides,
   };
 }
@@ -208,10 +208,20 @@ test('allClear flips to true once nothing blocking remains', () => {
   assert.equal(round2.gaps.length, 0);
 });
 
-test('toVisitResult maps age bands to product variant ids from config', () => {
+test('toVisitResult normalises products to the configured names and keeps eligibility', () => {
   const result = toVisitResult(makeRaw(), makeCapture(), config);
-  assert.equal(result.delivery[0]!.productVariantId, 'PLACEHOLDER-PVAR-SPAQ-12-59M');
+  assert.equal(result.delivery[0]!.product, 'SPAQ 2'); // "child dose" is a SPAQ 2 alias
+  assert.equal(result.delivery[0]!.individualIndex, 1);
+  assert.deepEqual(result.eligibility, [
+    { individualIndex: 1, sick: false, fever: false, spaqRecently: false },
+  ]);
   assert.equal(result.household.lat, 26.8467);
+});
+
+test('parseModelOutput rejects a delivery line pointing at no individual', () => {
+  const bad = makeRaw();
+  bad.delivery[0]!.individualIndex = 9;
+  assert.throws(() => parseModelOutput(JSON.stringify(bad)), /individualIndex/);
 });
 
 // ---------------------------------------------------------------------------
@@ -238,7 +248,7 @@ test('two unusable outputs return the safe fallback result', async () => {
   assert.equal(calls, 2);
   assert.equal(result.allClear, false);
   assert.equal(result.gaps.length, 1);
-  assert.match(result.gaps[0]!.spoken, /Dastak complete again/);
+  assert.match(result.gaps[0]!.spoken, /Dastak done again/);
 });
 
 test('an unknown scenario id counts as invalid output', async () => {

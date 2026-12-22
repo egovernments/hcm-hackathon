@@ -98,22 +98,21 @@ export function capAdvisory(gaps: RawGap[]): RawGap[] {
 
 function toDeliveryLines(raw: RawModelResult, config: BrainTenantConfig): DeliveryLine[] {
   return raw.delivery.map((line) => {
-    const band = config.campaign.ageBands.find((b) => b.id === line.ageBandId);
-    const byName = config.products.find(
+    // Normalise the product to the configured name ("SPAQ 1" / "SPAQ 2") so
+    // the hcm layer can resolve the variant; keep whatever the model said
+    // when it matches nothing (a not_due line is usually "").
+    const configured = config.products.find(
       (p) =>
         norm(p.name) === norm(line.product) ||
         p.aliases.some((a) => norm(a) === norm(line.product)),
     );
-    const productVariantId =
-      band?.productVariantId ?? byName?.productVariantId ?? config.products[0]?.productVariantId ?? '';
     return {
-      productVariantId,
-      product: line.product,
-      due: line.due,
-      counted: line.counted,
+      individualIndex: line.individualIndex,
+      product: configured?.name ?? line.product,
       status: line.status,
+      ...(line.referralReason ? { referralReason: line.referralReason } : {}),
+      ...(line.refusalReason ? { refusalReason: line.refusalReason } : {}),
       ...(line.recipientName ? { recipientName: line.recipientName } : {}),
-      ...(line.reason ? { reason: line.reason } : {}),
     };
   });
 }
@@ -174,6 +173,12 @@ export function toVisitResult(
     scenario: { id: raw.scenario.id, confidence: raw.scenario.confidence },
     sop,
     delivery: toDeliveryLines(raw, config),
+    eligibility: raw.eligibility.map((e) => ({
+      individualIndex: e.individualIndex,
+      sick: e.sick,
+      fever: e.fever,
+      spaqRecently: e.spaqRecently,
+    })),
     gaps: gaps.map((g): Gap => ({
       type: g.type,
       blocking: g.blocking,
@@ -201,16 +206,17 @@ export function safeFallbackResult(capture: VisitCapture, config: BrainTenantCon
     scenario: { id: config.sopScenarios[0]?.id ?? 'normal_delivery', confidence: 0 },
     sop: [],
     delivery: [],
+    eligibility: [],
     gaps: [
       {
         type: 'evidence',
         blocking: true,
         priority: 1,
-        spoken: 'I could not process this visit. Please say Dastak complete again.',
+        spoken: 'I could not process this visit. Please say Dastak done again.',
       },
     ],
     hcmOutcome: 'delivered',
     allClear: false,
-    summarySpoken: 'This visit could not be processed. Please say Dastak complete again.',
+    summarySpoken: 'This visit could not be processed. Please say Dastak done again.',
   };
 }

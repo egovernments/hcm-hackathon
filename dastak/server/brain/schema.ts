@@ -24,14 +24,22 @@ export interface RawSopCheck {
 }
 
 export interface RawDeliveryLine {
-  /** Matches a campaign.ageBands[].id, or null when no band applies. */
-  ageBandId: string | null;
+  /** Index into individuals[] of the child under 5 this line is about. */
+  individualIndex: number;
+  /** "SPAQ 1" (3-11 months), "SPAQ 2" (12-59 months), or "" when not due. */
   product: string;
-  due: number;
-  counted: number;
-  status: 'delivered' | 'partial' | 'not_delivered';
+  status: 'delivered' | 'refused' | 'absent' | 'referred' | 'not_due';
+  referralReason: 'child_sick' | 'child_vomiting' | 'allergic_reaction' | null;
+  refusalReason: string | null;
   recipientName: string | null;
-  reason: string | null;
+}
+
+export interface RawEligibility {
+  /** Index into individuals[] of the child under 5. */
+  individualIndex: number;
+  sick: boolean | null;
+  fever: boolean | null;
+  spaqRecently: boolean | null;
 }
 
 export interface RawGap {
@@ -55,6 +63,7 @@ export interface RawModelResult {
   scenario: { id: string; confidence: number };
   sop: RawSopCheck[];
   delivery: RawDeliveryLine[];
+  eligibility: RawEligibility[];
   gaps: RawGap[];
   hcmOutcome: 'delivered' | 'refused' | 'referred' | 'closed' | 'ineligible';
   summarySpoken: string;
@@ -64,7 +73,8 @@ const GAP_TYPES = ['mandatory_field', 'sop', 'delivery', 'evidence'] as const;
 const OUTCOMES = ['delivered', 'refused', 'referred', 'closed', 'ineligible'] as const;
 const SOP_KINDS = ['action', 'message'] as const;
 const SOP_STATUSES = ['covered', 'partial', 'missed'] as const;
-const DELIVERY_STATUSES = ['delivered', 'partial', 'not_delivered'] as const;
+const DELIVERY_STATUSES = ['delivered', 'refused', 'absent', 'referred', 'not_due'] as const;
+const REFERRAL_REASONS = ['child_sick', 'child_vomiting', 'allergic_reaction'] as const;
 
 /** JSON schema for `output_config.format`. Mirrors RawModelResult exactly. */
 export const MODEL_OUTPUT_SCHEMA = {
@@ -76,6 +86,7 @@ export const MODEL_OUTPUT_SCHEMA = {
     'scenario',
     'sop',
     'delivery',
+    'eligibility',
     'gaps',
     'hcmOutcome',
     'summarySpoken',
@@ -134,19 +145,33 @@ export const MODEL_OUTPUT_SCHEMA = {
     },
     delivery: {
       type: 'array',
-      description: 'One line per age band actually involved at this door.',
+      description: 'One line per child under 5, in individuals[] order.',
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['ageBandId', 'product', 'due', 'counted', 'status', 'recipientName', 'reason'],
+        required: ['individualIndex', 'product', 'status', 'referralReason', 'refusalReason', 'recipientName'],
         properties: {
-          ageBandId: { type: ['string', 'null'] },
-          product: { type: 'string' },
-          due: { type: 'integer', description: 'Doses due: one per eligible child in this band.' },
-          counted: { type: 'integer', description: 'Doses actually given, from the transcript.' },
+          individualIndex: { type: 'integer', description: 'Index into individuals[] of this child.' },
+          product: { type: 'string', description: '"SPAQ 1" (3-11 months), "SPAQ 2" (12-59 months), "" when not_due.' },
           status: { type: 'string', enum: [...DELIVERY_STATUSES] },
-          recipientName: { type: ['string', 'null'], description: 'Who took it when that is not the head.' },
-          reason: { type: ['string', 'null'], description: "Why counted differs from due, in the worker's words." },
+          referralReason: { type: ['string', 'null'], enum: [...REFERRAL_REASONS, null], description: 'Required when status is referred.' },
+          refusalReason: { type: ['string', 'null'], description: "The caregiver's reason in their own words, when status is refused." },
+          recipientName: { type: ['string', 'null'], description: 'The adult who received the doses when the head is away.' },
+        },
+      },
+    },
+    eligibility: {
+      type: 'array',
+      description: 'One entry per child under 5, in individuals[] order. null = not asked (for example the child was absent).',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['individualIndex', 'sick', 'fever', 'spaqRecently'],
+        properties: {
+          individualIndex: { type: 'integer', description: 'Index into individuals[] of this child.' },
+          sick: { type: ['boolean', 'null'] },
+          fever: { type: ['boolean', 'null'] },
+          spaqRecently: { type: ['boolean', 'null'], description: 'SPAQ or SP/AQ given in the last month.' },
         },
       },
     },
@@ -257,14 +282,37 @@ export function parseModelOutput(text: string): RawModelResult {
   const delivery = arr(root.delivery, '$.delivery').map((v, i) => {
     const p = `$.delivery[${i}]`;
     const o = obj(v, p);
+    const individualIndex = Math.round(num(o.individualIndex, `${p}.individualIndex`));
+    if (individualIndex < 0 || individualIndex >= individuals.length) {
+      fail(`${p}.individualIndex`, `0..${individuals.length - 1}`, individualIndex);
+    }
     return {
-      ageBandId: strOrNull(o.ageBandId, `${p}.ageBandId`),
+      individualIndex,
       product: str(o.product, `${p}.product`),
-      due: Math.round(num(o.due, `${p}.due`)),
-      counted: Math.round(num(o.counted, `${p}.counted`)),
       status: oneOf(o.status, DELIVERY_STATUSES, `${p}.status`),
+      referralReason:
+        o.referralReason === null || o.referralReason === undefined
+          ? null
+          : oneOf(o.referralReason, REFERRAL_REASONS, `${p}.referralReason`),
+      refusalReason: strOrNull(o.refusalReason, `${p}.refusalReason`),
       recipientName: strOrNull(o.recipientName, `${p}.recipientName`),
-      reason: strOrNull(o.reason, `${p}.reason`),
+    };
+  });
+
+  const eligibility = arr(root.eligibility, '$.eligibility').map((v, i) => {
+    const p = `$.eligibility[${i}]`;
+    const o = obj(v, p);
+    const individualIndex = Math.round(num(o.individualIndex, `${p}.individualIndex`));
+    if (individualIndex < 0 || individualIndex >= individuals.length) {
+      fail(`${p}.individualIndex`, `0..${individuals.length - 1}`, individualIndex);
+    }
+    const boolOrNull = (value: unknown, path: string): boolean | null =>
+      value === null || value === undefined ? null : bool(value, path);
+    return {
+      individualIndex,
+      sick: boolOrNull(o.sick, `${p}.sick`),
+      fever: boolOrNull(o.fever, `${p}.fever`),
+      spaqRecently: boolOrNull(o.spaqRecently, `${p}.spaqRecently`),
     };
   });
 
@@ -289,6 +337,7 @@ export function parseModelOutput(text: string): RawModelResult {
     scenario,
     sop,
     delivery,
+    eligibility,
     gaps,
     hcmOutcome: oneOf(root.hcmOutcome, OUTCOMES, '$.hcmOutcome'),
     summarySpoken: str(root.summarySpoken, '$.summarySpoken'),
