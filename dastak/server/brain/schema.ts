@@ -18,8 +18,7 @@ export interface RawIndividual {
 }
 
 export interface RawSopCheck {
-  item: string;
-  kind: 'action' | 'message';
+  id: string;
   status: 'covered' | 'partial' | 'missed';
 }
 
@@ -42,17 +41,6 @@ export interface RawEligibility {
   spaqRecently: boolean | null;
 }
 
-export interface RawGap {
-  type: 'mandatory_field' | 'sop' | 'delivery' | 'evidence';
-  blocking: boolean;
-  priority: 1 | 2 | 3 | 4;
-  spoken: string;
-  /** For mandatory_field gaps: the mandatoryFields[].field this refers to. */
-  field: string | null;
-  /** For sop gaps: the SOP line (verbatim from the scenario) that was missed. */
-  item: string | null;
-}
-
 export interface RawModelResult {
   household: {
     headName: string;
@@ -64,14 +52,10 @@ export interface RawModelResult {
   sop: RawSopCheck[];
   delivery: RawDeliveryLine[];
   eligibility: RawEligibility[];
-  gaps: RawGap[];
   hcmOutcome: 'delivered' | 'refused' | 'referred' | 'closed' | 'ineligible';
-  summarySpoken: string;
 }
 
-const GAP_TYPES = ['mandatory_field', 'sop', 'delivery', 'evidence'] as const;
 const OUTCOMES = ['delivered', 'refused', 'referred', 'closed', 'ineligible'] as const;
-const SOP_KINDS = ['action', 'message'] as const;
 const SOP_STATUSES = ['covered', 'partial', 'missed'] as const;
 const DELIVERY_STATUSES = ['delivered', 'refused', 'absent', 'referred', 'not_due'] as const;
 const REFERRAL_REASONS = ['child_sick', 'child_vomiting', 'allergic_reaction'] as const;
@@ -87,9 +71,7 @@ export const MODEL_OUTPUT_SCHEMA = {
     'sop',
     'delivery',
     'eligibility',
-    'gaps',
     'hcmOutcome',
-    'summarySpoken',
   ],
   properties: {
     household: {
@@ -136,14 +118,13 @@ export const MODEL_OUTPUT_SCHEMA = {
     },
     sop: {
       type: 'array',
-      description: 'One entry per requiredAction and message of the chosen scenario, item copied verbatim.',
+      description: 'One entry per SOP step of the chosen scenario.',
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['item', 'kind', 'status'],
+        required: ['id', 'status'],
         properties: {
-          item: { type: 'string' },
-          kind: { type: 'string', enum: [...SOP_KINDS] },
+          id: { type: 'string', description: 'The step id from the scenario.' },
           status: { type: 'string', enum: [...SOP_STATUSES] },
         },
       },
@@ -183,24 +164,7 @@ export const MODEL_OUTPUT_SCHEMA = {
         },
       },
     },
-    gaps: {
-      type: 'array',
-      items: {
-        type: 'object',
-        additionalProperties: false,
-        required: ['type', 'blocking', 'priority', 'spoken', 'field', 'item'],
-        properties: {
-          type: { type: 'string', enum: [...GAP_TYPES] },
-          blocking: { type: 'boolean' },
-          priority: { type: 'integer', enum: [1, 2, 3, 4] },
-          spoken: { type: 'string', description: 'One short plain-English instruction for the earphone.' },
-          field: { type: ['string', 'null'] },
-          item: { type: ['string', 'null'] },
-        },
-      },
-    },
     hcmOutcome: { type: 'string', enum: [...OUTCOMES] },
-    summarySpoken: { type: 'string', description: 'The whole door in one short spoken sentence.' },
   },
 } as const;
 
@@ -281,8 +245,7 @@ export function parseModelOutput(text: string): RawModelResult {
     const p = `$.sop[${i}]`;
     const o = obj(v, p);
     return {
-      item: str(o.item, `${p}.item`),
-      kind: oneOf(o.kind, SOP_KINDS, `${p}.kind`),
+      id: str(o.id, `${p}.id`),
       status: oneOf(o.status, SOP_STATUSES, `${p}.status`),
     };
   });
@@ -324,21 +287,6 @@ export function parseModelOutput(text: string): RawModelResult {
     };
   });
 
-  const gaps = arr(root.gaps, '$.gaps').map((v, i) => {
-    const p = `$.gaps[${i}]`;
-    const o = obj(v, p);
-    const priority = Math.round(num(o.priority, `${p}.priority`));
-    if (priority < 1 || priority > 4) fail(`${p}.priority`, '1..4', priority);
-    return {
-      type: oneOf(o.type, GAP_TYPES, `${p}.type`),
-      blocking: bool(o.blocking, `${p}.blocking`),
-      priority: priority as 1 | 2 | 3 | 4,
-      spoken: str(o.spoken, `${p}.spoken`),
-      field: strOrNull(o.field, `${p}.field`),
-      item: strOrNull(o.item, `${p}.item`),
-    };
-  });
-
   return {
     household,
     individuals,
@@ -346,8 +294,6 @@ export function parseModelOutput(text: string): RawModelResult {
     sop,
     delivery,
     eligibility,
-    gaps,
     hcmOutcome: oneOf(root.hcmOutcome, OUTCOMES, '$.hcmOutcome'),
-    summarySpoken: str(root.summarySpoken, '$.summarySpoken'),
   };
 }

@@ -65,8 +65,37 @@ export type SopStepSeverity = 'blocking' | 'advisory';
 
 /** One line of a scenario's SOP, with its own severity when missed. */
 export interface SopStep {
+  id: string;
   item: string;
   ifMissed: SopStepSeverity;
+  /** The fixed line the worker hears when this step is missed. */
+  spoken: string;
+  draft: boolean;
+  /** Which children `{child}` names; all under five when unset. */
+  about?: 'dosed' | 'sick';
+  /** Advisory only: silent unless a child was dosed and none is sick, or none is sick. */
+  speakOnlyIf?: 'dose_given' | 'no_sick_child';
+  /** What the visit must hold before an open gap on this step can close. */
+  needs?: 'eligibility' | 'refusalReason' | 'recipientName';
+  /** Forced to missed when a sick child is recorded as dosed, whatever the scenario. */
+  whenSickChildDosed?: boolean;
+}
+
+export interface SpokenLine {
+  spoken: string;
+  draft: boolean;
+}
+
+/** Fixed wording that belongs to no single SOP step. */
+export interface SpokenLines {
+  fields: Record<'memberCount' | 'headName' | 'name' | 'names' | 'age', SpokenLine>;
+  summary: Record<
+    | 'allGood' | 'memberOne' | 'membersMany' | 'dosedNone' | 'dosedOne' | 'dosedMany'
+    | 'refused' | 'referredOne' | 'referredMany' | 'absentOne' | 'absentMany'
+    | 'confirm' | 'fixOne' | 'fixMany',
+    SpokenLine
+  >;
+  couldNotProcess: SpokenLine;
 }
 
 /** A scenario as the SOP file writes it: every action and message is a step. */
@@ -94,6 +123,7 @@ export interface FramesConfig {
 export interface SopFile {
   draft: boolean;
   campaign: string;
+  lines: SpokenLines;
   scenarios: BrainSopScenario[];
 }
 
@@ -108,6 +138,7 @@ export interface BrainTenantConfig extends Omit<TenantConfig, 'sopScenarios'> {
   frames: FramesConfig;
   /** Loaded from the SOP file, never from the tenant file. */
   sopScenarios: BrainSopScenario[];
+  lines: SpokenLines;
 }
 
 function sopsDir(): string {
@@ -119,9 +150,9 @@ function sopsDir(): string {
   return candidates.find((c) => fs.existsSync(c)) ?? candidates[0]!;
 }
 
-const sopCache = new Map<string, BrainSopScenario[]>();
+const sopCache = new Map<string, SopFile>();
 
-function loadSopScenarios(name: string): BrainSopScenario[] {
+function loadSopFile(name: string): SopFile {
   const cached = sopCache.get(name);
   if (cached) return cached;
 
@@ -133,8 +164,8 @@ function loadSopScenarios(name: string): BrainSopScenario[] {
   const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as SopFile;
   assertSopFileUsable(parsed, file);
 
-  sopCache.set(name, parsed.scenarios);
-  return parsed.scenarios;
+  sopCache.set(name, parsed);
+  return parsed;
 }
 
 /** Enough validation to catch a truncated or wrong-shaped SOP file at boot. */
@@ -142,6 +173,15 @@ function assertSopFileUsable(sop: SopFile, file: string): void {
   if (!Array.isArray(sop.scenarios) || sop.scenarios.length === 0) {
     throw new Error(`SOP file ${file} has no scenarios`);
   }
+  const lines = [
+    ...Object.values(sop.lines?.fields ?? {}),
+    ...Object.values(sop.lines?.summary ?? {}),
+    sop.lines?.couldNotProcess,
+  ];
+  if (lines.length < 20 || lines.some((l) => !l?.spoken)) {
+    throw new Error(`SOP file ${file} is missing spoken lines`);
+  }
+  const ids = new Set<string>();
   for (const scenario of sop.scenarios) {
     if (!scenario.id) throw new Error(`SOP file ${file}: a scenario has no id`);
     const steps = [...(scenario.requiredActions ?? []), ...(scenario.messages ?? [])];
@@ -151,6 +191,15 @@ function assertSopFileUsable(sop: SopFile, file: string): void {
     for (const step of steps) {
       if (typeof step?.item !== 'string' || step.item === '') {
         throw new Error(`SOP file ${file}, scenario "${scenario.id}": every step needs an "item"`);
+      }
+      if (!step.id || !step.spoken || ids.has(step.id)) {
+        throw new Error(
+          `SOP file ${file}, step "${step.item}": needs a unique "id" and a "spoken" line`,
+        );
+      }
+      ids.add(step.id);
+      if (step.speakOnlyIf && step.ifMissed === 'blocking') {
+        throw new Error(`SOP file ${file}, step "${step.id}": a blocking step cannot be silenced`);
       }
       if (step.ifMissed !== 'blocking' && step.ifMissed !== 'advisory') {
         throw new Error(
@@ -180,5 +229,6 @@ export function loadBrainConfig(tenantId?: string): BrainTenantConfig {
         `(frames.maxPerVisit, frames.longSidePx) - the frame budget lives in config, not code`,
     );
   }
-  return { ...config, sopScenarios: loadSopScenarios(config.sop) };
+  const sop = loadSopFile(config.sop);
+  return { ...config, sopScenarios: sop.scenarios, lines: sop.lines };
 }

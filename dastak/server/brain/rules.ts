@@ -1,25 +1,29 @@
 /**
- * Deterministic post-processing of Claude's output.
+ * Turns the facts Claude reports into the wire VisitResult.
  *
- * The model proposes; these rules dispose. Everything the product promises
- * about gaps is enforced here in code, not in the prompt:
+ * The model says what happened; code decides the gaps and builds every spoken
+ * line from the fixed wording in the SOP file:
  *
- *  - blocking is allowed only for a missing askByVoice mandatory field, or a
- *    missed SOP step the SOP file marks ifMissed "blocking";
+ *  - blocking is only a missing mandatory voice field, or a missed SOP step
+ *    the SOP file marks ifMissed "blocking";
  *  - optional fields (DOB, gender, phone, address lines) never produce a gap;
- *  - at most 3 advisory gaps are spoken, by priority;
- *  - on round 2+, advisory gaps already spoken are not repeated;
+ *  - no dose instruction is spoken in a household with a sick child;
+ *  - at most 3 advisory gaps are spoken, and none is repeated on round 2+;
  *  - allClear is true exactly when nothing blocking remains.
  */
 
-import type {
-  DeliveryLine,
-  Gap,
-  VisitCapture,
-  VisitResult,
-} from '../../contracts';
-import type { BrainSopScenario, BrainTenantConfig } from './config';
-import type { RawGap, RawModelResult } from './schema';
+import type { DeliveryLine, Gap, VisitCapture, VisitResult } from '../../contracts';
+import type { BrainSopScenario, BrainTenantConfig, SopStep } from './config';
+import type { RawModelResult, RawSopCheck } from './schema';
+import {
+  allGoodSummary,
+  capitalise,
+  fill,
+  fixCountLine,
+  joinNames,
+  ordinalWord,
+  safeName,
+} from './wording';
 
 const MAX_ADVISORY_SPOKEN = 3;
 
@@ -27,76 +31,115 @@ function norm(s: string): string {
   return s.toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
 }
 
-/** A stable identity for a gap, so round 2 can tell "same gap" apart. */
-export function gapKey(gap: { type: string; field?: string | null; item?: string | null; spoken: string }): string {
-  const detail = gap.field ?? gap.item ?? norm(gap.spoken);
-  return `${gap.type}:${norm(String(detail))}`;
+/** Who the household's children are, and which of them are sick or dosed. */
+function childFacts(raw: RawModelResult, config: BrainTenantConfig) {
+  const under = config.campaign.ageMandatoryUnderYears;
+  const children = new Set<number>(
+    [...raw.delivery, ...raw.eligibility].map((line) => line.individualIndex),
+  );
+  raw.individuals.forEach((p, i) => {
+    if (p.ageYears !== null && p.ageYears < under) children.add(i);
+  });
+  const sick = new Set<number>([
+    ...raw.eligibility.filter((e) => e.sick || e.fever).map((e) => e.individualIndex),
+    ...raw.delivery.filter((d) => d.status === 'referred').map((d) => d.individualIndex),
+  ]);
+  const dosed = new Set<number>(
+    raw.delivery.filter((d) => d.status === 'delivered').map((d) => d.individualIndex),
+  );
+  return { children: [...children].sort((a, b) => a - b), sick, dosed };
+}
+
+type ChildFacts = ReturnType<typeof childFacts>;
+
+interface StepReport {
+  step: SopStep;
+  kind: 'action' | 'message';
+  status: RawSopCheck['status'];
 }
 
 /**
- * Enforce what is allowed to block. Returns gaps with `blocking` corrected,
- * dropping gaps that should never have existed (optional-field questions).
+ * The chosen scenario's reported steps in SOP file order, with the sick-child
+ * step forced to missed when a sick child is recorded as dosed.
  */
-export function enforceGapRules(
-  gaps: RawGap[],
+function stepReports(
+  raw: RawModelResult,
   config: BrainTenantConfig,
   scenario: BrainSopScenario | undefined,
-): RawGap[] {
-  const askByVoiceFields = new Set(
-    config.mandatoryFields.filter((f) => f.askByVoice).map((f) => norm(f.field)),
-  );
-  const blockingItems = new Set(
-    [...(scenario?.requiredActions ?? []), ...(scenario?.messages ?? [])]
-      .filter((step) => step.ifMissed === 'blocking')
-      .map((step) => norm(step.item)),
-  );
+  facts: ChildFacts,
+): StepReport[] {
+  const reported = new Map(raw.sop.map((s) => [s.id, s.status]));
+  const sickDosed = [...facts.sick].some((i) => facts.dosed.has(i));
 
-  const result: RawGap[] = [];
-  for (const gap of gaps) {
-    if (gap.type === 'mandatory_field') {
-      // A field gap must name an askByVoice mandatory field. Anything else is
-      // a question about an optional field (DOB, gender, phone, address) and
-      // is dropped outright - optional fields never produce a gap.
-      const field = gap.field ? norm(gap.field) : '';
-      const known =
-        askByVoiceFields.has(field) ||
-        [...askByVoiceFields].some((f) => field.endsWith(f) || f.endsWith(field));
-      if (!field || !known) continue;
-      result.push(gap);
-      continue;
-    }
-    if (gap.type === 'sop') {
-      const item = gap.item ? norm(gap.item) : '';
-      const canBlock = item !== '' && blockingItems.has(item);
-      result.push({ ...gap, blocking: gap.blocking && canBlock });
-      continue;
-    }
-    // delivery and evidence gaps are advisory by definition: a count mismatch
-    // or unclear evidence never blocks filing.
-    result.push({ ...gap, blocking: false });
+  return config.sopScenarios.flatMap((s) =>
+    [
+      ...s.requiredActions.map((step) => ({ step, kind: 'action' as const })),
+      ...s.messages.map((step) => ({ step, kind: 'message' as const })),
+    ].flatMap(({ step, kind }) => {
+      if (sickDosed && step.whenSickChildDosed) return [{ step, kind, status: 'missed' as const }];
+      const status = s.id === scenario?.id ? reported.get(step.id) : undefined;
+      return status ? [{ step, kind, status }] : [];
+    }),
+  );
+}
+
+function sopLine(step: SopStep, raw: RawModelResult, facts: ChildFacts): string {
+  const about =
+    step.about === 'sick'
+      ? [...facts.sick]
+      : step.about === 'dosed' && facts.dosed.size
+        ? [...facts.dosed]
+        : facts.children;
+  return fill(step.spoken, { child: joinNames(about.map((i) => raw.individuals[i]?.name ?? '')) });
+}
+
+function sopGaps(reports: StepReport[], raw: RawModelResult, facts: ChildFacts): Gap[] {
+  return reports.flatMap(({ step, status }) => {
+    const blocking = step.ifMissed === 'blocking';
+    if (status === 'covered' || (status === 'partial' && !blocking)) return [];
+    if (step.speakOnlyIf && facts.sick.size) return [];
+    if (step.speakOnlyIf === 'dose_given' && !facts.dosed.size) return [];
+    const line = sopLine(step, raw, facts);
+    return [
+      {
+        type: 'sop' as const,
+        blocking,
+        priority: blocking ? (1 as const) : (3 as const),
+        spoken: blocking ? `Must fix: ${line}` : capitalise(line),
+      },
+    ];
+  });
+}
+
+/** Missing mandatory voice fields, read straight off what was extracted. */
+function fieldGaps(raw: RawModelResult, config: BrainTenantConfig, facts: ChildFacts): Gap[] {
+  const f = config.lines.fields;
+  const lines: string[] = [];
+
+  if (raw.household.memberCount <= 0) lines.push(f.memberCount.spoken);
+  if (
+    raw.individuals.length > 0 &&
+    !raw.household.headName.trim() &&
+    !raw.individuals.some((p) => p.isHead && p.name.trim())
+  ) {
+    lines.push(f.headName.spoken);
   }
-  return result;
-}
+  raw.individuals.forEach((p, i) => {
+    if (!p.name.trim()) lines.push(fill(f.name.spoken, { ordinal: ordinalWord(i + 1) }));
+  });
+  for (const i of facts.children) {
+    const child = raw.individuals[i]!;
+    if (child.ageYears === null) {
+      lines.push(fill(f.age.spoken, { child: safeName(child.name) || 'the child' }));
+    }
+  }
 
-/**
- * Round 2+: advisory gaps the earphone already spoke are not repeated.
- * Blocking gaps persist until actually fixed (the model simply stops
- * producing them once the new transcript answers them).
- */
-export function dropRepeatedAdvisory(gaps: RawGap[], previous: VisitResult | undefined): RawGap[] {
-  if (!previous) return gaps;
-  const spokenBefore = new Set(previous.gaps.map((g) => gapKey(g)));
-  return gaps.filter((g) => g.blocking || !spokenBefore.has(gapKey(g)));
-}
-
-/** Keep every blocking gap; speak at most MAX_ADVISORY_SPOKEN advisory ones. */
-export function capAdvisory(gaps: RawGap[]): RawGap[] {
-  const sorted = [...gaps].sort(
-    (a, b) => Number(b.blocking) - Number(a.blocking) || a.priority - b.priority,
-  );
-  const blocking = sorted.filter((g) => g.blocking);
-  const advisory = sorted.filter((g) => !g.blocking).slice(0, MAX_ADVISORY_SPOKEN);
-  return [...blocking, ...advisory];
+  return lines.map((line) => ({
+    type: 'mandatory_field',
+    blocking: true,
+    priority: 1,
+    spoken: `Must fix: ${line}`,
+  }));
 }
 
 function toDeliveryLines(raw: RawModelResult, config: BrainTenantConfig): DeliveryLine[] {
@@ -120,10 +163,7 @@ function toDeliveryLines(raw: RawModelResult, config: BrainTenantConfig): Delive
   });
 }
 
-/**
- * Turn a parsed model result into the wire VisitResult, applying every gap
- * rule and the round-2 merge.
- */
+/** Turn a parsed model result into the wire VisitResult. */
 export function toVisitResult(
   raw: RawModelResult,
   capture: VisitCapture,
@@ -131,19 +171,15 @@ export function toVisitResult(
   previous?: VisitResult,
 ): VisitResult {
   const scenario = config.sopScenarios.find((s) => s.id === raw.scenario.id);
+  const facts = childFacts(raw, config);
+  const reports = stepReports(raw, config, scenario, facts);
 
-  const gaps = capAdvisory(
-    dropRepeatedAdvisory(enforceGapRules(raw.gaps, config, scenario), previous),
-  );
-
-  // Keep only SOP lines that exist in the chosen scenario's config, so the
-  // readback never scores the worker against an SOP line nobody wrote.
-  const scenarioItems = new Map<string, 'action' | 'message'>();
-  for (const step of scenario?.requiredActions ?? []) scenarioItems.set(norm(step.item), 'action');
-  for (const step of scenario?.messages ?? []) scenarioItems.set(norm(step.item), 'message');
-  const sop = raw.sop
-    .filter((s) => scenarioItems.has(norm(s.item)))
-    .map((s) => ({ ...s, kind: scenarioItems.get(norm(s.item))! }));
+  const all = [...sopGaps(reports, raw, facts), ...fieldGaps(raw, config, facts)];
+  const blocking = all.filter((g) => g.blocking);
+  const spokenBefore = new Set(previous?.gaps.map((g) => norm(g.spoken)) ?? []);
+  const advisory = all
+    .filter((g) => !g.blocking && !spokenBefore.has(norm(g.spoken)))
+    .slice(0, MAX_ADVISORY_SPOKEN);
 
   const individuals = raw.individuals.map((p) => ({
     name: p.name,
@@ -159,7 +195,8 @@ export function toVisitResult(
     if (match) match.isHead = true;
   }
 
-  const blockingRemains = gaps.some((g) => g.blocking);
+  const count = (status: DeliveryLine['status']) =>
+    raw.delivery.filter((d) => d.status === status).length;
 
   return {
     household: {
@@ -174,7 +211,7 @@ export function toVisitResult(
     },
     individuals,
     scenario: { id: raw.scenario.id, confidence: raw.scenario.confidence },
-    sop,
+    sop: reports.map((r) => ({ item: r.step.item, kind: r.kind, status: r.status })),
     delivery: toDeliveryLines(raw, config),
     eligibility: raw.eligibility.map((e) => ({
       individualIndex: e.individualIndex,
@@ -182,20 +219,24 @@ export function toVisitResult(
       fever: e.fever,
       spaqRecently: e.spaqRecently,
     })),
-    gaps: gaps.map((g): Gap => ({
-      type: g.type,
-      blocking: g.blocking,
-      priority: g.priority,
-      spoken: g.spoken,
-    })),
+    gaps: [...blocking, ...advisory],
     hcmOutcome: raw.hcmOutcome,
-    allClear: !blockingRemains,
-    summarySpoken: raw.summarySpoken,
+    allClear: blocking.length === 0,
+    summarySpoken: blocking.length
+      ? fixCountLine(config.lines, blocking.length)
+      : allGoodSummary(config.lines, {
+          members: raw.household.memberCount,
+          dosed: count('delivered'),
+          refused: count('refused') > 0,
+          referred: count('referred'),
+          absent: count('absent'),
+        }),
   };
 }
 
 /** The response when Claude's output could not be used even after a retry. */
 export function safeFallbackResult(capture: VisitCapture, config: BrainTenantConfig): VisitResult {
+  const line = config.lines.couldNotProcess.spoken;
   return {
     household: {
       headName: '',
@@ -210,16 +251,9 @@ export function safeFallbackResult(capture: VisitCapture, config: BrainTenantCon
     sop: [],
     delivery: [],
     eligibility: [],
-    gaps: [
-      {
-        type: 'evidence',
-        blocking: true,
-        priority: 1,
-        spoken: 'I could not process this visit. Please say Dastak done again.',
-      },
-    ],
+    gaps: [{ type: 'evidence', blocking: true, priority: 1, spoken: line }],
     hcmOutcome: 'delivered',
     allClear: false,
-    summarySpoken: 'This visit could not be processed. Please say Dastak done again.',
+    summarySpoken: line,
   };
 }
