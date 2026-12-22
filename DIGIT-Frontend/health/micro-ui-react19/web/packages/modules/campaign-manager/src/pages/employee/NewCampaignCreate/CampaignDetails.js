@@ -747,6 +747,25 @@ const CampaignDetails = () => {
           },
         ],
       },
+      {
+        noCardStyle: true,
+        sections: [
+          {
+            type: "COMPONENT",
+            component: "ViewDetailComponent",
+            noCardStyle: true,
+            props: {
+              headingName: t(I18N_KEYS.CAMPAIGN_CREATE.HCM_SEVERITY_RULESETS_HEADING, "Severity rulesets"),
+              desc: t(I18N_KEYS.CAMPAIGN_CREATE.HCM_SEVERITY_RULESETS_DESC, "Define the rules that classify the severity of cases for this campaign."),
+              buttonLabel: t(I18N_KEYS.CAMPAIGN_CREATE.HCM_SEVERITY_RULESETS_BUTTON, "Configure severity rulesets"),
+              buttonId: `campaign-details-page-button-severity-rulesets`,
+              type: "primary",
+              navLink: `severity-rulesets?campaignNumber=${campaignData?.campaignNumber}&tenantId=${tenantId}`,
+              icon: <ListAltCheck />,
+            },
+          },
+        ],
+      },
     ],
   };
 

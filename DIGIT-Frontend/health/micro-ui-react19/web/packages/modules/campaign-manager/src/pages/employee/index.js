@@ -158,6 +158,12 @@ const CampaignTemplates = lazyWithFallback(
   { loaderText: "LOADING_CAMPAIGN_TEMPLATES" }
 );
 
+const SeverityRulesets = lazyWithFallback(
+  () => import(/* webpackChunkName: "severity-rulesets" */ "./NewCampaignCreate/SeverityRulesets"),
+  () => require("./NewCampaignCreate/SeverityRulesets").default,
+  { loaderText: "LOADING_SEVERITY_RULESETS" }
+);
+
 const ReportsConfiguration = lazyWithFallback(
   () => import(/* webpackChunkName: "reports-configuration" */ "./NewCampaignCreate/ReportsConfiguration"),
   () => require("./NewCampaignCreate/ReportsConfiguration").default,
@@ -258,7 +264,8 @@ const CampaignBreadCrumb = ({ location, defaultPath }) => {
         pathVar.includes("update-dates-boundary") ||
         pathVar.includes("delivery-details-preview") ||
         pathVar.includes("localization-add") ||
-        pathVar.includes("reports-configuration")
+        pathVar.includes("reports-configuration") ||
+        pathVar.includes("severity-rulesets")
           ? true
           : false,
     },
@@ -400,6 +407,11 @@ const CampaignBreadCrumb = ({ location, defaultPath }) => {
       content: t(I18N_KEYS.PAGES.REPORTS_CONFIGURATION),
       show: pathVar.includes("reports-configuration") ? true : false,
     },
+    {
+      internalLink: "",
+      content: "Severity rulesets",
+      show: pathVar.includes("severity-rulesets") ? true : false,
+    },
   ];
 
   return <BreadCrumb className="campaign-breadcrumb" crumbs={crumbs} />;
@@ -538,6 +550,7 @@ const App = ({ path }) => {
           <Route path={`localization-add`} element={<LocalisationAdd />} />
           <Route path={`campaign-templates`} element={<CampaignTemplates />} />
           <Route path={`reports-configuration`} element={<ReportsConfiguration />} />
+          <Route path={`severity-rulesets`} element={<SeverityRulesets />} />
           <Route path={`commodity-campaigns`} element={<ProjectStaffGuard><CommodityCampaigns /></ProjectStaffGuard>} />
           <Route path={`commodity-dashboard`} element={<ProjectStaffGuard><CommodityDashboard /></ProjectStaffGuard>} />
           <Route path={`bulk-stock-upload`} element={<ProjectStaffGuard><BulkStockUpload /></ProjectStaffGuard>} />
