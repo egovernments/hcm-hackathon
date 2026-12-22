@@ -1,12 +1,19 @@
 package org.egov.fieldwatch.checks;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import org.egov.fieldwatch.config.FieldWatchProperties;
+import org.egov.fieldwatch.engine.CampaignDay;
+import org.egov.fieldwatch.engine.SpotSource;
 import org.egov.fieldwatch.engine.SpotSource.Spot;
 import org.junit.jupiter.api.Test;
 
@@ -48,7 +55,22 @@ class OneSpotCheckTest {
     @Test
     void homesInAnotherAreaCountForTheShareToo() {
         assertThat(run(spot("W-1", "d1/b1/f1/", 25, 25), spot("W-1", "d1/b1/f2/", 25, 1))).isEmpty(); // 25 of 50
-        assertThat(run(spot("W-1", "d1/b1/f1/", 25, 25), spot("W-1", "d1/b1/f2/", 24, 1))).singleElement()
-                .satisfies(f -> assertThat(f.evidence()).containsEntry("homes_that_day", 49));
+        assertThat(run(spot("W-1", "d1/b1/f2/", 24, 1), spot("W-1", "d1/b1/f1/", 25, 25))).singleElement()
+                .satisfies(f -> assertThat(f.evidence()).containsEntry("homes_that_day", 49).containsEntry("homes_at_the_spot", 25));
+    }
+
+    @Test
+    void waitsUntilTheDayIsOver() {
+        Instant midnight = Instant.parse("2026-01-16T00:00:00Z");
+        SpotSource source = mock(SpotSource.class);
+        CampaignDay clock = mock(CampaignDay.class);
+        OneSpotCheck check = new OneSpotCheck(source, clock,
+                new FieldWatchProperties("", ZoneOffset.UTC, "aa", "CMP-1", DAY, List.of(), List.of(), 0, 0, ""));
+        when(clock.now()).thenReturn(midnight.minusSeconds(1));
+        assertThat(check.run(List.of(), RULE, "CMP-1", ZoneOffset.UTC)).isEmpty();
+        verifyNoInteractions(source);
+        when(source.spots()).thenReturn(List.of(spot("W-1", "d1/b1/f1/", 40, 21)));
+        when(clock.now()).thenReturn(midnight);
+        assertThat(check.run(List.of(), RULE, "CMP-1", ZoneOffset.UTC)).hasSize(1);
     }
 }
