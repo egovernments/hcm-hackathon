@@ -160,6 +160,35 @@ function parseSkip(raw: unknown): { skip: SkipRecord } | { error: string } {
   };
 }
 
+/**
+ * Why this door may not be filed yet, as lines for the earphone. Empty means
+ * it may.
+ *
+ * Checked on `confirm` only: a `previous` result sent to `analyse` is expected
+ * to have gaps.
+ */
+function openBlockers(result: VisitResult): string[] {
+  const gaps: unknown[] = Array.isArray(result.gaps) ? result.gaps : [];
+  const blockers = gaps
+    .map(asRecord)
+    .filter((gap) => gap?.['blocking'] === true)
+    .map((gap) => str(gap?.['spoken']));
+
+  // Not left to the brain alone: there is a delivery line per child under five,
+  // and without an age there is no SPAQ band.
+  for (const line of result.delivery) {
+    const child = asRecord(result.individuals[line.individualIndex]);
+    if (num(child?.['age']) === null) {
+      blockers.push(`How old is ${str(child?.['name']) || 'the child'}, in months?`);
+    }
+  }
+
+  if (!blockers.length && (result.allClear !== true || !Array.isArray(result.gaps))) {
+    blockers.push('This visit is not all clear yet. Say Dastak done again.');
+  }
+  return blockers;
+}
+
 // ---------------------------------------------------------------------------
 // What came back, flattened for the phone
 // ---------------------------------------------------------------------------
@@ -271,6 +300,19 @@ export async function confirmVisitHandler(req: Request, res: Response): Promise<
 
   const { capture } = parsedCapture;
   const { result } = parsedResult;
+
+  const blockers = openBlockers(result);
+  if (blockers.length) {
+    // The count only: the lines can name a child.
+    console.log(`visit ${capture.visitId} not filed: ${blockers.length} blocking gap(s) open`);
+    res.status(422).json({
+      visitId: capture.visitId,
+      error: 'visit not filed: a blocking gap is still open',
+      spoken: blockers[0],
+      blockers,
+    });
+    return;
+  }
 
   let receipt: VisitReceipt;
   try {

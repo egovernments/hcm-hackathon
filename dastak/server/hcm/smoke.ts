@@ -45,7 +45,7 @@ import { hcmPost } from './http';
 import { dateOfBirthFromAge, HCM_PATHS, LiveHcmClient, metresToSearchRadiusKm } from './live';
 import { clientRef, DASTAK_PREFIX, REF_SUFFIX } from './refs';
 import { symptomForReason } from './write';
-import { resetHcmClient } from './index';
+import { getHcmClient, resetHcmClient } from './index';
 
 // ---------------------------------------------------------------------------
 // What this suite writes
@@ -271,6 +271,86 @@ async function phaseOffline(): Promise<void> {
 
     const report = await probeDatabase(process.env.DATABASE_URL);
     return `any sslmode -> TLS, unverified; DATABASE_URL here: ${report.status} (${report.detail})`;
+  });
+
+  await check('confirm refuses a visit with a blocking gap open, and writes nothing', async () => {
+    // The fixture client with a counting spy: a regression fails here without
+    // putting a half-understood household into the shared sandbox.
+    const forced = process.env.DASTAK_HCM_CLIENT;
+    process.env.DASTAK_HCM_CLIENT = 'fixture';
+    resetHcmClient();
+    const client = getHcmClient();
+    const write = client.writeVisit.bind(client);
+    let writes = 0;
+    client.writeVisit = (capture, result) => {
+      writes += 1;
+      return write(capture, result);
+    };
+
+    const gap = (type: 'mandatory_field' | 'sop', spoken: string) => ({
+      type,
+      blocking: true,
+      priority: 1 as const,
+      spoken,
+    });
+    const visit = (childAge: number | undefined, over: Partial<VisitResult> = {}): VisitResult => ({
+      household: {
+        headName: 'Testhead',
+        memberCount: 2,
+        landmark: '',
+        boundaryCode: '',
+        lat: DOOR.lat,
+        lng: DOOR.lng,
+      },
+      individuals: [
+        { name: 'Testhead', isHead: true, age: 34 },
+        { name: 'Testchild', isHead: false, ...(childAge !== undefined ? { age: childAge } : {}) },
+      ],
+      scenario: { id: 'normal_delivery', confidence: 1 },
+      sop: [],
+      delivery: [{ individualIndex: 1, product: 'SPAQ 2', status: 'delivered' }],
+      eligibility: [],
+      gaps: [],
+      hcmOutcome: 'delivered',
+      allClear: true,
+      summarySpoken: '',
+      ...over,
+    });
+    const confirm = async (visitId: string, result: VisitResult) => {
+      const res = await fetch(`${await appBaseUrl()}/api/visit/confirm`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ capture: { visitId, transcript: 'test door' }, result }),
+      });
+      return { status: res.status, body: (await res.json()) as { error?: string; spoken?: string } };
+    };
+
+    const ask = 'How old is the child, in months?';
+    const refused: Array<[string, VisitResult]> = [
+      ['no age, gap raised', visit(undefined, { allClear: false, gaps: [gap('mandatory_field', ask)] })],
+      ['no age, gap missed by the brain', visit(undefined)],
+      ['blocking SOP gap', visit(2, { allClear: false, gaps: [gap('sop', 'Ask about fever.')] })],
+      ['allClear false', visit(2, { allClear: false })],
+    ];
+
+    try {
+      for (const [index, [what, result]] of refused.entries()) {
+        const visitId = `dastak-test-blocked-${index}`;
+        const { status, body } = await confirm(visitId, result);
+        assert(status === 422, `${what}: HTTP ${status}, expected 422`);
+        assert(body.error && body.spoken, `${what}: the refusal does not say why`);
+        assert(writes === 0, `${what}: writeVisit was called`);
+        assert(!getVisit(visitId), `${what}: Dastak's own record was written`);
+      }
+
+      const { status } = await confirm('dastak-test-clear', visit(2));
+      assert(status === 200 && writes === 1, `a clear visit: HTTP ${status}, ${writes} writes`);
+      return `${refused.length} blocked visits answered 422 with 0 writes; a clear one was filed`;
+    } finally {
+      if (forced === undefined) delete process.env.DASTAK_HCM_CLIENT;
+      else process.env.DASTAK_HCM_CLIENT = forced;
+      resetHcmClient();
+    }
   });
 }
 
