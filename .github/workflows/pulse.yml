@@ -1,0 +1,52 @@
+name: Pulse dashboard
+
+on:
+  push:
+    branches: [main]          # rebuild the moment anyone pushes
+  schedule:
+    - cron: "*/5 * * * *"     # 5 min is GitHub's minimum; runs can be delayed
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The repo carries the whole HCM snapshot; only these paths are needed.
+          sparse-checkout: |
+            hackathon
+            docs
+          sparse-checkout-cone-mode: true
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install --quiet pyyaml
+
+      - name: Collect activity
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULSE_REPO: ${{ github.repository }}
+        run: python3 hackathon/scripts/build_pulse_data.py
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+      - id: deploy
+        uses: actions/deploy-pages@v4

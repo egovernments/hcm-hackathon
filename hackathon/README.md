@@ -6,7 +6,9 @@ Source of truth for teams, use cases and the dashboard.
 |---|---|
 | `usecases.yml` | The 11 use cases, with SPOC and SME panel |
 | `teams.yml` | The 11 teams, members and their use-case claim |
-| `scripts/pulse.py` | Reads teams.yml + recent commits, writes `pulse.html` |
+| `scripts/build_pulse_data.py` | Reads teams.yml + recent commits, writes `docs/data.json` |
+| `../docs/index.html` | The dashboard. Polls `data.json` every 3 minutes |
+| `../.github/workflows/pulse.yml` | Rebuilds and deploys to GitHub Pages |
 
 ## Claim a use case
 
@@ -33,5 +35,9 @@ team, so the team shows zero activity on the dashboard no matter how much it shi
 ## Regenerate the dashboard
 
 ```bash
-python3 hackathon/scripts/pulse.py    # needs gh
+python3 hackathon/scripts/build_pulse_data.py   # needs gh; writes docs/data.json
+python3 -m http.server -d docs 8000             # then open localhost:8000
 ```
+
+The deployed dashboard rebuilds automatically on every push to `main`, and on a
+5-minute cron as a backstop. The page itself re-reads `data.json` every 3 minutes.
