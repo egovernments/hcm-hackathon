@@ -7,7 +7,7 @@ Every evening a field supervisor has to close the day and set up tomorrow for fi
 ## What this submission is today (23 December)
 
 - **The supervisor's screen, inside the HCM Console.** Four views: Today so far, Close the day, Day summary and Campaign summary. It is a page of the console's dashboard module (`/console/employee/dss/next-best-action`) and reuses the console login. Our build of the console is at `console-spare1.hack.digit.org/console/`. Checked on 23 Dec in a browser with the team's supervisor login. The supervisor's console home shows a Dashboard card that links to it. Details and limits: [six-pm-sharp/docs/hcm-integration.md](six-pm-sharp/docs/hcm-integration.md).
-- **The service behind it.** Nine rules, the daily run, the store, decisions, tomorrow's plan, the plan check, no-reply follow-up, the risk lifecycle and both summaries, all through one API, with 110 tests. Python standard library only.
+- **The service behind it.** Nine rules, the daily run, the store, decisions, tomorrow's plan, the plan check, no-reply follow-up, the risk lifecycle and both summaries, all through one API, with 114 tests. The list is ranked: each risk states what is at stake as one number, and the most severe with the most at stake comes first. Python standard library only.
 - **Real data.** With database settings in the environment, the service reads shared HCM data (read-only, counts only) for one campaign and one supervisor's area. The demo source is Postgres (Day 2 hand-checked against a separate query); a second source on ClickHouse exists as a fallback (run, not hand-checked). All four views draw the service's figures on real data; in browser runs the figures on screen equalled the API's.
 - **Deployed.** `spare1.hack.digit.org` runs this branch on the real Postgres data. Its store lives in the container, so a new deploy clears the decisions; `/?reset=1` starts the demo day again.
 - **How the evaluator sees it.** Started with no settings, the service runs on built-in sample figures and serves the same screen, plus twelve phone screens that are a design mock. The journey below is written for that.
@@ -200,7 +200,7 @@ Risks, open questions and decisions are kept in one place each: risks in [plan.m
 - The home-page link exists in our build of the console only. In HCM's own console it needs an entry in the shared access settings, which we have not made.
 - Inside the console, HCM confirms the login is live, but the user id is the one the console states (see the integration document).
 - On real data, missed children and work by another team are not read, so seven of the nine rules can fire. On the demo days two fire.
-- Each day is counted as of its evening run. Records that arrive later are added when that day is refreshed, so Today so far and Campaign summary can show different totals for an earlier day.
+- Records arrive late. Close the day and the Campaign summary totals count what the latest run knows, so they agree (on the demo data: finish on Day 7). The summary's columns and team rows show each day as of its own evening run and say how many children arrived later. Today so far is a 14:00 estimate and can differ (Day 8 on the demo data).
 - On sample data the screen's wording is the mock's and differs from the service in places (for example the first confirmed plan is "Version 2" on screen and version 1 in the service).
 - The supervisor's area is not taken from their HCM account: every user sees the one demo ward.
 - The store is a file in the container. A new deploy clears the decisions.
