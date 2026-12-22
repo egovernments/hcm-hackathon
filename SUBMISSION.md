@@ -6,8 +6,8 @@ Every evening a field supervisor has to close the day and set up tomorrow for fi
 
 ## What this submission is today (22 December)
 
-- **Works:** a clickable design mock of the supervisor's web console, plus twelve phone screens, served by our service. The service also answers `/health` and returns the nine rules at `/api/rules`.
-- **Not built yet:** the daily run, the store and the decisions API. No rule runs against real data, the screen still uses sample figures, and nothing is read from or written to HCM.
+- **Works:** a clickable design mock of the supervisor's web console, plus twelve phone screens, served by our service. Behind it, the nine rules, the daily run, the store, the decisions and the plan check work through the API (`/api/days/2`), with 59 tests, **on sample data**. No-reply follow-up, the day summary and the campaign summary are also served by the API.
+- **Not built yet:** reading the shared database, the screen on the API, and deployment. No rule runs against real data, a click on the screen is not stored, and nothing is read from or written to HCM.
 - **Data:** every figure in the mock is a sample value. The repo holds no campaign data and no credentials.
 
 Programme documents, in reading order:
@@ -18,6 +18,7 @@ Programme documents, in reading order:
 | [six-pm-sharp/docs/spec.md](six-pm-sharp/docs/spec.md) | What: requirements R1 to R16, architecture, data, store, API, plan check, tests |
 | [six-pm-sharp/docs/plan.md](six-pm-sharp/docs/plan.md) | How: changes W0-01 to W3-05, each with its proof, order of work, proof of each criterion |
 | [six-pm-sharp/RECOMMENDATIONS.md](six-pm-sharp/RECOMMENDATIONS.md) | How recommendations, follow-up and the plan check work |
+| [six-pm-sharp/docs/demo-script.md](six-pm-sharp/docs/demo-script.md) | Demo: the 4-minute walk-through, what we say and do not say, the video shot list, the run-through sheet |
 
 ## run
 
@@ -36,7 +37,7 @@ Then open `http://localhost:8080/`. The service uses the Python standard library
 4. Click "Day 2", then "Close the day". Click step 3 "Choose next actions".
 5. On the Team 6 card click "Notify team to sync". The risk moves to Decided and shows "Waiting · check by 19:00".
 6. Click "No reply" on that row. The risk comes back on top as "No reply · step 2" and now suggests "I will call the team lead".
-7. Click step 4 "Plan for tomorrow". In "Move work between teams" type 500, then click "Move". Team 1 and Team 4 show "Not possible" and Confirm is blocked.
+7. Click step 4 "Plan for tomorrow". In "Move work between teams" type 500, then click "Move". Team 1 shows "Not possible", Team 4 shows "Unusual change", and Confirm is blocked.
 8. In "Plan check" click "Remove the moves into Team 1". The problems clear.
 9. Click "Validate plan", then "Apply" on the "Better" line. Team 4 is within capacity.
 10. Click "Confirm plan and notify teams". The plan shows "Version 2 · confirmed".
@@ -181,7 +182,7 @@ The full plan, with every change, what it depends on and its proof, is in [six-p
 | 0. Understand and design | W0-01 to W0-05 | Use case claimed, data check, the 42-point plan reviewed, frozen mock, intent, spec and plan | All five changes pushed | Done, 22 December |
 | 1. Working slice on real data | W1-01 to W1-12 | Service skeleton, rules file, daily run, store, decisions, tomorrow's plan, plan check, the screen on the API, deployment | The Close-the-day journey passes on real aggregates from the deployed service | Started: skeleton, rules, daily run, store, decisions, tomorrow's plan and plan check are built and tested **on sample data**. Not started: reading the shared database, the screen on the API, deployment |
 | 2. Follow-up and summaries | W2-01 to W2-04 | No-reply follow-up by the next run, generated day summary, campaign summary, risk lifecycle | An unanswered action reopens by itself; the day summary matches the day's decisions | Not started |
-| 3. Demo | W3-01 to W3-05 | Demo script, slides, video, final `SUBMISSION.md`, a run-through by someone outside the team | That person completes the journey unaided | Not started |
+| 3. Demo | W3-01 to W3-05 | Demo script, slides, video, final `SUBMISSION.md`, a run-through by someone outside the team | That person completes the journey unaided | Started 22 December (owner: Pradeep): demo script and slides drafted; the 13 journey steps pass in an automated browser at desktop and phone width; a silent recording of the journey exists. Not done: the narrated video, the run-through by a person outside the team, and the last pass on this file once Waves 1 and 2 land |
 
 Wave 1 runs as three streams in parallel: data and rules; store, decisions and plan; screen and deploy. It is planned for 23 December, to be pushed before the 22:00 evaluation. Wave 2 items not built by then are shown from the mock, and we say so.
 

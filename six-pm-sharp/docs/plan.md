@@ -80,6 +80,16 @@ Target times: streams A and B by the afternoon of 23 December; W1-10 and W1-12 b
 
 Anything in Wave 2 that is not built by the evening of 23 December is shown from the mock.
 
+**Wave 3 owner: Pradeep Kumar C M**, claimed 22 December for W3-01 to W3-05.
+
+| ID | Status 22 Dec |
+|---|---|
+| **W3-01** | Drafted: [demo-script.md](demo-script.md). Its `[changes]` lines are updated as Waves 1 and 2 land |
+| **W3-02** | Drafted: a ten-slide deck, kept outside the repo. Its status slide is updated before 24 December |
+| **W3-03** | A silent recording of the journey exists, paced to the demo script. **Still open:** the narration, and a new recording after the last change to the screen |
+| **W3-04** | `SUBMISSION.md` matches the build as of 22 December. **Still open:** the last pass once Waves 1 and 2 land |
+| **W3-05** | The 13 journey steps pass in an automated browser at desktop width and at 400 px. **Still open:** the run-through by a person outside the team. Only that proves S7 |
+
 ## 5. Proof: success criteria → where they are proven
 
 | Criterion | First proven in | Then kept by |
