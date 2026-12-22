@@ -7,8 +7,13 @@ RUN mvn -q -B package -DskipTests
 
 FROM eclipse-temurin:17-jre
 WORKDIR /app
-COPY --from=build /src/target/fieldwatch-engine.jar app.jar
 RUN useradd --system app
+COPY --from=build /src/target/fieldwatch-engine.jar app.jar
+# hack-deploy cannot pass our settings as environment variables, so the sandbox copy of
+# this folder holds them in secrets/engine.env (git ignores it). On a laptop, use .env as before.
+COPY --chown=app secrets/ /app/secrets/
+COPY docker-entrypoint.sh /app/docker-entrypoint.sh
+RUN chmod 555 /app/docker-entrypoint.sh && chmod -R go-rwx /app/secrets
 USER app
 EXPOSE 8080
-CMD ["java", "-XX:MaxRAMPercentage=70", "-jar", "app.jar"]
+ENTRYPOINT ["/app/docker-entrypoint.sh"]
