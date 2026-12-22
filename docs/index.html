@@ -68,9 +68,9 @@ ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:9px
 .row.now{background:var(--live);color:var(--live-on);border-color:var(--live)}
 .row.quiet{border-style:dashed;border-color:var(--line-soft);opacity:.72}
 .top{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
-.badge{width:28px;height:28px;border-radius:8px;border:2.5px solid currentColor;
- display:grid;place-items:center;font-size:11.5px;font-weight:850;flex:none}
-.row.now .badge{background:var(--live-on);color:var(--live);border-color:var(--live-on)}
+.logo{width:42px;height:42px;object-fit:contain;flex:none;font-size:11px;
+ font-weight:850;display:block}
+.row.now .logo{filter:drop-shadow(0 0 1.5px var(--live-on))}
 .team{font-weight:800;font-size:16px;letter-spacing:-.015em}
 .uc{font-family:var(--mono);font-size:10.5px;font-weight:700;border:1.5px solid currentColor;
  border-radius:5px;padding:1px 6px;opacity:.75}
@@ -201,6 +201,8 @@ function render(){
       `<i style="height:${v ? Math.max(3, Math.round(18*v/peak)) : 2}px;opacity:${v?1:.25}"
           title="bucket ${i+1}: ${v} commit${v===1?"":"s"}"></i>`).join("");
     const ini = t.name.split(/\s+/).slice(0,2).map(w => w[0]).join("").toUpperCase();
+    const logo = `<img class="logo" src="logos/${esc(t.slug)}.png" alt="${esc(ini)}"
+                       width="42" height="42" loading="lazy">`;
     const uc = t.usecase ? `<span class="uc">UC ${esc(t.usecase)}</span>` : "";
     const msg = t.last
       ? `<div class="msg">${esc(t.last.msg)} <span class="by">— ${esc(t.last.by)}</span>
@@ -217,7 +219,7 @@ function render(){
       </div>` : "";
     return `<li class="row ${k==="live"?"now":k==="quiet"?"quiet":""}"
         style="--tier:var(--${k})">
-      <div class="top"><span class="badge">${esc(ini)}</span>
+      <div class="top">${logo}
         <span class="team">${esc(t.name)}</span>${uc}
         <span class="when">${esc(t.last ? ago(t.last.when) : LABEL.quiet)}</span></div>
       ${msg}${meta}</li>`;
