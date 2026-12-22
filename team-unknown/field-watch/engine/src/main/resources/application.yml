@@ -28,6 +28,7 @@ spring:
 # The topic egov-notification-mail listens to. egov-hrms uses the same setting.
 kafka.topics.notification.email: ${KAFKA_TOPICS_NOTIFICATION_EMAIL:egov.core.notification.email}
 springdoc.swagger-ui.path: /docs
+springdoc.api-docs.version: openapi_3_0 # 3.1 shows an object without fixed fields as text
 fieldwatch:
   auth:
     # Who may sign in: comma-separated user_id:bcrypt_hash. Their areas come from the assignment table.

@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -164,6 +165,20 @@ class FlagApiTest {
         call(get("/api/flags/" + id + "/activity")).andExpect(jsonPath("$.worker_ref").value("W-1"));
         call(get("/api/flags/999999")).andExpect(status().isNotFound());
         call(get("/api/flags/abc")).andExpect(status().is(422));
+    }
+
+    @Test
+    void theExamplesOnTheApiPageCloseAFlag() throws Exception {
+        String spec = mvc.perform(get("/v3/api-docs")).andReturn().getResponse().getContentAsString();
+        var body = new ObjectMapper().readTree(spec).at("/paths/~1api~1flags~1{id}~1transition/post/requestBody/content/application~1json");
+        assertThat(body.at("/schema/$ref").asText()).endsWith("/TransitionRequest");
+        for (String name : new String[] {"1. Start the review", "2. Confirm", "3. Record the action", "4. Close"}) {
+            move(body.at("/examples").path(name).path("value").toString()).andExpect(status().isOk());
+        }
+        call(get("/api/flags/" + id)).andExpect(jsonPath("$.status").value("CLOSED"));
+        raise("R-RATE-01", "W-9", "d1/b1/a1/", "2026-01-15", NOW);
+        id = db.sql("SELECT id FROM flag WHERE worker_ref = 'W-9'").query(Long.class).single();
+        move(body.at("/examples").path("Or dismiss").path("value").toString()).andExpect(jsonPath("$.status").value("DISMISSED"));
     }
 
     @Test
