@@ -15,3 +15,6 @@ target/
 # public egovernments/health-campaign-devops repo and should be rotated there.
 # Not mirrored here.
 health-campaign-devops/infra-as-code/terraform/dev/terraform.tfstate
+
+# Local env files with real URLs/credentials
+.env

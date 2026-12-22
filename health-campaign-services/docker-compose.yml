@@ -1,0 +1,669 @@
+# Local stack for the HCM backend services in this folder.
+#
+# Runs locally:  Postgres, Kafka, Redis, egov-persister, and every service in
+#                core-services/ and health-services/.
+# Runs remotely: DIGIT core (MDMS, user, idgen, enc, localization, filestore,
+#                boundary-service, workflow, attendance, ...) at DIGIT_BASE_URL.
+#
+# Usage:
+#   cp .env.example .env        # then set DIGIT_BASE_URL and STATE_TENANT_ID
+#   docker compose up -d --build
+#   docker compose --profile analytics up -d   # also dashboard-analytics + inbox + Elasticsearch
+#
+# Every service listens on 8080 inside the network and is reached by its
+# compose name (http://household:8080). Host ports are listed in .env.example.
+
+name: hcm-backend
+
+# ───────────────────────────── shared blocks ─────────────────────────────
+
+x-infra-deps: &infra-deps
+  postgres: { condition: service_healthy }
+  kafka: { condition: service_healthy }
+  redis: { condition: service_started }
+
+x-java-build: &java-build
+  context: .
+  dockerfile: build/maven-java17/Dockerfile
+
+x-java-env: &java-env
+  DIGIT_BASE_URL: ${DIGIT_BASE_URL:?Set DIGIT_BASE_URL in .env (your DIGIT server, no trailing slash)}
+  SERVER_PORT: "8080"
+  SPRING_DATASOURCE_URL: jdbc:postgresql://${DB_HOST:-postgres}:${DB_PORT:-5432}/${DB_NAME:-hcm}?sslmode=${DB_SSLMODE:-disable}
+  SPRING_DATASOURCE_USERNAME: ${DB_USER:-postgres}
+  SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-postgres}
+  SPRING_FLYWAY_ENABLED: "false"          # migrations run in the *-db containers
+  KAFKA_CONFIG_BOOTSTRAP_SERVER_CONFIG: kafka:9092
+  SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+  SPRING_REDIS_HOST: redis
+  SPRING_DATA_REDIS_HOST: redis
+  STATE_LEVEL_TENANT_ID: ${STATE_TENANT_ID:-mz}
+  IS_ENVIRONMENT_CENTRAL_INSTANCE: "false"
+  JAVA_TOOL_OPTIONS: ${JAVA_HEAP:--Xmx512m}
+
+x-migration-env: &migration-env
+  FLYWAY_URL: jdbc:postgresql://${DB_HOST:-postgres}:${DB_PORT:-5432}/${DB_NAME:-hcm}?sslmode=${DB_SSLMODE:-disable}&currentSchema=public
+  FLYWAY_USER: ${DB_USER:-postgres}
+  FLYWAY_PASSWORD: ${DB_PASSWORD:-postgres}
+  FLYWAY_LOCATIONS: filesystem:/flyway/sql
+  RUN_MIGRATIONS: ${RUN_MIGRATIONS:-true}
+
+x-migration: &migration
+  restart: "no"
+  depends_on:
+    postgres: { condition: service_healthy }
+  # Runs Flyway directly instead of the image's migrate.sh: that script appends
+  # "?currentSchema=" to the URL (breaks once sslmode is in it), and on Windows it
+  # is checked out with CRLF endings that Linux cannot exec.
+  # RUN_MIGRATIONS=false skips this (use when the tables already exist).
+  entrypoint: ["bash", "-c", "if [ \"$$RUN_MIGRATIONS\" != true ]; then echo 'RUN_MIGRATIONS=false, skipping'; exit 0; fi; exec flyway -url=\"$$FLYWAY_URL\" -table=\"$$SCHEMA_TABLE\" -user=\"$$FLYWAY_USER\" -password=\"$$FLYWAY_PASSWORD\" -locations=\"$$FLYWAY_LOCATIONS\" -baselineOnMigrate=true -outOfOrder=true migrate"]
+
+x-java-service: &java-service
+  restart: unless-stopped
+
+services:
+  # ───────────────────────────── infrastructure ─────────────────────────────
+
+  postgres:
+    image: postgres:14
+    environment:
+      POSTGRES_DB: ${LOCAL_DB_NAME:-hcm}
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    # SSL on, with the image's self-signed cert: boundary-management always connects over SSL
+    command: ["-c", "ssl=on", "-c", "ssl_cert_file=/etc/ssl/certs/ssl-cert-snakeoil.pem", "-c", "ssl_key_file=/etc/ssl/private/ssl-cert-snakeoil.key"]
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      retries: 20
+
+  kafka:
+    image: apache/kafka:3.8.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_MESSAGE_MAX_BYTES: 20971520
+      KAFKA_REPLICA_FETCH_MAX_BYTES: 20971520
+    ports: ["29092:29092"]          # from your host: localhost:29092
+    volumes: [kafkadata:/var/lib/kafka/data]
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1"]
+      interval: 10s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+
+  # Health services write to Kafka; the persister reads those topics and saves
+  # rows to Postgres. Without it, creates "succeed" but nothing is stored.
+  egov-persister:
+    image: egovio/egov-persister:v2.9.4-6a8fbc0
+    restart: unless-stopped
+    depends_on: *infra-deps
+    ports: ["${PORT_PERSISTER:-8100}:8080"]
+    volumes:
+      - ./core-services/beneficiary-idgen/src/main/resources/config/id-pool-persister.yml:/persister/id-pool-persister.yml:ro
+      - ./core-services/beneficiary-idgen/src/main/resources/config/id-pool-dispatch-log-persister.yml:/persister/id-pool-dispatch-log-persister.yml:ro
+      - ./core-services/egov-hrms/src/main/resources/config/hrms-employee-persister.yml:/persister/hrms-employee-persister.yml:ro
+      - ./core-services/pgr-services/src/main/resources/pgr-services-persister.yml:/persister/pgr-services-persister.yml:ro
+      - ./core-services/service-request/src/main/resources/service-request-persister.yml:/persister/service-request-persister.yml:ro
+      - ./health-services/egov-notification-push/src/main/resources/egov-notification-push-persister.yml:/persister/egov-notification-push-persister.yml:ro
+      - ./health-services/facility/src/main/resources/facility-persister.yml:/persister/facility-persister.yml:ro
+      - ./health-services/health-notification-service/src/main/resources/health-notification-persister.yml:/persister/health-notification-persister.yml:ro
+      - ./health-services/household/src/main/resources/household-persister.yml:/persister/household-persister.yml:ro
+      - ./health-services/individual/src/main/resources/individual-persister.yml:/persister/individual-persister.yml:ro
+      - ./health-services/product/src/main/resources/product-persister.yml:/persister/product-persister.yml:ro
+      - ./health-services/project/src/main/resources/project-persister.yml:/persister/project-persister.yml:ro
+      - ./health-services/referralmanagement/src/main/resources/referral-management-persister.yml:/persister/referral-management-persister.yml:ro
+      - ./health-services/stock/src/main/resources/stock-persister.yml:/persister/stock-persister.yml:ro
+    environment:
+      SERVER_PORT: "8080"
+      # v2.9.x defaults to the OpenTelemetry JDBC wrapper, which rejects plain jdbc:postgresql:// URLs
+      SPRING_DATASOURCE_DRIVER_CLASS_NAME: org.postgresql.Driver
+      SPRING_DATASOURCE_URL: jdbc:postgresql://${DB_HOST:-postgres}:${DB_PORT:-5432}/${DB_NAME:-hcm}?sslmode=${DB_SSLMODE:-disable}
+      SPRING_DATASOURCE_USERNAME: ${DB_USER:-postgres}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-postgres}
+      KAFKA_CONFIG_BOOTSTRAP_SERVER_CONFIG: kafka:9092
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      # Local files above (match this code), plus configs this repo does not ship,
+      # taken from the public health-campaign-config repo (DEMO branch).
+      EGOV_PERSIST_YML_REPO_PATH: >-
+        file:///persister/id-pool-persister.yml,file:///persister/id-pool-dispatch-log-persister.yml,file:///persister/hrms-employee-persister.yml,file:///persister/pgr-services-persister.yml,file:///persister/service-request-persister.yml,file:///persister/egov-notification-push-persister.yml,file:///persister/facility-persister.yml,file:///persister/health-notification-persister.yml,file:///persister/household-persister.yml,file:///persister/individual-persister.yml,file:///persister/product-persister.yml,file:///persister/project-persister.yml,file:///persister/referral-management-persister.yml,file:///persister/stock-persister.yml,${PERSISTER_CONFIG_RAW:-https://raw.githubusercontent.com/egovernments/health-campaign-config/DEMO/egov-persister}/project-task-persister.yml,${PERSISTER_CONFIG_RAW:-https://raw.githubusercontent.com/egovernments/health-campaign-config/DEMO/egov-persister}/census-service-persister.yml,${PERSISTER_CONFIG_RAW:-https://raw.githubusercontent.com/egovernments/health-campaign-config/DEMO/egov-persister}/plan-service-persister.yml,${PERSISTER_CONFIG_RAW:-https://raw.githubusercontent.com/egovernments/health-campaign-config/DEMO/egov-persister}/excel-ingestion-persister.yml,${PERSISTER_CONFIG_RAW:-https://raw.githubusercontent.com/egovernments/health-campaign-config/DEMO/egov-persister}/project-factory-persister.yml,${PERSISTER_CONFIG_RAW:-https://raw.githubusercontent.com/egovernments/health-campaign-config/DEMO/egov-persister}/boundary-management-persister.yml
+
+  # ───────────────────────────── core-services ─────────────────────────────
+
+  beneficiary-idgen-db:
+    <<: *migration
+    build: ./core-services/beneficiary-idgen/src/main/resources/db
+    environment: { <<: *migration-env, SCHEMA_TABLE: beneficiary_idgen_schema }
+
+  beneficiary-idgen:
+    <<: *java-service
+    build: { <<: *java-build, args: { WORK_DIR: core-services/beneficiary-idgen } }
+    depends_on: { <<: *infra-deps, beneficiary-idgen-db: { condition: service_completed_successfully } }
+    ports: ["${PORT_BENEFICIARY_IDGEN:-8101}:8080"]
+    environment:
+      <<: *java-env
+      REDISSON_REDIS_HOST: redis
+      MDMS_SERVICE_HOST: ${DIGIT_BASE_URL}/
+
+  egov-hrms-db:
+    <<: *migration
+    build: ./core-services/egov-hrms/src/main/resources/db
+    environment: { <<: *migration-env, SCHEMA_TABLE: egov_hrms_schema }
+
+  egov-hrms:
+    <<: *java-service
+    build: { <<: *java-build, args: { WORK_DIR: core-services/egov-hrms } }
+    depends_on: { <<: *infra-deps, egov-hrms-db: { condition: service_completed_successfully } }
+    ports: ["${PORT_EGOV_HRMS:-8102}:8080"]
+    environment:
+      <<: *java-env
+      EGOV_MDMS_HOST: ${DIGIT_BASE_URL}
+      EGOV_FILESTORE_HOST: ${DIGIT_BASE_URL}
+      EGOV_LOCALIZATION_HOST: ${DIGIT_BASE_URL}
+      EGOV_OTP_HOST: ${DIGIT_BASE_URL}/
+      EGOV_USER_HOST: ${DIGIT_BASE_URL}
+      EGOV_IDGEN_HOST: ${DIGIT_BASE_URL}/
+      EGOV_BOUNDARY_HOST: ${DIGIT_BASE_URL}
+      EGOV_ENVIRONMENT_DOMAIN: ${DIGIT_BASE_URL}/
+      EGOV_INDIVIDUAL_HOST: http://individual:8080
+
+  egov-survey-services-db:
+    <<: *migration
+    build: ./core-services/egov-survey-services/src/main/resources/db
+    environment: { <<: *migration-env, SCHEMA_TABLE: egov_survey_services_schema }
+
+  egov-survey-services:
+    <<: *java-service
+    build: { <<: *java-build, args: { WORK_DIR: core-services/egov-survey-services } }
+    depends_on: { <<: *infra-deps, egov-survey-services-db: { condition: service_completed_successfully } }
+    ports: ["${PORT_EGOV_SURVEY:-8103}:8080"]
+    environment:
+      <<: *java-env
+      EGOV_MDMS_HOST: ${DIGIT_BASE_URL}/
+      EGOV_IDGEN_HOST: ${DIGIT_BASE_URL}/
+      EGOV_LOCALIZATION_HOST: ${DIGIT_BASE_URL}
+      SS_NOTIFICATION_UI_HOST: ${DIGIT_BASE_URL}
+
+  pgr-services-db:
+    <<: *migration
+    build: ./core-services/pgr-services/src/main/resources/db
+    environment: { <<: *migration-env, SCHEMA_TABLE: pgr_services_schema }
+
+  pgr-services:
+    <<: *java-service
+    build: { <<: *java-build, args: { WORK_DIR: core-services/pgr-services } }
+    depends_on: { <<: *infra-deps, pgr-services-db: { condition: service_completed_successfully } }
+    ports: ["${PORT_PGR:-8104}:8080"]
+    environment:
+      <<: *java-env
+      EGOV_LOCALIZATION_HOST: ${DIGIT_BASE_URL}
+      EGOV_MDMS_HOST: ${DIGIT_BASE_URL}
+      EGOV_USER_HOST: ${DIGIT_BASE_URL}
+      EGOV_IDGEN_HOST: ${DIGIT_BASE_URL}/
+      EGOV_WORKFLOW_HOST: ${DIGIT_BASE_URL}
+      EGOV_UI_APP_HOST: ${DIGIT_BASE_URL}
+      EGOV_URL_SHORTNER_HOST: ${DIGIT_BASE_URL}
+      EGOV_HRMS_HOST: http://egov-hrms:8080
+
+  service-request-db:
+    <<: *migration
+    build: ./core-services/service-request/src/main/resources/db
+    environment: { <<: *migration-env, SCHEMA_TABLE: service_request_schema }
+
+  service-request:
+    <<: *java-service
+    build: { <<: *java-build, args: { WORK_DIR: core-services/service-request } }
+    depends_on: { <<: *infra-deps, service-request-db: { condition: service_completed_successfully } }
+    ports: ["${PORT_SERVICE_REQUEST:-8105}:8080"]
+    environment:
+      <<: *java-env
+      EGOV_MDMS_HOST: ${DIGIT_BASE_URL}
+
+  # ───────────────────────────── health-services ─────────────────────────────
+
+  census-service-db:
+    <<: *migration
+    build: ./health-services/census-service/src/main/resources/db
+    environment: { <<: *migration-env, SCHEMA_TABLE: census_service_schema }
+
+  census-service:
+    <<: *java-service
+    build: { <<: *java-build, args: { WORK_DIR: health-services/census-service } }
+    depends_on: { <<: *infra-deps, census-service-db: { condition: service_completed_successfully } }
+    ports: ["${PORT_CENSUS:-8106}:8080"]
+    environment:
+      <<: *java-env
+      EGOV_BOUNDARY_SERVICE_HOST: ${DIGIT_BASE_URL}
+      EGOV_WORKFLOW_HOST: ${DIGIT_BASE_URL}
+      EGOV_PLAN_SERVICE_HOST: http://plan-service:8080
+
+  egov-notification-push-db:
+    <<: *migration
+    build: ./health-services/egov-notification-push/src/main/resources/db
+    environment: { <<: *migration-env, SCHEMA_TABLE: push_notification_schema_version }
+
+  egov-notification-push:
+    <<: *java-service
+    build: { <<: *java-build, args: { WORK_DIR: health-services/egov-notification-push } }
+    depends_on: { <<: *infra-deps, egov-notification-push-db: { condition: service_completed_successfully } }
+    ports: ["${PORT_NOTIFICATION_PUSH:-8107}:8080"]
+    environment:
+      <<: *java-env
+      FCM_ENABLED: ${FCM_ENABLED:-false}
+      FCM_SERVICE_ACCOUNT_KEY_JSON: ${FCM_SERVICE_ACCOUNT_KEY_JSON:-}
+
+  excel-ingestion-db:
+    <<: *migration
+    build: ./health-services/excel-ingestion/src/main/resources/db
+    environment: { <<: *migration-env, SCHEMA_TABLE: excel_ingestion_flyway_history }
+
+  excel-ingestion:
+    <<: *java-service
+    build: { <<: *java-build, args: { WORK_DIR: health-services/excel-ingestion } }
+    depends_on: { <<: *infra-deps, excel-ingestion-db: { condition: service_completed_successfully } }
+    ports: ["${PORT_EXCEL_INGESTION:-8108}:8080"]
+    environment:
+      <<: *java-env
+      EGOV_BOUNDARY_HOST: ${DIGIT_BASE_URL}/
+      EGOV_FILESTORE_HOST: ${DIGIT_BASE_URL}/
+      EGOV_LOCALIZATION_HOST: ${DIGIT_BASE_URL}/
+      EGOV_MDMS_HOST: ${DIGIT_BASE_URL}/
+      EGOV_ATTENDANCE_HOST: ${DIGIT_BASE_URL}/
+      EGOV_CAMPAIGN_HOST: http://project-factory:8080/
+      EGOV_HEALTH_INDIVIDUAL_HOST: http://individual:8080/
+      EGOV_HRMS_HOST: http://egov-hrms:8080/
+      EGOV_FACILITY_HOST: http://facility:8080/
+      EGOV_WORKER_REGISTRY_HOST: http://worker-registry:8080/
+
+  facility-db:
+    <<: *migration
+    build: ./health-services/facility/src/main/resources/db
+    environment: { <<: *migration-env, SCHEMA_TABLE: facility_schema }
+
+  facility:
+    <<: *java-service
+    build: { <<: *java-build, args: { WORK_DIR: health-services/facility } }
+    depends_on: { <<: *infra-deps, facility-db: { condition: service_completed_successfully } }
+    ports: ["${PORT_FACILITY:-8109}:8080"]
+    environment:
+      <<: *java-env
+      EGOV_IDGEN_HOST: ${DIGIT_BASE_URL}
+      EGOV_USER_HOST: ${DIGIT_BASE_URL}
+      EGOV_MDMS_HOST: ${DIGIT_BASE_URL}/
+      EGOV_BOUNDARY_HOST: ${DIGIT_BASE_URL}
+
+  health-notification-service-db:
+    <<: *migration
+    build: ./health-services/health-notification-service/src/main/resources/db
+    environment: { <<: *migration-env, SCHEMA_TABLE: health_notification_schema }
+
+  health-notification-service:
+    <<: *java-service
+    build: { <<: *java-build, args: { WORK_DIR: health-services/health-notification-service } }
+    depends_on: { <<: *infra-deps, health-notification-service-db: { condition: service_completed_successfully } }
+    ports: ["${PORT_HEALTH_NOTIFICATION:-8110}:8080"]
+    environment:
+      <<: *java-env
+      EGOV_MDMS_HOST: ${DIGIT_BASE_URL}/
+      EGOV_LOCALIZATION_HOST: ${DIGIT_BASE_URL}/
+      EGOV_ENC_HOST: ${DIGIT_BASE_URL}/
+      EGOV_HOUSEHOLD_HOST: http://household:8080/
+      EGOV_INDIVIDUAL_HOST: http://individual:8080/
+      EGOV_PROJECT_HOST: http://project:8080/
+      EGOV_PUSH_NOTIFICATION_HOST: http://egov-notification-push:8080
+      EGOV_STOCK_HOST: http://stock:8080/
+      EGOV_FACILITY_HOST: http://facility:8080/
+      EGOV_PROJECT_FACILITY_SEARCH_URL: /project/facility/v1/_search
+
+  household-db:
+    <<: *migration
+    build: ./health-services/household/src/main/resources/db
+    environment: { <<: *migration-env, SCHEMA_TABLE: household_schema }
+
+  household:
+    <<: *java-service
+    build: { <<: *java-build, args: { WORK_DIR: health-services/household } }
+    depends_on: { <<: *infra-deps, household-db: { condition: service_completed_successfully } }
+    ports: ["${PORT_HOUSEHOLD:-8111}:8080"]
+    environment:
+      <<: *java-env
+      EGOV_IDGEN_HOST: ${DIGIT_BASE_URL}/
+      EGOV_USER_HOST: ${DIGIT_BASE_URL}/
+      EGOV_MDMS_HOST: ${DIGIT_BASE_URL}
+      EGOV_BOUNDARY_HOST: ${DIGIT_BASE_URL}
+      EGOV_INDIVIDUAL_HOST: http://individual:8080
+
+  individual-db:
+    <<: *migration
+    build: ./health-services/individual/src/main/resources/db
+    environment: { <<: *migration-env, SCHEMA_TABLE: individual_schema }
+
+  individual:
+    <<: *java-service
+    build: { <<: *java-build, args: { WORK_DIR: health-services/individual } }
+    depends_on: { <<: *infra-deps, individual-db: { condition: service_completed_successfully } }
+    ports: ["${PORT_INDIVIDUAL:-8112}:8080"]
+    environment:
+      <<: *java-env
+      EGOV_IDGEN_HOST: ${DIGIT_BASE_URL}/
+      EGOV_MDMS_HOST: ${DIGIT_BASE_URL}
+      EGOV_ENC_HOST: ${DIGIT_BASE_URL}
+      EGOV_USER_HOST: ${DIGIT_BASE_URL}
+      EGOV_LOCALIZATION_HOST: ${DIGIT_BASE_URL}/
+      EGOV_BOUNDARY_HOST: ${DIGIT_BASE_URL}
+      EGOV_BENEFICIARY_IDGEN_HOST: http://beneficiary-idgen:8080/
+
+  plan-service-db:
+    <<: *migration
+    build: ./health-services/plan-service/src/main/resources/db
+    environment: { <<: *migration-env, SCHEMA_TABLE: plan_service_schema }
+
+  plan-service:
+    <<: *java-service
+    build: { <<: *java-build, args: { WORK_DIR: health-services/plan-service } }
+    depends_on: { <<: *infra-deps, plan-service-db: { condition: service_completed_successfully } }
+    ports: ["${PORT_PLAN:-8113}:8080"]
+    environment:
+      <<: *java-env
+      EGOV_MDMS_HOST: ${DIGIT_BASE_URL}
+      EGOV_USER_SERVICE_HOST: ${DIGIT_BASE_URL}
+      EGOV_BOUNDARY_SERVICE_HOST: ${DIGIT_BASE_URL}
+      EGOV_WORKFLOW_HOST: ${DIGIT_BASE_URL}
+      EGOV_CENSUS_HOST: http://census-service:8080
+      EGOV_FACILITY_HOST: http://facility:8080
+      EGOV_PROJECT_FACTORY_HOST: http://project-factory:8080
+
+  product-db:
+    <<: *migration
+    build: ./health-services/product/src/main/resources/db
+    environment: { <<: *migration-env, SCHEMA_TABLE: product_schema }
+
+  product:
+    <<: *java-service
+    build: { <<: *java-build, args: { WORK_DIR: health-services/product } }
+    depends_on: { <<: *infra-deps, product-db: { condition: service_completed_successfully } }
+    ports: ["${PORT_PRODUCT:-8114}:8080"]
+    environment:
+      <<: *java-env
+      EGOV_IDGEN_HOST: ${DIGIT_BASE_URL}/
+      EGOV_USER_HOST: ${DIGIT_BASE_URL}
+      EGOV_MDMS_HOST: ${DIGIT_BASE_URL}
+
+  project-db:
+    <<: *migration
+    build: ./health-services/project/src/main/resources/db
+    environment: { <<: *migration-env, SCHEMA_TABLE: project_schema }
+
+  project:
+    <<: *java-service
+    build: { <<: *java-build, args: { WORK_DIR: health-services/project } }
+    depends_on: { <<: *infra-deps, project-db: { condition: service_completed_successfully } }
+    ports: ["${PORT_PROJECT:-8115}:8080"]
+    environment:
+      <<: *java-env
+      EGOV_IDGEN_HOST: ${DIGIT_BASE_URL}/
+      EGOV_USER_HOST: ${DIGIT_BASE_URL}
+      EGOV_MDMS_HOST: ${DIGIT_BASE_URL}
+      EGOV_BOUNDARY_HOST: ${DIGIT_BASE_URL}
+      EGOV_LOCATION_HOST: ${DIGIT_BASE_URL}
+      EGOV_HOUSEHOLD_HOST: http://household:8080
+      EGOV_INDIVIDUAL_HOST: http://individual:8080
+      EGOV_SEARCH_INDIVIDUAL_URL: /individual/v1/_search
+      EGOV_FACILITY_HOST: http://facility:8080
+      EGOV_PRODUCT_HOST: http://product:8080
+
+  referralmanagement-db:
+    <<: *migration
+    build: ./health-services/referralmanagement/src/main/resources/db
+    environment: { <<: *migration-env, SCHEMA_TABLE: referralmanagement_schema }
+
+  referralmanagement:
+    <<: *java-service
+    build: { <<: *java-build, args: { WORK_DIR: health-services/referralmanagement } }
+    depends_on: { <<: *infra-deps, referralmanagement-db: { condition: service_completed_successfully } }
+    ports: ["${PORT_REFERRAL:-8118}:8080"]
+    environment:
+      <<: *java-env
+      EGOV_IDGEN_HOST: ${DIGIT_BASE_URL}/
+      EGOV_USER_HOST: ${DIGIT_BASE_URL}
+      EGOV_MDMS_HOST: ${DIGIT_BASE_URL}
+      EGOV_LOCATION_HOST: ${DIGIT_BASE_URL}
+      EGOV_ENC_HOST: ${DIGIT_BASE_URL}
+      EGOV_FACILITY_HOST: http://facility:8080
+      EGOV_HOUSEHOLD_HOST: http://household:8080
+      EGOV_INDIVIDUAL_HOST: http://individual:8080
+      EGOV_PROJECT_HOST: http://project:8080
+      EGOV_SERVICE_REQUEST_HOST: http://service-request:8080/
+      EGOV_SERVICE_REQUEST_SERVICE_SEARCH_URL: service-request/service/v1/_search
+
+  resource-generator:   # no SQL migrations of its own (uses plan-service tables)
+    <<: *java-service
+    build: { <<: *java-build, args: { WORK_DIR: health-services/resource-generator } }
+    depends_on: { <<: *infra-deps, plan-service-db: { condition: service_completed_successfully } }
+    ports: ["${PORT_RESOURCE_GENERATOR:-8119}:8080"]
+    environment:
+      <<: *java-env
+      EGOV_MDMS_HOST: ${DIGIT_BASE_URL}
+      EGOV_FILESTORE_SERVICE_HOST: ${DIGIT_BASE_URL}
+      EGOV_BOUNDARY_SERVICE_HOST: ${DIGIT_BASE_URL}
+      EGOV_LOCALE_SERVICE_HOST: ${DIGIT_BASE_URL}
+      EGOV_PLAN_CONFIG_HOST: http://plan-service:8080
+      EGOV_PROJECT_FACTORY_HOST: http://project-factory:8080
+      EGOV_CENSUS_HOST: http://census-service:8080
+
+  stock-db:
+    <<: *migration
+    build: ./health-services/stock/src/main/resources/db
+    environment: { <<: *migration-env, SCHEMA_TABLE: stock_schema }
+
+  stock:
+    <<: *java-service
+    build: { <<: *java-build, args: { WORK_DIR: health-services/stock } }
+    depends_on: { <<: *infra-deps, stock-db: { condition: service_completed_successfully } }
+    ports: ["${PORT_STOCK:-8120}:8080"]
+    environment:
+      <<: *java-env
+      EGOV_IDGEN_HOST: ${DIGIT_BASE_URL}/
+      EGOV_USER_HOST: ${DIGIT_BASE_URL}
+      EGOV_MDMS_HOST: ${DIGIT_BASE_URL}
+      EGOV_PRODUCT_HOST: http://product:8080
+      EGOV_FACILITY_HOST: http://facility:8080
+      EGOV_PROJECT_FACILITY_HOST: http://project:8080
+
+  transformer:          # no database tables; reads Kafka, enriches, re-publishes for the indexer
+    <<: *java-service
+    build: { <<: *java-build, args: { WORK_DIR: health-services/transformer } }
+    depends_on: *infra-deps
+    ports: ["${PORT_TRANSFORMER:-8121}:8080"]
+    environment:
+      <<: *java-env
+      EGOV_MDMS_HOST: ${DIGIT_BASE_URL}
+      EGOV_LOCATION_HOST: ${DIGIT_BASE_URL}
+      EGOV_BOUNDARY_HOST: ${DIGIT_BASE_URL}
+      EGOV_PROJECT_HOST: http://project:8080
+      EGOV_SERVICEDEFINITION_HOST: http://service-request:8080
+      EGOV_FACILITY_HOST: http://facility:8080
+
+  worker-registry-db:
+    <<: *migration
+    build: ./health-services/worker-registry/src/main/resources/db
+    environment: { <<: *migration-env, SCHEMA_TABLE: worker_registry_flyway_history }
+
+  worker-registry:
+    <<: *java-service
+    build: { <<: *java-build, args: { WORK_DIR: health-services/worker-registry } }
+    depends_on: { <<: *infra-deps, worker-registry-db: { condition: service_completed_successfully } }
+    ports: ["${PORT_WORKER_REGISTRY:-8122}:8080"]
+    environment:
+      <<: *java-env
+      EGOV_IDGEN_HOST: ${DIGIT_BASE_URL}/
+      EGOV_ENC_HOST: ${DIGIT_BASE_URL}
+      EGOV_MDMS_HOST: ${DIGIT_BASE_URL}/
+      INDIVIDUAL_SERVICE_HOST: http://individual:8080
+
+  # ───────────────────────────── Node services ─────────────────────────────
+
+  project-factory-db:
+    <<: *migration
+    build: ./health-services/project-factory/migration
+    environment: { <<: *migration-env, SCHEMA_TABLE: project_factory_schema }
+
+  project-factory:
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: health-services/project-factory/Dockerfile
+      args: { WORK_DIR: health-services/project-factory }
+    depends_on: { <<: *infra-deps, project-factory-db: { condition: service_completed_successfully } }
+    ports: ["${PORT_PROJECT_FACTORY:-8116}:8080"]
+    environment:
+      APP_PORT: "8080"
+      BASE_SECRET: ${PF_BASE_SECRET:?Set PF_BASE_SECRET in .env (any long random string)}
+      EGOV_HOST: ${DIGIT_BASE_URL}/
+      DB_HOST: ${DB_HOST:-postgres}
+      DB_PORT: ${DB_PORT:-5432}
+      DB_NAME: ${DB_NAME:-hcm}
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      DB_SCHEMA: public
+      DB_SSL: ${DB_SSL:-false}
+      KAFKA_BROKER_HOST: kafka:9092
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      IS_ENVIRONMENT_CENTRAL_INSTANCE: "false"
+      # remote (DIGIT core)
+      EGOV_MDMS_HOST: ${DIGIT_BASE_URL}/
+      EGOV_MDMS_V2_HOST: ${DIGIT_BASE_URL}/
+      EGOV_FILESTORE_SERVICE_HOST: ${DIGIT_BASE_URL}/
+      EGOV_IDGEN_HOST: ${DIGIT_BASE_URL}/
+      EGOV_BOUNDARY_HOST: ${DIGIT_BASE_URL}/
+      EGOV_USER_HOST: ${DIGIT_BASE_URL}/
+      EGOV_LOCALIZATION_HOST: ${DIGIT_BASE_URL}/
+      EGOV_ATTENDANCE_HOST: ${DIGIT_BASE_URL}/
+      # local
+      EGOV_FACILITY_HOST: http://facility:8080/
+      EXCEL_INGESTION_HOST: http://excel-ingestion:8080/
+      EGOV_PROJECT_HOST: http://project:8080/
+      EGOV_PRODUCT_HOST: http://product:8080/
+      EGOV_HRMS_HOST: http://egov-hrms:8080/
+      EGOV_HEALTH_INDIVIDUAL_HOST: http://individual:8080/
+      EGOV_PLAN_SERVICE_HOST: http://plan-service:8080/
+      EGOV_CENSUS_HOST: http://census-service:8080/
+      EGOV_WORKER_REGISTRY_HOST: http://worker-registry:8080/
+      EGOV_SERVICE_REQUEST_HOST: http://service-request:8080/
+      # Deployed envs serve these under health-* prefixes; the local
+      # containers use their own context paths (/project, /individual, ...).
+      HEALTH_PROJECT_CREATE_PATH: project/v1/_create
+      HEALTH_PROJECT_UPDATE_PATH: project/v1/_update
+      HEALTH_PROJECT_SEARCH_PATH: project/v1/_search
+      EGOV_PROJECT_STAFF_CREATE_PATH: project/staff/v1/_create
+      EGOV_PROJECT_RESOURCE_CREATE_PATH: project/resource/v1/_create
+      EGOV_PROJECT_RESOURCE_FACILITY_PATH: project/facility/v1/_create
+      EGOV_PROJECT_STAFF_BULK_CREATE_PATH: project/staff/v1/bulk/_create
+      EGOV_PROJECT_RESOURCE_BULK_CREATE_PATH: project/resource/v1/bulk/_create
+      EGOV_PROJECT_FACILITY_BULK_CREATE_PATH: project/facility/v1/bulk/_create
+      EGOV_HEALTH_PROJECT_FACILITY_SEARCH: project/facility/v1/_search
+      EGOV_PROJECT_RESOURCE_SEARCH_PATH: project/resource/v1/_search
+      EGOV_HEALTH_PROJECT_STAFF_SEARCH: project/staff/v1/_search
+      EGOV_HEALTH_PROJECT_FACILITY_BULK_DELETE: project/facility/v1/bulk/_delete
+      EGOV_HEALTH_PROJECT_STAFF_BULK_DELETE: project/staff/v1/bulk/_delete
+      EGOV_HRMS_EMPLOYEE_CREATE_PATH: egov-hrms/employees/_create
+      EGOV_HRMS_EMPLOYEE_SEARCH_PATH: egov-hrms/employees/_search
+      EGOV_HEALTH_INDIVIDUAL_SEARCH: individual/v1/_search
+      EGOV_SERVICE_DEFINITION_SEARCH_PATH: service-request/service/definition/v1/_search
+      EGOV_SERVICE_DEFINITION_CREATE_PATH: service-request/service/definition/v1/_create
+
+  boundary-management-db:
+    <<: *migration
+    build: ./health-services/boundary-management/migration
+    environment: { <<: *migration-env, SCHEMA_TABLE: boundary_management_schema }
+
+  boundary-management:
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: health-services/boundary-management/Dockerfile
+      args: { WORK_DIR: health-services/boundary-management }
+    depends_on: { <<: *infra-deps, boundary-management-db: { condition: service_completed_successfully } }
+    ports: ["${PORT_BOUNDARY_MANAGEMENT:-8117}:8080"]
+    environment:
+      APP_PORT: "8080"
+      EGOV_HOST: ${DIGIT_BASE_URL}/
+      DEFAULT_TENANT_ID: ${STATE_TENANT_ID:-mz}
+      DB_HOST: ${DB_HOST:-postgres}
+      DB_PORT: ${DB_PORT:-5432}
+      DB_NAME: ${DB_NAME:-hcm}
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      DB_SCHEMA: public
+      DB_SSL: ${DB_SSL:-false}
+      KAFKA_BROKER_HOST: kafka:9092
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      IS_ENVIRONMENT_CENTRAL_INSTANCE: "false"
+      EGOV_MDMS_HOST: ${DIGIT_BASE_URL}/
+      EGOV_MDMS_V2_HOST: ${DIGIT_BASE_URL}/
+      EGOV_FILESTORE_SERVICE_HOST: ${DIGIT_BASE_URL}/
+      EGOV_BOUNDARY_HOST: ${DIGIT_BASE_URL}/
+      EGOV_LOCALIZATION_HOST: ${DIGIT_BASE_URL}/
+
+  # ───────────── optional: dashboards (docker compose --profile analytics up) ─────────────
+
+  elasticsearch:
+    profiles: [analytics]
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.11.3
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+    ports: ["9200:9200"]
+    volumes: [esdata:/usr/share/elasticsearch/data]
+
+  dashboard-analytics:
+    profiles: [analytics]
+    <<: *java-service
+    build:
+      context: .
+      dockerfile: build/maven/Dockerfile        # Java 8 / Spring Boot 2
+      args: { WORK_DIR: core-services/dashboard-analytics }
+    depends_on: { <<: *infra-deps, elasticsearch: { condition: service_started } }
+    ports: ["${PORT_DASHBOARD_ANALYTICS:-8123}:8080"]
+    environment:
+      <<: *java-env
+      SERVICES_ESINDEXER_HOST: http://elasticsearch:9200/
+      EGOV_MDMS_HOST: ${DIGIT_BASE_URL}
+
+  inbox:
+    profiles: [analytics]
+    <<: *java-service
+    build: { <<: *java-build, args: { WORK_DIR: core-services/inbox } }
+    depends_on: { <<: *infra-deps, elasticsearch: { condition: service_started } }
+    ports: ["${PORT_INBOX:-8124}:8080"]
+    environment:
+      <<: *java-env
+      WORKFLOW_HOST: ${DIGIT_BASE_URL}
+      EGOV_USER_HOST: ${DIGIT_BASE_URL}
+      EGOV_SEARCHER_HOST: ${DIGIT_BASE_URL}
+      EGOV_MDMS_HOST: ${DIGIT_BASE_URL}
+      EGOV_DASHBOARD_ANALYTICS_HOST: http://dashboard-analytics:8080
+      SERVICES_ESINDEXER_HOST: http://elasticsearch:9200/
+
+volumes:
+  pgdata:
+  kafkadata:
+  esdata:
