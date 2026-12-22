@@ -682,60 +682,61 @@ function people(t,L){const i=T.indexOf(t),W=[.23,.21,.2,.19,.17];
   const f=u.find(x=>!x.off);if(f)f.so+=left;return u;}
 const lst=(so,exp,off)=>off?['p-low','No data','var(--muted)']:so>=exp?['p-ok','Ahead','var(--ok)']:so>=exp*.95?['p-ok','On track','var(--ok)']:so<exp*.6?['p-high','Far behind','var(--high)']:['p-med','Behind','var(--med)'];
 function drawLive(){
-  const L=LIVE[S.day],left=DAYS-S.day,off=t=>L.off.includes(t.id),day=PLAN*NT;
-  const so=T.reduce((a,t)=>a+L.so[t.id],0),expNow=Math.round(day*NOW);
-  const pj=v=>Math.round(v/NOW),proj=T.reduce((a,t)=>a+pj(L.so[t.id]),0);
-  const cum=L.before+so,rem=CAMP-L.before-proj,need=Math.ceil(rem/(left*NT));
-  const pace=(L.before+proj)/S.day,avgT=Math.round(pace/NT),unre=CAMP-Math.round(L.before+proj+pace*left),fin=Math.ceil(CAMP/pace);
-  const need1=Math.ceil(rem/((left+1)*NT)),act=T.filter(t=>!off(t)).sort((a,b)=>L.so[a.id]-L.so[b.id]),slow=act.slice(0,2),best=act[act.length-1];
-  const need2=Math.ceil((rem-2*90*left)/(left*NT)),short=day-proj,d0=S.day+1;
-  const line=(name,v,tgt,o,cls,attr,sub)=>{const e=tgt*NOW,k=lst(v,e,o),ph=Math.round(v/HN),nh=Math.ceil((tgt-v)/HL);
+  const L=LIVE[S.day],left=DAYS-S.day,lf=left||1,off=t=>L.off.includes(t.id),day=PT(),camp=RX?day*DAYS:CAMP,now=L.share??NOW,hn=L.hp??HN,hl=L.hl??HL,at=L.at||'14:00',per=RX?1:NT;
+  const offMax=L.off.reduce((a,i)=>a+pl(T.find(t=>t.id===i)),0),ppl=t=>L.people?L.people[t.id]:people(t,L);
+  const so=T.reduce((a,t)=>a+L.so[t.id],0),expNow=Math.round(day*now);
+  const pj=v=>Math.round(v/now),proj=T.reduce((a,t)=>a+pj(L.so[t.id]),0);
+  const cum=L.before+so,rem=camp-L.before-proj,need=Math.ceil(rem/(lf*per));
+  const pace=(L.before+proj)/S.day,avgT=Math.round(pace/per),unre=Math.max(0,camp-Math.round(L.before+proj+pace*left)),fin=pace>0?Math.ceil(camp/pace):'?';
+  const need1=Math.ceil(rem/((left+1)*per)),act=T.filter(t=>!off(t)).sort((a,b)=>L.so[a.id]-L.so[b.id]),slow=act.slice(0,2),best=act[act.length-1];
+  const capAll=RX?T.reduce((a,t)=>a+cp0(t),0):CAP,need2=Math.ceil((rem-2*90*left)/(lf*per)),short=day-proj,d0=S.day+1;
+  const line=(name,v,tgt,o,cls,attr,sub)=>{const e=tgt*now,k=lst(v,e,o),ph=Math.round(v/hn),nh=Math.ceil((tgt-v)/hl);
     return `<tr class="${cls}" ${attr}><td>${name}${sub?`<div class="small">${sub}</div>`:''}</td>
-    <td><div class="cell2"><span class="num">${o?'nothing received':`<b>${v}</b> <span class="small">of ${Math.round(e)} expected by now</span>`}</span><div class="track mk" title="${v} done, ${Math.round(e)} expected by 14:00, ${tgt} planned today" style="--f:${k[2]}"><i style="width:${Math.min(100,v/tgt*100)}%"></i></div></div></td>
+    <td><div class="cell2"><span class="num">${o?'nothing received':`<b>${v}</b> <span class="small">of ${Math.round(e)} expected by now</span>`}</span><div class="track mk" title="${v} done, ${Math.round(e)} expected by ${at}, ${tgt} planned today" style="--f:${k[2]}"><i style="width:${Math.min(100,v/tgt*100)}%"></i></div></div></td>
     <td class="c">${o?'–':`${ph} <span class="small">${v>=e?'on pace':'needs '+nh}</span>`}</td>
     <td class="c">${o?'unknown':`${pj(v)} <span class="small">of ${tgt}</span>`}</td>
     <td><span class="pill ${k[0]}">${k[1]}</span></td></tr>`};
   const rows=T.map(t=>{const o=off(t),x=!!S.exp[t.id];
-    return line(`<span class="xp">${x?'▾':'▸'}</span><span class="strong">${t.n}</span>`,L.so[t.id],PLAN,o,'team',`data-exp="${t.id}" tabindex="0" role="button" aria-expanded="${x}"`,'last received '+L.last[t.id])+
-      (x?people(t,L).map(u=>line(u.c,u.so,UPD,u.off,'usr','',u.off&&!o?'no data for 3 days':'')).join(''):'')}).join('');
-  $('lmain').innerHTML=`<div class="ph"><h3 class="grow">Today so far · Day ${S.day} of ${DAYS} · as of 14:00</h3><span class="small">Only records already received are counted</span></div>
+    return line(`<span class="xp">${x?'▾':'▸'}</span><span class="strong">${t.n}</span>`,L.so[t.id],pl(t),o,'team',`data-exp="${t.id}" tabindex="0" role="button" aria-expanded="${x}"`,'last received '+L.last[t.id])+
+      (x?ppl(t).map((u,_,all)=>line(u.c,u.so,Math.round(pl(t)/all.length),u.off,'usr','',u.off&&!o?'no data for '+(u.days||3)+' day'+((u.days||3)>1?'s':''):'')).join(''):'')}).join('');
+  $('lmain').innerHTML=`<div class="ph"><h3 class="grow">Today so far · Day ${S.day} of ${DAYS} · as of ${at}</h3><span class="small">Only records already received are counted</span></div>
   <div class="pb">
-    <div class="strip">${ic(S.day===1?'flag':'clock')}<span>${S.day===1
+    <div class="strip">${ic(S.day===1?'flag':'clock')}<span>${RX?RX.liveStrip(L,day,camp):S.day===1
       ?`<b>Starting plan.</b> ${fmt(CAMP)} children · ${DAYS} days · ${NT} teams · 30 distributors · ${PLAN} a team a day · ${UPD} a distributor a day. First day: there is nothing earlier to compare with.`
       :`<b>Day 1 result.</b> ${fmt(L.before)} of ${fmt(day)} children (${Math.round(L.before/day*100)}%). ${fmt(day-L.before)} were not reached and sit in the remaining days.`}</span></div>
     <div class="kp k4">
-      <div><span class="label">Done so far</span><span class="big">${fmt(so)}</span><span class="small num">of ${fmt(expNow)} expected by 14:00 · ${Math.round(so/expNow*100)}%</span></div>
+      <div><span class="label">Done so far</span><span class="big">${fmt(so)}</span><span class="small num">of ${fmt(expNow)} expected by ${at} · ${Math.round(so/expNow*100)}%</span></div>
       <div><span class="label">End of day at this pace</span><span class="big">${fmt(proj)}</span><span class="small num">of ${fmt(day)} planned today · ${Math.round(proj/day*100)}%</span></div>
-      <div><span class="label">Campaign so far</span><span class="big">${Math.round(cum/CAMP*100)}%</span><span class="small num">${fmt(cum)} of ${fmt(CAMP)} children</span></div>
+      <div><span class="label">Campaign so far</span><span class="big">${Math.round(cum/camp*100)}%</span><span class="small num">${fmt(cum)} of ${fmt(camp)} children</span></div>
       <div><span class="label">Finish at this pace</span><span class="big">Day ${fin}</span><span class="small">Planned end: Day ${DAYS} · ${left} days left after today</span></div>
     </div>
   </div>
   <table class="lt"><thead><tr><th>Team / person</th><th>Done so far</th><th class="c">Per hour</th><th class="c">End of day at this pace</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>
-  <div class="foot"><span class="small grow">Click a team to see its people. The mark on each bar is where it should be by 14:00. People are shown by code only.</span></div>`;
-  const beh=T.filter(t=>!off(t)&&L.so[t.id]<PLAN*NOW*.95),far=beh.filter(t=>L.so[t.id]<PLAN*NOW*.6),mid=beh.filter(t=>!far.includes(t));
-  const today=far.map(t=>`<li><b>${t.n}</b> needs ${Math.ceil((PLAN-L.so[t.id])/HL)} an hour to reach ${PLAN} today and has done ${Math.round(L.so[t.id]/HN)} an hour. It will not catch up today: ${beh.length<NT-L.off.length?`move part of its afternoon area to ${best.n}.`:'plan its gap into the days left.'}</li>`).join('')+(mid.length?`<li><b>${mid.map(t=>t.n).join(', ')}</b> ${mid.length>1?'are':'is'} behind by less. ${mid.length>1?'Each needs':'It needs'} ${Math.min(...mid.map(t=>Math.ceil((PLAN-L.so[t.id])/HL)))} to ${Math.max(...mid.map(t=>Math.ceil((PLAN-L.so[t.id])/HL)))} an hour for the rest of the day. Call the team leads and check what is slowing them.</li>`:'');
+  <div class="foot"><span class="small grow">Click a team to see its people. The mark on each bar is where it should be by ${at}. People are shown by code only.</span></div>`;
+  const beh=T.filter(t=>!off(t)&&L.so[t.id]<pl(t)*now*.95),far=beh.filter(t=>L.so[t.id]<pl(t)*now*.6),mid=beh.filter(t=>!far.includes(t));
+  const today=far.map(t=>`<li><b>${t.n}</b> needs ${Math.ceil((pl(t)-L.so[t.id])/hl)} an hour to reach ${pl(t)} today and has done ${Math.round(L.so[t.id]/hn)} an hour. It will not catch up today: ${beh.length<T.length-L.off.length?`move part of its afternoon area to ${best.n}.`:'plan its gap into the days left.'}</li>`).join('')+(mid.length?`<li><b>${mid.map(t=>t.n).join(', ')}</b> ${mid.length>1?'are':'is'} behind by less. ${mid.length>1?'Each needs':'It needs'} ${Math.min(...mid.map(t=>Math.ceil((pl(t)-L.so[t.id])/hl)))} to ${Math.max(...mid.map(t=>Math.ceil((pl(t)-L.so[t.id])/hl)))} an hour for the rest of the day. Call the team leads and check what is slowing them.</li>`:'');
   $('lside').innerHTML=`<div class="ph"><h3 class="grow">If the day continues like this</h3></div>
   <div class="pb">
     <span class="label">What this assumes</span>
     <ul class="lst">
-      <li>It is 14:00. The field day runs 08:00 to 18:00, so 60% of it has passed.</li>
-      <li>Each team keeps the pace of its last 6 hours until 18:00.</li>
-      <li>${S.day===1?'There are no earlier days, so the campaign estimate uses today only. Treat it as a first estimate.':'Campaign pace is the average of Day 1 and today at this pace.'}</li>
-      ${L.off.length?`<li>${L.off.map(i=>TO[i]).join(', ')} has sent nothing today. It counts as 0 until it syncs; the real figure could be up to ${PLAN}.</li>`:''}
+      <li>It is ${at}. The field day runs 08:00 to 18:00, so ${Math.round(now*100)}% of it has passed.</li>
+      <li>Each team keeps the pace of its last ${hn} hours until 18:00.</li>
+      <li>${S.day===1?'There are no earlier days, so the campaign estimate uses today only. Treat it as a first estimate.':RX?'Campaign pace is the average of the earlier days and today at this pace.':'Campaign pace is the average of Day 1 and today at this pace.'}</li>
+      ${L.off.length?`<li>${L.off.map(i=>TO[i]).join(', ')} has sent nothing today. It counts as 0 until it syncs; the real figure could be up to ${fmt(offMax)}.</li>`:''}
       <li>A team can do about ${CAP} a day (assumed).</li>
     </ul>
     <span class="label">Risk if nothing changes</span>
     <div class="riskbox">
       <span><b>Today:</b> about ${fmt(short)} children planned for today are not reached and move into the ${left} days left.</span>
       <span><b>Campaign:</b> about ${fmt(unre)} children are still unreached when the campaign closes on Day ${DAYS}. The work would run to Day ${fin}.</span>
-      <span><b>Gap in pace:</b> teams now average ${avgT} a day each. Finishing on time needs ${need}.</span>
+      <span><b>Gap in pace:</b> ${RX?'the teams together now average '+fmt(avgT)+' a day':'teams now average '+avgT+' a day each'}. Finishing on time needs ${fmt(need)}.</span>
     </div>
-    ${today?`<span class="label">For the rest of today · 4 hours left</span><ul class="lst">${today}</ul>`:''}
+    ${today?`<span class="label">For the rest of today · ${hl} hours left</span><ul class="lst">${today}</ul>`:''}
     <span class="label">Ways to finish in the ${left} days left</span>
-    <div class="opt"><div class="row between"><span class="strong">Raise the daily target</span><span class="pill ${need<=CAP?'p-ok':'p-high'}">${need<=CAP?'Fits capacity':'Above capacity'}</span></div><span>Each team does <b>${need}</b> a day on Days ${d0} to ${DAYS}, instead of ${PLAN}. That is ${Math.ceil(need/5)} a distributor a day instead of ${UPD}.</span></div>
-    <div class="opt"><div class="row between"><span class="strong">Ask for one more day</span><span class="pill p-info">Needs approval</span></div><span>Each team does <b>${need1}</b> a day over ${left+1} days. The campaign manager decides.</span></div>
-    <div class="opt"><div class="row between"><span class="strong">Add a person to the two slowest teams</span><span class="pill p-info">Needs people</span></div><span>${slow.map(t=>t.n).join(' and ')} get one more distributor each (about +90 a day each, assumed). The other teams then need <b>${need2}</b> a day.</span></div>
-    ${L.off.length?`<div class="opt"><div class="row between"><span class="strong">Get ${L.off.map(i=>TO[i]).join(', ')} synced first</span><span class="pill p-med">Unknown</span></div><span>Up to ${PLAN} children may already be done. These figures change once the data arrives.</span></div>`:''}
+    <div class="opt"><div class="row between"><span class="strong">Raise the daily target</span><span class="pill ${need<=capAll?'p-ok':'p-high'}">${need<=capAll?'Fits capacity':'Above capacity'}</span></div><span>${RX?'All teams together do':'Each team does'} <b>${fmt(need)}</b> a day on Days ${d0} to ${DAYS}, instead of ${RX?fmt(day):PLAN}.${RX?' That is '+Math.round(need/day*100)+'% of each team\'s daily plan.':' That is '+Math.ceil(need/5)+' a distributor a day instead of '+UPD+'.'}</span></div>
+    <div class="opt"><div class="row between"><span class="strong">Ask for one more day</span><span class="pill p-info">Needs approval</span></div><span>${RX?'All teams together do':'Each team does'} <b>${fmt(need1)}</b> a day over ${left+1} days. The campaign manager decides.</span></div>
+    <div class="opt"><div class="row between"><span class="strong">Add a person to the two slowest teams</span><span class="pill p-info">Needs people</span></div><span>${slow.map(t=>t.n).join(' and ')} get one more distributor each (about +90 a day each, assumed). ${RX?'All teams together then need':'The other teams then need'} <b>${fmt(need2)}</b> a day.</span></div>
+    ${L.off.length?`<div class="opt"><div class="row between"><span class="strong">Get ${L.off.map(i=>TO[i]).join(', ')} synced first</span><span class="pill p-med">Unknown</span></div><span>Up to ${fmt(offMax)} children may already be done. These figures change once the data arrives.</span></div>`:''}
   </div>
   <div class="foot"><button class="btn brand grow" data-toclose="1">Decide these in Close the day${ic('arrow')}</button></div>`;
 }
@@ -819,8 +820,8 @@ function drawView(){
   const n=$('daynote');n.hidden=!RO()||S.view==='end';
   n.innerHTML=ic('info')+'<span><b>Day '+S.day+' is closed: view only.</b> It shows what was recorded and decided that day. Switch to Day '+TODAY+' to work on today.</span>';
   if(sm)drawSum();
-  if(lv){const L=LIVE[S.day];drawLive();$('runinfo').textContent='Live · 14:00 · records received so far';
-    $('statusline').innerHTML=`<span class="pill p-info">As of 14:00</span><span class="pill ${L.off.length?'p-high':'p-ok'}">${L.off.length?L.off.length+' team not synced':'All teams sending'}</span>${L.offU.length?'<span class="pill p-med">1 person silent for 3 days</span>':''}`;}
+  if(lv){const L=LIVE[S.day],at=L.at||'14:00';drawLive();$('runinfo').textContent='Live · '+at+' · records received so far';
+    $('statusline').innerHTML=`<span class="pill p-info">As of ${at}</span><span class="pill ${L.off.length?'p-high':'p-ok'}">${L.off.length?L.off.length+' team not synced':'All teams sending'}</span>${L.offU.length?'<span class="pill p-med">'+(RX?L.offU.length+(L.offU.length>1?' people':' person')+' silent today':'1 person silent for 3 days')+'</span>':''}`;}
 }
 $('views').onclick=e=>{const b=e.target.closest('[data-v]');if(b){S.view=b.dataset.v;save();draw();}};
 $('days').onclick=e=>{const b=e.target.closest('[data-d]');if(b){setDay(+b.dataset.d);save();draw();}};

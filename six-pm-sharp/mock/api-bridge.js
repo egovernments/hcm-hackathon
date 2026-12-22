@@ -3,8 +3,9 @@
 // On sample data: today's decisions, plan changes, the second run and the plan confirmation are written through
 // the API and restored on reload; the figures on screen are the mock's, which the sample data matches.
 // On real data: the teams, figures, risks, actions and summaries of Close the day and Day summary come from the API.
-// Today so far and Campaign summary are not on the API yet and are switched off.
-/* global S, T, R, TD, RD, TO, TODAY:writable, DAYS:writable, RX:writable, draw, log, esc, gbl, ic */
+// Today so far reads the API where the data source has it. Campaign summary is not on the API yet and is switched off.
+// /?reset=1 starts today again: always on sample data, on real data only when the service was started with DEMO_RESET=1.
+/* global S, T, R, TD, RD, TO, LIVE, fmt, TODAY:writable, DAYS:writable, RX:writable, draw, log, esc, gbl, ic */
 (() => {
   let DAY = 2, base = '/api/days/2', real = false;
   let KEY = {r1: 'nothing_received:T6', r2: 'missed_children:Village 12', r3: 'coverage_below_plan:T4', r4: 'outside_assigned_area:Village 9',
@@ -12,6 +13,7 @@
   let SENSITIVE = {r4: 2}; // an action that affects a person's pay: the supervisor must confirm
   let connected = false, last = null, queue = Promise.resolve(), failed = '';
   const views = {}, sums = {};
+  let liveOn = false, resetNote = '';
 
   const chip = document.createElement('div');
   chip.id = 'sps-chip';
@@ -76,6 +78,14 @@
     return stateOf(v, RD[d]);
   }
 
+  function takeLive(d, v) { // Today so far: one day's figures in the shape the screen draws
+    const by = (f) => Object.fromEntries(v.teams.map((t) => [t.id, f(t)]));
+    LIVE[d] = {before: v.done_before, so: by((t) => t.so_far), last: by((t) => esc(t.last)), off: v.teams.filter((t) => t.silent).map((t) => t.id),
+      offU: v.teams.filter((t) => !t.silent).flatMap((t) => t.people.filter((p) => p.silent).map((p) => p.code)),
+      people: by((t) => t.people.map((p) => ({c: esc(p.code), so: p.so_far, off: p.silent, days: p.days_silent}))),
+      at: esc(v.as_of), share: v.day_share, hp: v.hours_passed, hl: v.hours_left};
+  }
+
   function show(d) { // put a day's tables and state on screen
     T.splice(0, T.length, ...TD[d]);
     R.splice(0, R.length, ...RD[d]);
@@ -94,10 +104,15 @@
     base = '/api/days/' + DAY;
     const days = health.days.filter((d) => d <= DAY);
     S.days = {};
+    if (new URLSearchParams(location.search).get('reset') === '1') {
+      try { await call('POST', base + '/reset', {}); resetNote = ' · day started again'; } catch (e) { resetNote = ' · not reset: ' + e.message; }
+    }
+    liveOn = true;
     for (const d of days) {
       say('Reading Day ' + d + ' from the service…');
       S.days[d] = take(d, await call('GET', '/api/days/' + d));
       sums[d] = await call('GET', '/api/days/' + d + '/summary');
+      try { if (liveOn) takeLive(d, await call('GET', '/api/days/' + d + '/live')); } catch (e) { liveOn = false; }
     }
     const v = views[DAY];
     TODAY = DAY;
@@ -114,6 +129,12 @@
         const pace = ((views[S.day].done_before || 0) + tot) / S.day;
         return pace > 0 ? Math.ceil(T.reduce((a, t) => a + t.plan, 0) * DAYS / pace) : '?';
       },
+      liveStrip(L, day, camp) {
+        const n = T.reduce((a, t) => a + (L.people[t.id] || []).length, 0), head = fmt(camp) + ' children · ' + DAYS + ' days · ' + T.length + ' teams · ' + n + ' people seen so far';
+        return S.day === 1 ? '<b>Starting plan.</b> ' + head + '. First day: there is nothing earlier to compare with.'
+          : '<b>Before today.</b> ' + fmt(L.before) + ' of ' + fmt(day * (S.day - 1)) + ' children planned (' + Math.round(L.before / (day * (S.day - 1)) * 100) + '%). ' +
+            fmt(Math.max(0, day * (S.day - 1) - L.before)) + ' were not reached and sit in the remaining days.';
+      },
       targetNote: 'Each team\'s campaign target, spread evenly over ' + DAYS + ' days',
       quiet() {
         const q = R.filter((r) => r.rule === 'person_no_data'), miss = views[S.day].not_read || [];
@@ -129,22 +150,22 @@
     };
     keysOf();
     show(DAY);
-    if (S.view !== 'sum') S.view = 'close';
+    if (S.view === 'end' || (S.view === 'live' && !liveOn)) S.view = 'close';
     document.getElementById('days').innerHTML = days.map((d) => '<button data-d="' + d + '">Day ' + d + '</button>').join('');
     const label = document.querySelector('#daywrap .small');
     if (label) label.textContent = 'Day';
     document.querySelectorAll('#views button').forEach((b) => {
-      if (b.dataset.v === 'live' || b.dataset.v === 'end') { b.disabled = true; b.style.opacity = '.45'; b.title = 'Not on real data yet'; }
+      if ((b.dataset.v === 'live' && !liveOn) || b.dataset.v === 'end') { b.disabled = true; b.style.opacity = '.45'; b.title = 'Not on real data yet'; }
     });
     const note = document.querySelector('.note'), lede = document.querySelector('.lede');
     if (note) note.textContent = 'Web console: real campaign data, counts only · the phone screens below are still a mock';
-    if (lede) lede.textContent = 'Close the day and Day summary read the service. Today so far and Campaign summary are not on real data yet.';
+    if (lede) lede.textContent = (liveOn ? 'Today so far, Close the day and Day summary read the service.' : 'Close the day and Day summary read the service. Today so far is not on this data source.') + ' Campaign summary is not on real data yet.';
     const crumb = document.querySelector('.crumb');
     if (crumb) crumb.innerHTML = 'HCM Console › ' + esc(v.campaign || 'Campaign') + ' › <b id="crumbday"></b>';
     last = snap();
     connected = true;
     draw();
-    say('Connected to the service · ' + v.source + ' data · Day ' + DAY + ' · run ' + v.run.number);
+    say('Connected to the service · ' + v.source + ' data · Day ' + DAY + ' · run ' + v.run.number + resetNote);
   }
 
   async function push(prev, cur) {
