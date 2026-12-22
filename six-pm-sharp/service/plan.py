@@ -35,12 +35,13 @@ def build(facts, recs, decisions, changes=None, with_changes=True):
             v += gap
             parts.append(f"-{-gap} ahead")
             why = f"{t['planned']} planned, {-gap} already done ahead of plan"
-        base = len(parts)
+        then = []  # what changes the target after that, in words a team lead can read
         for r, a in _chosen(recs, decisions):
             fx = (a.get("fx") or {}).get(t["id"])
             if fx:
                 v += fx
                 parts.append(f"{'+' if fx > 0 else '-'}{abs(fx)} {r['place']}")
+                then.append(f"{'take on' if fx > 0 else 'hand over'} {abs(fx)} ({r['name'].lower()}, {r['place']})")
             cap += (a.get("cap") or {}).get(t["id"], 0)
             if a.get("tell_team") and a.get("team") == t["id"]:
                 tell.append(a["tell_team"])
@@ -48,15 +49,18 @@ def build(facts, recs, decisions, changes=None, with_changes=True):
             if m["to"] == t["id"]:
                 v += m["n"]
                 parts.append(f"+{m['n']} from {names[m['from']]}")
+                then.append(f"take on {m['n']} from {names[m['from']]}")
             if m["from"] == t["id"]:
                 v -= m["n"]
                 parts.append(f"-{m['n']} to {names[m['to']]}")
+                then.append(f"hand over {m['n']} to {names[m['to']]}")
         adj = changes["adjust"].get(t["id"], 0)
         if adj:
             v += adj
             parts.append(f"{'+' if adj > 0 else '-'}{abs(adj)} by you")
+            then.append(f"{abs(adj)} {'more' if adj > 0 else 'fewer'} set by your supervisor")
         target = max(0, v)
-        first = f"Reach {target} children: {why}" + (f", then {', '.join(parts[base:])}." if parts[base:] else ".")
+        first = f"Reach {target} children: {why}" + (f". Then {', '.join(then)}." if then else ".")
         sync_first = ["Sync your devices before starting."] if t["sync"] == "none" else []
         out.append(dict(id=t["id"], name=t["name"], planned=t["planned"], done=t["done"], sync=t["sync"],
                         raw=v, target=target, parts=parts, capacity=cap, tell=tell, next=[first, *sync_first, *tell]))

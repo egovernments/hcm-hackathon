@@ -37,7 +37,10 @@ class PlanTest(unittest.TestCase):
             self.assertTrue(t["next"][0].startswith(f"Reach {t['target']} children: "), t["id"])
             self.assertEqual(t["next"][-len(t["tell"]):] if t["tell"] else [], t["tell"], t["id"])
         t2 = next(t for t in plan.build(facts, recs, {}, dict(adjust=dict(T2=10), moves=[])) if t["id"] == "T2")
-        self.assertEqual(t2["next"], ["Reach 370 children: as planned, then +10 by you."])
+        self.assertEqual(t2["next"], ["Reach 370 children: as planned. Then 10 more set by your supervisor."])
+        moved = {t["id"]: t["next"][0] for t in plan.build(facts, recs, {"coverage_below_plan:T4": dict(action=0)})}
+        self.assertEqual(moved["T4"], "Reach 460 children: 360 planned and 173 not reached today. Then hand over 73 (coverage below plan, Team 4).")
+        self.assertIn("Then take on 73 (coverage below plan, Team 4).", " ".join(moved.values()))
 
     def test_a_move_between_teams_keeps_the_total(self):
         facts, recs = setup()

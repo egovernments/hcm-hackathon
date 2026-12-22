@@ -246,7 +246,13 @@
       const d = await call('POST', base + '/plan/confirm', {});
       text = 'Plan stored by the service as version ' + d.plan.versions[d.plan.versions.length - 1].version;
     }
-    if (real) sums[DAY] = await call('GET', base + '/summary');
+    if (real) {
+      sums[DAY] = await call('GET', base + '/summary');
+      const before = JSON.stringify(views[DAY].plan.teams.map((t) => t.next));
+      views[DAY].plan = (await call('GET', base)).plan; // the service's plan after this change, for the "next" lines
+      const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '');
+      if (!typing && before !== JSON.stringify(views[DAY].plan.teams.map((t) => t.next))) draw();
+    }
     return text;
   }
 
