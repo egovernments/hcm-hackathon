@@ -2,6 +2,7 @@ package org.egov.fieldwatch.engine;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
@@ -48,7 +49,8 @@ class EngineRunnerTest {
     private final RuleBook rules = mock(RuleBook.class);
     private final FindingStore store = mock(FindingStore.class);
     private final DemoSupervisors demo = mock(DemoSupervisors.class);
-    private final EngineRunner runner = new EngineRunner(properties, source, day, rules, store, demo);
+    private final HcmDatabase hcm = mock(HcmDatabase.class);
+    private final EngineRunner runner = new EngineRunner(properties, source, hcm, day, rules, store, demo);
 
     private static FieldWatchProperties settings(String databaseUrl) {
         return new FieldWatchProperties("", ZONE, "aa", "CMP-1", DAY, List.of(), List.of(), 0, 0, databaseUrl);
@@ -58,6 +60,7 @@ class EngineRunnerTest {
     void oneFinding() {
         runner.pause = Duration.ZERO;
         when(source.loadDay()).thenReturn(List.of(DELIVERY));
+        when(hcm.areas()).thenReturn(Map.of("p1", "d1/b1/a1/", "p2", "d1/b2/a9/"));
         when(rules.enabled()).thenReturn(List.of(FINDING.rule()));
         when(rules.run(any(), any(), any(), any())).thenReturn(List.of(FINDING));
     }
@@ -132,14 +135,14 @@ class EngineRunnerTest {
 
     @Test
     void supervisorsAreMadeBeforeTheFirstFlag() {
-        doThrow(new IllegalStateException("away")).doNothing().when(demo).seed(any());
+        doThrow(new IllegalStateException("away")).doNothing().when(demo).seed(any(), any());
         assertThat(statesAfter(1)).containsExactly("failed");
         assertThat(day.isLoaded()).isFalse();
         verify(store, never()).save(any(), any());
 
         assertThat(statesAfter(1)).containsExactly("ready");
         InOrder order = inOrder(demo, store);
-        order.verify(demo, times(2)).seed(List.of("d1/b1/a1/"));
+        order.verify(demo, times(2)).seed(eq(List.of("d1/b1/a1/")), argThat(areas -> areas.contains("d1/b2/a9/")));
         order.verify(store).save(FINDING, CLOCK);
     }
 
@@ -155,7 +158,7 @@ class EngineRunnerTest {
 
     @Test
     void waitsQuietlyUntilADatabaseIsSet() {
-        EngineRunner idle = new EngineRunner(settings(""), source, day, rules, store, demo);
+        EngineRunner idle = new EngineRunner(settings(""), source, hcm, day, rules, store, demo);
         idle.tick();
         assertThat(idle.state()).isEqualTo("not_configured");
         verify(source, never()).loadDay();

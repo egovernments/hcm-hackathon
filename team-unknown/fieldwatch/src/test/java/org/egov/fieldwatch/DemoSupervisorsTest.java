@@ -53,7 +53,7 @@ class DemoSupervisorsTest {
 
     @Test
     void makesOneSupervisorPerBlockAndDistrict() {
-        demo.seed(DAY);
+        demo.seed(DAY, List.of());
         assertThat(rows()).containsExactly(
                 "fs-001 d1/b1/ 1", "fs-002 d1/b2/ 1", "fs-003 d2/b3/ 1", "tester d1/b1/ 1",
                 "ds-01 d1/ 2", "ds-02 d2/ 2",
@@ -63,7 +63,7 @@ class DemoSupervisorsTest {
 
     @Test
     void aFlagAreaFindsOnePersonAtEachLevel() {
-        demo.seed(DAY);
+        demo.seed(DAY, List.of());
         List<String> people = db.sql("""
                 SELECT level || ' ' || user_id FROM assignment WHERE starts_with('d1/b2/a3/', area_path) ORDER BY level""")
                 .query(String.class).list();
@@ -72,15 +72,37 @@ class DemoSupervisorsTest {
 
     @Test
     void startingTwiceAddsNothing() {
-        demo.seed(DAY);
+        demo.seed(DAY, List.of());
         List<String> first = rows();
-        demo.seed(List.of("d9/b9/a9/"));
+        demo.seed(DAY, DAY);
         assertThat(rows()).isEqualTo(first);
+    }
+
+    /** A coverage flag is about an area nobody visited, so its block may have no delivery at all. */
+    @Test
+    void aBlockWithoutADeliveryGetsASupervisorToo() {
+        demo.seed(DAY, List.of("d1/b0/a7/", "d3/b9/a9/", "d4//", "/b5/a5/"));
+        assertThat(rows()).contains("fs-001 d1/b0/ 1", "fs-005 d3/b9/ 1", "ds-03 d3/ 2", "cm d3/ 3", "tester d1/b1/ 1").hasSize(12);
+    }
+
+    @Test
+    void aLaterStartAddsWhatIsMissingAndKeepsEveryNumber() {
+        demo.seed(DAY, List.of());
+        List<String> first = rows();
+        demo.seed(DAY, List.of("d0/b0/a0/"));
+        assertThat(rows()).containsAll(first).contains("fs-004 d0/b0/ 1", "ds-03 d0/ 2", "cm d0/ 3").hasSize(first.size() + 3);
+    }
+
+    @Test
+    void theAssignmentsOfARealCampaignAreLeftAlone() {
+        db.sql("INSERT INTO assignment (user_id, area_path, level, email) VALUES ('a.person', 'd1/', 2, 'x@example.invalid')").update();
+        demo.seed(DAY, DAY);
+        assertThat(rows()).containsExactly("a.person d1/ 2");
     }
 
     @Test
     void demoUsersSignInWithTheDemoPasswordAndSeeOnlyTheirAreas() throws Exception {
-        demo.seed(DAY);
+        demo.seed(DAY, List.of());
         String tester = TestUsers.signIn(mvc, "tester");
         mvc.perform(get("/api/me").header("Authorization", "Bearer " + tester))
                 .andExpect(jsonPath("$.user_id").value("tester")).andExpect(jsonPath("$.areas[0]").value("d1/b1/"))

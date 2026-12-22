@@ -1,13 +1,17 @@
 package org.egov.fieldwatch.auth;
 
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.egov.fieldwatch.config.FieldWatchProperties;
+import org.egov.fieldwatch.engine.HcmDatabase;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -22,12 +26,14 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>cm: level 3, every district</li>
  *   <li>tester: level 1 on the block with the most deliveries, the test login for judges and the feedback bot</li>
  * </ul>
- * User ids are numbered, so no real area code ever reaches Git or a log. Runs only when the assignment table is empty.
+ * User ids are numbered, so no real area code ever reaches Git or a log. Runs at every start and adds what is missing, so
+ * numbers given earlier stay the same. A table with any other user belongs to a real campaign and is left alone.
  * FIELDWATCH_DEMO_LEVELS can name the boundary levels instead, for a state whose hierarchy is different.
  */
 @Component
 public class DemoSupervisors {
     static final String TESTER = "tester";
+    private static final Pattern DEMO_USER = Pattern.compile("fs-\\d+|ds-\\d+|cm|" + TESTER);
     private static final Logger log = LoggerFactory.getLogger(DemoSupervisors.class);
 
     private final DemoProperties properties;
@@ -54,28 +60,46 @@ public class DemoSupervisors {
         districtParts = area.indexOf(levels.get(1)) + 1;
     }
 
-    /** @param deliveryAreas the area path of every delivery in the day, repeats included */
+    /**
+     * @param deliveryAreas the area path of every delivery in the day, repeats included
+     * @param campaignAreas every area of the campaign. A coverage flag is about an area nobody visited, so it is not in the first list
+     */
     @Transactional
-    public void seed(List<String> deliveryAreas) {
+    public void seed(List<String> deliveryAreas, Collection<String> campaignAreas) {
         if (!properties.enabled() || deliveryAreas.isEmpty()) return;
-        if (db.sql("SELECT count(*) FROM assignment").query(Long.class).single() > 0) return;
+        List<Row> rows = db.sql("SELECT user_id, area_path FROM assignment")
+                .query((rs, n) -> new Row(rs.getString(1), rs.getString(2))).list();
+        if (rows.stream().anyMatch(r -> !DEMO_USER.matcher(r.userId()).matches())) return;
 
         Map<String, Long> deliveriesPerBlock = deliveryAreas.stream()
                 .collect(Collectors.groupingBy(this::block, TreeMap::new, Collectors.counting()));
-        TreeSet<String> districts = deliveriesPerBlock.keySet().stream().map(this::district)
-                .collect(Collectors.toCollection(TreeSet::new));
+        TreeSet<String> blocks = new TreeSet<>(deliveriesPerBlock.keySet());
+        campaignAreas.stream().filter(HcmDatabase::isWholePath).map(this::block).forEach(blocks::add);
+        TreeSet<String> districts = blocks.stream().map(this::district).collect(Collectors.toCollection(TreeSet::new));
 
-        int n = 0;
-        for (String block : deliveriesPerBlock.keySet()) add("fs-%03d".formatted(++n), block, 1);
-        n = 0;
-        for (String district : districts) add("ds-%02d".formatted(++n), district, 2);
-        for (String district : districts) add("cm", district, 3);
-        String busiest = deliveriesPerBlock.entrySet().stream()
-                .max(Map.Entry.<String, Long>comparingByValue().thenComparing(Map.Entry.comparingByKey(Comparator.reverseOrder())))
-                .map(Map.Entry::getKey).orElseThrow();
-        add(TESTER, busiest, 1);
-        log.info("Demo supervisors added: {} field, {} district, 1 campaign manager, 1 tester",
-                deliveriesPerBlock.size(), districts.size());
+        int field = addMissing("fs-%03d", blocks, 1, rows);
+        int district = addMissing("ds-%02d", districts, 2, rows);
+        for (String area : districts) add("cm", area, 3);
+        if (rows.stream().noneMatch(r -> r.userId().equals(TESTER))) {
+            String busiest = deliveriesPerBlock.entrySet().stream()
+                    .max(Map.Entry.<String, Long>comparingByValue().thenComparing(Map.Entry.comparingByKey(Comparator.reverseOrder())))
+                    .map(Map.Entry::getKey).orElseThrow();
+            add(TESTER, busiest, 1);
+        }
+        if (field + district > 0) log.info("Demo supervisors added: {} field, {} district", field, district);
+    }
+
+    private record Row(String userId, String areaPath) {}
+
+    /** Gives the areas nobody has yet the next free numbers. */
+    private int addMissing(String format, Set<String> areas, int level, List<Row> rows) {
+        List<Row> same = rows.stream().filter(r -> r.userId().startsWith(format.substring(0, 3))).toList();
+        Set<String> taken = same.stream().map(Row::areaPath).collect(Collectors.toSet());
+        int last = same.stream().mapToInt(r -> Integer.parseInt(r.userId().substring(3))).max().orElse(0), added = 0;
+        for (String area : areas) {
+            if (!taken.contains(area)) add(format.formatted(last + ++added), area, level);
+        }
+        return added;
     }
 
     private void add(String userId, String areaPath, int level) {

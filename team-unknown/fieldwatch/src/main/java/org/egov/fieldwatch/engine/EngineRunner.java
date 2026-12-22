@@ -27,6 +27,7 @@ public class EngineRunner {
 
     private final FieldWatchProperties properties;
     private final DeliverySource source;
+    private final HcmDatabase hcm;
     private final CampaignDay day;
     private final RuleBook rules;
     private final FindingStore store;
@@ -39,10 +40,11 @@ public class EngineRunner {
     private Instant lastRun;
     private volatile String state = "not_configured";
 
-    EngineRunner(FieldWatchProperties properties, DeliverySource source, CampaignDay day, RuleBook rules, FindingStore store,
-                 DemoSupervisors demo) {
+    EngineRunner(FieldWatchProperties properties, DeliverySource source, HcmDatabase hcm, CampaignDay day, RuleBook rules,
+                 FindingStore store, DemoSupervisors demo) {
         this.properties = properties;
         this.source = source;
+        this.hcm = hcm;
         this.day = day;
         this.rules = rules;
         this.store = store;
@@ -67,7 +69,8 @@ public class EngineRunner {
                 List<Delivery> rows = source.loadDay();
                 if (rows.isEmpty()) throw new IllegalStateException("No deliveries found for FIELDWATCH_DAY");
                 log.info("Loaded {} deliveries", rows.size());
-                demo.seed(rows.stream().map(Delivery::areaPath).toList()); // before the first flag, so it has a supervisor
+                // Before the first flag, so it has a supervisor. An area without a single delivery needs one too.
+                demo.seed(rows.stream().map(Delivery::areaPath).toList(), hcm.areas().values());
                 day.load(rows);
             }
             Instant now = day.now();
