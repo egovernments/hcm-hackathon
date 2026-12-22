@@ -213,7 +213,8 @@ export async function validateMissingBoundaryFromParent(requestBody : any) {
   requestBody.boundariesCombined = allCurrentCampaignBoundaries;
 }
 
-const getAllBoundariesFromCampaign = async (campaignDetails: any) => {
+/** The campaign's boundaries, with the children that includeAllChildren stands for added. */
+export const getAllBoundariesFromCampaign = async (campaignDetails: any) => {
   const relationship = await searchBoundaryRelationshipData(
     campaignDetails?.tenantId,
     campaignDetails?.hierarchyType,

@@ -228,6 +228,23 @@ describe('createLevelBulk', () => {
         expect(byCode('C').status).toBe(dataRowStatuses.completed);
         expect(byCode('D').status).toBe(dataRowStatuses.completed);
     });
+
+    it('sends each boundary of an integrated campaign only its own tasks', async () => {
+        httpRequestMock.mockImplementation(async (url: string, body: any) => {
+            if (url.includes('project/create')) return { Project: body.Projects.map((p: any) => ({ id: `id-${p.address.boundary}`, address: { boundary: p.address.boundary } })) } as any;
+            return {} as any;
+        });
+        const task = (code: string) => ({ code, name: code, startDate: 1, endDate: 2, projectType: { id: `id-${code}`, code, beneficiaryType: 'INDIVIDUAL', cycles: [{ id: 1, deliveries: [{ doseCriteria: [{ condition: 'age<60', ProductVariants: [{ productVariantId: `P-${code}` }] }] }] }] } });
+        const boundaryMap: any = {
+            A: { type: 'v', parent: null, integratedTasks: [task('MALARIA'), task('POLIO')] },
+            B: { type: 'v', parent: null, integratedTasks: [task('VITAMIN_A')] },
+        };
+        await createLevelBulk([boundaryRow('A'), boundaryRow('B')] as any, 'tn', 'CMP-1', targetConfig, projectCreateBody, Projects, boundaryMap, 'u', new Map(), {} as any);
+        const sent = httpRequestMock.mock.calls.find(([u]) => String(u).includes('project/create'))![1].Projects;
+        const codesOf = (boundary: string) => sent.find((p: any) => p.address.boundary === boundary).additionalDetails.interventions.map((t: any) => t.code);
+        expect(codesOf('A')).toEqual(['MALARIA', 'POLIO']);
+        expect(codesOf('B')).toEqual(['VITAMIN_A']);
+    });
 });
 
 describe('fetchAllProjectsByReferenceId', () => {

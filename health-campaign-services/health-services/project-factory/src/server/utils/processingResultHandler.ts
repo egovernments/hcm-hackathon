@@ -11,6 +11,8 @@ import { populateBoundariesRecursively, getLocalizedName, enrichAndPersistCampai
 import { getLocalisationModuleName } from './localisationUtils';
 import Localisation from '../controllers/localisationController/localisation.controller';
 import { enrichProjectDetailsFromCampaignDetails } from './transforms/projectTypeUtils';
+import { getProductVariantIds, isIntegratedCampaign, resolveBoundaryTasks, withIntegratedTasks } from './integratedCampaignUtils';
+import { ProjectBoundaryNode } from '../config/models/integratedCampaign';
 import { confirmProjectParentCreation } from '../api/campaignApis';
 import { httpRequest } from './request';
 import { fetchProjectsWithBoundaryCodeAndReferenceId } from './onGoingCampaignUpdateUtils';
@@ -751,9 +753,12 @@ async function processResourceBoundaryMappings(
 
         const boundaryCodes = boundaries.map(boundary => boundary.code).filter(Boolean);
 
-        // Cartesian product: every pvar id maps to every boundary.
+        // Every pvar id maps to every boundary, except in an integrated campaign, where a boundary
+        // gets only the products of its own tasks.
+        const boundaryTasks = isIntegratedCampaign(campaignDetails) ? resolveBoundaryTasks(campaignDetails, boundaries) : null;
         boundaryCodes.forEach(boundaryCode => {
-            pvarIds.forEach(pvarId => {
+            const boundaryPvarIds = boundaryTasks ? getProductVariantIds(boundaryTasks.get(boundaryCode) ?? []) : pvarIds;
+            boundaryPvarIds.forEach(pvarId => {
                 resourceBoundaryMappings.push({
                     pvarId,
                     boundaryCode,
@@ -2277,6 +2282,11 @@ async function createAndUpdateProjects(currentBoundaryData: any[], campaignDetai
         logger.info('Creating and updating projects...');
 
         const boundaryChildrenToTypeAndParentMap: any = getBoundaryChildrenToTypeAndParentMap(boundaries, currentBoundaryData);
+        if (isIntegratedCampaign(campaignDetails)) {
+            for (const [code, tasks] of resolveBoundaryTasks(campaignDetails, boundaries)) {
+                boundaryChildrenToTypeAndParentMap[code].integratedTasks = tasks;
+            }
+        }
 
         const { projectCreateBody, Projects } = await prepareProjectCreationContext(campaignDetails, requestInfo);
 
@@ -2420,7 +2430,7 @@ async function processProjectCreationInOrder(
     targetConfig: any,
     projectCreateBody: any,
     Projects: any,
-    boundaryMap: Record<string, { type: string; parent: string | null; projectId?: string }>,
+    boundaryMap: Record<string, ProjectBoundaryNode>,
     useruuid: string,
     requestInfo?: RequestInfo
 ) {
@@ -2500,10 +2510,10 @@ export async function fetchAllProjectsByReferenceId(campaignNumber: string, tena
 }
 
 /** Build the Project create payload for one boundary (address, parent id, targets, referenceID). */
-function buildProjectTemplateForBoundary(boundaryData: any, boundaryMap: Record<string, { type: string; parent: string | null; projectId?: string }>, targetConfig: any, Projects: any, campaignNumber: string, tenantId: string): any {
+function buildProjectTemplateForBoundary(boundaryData: any, boundaryMap: Record<string, ProjectBoundaryNode>, targetConfig: any, Projects: any, campaignNumber: string, tenantId: string): any {
     const data = boundaryData?.data;
     const boundaryCode = data?.[PROJECT_BOUNDARY_CODE];
-    const projectTemplate = JSON.parse(JSON.stringify(Projects[0]));
+    const projectTemplate = withIntegratedTasks(JSON.parse(JSON.stringify(Projects[0])), boundaryMap[boundaryCode]?.integratedTasks);
     projectTemplate.address = { tenantId, boundary: boundaryCode, boundaryType: boundaryMap[boundaryCode]?.type };
     const parent = boundaryMap?.[boundaryCode]?.parent;
     projectTemplate.parent = parent ? (boundaryMap?.[parent]?.projectId ?? null) : null;
@@ -2536,7 +2546,7 @@ export async function createLevelBulk(
     targetConfig: any,
     projectCreateBody: any,
     Projects: any,
-    boundaryMap: Record<string, { type: string; parent: string | null; projectId?: string }>,
+    boundaryMap: Record<string, ProjectBoundaryNode>,
     useruuid: string,
     existingByBoundary: Map<string, string>,
     requestInfo?: RequestInfo
@@ -2633,7 +2643,7 @@ async function processProjectCreationInOrderBulk(
     targetConfig: any,
     projectCreateBody: any,
     Projects: any,
-    boundaryMap: Record<string, { type: string; parent: string | null; projectId?: string }>,
+    boundaryMap: Record<string, ProjectBoundaryNode>,
     useruuid: string,
     requestInfo?: RequestInfo
 ): Promise<void> {
@@ -2657,7 +2667,7 @@ async function processProjectCreationInOrderBulk(
  */
 function groupBoundariesByLevel(
     sortedBoundaryData: any[], 
-    boundaryMap: Record<string, { type: string; parent: string | null; projectId?: string }>
+    boundaryMap: Record<string, ProjectBoundaryNode>
 ): any[][] {
     const boundariesByLevel: any[][] = [];
     const processedCodes = new Set<string>();
@@ -2703,7 +2713,7 @@ async function processLevelInBatches(
     targetConfig: any,
     projectCreateBody: any,
     Projects: any,
-    boundaryMap: Record<string, { type: string; parent: string | null; projectId?: string }>,
+    boundaryMap: Record<string, ProjectBoundaryNode>,
     useruuid: string,
     levelNumber: number,
     requestInfo?: RequestInfo
@@ -2765,7 +2775,7 @@ async function createSingleProject(
     targetConfig: any,
     projectCreateBody: any,
     Projects: any,
-    boundaryMap: Record<string, { type: string; parent: string | null; projectId?: string }>,
+    boundaryMap: Record<string, ProjectBoundaryNode>,
     useruuid: string,
     requestInfo?: RequestInfo
 ): Promise<void> {
@@ -2790,7 +2800,7 @@ async function createSingleProject(
             return;
         }
 
-        const projectTemplate = JSON.parse(JSON.stringify(Projects[0]));
+        const projectTemplate = withIntegratedTasks(JSON.parse(JSON.stringify(Projects[0])), boundaryMap[boundaryCode]?.integratedTasks);
 
         projectTemplate.address = {
             tenantId,

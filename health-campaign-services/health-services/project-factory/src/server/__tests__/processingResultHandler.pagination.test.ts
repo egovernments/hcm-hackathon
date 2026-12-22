@@ -310,3 +310,35 @@ describe('Boundary processing — paginated cascade parity', () => {
         expect(byCode['ROOT']?.TARGET_1).toBe(30);
     });
 });
+
+describe('Resource mapping — products per boundary', () => {
+    const rule = (code: string, productVariantId: string) => ({ id: code, code, beneficiaryType: 'INDIVIDUAL', resources: [{ productVariantId }], cycles: [{ id: 1, deliveries: [{ doseCriteria: [{ condition: 'age<60', ProductVariants: [{ productVariantId }] }] }] }] });
+    const boundaries = [{ code: 'ROOT' }, { code: 'A', parent: 'ROOT' }, { code: 'B', parent: 'ROOT' }];
+    const deliveryRules = [rule('SMC', 'P-SMC'), rule('POLIO', 'P-OPV')];
+    const integratedCampaign = {
+        tasks: [{ code: 'MALARIA', name: 'Malaria', projectType: 'SMC' }, { code: 'POLIO', name: 'Polio', projectType: 'POLIO' }],
+        boundaryTasks: [{ boundaryCode: 'A', tasks: [{ code: 'MALARIA' }, { code: 'POLIO' }] }, { boundaryCode: 'B', tasks: [{ code: 'POLIO' }] }],
+    };
+
+    const mappingsFor = async (additionalDetails: any): Promise<string[]> => {
+        jest.clearAllMocks();
+        searchCampaignMock.mockResolvedValue({ CampaignDetails: [{ ...baseCampaign, startDate: 1, endDate: 2, boundaries: [...boundaries], deliveryRules, additionalDetails }] } as any);
+        getRelatedMock.mockResolvedValue([] as any);
+        getRelatedWithUidMock.mockResolvedValue([] as any);
+        getMappingMock.mockResolvedValue([] as any);
+        mdmsMock.mockResolvedValue({ mdms: [{ data: { beneficiaries: [{ beneficiaryType: 'INDIVIDUAL', columns: ['T'] }] } }] } as any);
+        installSheetRouter({ BOUNDARY: [{ HCM_ADMIN_CONSOLE_BOUNDARY_CODE: 'A', T: 1 }, { HCM_ADMIN_CONSOLE_BOUNDARY_CODE: 'B', T: 1 }], FACILIT: [], USER: [] });
+        const saved = collectByTopic('save-map');
+        const { handleProcessingResult } = await import('../utils/processingResultHandler');
+        await handleProcessingResult(baseMsg());
+        return saved.filter((d: any) => d.type === 'resource').map((d: any) => `${d.boundaryCode}:${d.uniqueIdentifierForData}`).sort();
+    };
+
+    it('maps only the products a boundary delivers in an integrated campaign', async () => {
+        expect(await mappingsFor({ integratedCampaign })).toEqual(['A:P-OPV', 'A:P-SMC', 'B:P-OPV', 'ROOT:P-OPV', 'ROOT:P-SMC']);
+    });
+
+    it('still maps every product to every boundary in other campaigns', async () => {
+        expect(await mappingsFor({})).toEqual(['A:P-OPV', 'A:P-SMC', 'B:P-OPV', 'B:P-SMC', 'ROOT:P-OPV', 'ROOT:P-SMC']);
+    });
+});

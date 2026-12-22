@@ -1,0 +1,109 @@
+# Integrated campaigns
+
+One campaign that delivers several tasks, where each boundary delivers its own subset. Opt in by adding
+`additionalDetails.integratedCampaign`. Campaigns without it are handled exactly as before.
+
+There are two ways to fill it: name existing campaigns and let project-factory merge them, or write it by hand.
+Both end in the same configuration and the same per-boundary flow.
+
+## Merging existing campaigns
+
+Create (or save as draft) a campaign that names the others:
+
+```jsonc
+"CampaignDetails": {
+  "tenantId": "…", "campaignName": "Polio and bed nets", "hierarchyType": "ADMIN", "action": "draft",
+  "additionalDetails": {
+    "integratedCampaign": {
+      "sourceCampaigns": ["CMP-…-000675", "CMP-…-000674"],
+      "tasks": [{ "code": "Bednet", "name": "Bed nets" }]   // optional: names shown to workers
+    }
+  }
+}
+```
+
+Before validation project-factory fills in the rest:
+
+- `deliveryRules`: one per source. A source that has none yet (a draft) gets its campaign type's MDMS rule.
+- `boundaries`: every boundary any source selected. `includeAllChildren` is expanded first.
+- `tasks`: one per source, `code` = campaign type, with the source's delivery dates and `campaignNumber`.
+- `boundaryTasks`: each boundary gets the tasks of exactly the campaigns that selected it.
+- `startDate` / `endDate`: the widest of the sources, unless given; then tasks are shortened to fit.
+- `projectType`: the first per-person source's, unless given. `notes`: anything the merge had to decide.
+
+The sources are only read. They stay as they are, and projects they already created are not removed, so
+do not also run a source on its own. The merge runs again on every save (also when the console dropped
+the block), so rules and boundaries always come from the sources and edits to them on the merged
+campaign are replaced. Send `"integratedCampaign": null` to stop merging.
+
+Refused with a 400: a source that is missing, cancelled, already integrated, or without boundaries or
+dates; two sources of the same type or in different hierarchies; a source that does not run between the
+given dates; a rule that would have to be guessed.
+
+A create still needs its own target file, a name, and a start date in the future: if a source has already
+started, give a later `startDate`.
+
+## Writing it by hand
+
+```jsonc
+"CampaignDetails": {
+  "projectType": "MR-DN",              // still one valid type: picks target config and app config
+  "startDate": 1767225600000, "endDate": 1769817600000,
+  "deliveryRules": [                   // how each task is delivered, one entry per task
+    { "id": "…", "code": "MR-DN",     "beneficiaryType": "INDIVIDUAL", "resources": [], "cycles": [] },
+    { "id": "…", "code": "POLIO",     "beneficiaryType": "INDIVIDUAL", "resources": [], "cycles": [] }
+  ],
+  "additionalDetails": {
+    "integratedCampaign": {
+      "tasks": [                       // the superset
+        { "code": "MALARIA", "name": "Malaria", "projectType": "MR-DN" },
+        { "code": "POLIO",   "name": "Polio",   "projectType": "POLIO", "startDate": 0, "endDate": 0 }
+      ],
+      "boundaryTasks": [               // the subset per boundary
+        { "boundaryCode": "A", "tasks": [{ "code": "MALARIA" }, { "code": "POLIO" }] },
+        { "boundaryCode": "B", "tasks": [{ "code": "POLIO", "startDate": 0, "endDate": 0 }] }
+      ]
+    }
+  }
+}
+```
+
+`tasks[].projectType` is the `code` of a `deliveryRules` entry. Dates are optional epoch milliseconds
+(the zeros stand for real values): boundary dates win over task dates, which win over campaign dates.
+
+## Rules
+
+- A boundary uses its own entry, else its nearest configured parent's. Levels above get everything below them.
+- Rejected on create: a boundary task that is not in `tasks`, a task without a delivery rule, dates
+  outside the campaign, duplicates, a rule that gives nothing, a `beneficiaryType` other than
+  `INDIVIDUAL` or `HOUSEHOLD`, and a condition the field app cannot read.
+- The campaign fails while creating projects if a lowest-level boundary has no task, or an entry names a
+  boundary outside the campaign. These need the boundary tree, so the create call cannot check them.
+
+## Result
+
+- `project.additionalDetails.interventions`: what the field app delivers there, in its format:
+  `[{ code, name, beneficiaryType, startDate, endDate, campaignNumber?, doseCriteria }]`.
+  - Conditions are rewritten in the app's grammar (`3<=ageandage<=11` becomes `3<=age and age<=11`).
+  - "One per N members, at most M" becomes `perMembers` plus a criterion for the maximum.
+  - The app delivers an intervention once, so a rule with several rounds becomes one intervention per round
+    (`MR-DN-C1`, `MR-DN-C2`, …).
+- `project.additionalDetails.integratedTasks`: the same tasks with their full rule.
+- `project.additionalDetails.projectType` and `projectTypeId`: the boundary's first per-person task, else its
+  first task. A project has one `beneficiaryType`, and the app saves household tasks on the head's enrolment.
+- Product variants are mapped only to boundaries that deliver them.
+- A rule with one cycle gets the task's dates on that cycle.
+
+Code: `service/integratedCampaignService.ts` (loads the sources), `utils/campaignMergeUtils.ts` (merge),
+`utils/integratedCampaignUtils.ts` (tasks per boundary), `utils/interventionUtils.ts` (field app format),
+`config/models/integratedCampaign.ts`.
+
+## Not covered
+
+- The campaign console has no screen for this. It rebuilds `additionalDetails` on save, so a hand-written
+  configuration is lost there; a merged one is built again.
+- Only the first dose of a round reaches the field app. Follow-up doses (SMC days 2 and 3) are not delivered.
+- A child campaign (`parentId`) is not merged.
+- Changing `boundaryTasks` after projects exist does not update those projects or their product mappings.
+- Targets come from the campaign's one target config, not per task.
+- When health-project moves dates down to child projects it does not change `integratedTasks` dates.

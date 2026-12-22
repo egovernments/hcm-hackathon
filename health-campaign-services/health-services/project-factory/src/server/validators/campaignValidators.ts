@@ -27,6 +27,8 @@ import { getBoundariesFromCampaignSearchResponse, validateMissingBoundaryFromPar
 import { validateExtraBoundariesForMicroplan, validateLatLongForMicroplanCampaigns, validatePhoneNumberSheetWise, validateRequiredTargetsForMicroplanCampaigns, validateUniqueSheetWise, validateUserForMicroplan } from "./microplanValidators";
 import { isMicroplanRequest, planConfigSearch, planFacilitySearch } from "../utils/microplanUtils";
 import { getPvarIds } from "../utils/campaignMappingUtils";
+import { mergeSourceCampaigns } from "../service/integratedCampaignService";
+import { findIntegratedCampaignErrors, isIntegratedCampaign } from "../utils/integratedCampaignUtils";
 import { fetchProductVariants } from "../api/healthApis";
 import { validateFileMetaDataViaFileUrl } from "../utils/excelUtils";
 import { getLocaleFromRequest } from "../utils/localisationUtils";
@@ -1117,6 +1119,7 @@ async function validateCampaignBody(request: any, CampaignDetails: any, actionIn
         await validateParent(request, actionInUrl);
         await validateMissingBoundaryFromParent(request?.body);
         validateProjectDatesForCampaign(request, CampaignDetails);
+        validateIntegratedCampaign(CampaignDetails);
         await validateCampaignName(request, actionInUrl);
         if (tenantId != request?.body?.RequestInfo?.userInfo?.tenantId) {
             throwError("COMMON", 400, "VALIDATION_ERROR", "tenantId is not matching with userInfo");
@@ -1139,6 +1142,15 @@ async function validateCampaignBody(request: any, CampaignDetails: any, actionIn
         await validateMaxOneChildCampaign(request?.body?.CampaignDetails?.parentId, request?.body?.CampaignDetails?.id, tenantId, actionInUrl);
         await validateHierarchyType(request, hierarchyType, tenantId);
         await validateProjectType(request, projectType, tenantId);
+    }
+}
+
+/** Rejects a create whose per-boundary task configuration is broken; does nothing for other campaigns. */
+function validateIntegratedCampaign(CampaignDetails: any): void {
+    if (!isIntegratedCampaign(CampaignDetails)) return;
+    const errors = findIntegratedCampaignErrors(CampaignDetails);
+    if (errors.length > 0) {
+        throwError("COMMON", 400, "VALIDATION_ERROR", errors.join("; "));
     }
 }
 
@@ -1201,6 +1213,7 @@ async function validateProjectCampaignRequest(request: any, actionInUrl: any) {
             request.body.CampaignDetails.isActive = true;
         }
     }
+    await mergeSourceCampaigns(request);
     await validateCampaignBody(request, CampaignDetails, actionInUrl);
 }
 

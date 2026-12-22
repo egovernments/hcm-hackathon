@@ -1,0 +1,148 @@
+jest.mock('../utils/logger', () => ({ logger: { info: jest.fn(), error: jest.fn(), warn: jest.fn(), debug: jest.fn() }, getFormattedStringForDebug: jest.fn() }));
+jest.mock('../api/coreApis', () => ({ searchMDMSDataViaV2Api: jest.fn() }));
+jest.mock('../utils/campaignUtils', () => ({ searchProjectCampaignResourcData: jest.fn() }));
+jest.mock('../utils/onGoingCampaignUpdateUtils', () => ({ getAllBoundariesFromCampaign: jest.fn() }));
+
+import { mergeSourceCampaigns } from '../service/integratedCampaignService';
+import { searchMDMSDataViaV2Api } from '../api/coreApis';
+import { searchProjectCampaignResourcData } from '../utils/campaignUtils';
+import { getAllBoundariesFromCampaign } from '../utils/onGoingCampaignUpdateUtils';
+import { findIntegratedCampaignErrors, resolveBoundaryTasks } from '../utils/integratedCampaignUtils';
+
+const searchMock = jest.mocked(searchProjectCampaignResourcData);
+const mdmsMock = jest.mocked(searchMDMSDataViaV2Api);
+const expandMock = jest.mocked(getAllBoundariesFromCampaign);
+
+const rule = (code: string, beneficiaryType: string, condition: string, cycles: [number, number][]) => ({
+    id: `id-${code}`, code, beneficiaryType, resources: [{ productVariantId: `P-${code}` }],
+    cycles: cycles.map(([startDate, endDate], i) => ({ id: i + 1, startDate, endDate, deliveries: [{ doseCriteria: [{ condition, ProductVariants: [{ productVariantId: `P-${code}`, name: code, quantity: 1 }] }] }] })),
+});
+const tree = (...leaves: string[]) => [{ code: 'ROOT', type: 'State' }, ...leaves.map(code => ({ code, type: 'Ward', parent: 'ROOT' }))];
+const polio = (): any => ({
+    campaignNumber: 'CMP-P', projectType: 'POLIO', hierarchyType: 'ADMIN', status: 'created', startDate: 100, endDate: 200,
+    deliveryRules: [rule('POLIO', 'INDIVIDUAL', '0<=ageandage<=59', [[100, 190]])], boundaries: tree('A', 'B'),
+});
+const nets = (): any => ({
+    campaignNumber: 'CMP-N', projectType: 'NETS', hierarchyType: 'ADMIN', status: 'drafted', startDate: 150, endDate: 300,
+    deliveryRules: [{ code: 'NETS', cycles: [], resources: [] }], boundaries: tree('B', 'C'),
+});
+
+let campaigns: Record<string, any>;
+beforeEach(() => {
+    campaigns = { 'CMP-P': polio(), 'CMP-N': nets() };
+    searchMock.mockImplementation(async ({ campaignNumber }: any) => ({ responseData: campaigns[campaignNumber] ? [campaigns[campaignNumber]] : [], totalCount: 1 }) as any);
+    const template = { ...rule('NETS', 'HOUSEHOLD', 'MIN(CEIL(memberCount/2),3)', [[1, 2]]), resources: [] };
+    mdmsMock.mockResolvedValue({ mdms: [{ data: template }] } as any);
+});
+afterEach(() => jest.clearAllMocks());
+
+const block = (extra = {}) => ({ sourceCampaigns: ['CMP-P', 'CMP-N'], ...extra });
+const merge = async (details: any = {}, existing?: any) => {
+    const CampaignDetails: any = { tenantId: 'kb', additionalDetails: { integratedCampaign: block() }, ...details };
+    await mergeSourceCampaigns({ body: { CampaignDetails, ...(existing && { ExistingCampaignDetails: existing }) } } as any);
+    return CampaignDetails;
+};
+const failure = async (details?: any, existing?: any) => merge(details, existing).then(() => 'merged', error => error.description);
+
+describe('mergeSourceCampaigns', () => {
+    describe('merging', () => {
+        it('gives every boundary the tasks of exactly the campaigns that selected it', async () => {
+            const merged = await merge();
+            const tasks = resolveBoundaryTasks(merged, merged.boundaries);
+            const codes = Object.fromEntries([...tasks].map(([boundary, list]) => [boundary, list.map(task => task.code)]));
+            expect(codes).toEqual({ ROOT: ['POLIO', 'NETS'], A: ['POLIO'], B: ['POLIO', 'NETS'], C: ['NETS'] });
+            expect(findIntegratedCampaignErrors(merged)).toEqual([]);
+        });
+
+        it('fills type, hierarchy, dates and rules, and keeps each task\'s own dates and source', async () => {
+            const merged = await merge();
+            expect(merged).toMatchObject({ projectType: 'POLIO', hierarchyType: 'ADMIN', startDate: 100, endDate: 300 });
+            expect(merged.deliveryRules.map((r: any) => r.code)).toEqual(['POLIO', 'NETS']);
+            expect(merged.additionalDetails.integratedCampaign.tasks).toEqual([
+                { code: 'POLIO', name: 'POLIO', projectType: 'POLIO', campaignNumber: 'CMP-P', startDate: 100, endDate: 190 },
+                { code: 'NETS', name: 'NETS', projectType: 'NETS', campaignNumber: 'CMP-N', startDate: 150, endDate: 300 },
+            ]);
+        });
+
+        it('uses the project type\'s rule and products when a draft has none, and says so', async () => {
+            const merged = await merge();
+            expect(mdmsMock).toHaveBeenCalledTimes(1);
+            expect(merged.deliveryRules[1].resources).toEqual([{ productVariantId: 'P-NETS', name: 'NETS' }]);
+            expect(merged.additionalDetails.integratedCampaign.notes).toEqual([expect.stringMatching(/CMP-N: it has no delivery rule/)]);
+        });
+
+        it('keeps given names and shortens tasks to given campaign dates', async () => {
+            const merged = await merge({ startDate: 120, endDate: 250, additionalDetails: { integratedCampaign: block({ tasks: [{ code: 'POLIO', name: 'Polio drops' }] }) } });
+            expect(merged.additionalDetails.integratedCampaign.tasks).toMatchObject([{ name: 'Polio drops', startDate: 120, endDate: 190 }, { startDate: 150, endDate: 250 }]);
+        });
+
+        it('expands includeAllChildren, so a campaign reaches only its own children', async () => {
+            campaigns['CMP-P'].boundaries = [{ code: 'ROOT', type: 'State', includeAllChildren: true }];
+            expandMock.mockResolvedValue([{ code: 'ROOT', type: 'State', includeAllChildren: true }, { code: 'D', type: 'Ward', parent: 'ROOT', insertedAfter: true }]);
+            const merged = await merge();
+            expect(merged.boundaries).toContainEqual({ code: 'D', type: 'Ward', parent: 'ROOT', includeAllChildren: false });
+            expect(resolveBoundaryTasks(merged, merged.boundaries).get('D' as any)!.map(task => task.code)).toEqual(['POLIO']);
+        });
+    });
+
+    describe('saving again', () => {
+        const existing = { campaignNumber: 'CMP-M', additionalDetails: { other: 1, integratedCampaign: block({ tasks: [{ code: 'NETS', name: 'Bed nets' }] }) } };
+
+        it('stays merged, with its names, when the console drops the block', async () => {
+            const merged = await merge({ additionalDetails: { key: 2 } }, existing);
+            expect(merged.additionalDetails).toMatchObject({ key: 2, integratedCampaign: { sourceCampaigns: ['CMP-P', 'CMP-N'], tasks: [{ name: 'POLIO' }, { name: 'Bed nets' }] } });
+        });
+        it('keeps the saved details when the request has none', async () =>
+            expect((await merge({ additionalDetails: undefined }, existing)).additionalDetails.other).toBe(1));
+        it('is turned off by an explicit null', async () => {
+            const details = await merge({ additionalDetails: { integratedCampaign: null } }, existing);
+            expect(details.boundaries).toBeUndefined();
+        });
+    });
+
+    describe('campaigns it leaves alone', () => {
+        it.each([
+            ['an ordinary campaign', { additionalDetails: {} }],
+            ['a hand-written integrated campaign', { additionalDetails: { integratedCampaign: { tasks: [], boundaryTasks: [] } } }],
+            ['a child campaign', { parentId: 'x' }],
+        ])('%s', async (_, details) => {
+            await merge(details);
+            expect(searchMock).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('refusals', () => {
+        const withBlock = (integratedCampaign: any) => ({ additionalDetails: { integratedCampaign } });
+
+        it('refuses a wrong list of campaigns', async () => {
+            expect(await failure(withBlock({ sourceCampaigns: ['CMP-P'] }))).toMatch(/sourceCampaigns/);
+            expect(await failure(withBlock({ sourceCampaigns: ['CMP-P', 'CMP-P'] }))).toMatch(/named twice/);
+            expect(await failure(withBlock({ sourceCampaigns: ['CMP-P', 'CMP-X'] }))).toMatch(/CMP-X was not found/);
+            expect(await failure({}, { campaignNumber: 'CMP-P' })).toMatch(/into itself/);
+            expect(await failure({ tenantId: undefined })).toMatch(/tenantId/);
+        });
+        it.each([
+            ['cancelled', { status: 'cancelled' }, /is cancelled/],
+            ['of the same type', { projectType: 'POLIO' }, /both of type POLIO/],
+            ['in another hierarchy', { hierarchyType: 'OTHER' }, /different boundary hierarchies/],
+            ['without boundaries', { boundaries: [] }, /has no boundaries/],
+            ['without dates', { startDate: null }, /has no dates/],
+            ['already integrated', { additionalDetails: { integratedCampaign: {} } }, /itself an integrated campaign/],
+        ])('refuses a source %s', async (_, change, reason) => {
+            Object.assign(campaigns['CMP-N'], change);
+            expect(await failure()).toMatch(reason);
+        });
+        it('refuses a missing rule it would have to invent', async () => {
+            mdmsMock.mockResolvedValue({ mdms: [] } as any);
+            expect(await failure()).toMatch(/has no delivery rule, and neither has/);
+            mdmsMock.mockResolvedValue({ mdms: [{ data: rule('NETS', 'HOUSEHOLD', 'memberCount>0', [[1, 2], [3, 4]]) }] } as any);
+            expect(await failure()).toMatch(/several rounds whose dates are not known/);
+        });
+        it('refuses several rules in one source, other dates and another hierarchy', async () => {
+            expect(await failure({ startDate: 195 })).toMatch(/CMP-P does not run between/);
+            expect(await failure({ hierarchyType: 'OTHER' })).toMatch(/hierarchy ADMIN, not OTHER/);
+            campaigns['CMP-P'].deliveryRules.push(campaigns['CMP-P'].deliveryRules[0]);
+            expect(await failure()).toMatch(/2 delivery rules/);
+        });
+    });
+});

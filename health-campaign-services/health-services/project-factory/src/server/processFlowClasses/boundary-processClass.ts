@@ -13,6 +13,9 @@ import { confirmProjectParentCreation } from "../api/campaignApis";
 import { httpRequest } from "../utils/request";
 import { fetchProjectsWithBoundaryCodeAndReferenceId } from "../utils/onGoingCampaignUpdateUtils";
 import { validateResourceDetailsBeforeProcess } from "../utils/sheetManageUtils";
+import { getProductVariantIds, isIntegratedCampaign, resolveBoundaryTasks, withIntegratedTasks } from "../utils/integratedCampaignUtils";
+import { ProjectBoundaryNode } from "../config/models/integratedCampaign";
+import { BoundaryCode } from "../config/models/brandedTypes";
 
 /** Process class for boundary targets — persists boundary/mapping rows and creates/updates one project per boundary in parent-before-child order. */
 export class TemplateClass {
@@ -98,12 +101,16 @@ export class TemplateClass {
             }
         }
 
-        // One mapping row per (product variant, boundary) combination
+        // One mapping row per (product variant, boundary) combination; in an integrated campaign a
+        // boundary gets only the products of its own tasks
         const productVariantIds = Array.from(setOfAllProductVariantIds);
-        for (let i = 0; i < productVariantIds.length; i++) {
-            const productVariantId = productVariantIds[i];
-            for (let j = 0; j < boundaryCodesArray.length; j++) {
-                const boundaryCode = boundaryCodesArray[j];
+        const boundaryTasks = isIntegratedCampaign(campaignDetails) ? resolveBoundaryTasks(campaignDetails, boundaries) : null;
+        for (let j = 0; j < boundaryCodesArray.length; j++) {
+            const boundaryCode = boundaryCodesArray[j];
+            const boundaryProductIds = boundaryTasks
+                ? getProductVariantIds(boundaryTasks.get(boundaryCode as BoundaryCode) ?? [])
+                : productVariantIds;
+            for (const productVariantId of boundaryProductIds) {
                 const newMappingData = {
                     campaignNumber: campaignDetails?.campaignNumber ?? '',
                     type,
@@ -121,6 +128,11 @@ export class TemplateClass {
 
     private static async createAndUpdateProjects(currentBoundaryData: any[], campaignDetails: any, boundaries: any, targetConfig: any, requestInfo?: RequestInfo) {
         const boundaryChildrenToTypeAndParentMap: any = this.getBoundaryChildrenToTypeAndParentMap(boundaries, currentBoundaryData);
+        if (isIntegratedCampaign(campaignDetails)) {
+            for (const [code, tasks] of resolveBoundaryTasks(campaignDetails, boundaries)) {
+                boundaryChildrenToTypeAndParentMap[code].integratedTasks = tasks;
+            }
+        }
         const { projectCreateBody, Projects } = await this.prepareProjectCreationContext(campaignDetails, requestInfo);
         const sortedBoundaryData = this.topologicallySortBoundaries(currentBoundaryData, boundaryChildrenToTypeAndParentMap);
         const sortedBoundaryDataForCreate = sortedBoundaryData.filter((d: any) => !d?.uniqueIdAfterProcess && (d?.status == dataRowStatuses.pending || d?.status == dataRowStatuses.failed));
@@ -315,7 +327,7 @@ export class TemplateClass {
         targetConfig: any,
         projectCreateBody: any,
         Projects: any,
-        boundaryMap: Record<string, { type: string; parent: string | null; projectId?: string }>,
+        boundaryMap: Record<string, ProjectBoundaryNode>,
         useruuid: string,
         requestInfo?: RequestInfo
     ) {
@@ -324,6 +336,8 @@ export class TemplateClass {
             const data = boundaryData?.data;
             const boundaryCode = data?.["HCM_ADMIN_CONSOLE_BOUNDARY_CODE"];
             try {
+                // Projects is the array inside projectCreateBody, so the entry is replaced in place
+                Projects[0] = withIntegratedTasks(Projects[0], boundaryMap[boundaryCode]?.integratedTasks);
                 Projects[0].address = {
                     tenantId,
                     boundary: boundaryCode,
