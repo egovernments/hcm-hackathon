@@ -6,8 +6,7 @@ Source of truth for teams, use cases and the dashboard.
 |---|---|
 | `usecases.yml` | The 11 use cases, with SPOC and SME panel |
 | `teams.yml` | The 11 teams, members and their use-case claim |
-| `scripts/build_dashboard.py` | Reads both files + repo activity, writes `dashboard-data.json` |
-| `scripts/render_dashboard.py` | Reads that JSON, writes `dashboard.html` |
+| `scripts/pulse.py` | Reads teams.yml + recent commits, writes `pulse.html` |
 
 ## Claim a use case
 
@@ -34,6 +33,5 @@ team, so the team shows zero activity on the dashboard no matter how much it shi
 ## Regenerate the dashboard
 
 ```bash
-python3 hackathon/scripts/build_dashboard.py     # needs gh, or pass --no-github
-python3 hackathon/scripts/render_dashboard.py
+python3 hackathon/scripts/pulse.py    # needs gh
 ```
