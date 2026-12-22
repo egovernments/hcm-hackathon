@@ -53,6 +53,7 @@ class Days:
             r["state"] = _lifecycle(r)
         return dict(
             day=day, today=self.today, editable=day >= self.today, source=run["source"],
+            campaign=facts.get("campaign", ""), total_days=facts.get("total_days"), not_read=facts.get("not_read", []), done_before=facts.get("done_before", 0),
             run=dict(number=run["run_no"], at=run["at"], include_late=run["include_late"], rules_version=run["rules_version"]),
             teams=facts["teams"],
             recommendations=shown,

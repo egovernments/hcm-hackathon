@@ -36,6 +36,7 @@ class ServerTest(unittest.TestCase):
         self.assertIn("application/json", ctype)
         self.assertEqual(data["status"], "ok")
         self.assertEqual(data["data_source"], "sample")
+        self.assertEqual((data["today"], data["days"]), (2, [1, 2]))  # the screen asks which day is today
         self.assertEqual(data["rules"], 9)
 
     def test_rules_endpoint(self):

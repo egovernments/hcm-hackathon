@@ -49,6 +49,16 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(d["plan"]["check"]["total"], 2462)
         self.assertFalse(d["plan"]["confirmed"])
 
+    def test_day_view_carries_what_the_screen_draws(self):
+        _, d = self.call("GET", "/api/days/2")
+        self.assertEqual((d["total_days"], d["done_before"] > 0, d["not_read"]), (5, True, []))
+        self.assertTrue(d["campaign"])
+        for t in d["teams"]:
+            self.assertTrue({"id", "name", "planned", "capacity", "done", "sync", "last"} <= set(t))
+        for r in d["recommendations"]:
+            self.assertEqual(len(r["evidence"]), 3)
+            self.assertTrue(all(a["label"] for a in r["actions"]))
+
     def test_decision_survives_a_restart_and_a_second_run(self):
         key = "coverage_below_plan:T4"
         status, d = self.call("POST", "/api/days/2/decisions", dict(key=key, action=0, note="agreed with team lead"))

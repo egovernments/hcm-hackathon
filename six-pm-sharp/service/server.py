@@ -45,6 +45,8 @@ def make_handler(settings: Settings, rules: dict, days: Days = None):
                 return self._json({
                     "status": "ok",
                     "data_source": settings.data_source,
+                    "today": days.today,
+                    "days": list(days.known_days()),
                     "rules_version": rules["version"],
                     "rules": len(rules["rules"]),
                 })
