@@ -26,6 +26,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.filter.FormContentFilter;
+import org.springframework.web.multipart.MultipartResolver;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 /** What anyone on the internet can do before signing in, and what odd requests get. */
@@ -98,7 +99,20 @@ class PublicCallsTest {
         String padded = TestUsers.body("s1", TestUsers.PASSWORD).replace(",", "," + " ".repeat(200_000));
         mvc.perform(post("/api/login").contentType("application/json").content(padded)).andExpect(status().is(422));
         mvc.perform(multipart("/api/login").file("file", new byte[10])).andExpect(status().isUnsupportedMediaType());
-        assertThat(context.getBeansOfType(FormContentFilter.class)).isEmpty(); // it reads a whole PATCH form before sign-in
+        mvc.perform(post("/api/login").contentType("application/yaml").content("user_id: s1\npassword: " + TestUsers.PASSWORD))
+                .andExpect(status().isUnsupportedMediaType());
+        // These two would read a whole upload or form before sign-in.
+        assertThat(context.getBeansOfType(MultipartResolver.class)).isEmpty();
+        assertThat(context.getBeansOfType(FormContentFilter.class)).isEmpty();
+    }
+
+    @Test
+    void theApiPageShowsTheNamesTheEngineTakes() throws Exception {
+        mvc.perform(get("/v3/api-docs")).andExpect(jsonPath("$.components.schemas.LoginRequest.properties.user_id").exists())
+                .andExpect(jsonPath("$.components.schemas.TransitionRequest.properties.row_version").exists())
+                .andExpect(jsonPath("$.components.schemas.TransitionRequest.properties.reason_code").exists())
+                .andExpect(jsonPath("$.components.schemas.TransitionRequest.properties.context.type").value("object"))
+                .andExpect(jsonPath("$.components.schemas.Flag.properties.allowed_actions").exists());
     }
 
     @Test
