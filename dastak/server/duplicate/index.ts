@@ -1,0 +1,129 @@
+/**
+ * "Have we already served this door?" — M5.
+ *
+ * The worker says "dastak", and before they start talking the earphone has to
+ * answer in one line. Three rules shape everything here:
+ *
+ * 1. **It informs, it never blocks.** A match is `possible_match`, never a
+ *    verdict. The worker is standing at the door and can see what the database
+ *    cannot; they answer "same" or "new".
+ * 2. **It fails open.** If HCM is unreachable or slow, the answer is `clear`
+ *    with a spoken caveat. Stalling a worker at a door is worse than missing a
+ *    duplicate.
+ * 3. **It is fast.** A budget of 2 seconds end to end, enforced here rather
+ *    than hoped for — `searchHouseholdsNear` races a timer.
+ *
+ * Where it reads from: HCM's own household `_search` with a radius, not raw
+ * Postgres. That search reads whatever database `HCM_URL` writes to, so it
+ * sees a door served an hour ago by us or by another team. `DATABASE_URL` may
+ * be a static snapshot (specs/SUMMARY.md, open question 1), and a duplicate
+ * check that confidently says "clear" at a door we served this morning is
+ * worse than no check at all.
+ */
+
+import type { DuplicateCheckRequest, DuplicateCheckResponse } from '../../contracts';
+import type { HcmClient, NearbyHousehold } from '../hcm';
+import { loadTenantConfig } from '../../config';
+
+/** The worker is waiting at a door. Everything below answers inside this. */
+export const DUPLICATE_BUDGET_MS = 2000;
+
+export interface DuplicateCheckDeps {
+  client: HcmClient;
+  /** Metres. Defaults to the tenant's `duplicateRadiusM`. */
+  radiusM?: number;
+  budgetMs?: number;
+}
+
+/**
+ * The radius actually searched.
+ *
+ * A phone GPS fix at a doorway is routinely worse than 30 m, and HCM stores
+ * the household's own accuracy too. Searching the bare 30 m would miss a
+ * household that really is the same door; searching `30 + accuracy` with no
+ * cap would make every door in the street a match. Widen by the reported
+ * accuracy, cap at double, and let `possible_match` carry the uncertainty —
+ * which is why the response says "possible" rather than "duplicate".
+ */
+export function effectiveRadiusM(radiusM: number, accuracyM: number): number {
+  const widened = radiusM + Math.max(accuracyM, 0);
+  return Math.min(widened, radiusM * 2);
+}
+
+/** Runs `promise`, or resolves to `onTimeout` if the budget runs out first. */
+async function withBudget<T>(promise: Promise<T>, ms: number, onTimeout: T): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const fallback = new Promise<T>((resolve) => {
+    timer = setTimeout(() => resolve(onTimeout), ms);
+  });
+  try {
+    return await Promise.race([promise, fallback]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+export async function checkDuplicate(
+  request: DuplicateCheckRequest,
+  deps: DuplicateCheckDeps,
+): Promise<DuplicateCheckResponse> {
+  const config = loadTenantConfig();
+  const radiusM = deps.radiusM ?? config.duplicateRadiusM;
+  const budgetMs = deps.budgetMs ?? DUPLICATE_BUDGET_MS;
+  const searchRadiusM = effectiveRadiusM(radiusM, request.accuracyM);
+
+  // `null` is "we never got an answer", which is not the same as "no matches"
+  // and must not be read out as "clear, go ahead" without a caveat.
+  let nearby: NearbyHousehold[] | null = null;
+  try {
+    nearby = await withBudget(
+      deps.client.searchHouseholdsNear(request.lat, request.lng, searchRadiusM),
+      budgetMs,
+      null,
+    );
+  } catch {
+    // Deliberately swallowed: the reason belongs in the server log, not in a
+    // worker's ear, and the answer is the same either way.
+    nearby = null;
+  }
+
+  if (nearby === null) {
+    return { status: 'clear', spoken: "Couldn't check for repeats. Go ahead." };
+  }
+
+  const closest = nearby[0];
+  if (!closest) {
+    return { status: 'clear', spoken: 'Clear, go ahead.' };
+  }
+
+  return {
+    status: 'possible_match',
+    match: {
+      householdId: closest.id || closest.clientReferenceId || 'unknown',
+      // Household search does not carry the delivery date. Until the task
+      // lookup is wired, say when we know and stay silent when we do not —
+      // inventing a date at a door would be worse than omitting it.
+      servedOn: '',
+      delivered: [],
+    },
+    spoken: spokenForMatch(closest),
+  };
+}
+
+/**
+ * One line, short enough to hear at a door while someone is opening it.
+ *
+ * It always ends with the question, because the worker's next word is the
+ * answer and they should not have to wait for a prompt.
+ */
+export function spokenForMatch(match: NearbyHousehold): string {
+  const where =
+    match.distanceM === undefined
+      ? 'nearby'
+      : match.distanceM < 1
+        ? 'right here'
+        : `${Math.round(match.distanceM)} metres away`;
+  const size =
+    match.memberCount === undefined ? '' : ` of ${match.memberCount}`;
+  return `Possible repeat — a household${size} is already registered ${where}. Same house or new?`;
+}
