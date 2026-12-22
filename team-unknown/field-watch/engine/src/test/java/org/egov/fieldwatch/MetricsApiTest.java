@@ -2,7 +2,6 @@ package org.egov.fieldwatch;
 
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -29,7 +28,7 @@ import org.springframework.test.web.servlet.ResultActions;
 class MetricsApiTest {
     private static final OffsetDateTime RAISED = OffsetDateTime.parse("2026-01-15T06:00:00Z");
     private static final LocalDate DAY = LocalDate.parse("2026-01-15");
-    private static final String RATE = "R-RATE-01", HOURS = "R-HOURS-01";
+    private static final String RATE = "R-RATE-01", HOURS = "R-HOURS-01", SKIP = "R-SKIP-01";
     private static EmbeddedPostgres postgres;
 
     @DynamicPropertySource
@@ -95,18 +94,31 @@ class MetricsApiTest {
         flag(RATE, DAY, "DISMISSED", null, null); // dismissed without a review
         flag(RATE, DAY, "IN_REVIEW", 80, null);
         flag(RATE, DAY, "NEW", null, null);
+        db.sql("UPDATE flag SET level = 2 WHERE status IN ('NEW', 'IN_REVIEW')").update();
 
-        metrics("").andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].rule_id").value(RATE))
-                .andExpect(jsonPath("$[0].title").value("Unusually many deliveries in a short time"))
-                .andExpect(jsonPath("$[0].severity").value("high"))
-                .andExpect(jsonPath("$[0].raised").value(10))
-                .andExpect(jsonPath("$[0].open").value(2))
-                .andExpect(jsonPath("$[0].confirmed").value(5))
-                .andExpect(jsonPath("$[0].dismissed").value(3))
-                .andExpect(jsonPath("$[0].dismissal_pct").value(37.5)) // 3 of the 8 decided flags
-                .andExpect(jsonPath("$[0].median_minutes_to_review").value(45.0)) // between 40 and 50
-                .andExpect(jsonPath("$[0].median_minutes_to_close").value(180.0));
+        metrics("").andExpect(status().isOk()).andExpect(jsonPath("$.as_of").isString())
+                .andExpect(jsonPath("$.current.flags_raised").value(10))
+                .andExpect(jsonPath("$.current.open").value(2))
+                .andExpect(jsonPath("$.current.confirmed").value(5))
+                .andExpect(jsonPath("$.current.closed").value(5))
+                .andExpect(jsonPath("$.current.dismissed").value(3))
+                .andExpect(jsonPath("$.current.escalated").value(2))
+                .andExpect(jsonPath("$.current.dismissal_rate").value(0.375)) // 3 of the 8 decided flags
+                .andExpect(jsonPath("$.current.median_event_to_flag_min").value(5.0))
+                .andExpect(jsonPath("$.current.median_flag_to_review_min").value(45.0)) // between 40 and 50
+                .andExpect(jsonPath("$.current.median_flag_to_close_min").value(180.0))
+                .andExpect(jsonPath("$.by_rule.length()").value(1))
+                .andExpect(jsonPath("$.by_rule[0].rule_id").value(RATE))
+                .andExpect(jsonPath("$.by_rule[0].title").value("Unusually many deliveries in a short time"))
+                .andExpect(jsonPath("$.by_rule[0].severity").value("high"))
+                .andExpect(jsonPath("$.by_rule[0].flags").value(10))
+                .andExpect(jsonPath("$.by_rule[0].dismissed").value(3))
+                .andExpect(jsonPath("$.by_rule[0].dismissal_rate").value(0.375))
+                .andExpect(jsonPath("$.by_rule[0].median_flag_to_close_min").value(180.0))
+                .andExpect(jsonPath("$.by_area.length()").value(1))
+                .andExpect(jsonPath("$.by_area[0].area_path").value("d1/b1/a1/"))
+                .andExpect(jsonPath("$.by_area[0].escalated").value(2))
+                .andExpect(jsonPath("$.by_area[0].dismissal_rate").value(0.375));
     }
 
     @Test
@@ -114,26 +126,26 @@ class MetricsApiTest {
         flag(RATE, DAY, "VALIDATED", 10, null);
         flag(RATE, DAY, "ACTION", 10, null);
         flag(RATE, DAY, "DISMISSED", 10, null);
-        metrics("").andExpect(jsonPath("$[0].confirmed").value(2)).andExpect(jsonPath("$[0].open").value(2))
-                .andExpect(jsonPath("$[0].dismissal_pct").value(33.3));
+        metrics("").andExpect(jsonPath("$.current.confirmed").value(2)).andExpect(jsonPath("$.current.open").value(2))
+                .andExpect(jsonPath("$.current.closed").value(0)).andExpect(jsonPath("$.current.dismissal_rate").value(0.333));
     }
 
     @Test
     void dismissalRateIgnoresUndecidedFlags() throws Exception {
         flag(RATE, DAY, "NEW", null, null);
         flag(RATE, DAY, "IN_REVIEW", 10, null);
-        metrics("").andExpect(jsonPath("$[0].raised").value(2)).andExpect(jsonPath("$[0].dismissal_pct").isEmpty());
+        metrics("").andExpect(jsonPath("$.by_rule[0].flags").value(2)).andExpect(jsonPath("$.by_rule[0].dismissal_rate").isEmpty());
         flag(RATE, DAY, "DISMISSED", 10, null);
         flag(RATE, DAY, "CLOSED", 10, 20);
-        metrics("").andExpect(jsonPath("$[0].raised").value(4)).andExpect(jsonPath("$[0].dismissal_pct").value(50.0));
+        metrics("").andExpect(jsonPath("$.by_rule[0].flags").value(4)).andExpect(jsonPath("$.by_rule[0].dismissal_rate").value(0.5));
     }
 
     @Test
     void aNewRuleVersionKeepsOneRowWithTheNewestTitle() throws Exception {
         db.sql("INSERT INTO rule_version VALUES (?, 2, '{\"title\":\"New title\",\"severity\":\"medium\"}')").param(RATE).update();
         flag(RATE, DAY, "NEW", null, null);
-        metrics("").andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].raised").value(1))
-                .andExpect(jsonPath("$[0].title").value("New title")).andExpect(jsonPath("$[0].severity").value("medium"));
+        metrics("").andExpect(jsonPath("$.by_rule.length()").value(1)).andExpect(jsonPath("$.by_rule[0].flags").value(1))
+                .andExpect(jsonPath("$.by_rule[0].title").value("New title")).andExpect(jsonPath("$.by_rule[0].severity").value("medium"));
     }
 
     @Test
@@ -141,28 +153,31 @@ class MetricsApiTest {
         for (int i = 1; i <= 4; i++) flag(HOURS, DAY, "CLOSED", i, i * 10);
         flag(HOURS, DAY, "NEW", null, null); // five raised, but only four have times
         for (int i = 1; i <= 5; i++) flag(RATE, DAY, "CLOSED", i, i * 10);
-        metrics("").andExpect(jsonPath("$.length()").value(2))
-                .andExpect(jsonPath("$[0].rule_id").value(HOURS)).andExpect(jsonPath("$[0].raised").value(5))
-                .andExpect(jsonPath("$[0].median_minutes_to_review").isEmpty())
-                .andExpect(jsonPath("$[0].median_minutes_to_close").isEmpty())
-                .andExpect(jsonPath("$[1].rule_id").value(RATE))
-                .andExpect(jsonPath("$[1].median_minutes_to_review").value(3.0))
-                .andExpect(jsonPath("$[1].median_minutes_to_close").value(30.0));
+        metrics("").andExpect(jsonPath("$.current.flags_raised").value(10)).andExpect(jsonPath("$.by_rule.length()").value(2))
+                .andExpect(jsonPath("$.by_rule[0].rule_id").value(HOURS)).andExpect(jsonPath("$.by_rule[0].flags").value(5))
+                .andExpect(jsonPath("$.by_rule[0].median_flag_to_review_min").isEmpty())
+                .andExpect(jsonPath("$.by_rule[0].median_flag_to_close_min").isEmpty())
+                .andExpect(jsonPath("$.by_rule[1].rule_id").value(RATE))
+                .andExpect(jsonPath("$.by_rule[1].median_flag_to_review_min").value(3.0))
+                .andExpect(jsonPath("$.by_rule[1].median_flag_to_close_min").value(30.0));
     }
 
     @Test
     void daysAreIncludedAtBothEnds() throws Exception {
         for (int i = -1; i <= 2; i++) flag(RATE, DAY.plusDays(i), "NEW", null, null);
-        metrics("?from=2026-01-15&to=2026-01-16").andExpect(jsonPath("$[0].raised").value(2));
-        metrics("?from=2026-01-15").andExpect(jsonPath("$[0].raised").value(3));
-        metrics("?to=2026-01-15").andExpect(jsonPath("$[0].raised").value(2));
+        metrics("?from=2026-01-15&to=2026-01-16").andExpect(jsonPath("$.current.flags_raised").value(2));
+        metrics("?from=2026-01-15").andExpect(jsonPath("$.current.flags_raised").value(3));
+        metrics("?to=2026-01-15").andExpect(jsonPath("$.current.flags_raised").value(2));
         metrics("?from=2026-01-16&to=2026-01-15").andExpect(status().is(422)).andExpect(jsonPath("$.code").value("INVALID"));
         metrics("?from=yesterday").andExpect(status().is(422)).andExpect(jsonPath("$.fields[0]").value("from"));
     }
 
     @Test
-    void noFlagsGivesAnEmptyList() throws Exception {
-        metrics("").andExpect(status().isOk()).andExpect(content().json("[]", true));
+    void noFlagsGivesZerosAndEmptyLists() throws Exception {
+        metrics("").andExpect(status().isOk()).andExpect(jsonPath("$.current.flags_raised").value(0))
+                .andExpect(jsonPath("$.current.dismissal_rate").isEmpty())
+                .andExpect(jsonPath("$.current.median_flag_to_close_min").isEmpty())
+                .andExpect(jsonPath("$.by_rule.length()").value(0)).andExpect(jsonPath("$.by_area.length()").value(0));
     }
 
     @Test
@@ -170,18 +185,33 @@ class MetricsApiTest {
         flag(RATE, DAY, "NEW", null, null, "d1/b1/a1/");
         flag(RATE, DAY, "DISMISSED", null, null, "d1/b1/a10/"); // a1 must not match a10
         flag(RATE, DAY, "NEW", null, null, "d2/b1/a1/");
-        metrics("").andExpect(jsonPath("$[0].raised").value(2)); // d supervises all of d1
+        metrics("").andExpect(jsonPath("$.current.flags_raised").value(2)) // d supervises all of d1
+                .andExpect(jsonPath("$.by_area[*].area_path", containsInAnyOrder("d1/b1/a1/", "d1/b1/a10/")));
         token = TestUsers.signIn(mvc, "s1");
-        metrics("").andExpect(jsonPath("$[0].raised").value(1)).andExpect(jsonPath("$[0].dismissed").value(0));
+        metrics("").andExpect(jsonPath("$.current.flags_raised").value(1)).andExpect(jsonPath("$.by_rule[0].flags").value(1))
+                .andExpect(jsonPath("$.by_rule[0].dismissed").value(0))
+                .andExpect(jsonPath("$.by_area[*].area_path", containsInAnyOrder("d1/b1/a1/")));
         token = TestUsers.signIn(mvc, "nobody");
-        metrics("").andExpect(status().isOk()).andExpect(content().json("[]", true));
+        metrics("").andExpect(status().isOk()).andExpect(jsonPath("$.current.flags_raised").value(0))
+                .andExpect(jsonPath("$.by_area.length()").value(0));
+    }
+
+    @Test
+    void coverageGapsCountOnlyOpenFlagsOfThatRule() throws Exception {
+        flag(SKIP, DAY, "NEW", null, null);
+        flag(SKIP, DAY, "CLOSED", 10, 20);
+        flag(RATE, DAY, "NEW", null, null);
+        metrics("").andExpect(jsonPath("$.by_area[0].coverage_gaps").value(1)).andExpect(jsonPath("$.by_area[0].open").value(2));
     }
 
     @Test
     void needsSignInAndNamesNobody() throws Exception {
         mvc.perform(get("/api/metrics")).andExpect(status().isUnauthorized());
         flag(RATE, DAY, "NEW", null, null);
-        metrics("").andExpect(jsonPath("$[0].keys()", containsInAnyOrder("rule_id", "title", "severity", "raised", "open", "confirmed", "dismissed",
-                "dismissal_pct", "median_minutes_to_review", "median_minutes_to_close")));
+        metrics("").andExpect(jsonPath("$.keys()", containsInAnyOrder("as_of", "current", "by_rule", "by_area")))
+                .andExpect(jsonPath("$.by_rule[0].keys()", containsInAnyOrder("rule_id", "title", "severity", "flags", "open",
+                        "confirmed", "closed", "dismissed", "dismissal_rate", "median_flag_to_review_min", "median_flag_to_close_min")))
+                .andExpect(jsonPath("$.by_area[0].keys()", containsInAnyOrder("area_path", "open", "confirmed", "closed", "dismissed",
+                        "escalated", "dismissal_rate", "coverage_gaps", "median_flag_to_close_min")));
     }
 }
