@@ -1,0 +1,227 @@
+/**
+ * What may change between rounds. A blocking gap closes only when the
+ * transcript supplies what it asked for, never by a later reading that drops a
+ * person, lowers the count or forgets that a child was sick.
+ */
+
+import type { VisitResult } from '../../contracts';
+import type { BrainTenantConfig, SopStep } from './config';
+import type { RawIndividual, RawModelResult } from './schema';
+import { numberWord } from './wording';
+
+export function normWords(s: string): string {
+  return s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}. ]/gu, ' ').replace(/\.(?!\d)/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+const hasPhrase = (text: string, phrase: string) =>
+  phrase !== '' && ` ${text} `.includes(` ${phrase} `);
+
+/** True when `quote` was really said. */
+export function quoted(transcript: string, quote: string): boolean {
+  const q = normWords(quote);
+  return q.length >= 3 && hasPhrase(normWords(transcript), q);
+}
+
+const nameSaid = (words: string, name: string) => hasPhrase(words, normWords(name).split(' ')[0] ?? '');
+
+const hasNumber = (words: string, n: number) =>
+  hasPhrase(words, String(n)) || hasPhrase(words, numberWord(n));
+
+function ageSaid(words: string, years: number): boolean {
+  if (hasNumber(words, Math.round(years * 12))) return true;
+  const whole = Math.floor(years);
+  if (years === whole) return hasNumber(words, whole);
+  return years - whole === 0.5 && hasNumber(words, whole) && hasPhrase(words, 'half');
+}
+
+/** A count the family or worker explicitly corrected, checked against what was said. */
+function correctedCount(raw: RawModelResult, transcript: string): number | null {
+  const c = raw.household.memberCountCorrection;
+  if (!c || c.count < 1 || !quoted(transcript, c.quote)) return null;
+  const q = normWords(c.quote);
+  const ok =
+    /\b(only|actually|sorry|correction|mistake|wrong|not)\b/.test(q) &&
+    /\b(people|persons?|members?|of us|live|lives|stay|stays)\b/.test(q) &&
+    !/\b(child|children|kids?)\b/.test(q) &&
+    hasNumber(q, c.count);
+  return ok ? c.count : null;
+}
+
+/** Pair each previous individual with one in the new reading, or none. */
+function matchIndividuals(before: VisitResult['individuals'], now: RawIndividual[]) {
+  const matched = new Map<number, number>();
+  const used = new Set<number>();
+  const pair = (p: number, n: number) => {
+    matched.set(p, n);
+    used.add(n);
+  };
+  before.forEach((prior, p) => {
+    const name = normWords(prior.name);
+    const n = now.findIndex((c, i) => !used.has(i) && name !== '' && normWords(c.name) === name);
+    if (n >= 0) pair(p, n);
+  });
+  before.forEach((prior, p) => {
+    if (matched.has(p)) return;
+    const here = now[p];
+    // Same place in the list: an unnamed person now named, or a corrected spelling.
+    const sameSlot =
+      here && !used.has(p) && (!prior.name || !here.name || (prior.age ?? -1) === here.ageYears);
+    if (sameSlot) return pair(p, p);
+    if (!prior.name) {
+      const n = now.findIndex((_, i) => !used.has(i));
+      if (n >= 0) pair(p, n);
+    }
+  });
+  return matched;
+}
+
+export function mergeWithPrevious(
+  raw: RawModelResult,
+  previous: VisitResult | undefined,
+  transcript: string,
+): RawModelResult {
+  const words = normWords(transcript);
+  const correction = correctedCount(raw, transcript);
+  const before = previous?.individuals ?? [];
+  const known = new Set(before.map((p) => normWords(p.name)).filter(Boolean));
+  const heard = (name: string) => known.has(normWords(name)) || nameSaid(words, name);
+
+  let individuals: RawIndividual[] = raw.individuals.map((p) => ({
+    ...p,
+    name: heard(p.name) ? p.name : '',
+  }));
+
+  const matched = matchIndividuals(before, individuals);
+  before.forEach((prior, p) => {
+    const n = matched.get(p);
+    if (n === undefined) {
+      if (correction !== null) return;
+      matched.set(p, individuals.length);
+      individuals.push({
+        name: prior.name,
+        isHead: prior.isHead,
+        ageYears: prior.age ?? null,
+        gender: prior.gender ?? null,
+        relationship: prior.relationship ?? null,
+      });
+      return;
+    }
+    const now = individuals[n]!;
+    const newAge = prior.age === undefined && now.ageYears !== null;
+    individuals[n] = {
+      ...now,
+      name: now.name || prior.name,
+      ageYears: newAge && !ageSaid(words, now.ageYears!) ? null : (now.ageYears ?? prior.age ?? null),
+      gender: now.gender ?? prior.gender ?? null,
+      relationship: now.relationship ?? prior.relationship ?? null,
+    };
+  });
+
+  const delivery = raw.delivery.map((line) => ({
+    ...line,
+    recipientName:
+      line.recipientName && nameSaid(words, line.recipientName) ? line.recipientName : null,
+  }));
+  for (const old of previous?.delivery ?? []) {
+    const index = matched.get(old.individualIndex);
+    if (index === undefined) continue;
+    const line = delivery.find((d) => d.individualIndex === index);
+    if (!line) {
+      delivery.push({
+        individualIndex: index,
+        product: old.product,
+        status: old.status,
+        referralReason: old.referralReason ?? null,
+        refusalReason: old.refusalReason ?? null,
+        recipientName: old.recipientName ?? null,
+      });
+      continue;
+    }
+    line.referralReason ??= old.referralReason ?? null;
+    line.refusalReason ??= old.refusalReason ?? null;
+    line.recipientName ??= old.recipientName ?? null;
+  }
+
+  const eligibility = raw.eligibility.map((e) => ({ ...e }));
+  for (const old of previous?.eligibility ?? []) {
+    const index = matched.get(old.individualIndex);
+    if (index === undefined) continue;
+    const now = eligibility.find((e) => e.individualIndex === index);
+    if (!now) {
+      eligibility.push({ ...old, individualIndex: index });
+      continue;
+    }
+    now.sick = old.sick || (now.sick ?? old.sick);
+    now.fever = old.fever || (now.fever ?? old.fever);
+    now.spaqRecently ??= old.spaqRecently;
+  }
+
+  let memberCount =
+    correction ??
+    Math.max(
+      raw.household.memberCount,
+      previous?.household.memberCount ?? 0,
+      individuals.length,
+    );
+
+  // A corrected count removes people who were only ever a number, never a named one.
+  const keep = individuals.map(() => true);
+  for (let i = individuals.length - 1, extra = individuals.length - memberCount; extra > 0 && i >= 0; i--) {
+    if (!individuals[i]!.name) {
+      keep[i] = false;
+      extra--;
+    }
+  }
+  const moved = new Map<number, number>();
+  individuals = individuals.filter((_, i) => keep[i] && (moved.set(i, moved.size), true));
+  memberCount = Math.max(memberCount, individuals.length);
+  const reindex = <T extends { individualIndex: number }>(lines: T[]) =>
+    lines.flatMap((l) => {
+      const index = moved.get(l.individualIndex);
+      return index === undefined ? [] : [{ ...l, individualIndex: index }];
+    });
+
+  const headName = raw.household.headName;
+  return {
+    ...raw,
+    household: {
+      ...raw.household,
+      headName: (heard(headName) ? headName : '') || previous?.household.headName || '',
+      memberCount,
+    },
+    individuals,
+    delivery: reindex(delivery),
+    eligibility: reindex(eligibility),
+  };
+}
+
+/** Blocking steps the previous round left open, whatever scenario they came from. */
+export function openSteps(previous: VisitResult | undefined, config: BrainTenantConfig): SopStep[] {
+  const open = new Set(
+    (previous?.sop ?? []).filter((s) => s.status !== 'covered').map((s) => s.item),
+  );
+  return config.sopScenarios
+    .flatMap((s) => [...s.requiredActions, ...s.messages])
+    .filter((step) => step.ifMissed === 'blocking' && open.has(step.item));
+}
+
+/** Whether the merged visit now holds what an open step was asking for. */
+export function stepSupplied(step: SopStep, raw: RawModelResult, transcript: string): boolean {
+  const report = raw.sop.find((s) => s.id === step.id);
+  if (report?.status !== 'covered' || !quoted(transcript, report.quote)) return false;
+
+  const lines = (status: string) => raw.delivery.filter((d) => d.status === status);
+  if (step.needs === 'refusalReason') return lines('refused').every((d) => d.refusalReason);
+  if (step.needs === 'recipientName') {
+    const dosed = lines('delivered');
+    return dosed.length === 0 || dosed.some((d) => d.recipientName);
+  }
+  if (step.needs === 'eligibility') {
+    return lines('delivered').every((d) =>
+      raw.eligibility.some(
+        (e) => e.individualIndex === d.individualIndex && (e.sick !== null || e.fever !== null),
+      ),
+    );
+  }
+  return true;
+}

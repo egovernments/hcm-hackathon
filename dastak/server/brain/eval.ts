@@ -47,6 +47,8 @@ interface Expected {
   names: string[];
   allClear: boolean;
   misses: ExpectedMiss[];
+  /** The exact blocking lines, when the whole list matters. */
+  mustFix?: string[];
   deliveries?: ExpectedDelivery[];
   eligibility?: ExpectedEligibility[];
 }
@@ -103,6 +105,11 @@ function checkExpectations(e: Partial<Expected>, result: VisitResult): string[] 
 
   if (e.allClear !== undefined && result.allClear !== e.allClear) {
     lines.push(`allClear: got ${result.allClear}, want ${e.allClear}`);
+  }
+
+  const blocking = result.gaps.filter((g) => g.blocking).map((g) => g.spoken);
+  if (e.mustFix && JSON.stringify(blocking) !== JSON.stringify(e.mustFix)) {
+    lines.push(`must fix: got ${JSON.stringify(blocking)}, want ${JSON.stringify(e.mustFix)}`);
   }
 
   for (const d of e.deliveries ?? []) {
@@ -249,7 +256,8 @@ async function main(): Promise<void> {
         ...fixture.capture,
         visitId: `${fixture.capture.visitId}-r2`,
         round: fixture.capture.round + 1,
-        transcript: fixture.round2.transcript,
+        // The phone sends the whole visit so far, not only the new speech.
+        transcript: `${fixture.capture.transcript} ${fixture.round2.transcript}`,
         frames: [],
       };
       const t1 = Date.now();

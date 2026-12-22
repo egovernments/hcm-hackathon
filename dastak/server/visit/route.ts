@@ -22,7 +22,7 @@
 import type { Request, Response } from 'express';
 
 import type { SkipRecord, VisitCapture, VisitResult } from '../../contracts';
-import { analyseLogDetail, analyseVisit } from '../brain';
+import { analyseLogDetail, analyseVisit, filingBlockers } from '../brain';
 import { saveVisit, skipRecord, visitRecord } from '../db/visits';
 import { getHcmClient, HcmError } from '../hcm';
 import type { SkipReceipt, VisitReceipt } from '../hcm';
@@ -168,11 +168,8 @@ function parseSkip(raw: unknown): { skip: SkipRecord } | { error: string } {
  * to have gaps.
  */
 function openBlockers(result: VisitResult): string[] {
-  const gaps: unknown[] = Array.isArray(result.gaps) ? result.gaps : [];
-  const blockers = gaps
-    .map(asRecord)
-    .filter((gap) => gap?.['blocking'] === true)
-    .map((gap) => str(gap?.['spoken']));
+  // Open blocking gaps and more members than names: the brain's own rule.
+  const blockers = filingBlockers(result);
 
   // Not left to the brain alone: there is a delivery line per child under five,
   // and without an age there is no SPAQ band.

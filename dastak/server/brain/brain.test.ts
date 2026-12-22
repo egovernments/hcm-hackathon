@@ -7,11 +7,15 @@
  */
 
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import type { AddressInfo } from 'node:net';
+import path from 'node:path';
 import { test } from 'node:test';
 
 import sharp from 'sharp';
 
 import type { VisitCapture, VisitResult } from '../../contracts';
+import { createApp } from '../index';
 import { analyseVisitWithModel } from './analyse';
 import { loadBrainConfig } from './config';
 import { prepareFrames, sampleFrames } from './frames';
@@ -29,7 +33,7 @@ function makeCapture(overrides: Partial<VisitCapture> = {}): VisitCapture {
     gps: { lat: 26.8467, lng: 80.9462, accuracyM: 8 },
     doorwayFrame: '',
     frames: [],
-    transcript: 'Worker: namaste. Caregiver: namaste.',
+    transcript: 'Worker: namaste. Family: Sunita Devi and our son Aarav.',
     round: 1,
     ...overrides,
   };
@@ -37,13 +41,18 @@ function makeCapture(overrides: Partial<VisitCapture> = {}): VisitCapture {
 
 function makeRaw(overrides: Partial<RawModelResult> = {}): RawModelResult {
   return {
-    household: { headName: 'Sunita Devi', memberCount: 5, landmark: '' },
+    household: {
+      headName: 'Sunita Devi',
+      memberCount: 2,
+      landmark: '',
+      memberCountCorrection: null,
+    },
     individuals: [
       { name: 'Sunita Devi', isHead: true, ageYears: 32, gender: 'FEMALE', relationship: null },
       { name: 'Aarav', isHead: false, ageYears: 3, gender: 'MALE', relationship: 'son' },
     ],
     scenario: { id: 'normal_delivery', confidence: 0.9 },
-    sop: [{ id: 'normal.health_talk', status: 'covered' }],
+    sop: [{ id: 'normal.health_talk', status: 'covered', quote: '' }],
     delivery: [
       {
         individualIndex: 1,
@@ -95,9 +104,10 @@ test('parseModelOutput clamps confidence into 0..1', () => {
 
 const allSteps = config.sopScenarios.flatMap((s) => [...s.requiredActions, ...s.messages]);
 const spokenOf = (result: VisitResult) => result.gaps.map((g) => g.spoken);
-const missed = (...ids: string[]) => ids.map((id) => ({ id, status: 'missed' as const }));
-const run = (raw: RawModelResult, previous?: VisitResult) =>
-  toVisitResult(raw, makeCapture(), config, previous);
+const missed = (...ids: string[]) =>
+  ids.map((id) => ({ id, status: 'missed' as const, quote: '' }));
+const run = (raw: RawModelResult, previous?: VisitResult, transcript?: string) =>
+  toVisitResult(raw, makeCapture(transcript ? { transcript } : {}), config, previous);
 
 test('every SOP step has a fixed draft line', () => {
   for (const step of allSteps) {
@@ -129,7 +139,7 @@ test('lines and summary are built from the SOP file; text from the model is igno
 test('the all-good summary is a template', () => {
   assert.equal(
     run(makeRaw()).summarySpoken,
-    'All good. Five members, one child dosed. Say Dastak confirm.',
+    'All good. Two members, one child dosed. Say Dastak confirm.',
   );
 });
 
@@ -140,7 +150,9 @@ test('missing voice fields become fixed must-fix lines', () => {
       { name: 'Arjun', isHead: false, ageYears: null, gender: null, relationship: null },
     ],
   });
-  assert.deepEqual(spokenOf(run(raw)), ["Must fix: say Arjun's age in months."]);
+  assert.deepEqual(spokenOf(run(raw, undefined, 'Sunita Devi and Arjun.')), [
+    "Must fix: say Arjun's age in months.",
+  ]);
 });
 
 test('optional fields never produce a gap', () => {
@@ -153,7 +165,9 @@ test('optional fields never produce a gap', () => {
 test('a name that reads like an instruction is not spoken', () => {
   const raw = makeRaw({ sop: missed('normal.eligibility') });
   raw.individuals[1]!.name = 'give medicine now';
-  assert.deepEqual(spokenOf(run(raw)), ['Must fix: ask if the child is well or has any fever.']);
+  assert.deepEqual(spokenOf(run(raw, undefined, 'Sunita Devi. give medicine now')), [
+    'Must fix: ask if the child is well or has any fever.',
+  ]);
 });
 
 test('a fever case never produces a line telling the worker to give medicine', () => {
@@ -213,6 +227,133 @@ test('advisory lines already spoken are not repeated; blocking persists', () => 
   assert.deepEqual(spokenOf(run(raw, first)), [
     'Must fix: ask if Aarav is well or has any fever.',
   ]);
+});
+
+// ---------------------------------------------------------------------------
+// The first live visit: four members, three names, saved with three people
+// ---------------------------------------------------------------------------
+
+const live = JSON.parse(
+  fs.readFileSync(
+    path.resolve(process.cwd(), 'server/brain/fixtures/live01_fourth_name_missing.json'),
+    'utf8',
+  ),
+) as { capture: VisitCapture; round2: { transcript: string } };
+const bothRounds = `${live.capture.transcript} ${live.round2.transcript}`;
+const FOURTH = "Must fix: say the fourth person's name.";
+
+function liveReading(memberCount: number, extra: string[] = []): RawModelResult {
+  const person = (name: string, ageYears: number | null, isHead = false) => ({
+    name,
+    isHead,
+    ageYears,
+    gender: null,
+    relationship: null,
+  });
+  return makeRaw({
+    household: { headName: 'Suresh', memberCount, landmark: '', memberCountCorrection: null },
+    individuals: [
+      person('Suresh', 34, true),
+      person('Lakshmi', 32),
+      person('Arjun', 1.5),
+      ...extra.map((name) => person(name, 30)),
+    ],
+    delivery: [{ ...makeRaw().delivery[0]!, individualIndex: 2 }],
+    eligibility: [{ individualIndex: 2, sick: false, fever: false, spaqRecently: false }],
+  });
+}
+const liveFirst = () => run(liveReading(4), undefined, live.capture.transcript);
+
+test('live visit: round 2 without the fourth name stays blocked on exactly that', () => {
+  assert.deepEqual(spokenOf(liveFirst()), [FOURTH]);
+  // The bug: the model lowered the count to match the names given.
+  const second = run(liveReading(3), liveFirst(), bothRounds);
+  assert.equal(second.allClear, false);
+  assert.equal(second.household.memberCount, 4);
+  assert.deepEqual(spokenOf(second), [FOURTH]);
+});
+
+test('a name the transcript never held does not fill the gap', () => {
+  const second = run(liveReading(4, ['Meena']), liveFirst(), bothRounds);
+  assert.equal(second.allClear, false);
+  assert.deepEqual(spokenOf(second), [FOURTH]);
+});
+
+test('the fourth name, once said, clears it', () => {
+  const second = run(liveReading(4, ['Meena']), liveFirst(), `${bothRounds} And Meena.`);
+  assert.equal(second.allClear, true);
+});
+
+test('only an explicit correction that was really said lowers the count', () => {
+  const claimed = liveReading(3);
+  claimed.household.memberCountCorrection = { count: 3, quote: 'only three people live here' };
+  assert.equal(run(claimed, liveFirst(), bothRounds).allClear, false);
+
+  const said = `${bothRounds} Family: Sorry, only three people live here.`;
+  const second = run(claimed, liveFirst(), said);
+  assert.equal(second.household.memberCount, 3);
+  assert.equal(second.allClear, true);
+});
+
+test('dropping a person or their age does not close a gap', () => {
+  const first = run(liveReading(3), undefined, live.capture.transcript);
+  const dropped = liveReading(3);
+  dropped.individuals.pop();
+  dropped.delivery = [];
+  dropped.eligibility = [];
+  const second = run(dropped, first, bothRounds);
+  assert.deepEqual(second.individuals.map((p) => p.name), ['Suresh', 'Lakshmi', 'Arjun']);
+  assert.equal(second.delivery[0]!.status, 'delivered');
+});
+
+test('an open SOP step needs the words that did it, even if the scenario changes', () => {
+  const said = 'Sunita Devi, Aarav. We do not want it.';
+  const refusal = makeRaw({
+    scenario: { id: 'refusal', confidence: 0.9 },
+    sop: missed('refusal.reason'),
+    delivery: [{ ...makeRaw().delivery[0]!, status: 'refused' }],
+  });
+  const first = run(refusal, undefined, said);
+  assert.equal(first.allClear, false);
+
+  const forgotten = run(makeRaw({ delivery: refusal.delivery }), first, said);
+  assert.equal(forgotten.allClear, false);
+
+  const answered = `${said} Relatives told us it is harmful.`;
+  const supplied = makeRaw({
+    scenario: refusal.scenario,
+    sop: [{ id: 'refusal.reason', status: 'covered', quote: 'Relatives told us it is harmful' }],
+    delivery: [{ ...refusal.delivery[0]!, refusalReason: 'relatives say it is harmful' }],
+  });
+  assert.equal(run(supplied, first, answered).allClear, true);
+});
+
+test('a fever heard once is not forgotten on round 2', () => {
+  const sick = makeRaw({
+    eligibility: [{ individualIndex: 1, sick: true, fever: true, spaqRecently: false }],
+  });
+  const second = run(makeRaw(), run(sick));
+  assert.equal(second.eligibility[0]!.fever, true);
+  assert.equal(second.allClear, false);
+});
+
+test('the confirm route refuses more members than names, and writes nothing', async () => {
+  process.env.DASTAK_HCM_CLIENT = 'fixture';
+  const server = createApp().listen(0);
+  try {
+    const { port } = server.address() as AddressInfo;
+    // A result claiming to be all clear, as the live one did.
+    const result = { ...liveFirst(), gaps: [], allClear: true };
+    const res = await fetch(`http://127.0.0.1:${port}/api/visit/confirm`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ capture: live.capture, result }),
+    });
+    assert.equal(res.status, 422);
+    assert.equal(((await res.json()) as { spoken: string }).spoken, FOURTH);
+  } finally {
+    server.close();
+  }
 });
 
 test('toVisitResult normalises products to the configured names and keeps eligibility', () => {

@@ -7,6 +7,8 @@
  *  - blocking is only a missing mandatory voice field, or a missed SOP step
  *    the SOP file marks ifMissed "blocking";
  *  - optional fields (DOB, gender, phone, address lines) never produce a gap;
+ *  - fewer names than members is itself blocking;
+ *  - round 2+ can only supply facts, never take them back (merge.ts);
  *  - no dose instruction is spoken in a household with a sick child;
  *  - at most 3 advisory gaps are spoken, and none is repeated on round 2+;
  *  - allClear is true exactly when nothing blocking remains.
@@ -14,6 +16,7 @@
 
 import type { DeliveryLine, Gap, VisitCapture, VisitResult } from '../../contracts';
 import type { BrainSopScenario, BrainTenantConfig, SopStep } from './config';
+import { mergeWithPrevious, openSteps, stepSupplied } from './merge';
 import type { RawModelResult, RawSopCheck } from './schema';
 import {
   allGoodSummary,
@@ -21,6 +24,7 @@ import {
   fill,
   fixCountLine,
   joinNames,
+  numberWord,
   ordinalWord,
   safeName,
 } from './wording';
@@ -59,16 +63,20 @@ interface StepReport {
 }
 
 /**
- * The chosen scenario's reported steps in SOP file order, with the sick-child
- * step forced to missed when a sick child is recorded as dosed.
+ * The chosen scenario's reported steps in SOP file order. Steps left open last
+ * round stay open until supplied, and the sick-child step is forced to missed
+ * when a sick child is recorded as dosed.
  */
 function stepReports(
   raw: RawModelResult,
   config: BrainTenantConfig,
   scenario: BrainSopScenario | undefined,
   facts: ChildFacts,
+  open: SopStep[],
+  transcript: string,
 ): StepReport[] {
   const reported = new Map(raw.sop.map((s) => [s.id, s.status]));
+  const stillOpen = new Set(open.map((s) => s.id));
   const sickDosed = [...facts.sick].some((i) => facts.dosed.has(i));
 
   return config.sopScenarios.flatMap((s) =>
@@ -77,6 +85,10 @@ function stepReports(
       ...s.messages.map((step) => ({ step, kind: 'message' as const })),
     ].flatMap(({ step, kind }) => {
       if (sickDosed && step.whenSickChildDosed) return [{ step, kind, status: 'missed' as const }];
+      if (stillOpen.has(step.id)) {
+        const status = stepSupplied(step, raw, transcript) ? 'covered' : 'missed';
+        return [{ step, kind, status: status as RawSopCheck['status'] }];
+      }
       const status = s.id === scenario?.id ? reported.get(step.id) : undefined;
       return status ? [{ step, kind, status }] : [];
     }),
@@ -111,6 +123,39 @@ function sopGaps(reports: StepReport[], raw: RawModelResult, facts: ChildFacts):
   });
 }
 
+/**
+ * The blocking line for a household with fewer names than members, or null.
+ * The confirm route applies this same rule.
+ */
+export function memberCountLine(
+  memberCount: number,
+  names: unknown[],
+  config: BrainTenantConfig,
+): string | null {
+  const named = names.filter((n) => typeof n === 'string' && n.trim()).length;
+  const missing = memberCount - named;
+  if (missing <= 0) return null;
+  const f = config.lines.fields;
+  const line =
+    missing === 1
+      ? fill(f.name.spoken, { ordinal: ordinalWord(named + 1) })
+      : fill(f.names.spoken, { count: numberWord(missing) });
+  return `Must fix: ${line}`;
+}
+
+/** Why a result may not be written to HCM, as lines for the earphone. */
+export function filingBlockers(result: VisitResult, config: BrainTenantConfig): string[] {
+  const gaps = Array.isArray(result.gaps) ? result.gaps : [];
+  const lines = gaps.filter((g) => g?.blocking === true).map((g) => String(g.spoken ?? ''));
+  const count = memberCountLine(
+    result.household.memberCount,
+    result.individuals.map((p) => p?.name),
+    config,
+  );
+  if (count) lines.push(count);
+  return [...new Set(lines)];
+}
+
 /** Missing mandatory voice fields, read straight off what was extracted. */
 function fieldGaps(raw: RawModelResult, config: BrainTenantConfig, facts: ChildFacts): Gap[] {
   const f = config.lines.fields;
@@ -124,9 +169,6 @@ function fieldGaps(raw: RawModelResult, config: BrainTenantConfig, facts: ChildF
   ) {
     lines.push(f.headName.spoken);
   }
-  raw.individuals.forEach((p, i) => {
-    if (!p.name.trim()) lines.push(fill(f.name.spoken, { ordinal: ordinalWord(i + 1) }));
-  });
   for (const i of facts.children) {
     const child = raw.individuals[i]!;
     if (child.ageYears === null) {
@@ -134,12 +176,16 @@ function fieldGaps(raw: RawModelResult, config: BrainTenantConfig, facts: ChildF
     }
   }
 
-  return lines.map((line) => ({
-    type: 'mandatory_field',
-    blocking: true,
-    priority: 1,
-    spoken: `Must fix: ${line}`,
-  }));
+  const count = memberCountLine(
+    raw.household.memberCount,
+    raw.individuals.map((p) => p.name),
+    config,
+  );
+
+  return [
+    ...(count ? [count] : []),
+    ...lines.map((line) => `Must fix: ${line}`),
+  ].map((spoken) => ({ type: 'mandatory_field', blocking: true, priority: 1, spoken }));
 }
 
 function toDeliveryLines(raw: RawModelResult, config: BrainTenantConfig): DeliveryLine[] {
@@ -165,14 +211,22 @@ function toDeliveryLines(raw: RawModelResult, config: BrainTenantConfig): Delive
 
 /** Turn a parsed model result into the wire VisitResult. */
 export function toVisitResult(
-  raw: RawModelResult,
+  reading: RawModelResult,
   capture: VisitCapture,
   config: BrainTenantConfig,
   previous?: VisitResult,
 ): VisitResult {
+  const raw = mergeWithPrevious(reading, previous, capture.transcript);
   const scenario = config.sopScenarios.find((s) => s.id === raw.scenario.id);
   const facts = childFacts(raw, config);
-  const reports = stepReports(raw, config, scenario, facts);
+  const reports = stepReports(
+    raw,
+    config,
+    scenario,
+    facts,
+    openSteps(previous, config),
+    capture.transcript,
+  );
 
   const all = [...sopGaps(reports, raw, facts), ...fieldGaps(raw, config, facts)];
   const blocking = all.filter((g) => g.blocking);

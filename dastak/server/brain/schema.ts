@@ -20,6 +20,8 @@ export interface RawIndividual {
 export interface RawSopCheck {
   id: string;
   status: 'covered' | 'partial' | 'missed';
+  /** Words from the transcript showing the step was done; "" when missed. */
+  quote: string;
 }
 
 export interface RawDeliveryLine {
@@ -46,6 +48,8 @@ export interface RawModelResult {
     headName: string;
     memberCount: number;
     landmark: string;
+    /** Set only when someone explicitly corrected the number of people. */
+    memberCountCorrection: { count: number; quote: string } | null;
   };
   individuals: RawIndividual[];
   scenario: { id: string; confidence: number };
@@ -77,11 +81,22 @@ export const MODEL_OUTPUT_SCHEMA = {
     household: {
       type: 'object',
       additionalProperties: false,
-      required: ['headName', 'memberCount', 'landmark'],
+      required: ['headName', 'memberCount', 'landmark', 'memberCountCorrection'],
       properties: {
         headName: { type: 'string', description: 'Head of household name as spoken; "" if never heard.' },
         memberCount: { type: 'integer', description: 'People living in the household; 0 if never heard.' },
         landmark: { type: 'string', description: 'Any spoken landmark; "" if none.' },
+        memberCountCorrection: {
+          anyOf: [
+            {
+              type: 'object',
+              additionalProperties: false,
+              required: ['count', 'quote'],
+              properties: { count: { type: 'integer' }, quote: { type: 'string' } },
+            },
+            { type: 'null' },
+          ],
+        },
       },
     },
     individuals: {
@@ -122,10 +137,11 @@ export const MODEL_OUTPUT_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['id', 'status'],
+        required: ['id', 'status', 'quote'],
         properties: {
           id: { type: 'string', description: 'The step id from the scenario.' },
           status: { type: 'string', enum: [...SOP_STATUSES] },
+          quote: { type: 'string', description: 'Exact transcript words showing it was done; "" if not.' },
         },
       },
     },
@@ -217,7 +233,15 @@ export function parseModelOutput(text: string): RawModelResult {
   const root = obj(json, '$');
 
   const h = obj(root.household, '$.household');
+  const correction =
+    h.memberCountCorrection === null || h.memberCountCorrection === undefined
+      ? null
+      : obj(h.memberCountCorrection, '$.household.memberCountCorrection');
   const household = {
+    memberCountCorrection: correction && {
+      count: num(correction.count, '$.household.memberCountCorrection.count'),
+      quote: str(correction.quote, '$.household.memberCountCorrection.quote'),
+    },
     headName: str(h.headName, '$.household.headName'),
     memberCount: num(h.memberCount, '$.household.memberCount'),
     landmark: str(h.landmark, '$.household.landmark'),
@@ -246,6 +270,7 @@ export function parseModelOutput(text: string): RawModelResult {
     const o = obj(v, p);
     return {
       id: str(o.id, `${p}.id`),
+      quote: str(o.quote, `${p}.quote`),
       status: oneOf(o.status, SOP_STATUSES, `${p}.status`),
     };
   });

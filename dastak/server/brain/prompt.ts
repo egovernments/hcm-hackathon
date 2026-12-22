@@ -11,6 +11,7 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import type { VisitCapture, VisitResult } from '../../contracts';
 import type { BrainTenantConfig } from './config';
+import { openSteps } from './merge';
 import { prepareFrames } from './frames';
 
 export function buildSystemPrompt(config: BrainTenantConfig): string {
@@ -68,7 +69,7 @@ ${voiceFields}
 
 YOUR TASKS
 1. Identify which scenario this visit was (scenario.id from the list above, with confidence 0-1).
-2. Extract the household: head name (the first person named is the head unless said otherwise), member count, any landmark or village; and every individual heard about with age in years (fractional for infants: 18 months = 1.5), marking the head. memberCount is the number of people the family states; only if no number is stated, count the people described. List a person who is described but never named with name "". ageYears is null when the age was not said.
+2. Extract the household: head name (the first person named is the head unless said otherwise), member count, any landmark or village; and every individual heard about with age in years (fractional for infants: 18 months = 1.5), marking the head. memberCount is the number of people the family states; only if no number is stated, count the people described. Never lower memberCount to match the names given. memberCountCorrection is null unless someone explicitly corrects the number of people (for example "only three people live here"): then give the corrected count and the exact transcript words. List a person who is described but never named with name "". ageYears is null when the age was not said.
 3. For EVERY child under 5 (or who may be under 5, when the age was not said), output one delivery line (individualIndex pointing into individuals[]):
    - delivered: today's dose was given;
    - refused: the caregiver declined - set refusalReason in the caregiver's own words, null if no reason was said;
@@ -77,7 +78,7 @@ YOUR TASKS
    - not_due: the child is outside ${c.eligibility.minAgeMonths}-${c.eligibility.maxAgeMonths} months, registered only (product "").
    When an adult other than the head received the doses, set recipientName on the delivered line, null if that adult was never named. individualIndex always points at the CHILD.
 4. For EVERY such child, output one eligibility entry (sick, fever, spaqRecently). null = not asked. If recent SPAQ is never mentioned and the child was dosed, record spaqRecently false. Record sick and fever true whenever the family reports it, even if the child was dosed anyway.
-5. Report the chosen scenario's SOP: one sop[] entry per step id above, status covered / partial / missed based only on transcript evidence.
+5. Report the chosen scenario's SOP: one sop[] entry per step id above, status covered / partial / missed based only on transcript evidence, and quote = the exact transcript words that show it was done ("" if it was not).
 6. Set the household summary hcmOutcome: delivered if any child was dosed; else referred if any child was referred; else refused if the family refused; else closed.
 
 HOW TO JUDGE STEPS
@@ -91,7 +92,7 @@ TRANSCRIPT CAUTIONS
 - Speech recognition garbles names; keep the spelling as it appears in the transcript. Record what was said, never invent names, ages or counts that were not spoken.
 
 ON ROUND 2+ (a previous result is included)
-The transcript holds the whole visit so far. Keep the previous individuals in the same order with the same spellings and add new people after them. Carry forward everything that still holds and fill only what was actually said since.`;
+The transcript holds the whole visit so far. Keep the previous individuals in the same order with the same spellings and add new people after them. Carry forward everything that still holds and fill only what was actually said since. Never drop a person or change an earlier answer to make a problem go away. For each step listed as still open, add a sop[] entry even if it belongs to another scenario; mark it covered only with the words that did it.`;
 }
 
 /**
@@ -127,6 +128,8 @@ export async function buildUserContent(
       hcmOutcome: previous.hcmOutcome,
     };
     text += `\n\nPREVIOUS RESULT (the readback already spoken to the worker)\n${JSON.stringify(prior)}`;
+    const open = openSteps(previous, config).map((s) => `- ${s.id}: ${s.item}`);
+    if (open.length) text += `\n\nSTEPS STILL OPEN\n${open.join('\n')}`;
   }
 
   blocks.push({ type: 'text', text });
