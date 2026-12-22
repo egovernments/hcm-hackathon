@@ -70,8 +70,9 @@ not it has been merged to `main`.
 
 ## Quality leaderboard
 
-`scripts/score_teams.py` scores each team and writes `docs/scores.json`; the
-board reads it. Judges decide the result — this is an input, not a verdict.
+Scored against **Sathish P's rubric** (22 Dec 2026). `scripts/score_teams.py`
+writes `docs/scores.json`; the board reads it. Judges decide the result —
+this is an input, not a verdict.
 
 **What is scored is the team's own work**, meaning `git diff main...<branch>`.
 Everyone shares one repository containing the whole HCM snapshot, so anything
@@ -80,48 +81,45 @@ every team.
 
 | Area | Points | Measured |
 |---|---|---|
-| Hygiene | 25 | no dependency or build output committed, no huge files, a README or spec, a pull request, a focused change set |
-| Craft | 25 | tests alongside code, focused commits, readable commit messages |
-| Platform fit | 25 | builds on HCM/DIGIT rather than beside it, configuration externalised, no hardcoded environment URLs |
-| CI bonus | +10 | share of the team's own CI runs that pass, **added on top**, never subtracted |
-
-Delivery is a bonus rather than a scored area on purpose. Scored as a fourth
-area out of 100 it made adopting CI irrational: a team with a strong base
-diluted it by adding an area they could not yet score well, so CI only paid
-off above roughly a 76% pass rate. As a bonus, adding CI can only help.
-
-Areas that cannot yet be measured are dropped from the denominator, so a team
-is never punished for a check that has not started.
+| Code quality | 20 | tests alongside code; lint once a linter config is present |
+| Builds | 15 | share of the team's own CI runs that pass |
+| Security & privacy | 20 | no committed credentials; only synthetic data; dependencies scanned |
+| Reusability | 15 | built on HCM/DIGIT, settings externalised, no hardcoded environment URLs |
+| Commit quality | 10 | structured messages, focused commits, issue references |
+| Hygiene | 10 | no build output or huge files committed, work goes through a PR |
+| Steady progress | 10 | work spread across the event rather than one burst |
 
 **Red flags are not points.** A committed credential or real personal data
-raises a flag on the team's row for a judge to review. Health campaign data
-must be synthetic. Patterns are deliberately narrow — a false accusation on a
-wall display is worse than a missed one.
+raises a flag for a judge to review. Health campaign data must be synthetic.
+Patterns are deliberately narrow: a false accusation on a wall display is
+worse than a missed one.
 
-**Not yet ranked.** A team needs 3 commits containing code before it appears,
-so a late start shows as "not yet ranked" rather than last place.
+**Anything not yet measurable is dropped from the denominator**, so a team is
+never punished for a check that has not started. Teams without CI show
+"not counted" for Builds rather than zero.
 
-**How a team raises its score.** Each leaderboard row shows the single
-highest-value thing that team could do next, with the points it is worth.
-Advice every team shares is lifted into one line above the table, so a row
-only ever shows what is specific to that team.
+**Not yet ranked.** A team needs 5 commits containing code. Sathish's rubric
+says "5 commits + 1 build"; the build half is not enforced because no team has
+CI yet and it would leave the leaderboard empty. It can be switched on by
+setting `REQUIRE_BUILD = True` once teams have adopted CI.
 
 ### How your score moves
 
-It is recalculated from scratch on every push, from the current diff. Nothing
-is accumulated, so the board catches up within about a minute of you pushing.
+Recalculated from scratch on every push, from the current diff, so the board
+catches up within about a minute.
 
 Scores go **down** as well as up, because every measure is a ratio rather than
-a count. Volume does not help:
+a count:
 
 | This costs you | |
 |---|---|
-| Committing `node_modules/`, `dist/`, `build/`, `target/` | −5 |
-| One large unfocused commit (average over 400 added lines per commit) | craft 8 → 5, or → 2 above 1,200 |
-| A run of `wip` / `fix` / `update` commit messages | up to −7 |
-| A newly hardcoded environment URL | −7 |
+| Committing `node_modules/`, `dist/`, `build/`, `target/` | −4 |
+| One large unfocused commit (over 400 added lines per commit on average) | commit quality −1 to −2 |
+| A run of `wip` / `fix` / `update` messages | up to −6 |
+| A newly hardcoded environment URL | −4 |
 
-Every team can still reach 100.
+Each leaderboard row shows the single highest-value thing that team could do
+next. Advice every team shares is lifted into one line above the table.
 
 Views: `?tv=1` rotates activity and leaderboard every 40s; `?tv=1&view=board`
 or `&view=activity` pins one.

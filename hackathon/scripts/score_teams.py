@@ -18,8 +18,13 @@ ROOT = Path(__file__).resolve().parents[2]
 HACK, DOCS = ROOT / "hackathon", ROOT / "docs"
 REPO = os.environ.get("PULSE_REPO", "egovernments/hcm-hackathon")
 BASE = "main"
-MIN_COMMITS = 3          # below this a team is shown as Unranked, not last
-DELIVERY_BONUS = 10      # added on top of the base; never subtracted
+# Sathish P's rubric, 22 Dec 2026. Weights are theirs.
+AREAS = [("code_quality", 20, "code quality"), ("builds", 15, "builds"),
+         ("security", 20, "security & privacy"), ("reusability", 15, "reusability"),
+         ("commit_quality", 10, "commit quality"), ("hygiene", 10, "hygiene"),
+         ("progress", 10, "steady progress")]
+MIN_COMMITS = 5          # Sathish: "needs 5 commits + 1 build"
+REQUIRE_BUILD = False    # see README: would bar every team until CI exists
 BOTS = {"dependabot[bot]", "github-actions[bot]", "renovate[bot]"}
 # Our own dashboard workflows run on every branch and must never be mistaken
 # for a team's build.
@@ -47,8 +52,11 @@ SECRETS = [
 ]
 # This is a health campaign system: beneficiary data must be synthetic.
 PII = [
-    ("Aadhaar-like 12-digit id", re.compile(r"(?<!\d)\d{4}[ -]?\d{4}[ -]?\d{4}(?!\d)")),
-    ("Indian mobile number",     re.compile(r"(?<!\d)(\+91[ -]?)?[6-9]\d{9}(?!\d)")),
+    # Hyphens are excluded as separators and as neighbours: with them in, the
+    # pattern matched UUID segments in SQL seed data (0000-0000-4000-8000-...)
+    # and reported them as identity numbers.
+    ("Aadhaar-like 12-digit id", re.compile(r"(?<![\w-])\d{4}\s?\d{4}\s?\d{4}(?![\w-])")),
+    ("Indian mobile number",     re.compile(r"(?<![\w-])(\+91[ -]?)?[6-9]\d{9}(?![\w-])")),
     ("real-looking email",       re.compile(r"[\w.+-]+@(?!example\.|test\.|localhost)"
                                             r"[\w-]+\.[a-z]{2,}")),
 ]
@@ -118,102 +126,128 @@ def score_team(slug, name, usecase):
 
     areas, tips = {}, []
 
-    # ---- Delivery: do their builds pass ------------------------------
-    # Delivery is a BONUS, never part of the base. As a scored area it made
-    # adopting CI irrational: a team with a strong base diluted it by adding a
-    # fourth area they could not yet score well, so CI only paid off above
-    # roughly a 76% pass rate. A bonus can only ever help.
+    def area(key, pts, score, note, counted=True):
+        areas[key] = {"max": pts if counted else 0, "score": score if counted else 0,
+                      "note": note}
+
+    src   = [f for f in authored if not TEST.search(f["filename"])
+                                 and not DOC.search(f["filename"])]
+    tests = [f for f in authored if TEST.search(f["filename"])]
+    body  = "\n".join("\n".join(added_lines(f.get("patch"))) for f in authored[:80])
+    paths = " ".join(f["filename"] for f in authored)
+
+    # 1. Code quality 20 — tests, and lint per 1,000 lines once a linter runs
+    t_pts = min(10, round(10 * len(tests) / max(1, len(src)) * 3)) if src else 0
+    if t_pts < 10:
+        tips.append(("Add tests next to your code", 10 - t_pts))
+    lint_cfg = any(re.search(r"(?i)(eslintrc|\.eslint|ruff|flake8|checkstyle|pmd|"
+                             r"analysis_options\.yaml|setup\.cfg|pyproject\.toml)",
+                             f["filename"]) for f in authored)
+    if lint_cfg:
+        area("code_quality", 20, t_pts + 10, f"{len(tests)} test files, linter configured")
+    else:
+        # Half the area cannot be measured yet, so only the half that can is counted.
+        areas["code_quality"] = {"max": 10, "score": t_pts,
+                                 "note": f"{len(tests)} test files; no linter config yet"}
+        tips.append(("Add a linter config so code quality can be measured", 10))
+
+    # 2. Builds 15 — share of the team's own CI runs that pass
     wr = gh(f"repos/{REPO}/actions/runs?branch={slug}&per_page=20", {}) or {}
-    team_runs = [r for r in (wr.get("workflow_runs") or [])
-                 if r.get("name") not in OURS][:10]
+    team_runs = [r for r in (wr.get("workflow_runs") or []) if r.get("name") not in OURS][:10]
     if team_runs:
         ok = sum(1 for r in team_runs if r.get("conclusion") == "success")
-        bonus = round(DELIVERY_BONUS * ok / len(team_runs))
-        delivery = {"max": DELIVERY_BONUS, "score": bonus, "bonus": True,
-                    "note": f"{ok}/{len(team_runs)} builds green"}
+        area("builds", 15, round(15 * ok / len(team_runs)), f"{ok}/{len(team_runs)} green")
     else:
-        bonus = 0
-        delivery = {"max": DELIVERY_BONUS, "score": 0, "bonus": True,
-                    "note": "no CI yet — add one, it can only help"}
-        tips.append(("Add a CI workflow that builds and tests", DELIVERY_BONUS))
+        area("builds", 15, 0, "no CI yet — not counted", counted=False)
+        tips.append(("Add a CI workflow that builds and tests", 15))
 
-    # ---- Hygiene: five equal checks ----------------------------------
-    h, hn = 0, []
-    if not junk: h += 5
+    # 3. Security & privacy 20 — only what this team introduced. The repo
+    #    inherits ~488 vulnerabilities from the HCM snapshot; counting those
+    #    would score every team identically zero for eGov's dependencies.
+    sec, sn = 20, []
+    if flags:
+        sec -= min(14, 7 * len(flags))
+        sn.append(f"{len(flags)} credential/personal-data findings")
+        tips.append(("Remove committed credentials or real personal data", 14))
+    deps = [f for f in authored
+            if re.search(r"(package\.json|requirements\.txt|pom\.xml|build\.gradle|"
+                         r"pubspec\.yaml)$", f["filename"])]
+    if deps and not team_runs:
+        sec -= 6
+        sn.append("new dependencies with no CI to scan them")
+        tips.append(("Run a dependency scan in CI", 6))
+    area("security", 20, max(0, sec), "; ".join(sn) or "clean")
+
+    # 4. Reusability 15 — built on the platform, configurable, documented
+    reu, rn = 0, []
+    if PLATFORM.search(paths) or PLATFORM.search(body): reu += 6
+    else:
+        rn.append("no visible HCM/DIGIT integration")
+        tips.append(("Call an existing HCM/DIGIT service instead of rebuilding it", 6))
+    if any(re.search(r"(?i)(application\.(properties|ya?ml)|\.env|mdms|config)",
+                     f["filename"]) for f in authored): reu += 5
+    else:
+        rn.append("settings not externalised")
+        tips.append(("Move settings into config or env, not hardcoded", 5))
+    hc = HARDCODED.findall(body)
+    if not hc: reu += 4
+    else:
+        rn.append(f"{len(hc)} hardcoded environment URLs")
+        tips.append((f"Replace {len(hc)} hardcoded environment URLs", 4))
+    area("reusability", 15, reu, "; ".join(rn) or "reusable")
+
+    # 5. Commit quality 10 — structured, focused, with issue references
+    good = sum(1 for c in commits
+               if re.match(r"^(feat|fix|docs|chore|refactor|test|build|ci|perf)(\(.+\))?!?:",
+                           c["commit"]["message"].split("\n")[0])
+               or (len(c["commit"]["message"].split("\n")[0]) >= 20
+                   and c["commit"]["message"].split("\n")[0].lower()
+                       not in ("fix", "update", "changes", "wip")))
+    refs = sum(1 for c in commits if re.search(r"#\d+", c["commit"]["message"]))
+    avg = adds / len(commits) if commits else 0
+    cq = round(6 * good / len(commits)) if commits else 0
+    cq += 2 if 0 < avg <= 400 else 1 if avg <= 1200 else 0
+    cq += 2 if refs else 0
+    if cq < 10:
+        tips.append(("Write clear commit messages and reference issues", 10 - cq))
+    area("commit_quality", 10, min(10, cq),
+         f"{good}/{len(commits)} clear, {refs} reference an issue")
+
+    # 6. Hygiene 10
+    hy, hn = 0, []
+    if not junk: hy += 4
     else:
         hn.append(f"{len(junk)} dependency/build files committed")
-        tips.append((f"Stop committing build output and node_modules "
-                     f"({len(junk)} files)", 5))
-    if not big: h += 5
+        tips.append((f"Stop committing build output ({len(junk)} files)", 4))
+    if not big: hy += 3
     else:
         hn.append(f"{len(big)} very large files")
-        tips.append((f"Remove {len(big)} very large committed files", 5))
-    if any(DOC.search(f["filename"]) for f in authored): h += 5
-    else:
-        hn.append("no README or spec")
-        tips.append(("Add a README explaining what you built", 5))
+        tips.append((f"Remove {len(big)} very large committed files", 3))
     allprs = gh(f"repos/{REPO}/pulls?state=all&per_page=100", []) or []
-    prs = [p for p in allprs if (p.get("head") or {}).get("ref", "").startswith(slug)]
-    if prs: h += 5
+    prs = [x for x in allprs if (x.get("head") or {}).get("ref", "").startswith(slug)]
+    if prs: hy += 3
     else:
-        hn.append("no pull request opened")
-        tips.append(("Open a pull request — no approval needed", 5))
-    if adds and len(authored) <= 150: h += 5
-    elif adds: hn.append("very wide change set")
-    areas["hygiene"] = {"max": 25, "score": h, "note": "; ".join(hn) or "clean"}
+        hn.append("no pull request")
+        tips.append(("Open a pull request — no approval needed", 3))
+    area("hygiene", 10, hy, "; ".join(hn) or "clean")
 
-    # ---- Craft: tests, focused commits, readable messages -------------
-    src = [f for f in authored if not TEST.search(f["filename"]) and not DOC.search(f["filename"])]
-    tests = [f for f in authored if TEST.search(f["filename"])]
-    t_score = min(10, round(10 * len(tests) / max(1, len(src)) * 3)) if src else 0
-    per = [c for c in commits]
-    median_add = 0
-    if per and adds:
-        median_add = adds / len(per)
-    c_score = 8 if 0 < median_add <= 400 else 5 if median_add <= 1200 else 2 if median_add else 0
-    good = 0
-    for c in commits:
-        m = c["commit"]["message"].split("\n")[0]
-        if re.match(r"^(feat|fix|docs|chore|refactor|test|build|ci|perf)(\(.+\))?!?:", m) \
-           or (len(m) >= 20 and m.lower() not in ("fix", "update", "changes", "wip")):
-            good += 1
-    m_score = round(7 * good / len(commits)) if commits else 0
-    if t_score < 10:
-        tips.append(("Add tests next to your code", 10 - t_score))
-    if m_score < 7:
-        tips.append(("Write commit messages that say what changed", 7 - m_score))
-    if c_score < 8:
-        tips.append(("Commit in smaller, focused changes", 8 - c_score))
-    areas["craft"] = {"max": 25, "score": t_score + c_score + m_score,
-                      "note": f"{len(tests)} test files, {len(commits)} commits, "
-                              f"{good} clear messages"}
-
-    # ---- Platform fit: built on HCM/DIGIT, and configurable ----------
-    body = "\n".join("\n".join(added_lines(f.get("patch"))) for f in authored[:80])
-    paths = " ".join(f["filename"] for f in authored)
-    p, pn = 0, []
-    if PLATFORM.search(paths) or PLATFORM.search(body): p += 10
-    else:
-        pn.append("no visible HCM/DIGIT integration")
-        tips.append(("Call an existing HCM/DIGIT service instead of rebuilding it", 10))
-    if any(re.search(r"(?i)(application\.(properties|ya?ml)|\.env|mdms|config)", f["filename"])
-           for f in authored): p += 8
-    else:
-        pn.append("no externalised configuration")
-        tips.append(("Move settings into config or env, not hardcoded", 8))
-    hc = HARDCODED.findall(body)
-    if not hc: p += 7
-    else:
-        pn.append(f"{len(hc)} hardcoded environment URLs")
-        tips.append((f"Replace {len(hc)} hardcoded environment URLs", 7))
-    areas["platform"] = {"max": 25, "score": p, "note": "; ".join(pn) or "well integrated"}
+    # 7. Steady progress 10 — work spread across the event, measured from a
+    #    team's FIRST commit so a late start is not punished twice.
+    hours = sorted({c["commit"]["author"]["date"][:13] for c in commits})
+    blocks = len({h[:13] for h in hours})
+    span = max(1, len(hours))
+    pr_pts = min(10, round(10 * blocks / max(3, min(8, span))))
+    if pr_pts < 10:
+        tips.append(("Keep committing through the event, not in one burst",
+                     10 - pr_pts))
+    area("progress", 10, pr_pts, f"active in {blocks} separate hours")
 
     possible = sum(a["max"] for a in areas.values())
     got = sum(a["score"] for a in areas.values())
-    total = min(100, round(100 * got / possible) + bonus) if possible else 0
-    areas["delivery"] = delivery
+    total = round(100 * got / possible) if possible else 0
 
-    ranked = len(commits) >= MIN_COMMITS and adds > 0
+    ranked = len(commits) >= MIN_COMMITS and adds > 0 \
+             and (bool(team_runs) or not REQUIRE_BUILD)
     return {
         "slug": slug, "name": name, "usecase": usecase,
         "ranked": ranked, "total": total if ranked else None,
