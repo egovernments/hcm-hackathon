@@ -1,0 +1,116 @@
+# Deploying to the HCM hackathon sandbox
+
+Team **Exception Handlers** · sandbox team handle **`exceptionhandlers`** · source: the HCM Hackathon Hub docs ("Deploy your service on the HCM sandbox").
+
+Each service's public address is `https://<service>-exceptionhandlers.hack.digit.org`, where `<service>` is its name below. Check its health after every deploy.
+
+| Service | Folder | Path on its public address | From other services |
+|---|---|---|---|
+| `console` | `console/` | `/console/` | `http://console:8080` |
+| `calendar` | `Backend/campaign-calendar-service/` | `/campaign-calendar/` (health: `/campaign-calendar/actuator/health`) | `http://calendar:8080` |
+| `calendar-db` | stock image `postgres:15-alpine` | none (database only) | `calendar-db:5432` |
+
+**Calendar backend** (`calendar`, Ritik's Java service) and its database (`calendar-db`):
+
+```bash
+./deploy.sh Backend/campaign-calendar-service calendar --cpu 2     # builds what is pushed; Maven takes a few minutes
+ssh hcm-sandbox 'hack-deploy calendar-db --image postgres:15-alpine --port 5432 --mem 512Mi --env-file secrets/calendar-db.env'
+```
+
+- Their settings are on the server in `~/secrets/calendar.env` and `~/secrets/calendar-db.env` (made there, readable only by the team user; the database password and `CALENDAR_ADMIN_KEY` are generated, so read them with `./deploy.sh ssh`, never copy them into git or chat). It runs with `SPRING_PROFILES_ACTIVE=demo`, `CALENDAR_TIMEZONE=Asia/Kolkata`, and `CALENDAR_AI_ENABLED=false` (AI stays off). Email and Google sign-in are off because their settings are not set. `MANAGEMENT_HEALTH_MAIL_ENABLED=false` stops `/actuator/health` from trying the placeholder mail server (`localhost:1025`), which otherwise makes it report DOWN; remove it once real SMTP settings are added.
+- The database has no permanent disk: a restart of `calendar-db` empties it, and the next start of `calendar` creates the tables and demo data again (Flyway). After restarting `calendar-db`, redeploy `calendar`.
+- Deploy `calendar-db` before `calendar`.
+
+## Day to day
+
+Run these from this folder (`shared-health-campaign-calendar/`):
+
+```bash
+./deploy.sh <dir> <name>           # build what is pushed to GitHub on the current branch (normal path)
+./deploy.sh --local <dir> <name>   # build your working copy, uncommitted changes included (quick tests)
+./deploy.sh logs calendar          # follow the logs (Ctrl-C to stop)
+./deploy.sh list                   # services and addresses
+./deploy.sh limits                 # CPU and memory used by the team
+./deploy.sh remove <name>          # stop and remove a service
+./deploy.sh ssh                    # shell on the server
+```
+
+The first build takes a minute or two, and later builds are faster. A new address needs about a minute for its certificate.
+
+## Our console build (`console/`)
+
+All teams share one HCM console on the sandbox. Ours is a separate build of the same React 19 console (`DIGIT-Frontend/health/micro-ui-react19/web`, "console" variant), with the team's change: the "share on the shared calendar?" step at **Create Campaign** (Swathi), which sends the campaign to the calendar backend. An nginx container serves it:
+
+| Path | Goes to |
+|---|---|
+| `/console/` | our build |
+| `/campaign-calendar/` | the calendar backend (`calendar` service) |
+| everything else | the shared sandbox HCM (`$HCM_URL`): its APIs, `/hcm-assets/`, `/hcm-maps/` |
+
+Sign in with the team's HCM login, as on the shared console. Campaigns, users and data are the shared sandbox ones.
+
+```bash
+# Node 20 is needed. On macOS: export PATH="/opt/homebrew/opt/node@20/bin:$PATH"
+./console/build.sh                      # stop `yarn start` first; takes a few minutes
+./deploy.sh --local console console     # always --local: console/build/ is not in git
+```
+
+Deploy `calendar` before `console`: nginx looks up `calendar` when it starts and does not start without it.
+
+**Local development** of the console: in `DIGIT-Frontend/health/micro-ui-react19/web`, run `yarn start` and open http://localhost:3000/workbench-ui/. The dev server proxies the HCM APIs to the sandbox. It has no route for `/campaign-calendar`, so the share step reaches the calendar backend only on our deployed console.
+
+**Add a service** (for example a web front end): create a folder with a `Dockerfile` whose service listens on `0.0.0.0:$PORT`, then run `./deploy.sh web web --port 3000`. Its address follows the same pattern, with `web` as `<service>`.
+
+## One-time setup (already done on the team lead's laptop)
+
+The Hub allows **one SSH key per team**, so deploys run from the laptop that holds it. Teammates push to the branch and ask that person to deploy. If the team wants a shared deploy key instead, replace the key on the Hub home page. Replacing it disconnects the current key's open sessions.
+
+1. On the Hub home page, **SSH access** shows the key and the login command (`ssh exceptionhandlers@<server>`).
+2. Add an SSH alias, using the server address from that command:
+   ```
+   Host hcm-sandbox
+     HostName <server address from the Hub home page>
+     User exceptionhandlers
+     IdentityFile ~/.ssh/id_ed25519
+     IdentitiesOnly yes
+     ServerAliveInterval 30
+   ```
+3. Check it: `ssh hcm-sandbox hack-limits`.
+
+## What the sandbox gives the service
+
+| Variable | Value |
+|---|---|
+| `PORT` | The port given to `--port` (default 8080). Listen on `0.0.0.0`. |
+| `HCM_URL` | The sandbox HCM APIs (tenant `kb`). Internal HCM parts (its database, Kafka, Redis) are not reachable. |
+| `DATABASE_URL` | The hackathon Postgres, **read-only** (queries stop after 5 minutes). |
+| `TEAM` | `exceptionhandlers` |
+
+**Secrets** (database passwords, admin keys, API keys) are environment variables, never part of the image or of git:
+1. Write them to `<dir>/.env.sandbox`. It is gitignored.
+2. Run `./deploy.sh secrets <dir> <name>`. It copies the file to `~/secrets/<name>.env` on the server (readable only by the team user).
+3. Redeploy `<name>`. Every deploy passes that file to `hack-deploy --env-file`, which stores it as a Kubernetes secret and keeps it across deploys. The platform's own variables (`PORT`, `HCM_URL`, `TEAM`, `DATABASE_URL`) always win.
+
+To drop them: delete `~/secrets/<name>.env` on the server and deploy once with `./deploy.sh --local <dir> <name> --env-clear`. The values sit on a shared server, so use keys made for the hackathon and revoke them afterwards.
+
+**Storage:** the database is read-only and there is no persistent disk. Anything the service writes, for example SQLite in `/app/data`, is **lost on every redeploy or restart**. Plan for it:
+- keep seed data (partner campaigns, settings) in the repo and load it at start-up;
+- pull HCM campaigns again from `HCM_URL` on start;
+- add an export endpoint for anything entered during the demo.
+
+## Limits
+
+- Each service gets 1 CPU and 1 GiB by default. To change that: `./deploy.sh <dir> <name> --cpu 2 --mem 2Gi`.
+- The team has 8 CPU, 16 GiB and 20 containers in total, and the organisers can raise it.
+- All teams share one server with HCM, so ask for what you need, not more.
+
+## Rules that apply to the service
+
+- **Data:** the data is anonymised but sensitive.
+  - Never commit data dumps.
+  - Show aggregates, not individual records.
+  - Don't copy data off the sandbox.
+  - Don't try to identify anyone.
+- **HCM API errors:** don't log or paste error responses as they are. They can contain the auth token and the data sent, including phone numbers.
+- **Credentials:** never commit passwords or tokens. Read them from environment variables (`.env` / `.env.sandbox` are gitignored).
+- **Test contacts:** use made-up phone numbers and emails in HCM, for example `1000000001`. Numbers starting with 6 to 9 can belong to real people.
