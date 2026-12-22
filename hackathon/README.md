@@ -42,6 +42,16 @@ python3 -m http.server -d docs 8000             # then open localhost:8000
 The deployed dashboard rebuilds automatically on every push to `main`, and on a
 5-minute cron as a backstop. The page itself re-reads `data.json` every 3 minutes.
 
+## Projector mode
+
+Add `?tv=1` for a full-screen board sized for a TV in the room:
+
+    https://egovernments.github.io/hcm-hackathon/?tv=1
+
+All teams fit on one screen — nothing scrolls and nothing cycles, so no team
+has to wait for its card to come round. Type sizes are in viewport units, so it
+adapts from a 1080p TV to a 4K panel without changing anything.
+
 ## Branch policy
 
 `main` is protected:

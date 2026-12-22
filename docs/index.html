@@ -105,6 +105,63 @@ footer{margin-top:28px;font-size:11.5px;opacity:.72;border-top:1.5px solid var(-
  padding-top:14px}
 a{color:inherit}
 :focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+
+/* ---- Projector mode: ?tv=1 ------------------------------------------
+   Everything sizes in vw/vh so one stylesheet fits a 1080p TV, a 4K panel
+   and a laptop preview. Nothing scrolls; the grid holds all teams at once
+   so no team has to wait for its card to come round. */
+body.tv{overflow:hidden}
+body.tv .wrap{max-width:none;width:100vw;height:100vh;padding:2.4vh 2vw 1.8vh;
+ display:flex;flex-direction:column;gap:1.4vh}
+body.tv header{padding-bottom:1vh;border-bottom-width:0.4vh;gap:2vw}
+body.tv .eyebrow{font-size:1.05vw;letter-spacing:.18em}
+body.tv h1{font-size:4.2vw;margin-top:.3vh}
+body.tv .sub{font-size:1.15vw;margin-top:.5vh}
+body.tv .day{font-size:3.4vw}
+body.tv .left{font-size:2vw;margin-top:.2vh}
+body.tv .left b{font-size:2.3vw}
+body.tv .pulse{font-size:.85vw;margin-top:.6vh}
+body.tv .dot{width:.7vw;height:.7vw}
+body.tv .track{height:.9vh;margin-top:0}
+body.tv .tiles{grid-template-columns:repeat(4,1fr);gap:.9vw;margin-top:0}
+body.tv .tile{padding:1.1vh 1.1vw;border-width:.35vh;border-radius:1vh}
+body.tv .tile .v{font-size:3.2vw}
+body.tv .tile .k{font-size:.88vw;margin-top:.2vh}
+body.tv h2{display:none}
+body.tv ul{flex:1;min-height:0;display:grid;gap:.8vw;
+ grid-template-columns:repeat(5,1fr);grid-auto-rows:1fr}
+body.tv .row{padding:1.2vh 1vw;border-width:.35vh;border-radius:1vh;
+ display:flex;flex-direction:column;justify-content:space-between;gap:.6vh}
+body.tv .top{gap:.55vw .7vw;align-items:center;flex-wrap:wrap}
+body.tv .logo{order:1}
+body.tv .team{order:2;flex:1 1 55%}
+body.tv .uc{order:3}
+body.tv .when{order:4;margin-left:auto}
+body.tv .logo{width:3.2vw;height:3.2vw}
+body.tv .team{font-size:1.3vw;line-height:1.1}
+body.tv .uc{font-size:.8vw;padding:.1vh .4vw}
+body.tv .when{font-size:.95vw}
+body.tv .ppl,body.tv .mod,body.tv .sha,body.tv .br{display:none}
+/* the message fills the card and answers "what are they building right now" */
+body.tv .msg{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;
+ overflow:hidden;font-size:1.02vw;line-height:1.35;margin-top:0;flex:1;min-height:0}
+body.tv .msg .by{display:block;font-size:.85vw;opacity:.75;margin-top:.3vh}
+body.tv .meta{margin-top:0;gap:.5vw}
+body.tv .spark{height:3vh;gap:.15vw}
+body.tv .spark i{width:.55vw}
+body.tv .stat{font-size:.95vw}
+body.tv footer{display:none}
+
+/* commit ticker along the bottom */
+body.tv .feed{flex:none;height:4.4vh;border-width:.35vh;border-radius:1vh;
+ display:flex;align-items:center;overflow:hidden;padding:0}
+body.tv .fi{border-bottom:none;padding:0 1.4vw;font-size:1.05vw;flex:none;gap:.8vw}
+body.tv .fi .fm{max-width:26vw;flex:none}
+body.tv .feed .lane{display:flex;align-items:center;white-space:nowrap;
+ animation:slide 42s linear infinite}
+@keyframes slide{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+body.tv .empty{padding:0 1.4vw;font-size:1.05vw}
+@media (prefers-reduced-motion:reduce){body.tv .feed .lane{animation:none}}
 </style>
 </head>
 <body>
@@ -135,6 +192,7 @@ a{color:inherit}
 </div>
 <script>
 const REFRESH = 60000;                 // 1 minute
+const TV = new URLSearchParams(location.search).has("tv");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c =>
   ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
@@ -252,11 +310,15 @@ function render(){
   }).join("");
 
   const feed = data.feed || [];
-  document.getElementById("feed").innerHTML = feed.length
-    ? feed.map(c => `<div class="fi"><span class="ft">${esc(c.team)}</span>
+  const items = feed.map(c => `<div class="fi"><span class="ft">${esc(c.team)}</span>
         <span class="fm">${esc(c.msg)}</span>
-        <span class="fw">${esc(ago(c.when))}</span></div>`).join("")
-    : `<div class="empty">No commits from any team yet.</div>`;
+        <span class="fw">${esc(ago(c.when))}</span></div>`).join("");
+  document.getElementById("feed").innerHTML = !feed.length
+    ? `<div class="empty">No commits from any team yet.</div>`
+    : TV
+      // duplicated so the -50% marquee wraps without a visible seam
+      ? `<div class="lane">${items}${items}</div>`
+      : items;
 
   document.getElementById("foot").innerHTML =
     `Each bar is ${data.bucket_hours} hours across the 3 days. All branches scanned
@@ -277,6 +339,7 @@ async function load(){
   }
   render(); tick();
 }
+if (TV) document.body.classList.add("tv");
 load();
 setInterval(load, REFRESH);
 setInterval(render, 15000);
