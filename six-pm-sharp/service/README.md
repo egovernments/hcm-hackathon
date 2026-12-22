@@ -38,6 +38,8 @@ docker run -p 8080:8080 six-pm-sharp
 
 Follow-up: a decision whose action has a check time shows `follow_up.status` `waiting`. If the next run still raises the risk it becomes `no_reply` and names the next step. A decided risk that a later run no longer raises is listed under `resolved`.
 
+Lifecycle: each recommendation has a `state` (`open`, `decided`, `waiting` or `came_back`) and a `history`: `New today`, or `Came back, day N` with the first day it was raised and what was decided the last time. A risk came back when its action got no reply, or when an earlier day already raised it and it is not decided today. The day's `came_back` is the count; the day summary lists them.
+
 Day 1 is closed: it can be read, not changed. Day 2 is today.
 
 It does not read the shared database yet: the figures are made-up sample data ([sample.py](sample.py)). The Close-the-day screen stores decisions and plan changes through the API ([../mock/api-bridge.js](../mock/api-bridge.js)), but its figures still come from the mock. Both are the next changes in [../docs/plan.md](../docs/plan.md).

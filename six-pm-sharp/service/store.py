@@ -80,6 +80,12 @@ class Store:
             for table in ("run", "own_recommendation", "decision", "plan_change", "plan_version"):
                 c.execute(f"DELETE FROM {table} WHERE day = ?", (day,))  # noqa: S608 - table names are fixed above
 
+    def earlier_days(self, day, key):
+        """The days before this one whose latest run raised the same risk, oldest first."""
+        return [x["day"] for x in self._rows(
+            "SELECT run.day FROM recommendation r JOIN run ON run.id = r.run_id WHERE run.day < ? AND r.key = ? "
+            "AND run.run_no = (SELECT MAX(run_no) FROM run r2 WHERE r2.day = run.day) ORDER BY run.day", (day, key))]
+
     # own recommendations
     def add_own(self, day, rec):
         n = self._rows("SELECT COUNT(*) FROM own_recommendation WHERE day = ?", (day,))[0][0] + 1

@@ -25,7 +25,7 @@ Say it first and last. Everything else in the demo is evidence for it.
 | You know which data it is on | The same answer shows `"data_source"`. Today it is `sample`. **Say what it shows; never say "real data" while it says `sample`** |
 | A clean start | Restart the service and reload the page, so no earlier decision or plan version is on screen |
 | Browser | One window, one tab, zoom 100%, Day 2 showing. A second tab at phone width if you show step 9 |
-| Tests | `python3 -m unittest discover -s tests` passes (59 tests on 22 December) |
+| Tests | `python3 -m unittest discover -s tests` passes (69 tests on 22 December) |
 | Fallback | A recording of this walk-through is open in another window (§5) |
 
 One person speaks, one person clicks. The person who clicks does not speak.
@@ -46,7 +46,7 @@ One person speaks, one person clicks. The person who clicks does not speak.
 | **3:10** | Click **Confirm plan and notify teams** | "Confirmed, as Version 2. Every run, recommendation, decision and plan version is kept, so anyone can ask later what was known and who decided." |
 | **3:25** | Click **Day summary**, then **Campaign summary** | "The day ends with what went well, what went badly and what was done about it. The same record builds the end-of-campaign view." |
 | **3:40** | Scroll to **Mobile app** | "And this is what a team lead receives. These twelve phone screens are pictures of the design, not a working app." |
-| **3:50** | Stop on the phone screens | "What is real today: nine rules, the daily run, stored decisions, the plan and the plan check, behind an API with 59 tests. `[changes]` What is next: the shared database and the screen on that API." Then the one sentence from §1. |
+| **3:50** | Stop on the phone screens | "What is real today: nine rules, the daily run, stored decisions, the plan and the plan check, behind an API with 69 tests. `[changes]` What is next: the shared database and the screen on that API." Then the one sentence from §1. |
 
 **If you have 3 minutes,** drop 0:25 and 3:25. **If you have 5,** add Day 1 after 0:45: click **Day 1**, show the "view only" note and the starting plan, and say that earlier days can be read but not changed.
 

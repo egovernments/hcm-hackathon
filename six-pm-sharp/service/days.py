@@ -48,6 +48,9 @@ class Days:
         facts = run["facts"]
         versions = self.store.versions(day)
         shown = [dict(r, decision=decisions.get(r["key"]), follow_up=_follow_up(r, decisions.get(r["key"]), run["run_no"])) for r in recs]
+        for r in shown:
+            r["history"] = self._history(day, r)
+            r["state"] = _lifecycle(r)
         return dict(
             day=day, today=self.today, editable=day >= self.today, source=run["source"],
             run=dict(number=run["run_no"], at=run["at"], include_late=run["include_late"], rules_version=run["rules_version"]),
@@ -56,10 +59,28 @@ class Days:
             open=sum(1 for r in recs if r["key"] not in decisions),
             no_reply=sum(1 for r in shown if r["follow_up"] and r["follow_up"]["status"] == "no_reply"),
             resolved=self._resolved(day, recs, decisions),
+            came_back=sum(1 for r in shown if r["state"] == "came_back"),
             plan=dict(teams=plan_mod.build(facts, recs, decisions, changes), changes=changes,
                       check=plan_mod.check(facts, recs, decisions, changes),
                       versions=[dict(version=v["version"], at=v["at"], total=v["total"]) for v in versions],
                       confirmed=bool(versions) and versions[-1]["changes"] == changes and versions[-1]["decisions"] == _acts(decisions)))
+
+    def _history(self, day, rec):
+        """Whether a risk is new today or was already raised on an earlier day, and what was decided the last time."""
+        if rec["rule_id"] == "own":
+            return dict(tag="new", label="Added today", first_day=day, days_raised=1, last=None)
+        for d in self.known_days():  # an earlier day that was never opened has no run yet
+            if d < day and self.store.latest_run(d) is None:
+                self.run(d)
+        earlier = self.store.earlier_days(day, rec["key"])
+        if not earlier:
+            return dict(tag="new", label="New today", first_day=day, days_raised=1, last=None)
+        last_day = earlier[-1]
+        d = self.store.decisions(last_day).get(rec["key"])
+        was = self.store.earlier_recommendation(last_day, rec["key"])
+        action = was["actions"][d["action"]]["label"] if d and was and d["action"] < len(was["actions"]) else None
+        return dict(tag="came_back", label=f"Came back, day {len(earlier) + 1}", first_day=earlier[0],
+                    days_raised=len(earlier) + 1, last=dict(day=last_day, action=action))
 
     def _resolved(self, day, recs, decisions):
         """Decided risks that the latest run no longer raises."""
@@ -86,6 +107,9 @@ class Days:
         badly = [f"{t['name']} reached {t['done']} of {t['planned']}, {t['planned'] - t['done']} short." for t in below]
         badly += [f"{t['name']} sent no data." for t in silent]
         badly += [r["what"] for r in v["recommendations"] if r["severity"] in ("critical", "high") and r["rule_id"] not in ("coverage_below_plan", "nothing_received")]
+        back = [dict(key=r["key"], name=r["name"], place=r["place"], days_raised=r["history"]["days_raised"],
+                     first_day=r["history"]["first_day"], last=r["history"]["last"])
+                for r in v["recommendations"] if r["history"]["tag"] == "came_back"]
         decided = [dict(key=r["key"], name=r["name"], place=r["place"], action=r["actions"][r["decision"]["action"]]["label"],
                         note=r["decision"]["note"], follow_up=(r["follow_up"] or {}).get("status"))
                    for r in v["recommendations"] if r["decision"]]
@@ -96,7 +120,7 @@ class Days:
                     went_well=well, went_badly=badly, decided=decided,
                     still_open=[dict(key=r["key"], name=r["name"], place=r["place"], severity=r["severity"])
                                 for r in v["recommendations"] if not r["decision"]],
-                    no_reply=v["no_reply"],
+                    no_reply=v["no_reply"], came_back=back,
                     plan=dict(confirmed=v["plan"]["confirmed"], version=versions[-1]["version"] if versions else None,
                               total=v["plan"]["check"]["total"]))
 
@@ -230,6 +254,22 @@ def _follow_up(rec, decision, run_no):
     return dict(status="no_reply", check_by=action["check_by"], next_action=nxt if more else None,
                 next_label=rec["actions"][nxt]["label"] if more else None,
                 text=f"'{action['label']}' did not clear this: the next run still raises it.")
+
+
+def _lifecycle(rec):
+    """One state for a risk the latest run raises: open, decided, waiting or came back.
+
+    Came back covers both ways a risk returns: an action that got no reply, and an undecided risk
+    that an earlier day already raised. A risk the latest run no longer raises is in the view's 'resolved'.
+    """
+    follow_up = rec["follow_up"]
+    if follow_up and follow_up["status"] == "no_reply":
+        return "came_back"
+    if follow_up:
+        return "waiting"
+    if rec["decision"]:
+        return "decided"
+    return "came_back" if rec["history"]["tag"] == "came_back" else "open"
 
 
 def _acts(decisions):
