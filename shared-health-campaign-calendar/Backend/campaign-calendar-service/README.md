@@ -521,17 +521,19 @@ git clone <this repository> && cd <repository>/shared-health-campaign-calendar/B
 cp db.env.example db.env
 hack-deploy db --image postgres:16 --port 5432 --env-file db.env
 
-# 2. The service. Fill in .env: DB_PASSWORD as in db.env, the admin key, mail and sign-in settings.
-cp sandbox.env.example .env
-hack-deploy calendar --env-file .env
+# 2. The service. Fill in sandbox.env: DB_PASSWORD as in db.env, the admin key, mail and sign-in settings.
+cp sandbox.env.example sandbox.env
+hack-deploy calendar --env-file sandbox.env
 
 hack-list            # the public address, for example https://calendar-<team>.hack.digit.org
 hack-logs calendar   # startup log: Flyway migrations, then "Started"
 ```
 
 - Health: `<address>/campaign-calendar/actuator/health` shows `"status":"UP"`.
-- A new version: `git pull`, then `hack-deploy calendar` (it keeps the last settings). Give `--env-file .env`
-  again only after changing `.env`: it replaces the whole set.
+- The same code still runs locally with `docker compose up --build` (see [Run it](#run-it)). Keep the sandbox
+  settings in `sandbox.env`, never `.env`: compose reads `.env` by itself and would take the sandbox values.
+- A new version: `git pull`, then `hack-deploy calendar` (it keeps the last settings). Give `--env-file sandbox.env`
+  again only after changing it: it replaces the whole set.
 - Deploying `db` again empties the calendar; deploying `calendar` again keeps the data.
 - Each service gets 1 CPU and 1 GB. The image gives Java 70% of the memory (`JAVA_TOOL_OPTIONS`).
 - The service follows the platform's `PORT`, so `hack-deploy calendar --port 9000` also works.
