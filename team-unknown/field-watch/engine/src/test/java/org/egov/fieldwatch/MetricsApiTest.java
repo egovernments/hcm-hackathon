@@ -49,6 +49,7 @@ class MetricsApiTest {
     @BeforeEach
     void empty() throws Exception {
         db.sql("TRUNCATE outbox, flag_event, flag, assignment").update();
+        db.sql("DELETE FROM rule_version WHERE version > 1").update();
         db.sql("INSERT INTO assignment VALUES ('s1','d1/b1/a1/',1,'s1@example.org'), ('s10','d1/b1/a10/',1,'s10@example.org'), ('d','d1/',2,'d@example.org')").update();
         findings.saveRules(rules.rules());
         token = TestUsers.signIn(mvc, "d");
@@ -97,11 +98,13 @@ class MetricsApiTest {
 
         metrics("").andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].rule_id").value(RATE))
+                .andExpect(jsonPath("$[0].title").value("Unusually many deliveries in a short time"))
+                .andExpect(jsonPath("$[0].severity").value("high"))
                 .andExpect(jsonPath("$[0].raised").value(10))
                 .andExpect(jsonPath("$[0].open").value(2))
                 .andExpect(jsonPath("$[0].confirmed").value(5))
                 .andExpect(jsonPath("$[0].dismissed").value(3))
-                .andExpect(jsonPath("$[0].dismissal_pct").value(30.0))
+                .andExpect(jsonPath("$[0].dismissal_pct").value(37.5)) // 3 of the 8 decided flags
                 .andExpect(jsonPath("$[0].median_minutes_to_review").value(45.0)) // between 40 and 50
                 .andExpect(jsonPath("$[0].median_minutes_to_close").value(180.0));
     }
@@ -113,6 +116,24 @@ class MetricsApiTest {
         flag(RATE, DAY, "DISMISSED", 10, null);
         metrics("").andExpect(jsonPath("$[0].confirmed").value(2)).andExpect(jsonPath("$[0].open").value(2))
                 .andExpect(jsonPath("$[0].dismissal_pct").value(33.3));
+    }
+
+    @Test
+    void dismissalRateIgnoresUndecidedFlags() throws Exception {
+        flag(RATE, DAY, "NEW", null, null);
+        flag(RATE, DAY, "IN_REVIEW", 10, null);
+        metrics("").andExpect(jsonPath("$[0].raised").value(2)).andExpect(jsonPath("$[0].dismissal_pct").isEmpty());
+        flag(RATE, DAY, "DISMISSED", 10, null);
+        flag(RATE, DAY, "CLOSED", 10, 20);
+        metrics("").andExpect(jsonPath("$[0].raised").value(4)).andExpect(jsonPath("$[0].dismissal_pct").value(50.0));
+    }
+
+    @Test
+    void aNewRuleVersionKeepsOneRowWithTheNewestTitle() throws Exception {
+        db.sql("INSERT INTO rule_version VALUES (?, 2, '{\"title\":\"New title\",\"severity\":\"medium\"}')").param(RATE).update();
+        flag(RATE, DAY, "NEW", null, null);
+        metrics("").andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].raised").value(1))
+                .andExpect(jsonPath("$[0].title").value("New title")).andExpect(jsonPath("$[0].severity").value("medium"));
     }
 
     @Test
@@ -160,7 +181,7 @@ class MetricsApiTest {
     void needsSignInAndNamesNobody() throws Exception {
         mvc.perform(get("/api/metrics")).andExpect(status().isUnauthorized());
         flag(RATE, DAY, "NEW", null, null);
-        metrics("").andExpect(jsonPath("$[0].keys()", containsInAnyOrder("rule_id", "raised", "open", "confirmed", "dismissed",
+        metrics("").andExpect(jsonPath("$[0].keys()", containsInAnyOrder("rule_id", "title", "severity", "raised", "open", "confirmed", "dismissed",
                 "dismissal_pct", "median_minutes_to_review", "median_minutes_to_close")));
     }
 }
