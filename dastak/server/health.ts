@@ -77,37 +77,35 @@ export async function probeHcm(url: string | undefined): Promise<DepReport> {
 }
 
 /**
- * TLS for the hackathon Postgres.
+ * How to reach the hackathon Postgres: encrypted, certificate not verified.
  *
- * The sandbox's database serves a **self-signed certificate**, and the
- * organisers' Credentials page says to connect with SSL mode `require` — not
- * `verify-full`. `node-postgres` defaults to verifying, so until this existed
- * `/api/health` reported the database as
- * `unreachable: self-signed certificate in certificate chain` on the sandbox
- * while `psql` on the same box connected fine. The connection was never the
- * problem; the verification was.
+ * The sandbox serves a self-signed certificate and the Credentials page says
+ * SSL mode `require`. Passing `ssl: { rejectUnauthorized: false }` is not
+ * enough on its own: `pg` lets whatever it parses from the connection string
+ * override that option, and it reads `sslmode=require` as "verify the
+ * certificate". So the `ssl*` parameters are removed from the URL first.
  *
- * `rejectUnauthorized: false` is the exact meaning of `sslmode=require`: the
- * traffic is encrypted, the certificate is not checked against a CA. It is a
- * weaker guarantee than `verify-full` and it is the one the server offers.
- * This is read-only, synthetic, anonymised campaign data on a hackathon
- * network, so that trade is the organisers' to make and they made it.
- *
- * A URL that asks for something stronger wins: if `DATABASE_URL` carries its
- * own `sslmode`, it is honoured rather than quietly downgraded.
+ * `sslmode=disable` is the one value kept: it asks for no TLS at all.
  */
-export function sslOptionFor(url: string): false | { rejectUnauthorized: boolean } {
-  let mode: string | null = null;
+export function pgConfigFor(url: string): {
+  connectionString: string;
+  ssl: false | { rejectUnauthorized: false };
+} {
   try {
-    mode = new URL(url).searchParams.get('sslmode');
+    const parsed = new URL(url);
+    const disabled = parsed.searchParams.get('sslmode') === 'disable';
+    const sslKeys = [...parsed.searchParams.keys()].filter(
+      (key) => key.startsWith('ssl') || key === 'uselibpqcompat',
+    );
+    for (const key of sslKeys) parsed.searchParams.delete(key);
+    return {
+      connectionString: sslKeys.length ? parsed.toString() : url,
+      ssl: disabled ? false : { rejectUnauthorized: false },
+    };
   } catch {
     // An unparseable URL is pg's problem to report, not ours to guess at.
+    return { connectionString: url, ssl: { rejectUnauthorized: false } };
   }
-
-  if (mode === 'disable') return false;
-  if (mode === 'verify-ca' || mode === 'verify-full') return { rejectUnauthorized: true };
-  // `require`, `prefer`, `allow`, or nothing at all: encrypt, do not verify.
-  return { rejectUnauthorized: false };
 }
 
 /** Opens a connection and runs `select 1`. Read-only, so safe to call often. */
@@ -122,24 +120,16 @@ export async function probeDatabase(url: string | undefined): Promise<DepReport>
     return { status: 'unreachable', detail: `pg driver unavailable: ${describe(err)}` };
   }
 
-  const client = new Client({
-    connectionString: url,
-    ssl: sslOptionFor(url),
-    connectionTimeoutMillis: PROBE_TIMEOUT_MS,
-  });
+  const config = pgConfigFor(url);
+  const client = new Client({ ...config, connectionTimeoutMillis: PROBE_TIMEOUT_MS });
   try {
     await client.connect();
     await client.query('select 1');
-    const ssl = sslOptionFor(url);
     return {
       status: 'ok',
       detail:
         `${host} answered select 1` +
-        (ssl === false
-          ? ' (no TLS)'
-          : ssl.rejectUnauthorized
-            ? ' (TLS, certificate verified)'
-            : ' (TLS, certificate not verified — sslmode=require)'),
+        (config.ssl === false ? ' (no TLS)' : ' (TLS, certificate not verified)'),
     };
   } catch (err) {
     return { status: 'unreachable', detail: `${host}: ${describe(err)}` };

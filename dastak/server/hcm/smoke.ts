@@ -23,7 +23,7 @@ import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 
 import { createApp } from '../index';
-import { probeDatabase, probeHcm, sslOptionFor } from '../health';
+import { pgConfigFor, probeDatabase, probeHcm } from '../health';
 import { checkDuplicate, DUPLICATE_SPOKEN, effectiveRadiusM } from '../duplicate';
 import { boundaryHints, clearBoundaryHints } from '../duplicate/hints';
 import { getVisit, saveVisit, visitRecord, visitStoreError, visitStorePath } from '../db/visits';
@@ -251,6 +251,30 @@ async function postDuplicateCheck(
 }
 
 // ---------------------------------------------------------------------------
+// Offline checks - no sandbox needed, so they run even with no credentials
+// ---------------------------------------------------------------------------
+
+async function phaseOffline(): Promise<void> {
+  log('\nOFFLINE');
+
+  await check('the database connection is encrypted and unverified', async () => {
+    const { Client } = await import('pg');
+    const url = 'postgres://user:pw@db.example:5432/hack';
+    for (const query of ['', '?sslmode=require', '?sslmode=prefer', '?sslmode=verify-full']) {
+      // What pg will actually use, after it has parsed the connection string.
+      const { ssl } = new Client(pgConfigFor(url + query)) as unknown as {
+        ssl: false | { rejectUnauthorized?: boolean };
+      };
+      assert(ssl && ssl.rejectUnauthorized === false, `"${query}" still verifies the certificate`);
+    }
+    assert(pgConfigFor(`${url}?sslmode=disable`).ssl === false, 'sslmode=disable asked for TLS');
+
+    const report = await probeDatabase(process.env.DATABASE_URL);
+    return `any sslmode -> TLS, unverified; DATABASE_URL here: ${report.status} (${report.detail})`;
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Phase A
 // ---------------------------------------------------------------------------
 
@@ -306,26 +330,6 @@ async function phaseA(state: SmokeState): Promise<void> {
 
     assert(blind.status !== 'ok', `without credentials it still said ok: ${blind.detail}`);
     return `with credentials: ok (${live.detail}); without: ${blind.status} (${blind.detail})`;
-  });
-
-  await check('b. the database is reached the way the credentials page says', async () => {
-    // The sandbox's Postgres serves a self-signed certificate and the
-    // organisers' page says sslmode=require. node-postgres verifies by
-    // default, which is why /api/health used to report the database as
-    // "unreachable: self-signed certificate" while psql on the same box was
-    // fine. A URL that asks for verify-full still gets it.
-    const plain = sslOptionFor('postgres://user:pw@db.example:5432/hack');
-    assert(plain !== false && !plain.rejectUnauthorized, 'the default is still verifying');
-    const strict = sslOptionFor('postgres://user:pw@db.example:5432/hack?sslmode=verify-full');
-    assert(strict !== false && strict.rejectUnauthorized, 'sslmode=verify-full was downgraded');
-    const off = sslOptionFor('postgres://user:pw@db.example:5432/hack?sslmode=disable');
-    assert(off === false, 'sslmode=disable still asked for TLS');
-
-    const report = await probeDatabase(process.env.DATABASE_URL);
-    return (
-      `default -> TLS without verification (sslmode=require), verify-full honoured, ` +
-      `disable honoured; DATABASE_URL here: ${report.status} (${report.detail})`
-    );
   });
 
   await check('b. an age in months survives the conversion to dateOfBirth', async () => {
@@ -1649,8 +1653,11 @@ async function main(): Promise<void> {
   log(`tenant: ${TENANT()}   visit id: ${VISIT_ID}`);
   log(`every record written is prefixed "${DASTAK_PREFIX}"`);
 
+  await phaseOffline();
+
   if (!process.env.HCM_URL || !process.env.HCM_USERNAME || !process.env.HCM_PASSWORD) {
-    log('\nHCM_URL, HCM_USERNAME and HCM_PASSWORD must be set (dastak/.env). Nothing was run.');
+    log('\nHCM_URL, HCM_USERNAME and HCM_PASSWORD must be set (dastak/.env). No live check was run.');
+    appServer?.close();
     process.exitCode = 1;
     return;
   }
