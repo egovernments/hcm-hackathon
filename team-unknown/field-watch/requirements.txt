@@ -1,7 +1,0 @@
-pandas
-pyyaml
-pytest
-# optional, for the supervisor UI and AI wording:
-# streamlit
-# folium
-# anthropic
