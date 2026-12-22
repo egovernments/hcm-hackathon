@@ -1,5 +1,6 @@
 target/
 .env
+secrets/
 *.csv
 *.tsv
 *.parquet
