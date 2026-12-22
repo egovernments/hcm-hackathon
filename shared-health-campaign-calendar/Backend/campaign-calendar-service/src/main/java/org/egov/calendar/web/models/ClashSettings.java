@@ -31,6 +31,10 @@ public class ClashSettings {
     private Integer strongFromPct;
     /** A busy-area notice shows when this many campaigns run in one area in one month (default 5). */
     private Integer busyAreaCampaigns;
+    /** The score's weights: place, dates, campaign type (default 40, 30, 30; they add up to 100). */
+    private Integer placeWeight;
+    private Integer datesWeight;
+    private Integer typeWeight;
     /** Read only. TENANT: the tenant's own values; DEFAULT: the values for all tenants are used. */
     private String appliesFrom;
 }

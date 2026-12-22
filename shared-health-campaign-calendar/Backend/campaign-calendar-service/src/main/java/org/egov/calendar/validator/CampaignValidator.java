@@ -92,17 +92,15 @@ public class CampaignValidator {
         checkLength(errors, "sourceSystem", d.getSourceSystem(), 32);
         checkLength(errors, "organisationName", d.getOrganisationName(), 256);
         checkLength(errors, "seriesId", d.getSeriesId(), 128);
+        if (d.getOwnerEmail() != null && !d.getOwnerEmail().isBlank()
+                && !org.egov.calendar.service.notify.EmailTokens.looksLikeEmail(d.getOwnerEmail())) {
+            errors.put(INVALID_EMAIL, "CampaignDetails.ownerEmail must be an email address (at most 320 characters), "
+                    + "or \"\" to remove it");
+        }
         if (d.getStage() != null && !d.getStage().isBlank()
                 && !List.of("PLANNED", "CONFIRMED").contains(d.getStage().trim().toUpperCase(java.util.Locale.ROOT))) {
             errors.put(INVALID_STAGE, "CampaignDetails.stage must be PLANNED (dates may still change) or CONFIRMED "
                     + "(dates settled). Ongoing and completed are worked out from the dates.");
-        }
-        if (d.getInterventions() != null) {
-            if (d.getInterventions().size() > MAX_INTERVENTIONS) {
-                errors.put(INVALID_INTERVENTIONS, "CampaignDetails.interventions has more than " + MAX_INTERVENTIONS + " entries");
-            } else if (d.getInterventions().stream().anyMatch(i -> i != null && i.trim().length() > 128)) {
-                errors.put(INVALID_INTERVENTIONS, "Each of CampaignDetails.interventions must be at most 128 characters");
-            }
         }
         validateTagsAndLink(d, errors);
 
@@ -155,7 +153,6 @@ public class CampaignValidator {
     }
 
     public static final int MAX_TAGS = 20;
-    public static final int MAX_INTERVENTIONS = 20;
     public static final int MAX_TAG_LENGTH = 50;
 
     private static void validateTagsAndLink(CampaignDetails d, Map<String, String> errors) {

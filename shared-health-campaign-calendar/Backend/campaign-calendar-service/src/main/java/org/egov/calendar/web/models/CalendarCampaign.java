@@ -29,7 +29,10 @@ public class CalendarCampaign {
     private String organisationName;
     private List<String> tags;
     private String planUrl;
-    private List<String> interventions;
+    /** Its campaign type code from the fixed list, for example SMC. */
+    private String campaignType;
+    /** How the type is shown, for example "Seasonal malaria chemoprevention (SMC)". */
+    private String campaignTypeName;
     /** PLANNED or CONFIRMED (owner's choice), or ONGOING / COMPLETED worked out from the dates. */
     private String stage;
     private String seriesId;
@@ -38,6 +41,8 @@ public class CalendarCampaign {
     /** HCM, OTHER_PLATFORM or PAPER; PAPER campaigns are self-reported. */
     private String sourceKind;
     private Boolean selfReported;
+    /** true when the signed-in partner asking added this campaign (only when someone is signed in). */
+    private Boolean addedByMe;
     private String hierarchyType;
     private String status;
     private Long startDate;

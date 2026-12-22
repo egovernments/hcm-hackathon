@@ -35,6 +35,7 @@ public class CampaignMapper {
 
     private final ObjectMapper objectMapper;
     private final org.egov.calendar.config.CalendarProperties properties;
+    private final CampaignTypeService campaignTypes;
 
     public static String sourceSystem(CampaignDetails d) {
         return StringUtils.hasText(d.getSourceSystem())
@@ -77,22 +78,6 @@ public class CampaignMapper {
         return new ArrayList<>(codes);
     }
 
-    /** What the campaign delivers, upper case: its interventions, else its project type. */
-    public static List<String> interventions(CampaignDetails d) {
-        Set<String> out = new LinkedHashSet<>();
-        if (d.getInterventions() != null) {
-            for (String i : d.getInterventions()) {
-                if (StringUtils.hasText(i)) {
-                    out.add(i.trim().toUpperCase(Locale.ROOT));
-                }
-            }
-        }
-        if (out.isEmpty() && StringUtils.hasText(d.getProjectType())) {
-            out.add(d.getProjectType().trim().toUpperCase(Locale.ROOT));
-        }
-        return new ArrayList<>(out);
-    }
-
     /** Boundaries to store as {code, type}, one per code (the first type seen wins). */
     public static List<String[]> boundaryRows(CampaignDetails d) {
         Map<String, String> byCode = new LinkedHashMap<>();
@@ -109,16 +94,18 @@ public class CampaignMapper {
      * The campaign to store. {@code externalId} is its id in the system it came from; partners adding a campaign
      * by hand may have none, and then one is made for them.
      */
-    public StoredCampaign toStored(CampaignDetails d, String externalId, long now) {
+    public StoredCampaign toStored(CampaignDetails d, String externalId, String campaignType, long now) {
         DeliveryWindow days = campaignDays(d);
         return StoredCampaign.builder()
                 .id(UUID.randomUUID())
                 .tenantId(trimToNull(d.getTenantId()))
                 .sourceSystem(sourceSystem(d))
                 .externalId(externalId)
-                .interventions(interventions(d))
+                .campaignType(campaignType)
                 .ownerStage(org.egov.calendar.domain.Stage.ownerChoice(d.getStage()).name())
                 .seriesId(trimToNull(d.getSeriesId()))
+                .ownerEmail(d.getOwnerEmail() == null || d.getOwnerEmail().isBlank() ? null
+                        : d.getOwnerEmail().trim().toLowerCase(Locale.ROOT))
                 .campaignNumber(trimToNull(d.getCampaignNumber()))
                 .name(d.getCampaignName().trim())
                 .projectType(d.getProjectType().trim())
@@ -155,7 +142,7 @@ public class CampaignMapper {
                         org.egov.calendar.domain.Stage.ownerChoice(c.getOwnerStage())).name()
                 : null;
         return CalendarCampaign.builder()
-                .interventions(c.getInterventions())
+                .campaignType(c.getCampaignType())
                 .stage(stage)
                 .seriesId(c.getSeriesId())
                 .country(c.getCountryKey())
@@ -203,7 +190,9 @@ public class CampaignMapper {
     /** The campaign as shown, with its stage in the configured time zone. */
     public CalendarCampaign toApiNow(StoredCampaign c) {
         ZoneId zone = ZoneId.of(properties.getTimezone());
-        return toApi(c, zone, LocalDate.now(zone));
+        CalendarCampaign api = toApi(c, zone, LocalDate.now(zone));
+        api.setCampaignTypeName(campaignTypes.nameOf(c.getCampaignType()));
+        return api;
     }
 
     private static String trimToNull(String s) {

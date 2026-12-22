@@ -6,7 +6,6 @@ import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 
 /**
@@ -15,7 +14,6 @@ import org.springframework.scheduling.annotation.Scheduled;
  */
 @Slf4j
 @Configuration
-@EnableScheduling
 @RequiredArgsConstructor
 @ConditionalOnProperty(name = "calendar.recheck-enabled", havingValue = "true", matchIfMissing = true)
 public class RecheckScheduler implements ApplicationRunner {

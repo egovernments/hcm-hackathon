@@ -24,6 +24,11 @@ public class CampaignSearchCriteria {
     private String country;
     /** A place by name path (Nigeria/Plateau) or HCM code: campaigns in it or anywhere under it, never above. */
     private String area;
+    /** true: only campaigns the signed-in partner added ("my campaigns"). Needs sign-in. */
+    private Boolean mine;
+    /** Set by the service from the sign-in, never from the request. */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private java.util.UUID addedBy;
     private List<String> ids;
     private List<String> externalIds;
     private List<String> boundaryCodes;

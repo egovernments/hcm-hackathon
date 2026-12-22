@@ -51,11 +51,7 @@ class SettingsControllerTest {
         mvc.perform(post("/v1/settings/_update").contentType(MediaType.APPLICATION_JSON).content(UPDATE))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.Errors[0].code").value("ADMIN_KEY_REQUIRED"));
-        mvc.perform(post("/v1/settings/pairs/_add").header("X-Admin-Key", "wrong").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"CombinablePair\":{\"tenantId\":\"mz\",\"typeA\":\"A\",\"typeB\":\"B\"}}"))
-                .andExpect(status().isUnauthorized());
         verify(settingsService, never()).update(any(), any());
-        verify(settingsService, never()).addPair(any(), any());
     }
 
     @Test

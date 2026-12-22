@@ -49,12 +49,13 @@ public class SavedClashService {
     private static final int DEFAULT_LIMIT = 50;
 
     static final String NO_LONGER_MEET = "The two campaigns no longer meet the overlap rules: their dates, areas, "
-            + "interventions or stages changed, or the match score is now below the cut-off.";
+            + "campaign types or stages changed, or the match score is now below the cut-off.";
 
     private final ClashRepository repository;
     private final ClashValidator validator;
     private final CalendarProperties properties;
     private final TelemetryService telemetry;
+    private final org.egov.calendar.service.notify.NotificationService notifications;
 
     /**
      * Brings the saved clashes of one campaign in line with a fresh check. Fills clashId and status
@@ -74,6 +75,8 @@ public class SavedClashService {
                 .collect(Collectors.toMap(ClashRecord::id, Function.identity()));
         List<HistoryRow> history = new ArrayList<>();
         List<UUID> resolved;
+        List<UUID> started = new ArrayList<>();
+        List<UUID> rose = new ArrayList<>();
 
         if (campaignStatus == CampaignStatus.PLANNED || campaignStatus == CampaignStatus.ACTIVE) {
             List<UUID> keep = new ArrayList<>();
@@ -90,10 +93,12 @@ public class SavedClashService {
                     after = ClashStatus.OPEN;
                     if (saved.created()) {
                         history.add(system(id, "FOUND", null, after, r.getReason(), now));
+                        started.add(id);
                     }
-                } else if (old.status() == ClashStatus.RESOLVED) {
+                } else if (old.status().closed()) {
                     after = ClashStatus.OPEN;
                     history.add(system(id, "REOPENED", old.status(), after, r.getReason(), now));
+                    started.add(id);
                 } else if (old.type() != r.getType()) {
                     after = ClashStatus.OPEN;
                     history.add(system(id, "TYPE_CHANGED", old.status(), after,
@@ -102,29 +107,31 @@ public class SavedClashService {
                     after = old.status();
                     history.add(system(id, "STRENGTH_ROSE", old.status(), after,
                             "Was a good match (" + old.matchScore() + "%), now a strong match (" + r.getMatchScore() + "%).", now));
+                    rose.add(id);
                 } else {
                     after = old.status();
                 }
                 r.setClashId(id.toString());
                 r.setStatus(after);
             }
-            resolved = complete ? repository.resolveOthers(campaignId, keep, NO_LONGER_MEET, now) : List.of();
-            for (UUID id : resolved) {
-                history.add(system(id, "AUTO_RESOLVED", beforeById.get(id).status(), ClashStatus.RESOLVED,
-                        NO_LONGER_MEET, now));
-            }
+            List<ClashRepository.Closed> closed = complete
+                    ? repository.resolveOthers(campaignId, keep, NO_LONGER_MEET, now, todayStart()) : List.of();
+            closed.forEach(c -> history.add(closedStep(c, beforeById.get(c.id()).status(), NO_LONGER_MEET, now)));
+            resolved = closed.stream().map(ClashRepository.Closed::id).toList();
         } else {
             // a draft, cancelled, failed or completed campaign takes part in no clash
             String note = "The campaign is now " + campaignStatus + ", so it is no longer checked.";
-            resolved = repository.resolveOthers(campaignId, List.of(), note, now);
-            for (UUID id : resolved) {
-                history.add(system(id, "AUTO_RESOLVED", beforeById.get(id).status(), ClashStatus.RESOLVED, note, now));
-            }
+            List<ClashRepository.Closed> closed = repository.resolveOthers(campaignId, List.of(), note, now, todayStart());
+            closed.forEach(c -> history.add(closedStep(c, beforeById.get(c.id()).status(), note, now)));
+            resolved = closed.stream().map(ClashRepository.Closed::id).toList();
         }
         repository.addHistory(history);
+        // emails are written in this transaction and sent after it (rules 10 and 11)
+        notifications.onFlags(started, rose, resolved);
         telemetry.recordAll(history.stream()
                 .map(h -> telemetry.row(scope,
-                        "AUTO_RESOLVED".equals(h.action()) ? TelemetryService.CLASH_CLOSED : TelemetryService.CLASH_FLAGGED,
+                        "AUTO_RESOLVED".equals(h.action()) || "ENDED".equals(h.action())
+                                ? TelemetryService.CLASH_CLOSED : TelemetryService.CLASH_FLAGGED,
                         campaignId, h.clashId(), null, java.util.Map.of("step", h.action())))
                 .toList());
         return resolved;
@@ -255,6 +262,18 @@ public class SavedClashService {
                 campaignFirst ? otherId : campaignId,
                 r.getType(), r.getSharedBoundaries(), overlapStart, overlapEnd, overlapDays, r.getGapDays(),
                 r.getReason(), r.getReasonCode(), r.getReasonParams(), r.getMatchScore(), r.getStrength(), r.getMatch());
+    }
+
+    /** The history step of a closed flag: ENDED when a campaign is over, else AUTO_RESOLVED. */
+    private static HistoryRow closedStep(ClashRepository.Closed c, ClashStatus from, String note, long now) {
+        return c.status() == ClashStatus.ENDED
+                ? system(c.id(), "ENDED", from, ClashStatus.ENDED, ClashRepository.ENDED_NOTE, now)
+                : system(c.id(), "AUTO_RESOLVED", from, ClashStatus.RESOLVED, note, now);
+    }
+
+    private long todayStart() {
+        java.time.ZoneId zone = java.time.ZoneId.of(properties.getTimezone());
+        return java.time.LocalDate.now(zone).atStartOfDay(zone).toInstant().toEpochMilli();
     }
 
     private static HistoryRow system(UUID clashId, String action, ClashStatus from, ClashStatus to, String note, long now) {

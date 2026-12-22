@@ -66,6 +66,7 @@ public class ClashService {
     private final SavedClashService savedClashService;
     private final CampaignMapper mapper;
     private final CalendarProperties properties;
+    private final CampaignTypeService campaignTypes;
 
     /**
      * Result of one check.
@@ -75,8 +76,8 @@ public class ClashService {
     public record CheckRun(ClashCheckResponse response, boolean complete) {
     }
 
-    /** The rules that apply to a campaign and the places it covers at their check level. */
-    public record Resolved(ClashSetting setting, Places places) {
+    /** The rules that apply to a campaign, the places it covers at their check level, and its campaign type. */
+    public record Resolved(ClashSetting setting, Places places, CampaignTypeService.Resolved type) {
     }
 
     /** The preview check called by workbench-ui while a campaign is created or edited. */
@@ -100,6 +101,9 @@ public class ClashService {
      * check level of its country. Codes with no area list are compared as codes.
      */
     public Resolved resolve(CampaignDetails details) {
+        // the type first: a partner's type must be on the list, so a wrong one is refused before anything else
+        CampaignTypeService.Resolved type = campaignTypes.resolve(details.getProjectType(),
+                SourceKind.of(details.getSourceSystem()) == SourceKind.HCM);
         ClashSetting setting = ruleRepository.findSetting(null);
         Places places = placeResolver.resolve(details, setting.checkBoundaryType());
         if (places.countryKey() != null) {
@@ -109,7 +113,7 @@ public class ClashService {
             }
             setting = own;
         }
-        return new Resolved(setting, places);
+        return new Resolved(setting, places, type);
     }
 
     /**
@@ -124,7 +128,17 @@ public class ClashService {
         Places places = resolved.places();
         List<WarningDetail> warnings = new ArrayList<>();
         places.warnings().forEach(w -> warnings.add(warning(WARN_AREA_NOTE, Map.of(), w)));
+        CampaignTypeService.Resolved type = resolved.type();
+        if (type != null && !type.listed()) {
+            warnings.add(warning(WARN_TYPE_NOT_IN_LIST, Map.of("projectType", type.name()), "The project type '"
+                    + type.name() + "' is not in the campaign type list, so it is compared only with campaigns of the "
+                    + "same project type. Ask the administrator to add it as another name of a listed type."));
+        }
 
+        if (places.countryOnly()) {
+            // rules, step 8: no flag, so that every campaign does not match every other
+            return new CheckRun(response(requestInfo, setting, new ArrayList<>(), warnings, null), true);
+        }
         if (places.indexKeys().isEmpty()) {
             if (!places.countryOnly()) {
                 warnings.add(warning(WARN_NO_BOUNDARY_AT_CHECK_LEVEL, Map.of("areaLevel", setting.checkBoundaryType()),
@@ -138,13 +152,15 @@ public class ClashService {
         LocalDate today = LocalDate.now(zone);
         DeliveryWindow days = mapper.campaignDays(details);
         String subjectKey = savedId != null ? savedId.toString() : THIS_CAMPAIGN;
-        MatchEngine.Side subject = new MatchEngine.Side(trim(details.getCampaignName()), trim(details.getOrganisationName()),
+        String typeCode = type == null ? CampaignTypeService.key(details.getProjectType()) : type.code();
+        MatchEngine.Side subject = new MatchEngine.Side(trim(details.getCampaignName()),
+                MatchEngine.ownerKey(details.getOrganisationName(), CampaignMapper.sourceSystem(details), details.getTenantId()),
                 trim(details.getSeriesId()), SourceKind.of(details.getSourceSystem()), Stage.ownerChoice(details.getStage()),
                 MatchEngine.day(days.start(), zone), MatchEngine.day(days.end(), zone),
-                CampaignMapper.interventions(details));
+                typeCode, campaignTypes.nameOf(typeCode));
         if (subject.lastDay().isBefore(today)) {
             warnings.add(warning(WARN_CAMPAIGN_COMPLETED, Map.of(),
-                    "The campaign's last day has passed, so it is not compared (rules, step 2)."));
+                    "The campaign's last day has passed, so it is not compared (rules, step 1)."));
             return new CheckRun(response(requestInfo, setting, new ArrayList<>(), warnings, null), true);
         }
 
@@ -169,23 +185,22 @@ public class ClashService {
         List<UUID> ids = candidates.stream().map(StoredCampaign::getId).toList();
         Map<UUID, List<Listed>> listed = campaignRepository.findListedAreas(ids);
         Map<UUID, List<String>> index = campaignRepository.findIndexKeys(ids);
-        Set<String> pairs = ruleRepository.findCombinablePairs(places.countryKey());
         MatchEngine.Settings settings = new MatchEngine.Settings(setting.windowDays(), setting.flagFromPct(),
-                setting.strongFromPct());
+                setting.strongFromPct(), setting.placeWeight(), setting.datesWeight(), setting.typeWeight());
         Map<String, List<String>> expandCache = new HashMap<>();
 
         List<ClashResult> results = new ArrayList<>();
         for (StoredCampaign other : candidates) {
             Places otherPlaces = storedPlaces(other, listed.get(other.getId()), index.get(other.getId()));
             MatchEngine.Place place = placeResolver.between(places, otherPlaces, setting.checkBoundaryType(), expandCache);
-            MatchEngine.Side otherSide = side(other, zone);
-            MatchEngine.Match m = MatchEngine.evaluate(subject, otherSide, place, pairs, settings, today);
+            MatchEngine.Side otherSide = side(other, zone, campaignTypes.nameOf(other.getCampaignType()));
+            duplicateWarning(subject, otherSide, place, other).ifPresent(warnings::add);
+            MatchEngine.Match m = MatchEngine.evaluate(subject, otherSide, place, settings, today);
             if (m != null) {
                 results.add(toResult(m, subjectKey, subject, other, otherSide, zone, sharedBoundaryCap));
             }
         }
-        results.sort(Comparator.comparing((ClashResult r) -> -r.getMatchScore())
-                .thenComparing(ClashResult::getType)
+        results.sort(Comparator.comparing((ClashResult r) -> -r.getMatch().getExactScore())
                 .thenComparing(r -> r.getOtherCampaign().getStartDate()));
 
         if (explain && !results.isEmpty()) {
@@ -205,12 +220,75 @@ public class ClashService {
         return new Places(false, null, keys.stream().map(k -> new Listed(k, 0)).toList(), keys, List.of());
     }
 
-    static MatchEngine.Side side(StoredCampaign c, ZoneId zone) {
-        List<String> interventions = c.getInterventions() == null || c.getInterventions().isEmpty()
-                ? List.of(c.getProjectType()) : c.getInterventions();
-        return new MatchEngine.Side(c.getName(), c.getOrganisationName(), c.getSeriesId(), SourceKind.of(c.getSourceSystem()),
-                Stage.ownerChoice(c.getOwnerStage()), MatchEngine.day(c.getStartDate(), zone),
-                MatchEngine.day(c.getEndDate(), zone), interventions);
+    static MatchEngine.Side side(StoredCampaign c, ZoneId zone, String typeName) {
+        String type = c.getCampaignType() != null ? c.getCampaignType() : CampaignTypeService.key(c.getProjectType());
+        return new MatchEngine.Side(c.getName(), MatchEngine.ownerKey(c.getOrganisationName(), c.getSourceSystem(), c.getTenantId()),
+                c.getSeriesId(), SourceKind.of(c.getSourceSystem()), Stage.ownerChoice(c.getOwnerStage()),
+                MatchEngine.day(c.getStartDate(), zone), MatchEngine.day(c.getEndDate(), zone), type,
+                typeName == null ? type : typeName);
+    }
+
+    /**
+     * Rules, step 2: probably the same campaign entered twice (same type, same areas and same dates, or a very
+     * similar name in a shared area at overlapping dates). A warning to the person adding it; the overlap is still
+     * scored.
+     */
+    static java.util.Optional<WarningDetail> duplicateWarning(MatchEngine.Side a, MatchEngine.Side b, MatchEngine.Place place,
+                                                             StoredCampaign other) {
+        if (place.shared() <= 0 || MatchEngine.sameCampaignSeries(a, b)) {
+            return java.util.Optional.empty();
+        }
+        boolean sameDates = a.firstDay().equals(b.firstDay()) && a.lastDay().equals(b.lastDay());
+        boolean datesMeet = !a.firstDay().isAfter(b.lastDay()) && !b.firstDay().isAfter(a.lastDay());
+        boolean sameType = a.campaignType() != null && a.campaignType().equalsIgnoreCase(b.campaignType());
+        boolean sameAreas = place.shared() == place.together();
+        boolean similarName = datesMeet && similar(a.name(), b.name());
+        if ((sameType && sameAreas && sameDates) || similarName) {
+            Map<String, Object> p = new LinkedHashMap<>();
+            p.put("otherCampaignId", other.getId().toString());
+            p.put("otherCampaignName", other.getName());
+            return java.util.Optional.of(warning(WARN_POSSIBLE_DUPLICATE, p, "This may be the same campaign as \""
+                    + other.getName() + "\"" + (other.getOrganisationName() == null ? "" : " (" + other.getOrganisationName() + ")")
+                    + (similarName ? ", which has a very similar name" : ", which has the same type, areas and dates")
+                    + ". If it is, there is no need to add it again."));
+        }
+        return java.util.Optional.empty();
+    }
+
+    /** Names that differ only in case, spacing and punctuation, or by at most one letter in ten. */
+    static boolean similar(String x, String y) {
+        if (x == null || y == null) {
+            return false;
+        }
+        String a = x.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+", "");
+        String b = y.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+", "");
+        if (a.isEmpty() || b.isEmpty()) {
+            return false;
+        }
+        if (a.equals(b)) {
+            return true;
+        }
+        int longest = Math.max(a.length(), b.length());
+        return longest >= 10 && editDistance(a, b) * 10 <= longest;
+    }
+
+    private static int editDistance(String a, String b) {
+        int[] prev = new int[b.length() + 1];
+        int[] cur = new int[b.length() + 1];
+        for (int j = 0; j <= b.length(); j++) {
+            prev[j] = j;
+        }
+        for (int i = 1; i <= a.length(); i++) {
+            cur[0] = i;
+            for (int j = 1; j <= b.length(); j++) {
+                int cost = a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1;
+                cur[j] = Math.min(Math.min(cur[j - 1] + 1, prev[j] + 1), prev[j - 1] + cost);
+            }
+            int[] t = prev;
+            prev = cur;
+            cur = t;
+        }
+        return prev[b.length()];
     }
 
     private static ClashResult toResult(MatchEngine.Match m, String subjectKey, MatchEngine.Side subject,
@@ -264,20 +342,30 @@ public class ClashService {
             if (stage == Stage.PLANNED) {
                 notes.add(s.name() + ": dates are not final yet (still being planned).");
             }
+            if (stage == Stage.ONGOING) {
+                notes.add(s.name() + " is ongoing: its start is never moved.");
+            }
             if (s.source() == SourceKind.PAPER) {
-                notes.add(s.name() + " is self-reported: it was entered in the calendar, not taken from a platform.");
+                notes.add(s.name() + " is self-reported: it was entered in the calendar, so it cannot be proven real.");
             }
         }
+        // rules, step 8: no event breakdown is used, so the flag says so
+        notes.add("The whole start-to-end range of each campaign counts as delivery days.");
         if (m.place().rough()) {
             notes.add("Areas were compared at " + m.place().level() + " only, because the area list has nothing finer "
                     + "for one of the campaigns, so the area match is rough.");
         }
+        Map<String, String> types = new LinkedHashMap<>();
+        types.put(keyA, a.campaignType());
+        types.put(keyB, b.campaignType());
         return MatchDetail.builder()
-                .kindOfPair(m.kindOfPair().name())
+                .sameType(m.sameType())
+                .campaignTypes(types)
                 .datesMeet(m.datesMeet().name())
+                .exactScore(m.exactScore())
                 .placePoints(m.placePoints())
                 .datesPoints(m.datesPoints())
-                .interventionPoints(m.interventionPoints())
+                .typePoints(m.typePoints())
                 .calculation(m.calculation())
                 .sharedAreas(m.place().shared())
                 .areasTogether(m.place().together())
@@ -286,8 +374,6 @@ public class ClashService {
                 .sharedDays(m.sharedDays())
                 .daysTogether(m.daysTogether())
                 .gapDays(m.gapDays())
-                .interventionsPairingUp(m.interventionsPairingUp())
-                .interventionsTogether(m.interventionsTogether())
                 .stages(stages)
                 .moreRoomToChange(room)
                 .whereToChange(where)
@@ -299,12 +385,11 @@ public class ClashService {
     }
 
     private static MatchDetail.Share share(MatchEngine.Share s) {
-        return MatchDetail.Share.builder().daysOverlapPct(s.daysOverlapPct()).areasSharedPct(s.areasSharedPct())
-                .interventionsPct(s.interventionsPct()).build();
+        return MatchDetail.Share.builder().daysOverlapPct(s.daysOverlapPct()).areasSharedPct(s.areasSharedPct()).build();
     }
 
     /**
-     * Busy areas (rules, step 12): the campaign's places at the check level where, in a month it runs, at least
+     * Busy areas (rules, step 11): the campaign's places at the check level where, in a month it runs, at least
      * busyAreaCampaigns campaigns (this one included) run. A notice only; no score.
      */
     private List<BusyAreaNotice> busyAreas(CampaignDetails details, Places places, ClashSetting setting,
@@ -337,8 +422,7 @@ public class ClashService {
                         .campaigns(campaigns.size())
                         .campaignNames(campaigns)
                         .message(campaigns.size() + " campaigns are running in " + lastPart(name) + " in "
-                                + MONTH.format(month) + ". You may like to check that the area has enough staff "
-                                + "and supplies for all of them.")
+                                + MONTH.format(month) + ".")
                         .build());
             }
         }
@@ -380,6 +464,10 @@ public class ClashService {
     public static final String WARN_CAMPAIGN_COMPLETED = "CAMPAIGN_COMPLETED";
     /** Notes about places: codes not in the area list, compared by code, only the country known. */
     public static final String WARN_AREA_NOTE = "AREA_NOTE";
+    /** An HCM project type that is not in the campaign type list. */
+    public static final String WARN_TYPE_NOT_IN_LIST = "TYPE_NOT_IN_LIST";
+    /** Rules, step 2: probably the same campaign entered twice. */
+    public static final String WARN_POSSIBLE_DUPLICATE = "POSSIBLE_DUPLICATE";
 
     static WarningDetail warning(String code, Map<String, Object> params, String message) {
         return WarningDetail.builder().code(code).params(params).message(message).build();
@@ -400,10 +488,8 @@ public class ClashService {
                                                List<WarningDetail> warnings, List<BusyAreaNotice> busy) {
         ClashSummary summary = ClashSummary.builder()
                 .total(results.size())
-                .clash(count(results, ClashType.CLASH))
-                .combine(count(results, ClashType.COMBINE))
-                .combineWithinWindow(count(results, ClashType.COMBINE_WITHIN_WINDOW))
-                .sameIntervention(count(results, ClashType.SAME_INTERVENTION))
+                .sameType((int) results.stream().filter(r -> Boolean.TRUE.equals(r.getMatch().getSameType())).count())
+                .differentType((int) results.stream().filter(r -> Boolean.FALSE.equals(r.getMatch().getSameType())).count())
                 .strong((int) results.stream().filter(r -> "STRONG".equals(r.getStrength())).count())
                 .good((int) results.stream().filter(r -> "GOOD".equals(r.getStrength())).count())
                 .build();
@@ -421,9 +507,6 @@ public class ClashService {
                 .build();
     }
 
-    private static int count(List<ClashResult> results, ClashType type) {
-        return (int) results.stream().filter(r -> r.getType() == type).count();
-    }
 
     private static String trim(String s) {
         return StringUtils.hasText(s) ? s.trim() : null;

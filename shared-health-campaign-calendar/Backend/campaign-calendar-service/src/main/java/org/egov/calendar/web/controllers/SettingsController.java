@@ -4,7 +4,6 @@ import lombok.RequiredArgsConstructor;
 import org.egov.calendar.exception.CustomException;
 import org.egov.calendar.exception.ErrorCodes;
 import org.egov.calendar.service.SettingsService;
-import org.egov.calendar.web.models.CombinablePairRequest;
 import org.egov.calendar.web.models.SettingsResponse;
 import org.egov.calendar.web.models.SettingsSearchRequest;
 import org.egov.calendar.web.models.SettingsUpdateRequest;
@@ -52,23 +51,4 @@ public class SettingsController {
         return ResponseEntity.ok(settingsService.update(request.getRequestInfo(), request.getSettings()));
     }
 
-    @PostMapping(value = "/pairs/_add", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<SettingsResponse> addPair(@RequestBody(required = false) CombinablePairRequest request,
-            @org.springframework.web.bind.annotation.RequestHeader(name = ADMIN_KEY_HEADER, required = false) String adminKey) {
-        requireAdminKey(adminKey);
-        if (request == null) {
-            throw new CustomException(ErrorCodes.INVALID_COMBINABLE_PAIR, "CombinablePair is required");
-        }
-        return ResponseEntity.ok(settingsService.addPair(request.getRequestInfo(), request.getCombinablePair()));
-    }
-
-    @PostMapping(value = "/pairs/_remove", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<SettingsResponse> removePair(@RequestBody(required = false) CombinablePairRequest request,
-            @org.springframework.web.bind.annotation.RequestHeader(name = ADMIN_KEY_HEADER, required = false) String adminKey) {
-        requireAdminKey(adminKey);
-        if (request == null) {
-            throw new CustomException(ErrorCodes.INVALID_COMBINABLE_PAIR, "CombinablePair is required");
-        }
-        return ResponseEntity.ok(settingsService.removePair(request.getRequestInfo(), request.getCombinablePair()));
-    }
 }

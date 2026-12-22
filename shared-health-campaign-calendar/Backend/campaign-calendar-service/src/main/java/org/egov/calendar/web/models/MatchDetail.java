@@ -11,7 +11,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * How a flag's match score was worked out ("Flagged_overlap_cases"): place 40 + dates 30 + interventions 30.
+ * How a flag's match score was worked out (Niharika's sheet "Hackathon Cases"): place 40 + dates 30 + campaign
+ * type 30 (the weights are country settings).
  * Campaign A is the one being checked (or, for a saved flag, the first in its campaigns list).
  */
 @Data
@@ -21,14 +22,18 @@ import java.util.Map;
 @JsonIgnoreProperties(ignoreUnknown = true)
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class MatchDetail {
-    /** COMBINABLE_PAIR or SAME_INTERVENTION. */
-    private String kindOfPair;
-    /** PARTLY_OVERLAP, ONE_INSIDE_OTHER or NO_SHARED_DAY. */
+    /** True when both campaigns have the same campaign type (30 points), false when they differ (0). */
+    private Boolean sameType;
+    /** Each campaign's type, keyed by campaign id. */
+    private Map<String, String> campaignTypes;
+    /** PARTLY_OVERLAP, ONE_INSIDE_OTHER, EXACT_SAME or NO_SHARED_DAY. */
     private String datesMeet;
+    /** The score before rounding; the cut-offs are compared with it (79.6 is a good match). */
+    private Double exactScore;
     private Double placePoints;
     private Double datesPoints;
-    private Double interventionPoints;
-    /** e.g. "Place 40 x 1/1 = 40. Dates 30 x 3/7 = 12.86. Intervention 30 x 2/2 = 30. (40+12.86+30) / 100 = 83%." */
+    private Double typePoints;
+    /** e.g. "Place 40 x 1/1 = 40. Dates 30 x 3/7 = 12.86. Type 30 (same type). (40+12.86+30) / 100 = 83%." */
     private String calculation;
     private Integer sharedAreas;
     private Integer areasTogether;
@@ -39,8 +44,6 @@ public class MatchDetail {
     private Integer sharedDays;
     private Integer daysTogether;
     private Integer gapDays;
-    private Integer interventionsPairingUp;
-    private Integer interventionsTogether;
     /** Stages on the day of the check: PLANNED, CONFIRMED, ONGOING. Keyed by campaign id. */
     private Map<String, String> stages;
     /** Who has more room to change: a campaign id, EITHER (both planned) or NEITHER (both settled). */
@@ -63,6 +66,5 @@ public class MatchDetail {
     public static class Share {
         private Integer daysOverlapPct;
         private Integer areasSharedPct;
-        private Integer interventionsPct;
     }
 }

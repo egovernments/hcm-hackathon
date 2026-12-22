@@ -4,7 +4,6 @@ import org.egov.calendar.domain.ClashSetting;
 import org.egov.calendar.exception.CustomException;
 import org.egov.calendar.repository.ClashRuleRepository;
 import org.egov.calendar.web.models.ClashSettings;
-import org.egov.calendar.web.models.CombinablePair;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -23,13 +22,13 @@ class SettingsServiceTest {
 
     private final ClashRuleRepository repository = mock(ClashRuleRepository.class);
     private final TelemetryService telemetry = mock(TelemetryService.class);
-    private final SettingsService service = new SettingsService(repository, telemetry);
+    private final org.egov.calendar.service.audit.AuditLog auditLog = mock(org.egov.calendar.service.audit.AuditLog.class);
+    private final SettingsService service = new SettingsService(repository, telemetry, auditLog);
 
     @Test
     void showsWhetherTheTenantHasItsOwnValues() {
         when(repository.findSetting("nigeria")).thenReturn(new ClashSetting("default", "District", 14));
         when(repository.findOwnSetting("nigeria")).thenReturn(Optional.empty());
-        when(repository.listPairs("nigeria")).thenReturn(List.<String[]>of(new String[]{"default", "SMC", "VITAMIN_A"}));
 
         var res = service.get(null, " Nigeria ");
         assertThat(res.getSettings().getCountry()).isEqualTo("nigeria");
@@ -37,7 +36,8 @@ class SettingsServiceTest {
         assertThat(res.getSettings().getStrongFromPct()).isEqualTo(80);
         assertThat(res.getSettings().getAppliesFrom()).isEqualTo("DEFAULT");
         assertThat(res.getSettings().getWindowDays()).isEqualTo(14);
-        assertThat(res.getCombinablePairs()).extracting(CombinablePair::getTypeA).containsExactly("SMC");
+        assertThat(res.getSettings().getPlaceWeight()).isEqualTo(40);
+        assertThat(res.getSettings().getTypeWeight()).isEqualTo(30);
     }
 
     @Test
@@ -57,6 +57,17 @@ class SettingsServiceTest {
     }
 
     @Test
+    void theAuditLogKeepsOnlyTheValuesThatChanged() {
+        when(repository.findSetting("nigeria")).thenReturn(new ClashSetting("default", "District", 14, 60, 80, 5));
+        when(repository.findOwnSetting("nigeria")).thenReturn(Optional.empty());
+        service.update(null, ClashSettings.builder().country("Nigeria").flagFromPct(70).windowDays(14).build());
+        verify(auditLog).record(org.mockito.ArgumentMatchers.eq("SETTING"), org.mockito.ArgumentMatchers.eq("nigeria"),
+                org.mockito.ArgumentMatchers.eq("UPDATED"),
+                org.mockito.ArgumentMatchers.eq(java.util.Map.of("flagFromPct", java.util.Map.of("from", 60, "to", 70))),
+                any(), any(), org.mockito.ArgumentMatchers.eq("nigeria"));
+    }
+
+    @Test
     void strongCannotBeBelowTheFlagCutOff() {
         when(repository.findSetting("nigeria")).thenReturn(new ClashSetting("default", "District", 14, 60, 80, 5));
         assertThatThrownBy(() -> service.update(null, ClashSettings.builder().country("Nigeria").flagFromPct(90).build()))
@@ -66,17 +77,12 @@ class SettingsServiceTest {
     }
 
     @Test
-    void aPairNeedsTwoDifferentTypes() {
-        assertThatThrownBy(() -> service.addPair(null, CombinablePair.builder().tenantId("mz").typeA("smc").typeB(" SMC ").build()))
-                .hasMessageContaining("two different interventions");
-    }
-
-    @Test
-    void removingADefaultPairFromATenantExplainsWhere() {
-        when(repository.removePair(any(), any(), any())).thenReturn(false);
-        when(repository.listPairs("mz")).thenReturn(List.<String[]>of(new String[]{"default", "SMC", "VITAMIN_A"}));
-        assertThatThrownBy(() -> service.removePair(null, CombinablePair.builder().tenantId("mz").typeA("vitamin_a").typeB("smc").build()))
+    void weightsMustAddUpTo100() {
+        when(repository.findSetting("nigeria")).thenReturn(new ClashSetting("default", "District", 14, 60, 80, 5));
+        assertThatThrownBy(() -> service.update(null, ClashSettings.builder().country("Nigeria").placeWeight(50).build()))
                 .isInstanceOf(CustomException.class)
-                .hasMessageContaining("country \"default\"");
+                .hasMessageContaining("add up to 100");
+        service.update(null, ClashSettings.builder().country("Nigeria").placeWeight(50).typeWeight(20).build());
+        verify(repository).saveSetting(new ClashSetting("nigeria", "District", 14, 60, 80, 5, 50, 30, 20));
     }
 }

@@ -34,8 +34,8 @@ public class CampaignRepository {
 
     private static final String COLUMNS = "c.id, c.tenant_id, c.source_system, c.external_id, c.campaign_number, "
             + "c.name, c.project_type, c.organisation_name, c.hierarchy_type, c.status, c.start_date, c.end_date, "
-            + "c.created_time, c.last_modified_time, c.tags, c.plan_url, c.interventions, c.owner_stage, c.series_id, "
-            + "c.country_key";
+            + "c.created_time, c.last_modified_time, c.tags, c.plan_url, c.campaign_type, c.owner_stage, c.series_id, "
+            + "c.country_key, c.owner_email, c.owner_email_optout, c.created_by, c.last_modified_by";
 
     private static final int BATCH = 1000;
 
@@ -90,11 +90,15 @@ public class CampaignRepository {
         if (indexKeys.isEmpty()) {
             return List.of();
         }
-        String sql = "SELECT i.index_key, array_agg(c.name ORDER BY c.start_date, c.id) AS names "
-                + "FROM calendar_campaign c JOIN calendar_campaign_index i ON i.campaign_id = c.id "
-                + "WHERE i.index_key = ANY(?) AND c.status = ANY(?) AND c.start_date <= ? AND c.end_date >= ? "
+        // a campaign whose only area is the country counts in every area of that country (rules, "Not checked")
+        String sql = "SELECT k.key, array_agg(c.name ORDER BY c.start_date, c.id) AS names "
+                + "FROM unnest(?) AS k(key) "
+                + "JOIN calendar_campaign_index i ON i.index_key = k.key "
+                + "  OR (k.key NOT LIKE 'code:%' AND i.index_key = 'country:' || split_part(k.key, '/', 1)) "
+                + "JOIN calendar_campaign c ON c.id = i.campaign_id "
+                + "WHERE c.status = ANY(?) AND c.start_date <= ? AND c.end_date >= ? "
                 + "AND NOT (c.source_system = ? AND c.external_id = ?) "
-                + "GROUP BY i.index_key HAVING count(*) >= ? ORDER BY i.index_key";
+                + "GROUP BY k.key HAVING count(DISTINCT c.id) >= ? ORDER BY k.key";
         List<Object> args = List.of(SqlArray.ofText(indexKeys), new SqlArray("text", CampaignStatus.CHECKED),
                 monthEnd, monthStart,
                 excludeSourceSystem == null ? "" : excludeSourceSystem,
@@ -103,23 +107,42 @@ public class CampaignRepository {
                 (rs, i) -> new BusyArea(rs.getString(1), textArray(rs.getArray(2))));
     }
 
+    /** Whether any campaign lists this HCM code. */
+    public boolean boundaryCodeExists(String code) {
+        return Boolean.TRUE.equals(jdbcTemplate.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM calendar_campaign_boundary WHERE boundary_code = ?)", Boolean.class, code));
+    }
+
+    /** The campaign's type, after the type list changed. */
+    public void setCampaignType(UUID campaignId, String campaignType) {
+        jdbcTemplate.update("UPDATE calendar_campaign SET campaign_type = ? WHERE id = ?", campaignType, campaignId);
+    }
+
+    /** The owner asked to stop emails about this campaign. */
+    public void stopOwnerEmails(UUID campaignId) {
+        jdbcTemplate.update("UPDATE calendar_campaign SET owner_email_optout = TRUE WHERE id = ?", campaignId);
+    }
+
     /** Makes saves wait for each other until the end of the transaction, so two campaigns saved together meet. */
     public void lockForSave() {
         jdbcTemplate.query("SELECT pg_advisory_xact_lock(hashtext(?))", rs -> {
         }, "campaign-calendar-save");
     }
 
-    /** Inserts the campaign or replaces it (same source system and id). Returns its id. */
+    /**
+     * Inserts the campaign or replaces it (same source system and id). Returns its id.
+     *
+     * @param ownerEmailGiven false keeps the saved owner email (the request did not mention it)
+     */
     @Transactional
-    public UUID upsert(StoredCampaign c, String additionalDetailsJson, List<String[]> boundaries) {
+    public UUID upsert(StoredCampaign c, String additionalDetailsJson, List<String[]> boundaries, boolean ownerEmailGiven) {
         UUID id = jdbcTemplate.queryForObject(
                 "INSERT INTO calendar_campaign (id, tenant_id, source_system, external_id, campaign_number, name, "
                         + "project_type, organisation_name, hierarchy_type, status, start_date, end_date, "
-                        + "additional_details, created_time, last_modified_time, tags, plan_url, interventions, "
-                        + "owner_stage, series_id, country_key) "
+                        + "additional_details, created_time, last_modified_time, tags, plan_url, campaign_type, "
+                        + "owner_stage, series_id, country_key, owner_email, created_by, last_modified_by) "
                         + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, "
-                        + "ARRAY(SELECT jsonb_array_elements_text(?::jsonb)), ?, "
-                        + "ARRAY(SELECT jsonb_array_elements_text(?::jsonb)), ?, ?, ?) "
+                        + "ARRAY(SELECT jsonb_array_elements_text(?::jsonb)), ?, ?, ?, ?, ?, ?, ?, ?) "
                         + "ON CONFLICT (source_system, external_id) DO UPDATE SET "
                         + "tenant_id = EXCLUDED.tenant_id, "
                         + "campaign_number = EXCLUDED.campaign_number, name = EXCLUDED.name, "
@@ -127,17 +150,22 @@ public class CampaignRepository {
                         + "hierarchy_type = EXCLUDED.hierarchy_type, status = EXCLUDED.status, "
                         + "start_date = EXCLUDED.start_date, end_date = EXCLUDED.end_date, "
                         + "additional_details = EXCLUDED.additional_details, "
-                        + "tags = EXCLUDED.tags, plan_url = EXCLUDED.plan_url, interventions = EXCLUDED.interventions, "
+                        + "tags = EXCLUDED.tags, plan_url = EXCLUDED.plan_url, campaign_type = EXCLUDED.campaign_type, "
                         + "owner_stage = EXCLUDED.owner_stage, series_id = EXCLUDED.series_id, "
-                        + "country_key = EXCLUDED.country_key, "
+                        + "country_key = EXCLUDED.country_key, last_modified_by = EXCLUDED.last_modified_by, "
+                        + "owner_email = CASE WHEN " + ownerEmailGiven + " THEN EXCLUDED.owner_email "
+                        + "  ELSE calendar_campaign.owner_email END, "
+                        + "owner_email_optout = CASE WHEN " + ownerEmailGiven + " AND EXCLUDED.owner_email "
+                        + "  IS DISTINCT FROM calendar_campaign.owner_email THEN FALSE "
+                        + "  ELSE calendar_campaign.owner_email_optout END, "
                         + "last_modified_time = EXCLUDED.last_modified_time "
                         + "RETURNING id",
                 UUID.class,
                 c.getId(), c.getTenantId(), c.getSourceSystem(), c.getExternalId(), c.getCampaignNumber(),
                 c.getName(), c.getProjectType(), c.getOrganisationName(), c.getHierarchyType(), c.getStatus(),
                 c.getStartDate(), c.getEndDate(), additionalDetailsJson, c.getCreatedTime(), c.getLastModifiedTime(),
-                json(c.getTags()), c.getPlanUrl(), json(c.getInterventions()), c.getOwnerStage(), c.getSeriesId(),
-                c.getCountryKey());
+                json(c.getTags()), c.getPlanUrl(), c.getCampaignType(), c.getOwnerStage(), c.getSeriesId(),
+                c.getCountryKey(), c.getOwnerEmail(), c.getCreatedBy(), c.getLastModifiedBy());
 
         jdbcTemplate.update("DELETE FROM calendar_campaign_boundary WHERE campaign_id = ?", id);
         batch("INSERT INTO calendar_campaign_boundary (campaign_id, boundary_code, boundary_type) VALUES (?, ?, ?)",
@@ -311,6 +339,10 @@ public class CampaignRepository {
             where.append(" AND ").append(inPlace());
             args.addAll(inPlaceArgs(placeOf(s.getArea())));
         }
+        if (s.getAddedBy() != null) {
+            where.append(" AND c.created_by = ?");
+            args.add(s.getAddedBy());
+        }
         if (s.getIds() != null && !s.getIds().isEmpty()) {
             where.append(" AND c.id::text = ANY(?)");
             args.add(SqlArray.ofText(s.getIds()));
@@ -336,7 +368,13 @@ public class CampaignRepository {
             args.add(s.getToDate());
         }
         if (s.getProjectTypes() != null && !s.getProjectTypes().isEmpty()) {
-            where.append(" AND lower(c.project_type) = ANY(?)");
+            // a type by its code, any of its other names, or the project type as sent
+            List<String> keys = s.getProjectTypes().stream().filter(StringUtils::hasText)
+                    .map(org.egov.calendar.service.CampaignTypeService::key).distinct().toList();
+            where.append(" AND (c.campaign_type = ANY(?) OR c.campaign_type IN (SELECT t.code FROM calendar_campaign_type t "
+                    + "WHERE t.aliases && ?) OR lower(c.project_type) = ANY(?))");
+            args.add(SqlArray.ofText(keys));
+            args.add(SqlArray.ofText(keys));
             args.add(SqlArray.ofText(s.getProjectTypes().stream()
                     .filter(StringUtils::hasText).map(t -> t.trim().toLowerCase(Locale.ROOT)).toList()));
         }
@@ -382,10 +420,14 @@ public class CampaignRepository {
                 .boundaryCount(rs.getInt("boundary_count"))
                 .tags(textArray(rs.getArray("tags")))
                 .planUrl(rs.getString("plan_url"))
-                .interventions(textArray(rs.getArray("interventions")))
+                .campaignType(rs.getString("campaign_type"))
                 .ownerStage(rs.getString("owner_stage"))
                 .seriesId(rs.getString("series_id"))
                 .countryKey(rs.getString("country_key"))
+                .ownerEmail(rs.getString("owner_email"))
+                .ownerEmailOptout(rs.getBoolean("owner_email_optout"))
+                .createdBy(rs.getObject("created_by", UUID.class))
+                .lastModifiedBy(rs.getObject("last_modified_by", UUID.class))
                 .sharedBoundaryCodes(Collections.emptyList());
     }
 

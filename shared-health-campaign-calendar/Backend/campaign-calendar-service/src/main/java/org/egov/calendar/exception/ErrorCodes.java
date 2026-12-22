@@ -28,6 +28,12 @@ public final class ErrorCodes {
     public static final String AREA_LIST_MISSING = "AREA_LIST_MISSING";
     public static final String INVALID_COUNTRY = "INVALID_COUNTRY";
     public static final String INVALID_STAGE = "INVALID_STAGE";
+    public static final String INVALID_EMAIL = "INVALID_EMAIL";
+    public static final String INVALID_CAMPAIGN_TYPE = "INVALID_CAMPAIGN_TYPE";
+    public static final String GOOGLE_SIGN_IN_OFF = "GOOGLE_SIGN_IN_OFF";
+    public static final String GOOGLE_TOKEN_INVALID = "GOOGLE_TOKEN_INVALID";
+    public static final String AUTH_TOKEN_INVALID = "AUTH_TOKEN_INVALID";
+    public static final String SIGN_IN_REQUIRED = "SIGN_IN_REQUIRED";
     public static final String RECHECK_RUNNING = "RECHECK_RUNNING";
     public static final String INVALID_INTERVENTIONS = "INVALID_INTERVENTIONS";
     public static final String SETTINGS_CHANGES_OFF = "SETTINGS_CHANGES_OFF";
@@ -46,6 +52,10 @@ public final class ErrorCodes {
     public static final String CAMPAIGN_NOT_FOUND = "CAMPAIGN_NOT_FOUND";
     public static final String CAMPAIGN_ALREADY_IN_CALENDAR = "CAMPAIGN_ALREADY_IN_CALENDAR";
     public static final String INVALID_AREA_CODE = "INVALID_AREA_CODE";
+
+    public static final String INVALID_ENTITY_TYPE = "INVALID_ENTITY_TYPE";
+    public static final String INVALID_ENTITY_ID = "INVALID_ENTITY_ID";
+    public static final String INVALID_AUDIT_ACTION = "INVALID_AUDIT_ACTION";
 
     public static final String INVALID_REQUEST_BODY = "INVALID_REQUEST_BODY";
     public static final String INVALID_PARAMETER = "INVALID_PARAMETER";

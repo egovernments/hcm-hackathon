@@ -9,6 +9,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.util.List;
+import java.util.Map;
 
 @Data
 @Builder
@@ -16,9 +17,13 @@ import java.util.List;
 @AllArgsConstructor
 @JsonIgnoreProperties(ignoreUnknown = true)
 @JsonInclude(JsonInclude.Include.NON_NULL)
-public class CombinablePairRequest {
-    @JsonProperty("RequestInfo")
-    private RequestInfo requestInfo;
-    @JsonProperty("CombinablePair")
-    private CombinablePair combinablePair;
+public class AuditSearchResponse {
+    @JsonProperty("ResponseInfo")
+    private ResponseInfo responseInfo;
+
+    /** Newest first. */
+    @JsonProperty("AuditEntries")
+    private List<AuditEntry> auditEntries;
+
+    private Long totalCount;
 }

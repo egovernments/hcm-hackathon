@@ -34,6 +34,7 @@ import java.util.Set;
 public class AreaService {
 
     private final AreaRepository repository;
+    private final org.egov.calendar.service.audit.AuditLog auditLog;
 
     /** Loads an HCM boundary export for one hierarchy type. Uploading again updates; nothing is duplicated. */
     @Transactional
@@ -89,6 +90,16 @@ public class AreaService {
         repository.upsertAliases(hierarchy, codes);
         List<String> countries = list.stream().filter(a -> a.level() == 1).map(AreaRow::name).distinct().toList();
         log.info("Area list {}: {} places, {} codes, {} skipped rows", hierarchy, list.size(), codes.size(), skipped);
+        // the audit log keeps the counts only; the country when the file holds one country
+        Map<String, Object> counts = new LinkedHashMap<>();
+        counts.put("rows", Map.of("to", table.rows().size()));
+        counts.put("areas", Map.of("to", list.size()));
+        counts.put("codes", Map.of("to", codes.size()));
+        counts.put("skippedRows", Map.of("to", skipped));
+        List<String> countryKeys = list.stream().filter(a -> a.level() == 1).map(AreaRow::countryKey).distinct().toList();
+        auditLog.record(org.egov.calendar.service.audit.AuditLog.AREA_LIST, hierarchy,
+                org.egov.calendar.service.audit.AuditLog.UPLOADED, counts, org.egov.calendar.service.audit.Actor.admin(null),
+                null, countryKeys.size() == 1 ? countryKeys.get(0) : null);
         return AreaUploadResult.builder()
                 .responseInfo(ResponseInfoFactory.create(null, true))
                 .hierarchyType(hierarchy)

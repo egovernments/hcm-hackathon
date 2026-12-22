@@ -2,7 +2,6 @@ package org.egov.calendar.service.match;
 
 import org.egov.calendar.domain.SourceKind;
 import org.egov.calendar.domain.Stage;
-import org.egov.calendar.repository.ClashRuleRepository;
 
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -12,22 +11,23 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 
 /**
- * The overlap check from "Flagged_overlap_cases" (Engine rules, Percentages, Score parts), for two campaigns.
- * No I/O: everything it needs is passed in, so each rule can be tested on its own.
+ * The overlap check from Niharika's sheet "Hackathon Cases" (Engine rules, Score parts, Percentages), for two
+ * campaigns. No I/O: everything it needs is passed in, so each rule can be tested on its own.
  *
  * <ol>
- *   <li>Rounds of one campaign (same series, or same owner and name) are never compared.</li>
+ *   <li>Rounds of one campaign (same owner with the same name, or marked as one series by that owner) are never
+ *       compared.</li>
  *   <li>Completed campaigns are not checked.</li>
  *   <li>They must share at least one area.</li>
- *   <li>They must share a day, or be at most windowDays apart (later start minus earlier end).</li>
+ *   <li>They must share a day, or have at most windowDays between the end of one and the start of the other.</li>
  *   <li>Two settled campaigns (both Confirmed, or both Ongoing) with no shared day: nothing.</li>
- *   <li>At least one intervention must pair up: the same, or a combinable pair.</li>
- *   <li>Score = place 40 x shared/together + dates 30 x shared days/days together (no shared day: windowDays + 1
- *       minus the gap, at least 1) + interventions 30 x pairing/together.</li>
- *   <li>Flag from flagFromPct (60), "Strong match" from strongFromPct (80), else "Good match".</li>
+ *   <li>Score = place 40 x shared / together + dates 30 x shared days / days together (no shared day: windowDays + 1
+ *       minus the gap, at least 1) + campaign type 30 when the types are the same, else 0. The weights are country
+ *       settings.</li>
+ *   <li>A flag from flagFromPct (60), "Strong match" from strongFromPct (80), else "Good match". The cut-offs are
+ *       compared with the exact score, not a rounded one.</li>
  * </ol>
  */
 public final class MatchEngine {
@@ -38,21 +38,31 @@ public final class MatchEngine {
     private MatchEngine() {
     }
 
-    /** One campaign as the rules see it. Dates are its first and last day. */
-    public record Side(String name, String organisation, String seriesId, SourceKind source, Stage ownerStage,
-                       LocalDate firstDay, LocalDate lastDay, List<String> interventions) {
+    /**
+     * One campaign as the rules see it. Dates are its first and last day.
+     *
+     * @param campaignType its type code from the fixed list (for example SMC)
+     * @param typeName     how the type is shown (for example "SMC" or "Bednet distribution")
+     * @param ownerKey     who owns it, for "rounds of one campaign": the same owner key means the same owner
+     */
+    public record Side(String name, String ownerKey, String seriesId, SourceKind source, Stage ownerStage,
+                       LocalDate firstDay, LocalDate lastDay, String campaignType, String typeName) {
     }
 
     /** How much area the two share, counted at the level they are compared at. */
     public record Place(int shared, int together, int areasA, int areasB, String level, boolean rough) {
     }
 
-    public record Settings(int windowDays, int flagFromPct, int strongFromPct) {
+    /** Country settings: window, cut-offs and the three weights (they add up to 100). */
+    public record Settings(int windowDays, int flagFromPct, int strongFromPct, int placeWeight, int datesWeight,
+                           int typeWeight) {
+
+        public Settings(int windowDays, int flagFromPct, int strongFromPct) {
+            this(windowDays, flagFromPct, strongFromPct, 40, 30, 30);
+        }
     }
 
-    public enum KindOfPair { COMBINABLE_PAIR, SAME_INTERVENTION }
-
-    public enum DatesMeet { PARTLY_OVERLAP, ONE_INSIDE_OTHER, NO_SHARED_DAY }
+    public enum DatesMeet { PARTLY_OVERLAP, ONE_INSIDE_OTHER, EXACT_SAME, NO_SHARED_DAY }
 
     public enum Strength { STRONG, GOOD }
 
@@ -60,45 +70,37 @@ public final class MatchEngine {
     public enum Room { CAMPAIGN_A, CAMPAIGN_B, EITHER, NEITHER }
 
     /** How much of one campaign is shared with the other, in percent. */
-    public record Share(int daysOverlapPct, int areasSharedPct, int interventionsPct) {
+    public record Share(int daysOverlapPct, int areasSharedPct) {
     }
 
     /** A raised flag and how it was worked out. Campaign A is the one being checked, B the other one. */
-    public record Match(int score, Strength strength, KindOfPair kindOfPair, DatesMeet datesMeet,
-                        double placePoints, double datesPoints, double interventionPoints,
+    public record Match(int score, double exactScore, Strength strength, boolean sameType, DatesMeet datesMeet,
+                        double placePoints, double datesPoints, double typePoints,
                         Place place, int sharedDays, int daysTogether, int gapDays,
                         LocalDate overlapFirst, LocalDate overlapLast,
-                        int interventionsPairingUp, int interventionsTogether,
                         Stage stageA, Stage stageB, Room room, Share shareA, Share shareB,
                         List<String> suggestion, String calculation) {
 
-        /** CLASH-style type used by saved flags: combine (shared days), combine within window, same intervention. */
+        /** The only kind of flag in the sheet. */
         public String type() {
-            if (kindOfPair == KindOfPair.SAME_INTERVENTION) {
-                return "SAME_INTERVENTION";
-            }
-            return datesMeet == DatesMeet.NO_SHARED_DAY ? "COMBINE_WITHIN_WINDOW" : "COMBINE";
+            return "OVERLAP";
         }
 
         public String reasonCode() {
-            boolean apart = datesMeet == DatesMeet.NO_SHARED_DAY;
-            if (kindOfPair == KindOfPair.SAME_INTERVENTION) {
-                return apart ? "SAME_INTERVENTION_NEARBY" : "SAME_INTERVENTION_OVERLAP";
-            }
-            return apart ? "COMBINE_WITHIN_WINDOW" : "COMBINE_OVERLAP";
+            return datesMeet == DatesMeet.NO_SHARED_DAY ? "OVERLAP_DAYS_APART" : "OVERLAP_SHARED_DAYS";
         }
 
         public Map<String, Object> reasonParams() {
             Map<String, Object> p = new LinkedHashMap<>();
             p.put("score", score);
             p.put("strength", strength.name());
+            p.put("sameType", sameType);
+            p.put("datesMeet", datesMeet.name());
             p.put("sharedDays", sharedDays);
             p.put("gapDays", gapDays);
             p.put("sharedAreas", place.shared());
             p.put("areasTogether", place.together());
             p.put("areaLevel", place.level());
-            p.put("interventionsPairingUp", interventionsPairingUp);
-            p.put("interventionsTogether", interventionsTogether);
             return p;
         }
 
@@ -107,12 +109,14 @@ public final class MatchEngine {
             return (strength == Strength.STRONG ? "Strong match" : "Good match") + " (" + score + "%)";
         }
 
-        /** The sheet's message to one owner: the headline and their own percentages. */
+        /** The sheet's message to one owner: the headline, then their own days, areas and type lines. */
         public List<String> messageFor(Share s) {
             return List.of(headline(),
-                    s.daysOverlapPct() + "% of your campaign's days overlap",
+                    datesMeet == DatesMeet.NO_SHARED_DAY
+                            ? "Your dates do not overlap (" + gapDays + " days apart)"
+                            : s.daysOverlapPct() + "% of your campaign's days overlap",
                     s.areasSharedPct() + "% of your areas are shared",
-                    s.interventionsPct() + "% of your interventions can go with theirs");
+                    sameType ? "Your campaign type matches theirs" : "Your campaign types are different");
         }
     }
 
@@ -120,9 +124,9 @@ public final class MatchEngine {
      * The flag for campaign A against campaign B on a day, or null when the rules raise nothing (also below the
      * cut-off: the campaigns still show on the calendar, but no flag is sent).
      */
-    public static Match evaluate(Side a, Side b, Place place, Set<String> combinablePairs, Settings settings, LocalDate today) {
+    public static Match evaluate(Side a, Side b, Place place, Settings settings, LocalDate today) {
         // 1. rounds of one campaign
-        if (sameSeries(a, b)) {
+        if (sameCampaignSeries(a, b)) {
             return null;
         }
         Stage stageA = Stage.on(today, a.firstDay(), a.lastDay(), a.ownerStage());
@@ -149,90 +153,82 @@ public final class MatchEngine {
         if (shared == 0 && stageA == stageB && (stageA == Stage.CONFIRMED || stageA == Stage.ONGOING)) {
             return null;
         }
-        // 6. interventions must pair up
-        List<String> ia = clean(a.interventions());
-        List<String> ib = clean(b.interventions());
-        int pairA = (int) ia.stream().filter(x -> ib.stream().anyMatch(y -> pairs(x, y, combinablePairs))).count();
-        int pairB = (int) ib.stream().filter(y -> ia.stream().anyMatch(x -> pairs(x, y, combinablePairs))).count();
-        int together = ia.size() + ib.size();
-        if (pairA + pairB == 0 || together == 0) {
-            return null;
-        }
-        boolean same = ia.stream().anyMatch(ib::contains);
-        KindOfPair kind = same ? KindOfPair.SAME_INTERVENTION : KindOfPair.COMBINABLE_PAIR;
-
-        // 7. score
-        double placePts = 40.0 * place.shared() / place.together();
+        // 6. score
+        boolean sameType = a.campaignType() != null && a.campaignType().equalsIgnoreCase(b.campaignType());
+        double placePts = (double) settings.placeWeight() * place.shared() / place.together();
         int daysTogether = daysA + daysB - shared;
-        double datesPts = shared > 0 ? 30.0 * shared / daysTogether : Math.max(1, settings.windowDays() + 1 - gap);
-        double interventionPts = 30.0 * (pairA + pairB) / together;
-        int score = (int) Math.round(placePts + datesPts + interventionPts);
-        // 8. cut-off
-        if (score < settings.flagFromPct()) {
+        double datesPts = shared > 0
+                ? (double) settings.datesWeight() * shared / daysTogether
+                : Math.max(1, settings.windowDays() + 1 - gap) * settings.datesWeight() / 30.0;
+        double typePts = sameType ? settings.typeWeight() : 0;
+        double exact = placePts + datesPts + typePts;
+        // 7. cut-off, on the exact score
+        if (exact < settings.flagFromPct()) {
             return null;
         }
-        Strength strength = score >= settings.strongFromPct() ? Strength.STRONG : Strength.GOOD;
+        Strength strength = exact >= settings.strongFromPct() ? Strength.STRONG : Strength.GOOD;
+        int shown = (int) Math.round(exact);
+        if (strength == Strength.GOOD && shown >= settings.strongFromPct()) {
+            // 79.6 is a good match: never show it as 80%
+            shown = settings.strongFromPct() - 1;
+        }
 
         DatesMeet meet = shared == 0 ? DatesMeet.NO_SHARED_DAY
+                : a.firstDay().equals(b.firstDay()) && a.lastDay().equals(b.lastDay()) ? DatesMeet.EXACT_SAME
                 : (insideOf(a, b) || insideOf(b, a)) ? DatesMeet.ONE_INSIDE_OTHER : DatesMeet.PARTLY_OVERLAP;
         Room room = room(stageA, stageB);
-        Share shareA = new Share(pct(shared, daysA), pct(place.shared(), place.areasA()), pct(pairA, ia.size()));
-        Share shareB = new Share(pct(shared, daysB), pct(place.shared(), place.areasB()), pct(pairB, ib.size()));
+        Share shareA = new Share(pct(shared, daysA), pct(place.shared(), place.areasA()));
+        Share shareB = new Share(pct(shared, daysB), pct(place.shared(), place.areasB()));
 
         String calculation = String.format(Locale.ENGLISH,
-                "Place 40 x %d/%d = %s. Dates %s. Intervention 30 x %d/%d = %s. (%s+%s+%s) / 100 = %d%%.",
-                place.shared(), place.together(), num(placePts),
-                shared > 0 ? "30 x " + shared + "/" + daysTogether + " = " + num(datesPts)
+                "Place %d x %d/%d = %s. Dates %s. Type %s. (%s+%s+%s) / 100 = %d%%.",
+                settings.placeWeight(), place.shared(), place.together(), num(placePts),
+                shared > 0 ? settings.datesWeight() + " x " + shared + "/" + daysTogether + " = " + num(datesPts)
                         : (settings.windowDays() + 1) + " - " + gap + " = " + num(datesPts),
-                pairA + pairB, together, num(interventionPts), num(placePts), num(datesPts), num(interventionPts), score);
+                sameType ? num(typePts) + " (same type)" : "0 (different types)",
+                num(placePts), num(datesPts), num(typePts), shown);
 
-        Match m = new Match(score, strength, kind, meet, round2(placePts), round2(datesPts), round2(interventionPts),
-                place, shared, daysTogether, gap, shared > 0 ? overlapFirst : null, shared > 0 ? overlapLast : null,
-                pairA + pairB, together, stageA, stageB, room, shareA, shareB, List.of(), calculation);
-        return new Match(m.score(), m.strength(), m.kindOfPair(), m.datesMeet(), m.placePoints(), m.datesPoints(),
-                m.interventionPoints(), m.place(), m.sharedDays(), m.daysTogether(), m.gapDays(), m.overlapFirst(),
-                m.overlapLast(), m.interventionsPairingUp(), m.interventionsTogether(), m.stageA(), m.stageB(), m.room(),
-                m.shareA(), m.shareB(), suggestion(a, b, m), m.calculation());
+        Match m = new Match(shown, round2(exact), strength, sameType, meet, round2(placePts), round2(datesPts),
+                round2(typePts), place, shared, daysTogether, gap, shared > 0 ? overlapFirst : null,
+                shared > 0 ? overlapLast : null, stageA, stageB, room, shareA, shareB, List.of(), calculation);
+        return new Match(m.score(), m.exactScore(), m.strength(), m.sameType(), m.datesMeet(), m.placePoints(),
+                m.datesPoints(), m.typePoints(), m.place(), m.sharedDays(), m.daysTogether(), m.gapDays(),
+                m.overlapFirst(), m.overlapLast(), m.stageA(), m.stageB(), m.room(), m.shareA(), m.shareB(),
+                suggestion(a, b, m), m.calculation());
     }
 
-    /** The suggestion shown on the flag, line by line, in the sheet's words (rules 1 to 4). */
+    /** The suggestion shown on the flag, line by line, in the sheet's words. */
     static List<String> suggestion(Side a, Side b, Match m) {
         List<String> lines = new ArrayList<>();
-        boolean combinable = m.kindOfPair() == KindOfPair.COMBINABLE_PAIR;
         boolean apart = m.datesMeet() == DatesMeet.NO_SHARED_DAY;
-        String sharedDays = m.sharedDays() == 0 ? "" : m.sharedDays() + " day" + (m.sharedDays() == 1 ? "" : "s") + ": "
-                + (m.overlapFirst().equals(m.overlapLast()) ? DATE.format(m.overlapFirst())
-                : DAY_MONTH.format(m.overlapFirst()) + " to " + DATE.format(m.overlapLast()));
-        if (combinable && !apart) {
-            lines.add("These two campaigns are in the same area on the same days (" + sharedDays + "). They can go together.");
-            lines.add("Your dates overlap, so you may like to ask the other team if you can share visits on those days.");
-        } else if (combinable) {
-            lines.add("These two campaigns are in the same area, " + m.gapDays() + " days apart. They can go together.");
-            lines.add("Your dates are close, so you may like to ask the other team if you can run them at the same time.");
-        } else if (!apart) {
-            lines.add("Both campaigns deliver the same intervention in the same area on the same days (" + sharedDays + ").");
-            lines.add("The dates are close, so you may like to ask the other team how you can work together.");
-            lines.add("You may like to run them one after the other if you can. This may help both teams with staff and supplies.");
+        if (apart) {
+            lines.add("These two campaigns are in the same area, " + m.gapDays() + " days apart.");
         } else {
-            lines.add("Both campaigns deliver the same intervention in the same area and start " + m.gapDays() + " days apart.");
-            lines.add("The dates are close, so you may like to ask the other team how you can work together.");
-            lines.add("You may like to check that you have enough staff and supplies for both.");
+            String sharedDays = m.sharedDays() + " day" + (m.sharedDays() == 1 ? "" : "s") + ": "
+                    + (m.overlapFirst().equals(m.overlapLast()) ? DATE.format(m.overlapFirst())
+                    : DAY_MONTH.format(m.overlapFirst()) + " to " + DATE.format(m.overlapLast()));
+            lines.add("These two campaigns are in the same area on the same days (" + sharedDays + ").");
         }
+        lines.add(m.sameType()
+                ? "Both campaigns are the same campaign type (" + a.typeName() + ")."
+                : "The campaign types differ (" + a.typeName() + " and " + b.typeName() + ").");
+        lines.add(apart
+                ? "You may like to ask the other team if you can run one after the other, or work together."
+                : "You may like to ask the other team how you can work together. You could share visits on those days, "
+                  + "or run one after the other.");
 
-        String change = combinable ? "update its dates or areas to match" : "change its dates so the two do not overlap";
         switch (m.room()) {
             case EITHER -> lines.add("Both campaigns are still being planned (they start on " + DATE.format(a.firstDay())
                     + " and " + DATE.format(b.firstDay()) + "), so either team can change. You may like to agree on "
-                    + (combinable ? "dates and areas together" : "dates together so the two do not overlap") + ". "
-                    + whereEither(a, b));
+                    + "dates and areas together. " + whereEither(a, b));
             case CAMPAIGN_A -> {
-                lines.add(roomLine(a, m.stageA(), change));
+                lines.add(roomLine(a, m.stageA()));
                 if (m.stageB() == Stage.ONGOING) {
                     lines.add(ongoingLine(b));
                 }
             }
             case CAMPAIGN_B -> {
-                lines.add(roomLine(b, m.stageB(), change));
+                lines.add(roomLine(b, m.stageB()));
                 if (m.stageA() == Stage.ONGOING) {
                     lines.add(ongoingLine(a));
                 }
@@ -241,17 +237,18 @@ public final class MatchEngine {
                 // both settled: a heads-up, no change suggested
             }
         }
-        if (combinable && a.source() == SourceKind.HCM && b.source() == SourceKind.HCM) {
-            lines.add("Both campaigns are in HCM. A co-delivery template in HCM Console may help you set them up as one.");
+        if (a.source() == SourceKind.HCM && b.source() == SourceKind.HCM) {
+            lines.add("Both campaigns are in HCM. HCM Console may have a template to set them up as one.");
         }
         return lines;
     }
 
-    private static String roomLine(Side s, Stage stage, String change) {
+    private static String roomLine(Side s, Stage stage) {
         String state = stage == Stage.CONFIRMED
                 ? s.name() + " is confirmed and starts on " + DATE.format(s.firstDay()) + ". It has more room to change than the other campaign."
                 : s.name() + " is still being planned and starts on " + DATE.format(s.firstDay()) + ", so it can change more easily.";
-        return state + " If you both agree, you may like to " + change + ". You can do this in " + s.source().where + ".";
+        return state + " If you both agree, you may like to update its dates or areas so the two fit together. "
+                + "You can do this in " + s.source().where + ".";
     }
 
     private static String ongoingLine(Side s) {
@@ -279,23 +276,19 @@ public final class MatchEngine {
         return a.settled < b.settled ? Room.CAMPAIGN_A : Room.CAMPAIGN_B;
     }
 
-    static boolean sameSeries(Side a, Side b) {
-        if (a.seriesId() != null && !a.seriesId().isBlank() && a.seriesId().trim().equalsIgnoreCase(
-                b.seriesId() == null ? "" : b.seriesId().trim())) {
-            return true;
+    /** Rounds of one campaign: the same owner, and either the same series or the same name. */
+    public static boolean sameCampaignSeries(Side a, Side b) {
+        if (a.ownerKey() == null || !a.ownerKey().equals(b.ownerKey())) {
+            return false;
         }
-        return a.organisation() != null && b.organisation() != null && a.name() != null && b.name() != null
-                && a.organisation().trim().equalsIgnoreCase(b.organisation().trim())
-                && a.name().trim().equalsIgnoreCase(b.name().trim());
+        boolean sameSeries = notBlank(a.seriesId()) && a.seriesId().trim().equalsIgnoreCase(
+                b.seriesId() == null ? "" : b.seriesId().trim());
+        boolean sameName = notBlank(a.name()) && a.name().trim().equalsIgnoreCase(b.name() == null ? "" : b.name().trim());
+        return sameSeries || sameName;
     }
 
-    private static boolean pairs(String x, String y, Set<String> combinablePairs) {
-        return x.equals(y) || combinablePairs.contains(ClashRuleRepository.pairKey(x, y));
-    }
-
-    private static List<String> clean(List<String> list) {
-        return list == null ? List.of() : list.stream().filter(s -> s != null && !s.isBlank())
-                .map(s -> s.trim().toUpperCase(Locale.ROOT)).distinct().toList();
+    private static boolean notBlank(String s) {
+        return s != null && !s.isBlank();
     }
 
     private static boolean insideOf(Side inner, Side outer) {
@@ -330,5 +323,19 @@ public final class MatchEngine {
     /** First and last day of epoch-millisecond dates in a zone. */
     public static LocalDate day(long epochMs, ZoneId zone) {
         return LocalDate.ofInstant(java.time.Instant.ofEpochMilli(epochMs), zone);
+    }
+
+    /**
+     * Owner key for "rounds of one campaign": the organisation (case and spacing ignored), else the source system
+     * with the tenant. Null when nothing is known about the owner.
+     */
+    public static String ownerKey(String organisationName, String sourceSystem, String tenantId) {
+        if (notBlank(organisationName)) {
+            return "org:" + organisationName.trim().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
+        }
+        if (notBlank(sourceSystem)) {
+            return "src:" + sourceSystem.trim().toUpperCase(Locale.ROOT) + "|" + (tenantId == null ? "" : tenantId.trim());
+        }
+        return null;
     }
 }

@@ -6,8 +6,10 @@ import org.egov.calendar.exception.CustomException;
 import org.egov.calendar.exception.ErrorCodes;
 import org.egov.calendar.repository.ClashRuleRepository;
 import org.egov.calendar.service.area.AreaNames;
+import org.egov.calendar.service.audit.Actor;
+import org.egov.calendar.service.audit.AuditLog;
+import org.egov.calendar.service.audit.CampaignDiff;
 import org.egov.calendar.web.models.ClashSettings;
-import org.egov.calendar.web.models.CombinablePair;
 import org.egov.calendar.web.models.RequestInfo;
 import org.egov.calendar.web.models.SettingsResponse;
 import org.springframework.http.HttpStatus;
@@ -33,6 +35,7 @@ public class SettingsService {
 
     private final ClashRuleRepository repository;
     private final TelemetryService telemetry;
+    private final AuditLog auditLog;
 
     public SettingsResponse get(RequestInfo requestInfo, String country) {
         String key = requireCountry(country, "country");
@@ -46,14 +49,14 @@ public class SettingsService {
                 .flagFromPct(effective.flagFromPct())
                 .strongFromPct(effective.strongFromPct())
                 .busyAreaCampaigns(effective.busyAreaCampaigns())
+                .placeWeight(effective.placeWeight())
+                .datesWeight(effective.datesWeight())
+                .typeWeight(effective.typeWeight())
                 .appliesFrom(own ? "COUNTRY" : "DEFAULT")
                 .build();
         return SettingsResponse.builder()
                 .responseInfo(ResponseInfoFactory.create(requestInfo, true))
                 .settings(settings)
-                .combinablePairs(repository.listPairs(key).stream()
-                        .map(p -> CombinablePair.builder().country(p[0]).tenantId(p[0]).typeA(p[1]).typeB(p[2]).build())
-                        .toList())
                 .build();
     }
 
@@ -83,10 +86,15 @@ public class SettingsService {
         if (input.getBusyAreaCampaigns() != null && (input.getBusyAreaCampaigns() < 2 || input.getBusyAreaCampaigns() > 1000)) {
             errors.putIfAbsent(ErrorCodes.INVALID_SETTINGS, "Settings.busyAreaCampaigns must be between 2 and 1000");
         }
+        if (badWeight(input.getPlaceWeight()) || badWeight(input.getDatesWeight()) || badWeight(input.getTypeWeight())) {
+            errors.putIfAbsent(ErrorCodes.INVALID_SETTINGS, "Settings.placeWeight, datesWeight and typeWeight must be "
+                    + "between 0 and 100");
+        }
         if (input.getCheckBoundaryType() == null && input.getWindowDays() == null && input.getFlagFromPct() == null
-                && input.getStrongFromPct() == null && input.getBusyAreaCampaigns() == null) {
+                && input.getStrongFromPct() == null && input.getBusyAreaCampaigns() == null
+                && input.getPlaceWeight() == null && input.getDatesWeight() == null && input.getTypeWeight() == null) {
             errors.putIfAbsent(ErrorCodes.INVALID_SETTINGS, "Send at least one value to change: checkBoundaryType, "
-                    + "windowDays, flagFromPct, strongFromPct or busyAreaCampaigns");
+                    + "windowDays, flagFromPct, strongFromPct, busyAreaCampaigns, placeWeight, datesWeight or typeWeight");
         }
         if (!errors.isEmpty()) {
             throw new CustomException(errors);
@@ -97,71 +105,57 @@ public class SettingsService {
                 input.getWindowDays() != null ? input.getWindowDays() : now.windowDays(),
                 input.getFlagFromPct() != null ? input.getFlagFromPct() : now.flagFromPct(),
                 input.getStrongFromPct() != null ? input.getStrongFromPct() : now.strongFromPct(),
-                input.getBusyAreaCampaigns() != null ? input.getBusyAreaCampaigns() : now.busyAreaCampaigns());
+                input.getBusyAreaCampaigns() != null ? input.getBusyAreaCampaigns() : now.busyAreaCampaigns(),
+                input.getPlaceWeight() != null ? input.getPlaceWeight() : now.placeWeight(),
+                input.getDatesWeight() != null ? input.getDatesWeight() : now.datesWeight(),
+                input.getTypeWeight() != null ? input.getTypeWeight() : now.typeWeight());
         if (next.strongFromPct() < next.flagFromPct()) {
             throw new CustomException(ErrorCodes.INVALID_SETTINGS, "Settings.strongFromPct (" + next.strongFromPct()
                     + ") must not be below flagFromPct (" + next.flagFromPct() + ")");
         }
+        if (next.placeWeight() + next.datesWeight() + next.typeWeight() != 100) {
+            throw new CustomException(ErrorCodes.INVALID_SETTINGS, "Settings.placeWeight + datesWeight + typeWeight must "
+                    + "add up to 100; now " + next.placeWeight() + " + " + next.datesWeight() + " + " + next.typeWeight());
+        }
         repository.saveSetting(next);
+        Map<String, Object> changes = settingChanges(now, next);
+        if (!changes.isEmpty()) {
+            auditLog.record(AuditLog.SETTING, key, AuditLog.UPDATED,
+                    changes, Actor.admin(requestInfo), null, key);
+        }
         Map<String, Object> event = new LinkedHashMap<>();
         event.put("checkBoundaryType", next.checkBoundaryType());
         event.put("windowDays", next.windowDays());
         event.put("flagFromPct", next.flagFromPct());
         event.put("strongFromPct", next.strongFromPct());
         event.put("busyAreaCampaigns", next.busyAreaCampaigns());
+        event.put("weights", next.placeWeight() + "/" + next.datesWeight() + "/" + next.typeWeight());
         telemetry.record(key, TelemetryService.SETTINGS_CHANGED, null, null, null, event);
         return get(requestInfo, key);
     }
 
-    @Transactional
-    public SettingsResponse addPair(RequestInfo requestInfo, CombinablePair pair) {
-        String key = validatePair(pair);
-        repository.addPair(key, pair.getTypeA().trim(), pair.getTypeB().trim());
-        telemetry.record(key, TelemetryService.SETTINGS_CHANGED, null, null, null,
-                Map.of("pairAdded", pair.getTypeA().trim() + " + " + pair.getTypeB().trim()));
-        return get(requestInfo, key);
+    /** Each value that changed, as {"from": what applied before, "to": the new value}. */
+    static Map<String, Object> settingChanges(ClashSetting before, ClashSetting after) {
+        Map<String, Object> changes = new LinkedHashMap<>();
+        changed(changes, "checkBoundaryType", before.checkBoundaryType(), after.checkBoundaryType());
+        changed(changes, "windowDays", before.windowDays(), after.windowDays());
+        changed(changes, "flagFromPct", before.flagFromPct(), after.flagFromPct());
+        changed(changes, "strongFromPct", before.strongFromPct(), after.strongFromPct());
+        changed(changes, "busyAreaCampaigns", before.busyAreaCampaigns(), after.busyAreaCampaigns());
+        changed(changes, "placeWeight", before.placeWeight(), after.placeWeight());
+        changed(changes, "datesWeight", before.datesWeight(), after.datesWeight());
+        changed(changes, "typeWeight", before.typeWeight(), after.typeWeight());
+        return changes;
     }
 
-    @Transactional
-    public SettingsResponse removePair(RequestInfo requestInfo, CombinablePair pair) {
-        String key = validatePair(pair);
-        if (!repository.removePair(key, pair.getTypeA(), pair.getTypeB())) {
-            boolean inDefault = !DEFAULT_TENANT.equals(key) && repository.listPairs(key).stream()
-                    .anyMatch(p -> DEFAULT_TENANT.equals(p[0])
-                            && ClashRuleRepository.pairKey(p[1], p[2]).equals(ClashRuleRepository.pairKey(pair.getTypeA(), pair.getTypeB())));
-            throw new CustomException(ErrorCodes.PAIR_NOT_FOUND, inDefault
-                    ? "This pair is set for every country. Remove it with country \"default\"."
-                    : "No such pair for country " + key, HttpStatus.NOT_FOUND);
+    private static void changed(Map<String, Object> changes, String field, Object from, Object to) {
+        if (!java.util.Objects.equals(from, to)) {
+            changes.put(field, CampaignDiff.fromTo(from, to));
         }
-        telemetry.record(key, TelemetryService.SETTINGS_CHANGED, null, null, null,
-                Map.of("pairRemoved", pair.getTypeA().trim() + " + " + pair.getTypeB().trim()));
-        return get(requestInfo, key);
     }
 
-    private static String validatePair(CombinablePair pair) {
-        if (pair == null) {
-            throw new CustomException(ErrorCodes.INVALID_COMBINABLE_PAIR, "CombinablePair is required");
-        }
-        Map<String, String> errors = new LinkedHashMap<>();
-        String key = countryKey(either(pair.getCountry(), pair.getTenantId()));
-        if (key == null) {
-            errors.put(ErrorCodes.INVALID_COUNTRY, "CombinablePair.country is required (a country name, or \"default\" "
-                    + "for every country; at most 64 characters)");
-        }
-        if (!validType(pair.getTypeA()) || !validType(pair.getTypeB())) {
-            errors.put(ErrorCodes.INVALID_COMBINABLE_PAIR,
-                    "CombinablePair.typeA and typeB are required interventions (at most 128 characters each)");
-        } else if (pair.getTypeA().trim().equalsIgnoreCase(pair.getTypeB().trim())) {
-            errors.put(ErrorCodes.INVALID_COMBINABLE_PAIR, "typeA and typeB must be two different interventions");
-        }
-        if (!errors.isEmpty()) {
-            throw new CustomException(errors);
-        }
-        return key;
-    }
-
-    private static boolean validType(String type) {
-        return StringUtils.hasText(type) && type.trim().length() <= 128;
+    private static boolean badWeight(Integer w) {
+        return w != null && (w < 0 || w > 100);
     }
 
     private static boolean bad(Integer pct) {

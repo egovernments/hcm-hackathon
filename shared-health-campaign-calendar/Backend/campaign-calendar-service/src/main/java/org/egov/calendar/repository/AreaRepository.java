@@ -67,6 +67,12 @@ public class AreaRepository {
         return out;
     }
 
+    /** The areas an HCM code points to, in any hierarchy (a code can be shared by more than one). */
+    public List<AreaRow> findByCodeAnyHierarchy(String code) {
+        return jdbcTemplate.query("SELECT DISTINCT a." + COLS.replace(", ", ", a.") + " FROM calendar_area_alias al "
+                + "JOIN calendar_area a ON a.area_key = al.area_key WHERE al.code = ?", AREA, code);
+    }
+
     public List<AreaRow> findByKeys(List<String> keys) {
         if (keys.isEmpty()) {
             return List.of();
