@@ -1,0 +1,126 @@
+{
+ "title": "Campaign reports",
+ "heading": "Get the campaign report you need",
+ "path": "agentic-reporting",
+ "summary": "See what a health campaign recorded, turn it into a report people understand, and send it to those who need it.",
+ "note": "All data and people here are made up. Nothing is sent outside the test inbox.",
+ "groups": [
+  {
+   "title": "Start here",
+   "items": [
+    {
+     "name": "Campaign reports, version 1",
+     "port": 8518,
+     "status": "building",
+     "what": "Home, Ask, Reports, Data and AI chat in one app, for making and changing reports",
+     "try": "Choose Ask AI, then type: show coverage by ward for the last three days, lowest first.",
+     "needs": "view",
+     "enter": "/auth/login",
+     "people_try": "Choose Ask AI, then type: What was coverage in SMC 2026?",
+     "tenants": "separates"
+    },
+    {
+     "name": "Finished campaign reports",
+     "port": 8518,
+     "page": "/r/campaigns",
+     "status": "live",
+     "what": "What a campaign achieved and where to look first; made for a phone",
+     "try": "Open SMC 2026, then choose Read as someone else to see how the report changes.",
+     "needs": "view",
+     "enter": "/auth/login",
+     "people_try": "Choose See the report under SMC 2026.",
+     "tenants": "separates"
+    },
+    {
+     "name": "Report setup",
+     "port": 8540,
+     "status": "building",
+     "what": "Choose what goes into each report, who gets it, and when",
+     "needs": "build",
+     "enter": "/auth/login",
+     "tenants": "separates"
+    }
+   ]
+  },
+  {
+   "title": "Behind the scenes",
+   "items": [
+    {
+     "name": "Test inbox",
+     "port": 8516,
+     "status": "live",
+     "what": "Where every demo email arrives",
+     "try": "Send yourself a report from the app, then look here.",
+     "needs": "open_test_inbox",
+     "gate": 8516,
+     "tenants": [
+      "HCMDEMO"
+     ]
+    },
+    {
+     "name": "Dashboards",
+     "port": 8510,
+     "status": "live",
+     "what": "Plain dashboards and the data service",
+     "try": "Open the review board."
+    },
+    {
+     "name": "Superset",
+     "port": 8517,
+     "status": "building",
+     "what": "The same figures as Superset dashboards. Needs an account for now; one sign-in for everything is coming"
+    }
+   ]
+  },
+  {
+   "title": "Being built now",
+   "items": [
+    {
+     "name": "Access console",
+     "port": 8526,
+     "status": "soon",
+     "what": "Who can see and do what, across every tool",
+     "needs": "propose_access_change",
+     "enter": "/auth/login",
+     "tenants": "separates"
+    },
+    {
+     "name": "Report writer",
+     "port": 8527,
+     "status": "building",
+     "what": "Drafts a document and checks every sentence against the numbers. An early version; it may restart",
+     "needs": "open_old_demos",
+     "gate": 8527,
+     "cookies": [
+      "writer_as",
+      "hcm_writer_8527",
+      "hcm_writer_8527_login"
+     ],
+     "people_tag": "Test only",
+     "tenants": [
+      "HCMDEMO"
+     ]
+    },
+    {
+     "name": "Big files",
+     "port": 8528,
+     "status": "building",
+     "what": "Explore large Parquet files and share them with links that expire after 15 minutes. Needs a sign-in",
+     "needs": "download_dataset",
+     "enter": "/auth/login",
+     "tenants": "separates"
+    },
+    {
+     "name": "SQL for analysts",
+     "port": 8525,
+     "status": "building",
+     "what": "Query the data yourself, within your own access. Needs a sign-in",
+     "needs": "run_sql",
+     "enter": "/auth/login",
+     "tenants": "separates"
+    }
+   ],
+   "people_title": "More tools"
+  }
+ ]
+}
