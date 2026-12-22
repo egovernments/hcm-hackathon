@@ -1,4 +1,4 @@
-# FieldWatch dashboard (field-watch-ui)
+# FieldWatch dashboard (fieldwatch-ui)
 
 The supervisor dashboard for **FieldWatch**, hackathon use case 05 (Field
 Activity & Anomaly Flags), Team Unknown. It shows flags worth checking, walks
@@ -40,7 +40,7 @@ git-ignored; never commit either.
 1. Start the engine (see its README); by default it listens on
    `http://localhost:8080`. It needs at least one user in
    `FIELDWATCH_AUTH_USERS`, with areas in its `assignment` table.
-2. In `field-watch-ui/.env.local`:
+2. In `fieldwatch-ui/.env.local`:
 
    ```bash
    VITE_USE_MOCK=false
