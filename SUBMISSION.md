@@ -7,7 +7,8 @@ Every evening a field supervisor has to close the day and set up tomorrow for fi
 ## What this submission is today (22 December)
 
 - **Works:** a clickable design mock of the supervisor's web console, plus twelve phone screens, served by our service. Behind it, the nine rules, the daily run, the store, the decisions and the plan check work through the API (`/api/days/2`), with 69 tests, **on sample data**. The Close-the-day screen stores decisions, plan changes and the plan confirmation through that API. No-reply follow-up, the risk lifecycle (new today, or came back from an earlier day), the day summary and the campaign summary are also served by the API.
-- **Not built yet:** reading the shared database, and deployment. No rule runs against real data, the figures on the screen still come from the mock and not from the API, and nothing is read from or written to HCM.
+- **Real data, through the API only:** with database settings in the environment, the service reads shared HCM data (read-only, aggregates only) for one campaign and one supervisor's area, and runs the rules, the plan and the summaries on it. Two sources exist, built in parallel: Postgres (hand-checked for one day) and ClickHouse (run, not hand-checked). The team has not yet chosen which one the demo uses. Without those settings, which is how the evaluator starts it, it runs on sample data.
+- **Not built yet:** deployment, and the screen on real figures. The figures on the screen still come from the mock and not from the API, and nothing is written to HCM.
 - **Data:** every figure in the mock is a sample value. The repo holds no campaign data and no credentials.
 
 Programme documents, in reading order:
@@ -190,7 +191,7 @@ Risks, open questions and decisions are kept in one place each: risks in [plan.m
 
 ## Known gaps
 
-- The service runs on made-up sample figures, not on the shared database. The rules, the store, the decisions and the plan check work through the API (`/api/days/2`), with 69 tests. No-reply follow-up, the risk lifecycle (new today, or came back from an earlier day), the day summary and the campaign summary are also served by the API. The next step is the read layer on the shared ClickHouse database.
+- The service runs on made-up sample figures, not on the shared database. The rules, the store, the decisions and the plan check work through the API (`/api/days/2`), with 69 tests. No-reply follow-up, the risk lifecycle (new today, or came back from an earlier day), the day summary and the campaign summary are also served by the API. The read layer on the shared ClickHouse database is built and was run against it; six of the nine rules can fire on that data, because the tables we read hold nothing for refusals, outside-area work or other teams.
 - The Close-the-day screen now writes through the API: today's decisions, plan changes, the second run and the plan confirmation are stored by the service and restored on reload (a chip at the bottom right shows the connection). The figures and wording on screen still come from the mock, not from the API, and the two differ in places (for example the service numbers its first confirmed plan version 1, the screen says version 2). Own recommendations and the Today so far view are not connected.
 - The Docker build has not been run yet.
 - The phone screens are pictures, not a working app.
