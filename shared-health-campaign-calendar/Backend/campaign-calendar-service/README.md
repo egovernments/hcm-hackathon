@@ -506,12 +506,47 @@ Dates in 2027 (UTC), places by made-up HCM codes (no area list, so compared by c
 
 Moma has 5 campaigns in February 2027, so a check there shows a busy-area notice.
 
+## Deploy on the HCM sandbox
+
+The sandbox gives every service a read-only `DATABASE_URL` (the shared hackathon database). This service writes
+(its own tables, flags, emails, audit log), so it runs with its own Postgres as a second service, `db`. It reads
+`DB_URL`, never `DATABASE_URL`.
+
+On the server (`ssh <team>@<sandbox>`; the hub's Home page shows the command):
+
+```bash
+git clone <this repository> && cd <repository>/shared-health-campaign-calendar/Backend/campaign-calendar-service
+
+# 1. The database (once). Set POSTGRES_PASSWORD in db.env.
+cp db.env.example db.env
+hack-deploy db --image postgres:16 --port 5432 --env-file db.env
+
+# 2. The service. Fill in .env: DB_PASSWORD as in db.env, the admin key, mail and sign-in settings.
+cp sandbox.env.example .env
+hack-deploy calendar --env-file .env
+
+hack-list            # the public address, for example https://calendar-<team>.hack.digit.org
+hack-logs calendar   # startup log: Flyway migrations, then "Started"
+```
+
+- Health: `<address>/campaign-calendar/actuator/health` shows `"status":"UP"`.
+- A new version: `git pull`, then `hack-deploy calendar` (it keeps the last settings). Give `--env-file .env`
+  again only after changing `.env`: it replaces the whole set.
+- Deploying `db` again empties the calendar; deploying `calendar` again keeps the data.
+- Each service gets 1 CPU and 1 GB. The image gives Java 70% of the memory (`JAVA_TOOL_OPTIONS`).
+- The service follows the platform's `PORT`, so `hack-deploy calendar --port 9000` also works.
+- HCM Console: set `CAMPAIGN_CALENDAR_SERVICE_PATH` in its global config to the service's full address, and put
+  the Console's address in `CALENDAR_CORS_ORIGINS`.
+- To check with the organisers: that services can reach `db` on port 5432 (the guide only shows HTTP between
+  services), and whether outgoing SMTP is open for email.
+
 ## Configuration
 
 | Env var | Default | |
 |---|---|---|
 | `DB_URL`, `DB_USER`, `DB_PASSWORD` | `jdbc:postgresql://localhost:5432/campaign_calendar`, postgres, postgres | |
-| `SERVER_PORT` | 8080 | |
+| `SERVER_PORT`, `PORT` | 8080 | `SERVER_PORT` wins; `PORT` is what the HCM sandbox sets |
+| `JAVA_TOOL_OPTIONS` | `-XX:MaxRAMPercentage=70` (in the image) | JVM memory share of the container |
 | `CALENDAR_AI_ENABLED` | false | turn on `explain=true` |
 | `ANTHROPIC_API_KEY` | | needed when AI is on |
 | `CALENDAR_CORS_ORIGINS` | `*` | workbench-ui origin(s), comma separated |

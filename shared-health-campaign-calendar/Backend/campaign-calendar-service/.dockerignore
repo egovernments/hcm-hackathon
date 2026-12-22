@@ -1,0 +1,9 @@
+# Only pom.xml and src/ are copied into the image; this keeps secrets and local files out of the build
+# context as well, as the HCM sandbox guide asks.
+.env
+*.env
+target/
+.idea/
+*.iml
+*.pid
+postman/
