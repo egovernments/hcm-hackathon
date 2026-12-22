@@ -26,6 +26,10 @@ error message, not in a request dump.
 - `prompt.ts` — system prompt + user content, built entirely from
   `config/tenants/kb.json` plus the SOP file it points at. Deterministic per
   config, so it prompt-caches.
+- `frames.ts` — the frame budget, applied before the call: at most
+  `frames.maxPerVisit` frames (evenly spaced, first and last always kept),
+  each downscaled to `frames.longSidePx` on its long side (sharp). Both
+  numbers live in the tenant config (8 / 768 px for kb), not in code.
 - `schema.ts` — the model output schema and `parseModelOutput`. Note:
   nullable enums must be `anyOf: [{enum}, {type: null}]` — the API rejects
   `type: ['string','null']` combined with `enum`.
@@ -65,13 +69,15 @@ Nothing runs standalone; S1's server imports `analyseVisit`. Needs
 
 - `npm run test:brain` — no API, no key: contract parsing (including
   per-child index bounds), gap cap, blocking whitelist, round-2 merging,
-  retry/fallback with a faked model call. 15 tests.
+  the frame budget, retry/fallback with a faked model call. 17 tests.
 - `npm run eval:brain` — the 11 scripted households against the real API.
-  Last full run (22 Dec 2026, `claude-sonnet-5-6`, after the SOP-file
-  refactor): scenarios 11/11, hcmOutcome 11/11, mandatory fields 100%,
-  names 100%, SOP misses 4/4 (H2's health talk now advisory), per-child
-  line failures 0, optional-field gaps 0, round 2 4/4; response time avg
-  8.4 s / max 13.8 s against the 8 s target — the only miss.
+  Last full run (22 Dec 2026, `claude-sonnet-5-6`, after the frame budget
+  and the advisory checklist steps): scenarios 11/11, hcmOutcome 11/11,
+  mandatory fields 100%, names 100%, SOP misses 4/4 (H2's health talk now
+  advisory), per-child line failures 0, optional-field gaps 0, round 2 4/4;
+  response time avg 8.2 s / max 11.6 s against the 8 s target — the only
+  miss. The fixtures carry no frames yet, so the frame budget does not show
+  up in these times; it starts paying once the filmed handover frames land.
 - `fixtures/` — H1–H11 from `specs/smc-scenarios.md` (H12–H15 are not brain
   fixtures: skip, revisit, duplicate-prompt and cancel are voice-flow work).
   H2/H4/H6/H8 are 2-round visits. H1/H4 carry "okay", H9 "done"/"same",
@@ -86,8 +92,10 @@ the latency average (8.2 s vs 8 s). See
 
 ## Known issues
 
-- Latency: avg 8.2 s, max 11.7 s (six-person household). `effort: "low"` is
-  already set and `thinking: disabled` is rejected by this model; the next
+- Latency: avg 8.2 s, max 11.6 s (six-person household) on frameless
+  fixtures. `effort: "low"` is already set and `thinking: disabled` is
+  rejected by this model. The frame budget (8 frames, 768 px, in config)
+  caps the image cost once real frames arrive; for the text side the next
   levers are trimming the sop echo or capping `max_tokens`.
 - The household-level `HcmOutcome` has no `absent`: an absent-only visit
   summarises as `closed` and the hcm layer writes Unable to Deliver: absent
@@ -98,7 +106,8 @@ the latency average (8.2 s vs 8 s). See
 - `household.boundaryCode` is returned empty: the hcm layer fills it from the
   worker's assignment.
 - Frames may contain people's faces. They go to Claude for analysis and must
-  not be persisted to disk or logged; only the first 8 are sent.
+  not be persisted to disk or logged; at most `frames.maxPerVisit` are sent,
+  downscaled in memory (`frames.ts`).
 - Eligibility `spaqRecently` is recorded as false when a child was dosed
   without the question being asked aloud — that follows the scripted SOP
   (H1's "correct answer" assumes it), but it is inferred, not heard.
