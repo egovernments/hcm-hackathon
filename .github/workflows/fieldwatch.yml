@@ -1,28 +1,29 @@
-name: FieldWatch engine
+name: FieldWatch
 
-# Builds, tests and scans the engine on every pull request into our team branch, and again after the merge.
+# Builds, tests and scans the engine and the dashboard on every change in team-unknown: on the pull request, and again after the merge.
 on:
   push:
     branches: [unknown]
     paths:
-      - team-unknown/fieldwatch/**
-      - .github/workflows/fieldwatch-engine.yml
+      - team-unknown/**
+      - .github/workflows/fieldwatch.yml
   pull_request:
     branches: [unknown]
     paths:
-      - team-unknown/fieldwatch/**
-      - .github/workflows/fieldwatch-engine.yml
+      - team-unknown/**
+      - .github/workflows/fieldwatch.yml
 
 permissions:
   contents: read
 
 concurrency:
   # A newer push replaces the run of a pull request. After a merge every run finishes, also when merges follow each other quickly.
-  group: fieldwatch-engine-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  group: fieldwatch-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: true
 
 env:
   ENGINE: team-unknown/fieldwatch
+  DASHBOARD: team-unknown/fieldwatch-ui
 
 jobs:
   engine:
@@ -73,3 +74,47 @@ jobs:
           hide-progress: true
           skip-setup-trivy: true
           trivyignores: ${{ env.ENGINE }}/.trivyignore.yaml
+
+  dashboard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          sparse-checkout: ${{ env.DASHBOARD }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ${{ env.DASHBOARD }}/package-lock.json
+      - name: Install the libraries
+        working-directory: ${{ env.DASHBOARD }}
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Tests
+        working-directory: ${{ env.DASHBOARD }}
+        run: npm test
+      - name: Build
+        working-directory: ${{ env.DASHBOARD }}
+        run: npm run build
+      - name: Known security problems in our libraries
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: ${{ env.DASHBOARD }}
+          scanners: vuln,secret
+          severity: CRITICAL,HIGH,MEDIUM
+          format: table
+          exit-code: '0'
+          hide-progress: true
+      - name: Stop on a critical problem
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: ${{ env.DASHBOARD }}
+          scanners: vuln,secret
+          severity: CRITICAL
+          format: table
+          exit-code: '1'
+          hide-progress: true
+          skip-setup-trivy: true

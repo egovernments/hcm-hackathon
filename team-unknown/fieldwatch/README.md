@@ -59,7 +59,7 @@ The campaign data has no supervisors, so with `FIELDWATCH_DEMO=true` the engine 
 Run it before every pull request; `mvn test` runs the tests only. They start their own temporary Postgres, need no
 credentials and never read a real database, also not in a shell where `.env` is loaded.
 
-GitHub does the same on every pull request into `unknown` that changes the engine, and then scans the build with Trivy, as
+GitHub does the same on every change in `team-unknown`, builds and tests the dashboard as well, and then scans the build with Trivy, as
 eGov's shared build does: a critical problem without a written reason stops it.
 
 `.trivyignore.yaml` lists the known problems in our libraries that we accept for now, each with a reason and an end date.
