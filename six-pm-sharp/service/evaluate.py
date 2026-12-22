@@ -58,8 +58,8 @@ def coverage_below_plan(rule, th, facts):
             continue
         gap = t["planned"] - t["done"]
         tomorrow = t["planned"] + gap
-        if gap > th["buffer"] * t["planned"] and tomorrow > th["capacity_per_team"]:
-            over, best = tomorrow - th["capacity_per_team"], _best_other(facts, t["id"])
+        if gap > th["buffer"] * t["planned"] and tomorrow > t["capacity"]:
+            over, best = tomorrow - t["capacity"], _best_other(facts, t["id"])
             yield _rec(rule, t["name"], f"{t['name']} reached {t['done']} of {t['planned']} today.",
                        [f"{round(t['done'] / t['planned'] * 100)}%", gap, tomorrow],
                        _acts(rule, {0: dict(fx={t["id"]: -over, best: over}, team=best) if best else {},

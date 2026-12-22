@@ -42,7 +42,7 @@
       "severity": "high",
       "inputs": ["dm_targets_base", "dm_campaign_daily_progress"],
       "when": "A team is under its day target by more than the buffer.",
-      "thresholds": {"buffer": 0.05, "capacity_per_team": 460},
+      "thresholds": {"buffer": 0.05, "capacity_factor": 1.28},
       "evidence": ["share of target", "short", "tomorrow as is"],
       "risk": "The gap carries into tomorrow and may be above what a team can do in a day.",
       "actions": [
