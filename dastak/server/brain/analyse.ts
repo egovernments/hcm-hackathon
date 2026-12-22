@@ -12,7 +12,7 @@ import type { VisitCapture, VisitResult } from '../../contracts';
 import { anthropicApiKey, brainModel } from './env';
 import { loadBrainConfig, type BrainTenantConfig } from './config';
 import { buildSystemPrompt, buildUserContent } from './prompt';
-import { MODEL_OUTPUT_SCHEMA, parseModelOutput, type RawModelResult } from './schema';
+import { MODEL_OUTPUT_SCHEMA, ParseError, parseModelOutput, type RawModelResult } from './schema';
 import { safeFallbackResult, toVisitResult } from './rules';
 import { analyseLogDetail } from './log';
 
@@ -76,8 +76,9 @@ async function callClaude(
 export function validateRaw(text: string, config: BrainTenantConfig): RawModelResult {
   const raw = parseModelOutput(text);
   if (!config.sopScenarios.some((s) => s.id === raw.scenario.id)) {
-    throw new Error(
+    throw new ParseError(
       `scenario.id "${raw.scenario.id}" is not one of: ${config.sopScenarios.map((s) => s.id).join(', ')}`,
+      'UNKNOWN_SCENARIO',
     );
   }
   return raw;
@@ -117,6 +118,10 @@ export async function analyseVisitWithModel(
       return toVisitResult(raw, capture, config, previous);
     } catch (err) {
       lastError = err instanceof Error ? err.message : 'invalid output';
+      const code = err instanceof ParseError ? err.code : 'INTERNAL';
+      console.error(
+        `visit ${capture.visitId} AI reply rejected: step=validate attempt=${attempt + 1} code=${code}`,
+      );
     }
   }
 

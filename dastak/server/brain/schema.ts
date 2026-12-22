@@ -184,7 +184,15 @@ export const MODEL_OUTPUT_SCHEMA = {
   },
 } as const;
 
-class ParseError extends Error {}
+/** `code` is safe to log; the message may quote the reply and is not. */
+export class ParseError extends Error {
+  constructor(
+    message: string,
+    readonly code: 'INVALID_JSON' | 'BAD_SHAPE' | 'UNKNOWN_SCENARIO' = 'BAD_SHAPE',
+  ) {
+    super(message);
+  }
+}
 
 function fail(path: string, want: string, got: unknown): never {
   throw new ParseError(`${path}: expected ${want}, got ${JSON.stringify(got)?.slice(0, 80)}`);
@@ -228,7 +236,7 @@ export function parseModelOutput(text: string): RawModelResult {
   try {
     json = JSON.parse(text);
   } catch {
-    throw new ParseError('output is not valid JSON');
+    throw new ParseError('output is not valid JSON', 'INVALID_JSON');
   }
   const root = obj(json, '$');
 

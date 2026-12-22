@@ -487,6 +487,17 @@ test('two unusable outputs return the safe fallback result', async () => {
   assert.match(result.gaps[0]!.spoken, /Dastak done again/);
 });
 
+test('a rejected reply logs step, attempt and code, and nothing it said', async (t) => {
+  const logged: string[] = [];
+  t.mock.method(console, 'error', (...parts: unknown[]) => void logged.push(parts.join(' ')));
+  const replies = ['secret-reply', JSON.stringify({ household: 'secret-reply' })];
+  await analyseVisitWithModel(makeCapture(), undefined, async () => replies.shift()!);
+  assert.deepEqual(logged, [
+    'visit test-visit-1 AI reply rejected: step=validate attempt=1 code=INVALID_JSON',
+    'visit test-visit-1 AI reply rejected: step=validate attempt=2 code=BAD_SHAPE',
+  ]);
+});
+
 test('an unknown scenario id counts as invalid output', async () => {
   const bad = JSON.stringify(makeRaw({ scenario: { id: 'bed_net_delivery', confidence: 0.9 } }));
   const good = JSON.stringify(makeRaw());
