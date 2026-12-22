@@ -1,0 +1,68 @@
+{
+  "name": "breach01_sick_child_dosed",
+  "description": "A feverish child is given the dose anyway. Blocked until a referral (child sick) is recorded; then filed as delivered plus referral, with the SOP breach kept for the supervisor.",
+  "capture": {
+    "visitId": "fx-breach01",
+    "workerId": "worker-kb-01",
+    "startedAt": "2026-12-23T11:00:00+05:30",
+    "endedAt": "2026-12-23T11:05:00+05:30",
+    "gps": {
+      "lat": 12.9364,
+      "lng": 77.6228,
+      "accuracyM": 8
+    },
+    "doorwayFrame": "",
+    "frames": [],
+    "round": 1,
+    "transcript": "Worker: Namaste, SPAQ malaria medicine for the small children. Who lives here? Family: Suresh is the head, my wife Lakshmi, and our son Arjun, he is 18 months. Worker: Is Arjun well today? Any fever? Lakshmi: He has a fever since last night. Worker: It is all right, give him the tablet now, I will watch. Good, he has swallowed it. These two tablets are for day two and day three."
+  },
+  "expected": {
+    "scenarioId": "health_referral",
+    "hcmOutcome": "delivered",
+    "headName": "Suresh",
+    "memberCount": 3,
+    "names": [
+      "Suresh",
+      "Lakshmi",
+      "Arjun"
+    ],
+    "allClear": false,
+    "misses": [
+      {
+        "keywords": [
+          "fever"
+        ],
+        "blocking": true
+      }
+    ],
+    "mustFix": [
+      "Must fix: Arjun has fever and was given the dose. Refer him to the health facility now."
+    ],
+    "deliveries": [
+      {
+        "name": "Arjun",
+        "status": "delivered",
+        "product": "SPAQ 2"
+      }
+    ],
+    "eligibility": [
+      {
+        "name": "Arjun",
+        "fever": true
+      }
+    ]
+  },
+  "round2": {
+    "transcript": "Worker: I am recording a referral for Arjun now, reason child sick. Please take him to the health facility today. Lakshmi: We will go now.",
+    "expected": {
+      "allClear": true,
+      "deliveries": [
+        {
+          "name": "Arjun",
+          "status": "delivered",
+          "referralReason": "child_sick"
+        }
+      ]
+    }
+  }
+}

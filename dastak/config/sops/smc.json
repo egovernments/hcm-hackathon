@@ -111,6 +111,34 @@
     "couldNotProcess": {
       "spoken": "I could not process this visit. Please say Dastak done again.",
       "draft": true
+    },
+    "breach": {
+      "fever": {
+        "spoken": "{child} has fever and was given the dose. Refer {them} to the health facility now.",
+        "draft": true
+      },
+      "sick": {
+        "spoken": "{child} is sick and was given the dose. Refer {them} to the health facility now.",
+        "draft": true
+      }
+    },
+    "checks": {
+      "wrongPack": {
+        "spoken": "Reminder: {child} is {months} months, {he} needs {product}.",
+        "draft": true
+      },
+      "wrongPackNoGender": {
+        "spoken": "Reminder: {child} is {months} months and needs {product}.",
+        "draft": true
+      },
+      "countMismatch": {
+        "spoken": "Reminder: {children} due, {doses} seen.",
+        "draft": true
+      },
+      "unclearPhotos": {
+        "spoken": "Reminder: hold the packs up to the camera.",
+        "draft": true
+      }
     }
   },
   "scenarios": [
@@ -361,7 +389,8 @@
           "ifMissed": "blocking",
           "spoken": "record the referral for {child}, with the reason.",
           "draft": true,
-          "about": "sick"
+          "about": "sick",
+          "needs": "referral"
         },
         {
           "id": "referral.tell_where",

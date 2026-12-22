@@ -9,12 +9,14 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import type { AddressInfo } from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 
 import sharp from 'sharp';
 
 import type { VisitCapture, VisitResult } from '../../contracts';
+import { closeVisitStore, getVisit } from '../db/visits';
 import { createApp } from '../index';
 import { analyseVisitWithModel } from './analyse';
 import { loadBrainConfig } from './config';
@@ -62,8 +64,11 @@ function makeRaw(overrides: Partial<RawModelResult> = {}): RawModelResult {
         referralReason: null,
         refusalReason: null,
         recipientName: null,
+        referralQuote: null,
+        packGiven: null,
       },
     ],
+    photos: { dosesSeen: null, unclear: false },
     eligibility: [{ individualIndex: 1, sick: false, fever: false, spaqRecently: false }],
     hcmOutcome: 'delivered',
     ...overrides,
@@ -206,7 +211,7 @@ test('a sick child recorded as dosed blocks, whatever the scenario', () => {
   assert.equal(result.allClear, false);
   assert.deepEqual(spokenOf(result), [
     'One thing to fix.',
-    'Must fix: Aarav is sick and must not have the medicine today. Hold the dose and refer.',
+    'Must fix: Aarav has fever and was given the dose. Refer him to the health facility now.',
   ]);
 });
 
@@ -375,6 +380,139 @@ test('a fever heard once is not forgotten on round 2', () => {
   const second = run(makeRaw(), run(sick));
   assert.equal(second.eligibility[0]!.fever, true);
   assert.equal(second.allClear, false);
+});
+
+// ---------------------------------------------------------------------------
+// A sick child who was given the dose
+// ---------------------------------------------------------------------------
+
+const breach = JSON.parse(
+  fs.readFileSync(
+    path.resolve(process.cwd(), 'server/brain/fixtures/breach01_sick_child_dosed.json'),
+    'utf8',
+  ),
+) as { capture: VisitCapture; round2: { transcript: string } };
+const referSaid = `${breach.capture.transcript} ${breach.round2.transcript}`;
+const REFER_NOW =
+  'Must fix: Arjun has fever and was given the dose. Refer him to the health facility now.';
+const REFERRAL = {
+  referralReason: 'child_sick' as const,
+  referralQuote: 'I am recording a referral for Arjun now, reason child sick',
+};
+
+function breachReading(line: Partial<RawModelResult['delivery'][number]> = {}): RawModelResult {
+  const reading = liveReading(3);
+  reading.scenario = { id: 'health_referral', confidence: 0.9 };
+  reading.individuals[2]!.gender = 'MALE';
+  reading.eligibility = [{ individualIndex: 2, sick: true, fever: true, spaqRecently: false }];
+  reading.delivery = [{ ...reading.delivery[0]!, ...line }];
+  reading.sop = missed('referral.hold_dose', 'referral.record');
+  return reading;
+}
+const breachFirst = () => run(breachReading(), undefined, breach.capture.transcript);
+
+test('a dosed sick child gets exactly the one fixed line', () => {
+  assert.deepEqual(spokenOf(breachFirst()), ['One thing to fix.', REFER_NOW]);
+});
+
+test('the gap stays until a referral was really recorded', () => {
+  const advice = `${breach.capture.transcript} Please take him to the clinic.`;
+  const claimed = breachReading({
+    referralReason: 'child_sick',
+    referralQuote: 'Please take him to the clinic',
+  });
+  assert.equal(run(claimed, breachFirst(), advice).allClear, false);
+  assert.equal(run(breachReading(REFERRAL), breachFirst(), breach.capture.transcript).allClear, false);
+});
+
+test('a recorded referral clears it, and the dose stays delivered', () => {
+  // The model may call the child "referred" once the referral is made.
+  const second = run(breachReading({ ...REFERRAL, status: 'referred' }), breachFirst(), referSaid);
+  assert.equal(second.allClear, true);
+  assert.equal(second.delivery[0]!.status, 'delivered');
+  assert.equal(second.delivery[0]!.referralReason, 'child_sick');
+  assert.equal(
+    second.summarySpoken,
+    'All good. Three members, one child dosed, one referral. Say Dastak confirm.',
+  );
+});
+
+test('saying the dose was not given takes the delivery back', () => {
+  const said = `${referSaid} Sorry, I did not give him the medicine.`;
+  const corrected = breachReading({ ...REFERRAL, status: 'referred' });
+  corrected.sop = [
+    { id: 'referral.hold_dose', status: 'covered', quote: 'I did not give him the medicine' },
+    { id: 'referral.record', status: 'covered', quote: REFERRAL.referralQuote },
+  ];
+  const second = run(corrected, breachFirst(), said);
+  assert.equal(second.delivery[0]!.status, 'referred');
+  assert.equal(second.allClear, true);
+});
+
+test('confirm files the dose and the referral, and records the breach', async () => {
+  process.env.DASTAK_HCM_CLIENT = 'fixture';
+  process.env.DASTAK_DB_PATH = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dastak-')), 'v.db');
+  const server = createApp().listen(0);
+  try {
+    const { port } = server.address() as AddressInfo;
+    const confirm = (result: VisitResult) =>
+      fetch(`http://127.0.0.1:${port}/api/visit/confirm`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ capture: breach.capture, result }),
+      });
+
+    const unreferred = await confirm({ ...breachFirst(), gaps: [], allClear: true });
+    assert.equal(unreferred.status, 422);
+    assert.equal(getVisit(breach.capture.visitId), null);
+
+    const res = await confirm(run(breachReading(REFERRAL), breachFirst(), referSaid));
+    assert.equal(res.status, 200);
+    const { children } = (await res.json()) as {
+      children: Array<{ status: string; task: unknown; referral: unknown }>;
+    };
+    assert.equal(children[0]!.status, 'delivered');
+    assert.ok(children[0]!.task && children[0]!.referral);
+    assert.deepEqual(getVisit(breach.capture.visitId)!.sopBreaches, ['sick child dosed']);
+  } finally {
+    server.close();
+    closeVisitStore();
+    delete process.env.DASTAK_DB_PATH;
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Checks on reported facts
+// ---------------------------------------------------------------------------
+
+test('wrong pack, count mismatch and unclear photos are fixed reminders', () => {
+  const infant = makeRaw();
+  infant.individuals[1] = { ...infant.individuals[1]!, name: 'Tom', ageYears: 10 / 12 };
+  infant.delivery[0]!.packGiven = 'SPAQ 2';
+  const said = 'Sunita Devi and Tom.';
+  assert.deepEqual(spokenOf(run(infant, undefined, said)), [
+    'Reminders:',
+    'Reminder: Tom is 10 months, he needs SPAQ 1.',
+  ]);
+
+  const short = makeRaw({ photos: { dosesSeen: 0, unclear: false } });
+  assert.deepEqual(spokenOf(run(short)), ['Reminders:', 'Reminder: 1 child due, 0 doses seen.']);
+
+  const blurred = toVisitResult(
+    makeRaw({ photos: { dosesSeen: null, unclear: true } }),
+    makeCapture({ frames: ['x'] }),
+    config,
+  );
+  assert.deepEqual(spokenOf(blurred), ['Reminders:', 'Reminder: hold the packs up to the camera.']);
+  assert.equal(blurred.allClear, true);
+});
+
+test('no wrong-pack line is spoken for a sick child', () => {
+  const raw = makeRaw({
+    eligibility: [{ individualIndex: 1, sick: true, fever: true, spaqRecently: false }],
+  });
+  raw.delivery[0]!.packGiven = 'SPAQ 1';
+  assert.ok(spokenOf(run(raw)).every((line) => !line.includes('needs SPAQ')));
 });
 
 test('the confirm route refuses more members than names, and writes nothing', async () => {

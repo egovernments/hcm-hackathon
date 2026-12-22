@@ -10,12 +10,14 @@
  *  - fewer names than members is itself blocking;
  *  - round 2+ can only supply facts, never take them back (merge.ts);
  *  - no dose instruction is spoken in a household with a sick child;
+ *  - a sick child who was dosed blocks until a referral is recorded;
  *  - read-back order: "N things to fix.", every "Must fix:" line, then
  *    "Reminders:" with at most 2 advisory lines, once per visit;
  *  - allClear is true exactly when nothing blocking remains.
  */
 
 import type { DeliveryLine, Gap, VisitCapture, VisitResult } from '../../contracts';
+import { sickChildrenDosed, type Breach } from './breach';
 import type { BrainSopScenario, BrainTenantConfig, SopStep } from './config';
 import { mergeWithPrevious, openSteps, stepSupplied } from './merge';
 import type { RawModelResult, RawSopCheck } from './schema';
@@ -27,6 +29,7 @@ import {
   joinNames,
   numberWord,
   ordinalWord,
+  pronouns,
   safeName,
 } from './wording';
 
@@ -64,12 +67,14 @@ interface StepReport {
   step: SopStep;
   kind: 'action' | 'message';
   status: RawSopCheck['status'];
+  /** Recorded, but the breach line says it instead. */
+  silent?: boolean;
 }
 
 /**
  * The chosen scenario's reported steps in SOP file order. Steps left open last
- * round stay open until supplied, and the sick-child step is forced to missed
- * when a sick child is recorded as dosed.
+ * round stay open until supplied. When a sick child was dosed, the hold-dose
+ * step is recorded as missed, and the referral step follows the referral.
  */
 function stepReports(
   raw: RawModelResult,
@@ -78,17 +83,26 @@ function stepReports(
   facts: ChildFacts,
   open: SopStep[],
   transcript: string,
+  breaches: Breach[],
 ): StepReport[] {
   const reported = new Map(raw.sop.map((s) => [s.id, s.status]));
   const stillOpen = new Set(open.map((s) => s.id));
-  const sickDosed = [...facts.sick].some((i) => facts.dosed.has(i));
+  const breached = new Set(breaches.map((b) => b.line.individualIndex));
+  const otherSick = [...facts.sick].some((i) => !breached.has(i));
+  const allReferred = breaches.every((b) => b.referred);
 
   return config.sopScenarios.flatMap((s) =>
     [
       ...s.requiredActions.map((step) => ({ step, kind: 'action' as const })),
       ...s.messages.map((step) => ({ step, kind: 'message' as const })),
     ].flatMap(({ step, kind }) => {
-      if (sickDosed && step.whenSickChildDosed) return [{ step, kind, status: 'missed' as const }];
+      if (breaches.length && step.whenSickChildDosed) {
+        return [{ step, kind, status: 'missed' as const, silent: true }];
+      }
+      if (breaches.length && step.needs === 'referral' && !otherSick) {
+        const status = allReferred ? ('covered' as const) : ('missed' as const);
+        return [{ step, kind, status, silent: true }];
+      }
       if (stillOpen.has(step.id)) {
         const status = stepSupplied(step, raw, transcript) ? 'covered' : 'missed';
         return [{ step, kind, status: status as RawSopCheck['status'] }];
@@ -110,7 +124,8 @@ function sopLine(step: SopStep, raw: RawModelResult, facts: ChildFacts): string 
 }
 
 function sopGaps(reports: StepReport[], raw: RawModelResult, facts: ChildFacts): Gap[] {
-  return reports.flatMap(({ step, status }) => {
+  return reports.flatMap(({ step, status, silent }) => {
+    if (silent) return [];
     const blocking = step.ifMissed === 'blocking';
     if (status === 'covered' || (status === 'partial' && !blocking)) return [];
     if (step.speakOnlyIf && facts.sick.size) return [];
@@ -125,6 +140,73 @@ function sopGaps(reports: StepReport[], raw: RawModelResult, facts: ChildFacts):
       },
     ];
   });
+}
+
+/** One blocking line per dosed sick child whose referral is not yet recorded. */
+function breachLines(
+  breaches: Breach[],
+  individuals: Array<{ name?: string; gender?: string | null }>,
+  config: BrainTenantConfig,
+): string[] {
+  return breaches
+    .filter((b) => !b.referred)
+    .map(({ line, fever }) => {
+      const child = individuals[line.individualIndex];
+      const template = config.lines.breach[fever ? 'fever' : 'sick'].spoken;
+      const values = {
+        child: safeName(child?.name ?? '') || 'the child',
+        them: pronouns(child?.gender).them,
+      };
+      return `Must fix: ${capitalise(fill(template, values))}`;
+    });
+}
+
+/** Wrong pack and count mismatch: heard before the SOP reminders. */
+function deliveryChecks(raw: RawModelResult, config: BrainTenantConfig, facts: ChildFacts): string[] {
+  const { eligibility, ageBands } = config.campaign;
+  const months = (i: number) => {
+    const years = raw.individuals[i]?.ageYears;
+    return years === null || years === undefined ? null : Math.round(years * 12);
+  };
+  const inRange = (m: number | null) =>
+    m !== null && m >= eligibility.minAgeMonths && m <= eligibility.maxAgeMonths;
+  const lines: string[] = [];
+
+  for (const line of raw.delivery) {
+    const i = line.individualIndex;
+    const age = months(i);
+    const given = config.products.find((p) => norm(p.name) === norm(line.packGiven ?? ''));
+    const band = ageBands.find((b) => age !== null && age >= b.minAgeMonths && age <= b.maxAgeMonths);
+    const due = config.products.find((p) => p.ageBandId === band?.id);
+    // "needs SPAQ 1" is a dose instruction, so never for a sick child.
+    if (line.status !== 'delivered' || facts.sick.has(i) || !given || !due || given === due) continue;
+    const { he } = pronouns(raw.individuals[i]?.gender);
+    const template = config.lines.checks[he ? 'wrongPack' : 'wrongPackNoGender'].spoken;
+    lines.push(
+      fill(template, {
+        child: safeName(raw.individuals[i]?.name ?? '') || 'the child',
+        months: String(age),
+        he: he ?? '',
+        product: due.name,
+      }),
+    );
+  }
+
+  const seen = raw.photos.dosesSeen;
+  const dueCount = raw.delivery.filter(
+    (d) =>
+      inRange(months(d.individualIndex)) &&
+      (d.status === 'delivered' || (d.status === 'not_due' && !facts.sick.has(d.individualIndex))),
+  ).length;
+  if (seen !== null && seen !== dueCount) {
+    lines.push(
+      fill(config.lines.checks.countMismatch.spoken, {
+        children: `${dueCount} ${dueCount === 1 ? 'child' : 'children'}`,
+        doses: `${seen} ${seen === 1 ? 'dose' : 'doses'}`,
+      }),
+    );
+  }
+  return lines;
 }
 
 /**
@@ -157,6 +239,7 @@ export function filingBlockers(result: VisitResult, config: BrainTenantConfig): 
     config,
   );
   if (count) lines.push(count);
+  lines.push(...breachLines(sickChildrenDosed(result), result.individuals, config));
   return [...new Set(lines)];
 }
 
@@ -240,9 +323,10 @@ export function toVisitResult(
   config: BrainTenantConfig,
   previous?: BrainResult,
 ): BrainResult {
-  const raw = mergeWithPrevious(reading, previous, capture.transcript);
+  const raw = mergeWithPrevious(reading, previous, capture.transcript, config);
   const scenario = config.sopScenarios.find((s) => s.id === raw.scenario.id);
   const facts = childFacts(raw, config);
+  const breaches = sickChildrenDosed({ delivery: toDeliveryLines(raw, config), eligibility: raw.eligibility });
   const reports = stepReports(
     raw,
     config,
@@ -250,12 +334,33 @@ export function toVisitResult(
     facts,
     openSteps(previous, config),
     capture.transcript,
+    breaches,
   );
 
-  const all = [...sopGaps(reports, raw, facts), ...fieldGaps(raw, config, facts)];
-  const blocking = all.filter((g) => g.blocking);
+  const gap = (type: Gap['type'], blocking: boolean, spoken: string): Gap => ({
+    type,
+    blocking,
+    priority: blocking ? 1 : 2,
+    spoken,
+  });
+  const steps = sopGaps(reports, raw, facts);
+  const unclear =
+    raw.photos.unclear && capture.frames.length > 0 && facts.dosed.size
+      ? [gap('evidence', false, config.lines.checks.unclearPhotos.spoken)]
+      : [];
+  const blocking = [
+    ...breachLines(breaches, raw.individuals, config).map((line) => gap('sop', true, line)),
+    ...steps.filter((g) => g.blocking),
+    ...fieldGaps(raw, config, facts),
+  ];
   const reminded = previous?.remindersSpoken === true;
-  const reminders = reminded ? [] : all.filter((g) => !g.blocking).slice(0, MAX_REMINDERS);
+  const reminders = reminded
+    ? []
+    : [
+        ...deliveryChecks(raw, config, facts).map((line) => gap('delivery', false, line)),
+        ...steps.filter((g) => !g.blocking),
+        ...unclear,
+      ].slice(0, MAX_REMINDERS);
 
   const individuals = raw.individuals.map((p) => ({
     name: p.name,
@@ -273,6 +378,7 @@ export function toVisitResult(
 
   const count = (status: DeliveryLine['status']) =>
     raw.delivery.filter((d) => d.status === status).length;
+  const dosedAndReferred = breaches.filter((b) => b.referred).length;
 
   return {
     household: {
@@ -305,7 +411,7 @@ export function toVisitResult(
           members: raw.household.memberCount,
           dosed: count('delivered'),
           refused: count('refused') > 0,
-          referred: count('referred'),
+          referred: count('referred') + dosedAndReferred,
           absent: count('absent'),
         }),
   };

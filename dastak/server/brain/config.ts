@@ -76,7 +76,7 @@ export interface SopStep {
   /** Advisory only: silent unless a child was dosed and none is sick, or none is sick. */
   speakOnlyIf?: 'dose_given' | 'no_sick_child';
   /** What the visit must hold before an open gap on this step can close. */
-  needs?: 'eligibility' | 'refusalReason' | 'recipientName';
+  needs?: 'eligibility' | 'refusalReason' | 'recipientName' | 'referral';
   /** Forced to missed when a sick child is recorded as dosed, whatever the scenario. */
   whenSickChildDosed?: boolean;
 }
@@ -96,6 +96,10 @@ export interface SpokenLines {
     SpokenLine
   >;
   couldNotProcess: SpokenLine;
+  /** A sick child who was dosed, until the referral is recorded. */
+  breach: Record<'fever' | 'sick', SpokenLine>;
+  /** Advisory checks on facts the AI reports. */
+  checks: Record<'wrongPack' | 'wrongPackNoGender' | 'countMismatch' | 'unclearPhotos', SpokenLine>;
 }
 
 /** A scenario as the SOP file writes it: every action and message is a step. */
@@ -187,8 +191,10 @@ function assertSopFileUsable(sop: SopFile, file: string): void {
     ...Object.values(sop.lines?.fields ?? {}),
     ...Object.values(sop.lines?.summary ?? {}),
     sop.lines?.couldNotProcess,
+    ...Object.values(sop.lines?.breach ?? {}),
+    ...Object.values(sop.lines?.checks ?? {}),
   ];
-  if (lines.length < 21 || lines.some((l) => !l?.spoken)) {
+  if (lines.length < 27 || lines.some((l) => !l?.spoken)) {
     throw new Error(`SOP file ${file} is missing spoken lines`);
   }
   const ids = new Set<string>();

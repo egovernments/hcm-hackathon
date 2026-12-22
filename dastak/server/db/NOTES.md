@@ -24,10 +24,13 @@ Four things, and HCM configures a field for none of them:
 | Skip reason | `SkipRecord.reason` / `spokenReason` | The closed-household outcome is enabled with **no reasons**, so "nobody home" and "refused at the threshold" are the same record in HCM. |
 | The SOP check | `VisitResult.sop` | HCM's delivery checklist is not configurable. This is Dastak's whole point. |
 
+A fifth, `sop_breaches_json`, lists SOP breaches for the supervisor (today only
+"sick child dosed").
+
 The full `VisitResult` is kept alongside them, because the four above are only
 meaningful next to the door they came from.
 
-There is a fifth thing that is **not** here on purpose: **no frame is ever
+One thing is **not** here on purpose: **no frame is ever
 stored.** Images of real doorways and real children go to the brain and
 nowhere else — not to disk, not to a log.
 

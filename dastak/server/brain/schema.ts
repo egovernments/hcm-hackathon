@@ -33,6 +33,10 @@ export interface RawDeliveryLine {
   referralReason: 'child_sick' | 'child_vomiting' | 'allergic_reaction' | null;
   refusalReason: string | null;
   recipientName: string | null;
+  /** Transcript words recording the referral; needed with referralReason. */
+  referralQuote: string | null;
+  /** The pack actually handed over, as said or seen; never inferred from age. */
+  packGiven: string | null;
 }
 
 export interface RawEligibility {
@@ -56,6 +60,12 @@ export interface RawModelResult {
   sop: RawSopCheck[];
   delivery: RawDeliveryLine[];
   eligibility: RawEligibility[];
+  photos: {
+    /** Children seen or heard being dosed; null when it cannot be told. */
+    dosesSeen: number | null;
+    /** Photos were sent and none shows the packs clearly. */
+    unclear: boolean;
+  };
   hcmOutcome: 'delivered' | 'refused' | 'referred' | 'closed' | 'ineligible';
 }
 
@@ -75,6 +85,7 @@ export const MODEL_OUTPUT_SCHEMA = {
     'sop',
     'delivery',
     'eligibility',
+    'photos',
     'hcmOutcome',
   ],
   properties: {
@@ -151,15 +162,26 @@ export const MODEL_OUTPUT_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['individualIndex', 'product', 'status', 'referralReason', 'refusalReason', 'recipientName'],
+        required: [
+          'individualIndex',
+          'product',
+          'status',
+          'referralReason',
+          'refusalReason',
+          'recipientName',
+          'referralQuote',
+          'packGiven',
+        ],
         properties: {
           individualIndex: { type: 'integer', description: 'Index into individuals[] of this child.' },
           product: { type: 'string', description: '"SPAQ 1" (3-11 months), "SPAQ 2" (12-59 months), "" when not_due.' },
           status: { type: 'string', enum: [...DELIVERY_STATUSES] },
           referralReason: {
             anyOf: [{ type: 'string', enum: [...REFERRAL_REASONS] }, { type: 'null' }],
-            description: 'Required when status is referred.',
+            description: 'Set when a referral is recorded for this child, whatever the status.',
           },
+          referralQuote: { type: ['string', 'null'], description: 'Exact transcript words recording the referral.' },
+          packGiven: { type: ['string', 'null'], description: 'The product name actually handed over, only if said or clearly seen.' },
           refusalReason: { type: ['string', 'null'], description: "The caregiver's reason in their own words, when status is refused." },
           recipientName: { type: ['string', 'null'], description: 'The adult who received the doses when the head is away.' },
         },
@@ -178,6 +200,15 @@ export const MODEL_OUTPUT_SCHEMA = {
           fever: { type: ['boolean', 'null'] },
           spaqRecently: { type: ['boolean', 'null'], description: 'SPAQ or SP/AQ given in the last month.' },
         },
+      },
+    },
+    photos: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['dosesSeen', 'unclear'],
+      properties: {
+        dosesSeen: { type: ['integer', 'null'], description: "Children seen or heard being given today's dose." },
+        unclear: { type: 'boolean', description: 'Photos were sent and none shows the packs clearly.' },
       },
     },
     hcmOutcome: { type: 'string', enum: [...OUTCOMES] },
@@ -300,6 +331,8 @@ export function parseModelOutput(text: string): RawModelResult {
           : oneOf(o.referralReason, REFERRAL_REASONS, `${p}.referralReason`),
       refusalReason: strOrNull(o.refusalReason, `${p}.refusalReason`),
       recipientName: strOrNull(o.recipientName, `${p}.recipientName`),
+      referralQuote: strOrNull(o.referralQuote, `${p}.referralQuote`),
+      packGiven: strOrNull(o.packGiven, `${p}.packGiven`),
     };
   });
 
@@ -320,7 +353,17 @@ export function parseModelOutput(text: string): RawModelResult {
     };
   });
 
+  const ph = obj(root.photos, '$.photos');
+  const photos = {
+    dosesSeen:
+      ph.dosesSeen === null || ph.dosesSeen === undefined
+        ? null
+        : num(ph.dosesSeen, '$.photos.dosesSeen'),
+    unclear: bool(ph.unclear, '$.photos.unclear'),
+  };
+
   return {
+    photos,
     household,
     individuals,
     scenario,

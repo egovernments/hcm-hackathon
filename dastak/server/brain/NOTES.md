@@ -44,6 +44,8 @@ error message, not in a request dump.
   larger member count stands unless a correction is quoted, people and
   "sick/fever" are not forgotten, a new name must appear in the transcript, and
   an open blocking step needs the words that did it.
+- `breach.ts` — a sick child who was dosed: blocking until a referral is
+  recorded. Shared with the confirm route and Dastak's own record.
 - `wording.ts` — fills the fixed lines; only a name from the AI can enter one,
   and only if it looks like a name.
 - `config.ts` — brain-typed view of the tenant config (campaign block, SPAQ 1
@@ -78,12 +80,12 @@ Nothing runs standalone; S1's server imports `analyseVisit`. Needs
 
 ## How to test
 
-- `npm run test:brain` — no API, no key. 33 tests, including the fever
-  wording, the four-members-three-names replay and the confirm route's 422.
+- `npm run test:brain` — no API, no key. 40 tests, including the fever
+  wording, the dosed sick child, the four-members-three-names replay and the confirm route's 422.
 - `npm run eval:brain` — H1–H11 plus `live01` against the real API, with the
   frames in `fixtures/frames/` (git-ignored; copy them in first). Last run 23
-  Dec 2026, `claude-sonnet-5-6`: 12/12 scenarios and outcomes, fields and
-  names 100%, SOP misses 5/5, round 2 5/5, avg 6.8 s, max 9.6 s.
+  Dec 2026, `claude-sonnet-5-6`: 13/13 scenarios and outcomes, fields and
+  names 100%, SOP misses 6/6, round 2 6/6, avg 7.5 s, max 11.4 s.
 - `fixtures/` — H1–H11 from `specs/smc-scenarios.md` and `live01` from the
   first live visit. Round 2 is sent as the whole transcript so far, as the
   phone does.
@@ -95,13 +97,11 @@ a phone. See `docs/reports/2026-12-23-brain-fixes.md`.
 
 ## Known issues
 
-- A child who was sick and really was dosed cannot be filed: the hold-dose
-  gap closes only if the worker says no dose was given. Needs a decision.
+- A referral alongside a delivery has not been written to the live sandbox.
+- A wrong pack is read out, but HCM records the pack due for the age.
 - A name the recogniser writes differently from the AI is treated as not said,
   and is asked for again.
-- The AI can no longer voice free-form warnings (wrong pack, count mismatch,
-  unclear camera evidence): there is no fixed wording or rule for them.
-- Latency: max 9.6 s against the 8 s target (average is inside it).
+- Latency: max 11.4 s against the 8 s target (average is inside it).
 - The household-level `HcmOutcome` has no `absent`: an absent-only visit
   summarises as `closed` and the hcm layer writes Unable to Deliver: absent
   from the per-child line (see kb.json `_hcmOutcomesComment`).

@@ -382,26 +382,7 @@ async function writeChild(
     // Referring writes NO task. `BENEFICIARY_REFERRED` is in the enum but
     // nothing in HCM or the reference app ever writes it, and a task would
     // put a delivery that did not happen into the campaign's numbers.
-    const referralRef = clientRef(capture.visitId, REF_SUFFIX.referral(index));
-    const symptom = symptomForReason(line.referralReason);
-    const [referral, referralExisted] = await createOrAccept(
-      () =>
-        writer.createReferral({
-          clientReferenceId: referralRef,
-          symptom,
-          ...(child.id ? { beneficiaryId: child.id } : { beneficiaryId: child.clientReferenceId }),
-          // Called optional by the model; omitting it makes the service NPE
-          // on `existingProjects`, so it is always sent.
-          projectId: context.projectId,
-        }),
-      { id: '', clientReferenceId: referralRef, symptom },
-    );
-    if (line.referralReason && HCM_SYMPTOM_BY_REASON[line.referralReason] !== line.referralReason) {
-      notes.push(
-        `${name}: referred as "${line.referralReason}", sent to HCM as symptom ${symptom} ` +
-          '(the exact reason is in Dastak\'s own record)',
-      );
-    }
+    const [referral, referralExisted] = await writeReferral(writer, context, capture, line, child, name, notes);
     return {
       ...base,
       beneficiary,
@@ -462,7 +443,51 @@ async function writeChild(
     { id: '', clientReferenceId: taskRef, status },
   );
 
+  // A sick child who was dosed anyway: the delivery stands and the referral is added.
+  if (line.status === 'delivered' && line.referralReason) {
+    const [referral, referralExisted] = await writeReferral(writer, context, capture, line, child, name, notes);
+    return {
+      ...base,
+      beneficiary,
+      task,
+      referral,
+      alreadyPresent: beneficiaryExisted && taskExisted && referralExisted,
+    };
+  }
+
   return { ...base, beneficiary, task, alreadyPresent: beneficiaryExisted && taskExisted };
+}
+
+async function writeReferral(
+  writer: HcmWriter,
+  context: WriteContext,
+  capture: VisitCapture,
+  line: DeliveryLine,
+  child: IndividualRecord,
+  name: string,
+  notes: string[],
+): Promise<[ReferralRecord, boolean]> {
+  const referralRef = clientRef(capture.visitId, REF_SUFFIX.referral(line.individualIndex));
+  const symptom = symptomForReason(line.referralReason);
+  const written = await createOrAccept<ReferralRecord>(
+    () =>
+      writer.createReferral({
+        clientReferenceId: referralRef,
+        symptom,
+        ...(child.id ? { beneficiaryId: child.id } : { beneficiaryId: child.clientReferenceId }),
+        // Called optional by the model; omitting it makes the service NPE
+        // on `existingProjects`, so it is always sent.
+        projectId: context.projectId,
+      }),
+    { id: '', clientReferenceId: referralRef, symptom },
+  );
+  if (line.referralReason && HCM_SYMPTOM_BY_REASON[line.referralReason] !== line.referralReason) {
+    notes.push(
+      `${name}: referred as "${line.referralReason}", sent to HCM as symptom ${symptom} ` +
+        '(the exact reason is in Dastak\'s own record)',
+    );
+  }
+  return written;
 }
 
 // ---------------------------------------------------------------------------

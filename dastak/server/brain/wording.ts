@@ -47,6 +47,12 @@ export function joinNames(names: string[], fallback = 'the child'): string {
   return `${safe.slice(0, -1).join(', ')} and ${safe[safe.length - 1]}`;
 }
 
+export function pronouns(gender: string | null | undefined) {
+  if (gender === 'MALE') return { he: 'he', them: 'him' };
+  if (gender === 'FEMALE') return { he: 'she', them: 'her' };
+  return { he: null, them: 'them' };
+}
+
 export function capitalise(line: string): string {
   return line.charAt(0).toUpperCase() + line.slice(1);
 }

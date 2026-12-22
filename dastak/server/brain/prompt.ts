@@ -75,15 +75,17 @@ YOUR TASKS
 1. Identify which scenario this visit was (scenario.id from the list above, with confidence 0-1).
 2. Extract the household: head name (the first person named is the head unless said otherwise), member count, any landmark or village; and every individual heard about with age in years (fractional for infants: 18 months = 1.5), marking the head. memberCount is the number of people the family states; only if no number is stated, count the people described. Never lower memberCount to match the names given. memberCountCorrection is null unless someone explicitly corrects the number of people (for example "only three people live here"): then give the corrected count and the exact transcript words. List a person who is described but never named with name "". ageYears is null when the age was not said.
 3. For EVERY child under 5 (or who may be under 5, when the age was not said), output one delivery line (individualIndex pointing into individuals[]):
-   - delivered: today's dose was given;
+   - delivered: today's dose was given, even if the child is sick and even if a referral was recorded afterwards;
    - refused: the caregiver declined - set refusalReason in the caregiver's own words, null if no reason was said;
    - absent: the child or caregiver is away and the dose could not happen;
    - referred: the dose was held because the child is sick - set referralReason (${referralReasons});
    - not_due: the child is outside ${c.eligibility.minAgeMonths}-${c.eligibility.maxAgeMonths} months, registered only (product "").
+   Also set referralReason on a delivered line when the worker records a referral for that sick child. Whenever referralReason is set, referralQuote is the exact transcript words that record the referral; advice to visit a clinic is not a record. packGiven is the product name actually handed over to this child, only if said or clearly visible in a photo, else null; never work it out from the age.
    When an adult other than the head received the doses, set recipientName on the delivered line, null if that adult was never named. individualIndex always points at the CHILD.
-4. For EVERY such child, output one eligibility entry (sick, fever, spaqRecently). null = not asked. If recent SPAQ is never mentioned and the child was dosed, record spaqRecently false. Record sick and fever true whenever the family reports it, even if the child was dosed anyway.
+4. For EVERY such child, output one eligibility entry (sick, fever, spaqRecently). null = not asked. If recent SPAQ is never mentioned and the child was dosed, record spaqRecently false. Record sick and fever true whenever the family reports it, even if the child was dosed anyway. Vomiting a dose within 30 minutes is not "sick".
 5. Report the chosen scenario's SOP: one sop[] entry per step id above, status covered / partial / missed based only on transcript evidence, and quote = the exact transcript words that show it was done ("" if it was not).
 6. Set the household summary hcmOutcome: delivered if any child was dosed; else referred if any child was referred; else refused if the family refused; else closed.
+7. photos: dosesSeen is the number of children the photos or transcript show being given today's dose, null if it cannot be told. unclear is true only when photos were sent and none shows the medicine packs clearly; false when there are no photos.
 
 HOW TO JUDGE STEPS
 - A step that does not apply is covered: dosing, day 2-3 handover and health talk steps when nothing was delivered; eligibility questions for a child who was refused, absent, or held before any dosing.

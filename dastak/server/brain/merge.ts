@@ -75,10 +75,22 @@ function matchIndividuals(before: VisitResult['individuals'], now: RawIndividual
   return matched;
 }
 
+/** True when the worker has said, in words, that the dose was not given. */
+function saidNotGiven(raw: RawModelResult, config: BrainTenantConfig, transcript: string): boolean {
+  const holdDose = config.sopScenarios
+    .flatMap((s) => s.requiredActions)
+    .find((step) => step.whenSickChildDosed);
+  const report = raw.sop.find((s) => s.id === holdDose?.id);
+  if (report?.status !== 'covered' || !quoted(transcript, report.quote)) return false;
+  const q = normWords(report.quote);
+  return /\b(not|never|didn t|haven t)\b/.test(q) && /\b(give|gave|given|dose|medicine)\b/.test(q);
+}
+
 export function mergeWithPrevious(
   raw: RawModelResult,
   previous: VisitResult | undefined,
   transcript: string,
+  config: BrainTenantConfig,
 ): RawModelResult {
   const words = normWords(transcript);
   const correction = correctedCount(raw, transcript);
@@ -128,6 +140,8 @@ export function mergeWithPrevious(
     const line = delivery.find((d) => d.individualIndex === index);
     if (!line) {
       delivery.push({
+        referralQuote: null,
+        packGiven: null,
         individualIndex: index,
         product: old.product,
         status: old.status,
@@ -137,7 +151,6 @@ export function mergeWithPrevious(
       });
       continue;
     }
-    line.referralReason ??= old.referralReason ?? null;
     line.refusalReason ??= old.refusalReason ?? null;
     line.recipientName ??= old.recipientName ?? null;
   }
@@ -154,6 +167,36 @@ export function mergeWithPrevious(
     now.sick = old.sick || (now.sick ?? old.sick);
     now.fever = old.fever || (now.fever ?? old.fever);
     now.spaqRecently ??= old.spaqRecently;
+  }
+
+  const isSick = (i: number) =>
+    eligibility.some((e) => e.individualIndex === i && (e.sick || e.fever));
+
+  // A dose given to a sick child stays given: a referral is added to it, never in its place.
+  const notGiven = saidNotGiven(raw, config, transcript);
+  for (const old of previous?.delivery ?? []) {
+    const index = matched.get(old.individualIndex);
+    const line = delivery.find((d) => d.individualIndex === index);
+    if (!line || old.status !== 'delivered' || line.status === 'delivered') continue;
+    if (notGiven || !isSick(line.individualIndex)) continue;
+    line.status = 'delivered';
+    line.product = old.product;
+  }
+
+  // A referral on a dosed child counts only if it was said, for a sick child.
+  for (const line of delivery) {
+    if (line.status !== 'delivered') continue;
+    const recorded =
+      line.referralReason === 'child_sick' &&
+      isSick(line.individualIndex) &&
+      quoted(transcript, line.referralQuote ?? '') &&
+      /\brefer/.test(normWords(line.referralQuote ?? ''));
+    if (!recorded) line.referralReason = null;
+  }
+  for (const old of previous?.delivery ?? []) {
+    const index = matched.get(old.individualIndex);
+    const line = delivery.find((d) => d.individualIndex === index);
+    if (line) line.referralReason ??= old.referralReason ?? null;
   }
 
   let memberCount =
@@ -211,6 +254,7 @@ export function stepSupplied(step: SopStep, raw: RawModelResult, transcript: str
   if (report?.status !== 'covered' || !quoted(transcript, report.quote)) return false;
 
   const lines = (status: string) => raw.delivery.filter((d) => d.status === status);
+  if (step.needs === 'referral') return lines('referred').every((d) => d.referralReason);
   if (step.needs === 'refusalReason') return lines('refused').every((d) => d.refusalReason);
   if (step.needs === 'recipientName') {
     const dosed = lines('delivered');

@@ -37,6 +37,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import type { SkipRecord, VisitCapture, VisitResult } from '../../contracts';
+import { SICK_CHILD_DOSED, sickChildrenDosed } from '../brain/breach';
 
 // ---------------------------------------------------------------------------
 // What is stored
@@ -74,6 +75,8 @@ export interface StoredVisit {
   children: StoredChildDetail[];
   /** The SOP check. HCM's delivery checklist is not configurable. */
   sop: VisitResult['sop'];
+  /** SOP breaches for the supervisor, for example "sick child dosed". */
+  sopBreaches: string[];
   /** The whole result, so the four fields above keep their context. */
   result: VisitResult | null;
   /** What the write left behind in HCM, by `clientReferenceId`. */
@@ -112,7 +115,8 @@ const SCHEMA = `
     children_json       text not null default '[]',
     sop_json            text not null default '[]',
     result_json         text,
-    hcm_refs_json       text not null default '{}'
+    hcm_refs_json       text not null default '{}',
+    sop_breaches_json   text not null default '[]'
   );
   create index if not exists visits_recorded_at on visits (recorded_at);
 `;
@@ -159,6 +163,11 @@ export function openVisitStore(): SqliteLike | null {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     const opened = new DatabaseSync(file);
     opened.exec(SCHEMA);
+    // A file made before breaches were kept has no column for them.
+    const columns = opened.prepare('pragma table_info(visits)').all() as Array<{ name: string }>;
+    if (!columns.some((c) => c.name === 'sop_breaches_json')) {
+      opened.exec("alter table visits add column sop_breaches_json text not null default '[]'");
+    }
     db = opened;
     return db;
   } catch (err) {
@@ -202,8 +211,8 @@ export function saveVisit(record: StoredVisit): boolean {
       `insert into visits (
          visit_id, kind, worker_id, recorded_at, lat, lng, scenario_id, hcm_outcome,
          skip_reason, skip_spoken_reason, head_name, children_json, sop_json,
-         result_json, hcm_refs_json
-       ) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+         result_json, hcm_refs_json, sop_breaches_json
+       ) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
        on conflict(visit_id) do update set
          kind=excluded.kind, worker_id=excluded.worker_id,
          recorded_at=excluded.recorded_at, lat=excluded.lat, lng=excluded.lng,
@@ -212,7 +221,8 @@ export function saveVisit(record: StoredVisit): boolean {
          skip_spoken_reason=excluded.skip_spoken_reason,
          head_name=excluded.head_name, children_json=excluded.children_json,
          sop_json=excluded.sop_json, result_json=excluded.result_json,
-         hcm_refs_json=excluded.hcm_refs_json`,
+         hcm_refs_json=excluded.hcm_refs_json,
+         sop_breaches_json=excluded.sop_breaches_json`,
     )
     .run(
       record.visitId,
@@ -230,6 +240,7 @@ export function saveVisit(record: StoredVisit): boolean {
       JSON.stringify(record.sop),
       record.result ? JSON.stringify(record.result) : null,
       JSON.stringify(record.hcmRefs),
+      JSON.stringify(record.sopBreaches),
     );
   return true;
 }
@@ -250,6 +261,7 @@ interface VisitRow {
   sop_json: string;
   result_json: string | null;
   hcm_refs_json: string;
+  sop_breaches_json: string;
 }
 
 function toStored(row: VisitRow): StoredVisit {
@@ -269,6 +281,7 @@ function toStored(row: VisitRow): StoredVisit {
     sop: JSON.parse(row.sop_json) as VisitResult['sop'],
     result: row.result_json ? (JSON.parse(row.result_json) as VisitResult) : null,
     hcmRefs: JSON.parse(row.hcm_refs_json) as Record<string, string>,
+    sopBreaches: JSON.parse(row.sop_breaches_json) as string[],
   };
 }
 
@@ -330,6 +343,7 @@ export function visitRecord(
       ...(line.recipientName ? { recipientName: line.recipientName } : {}),
     })),
     sop: result.sop,
+    sopBreaches: sickChildrenDosed(result).length ? [SICK_CHILD_DOSED] : [],
     result,
     hcmRefs,
   };
@@ -354,6 +368,7 @@ export function skipRecord(
     headName: skip.headName,
     children: [],
     sop: [],
+    sopBreaches: [],
     result: null,
     hcmRefs,
   };
