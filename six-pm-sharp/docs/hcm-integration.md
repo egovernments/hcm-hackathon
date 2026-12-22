@@ -1,10 +1,10 @@
 # Working with HCM: the screen inside the HCM Console
 
-Status, 23 December: **the screen is a page of the HCM Console** (`/console/employee/dss/next-best-action`), in the console's dashboard module. Our build of the console is deployed at https://console-spare1.hack.digit.org/console/.
+Status, 23 December: **the screen is a page of the HCM Console** (`/console/employee/dss/next-best-action`), in the console's dashboard module. Our build of the console is deployed at `console-spare1.hack.digit.org/console/`.
 
 **Checked on the deployed address, 23 December, in a browser with the team's supervisor login:** sign-in to the console works; the page opens at its address with the console's header and path; the screen inside it shows the campaign's real figures; this service opened its own session for the console's user without a second sign-in, with the role `HEALTH_FACILITY_SUPERVISOR`; Close the day and Day summary open; no script errors and no failed requests. A made-up token is refused.
 
-**Not working yet:** the link on the console's home page does not show. The home page builds its cards from HCM's shared access settings (section 4), so the page is reached by its address.
+**Home page link.** In our build the supervisor's console home shows a Dashboard card with "Supervisor Next Best Action" (checked in the same browser run). HCM's own console takes its home cards only from the shared access settings, where this entry is not applied (section 4); our build switches that off with one setting, `ROLE_BASED_HOMECARD=false`, and changes nothing in HCM.
 
 ## 1. What is connected today
 
@@ -22,7 +22,7 @@ Status, 23 December: **the screen is a page of the HCM Console** (`/console/empl
 | Page | `DIGIT-Frontend/health/micro-ui-react19/web/packages/modules/health-dss/src/pages/employee/NextBestAction.js` | Console card and heading; shows the screen in a frame at `/six-pm-sharp/?embed=1` (or the address in the console setting `NEXT_BEST_ACTION_URL`) |
 | Route and path | `.../health-dss/src/pages/employee/index.js` | `employee/dss/next-best-action` and its breadcrumb |
 | Home card link | `.../health-dss/src/components/DSSCard.js` | "Supervisor Next Best Action" for supervisor roles |
-| Console build | `DIGIT-Frontend/health/micro-ui-react19/Dockerfile`, `six-pm-sharp-console/` | Builds the `console` variant and serves three things on one address: the console (`/console/`), this service (`/six-pm-sharp/`), and the HCM APIs (everything else, passed to `HCM_URL`) |
+| Console build | `DIGIT-Frontend/health/micro-ui-react19/Dockerfile`, `six-pm-sharp-console/` | Builds the `console` variant and serves on one address: the console (`/console/`), this service (`/six-pm-sharp/`), and the HCM APIs (everything else, passed to `HCM_URL`). The console's settings file is not copied: it is read from HCM (`CONSOLE_CONFIG_PATH`), with the home-card value set from `ROLE_BASED_HOMECARD` |
 
 **Why a frame.** The screen was built and tested as one page before the console work started. With one day left, the console page hosts that page instead of a rewrite in console components. In embed mode (`?embed=1`) the page drops its own header and shows only the working screen.
 

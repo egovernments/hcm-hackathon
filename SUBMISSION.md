@@ -6,10 +6,10 @@ Every evening a field supervisor has to close the day and set up tomorrow for fi
 
 ## What this submission is today (23 December)
 
-- **The supervisor's screen, inside the HCM Console.** Four views: Today so far, Close the day, Day summary and Campaign summary. It is a page of the console's dashboard module (`/console/employee/dss/next-best-action`) and reuses the console login. Our build of the console is at https://console-spare1.hack.digit.org/console/. Checked on 23 Dec in a browser with the team's supervisor login. The link on the console's home page does not show yet, so the page is opened by its address. Details and limits: [six-pm-sharp/docs/hcm-integration.md](six-pm-sharp/docs/hcm-integration.md).
+- **The supervisor's screen, inside the HCM Console.** Four views: Today so far, Close the day, Day summary and Campaign summary. It is a page of the console's dashboard module (`/console/employee/dss/next-best-action`) and reuses the console login. Our build of the console is at `console-spare1.hack.digit.org/console/`. Checked on 23 Dec in a browser with the team's supervisor login. The supervisor's console home shows a Dashboard card that links to it. Details and limits: [six-pm-sharp/docs/hcm-integration.md](six-pm-sharp/docs/hcm-integration.md).
 - **The service behind it.** Nine rules, the daily run, the store, decisions, tomorrow's plan, the plan check, no-reply follow-up, the risk lifecycle and both summaries, all through one API, with 110 tests. Python standard library only.
 - **Real data.** With database settings in the environment, the service reads shared HCM data (read-only, counts only) for one campaign and one supervisor's area. The demo source is Postgres (Day 2 hand-checked against a separate query); a second source on ClickHouse exists as a fallback (run, not hand-checked). All four views draw the service's figures on real data; in browser runs the figures on screen equalled the API's.
-- **Deployed.** https://spare1.hack.digit.org runs this branch on the real Postgres data. Its store lives in the container, so a new deploy clears the decisions; `/?reset=1` starts the demo day again.
+- **Deployed.** `spare1.hack.digit.org` runs this branch on the real Postgres data. Its store lives in the container, so a new deploy clears the decisions; `/?reset=1` starts the demo day again.
 - **How the evaluator sees it.** Started with no settings, the service runs on built-in sample figures and serves the same screen, plus twelve phone screens that are a design mock. The journey below is written for that.
 - **Sign-in on the service's own address.** A sign-in box that asks HCM to check the name and password; the service keeps no password and stores which HCM user made each decision. Tested against a stand-in for HCM only. Inside the console this box is not used.
 - **Not built.** Nothing is written to HCM: targets, instructions and notifications stay in our store. On real data two of the nine rules (missed children, work by another team) are not read.
@@ -197,7 +197,7 @@ Risks, open questions and decisions are kept in one place each: risks in [plan.m
 
 - Nothing is written back to HCM. Tomorrow's targets, instructions to teams and notifications are stored by our service and shown on screen; nothing is sent.
 - The screen sits inside the console page in a frame. It is not rewritten in the console's own components.
-- The console's home page has no link to the page yet; that needs a change to HCM's shared access settings, which we have not made.
+- The home-page link exists in our build of the console only. In HCM's own console it needs an entry in the shared access settings, which we have not made.
 - Inside the console, HCM confirms the login is live, but the user id is the one the console states (see the integration document).
 - On real data, missed children and work by another team are not read, so seven of the nine rules can fire. On the demo days two fire.
 - Each day is counted as of its evening run. Records that arrive later are added when that day is refreshed, so Today so far and Campaign summary can show different totals for an earlier day.

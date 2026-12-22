@@ -24,7 +24,7 @@ Say it first and last. Everything else in the demo is evidence for it.
 | Check | How |
 |---|---|
 | The sample service is up (walk-through) | `cd six-pm-sharp && python3 -m service`, then `http://localhost:8080/health` answers `"status": "ok"` and `"data_source": "sample"` |
-| The deployed service is up (proof) | `https://spare1.hack.digit.org/health` answers `"status": "ok"` and `"data_source": "postgres"` |
+| The deployed service is up (proof) | spare1.hack.digit.org/health` answers `"status": "ok"` and `"data_source": "postgres"` |
 | You know which data each tab is on | **Say what `/health` shows; never say "real data" on a tab that says `sample`** |
 | A clean start | Decisions and plan versions are now stored and come back on reload, so a reload does not clear them. Start each day again before the demo: on sample data `POST /api/days/2/reset`; on the deployed address open `/?reset=1` |
 | Browser | One window, zoom 100%. Tab 1: local, Day 2. Tab 2: the deployed address, Close the day, Day 2. A third tab at phone width if you show step 9 |
