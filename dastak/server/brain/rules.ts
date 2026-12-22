@@ -183,12 +183,14 @@ function deliveryChecks(raw: RawModelResult, config: BrainTenantConfig, facts: C
     const { he } = pronouns(raw.individuals[i]?.gender);
     const template = config.lines.checks[he ? 'wrongPack' : 'wrongPackNoGender'].spoken;
     lines.push(
-      fill(template, {
-        child: safeName(raw.individuals[i]?.name ?? '') || 'the child',
-        months: String(age),
-        he: he ?? '',
-        product: due.name,
-      }),
+      capitalise(
+        fill(template, {
+          child: safeName(raw.individuals[i]?.name ?? '') || 'the child',
+          months: String(age),
+          he: he ?? '',
+          product: due.name,
+        }),
+      ),
     );
   }
 
@@ -285,10 +287,16 @@ function toDeliveryLines(raw: RawModelResult, config: BrainTenantConfig): Delive
         norm(p.name) === norm(line.product) ||
         p.aliases.some((a) => norm(a) === norm(line.product)),
     );
+    // By name only: both products share aliases such as "spaq".
+    const given =
+      line.status === 'delivered'
+        ? config.products.find((p) => norm(p.name) === norm(line.packGiven ?? ''))
+        : undefined;
     return {
       individualIndex: line.individualIndex,
       product: configured?.name ?? line.product,
       status: line.status,
+      ...(given ? { packGiven: given.name } : {}),
       ...(line.referralReason ? { referralReason: line.referralReason } : {}),
       ...(line.refusalReason ? { refusalReason: line.refusalReason } : {}),
       ...(line.recipientName ? { recipientName: line.recipientName } : {}),
@@ -378,7 +386,9 @@ export function toVisitResult(
 
   const count = (status: DeliveryLine['status']) =>
     raw.delivery.filter((d) => d.status === status).length;
-  const dosedAndReferred = breaches.filter((b) => b.referred).length;
+  const dosedAndReferred = raw.delivery.filter(
+    (d) => d.status === 'delivered' && d.referralReason,
+  ).length;
 
   return {
     household: {

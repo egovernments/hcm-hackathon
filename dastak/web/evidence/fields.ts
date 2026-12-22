@@ -30,8 +30,14 @@ const recall = (key: string): string => {
   }
 };
 
-/** Tester name, phone model and test number. Name and phone are shared by all pages. */
-export function createFields(container: HTMLElement, page: keyof typeof TEST_IDS): Fields {
+/**
+ * Tester name, phone model and test number. Name and phone are shared by all pages.
+ * A page that is told its test number passes it in and gets no number field.
+ */
+export function createFields(
+  container: HTMLElement,
+  page: keyof typeof TEST_IDS | { testId: string },
+): Fields {
   const document = container.ownerDocument;
   const add = <E extends HTMLInputElement | HTMLSelectElement>(
     text: string,
@@ -51,6 +57,13 @@ export function createFields(container: HTMLElement, page: keyof typeof TEST_IDS
 
   const tester = add('Tester name', 'dastak.tester', document.createElement('input'));
   const phone = add('Phone model', 'dastak.phone', document.createElement('input'));
+  if (typeof page !== 'string') {
+    let { testId } = page;
+    return {
+      read: () => ({ tester: tester.value, phone: phone.value, testId }),
+      setTestId: (next) => void (testId = next),
+    };
+  }
   const select = document.createElement('select');
   for (const id of TEST_IDS[page]) {
     const option = document.createElement('option');

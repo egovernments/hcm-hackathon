@@ -102,21 +102,21 @@ export class VisitCamera extends CameraModule {
   async grabDoorwayFrame(): Promise<string | null> {
     const visit = this.visit;
     if (!visit || visit.ended) {
-      this.emit('not_started', 'Camera not started. Say Dastak again.');
+      this.emit('not_started', 'Camera not started. Carry on without photos.');
       return null;
     }
     await visit.ready;
     // A failed or discarded camera has already been reported.
     if (visit.ended || !visit.feed) return null;
     const frame = visit.feed.grab();
-    if (!frame) this.emit('camera_failed', 'No picture from the camera. Say Dastak again.');
+    if (!frame) this.emit('camera_failed', 'No picture from the camera. Carry on without photos.');
     return frame;
   }
 
   async getGps(): Promise<Gps | null> {
     const visit = this.visit;
     if (!visit) {
-      this.emit('not_started', 'Camera not started. Say Dastak again.');
+      this.emit('not_started', 'Camera not started. Carry on without photos.');
       return null;
     }
     const settled = () =>
@@ -295,6 +295,6 @@ function describeCameraError(error: unknown): [CameraErrorCode, string] {
     case 'NotReadableError':
       return ['camera_failed', 'Camera busy. Close other camera apps.'];
     default:
-      return ['camera_failed', 'Camera failed. Say Dastak again.'];
+      return ['camera_failed', 'Camera failed. Carry on without photos.'];
   }
 }

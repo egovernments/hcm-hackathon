@@ -98,7 +98,8 @@ a phone. See `docs/reports/2026-12-23-brain-fixes.md`.
 ## Known issues
 
 - A referral alongside a delivery has not been written to the live sandbox.
-- A wrong pack is read out, but HCM records the pack due for the age.
+- A wrong pack is read out, and HCM records the pack handed over. A pack that
+  was neither heard nor seen is recorded as the one due for the age.
 - A name the recogniser writes differently from the AI is treated as not said,
   and is asked for again.
 - Latency: max 11.4 s against the 8 s target (average is inside it).

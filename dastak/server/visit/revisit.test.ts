@@ -92,6 +92,72 @@ test('confirm on a revisit adds to the recorded household only', async (t) => {
   assert.equal(tasks.mock.callCount(), 2);
 });
 
+test('a referral for an already dosed child is written, with no second task', async (t) => {
+  process.env.DASTAK_HCM_CLIENT = 'fixture';
+  resetHcmClient();
+  const client = getHcmClient();
+  t.mock.method(client, 'readHousehold', async () => ({
+    household: { ...FIXTURE_HOUSEHOLD },
+    members: [member('Arjun', { beneficiary: beneficiary('Arjun'), dosed: true })],
+  }));
+  const tasks = t.mock.method(client, 'createTask');
+  const referrals = t.mock.method(client, 'createReferral');
+
+  await client.writeVisit(
+    {
+      visitId: 'revisit-3',
+      workerId: '',
+      startedAt: '',
+      endedAt: '',
+      gps: { lat: 1, lng: 2, accuracyM: 5 },
+      doorwayFrame: '',
+      frames: [],
+      transcript: 'x',
+      round: 1,
+      householdId: FIXTURE_HOUSEHOLD.id,
+    },
+    {
+      ...result,
+      individuals: result.individuals.slice(0, 2),
+      delivery: [{ ...result.delivery[0]!, referralReason: 'allergic_reaction' }],
+    },
+  );
+
+  assert.equal(tasks.mock.callCount(), 0);
+  assert.equal(referrals.mock.callCount(), 1);
+});
+
+test('the pack handed over is the one written to HCM', async (t) => {
+  process.env.DASTAK_HCM_CLIENT = 'fixture';
+  resetHcmClient();
+  const client = getHcmClient();
+  const tasks = t.mock.method(client, 'createTask');
+
+  await client.writeVisit(
+    {
+      visitId: 'pack-1',
+      workerId: '',
+      startedAt: '',
+      endedAt: '',
+      gps: { lat: 1, lng: 2, accuracyM: 5 },
+      doorwayFrame: '',
+      frames: [],
+      transcript: 'x',
+      round: 1,
+    },
+    {
+      ...result,
+      individuals: result.individuals.slice(0, 2),
+      delivery: [{ ...result.delivery[0]!, packGiven: 'SPAQ 1' }],
+    },
+  );
+
+  assert.equal(
+    tasks.mock.calls[0]!.arguments[0]!.resources[0]!.productVariantId,
+    'fixture-variant-SPAQ 1',
+  );
+});
+
 test('a revisit whose household cannot be read writes nothing', async (t) => {
   process.env.DASTAK_HCM_CLIENT = 'fixture';
   resetHcmClient();
