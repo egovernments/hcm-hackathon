@@ -40,6 +40,101 @@ Then open `http://localhost:8080/`. There is nothing to build and no environment
 
 ## Plan
 
+### Our plan, point by point
+
+This is the team's working plan (version 2, 38 points, plus 4 added after we checked it against the shared data), in campaign order. Status key: **Mock** = shown in the frozen mock · **Build** = to build on real data · **Later** = only if time allows · **Changed** = changed after the data check · **Out** = not in this hackathon.
+
+**Before the campaign: rules and work plan**
+
+| # | Point | Status |
+|---|---|---|
+| 1 | Define the rule set from microplanning data: campaign type, wards, health facility, campaign days, teams | Build (rules file; targets read from the microplan data) |
+| 2 | Split the target across teams and days, by ward, target and team size | Mock (Day 1 starting plan) · Build |
+| 3 | Let the supervisor rearrange the proposed plan at the start | Mock (editable plan) |
+| 4 | Share the agreed plan with all teams | Mock (illustrative; nothing is sent) |
+
+**During the day: field data**
+
+| # | Point | Status |
+|---|---|---|
+| 5 | Use record statuses as inputs: delivered, refused, absent, closed household, missed | Build (the data has these statuses) |
+| 6 | Capture work done ahead of plan | Mock · Build |
+| 7 | Capture risks raised by teams | Later |
+| 8 | Detect the same boundary worked by different teams | Mock · Build |
+
+**Device sync**
+
+| # | Point | Status |
+|---|---|---|
+| 9 | Show each device's sync state | Changed: three states the server can see (received on time, received late, nothing received) |
+| 10 | Show who holds the device and when it was reassigned | Out: the data has one user per device and no reassignment |
+| 11 | Make sync mandatory before the day is closed | Changed: warn, do not block. The plan is labelled "based on incomplete data" |
+| 12 | Next action for an unsynced device: alert the team, then call, run with what we have, update when the sync arrives | Mock (follow-up steps and refresh with late data) · Build |
+
+**Map and markers**
+
+| # | Point | Status |
+|---|---|---|
+| 13 to 16 | Households as map markers with a status; tap to update; supervisor map of what is left | Out: no boundary shapes in the shared data, and household location is restricted |
+| 17 to 19 | Plan by markers from Day 2, a route per team, marker data into next-day planning | Out: no routing in this hackathon |
+
+**At 6 PM: the daily run**
+
+| # | Point | Status |
+|---|---|---|
+| 20 | Run daily at 6 PM, time configurable | Build |
+| 21 | Compare planned against completed work, per team and boundary | Mock · Build |
+| 22 | Generate risks and recommendations from that comparison and from anomalies | Mock · Build |
+| 23 | Alert teams that have not synced data for planned work | Mock (illustrative) |
+
+**End-of-day review by the supervisor**
+
+| # | Point | Status |
+|---|---|---|
+| 24 | Show progress and target achieved per team and ward | Mock · Build |
+| 25 | Show the day's generated risks and recommendations | Mock · Build |
+| 26 | Let the supervisor add or edit items, with a separate flag | Mock ("Added by you") |
+| 27 | Recommend an action for records outside the team's area | Mock (a suggestion the supervisor confirms) |
+| 28 | Record remarks and decisions in the system | Mock · Build |
+
+**Planning the next day**
+
+| # | Point | Status |
+|---|---|---|
+| 29 | Build tomorrow's target from the plan plus today's shortfalls and anomalies | Mock · Build |
+| 30 | Carry incomplete work forward | Mock · Build |
+| 31 | Allow deferral to a later day | Mock ("Leave open for tomorrow") |
+| 32 | One screen with today's progress beside tomorrow's plan | Mock |
+| 33 | Send remarks and action items to team members as notifications | Mock (phone screens; nothing is sent) |
+
+**Dashboards**
+
+| # | Point | Status |
+|---|---|---|
+| 34 | Progress and completion per boundary against target | Mock (Today so far, by team) · Build |
+| 35 | Planned against completed per team and day | Mock · Build |
+| 36 | Overlap of boundaries worked by more than one team | Mock (as a risk) |
+| 37 | Device sync view | Changed: the data check step, with the three sync states |
+| 38 | Map view of remaining markers and routes | Out |
+
+**Added after the data check**
+
+| # | Point | Status |
+|---|---|---|
+| 39 | Estimate when the campaign will finish at the current pace | Mock · Build |
+| 40 | Give each risk a lifecycle: open, decided, resolved, came back | Mock (new today, decided, came back) · Build |
+| 41 | Make runs numbered and repeatable; a later run keeps earlier decisions | Mock (Run 1 and Run 2) · Build |
+| 42 | Keep our own mapping of wards and worker logins to each team | Build |
+
+**Added while designing the screens**
+
+- A person who has sent no data for several days is a risk of its own, with contact options.
+- An action that gets no reply comes back with the next step up.
+- Recommendations go down to teams and up to the district supervisor or campaign manager.
+- The plan is checked before it goes out; an impossible figure blocks confirm.
+- A day summary and a campaign summary: what went well, what went badly, what was done about it.
+- Day 1 shows the starting plan; earlier days are view only.
+
 ### Where we are and where we are going
 
 | | Today (22 December) | Target for the demo (24 December) |
