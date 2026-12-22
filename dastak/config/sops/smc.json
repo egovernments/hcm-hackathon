@@ -45,7 +45,8 @@
         },
         {
           "item": "Hand over the tablets for days 2 and 3",
-          "ifMissed": "blocking"
+          "ifMissed": "advisory",
+          "_note": "Advisory since 22 Dec 2026, like dose watched and the health talk: HCM has no delivery checklist for this campaign."
         },
         {
           "item": "Give the health talk",
