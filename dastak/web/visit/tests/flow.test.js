@@ -1,0 +1,563 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { StubCamera, STUB_GPS } from '../../camera/stub.js';
+import { TEST_IMAGE } from '../../camera/test-image.js';
+import { StubVoiceEngine } from '../../voice/stub.js';
+import { SAY, VisitFlow } from '../flow.js';
+
+const NOW = '2026-12-23T10:00:00.000Z';
+const MATCH =
+  'This household was already visited near here. Say Dastak revisit or Dastak new house.';
+const HCM_DOWN = "Couldn't save to HCM. Trying again.";
+const TALK = 'Suresh, my wife Lakshmi, and our son Arjun. He is 18 months.';
+
+const CLEAR = [200, { status: 'clear', spoken: 'Clear, go ahead.' }];
+const POSSIBLE = [200, { status: 'possible_match', spoken: MATCH }];
+const SAVED = [200, { dastakRecordSaved: true }];
+const DOWN = [502, { error: HCM_DOWN, spoken: HCM_DOWN }];
+
+const result = ({ gaps = [], summary = 'All good. Say Dastak confirm.', people = 3 } = {}) => ({
+  household: { headName: people ? 'Suresh' : '', memberCount: people },
+  individuals: Array.from({ length: people }, (_, i) => ({ name: `Person ${i}`, isHead: !i })),
+  delivery: [],
+  gaps: gaps.map((spoken) => ({ type: 'sop', blocking: true, priority: 1, spoken })),
+  allClear: !gaps.length,
+  summarySpoken: summary,
+});
+
+class Voice extends StubVoiceEngine {
+  constructor() {
+    super({ script: [], everyMs: 60_000 });
+  }
+  command(command) {
+    this.emit('command', command);
+  }
+  hear(text) {
+    this.emit('heard', text);
+    this.keep(text);
+  }
+}
+
+class Camera extends StubCamera {
+  fix = STUB_GPS;
+  starts = 0;
+  stops = 0;
+  async start() {
+    this.starts++;
+    return super.start();
+  }
+  async stop() {
+    this.stops++;
+    return super.stop();
+  }
+  async getGps() {
+    return this.fix && { ...this.fix };
+  }
+  fail(spoken) {
+    this.emit('camera_failed', spoken);
+  }
+}
+
+const pause = () => new Promise((resolve) => setTimeout(resolve, 60));
+const say = (text) => ({ say: text });
+
+/** `replies` maps a path to the answers it gives, in order. */
+async function shift(t, replies = {}, timings = {}) {
+  const voice = new Voice();
+  const camera = new Camera();
+  const calls = [];
+  const fetch = async (url, init) => {
+    calls.push([url, JSON.parse(init.body)]);
+    const reply = replies[url]?.shift();
+    if (reply === 'hang') return new Promise(() => {});
+    if (!reply || reply === 'offline') throw new TypeError('fetch failed');
+    const [status, body] = reply;
+    return { status, json: async () => structuredClone(body) };
+  };
+  let ids = 0;
+  const flow = new VisitFlow({
+    voice,
+    camera,
+    fetch,
+    now: () => new Date(NOW),
+    newId: () => `visit-${++ids}`,
+    timings: { gpsMs: 40, duplicateMs: 20, analyseMs: 200, saveMs: 200, retryMs: [0, 0, 0], skipQuietMs: 10, skipMaxMs: 150, ...timings },
+  });
+  t.after(() => voice.stop());
+
+  /** A step is a command, `say(words)`, or an array of both heard as one segment. */
+  const run = async (...steps) => {
+    for (const step of steps) {
+      for (const part of [step].flat()) {
+        if (typeof part === 'string') voice.command(part);
+        else voice.hear(part.say);
+      }
+      await pause();
+    }
+  };
+  assert.equal(await flow.startShift(), true);
+  return { flow, voice, camera, calls, run };
+}
+
+const DUPLICATE = ['/api/duplicate/check', { ...STUB_GPS, doorwayFrame: TEST_IMAGE }];
+
+const capture = ({ id = 'visit-1', transcript = TALK, round = 1 } = {}) => ({
+  visitId: id,
+  workerId: '',
+  startedAt: NOW,
+  endedAt: NOW,
+  gps: { ...STUB_GPS },
+  doorwayFrame: TEST_IMAGE,
+  frames: Array(Math.min(round * 10, 15)).fill(TEST_IMAGE),
+  transcript,
+  round,
+});
+const analyse = (options, previous) => [
+  '/api/visit/analyse',
+  previous ? { ...capture(options), previous } : capture(options),
+];
+const confirm = (options, analysed) => [
+  '/api/visit/confirm',
+  { capture: { ...capture(options), doorwayFrame: '', frames: [], round: 1 }, result: analysed },
+];
+const skip = (fields) => [
+  '/api/visit/skip',
+  {
+    visitId: 'visit-1',
+    lat: STUB_GPS.lat,
+    lng: STUB_GPS.lng,
+    doorwayFrame: TEST_IMAGE,
+    hcmOutcome: 'closed',
+    ...fields,
+  },
+];
+
+test('no nearby household: one visit, done, confirm', async (t) => {
+  const good = result();
+  const s = await shift(t, {
+    '/api/duplicate/check': [CLEAR],
+    '/api/visit/analyse': [[200, good]],
+    '/api/visit/confirm': [SAVED],
+  });
+  await s.run('dastak', say(TALK), 'dastak_done', 'dastak_confirm');
+
+  assert.deepEqual(s.calls, [DUPLICATE, analyse(), confirm({}, good)]);
+  assert.deepEqual(s.voice.spoken, [SAY.ready, SAY.checking, good.summarySpoken]);
+  assert.deepEqual(s.voice.tones, ['start', 'briefing_done', 'briefing_done', 'saved']);
+  assert.equal(s.flow.screen.state, 'idle');
+  assert.equal(s.flow.screen.lastSave, 'Visit saved');
+  assert.equal(s.voice.transcript, '');
+});
+
+test('possible match, then revisit: nothing recorded', async (t) => {
+  const s = await shift(t, { '/api/duplicate/check': [POSSIBLE] });
+  await s.run('dastak', 'dastak_done', 'dastak_revisit');
+
+  assert.deepEqual(s.calls, [DUPLICATE]);
+  assert.deepEqual(s.voice.spoken, [SAY.ready, MATCH, MATCH, SAY.alreadyVisited]);
+  assert.deepEqual(s.voice.tones, []);
+  assert.equal(s.flow.screen.state, 'idle');
+});
+
+test('possible match, then new house: a normal visit', async (t) => {
+  const good = result();
+  const s = await shift(t, {
+    '/api/duplicate/check': [POSSIBLE],
+    '/api/visit/analyse': [[200, good]],
+    '/api/visit/confirm': [SAVED],
+  });
+  await s.run('dastak', 'dastak_new_house', say(TALK), 'dastak_done', 'dastak_confirm');
+
+  assert.deepEqual(s.calls, [DUPLICATE, analyse(), confirm({}, good)]);
+  assert.deepEqual(s.voice.spoken, [SAY.ready, MATCH, SAY.checking, good.summarySpoken]);
+  assert.deepEqual(s.voice.tones, ['start', 'briefing_done', 'briefing_done', 'saved']);
+});
+
+test('three correction rounds, then all clear and confirm', async (t) => {
+  const one = result({ gaps: ['How old is Arjun?', 'You have not given the health talk.'] });
+  const two = result({ gaps: ['What is your wife called?'] });
+  const three = result({ gaps: ['Ask about fever.'] });
+  const good = result();
+  const s = await shift(t, {
+    '/api/duplicate/check': [CLEAR],
+    '/api/visit/analyse': [[200, one], [200, two], [200, three], [200, good]],
+    '/api/visit/confirm': [SAVED],
+  });
+  await s.run('dastak', say('One.'), 'dastak_done', 'dastak_confirm', say('Two.'), 'dastak_done');
+  await s.run(say('Three.'), 'dastak_done', say('Four.'), 'dastak_done');
+  assert.equal(s.flow.screen.round, 4);
+  assert.equal(s.flow.screen.allClear, true);
+  await s.run('dastak_confirm');
+
+  const last = { transcript: 'One. Two. Three. Four.', round: 4 };
+  assert.deepEqual(s.calls, [
+    DUPLICATE,
+    analyse({ transcript: 'One.' }),
+    analyse({ transcript: 'One. Two.', round: 2 }, one),
+    analyse({ transcript: 'One. Two. Three.', round: 3 }, two),
+    analyse(last, three),
+    confirm(last, good),
+  ]);
+  assert.deepEqual(s.voice.spoken, [
+    SAY.ready,
+    SAY.checking,
+    ...['How old is Arjun?', 'You have not given the health talk.'],
+    SAY.notReady,
+    SAY.checking,
+    'What is your wife called?',
+    SAY.checking,
+    'Ask about fever.',
+    SAY.checking,
+    good.summarySpoken,
+  ]);
+  // One camera run to prime, one per round.
+  assert.equal(s.camera.starts, 1 + 5);
+});
+
+test('all clear with an advisory gap reads the gap, then the summary', async (t) => {
+  const advised = { ...result(), gaps: [{ blocking: false, spoken: 'Mention the next visit.' }] };
+  const s = await shift(t, { '/api/duplicate/check': [CLEAR], '/api/visit/analyse': [[200, advised]] });
+  await s.run('dastak', say(TALK), 'dastak_done');
+
+  assert.deepEqual(s.voice.spoken, [SAY.ready, SAY.checking, 'Mention the next visit.', advised.summarySpoken]);
+});
+
+test('confirm: a 502 twice, then success, resends the same request', async (t) => {
+  const good = result();
+  const s = await shift(t, {
+    '/api/duplicate/check': [CLEAR],
+    '/api/visit/analyse': [[200, good]],
+    '/api/visit/confirm': [DOWN, DOWN, SAVED],
+  });
+  await s.run('dastak', say(TALK), 'dastak_done', 'dastak_confirm');
+
+  const sent = confirm({}, good);
+  assert.deepEqual(s.calls, [DUPLICATE, analyse(), sent, sent, sent]);
+  assert.deepEqual(s.voice.spoken, [SAY.ready, SAY.checking, good.summarySpoken, HCM_DOWN]);
+  assert.equal(s.voice.tones.at(-1), 'saved');
+  assert.equal(s.flow.screen.state, 'idle');
+});
+
+test('confirm failing four times keeps the visit for another try', async (t) => {
+  const good = result();
+  const s = await shift(t, {
+    '/api/duplicate/check': [CLEAR],
+    '/api/visit/analyse': [[200, good]],
+    '/api/visit/confirm': [DOWN, 'offline', DOWN, DOWN, SAVED],
+  });
+  await s.run('dastak', say(TALK), 'dastak_done', 'dastak_confirm');
+
+  const sent = confirm({}, good);
+  assert.deepEqual(s.calls, [DUPLICATE, analyse(), sent, sent, sent, sent]);
+  assert.deepEqual(s.voice.spoken, [
+    SAY.ready,
+    SAY.checking,
+    good.summarySpoken,
+    HCM_DOWN,
+    SAY.confirmFailed,
+  ]);
+  assert.equal(s.flow.screen.state, 'visit');
+  assert.equal(s.flow.screen.lastSave, 'Visit not saved');
+  assert.ok(!s.voice.tones.includes('saved'));
+
+  await s.run('dastak_confirm');
+  assert.deepEqual(s.calls.slice(6), [sent]);
+  assert.equal(s.voice.tones.at(-1), 'saved');
+});
+
+test('cancel after a failed save does not claim nothing was recorded', async (t) => {
+  const s = await shift(t, {
+    '/api/duplicate/check': [CLEAR],
+    '/api/visit/analyse': [[200, result()]],
+    '/api/visit/confirm': [DOWN, DOWN, DOWN, DOWN],
+  });
+  await s.run('dastak', say(TALK), 'dastak_done', 'dastak_confirm', 'dastak_cancel');
+
+  assert.equal(s.calls.length, 6);
+  assert.equal(s.voice.spoken.at(-1), SAY.cancelledAfterFailedSave);
+});
+
+test('confirm refused with a blocking gap speaks it and needs another done', async (t) => {
+  const good = result();
+  const s = await shift(t, {
+    '/api/duplicate/check': [CLEAR],
+    '/api/visit/analyse': [[200, good]],
+    '/api/visit/confirm': [[422, { spoken: 'How old is the child, in months?' }]],
+  });
+  await s.run('dastak', say(TALK), 'dastak_done', 'dastak_confirm', 'dastak_confirm');
+
+  assert.deepEqual(s.calls, [DUPLICATE, analyse(), confirm({}, good)]);
+  assert.deepEqual(s.voice.spoken.slice(3), ['How old is the child, in months?', SAY.notReady]);
+
+  // The server wrote nothing, so cancel can say so.
+  await s.run('dastak_cancel');
+  assert.equal(s.voice.spoken.at(-1), SAY.cancelled);
+});
+
+test('commands during a save wait for it', async (t) => {
+  const s = await shift(t, {
+    '/api/duplicate/check': [CLEAR],
+    '/api/visit/analyse': [[200, result()]],
+    '/api/visit/confirm': ['hang', SAVED],
+  });
+  await s.run('dastak', say(TALK), 'dastak_done', 'dastak_confirm', 'dastak_cancel');
+  assert.equal(s.voice.spoken.at(-1), SAY.stillSaving);
+  assert.equal(s.flow.screen.state, 'saving');
+
+  // The first attempt times out and the resend succeeds.
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  assert.equal(s.calls.filter(([url]) => url === '/api/visit/confirm').length, 2);
+  assert.equal(s.flow.screen.state, 'idle');
+});
+
+test('skip with the head of household named: no questions', async (t) => {
+  const s = await shift(t, { '/api/duplicate/check': [CLEAR], '/api/visit/skip': [SAVED] });
+  const words = 'Nobody home. The head is Fernandes.';
+  await s.run('dastak', ['dastak_skip', say(words)]);
+
+  assert.deepEqual(s.calls, [
+    DUPLICATE,
+    skip({ reason: 'closed', spokenReason: words, headName: 'Fernandes' }),
+  ]);
+  assert.deepEqual(s.voice.spoken, [SAY.ready]);
+  assert.deepEqual(s.voice.tones, ['start', 'saved']);
+  assert.equal(s.flow.screen.state, 'idle');
+  assert.equal(s.flow.screen.lastSave, 'Skip saved');
+});
+
+test('skip without the head of household asks, and takes the next thing said', async (t) => {
+  const s = await shift(t, { '/api/duplicate/check': [CLEAR], '/api/visit/skip': [SAVED] });
+  await s.run('dastak', say("We don't want it."), 'dastak_skip', say("It's Kumar."));
+
+  assert.deepEqual(s.calls, [
+    DUPLICATE,
+    skip({ reason: 'refused', spokenReason: "We don't want it.", headName: 'Kumar' }),
+  ]);
+  assert.deepEqual(s.voice.spoken, [SAY.ready, SAY.askHead]);
+  assert.deepEqual(s.voice.tones, ['start', 'saved']);
+});
+
+test('skip with no reason spoken asks for it, then the name', async (t) => {
+  const s = await shift(t, { '/api/duplicate/check': [CLEAR], '/api/visit/skip': [SAVED] });
+  await s.run('dastak', 'dastak_skip', say('The door is locked.'), say("I don't know."));
+
+  assert.deepEqual(s.calls, [
+    DUPLICATE,
+    skip({ reason: 'closed', spokenReason: 'The door is locked.', headName: '' }),
+  ]);
+  assert.deepEqual(s.voice.spoken, [SAY.ready, SAY.askReason, SAY.askHead]);
+});
+
+test('a skip that cannot be saved is resent unchanged on the next skip', async (t) => {
+  const s = await shift(t, {
+    '/api/duplicate/check': [CLEAR],
+    '/api/visit/skip': [DOWN, DOWN, DOWN, DOWN, SAVED],
+  });
+  const words = 'Nobody home. The head is Fernandes.';
+  await s.run('dastak', ['dastak_skip', say(words)]);
+  assert.deepEqual(s.voice.spoken, [SAY.ready, HCM_DOWN, SAY.skipFailed]);
+  assert.equal(s.flow.screen.state, 'visit');
+
+  await s.run('dastak_skip');
+  const sent = skip({ reason: 'closed', spokenReason: words, headName: 'Fernandes' });
+  assert.deepEqual(s.calls, [DUPLICATE, sent, sent, sent, sent, sent]);
+  assert.equal(s.flow.screen.state, 'idle');
+});
+
+test('skip goes ahead even if talk nearby never stops', async (t) => {
+  const s = await shift(t, { '/api/duplicate/check': [CLEAR], '/api/visit/skip': [SAVED] }, { skipQuietMs: 100 });
+  await s.run('dastak', ['dastak_skip', say('Nobody home. The head is Rao.')]);
+  const chatter = setInterval(() => s.voice.emit('partial', `and ${Date.now()}`), 20);
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  clearInterval(chatter);
+
+  assert.equal(s.calls.length, 2);
+  assert.equal(s.flow.screen.state, 'idle');
+});
+
+test('a skip that fails after "done" turns the camera back on', async (t) => {
+  const s = await shift(t, {
+    '/api/duplicate/check': [CLEAR],
+    '/api/visit/analyse': ['hang'],
+    '/api/visit/skip': [DOWN, DOWN, DOWN, DOWN],
+  });
+  await s.run('dastak', say('Nobody home. The head is Rao.'), 'dastak_done');
+  const starts = s.camera.starts;
+  await s.run('dastak_skip');
+
+  assert.equal(s.flow.screen.state, 'visit');
+  assert.equal(s.camera.starts, starts + 1);
+});
+
+test('cancel mid-visit discards everything; the next door starts clean', async (t) => {
+  const good = result();
+  const s = await shift(t, {
+    '/api/duplicate/check': [CLEAR, CLEAR],
+    '/api/visit/analyse': [[200, good]],
+  });
+  await s.run('dastak', say('Is this the Rao house? No, next door.'), 'dastak_cancel');
+  assert.deepEqual(s.calls, [DUPLICATE]);
+  assert.equal(s.voice.transcript, '');
+  assert.equal(s.camera.stops, 2);
+
+  await s.run('dastak', say(TALK), 'dastak_done');
+  assert.deepEqual(s.calls, [DUPLICATE, DUPLICATE, analyse({ id: 'visit-2' })]);
+  assert.deepEqual(s.voice.spoken, [SAY.ready, SAY.cancelled, SAY.checking, good.summarySpoken]);
+});
+
+test('cancel while the visit is being checked ignores the late answer', async (t) => {
+  const s = await shift(t, { '/api/duplicate/check': [CLEAR], '/api/visit/analyse': ['hang'] });
+  await s.run('dastak', say(TALK), 'dastak_done', 'dastak_cancel');
+  await new Promise((resolve) => setTimeout(resolve, 250));
+
+  assert.deepEqual(s.calls, [DUPLICATE, analyse()]);
+  assert.deepEqual(s.voice.spoken, [SAY.ready, SAY.checking, SAY.cancelled]);
+  assert.equal(s.flow.screen.state, 'idle');
+});
+
+test('"Dastak" during an open visit starts nothing', async (t) => {
+  const good = result();
+  const s = await shift(t, {
+    '/api/duplicate/check': [CLEAR],
+    '/api/visit/analyse': [[200, good]],
+  });
+  await s.run('dastak', say(TALK), 'dastak', 'dastak_done', 'dastak');
+
+  assert.deepEqual(s.calls, [DUPLICATE, analyse()]);
+  assert.deepEqual(s.voice.spoken, [
+    SAY.ready,
+    SAY.stillOpen,
+    SAY.checking,
+    good.summarySpoken,
+    SAY.stillOpen,
+  ]);
+});
+
+test('analyse failure speaks the message and stays in the visit', async (t) => {
+  const spoken = "Couldn't check the visit. Say Dastak done again.";
+  const good = result();
+  const s = await shift(t, {
+    '/api/duplicate/check': [CLEAR],
+    '/api/visit/analyse': [[502, { error: spoken, spoken }], 'offline', [200, good]],
+  });
+  await s.run('dastak', say(TALK), 'dastak_done');
+  assert.equal(s.flow.screen.state, 'visit');
+  await s.run('dastak_done', 'dastak_done');
+
+  const second = analyse();
+  second[1].frames = Array(15).fill(TEST_IMAGE);
+  assert.deepEqual(s.calls, [DUPLICATE, analyse(), second, second]);
+  assert.deepEqual(s.voice.spoken, [
+    SAY.ready,
+    SAY.checking,
+    spoken,
+    SAY.checking,
+    SAY.analyseFailed,
+    SAY.checking,
+    good.summarySpoken,
+  ]);
+});
+
+test("a result that names nobody does not replace the last round's", async (t) => {
+  const one = result({ gaps: ['How old is Arjun?'] });
+  const empty = result({ gaps: ['Please say Dastak done again.'], people: 0 });
+  const s = await shift(t, {
+    '/api/duplicate/check': [CLEAR],
+    '/api/visit/analyse': [[200, one], [200, empty], [200, result()]],
+  });
+  await s.run('dastak', say(TALK), 'dastak_done', 'dastak_done', 'dastak_done');
+
+  assert.deepEqual(s.calls.at(-1), analyse({ round: 3 }, one));
+});
+
+for (const [name, reply] of [
+  ['fails', 'offline'],
+  ['is too slow', 'hang'],
+  ['errors', [500, {}]],
+]) {
+  test(`the duplicate check ${name}: carry on as clear`, async (t) => {
+    const s = await shift(t, { '/api/duplicate/check': [reply] });
+    await s.run('dastak');
+
+    assert.deepEqual(s.calls, [DUPLICATE]);
+    assert.deepEqual(s.voice.spoken, [SAY.ready]);
+    assert.deepEqual(s.voice.tones, ['start']);
+    assert.equal(s.flow.screen.state, 'visit');
+  });
+}
+
+test('no GPS fix: no duplicate check, and done waits for one', async (t) => {
+  const good = result();
+  const s = await shift(t, { '/api/visit/analyse': [[200, good]] });
+  s.camera.fix = null;
+  await s.run('dastak', say(TALK), 'dastak_done');
+  assert.deepEqual(s.calls, []);
+  assert.deepEqual(s.voice.spoken, [SAY.ready, SAY.checking, SAY.noGpsDone]);
+
+  s.camera.fix = STUB_GPS;
+  await s.run('dastak_done');
+  const sent = analyse();
+  sent[1].frames = Array(15).fill(TEST_IMAGE);
+  assert.deepEqual(s.calls, [sent]);
+});
+
+test('no GPS fix: skip waits for one', async (t) => {
+  const s = await shift(t);
+  s.camera.fix = null;
+  await s.run('dastak', ['dastak_skip', say('Nobody home. The head is Rao.')]);
+
+  assert.deepEqual(s.calls, []);
+  assert.deepEqual(s.voice.spoken, [SAY.ready, SAY.noGpsSkip]);
+  assert.equal(s.flow.screen.state, 'visit');
+});
+
+test('"done" with nothing heard sends nothing', async (t) => {
+  const s = await shift(t, { '/api/duplicate/check': [CLEAR] });
+  await s.run('dastak', 'dastak_done');
+
+  assert.deepEqual(s.calls, [DUPLICATE]);
+  assert.deepEqual(s.voice.spoken, [SAY.ready, SAY.nothingHeard]);
+});
+
+test('commands with no visit open say so', async (t) => {
+  const s = await shift(t);
+  await s.run('dastak_confirm', 'dastak_cancel');
+
+  assert.deepEqual(s.calls, []);
+  assert.deepEqual(s.voice.spoken, [SAY.ready, SAY.noVisit, SAY.noVisit]);
+});
+
+test('a camera problem mid-visit is held until the worker has finished talking', async (t) => {
+  const good = result();
+  const s = await shift(t, { '/api/duplicate/check': [CLEAR], '/api/visit/analyse': [[200, good]] });
+  await s.run('dastak', say(TALK));
+  s.camera.fail('Camera stopped. Trying again.');
+  s.camera.fail('Camera stopped. Trying again.');
+  await pause();
+  assert.deepEqual(s.voice.spoken, [SAY.ready]);
+
+  await s.run('dastak_done');
+  assert.deepEqual(s.voice.spoken, [
+    SAY.ready,
+    SAY.checking,
+    good.summarySpoken,
+    'Camera stopped. Trying again.',
+  ]);
+});
+
+test('a blocked microphone leaves the Start button to be tapped again', async (t) => {
+  class Blocked extends Voice {
+    async start() {
+      this.emit('error', 'Microphone blocked.');
+      return false;
+    }
+  }
+  const voice = new Blocked();
+  const flow = new VisitFlow({ voice, camera: new Camera(), fetch: () => assert.fail() });
+  t.after(() => voice.stop());
+
+  assert.equal(await flow.startShift(), false);
+  assert.equal(flow.screen.state, 'off');
+  assert.deepEqual(voice.spoken, ['Microphone blocked.']);
+});
