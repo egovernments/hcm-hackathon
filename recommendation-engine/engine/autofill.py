@@ -1,4 +1,5 @@
 """Give every new campaign its own rules: a copy of the default rules of its type.
+The key is the campaign number: an edit of a live campaign gets a new id but keeps the number.
 Listens to the topics on which project-factory announces campaigns, so project-factory needs no change. Start: python -m engine.autofill"""
 import json
 import os
@@ -13,37 +14,48 @@ TOPICS = os.environ.get("NBA_CAMPAIGN_TOPICS", "save-project-campaign-details,up
 MOP_UP_DAYS = 7        # an earlier round is counted with one week after its last planned day
 
 
-def rounds_before(records: list[dict], start: str) -> list[list[str]]:
-    """The two newest earlier campaigns of this type: they tell how many children to expect in each community."""
-    old = sorted((r["data"] for r in records if r["data"].get("startDate") and r["data"]["startDate"] < start), key=lambda d: d["startDate"], reverse=True)[:2]
-    return [[d["startDate"], str(date.fromisoformat(d["startDate"]) + timedelta(days=d["plannedDays"] - 1 + MOP_UP_DAYS))] for d in old]
+def rounds_before(records: list[dict], number: str, start: date) -> list[list[str]]:
+    """The two newest finished campaigns of this type: they tell how many children to expect in each community. A draft that never went live is not a round."""
+    old = []
+    for d in (r["data"] for r in records):
+        if d["campaignNumber"] in (DEFAULT, number) or not d.get("campaignDates", {}).get("live", True):
+            continue
+        first = date.fromisoformat(d["startDate"]); last = first + timedelta(days=d["plannedDays"] - 1)
+        if last < start:
+            old.append([str(first), str(min(last + timedelta(days=MOP_UP_DAYS), start - timedelta(days=1)))])
+    return sorted(old, reverse=True)[:2]
 
 
 def fill(mdms, campaign: dict) -> str:
-    kind, cid = campaign.get("projectType"), campaign.get("id")
-    if not (kind and cid and campaign.get("startDate") and campaign.get("endDate")):
+    kind, number = campaign.get("projectType"), campaign.get("campaignNumber")
+    if campaign.get("isActive") is False:         # sent again with its old dates when an edit replaces it
+        return "skipped: this version is replaced or cancelled"
+    if campaign.get("parentId") and campaign.get("status") != "created":
+        return "waiting: this edit of a live campaign is not live yet"
+    if not (kind and number and campaign.get("startDate") and campaign.get("endDate")):
         return "waiting: the draft has no type or dates yet"
     every = mdms.records(campaignType=kind)
-    base = next((r["data"] for r in every if r["data"]["campaignId"] == DEFAULT), None)
-    own = next((r["data"] for r in every if r["data"]["campaignId"] == cid), None)
+    base = next((r["data"] for r in every if r["data"]["campaignNumber"] == DEFAULT), None)
+    own = next((r["data"] for r in every if r["data"]["campaignNumber"] == number), None)
     if not (own or base):
         return f"no default rules for campaign type {kind}"
     zone = ZoneInfo((own or base)["timezone"])
     start, end = (datetime.fromtimestamp(campaign[k] / 1000, zone).date() for k in ("startDate", "endDate"))
     dates = {"startDate": str(start), "plannedDays": (end - start).days + 1}
-    if own:                                       # the manager's edits stay; only changed campaign dates are taken over
-        seen = own.get("campaignDates")
-        if seen in (None, dates):
+    seen = {**dates, "live": campaign.get("status") == "created"}
+    auto = {**dates, "campaignDates": seen, "previousRounds": rounds_before(every, number, start)}
+    if own:                                       # the manager's edits stay; only the dates and earlier rounds are filled again
+        if own.get("campaignDates") in (None, seen):
             return "own rules are there already"
-        return "new campaign dates: " + mdms.save(ruleset.check({**own, **dates, "campaignDates": dates, "version": own["version"] + 1}))
-    new = {**base, "campaignId": cid, "campaignNumber": campaign.get("campaignNumber") or "", **dates, "campaignDates": dates, "version": 1,
-           "copiedFromVersion": base["version"], "previousRounds": rounds_before(every, str(start))}
+        return "new dates or status: " + mdms.save(ruleset.check({**own, **auto, "version": own["version"] + 1}))
+    new = {**base, "code": f"{kind}.{number}", "campaignNumber": number, **auto, "version": 1, "copiedFromVersion": base["version"]}
     return "copied from the default rules: " + mdms.save(ruleset.check(new))
 
 
 def main():
     from confluent_kafka import Consumer
-    c = Consumer({"bootstrap.servers": os.environ["KAFKA_BOOTSTRAP"], "group.id": "nba-autofill", "auto.offset.reset": "earliest", "enable.auto.commit": False, "allow.auto.create.topics": True})
+    c = Consumer({"bootstrap.servers": os.environ["KAFKA_BOOTSTRAP"], "group.id": "nba-autofill", "auto.offset.reset": "earliest", "enable.auto.commit": False, "allow.auto.create.topics": True,
+                  "topic.metadata.refresh.interval.ms": 10000})        # a topic made after our start is seen in 10 seconds, not 5 minutes
     c.subscribe(TOPICS)
     print("waiting for campaigns on", ", ".join(TOPICS), flush=True)
     while True:

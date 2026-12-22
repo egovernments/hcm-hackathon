@@ -20,7 +20,7 @@ def run_day(source, results, rules, rules_source, day, as_of=None, model=None, a
     now = datetime.now(ZoneInfo(rules["timezone"]))
     if not as_of and day >= str(now.date() - timedelta(days=1)):
         as_of = now.strftime("%Y-%m-%d %H:%M:%S")                    # a live run: the day's records are still arriving
-    run = {"run_id": str(uuid.uuid4()), "campaign_id": rules["campaignId"], "campaign_type": rules["campaignType"], "feedback_rows": 0, "day": day, "as_of": as_of or "", "rules_hash": ruleset.fingerprint(rules),
+    run = {"run_id": str(uuid.uuid4()), "campaign_number": rules["campaignNumber"], "campaign_type": rules["campaignType"], "feedback_rows": 0, "day": day, "as_of": as_of or "", "rules_hash": ruleset.fingerprint(rules),
            "rule_version": rules["version"], "rules_source": rules_source, "rules": json.dumps(rules, ensure_ascii=False), "started_at": store.now()}
     t = time.time()
     try:
@@ -37,7 +37,7 @@ def run_day(source, results, rules, rules_source, day, as_of=None, model=None, a
                 print("feedback NOT used:", type(e).__name__, e, file=sys.stderr, flush=True)
         run["feedback_rows"] = sum(map(len, past.by_rule.values()))
         by, sheets = defaultdict(list), {}
-        for r in evaluate.actions(sig, F, rules, results.previous(run["campaign_id"], run["rules_hash"], day), past):
+        for r in evaluate.actions(sig, F, rules, results.previous(run["campaign_number"], run["rules_hash"], day), past):
             by[r["facility"]].append(r)
         for code in [c for c in F if c != "_run"]:
             rows = by[code]
@@ -53,7 +53,7 @@ def run_day(source, results, rules, rules_source, day, as_of=None, model=None, a
     except BaseException as e:
         results.log(run, "failed", error=f"{type(e).__name__}: {e}")
         raise
-    sent = publish.publish(results, run["campaign_id"], rules["tenantId"], day, send) if send else 0      # after a failure here: python -m engine.publish
+    sent = publish.publish(results, run["campaign_number"], rules["tenantId"], day, send) if send else 0      # after a failure here: python -m engine.publish
     return {"day": day, "seconds": round(time.time() - t, 1), "facilities": len(sheets), "actions": len(out), "ai_actions": sum(r["action_by"] == "ai" for r in out),
             "severity": dict(Counter(r["severity"] for r in out)), "feedback_rows": run["feedback_rows"], "kafka_messages": sent, "visits_without_facility": F["_run"]["visits_without_facility"]}
 

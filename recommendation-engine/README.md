@@ -27,7 +27,7 @@ pip install -r requirements.txt
 python mdms/load_rules.py                                   # local MDMS only (MDMS_URL)
 python -m engine.autofill                                   # waits for new campaigns
 python -m engine.app_api                                    # http://127.0.0.1:8095/docs
-python -m engine.run --campaign ID --from 2026-02-14 --to 2026-02-14 [--ai-model claude-opus-5-6 --ai-facility CODE --max-calls 3]
+python -m engine.run --campaign NUMBER --from 2026-02-14 --to 2026-02-14 [--ai-model claude-opus-5-6 --ai-facility CODE --max-calls 3]
 python -m pytest tests                                      # needs NBA_PG; also KAFKA_BOOTSTRAP for the Kafka test
 ```
 
@@ -45,7 +45,7 @@ Settings come from the environment, never from a file in this repo:
 
 ## App calls
 
-- `GET /nba/v1/recommendations?campaignId=&day=&facility=` gives the summary, the main numbers and the ranked list.
+- `GET /nba/v1/recommendations?campaignNumber=&day=&facility=` gives the summary, the main numbers and the ranked list.
 - `POST /nba/v1/decisions` takes a list of decisions: `ACCEPTED`, `CHANGED` or `REJECTED`. Changed and rejected need a `reason`; `finalAction` is what the supervisor will do instead. Sending twice is safe.
 
 ## Known limits

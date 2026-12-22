@@ -27,7 +27,7 @@ RULES = {
 PARAMS = {k: v[0] for k, v in RULES.items()}
 COMMON = {"day", "days_left", "days_in_a_row", "coverage", "forecast"}   # known for every rule
 TEXT = {"n", "total", "places", "who", "today"}                          # only in texts: count, children in all places, first 3 places, first 3 teams, "today" or "so far"
-TOP = {"campaignType", "campaignId", "tenantId", "version", "timezone", "targetType", "ageMonths", "status", "penalty", "rules"}
+TOP = {"code", "campaignType", "campaignNumber", "tenantId", "version", "timezone", "targetType", "ageMonths", "status", "penalty", "rules"}
 OWN = {"startDate", "plannedDays", "previousRounds"}                    # only a campaign's own record has these, the default record does not
 PENALTY = {"startSlowly", "changePlanAbove", "examplesForAi"}
 KEYS = {"ruleId", "name", "enabled", "severity", "levels", "params", "issue", "groupIssue", "detail", "planOfAction", "plansByCause", "lowerWhenTargetMet", "lowerWhenCommon", "changeNote"}
@@ -52,9 +52,11 @@ def _check_when(rid, when, facts):
 
 def check(data: dict) -> dict:
     """Stop the run on a bad record: a wrong limit must never silently give a wrong list."""
-    need = TOP if data.get("campaignId") == DEFAULT else TOP | OWN
+    need = TOP if data.get("campaignNumber") == DEFAULT else TOP | OWN
     if need - set(data):
         raise RuleError(f"rule record has no {sorted(need - set(data))}")
+    if data["code"] != f"{data['campaignType']}.{data['campaignNumber']}":
+        raise RuleError(f"code {data['code']!r} is not campaignType.campaignNumber")
     if set(data["penalty"]) != PENALTY or not all(_number(v) and v >= 0 for v in data["penalty"].values()):
         raise RuleError(f"penalty must have {sorted(PENALTY)}")
     if len(data["ageMonths"]) != 2 or not all(map(_number, data["ageMonths"])):
@@ -85,6 +87,9 @@ def check(data: dict) -> dict:
         if not all(ids) or len(set(ids)) != len(ids):
             raise RuleError(f"{rid}: every plan needs its own id")
         texts = [r.get("issue"), r.get("detail"), r.get("planOfAction")] + [x.get("planOfAction") for x in plans]
+        free = [r.get("groupIssue")] + texts[:3] + [x.get("planOfAction") for x in plans if "spare_min" not in x["when"]]
+        if any("{spare" in (t or "") for t in free):
+            raise RuleError(f"{rid}: {{spare}} and {{spare_team}} are known only in a plan with the condition spare_min")
         if not all(texts):
             raise RuleError(f"{rid}: issue, detail and planOfAction texts are needed")
         for t in texts + [r.get("groupIssue") or ""]:
@@ -104,8 +109,8 @@ def from_file(path) -> dict:
     return check(json.loads(Path(path).read_text()))
 
 
-def from_mdms(campaign_id: str, env=None) -> dict:
-    rows = (Mdms(env) if env else Mdms()).records(campaignId=campaign_id)
+def from_mdms(campaign_number: str, env=None) -> dict:
+    rows = (Mdms(env) if env else Mdms()).records(campaignNumber=campaign_number)
     if len(rows) != 1:
-        raise RuleError(f"MDMS has {len(rows)} active rule records for campaign {campaign_id}, expected 1")
+        raise RuleError(f"MDMS has {len(rows)} active rule records for campaign {campaign_number}, expected 1")
     return check(rows[0]["data"])

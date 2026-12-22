@@ -13,7 +13,7 @@ TOPIC = os.environ.get("NBA_TOPIC", "nba-recommendations")
 
 
 def messages(results, campaign: str, tenant: str, day: str) -> list[tuple[str, dict]]:
-    where, rows = f"WHERE campaign_id = {lit(campaign)} AND day = {lit(day)}", defaultdict(list)
+    where, rows = f"WHERE campaign_number = {lit(campaign)} AND day = {lit(day)}", defaultdict(list)
     for r in results.ch.query(f"SELECT * FROM {results.db}.action_list {where} ORDER BY facility, rank"):
         rows[r["facility"]].append({
             "recommendationId": r["recommendation_id"], "rank": r["rank"], "severity": r["Severity"], "ruleId": r["rule_id"], "ruleVersion": r["rule_version"], "planId": r["plan_id"], "penalty": round(r["penalty"], 2),
@@ -21,7 +21,7 @@ def messages(results, campaign: str, tenant: str, day: str) -> list[tuple[str, d
             "aiModel": r["ai_model"], "promptVersion": r["prompt_version"], "areas": r["areas"], "areaNames": r["area_names"], "workers": r["workers"],
             "children": r["children"], "daysInARow": r["days_in_a_row"], "campaignDay": r["campaign_day"], "campaignType": r["campaign_type"]})
     return [(f"{campaign}|{day}|{f['facility']}", {
-        "tenantId": tenant, "campaignId": campaign, "day": day, "facility": f["facility"], "facilityName": f["facility_name"], "runId": f["run_id"], "summary": f["summary"],
+        "tenantId": tenant, "campaignNumber": campaign, "day": day, "facility": f["facility"], "facilityName": f["facility_name"], "runId": f["run_id"], "summary": f["summary"],
         "facts": {k: f[k] for k in ("target", "given", "coverage", "forecast", "plan")}, "recommendations": rows[f["facility"]]})
         for f in results.ch.query(f"SELECT * FROM {results.db}.facility_list {where} ORDER BY facility")]
 

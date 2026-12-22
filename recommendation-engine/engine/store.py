@@ -34,7 +34,7 @@ class Results:
     def previous(self, campaign, rules_hash, day) -> dict:
         """Yesterday's streaks, only from the same rules: a changed limit starts a new count."""
         rows = self.ch.query(f"SELECT facility, rule_id, area, worker_id, max(days_in_a_row) AS n FROM {self.db}.signal WHERE run_id = "
-                             f"(SELECT argMax(run_id, finished_at) FROM {self.db}.run WHERE status = 'success' AND campaign_id = {lit(campaign)} "
+                             f"(SELECT argMax(run_id, finished_at) FROM {self.db}.run WHERE status = 'success' AND campaign_number = {lit(campaign)} "
                              f"AND rules_hash = {lit(rules_hash)} AND day = {lit(str(date.fromisoformat(day) - timedelta(days=1)))}) GROUP BY facility, rule_id, area, worker_id")
         return {(r["facility"], r["rule_id"], r["area"], r["worker_id"]): int(r["n"]) for r in rows}
 
@@ -47,7 +47,7 @@ class Results:
         self.ch.insert(f"{self.db}.ai_answer", [{"sheet_hash": sheet_hash, "model": model, "prompt_version": version, "result": json.dumps(result, ensure_ascii=False)}])
 
     def save(self, run, rules, sig, rows, sheets, names):
-        base = {"run_id": run["run_id"], "campaign_id": run["campaign_id"], "day": run["day"]}
+        base = {"run_id": run["run_id"], "campaign_number": run["campaign_number"], "day": run["day"]}
         ins = lambda t, data: data and self.ch.insert(f"{self.db}.{t}", data)
         on = {r["ruleId"] for r in rules["rules"] if r.get("enabled", True)}
         found = {}
@@ -71,8 +71,8 @@ class Results:
 def output_rows(run, day_no, rows, names) -> list[dict]:
     keep = ("facility", "rank", "severity", "areas", "workers", "days_in_a_row", "source", "ai_model", "prompt_version", "plan_id", "penalty")
     say = lambda text: named(text, names)
-    return [{**{k: r[k] for k in keep}, "recommendation_id": rec_id(run["campaign_id"], run["day"], run["rules_hash"], r), "run_id": run["run_id"],
-             "campaign_id": run["campaign_id"], "campaign_type": run["campaign_type"], "day": run["day"], "campaign_day": day_no, "rule_id": r["rule"], "rule_version": run["rule_version"],
+    return [{**{k: r[k] for k in keep}, "recommendation_id": rec_id(run["campaign_number"], run["day"], run["rules_hash"], r), "run_id": run["run_id"],
+             "campaign_number": run["campaign_number"], "campaign_type": run["campaign_type"], "day": run["day"], "campaign_day": day_no, "rule_id": r["rule"], "rule_version": run["rule_version"],
              "severity_rank": SEVERITIES.index(r["severity"]) + 1, "children": r["children"], "area_names": [names.get(a, a) for a in r["areas"]],
              "issue": say(r["issue"]), "detail": say(r["detail"]), "evidence": json.dumps(r["evidence"]), "standard_action": say(r["action"]),
              "action": say(r["ai_action"] or r["action"]), "action_by": "ai" if r["ai_action"] else "rule", "ai_reason": say(r["ai_reason"]), "created_at": now()} for r in rows]

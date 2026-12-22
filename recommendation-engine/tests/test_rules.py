@@ -49,6 +49,7 @@ OLD = [{f"{FAC}_1": 90, f"{FAC}_2": 300, f"{FAC}_3": 49}, {f"{FAC}_1": 90, f"{FA
 
 def test_community_never_reached_uses_the_lower_round_and_the_last_day_is_critical():
     r = rows(data(history=OLD))[0]
+    assert rows(data(history=OLD + [{}]))[0] == r                                                             # an earlier round without data
     assert [(x["rule"], x["severity"], x["areas"], x["children"]) for x in r] == [("NO_DELIVERIES", "high", [FAC + "_2"], 210)]
     d4 = "2026-02-15"
     assert rows(data(given=390, history=OLD, day=d4), day=d4)[0][0]["severity"] == "critical"

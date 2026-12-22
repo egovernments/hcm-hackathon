@@ -34,7 +34,7 @@ def app(pg, monkeypatch):
     monkeypatch.setenv("NBA_LOCAL", "1")
     monkeypatch.delenv("KAFKA_BOOTSTRAP", raising=False)
     with TestClient(app_api.app) as c:
-        c.list = lambda day=DAY: c.get("/nba/v1/recommendations", params={"campaignId": "camp-1", "day": day, "facility": FAC}, headers=ME)
+        c.list = lambda day=DAY: c.get("/nba/v1/recommendations", params={"campaignNumber": "camp-1", "day": day, "facility": FAC}, headers=ME)
         yield c
 
 
@@ -87,15 +87,15 @@ def test_other_campaign_of_the_same_type_learns_too(go, app):
     go(HARD, "2026-02-13")
     rec = app.list("2026-02-13").json()["recommendations"][0]
     app.post("/nba/v1/decisions", json=[decision(rec, "REJECTED", reason="Not true")], headers=ME)
-    assert go(HARD, DAY, {**RULES, "campaignId": "camp-2"})[0]["feedback_rows"] == 1
-    assert go(HARD, DAY, {**RULES, "campaignId": "camp-3", "campaignType": "OTHER"})[0]["feedback_rows"] == 0
+    assert go(HARD, DAY, {**RULES, "campaignNumber": "camp-2"})[0]["feedback_rows"] == 1
+    assert go(HARD, DAY, {**RULES, "campaignNumber": "camp-3", "campaignType": "OTHER"})[0]["feedback_rows"] == 0
 
 
 def test_decided_recommendation_keeps_its_text(go, app, pg):
     go(HARD)
     rec = app.list().json()["recommendations"][0]
     app.post("/nba/v1/decisions", json=[decision(rec, "ACCEPTED")], headers=ME)
-    m = {"campaignId": "camp-1", "day": DAY, "facility": FAC, "facilityName": "x", "summary": "x", "facts": {}, "runId": str(uuid.uuid4()), "recommendations": [{**rec, "action": "new text", "campaignDay": 3}]}
+    m = {"campaignNumber": "camp-1", "day": DAY, "facility": FAC, "facilityName": "x", "summary": "x", "facts": {}, "runId": str(uuid.uuid4()), "recommendations": [{**rec, "action": "new text", "campaignDay": 3}]}
     app_api.save_message(pg, m)
     assert pg.execute("SELECT action FROM nba.recommendation WHERE recommendation_id = %s", (rec["recommendationId"],)).fetchone()["action"] == rec["action"]
 

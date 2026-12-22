@@ -36,14 +36,14 @@ def setup(pg):
 
 def save_message(pg, m: dict) -> None:
     """One facility's newest list. Reading a message twice changes nothing. A recommendation that already has a decision keeps its old text."""
-    base = {"campaign_id": m["campaignId"], "day": m["day"], "facility": m["facility"], "run_id": m["runId"]}
+    base = {"campaign_number": m["campaignNumber"], "day": m["day"], "facility": m["facility"], "run_id": m["runId"]}
     cols = [*base, *PG_COLS]
     ids = [r["recommendationId"] for r in m["recommendations"]]
     with pg.transaction(), pg.cursor() as c:
-        c.execute("INSERT INTO nba.facility_day (campaign_id, day, facility, facility_name, summary, facts, run_id) VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT (campaign_id, day, facility) "
+        c.execute("INSERT INTO nba.facility_day (campaign_number, day, facility, facility_name, summary, facts, run_id) VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT (campaign_number, day, facility) "
                   "DO UPDATE SET facility_name = excluded.facility_name, summary = excluded.summary, facts = excluded.facts, run_id = excluded.run_id, saved_at = now()",
-                  (m["campaignId"], m["day"], m["facility"], m["facilityName"], m["summary"], Jsonb(m["facts"]), m["runId"]))
-        c.execute("UPDATE nba.recommendation SET is_current = recommendation_id = ANY(%s::uuid[]) WHERE campaign_id = %s AND day = %s AND facility = %s", (ids, m["campaignId"], m["day"], m["facility"]))
+                  (m["campaignNumber"], m["day"], m["facility"], m["facilityName"], m["summary"], Jsonb(m["facts"]), m["runId"]))
+        c.execute("UPDATE nba.recommendation SET is_current = recommendation_id = ANY(%s::uuid[]) WHERE campaign_number = %s AND day = %s AND facility = %s", (ids, m["campaignNumber"], m["day"], m["facility"]))
         if ids:
             c.executemany(f"INSERT INTO nba.recommendation ({', '.join(cols)}) VALUES ({', '.join(['%s'] * len(cols))}) ON CONFLICT (recommendation_id) DO UPDATE SET "
                           + ", ".join(f"{k} = excluded.{k}" for k in cols if k != "recommendation_id")
@@ -117,14 +117,14 @@ def health():
 
 
 @app.get("/nba/v1/recommendations")
-def recommendations(campaignId: str, day: date, facility: str, _=Depends(user)):
+def recommendations(campaignNumber: str, day: date, facility: str, _=Depends(user)):
     with connect() as pg:
-        head = pg.execute("SELECT facility, facility_name, summary, facts, saved_at FROM nba.facility_day WHERE campaign_id = %s AND day = %s AND facility = %s", (campaignId, day, facility)).fetchone()
+        head = pg.execute("SELECT facility, facility_name, summary, facts, saved_at FROM nba.facility_day WHERE campaign_number = %s AND day = %s AND facility = %s", (campaignNumber, day, facility)).fetchone()
         if not head:
             raise HTTPException(404, "no list for this facility and day yet")
         rows = pg.execute(f"""SELECT {', '.join(f'r.{k} AS "{v}"' for k, v in PG_COLS.items())}, d.decision, d.final_action AS "finalAction", d.reason AS "decisionReason"
             FROM nba.recommendation r LEFT JOIN LATERAL (SELECT * FROM nba.decision x WHERE x.recommendation_id = r.recommendation_id ORDER BY received_at DESC, decided_at DESC LIMIT 1) d ON true
-            WHERE r.campaign_id = %s AND r.day = %s AND r.facility = %s AND r.is_current ORDER BY r.rank""", (campaignId, day, facility)).fetchall()
+            WHERE r.campaign_number = %s AND r.day = %s AND r.facility = %s AND r.is_current ORDER BY r.rank""", (campaignNumber, day, facility)).fetchall()
     return {"facility": head["facility"], "facilityName": head["facility_name"], "day": day, "summary": head["summary"], "facts": head["facts"], "updatedAt": head["saved_at"], "recommendations": rows}
 
 

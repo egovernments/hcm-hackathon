@@ -1,6 +1,6 @@
-"""Rule records in MDMS. One schema, two kinds of record:
-  campaignId = DEFAULT      the default rules of a campaign type
-  campaignId = <campaign>   that campaign's own copy, made automatically; the campaign manager can edit it"""
+"""Rule records in MDMS. One schema, two kinds of record. The key is code = <campaignType>.<campaignNumber>:
+  campaignNumber = DEFAULT    the default rules of a campaign type
+  campaignNumber = <number>   that campaign's own copy, made automatically; the campaign manager can edit it"""
 import json
 import os
 import time
@@ -50,7 +50,7 @@ class Mdms:
 
     def save(self, data: dict) -> str:
         """Create or change one record and wait until it can be read: MDMS answers first, and saves later through Kafka and the persister."""
-        key = {k: data[k] for k in ("campaignType", "campaignId")}
+        key = {"code": data["code"]}
         old = self.records(**key)
         if old and old[0]["data"] == data:
             return "no change"

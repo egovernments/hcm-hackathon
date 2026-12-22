@@ -1,6 +1,7 @@
 {
+  "code": "AZT.DEFAULT",
   "campaignType": "AZT",
-  "campaignId": "DEFAULT",
+  "campaignNumber": "DEFAULT",
   "version": 2,
   "tenantId": "kb",
   "timezone": "Asia/Kolkata",

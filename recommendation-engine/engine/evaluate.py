@@ -106,7 +106,7 @@ def signals(f: dict, rules: dict, day: str) -> tuple[list[dict], dict]:
                 F[code]["missed_areas"].append((m["area"], m["missed"]))
 
     # Expected children per community = the lower of the earlier rounds. Early in the round most communities are simply not due yet.
-    p, old = P.get("NO_DELIVERIES"), f["history"]
+    p, old = P.get("NO_DELIVERIES"), [h for h in f["history"] if h]          # a round without data must not switch the rule off
     expected = {a: min(h[a] for h in old) for a in set(old[0]).intersection(*old[1:])} if old else {}
     if p and judged >= p["from_day"]:
         worked = {(c, r["area"]) for c, r in today if r["given"]}
