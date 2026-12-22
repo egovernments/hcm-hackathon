@@ -69,7 +69,9 @@ export const FIXTURE_HOUSEHOLD = {
   lat: -13.234567,
   lng: 34.567891,
   // The tenant's own, so the duplicate check finds it as it would on the sandbox.
-  boundaryCode: 'IN_KA_001_001_001_0001',
+  get boundaryCode(): string | undefined {
+    return tenantBoundaryCode();
+  },
 } as const;
 
 export class FixtureHcmClient implements HcmClient {

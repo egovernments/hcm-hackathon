@@ -26,7 +26,6 @@ import { createApp } from '../index';
 import { pgConfigFor, probeDatabase, probeHcm } from '../health';
 import { checkDuplicate, DUPLICATE_SPOKEN, effectiveRadiusM } from '../duplicate';
 import { boundaryHints, clearBoundaryHints } from '../duplicate/hints';
-import { currentTenantId } from '../../config';
 import { tenantBoundaryCode } from './boundary';
 import { getVisit, saveVisit, visitRecord, visitStoreError, visitStorePath } from '../db/visits';
 import type {
@@ -38,7 +37,7 @@ import type {
   VisitCapture,
   VisitResult,
 } from '../../contracts';
-import { loadTenantConfig } from '../../config';
+import { currentTenantId, loadTenantConfig, type TenantConfig } from '../../config';
 import { loadDotEnv } from './env';
 import { HcmError } from './client';
 import type { HcmClient, HcmTaskStatus, NearbyHousehold, VisitReceipt } from './client';
@@ -102,10 +101,21 @@ const HUNDRED_METRES_AWAY = { lat: DOOR.lat + 0.0009, lng: DOOR.lng, accuracyM: 
  * Note this is NOT the boundary the SMC projects carry - those hold codes like
  * `OzQoGbRMhHfim2TlYUK9Lf`, which the boundary service does not know at all.
  */
-const BOUNDARY_CODE = 'IN_KA_020_001_002_0005';
+const BOUNDARY_CODE = (): string => smokeConfig().boundaryCode;
 
 /** The SMC campaign's project type. Shared with the older `SMCKarnataka`. */
-const SMC_PROJECT_TYPE = 'MR-DN';
+const SMC_PROJECT_TYPE = (): string => smokeConfig().smcProjectType;
+
+/** The smoke's own values, from the tenant file's `smoke` block. */
+function smokeConfig(): { boundaryCode: string; smcProjectType: string } {
+  const smoke = (loadTenantConfig() as TenantConfig & {
+    smoke?: { boundaryCode?: string; smcProjectType?: string };
+  }).smoke;
+  if (!smoke?.boundaryCode || !smoke.smcProjectType) {
+    throw new Error('tenant config has no smoke.boundaryCode and smoke.smcProjectType');
+  }
+  return { boundaryCode: smoke.boundaryCode, smcProjectType: smoke.smcProjectType };
+}
 
 /** The campaign this build is pointed at, created by the organisers on 22 Dec. */
 const CAMPAIGN_NAME = 'Dastak_Dec_2026';
@@ -749,7 +759,7 @@ async function phaseA(state: SmokeState): Promise<void> {
     assert((res.Project ?? []).length > 0, 'no projects at all in tenant kb');
 
     const counts: string[] = [];
-    for (const type of [SMC_PROJECT_TYPE, 'AZT']) {
+    for (const type of [SMC_PROJECT_TYPE(), 'AZT']) {
       const typed = await client.rawPost<{ TotalCount?: number; Project?: unknown[] }>(
         HCM_PATHS.projectSearch,
         { Projects: [{ tenantId: TENANT(), projectType: type }] },
@@ -821,7 +831,7 @@ async function phaseA(state: SmokeState): Promise<void> {
         lat: DOOR.lat,
         lng: DOOR.lng,
         accuracyM: DOOR.accuracyM,
-        boundaryCode: BOUNDARY_CODE,
+        boundaryCode: BOUNDARY_CODE(),
         landmark: 'Dastak smoke test',
       }));
     state.householdId = household.id;
@@ -901,12 +911,12 @@ async function phaseA(state: SmokeState): Promise<void> {
     // about a threshold - just the number, recorded where it can be checked.
     const unscoped = await timed(() => client.searchHouseholdsNear(DOOR.lat, DOOR.lng, 30));
     const scoped = await timed(() =>
-      client.searchHouseholdsNear(DOOR.lat, DOOR.lng, 30, BOUNDARY_CODE),
+      client.searchHouseholdsNear(DOOR.lat, DOOR.lng, 30, BOUNDARY_CODE()),
     );
     assert(scoped.ms < unscoped.ms, 'the boundary-scoped search was not faster');
     return (
       `unscoped ${unscoped.ms} ms (${unscoped.value.length} found), ` +
-      `scoped to ${BOUNDARY_CODE} ${scoped.ms} ms (${scoped.value.length} found)`
+      `scoped to ${BOUNDARY_CODE()} ${scoped.ms} ms (${scoped.value.length} found)`
     );
   });
 
@@ -1068,7 +1078,7 @@ async function findSmcProject(client: LiveHcmClient): Promise<SmcProject | null>
   try {
     const res = await client.rawPost<{ Project?: SmcProject[]; TotalCount?: number }>(
       HCM_PATHS.projectSearch,
-      { Projects: [{ tenantId: TENANT(), projectType: SMC_PROJECT_TYPE }] },
+      { Projects: [{ tenantId: TENANT(), projectType: SMC_PROJECT_TYPE() }] },
       'search SMC projects',
       { tenantId: TENANT(), limit: 1, offset: 0 },
     );
@@ -1311,7 +1321,7 @@ async function phaseB(state: SmokeState, project: SmcProject): Promise<void> {
         resources: [{ productVariantId, quantity: 1, isDelivered: true }],
         lat: DOOR.lat,
         lng: DOOR.lng,
-        boundaryCode: BOUNDARY_CODE,
+        boundaryCode: BOUNDARY_CODE(),
         additionalFields: { scenario: 'normal_delivery', source: 'dastak-smoke' },
       });
       noteCreated('project task (delivered)', task.clientReferenceId, task.id);
@@ -1342,7 +1352,7 @@ async function phaseB(state: SmokeState, project: SmcProject): Promise<void> {
         resources: [],
         lat: DOOR.lat,
         lng: DOOR.lng,
-        boundaryCode: BOUNDARY_CODE,
+        boundaryCode: BOUNDARY_CODE(),
         additionalFields: { scenario: 'refusal', source: 'dastak-smoke' },
       });
       noteCreated('project task (refusal)', task.clientReferenceId, task.id);
@@ -1520,7 +1530,7 @@ async function phaseB(state: SmokeState, project: SmcProject): Promise<void> {
         resources: [{ productVariantId: spaq1.productVariantId, quantity: 1, isDelivered: true }],
         lat: DOOR.lat,
         lng: DOOR.lng,
-        boundaryCode: BOUNDARY_CODE,
+        boundaryCode: BOUNDARY_CODE(),
       });
       noteCreated('task (11-month probe)', task.clientReferenceId, task.id);
       return `YES - ${task.status}, 1 x ${spaq1.productVariantId}, dateOfBirth ${dob}`;
@@ -1655,7 +1665,11 @@ const PHASE_C_FIXTURES = [
  * is not actually over them — HCM does not check one against the other — so
  * the coordinate is the honest part and the boundary is the campaign's.
  */
-const CAMPAIGN_BOUNDARY = 'IN_KA_001_001_001_0001';
+const CAMPAIGN_BOUNDARY = (): string => {
+  const code = tenantBoundaryCode();
+  if (!code) throw new Error('tenant config has no boundaryCode');
+  return code;
+};
 
 /** Visit ids for Phase C. Fixed, so a tenth run writes what the first did. */
 const phaseCVisitId = (fixture: string): string => `${VISIT_ID}-${fixture.slice(0, 3)}`;
@@ -1737,7 +1751,7 @@ function resultFromFixture(fixture: FixtureFile): VisitResult {
       headName: expected.headName,
       memberCount: expected.memberCount,
       landmark: '',
-      boundaryCode: CAMPAIGN_BOUNDARY,
+      boundaryCode: CAMPAIGN_BOUNDARY(),
       lat: capture.gps.lat,
       lng: capture.gps.lng,
     },
