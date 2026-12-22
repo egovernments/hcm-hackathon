@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ACTORS, CONTEXT_FIELDS, REASONS, STATUS, TRAIL_ACTION, CONTACT, ACTION_TYPES } from "../utils/constants.js";
-import { fillHours, formatDateTime, formatEvidence, formatTime, formatDate, plural, safeEvidence } from "../utils/format.js";
+import { fillHours, formatDateTime, formatEvidence, formatDate, plural, safeEvidence } from "../utils/format.js";
 import { Button } from "./ui.jsx";
 
 /** Measured value against the rule's limit, as a bar with a limit marker. */
@@ -79,7 +79,7 @@ export function Trail({ trail = [], tz, limit }) {
               <span className="step">{step}</span>
             </div>
             <div className="when">
-              {formatTime(e.at, tz)} · {e.actor_label || ACTORS[e.actor] || e.actor}
+              {formatDateTime(e.at, tz)} · {e.actor_label || ACTORS[e.actor] || e.actor}
             </div>
             {e.reason_code && <div className="note">Reason: {REASONS[e.reason_code] || e.reason_code}</div>}
             {e.note && <div className="note">{e.note}</div>}

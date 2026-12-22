@@ -77,7 +77,7 @@ Nine of them read a small made-up HCM database: day limits, duplicates, other ca
 
 The newest ones cover the run loop when a database is away, the working hours limit, deadlines, what anyone can do without signing in, and requests that are too large or malformed.
 
-Run `npm test` in the `web` folder. The 19 tests cover sign-in, read-only flags, the fields each move needs, conflicting edits, hidden evidence and hourly counts.
+Run `npm test` in the `fieldwatch-ui` folder. The 19 tests cover sign-in, read-only flags, the fields each move needs, conflicting edits, hidden evidence and hourly counts.
 
 ## Security
 

@@ -3,7 +3,7 @@ import { Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-route
 import { Button, Modal, Notice, useToast } from "./ui.jsx";
 import { useHealth, useLiveUpdates, useLogout, useMe, useReplay, useReplayControl } from "../hooks/fieldwatch/index.js";
 import { API_MODE } from "../services/http.js";
-import { ROLES, SPEEDS } from "../utils/constants.js";
+import { LEVELS, ROLES, SPEEDS } from "../utils/constants.js";
 import { formatDate, formatTime, initials } from "../utils/format.js";
 
 const SessionContext = createContext(null);
@@ -107,7 +107,8 @@ function Header({ me, live }) {
   const mode = MODE_PILL[API_MODE];
   const status = LIVE_PILL[live] || LIVE_PILL.connecting;
   const areas = me.all_areas ? "All areas" : me.areas.map((a) => a.name).join(", ") || "No areas";
-  const userLine = [ROLES[me.role], areas].filter(Boolean).join(" · ");
+  // FIELDWATCH_ROLES can rename the engine's role codes, so fall back to the level's name.
+  const userLine = [ROLES[me.role] || LEVELS[me.level], areas].filter(Boolean).join(" · ");
   const logout = useLogout();
   const navigate = useNavigate();
   return (

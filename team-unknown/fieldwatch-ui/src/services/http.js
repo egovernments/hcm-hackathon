@@ -3,7 +3,7 @@ import { ApiError } from "./errors.js";
 /** True when the app answers from the in-browser mock instead of the engine. */
 export const USE_MOCK = import.meta.env.VITE_USE_MOCK !== "false";
 
-/** "full": the mock answers the whole contract; "engine": only what the engine has built. */
+/** "full": the mock answers every call; "engine": only what the engine has built. */
 export const MOCK_PROFILE = USE_MOCK ? (import.meta.env.VITE_MOCK_PROFILE === "engine" ? "engine" : "full") : null;
 
 /** The "engine" mock has no sign-in calls: the chosen demo user stays in this tab. */

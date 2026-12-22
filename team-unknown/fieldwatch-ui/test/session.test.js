@@ -31,6 +31,21 @@ test("signs in, then sends the token on api calls only", async () => {
   expect(sent.map((r) => r.headers.Authorization)).toEqual([undefined, undefined, `Bearer ${TOKEN}`, undefined]);
 });
 
+test("takes the role and level of the user's highest assignment", async () => {
+  answers["/api/login"] = () => reply(200, {
+    ...LOGIN, areas: ["d1/", "d2/b1/"],
+    assignments: [
+      { area_path: "d1/", level: 2, role: "DISTRICT_SUPERVISOR" },
+      { area_path: "d2/b1/", level: 1, role: "FIELD_SUPERVISOR" },
+    ],
+  });
+  expect(await signIn()).toMatchObject({ user_id: "s1", role: "DISTRICT_SUPERVISOR", level: 2, permissions: { edit_rules: false } });
+});
+
+test("a user with no assignments has no role or level", async () => {
+  expect(await signIn()).toMatchObject({ role: null, level: null, areas: [{ area_path: "d1/b1/" }] });
+});
+
 test("keeps the token out of browser storage", async () => {
   await signIn();
   expect(JSON.stringify({ ...sessionStorage, ...localStorage }) + document.cookie).not.toContain(TOKEN);

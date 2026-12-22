@@ -48,7 +48,7 @@ function Overview({ summary, brief, filters, onFilter }) {
             </button>
           );
         })}
-        {/* Proposed in the contract; the engine's summary does not have it yet. */}
+        {/* Proposed by the dashboard; the engine's summary does not have it yet. */}
         {s.overdue !== undefined && (
           <div className={`fw-counter overdue ${s.overdue > 0 ? "alert" : ""}`}>
             <b className="fw-num">{s.overdue}</b>

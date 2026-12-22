@@ -1,10 +1,10 @@
-// In-browser mock of the FieldWatch engine API (see api-contract/openapi.yaml).
+// In-browser mock of the FieldWatch engine API.
 // It keeps the rules the engine sets: allowed moves, required fields, the
 // engine's error codes and their order, row_version conflicts, timers. State
 // lives in memory, so a page reload starts the demo day again.
 //
 // Two profiles (VITE_MOCK_PROFILE):
-//   full   every call in the contract, with access by area and level, a
+//   full   every call the dashboard uses, with access by area and level, a
 //          replay clock, escalation, emails, rules, suggestions and metrics.
 //   engine only what the engine on the engine-starter branch answers today:
 //          the flag calls, its exact fields, no sign-in (every step is
@@ -388,7 +388,7 @@ function explanation(f) {
 }
 
 // Evidence keys. The engine has built delivery_rate only; the others are
-// what the dashboard proposes (api-contract/README.md lists them).
+// what the dashboard proposes (EVIDENCE_LABELS in utils/constants.js labels them).
 function evidence(f) {
   const m = f.measured;
   const p = f.rule_params;

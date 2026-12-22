@@ -1,11 +1,11 @@
-// One function per call in api-contract/openapi.yaml. Screens never call
+// One function per engine API call. Screens never call
 // fetch directly, so swapping the mock for the engine changes nothing here.
 
 import { LOCAL_SESSION, USE_MOCK, api, query } from "../http.js";
 import * as engine from "./engineSession.js";
 import * as local from "./localSession.js";
 
-/** Who keeps the session outside the full mock; null when the contract's own calls do. */
+/** Who keeps the session outside the full mock; null when the API's own calls do. */
 const session = USE_MOCK ? (LOCAL_SESSION ? local : null) : engine;
 
 export const FieldWatchService = {

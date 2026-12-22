@@ -39,7 +39,7 @@ fieldwatch:
     max-failures: 5
     lockout: 30m   # same cool-down as egov-user
     # HCM role codes for levels 1, 2 and 3. Shown to the dashboard; access still uses the level.
-    roles: ${FIELDWATCH_ROLES:FIELD_SUPERVISOR,DISTRICT_SUPERVISOR,NATIONAL_SUPERVISOR}
+    roles: ${FIELDWATCH_ROLES:FIELD_SUPERVISOR,DISTRICT_SUPERVISOR,CAMPAIGN_MANAGER}
   # Demo supervisors made from the campaign's areas. All of them sign in with one password hash.
   demo:
     enabled: ${FIELDWATCH_DEMO:false}

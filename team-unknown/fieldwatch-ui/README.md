@@ -1,4 +1,4 @@
-# FieldWatch dashboard (web)
+# FieldWatch dashboard (fieldwatch-ui)
 
 The supervisor dashboard for **FieldWatch**, hackathon use case 05 (Field
 Activity & Anomaly Flags), Team Unknown. It shows flags worth checking, walks
@@ -6,9 +6,9 @@ each flag from *New* to *Closed* or *Dismissed* with an audit trail, lets rules
 owners tune thresholds without code, and shows how fast flags are handled.
 
 The engine (Spring Boot and Postgres, reading ClickHouse) is in
-[`../../fieldwatch`](../../fieldwatch/README.md). It has built sign-in and the flag calls; the
+[`../fieldwatch`](../fieldwatch/README.md). It has built sign-in and the flag calls; the
 stream, replay, rules, suggestions and metrics are still to come. The
-dashboard calls the API in [`../api-contract/openapi.yaml`](../api-contract/openapi.yaml)
+dashboard calls the engine's API (the engine lists the calls it has at `/docs`)
 and copes with the calls that are not built yet.
 
 ## Run it
@@ -28,7 +28,7 @@ it works offline with no backend.
 
 | Mode | Set in `.env.local` | Header shows | What answers |
 |---|---|---|---|
-| Mock (default) | nothing | Mock API | The whole contract, mocked: replay clock, access by area and level, escalation, emails, rules, suggestions, scoreboard |
+| Mock (default) | nothing | Mock API | Every call the dashboard uses, mocked: replay clock, access by area and level, escalation, emails, rules, suggestions, scoreboard |
 | Mock: engine today | `VITE_MOCK_PROFILE=engine` | Mock: engine today | Only the engine's flag calls, with their exact fields and error codes. No passwords or access by area |
 | Engine | `VITE_USE_MOCK=false` | Engine | The FieldWatch engine, through the dev server's proxy |
 
@@ -40,7 +40,7 @@ git-ignored; never commit either.
 1. Start the engine (see its README); by default it listens on
    `http://localhost:8080`. It needs at least one user in
    `FIELDWATCH_AUTH_USERS`, with areas in its `assignment` table.
-2. In `web/.env.local`:
+2. In `fieldwatch-ui/.env.local`:
 
    ```bash
    VITE_USE_MOCK=false
@@ -134,7 +134,7 @@ src/
     http.js                   one api() call: mock or fetch; the mode flags
     errors.js                 ApiError, notBuilt()
     fieldwatch/
-      FieldWatchService.js    one function per contract operation
+      FieldWatchService.js    one function per API call
       engineSession.js        sign-in against the engine, and its health check
       localSession.js         the tab-only demo sign-in of the engine-today mock
       stream.js               Server-Sent Events, the mock's subscription, or polling
