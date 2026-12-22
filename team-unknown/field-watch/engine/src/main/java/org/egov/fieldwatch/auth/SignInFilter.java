@@ -45,7 +45,7 @@ class SignInFilter extends OncePerRequestFilter {
             return;
         }
         String userId = session.get().userId();
-        request.setAttribute(Viewer.ATTRIBUTE, new Viewer(userId, assignments.areasOf(userId)));
+        request.setAttribute(Viewer.ATTRIBUTE, new Viewer(userId, assignments.of(userId)));
         chain.doFilter(request, response);
     }
 

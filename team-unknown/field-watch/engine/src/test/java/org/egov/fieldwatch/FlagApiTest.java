@@ -57,7 +57,7 @@ class FlagApiTest {
         db.sql("INSERT INTO assignment VALUES ('s1','d1/b1/a1/',1,'s1@example.org'), ('s10','d1/b1/a10/',1,'s10@example.org'), ('d','d1/',2,'d@example.org')").update();
         assertThat(findings.save(finding(21), NOW)).isTrue();
         id = db.sql("SELECT id FROM flag").query(Long.class).single();
-        token = TestUsers.signIn(mvc, "d");
+        token = TestUsers.signIn(mvc, "s1"); // field supervisor of the flag's area, so they can act on it at once
     }
 
     Finding finding(int count) {

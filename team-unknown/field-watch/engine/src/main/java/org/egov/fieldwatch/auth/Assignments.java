@@ -13,8 +13,8 @@ class Assignments {
         this.db = db;
     }
 
-    List<String> areasOf(String userId) {
-        return db.sql("SELECT area_path FROM assignment WHERE user_id = ? ORDER BY area_path")
-                .param(userId).query(String.class).list();
+    List<Viewer.Area> of(String userId) {
+        return db.sql("SELECT area_path, level FROM assignment WHERE user_id = ? ORDER BY area_path, level")
+                .param(userId).query((rs, n) -> new Viewer.Area(rs.getString(1), rs.getInt(2))).list();
     }
 }

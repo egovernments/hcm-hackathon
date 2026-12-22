@@ -84,6 +84,9 @@ class FlagService {
 
     private FlagRepository.Current editable(long id, int rowVersion, Viewer viewer) {
         FlagRepository.Current flag = flags.lock(id, viewer).orElseThrow(FlagService::notFound);
+        if (!viewer.canAct(flag.areaPath(), flag.level())) {
+            throw new ApiException(403, "NOT_ESCALATED", "This flag has not been escalated to your level. You can read it, but not change it.");
+        }
         if (flag.rowVersion() != rowVersion) {
             throw new ApiException(409, "CHANGED", "Someone else changed this flag. Reload it.");
         }
