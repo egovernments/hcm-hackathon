@@ -48,9 +48,9 @@ Five steps. The worker's hands never leave their work.
 
 The worker says **"dastak"** at the door. The phone grabs a still of the
 doorway, takes a GPS fix, and checks whether a household has already been
-served within 30 metres. The earphone answers in one line — *"clear, go
-ahead"*, or *"possible repeat — three nets here on Tuesday. Same house or
-new?"* The worker says **"same"** or **"new"** and gets on with it.
+served within 30 metres. The earphone answers in one line: it is clear to go
+ahead, or a household was already recorded here. The worker then says
+**"Dastak revisit"** or **"Dastak new house"** and gets on with it.
 
 The check informs; it never blocks. The worker is standing at the door and
 can see what the database cannot.
@@ -82,9 +82,10 @@ a mandatory field nobody said, an SOP message that was skipped, a delivery
 that does not add up, or evidence the camera never caught. **System-generated
 fields are never asked** — Dastak will not read out an individual ID.
 
-### 5. "Okay" — file it
+### 5. "Dastak confirm" — file it
 
-The worker says **"okay"**. Dastak writes the household, the individuals, the
+The worker says **"Dastak confirm"**. "Okay" is ordinary speech and files
+nothing. Dastak writes the household, the individuals, the
 household members, the project beneficiary and the delivery task to HCM. If
 the door could not be completed at all — nobody in, turned away at the
 threshold, plainly not eligible — the shortcut is **"dastak skip"**, which
