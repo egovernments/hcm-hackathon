@@ -62,14 +62,14 @@ function ruleText(rule) {
 }
 
 let inFlight = 0;
-async function api(path, { method = "GET", body, programme } = {}) {
+async function api(path, { method = "GET", body, programme, wait = 20000 } = {}) {
   const headers = {};
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (programme) headers["X-Programme-Id"] = programme;
   const key = sessionStorage.getItem("accessKey");
   if (key) headers["X-Access-Key"] = key;
   const stop = new AbortController();
-  const timer = setTimeout(() => stop.abort(), 20000);
+  const timer = setTimeout(() => stop.abort(), wait);
   inFlight++;
   let res;
   try {
@@ -367,7 +367,7 @@ async function workerScreen() {
   const delivered = (t) => t.hcm_status === "DELIVERED" || t.hcm_status === "ADMINISTRATION_SUCCESS";
 
   const record = async (task, status, label) => {
-    await api(`/tasks/${encodeURIComponent(task.id)}/outcome`, { method: "POST", body: { status, date: store.day } });
+    await api(`/tasks/${encodeURIComponent(task.id)}/outcome`, { method: "POST", body: { status, date: store.day }, wait: 90000 });   // saving to HCM is read back, which takes a while
     toast(`Recorded: ${task.product} × ${task.quantity}, ${label}.`);
     await render();
   };

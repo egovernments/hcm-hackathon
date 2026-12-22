@@ -2,6 +2,9 @@
 
 Lessons from the write test on the sandbox, applied here:
   * a create call can return success for a record that is never stored, so every write is read back
+  * a search by client reference id alone can find a record that was accepted but never stored, so records
+    that belong to a project are read back through a search by project
+  * each record needs its own address: a task that reuses the individual's address is accepted, then dropped
   * records are linked by client reference id, not by server id
   * error bodies can contain the auth token, so only the error code and message are kept
 """
@@ -64,6 +67,21 @@ class HcmClient:
             time.sleep(2)
         return False
 
+    def _stored_in_project(self, path: str, key: str, out_key: str, project_id: str, client_reference_id: str,
+                           since_ms: int, tries: int = 8) -> bool:
+        """Look for the record among the project's recent ones. This search reads what HCM actually stored."""
+        page = {"tenantId": self.s.hcm_tenant, "limit": 200, "offset": 0, "lastChangedSince": since_ms}
+        for _ in range(tries):
+            found = self._post(path, {key: {"projectId": [project_id]}}, page).get(out_key) or []
+            if any(r.get("clientReferenceId") == client_reference_id for r in found):
+                return True
+            time.sleep(2)
+        return False
+
+    def _address(self, boundary_code: str) -> dict:
+        return {"tenantId": self.s.hcm_tenant, "clientReferenceId": str(uuid.uuid4()), "type": "PERMANENT",
+                "locality": {"code": boundary_code}}
+
     def save_delivery(self, project_id: str, boundary_code: str, product_variant_id: str, quantity: float,
                       status: str, date_of_birth: str, gender: str, when_ms: int) -> dict:
         """Register a beneficiary in the programme's project and save one delivery against it.
@@ -73,12 +91,11 @@ class HcmClient:
         """
         tenant = self.s.hcm_tenant
         note = {"schema": "Task", "version": 1, "fields": [{"key": "source", "value": "integrated-delivery"}]}
-        address = {"tenantId": tenant, "clientReferenceId": str(uuid.uuid4()), "type": "PERMANENT",
-                   "locality": {"code": boundary_code}}
+        started = int(time.time() * 1000) - 60000
         ind_ref, ben_ref, task_ref = (str(uuid.uuid4()) for _ in range(3))
         self._post("/individual/v1/_create", {"Individual": {
             "tenantId": tenant, "clientReferenceId": ind_ref, "name": {"givenName": "Beneficiary", "familyName": ind_ref[:8]},
-            "dateOfBirth": date_of_birth, "gender": gender or "OTHER", "address": [address],
+            "dateOfBirth": date_of_birth, "gender": gender or "OTHER", "address": [self._address(boundary_code)],
             "identifiers": [{"identifierType": "DEFAULT", "identifierId": str(uuid.uuid4()),
                              "clientReferenceId": str(uuid.uuid4())}]}})
         if not self._stored("/individual/v1/_search", "Individual", "Individual", ind_ref):
@@ -86,15 +103,16 @@ class HcmClient:
         self._post("/project/beneficiary/v1/_create", {"ProjectBeneficiary": {
             "tenantId": tenant, "projectId": project_id, "clientReferenceId": ben_ref,
             "beneficiaryClientReferenceId": ind_ref, "dateOfRegistration": when_ms}})
-        if not self._stored("/project/beneficiary/v1/_search", "ProjectBeneficiary", "ProjectBeneficiaries", ben_ref):
+        if not self._stored_in_project("/project/beneficiary/v1/_search", "ProjectBeneficiary", "ProjectBeneficiaries",
+                                       project_id, ben_ref, started):
             raise HcmError("HCM accepted the registration but did not store it")
         created = self._post("/project/task/v1/_create", {"Task": {
             "tenantId": tenant, "projectId": project_id, "clientReferenceId": task_ref,
-            "projectBeneficiaryClientReferenceId": ben_ref, "status": status, "address": address,
+            "projectBeneficiaryClientReferenceId": ben_ref, "status": status, "address": self._address(boundary_code),
             "plannedStartDate": when_ms, "plannedEndDate": when_ms, "actualStartDate": when_ms,
             "actualEndDate": when_ms, "createdDate": when_ms, "additionalFields": note,
             "resources": [{"tenantId": tenant, "clientReferenceId": str(uuid.uuid4()),
                            "productVariantId": product_variant_id, "quantity": quantity,
                            "isDelivered": status in ("DELIVERED", "ADMINISTRATION_SUCCESS")}]}})
-        stored = self._stored("/project/task/v1/_search", "Task", "Tasks", task_ref)
+        stored = self._stored_in_project("/project/task/v1/_search", "Task", "Tasks", project_id, task_ref, started)
         return {"task_id": (created.get("Task") or {}).get("id"), "client_reference_id": task_ref, "stored": stored}

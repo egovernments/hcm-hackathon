@@ -6,6 +6,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Optional
 
+import httpx
 from fastapi import Request, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -306,7 +307,8 @@ def task_outcome(task_id: str, body: OutcomeIn):
 def _save_to_hcm(task, programme, on: str) -> None:
     household = state.households[task.household_id]
     member = next((m for m in household.members if m.id == task.member_id), None)
-    if member is None or not task.product_variant_id:
+    variant = programme.hcm_variants.get(task.product) or task.product_variant_id
+    if member is None or not variant:
         task.hcm_stored = False      # household-level deliveries are not written yet: the member link is unsolved
         return
     born = date.fromisoformat(on)
@@ -314,13 +316,14 @@ def _save_to_hcm(task, programme, on: str) -> None:
     year, month = born.year - (months // 12), born.month - (months % 12)
     if month < 1:
         year, month = year - 1, month + 12
-    code = next((c for c, cells in programme.boundaries.items() if household.cell in cells), None)
+    # the live HCM is another tenant with its own boundary codes; the planning-side code would be refused there
+    code = programme.hcm_boundary_code or next((c for c, cells in programme.boundaries.items() if household.cell in cells), None)
     try:
         saved = HcmClient(settings).save_delivery(
-            programme.hcm_project_id, code, task.product_variant_id, task.quantity, task.hcm_status,
+            programme.hcm_project_id, code, variant, task.quantity, task.hcm_status,
             f"01/{month:02d}/{year}", member.gender, int(time.time() * 1000))
         task.hcm_task_id, task.hcm_stored = saved["task_id"], saved["stored"]
-    except HcmError as err:
+    except (HcmError, httpx.HTTPError, KeyError, ValueError) as err:      # the result is kept here either way
         task.hcm_stored = False
         planner.log(state, "hcm_write_failed", task_id=task.id, error=str(err)[:200])
 

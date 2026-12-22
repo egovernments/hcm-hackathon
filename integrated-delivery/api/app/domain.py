@@ -37,6 +37,8 @@ class Programme:
     carry_units: float           # load of one delivered unit, in the worker's carry units
     boundaries: dict             # boundary code -> set of H3 cells (working resolution)
     hcm_project_id: Optional[str] = None   # project in the live HCM that deliveries are saved against
+    hcm_boundary_code: Optional[str] = None                 # boundary code the live HCM knows, for saved records
+    hcm_variants: dict = field(default_factory=dict)        # product name -> product variant id in the live HCM
 
     @property
     def cells(self) -> set:

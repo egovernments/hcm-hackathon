@@ -5,18 +5,23 @@
   "maxHouseholds": 15,
   "workersPerProgramme": 2,
   "stockScale": 1.0,
+  "hcm": {"note": "Where deliveries are saved: one project per programme in the live sandbox HCM, which uses its own boundary and product codes.",
+          "boundaryCode": "IN_KA_001_010_001_0001"},
   "programmes": [
     {"id": "SMC", "name": "Seasonal malaria chemoprevention", "projectType": "MR-DN", "primary": true,
      "localities": ["IN_BR_015_011_004_0009"], "staffBoundaries": ["IN_BR_015_011_004"],
-     "needsColdChain": false, "carryUnits": 0.1, "hcmProjectId": null},
+     "needsColdChain": false, "carryUnits": 0.1, "hcmProjectId": "9c1eea94-14fe-4da4-8eaf-cda5fc729c22",
+     "hcmProductVariants": {"SPAQ 1": "PVAR-2024-09-23-000001", "SPAQ 2": "PVAR-2024-09-23-000002"}},
     {"id": "ITN", "name": "Bed net distribution", "projectType": "Bednet",
      "localities": ["IN_BR_011_010_074_0001", "IN_BR_011_010_016_0002"],
      "staffBoundaries": ["IN_BR_011_010_074", "IN_BR_011_010_016"],
-     "needsColdChain": false, "carryUnits": 3.0, "hcmProjectId": null},
+     "needsColdChain": false, "carryUnits": 3.0, "hcmProjectId": "b00e37d3-228a-46e0-87c7-298e1d001390",
+     "hcmProductVariants": {"ITN - Grade - 1": "PVAR-2026-12-22-000100"}},
     {"id": "POLIO", "name": "Polio vaccination", "projectType": "POLIO", "added": true, "sameAreaAs": "SMC",
      "hierarchyType": "ADMIN", "beneficiaryType": "INDIVIDUAL",
      "rules": [{"condition": "0<=age<59", "product": "bOPV", "quantity": 1}],
-     "stock": {"bOPV": 40}, "needsColdChain": true, "carryUnits": 0.2, "hcmProjectId": null}
+     "stock": {"bOPV": 40}, "needsColdChain": true, "carryUnits": 0.2, "hcmProjectId": "4423d06c-3964-4572-87a9-5370f38677d1",
+     "hcmProductVariants": {"bOPV": "PVAR-2026-12-22-000099"}}
   ],
   "capabilities": {
     "note": "HCM records a worker's role and programme. Transport, range, cold chain and limits are added here.",

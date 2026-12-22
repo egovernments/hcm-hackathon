@@ -134,7 +134,8 @@ def assemble(cfg: dict, rows: dict, today: date) -> State:
             beneficiary_type=((with_rules or [None, None, {}])[2].get("beneficiaryType") or "INDIVIDUAL"),
             rules=_rules(with_rules[2]) if with_rules else [], carry_units=p["carryUnits"],
             boundaries={code: set(cells_by_locality[code]) for code in p["localities"]},
-            hcm_project_id=p.get("hcmProjectId"))
+            hcm_project_id=p.get("hcmProjectId"),
+            hcm_boundary_code=(cfg.get("hcm") or {}).get("boundaryCode"), hcm_variants=p.get("hcmProductVariants") or {})
     for p in cfg["programmes"]:
         if p.get("added"):
             like = state.programmes[p["sameAreaAs"]]
@@ -142,7 +143,8 @@ def assemble(cfg: dict, rows: dict, today: date) -> State:
                 id=p["id"], name=p["name"], intervention=p["projectType"], hierarchy_type=p["hierarchyType"],
                 beneficiary_type=p["beneficiaryType"], rules=p["rules"], needs_cold_chain=p["needsColdChain"],
                 carry_units=p["carryUnits"], boundaries={c: set(cells) for c, cells in like.boundaries.items()},
-                hcm_project_id=p.get("hcmProjectId"))
+                hcm_project_id=p.get("hcmProjectId"),
+            hcm_boundary_code=(cfg.get("hcm") or {}).get("boundaryCode"), hcm_variants=p.get("hcmProductVariants") or {})
 
     # households: the primary programme's records are planned; other programmes' records in the same
     # cells are kept only as possible duplicates
