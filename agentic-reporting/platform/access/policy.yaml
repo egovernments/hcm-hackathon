@@ -1,0 +1,534 @@
+# Who can do and see what, for every tool. This is the only place it is written.
+#
+# How to read it
+#   - Nothing is allowed unless this file says so. A role, a person, a measure or a table that is missing here gets nothing.
+#   - Change it here, never inside Superset, ClickHouse, Keycloak or another tool. Then run: ./access plan
+#     It says in plain words what would change. Nothing happens until ./access apply.
+#   - Two limits always apply together: what the role may see, and which places the person covers.
+#   - Lines marked OPEN are questions that are still open. Each stands at its stricter answer.
+#
+# People, passwords and each person's places live in Keycloak, not here.
+# Everything about places and campaigns below is made up.
+
+version: 1      # the format of this file. Programs that know another format refuse it, and say so
+
+# ------------------------------------------------------------------------------------------------------------------
+# Tenants. The outermost limit: nobody ever sees another tenant's rows, whatever their role or place.
+# One tenant is one Keycloak realm (as in DIGIT 3), and its code is the realm's name. A sign-in from a realm that is not
+# listed here, or whose tenant and issuer differ, gets nothing. The rules below are the same for every tenant;
+# `differences` may change only the answers to the open questions.
+#   rows             the value in the data's own tenantid column
+#   campaigns        access to a campaign's numbers ends after its last day (see OPEN 10)
+# ------------------------------------------------------------------------------------------------------------------
+tenants:
+  HCMDEMO:                # the realm code in platform/identity
+    label: Demo country health campaigns
+    rows: ng.state
+    campaigns:
+      SMC 2026: { last_day: "2027-01-08", note: "The last round is made up, so there are days to test on" }
+      Bed nets 2026: { last_day: "2027-01-08", note: "The last round is made up" }
+    differences: {}
+  HCMOTHER:               # a second tenant that has a place of the same name, to prove nothing leaks between them
+    label: Second demo country
+    rows: xx.other
+    campaigns:
+      SMC 2026: { last_day: "2027-01-08" }
+    differences: {}
+
+# ------------------------------------------------------------------------------------------------------------------
+# Open questions (docs/ux/ROLES.md). `now` is what applies today, and it is the stricter answer unless it says otherwise.
+# ------------------------------------------------------------------------------------------------------------------
+open_questions:
+  district_may_send_to_partners:
+    ask: "May a district send reports to partners directly, or only through the state?"
+    now: false            # OPEN 1. Stricter: through the state
+    looser: true
+  analyst_sees_all_states:
+    ask: "Is the analyst inside the ministry's trust line, and may they see every state?"
+    now: false            # OPEN 2. Stricter: only the places in their sign-in
+    looser: true
+  national_sees_distributor_rows:
+    ask: "May national see rows for a single distributor without asking?"
+    now: false            # OPEN 3. Stricter: totals only
+    looser: true
+  partners_see_refusals_referrals_deaths:
+    ask: "May partners see refusals, referrals and deaths, as totals by area?"
+    now: true             # OPEN 4. NOT the stricter answer: set for the first version, because partners commonly get these totals
+    looser: true
+    set_by: "The team, 2026-12-22. Side effects stay hidden either way."
+  partner_smallest_count:
+    ask: "Below which count must a partner see 'under 10' instead of the number?"
+    now: 10               # OPEN 5. Counts from 1 to 9 are hidden. Zero is shown
+    looser: 5
+  one_role_and_one_area:
+    ask: "Can one person hold two roles, or cover two districts?"
+    now: true             # OPEN 6. Stricter: two roles or two places means no access until someone fixes the sign-in
+    looser: false
+  supervisor_covers:
+    ask: "What does a supervisor cover: wards, or the whole district?"
+    now: ward             # OPEN 7. Stricter: one ward. "Facilities" and "teams" need an answer about DIGIT HCM first
+    looser: lga
+  when_an_owner_leaves:
+    ask: "Who takes over a schedule or template when its owner loses access?"
+    now: stop             # OPEN 8. Stricter: it stops, and the next person up is told
+    looser: pass_to_next_person_up
+  audit_kept_days:
+    ask: "How long is the record of who did what kept?"
+    now: forever          # OPEN 9. Nothing deletes it
+    looser: 365
+  access_ends_with_campaign:
+    ask: "Does access end on the campaign's last day, or stay open for the review afterwards?"
+    now: true             # OPEN 10. Stricter: it ends
+    looser: false
+  areas_see_whole_campaign_figures_in_notes:
+    ask: "Issue notes and check reasons quote the whole campaign's average. May someone who covers one area read it?"
+    now: false            # OPEN 11. Stricter: no.
+    looser: true          # A person below national reads a note only if it is about their own area and quotes nothing wider. Partners never.
+                          # The data has no such note text yet, so all of these notes stay hidden below national. See whole_campaign_text.
+
+# ------------------------------------------------------------------------------------------------------------------
+# Places. A person's places come from their sign-in, as paths such as Zemebodor/Belepim (state, then district).
+# The data calls a district "lga", and so do the keys below. What people read says "district".
+# ------------------------------------------------------------------------------------------------------------------
+place_levels: [country, state, lga, ward, facility, community]
+place_names: { country: Country, state: State, lga: District, ward: Ward, facility: Health facility, community: Community }
+
+# The rules below are shared by every tenant, so only people of this one may change them. Other tenants may change their own `differences`.
+shared_rules_kept_by: HCMDEMO
+
+time_limits:
+  sign_in_token_minutes: 10       # an older token is refused
+  signed_link_minutes: 15         # a download link stops working after this
+  approved_change_days: 7         # an approved change that nobody applied expires
+  # task_file_days: 7             # a file made for a task is deleted after this. Not on yet: services must restart with the new schema first
+  tools_follow_keycloak_minutes: 10   # longest time a tool may keep an old role
+
+# ------------------------------------------------------------------------------------------------------------------
+# Roles. The names are the ones in Keycloak.
+#   covers       which places: all, or the level their sign-in must name
+#   lowest       the smallest place they may split by or filter on
+#   version      internal, or partner (a separate copy, built only from what is marked for partners)
+#   hidden       groups of measures and splits (below) this role never gets
+# ------------------------------------------------------------------------------------------------------------------
+roles:
+  national:
+    label: National programme manager
+    plain: Sees the whole campaign, down to health facilities. Publishes standard reports.
+    covers: all
+    lowest: facility
+    version: internal
+    hidden: [distributors, exact_places]
+  state:
+    label: State programme manager
+    plain: Sees one state. Publishes for the state and may share with partners.
+    covers: state
+    lowest: community
+    version: internal
+    hidden: [exact_places]
+  district:
+    label: District data officer
+    plain: Sees one district. Builds, shares and schedules inside the campaign team.
+    covers: lga
+    lowest: community
+    version: internal
+    hidden: [exact_places]
+  supervisor:
+    label: Field supervisor
+    plain: Sees one ward, with its teams. Shares inside their own district.
+    covers: ward          # follows OPEN 7
+    lowest: community
+    version: internal
+    hidden: [whole_lga_results, whole_lga_gaps, exact_places]     # the first two open again if OPEN 7 becomes the whole LGA
+  partner:
+    label: Partner
+    plain: Sees partner versions only, as totals by district, for the states they support.
+    covers: state
+    lowest: lga
+    version: partner
+    hidden: []            # partners get only what is marked "shown" or "area_totals"; see measures and splits
+  analyst:
+    label: Data analyst
+    plain: Sees the states they are assigned to. Prepares reports and standards; a manager publishes them.
+    covers: state         # follows OPEN 2
+    lowest: community
+    version: internal
+    hidden: [exact_places]
+  admin:
+    label: Access administrator
+    plain: Looks after people and access. Sees no campaign numbers.
+    covers: nothing
+    lowest: country
+    version: none
+    hidden: []
+
+# ------------------------------------------------------------------------------------------------------------------
+# Actions, and who may do each one. `only` narrows an action for one role.
+# ------------------------------------------------------------------------------------------------------------------
+actions:
+  view:
+    label: Open reports and numbers
+    who: [national, state, district, supervisor, partner, analyst]
+    only: { partner: "partner versions" }
+  build:
+    label: Build a report
+    who: [national, state, district, supervisor, partner, analyst]
+    only: { partner: "from partner measures", supervisor: "from ready questions" }
+  save:
+    label: Save a report
+    who: [national, state, district, supervisor, partner, analyst]
+  edit:
+    label: Change a report
+    who: [national, state, district, supervisor, partner, analyst]
+    only: { national: "their own, and national standards", state: "their own, and state standards", district: "their own, or where given the right", supervisor: "their own", partner: "their own", analyst: "their own" }
+  save_template:
+    label: Save as a template
+    who: [national, state, district, supervisor, partner, analyst]
+    only: { supervisor: "for themselves", partner: "for themselves" }
+  submit_template:
+    label: Ask for a template to become standard
+    who: [national, state, district, analyst]
+  approve_template:
+    label: Approve a standard template
+    who: [national, state]
+    only: { state: "for their state", national: "never their own work" }
+  propose_metric:
+    label: Propose a new measure
+    who: [national, state, district, supervisor, analyst]
+  approve_metric:
+    label: Approve a new measure
+    who: [national, state]
+  share_in_app:
+    label: Share inside the app
+    who: [national, state, district, supervisor, analyst]
+    only: { supervisor: "with people in their own district" }
+  share_with_everyone:
+    label: Share with everyone
+    who: [national, state, district, analyst]
+  share_by_message:
+    label: Send by email or message
+    who: [national, state, district, analyst]
+    only: { district: "inside the campaign team", analyst: "inside the campaign team" }
+  share_with_partners:
+    label: Share with partners
+    who: [national, state]        # OPEN 1 adds district
+    only: { national: "partner versions", state: "partner versions" }
+  export_pdf:
+    label: Download as PDF
+    who: [national, state, district, supervisor, partner, analyst]
+    only: { partner: "partner versions" }
+  export_word:
+    label: Download as Word
+    who: [national, state, district, supervisor, partner, analyst]
+    only: { partner: "partner versions" }
+  export_powerpoint:
+    label: Download as PowerPoint
+    who: [national, state, district, supervisor, partner, analyst]
+    only: { partner: "partner versions" }
+  export_excel:
+    label: Download as Excel
+    who: [national, state, district, supervisor, partner, analyst]
+    only: { partner: "partner versions" }
+  export_csv:
+    label: Download as CSV
+    who: [national, state, district, supervisor, partner, analyst]
+    only: { partner: "partner versions" }
+  # The next three show no more than the PDF does, so they are open to the same people. A test keeps them equal.
+  export_phone:
+    label: Download the phone version
+    who: [national, state, district, supervisor, partner, analyst]
+    only: { partner: "partner versions" }
+  export_message:
+    label: Download the message text
+    who: [national, state, district, supervisor, partner, analyst]
+    only: { partner: "partner versions" }
+  export_checklist:
+    label: Download the checklist
+    who: [national, state, district, supervisor, partner, analyst]
+    only: { partner: "partner versions" }
+  export_superset:
+    label: Download a file for Superset
+    who: [national, state]        # the same people as "Publish to Superset". They may also read the formulas of what they can see, so the file holds live charts
+  schedule:
+    label: Schedule a report to themselves
+    who: [national, state, district, supervisor, partner, analyst]
+  schedule_for_others:
+    label: Schedule a report to other people
+    who: [national, state, district, analyst]
+  see_sql:
+    label: See the SQL behind a number
+    who: [national, state, district, supervisor, analyst]
+  run_sql:
+    label: Write and run SQL
+    who: [analyst]
+    only: { analyst: "read only, their own states" }
+  publish_to_superset:
+    label: Publish to Superset
+    who: [national, state]        # an analyst prepares, a manager publishes
+  download_dataset:
+    label: Download a whole dataset (Parquet)
+    who: [state, analyst]
+    only: { state: "their state's files", analyst: "their states' files" }
+  see_all_activity:
+    label: See everyone's activity
+    who: [national, analyst]
+  open_test_inbox:
+    label: Open the test inbox
+    who: [national]               # the mails there carry reports from every area
+  open_old_demos:
+    label: Open the report writer
+    who: [national]               # it has no limits of its own. Atlas, Studio and Guide used this too, until they were closed on 22 December 2026
+  manage_people:
+    label: Add people and set their role and places
+    who: [admin]
+  propose_access_change:
+    label: Propose a change to this policy
+    who: [admin, national]
+  approve_access_change:
+    label: Approve a change to this policy
+    who: [admin, national]
+    only: { admin: "never their own proposal", national: "never their own proposal" }
+
+# ------------------------------------------------------------------------------------------------------------------
+# Measures, in groups. Every measure must be in exactly one group. One that is in none is hidden from everyone.
+#   partners: shown        shown to partners as totals by LGA or larger
+#   partners: area_totals  the same, but only split by campaign, cycle and area, never by a detail
+#   partners: never        never
+# ------------------------------------------------------------------------------------------------------------------
+measures:
+  results:
+    label: Targets, visits and coverage
+    partners: shown
+    keys: [target, records, treated, not_treated, target_achievement, population_coverage, treatment_coverage, target_gap,
+      target_cycle_1, treated_cycle_1, achievement_cycle_1, target_cycle_2, treated_cycle_2, achievement_cycle_2,
+      target_cycle_3, treated_cycle_3, achievement_cycle_3, achievement_change, target_nets, target_people, target_households,
+      nets_distributed, net_coverage, households_visited, itn_households_visited, household_coverage, people_covered,
+      people_coverage, spaq1, spaq2, redose, facilities, facility_records, facility_treated, facilities_low,
+      facility_coverage_median, coverage_of_day_target, target_whole, treated_so_far, coverage_of_whole_target_so_far, target_nets_whole,
+      nets_so_far, net_coverage_of_whole_target_so_far, tasks, success_rate, projects, resources, delivered_rate, quantity]
+  results_parts:                     # what coverage is worked out from, since data version demo-1
+    label: How coverage was worked out
+    partners: never                  # in some LGAs only one facility has no target, so these would show that facility's own result
+    keys: [records_in_coverage, treated_in_coverage, treated_once_in_coverage, nets_in_coverage, households_in_coverage, people_in_coverage,
+      treated_without_target, records_without_target, nets_without_target, target_without_records, target_nets_without_records,
+      treated_so_far_in_coverage, nets_so_far_in_coverage, treated_in_coverage_cycle_1, treated_in_coverage_cycle_2, treated_in_coverage_cycle_3,
+      records_cycle_1, records_cycle_2, records_cycle_3]
+  campaign_status:
+    label: Where the campaign has started
+    partners: never                  # with the plain coverage beside it, these would show which places had not started
+    keys: [coverage_where_started, target_where_started, treated_where_started, places, planned_days, field_users_planned, field_users_active]
+  earlier_campaign:
+    label: An earlier campaign, to compare with (made up)
+    partners: never
+    keys: [past_target_nets, past_nets, past_coverage, past_target_nets_whole, past_nets_so_far, past_coverage_so_far, past_planned_days, past_field_users_planned]
+  reasons:
+    label: Why someone was not treated
+    partners: shown
+    keys: [absent, ineligible, migrated, house_closed, no_stock, failed, closed_household_rate, undelivered]
+  refusals_referrals_deaths:
+    label: Refusals, referrals and deaths
+    partners: area_totals         # OPEN 4
+    keys: [refused, refusal_rate, referred, referrals, died]
+  children:
+    label: Children across the cycles
+    partners: shown
+    keys: [children_enrolled, children_cycle_1, children_cycle_2, children_cycle_3, children_all_cycles, children_never,
+      children_lost_after_1, children_lost_after_2, children_lost_1_to_3, dropoff_1_to_2, dropoff_2_to_3, dropoff_1_to_3, full_course_rate]
+  children_parts:                    # what the drop-off between cycles is worked out from. From 23 December 2026
+    label: How the drop-off between cycles was worked out
+    partners: never                  # as for coverage: the parts could show one facility's own result
+    keys: [children_seen_cycle_1, children_seen_cycle_2, children_seen_cycle_3, children_not_again_1_2, children_not_again_2_3, children_not_again_1_3]
+  households:
+    label: Households and people registered
+    partners: shown
+    keys: [households, household_size, large_household_rate, members, heads, individuals, beneficiaries, households_enrolled, households_missed, missed_rate]
+  side_effects:
+    label: Side effects
+    partners: never
+    keys: [side_effects, side_effect_rate]
+  data_quality:
+    label: Data quality
+    partners: never
+    keys: [duplicates, missing_gps, missing_head, missing_household, missing_child, missing_gender, age_zero, age_over_59,
+      records_with_issue, record_issue_rate, duplicate_rate, quality_problems, treated_once, target_achievement_once,
+      nets_scanned, nets_manual, nets_no_code, net_scan_rate, addresses, mobile_on_file_rate]
+  checks:
+    label: Issues and area checks
+    partners: never
+    keys: [issues_found, issues_high, areas_flagged, checks_flagged]
+  sync:
+    label: Phone sync
+    partners: never
+    keys: [distributors, distributors_latest, distributors_never_synced, distributors_low_sync, distributors_stopped, days_silent,
+      sync_days_due, days_synced, sync_rate, late_records, median_sync_hours, synced_by_end_of_day, days_synced_by_17, synced_by_17]
+  stock:
+    label: Stock
+    partners: never
+    keys: [stock_sent, stock_received, stock_in_transit, stock_lost_in_transit, movements, day_received, day_issued, day_used,
+      day_returned, closing_stock, stock_out_days, facilities_out_of_stock, balance_opening, balance_received, balance_returned_in,
+      balance_issued, balance_used, balance_returned, balance_lost, balance_expected, balance_counted, balance_difference,
+      stock_not_adding_up, distributor_received, distributor_accounted, accountability_rate]
+  procedure_checks:
+    label: Procedure checks (was the work done as planned?)
+    partners: never
+    keys: [records_checked, records_followed, followed_share, records_too_fast, too_fast_share, records_not_live, records_no_location,
+      no_location_share, records_outside_hours, outside_hours_share, records_near_5, near_5_share, largest_cluster_5, records_near_5_day,
+      records_near_5_anyone, records_near_10, near_10_share, largest_cluster_10, records_near_10_day, records_near_10_anyone,
+      typical_accuracy, distributor_rounds, distributors_to_check, distributors_not_live, distributor_days_to_check, procedure_results,
+      distributor_days_checked, days_to_check_share, days_too_fast, days_one_spot, days_no_location, days_outside_hours, rounds_to_check_share,
+      rounds_too_fast, rounds_one_spot, rounds_no_location, rounds_outside_hours]
+  work_times:
+    label: How long visits took
+    partners: never
+    keys: [median_visit_minutes, p90_visit_minutes, late_start_rate]
+
+# ------------------------------------------------------------------------------------------------------------------
+# Splits and filters, in groups. The same rule: in no group means hidden from everyone.
+# ------------------------------------------------------------------------------------------------------------------
+splits:
+  campaign_and_time:
+    label: Campaign and cycle
+    partners: shown
+    keys: [campaign, campaign_type, cycle, data_version]
+  days:
+    label: Single days
+    partners: shown                 # as today. Tools that can't blank small counts by day don't offer it: see MAP.md
+    keys: [campaign_day, day_status]
+  places:
+    label: Places                 # how far down is each role's `lowest`
+    partners: shown
+    keys: [country, state, lga, ward, facility, community, locality, city]
+  products_and_status:
+    label: Products and results
+    partners: shown                 # as today, with the same limit
+    keys: [product, performance_status, doses, treated_in_cycle_1, treated_in_cycle_2, treated_in_cycle_3, visited, project, project_boundary]
+  groups_of_people:
+    label: Girls and boys, age bands, household types
+    partners: shown                 # as today, with the same limit
+    keys: [gender, visit_gender, age_band, household_type]
+  visit_details:
+    label: Details of a visit
+    partners: never                  # splits refusals and referrals into single reasons
+    keys: [status, outcome, child_age, recipient_type, referral_reason, non_delivery_reason, symptom, visit_id, registered]
+  distributors:
+    label: Single distributors and teams
+    partners: never
+    keys: [distributor, team, sync_who, sync_where, sync_when, last_sync, stock_place, stock_from, stock_to, finding_reason, sop_level, sop_level_number, sop_reason,
+      sop_records, sop_max_in_minute, sop_fast_times, sop_fast_at, sop_with_location, sop_max_5, sop_percent_5, sop_max_10, sop_percent_10,
+      sop_spot_households, sop_no_location, sop_outside_hours, sop_accuracy, sop_accuracy_note, sop_who, sop_where, sop_when]
+  whole_lga_results:                 # results of a whole LGA, also written on the rows of its wards. Hidden from whoever covers one ward
+    label: The whole district's result
+    partners: shown
+    keys: [lga_status, lga_status_to_date, lga_to_date_percent, lga_day_status, lga_day_percent, lga_when]
+  whole_lga_gaps:                    # treated in the whole LGA where there is no target
+    label: The whole district's results without a target
+    partners: never                  # it can be one facility's own result
+    keys: [lga_without_target]
+  exact_places:
+    label: Exact places on a map       # homes and visits. Closed to every role; health facilities have a pin of their own
+    partners: never
+    keys: [sop_coordinates, sop_spot]
+  quality_and_checks:
+    label: Quality problems, issues and checks
+    partners: never
+    keys: [duplicate, quality_issue, quality_severity, quality_record, issue_theme, issue_priority, issue_place, issue_where, issue_when,
+      issue_finding, issue_finding_own, area, area_campaign, check, check_result, check_reason, check_reason_own, net_code_entry,
+      issue_known_day, issue_state, issue_next_step, procedure_check, finding_level, capture_hours, capture_hour, entry_speed,
+      check_share, check_share_band, check_share_campaign, check_share_band_campaign]
+  start_of_places:
+    label: Whether a place has started, and when
+    partners: never
+    # place_first_login: every community has one field worker, so for one community it is one person's login. The data service answers it for wards
+    # and larger only, never beside a health facility, a community or a worker. No other tool gets the column (columns > nobody).
+    keys: [place_start_date, place_start_moved_to, place_first_login, place_logins_known, place_state]
+  cycles_compared:                   # whether a facility has no records, under 10, or enough in the cycles compared. From 23 December 2026
+    label: Whether two cycles can be compared
+    partners: never
+    keys: [cycles_compared, children_cycles_compared]
+  earlier_campaign_name:
+    label: Which earlier campaign
+    partners: never
+    keys: [past_campaign]
+  sync_and_stock:
+    label: Sync and stock status
+    partners: never
+    keys: [sync_status, synced, stock_level, stock_leg, movement_status, stock_check]
+
+# ------------------------------------------------------------------------------------------------------------------
+# Tables, for tools that read tables rather than measures (ClickHouse, Superset, Parquet files).
+# A table or a column that is not here is not given to anyone.
+# ------------------------------------------------------------------------------------------------------------------
+tables:
+  fact_performance:     { label: Targets and results per community and day, needs: [results, reasons, refusals_referrals_deaths, data_quality], superset: true }
+  fact_facility_cycle:  { label: Health facilities per cycle, needs: [results], superset: true }
+  # Its rows belong to a campaign that is not in this policy, so only people who work on every campaign of their tenant get it, for their own places.
+  fact_past_day:        { label: Earlier campaign per community and day (made up), needs: [earlier_campaign], superset: false }
+  fact_lga_day:         { label: Results per district and day, needs: [results], superset: true }
+  fact_procedure_worker: { label: Procedure checks per distributor and cycle, needs: [procedure_checks], superset: false }
+  fact_procedure_day:   { label: Procedure checks per distributor and day, needs: [procedure_checks], superset: false }
+  fact_procedure_finding: { label: Procedure findings, needs: [procedure_checks], superset: false }
+  fact_child:           { label: Enrolled children across cycles, needs: [children], superset: false }
+  fact_issue:           { label: Issue log, needs: [checks], superset: true }
+  fact_area_check:      { label: Area checks, needs: [checks], superset: true }
+  fact_household:       { label: Registered households, needs: [households], superset: false }
+  fact_area_household:  { label: Households visited or missed, needs: [households], superset: true }
+  fact_address:         { label: Household positions, needs: [households, data_quality], superset: false }
+  fact_member:          { label: People in households, needs: [households], superset: false }
+  fact_individual:      { label: People registered, needs: [households], superset: false }
+  fact_project:         { label: Projects, needs: [results], superset: false }
+  fact_beneficiary:     { label: Enrolments, needs: [households], superset: false }
+  fact_task:            { label: Delivery visits, needs: [results, reasons, refusals_referrals_deaths, data_quality, work_times, side_effects], superset: true }
+  fact_resource:        { label: Items given, needs: [results, reasons], superset: true }
+  fact_side_effect:     { label: Side effects, needs: [side_effects], superset: true }
+  fact_referral:        { label: Referrals, needs: [refusals_referrals_deaths], superset: true }
+  fact_quality_issue:   { label: Quality problems, needs: [data_quality], superset: true }
+  fact_sync_day:        { label: Phone sync per day, needs: [sync], superset: true }
+  fact_sync_cycle:      { label: Phone sync per cycle, needs: [sync], superset: true }
+  fact_stock_movement:  { label: Stock movements, needs: [stock], superset: true }
+  fact_stock_day:       { label: Stock per day, needs: [stock], superset: true }
+  fact_stock_balance:   { label: Stock balances, needs: [stock], superset: true }
+
+# The one table partners get: totals per campaign, cycle and LGA. If a count is from 1 to 9 anywhere in a state, that column is
+# left out for the state. If it could then be worked out by subtraction, a second column is left out too. adds_up lists the
+# sums a reader could subtract with.
+partner_table:
+  name: hcm_partner_totals
+  from: fact_performance
+  by: [campaign, campaign_type, cycle, country, state, lga]
+  counts: [target, records, treated, not_treated, absent, refused, ineligible, referred, died, migrated, house_closed, no_stock, failed,
+    redose, households_visited, people_covered, target_people, target_households, target_nets, nets, spaq1, spaq2,
+    cov_records, cov_treated, cov_households, cov_people, cov_nets]           # the cov_ ones count only facilities with a target: the top of each coverage percentage
+  # A total resting on fewer than two facilities is left out too, and so is anything that would let it be worked out.
+  adds_up:
+    records: [treated, not_treated]
+    not_treated: [absent, refused, ineligible, referred, died, migrated, house_closed, no_stock, failed]
+    treated: [spaq1, spaq2]
+
+columns:
+  nobody: [mobilenumber, dateofbirth, doorno, landmark, first_login]         # personal. No role gets these. first_login: see start_of_places above
+  exact_places: [latitude, longitude, locationaccuracy, coordinates, spot_rounded]                      # where a home is
+  facility_positions_in: [fact_facility_cycle]                               # here a position is a health facility, not a home, so it is open
+  distributors: [distributor, team, waybill, from_place, to_place, stock_place]
+  per_distributor: [fact_procedure_worker, fact_procedure_day, fact_procedure_finding]   # a whole table with one row per distributor
+  distributor_code_in_id_of: [fact_sync_day, fact_sync_cycle]                # these tables' own id has the distributor's code inside it
+  below_facility: [community, localitycode, city]
+  # OPEN 11. Names ending in _in_checks are columns of fact_area_check: the note, and the same campaign average as numbers.
+  # finding_own and reason_own, once the data has them, hold the note without the campaign's figure, and are empty if its area isn't known.
+  whole_campaign_text: [finding, reason_in_checks, usual_in_checks, score_in_checks]
+
+# ------------------------------------------------------------------------------------------------------------------
+# Files (SeaweedFS). {rows} is the tenant's rows value; {state}, {lga} and {ward} are the person's own places. A person who
+# covers the whole campaign gets every state. A folder that is not here is open to nobody. People never hold storage keys:
+# the file service asks this policy, then makes a signed link.
+# ------------------------------------------------------------------------------------------------------------------
+files:
+  datasets:
+    label: Parquet datasets
+    folders:
+      "{rows}/internal/{state}/": { action: download_dataset, version: internal }
+  reports:
+    label: Made documents
+    folders:
+      "{rows}/internal/{state}/": { action: view, version: internal }              # state, analyst, national
+      "{rows}/internal/{state}/{lga}/": { action: view, version: internal }        # and the LGA's own district officer
+      "{rows}/internal/{state}/{lga}/{ward}/": { action: view, version: internal } # and the ward's own supervisor
+      "{rows}/partner/{state}/": { action: view, version: partner }

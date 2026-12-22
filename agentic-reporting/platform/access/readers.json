@@ -1,0 +1,14 @@
+{
+  "$note": "Every running service that reads policy.yaml, and a question that only works when it can. `./access check` and `./access publish` ask them all. Add yours here when you start reading the policy. ../README.md explains.",
+  "ask_as": { "tenant": "HCMDEMO", "username": "district" },
+  "readers": [
+    { "name": "Share service", "port": 8515, "unit": "hack-share", "ask": "/me", "expect": [200], "library": "kept in memory until it restarts" },
+    { "name": "Chat trial", "host": "127.0.0.1", "port": 8519, "unit": "hack-chat-trial", "ask": "/assistant/status", "expect": [200], "library": "kept in memory until it restarts; its owner is changing that" },
+    { "name": "SQL page", "port": 8525, "unit": "hack-sql", "ask": "/api/me", "expect": [200], "library": "starts itself again when the library changes" },
+    { "name": "Access console", "port": 8526, "unit": "hack-access", "ask": "/api/start", "expect": [200], "library": "kept in memory; publish restarts it" },
+    { "name": "Data service with the policy on", "port": 8535, "unit": "hack-data", "ask": "/api/campaign", "expect": [200], "library": "starts itself again when the library or the policy changes" },
+    { "name": "Files service", "port": 8528, "unit": "hack-files", "ask": "/api/me", "expect": [200], "library": "starts itself again when the library changes" },
+    { "name": "ClickHouse sign-in", "port": 8524, "container": "hack-warehouse-signin-1", "ask": "clickhouse", "ask_as": { "tenant": "HCMDEMO", "username": "analyst" }, "library": "starts itself again when the library changes" },
+    { "name": "Front door", "host": "127.0.0.1", "port": 8551, "unit": "hack-door", "ask": "/health", "expect": [200], "library": "ask its owner" }
+  ]
+}
