@@ -36,6 +36,14 @@
     {
       "key": "sameClashId",
       "value": ""
+    },
+    {
+      "key": "confirmToken",
+      "value": ""
+    },
+    {
+      "key": "unsubscribePath",
+      "value": ""
     }
   ],
   "item": [
@@ -263,7 +271,7 @@
     },
     {
       "name": "3. Check (preview, saves nothing)",
-      "description": "workbench-ui calls this while a campaign is created or edited. Scores follow 'Flagged_overlap_cases': place 40 + dates 30 + interventions 30; a flag from 60%, strong from 80%.",
+      "description": "workbench-ui calls this while a campaign is created or edited. Scores follow 'Hackathon Cases': place 40 + dates 30 + campaign type 30 (same type 30, different 0); a flag from 60%, strong from 80%.",
       "item": [
         {
           "name": "08 Vitamin A in Moma and Mogovolas (strong match, same intervention, busy area)",
@@ -295,21 +303,22 @@
                 "exec": [
                   "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
                   "pm.test(\"every result is scored from 60 and explained\", () => pm.response.json().results.forEach(r => { pm.expect(r.matchScore).to.be.within(60, 100); pm.expect(r.strength).to.be.oneOf([\"STRONG\",\"GOOD\"]); pm.expect(r.match.calculation).to.include(\"/ 100 =\"); pm.expect(r.match.suggestion.length).to.be.above(0); pm.expect(Object.keys(r.match.messages)).to.have.length(2); }));",
-                  "pm.test(\"COMBINE with hcm-demo-polio-nid at 91% (STRONG)\", () => pm.expect(pm.response.json().results.some(r => r.otherCampaign.externalId === \"hcm-demo-polio-nid\" && r.type === \"COMBINE\" && r.matchScore === 91 && r.strength === \"STRONG\")).to.be.true);",
-                  "pm.test(\"COMBINE with manual-demo-polio-02 at 83% (STRONG)\", () => pm.expect(pm.response.json().results.some(r => r.otherCampaign.externalId === \"manual-demo-polio-02\" && r.type === \"COMBINE\" && r.matchScore === 83 && r.strength === \"STRONG\")).to.be.true);",
-                  "pm.test(\"COMBINE_WITHIN_WINDOW with hcm-demo-polio-nid-r2 at 74% (GOOD)\", () => pm.expect(pm.response.json().results.some(r => r.otherCampaign.externalId === \"hcm-demo-polio-nid-r2\" && r.type === \"COMBINE_WITHIN_WINDOW\" && r.matchScore === 74 && r.strength === \"GOOD\")).to.be.true);",
-                  "pm.test(\"SAME_INTERVENTION with dhis2-demo-vita-02 at 100% (STRONG)\", () => pm.expect(pm.response.json().results.some(r => r.otherCampaign.externalId === \"dhis2-demo-vita-02\" && r.type === \"SAME_INTERVENTION\" && r.matchScore === 100 && r.strength === \"STRONG\")).to.be.true);",
+                  "pm.test(\"OVERLAP with dhis2-demo-vita-02 at 100% (STRONG)\", () => pm.expect(pm.response.json().results.some(r => r.otherCampaign.externalId === \"dhis2-demo-vita-02\" && r.type === \"OVERLAP\" && r.matchScore === 100 && r.strength === \"STRONG\")).to.be.true);",
+                  "pm.test(\"OVERLAP with hcm-demo-polio-nid at 61% (GOOD)\", () => pm.expect(pm.response.json().results.some(r => r.otherCampaign.externalId === \"hcm-demo-polio-nid\" && r.type === \"OVERLAP\" && r.matchScore === 61 && r.strength === \"GOOD\")).to.be.true);",
+                  "pm.test(\"nothing with manual-demo-polio-02\", () => pm.expect(pm.response.json().results.some(r => r.otherCampaign.externalId === \"manual-demo-polio-02\")).to.be.false);",
+                  "pm.test(\"same type scores 30, different type 0\", () => { const r = pm.response.json().results; pm.expect(r.find(x => x.otherCampaign.externalId === \"dhis2-demo-vita-02\").match.sameType).to.be.true; pm.expect(r.find(x => x.otherCampaign.externalId === \"hcm-demo-polio-nid\").match.sameType).to.be.false; });",
+                  "pm.test(\"probably the same campaign: warned\", () => pm.expect(pm.response.json().warningDetails.map(w => w.code)).to.include(\"POSSIBLE_DUPLICATE\"));",
                   "pm.test(\"highest score first\", () => { const s = pm.response.json().results.map(r => r.matchScore); pm.expect(s).to.eql([...s].sort((a, b) => b - a)); });",
                   "pm.test(\"cut-offs in the response\", () => { pm.expect(pm.response.json().flagFromPct).to.eql(60); pm.expect(pm.response.json().strongFromPct).to.eql(80); });",
                   "pm.test(\"busy area: Moma in February\", () => pm.expect(pm.response.json().busyAreaNotices.some(n => n.area === \"MZ_NAMPULA_MOMA\" && n.month === \"2027-02\" && n.campaigns >= 5)).to.be.true);",
-                  "pm.test(\"the calculation is shown\", () => pm.expect(pm.response.json().results.find(r => r.otherCampaign.externalId === \"hcm-demo-polio-nid\").match.calculation).to.eql(\"Place 40 x 2/2 = 40. Dates 30 x 5/7 = 21.43. Intervention 30 x 2/2 = 30. (40+21.43+30) / 100 = 91%.\"));"
+                  "pm.test(\"the calculation is shown\", () => pm.expect(pm.response.json().results.find(r => r.otherCampaign.externalId === \"hcm-demo-polio-nid\").match.calculation).to.eql(\"Place 40 x 2/2 = 40. Dates 30 x 5/7 = 21.43. Type 0 (different types). (40+21.43+0) / 100 = 61%.\"));"
                 ]
               }
             }
           ]
         },
         {
-          "name": "09 SMC edit: Vitamin A Angoche scores 56, so it is shown on the calendar but not flagged",
+          "name": "09 SMC edit: Vitamin A Angoche scores 26%, so it is shown on the calendar but not flagged",
           "request": {
             "method": "POST",
             "header": [
@@ -319,7 +328,7 @@
               }
             ],
             "url": "{{baseUrl}}/v1/clash/_check",
-            "description": "SMC + Vitamin A can go together, but they share 1 of 2 districts and 7 of 33 days: 20 + 6.36 + 30 = 56%.",
+            "description": "Different campaign types (0 type points), 1 of 2 districts and 7 of 33 days: 20 + 6.36 + 0 = 26%.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"CampaignDetails\": {\n    \"id\": \"hcm-demo-smc-r1\",\n    \"campaignName\": \"SMC Round 1 - Nampula\",\n    \"projectType\": \"SMC\",\n    \"organisationName\": \"Ministry of Health\",\n    \"hierarchyType\": \"ADMIN\",\n    \"startDate\": 1801440000000,\n    \"endDate\": 1804291199999,\n    \"boundaries\": [\n      {\n        \"code\": \"MZ_NAMPULA_MOMA\",\n        \"type\": \"District\"\n      },\n      {\n        \"code\": \"MZ_NAMPULA_ANGOCHE\",\n        \"type\": \"District\"\n      }\n    ]\n  }\n}",
@@ -346,7 +355,80 @@
           ]
         },
         {
-          "name": "10 Polio round 2: rounds of one campaign are never compared",
+          "name": "10 Different types are flagged only when place and dates are close",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/clash/_check",
+            "description": "Same district and same dates as Measles-Rubella: 40 + 30 + 0 = 70%. Against the follow-up (7 of 12 days): 40 + 17.5 + 0 = 57.5%: not flagged. LLIN is matched to BEDNET by its aliases.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"CampaignDetails\": {\n    \"campaignName\": \"Bednets Quelimane\",\n    \"projectType\": \"LLIN\",\n    \"organisationName\": \"Net NGO\",\n    \"hierarchyType\": \"ADMIN\",\n    \"startDate\": 1803859200000,\n    \"endDate\": 1804723199999,\n    \"boundaries\": [\n      {\n        \"code\": \"MZ_ZAMBEZIA_QUELIMANE\",\n        \"type\": \"District\"\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"OVERLAP with csv-demo-mr-01 at 70% (GOOD)\", () => pm.expect(pm.response.json().results.some(r => r.otherCampaign.externalId === \"csv-demo-mr-01\" && r.type === \"OVERLAP\" && r.matchScore === 70 && r.strength === \"GOOD\")).to.be.true);",
+                  "pm.test(\"nothing with dhis2-demo-mr-02\", () => pm.expect(pm.response.json().results.some(r => r.otherCampaign.externalId === \"dhis2-demo-mr-02\")).to.be.false);",
+                  "pm.test(\"different types\", () => pm.expect(pm.response.json().results[0].match.sameType).to.be.false);",
+                  "pm.test(\"the type line says so\", () => pm.expect(pm.response.json().results[0].match.suggestion[1]).to.eql(\"The campaign types differ (Bednet (LLIN) distribution and Measles-rubella vaccination).\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "11 A partner's type must be on the list (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/clash/_check",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"CampaignDetails\": {\n    \"sourceSystem\": \"MANUAL\",\n    \"campaignName\": \"X\",\n    \"projectType\": \"Malaria pills\",\n    \"startDate\": 1803859200000,\n    \"endDate\": 1804031999999,\n    \"boundaries\": [\n      {\n        \"code\": \"MZ_ZAMBEZIA_QUELIMANE\",\n        \"type\": \"District\"\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"error INVALID_CAMPAIGN_TYPE\", () => pm.expect(pm.response.json().Errors.map(e => e.code)).to.include(\"INVALID_CAMPAIGN_TYPE\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "12 Polio round 2: rounds of one campaign are never compared",
           "request": {
             "method": "POST",
             "header": [
@@ -376,15 +458,15 @@
                   "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
                   "pm.test(\"every result is scored from 60 and explained\", () => pm.response.json().results.forEach(r => { pm.expect(r.matchScore).to.be.within(60, 100); pm.expect(r.strength).to.be.oneOf([\"STRONG\",\"GOOD\"]); pm.expect(r.match.calculation).to.include(\"/ 100 =\"); pm.expect(r.match.suggestion.length).to.be.above(0); pm.expect(Object.keys(r.match.messages)).to.have.length(2); }));",
                   "pm.test(\"nothing with hcm-demo-polio-nid\", () => pm.expect(pm.response.json().results.some(r => r.otherCampaign.externalId === \"hcm-demo-polio-nid\")).to.be.false);",
-                  "pm.test(\"SAME_INTERVENTION with manual-demo-polio-02 at 77% (GOOD)\", () => pm.expect(pm.response.json().results.some(r => r.otherCampaign.externalId === \"manual-demo-polio-02\" && r.type === \"SAME_INTERVENTION\" && r.matchScore === 77 && r.strength === \"GOOD\")).to.be.true);",
-                  "pm.test(\"the gap is used for dates\", () => pm.expect(pm.response.json().results.find(r => r.type === \"SAME_INTERVENTION\").gapDays).to.eql(8));"
+                  "pm.test(\"OVERLAP with manual-demo-polio-02 at 77% (GOOD)\", () => pm.expect(pm.response.json().results.some(r => r.otherCampaign.externalId === \"manual-demo-polio-02\" && r.type === \"OVERLAP\" && r.matchScore === 77 && r.strength === \"GOOD\")).to.be.true);",
+                  "pm.test(\"the gap is used for dates\", () => pm.expect(pm.response.json().results.find(r => r.otherCampaign.externalId === \"manual-demo-polio-02\").gapDays).to.eql(8));"
                 ]
               }
             }
           ]
         },
         {
-          "name": "11 A campaign that has ended is not compared",
+          "name": "13 A campaign that has ended is not compared",
           "request": {
             "method": "POST",
             "header": [
@@ -419,7 +501,7 @@
           ]
         },
         {
-          "name": "12 Only the country as the area: not compared",
+          "name": "14 Only the country as the area: not compared",
           "request": {
             "method": "POST",
             "header": [
@@ -455,7 +537,7 @@
           ]
         },
         {
-          "name": "13 Every problem at once (400)",
+          "name": "15 Every problem at once (400)",
           "request": {
             "method": "POST",
             "header": [
@@ -499,7 +581,7 @@
       "description": "addToCalendar for a new campaign, syncToCalendar for any change. Flags from 60% are saved; owners decide on them. Tenant and cluster play no part: the calendar is shared.",
       "item": [
         {
-          "name": "14 HCM adds a campaign (codes are looked up by name)",
+          "name": "16 HCM adds a campaign (codes are looked up by name)",
           "request": {
             "method": "POST",
             "header": [
@@ -538,7 +620,7 @@
           ]
         },
         {
-          "name": "15 Adding it again (409)",
+          "name": "17 Adding it again (409)",
           "request": {
             "method": "POST",
             "header": [
@@ -573,7 +655,7 @@
           ]
         },
         {
-          "name": "16 A partner adds a campaign by names, with no id and no tenant",
+          "name": "18 A partner adds a campaign by names, with no id and no tenant",
           "request": {
             "method": "POST",
             "header": [
@@ -586,7 +668,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"CampaignDetails\": {\n    \"sourceSystem\": \"MANUAL\",\n    \"campaignName\": \"Vitamin A outreach (Postman partner)\",\n    \"projectType\": \"VITAMIN_A\",\n    \"organisationName\": \"Helping Hands\",\n    \"startDate\": 1801785600000,\n    \"endDate\": 1802476799999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Plateau\",\n          \"Jos North\",\n          \"Jenta Adamu\"\n        ]\n      },\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Plateau\",\n          \"Jos North\",\n          \"Garba Daho\"\n        ]\n      }\n    ]\n  }\n}",
+              "raw": "{\n  \"CampaignDetails\": {\n    \"sourceSystem\": \"MANUAL\",\n    \"campaignName\": \"SMC outreach (Postman partner)\",\n    \"projectType\": \"SMC\",\n    \"organisationName\": \"Helping Hands\",\n    \"startDate\": 1801785600000,\n    \"endDate\": 1802476799999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Plateau\",\n          \"Jos North\",\n          \"Jenta Adamu\"\n        ]\n      },\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Plateau\",\n          \"Jos North\",\n          \"Garba Daho\"\n        ]\n      }\n    ]\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -604,7 +686,7 @@
                   "const r = pm.response.json();",
                   "pm.test(\"an id is made for it\", () => pm.expect(r.Campaign.externalId).to.match(/^CAL-/));",
                   "pm.test(\"self-reported\", () => pm.expect(r.Campaign.selfReported).to.be.true);",
-                  "pm.test(\"COMBINE with hcm-postman-smc-\" + pm.collectionVariables.get(\"runId\") + \" at 85% (STRONG)\", () => pm.expect(r.ClashCheck.results.some(r => r.otherCampaign.externalId === \"hcm-postman-smc-\" + pm.collectionVariables.get(\"runId\") + \"\" && r.type === \"COMBINE\" && r.matchScore === 85 && r.strength === \"STRONG\")).to.be.true);",
+                  "pm.test(\"OVERLAP with hcm-postman-smc-\" + pm.collectionVariables.get(\"runId\") + \" at 85% (STRONG)\", () => pm.expect(r.ClashCheck.results.some(r => r.otherCampaign.externalId === \"hcm-postman-smc-\" + pm.collectionVariables.get(\"runId\") + \"\" && r.type === \"OVERLAP\" && r.matchScore === 85 && r.strength === \"STRONG\")).to.be.true);",
                   "const f = r.ClashCheck.results[0];",
                   "pm.test(\"the flag is saved and open\", () => { pm.expect(f.clashId).to.be.a(\"string\"); pm.expect(f.status).to.eql(\"OPEN\"); });",
                   "pm.test(\"each owner has a message\", () => pm.expect(f.match.messages[r.Campaign.id][0]).to.eql(\"Strong match (85%)\"));",
@@ -617,7 +699,7 @@
           ]
         },
         {
-          "name": "17 A name that is in two places (400, nothing saved)",
+          "name": "19 A name that is in two places (400, nothing saved)",
           "request": {
             "method": "POST",
             "header": [
@@ -630,7 +712,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"CampaignDetails\": {\n    \"sourceSystem\": \"MANUAL\",\n    \"campaignName\": \"Ambiguous\",\n    \"projectType\": \"VITAMIN_A\",\n    \"organisationName\": \"Helping Hands\",\n    \"startDate\": 1801785600000,\n    \"endDate\": 1802476799999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Bassa\"\n        ]\n      }\n    ]\n  }\n}",
+              "raw": "{\n  \"CampaignDetails\": {\n    \"sourceSystem\": \"MANUAL\",\n    \"campaignName\": \"Ambiguous\",\n    \"projectType\": \"SMC\",\n    \"organisationName\": \"Helping Hands\",\n    \"startDate\": 1801785600000,\n    \"endDate\": 1802476799999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Bassa\"\n        ]\n      }\n    ]\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -652,7 +734,7 @@
           ]
         },
         {
-          "name": "18 Calendar filter: an area shows what is in it or below, never above",
+          "name": "20 Calendar filter: an area shows what is in it or below, never above",
           "request": {
             "method": "POST",
             "header": [
@@ -688,7 +770,7 @@
           ]
         },
         {
-          "name": "19 Calendar filter: another district shows neither",
+          "name": "21 Calendar filter: another district shows neither",
           "request": {
             "method": "POST",
             "header": [
@@ -723,7 +805,7 @@
           ]
         },
         {
-          "name": "20 Partner suggests combining",
+          "name": "22 Partner suggests combining",
           "request": {
             "method": "POST",
             "header": [
@@ -758,7 +840,7 @@
           ]
         },
         {
-          "name": "21 Partner cannot accept its own suggestion (409)",
+          "name": "23 Partner cannot accept its own suggestion (409)",
           "request": {
             "method": "POST",
             "header": [
@@ -793,7 +875,7 @@
           ]
         },
         {
-          "name": "22 HCM owner accepts (by HCM id)",
+          "name": "24 HCM owner accepts (by HCM id)",
           "request": {
             "method": "POST",
             "header": [
@@ -828,7 +910,7 @@
           ]
         },
         {
-          "name": "23 Someone not in the flag (400)",
+          "name": "25 Someone not in the flag (400)",
           "request": {
             "method": "POST",
             "header": [
@@ -863,7 +945,7 @@
           ]
         },
         {
-          "name": "24 Saved flags for Nigeria, with history",
+          "name": "26 Saved flags for Nigeria, with history",
           "request": {
             "method": "POST",
             "header": [
@@ -901,7 +983,7 @@
           ]
         },
         {
-          "name": "25 Demo flag with the same intervention",
+          "name": "27 A demo flag between different campaign types",
           "request": {
             "method": "POST",
             "header": [
@@ -914,7 +996,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"SearchCriteria\": {\n    \"types\": [\n      \"SAME_INTERVENTION\"\n    ],\n    \"campaignIds\": [\n      \"hcm-demo-polio-nid\"\n    ]\n  }\n}",
+              "raw": "{\n  \"SearchCriteria\": {\n    \"campaignIds\": [\n      \"hcm-demo-polio-nid\"\n    ],\n    \"statuses\": [\n      \"OPEN\"\n    ]\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -929,9 +1011,9 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-                  "const c = pm.response.json().Clashes[0];",
-                  "pm.test(\"79%, good\", () => { pm.expect(c.matchScore).to.eql(79); pm.expect(c.strength).to.eql(\"GOOD\"); });",
-                  "pm.test(\"cannot be combined\", () => pm.expect(c.allowedDecisions).to.not.include(\"PROPOSE_COMBINE\"));",
+                  "const c = pm.response.json().Clashes.find(x => x.match.sameType === false);",
+                  "pm.test(\"61%, good\", () => { pm.expect(c.matchScore).to.eql(61); pm.expect(c.strength).to.eql(\"GOOD\"); pm.expect(c.type).to.eql(\"OVERLAP\"); });",
+                  "pm.test(\"owners can still agree to run them together\", () => pm.expect(c.allowedDecisions).to.include(\"PROPOSE_COMBINE\"));",
                   "pm.collectionVariables.set(\"sameClashId\", c.id);"
                 ]
               }
@@ -939,7 +1021,7 @@
           ]
         },
         {
-          "name": "26 Combining the same intervention (409)",
+          "name": "28 Suggest combining two different types",
           "request": {
             "method": "POST",
             "header": [
@@ -966,15 +1048,50 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
-                  "pm.test(\"error NOT_COMBINABLE\", () => pm.expect(pm.response.json().Errors.map(e => e.code)).to.include(\"NOT_COMBINABLE\"));"
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"now COMBINE_PROPOSED\", () => pm.expect(pm.response.json().Clash.status).to.eql(\"COMBINE_PROPOSED\"));"
                 ]
               }
             }
           ]
         },
         {
-          "name": "27 HCM moves its dates to April: the flag closes by itself",
+          "name": "29 Take the suggestion back (keeps the demo as it was)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/clash/_decide",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"RequestInfo\": {\n    \"apiId\": \"workbench-ui\",\n    \"ver\": \"1.0\",\n    \"msgId\": \"postman-1\",\n    \"authToken\": \"optional-not-checked\"\n  },\n  \"Decision\": {\n    \"clashId\": \"{{sameClashId}}\",\n    \"decision\": \"DECLINE_COMBINE\",\n    \"actingCampaignId\": \"hcm-demo-polio-nid\",\n    \"actedBy\": \"postman\",\n    \"note\": \"from Postman\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"now OPEN\", () => pm.expect(pm.response.json().Clash.status).to.eql(\"OPEN\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "30 HCM moves its dates to April: the flag closes by itself",
           "request": {
             "method": "POST",
             "header": [
@@ -1011,7 +1128,7 @@
           ]
         },
         {
-          "name": "28 Deciding on a closed flag (409)",
+          "name": "31 Deciding on a closed flag (409)",
           "request": {
             "method": "POST",
             "header": [
@@ -1046,7 +1163,7 @@
           ]
         },
         {
-          "name": "29 Partner cancels (cleans up for the next run)",
+          "name": "32 Partner cancels (cleans up for the next run)",
           "request": {
             "method": "POST",
             "header": [
@@ -1059,7 +1176,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"CampaignDetails\": {\n    \"sourceSystem\": \"MANUAL\",\n    \"campaignName\": \"Vitamin A outreach (Postman partner)\",\n    \"projectType\": \"VITAMIN_A\",\n    \"organisationName\": \"Helping Hands\",\n    \"startDate\": 1801785600000,\n    \"endDate\": 1802476799999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Plateau\",\n          \"Jos North\",\n          \"Jenta Adamu\"\n        ]\n      },\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Plateau\",\n          \"Jos North\",\n          \"Garba Daho\"\n        ]\n      }\n    ],\n    \"id\": \"{{partnerExternalId}}\",\n    \"status\": \"cancelled\"\n  }\n}",
+              "raw": "{\n  \"CampaignDetails\": {\n    \"sourceSystem\": \"MANUAL\",\n    \"campaignName\": \"SMC outreach (Postman partner)\",\n    \"projectType\": \"SMC\",\n    \"organisationName\": \"Helping Hands\",\n    \"startDate\": 1801785600000,\n    \"endDate\": 1802476799999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Plateau\",\n          \"Jos North\",\n          \"Jenta Adamu\"\n        ]\n      },\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Plateau\",\n          \"Jos North\",\n          \"Garba Daho\"\n        ]\n      }\n    ],\n    \"id\": \"{{partnerExternalId}}\",\n    \"status\": \"cancelled\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1081,7 +1198,7 @@
           ]
         },
         {
-          "name": "30 HCM cancels (cleans up for the next run)",
+          "name": "33 HCM cancels (cleans up for the next run)",
           "request": {
             "method": "POST",
             "header": [
@@ -1122,7 +1239,7 @@
       "description": "",
       "item": [
         {
-          "name": "31 Campaign detail by HCM id (no tenant needed)",
+          "name": "34 Campaign detail by HCM id (no tenant needed)",
           "request": {
             "method": "GET",
             "header": [],
@@ -1145,7 +1262,7 @@
           ]
         },
         {
-          "name": "32 Campaign detail - unknown id (404)",
+          "name": "35 Campaign detail - unknown id (404)",
           "request": {
             "method": "GET",
             "header": [],
@@ -1166,7 +1283,7 @@
           ]
         },
         {
-          "name": "33 Search by tags and interventions",
+          "name": "36 Search by tags and campaign types (any of their names)",
           "request": {
             "method": "POST",
             "header": [
@@ -1194,14 +1311,14 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"only those types\", () => pm.response.json().Campaigns.forEach(c => pm.expect([\"SMC\",\"LLIN\"]).to.include(c.projectType)));"
+                  "pm.test(\"only those types\", () => pm.response.json().Campaigns.forEach(c => pm.expect([\"SMC\",\"BEDNET\"]).to.include(c.campaignType)));"
                 ]
               }
             }
           ]
         },
         {
-          "name": "34 Subscription link for an area by name",
+          "name": "37 Subscription link for an area by name",
           "request": {
             "method": "GET",
             "header": [],
@@ -1223,7 +1340,7 @@
           ]
         },
         {
-          "name": "35 Subscription link for an HCM code (Moma)",
+          "name": "38 Subscription link for an HCM code (Moma)",
           "request": {
             "method": "GET",
             "header": [],
@@ -1240,14 +1357,14 @@
                   "pm.test(\"a calendar file\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"text/calendar\"));",
                   "pm.test(\"starts and ends right\", () => { const t = pm.response.text(); pm.expect(t.startsWith(\"BEGIN:VCALENDAR\")).to.be.true; pm.expect(t.trim().endsWith(\"END:VCALENDAR\")).to.be.true; });",
                   "pm.test(\"SMC is one entry for its whole dates\", () => { const t = pm.response.text(); pm.expect(t).to.include(\"DTSTART;VALUE=DATE:20270201\"); pm.expect(t).to.include(\"DTEND;VALUE=DATE:20270306\"); });",
-                  "pm.test(\"flag notes with the score\", () => { const t = pm.response.text().replace(/\\r\\n /g, \"\"); pm.expect(t).to.include(\"Same intervention as\"); pm.expect(t).to.include(\"strong match\"); });"
+                  "pm.test(\"flag notes with the score\", () => { const t = pm.response.text().replace(/\\r\\n /g, \"\"); pm.expect(t).to.include(\"Overlaps with\"); pm.expect(t).to.include(\"good match\"); });"
                 ]
               }
             }
           ]
         },
         {
-          "name": "36 Download one campaign by HCM id",
+          "name": "39 Download one campaign by HCM id",
           "request": {
             "method": "GET",
             "header": [],
@@ -1270,7 +1387,7 @@
           ]
         },
         {
-          "name": "37 A cancelled campaign is marked cancelled",
+          "name": "40 A cancelled campaign is marked cancelled",
           "request": {
             "method": "GET",
             "header": [],
@@ -1293,7 +1410,7 @@
           ]
         },
         {
-          "name": "38 A draft is not public (404)",
+          "name": "41 A draft is not public (404)",
           "request": {
             "method": "GET",
             "header": [],
@@ -1320,7 +1437,7 @@
       "description": "Changes need the header X-Admin-Key. Country \"default\" applies to every country without its own values.",
       "item": [
         {
-          "name": "39 Read the rules for Nigeria",
+          "name": "42 Read the rules for Nigeria",
           "request": {
             "method": "POST",
             "header": [
@@ -1356,7 +1473,7 @@
           ]
         },
         {
-          "name": "40 Change without the key (401)",
+          "name": "43 Change without the key (401)",
           "request": {
             "method": "POST",
             "header": [
@@ -1391,7 +1508,7 @@
           ]
         },
         {
-          "name": "41 Strong below the flag cut-off (400)",
+          "name": "44 Strong below the flag cut-off (400)",
           "request": {
             "method": "POST",
             "header": [
@@ -1430,7 +1547,7 @@
           ]
         },
         {
-          "name": "42 Set Nigeria's values",
+          "name": "45 Set Nigeria's values",
           "request": {
             "method": "POST",
             "header": [
@@ -1447,7 +1564,7 @@
             "description": "Values left out keep what applies now.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"Settings\": {\n    \"country\": \"Nigeria\",\n    \"checkBoundaryType\": \"District\",\n    \"windowDays\": 14,\n    \"flagFromPct\": 60,\n    \"strongFromPct\": 80,\n    \"busyAreaCampaigns\": 5\n  }\n}",
+              "raw": "{\n  \"Settings\": {\n    \"country\": \"Nigeria\",\n    \"checkBoundaryType\": \"District\",\n    \"windowDays\": 14,\n    \"flagFromPct\": 60,\n    \"strongFromPct\": 80,\n    \"busyAreaCampaigns\": 5,\n    \"placeWeight\": 40,\n    \"datesWeight\": 30,\n    \"typeWeight\": 30\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1469,7 +1586,7 @@
           ]
         },
         {
-          "name": "43 Add a pair that can go together",
+          "name": "46 Weights that do not add up to 100 (400)",
           "request": {
             "method": "POST",
             "header": [
@@ -1482,11 +1599,73 @@
                 "value": "{{adminKey}}"
               }
             ],
-            "url": "{{baseUrl}}/v1/settings/pairs/_add",
+            "url": "{{baseUrl}}/v1/settings/_update",
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"CombinablePair\": {\n    \"country\": \"Nigeria\",\n    \"typeA\": \"IRS\",\n    \"typeB\": \"LLIN\"\n  }\n}",
+              "raw": "{\n  \"Settings\": {\n    \"country\": \"Nigeria\",\n    \"placeWeight\": 50\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"error INVALID_SETTINGS\", () => pm.expect(pm.response.json().Errors.map(e => e.code)).to.include(\"INVALID_SETTINGS\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "47 The campaign type list (for the partner form)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/v1/campaign-types",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().CampaignTypes;",
+                  "pm.test(\"SMC, bednet, polio and the rest\", () => pm.expect(t.map(x => x.code)).to.include.members([\"SMC\",\"BEDNET\",\"POLIO\",\"IRS\",\"MEASLES_RUBELLA\",\"NTD_ONCHO\"]));",
+                  "pm.test(\"HCM project types are other names\", () => pm.expect(t.find(x => x.code === \"BEDNET\").aliases).to.include(\"LLIN\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "48 Add another name for a type (admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "{{adminKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/campaign-types/_upsert",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"CampaignType\": {\n    \"code\": \"SMC\",\n    \"name\": \"Seasonal malaria chemoprevention (SMC)\",\n    \"aliases\": [\n      \"SMC\",\n      \"MR-DN\",\n      \"SMC-Postman\"\n    ]\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1501,14 +1680,14 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"listed\", () => pm.expect(pm.response.json().CombinablePairs.some(p => p.country === \"nigeria\" && p.typeA === \"IRS\")).to.be.true);"
+                  "pm.test(\"kept as a matching key\", () => pm.expect(pm.response.json().CampaignType.aliases).to.include(\"SMC_POSTMAN\"));"
                 ]
               }
             }
           ]
         },
         {
-          "name": "44 Remove it (either order)",
+          "name": "49 A name another type already uses (400)",
           "request": {
             "method": "POST",
             "header": [
@@ -1521,11 +1700,11 @@
                 "value": "{{adminKey}}"
               }
             ],
-            "url": "{{baseUrl}}/v1/settings/pairs/_remove",
+            "url": "{{baseUrl}}/v1/campaign-types/_upsert",
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"CombinablePair\": {\n    \"country\": \"Nigeria\",\n    \"typeA\": \"llin\",\n    \"typeB\": \"irs\"\n  }\n}",
+              "raw": "{\n  \"CampaignType\": {\n    \"code\": \"IRS\",\n    \"name\": \"Indoor residual spraying (IRS)\",\n    \"aliases\": [\n      \"LLIN\"\n    ]\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1539,32 +1718,28 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"gone\", () => pm.expect(pm.response.json().CombinablePairs.some(p => p.country === \"nigeria\" && p.typeA === \"IRS\")).to.be.false);"
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"error INVALID_CAMPAIGN_TYPE\", () => pm.expect(pm.response.json().Errors.map(e => e.code)).to.include(\"INVALID_CAMPAIGN_TYPE\"));"
                 ]
               }
             }
           ]
         },
         {
-          "name": "45 Removing an every-country pair from one country (404)",
+          "name": "50 Changing types without the key (401)",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "X-Admin-Key",
-                "value": "{{adminKey}}"
               }
             ],
-            "url": "{{baseUrl}}/v1/settings/pairs/_remove",
+            "url": "{{baseUrl}}/v1/campaign-types/_upsert",
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"CombinablePair\": {\n    \"country\": \"Nigeria\",\n    \"typeA\": \"SMC\",\n    \"typeB\": \"VITAMIN_A\"\n  }\n}",
+              "raw": "{\n  \"CampaignType\": {\n    \"code\": \"X\",\n    \"name\": \"X\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1578,15 +1753,14 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
-                  "pm.test(\"says where it is set\", () => pm.expect(pm.response.json().Errors[0].message).to.include(\"country \\\"default\\\"\"));"
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
                 ]
               }
             }
           ]
         },
         {
-          "name": "46 Re-check every saved flag without the key (401)",
+          "name": "51 Re-check every saved flag without the key (401)",
           "request": {
             "method": "POST",
             "header": [
@@ -1620,7 +1794,7 @@
           ]
         },
         {
-          "name": "47 Re-check every saved flag now",
+          "name": "52 Re-check every saved flag now",
           "request": {
             "method": "POST",
             "header": [
@@ -1666,7 +1840,7 @@
       "description": "",
       "item": [
         {
-          "name": "48 Nigeria, last 30 days",
+          "name": "53 Nigeria, last 30 days",
           "request": {
             "method": "POST",
             "header": [
@@ -1702,7 +1876,7 @@
           ]
         },
         {
-          "name": "49 Campaigns with no known country (demo codes)",
+          "name": "54 Campaigns with no known country (demo codes)",
           "request": {
             "method": "POST",
             "header": [
@@ -1732,6 +1906,830 @@
                   "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
                   "pm.test(\"downloads counted\", () => pm.expect(pm.response.json().calendarFileDownloads).to.be.at.least(1));",
                   "pm.test(\"share from outside HCM is between 0 and 1\", () => pm.expect(pm.response.json().shareFromOutsideHcm).to.be.within(0, 1));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "8. Email",
+      "description": "Owners hear when a flag starts, once before the earlier start date, and when a good match becomes strong. People signed up for an area hear about flags and new campaigns there. With email off, emails are written as SKIPPED.",
+      "item": [
+        {
+          "name": "55 Sign up for emails about Jos North",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/subscriptions/_subscribe",
+            "description": "Always the same answer, whether or not the address is already signed up. Emails start once the link in the confirmation email is used.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"Subscription\": {\n    \"email\": \"officer-{{runId}}@example.org\",\n    \"area\": \"Nigeria/Plateau/Jos North\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 202\", () => pm.response.to.have.status(202));",
+                  "pm.test(\"same answer for everyone\", () => pm.expect(pm.response.json().message).to.include(\"confirmation link\"));",
+                  "pm.test(\"does not echo the address\", () => pm.expect(pm.response.text()).to.not.include(\"officer-\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "56 Sign up with a wrong address (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/subscriptions/_subscribe",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"Subscription\": {\n    \"email\": \"not-an-email\",\n    \"area\": \"Nigeria\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"error INVALID_EMAIL\", () => pm.expect(pm.response.json().Errors.map(e => e.code)).to.include(\"INVALID_EMAIL\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "57 Sign up for a name in two places (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/subscriptions/_subscribe",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"Subscription\": {\n    \"email\": \"x@example.org\",\n    \"area\": \"Nigeria/Bassa\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"error AREA_AMBIGUOUS\", () => pm.expect(pm.response.json().Errors.map(e => e.code)).to.include(\"AREA_AMBIGUOUS\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "58 Admin: the confirmation email that was written",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "{{adminKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/notifications/_search",
+            "description": "Admin only. Shows the latest emails with addresses masked; Postman reads the link from it.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kind\": \"VERIFY\",\n  \"limit\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const e = pm.response.json().Emails[0];",
+                  "pm.test(\"address masked\", () => pm.expect(e.recipient).to.eql(\"o***@example.org\"));",
+                  "pm.test(\"written (sent, waiting, or skipped when email is off)\", () => pm.expect(e.status).to.be.oneOf([\"SENT\",\"PENDING\",\"SKIPPED\"]));",
+                  "const m = e.body.match(/_confirm\\?token=([A-Za-z0-9_-]+)/);",
+                  "pm.test(\"has a confirmation link\", () => pm.expect(m).to.not.be.null);",
+                  "pm.collectionVariables.set(\"confirmToken\", m[1]);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "59 Open the confirmation link (changes nothing yet)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/v1/subscriptions/_confirm?token={{confirmToken}}",
+            "description": "Mail scanners that open links do not confirm anything: the button does."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"asks to confirm with a button\", () => pm.expect(pm.response.text()).to.include(\"<form method=\\\"post\\\">\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "60 Press the button: confirmed",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/v1/subscriptions/_confirm?token={{confirmToken}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"confirmed\", () => pm.expect(pm.response.text()).to.include(\"Confirmed\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "61 A used link does not work again (404)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/v1/subscriptions/_confirm?token={{confirmToken}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "62 A campaign with an owner email comes to Jos North",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/campaign/addToCalendar",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"CampaignDetails\": {\n    \"id\": \"hcm-postman-mail-{{runId}}\",\n    \"campaignName\": \"Postman email SMC {{runId}}\",\n    \"projectType\": \"SMC\",\n    \"organisationName\": \"NMEP\",\n    \"ownerEmail\": \"hcm-owner-{{runId}}@example.org\",\n    \"hierarchyType\": \"NIGERIA\",\n    \"status\": \"created\",\n    \"startDate\": 1819756800000,\n    \"endDate\": 1820620799999,\n    \"boundaries\": [\n      {\n        \"code\": \"NIGERIA_NI_09_16_19_JENTA_ADAMU\",\n        \"type\": \"Administrative Post\"\n      },\n      {\n        \"code\": \"NIGERIA_NI_09_16_17_GARBA_DAHO\",\n        \"type\": \"Administrative Post\"\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"the owner email is never returned\", () => pm.expect(pm.response.text()).to.not.include(\"hcm-owner-\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "63 Admin: the signed-up officer was told",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "{{adminKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/notifications/_search",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kind\": \"NEW_CAMPAIGN\",\n  \"limit\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const e = pm.response.json().Emails.find(x => x.subject.includes(\"Postman email SMC \" + pm.collectionVariables.get(\"runId\")));",
+                  "pm.test(\"new campaign email\", () => pm.expect(e.subject).to.include(\"New campaign in Jos North\"));",
+                  "pm.test(\"calendar file attached\", () => pm.expect(e.attachmentName).to.match(/\\.ics$/));",
+                  "const u = e.body.match(/Unsubscribe: (\\S+)/)[1];",
+                  "pm.collectionVariables.set(\"unsubscribePath\", u.substring(u.indexOf(\"/v1/\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "64 An overlapping partner campaign (a strong match)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/campaign/addToCalendar",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"CampaignDetails\": {\n    \"id\": \"partner-postman-mail-{{runId}}\",\n    \"sourceSystem\": \"MANUAL\",\n    \"campaignName\": \"Postman email SMC partner {{runId}}\",\n    \"projectType\": \"SMC\",\n    \"organisationName\": \"Helping Hands\",\n    \"ownerEmail\": \"partner-{{runId}}@example.org\",\n    \"startDate\": 1820102400000,\n    \"endDate\": 1820793599999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Plateau\",\n          \"Jos North\",\n          \"Jenta Adamu\"\n        ]\n      },\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Plateau\",\n          \"Jos North\",\n          \"Garba Daho\"\n        ]\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"85%, strong\", () => pm.expect(pm.response.json().ClashCheck.results.some(r => r.matchScore === 85 && r.strength === \"STRONG\")).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "65 Admin: both owners got their own flag email",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "{{adminKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/notifications/_search",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kind\": \"FLAG\",\n  \"limit\": 10\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const e = pm.response.json().Emails.filter(x => x.subject.includes(pm.collectionVariables.get(\"runId\")));",
+                  "pm.test(\"one each\", () => pm.expect(e.map(x => x.recipient).sort()).to.eql([\"h***@example.org\", \"p***@example.org\"]));",
+                  "pm.test(\"own percentages and the other team's contact\", () => e.forEach(x => { pm.expect(x.body).to.include(\"of your campaign's days overlap\"); pm.expect(x.body).to.include(\"Contact for the other team\"); }));",
+                  "pm.test(\"a link to stop emails\", () => e.forEach(x => pm.expect(x.body).to.include(\"_stopOwnerEmails\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "66 Saving it again tells nobody twice",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/campaign/syncToCalendar",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"CampaignDetails\": {\n    \"id\": \"partner-postman-mail-{{runId}}\",\n    \"sourceSystem\": \"MANUAL\",\n    \"campaignName\": \"Postman email SMC partner {{runId}}\",\n    \"projectType\": \"SMC\",\n    \"organisationName\": \"Helping Hands\",\n    \"ownerEmail\": \"partner-{{runId}}@example.org\",\n    \"startDate\": 1820102400000,\n    \"endDate\": 1820793599999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Plateau\",\n          \"Jos North\",\n          \"Jenta Adamu\"\n        ]\n      },\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Plateau\",\n          \"Jos North\",\n          \"Garba Daho\"\n        ]\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "67 Admin: still one flag email each",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "{{adminKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/notifications/_search",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kind\": \"FLAG\",\n  \"limit\": 10\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"two, not four\", () => pm.expect(pm.response.json().Emails.filter(x => x.subject.includes(pm.collectionVariables.get(\"runId\"))).length).to.eql(2));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "68 Write today's reminders",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Admin-Key",
+                "value": "{{adminKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/notifications/_sendReminders",
+            "description": "They also go every morning, once per flag, for flags whose earlier campaign starts within 7 days."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"a number\", () => pm.expect(pm.response.json().remindersWritten).to.be.a(\"number\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "69 Open the unsubscribe link",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}{{unsubscribePath}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"asks with a button\", () => pm.expect(pm.response.text()).to.include(\"Unsubscribe\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "70 One-click unsubscribe (what mail apps do)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "url": "{{baseUrl}}{{unsubscribePath}}",
+            "description": "",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "List-Unsubscribe",
+                  "value": "One-Click"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"unsubscribed\", () => pm.expect(pm.response.text()).to.include(\"Unsubscribed\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "71 A tampered unsubscribe link (404)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/v1/subscriptions/_unsubscribe?s=00000000-0000-4000-8000-000000000000&t=forged",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "72 Admin email list without the key (401)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/notifications/_search",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"limit\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "73 Clean up: cancel the email test campaigns (1 of 2)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/campaign/syncToCalendar",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"CampaignDetails\": {\n    \"id\": \"hcm-postman-mail-{{runId}}\",\n    \"campaignName\": \"Postman email SMC {{runId}}\",\n    \"projectType\": \"SMC\",\n    \"organisationName\": \"NMEP\",\n    \"ownerEmail\": \"hcm-owner-{{runId}}@example.org\",\n    \"hierarchyType\": \"NIGERIA\",\n    \"status\": \"cancelled\",\n    \"startDate\": 1819756800000,\n    \"endDate\": 1820620799999,\n    \"boundaries\": [\n      {\n        \"code\": \"NIGERIA_NI_09_16_19_JENTA_ADAMU\",\n        \"type\": \"Administrative Post\"\n      },\n      {\n        \"code\": \"NIGERIA_NI_09_16_17_GARBA_DAHO\",\n        \"type\": \"Administrative Post\"\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "74 Clean up: cancel the email test campaigns (2 of 2)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/campaign/syncToCalendar",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"CampaignDetails\": {\n    \"id\": \"partner-postman-mail-{{runId}}\",\n    \"sourceSystem\": \"MANUAL\",\n    \"campaignName\": \"Postman email SMC partner {{runId}}\",\n    \"projectType\": \"SMC\",\n    \"organisationName\": \"Helping Hands\",\n    \"ownerEmail\": \"partner-{{runId}}@example.org\",\n    \"startDate\": 1820102400000,\n    \"endDate\": 1820793599999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Plateau\",\n          \"Jos North\",\n          \"Jenta Adamu\"\n        ]\n      },\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Plateau\",\n          \"Jos North\",\n          \"Garba Daho\"\n        ]\n      }\n    ],\n    \"status\": \"cancelled\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "9. Partner sign-in (Google)",
+      "description": "External partners sign in with Google; HCM / DIGIT calls need no sign-in. No roles yet. A real sign-in needs a Google ID token from the partner app, so this folder checks the refusals.",
+      "item": [
+        {
+          "name": "75 A token that is not from Google (401, or 503 when sign-in is not set up)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/auth/google",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idToken\": \"abc.def.ghi\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"refused\", () => pm.expect(pm.response.code).to.be.oneOf([401, 503]));",
+                  "pm.test(\"error code\", () => pm.expect(pm.response.json().Errors[0].code).to.be.oneOf([\"GOOGLE_TOKEN_INVALID\",\"GOOGLE_SIGN_IN_OFF\"]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "76 Who am I, not signed in (401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/v1/auth/me",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"error SIGN_IN_REQUIRED\", () => pm.expect(pm.response.json().Errors.map(e => e.code)).to.include(\"SIGN_IN_REQUIRED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "77 My campaigns, not signed in (401)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/campaign/_search",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"SearchCriteria\": {\n    \"mine\": true\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"error SIGN_IN_REQUIRED\", () => pm.expect(pm.response.json().Errors.map(e => e.code)).to.include(\"SIGN_IN_REQUIRED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "78 A forged calendar sign-in token (401)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer eyJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJjYW1wYWlnbi1jYWxlbmRhciIsInN1YiI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMCIsImV4cCI6NDEwMjQ0NDgwMH0.forged"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/campaign/_search",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"SearchCriteria\": {\n    \"limit\": 1\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"error AUTH_TOKEN_INVALID\", () => pm.expect(pm.response.json().Errors.map(e => e.code)).to.include(\"AUTH_TOKEN_INVALID\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "79 HCM with its own DIGIT token works as before",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer 5f1c2e9a-digit-access-token"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/campaign/_search",
+            "description": "A token that is not the calendar's is ignored, so HCM Console calls are unchanged.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"SearchCriteria\": {\n    \"limit\": 1\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
                 ]
               }
             }

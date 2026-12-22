@@ -2,162 +2,177 @@ package org.egov.calendar.service;
 
 import org.egov.calendar.domain.SourceKind;
 import org.egov.calendar.domain.Stage;
-import org.egov.calendar.repository.ClashRuleRepository;
 import org.egov.calendar.service.match.MatchEngine;
-import org.egov.calendar.service.match.MatchEngine.Match;
+import org.egov.calendar.service.match.MatchEngine.DatesMeet;
 import org.egov.calendar.service.match.MatchEngine.Place;
+import org.egov.calendar.service.match.MatchEngine.Settings;
 import org.egov.calendar.service.match.MatchEngine.Side;
+import org.egov.calendar.service.match.MatchEngine.Strength;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
-import java.util.List;
-import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Every expected number below is taken from the sheet "Flagged_overlap_cases". */
+/** The numbers and words of Niharika's sheet "Hackathon Cases" (Engine rules, Score parts, Percentages, Flagged cases). */
 class MatchEngineTest {
 
-    private static final Set<String> PAIRS = Set.of(ClashRuleRepository.pairKey("VITAMIN_A", "MEASLES_RUBELLA"));
-    private static final MatchEngine.Settings SETTINGS = new MatchEngine.Settings(14, 60, 80);
     private static final LocalDate TODAY = LocalDate.of(2027, 1, 1);
+    private static final Settings DEFAULT = new Settings(14, 60, 80);
     private static final Place SAME_AREA = new Place(1, 1, 1, 1, "District", false);
+    private static final Place THREE_OF_FOUR = new Place(3, 4, 4, 3, "District", false);
+    private static final Place TWO_OF_FOUR = new Place(2, 4, 3, 3, "District", false);
+    private static final Place ONE_OF_FIVE = new Place(1, 5, 5, 1, "District", false);
 
-    private static LocalDate mar(int day) {
-        return LocalDate.of(2027, 3, day);
+    private static Side side(String name, String owner, String type, String first, String last, Stage stage, SourceKind source) {
+        return new Side(name, owner, null, source, stage, LocalDate.parse(first), LocalDate.parse(last), type, type);
     }
 
-    private static Side side(String name, Stage stage, SourceKind source, LocalDate first, LocalDate last, String... interventions) {
-        return new Side(name, "Org " + name, null, source, stage, first, last, List.of(interventions));
+    private static Side a(String type, String first, String last) {
+        return side("Campaign A", "org:a", type, first, last, Stage.PLANNED, SourceKind.HCM);
     }
 
-    private static Side a(int first, int last, String... iv) {
-        return side("Campaign A", Stage.PLANNED, SourceKind.HCM, mar(first), mar(last), iv);
-    }
-
-    private static Side b(int first, int last, String... iv) {
-        return side("Campaign B", Stage.PLANNED, SourceKind.HCM, mar(first), mar(last), iv);
-    }
-
-    private static Match run(Side a, Side b, Place place) {
-        return MatchEngine.evaluate(a, b, place, PAIRS, SETTINGS, TODAY);
+    private static Side b(String type, String first, String last) {
+        return side("Campaign B", "org:b", type, first, last, Stage.PLANNED, SourceKind.HCM);
     }
 
     @Test
-    void percentagesSheetExample() {
-        // A 10-14 Mar, B 12-14 Mar: 3 of 5 days, dates 18 of 30, match score 88%
-        Match m = run(a(10, 14, "VITAMIN_A"), b(12, 14, "MEASLES_RUBELLA"), SAME_AREA);
-        assertThat(m.placePoints()).isEqualTo(40);
-        assertThat(m.datesPoints()).isEqualTo(18);
-        assertThat(m.interventionPoints()).isEqualTo(30);
+    void engineRuleSixExample_sameArea3Of5DaysSameType_is88() {
+        var m = MatchEngine.evaluate(a("SMC", "2027-03-10", "2027-03-14"), b("SMC", "2027-03-12", "2027-03-14"), SAME_AREA, DEFAULT, TODAY);
         assertThat(m.score()).isEqualTo(88);
-        assertThat(m.strength()).isEqualTo(MatchEngine.Strength.STRONG);
-        assertThat(m.datesMeet()).isEqualTo(MatchEngine.DatesMeet.ONE_INSIDE_OTHER);
+        assertThat(m.strength()).isEqualTo(Strength.STRONG);
+        assertThat(m.datesMeet()).isEqualTo(DatesMeet.ONE_INSIDE_OTHER);
+        assertThat(m.calculation()).isEqualTo("Place 40 x 1/1 = 40. Dates 30 x 3/5 = 18. Type 30 (same type). (40+18+30) / 100 = 88%.");
     }
 
     @Test
-    void scorePartsTable3() {
-        // partly overlap 10-14 / 12-16: 83% same area, 63% one of two areas, 51% one of five (below the cut-off)
-        assertThat(run(a(10, 14, "VITAMIN_A"), b(12, 16, "MEASLES_RUBELLA"), SAME_AREA).score()).isEqualTo(83);
-        assertThat(run(a(10, 14, "VITAMIN_A"), b(12, 16, "MEASLES_RUBELLA"), new Place(1, 2, 2, 1, "District", false)).score()).isEqualTo(63);
-        assertThat(run(a(10, 14, "VITAMIN_A"), b(12, 16, "MEASLES_RUBELLA"), new Place(1, 5, 5, 1, "District", false))).isNull();
-        // no shared day, 6 days apart (10-14 / 20-24): dates 9, 79%
-        Match apart = run(a(10, 14, "VITAMIN_A"), b(20, 24, "MEASLES_RUBELLA"), SAME_AREA);
-        assertThat(apart.gapDays()).isEqualTo(6);
-        assertThat(apart.datesPoints()).isEqualTo(9);
-        assertThat(apart.score()).isEqualTo(79);
-        assertThat(apart.strength()).isEqualTo(MatchEngine.Strength.GOOD);
-        // same dates exactly: 100%
-        assertThat(run(a(10, 14, "VITAMIN_A"), b(10, 14, "MEASLES_RUBELLA"), SAME_AREA).score()).isEqualTo(100);
+    void scorePartsTable_partlyOverlap() {
+        Side a = a("SMC", "2027-03-10", "2027-03-14");
+        Side b = b("SMC", "2027-03-12", "2027-03-16");
+        assertThat(MatchEngine.evaluate(a, b, SAME_AREA, DEFAULT, TODAY).score()).isEqualTo(83);      // 0.8286
+        var m = MatchEngine.evaluate(a, b, THREE_OF_FOUR, DEFAULT, TODAY);                         // 0.7286
+        assertThat(m.score()).isEqualTo(73);
+        assertThat(m.strength()).isEqualTo(Strength.GOOD);
+        assertThat(MatchEngine.evaluate(a, b, ONE_OF_FIVE, DEFAULT, TODAY)).isNull();              // 0.5086: not sent
     }
 
     @Test
-    void matchScoreByGap() {
-        // gap 1 -> 84%, gap 14 -> 71%, gap 15 -> no flag
-        assertThat(run(a(10, 14, "VITAMIN_A"), b(15, 16, "MEASLES_RUBELLA"), SAME_AREA).score()).isEqualTo(84);
-        assertThat(run(a(1, 1, "VITAMIN_A"), b(15, 16, "MEASLES_RUBELLA"), SAME_AREA).score()).isEqualTo(71);
-        assertThat(run(a(1, 1, "VITAMIN_A"), b(16, 17, "MEASLES_RUBELLA"), SAME_AREA)).isNull();
+    void scorePartsTable_exactSameDates() {
+        Side a = a("SMC", "2027-03-10", "2027-03-14");
+        Side b = b("SMC", "2027-03-10", "2027-03-14");
+        var m = MatchEngine.evaluate(a, b, SAME_AREA, DEFAULT, TODAY);
+        assertThat(m.score()).isEqualTo(100);
+        assertThat(m.datesMeet()).isEqualTo(DatesMeet.EXACT_SAME);
+        assertThat(MatchEngine.evaluate(a, b, THREE_OF_FOUR, DEFAULT, TODAY).score()).isEqualTo(90);
+        assertThat(MatchEngine.evaluate(a, b, ONE_OF_FIVE, DEFAULT, TODAY).score()).isEqualTo(68);
     }
 
     @Test
-    void interventionsTable2() {
-        // A: vitamin A and deworming, B: measles-rubella -> 2 of 3 pair up -> 20 points
-        Match m = run(a(10, 14, "VITAMIN_A", "DEWORMING"), b(10, 14, "MEASLES_RUBELLA"), SAME_AREA);
-        assertThat(m.interventionPoints()).isEqualTo(20);
-        assertThat(m.shareA().interventionsPct()).isEqualTo(50);
-        assertThat(m.shareB().interventionsPct()).isEqualTo(100);
-        // nothing pairs up -> no flag
-        assertThat(run(a(10, 14, "VITAMIN_A"), b(10, 14, "POLIO"), SAME_AREA)).isNull();
+    void differentTypesScoreNoTypePointsButAreStillFlaggedWhenPlaceAndDatesAreClose() {
+        Side a = a("SMC", "2027-03-10", "2027-03-14");
+        Side b = b("BEDNET", "2027-03-10", "2027-03-14");
+        var m = MatchEngine.evaluate(a, b, SAME_AREA, DEFAULT, TODAY);
+        assertThat(m.score()).isEqualTo(70);
+        assertThat(m.strength()).isEqualTo(Strength.GOOD);
+        assertThat(m.sameType()).isFalse();
+        assertThat(MatchEngine.evaluate(a, b, THREE_OF_FOUR, DEFAULT, TODAY).score()).isEqualTo(60);
+        assertThat(MatchEngine.evaluate(a, b, TWO_OF_FOUR, DEFAULT, TODAY)).isNull();
+        assertThat(m.suggestion()).contains("The campaign types differ (SMC and BEDNET).");
+        assertThat(m.messageFor(m.shareA())).contains("Your campaign types are different");
     }
 
     @Test
-    void sameInterventionIsFlaggedToo() {
-        Match m = run(a(10, 14, "MEASLES_RUBELLA"), b(12, 16, "MEASLES_RUBELLA"), SAME_AREA);
-        assertThat(m.kindOfPair()).isEqualTo(MatchEngine.KindOfPair.SAME_INTERVENTION);
-        assertThat(m.suggestion().get(0)).startsWith("Both campaigns deliver the same intervention in the same area on the same days (3 days: 12 Mar to 14 Mar 2027)");
-        assertThat(m.type()).isEqualTo("SAME_INTERVENTION");
+    void percentagesGapTable_15MinusTheGap() {
+        Side a = a("SMC", "2027-03-10", "2027-03-14");
+        assertThat(MatchEngine.evaluate(a, b("SMC", "2027-03-15", "2027-03-19"), SAME_AREA, DEFAULT, TODAY).score()).isEqualTo(84); // gap 1
+        var gap6 = MatchEngine.evaluate(a, b("SMC", "2027-03-20", "2027-03-24"), SAME_AREA, DEFAULT, TODAY);
+        assertThat(gap6.score()).isEqualTo(79);
+        assertThat(gap6.gapDays()).isEqualTo(6);
+        assertThat(gap6.messageFor(gap6.shareA())).contains("Your dates do not overlap (6 days apart)");
+        assertThat(MatchEngine.evaluate(a, b("SMC", "2027-03-28", "2027-04-01"), SAME_AREA, DEFAULT, TODAY).score()).isEqualTo(71); // gap 14
+        assertThat(MatchEngine.evaluate(a, b("SMC", "2027-03-29", "2027-04-02"), SAME_AREA, DEFAULT, TODAY)).isNull(); // gap 15
     }
 
     @Test
-    void bothSettledWithNoSharedDayRaiseNothing() {
-        Side confirmedA = side("A", Stage.CONFIRMED, SourceKind.HCM, mar(10), mar(14), "VITAMIN_A");
-        Side confirmedB = side("B", Stage.CONFIRMED, SourceKind.HCM, mar(16), mar(18), "MEASLES_RUBELLA");
-        assertThat(run(confirmedA, confirmedB, SAME_AREA)).isNull();
-        // but with a shared day they are flagged, as a heads-up with no change suggested
-        Match overlap = run(confirmedA, side("B", Stage.CONFIRMED, SourceKind.HCM, mar(12), mar(18), "MEASLES_RUBELLA"), SAME_AREA);
-        assertThat(overlap.room()).isEqualTo(MatchEngine.Room.NEITHER);
+    void cutOffsUseTheExactScore_79point6IsAGoodMatchShownAs79() {
+        // 8 shared days out of 25 together: dates 9.6, so 40 + 9.6 + 30 = 79.6
+        var m = MatchEngine.evaluate(a("SMC", "2027-03-01", "2027-03-20"), b("SMC", "2027-03-13", "2027-03-25"), SAME_AREA, DEFAULT, TODAY);
+        assertThat(m.exactScore()).isEqualTo(79.6);
+        assertThat(m.strength()).isEqualTo(Strength.GOOD);
+        assertThat(m.score()).isEqualTo(79);
+        // 2 of 4 areas: 20 + 9.6 + 30 = 59.6, under the cut-off
+        assertThat(MatchEngine.evaluate(a("SMC", "2027-03-01", "2027-03-20"), b("SMC", "2027-03-13", "2027-03-25"),
+                new Place(2, 4, 4, 2, "District", false), DEFAULT, TODAY)).isNull();
     }
 
     @Test
-    void roundsAndCompletedCampaignsAreNotCompared() {
-        Side r1 = new Side("SMC", "MoH", "smc-2027", SourceKind.HCM, Stage.PLANNED, mar(1), mar(5), List.of("SMC"));
-        Side r2 = new Side("SMC round 2", "MoH", "smc-2027", SourceKind.HCM, Stage.PLANNED, mar(3), mar(9), List.of("SMC"));
-        assertThat(run(r1, r2, SAME_AREA)).isNull();
-        Side sameName = new Side("smc", "moh", null, SourceKind.HCM, Stage.PLANNED, mar(3), mar(9), List.of("SMC"));
-        assertThat(run(r1, sameName, SAME_AREA)).isNull();
-        // a campaign that has ended is history
-        assertThat(MatchEngine.evaluate(a(10, 14, "VITAMIN_A"), b(10, 14, "MEASLES_RUBELLA"), SAME_AREA, PAIRS, SETTINGS,
-                LocalDate.of(2027, 3, 20))).isNull();
+    void weightsAreCountrySettings() {
+        var m = MatchEngine.evaluate(a("SMC", "2027-03-10", "2027-03-14"), b("BEDNET", "2027-03-10", "2027-03-14"),
+                SAME_AREA, new Settings(14, 60, 80, 50, 30, 20), TODAY);
+        assertThat(m.score()).isEqualTo(80);
+        assertThat(m.calculation()).startsWith("Place 50 x 1/1 = 50.");
     }
 
     @Test
-    void flaggedCasesRow1() {
-        // HCM Planned vs HCM Planned, partly overlap, combinable, same areas: 83% Strong, "60% of your campaign's days overlap"
-        Match m = run(a(10, 14, "VITAMIN_A"), b(12, 16, "MEASLES_RUBELLA"), SAME_AREA);
-        assertThat(m.messageFor(m.shareA())).containsExactly("Strong match (83%)", "60% of your campaign's days overlap",
-                "100% of your areas are shared", "100% of your interventions can go with theirs");
-        assertThat(m.room()).isEqualTo(MatchEngine.Room.EITHER);
+    void roundsOfOneCampaignAreNotCompared_butOnlyForTheSameOwner() {
+        Side r1 = new Side("SMC round 1", "org:nmep", "smc-2027", SourceKind.HCM, Stage.PLANNED,
+                LocalDate.parse("2027-03-10"), LocalDate.parse("2027-03-14"), "SMC", "SMC");
+        Side r2 = new Side("SMC round 2", "org:nmep", "smc-2027", SourceKind.HCM, Stage.PLANNED,
+                LocalDate.parse("2027-03-20"), LocalDate.parse("2027-03-24"), "SMC", "SMC");
+        assertThat(MatchEngine.evaluate(r1, r2, SAME_AREA, DEFAULT, TODAY)).isNull();
+        Side otherOwnerSameSeries = new Side("SMC partner", "org:partner", "smc-2027", SourceKind.OTHER_PLATFORM,
+                Stage.PLANNED, LocalDate.parse("2027-03-20"), LocalDate.parse("2027-03-24"), "SMC", "SMC");
+        assertThat(MatchEngine.evaluate(r1, otherOwnerSameSeries, SAME_AREA, DEFAULT, TODAY)).isNotNull();
+        Side sameOwnerSameName = new Side("SMC round 1", "org:nmep", null, SourceKind.HCM, Stage.PLANNED,
+                LocalDate.parse("2027-03-12"), LocalDate.parse("2027-03-14"), "SMC", "SMC");
+        assertThat(MatchEngine.evaluate(r1, sameOwnerSameName, SAME_AREA, DEFAULT, TODAY)).isNull();
+    }
+
+    @Test
+    void bothSettledWithNoSharedDayRaiseNothing_completedIsNotChecked() {
+        Side a = side("A", "org:a", "SMC", "2027-03-10", "2027-03-14", Stage.CONFIRMED, SourceKind.HCM);
+        Side b = side("B", "org:b", "SMC", "2027-03-16", "2027-03-20", Stage.CONFIRMED, SourceKind.HCM);
+        assertThat(MatchEngine.evaluate(a, b, SAME_AREA, DEFAULT, TODAY)).isNull();
+        Side planned = side("B", "org:b", "SMC", "2027-03-16", "2027-03-20", Stage.PLANNED, SourceKind.HCM);
+        assertThat(MatchEngine.evaluate(a, planned, SAME_AREA, DEFAULT, TODAY)).isNotNull();
+        assertThat(MatchEngine.evaluate(a("SMC", "2026-12-01", "2026-12-05"), b("SMC", "2026-12-01", "2026-12-05"),
+                SAME_AREA, DEFAULT, TODAY)).isNull();
+    }
+
+    @Test
+    void flaggedCaseRow1_bothPlannedInHcmPartlyOverlapSameType_wordForWord() {
+        var m = MatchEngine.evaluate(a("SMC", "2027-03-10", "2027-03-14"), b("SMC", "2027-03-12", "2027-03-16"), SAME_AREA, DEFAULT, TODAY);
         assertThat(m.suggestion()).containsExactly(
-                "These two campaigns are in the same area on the same days (3 days: 12 Mar to 14 Mar 2027). They can go together.",
-                "Your dates overlap, so you may like to ask the other team if you can share visits on those days.",
-                "Both campaigns are still being planned (they start on 10 Mar 2027 and 12 Mar 2027), so either team can change. You may like to agree on dates and areas together. You can do this in HCM.",
-                "Both campaigns are in HCM. A co-delivery template in HCM Console may help you set them up as one.");
+                "These two campaigns are in the same area on the same days (3 days: 12 Mar to 14 Mar 2027).",
+                "Both campaigns are the same campaign type (SMC).",
+                "You may like to ask the other team how you can work together. You could share visits on those days, or run one after the other.",
+                "Both campaigns are still being planned (they start on 10 Mar 2027 and 12 Mar 2027), so either team can change. "
+                        + "You may like to agree on dates and areas together. You can do this in HCM.",
+                "Both campaigns are in HCM. HCM Console may have a template to set them up as one.");
+        assertThat(m.messageFor(m.shareA())).containsExactly("Strong match (83%)", "60% of your campaign's days overlap",
+                "100% of your areas are shared", "Your campaign type matches theirs");
     }
 
     @Test
-    void lessSettledCampaignHasMoreRoomAndOngoingKeepsItsDates() {
-        Side planned = side("Vitamin A round", Stage.PLANNED, SourceKind.PAPER, mar(10), mar(14), "VITAMIN_A");
-        Side ongoing = side("MR catch-up", Stage.PLANNED, SourceKind.OTHER_PLATFORM, mar(1), mar(20), "MEASLES_RUBELLA");
-        Match m = MatchEngine.evaluate(planned, ongoing, SAME_AREA, PAIRS, SETTINGS, mar(5));
+    void roomLines_confirmedHasMoreRoomThanOngoing_andTheOngoingOneKeepsItsDates() {
+        LocalDate today = LocalDate.of(2027, 3, 12);
+        Side confirmed = side("Bednet A", "org:a", "BEDNET", "2027-03-15", "2027-03-20", Stage.CONFIRMED, SourceKind.OTHER_PLATFORM);
+        Side ongoing = side("Bednet B", "org:b", "BEDNET", "2027-03-10", "2027-03-16", Stage.PLANNED, SourceKind.PAPER);
+        var m = MatchEngine.evaluate(confirmed, ongoing, SAME_AREA, DEFAULT, today);
         assertThat(m.stageB()).isEqualTo(Stage.ONGOING);
-        assertThat(m.room()).isEqualTo(MatchEngine.Room.CAMPAIGN_A);
         assertThat(m.suggestion()).contains(
-                "Vitamin A round is still being planned and starts on 10 Mar 2027, so it can change more easily. If you both agree, you may like to update its dates or areas to match. You can do this in the calendar.",
-                "MR catch-up is ongoing and started on 1 Mar 2027, so its dates stay the same.");
-        assertThat(m.suggestion()).noneMatch(l -> l.contains("co-delivery"));
+                "Bednet A is confirmed and starts on 15 Mar 2027. It has more room to change than the other campaign. "
+                        + "If you both agree, you may like to update its dates or areas so the two fit together. "
+                        + "You can do this in its own platform.",
+                "Bednet B is ongoing and started on 10 Mar 2027, so its dates stay the same.");
+        assertThat(m.suggestion()).noneMatch(l -> l.contains("HCM Console"));
     }
 
     @Test
-    void differentSourcesSayWhereEachCanChange() {
-        Side hcm = side("A", Stage.PLANNED, SourceKind.HCM, mar(10), mar(14), "VITAMIN_A");
-        Side dhis2 = side("B", Stage.PLANNED, SourceKind.OTHER_PLATFORM, mar(12), mar(16), "MEASLES_RUBELLA");
-        assertThat(run(hcm, dhis2, SAME_AREA).suggestion()).anyMatch(l -> l.endsWith(
-                "A can be changed in HCM and B in its own platform."));
-    }
-
-    @Test
-    void calculationIsSpelledOut() {
-        assertThat(run(a(10, 14, "VITAMIN_A"), b(12, 16, "MEASLES_RUBELLA"), SAME_AREA).calculation())
-                .isEqualTo("Place 40 x 1/1 = 40. Dates 30 x 3/7 = 12.86. Intervention 30 x 2/2 = 30. (40+12.86+30) / 100 = 83%.");
+    void daysApartWording() {
+        var m = MatchEngine.evaluate(a("SMC", "2027-03-10", "2027-03-14"), b("SMC", "2027-03-20", "2027-03-24"), SAME_AREA, DEFAULT, TODAY);
+        assertThat(m.suggestion().get(0)).isEqualTo("These two campaigns are in the same area, 6 days apart.");
+        assertThat(m.suggestion().get(2)).isEqualTo("You may like to ask the other team if you can run one after the other, or work together.");
+        assertThat(m.reasonCode()).isEqualTo("OVERLAP_DAYS_APART");
     }
 }

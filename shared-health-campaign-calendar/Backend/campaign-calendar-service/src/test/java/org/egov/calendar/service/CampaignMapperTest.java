@@ -51,7 +51,7 @@ class CampaignMapperTest {
     @Test
     void deliveryCyclesAreIgnored() {
         org.egov.calendar.config.CalendarProperties props = new org.egov.calendar.config.CalendarProperties();
-        CampaignMapper mapper = new CampaignMapper(new com.fasterxml.jackson.databind.ObjectMapper(), props);
+        CampaignMapper mapper = new CampaignMapper(new com.fasterxml.jackson.databind.ObjectMapper(), props, null);
         DeliveryRule rule = DeliveryRule.builder().cycles(List.of(
                 Cycle.builder().id(1).startDate(at("2027-02-02T00:00:00Z")).endDate(at("2027-02-03T00:00:00Z")).build())).build();
         CampaignDetails d = details(List.of(rule));

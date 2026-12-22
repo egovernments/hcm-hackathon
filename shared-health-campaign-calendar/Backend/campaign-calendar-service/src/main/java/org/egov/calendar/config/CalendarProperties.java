@@ -26,11 +26,57 @@ public class CalendarProperties {
 
     private Feed feed = new Feed();
 
+    private Mail mail = new Mail();
+
+    private Auth auth = new Auth();
+
     /**
      * Shared key that settings changes must send in the X-Admin-Key header, until login exists.
      * Empty means settings cannot be changed through the API at all.
      */
     private String adminKey;
+
+    /** Google sign-in for external partners. HCM / DIGIT calls need no sign-in. */
+    @Data
+    public static class Auth {
+        /** OAuth client ids of the partner app (Google Cloud Console). Empty: Google sign-in is off. */
+        private List<String> googleClientIds = new ArrayList<>();
+        /** Google's public keys for checking its tokens. */
+        private String googleJwksUrl = "https://www.googleapis.com/oauth2/v3/certs";
+        /** Who may have issued a Google token. */
+        private List<String> googleIssuers = new ArrayList<>(List.of("https://accounts.google.com", "accounts.google.com"));
+        /** Secret for the calendar's own sign-in token (at least 32 characters). Empty: a random one per start. */
+        private String tokenSecret;
+        /** How long the calendar's sign-in token works. */
+        private int tokenHours = 12;
+    }
+
+    /** Email over SMTP. The SMTP server itself is set with spring.mail.* (MAIL_HOST, MAIL_PORT, ...). */
+    @Data
+    public static class Mail {
+        /** Off: emails are still written down (status SKIPPED) so nothing is sent later by surprise. */
+        private boolean enabled = false;
+        /** The From address. */
+        private String from = "calendar@localhost";
+        /** Where this service is reached from a reader's mail app, for links in emails. */
+        private String publicBaseUrl = "http://localhost:8080/campaign-calendar";
+        /** Secret for links in emails (unsubscribe, stop owner emails). Empty: a random one per start. */
+        private String tokenSecret;
+        /** The reminder goes this many days before the earlier start date. */
+        private int reminderDaysBefore = 7;
+        /** A sign-up confirmation link works this many hours. */
+        private int verifyHours = 48;
+        /** Tries before an email is marked FAILED. */
+        private int maxAttempts = 5;
+        /** Emails sent per run of the sender. */
+        private int batchSize = 50;
+        /** Sent and failed emails are deleted after this many days. */
+        private int keepDays = 30;
+        /** Most flags listed in one email (rule 10: up to 3, strongest first). */
+        private int maxFlagsPerEmail = 3;
+        /** Most confirmation emails to one address per day. */
+        private int maxVerifyEmailsPerDay = 5;
+    }
 
     /** Calendar files (.ics). Days are worked out in {@link #timezone}. */
     @Data

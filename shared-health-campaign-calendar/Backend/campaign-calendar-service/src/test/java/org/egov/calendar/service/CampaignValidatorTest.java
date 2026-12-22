@@ -96,4 +96,16 @@ class CampaignValidatorTest {
                 BoundaryRef.builder().code("B").type("District").build())).build();
         assertThatThrownBy(() -> new CampaignValidator(props).validateForCheck(d)).hasMessageContaining("the limit is 1");
     }
+
+    @Test
+    void ownerEmailIsCheckedAndNeverWrittenOut() throws Exception {
+        assertThatThrownBy(() -> validator.validateForCheck(valid().ownerEmail("not an email").build()))
+                .isInstanceOf(CustomException.class)
+                .satisfies(e -> org.assertj.core.api.Assertions.assertThat(((CustomException) e).getErrors()).containsKey("INVALID_EMAIL"));
+        assertThatCode(() -> validator.validateForCheck(valid().ownerEmail("").build())).doesNotThrowAnyException();
+        var json = new com.fasterxml.jackson.databind.ObjectMapper();
+        CampaignDetails read = json.readValue("{\"ownerEmail\":\"o@x.org\"}", CampaignDetails.class);
+        org.assertj.core.api.Assertions.assertThat(read.getOwnerEmail()).isEqualTo("o@x.org");
+        org.assertj.core.api.Assertions.assertThat(json.writeValueAsString(read)).doesNotContain("o@x.org");
+    }
 }

@@ -3,7 +3,7 @@
 Backend of the Shared Health Campaign Calendar: one calendar **shared by every tenant, cluster and partner**.
 HCM Console (workbench-ui) calls the **check API** while a campaign is being created or edited; partners add
 their campaigns by area name. Campaigns that meet are scored with the overlap rules from Niharika's sheet
-"Flagged_overlap_cases" (place 40 + dates 30 + interventions 30); a flag is raised from 60%.
+"Hackathon Cases" (place 40 + dates 30 + campaign type 30: same type 30, different 0); a flag is raised from 60%.
 
 Spring Boot 3.2.2 (same line as health-campaign-services), Java 17, PostgreSQL, Flyway.
 
@@ -15,6 +15,7 @@ Spring Boot 3.2.2 (same line as health-campaign-services), Java 17, PostgreSQL, 
 docker compose up --build
 # API:    http://localhost:8080/campaign-calendar
 # Health: http://localhost:8080/campaign-calendar/actuator/health
+# Emails: http://localhost:8025 (Mailpit catches every email; nothing leaves your machine)
 ```
 
 Change ports with `APP_HOST_PORT` / `DB_HOST_PORT` (default 8080 / 5433).
@@ -34,17 +35,37 @@ Leave out `SPRING_PROFILES_ACTIVE=demo` to get the schema and default rules with
 
 Import `postman/campaign-calendar.postman_collection.json` and set the collection variable `baseUrl`
 (default `http://localhost:8080/campaign-calendar`). It needs the demo data and `CALENDAR_ADMIN_KEY=demo-admin-key`.
-There are 49 requests in 7 folders, each with tests: the area list (it uploads `postman/demo-area-list.csv`:
+There are 79 requests in 9 folders, each with tests: the area list (it uploads `postman/demo-area-list.csv`:
 pick that file if Postman asks), the check with scores, add and sync, partner campaigns by name, the flag
-journey (found, suggest, accept, closed), calendar files, settings per country, the re-check and usage numbers.
+journey (found, suggest, accept, closed), calendar files, settings per country, the re-check, usage numbers and
+email (sign up, confirm, flag emails to both owners, reminders, unsubscribe) and partner sign-in (refusals, and HCM's
+DIGIT token passing through). It passes with email on or off.
 It can be run again and again: it cleans up its own campaigns at the end.
 
 From the command line: `npx newman run postman/campaign-calendar.postman_collection.json --working-dir postman`.
 
-## Authentication
+## Sign-in
 
-None for now: there is no gateway in scope. `RequestInfo` and its `authToken` (or an `Authorization`
-header) are accepted and **not checked**. Google sign-in for external partners comes later.
+- **HCM Console / DIGIT:** no sign-in (there is no gateway in scope). `RequestInfo`, its `authToken` and an
+  `Authorization` header with a DIGIT token are accepted and not checked.
+- **External partners: Google sign-in.** The partner app shows Google's sign-in button and sends the ID token it gets
+  to `POST /v1/auth/google` `{"idToken": "..."}`. The calendar checks it (signed by Google, for our client id, not
+  expired, email verified), keeps the partner (Google id, email, name, organisation; no password or Google access)
+  and answers with its own `token` (valid 12 hours). Send it as `Authorization: Bearer <token>` from then on.
+- **No roles yet:** a signed-in partner can do what anyone can. What sign-in adds: campaigns they add are marked as
+  theirs, their email becomes the campaign's `ownerEmail` and their organisation its `organisationName` unless the
+  request gives others, and `SearchCriteria.mine: true` lists their own campaigns (`addedByMe` in results).
+- A wrong or expired calendar token gives `401 AUTH_TOKEN_INVALID`; a token that is not the calendar's (for example a
+  DIGIT one) is ignored.
+
+| API | What it does |
+|---|---|
+| `POST /v1/auth/google` | Sign in with the Google ID token. `401 GOOGLE_TOKEN_INVALID` if Google's checks fail; `503 GOOGLE_SIGN_IN_OFF` when `GOOGLE_CLIENT_IDS` is not set. |
+| `GET /v1/auth/me` | The signed-in partner (`401 SIGN_IN_REQUIRED` otherwise). |
+| `POST /v1/auth/me` `{"organisation": "..."}` | Sets the partner's organisation. |
+
+To turn it on: create an OAuth client id (type "Web application") in Google Cloud Console, add the partner app's
+address to its authorised JavaScript origins, and set `GOOGLE_CLIENT_IDS` (no client secret is needed).
 
 ## APIs
 
@@ -60,65 +81,67 @@ already has. Unknown fields are ignored.
 
 | Field | Needed | Notes |
 |---|---|---|
-| `projectType` | yes | what the campaign is; also its intervention when `interventions` is not sent |
-| `startDate`, `endDate` | yes | epoch milliseconds |
+| `projectType` | yes | the campaign type. Matched to the fixed list (`GET /v1/campaign-types`) by its code or any other name, ignoring case and punctuation (`LLIN-mz` = BEDNET). Partners must use a listed type (`400 INVALID_CAMPAIGN_TYPE`); an HCM project type not on the list is kept as its own type, with a `TYPE_NOT_IN_LIST` warning. |
+| `startDate`, `endDate` | yes | epoch milliseconds; exact days are required (a month alone is not accepted) |
 | `boundaries[]` `{code, type}` **or** `areas[]` `{path}` | yes | HCM sends codes; partners send names, for example `{"path": ["Nigeria", "Plateau", "Jos North"]}`. Codes are looked up in the area list for `hierarchyType`. |
 | `hierarchyType` | with codes | for example `NIGERIA` or `ADMIN`; codes of the same place differ between hierarchies and clusters, names do not |
-| `interventions[]` | no | what it delivers; one campaign can deliver several (default: `projectType`) |
 | `stage` | no | `PLANNED` (dates may still change, default) or `CONFIRMED` (dates settled). Ongoing and completed are worked out from the dates. |
-| `seriesId` | no | rounds of one campaign share it and are never compared with each other |
+| `seriesId` | no | rounds of one campaign share it and are never compared with each other (same owner only) |
 | `deliveryRules` (and their `cycles`) | no | accepted as HCM sends them and **ignored**. Only the campaign's start and end dates count. |
 | `id`, `sourceSystem` | on edit | leave the campaign itself out of the check; `sourceSystem` default `HCM` |
 | `tenantId` | no | kept as information only: it plays no part in the check |
+| `ownerEmail` | no | who is emailed about this campaign's flags. **Never returned by any API**; shown only in flag emails, as the contact for the other team. Left out on sync: the saved one stays; `""` removes it. |
 | `tags`, `planUrl`, `organisationName` | no | free labels (at most 20 of 50 characters), a link to the full plan, the owner |
 
-**The rules, in order** (from "Flagged_overlap_cases"):
+**The rules, in order** (from Niharika's sheet "Hackathon Cases"):
 
-1. Rounds of one campaign (same `seriesId`, or same organisation and name) are never compared.
-2. A campaign whose last day has passed is not compared.
-3. The two must share at least one area (at the country's check level, default `District`).
-4. They must share a day, or be at most `windowDays` (14) apart: later start minus earlier end.
+1. Planned, confirmed or ongoing campaigns are compared; drafts, completed and cancelled ones are not.
+2. Rounds of one campaign (same owner, and the same `seriesId` or the same name) are never compared. The owner is
+   the organisation (else the source system and tenant). A campaign that is probably the same one entered twice
+   (same type, same areas and same dates, or a very similar name at overlapping dates) gets a
+   `POSSIBLE_DUPLICATE` warning.
+3. The two must share at least one area. Coarser campaigns are expanded to the areas under them.
+4. They must share a day, or have at most `windowDays` (14) between the end of one and the start of the other.
 5. Two settled campaigns (both confirmed, or both ongoing) with no shared day: nothing.
-6. At least one intervention must pair up: the same one, or a combinable pair.
-7. **Score** = place `40 x shared areas / areas together` + dates `30 x shared days / days together` (no shared
-   day: `windowDays + 1 - gap`, at least 1) + interventions `30 x pairing / together`. Areas are compared at the
-   finer of the two campaigns' levels, using the area list; when it has nothing finer, at the level both have
-   (`roughAreaMatch: true`).
-8. A flag from `flagFromPct` (60), **Strong match** from `strongFromPct` (80), otherwise **Good match**.
-   **Under 60 nothing is flagged**, but both campaigns still show on the calendar.
-9. A campaign whose only area is the country is not compared.
+6. **Score** = place `40 x shared areas / areas together` + dates `30 x shared days / days together` (no shared
+   day: `windowDays + 1 - gap`, at least 1) + campaign type `30` when the types are the same, else `0`. There is no
+   list of types that go together. The weights are country settings (40/30/30 by default). Areas are compared at
+   the finer level, using the area list; when it has nothing finer, at the level both have (`roughAreaMatch: true`).
+7. A flag from `flagFromPct` (60), **Strong match** from `strongFromPct` (80), otherwise **Good match**. The cut-offs
+   are compared with the exact score: 79.6 is a good match (shown as 79%). **Under 60 nothing is flagged**, but both
+   campaigns still show on the calendar.
+8. A campaign whose only area is the country is not compared ("Add areas to get overlap checks."), but it counts in
+   busy-area notices across the country. The whole start-to-end range counts as delivery days, and every flag says so.
 
-| Kind (`type`) | When | `reasonCode` |
-|---|---|---|
-| `COMBINE` | a combinable pair with shared days | `COMBINE_OVERLAP` |
-| `COMBINE_WITHIN_WINDOW` | a combinable pair, no shared day, within the window | `COMBINE_WITHIN_WINDOW` |
-| `SAME_INTERVENTION` | the same intervention, shared days or close dates | `SAME_INTERVENTION_OVERLAP`, `SAME_INTERVENTION_NEARBY` |
-
-(`CLASH` is the older yes/no type; it is no longer raised.)
+There is one kind of flag, `OVERLAP`. `match.sameType` says whether the campaign types match; `reasonCode` is
+`OVERLAP_SHARED_DAYS` or `OVERLAP_DAYS_APART`; `match.datesMeet` is `PARTLY_OVERLAP`, `ONE_INSIDE_OTHER`,
+`EXACT_SAME` or `NO_SHARED_DAY`.
 
 **Dates are whole days** in `CALENDAR_TIMEZONE` (first day 00:00 to last day 23:59:59.999). HCM Console sends the
 start as UTC midnight on create and as the end of the local day on edit; both give the same day.
 
-The response has `checkBoundaryType`, `windowDays`, `flagFromPct`, `strongFromPct`, `summary` (counts per kind,
-`strong`, `good`) and `results[]`, highest score first. Each result holds:
+The response has `checkBoundaryType`, `windowDays`, `flagFromPct`, `strongFromPct`, `summary` (`total`, `strong`,
+`good`, `sameType`, `differentType`) and `results[]`, highest score first. Each result holds:
 - `type`, `matchScore` (0-100), `strength` (`STRONG` or `GOOD`), `otherCampaign`;
 - `sharedBoundaries` (first 50, area keys or codes) and `sharedBoundaryCount`, `overlaps[]` or `gapDays`;
 - `reason` (the suggestion's first line), `reasonCode` and `reasonParams` (`score`, `strength`, `sharedDays`,
-  `gapDays`, `sharedAreas`, `areasTogether`, `areaLevel`, `interventionsPairingUp`, `interventionsTogether`);
+  `sameType`, `datesMeet`, `gapDays`, `sharedAreas`, `areasTogether`, `areaLevel`);
 - `match`: how the score was worked out. `calculation` ("Place 40 x 2/2 = 40. Dates 30 x 5/7 = 21.43.
-  Intervention 30 x 2/2 = 30. (40+21.43+30) / 100 = 91%."), the parts, `kindOfPair`, `datesMeet`, and per
+  Type 0 (different types). (40+21.43+0) / 100 = 61%."), `exactScore`, the parts, `sameType`, `campaignTypes`,
+  `datesMeet`, and per
   campaign: `stages`, `whereToChange` (HCM / its own platform / the calendar), `shares` (that owner's own
-  percentages), `messages` (what each owner is told: "Strong match (91%)", "71% of your campaign's days
-  overlap", ...), plus `moreRoomToChange`, the `suggestion` lines in the sheet's words and `notes` (dates not
+  percentages), `messages` (what each owner is told, in the sheet's words: "Strong match (88%)", "60% of your
+  campaign's days overlap", "100% of your areas are shared", "Your campaign type matches theirs"), plus `moreRoomToChange`, the `suggestion` lines in the sheet's words and `notes` (dates not
   final, self-reported, rough area match). Maps are keyed by campaign id; the checked campaign is `this` until
   it is saved.
 
 `busyAreaNotices[]` lists the campaign's areas where 5 or more campaigns (this one included) run in one month:
-"6 campaigns are running in Moma in February 2027". A notice only, with no score.
+"6 campaigns are running in Moma in February 2027." A notice only, with no score and no suggestion. Campaigns
+listed only for the whole country count in every area of it.
 
 `warnings[]` (English) and `warningDetails[]` (`code`, `params`, `message`). Codes: `NO_BOUNDARY_AT_CHECK_LEVEL`,
 `TOO_MANY_CAMPAIGNS_COMPARED`, `DRAFT_PREVIEW_ONLY`, `CAMPAIGN_NOT_CHECKED`, `CAMPAIGN_COMPLETED`, `AREA_NOTE`
-(codes not in the area list, compared by code, or only the country known).
+(codes not in the area list, compared by code, or only the country known), `TYPE_NOT_IN_LIST`, `POSSIBLE_DUPLICATE`.
 
 `explain=true` adds `aiSuggestion` and `aiStatus` (`OK`, `DISABLED`, `SKIPPED` or `UNAVAILABLE`) from
 Claude (`claude-sonnet-5-5`), for at most 5 results. The AI only explains; the rules decide.
@@ -135,7 +158,7 @@ needed. If it is already in the calendar, it is refused with `409 CAMPAIGN_ALREA
 
 ### `POST /v1/campaign/syncToCalendar` (after HCM updates a campaign)
 
-Makes the calendar match HCM (or the partner) after an edit: dates, areas, interventions, stage, name, type and
+Makes the calendar match HCM (or the partner) after an edit: dates, areas, campaign type, stage, name and
 status are replaced by what is sent. The campaign is then checked again: flags that no longer apply (dates moved
 apart, or the score fell below the cut-off) are closed, and new ones are saved. If the campaign is not in the
 calendar yet (for example, it was created in HCM before the calendar existed), it is added, so an edit is
@@ -148,7 +171,7 @@ Both return:
 - `closedClashIds`: the flags this change closed.
 - `ClashCheck`: as `_check`; each result also carries a `clashId` and a `status`.
 
-`Campaign` includes `interventions`, `stage` (PLANNED, CONFIRMED, ONGOING or COMPLETED on today's date),
+`Campaign` includes `campaignType` and `campaignTypeName`, `stage` (PLANNED, CONFIRMED, ONGOING or COMPLETED on today's date),
 `seriesId`, `country` (from the area list), `sourceKind` (`HCM`, `OTHER_PLATFORM`, `PAPER`) and `selfReported`.
 
 How HCM's status is read. **The action decides first**, because HCM Console's final Create sends
@@ -189,7 +212,8 @@ starts as **OPEN**. When a good match becomes a strong one, the history notes it
 
 **2. Clashes that no longer apply close by themselves.**
 If a campaign is saved again and an earlier flag is no longer found (dates moved, areas changed, the score fell
-below the cut-off, or the campaign was cancelled or has ended), that flag is closed as **RESOLVED**, with a note saying why. If the two campaigns
+below the cut-off, or the campaign was cancelled), that flag is closed as **RESOLVED**, with a note saying why. When
+one of the two campaigns is over (its last day has passed, or it is marked completed), it becomes **ENDED**. If the two campaigns
 meet again later, the same clash opens again as OPEN, and any earlier decision is dropped, because the
 situation is new.
 
@@ -199,11 +223,11 @@ Each of the two campaign owners can act on an open clash:
 | Decision | Meaning | Allowed when | Clash becomes |
 |---|---|---|---|
 | `MARK_CLASH` | "Yes, this is a real problem; one of us will move dates." | OPEN, or COMBINED (an owner backs out) | CONFIRMED_CLASH |
-| `PROPOSE_COMBINE` | "Let's run these two together." | OPEN or CONFIRMED_CLASH, and only for `COMBINE` and `COMBINE_WITHIN_WINDOW` (never for `SAME_INTERVENTION`) | COMBINE_PROPOSED |
+| `PROPOSE_COMBINE` | "Let's run these two together." | OPEN or CONFIRMED_CLASH, on any flag (the owners decide; there is no list of types that go together) | COMBINE_PROPOSED |
 | `ACCEPT_COMBINE` | The other owner says yes. | COMBINE_PROPOSED, and only the **other** owner (not the one who suggested it) | COMBINED |
 | `DECLINE_COMBINE` | Either owner says no, or takes the suggestion back. | COMBINE_PROPOSED | OPEN |
 
-A closed (RESOLVED) clash accepts no decisions. Each clash in a response lists `allowedDecisions`, the
+A closed flag (RESOLVED or ENDED) accepts no decisions. Each clash in a response lists `allowedDecisions`, the
 decisions that make sense right now, so a screen can show only those buttons.
 
 **4. Everything is remembered.**
@@ -211,8 +235,7 @@ Every step is kept in the clash's history: found, each decision (who, which camp
 reopened. Ask for it with `includeHistory: true`.
 
 **5. If the kind of clash changes, the decision is reset.**
-If saving changes a flag from, say, COMBINE to COMBINE_WITHIN_WINDOW, it goes back to OPEN, because the old
-decision was about a different situation.
+A flag that closed and comes back opens again as OPEN, and any earlier decision is dropped.
 
 **6. Drafts and cancelled campaigns.**
 A draft is checked as a preview only: you see its clashes, but nothing is written down until it is
@@ -236,7 +259,7 @@ from the signed-in user.
 
 ```json
 {"SearchCriteria": {"country": "Nigeria", "campaignIds": ["hcm-demo-smc-r1"], "statuses": ["OPEN"],
-                    "types": ["SAME_INTERVENTION"], "boundaryCodes": ["MZ_NAMPULA_MOMA"], "clashIds": [],
+                    "types": ["OVERLAP"], "boundaryCodes": ["MZ_NAMPULA_MOMA"], "clashIds": [],
                     "includeHistory": false, "limit": 50, "offset": 0}}
 ```
 Everything is optional. `country` is the flag's country (`default` for campaigns known only by HCM code);
@@ -262,7 +285,7 @@ It returns the updated `Clash` with its history.
 | 404 | `CLASH_NOT_FOUND` | no clash with that id |
 | 409 | `NOT_COMBINABLE` | combine suggested for the same intervention, or for types that cannot be combined |
 | 409 | `DECISION_NOT_ALLOWED` | not allowed right now (for example accepting your own suggestion) |
-| 409 | `CLASH_RESOLVED` | the clash is closed |
+| 409 | `CLASH_RESOLVED` | the flag is closed (RESOLVED or ENDED) |
 
 ## Calendar files (Google Calendar, Outlook, phone)
 
@@ -288,6 +311,37 @@ In plain words:
 
 The frontend guide is the Claude doc "Campaign Calendar APIs - frontend guide":
 https://claude.ai/artifact/Y9P8ZDB6xmfa4wgVnb5Nrb
+
+## Email (SMTP)
+
+Rules 9 and 10 of "Hackathon Cases", and the brief's "at least one notification":
+
+| Who | Gets | When |
+|---|---|---|
+| Both owners (`ownerEmail`) | Their own percentages, the suggestion, the other team's contact, the calendar file | **once when a flag starts**: one email per owner address across all their campaigns, listing up to 3 flags, strongest first ("2 campaigns in Kinondoni may be worth a conversation", "and 2 more nearby") |
+| Both owners | "Now a strong match" | only when a good match becomes strong |
+| Both owners | A reminder | **once**, in the morning, when the earlier campaign starts within 7 days (`CALENDAR_REMINDER_DAYS_BEFORE`) |
+| Nobody | - | when a flag clears. A flag that clears and comes back is news again. |
+| People signed up for a place | Flags whose shared areas are in that place; new campaigns there (with the calendar file) | when they happen |
+
+Nobody is told the same thing twice: a log keeps what each address was told (keyed by a hash of the address,
+never the address). Emails are written in the same transaction as the change (an outbox) and sent over SMTP
+every 15 seconds; a failed email is tried again later (1, 2, 4, ... minutes, 5 tries). Sent emails are deleted
+after 30 days, since they hold addresses. With `CALENDAR_MAIL_ENABLED=false` (the default outside `docker compose`)
+emails are written as `SKIPPED` and never sent, so switching email on later sends nothing old.
+
+| API | What it does |
+|---|---|
+| `POST /v1/subscriptions/_subscribe` `{"Subscription": {"email", "area"}}` | Signs up for a place (a name path such as `Nigeria/Plateau/Jos North`, or an HCM code) and emails a confirmation link (valid 48 hours). Always `202` with the same answer, so nobody learns whether an address is signed up. At most 5 confirmation emails per address a day. |
+| `GET` / `POST /v1/subscriptions/_confirm?token=` | The link in the confirmation email. `GET` shows a page with a button; the button (`POST`) confirms. Mail scanners that open links change nothing. |
+| `GET` / `POST /v1/subscriptions/_unsubscribe?s=&t=` | In every area email. Also sent as `List-Unsubscribe` with one-click `POST` (RFC 8058), so mail apps show an Unsubscribe button. Links are signed; a changed link gives 404. |
+| `GET` / `POST /v1/subscriptions/_stopOwnerEmails?c=&t=` | In every owner email: no more emails about that campaign (flags still show in the calendar). Saving the campaign with a new owner email starts them again. |
+| `POST /v1/notifications/_search` `{"kind"?, "limit"?}` (admin key) | The latest emails with addresses masked (`a***@example.org`): kind, subject, text, status (`PENDING`, `SENT`, `FAILED`, `SKIPPED`), tries, last error. |
+| `POST /v1/notifications/_sendReminders` (admin key) | Writes today's reminders now. |
+| `POST /v1/notifications/_sendNow` (admin key) | Sends one batch of waiting emails now. |
+
+A sign-up covers the place and everything under it: one for `Nigeria/Plateau` hears about flags and campaigns in
+every district of Plateau. Usage numbers count confirmed sign-ups, unsubscribes and emails sent.
 
 ## Area list (names)
 
@@ -316,17 +370,29 @@ shared environment.
 
 | API | Body | What it does |
 |---|---|---|
-| `POST /v1/settings/_search` | `{"country": "Nigeria"}` | The values that apply and where they come from (`appliesFrom`: `COUNTRY` or `DEFAULT`), plus the combinable pairs (the country's own and those for every country). |
-| `POST /v1/settings/_update` | `{"Settings": {"country", "checkBoundaryType"?, "windowDays"? (0-365), "flagFromPct"?, "strongFromPct"? (1-100), "busyAreaCampaigns"? (2-1000)}}` | Sets the country's own values. Values left out keep what applies now. `strongFromPct` may not be below `flagFromPct`. |
-| `POST /v1/settings/pairs/_add` | `{"CombinablePair": {"country", "typeA", "typeB"}}` | Adds a pair of interventions that can go together. Adding one that exists changes nothing. |
-| `POST /v1/settings/pairs/_remove` | the same | Removes it, in either order and any case. A pair set for every country is removed with country `default`. |
+| `POST /v1/settings/_search` | `{"country": "Nigeria"}` | The values that apply and where they come from (`appliesFrom`: `COUNTRY` or `DEFAULT`). |
+| `POST /v1/settings/_update` | `{"Settings": {"country", "checkBoundaryType"?, "windowDays"? (0-365), "flagFromPct"?, "strongFromPct"? (1-100), "busyAreaCampaigns"? (2-1000), "placeWeight"?, "datesWeight"?, "typeWeight"?}}` | Sets the country's own values. Values left out keep what applies now. `strongFromPct` may not be below `flagFromPct`; the three weights must add up to 100. |
+
+### Campaign types
+
+Each campaign has one campaign type from a fixed list (sheet rule 4). The list starts with SMC, BEDNET, IRS, POLIO,
+MEASLES_RUBELLA, VITAMIN_A, DEWORMING, NTD_ONCHO, NTD_LF, NTD_SCHISTO, YELLOW_FEVER, MENINGITIS and CHOLERA. Each
+type has other names (aliases), so HCM project types and the ways people write a type land on one type: for example
+`LLIN` and `LLIN-mz` are BEDNET, and `MR-DN` is SMC (HCM's sample codes; confirm each country's HCM project types and
+add them). There is no list of types that go together.
+
+| API | What it does |
+|---|---|
+| `GET /v1/campaign-types` | The list, with each type's `code`, `name` and `aliases`, for the partner form's dropdown. |
+| `POST /v1/campaign-types/_upsert` `{"CampaignType": {"code", "name", "aliases"}}` (header `X-Admin-Key`) | Adds a type or replaces its name and aliases. A name another type already uses is refused. Campaigns already saved pick up a new alias at the nightly re-check. |
 
 ## Telemetry
 
 A plain log of what happens, kept in the calendar's own database with no outside service, and holding
 **no personal data** (no names, emails or user ids). Events: `CAMPAIGN_ADDED`, `CAMPAIGN_UPDATED` (with
 whether the dates changed), `CLASH_FLAGGED`, `CLASH_CLOSED`, `CLASH_ACTED_ON` (with the decision),
-`CALENDAR_FILE_DOWNLOADED`, `CALENDAR_FEED_FETCHED`, `SETTINGS_CHANGED`.
+`CALENDAR_FILE_DOWNLOADED`, `CALENDAR_FEED_FETCHED`, `SETTINGS_CHANGED`, `SUBSCRIBED`, `UNSUBSCRIBED`,
+`OWNER_EMAILS_STOPPED`, `PARTNER_SIGNED_IN`, `EMAIL_SENT` (with the kind of email, never the address).
 
 `POST /v1/telemetry/_summary` with `{"country": "Nigeria", "fromDate"?, "toDate"?}` (`default` for campaigns
 known only by HCM code) returns the numbers the brief asks for, for the period (the last 30 days by default):
@@ -335,32 +401,86 @@ known only by HCM code) returns the numbers the brief asks for, for the period (
 - `campaignsAdded` and `campaignsUpdated`
 - `clashesFlagged`, and `clashesActedOn` (different clashes an owner decided on)
 - `calendarFileDownloads` and `calendarFeedFetches`
+- `subscriptionsConfirmed`, `unsubscribes` and `emailsSent`
 - `campaignsInCalendarBySource`, and `shareFromOutsideHcm` (0 to 1)
+
+## Audit log
+
+Every change to a calendar record is written down, in the same transaction as the change, so you can see what
+changed in any record, when, and through which kind of caller. Only what changed is kept, as
+`{"field": {"from": old, "to": new}}`; lists of codes and areas as `{"added": [...], "removed": [...]}` (at most 100
+each, with `addedCount` / `removedCount` when there were more). **A save that changes nothing writes nothing.**
+
+| Record (`entityType`) | `entityId` | Actions | What is kept |
+|---|---|---|---|
+| `CAMPAIGN` | this service's campaign id | `CREATED`, `UPDATED`, `STATUS_CHANGED` (any change that includes the status), `OWNER_EMAILS_STOPPED` | name, projectType, campaignType, startDate, endDate, status, ownerStage, seriesId, organisationName, tags, planUrl, hierarchyType, countryKey, boundary codes, areas, and whether the owner email was `set`, `changed` or `removed`. Lists are compared as sets. The nightly re-check notes a campaign whose country or areas changed (after an area list upload). |
+| `SETTING` | country key (`nigeria`, `default`) | `UPDATED` | each value that changed, from what applied before |
+| `CAMPAIGN_TYPE` | the type code (`SMC`) | `ADDED`, `UPDATED` | name and aliases |
+| `AREA_LIST` | hierarchy type | `UPLOADED` | counts only: rows, areas, codes, skippedRows |
+| `SUBSCRIPTION` | sign-up id | `CONFIRMED`, `UNSUBSCRIBED` | the place only |
+| `PARTNER_USER` | partner's id | `SIGNED_UP` (first sign-in) | nothing else |
+
+Each entry also has `actorKind` (`HCM`, `PARTNER`, `ADMIN` for the admin key, `SYSTEM` for the re-check,
+`EMAIL_LINK` for links in emails), `actorUserId` (the signed-in partner's id), `sourceSystem`, `requestMsgId`
+(`RequestInfo.msgId`), `country` and `time`.
+
+**Never recorded:** email addresses (the owner email shows only as set / changed / removed), people's names,
+tokens. So reading it needs no login, like the other read APIs. Owners' decisions on flags stay in the flag history
+(`includeHistory` in `/v1/clash/_search`), where who decided is kept but never returned.
+
+| API | What it does |
+|---|---|
+| `POST /v1/audit/_search` | `{"SearchCriteria": {"entityType"?, "entityId"?, "sourceSystem"?, "country"?, "actions"?[], "fromDate"?, "toDate"?, "limit"? (1-200, default 50), "offset"?}}` returns `AuditEntries[]` (newest first) and `totalCount`. For `CAMPAIGN`, `entityId` may be this service's id or the HCM id (with `sourceSystem` when not HCM); for `SETTING` a country name works. |
+| `GET /v1/campaign/{id}/history[?sourceSystem=&limit=]` | One campaign's changes (`kind: CAMPAIGN`) and the steps of its saved flags (`kind: FLAG`: found, reopened, closed, owners' decisions), newest first. `limit` 1-500, default 200. `404 CAMPAIGN_NOT_FOUND` for an unknown id. |
+
+Errors: `INVALID_ENTITY_TYPE`, `INVALID_ENTITY_ID`, `INVALID_AUDIT_ACTION`, `INVALID_COUNTRY`, `INVALID_PAGINATION`,
+`INVALID_DATES`.
+
+```json
+POST /v1/audit/_search
+{"SearchCriteria": {"entityType": "CAMPAIGN", "entityId": "audit-hcm-1"}}
+
+{"ResponseInfo": {...}, "totalCount": 2, "AuditEntries": [
+  {"id": 2, "entityType": "CAMPAIGN", "entityId": "e5ed1e1f-...", "action": "STATUS_CHANGED", "actorKind": "HCM",
+   "sourceSystem": "HCM", "requestMsgId": "msg-sync", "country": "default", "time": 1797951328690,
+   "changes": {"boundaryCodes": {"added": ["MZ_NAMPULA_MOGOVOLAS"], "removed": []},
+               "endDate": {"from": 1802044799999, "to": 1803167999999},
+               "ownerEmail": {"changed": true},
+               "startDate": {"from": 1801526400000, "to": 1802217600000},
+               "status": {"from": "PLANNED", "to": "CANCELLED"}}},
+  {"id": 1, "action": "CREATED", ...}]}
+
+GET /v1/campaign/audit-hcm-1/history
+{"ResponseInfo": {...}, "campaignId": "e5ed1e1f-...", "externalId": "audit-hcm-1", "sourceSystem": "HCM", "totalCount": 4,
+ "History": [
+  {"kind": "FLAG", "action": "AUTO_RESOLVED", "actorKind": "SYSTEM", "clashId": "f1b6...", "clashType": "OVERLAP",
+   "otherCampaignId": "a100...", "fromStatus": "OPEN", "toStatus": "RESOLVED", "note": "The campaign is now CANCELLED, ...", "time": ...},
+  {"kind": "CAMPAIGN", "action": "STATUS_CHANGED", "actorKind": "HCM", "changes": {...}, "time": ...},
+  {"kind": "FLAG", "action": "FOUND", ...},
+  {"kind": "CAMPAIGN", "action": "CREATED", ...}]}
+```
 
 ## Demo data (profile `demo`)
 
 Dates in 2027 (UTC), places by made-up HCM codes (no area list, so compared by code). See
 `src/main/resources/db/migration/seed/`. Flags are worked out by the rules at startup.
 
-| Campaign | District(s) | Dates | Shows |
+| Campaign (type) | District(s) | Dates | Shows |
 |---|---|---|---|
-| SMC Round 1 (HCM) | Moma, Angoche | 1 Feb - 5 Mar | + Vitamin A Angoche scores 56: shown, **not flagged** |
-| Polio NID (HCM, confirmed, series `polio-nid-2027`) | Moma, Mogovolas | 3-8 Feb | |
-| Vitamin A (DHIS2) | Angoche | 4-10 Feb | |
-| Vitamin A Moma & Mogovolas (DHIS2) | Moma, Mogovolas | 4-9 Feb | **91 Strong** COMBINE with Polio NID |
-| Polio vaccination, partner (MANUAL, self-reported) | Moma, Mogovolas | 6-12 Feb | **83 Strong** COMBINE with Vitamin A M&M; **79 Good** SAME_INTERVENTION with Polio NID |
-| Polio NID round 2 (HCM, same series) | Moma, Mogovolas | 20-25 Feb | never compared with round 1; **77 Good** SAME_INTERVENTION (8 days apart) with the partner; **74 Good** COMBINE_WITHIN_WINDOW with Vitamin A M&M |
-| Measles-Rubella (CSV) | Quelimane | 1-10 Mar | **77 Good** COMBINE_WITHIN_WINDOW with Deworming (8 days apart) |
-| School Deworming (MANUAL) | Quelimane | 18-22 Mar | |
-| Bednet distribution (HCM) | Pemba | 5-20 Apr | nothing nearby |
+| SMC Round 1 (HCM, SMC) | Moma, Angoche | 1 Feb - 5 Mar | different types from its neighbours and not close enough: **no flag** |
+| Polio NID (HCM, POLIO, confirmed, series `polio-nid-2027`) | Moma, Mogovolas | 3-8 Feb | **79 Good** with the partner polio campaign (same type); **61 Good** with Vitamin A Moma & Mogovolas (different types, 5 of 7 days) |
+| Vitamin A (DHIS2, VITAMIN_A) | Angoche | 4-10 Feb | with SMC: 1 of 2 districts, 7 of 33 days, different types = 26%: shown, **not flagged** |
+| Vitamin A Moma & Mogovolas (DHIS2, VITAMIN_A) | Moma, Mogovolas | 4-9 Feb | |
+| Polio vaccination, partner (MANUAL, POLIO, self-reported) | Moma, Mogovolas | 6-12 Feb | **77 Good** with Polio NID round 2 (8 days apart) |
+| Polio NID round 2 (HCM, POLIO, same series) | Moma, Mogovolas | 20-25 Feb | never compared with round 1 (same owner, same series) |
+| Measles-Rubella catch-up (CSV, MEASLES_RUBELLA) | Quelimane | 1-10 Mar | **88 Strong** with the follow-up (same type, 7 of 12 days) |
+| Measles-Rubella follow-up (DHIS2, `measles-rubella`, confirmed) | Quelimane | 4-12 Mar | |
+| School Deworming (MANUAL, DEWORMING) | Quelimane | 18-22 Mar | with Measles-Rubella: different types, 8 days apart = 47%: not flagged |
+| Bednet distribution (HCM, `LLIN` = BEDNET) | Pemba | 5-20 Apr | nothing nearby |
 | Polio mop-up (HCM, DRAFT) | Moma | 1-4 Feb | ignored |
 | IRS (HCM, CANCELLED) | Nicoadala | 1-20 Feb | ignored |
 
-Moma has 5 campaigns in February 2027, so a check there shows a busy-area notice. SMC + Polio in Moma meet
-but neither pair up nor are the same intervention, so nothing is raised.
-
-Default combinable pairs (samples, to be confirmed by the country administrator): MEASLES_RUBELLA+VITAMIN_A,
-POLIO+VITAMIN_A, SMC+VITAMIN_A, MEASLES_RUBELLA+DEWORMING.
+Moma has 5 campaigns in February 2027, so a check there shows a busy-area notice.
 
 ## Configuration
 
@@ -372,6 +492,15 @@ POLIO+VITAMIN_A, SMC+VITAMIN_A, MEASLES_RUBELLA+DEWORMING.
 | `ANTHROPIC_API_KEY` | | needed when AI is on |
 | `CALENDAR_CORS_ORIGINS` | `*` | workbench-ui origin(s), comma separated |
 | `CALENDAR_ADMIN_KEY` | empty (changes off) | key settings changes must send in `X-Admin-Key` |
+| `CALENDAR_MAIL_ENABLED` | false (true in `docker compose`) | send email over SMTP |
+| `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_SMTP_AUTH`, `MAIL_STARTTLS` | localhost, 1025, -, -, false, false | the SMTP server (`docker compose` uses Mailpit) |
+| `CALENDAR_MAIL_FROM` | `calendar@localhost` | the From address |
+| `CALENDAR_PUBLIC_BASE_URL` | `http://localhost:8080/campaign-calendar` | where readers' mail apps reach this service, for links in emails |
+| `CALENDAR_MAIL_TOKEN_SECRET` | random per start | signs unsubscribe links; **set it**, or links stop working after a restart |
+| `CALENDAR_REMINDER_DAYS_BEFORE`, `CALENDAR_REMINDER_CRON` | 7, `0 0 7 * * *` | the reminder |
+| `GOOGLE_CLIENT_IDS` | empty (sign-in off) | Google OAuth client id(s) of the partner app, comma separated |
+| `CALENDAR_AUTH_TOKEN_SECRET` | random per start | signs the calendar's sign-in token; **set it**, or partners must sign in again after a restart |
+| `CALENDAR_AUTH_TOKEN_HOURS` | 12 | how long a sign-in lasts |
 | `CALENDAR_RECHECK_ENABLED` | true | nightly re-check of every saved flag |
 | `CALENDAR_RECHECK_CRON` | `0 30 1 * * *` | when it runs (in `CALENDAR_TIMEZONE`) |
 | `CALENDAR_RECHECK_ON_STARTUP` | false (true in `demo`) | re-check once when the service starts |
@@ -381,10 +510,9 @@ When AI is on, the call opts into Anthropic's server-side refusal fallback (`fal
 
 ## Not done yet
 
-- Authentication and authorization (Google sign-in for partners, HCM token check).
-- Email over SMTP to both campaign owners and area subscribers (sign-up, verify, unsubscribe): one email when a
-  flag starts, a reminder before the earlier start, again only when a good match becomes strong, none when it
-  clears. Agreed; next to build. (`ownerEmail` will be accepted and never returned.)
+- Roles and ownership rules (who may change which campaign): sign-in exists, roles do not yet. HCM tokens are not checked.
+- Owner emails come only from `ownerEmail`. HCM Console has to send it (for example the signed-in user's email);
+  it is not taken from `RequestInfo`.
 - Busy-area notices as their own API for the calendar screen (today they come with `_check`).
 - Expanding `includeAllChildren` through HCM's boundary service: send the child boundaries explicitly.
 - A contact for the other owner on a flag (needs login).

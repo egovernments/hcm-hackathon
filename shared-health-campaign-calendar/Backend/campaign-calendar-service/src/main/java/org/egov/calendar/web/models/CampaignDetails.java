@@ -46,14 +46,19 @@ public class CampaignDetails {
     private List<String> tags;
     /** Link to the full plan, microplan or checklists, which stay in the source tool. */
     private String planUrl;
+    /**
+     * Who to email about this campaign's flags. Accepted, never returned by the API; shown only in flag emails,
+     * as the contact for the other team (overlap rules, step 10). Leave it out on sync to keep the saved one;
+     * send "" to remove it.
+     */
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY)
+    private String ownerEmail;
 
     /**
      * Places by name, for campaigns not from HCM: [{"path": ["Nigeria", "Plateau", "Bassa"]}]. When given, these
      * are used instead of boundary codes. Names are checked against the area list.
      */
     private List<AreaPathInput> areas;
-    /** What the campaign delivers; one campaign can deliver several. Default: its projectType. */
-    private List<String> interventions;
     /** PLANNED (dates may still change, the default) or CONFIRMED (dates settled). Ongoing and Completed follow the dates. */
     private String stage;
     /** Rounds of one campaign share a series id and are never compared with each other. */

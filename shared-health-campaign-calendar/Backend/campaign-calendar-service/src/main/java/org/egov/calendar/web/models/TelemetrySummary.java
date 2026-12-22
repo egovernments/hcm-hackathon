@@ -25,6 +25,11 @@ public class TelemetrySummary {
     /** The country counted (its key), or "default". */
     private String country;
     private Long fromDate;
+    /** Area sign-ups confirmed in the period. */
+    private Long subscriptionsConfirmed;
+    private Long unsubscribes;
+    /** Emails sent over SMTP in the period. */
+    private Long emailsSent;
     private Long toDate;
     /** Every event name with how often it happened in the period. */
     private Map<String, Long> events;

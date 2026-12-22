@@ -34,6 +34,8 @@ public class RecheckService {
     private final ClashService clashService;
     private final SavedClashService savedClashService;
     private final TransactionTemplate transactionTemplate;
+    private final org.egov.calendar.service.audit.AuditLog auditLog;
+    private final CampaignTypeService campaignTypes;
 
     private final AtomicBoolean running = new AtomicBoolean();
 
@@ -86,9 +88,19 @@ public class RecheckService {
 
     /** The rules and places of a saved campaign, worked out again from its area list or codes, and stored. */
     private ClashService.Resolved refreshPlaces(UUID id) {
+        // waits for saves, so a campaign changed a moment ago is not given its old places back
+        campaignRepository.lockForSave();
         StoredCampaign c = campaignRepository.findById(id);
         if (c == null) {
             return null;
+        }
+        // a type added to the list later (or a new alias) is picked up here
+        CampaignTypeService.Resolved type = campaignTypes.find(c.getProjectType());
+        if (type == null) {
+            type = new CampaignTypeService.Resolved(c.getCampaignType() != null ? c.getCampaignType()
+                    : CampaignTypeService.key(c.getProjectType()), c.getProjectType(), false);
+        } else if (!type.code().equals(c.getCampaignType())) {
+            campaignRepository.setCampaignType(id, type.code());
         }
         List<PlaceResolver.Listed> listed = campaignRepository.findListedAreas(List.of(id)).getOrDefault(id, List.of());
         List<String[]> boundaries = campaignRepository.findBoundaries(id);
@@ -104,7 +116,17 @@ public class RecheckService {
         }
         campaignRepository.savePlaces(id, places.countryKey(), places.areaMode() ? places.listed() : List.of(),
                 places.indexKeys());
-        return new ClashService.Resolved(setting, places);
+        // a new area list can change a campaign's country and places: the audit log notes it (nothing when unchanged)
+        List<String> codes = boundaries.stream().map(b -> b[0]).toList();
+        List<String> areasAfter = places.areaMode()
+                ? places.listed().stream().filter(l -> l.level() > 0).map(PlaceResolver.Listed::key).toList() : List.of();
+        auditLog.campaignSaved(id,
+                org.egov.calendar.service.audit.CampaignDiff.Snapshot.of(c, codes,
+                        listed.stream().map(PlaceResolver.Listed::key).toList()),
+                org.egov.calendar.service.audit.CampaignDiff.Snapshot.of(
+                        c.toBuilder().countryKey(places.countryKey()).build(), codes, areasAfter),
+                org.egov.calendar.service.audit.Actor.system(), c.getSourceSystem(), places.countryKey());
+        return new ClashService.Resolved(setting, places, type);
     }
 
     /** {flags found, flags closed}, or null when the campaign is gone or no longer checked. */
@@ -135,7 +157,6 @@ public class RecheckService {
                 .campaignName(c.getName())
                 .organisationName(c.getOrganisationName())
                 .projectType(c.getProjectType())
-                .interventions(c.getInterventions())
                 .stage(c.getOwnerStage())
                 .seriesId(c.getSeriesId())
                 .hierarchyType(c.getHierarchyType())

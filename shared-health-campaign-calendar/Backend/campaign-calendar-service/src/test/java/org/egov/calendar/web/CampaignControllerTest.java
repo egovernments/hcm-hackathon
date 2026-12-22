@@ -38,11 +38,14 @@ class CampaignControllerTest {
     private MockMvc mvc;
 
     @MockBean
+    private org.egov.calendar.service.auth.AuthService authService;
+
+    @MockBean
     private CampaignService campaignService;
 
     @Test
     void addToCalendarCallsAddOnly() throws Exception {
-        when(campaignService.addToCalendar(any(), any())).thenReturn(CampaignCalendarResponse.builder().action("CREATED").build());
+        when(campaignService.addToCalendar(any(), any(), any())).thenReturn(CampaignCalendarResponse.builder().action("CREATED").build());
         mvc.perform(post("/v1/campaign/addToCalendar").contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.action").value("CREATED"));
@@ -51,7 +54,7 @@ class CampaignControllerTest {
 
     @Test
     void syncToCalendarCallsSyncOnly() throws Exception {
-        when(campaignService.syncToCalendar(any(), any())).thenReturn(CampaignCalendarResponse.builder()
+        when(campaignService.syncToCalendar(any(), any(), any())).thenReturn(CampaignCalendarResponse.builder()
                 .action("UPDATED").previousStartDate(1L).previousEndDate(2L).build());
         mvc.perform(post("/v1/campaign/syncToCalendar").contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isOk())
@@ -62,7 +65,7 @@ class CampaignControllerTest {
 
     @Test
     void addingTwiceIsA409PointingToSync() throws Exception {
-        when(campaignService.addToCalendar(any(), any())).thenThrow(new CustomException("CAMPAIGN_ALREADY_IN_CALENDAR",
+        when(campaignService.addToCalendar(any(), any(), any())).thenThrow(new CustomException("CAMPAIGN_ALREADY_IN_CALENDAR",
                 "Campaign hcm-1 is already in the calendar. Use /v1/campaign/syncToCalendar to update it.", HttpStatus.CONFLICT));
         mvc.perform(post("/v1/campaign/addToCalendar").contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isConflict())

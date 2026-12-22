@@ -22,6 +22,4 @@ public class SettingsResponse {
     @JsonProperty("Settings")
     private ClashSettings settings;
     /** Pairs that apply to the tenant: its own and the ones for every tenant ("default"). */
-    @JsonProperty("CombinablePairs")
-    private List<CombinablePair> combinablePairs;
 }

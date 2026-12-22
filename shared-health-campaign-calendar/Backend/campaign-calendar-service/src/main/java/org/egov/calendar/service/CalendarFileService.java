@@ -90,6 +90,15 @@ public class CalendarFileService {
         return new CalendarFile(fileName("campaigns-" + label), content);
     }
 
+    /** A calendar file with these campaigns (drafts and failed ones left out), for an email. No usage event. */
+    public CalendarFile fileFor(String calendarName, List<UUID> campaignIds) {
+        List<StoredCampaign> campaigns = campaignRepository.findByIds(campaignIds).stream()
+                .filter(c -> Arrays.asList(CampaignRepository.FEED_STATUSES).contains(c.getStatus()))
+                .sorted(java.util.Comparator.comparingLong(StoredCampaign::getStartDate))
+                .toList();
+        return new CalendarFile(fileName(calendarName), build(calendarName, campaigns));
+    }
+
     private String build(String calendarName, List<StoredCampaign> campaigns) {
         ZoneId zone = ZoneId.of(properties.getTimezone());
         List<UUID> ids = campaigns.stream().map(StoredCampaign::getId).toList();
@@ -101,8 +110,8 @@ public class CalendarFileService {
                 if (ids.contains(side)) {
                     OtherCampaign other = side.equals(clash.lowId()) ? clash.high() : clash.low();
                     notes.computeIfAbsent(side, k -> new ArrayList<>()).add(clashNote(clash, other, zone));
-                    if ((clash.type() == ClashType.SAME_INTERVENTION || clash.type() == ClashType.CLASH)
-                            && (clash.status() == ClashStatus.OPEN || clash.status() == ClashStatus.CONFIRMED_CLASH)) {
+                    // an open flag, or one an owner confirmed as a clash, marks the entry
+                    if (clash.status() == ClashStatus.OPEN || clash.status() == ClashStatus.CONFIRMED_CLASH) {
                         hasClash.put(side, true);
                     }
                 }
@@ -151,7 +160,7 @@ public class CalendarFileService {
         return sb.toString().trim();
     }
 
-    /** A short sentence about one clash, for example "⚠ Clash with Polio NID (WHO) ... - not decided yet". */
+    /** A short sentence about one flag, for example "⚠ Overlaps with Polio NID (WHO) in Moma, 3 Feb 2027 to 8 Feb 2027 (strong match, 91%) - not decided yet". */
     private String clashNote(ClashRecord clash, OtherCampaign other, ZoneId zone) {
         String who = other.getCampaignName() + (other.getOrganisationName() != null
                 ? " (" + other.getOrganisationName() + ")" : "");
@@ -159,20 +168,15 @@ public class CalendarFileService {
                 clash.sharedBoundaries().stream().limit(3).map(CalendarFileService::lastName).toList());
         String score = clash.matchScore() == null ? "" : " (" + ("STRONG".equals(clash.strength()) ? "strong" : "good")
                 + " match, " + clash.matchScore() + "%)";
-        String what = switch (clash.type()) {
-            case SAME_INTERVENTION -> "⚠ Same intervention as " + who + where
-                    + (clash.overlapStart() != null ? range(clash, zone) : ", " + clash.gapDays() + " days apart") + score;
-            case CLASH -> "⚠ Clash with " + who + where + range(clash, zone);
-            case COMBINE -> "Can go together with " + who + where + range(clash, zone) + score;
-            case COMBINE_WITHIN_WINDOW -> "Could be run at the same time as " + who + where + ", " + clash.gapDays()
-                    + " days apart" + score;
-        };
+        String what = "⚠ Overlaps with " + who + where
+                + (clash.overlapStart() != null ? range(clash, zone) : ", " + clash.gapDays() + " days apart") + score;
         String status = switch (clash.status()) {
             case OPEN -> "not decided yet";
             case CONFIRMED_CLASH -> "confirmed as a clash";
             case COMBINE_PROPOSED -> "combining suggested";
             case COMBINED -> "agreed to combine";
             case RESOLVED -> "closed";
+            case ENDED -> "ended";
         };
         return what + " - " + status;
     }
@@ -200,7 +204,7 @@ public class CalendarFileService {
     }
 
     /** "nigeria/plateau/jos north" becomes "Jos North"; a code stays as it is. */
-    static String lastName(String key) {
+    public static String lastName(String key) {
         if (key == null || !key.contains("/")) {
             return key;
         }

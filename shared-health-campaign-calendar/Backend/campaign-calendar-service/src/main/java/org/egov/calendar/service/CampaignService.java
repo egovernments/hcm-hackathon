@@ -41,6 +41,8 @@ public class CampaignService {
     private final TelemetryService telemetry;
     private final CampaignLookup campaignLookup;
     private final CalendarProperties properties;
+    private final org.egov.calendar.service.notify.NotificationService notifications;
+    private final org.egov.calendar.service.audit.AuditLog auditLog;
 
     /**
      * A campaign just created in HCM (or added by a partner) goes into the calendar. Refused (409) when the same
@@ -48,7 +50,14 @@ public class CampaignService {
      */
     @Transactional
     public CampaignCalendarResponse addToCalendar(RequestInfo requestInfo, CampaignDetails details) {
-        return save(requestInfo, details, true);
+        return addToCalendar(requestInfo, details, null);
+    }
+
+    /** @param user the signed-in partner, or null (HCM, or nobody signed in) */
+    @Transactional
+    public CampaignCalendarResponse addToCalendar(RequestInfo requestInfo, CampaignDetails details,
+                                                  org.egov.calendar.repository.UserRepository.User user) {
+        return save(requestInfo, details, true, user);
     }
 
     /**
@@ -58,7 +67,13 @@ public class CampaignService {
      */
     @Transactional
     public CampaignCalendarResponse syncToCalendar(RequestInfo requestInfo, CampaignDetails details) {
-        return save(requestInfo, details, false);
+        return syncToCalendar(requestInfo, details, null);
+    }
+
+    @Transactional
+    public CampaignCalendarResponse syncToCalendar(RequestInfo requestInfo, CampaignDetails details,
+                                                   org.egov.calendar.repository.UserRepository.User user) {
+        return save(requestInfo, details, false, user);
     }
 
     /**
@@ -70,7 +85,21 @@ public class CampaignService {
      *   <li>Cancelled, failed or completed: not checked; its earlier clashes are closed.</li>
      * </ul>
      */
-    private CampaignCalendarResponse save(RequestInfo requestInfo, CampaignDetails details, boolean addOnly) {
+    private CampaignCalendarResponse save(RequestInfo requestInfo, CampaignDetails details, boolean addOnly,
+                                          org.egov.calendar.repository.UserRepository.User user) {
+        if (user != null && details != null) {
+            // a signed-in partner: their email and organisation unless the request gives others
+            if (addOnly && details.getOwnerEmail() == null) {
+                details.setOwnerEmail(user.email());
+            }
+            if (!org.springframework.util.StringUtils.hasText(details.getOrganisationName()) && user.organisation() != null) {
+                details.setOrganisationName(user.organisation());
+            }
+            // a signed-in partner's campaign is entered in the calendar, not taken from HCM
+            if (!org.springframework.util.StringUtils.hasText(details.getSourceSystem())) {
+                details.setSourceSystem("MANUAL");
+            }
+        }
         String source = details == null ? null : CampaignMapper.sourceSystem(details);
         // a partner adding a campaign by hand may have no id of their own: one is made for them
         boolean idOptional = addOnly && !CampaignMapper.DEFAULT_SOURCE_SYSTEM.equals(source);
@@ -83,8 +112,11 @@ public class CampaignService {
         // areas are checked before anything is written, so a wrong name changes nothing
         ClashService.Resolved resolved = clashService.resolve(details);
         String countryKey = resolved.places().countryKey();
-        StoredCampaign toSave = mapper.toStored(details, externalId, System.currentTimeMillis()).toBuilder()
-                .countryKey(countryKey).build();
+        StoredCampaign toSave = mapper.toStored(details, externalId, resolved.type().code(), System.currentTimeMillis()).toBuilder()
+                .countryKey(countryKey)
+                .createdBy(user == null ? null : user.id())
+                .lastModifiedBy(user == null ? null : user.id())
+                .build();
         // one save at a time, so two campaigns saved together still find each other
         repository.lockForSave();
 
@@ -97,9 +129,16 @@ public class CampaignService {
                             + "Use /v1/campaign/syncToCalendar to update it.", HttpStatus.CONFLICT);
         }
 
-        UUID id = repository.upsert(toSave, mapper.additionalDetailsJson(details), CampaignMapper.boundaryRows(details));
+        // the stored copy before the change, for the audit log (with its codes and areas)
+        org.egov.calendar.service.audit.CampaignDiff.Snapshot beforeSnapshot = before == null ? null : auditLog.snapshot(before);
+
+        UUID id = repository.upsert(toSave, mapper.additionalDetailsJson(details), CampaignMapper.boundaryRows(details),
+                details.getOwnerEmail() != null);
         repository.savePlaces(id, countryKey, resolved.places().areaMode() ? resolved.places().listed() : List.of(),
                 resolved.places().indexKeys());
+        // what changed goes into the audit log in this transaction; a save that changes nothing writes nothing
+        auditLog.campaignSaved(id, beforeSnapshot, auditLog.snapshot(repository.findById(id)),
+                actor(requestInfo, user, source), toSave.getSourceSystem(), countryKey);
         CampaignStatus status = CampaignStatus.valueOf(toSave.getStatus());
         String scope = TelemetryService.scope(countryKey);
 
@@ -120,6 +159,14 @@ public class CampaignService {
             closed = savedClashService.recordForCampaign(id, scope, status, List.of(), true);
         }
         trimSharedBoundaries(check.getResults());
+        boolean listedBefore = before != null && ("PLANNED".equals(before.getStatus()) || "ACTIVE".equals(before.getStatus()));
+        if ((status == CampaignStatus.PLANNED || status == CampaignStatus.ACTIVE) && !listedBefore) {
+            // a campaign coming to a place: people signed up for it hear once
+            notifications.onCampaignListed(repository.findById(id),
+                    resolved.places().areaMode() ? resolved.places().listed().stream()
+                            .map(org.egov.calendar.service.match.PlaceResolver.Listed::key).toList() : List.of(),
+                    CampaignMapper.boundaryRows(details).stream().map(b -> b[0]).toList());
+        }
 
         java.util.Map<String, Object> event = new java.util.LinkedHashMap<>();
         event.put("status", toSave.getStatus());
@@ -158,7 +205,7 @@ public class CampaignService {
                 .map(b -> org.egov.calendar.web.models.BoundaryRef.builder().code(b[0]).type(b[1]).build())
                 .toList();
         List<org.egov.calendar.domain.ClashStatus> open = java.util.Arrays.stream(org.egov.calendar.domain.ClashStatus.values())
-                .filter(s -> s != org.egov.calendar.domain.ClashStatus.RESOLVED).toList();
+                .filter(s -> !s.closed()).toList();
         var clashes = savedClashService.search(null, org.egov.calendar.web.models.ClashSearchCriteria.builder()
                 .campaignIds(List.of(campaign.getId().toString()))
                 .statuses(open)
@@ -177,17 +224,49 @@ public class CampaignService {
     }
 
     public CampaignSearchResponse search(RequestInfo requestInfo, CampaignSearchCriteria criteria) {
+        return search(requestInfo, criteria, null);
+    }
+
+    /** @param user the signed-in partner, or null; needed for "mine" */
+    public CampaignSearchResponse search(RequestInfo requestInfo, CampaignSearchCriteria criteria,
+                                         org.egov.calendar.repository.UserRepository.User user) {
         validator.validateSearch(criteria);
+        criteria.setAddedBy(null);
+        if (Boolean.TRUE.equals(criteria.getMine())) {
+            if (user == null) {
+                throw new CustomException(ErrorCodes.SIGN_IN_REQUIRED, "Sign in with Google to see your campaigns (mine: true)",
+                        HttpStatus.UNAUTHORIZED);
+            }
+            criteria.setAddedBy(user.id());
+        }
         int limit = criteria.getLimit() != null ? criteria.getLimit() : DEFAULT_SEARCH_LIMIT;
         int offset = criteria.getOffset() != null ? criteria.getOffset() : 0;
         List<CalendarCampaign> campaigns = repository.search(criteria, limit, offset).stream()
-                .map(mapper::toApiNow)
+                .map(c -> {
+                    CalendarCampaign api = mapper.toApiNow(c);
+                    if (user != null) {
+                        api.setAddedByMe(user.id().equals(c.getCreatedBy()));
+                    }
+                    return api;
+                })
                 .toList();
         return CampaignSearchResponse.builder()
                 .responseInfo(ResponseInfoFactory.create(requestInfo, true))
                 .campaigns(campaigns)
                 .totalCount(repository.count(criteria))
                 .build();
+    }
+
+    /** Who saved the campaign, for the audit log: a signed-in partner, HCM, or a partner without sign-in. */
+    private static org.egov.calendar.service.audit.Actor actor(RequestInfo requestInfo,
+                                                               org.egov.calendar.repository.UserRepository.User user,
+                                                               String sourceSystem) {
+        if (user != null) {
+            return org.egov.calendar.service.audit.Actor.partner(user.id(), requestInfo);
+        }
+        return CampaignMapper.DEFAULT_SOURCE_SYSTEM.equals(sourceSystem)
+                ? org.egov.calendar.service.audit.Actor.hcm(requestInfo)
+                : org.egov.calendar.service.audit.Actor.partner(null, requestInfo);
     }
 
     private void trimSharedBoundaries(List<ClashResult> results) {

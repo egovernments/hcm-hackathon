@@ -33,6 +33,11 @@ import java.util.Set;
 public class PlaceResolver {
 
     static final String CODE_PREFIX = "code:";
+    /** Lookup key of a campaign whose only area is its country: counted in busy notices, never compared. */
+    public static final String COUNTRY_PREFIX = "country:";
+    /** What the owner of a country-only campaign sees (rules, step 8). */
+    public static final String COUNTRY_ONLY_NOTE = "Add areas to get overlap checks. Only the country is given, so this "
+            + "campaign is not compared with others; it still counts in busy-area notices.";
 
     private final AreaRepository areas;
     private final AreaService areaService;
@@ -151,8 +156,9 @@ public class PlaceResolver {
         }
         Places p = new Places(true, country, listed, new ArrayList<>(index), warnings);
         if (p.countryOnly()) {
-            warnings.add("Only the country is known as the area, so this campaign is not compared (rules, step 9)");
-            return new Places(true, country, listed, List.of(), warnings);
+            // no flag (rules, step 8), but it still counts in busy-area notices across the country
+            warnings.add(COUNTRY_ONLY_NOTE);
+            return new Places(true, country, listed, List.of(COUNTRY_PREFIX + country), warnings);
         }
         return p;
     }

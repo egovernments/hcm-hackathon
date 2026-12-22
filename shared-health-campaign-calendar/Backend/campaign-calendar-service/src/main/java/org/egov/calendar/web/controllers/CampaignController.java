@@ -22,19 +22,26 @@ import org.springframework.web.bind.annotation.RestController;
 public class CampaignController {
 
     private final CampaignService campaignService;
+    private final org.egov.calendar.service.auth.AuthService authService;
+
+    private static final String AUTH = org.springframework.http.HttpHeaders.AUTHORIZATION;
 
     /** Call after HCM has created the campaign. 409 when it is already in the calendar. */
     @PostMapping(value = "/addToCalendar", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<CampaignCalendarResponse> addToCalendar(@RequestBody(required = false) CampaignCalendarRequest request) {
+    public ResponseEntity<CampaignCalendarResponse> addToCalendar(@RequestBody(required = false) CampaignCalendarRequest request,
+            @org.springframework.web.bind.annotation.RequestHeader(name = AUTH, required = false) String authorization) {
+        var user = authService.userFrom(authorization).orElse(null);
         requireBody(request);
-        return ResponseEntity.ok(campaignService.addToCalendar(request.getRequestInfo(), request.getCampaignDetails()));
+        return ResponseEntity.ok(campaignService.addToCalendar(request.getRequestInfo(), request.getCampaignDetails(), user));
     }
 
     /** Call after HCM has updated the campaign (dates, areas, cycles, status). Adds it when it is missing. */
     @PostMapping(value = "/syncToCalendar", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<CampaignCalendarResponse> syncToCalendar(@RequestBody(required = false) CampaignCalendarRequest request) {
+    public ResponseEntity<CampaignCalendarResponse> syncToCalendar(@RequestBody(required = false) CampaignCalendarRequest request,
+            @org.springframework.web.bind.annotation.RequestHeader(name = AUTH, required = false) String authorization) {
+        var user = authService.userFrom(authorization).orElse(null);
         requireBody(request);
-        return ResponseEntity.ok(campaignService.syncToCalendar(request.getRequestInfo(), request.getCampaignDetails()));
+        return ResponseEntity.ok(campaignService.syncToCalendar(request.getRequestInfo(), request.getCampaignDetails(), user));
     }
 
     /**
@@ -49,11 +56,13 @@ public class CampaignController {
     }
 
     @PostMapping(value = "/_search", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<CampaignSearchResponse> search(@RequestBody(required = false) CampaignSearchRequest request) {
+    public ResponseEntity<CampaignSearchResponse> search(@RequestBody(required = false) CampaignSearchRequest request,
+            @org.springframework.web.bind.annotation.RequestHeader(name = AUTH, required = false) String authorization) {
+        var user = authService.userFrom(authorization).orElse(null);
         if (request == null) {
             throw new CustomException(ErrorCodes.MISSING_SEARCH_CRITERIA, "SearchCriteria is required");
         }
-        return ResponseEntity.ok(campaignService.search(request.getRequestInfo(), request.getSearchCriteria()));
+        return ResponseEntity.ok(campaignService.search(request.getRequestInfo(), request.getSearchCriteria(), user));
     }
 
     private static void requireBody(CampaignCalendarRequest request) {

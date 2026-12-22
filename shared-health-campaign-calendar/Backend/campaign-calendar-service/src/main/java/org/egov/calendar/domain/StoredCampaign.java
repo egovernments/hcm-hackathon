@@ -22,8 +22,15 @@ public class StoredCampaign {
     /** Lower-case tags; never null. */
     List<String> tags;
     String planUrl;
-    /** What it delivers (upper case); one campaign can deliver several. */
-    List<String> interventions;
+    /** Never put in API output. Null when there is none. */
+    String ownerEmail;
+    /** The owner asked to stop emails about this campaign. */
+    boolean ownerEmailOptout;
+    /** The signed-in partner who added it (null for HCM and other unsigned calls). */
+    java.util.UUID createdBy;
+    java.util.UUID lastModifiedBy;
+    /** Its campaign type from the fixed list (for example SMC), or its HCM project type when that is not listed. */
+    String campaignType;
     /** PLANNED or CONFIRMED, as the owner chose. */
     String ownerStage;
     /** Rounds of one campaign share a series id. */

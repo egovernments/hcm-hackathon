@@ -35,6 +35,11 @@ public class TelemetryService {
     public static final String CLASH_ACTED_ON = "CLASH_ACTED_ON";
     public static final String CALENDAR_FILE_DOWNLOADED = "CALENDAR_FILE_DOWNLOADED";
     public static final String CALENDAR_FEED_FETCHED = "CALENDAR_FEED_FETCHED";
+    public static final String SUBSCRIBED = "SUBSCRIBED";
+    public static final String UNSUBSCRIBED = "UNSUBSCRIBED";
+    public static final String OWNER_EMAILS_STOPPED = "OWNER_EMAILS_STOPPED";
+    public static final String EMAIL_SENT = "EMAIL_SENT";
+    public static final String PARTNER_SIGNED_IN = "PARTNER_SIGNED_IN";
     public static final String SETTINGS_CHANGED = "SETTINGS_CHANGED";
 
     private static final long DEFAULT_PERIOD_MS = 30L * ClashRuleEngine.DAY_MS;
@@ -105,6 +110,9 @@ public class TelemetryService {
                 .clashesActedOn(repository.countClashesActedOn(tenantId, from, to))
                 .calendarFileDownloads(events.getOrDefault(CALENDAR_FILE_DOWNLOADED, 0L))
                 .calendarFeedFetches(events.getOrDefault(CALENDAR_FEED_FETCHED, 0L))
+                .subscriptionsConfirmed(events.getOrDefault(SUBSCRIBED, 0L))
+                .unsubscribes(events.getOrDefault(UNSUBSCRIBED, 0L))
+                .emailsSent(events.getOrDefault(EMAIL_SENT, 0L))
                 .campaignsInCalendarBySource(bySource)
                 .shareFromOutsideHcm(total == 0 ? 0.0 : Math.round(outside * 1000.0 / total) / 1000.0)
                 .build();

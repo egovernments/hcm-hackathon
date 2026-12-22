@@ -32,9 +32,10 @@ public final class ClashDecisionRules {
 
     public static Outcome apply(ClashType type, ClashStatus status, UUID proposedBy,
                                 ClashDecision decision, UUID actingCampaignId) {
-        if (status == ClashStatus.RESOLVED) {
-            throw conflict(ErrorCodes.CLASH_RESOLVED,
-                    "This clash is closed because the two campaigns no longer meet. Nothing to decide.");
+        if (status.closed()) {
+            throw conflict(ErrorCodes.CLASH_RESOLVED, status == ClashStatus.ENDED
+                    ? "This flag has ended because one of the campaigns is over. Nothing to decide."
+                    : "This flag is closed because the two campaigns no longer meet. Nothing to decide.");
         }
         return switch (decision) {
             case MARK_CLASH -> {
@@ -48,12 +49,6 @@ public final class ClashDecisionRules {
                 yield new Outcome(ClashStatus.CONFIRMED_CLASH, null);
             }
             case PROPOSE_COMBINE -> {
-                if (!combinable(type)) {
-                    throw conflict(ErrorCodes.NOT_COMBINABLE, type == ClashType.SAME_INTERVENTION
-                            ? "Both campaigns deliver the same intervention, so they are not combined. You may like to "
-                              + "agree with the other team how to work together, or move the dates."
-                            : "These two campaign types are not on the list of types that can be run together.");
-                }
                 if (status == ClashStatus.COMBINE_PROPOSED) {
                     throw conflict(ErrorCodes.DECISION_NOT_ALLOWED, "A combine suggestion is already waiting.");
                 }
@@ -83,30 +78,27 @@ public final class ClashDecisionRules {
         switch (status) {
             case OPEN -> {
                 out.add(ClashDecision.MARK_CLASH);
-                if (combinable(type)) {
-                    out.add(ClashDecision.PROPOSE_COMBINE);
-                }
+                out.add(ClashDecision.PROPOSE_COMBINE);
             }
-            case CONFIRMED_CLASH -> {
-                if (combinable(type)) {
-                    out.add(ClashDecision.PROPOSE_COMBINE);
-                }
-            }
+            case CONFIRMED_CLASH -> out.add(ClashDecision.PROPOSE_COMBINE);
             case COMBINE_PROPOSED -> {
                 out.add(ClashDecision.ACCEPT_COMBINE);
                 out.add(ClashDecision.DECLINE_COMBINE);
             }
             case COMBINED -> out.add(ClashDecision.MARK_CLASH);
-            case RESOLVED -> {
+            case RESOLVED, ENDED -> {
                 // nothing
             }
         }
         return out;
     }
 
-    /** Only a combinable pair can be combined; the same intervention twice is not. */
+    /**
+     * Any overlap can be run together if both owners agree (the problem statement: "owners mark clash or combine").
+     * The sheet keeps no list of types that go together, so nothing is refused for its types.
+     */
     public static boolean combinable(ClashType type) {
-        return type == ClashType.COMBINE || type == ClashType.COMBINE_WITHIN_WINDOW;
+        return true;
     }
 
     private static void requireProposed(ClashStatus status) {

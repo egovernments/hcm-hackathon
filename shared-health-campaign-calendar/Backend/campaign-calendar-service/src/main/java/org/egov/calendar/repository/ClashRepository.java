@@ -87,8 +87,23 @@ public class ClashRepository {
         }
         SqlArray ids = new SqlArray("uuid", campaignIds.toArray());
         return jdbcTemplate.query(SELECT + "WHERE (c.campaign_low_id = ANY(?) OR c.campaign_high_id = ANY(?)) "
-                        + "AND c.status <> 'RESOLVED' ORDER BY c.id",
+                        + "AND c.status NOT IN ('RESOLVED', 'ENDED') ORDER BY c.id",
                 SqlArray.binder(List.of(ids, ids)), CLASH);
+    }
+
+    public List<ClashRecord> findByIds(List<UUID> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return jdbcTemplate.query(SELECT + "WHERE c.id = ANY(?) ORDER BY c.match_score DESC NULLS LAST, c.id",
+                SqlArray.binder(List.of(new SqlArray("uuid", ids.toArray()))), CLASH);
+    }
+
+    /** Flags that are not closed and whose earlier campaign starts between two times (for reminders). */
+    public List<ClashRecord> findOpenStartingBetween(long from, long to) {
+        return jdbcTemplate.query(SELECT + "WHERE c.status NOT IN ('RESOLVED', 'ENDED') AND LEAST(a.start_date, b.start_date) BETWEEN ? AND ? "
+                + "AND a.status IN ('PLANNED', 'ACTIVE') AND b.status IN ('PLANNED', 'ACTIVE') "
+                + "ORDER BY c.match_score DESC NULLS LAST, c.id", CLASH, from, to);
     }
 
     public ClashRecord lockById(UUID id) {
@@ -138,9 +153,9 @@ public class ClashRepository {
                         + "score_detail) "
                         + "VALUES (?, ?, ?, ?, ?, 'OPEN', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?::jsonb) "
                         + "ON CONFLICT (campaign_low_id, campaign_high_id) DO UPDATE SET "
-                        + "status = CASE WHEN calendar_clash.status = 'RESOLVED' OR calendar_clash.type <> EXCLUDED.type "
+                        + "status = CASE WHEN calendar_clash.status IN ('RESOLVED', 'ENDED') OR calendar_clash.type <> EXCLUDED.type "
                         + "  THEN 'OPEN' ELSE calendar_clash.status END, "
-                        + "proposed_by_campaign_id = CASE WHEN calendar_clash.status = 'RESOLVED' "
+                        + "proposed_by_campaign_id = CASE WHEN calendar_clash.status IN ('RESOLVED', 'ENDED') "
                         + "  OR calendar_clash.type <> EXCLUDED.type THEN NULL ELSE calendar_clash.proposed_by_campaign_id END, "
                         + "type = EXCLUDED.type, shared_boundaries = EXCLUDED.shared_boundaries, "
                         + "shared_boundary_count = EXCLUDED.shared_boundary_count, overlap_start = EXCLUDED.overlap_start, "
@@ -156,18 +171,30 @@ public class ClashRepository {
         return ids.get(0);
     }
 
-    /** Closes the campaign's clashes that are not in keepIds. Returns the ids it closed. */
-    public List<UUID> resolveOthers(UUID campaignId, List<UUID> keepIds, String note, long now) {
-        List<Object> args = new ArrayList<>(List.of(now, now, note, campaignId, campaignId));
+    /** A flag that was closed: ENDED when one of its campaigns is over, else RESOLVED. */
+    public record Closed(UUID id, ClashStatus status) {
+    }
+
+    /**
+     * Closes the campaign's flags that are not in keepIds. A flag whose campaigns include one that is over (its last
+     * day before {@code endedBefore}, or marked completed) becomes ENDED, the others RESOLVED with {@code note}.
+     */
+    public List<Closed> resolveOthers(UUID campaignId, List<UUID> keepIds, String note, long now, long endedBefore) {
+        String ended = "EXISTS (SELECT 1 FROM calendar_campaign x WHERE x.id IN (calendar_clash.campaign_low_id, "
+                + "calendar_clash.campaign_high_id) AND (x.end_date < ? OR x.status = 'COMPLETED'))";
+        List<Object> args = new ArrayList<>(List.of(endedBefore, endedBefore, ENDED_NOTE, note, now, now, campaignId, campaignId));
         args.add(new SqlArray("uuid", keepIds.toArray()));
         return jdbcTemplate.query(
-                "UPDATE calendar_clash SET status = 'RESOLVED', proposed_by_campaign_id = NULL, "
-                        + "resolved_time = ?, last_modified_time = ?, resolution_note = ? "
-                        + "WHERE (campaign_low_id = ? OR campaign_high_id = ?) AND status <> 'RESOLVED' "
-                        + "AND NOT (id = ANY(?)) RETURNING id",
+                "UPDATE calendar_clash SET status = CASE WHEN " + ended + " THEN 'ENDED' ELSE 'RESOLVED' END, "
+                        + "resolution_note = CASE WHEN " + ended + " THEN ? ELSE ? END, "
+                        + "proposed_by_campaign_id = NULL, resolved_time = ?, last_modified_time = ? "
+                        + "WHERE (campaign_low_id = ? OR campaign_high_id = ?) AND status NOT IN ('RESOLVED', 'ENDED') "
+                        + "AND NOT (id = ANY(?)) RETURNING id, status",
                 SqlArray.binder(args),
-                (rs, i) -> rs.getObject(1, UUID.class));
+                (rs, i) -> new Closed(rs.getObject(1, UUID.class), ClashStatus.valueOf(rs.getString(2))));
     }
+
+    public static final String ENDED_NOTE = "One of the two campaigns has ended.";
 
     public void updateDecision(UUID id, ClashStatus status, UUID proposedBy, long now) {
         jdbcTemplate.update("UPDATE calendar_clash SET status = ?, proposed_by_campaign_id = ?, last_modified_time = ? "

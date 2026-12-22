@@ -1,6 +1,7 @@
 # Local run: PostgreSQL + the service with demo data.
 #   docker compose up --build
 #   API: http://localhost:8080/campaign-calendar
+#   Emails the service sends: http://localhost:8025 (Mailpit catches them; nothing leaves your machine)
 services:
   db:
     image: postgres:15
@@ -16,11 +17,18 @@ services:
       timeout: 3s
       retries: 20
 
+  mailpit:
+    image: axllent/mailpit:v1.31.3
+    ports:
+      - "${MAIL_UI_HOST_PORT:-8025}:8025"
+
   campaign-calendar:
     build: .
     depends_on:
       db:
         condition: service_healthy
+      mailpit:
+        condition: service_started
     environment:
       SPRING_PROFILES_ACTIVE: demo
       DB_URL: jdbc:postgresql://db:5432/campaign_calendar
@@ -30,5 +38,11 @@ services:
       # demo only: change it for any shared environment
       CALENDAR_ADMIN_KEY: ${CALENDAR_ADMIN_KEY:-demo-admin-key}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # email over SMTP, to the local Mailpit; point MAIL_* at a real server to send for real
+      CALENDAR_MAIL_ENABLED: ${CALENDAR_MAIL_ENABLED:-true}
+      CALENDAR_PUBLIC_BASE_URL: ${CALENDAR_PUBLIC_BASE_URL:-http://localhost:8080/campaign-calendar}
+      CALENDAR_MAIL_TOKEN_SECRET: ${CALENDAR_MAIL_TOKEN_SECRET:-demo-token-secret}
+      MAIL_HOST: ${MAIL_HOST:-mailpit}
+      MAIL_PORT: ${MAIL_PORT:-1025}
     ports:
       - "${APP_HOST_PORT:-8080}:8080"

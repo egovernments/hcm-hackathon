@@ -9,6 +9,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.util.List;
+import java.util.Map;
 
 @Data
 @Builder
@@ -16,11 +17,10 @@ import java.util.List;
 @AllArgsConstructor
 @JsonIgnoreProperties(ignoreUnknown = true)
 @JsonInclude(JsonInclude.Include.NON_NULL)
-public class CombinablePair {
-    /** The country the pair belongs to; "default" means every country. */
-    private String country;
-    /** Older name of country; still accepted. */
-    private String tenantId;
-    private String typeA;
-    private String typeB;
+public class AuditSearchRequest {
+    @JsonProperty("RequestInfo")
+    private RequestInfo requestInfo;
+
+    @JsonProperty("SearchCriteria")
+    private AuditSearchCriteria searchCriteria;
 }
