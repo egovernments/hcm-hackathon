@@ -24,6 +24,9 @@ mvn spring-boot:run
 - Passwords are kept only as bcrypt hashes in `FIELDWATCH_AUTH_USERS`. Five wrong passwords lock the user out for 30 minutes, as egov-user does.
 - A user sees only flags inside their areas in the `assignment` table: area `d1/` covers `d1/b1/a1/`, but `d1/b1/a1/`
   does not cover `d1/b1/a10/`. A flag outside them answers 404, as if it did not exist. A user with no areas sees nothing.
+- A user may read every flag in their areas, but change one only once it has reached their level. A district supervisor
+  (level 2) waits until a flag is escalated to level 2; until then the flag has no `allowed_actions` and a change answers
+  403 `NOT_ESCALATED`. The field supervisor keeps access after escalation.
 - Sessions live in memory, so restarting the engine signs everyone out.
 
 Run the tests with `mvn test`. They start their own temporary Postgres and need no credentials.

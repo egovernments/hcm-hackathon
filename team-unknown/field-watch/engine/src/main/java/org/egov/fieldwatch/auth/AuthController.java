@@ -56,7 +56,7 @@ class AuthController {
         sessions.clearFailures(userId);
         SessionStore.Issued issued = sessions.open(userId);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(new LoginResponse(issued.token(), userId, issued.expiresAt(), assignments.areasOf(userId)));
+                .body(new LoginResponse(issued.token(), userId, issued.expiresAt(), new Viewer(userId, assignments.of(userId)).areas()));
     }
 
     @PostMapping("/api/logout")

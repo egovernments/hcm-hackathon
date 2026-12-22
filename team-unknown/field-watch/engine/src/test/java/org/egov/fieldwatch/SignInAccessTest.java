@@ -207,4 +207,26 @@ class SignInAccessTest {
                 .content("{\"row_version\":1,\"context\":{\"linked_flag_ids\":[" + id + "]}}")).andExpect(status().is(422));
         as(s1, get("/api/flags/" + mine)).andExpect(status().isOk());
     }
+
+    @Test
+    void districtSupervisorActsOnlyOnceTheFlagIsEscalated() throws Exception {
+        String d = TestUsers.signIn(mvc, "d");
+        String s1 = TestUsers.signIn(mvc, "s1");
+        String start = "{\"action\":\"START_REVIEW\",\"row_version\":1}";
+
+        // Level 1: the district supervisor can read it, but has no buttons and cannot change it.
+        as(d, get("/api/flags/" + id)).andExpect(status().isOk()).andExpect(jsonPath("$.allowed_actions").isEmpty());
+        as(d, post("/api/flags/" + id + "/transition").contentType("application/json").content(start))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("NOT_ESCALATED"));
+        as(d, patch("/api/flags/" + id + "/context").contentType("application/json")
+                .content("{\"row_version\":1,\"context\":{\"finding\":\"x\"}}")).andExpect(status().isForbidden());
+        assertThat(db.sql("SELECT row_version FROM flag").query(Integer.class).single()).isEqualTo(1);
+
+        // Escalated to level 2: now the district supervisor can act, and the field supervisor keeps access.
+        db.sql("UPDATE flag SET level = 2 WHERE id = ?").param(id).update();
+        as(d, get("/api/flags/" + id)).andExpect(jsonPath("$.allowed_actions[0]").value("START_REVIEW"));
+        as(d, post("/api/flags/" + id + "/transition").contentType("application/json").content(start))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.trail[1].actor").value("d"));
+        as(s1, get("/api/flags/" + id)).andExpect(jsonPath("$.allowed_actions[0]").value("CONFIRM"));
+    }
 }

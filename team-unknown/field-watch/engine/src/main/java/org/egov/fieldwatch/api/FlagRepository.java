@@ -24,7 +24,7 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 class FlagRepository {
-    record Current(long id, String status, int rowVersion, ObjectNode context) {}
+    record Current(long id, String status, int rowVersion, ObjectNode context, int level, String areaPath) {}
 
     record Filter(Set<String> status, Set<String> severity, String ruleId, String area, Boolean escalated,
                   LocalDate from, LocalDate to) {}
@@ -83,13 +83,15 @@ class FlagRepository {
                 WHERE f.id = :id""" + IN_AREAS).param("id", id).param("areas", viewer.areaArray()).query((rs, n) -> {
             JsonNode rule = read(rs, "body");
             String status = rs.getString("status");
+            // Read-only until the flag reaches the viewer's level, so the dashboard shows no buttons.
+            List<Move> actions = viewer.canAct(rs.getString("area_path"), rs.getInt("level")) ? Move.allowedFrom(status) : List.of();
             BigDecimal measured = rs.getBigDecimal("measured"), threshold = rs.getBigDecimal("threshold");
             return new Dto.Flag(id, status, rs.getString("severity"), rs.getInt("level"), rs.getInt("row_version"),
                     rule.path("title").asText(), explain(rule, measured, threshold), rule.path("innocent_reason").asText(),
                     rs.getString("worker_ref"), rs.getString("area_path"), rs.getObject("day", LocalDate.class),
                     new Dto.RuleInfo(rs.getString("rule_id"), rs.getInt("rule_version"), rule.path("params")),
                     measured, threshold, read(rs, "evidence"), read(rs, "context"), time(rs, "event_at"),
-                    time(rs, "detected_at"), time(rs, "ack_due_at"), time(rs, "close_due_at"), Move.allowedFrom(status), List.of());
+                    time(rs, "detected_at"), time(rs, "ack_due_at"), time(rs, "close_due_at"), actions, List.of());
         }).optional().map(flag -> flag.withTrail(trail(id)));
     }
 
@@ -100,9 +102,10 @@ class FlagRepository {
     }
 
     Optional<Current> lock(long id, Viewer viewer) {
-        return db.sql("SELECT f.id, f.status, f.row_version, f.context FROM flag f WHERE f.id = :id" + IN_AREAS + " FOR UPDATE")
+        return db.sql("SELECT f.id, f.status, f.row_version, f.context, f.level, f.area_path FROM flag f WHERE f.id = :id" + IN_AREAS + " FOR UPDATE")
                 .param("id", id).param("areas", viewer.areaArray())
-                .query((rs, n) -> new Current(id, rs.getString("status"), rs.getInt("row_version"), (ObjectNode) read(rs, "context")))
+                .query((rs, n) -> new Current(id, rs.getString("status"), rs.getInt("row_version"), (ObjectNode) read(rs, "context"),
+                        rs.getInt("level"), rs.getString("area_path")))
                 .optional();
     }
 
