@@ -67,3 +67,34 @@ adapts from a 1080p TV to a 4K panel without changing anything.
 
 The dashboard scans every branch, so your work shows up on the board whether or
 not it has been merged to `main`.
+
+## Quality leaderboard
+
+`scripts/score_teams.py` scores each team and writes `docs/scores.json`; the
+board reads it. Judges decide the result — this is an input, not a verdict.
+
+**What is scored is the team's own work**, meaning `git diff main...<branch>`.
+Everyone shares one repository containing the whole HCM snapshot, so anything
+measured over the full tree would score the eGov codebase, identically, for
+every team.
+
+| Area | Points | Measured |
+|---|---|---|
+| Delivery | 25 | share of the team's own CI runs that pass. Not counted until a team adds CI, rather than scored zero |
+| Hygiene | 25 | no dependency or build output committed, no huge files, a README or spec, a pull request, a focused change set |
+| Craft | 25 | tests alongside code, focused commits, readable commit messages |
+| Platform fit | 25 | builds on HCM/DIGIT rather than beside it, configuration externalised, no hardcoded environment URLs |
+
+Areas that cannot yet be measured are dropped from the denominator, so a team
+is never punished for a check that has not started.
+
+**Red flags are not points.** A committed credential or real personal data
+raises a flag on the team's row for a judge to review. Health campaign data
+must be synthetic. Patterns are deliberately narrow — a false accusation on a
+wall display is worse than a missed one.
+
+**Not yet ranked.** A team needs 3 commits containing code before it appears,
+so a late start shows as "not yet ranked" rather than last place.
+
+Views: `?tv=1` rotates activity and leaderboard every 40s; `?tv=1&view=board`
+or `&view=activity` pins one.

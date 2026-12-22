@@ -56,6 +56,14 @@ jobs:
           PULSE_REPO: ${{ github.repository }}
         run: python3 hackathon/scripts/build_pulse_data.py
 
+      - name: Score quality
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULSE_REPO: ${{ github.repository }}
+        # Never let a scoring failure take the activity board down with it.
+        continue-on-error: true
+        run: python3 hackathon/scripts/score_teams.py
+
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
