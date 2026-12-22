@@ -49,6 +49,11 @@ public class CampaignDay {
         return now.isAfter(end()) ? end() : now;
     }
 
+    /** At speed 0 every flag and review gets the same time, so waiting times mean nothing. */
+    public boolean standsStill() {
+        return properties.day() != null && properties.replaySpeed() <= 0;
+    }
+
     /** Only what the server had received by the given time. */
     public List<Delivery> arrivedBy(Instant time) {
         List<Delivery> all = deliveries;

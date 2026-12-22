@@ -97,7 +97,7 @@ class MetricsController {
     @Operation(summary = "Counts, dismissal rate and median times: in total, per rule and per area",
             description = "Covers the signed-in user's areas. from and to are campaign days, both included. "
                     + "dismissal_rate is dismissed / (confirmed + dismissed), from 0 to 1, or null when no flag is decided. "
-                    + "Medians are in minutes, and null when fewer than 5 flags have that time.")
+                    + "Medians are in minutes, and null when fewer than 5 flags have that time or while the replay clock stands still.")
     Metrics metrics(@RequestParam(required = false) LocalDate from, @RequestParam(required = false) LocalDate to,
                     @Parameter(hidden = true) @RequestAttribute(Viewer.ATTRIBUTE) Viewer viewer) {
         if (from != null && to != null && from.isAfter(to)) {
@@ -106,7 +106,7 @@ class MetricsController {
         List<Total> total = new ArrayList<>();
         List<RuleRow> rules = new ArrayList<>();
         List<AreaRow> areas = new ArrayList<>();
-        db.sql(SQL).param("from", from).param("to", to).param("min", MIN_FOR_MEDIAN).param("areas", viewer.areaArray())
+        db.sql(SQL).param("from", from).param("to", to).param("min", day.standsStill() ? Integer.MAX_VALUE : MIN_FOR_MEDIAN).param("areas", viewer.areaArray())
                 .query(rs -> {
                     String rule = rs.getString("rule_id"), area = rs.getString("area_path");
                     long open = rs.getLong("open"), confirmed = rs.getLong("confirmed"), closed = rs.getLong("closed");

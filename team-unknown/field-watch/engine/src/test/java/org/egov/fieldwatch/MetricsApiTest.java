@@ -1,6 +1,7 @@
 package org.egov.fieldwatch;
 
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.mockito.Mockito.doReturn;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -10,6 +11,7 @@ import java.io.IOException;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import org.egov.fieldwatch.checks.RuleBook;
+import org.egov.fieldwatch.engine.CampaignDay;
 import org.egov.fieldwatch.store.FindingStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,6 +21,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
@@ -42,6 +45,7 @@ class MetricsApiTest {
     @Autowired FindingStore findings;
     @Autowired RuleBook rules;
     @Autowired JdbcClient db;
+    @MockitoSpyBean CampaignDay day;
     int count;
     String token;
 
@@ -160,6 +164,15 @@ class MetricsApiTest {
                 .andExpect(jsonPath("$.by_rule[1].rule_id").value(RATE))
                 .andExpect(jsonPath("$.by_rule[1].median_flag_to_review_min").value(3.0))
                 .andExpect(jsonPath("$.by_rule[1].median_flag_to_close_min").value(30.0));
+    }
+
+    @Test
+    void whileTheClockStandsStillThereAreNoWaitingTimes() throws Exception {
+        for (int i = 1; i <= 5; i++) flag(RATE, DAY, "CLOSED", i, i * 10);
+        doReturn(true).when(day).standsStill();
+        metrics("").andExpect(jsonPath("$.current.closed").value(5)).andExpect(jsonPath("$.current.median_event_to_flag_min").isEmpty())
+                .andExpect(jsonPath("$.current.median_flag_to_review_min").isEmpty())
+                .andExpect(jsonPath("$.by_rule[0].median_flag_to_close_min").isEmpty());
     }
 
     @Test
