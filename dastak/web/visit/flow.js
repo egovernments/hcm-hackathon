@@ -1,0 +1,550 @@
+/**
+ * The visit: one state machine joining web/voice, web/camera and the server.
+ *
+ * Commands change the state at once. The work they start is async, and `turn`
+ * marks it stale when a later command (cancel, skip) has taken over.
+ */
+import { headNameFromReply, headNameIn, reasonIn } from './heard.js';
+export const SAY = {
+    ready: 'Dastak ready. Say Dastak at each door.',
+    checking: 'Checking',
+    alreadyVisited: 'This household was already visited. Nothing to do here.',
+    stillOpen: 'Visit still open. Say Dastak confirm, skip or cancel.',
+    noVisit: 'No visit open. Say Dastak at the door.',
+    stillChecking: 'Still checking. Please wait.',
+    stillSaving: 'Still saving. Please wait.',
+    nothingHeard: "I haven't heard anything yet. Carry on, then say Dastak done.",
+    analyseFailed: "Couldn't check the visit. Say Dastak done again.",
+    notReady: 'Not ready to save. Say Dastak done first.',
+    confirmFailed: "Couldn't save. Say Dastak confirm to try again.",
+    skipFailed: "Couldn't save. Say Dastak skip to try again.",
+    askReason: 'Is the house closed, or did they refuse?',
+    askHead: "Say the head of household's name",
+    cancelled: 'Visit cancelled. Nothing recorded.',
+    cancelledAfterFailedSave: 'Visit cancelled. Part of it may already be saved.',
+    noGpsDone: 'No GPS fix. Step into the open, then say Dastak done again.',
+    noGpsSkip: 'No GPS fix. Step into the open, then say Dastak skip again.',
+};
+export const TIMINGS = {
+    gpsMs: 5000,
+    duplicateMs: 3000,
+    analyseMs: 60_000,
+    saveMs: 60_000,
+    retryMs: [1000, 2000, 4000],
+    skipQuietMs: 2500,
+};
+/** `VisitCapture.round` in HCM is the campaign cycle. The MVP runs one. */
+export const CAMPAIGN_ROUND = 1;
+/** What web/camera returns for one visit, and what the request size allows. */
+const MAX_FRAMES = 15;
+const spokenIn = (answer) => {
+    const spoken = answer?.body?.spoken;
+    return typeof spoken === 'string' && spoken ? spoken : undefined;
+};
+function isResult(body) {
+    const result = body;
+    return (!!result &&
+        Array.isArray(result.gaps) &&
+        Array.isArray(result.individuals) &&
+        typeof result.summarySpoken === 'string');
+}
+function evenly(items, max) {
+    if (items.length <= max)
+        return items;
+    return Array.from({ length: max }, (_, i) => items[Math.round((i * (items.length - 1)) / (max - 1))]);
+}
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+export class VisitFlow {
+    deps;
+    state = 'off';
+    visit = null;
+    turn = 0;
+    quiet;
+    voiceStatus = 'stopped';
+    heard = '';
+    said = '';
+    lastSave = '';
+    timings;
+    constructor(deps) {
+        this.deps = deps;
+        this.timings = { ...TIMINGS, ...deps.timings };
+        const { voice, camera } = deps;
+        voice.on('command', (command) => this.command(command));
+        voice.on('transcript', () => this.words());
+        voice.on('partial', (text) => {
+            if (text && this.state === 'skipping')
+                this.waitForQuiet();
+        });
+        voice.on('heard', (text) => {
+            this.heard = text;
+            this.changed();
+        });
+        voice.on('error', (sentence) => void this.say(sentence));
+        voice.on('status', (status) => (this.voiceStatus = status));
+        camera.onError(({ spoken }) => this.cameraProblem(spoken));
+    }
+    get screen() {
+        return {
+            state: this.state,
+            allClear: !!this.visit?.confirmable,
+            round: this.visit?.round ?? 0,
+            heard: this.heard,
+            said: this.said,
+            lastSave: this.lastSave,
+        };
+    }
+    /**
+     * Call from the one tap of the shift: it opens the mic, camera, location and
+     * audio. False means the voice engine gave up; tap again.
+     */
+    async startShift() {
+        if (this.state !== 'off')
+            return true;
+        this.to('starting');
+        // Before any await, while the tap still counts as a gesture.
+        const listening = this.deps.voice.start();
+        const primed = this.primeCamera();
+        const [ok] = await Promise.all([listening, primed]);
+        if (!ok && this.voiceStatus === 'stopped') {
+            this.to('off');
+            return false;
+        }
+        await this.say(SAY.ready);
+        this.to('idle');
+        return true;
+    }
+    // -------------------------------------------------------------------------
+    // Events
+    // -------------------------------------------------------------------------
+    command(command) {
+        const state = this.state;
+        if (state === 'off' || state === 'starting')
+            return;
+        const visit = this.visit;
+        if (!visit) {
+            if (command === 'dastak')
+                void this.knock();
+            else
+                void this.say(SAY.noVisit);
+            return;
+        }
+        if (command === 'dastak')
+            return void this.say(SAY.stillOpen);
+        if (state === 'saving')
+            return void this.say(SAY.stillSaving);
+        switch (command) {
+            case 'dastak_cancel':
+                return this.cancel(visit);
+            case 'dastak_skip':
+                return this.skip(visit);
+            case 'dastak_revisit':
+                if (state === 'duplicate')
+                    this.revisit();
+                return;
+            case 'dastak_new_house':
+                if (state === 'duplicate')
+                    void this.begin(visit, ++this.turn);
+                return;
+            case 'dastak_done':
+            case 'dastak_confirm':
+                if (state === 'duplicate')
+                    void this.say(visit.duplicatePrompt);
+                else if (state === 'checking' || state === 'analysing')
+                    void this.say(SAY.stillChecking);
+                else if (state === 'ask_reason')
+                    void this.ask(visit, 'ask_reason', SAY.askReason);
+                else if (state === 'ask_head')
+                    void this.ask(visit, 'ask_head', SAY.askHead);
+                else if (state === 'visit') {
+                    if (command === 'dastak_done')
+                        void this.analyse(visit);
+                    else
+                        void this.confirm(visit);
+                }
+        }
+    }
+    words() {
+        const visit = this.visit;
+        if (!visit)
+            return;
+        if (this.state === 'skipping')
+            return this.waitForQuiet();
+        if (this.state !== 'ask_reason' && this.state !== 'ask_head')
+            return;
+        const skip = visit.skip;
+        if (skip?.replyFrom === undefined)
+            return;
+        const reply = this.deps.voice.transcript.slice(skip.replyFrom).trim();
+        if (!reply)
+            return;
+        skip.replyFrom = undefined;
+        if (this.state === 'ask_reason') {
+            skip.reason = reasonIn(reply) ?? 'closed';
+            this.nameThenFile(visit);
+        }
+        else {
+            void this.fileSkip(visit, headNameFromReply(reply));
+        }
+    }
+    cameraProblem(spoken) {
+        if (this.state === 'starting')
+            return void this.say(spoken);
+        const visit = this.visit;
+        if (!visit || visit.warned.has(spoken))
+            return;
+        visit.warned.add(spoken);
+        visit.warnings.push(spoken);
+    }
+    // -------------------------------------------------------------------------
+    // At the door
+    // -------------------------------------------------------------------------
+    async knock() {
+        const { voice, camera } = this.deps;
+        const turn = ++this.turn;
+        const visit = {
+            id: (this.deps.newId ?? (() => crypto.randomUUID()))(),
+            startedAt: this.timestamp(),
+            doorway: Promise.resolve(),
+            doorwayFrame: '',
+            gps: null,
+            frames: [],
+            answered: 0,
+            round: 0,
+            saveFailed: false,
+            duplicatePrompt: '',
+            warnings: [],
+            warned: new Set(),
+        };
+        this.visit = visit;
+        voice.clearTranscript();
+        this.to('checking');
+        void camera.start();
+        visit.doorway = camera.grabDoorwayFrame().then((frame) => {
+            if (frame)
+                visit.doorwayFrame = frame;
+        });
+        const fix = camera.getGps().then((gps) => {
+            visit.gps ??= gps;
+        });
+        await this.within(Promise.all([visit.doorway, fix]), this.timings.gpsMs);
+        if (turn !== this.turn)
+            return;
+        // No fix, a failure or a slow answer all mean "clear": never stall a door.
+        if (visit.gps) {
+            const answer = await this.post('/api/duplicate/check', { ...visit.gps, ...(visit.doorwayFrame ? { doorwayFrame: visit.doorwayFrame } : {}) }, this.timings.duplicateMs);
+            if (turn !== this.turn)
+                return;
+            const check = answer?.status === 200 ? answer.body : null;
+            if (check?.status === 'possible_match') {
+                visit.duplicatePrompt = check.spoken;
+                this.to('duplicate');
+                void this.say(check.spoken);
+                return;
+            }
+        }
+        await this.begin(visit, turn);
+    }
+    async begin(visit, turn) {
+        this.to('checking');
+        await this.sayWarnings(visit);
+        if (turn !== this.turn)
+            return;
+        this.deps.voice.playTone('start');
+        this.to('visit');
+    }
+    revisit() {
+        this.turn++;
+        this.end();
+        void this.say(SAY.alreadyVisited);
+    }
+    cancel(visit) {
+        this.turn++;
+        this.end();
+        void this.say(visit.saveFailed ? SAY.cancelledAfterFailedSave : SAY.cancelled);
+    }
+    /** Close the visit and drop its words, pictures and position. */
+    end() {
+        clearTimeout(this.quiet);
+        this.visit = null;
+        void this.deps.camera.stop();
+        this.deps.voice.clearTranscript();
+        this.to('idle');
+    }
+    // -------------------------------------------------------------------------
+    // Done and confirm
+    // -------------------------------------------------------------------------
+    async analyse(visit) {
+        const { voice, camera } = this.deps;
+        if (!voice.transcript.trim())
+            return void this.say(SAY.nothingHeard);
+        const turn = ++this.turn;
+        visit.unsavedSkip = undefined;
+        visit.round = visit.answered + 1;
+        this.to('analysing');
+        voice.playTone('briefing_done');
+        void this.say(SAY.checking);
+        const endedAt = this.timestamp();
+        const gps = await this.fix(visit);
+        if (turn !== this.turn)
+            return;
+        const frames = await camera.stop();
+        visit.frames = evenly([...visit.frames, ...frames], MAX_FRAMES);
+        if (turn !== this.turn)
+            return;
+        if (!gps) {
+            await this.say(SAY.noGpsDone);
+            return this.resume(visit, turn);
+        }
+        const capture = {
+            visitId: visit.id,
+            // There is no login yet.
+            workerId: '',
+            startedAt: visit.startedAt,
+            endedAt,
+            gps,
+            doorwayFrame: visit.doorwayFrame,
+            frames: visit.frames,
+            transcript: voice.transcript,
+            round: visit.round,
+        };
+        const answer = await this.post('/api/visit/analyse', visit.previous ? { ...capture, previous: visit.previous } : capture, this.timings.analyseMs);
+        if (turn !== this.turn)
+            return;
+        const result = answer?.status === 200 && isResult(answer.body) ? answer.body : null;
+        if (!result) {
+            await this.say(spokenIn(answer) ?? SAY.analyseFailed);
+            return this.resume(visit, turn);
+        }
+        visit.answered++;
+        // The server's "could not process" result names nobody; keep the earlier one.
+        if (result.individuals.length)
+            visit.previous = result;
+        visit.confirmable = result.allClear ? { capture, result } : undefined;
+        this.to('reading');
+        const lines = result.gaps.map((gap) => gap.spoken);
+        if (result.allClear || !lines.length)
+            lines.push(result.summarySpoken);
+        for (const line of lines) {
+            await this.say(line);
+            if (turn !== this.turn)
+                return;
+        }
+        await this.resume(visit, turn, true);
+    }
+    /** Listen and watch again for the next round. */
+    async resume(visit, turn, briefed = false) {
+        if (turn !== this.turn)
+            return;
+        await this.sayWarnings(visit);
+        if (turn !== this.turn)
+            return;
+        void this.deps.camera.start();
+        if (briefed)
+            this.deps.voice.playTone('briefing_done');
+        this.to('visit');
+    }
+    async confirm(visit) {
+        if (!visit.confirmable)
+            return void this.say(SAY.notReady);
+        const turn = ++this.turn;
+        const { capture, result } = visit.confirmable;
+        this.to('saving');
+        // Confirm needs neither picture, so they are not sent again.
+        const body = {
+            capture: { ...capture, doorwayFrame: '', frames: [], round: CAMPAIGN_ROUND },
+            result,
+        };
+        const answer = await this.save('/api/visit/confirm', body);
+        if (turn !== this.turn)
+            return;
+        if (answer?.status === 200)
+            return this.saved('Visit saved', answer);
+        visit.saveFailed = true;
+        this.lastSave = 'Visit not saved';
+        // 422 means the server still sees a blocking gap, and says which.
+        if (answer?.status === 422)
+            visit.confirmable = undefined;
+        await this.say((answer?.status === 422 && spokenIn(answer)) || SAY.confirmFailed);
+        if (turn === this.turn)
+            this.to('visit');
+    }
+    /** Post a write, resending on a lost or failed answer. Writes never duplicate. */
+    async save(url, body) {
+        let answer = await this.post(url, body, this.timings.saveMs);
+        for (const [attempt, wait] of this.timings.retryMs.entries()) {
+            if (answer && answer.status < 500)
+                break;
+            const spoken = spokenIn(answer);
+            if (attempt === 0 && spoken)
+                await this.say(spoken);
+            await sleep(wait);
+            answer = await this.post(url, body, this.timings.saveMs);
+        }
+        return answer;
+    }
+    saved(what, answer) {
+        const record = answer.body;
+        this.lastSave =
+            record?.dastakRecordSaved === false ? `${what} to HCM. Dastak's own record failed` : what;
+        this.deps.voice.playTone('saved');
+        this.end();
+    }
+    // -------------------------------------------------------------------------
+    // Skip
+    // -------------------------------------------------------------------------
+    skip(visit) {
+        this.turn++;
+        if (visit.unsavedSkip)
+            return void this.sendSkip(visit, visit.unsavedSkip);
+        visit.skip = { after: this.deps.voice.transcript.length };
+        this.to('skipping');
+        this.waitForQuiet();
+    }
+    waitForQuiet() {
+        clearTimeout(this.quiet);
+        const turn = this.turn;
+        this.quiet = setTimeout(() => {
+            const visit = this.visit;
+            if (turn === this.turn && visit && this.state === 'skipping')
+                this.reasonThenName(visit);
+        }, this.timings.skipQuietMs);
+    }
+    reasonThenName(visit) {
+        const skip = visit.skip;
+        const all = this.deps.voice.transcript;
+        const reason = reasonIn(all.slice(skip.after)) ?? reasonIn(all);
+        if (!reason)
+            return void this.ask(visit, 'ask_reason', SAY.askReason);
+        skip.reason = reason;
+        this.nameThenFile(visit);
+    }
+    nameThenFile(visit) {
+        const transcript = this.deps.voice.transcript;
+        visit.skip.words = transcript;
+        const name = visit.previous?.household.headName || headNameIn(transcript);
+        if (name)
+            void this.fileSkip(visit, name);
+        else
+            void this.ask(visit, 'ask_head', SAY.askHead);
+    }
+    async ask(visit, state, question) {
+        const turn = this.turn;
+        visit.skip.replyFrom = undefined;
+        this.to(state);
+        await this.say(question);
+        // The mic was muted, so whatever arrives from here on is the reply.
+        if (turn === this.turn && this.state === state) {
+            visit.skip.replyFrom = this.deps.voice.transcript.length;
+        }
+    }
+    async fileSkip(visit, headName) {
+        const turn = ++this.turn;
+        const { reason = 'closed', words = '' } = visit.skip;
+        this.to('saving');
+        await this.within(visit.doorway, this.timings.gpsMs);
+        const gps = await this.fix(visit);
+        if (turn !== this.turn)
+            return;
+        if (!gps) {
+            await this.say(SAY.noGpsSkip);
+            if (turn === this.turn)
+                this.to('visit');
+            return;
+        }
+        await this.sendSkip(visit, {
+            visitId: visit.id,
+            lat: gps.lat,
+            lng: gps.lng,
+            doorwayFrame: visit.doorwayFrame,
+            reason,
+            spokenReason: words.trim(),
+            headName,
+            hcmOutcome: 'closed',
+        });
+    }
+    async sendSkip(visit, record) {
+        const turn = ++this.turn;
+        this.to('saving');
+        const answer = await this.save('/api/visit/skip', record);
+        if (turn !== this.turn)
+            return;
+        if (answer?.status === 200)
+            return this.saved('Skip saved', answer);
+        visit.unsavedSkip = record;
+        visit.saveFailed = true;
+        this.lastSave = 'Skip not saved';
+        await this.say(SAY.skipFailed);
+        if (turn === this.turn)
+            this.to('visit');
+    }
+    // -------------------------------------------------------------------------
+    // Helpers
+    // -------------------------------------------------------------------------
+    async primeCamera() {
+        const { camera } = this.deps;
+        // Raises the camera and location permission prompts while a tap is possible.
+        if (await camera.start())
+            await this.within(camera.getGps(), this.timings.gpsMs);
+        await camera.stop();
+    }
+    /** The door's fix; failing that, another try. */
+    async fix(visit) {
+        if (!visit.gps) {
+            const gps = await this.within(this.deps.camera.getGps(), this.timings.gpsMs);
+            visit.gps ??= gps ?? null;
+        }
+        return visit.gps;
+    }
+    /** The promise's value, or undefined once `ms` has passed. */
+    async within(promise, ms) {
+        let timer;
+        const late = new Promise((resolve) => (timer = setTimeout(resolve, ms)));
+        try {
+            return await Promise.race([promise, late]);
+        }
+        finally {
+            clearTimeout(timer);
+        }
+    }
+    /** Null for no answer: offline, too slow, or not JSON from a 200. */
+    async post(url, body, ms) {
+        const abort = new AbortController();
+        const send = async () => {
+            const response = await this.deps.fetch(url, {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify(body),
+                signal: abort.signal,
+            });
+            return { status: response.status, body: await response.json().catch(() => null) };
+        };
+        try {
+            const answer = await this.within(send(), ms);
+            if (!answer)
+                abort.abort();
+            return answer ?? null;
+        }
+        catch {
+            return null;
+        }
+    }
+    async sayWarnings(visit) {
+        while (this.visit === visit && visit.warnings.length)
+            await this.say(visit.warnings.shift());
+    }
+    say(text) {
+        this.said = text;
+        this.changed();
+        return this.deps.voice.speak(text);
+    }
+    to(state) {
+        this.state = state;
+        this.changed();
+    }
+    timestamp() {
+        return (this.deps.now?.() ?? new Date()).toISOString();
+    }
+    changed() {
+        this.deps.onChange?.(this.screen);
+    }
+}
