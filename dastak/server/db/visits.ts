@@ -170,7 +170,9 @@ export function openVisitStore(): SqliteLike | null {
 
 /** Why the store is unavailable, or null when it is fine. `/api/health` reports this. */
 export function visitStoreError(): string | null {
-  openError ??= openVisitStore() ? null : openError;
+  // Opens it if nothing has yet, so the first caller is as often a health
+  // check as a visit, and either way the answer is the same.
+  openVisitStore();
   return openError;
 }
 
