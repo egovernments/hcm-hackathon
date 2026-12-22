@@ -1,0 +1,68 @@
+# Rule configuration. Edit thresholds here (or via the rule editor) - no code changes.
+# Each rule sets the anomaly (check + params), its severity, and who acts on it.
+# `scope` limits a rule to a campaign / setting; "*" matches all. If two rules share
+# an id, the more specific scope wins (lets one district override the default).
+version: 1
+rules:
+  - id: R-LOC-01
+    check: location_outside_area
+    title: Delivery recorded outside the assigned area
+    enabled: true
+    severity: high
+    notify: supervisor
+    scope: {campaign: "*", setting: "*"}
+    params: {tolerance_m: 100}
+
+  - id: R-TIME-01
+    check: delivery_time_window
+    title: Delivery recorded outside working hours
+    enabled: true
+    severity: medium
+    notify: supervisor
+    scope: {campaign: "*", setting: "*"}
+    params: {window_start: "06:00", window_end: "19:00", grace_minutes: 0}
+
+  - id: R-RATE-01
+    check: delivery_rate
+    title: Unusually many deliveries in a short time
+    enabled: true
+    severity: high
+    notify: supervisor
+    scope: {campaign: "*", setting: "*"}
+    params: {window_minutes: 10, max_events: 6}
+
+  - id: R-LOAD-01
+    check: load_mismatch
+    title: Packs issued do not match deliveries and returns
+    enabled: true
+    severity: high
+    notify: supervisor
+    scope: {campaign: "*", setting: "*"}
+    params: {max_unaccounted_pct: 5, shift_end: "19:00", evaluate_at: "19:45"}
+
+  - id: R-SYNC-01
+    check: device_not_synced
+    title: Device has not synced while active
+    enabled: true
+    severity: medium
+    notify: supervisor
+    scope: {campaign: "*", setting: "*"}
+    params: {max_gap_minutes: 60, shift_start: "08:00"}
+
+  - id: R-SKIP-01
+    check: skipped_households
+    title: Many assigned households not visited
+    enabled: true
+    severity: medium
+    notify: supervisor
+    scope: {campaign: "*", setting: "*"}
+    params: {max_uncovered_pct: 20, shift_end: "19:00", evaluate_at: "19:45"}
+
+  - id: R-DUP-01
+    check: duplicate_beneficiary
+    title: Same child recorded more than once
+    enabled: true
+    severity: low
+    notify: supervisor
+    scope: {campaign: "*", setting: "*"}
+    params: {}

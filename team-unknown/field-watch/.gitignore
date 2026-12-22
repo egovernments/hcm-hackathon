@@ -1,0 +1,10 @@
+out/
+__pycache__/
+.pytest_cache/
+*.db
+
+.venv/
+__pycache__/
+.pytest_cache/
+out/
+*.zip

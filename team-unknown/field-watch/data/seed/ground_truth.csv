@@ -1,0 +1,19 @@
+truth_id,check,subject_type,subject_id,worker_id,team_id,kind,description
+GT-01,location_outside_area,worker,W03,W03,T2,planted,5 deliveries ~650 m north of assigned ward
+GT-02,location_outside_area,worker,W08,W08,T4,planted,3 deliveries ~400 m north of assigned ward
+GT-03,location_outside_area,worker,W10,W10,T5,near_miss_silent,"2 deliveries 60 m outside: within GPS tolerance, should NOT flag by default"
+GT-04,delivery_time_window,worker,W08,W08,T4,near_miss,"last 2 deliveries at 19:12 and 19:20, 12-20 min past the working window"
+GT-05,delivery_time_window,worker,W06,W06,T3,planted,4 deliveries between 02:10 and 02:40 at unregistered households
+GT-06,delivery_rate,worker,W11,W11,T6,planted,60 deliveries in 45 min at one location (about 13 per 10 min)
+GT-07,delivery_rate,worker,W05,W05,T3,near_miss,fast but legitimate dense compound: ~8 deliveries per 10 min
+GT-08,duplicate_beneficiary,household,HH-T5-036,W10,T5,planted,Aminu Adamu recorded again by W10
+GT-09,duplicate_beneficiary,household,HH-T5-060,W10,T5,planted,Lawal Yunusa recorded again by W10
+GT-10,duplicate_beneficiary,household,HH-T6-053,W12,T6,planted,Larai Haruna recorded again by W12
+GT-11,device_not_synced,worker,W01,W01,T1,planted,no sync from 10:20 to 17:30
+GT-12,device_not_synced,worker,W07,W07,T4,planted,no sync from 09:40 to 17:30
+GT-13,device_not_synced,worker,W10,W10,T5,near_miss,"75-minute signal gap at midday, then normal"
+GT-14,skipped_households,worker,W02,W02,T1,planted,about 45% of assigned households not visited (contiguous stretch)
+GT-15,skipped_households,worker,W04,W04,T2,near_miss,about 22% of assigned households not visited
+GT-16,load_mismatch,worker,W04,W04,T2,planted,about 28% of issued packs unaccounted for
+GT-17,load_mismatch,worker,W09,W09,T5,planted,about 12% of issued packs unaccounted for
+GT-18,load_mismatch,worker,W12,W12,T6,near_miss,about 7% of issued packs unaccounted for
