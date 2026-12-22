@@ -61,7 +61,7 @@ A field supervisor who looks after many health workers in one area. Today unusua
 
 ## Tests
 
-Run `mvn test` in the engine folder. The 15 tests cover the check's limits, the full flag cycle, refused moves, conflicting edits, filters, and an audit trail that cannot be changed.
+Run `mvn test` in the engine folder. The 16 tests cover the check's limits, the full flag cycle, refused moves, conflicting edits, filters, browser access from the dashboard, and an audit trail that cannot be changed.
 
 ## Assumptions and gaps
 
