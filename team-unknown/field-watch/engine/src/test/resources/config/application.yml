@@ -5,3 +5,4 @@ spring.datasource:
 fieldwatch:
   database-url: ""
   demo.enabled: false
+  alerts.dashboard-url: http://localhost:5173

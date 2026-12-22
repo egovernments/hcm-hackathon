@@ -39,6 +39,7 @@ class MetricsApiTest {
         postgres = EmbeddedPostgres.start();
         registry.add("spring.datasource.url", () -> postgres.getJdbcUrl("postgres", "postgres"));
         registry.add("fieldwatch.auth.users", TestUsers::all);
+        registry.add("fieldwatch.day", () -> ""); // a day in the shell would stop the clock, and then there are no medians
     }
 
     @Autowired MockMvc mvc;
