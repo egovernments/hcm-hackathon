@@ -5,7 +5,8 @@ import java.util.Set;
 
 /**
  * One record about one beneficiary, for the duplicate check. All refs are hashes made inside HCM's database.
- * beneficiaryRef is the same for two registrations that look like one child; registrationRef is not. They stay in memory and never go into a flag. round and dose are null when the record does not have them.
+ * beneficiaryRef is the same for two registrations that look like one child; registrationRef is not. They stay in memory and never go into a flag.
+ * round and dose are null when the record does not have them.
  * givenAgain is true when the worker recorded a redose, for example after the child vomited.
  */
 public record Visit(String workerRef, String beneficiaryRef, String registrationRef, String areaPath, Result result, Set<Medicine> medicines,

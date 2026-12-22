@@ -115,7 +115,8 @@ public class DuplicateCheck implements Check {
                     && (visit.result() != Result.ABSENT || !sameWorker(visit, before));
             // From another worker it contradicts the given dose. From the same worker, only a second one counts.
             case NOT_GIVEN_AFTER_GIVEN -> !given && givenBefore && !sameWorker(visit, before) && sameDose(visit, before, sameDay)
-                    || notGivenAfterGiven(visit, earlier, zone) && notGivenAfterGiven(before, earlier.subList(0, earlier.indexOf(before)), zone) && sameDose(visit, before, sameDay);
+                    || notGivenAfterGiven(visit, earlier, zone) && notGivenAfterGiven(before, earlier.subList(0, earlier.indexOf(before)), zone)
+                    && sameDose(visit, before, sameDay);
         };
     }
 
