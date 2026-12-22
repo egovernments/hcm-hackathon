@@ -1,0 +1,54 @@
+name: Dastak CI
+
+# Dastak only: runs for changes under dastak/ on pushes and PRs to the dastak
+# branch. Tests run offline; live checks (test:hcm, eval:brain, test:live) never
+# run here, and the workflow is given no secrets.
+on:
+  push:
+    branches: [dastak]
+    paths:
+      - "dastak/**"
+      - ".github/workflows/dastak-ci.yml"
+  pull_request:
+    branches: [dastak]
+    paths:
+      - "dastak/**"
+      - ".github/workflows/dastak-ci.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dastak-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: dastak
+
+jobs:
+  check:
+    name: Lint, typecheck, test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: dastak/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - name: Committed browser JavaScript matches its TypeScript
+        # npm test rebuilds web/*/*.js from the .ts beside it; any change
+        # means a .js file was committed out of date.
+        run: git diff --exit-code -- web
+      - name: No build output, dependencies or .env tracked
+        run: |
+          if git ls-files | grep -E '(^|/)(dist|node_modules)/|(^|/)\.env$'; then
+            echo "Tracked files above must not be committed." >&2
+            exit 1
+          fi
