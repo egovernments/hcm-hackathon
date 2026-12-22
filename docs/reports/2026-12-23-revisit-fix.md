@@ -62,7 +62,11 @@ On confirm for a revisit:
 
 ## Merging with `s4-brain`
 
-Both branches change `server/hcm/write.ts` and `server/visit/route.ts`, so check
-those two when merging.
+A trial merge has no conflicts. In the merged copy, brain 40/40, visit 37/37,
+camera 21/21 and voice 28/28 pass (the live token test was skipped: no key).
+
+One case to fix after merging: on a revisit, if a child with a delivery already
+recorded is reported as dosed again while sick, the early "already recorded"
+return also leaves out the new referral.
 
 Final responsibility for the campaign rules and the records stays with the team.
