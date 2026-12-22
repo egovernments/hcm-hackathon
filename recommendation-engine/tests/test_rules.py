@@ -1,0 +1,136 @@
+import copy
+import json
+
+import pytest
+from conftest import DAY, FAC, RULES, area, data, worker
+from engine import evaluate, facts, ruleset
+from engine.feedback import Feedback
+
+
+def rows(d, rules=RULES, previous=None, fb=None, day=DAY):
+    s, F = evaluate.signals(d, rules, day)
+    return evaluate.actions(s, F, rules, previous or {}, fb), F
+
+
+def got(d, **k):
+    return [(r["rule"], r["severity"], r["plan_id"]) for r in rows(d, **k)[0]]
+
+
+def test_quiet_day_has_no_issues():
+    assert got(data()) == []
+
+
+@pytest.mark.parametrize("change,rule,severity", [
+    ({"given": 239}, "COVERAGE_BELOW_PLAN", "medium"), ({"given": 200}, "COVERAGE_BELOW_PLAN", "high"), ({"given": 170}, "COVERAGE_BELOW_PLAN", "critical"),
+    ({"area_day": [area(refused=5)]}, "REFUSALS_TODAY", "medium"),
+    ({"area_total": [{"project_id": "p", "area": FAC + "_1", "given": 300, "visits": 300, "refused": 15}]}, "REFUSALS_TO_DATE", "medium"),
+    ({"worker_day": [worker(first_given="12:01")]}, "LATE_FIRST_DELIVERY", "low"), ({"worker_day": [worker(burst_minutes=5)]}, "MANY_ENTRIES_PER_MINUTE", "medium"),
+    ({"worker_day": [worker(burst_minutes=10)]}, "MANY_ENTRIES_PER_MINUTE", "high"), ({"worker_day": [worker(outside=5)]}, "OUTSIDE_ASSIGNED_AREA", "medium"),
+    ({"worker_day": [worker(lag_hours=24.1)]}, "LATE_SYNC", "low"), ({"repeats": 10}, "REPEAT_DELIVERIES", "medium"), ({"repeats": 50}, "REPEAT_DELIVERIES", "high"),
+    ({"missed": [{"project_id": "p", "area": "", "missed": 20, "registered": 400}]}, "MISSED_CHILDREN", "medium"),
+    ({"missed": [{"project_id": "p", "area": "", "missed": 50, "registered": 400}]}, "MISSED_CHILDREN", "high"),
+    ({"stock": [{"project_id": "p", "product": "AZM", "moved": 100, "wasted": 4, "short": 2}]}, "STOCK_WASTAGE", "medium"),
+    ({"stock_count": [{"project_id": "p", "store": "f", "product": "AZM", "counted": 80, "expected": 100}]}, "STOCK_RECON_GAP", "medium")])
+def test_each_rule_and_its_severity(change, rule, severity):
+    r = rows(data(**change), rules={**RULES, "rules": [{**x, "lowerWhenCommon": 1} for x in RULES["rules"]]})[0]
+    assert [(x["rule"], x["severity"]) for x in r] == [(rule, severity)]
+
+
+def test_at_the_limit_does_not_fire():
+    assert got(data(given=240, repeats=9, area_day=[area(refused=4)], worker_day=[worker(burst_minutes=4, outside=4, lag_hours=24, first_given="12:00")])) == []
+
+
+def test_day_one_is_too_early_for_coverage():
+    assert got(data(given=20, day="2026-02-12"), day="2026-02-12") == []
+
+
+OLD = [{f"{FAC}_1": 90, f"{FAC}_2": 300, f"{FAC}_3": 49}, {f"{FAC}_1": 90, f"{FAC}_2": 210, f"{FAC}_3": 90}]
+
+
+def test_community_never_reached_uses_the_lower_round_and_the_last_day_is_critical():
+    r = rows(data(history=OLD))[0]
+    assert [(x["rule"], x["severity"], x["areas"], x["children"]) for x in r] == [("NO_DELIVERIES", "high", [FAC + "_2"], 210)]
+    d4 = "2026-02-15"
+    assert rows(data(given=390, history=OLD, day=d4), day=d4)[0][0]["severity"] == "critical"
+    assert rows(data(given=400, history=OLD, day=d4), day=d4)[0][0]["severity"] == "low"             # target already met
+
+
+def coverage(d, **k):
+    return next(r for r in rows(d, **k)[0] if r["rule"] == "COVERAGE_BELOW_PLAN")
+
+
+def test_coverage_plan_follows_the_cause():
+    assert coverage(data(given=200, history=OLD))["plan_id"] == "not-reached"                                  # 210 of the 133 left
+    team = [worker(), worker(worker="bbbbbbbb-2", given=20, visits=20)]
+    r = coverage(data(given=200, history=OLD, worker_day=team))
+    assert r["plan_id"] == "not-reached-with-free-team" and "Team bbbbbbbb" in r["action"]
+    assert coverage(data(given=800, target=2000, history=OLD))["plan_id"] == "not-reached-and-more-time"
+    assert coverage(data(given=200))["plan_id"] == "standard"
+
+
+def test_a_problem_seen_everywhere_is_low():
+    r = rows(data(worker_day=[worker(lag_hours=30)]), previous={(FAC, "LATE_SYNC", FAC + "_1", "aaaaaaaa-1"): 3})[0][0]
+    assert r["severity"] == "low" and "not only a local problem" in r["detail"]
+
+
+def test_widespread_does_not_hide_a_rule_without_that_setting():
+    late = data(given=170, area_day=[], worker_day=[])                # no record has arrived yet today
+    assert coverage(late)["severity"] == "critical"
+
+
+def test_many_teams_become_one_row():
+    r = rows(data(worker_day=[worker(worker=f"{c * 8}-x", burst_minutes=6, burst_records=30) for c in "abcd"]))[0]
+    assert len(r) == 1 and r[0]["issue"].startswith("4 teams") and r[0]["children"] == 120 and "and 1 more" in r[0]["detail"]
+
+
+def decided(decision, n=1, facility=FAC, plan="standard", rule="COVERAGE_BELOW_PLAN", **k):
+    return [{"rule_id": rule, "plan_id": plan, "facility": facility, "day": "2026-02-13", "decision": decision, "recommended_action": "Do A", "final_action": None, "reason": None,
+             "solved_next_day": None, **k} for _ in range(n)]
+
+
+def test_penalty_starts_at_zero_and_grows_with_feedback():
+    p = lambda r: Feedback(r).penalty("COVERAGE_BELOW_PLAN", FAC)
+    assert p([]) == 0 and p(decided("ACCEPTED", 9)) == 0
+    assert 0 < p(decided("REJECTED")) < p(decided("REJECTED", 3)) < p(decided("REJECTED", 9)) < 1
+    assert p(decided("REJECTED", facility="IN_Y_9_1_1")) < p(decided("REJECTED", facility="IN_X_1_2_2")) < p(decided("REJECTED"))
+    assert p(decided("CHANGED", 3)) < p(decided("REJECTED", 3))
+
+
+def test_rejected_plan_is_replaced_but_severity_stays():
+    d = data(given=200, history=OLD)
+    few, many = Feedback(decided("REJECTED", 2, plan="not-reached")), Feedback(decided("REJECTED", 9, plan="not-reached"))
+    assert [coverage(d, fb=f)[k] for f in (few, many) for k in ("severity", "plan_id")] == ["high", "not-reached", "high", "not-reached-and-more-time"]
+
+
+def test_ai_gets_feedback_without_private_details():
+    fb = Feedback(decided("REJECTED", facility="IN_Y_9_1_1", reason="far") + decided("CHANGED", reason="Call Team 1a2b3c4d on +91 98765 43210, x@y.org", final_action="Sent a boat", solved_next_day=True), RULES["penalty"])
+    r, F = rows(data(given=200), fb=fb)
+    past = evaluate.fact_sheet(FAC, r, F, DAY, fb)["past_feedback"]["COVERAGE_BELOW_PLAN"]
+    assert past["decisions"] == {"rejected": 1, "changed": 1} and past["followed_and_problem_gone_next_day"] == "1 of 1"
+    first = past["examples"][0]
+    assert first["where"] == "this facility" and first["supervisor_did"] == "Sent a boat" and first["reason"] == "Call a team on [removed], [removed]"
+
+
+def test_fact_sheet_has_no_worker_ids():
+    r, F = rows(data(worker_day=[worker(burst_minutes=6), worker(worker="bbbbbbbb-2", visits=0, given=0)]))
+    s = evaluate.fact_sheet(FAC, r, F, DAY)
+    assert "aaaaaaaa" not in json.dumps(s) and "Team A" in s["issues"][0]["standard_action"] and s["teams_with_no_record_today"] == ["Team B"] and "past_feedback" not in s
+
+
+def test_names_replace_codes():
+    assert evaluate.named(f"Go to {FAC}_2.", {FAC + "_2": "Lake Side"}) == "Go to Lake Side."
+
+
+@pytest.mark.parametrize("break_it", [
+    lambda r: r["rules"].pop(), lambda r: r["rules"][0]["params"].pop("min_target"), lambda r: r["rules"][0].update(severity="urgent"), lambda r: r["rules"].append(r["rules"][0]),
+    lambda r: r["rules"][0]["params"].update(min_target="20"), lambda r: r.pop("startDate"), lambda r: r.pop("penalty"), lambda r: r["rules"][0].update(planOfAction="Go to {village}"),
+    lambda r: r["rules"][0]["levels"][0]["when"].update(colour_min=1), lambda r: r["rules"][0]["plansByCause"][0].pop("id"), lambda r: r["rules"][0].update(plan_of_action="x")])
+def test_bad_rule_record_stops_the_run(break_it):
+    r = copy.deepcopy(RULES)
+    break_it(r)
+    with pytest.raises(ruleset.RuleError):
+        ruleset.check(r)
+
+
+def test_sql_text_from_rules_is_escaped():
+    assert facts.lit("a' OR 1=1 --") == "'a\\' OR 1=1 --'"
