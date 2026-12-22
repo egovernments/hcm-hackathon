@@ -74,13 +74,10 @@ cd team-unknown/docs
    hack-logs api                  # follow the engine's log
    ```
 
-3. **Check it:** `https://api-unknown.hack.digit.org/health` should show `"data":"ready"`. `/docs` lists every call.
+3. **Check it:** open the address that `hack-list` shows for `api`. `/health` should show `"data":"ready"`. `/docs` lists every call.
    Sign in with `POST /api/login` in `/docs`, as `tester` with the published password; `GET /api/me` shows the tester's block.
    Check that the published password does not open `cm`.
    The demo supervisors are made when the day first loads, only if the `assignment` table is empty.
-
-**The engine moved** on 22 December from `field-watch/engine` to `team-unknown/fieldwatch`, and this guide from `field-watch` to `team-unknown/docs`. If you deployed before that, move your settings once after `git pull`, from the top of the repository:
-`mkdir -p team-unknown/fieldwatch/secrets && mv team-unknown/field-watch/engine/secrets/engine.env team-unknown/fieldwatch/secrets/`
 
 To update the engine, run `git pull`, then `cd team-unknown/fieldwatch && hack-deploy api --mem 2Gi` again.
 If your `engine.env` is older than this guide, go through step 1 again first: the tester needs its own entry in `FIELDWATCH_AUTH_USERS`,

@@ -1,2 +1,10 @@
-# The engine moved to fieldwatch: never commit settings or build output left in the old folder.
-/field-watch/engine/
+# In every folder here: no passwords, campaign data or build output in this public repository.
+.env
+engine.env
+secrets/
+*.csv
+*.tsv
+*.parquet
+target/
+node_modules/
+.recall/
