@@ -1,0 +1,115 @@
+package org.egov.fieldwatch.store;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import org.egov.fieldwatch.checks.Finding;
+import org.egov.fieldwatch.checks.Rule;
+import org.egov.fieldwatch.config.FieldWatchProperties;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
+
+/** The engine's side of the flag store: rules, new flags, fresh evidence, queued alerts. */
+@Repository
+public class FindingStore {
+    private final JdbcClient db;
+    private final ObjectMapper mapper;
+    private final FieldWatchProperties properties;
+
+    FindingStore(JdbcClient db, ObjectMapper mapper, FieldWatchProperties properties) {
+        this.db = db;
+        this.mapper = mapper;
+        this.properties = properties;
+    }
+
+    public void saveRules(List<Rule> rules) {
+        for (Rule r : rules) {
+            db.sql("INSERT INTO rule_version (rule_id, version, body) VALUES (?, ?, ?::jsonb) ON CONFLICT DO NOTHING")
+                    .params(r.id(), r.version(), json(r)).update();
+        }
+    }
+
+    /** Returns true for a new flag. A known fingerprint only gets fresh evidence, so a re-run never duplicates. */
+    @Transactional
+    public boolean save(Finding f, Instant now) {
+        String severity = f.rule().severity();
+        Instant ackDue = Timers.reviewDue(severity, now);
+        Instant closeDue = Timers.closeDue(severity, now, properties.timezone());
+        Long id = db.sql("""
+                INSERT INTO flag (fingerprint, rule_id, rule_version, severity, campaign, worker_ref, area_path, day,
+                                  measured, threshold, evidence, event_at, detected_at, ack_due_at, close_due_at)
+                VALUES (:fp, :rule, :version, :severity, :campaign, :worker, :area, :day,
+                        :measured, :threshold, :evidence::jsonb, :event, :now, :ack::timestamptz, :close::timestamptz)
+                ON CONFLICT (fingerprint) DO NOTHING RETURNING id""")
+                .param("fp", f.fingerprint()).param("rule", f.rule().id()).param("version", f.rule().version())
+                .param("severity", severity).param("campaign", f.campaign()).param("worker", f.workerRef())
+                .param("area", f.areaPath()).param("day", f.day()).param("measured", f.measured())
+                .param("threshold", f.threshold()).param("evidence", json(f.evidence())).param("event", at(f.eventAt()))
+                .param("now", at(now)).param("ack", at(ackDue)).param("close", at(closeDue))
+                .query(Long.class).optional().orElse(null);
+        if (id == null) {
+            db.sql("UPDATE flag SET measured = ?, evidence = ?::jsonb WHERE fingerprint = ? AND rule_version = ?")
+                    .params(f.measured(), json(f.evidence()), f.fingerprint(), f.rule().version()).update();
+            return false;
+        }
+        db.sql("INSERT INTO flag_event (flag_id, actor, action, to_status, at) VALUES (?, 'engine', 'RAISED', 'NEW', ?)")
+                .params(id, at(now)).update();
+        queueAlerts(id, 1, f.areaPath(), Timers.firstAlert(severity, now, properties.timezone()));
+        return true;
+    }
+
+    /** One alert for each person who looks after this area at this level. */
+    void queueAlerts(long id, int level, String area, Instant sendAt) {
+        db.sql("""
+                INSERT INTO outbox (flag_id, level, recipient, next_try_at)
+                SELECT DISTINCT :id, level, email, :at::timestamptz FROM assignment
+                WHERE level = :level AND starts_with(:area, area_path)
+                ON CONFLICT DO NOTHING""")
+                .param("id", id).param("level", level).param("area", area).param("at", at(sendAt)).update();
+    }
+
+    /** Raises each late flag by one level and restarts its review timer. Returns how many went up. */
+    @Transactional
+    public int escalate(Instant now) {
+        record Late(long id, String area, String severity, String status, int level) {}
+        List<Late> late = db.sql("""
+                SELECT id, area_path, severity, status, level FROM flag
+                WHERE (status = 'NEW' AND ack_due_at <= :now
+                       AND level < CASE severity WHEN 'high' THEN 3 WHEN 'medium' THEN 2 ELSE 1 END)
+                   OR (status IN ('IN_REVIEW','VALIDATED','ACTION') AND close_due_at <= :now
+                       AND level < 2 AND severity <> 'low')
+                ORDER BY id FOR UPDATE""").param("now", at(now))
+                .query((rs, n) -> new Late(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getInt(5))).list();
+        for (Late f : late) {
+            boolean waiting = f.status().equals("NEW");
+            int level = f.level() + 1;
+            db.sql("UPDATE flag SET level = ?, ack_due_at = ?::timestamptz WHERE id = ?")
+                    .params(Arrays.asList(level, waiting ? at(Timers.reviewDue(f.severity(), now)) : null, f.id())).update();
+            db.sql("""
+                    INSERT INTO flag_event (flag_id, actor, action, from_status, to_status, note, changes, at)
+                    VALUES (?, 'engine', 'ESCALATED', ?, ?, ?, ?::jsonb, ?)""")
+                    .params(f.id(), f.status(), f.status(), waiting ? "Review not started in time" : "Not closed in time",
+                            json(Map.of("level", level)), at(now)).update();
+            queueAlerts(f.id(), level, f.area(), now);
+        }
+        return late.size();
+    }
+
+    static OffsetDateTime at(Instant t) {
+        return t == null ? null : t.atOffset(ZoneOffset.UTC);
+    }
+
+    private String json(Object value) {
+        try {
+            return mapper.writeValueAsString(value);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+}

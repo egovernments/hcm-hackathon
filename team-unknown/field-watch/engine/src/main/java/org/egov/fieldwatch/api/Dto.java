@@ -1,0 +1,59 @@
+package org.egov.fieldwatch.api;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+
+/** Request and response shapes. JSON names are snake_case. */
+public final class Dto {
+    private Dto() {}
+
+    public enum Reason { BULK_ENTRY, GPS_ERROR, APPROVED_HOURS, SHARED_DEVICE, AREA_CHANGED, THRESHOLD_TOO_STRICT, OTHER }
+
+    static final String CONTEXT_HELP = "Any of contact_made (NONE, CALL, VISIT), finding, action_type "
+            + "(CALL, VISIT, RETRAIN, STOCK_RECOUNT, DATA_FIX, OTHER), action_due (date), outcome, linked_flag_ids. Null clears a field.";
+
+    public record TransitionRequest(@NotNull Move action, @NotNull Integer rowVersion, @Size(max = 500) String note,
+                                    Reason reasonCode, @Schema(type = "object", description = CONTEXT_HELP) ObjectNode context) {}
+
+    public record ContextRequest(@NotNull Integer rowVersion,
+                                 @NotNull @Schema(type = "object", description = CONTEXT_HELP) ObjectNode context) {}
+
+    public record FlagItem(long id, String title, String severity, String status, int level, String workerRef,
+                           String areaPath, Instant eventAt, Instant ackDueAt) {}
+
+    public record FlagPage(List<FlagItem> items, long total, String nextCursor) {}
+
+    public record RuleInfo(String id, int version, @Schema(type = "object") JsonNode params) {}
+
+    public record TrailItem(Instant at, String actor, String action, String fromStatus, String toStatus,
+                            String reasonCode, String note) {}
+
+    public record Flag(long id, String status, String severity, int level, int rowVersion, String title, String explanation,
+                       String innocentReason, String workerRef, String areaPath, LocalDate day, RuleInfo rule,
+                       BigDecimal measured, BigDecimal threshold, @Schema(type = "object") JsonNode evidence,
+                       @Schema(type = "object") JsonNode context, Instant eventAt, Instant detectedAt, Instant ackDueAt,
+                       Instant closeDueAt, List<Move> allowedActions, List<TrailItem> trail) {
+        Flag withTrail(List<TrailItem> items) {
+            return new Flag(id, status, severity, level, rowVersion, title, explanation, innocentReason, workerRef, areaPath, day,
+                    rule, measured, threshold, evidence, context, eventAt, detectedAt, ackDueAt, closeDueAt, allowedActions, items);
+        }
+    }
+
+    public record HourCount(int hour, long deliveries) {}
+
+    public record Activity(String workerRef, String areaPath, LocalDate date, List<HourCount> hours,
+                           Instant lastSyncAt, List<Long> otherFlags) {}
+
+    public record AreaCount(String areaPath, long open, long high) {}
+
+    public record Summary(long open, long high, long escalated, List<AreaCount> areas) {}
+
+    public record ErrorBody(String code, String message, List<String> fields) {}
+}
