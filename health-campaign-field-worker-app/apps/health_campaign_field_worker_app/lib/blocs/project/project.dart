@@ -30,6 +30,7 @@ import '../../data/local_store/no_sql/schema/row_versions.dart';
 import '../../data/local_store/no_sql/schema/service_registry.dart';
 import '../../data/local_store/secure_store/secure_store.dart';
 import '../../data/remote_client.dart';
+import '../../integrated_campaign/integrated_config_store.dart';
 import '../../data/repositories/remote/bandwidth_check.dart';
 import '../../data/repositories/remote/mdms.dart';
 import '../../models/entities/mdms_master_enums.dart';
@@ -1125,6 +1126,21 @@ class ProjectBloc extends Bloc<ProjectEvent, ProjectState> {
       } catch (e) {
         debugPrint(e.toString());
       }
+
+      // Integrated campaign: the per-village settings live in the project's
+      // additionalDetails under a key the typed model does not carry, so the
+      // project is read again as raw JSON and the block kept on the device.
+      // Never blocks project selection: on any failure the copy already on
+      // the device stays in use.
+      await IntegratedConfigStore.refresh(
+        projectId: event.model.id,
+        fetchProject: () => IntegratedConfigStore.fetchProjectJson(
+          dio: projectRemoteRepository.dio,
+          searchPath: projectRemoteRepository.searchPath,
+          projectId: event.model.id,
+          tenantId: event.model.tenantId ?? envConfig.variables.tenantId,
+        ),
+      );
 
       try {
         reportSyncProgress('formConfig');
