@@ -1,16 +1,18 @@
 name: FieldWatch
 
-# Builds, tests and scans the engine and the dashboard on every change in team-unknown: on the pull request, and again after the merge.
+# Builds, tests and scans the part that changed, engine or dashboard: on the pull request, and again after the merge.
 on:
   push:
     branches: [unknown]
     paths:
-      - team-unknown/**
+      - team-unknown/fieldwatch/**
+      - team-unknown/fieldwatch-ui/**
       - .github/workflows/fieldwatch.yml
   pull_request:
     branches: [unknown]
     paths:
-      - team-unknown/**
+      - team-unknown/fieldwatch/**
+      - team-unknown/fieldwatch-ui/**
       - .github/workflows/fieldwatch.yml
 
 permissions:
@@ -26,7 +28,31 @@ env:
   DASHBOARD: team-unknown/fieldwatch-ui
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      engine: ${{ steps.files.outputs.engine }}
+      dashboard: ${{ steps.files.outputs.dashboard }}
+    steps:
+      - id: files
+        name: Find out which part changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE...$HEAD" --jq '.files[] | .filename, .previous_filename // empty')
+          # A change of this file builds both, and so does a change so large that GitHub does not list every file.
+          all=$(grep -cxF .github/workflows/fieldwatch.yml <<< "$files" || true)
+          [ "$(wc -l <<< "$files")" -lt 300 ] || all=1
+          changed() { if [ "$all" != 0 ] || grep -q "^$1/" <<< "$files"; then echo true; else echo false; fi; }
+          echo "engine=$(changed "$ENGINE")" | tee -a "$GITHUB_OUTPUT"
+          echo "dashboard=$(changed "$DASHBOARD")" | tee -a "$GITHUB_OUTPUT"
+
   engine:
+    needs: changes
+    if: needs.changes.outputs.engine == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -76,6 +102,8 @@ jobs:
           trivyignores: ${{ env.ENGINE }}/.trivyignore.yaml
 
   dashboard:
+    needs: changes
+    if: needs.changes.outputs.dashboard == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

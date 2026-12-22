@@ -58,7 +58,7 @@ curl -sL -o /dev/null -w "%{http_code}\n" "https://$HOST/docs"      # 200, the p
 | Email alerts and escalation | Works on a laptop through HCM's own `egov-notification-mail` and a test inbox, with the campaign clock running. No real mail server is connected yet, and nothing escalates on the sandbox while its clock stands still |
 | React dashboard | Works, run locally: sign-in, flag list, flag card and every move. The map, rules, replay and scoreboard screens wait for engine calls |
 | AI wording and suggested limits | Planned |
-| Automatic build | GitHub builds, tests and scans the engine and the dashboard on every pull request, and again after the merge |
+| Automatic build | GitHub builds, tests and scans the part that changed, engine or dashboard, on every pull request and again after the merge |
 | Sandbox deployment | Works: the engine reads HCM's Postgres. Flags are kept in a small Postgres container for now, and will move to our own schema in the hackathon database so they survive a redeploy. The dashboard is not deployed yet |
 
 ## Data
