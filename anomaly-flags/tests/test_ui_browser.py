@@ -375,8 +375,21 @@ def test_already_pending_request_is_reported_as_such(page, server):
     sign_in(page, "S-2")
     open_flag(page, server["cover"])
     page.wait_for_selector("#inv .hyp")
-    page.evaluate("() => { const b = document.querySelector('#inv-regen'); b.disabled = false; b.onclick = requestRegeneration; b.click(); }")
-    page.wait_for_selector("#inv-msg:has-text('already being generated')")
+    # The message is shown only until the next reload of the investigation. The POST is intercepted here, so the server has no
+    # pending job and that reload clears the message within milliseconds; polling for the element races it. Record whether it
+    # EVER appeared instead (a MutationObserver sees every DOM change).
+    page.evaluate("""() => {
+        window.__seen_pending_message = false;
+        new MutationObserver(() => {
+            const m = document.querySelector('#inv-msg');
+            if (m && m.textContent.includes('already being generated')) window.__seen_pending_message = true;
+        }).observe(document.body, { subtree: true, childList: true, characterData: true });
+        const b = document.querySelector('#inv-regen'); b.disabled = false; b.onclick = requestRegeneration; b.click();
+    }""")
+    deadline = time.time() + 10                       # poll from Python: wait_for_function would need 'unsafe-eval', which the CSP forbids
+    while time.time() < deadline and not page.evaluate("() => window.__seen_pending_message === true"):
+        time.sleep(0.1)
+    assert page.evaluate("() => window.__seen_pending_message === true"), "the 'already being generated' message never appeared"
 
 
 # ---------------------------------------------------------------- permissions, scoping, workflow
