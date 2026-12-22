@@ -66,9 +66,7 @@
   usecase: null
   members:
     - { name: Rahul Jose,            github: null }
-    - { name: Kanav Dwevedi,         github: null }
     - { name: Elzan,                 github: null }
-    - { name: Subhashini Srinivasan, github: null }
     - { name: Karthikeyan,           github: null }
 
 - slug: exception-handlers
