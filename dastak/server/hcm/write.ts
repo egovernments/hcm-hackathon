@@ -150,19 +150,63 @@ export function isDuplicate(err: unknown): boolean {
 }
 
 /**
+ * True when HCM failed in a way that is about the sandbox rather than about
+ * the request.
+ *
+ * Three of them, all seen on this sandbox during a single test run:
+ *
+ * - a write that **timed out** at 60 s — and the M1 pass established that
+ *   such a write still lands, so the retry usually meets its own record;
+ * - `Failed to obtain JDBC Connection` — the service's connection pool,
+ *   returned as a 400 even though nothing is wrong with the payload;
+ * - any 5xx.
+ *
+ * A validation error is NOT in this list. Re-sending a payload HCM has
+ * already rejected on its merits only wastes the worker's time.
+ */
+function isTransient(err: unknown): boolean {
+  if (!(err instanceof HcmError)) return false;
+  if (err.httpStatus !== undefined && err.httpStatus >= 500) return true;
+  return (
+    err.message.includes('timed out') ||
+    err.message.includes('Failed to obtain JDBC Connection') ||
+    err.message.includes('ECONNREFUSED') ||
+    err.message.includes('Connection refused')
+  );
+}
+
+/** One retry, after a pause long enough for a pool to recover. */
+const RETRY_DELAY_MS = 2000;
+
+/**
  * Run a create, and on `DUPLICATE_ENTITY` return `onDuplicate` instead.
  *
  * The returned record carries an empty `id`: HCM's duplicate rejection names
  * no id, and inventing one would be worse than admitting we do not have it.
  * `findVisit` is how a caller that needs the ids gets them.
+ *
+ * A transient failure is retried **once**. This is safe only because every
+ * `clientReferenceId` here is derived from the visit id: if the first attempt
+ * landed after we gave up on it — which is exactly what a 60 s timeout against
+ * this sandbox means — the retry walks into `DUPLICATE_ENTITY` and is counted
+ * as the success it is. Without the deterministic id this would be the one
+ * thing you must never do.
  */
 async function createOrAccept<T>(create: () => Promise<T>, onDuplicate: T): Promise<[T, boolean]> {
-  try {
-    return [await create(), false];
-  } catch (err) {
-    if (isDuplicate(err)) return [onDuplicate, true];
-    throw err;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      return [await create(), false];
+    } catch (err) {
+      if (isDuplicate(err)) return [onDuplicate, true];
+      if (attempt === 0 && isTransient(err)) {
+        await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+        continue;
+      }
+      throw err;
+    }
   }
+  // Unreachable: the loop either returns or throws on its last pass.
+  throw new HcmError('create: exhausted retries', 'create');
 }
 
 // ---------------------------------------------------------------------------
