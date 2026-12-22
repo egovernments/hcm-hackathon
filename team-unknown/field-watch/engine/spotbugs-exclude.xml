@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FindBugsFilter>
+  <!-- Records hand out lists and maps that nobody changes afterwards. -->
+  <Match><Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/></Match>
+  <!-- With a wrong setting the engine must not start, so these constructors throw on purpose. -->
+  <Match><Bug pattern="CT_CONSTRUCTOR_THROW"/></Match>
+  <!-- SQL text blocks have line breaks. -->
+  <Match><Bug pattern="VA_FORMAT_STRING_USES_NEWLINE"/></Match>
+</FindBugsFilter>

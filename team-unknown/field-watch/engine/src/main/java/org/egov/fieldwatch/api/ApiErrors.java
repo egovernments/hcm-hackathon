@@ -2,6 +2,7 @@ package org.egov.fieldwatch.api;
 
 import com.fasterxml.jackson.databind.JsonMappingException;
 import java.util.List;
+import java.util.Locale;
 import java.util.stream.Collectors;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -19,7 +20,7 @@ class ApiErrors {
 
     @ExceptionHandler
     ResponseEntity<Dto.ErrorBody> invalid(MethodArgumentNotValidException e) {
-        return bad(e.getFieldErrors().stream().map(f -> f.getField().replaceAll("([A-Z])", "_$1").toLowerCase()).toList());
+        return bad(e.getFieldErrors().stream().map(f -> f.getField().replaceAll("([A-Z])", "_$1").toLowerCase(Locale.ROOT)).toList());
     }
 
     @ExceptionHandler

@@ -46,7 +46,9 @@ final class ContextRules {
 
     private static boolean isIdList(JsonNode value) {
         if (!value.isArray() || value.size() > 50) return false;
-        for (JsonNode id : value) if (!id.isIntegralNumber()) return false;
+        for (JsonNode id : value) {
+            if (!id.isIntegralNumber()) return false;
+        }
         return true;
     }
 
