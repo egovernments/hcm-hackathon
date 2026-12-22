@@ -1,0 +1,18 @@
+/* Only what digit.css doesn't have. */
+.si { overflow-wrap: break-word; }
+.si [hidden] { display: none !important; } /* .dg-btn sets display, which would beat it */
+.si-main { width: min(100%, 30rem); margin: 0 auto; padding: var(--space-6) var(--space-4) var(--space-7); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+.si :is(h1, h2, p) { margin: 0; }
+.si-head { display: grid; gap: var(--space-1); }
+.si-org { color: var(--text-2); font-weight: 700; }
+.si h1.dg-title { font-size: 2rem; }
+.si-lead { color: var(--text-2); }
+.si-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); margin: 0; }
+.si-secret { display: flex; gap: var(--space-2); }
+.si-secret .dg-input { flex: 1; min-width: 0; }
+.si-secret .dg-btn[aria-pressed="true"] { background: var(--selected); }
+.si .si-wide { width: 100%; }
+.si-check { display: flex; align-items: center; gap: var(--space-2); min-height: 2.75rem; cursor: pointer; }
+.si-check input { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--primary); }
+.si-demo { justify-self: start; padding: var(--space-2) var(--space-3); border-radius: 8px; background: var(--info-bg); color: var(--text); font-size: var(--text-sm); }
+@media (max-width: 40rem) { .si-main { padding-top: var(--space-4); } }

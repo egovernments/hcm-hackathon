@@ -1,0 +1,13 @@
+{
+  "code": "HCMOTHER",
+  "name": "HCM Other",
+  "label": "Second demo country",
+  "dataTenant": "xx.other",
+  "madeUpPeople": true,
+  "$people": "Made up. Same job, same place name and even the same username (district) as in HCMDEMO, on purpose: nothing may leak between the two.",
+  "people": [
+    { "username": "other-district", "name": "Lena", "roles": ["district"], "areas": ["Zemebodor/Belepim"], "campaigns": ["*"] },
+    { "username": "other-national", "name": "Omar", "roles": ["national"], "areas": ["*"], "campaigns": ["*"] },
+    { "username": "district",       "name": "Ines", "roles": ["district"], "areas": ["Zemebodor/Belepim"], "campaigns": ["*"] }
+  ]
+}

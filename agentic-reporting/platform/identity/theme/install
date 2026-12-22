@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""Puts the DIGIT look on the sign-in pages. One step, safe to repeat:
+
+  theme/install            change the files, restart Keycloak (1 to 4 minutes without sign-in, depending on how busy the machine is), switch the look on
+  theme/install --check    say what would change, and change nothing
+  theme/install --undo     switch the look off again; the files stay
+
+It adds to five kinds of file: compose.yaml, identity, realm/make_template.py, tenants/*.json, lib/node/index.mjs.
+It stops before changing anything if one of them no longer looks as expected.
+Apps show the new "Choose your organisation" page after their own next restart.
+"""
+import importlib.machinery, importlib.util, json, re, subprocess, sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ID = HERE.parent
+sys.path.insert(0, str(HERE)); sys.dont_write_bytecode = True
+import sync  # noqa: E402
+
+# file: [(what to find, what to put there)]. A change already made is skipped.
+EDITS = {
+    "compose.yaml": [('volumes: ["./state/import:/opt/keycloak/data/import:ro"]', 'volumes: ["./state/import:/opt/keycloak/data/import:ro", "./theme/digit:/opt/keycloak/themes/digit:ro"]')],
+    "identity": [
+        ('    r = fill(json.loads((HERE / "realm/realm.template.json").read_text()))\n', '    r = fill(json.loads((HERE / "realm/realm.template.json").read_text()))\n    r["attributes"] = {**r.get("attributes", {}), "madeUpPeople": str(bool(t.get("madeUpPeople"))).lower()}  # the sign-in page says so\n'),
+        ('"dataTenant": t["dataTenant"], "label": t["label"]} for t in all_]', '"dataTenant": t["dataTenant"], "label": t["label"], "madeUpPeople": bool(t.get("madeUpPeople"))} for t in all_]'),
+    ],
+    "lib/node/index.mjs": [
+        ('"content-security-policy": "default-src \'none\'; style-src \'unsafe-inline\'"', '"content-security-policy": CSP'),
+        (re.compile(r"  const page = \(title, body\) => `<!doctype html>.*?</h1>\$\{body\}`;\n"), ""),
+        ('</a>`).join("")));', '</a>`).join(""), { madeUp: client.issuers.every((x) => x.madeUpPeople) }));'),
+    ],
+}
+IMPORT = 'import { CSP, page } from "./page.mjs";\n'
+
+
+def planned():
+    out = {}
+    for name, edits in EDITS.items():
+        s = old = (ID / name).read_text()
+        for find, put in edits:
+            if put and put in s: continue
+            if isinstance(find, re.Pattern):
+                n = len(find.findall(s))
+                if n == 0 and IMPORT in s: continue
+                s2 = find.sub(lambda m: put, s)
+            else: n, s2 = s.count(find), s.replace(find, put)
+            if n != 1: sys.exit(f"{name} has changed since this was written, so nothing was touched. Look for: {getattr(find, 'pattern', find)[:90]}")
+            s = s2
+        if name == "lib/node/index.mjs" and IMPORT not in s:
+            at = [m.end() for m in re.finditer(r"^import .*?;\n", s, re.M)]
+            if not at: sys.exit(f"{name}: no import line found, so nothing was touched.")
+            s = s[:at[-1]] + IMPORT + s[at[-1]:]
+        if s != old: out[ID / name] = s
+    mt = ID / "realm/make_template.py"; s = mt.read_text()
+    if '"loginTheme"' not in s:
+        find = re.search(r'''(["'])displayName\1: ["']\{+LABEL\}+["'],''', s)
+        if not find: sys.exit("realm/make_template.py has changed since this was written, so nothing was touched.")
+        out[mt] = s.replace(find[0], find[0] + ' "loginTheme": "digit",', 1)
+    for f in sorted((ID / "tenants").glob("*.json")):
+        s = f.read_text(); t = json.loads(s)
+        if "madeUpPeople" not in t and str(t.get("$people", "")).lower().startswith("made up"):
+            out[f] = s.replace('  "$people":', '  "madeUpPeople": true,\n  "$people":', 1)
+            if json.loads(out[f]).get("madeUpPeople") is not True: sys.exit(f"{f.name} has an unexpected layout, so nothing was touched.")
+    return out
+
+
+def tool():
+    load = importlib.machinery.SourceFileLoader("identity_tool", str(ID / "identity"))
+    m = importlib.util.module_from_spec(importlib.util.spec_from_loader("identity_tool", load)); load.exec_module(m)
+    return m
+
+
+def switch(theme):
+    t = tool()
+    for x in t.tenants():
+        c = x["code"]
+        r = json.loads(t.kcadm(f"/opt/keycloak/bin/kcadm.sh get realms/{c} --config /tmp/kcadm --fields attributes"))
+        a = {**r.get("attributes", {}), "madeUpPeople": str(bool(x.get("madeUpPeople"))).lower()}
+        t.kcadm(f"/opt/keycloak/bin/kcadm.sh update realms/{c} --config /tmp/kcadm -f -", json.dumps({"loginTheme": theme, "attributes": a}))
+        print(f"{c}: {'DIGIT look on' if theme else 'Keycloak look back'}")
+
+
+def main():
+    if "--undo" in sys.argv: return switch("")
+    plan = planned()
+    for f in plan: print(("would change " if "--check" in sys.argv else "changing ") + str(f.relative_to(ID)))
+    if "--check" in sys.argv: return print("Nothing was changed." if plan else "The files already have everything.")
+    sync.main()
+    for f, s in plan.items(): f.write_text(s)  # keeps each file's mode
+    subprocess.run([sys.executable, str(ID / "realm/make_template.py")], check=True, cwd=ID)
+    # Makes a new container only if its settings changed. On a busy machine Keycloak can need longer than one wait.
+    if subprocess.run([str(ID / "identity"), "up"]).returncode and subprocess.run([str(ID / "identity"), "up"]).returncode:
+        sys.exit("Keycloak isn't ready yet, so the look is not switched on. Wait a minute and run theme/install again.")
+    switch("digit")
+
+
+if __name__ == "__main__":
+    main()

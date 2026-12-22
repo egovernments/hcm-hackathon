@@ -1,0 +1,75 @@
+// Forged, expired and misdirected tokens, against a small key server started here. No Keycloak needed.
+import assert from "node:assert/strict";
+import { createHmac, createPublicKey } from "node:crypto";
+import http from "node:http";
+import { after, before, test } from "node:test";
+import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import { createSignIn, createVerifier } from "../index.mjs";
+
+let server, at, issuers, verify, published = {}, hits = 0;
+const pair = async (kid) => { const k = await generateKeyPair("RS256", { extractable: true }); return { kid, private: k.privateKey, public: k.publicKey, jwk: { ...(await exportJWK(k.publicKey)), kid, alg: "RS256", use: "sig" } }; };
+let one, two, other, stranger;
+const now = () => Math.floor(Date.now() / 1000);
+const claims = (extra = {}) => ({ sub: "s-1", typ: "Bearer", aud: ["share"], preferred_username: "district", tenant: "HCMDEMO", realm_access: { roles: ["district", "offline_access"] }, areas: ["Zemebodor/Belepim"], campaigns: ["*"], iss: issuers[0].issuer, iat: now(), exp: now() + 600, ...extra });
+const sign = (c, k = one, header = {}) => new SignJWT(c).setProtectedHeader({ alg: "RS256", kid: k.kid, ...header }).sign(k.private);
+const refused = (token, code) => assert.rejects(verify(token), (e) => e.code === code || assert.fail(`${e.code} instead of ${code}: ${e.message}`));
+
+before(async () => {
+  [one, two, other, stranger] = await Promise.all(["one", "two", "other", "stranger"].map(pair));
+  published = { HCMDEMO: [one.jwk], HCMOTHER: [other.jwk] };
+  server = http.createServer((q, r) => { hits++; r.setHeader("content-type", "application/json"); r.end(JSON.stringify({ keys: published[q.url.split("/")[2]] ?? [] })); });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  at = `http://127.0.0.1:${server.address().port}`;
+  issuers = [["HCMDEMO", "ng.state"], ["HCMOTHER", "xx.other"]].map(([tenant, dataTenant]) => ({ tenant, dataTenant, label: tenant, issuer: `${at}/realms/${tenant}`, clientSecret: "x" }));
+  verify = createVerifier({ issuers, audience: "share", keyCooldownMs: 0 });
+});
+after(() => server.close());
+
+test("a good token gives the person", async () => {
+  const p = await verify(await sign(claims()));
+  assert.deepEqual({ ...p, expiresAt: 0 }, { id: "HCMDEMO.district", sub: "s-1", tenant: "HCMDEMO", dataTenant: "ng.state", username: "district", name: "district", email: null, roles: ["district"], areas: ["Zemebodor/Belepim"], campaigns: ["*"], expiresAt: 0 });
+});
+test("no areas, campaigns or roles in the token means none", async () => {
+  const p = await verify(await sign(claims({ areas: undefined, campaigns: undefined, realm_access: undefined })));
+  assert.deepEqual([p.roles, p.areas, p.campaigns], [[], [], []]);
+});
+test("forged: signed with someone else's key under our key's name", async () => refused(await sign(claims(), { ...stranger, kid: "one" }), "NOT_VALID"));
+test("forged: a changed role under the real signature", async () => {
+  const [h, , s] = (await sign(claims())).split(".");
+  await refused([h, Buffer.from(JSON.stringify(claims({ realm_access: { roles: ["national"] } }))).toString("base64url"), s].join("."), "NOT_VALID");
+});
+test("forged: no signature, and our public key used as a shared secret", async () => {
+  const part = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+  await refused(`${part({ alg: "none" })}.${part(claims())}.`, "NOT_VALID");
+  const body = `${part({ alg: "HS256", kid: "one" })}.${part(claims())}`;
+  const pem = createPublicKey({ key: one.jwk, format: "jwk" }).export({ type: "spki", format: "pem" });
+  await refused(`${body}.${createHmac("sha256", pem).update(body).digest("base64url")}`, "NOT_VALID");
+});
+test("expired, too old, and not valid yet", async () => {
+  await refused(await sign(claims({ iat: now() - 700, exp: now() - 100 })), "EXPIRED");
+  await refused(await sign(claims({ iat: now() - 3600, exp: now() + 3600 })), "EXPIRED"); // long-lived, but older than the policy allows
+  await refused(await sign(claims({ nbf: now() + 300 })), "NOT_VALID");
+  await refused(await sign(claims({ exp: undefined })), "NOT_VALID");
+});
+test("for another tool", async () => { await refused(await sign(claims({ aud: "superset" })), "WRONG_AUDIENCE"); await refused(await sign(claims({ aud: undefined })), "WRONG_AUDIENCE"); });
+test("an ID token is not an access token", async () => refused(await sign(claims({ typ: "ID" })), "NOT_VALID"));
+test("unknown issuer, without asking it for keys", async () => { const n = hits; await refused(await sign(claims({ iss: `${at}/realms/NOWHERE` }), stranger), "UNKNOWN_ISSUER"); assert.equal(hits, n); });
+test("tenants stay apart", async () => {
+  await refused(await sign(claims({ tenant: "HCMOTHER" })), "TENANT_MISMATCH");              // real issuer, other tenant's name
+  await refused(await sign(claims({ tenant: undefined })), "TENANT_MISMATCH");
+  await refused(await sign(claims({ iss: issuers[1].issuer, tenant: "HCMDEMO" }), other), "TENANT_MISMATCH"); // the other realm claiming to be us
+  await refused(await sign(claims(), other), "NOT_VALID");                                   // the other realm's key, our issuer
+  assert.equal((await verify(await sign(claims({ iss: issuers[1].issuer, tenant: "HCMOTHER" }), other))).dataTenant, "xx.other");
+});
+test("key rotation: a new key works at once, without a restart", async () => {
+  published.HCMDEMO = [two.jwk, one.jwk];
+  await verify(await sign(claims(), two)); await verify(await sign(claims(), one));
+  published.HCMDEMO = [two.jwk];
+});
+test("rubbish", async () => { for (const t of ["", "x", "a.b.c", undefined]) await refused(t, "NOT_A_TOKEN"); });
+test("a bad Bearer token is refused, never treated as no sign-in; other schemes too", async () => {
+  const s = createSignIn({ client: { client: "share", issuers }, baseUrl: "http://127.0.0.1:9" });
+  await assert.rejects(s.person({ method: "GET", headers: { authorization: "Bearer a.b.c" } }), { status: 401 });
+  await assert.rejects(s.person({ method: "GET", headers: { authorization: "Basic eA==" } }), { status: 401 });
+  assert.equal(await s.person({ method: "GET", headers: {} }), null);
+});

@@ -1,0 +1,217 @@
+#!/usr/bin/env python3
+"""Runs the demo Keycloak. One realm per tenant, as in DIGIT 3.
+
+  ./identity up                     make secrets, build the realm files, start, wait until healthy (safe to repeat)
+  ./identity add-tenant CODE        add tenants/CODE.json to a running Keycloak, as DIGIT 3's account service does
+  ./identity add-people CODE        add people who are new in tenants/CODE.json to the running realm; nobody else changes
+  ./identity sync-clients [NAME…]   put changed clients into the running realms (all, or the named ones); accounts are not touched,
+                                    but people signed in through those clients may have to sign in again
+  ./identity remove-tenant CODE     delete that realm (asks you to repeat the code)
+  ./identity rebuild                delete the database and build everything again from the files here
+  ./identity check                  health check: every tenant answers with its own issuer and keys
+  ./identity password CODE USER     print one made-up person's password (to your terminal only)
+  ./identity token CODE USER        print an access token for tests
+  ./identity down                   stop; data is kept
+"""
+import json, os, re, secrets, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ENV, STATE, TENANTS = HERE / ".env", HERE / "state", HERE / "tenants"
+# Where each tool is reached, for the way back after signing in. Change one with an environment variable or a line in .env.
+URLS = {"HOME_URL": 8500, "SHARE_URL": 8515, "SUPERSET_URL": 8517, "APP_URL": 8518, "BRIDGE_URL": 8521, "S3_ADMIN_URL": 8523, "SQL_URL": 8525, "ACCESS_URL": 8526, "WRITER_URL": 8527, "FILES_URL": 8528, "CONSOLE_URL": 8540}
+CODE = re.compile(r"^[A-Z0-9_-]{1,63}$")  # DIGIT 3's rule for a tenant code (also a Postgres schema name)
+
+
+def read_env():
+    return dict(l.split("=", 1) for l in ENV.read_text().splitlines() if "=" in l and not l.startswith("#")) if ENV.exists() else {}
+
+
+def private(path, text):
+    """Write a file only this user can read. Written beside it first, so a reader never sees half a file."""
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    tmp = path.with_name(path.name + ".new")
+    tmp.unlink(missing_ok=True)
+    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
+        f.write(text)
+    tmp.replace(path)
+
+
+class Secrets(dict):
+    """.env, where a missing secret is made at random. Each realm has its own client secrets."""
+    def __init__(self):
+        super().__init__(read_env())
+        for k, v in {"BIND": "127.0.0.1", "PUBLIC_URL": os.environ.get("IDENTITY_URL", "http://127.0.0.1:8520"), "ALLOW_TEST_CLIENT": "yes", "ADMIN_USER": "master-" + secrets.token_hex(3)}.items():
+            self.setdefault(k, v)
+
+    def need(self, *parts):
+        key = re.sub(r"[^A-Z0-9]+", "_", "_".join(parts).upper())
+        if key not in self:
+            self[key] = secrets.token_urlsafe(24)
+        return self[key]
+
+    def save(self):
+        private(ENV, "# Made by ./identity. Never commit, print or share this file.\n" + "".join(f"{k}={v}\n" for k, v in self.items()))
+
+
+def tenants():
+    out = []
+    for f in sorted(TENANTS.glob("*.json")):
+        t = json.loads(f.read_text())
+        if t["code"] != f.stem or not CODE.match(t["code"]):
+            sys.exit(f"{f.name}: the code must match the file name and use only A-Z, 0-9, - and _")
+        out.append(t)
+    return out
+
+
+def realm(t, env):
+    """The template with one tenant's values. Filled after parsing, so a value can never add keys to the realm."""
+    def fill(v):
+        if isinstance(v, dict): return {k: fill(x) for k, x in v.items()}
+        if isinstance(v, list): return [fill(x) for x in v]
+        if not isinstance(v, str): return v
+        return re.sub(r"\{\{(TENANT|LABEL|[A-Z0-9_]+_URL|SECRET:([a-z-]+))\}\}", lambda m: {"TENANT": t["code"], "LABEL": t["label"], **{k: os.environ.get(k) or env.get(k) or f"http://127.0.0.1:{p}" for k, p in URLS.items()}}.get(m[1]) or env.need(t["code"], "CLIENT", m[2], "SECRET"), v)
+    r = fill(json.loads((HERE / "realm/realm.template.json").read_text()))
+    r["attributes"] = {**r.get("attributes", {}), "madeUpPeople": str(bool(t.get("madeUpPeople"))).lower()}  # the sign-in page says so
+    if env["ALLOW_TEST_CLIENT"] != "yes":
+        r["clients"] = [c for c in r["clients"] if c["clientId"] != "tests"]
+    for c in r["clients"]:  # a second address for one tool while something is tried out: EXTRA_REDIRECT="superset=http://127.0.0.1:8529/oauth-authorized/{tenant}"
+        tool, _, where = os.environ.get("EXTRA_REDIRECT", "").partition("=")
+        if tool == c["clientId"]:
+            c["redirectUris"].append(where.replace("{tenant}", t["code"]))
+            c["attributes"]["post.logout.redirect.uris"] += "##" + "/".join(where.split("/")[:3]) + "/*"
+    r["users"] += [{
+        "username": p["username"], "enabled": True, "emailVerified": True, "email": f"{p['username']}@example.org", "firstName": p["name"], "lastName": "(demo)",
+        "groups": [f"/{g}" for g in p["roles"]], "attributes": {k: p[k] for k in ("areas", "campaigns") if p[k]},
+        "credentials": [{"type": "password", "value": env.need(t["code"], "USER", p["username"], "PASSWORD"), "temporary": False}],
+    } for p in t["people"]]
+    return r
+
+
+def issuer(env, t):
+    return f"{env['PUBLIC_URL']}/realms/{t['code']}"
+
+
+def render():
+    env, all_ = Secrets(), tenants()
+    env.need("DB_PASSWORD"), env.need("ADMIN_PASSWORD")
+    for old in (STATE / "import").glob("*.json"):
+        if old.stem not in {t["code"] for t in all_}: old.unlink()
+    realms = {t["code"]: realm(t, env) for t in all_}
+    for code, r in realms.items():
+        private(STATE / "import" / f"{code}.json", json.dumps(r, indent=1))
+    trusted = [{"tenant": t["code"], "issuer": issuer(env, t), "dataTenant": t["dataTenant"], "label": t["label"], "madeUpPeople": bool(t.get("madeUpPeople"))} for t in all_]
+    (HERE / "issuers.json").write_text(json.dumps({"$note": "Which sign-ins to trust. No secrets. Made by ./identity.", "issuers": trusted}, indent=2) + "\n")
+    for c in next(iter(realms.values()))["clients"]:  # one file per tool, holding only that tool's secrets
+        cid = c["clientId"]
+        private(STATE / "clients" / f"{cid}.json", json.dumps({"client": cid, "issuers": [{**i, "clientSecret": env.need(i["tenant"], "CLIENT", cid, "SECRET")} for i in trusted]}, indent=1))
+    env.save()
+    return env
+
+
+def compose(*args):
+    subprocess.run(["docker", "compose", "--project-directory", str(HERE), *args], check=True)
+
+
+def kcadm(script, stdin=None):
+    """Admin work happens inside the container, so the master realm never has to accept plain http from outside."""
+    login = '/opt/keycloak/bin/kcadm.sh config credentials --config /tmp/kcadm --server http://localhost:8080 --realm master --user "$KC_BOOTSTRAP_ADMIN_USERNAME" --password "$KC_BOOTSTRAP_ADMIN_PASSWORD" >/dev/null 2>&1 && '
+    r = subprocess.run(["docker", "compose", "--project-directory", str(HERE), "exec", "-T", "-e", "JAVA_OPTS_APPEND=-Xmx128m", "keycloak", "sh", "-c", login + f"{script}; s=$?; rm -f /tmp/kcadm; exit $s"], input=stdin, text=True, capture_output=True)
+    if r.returncode:
+        sys.exit(f"Keycloak refused: {(r.stderr or r.stdout).strip()[:400]}")
+    return r.stdout
+
+
+def get(url, data=None):
+    with urllib.request.urlopen(url, data=urllib.parse.urlencode(data).encode() if data else None, timeout=10) as r:
+        return json.load(r)
+
+
+def check(quiet=False):
+    env, bad = Secrets(), 0
+    for t in tenants():
+        want = issuer(env, t)
+        try:
+            d = get(f"{want}/.well-known/openid-configuration")
+            ok = d["issuer"] == want and any(k["use"] == "sig" and k["alg"] == "RS256" for k in get(d["jwks_uri"])["keys"])
+        except (OSError, KeyError, ValueError):
+            ok = False
+        bad += not ok
+        if not quiet: print(f"{'ok  ' if ok else 'FAIL'} {t['code']}  {want}")
+    return bad
+
+
+def up():
+    subprocess.run([sys.executable, str(HERE / "theme/sync.py")], check=True)  # colours and typefaces are kept once, in ui/shared
+    render()
+    compose("up", "-d", "--wait", "--wait-timeout", "240")
+    if check(): sys.exit("Some tenants are missing. A tenant added after the first start needs: ./identity add-tenant CODE")
+
+
+def token(code, user):
+    env = Secrets()
+    t = next(t for t in tenants() if t["code"] == code)
+    return get(f"{issuer(env, t)}/protocol/openid-connect/token", {"grant_type": "password", "client_id": "tests", "client_secret": env.need(code, "CLIENT", "tests", "SECRET"), "username": user, "password": env.need(code, "USER", user, "PASSWORD"), "scope": "openid"})["access_token"]
+
+
+def sync(code, only=()):
+    """Replaces clients in a running realm. Keycloak does that by deleting and making them again, so what hangs on a client is put back after."""
+    r = json.loads((STATE / "import" / f"{code}.json").read_text())
+    clients = [c for c in r["clients"] if not only or c["clientId"] in only]
+    if not clients or len(clients) < len(only): sys.exit("No such client.")
+    k = lambda what, body="": f"/opt/keycloak/bin/kcadm.sh {what} -r {code} --config /tmp/kcadm{body}"
+    have = {s["name"] for s in json.loads(kcadm(k("get client-scopes --fields id,name")))}
+    for s in r["clientScopes"]:
+        if s["name"] not in have: kcadm(k("create client-scopes -f -"), json.dumps(s))
+    kcadm(k("create partialImport", " -s ifResourceExists=OVERWRITE -o -f -"), json.dumps({"ifResourceExists": "OVERWRITE", "clients": clients}))
+    ids = {c["clientId"]: c["id"] for c in json.loads(kcadm(k("get clients --fields id,clientId")))}
+    for m in r["scopeMappings"]:
+        if m["client"] in {c["clientId"] for c in clients}:
+            roles = [x for x in json.loads(kcadm(k("get roles --fields id,name"))) if x["name"] in m["roles"]]
+            kcadm(k(f"create clients/{ids[m['client']]}/scope-mappings/realm -f -"), json.dumps(roles))
+    for owner, maps in r["clientScopeMappings"].items():
+        for m in maps:
+            sid = next(s["id"] for s in json.loads(kcadm(k("get client-scopes --fields id,name"))) if s["name"] == m["clientScope"])
+            roles = [x for x in json.loads(kcadm(k(f"get clients/{ids[owner]}/roles --fields id,name"))) if x["name"] in m["roles"]]
+            kcadm(k(f"create client-scopes/{sid}/scope-mappings/clients/{ids[owner]} -f -"), json.dumps(roles))
+    for u in r["users"]:
+        if u.get("serviceAccountClientId") in {c["clientId"] for c in clients}:
+            kcadm(k(f"get clients/{ids[u['serviceAccountClientId']]}/service-account-user"))  # Keycloak makes the account when it is first asked for
+            for owner, roles in u["clientRoles"].items():
+                for x in roles: kcadm(k(f"add-roles --uusername {u['username']} --cclientid {owner} --rolename {x}"))
+    print(f"{code}: {len(clients)} clients up to date")
+
+
+def add_people(code):
+    r = json.loads((STATE / "import" / f"{code}.json").read_text())
+    done = json.loads(kcadm(f"/opt/keycloak/bin/kcadm.sh create partialImport -r {code} --config /tmp/kcadm -o -f -", json.dumps({"ifResourceExists": "SKIP", "users": [u for u in r["users"] if not u.get("serviceAccountClientId")]})))
+    print(f"{code}: added {', '.join(x['resourceName'] for x in done['results'] if x['action'] == 'ADDED') or 'nobody new'}")
+
+
+def main(cmd="help", *a):
+    if cmd == "up": up()
+    elif cmd == "render": render()
+    elif cmd == "down": compose("down")
+    elif cmd == "check": sys.exit(check())
+    elif cmd == "rebuild":
+        render(); compose("down", "-v"); up()
+    elif cmd == "add-tenant" and len(a) == 1 and CODE.match(a[0]):
+        render()
+        print(kcadm("/opt/keycloak/bin/kcadm.sh create realms --config /tmp/kcadm -f - 2>&1", (STATE / "import" / f"{a[0]}.json").read_text()).strip())
+    elif cmd == "sync-clients":
+        render()
+        for t in tenants(): sync(t["code"], a)
+    elif cmd == "add-people" and len(a) == 1 and CODE.match(a[0]): render(); add_people(a[0])
+    elif cmd == "remove-tenant" and len(a) == 1 and CODE.match(a[0]) and a[0] != "master":
+        if input(f"This deletes every account in {a[0]}. Type the code again: ") != a[0]: sys.exit("Nothing was deleted.")
+        kcadm(f"/opt/keycloak/bin/kcadm.sh delete realms/{a[0]} --config /tmp/kcadm")
+        print(f"{a[0]} deleted. Remove tenants/{a[0]}.json too, or the next rebuild brings it back.")
+    elif cmd == "password" and len(a) == 2:
+        key = re.sub(r"[^A-Z0-9]+", "_", f"{a[0]}_USER_{a[1]}_PASSWORD".upper())
+        print(read_env().get(key) or sys.exit("No such person."))
+    elif cmd == "token" and len(a) == 2: print(token(*a))
+    else: print(__doc__)
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:])

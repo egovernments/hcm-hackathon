@@ -1,0 +1,18 @@
+# Add this service to the compose file that runs ClickHouse. It publishes no port: only ClickHouse can reach it, at http://signin:8080/
+services:
+  signin:
+    image: node:22-bookworm-slim     # already on this machine
+    user: "1000:1000"
+    command: ["node", "/identity/clickhouse/authenticator.mjs"]
+    environment: { IDENTITY_ISSUERS: /identity/issuers.json }
+    volumes:
+      - ../identity/clickhouse:/identity/clickhouse:ro
+      - ../identity/lib/node:/identity/lib/node:ro
+      - ../identity/issuers.json:/identity/issuers.json:ro
+    mem_limit: 128m
+    pids_limit: 64
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    healthcheck: { test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"], interval: 10s, retries: 5 }

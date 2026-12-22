@@ -1,0 +1,28 @@
+{
+  "code": "HCMDEMO",
+  "name": "HCM Demo",
+  "label": "Demo country health campaigns",
+  "dataTenant": "ng.state",
+  "madeUpPeople": true,
+  "$people": "Made up. Usernames are the ids services/share already uses; roles and areas follow docs/ux/ROLES.md and platform/access/people.demo.yaml. broken: true marks sign-ins that must get no data.",
+  "people": [
+    { "username": "national",     "name": "Ngozi",   "roles": ["national"],   "areas": ["*"], "campaigns": ["*"] },
+    { "username": "state",        "name": "Aminata", "roles": ["state"],      "areas": ["Zemebodor"], "campaigns": ["*"] },
+    { "username": "state-2",      "name": "Kofi",    "roles": ["state"],      "areas": ["Kelerizu"], "campaigns": ["*"] },
+    { "username": "district",     "name": "Daniel",  "roles": ["district"],   "areas": ["Zemebodor/Belepim"], "campaigns": ["*"] },
+    { "username": "district-2",   "name": "Amina",   "roles": ["district"],   "areas": ["Zemebodor/Kelodor"], "campaigns": ["*"] },
+    { "username": "supervisor",   "name": "Musa",    "roles": ["supervisor"], "areas": ["Zemebodor/Belepim/Triavizu"], "campaigns": ["*"] },
+    { "username": "supervisor-2", "name": "Esther",  "roles": ["supervisor"], "areas": ["Zemebodor/Kelodor/Pluarambo"], "campaigns": ["*"] },
+    { "username": "partner",      "name": "Claire",  "roles": ["partner"],    "areas": ["Zemebodor"], "campaigns": ["*"] },
+    { "username": "partner-2",    "name": "Grace",   "roles": ["partner"],    "areas": ["Tovunambo"], "campaigns": ["*"] },
+    { "username": "analyst",      "name": "Tunde",   "roles": ["analyst"],    "areas": ["Zemebodor"], "campaigns": ["*"] },
+    { "username": "admin",        "name": "Samuel",  "roles": ["admin"],      "areas": [], "campaigns": [] },
+    { "username": "admin-2",      "name": "Ruth",    "roles": ["admin"],      "areas": [], "campaigns": [] },
+
+    { "username": "no-area",      "name": "No Area",     "roles": ["district"], "areas": [], "campaigns": ["*"], "broken": true },
+    { "username": "no-role",      "name": "No Role",     "roles": [], "areas": ["Zemebodor"], "campaigns": ["*"], "broken": true },
+    { "username": "unknown-role", "name": "Unknown Role","roles": ["minister"], "areas": ["*"], "campaigns": ["*"], "broken": true },
+    { "username": "two-roles",    "name": "Two Roles",   "roles": ["district", "state"], "areas": ["Zemebodor/Belepim"], "campaigns": ["*"], "broken": true },
+    { "username": "no-campaign",  "name": "No Campaign", "roles": ["district"], "areas": ["Zemebodor/Belepim"], "campaigns": [], "broken": true }
+  ]
+}
