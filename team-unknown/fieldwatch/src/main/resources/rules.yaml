@@ -25,8 +25,8 @@
   check: one_spot
   title: Many homes recorded at one spot
   severity: medium
-  params: {max_homes: 20, max_share_pct: 50}
-  explanation: "{measured} homes were recorded at one spot, more than {max_share_pct}% of this worker's day. The limit is {threshold}."
+  params: {max_homes: 20, max_spot_share_pct: 50}
+  explanation: "{measured} homes were recorded at one spot, more than {max_spot_share_pct}% of this worker's day. The limit is {threshold}."
   innocent_reason: The medicine may have been given at a fixed point such as a school, or the phone repeated its last known position.
   enabled: true
 # Stock per worker and product, from the start of the campaign: received and accepted, against given out plus returned.

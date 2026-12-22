@@ -45,7 +45,7 @@ public class OneSpotCheck implements Check {
 
     /** The whole check, with everything passed in, so it can be tested without a database or a clock. */
     static List<Finding> evaluate(List<Spot> spots, LocalDate day, Rule rule, String campaign) {
-        int maxHomes = rule.intParam("max_homes"), maxShare = rule.intParam("max_share_pct");
+        int maxHomes = rule.intParam("max_homes"), maxShare = rule.intParam("max_spot_share_pct");
         Map<String, List<Spot>> byWorker = spots.stream().collect(Collectors.groupingBy(Spot::workerRef));
         Map<String, List<Integer>> shares = spots.stream().collect(Collectors.groupingBy(s -> LateSyncCheck.block(s.areaPath()),
                 Collectors.mapping(OneSpotCheck::share, Collectors.toList())));
@@ -58,7 +58,7 @@ public class OneSpotCheck implements Check {
             Map<String, Object> evidence = new HashMap<>();
             evidence.put("homes_at_the_spot", busiest.homesAtSpot());
             evidence.put("homes_that_day", homes);
-            evidence.put("children_at_the_spot", busiest.childrenAtSpot());
+            evidence.put("deliveries_at_the_spot", busiest.childrenAtSpot());
             evidence.put("first_at", busiest.firstAt().toString());
             evidence.put("last_at", busiest.lastAt().toString());
             evidence.put("usual_share_in_block_pct", block.get((block.size() - 1) / 2));
