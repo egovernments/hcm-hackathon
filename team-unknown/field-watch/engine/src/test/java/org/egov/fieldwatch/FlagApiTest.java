@@ -2,6 +2,7 @@ package org.egov.fieldwatch;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -12,8 +13,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Map;
 import org.egov.fieldwatch.checks.DeliveryRateCheck;
 import org.egov.fieldwatch.checks.Finding;
 import org.egov.fieldwatch.checks.Rule;
@@ -64,6 +68,13 @@ class FlagApiTest {
         Rule rate = rules.rules().stream().filter(r -> r.id().equals("R-RATE-01")).findFirst().orElseThrow();
         return new DeliveryRateCheck().run(DeliveryRateCheckTest.deliveries(count, "W-1", DeliveryRateCheckTest.START),
                 rate, "c1", ZoneId.of("Asia/Kolkata")).get(0);
+    }
+
+    /** A flag of any rule in rules.yaml, also one without a check yet. */
+    void raise(String ruleId, String worker, String area, String day, Instant at) {
+        Rule rule = rules.rules().stream().filter(r -> r.id().equals(ruleId)).findFirst().orElseThrow();
+        assertThat(findings.save(new Finding(rule, "c1", worker, area, LocalDate.parse(day), BigDecimal.valueOf(35), BigDecimal.valueOf(20),
+                at, Map.of()), at)).isTrue();
     }
 
     ResultActions call(MockHttpServletRequestBuilder request) throws Exception {
@@ -153,6 +164,50 @@ class FlagApiTest {
         call(get("/api/flags/" + id + "/activity")).andExpect(jsonPath("$.worker_ref").value("W-1"));
         call(get("/api/flags/999999")).andExpect(status().isNotFound());
         call(get("/api/flags/abc")).andExpect(status().is(422));
+    }
+
+    @Test
+    void mostUrgentFirstPageByPage() throws Exception {
+        raise("R-HOURS-01", "W-2", "d1/b1/a1/", "2026-01-16", NOW);
+        raise("R-DUP-01", "W-3", "d1/b1/a1/", "2026-01-17", NOW);
+        raise("R-RATE-01", "W-4", "d1/b1/a1/", "2026-01-15", NOW.minusSeconds(60)); // its review is due first
+        call(get("/api/flags")).andExpect(jsonPath("$.items[*].worker_ref").value(contains("W-4", "W-1", "W-2", "W-3")));
+        call(get("/api/flags?limit=3")).andExpect(jsonPath("$.items.length()").value(3)).andExpect(jsonPath("$.next_cursor").value("3"));
+        call(get("/api/flags?limit=3&cursor=3")).andExpect(jsonPath("$.items[*].worker_ref").value(contains("W-3")))
+                .andExpect(jsonPath("$.next_cursor").isEmpty());
+        call(get("/api/flags?limit=4")).andExpect(jsonPath("$.next_cursor").isEmpty());
+        for (String wrong : new String[] {"limit=0", "limit=201", "cursor=-1", "status=OPEN", "status=new", "severity=HIGH"}) {
+            call(get("/api/flags?" + wrong)).andExpect(status().is(422)).andExpect(jsonPath("$.fields[0]").value(wrong.split("=")[0]));
+        }
+    }
+
+    @Test
+    void eachFilterNarrowsTheList() throws Exception {
+        raise("R-HOURS-01", "W-2", "d1/b1/a1/", "2026-01-16", NOW);
+        raise("R-DUP-01", "W-3", "d1/b1/a1/", "2026-01-17", NOW);
+        Map<String, Integer> expected = Map.of("severity=high", 1, "rule_id=R-HOURS-01", 1, "from=2026-01-16", 2, "to=2026-01-16", 2,
+                "status=IN_REVIEW", 0, "status=NEW,CLOSED", 3, "area=d2/", 0, "escalated=false", 3);
+        for (var filter : expected.entrySet()) {
+            call(get("/api/flags?" + filter.getKey())).andExpect(jsonPath("$.total").value(filter.getValue()));
+        }
+    }
+
+    @Test
+    void aFlagAboutAnAreaHasNoWorker() throws Exception {
+        raise("R-SKIP-01", null, "d1/b1/a1/", "2026-01-15", NOW);
+        raise("R-SKIP-01", null, "d1/b1/a2/", "2026-01-15", NOW); // another area on the same day is another flag
+        long area = db.sql("SELECT id FROM flag WHERE worker_ref IS NULL AND area_path = 'd1/b1/a1/'").query(Long.class).single();
+        call(get("/api/flags/" + area)).andExpect(jsonPath("$.worker_ref").isEmpty())
+                .andExpect(jsonPath("$.explanation").value("35% of the target has no recorded visit. The limit is 20%."));
+        call(get("/api/flags/" + area + "/activity")).andExpect(status().isOk()).andExpect(jsonPath("$.other_flags").isEmpty());
+    }
+
+    @Test
+    void otherFlagsOfTheWorkerStayInsideTheUsersAreas() throws Exception {
+        raise("R-HOURS-01", "W-1", "d1/b1/a1/", "2026-01-15", NOW);
+        raise("R-DUP-01", "W-1", "d2/b9/a9/", "2026-01-15", NOW);
+        int own = db.sql("SELECT id FROM flag WHERE rule_id = 'R-HOURS-01'").query(Integer.class).single();
+        call(get("/api/flags/" + id + "/activity")).andExpect(jsonPath("$.other_flags").value(contains(own)));
     }
 
     @Test

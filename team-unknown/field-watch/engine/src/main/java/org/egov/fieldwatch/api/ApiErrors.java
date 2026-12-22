@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonMappingException;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -33,6 +34,12 @@ class ApiErrors {
     @ExceptionHandler
     ResponseEntity<Dto.ErrorBody> wrongType(MethodArgumentTypeMismatchException e) {
         return bad(List.of(e.getName()));
+    }
+
+    /** Text or dates that Postgres cannot store, such as a zero character or the year 9999999. */
+    @ExceptionHandler
+    ResponseEntity<Dto.ErrorBody> notStorable(DataIntegrityViolationException e) {
+        return bad(List.of());
     }
 
     private static ResponseEntity<Dto.ErrorBody> bad(List<String> fields) {

@@ -3,6 +3,9 @@ server:
   forward-headers-strategy: framework
 spring:
   application.name: fieldwatch-engine
+  # No call takes a file or a form. Both would be read in full before sign-in.
+  servlet.multipart.enabled: false
+  mvc.formcontent.filter.enabled: false
   datasource:
     url: ${FIELDWATCH_DB_URL}
     username: ${FIELDWATCH_DB_USER:}

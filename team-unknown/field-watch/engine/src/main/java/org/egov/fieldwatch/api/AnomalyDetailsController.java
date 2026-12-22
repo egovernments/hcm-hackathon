@@ -17,6 +17,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/flags")
 @Tag(name = "2. Anomaly details")
 class AnomalyDetailsController {
+    private static final Set<String> STATUSES = Set.of("NEW", "IN_REVIEW", "VALIDATED", "ACTION", "CLOSED", "DISMISSED");
+    private static final Set<String> SEVERITIES = Set.of("high", "medium", "low");
+
     private final FlagService service;
     private final FlagRepository flags;
 
@@ -32,6 +35,8 @@ class AnomalyDetailsController {
                       @RequestParam(required = false) Boolean escalated, @RequestParam(required = false) LocalDate from,
                       @RequestParam(required = false) LocalDate to, @RequestParam(defaultValue = "50") int limit,
                       @RequestParam(defaultValue = "0") long cursor, @Parameter(hidden = true) @RequestAttribute(Viewer.ATTRIBUTE) Viewer viewer) {
+        if (!STATUSES.containsAll(status)) throw new ApiException(422, "INVALID", "Unknown status.", "status");
+        if (!SEVERITIES.containsAll(severity)) throw new ApiException(422, "INVALID", "Unknown severity.", "severity");
         if (area != null && !area.endsWith("/")) throw new ApiException(422, "INVALID", "An area ends with a slash.", "area");
         if (limit < 1 || limit > 200) throw new ApiException(422, "INVALID", "Limit is 1 to 200.", "limit");
         if (cursor < 0) throw new ApiException(422, "INVALID", "Use the cursor from the last page.", "cursor");
