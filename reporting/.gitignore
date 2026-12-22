@@ -1,0 +1,8 @@
+.env
+*.env
+data/
+*.xlsx
+*.csv
+*.db
+__pycache__/
+node_modules/
