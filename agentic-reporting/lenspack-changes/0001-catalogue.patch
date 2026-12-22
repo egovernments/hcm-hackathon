@@ -1,0 +1,412 @@
+Change to lenspack (Apache-2.0, commit 6a63153) by Team Null Junction, December 2026
+
+catalogue: what each entity is, how they relate and what a measure can be grouped by
+
+GET /api/<pack> now carries enough for an app to draw what data there is: entity label, hint and
+group, links between entities, reaches and alsoOn. Checked against the engine's own refusals over
+every example pack.
+
+ CHANGELOG.md                               | 10 ++++++++++
+ docs/concepts/entities.md                  |  2 ++
+ docs/concepts/packs.md                     |  3 ++-
+ docs/reference/http-api.md                 | 21 ++++++++++++++++++++
+ docs/reference/pack.md                     |  6 ++++++
+ examples/test/catalogue.test.ts            | 35 ++++++++++++++++++++++++++++++++
+ packages/kernel/core/src/catalogue.ts      | 54 ++++++++++++++++++++++++++++++++++++++++++++++++++
+ packages/kernel/pack/src/catalogue.ts      | 26 +++++++++++++++++++++++-
+ packages/kernel/pack/src/pack.ts           |  5 +++++
+ packages/kernel/pack/test/spec.test.ts     | 32 ++++++++++++++++++++++++++++++
+ packages/kernel/policy/src/index.ts        |  5 ++---
+ packages/kernel/policy/test/policy.test.ts |  4 +++-
+ 12 files changed, 197 insertions(+), 6 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 6c18401..eb2fd74 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -9,6 +9,16 @@ brought it.
+ 
+ ## Not yet released
+ 
++### 22 December 2026
++
++- **The catalogue says what data there is and how it fits together.** An entity in a pack may have a `label`, a
++  `hint` and a `group`. `GET /api/<pack>` gives them in its catalogue, with how the entities relate (`links`), which
++  other entities' dimensions each one's measures can be grouped by (`reaches`), and the other entities that carry a
++  dimension (`alsoOn`). So an app can draw a map of the data and offer only the groupings that work, without the
++  pack file. Join columns are never named, and an entity kept from a caller is neither listed nor linked. The chat's
++  prompt is unchanged. See [What the catalogue says](docs/reference/http-api.md#what-the-catalogue-says). Nothing to
++  change to upgrade.
++
+ ### 11 December 2026
+ 
+ - **A rate and the numbers behind it, in one query.** A computed question may now list further `measures`. A ratio
+diff --git a/docs/concepts/entities.md b/docs/concepts/entities.md
+index 5f216eb..f7a08d9 100644
+--- a/docs/concepts/entities.md
++++ b/docs/concepts/entities.md
+@@ -19,6 +19,8 @@ entity's grain: `orders` counts order rows, `units` adds up line rows.
+ 
+ An entity can also say:
+ 
++- **`label`**, **`hint`** and **`group`**: its name for people, what it is in plain words, and the heading an app
++  lists it under. They change no query. An app reads them from the [catalogue](packs.md#the-catalogue).
+ - **`time`**: the column series, windows and comparisons use by default. It can be a timestamp, a number of
+   seconds or milliseconds since 1970, or a column of calendar dates.
+ - **`tenant`**: a column that every query must be narrowed by. See [Row scope and
+diff --git a/docs/concepts/packs.md b/docs/concepts/packs.md
+index 28a6ff2..61afa00 100644
+--- a/docs/concepts/packs.md
++++ b/docs/concepts/packs.md
+@@ -54,7 +54,8 @@ fragments) runs unchanged on every SQL database and on Elasticsearch. See [Sourc
+ 
+ When Lenspack loads a pack it builds the **catalogue**: the keys, their labels, hints and synonyms, as the model
+ and the board app see them. A person whose access hides some keys gets a catalogue without them. See
+-[Pack access rules](../access/pack-rules.md).
++[Pack access rules](../access/pack-rules.md). It also says how the entities relate, so an app can draw what data
++there is. See [What the catalogue says](../reference/http-api.md#what-the-catalogue-says).
+ 
+ ## Where a pack comes from
+ 
+diff --git a/docs/reference/http-api.md b/docs/reference/http-api.md
+index 53dc343..b7c40c1 100644
+--- a/docs/reference/http-api.md
++++ b/docs/reference/http-api.md
+@@ -54,6 +54,27 @@ first asking did, without a model call, and its edits are not made twice. Query
+ `?model=<provider>`, `?effort=<level>` (one of the levels `GET /api` lists for that model; another level answers
+ `400`), `?review=off`, `?escalate=<provider>`. See [Chat models](../operating/models.md).
+ 
++### What the catalogue says
++
++`catalogue` in `GET /api/<pack>` (and with a board) is enough to draw what data there is, with no pack file:
++
++- `entities`: each with its `key`, `label`, `hint`, `group` and `grain` as the pack gives them, `hasTime`,
++  `hasLocation`, and `reaches`: the other entities whose dimensions a measure on this one can be grouped or filtered
++  by.
++- `links`: how the entities relate, once per pair: `{ "from": "orders", "to": "customers", "type": "many_to_one" }`
++  means many orders to one customer. The columns behind a join are never named.
++- `dimensions` and `measures`: each with its `key`, `label`, `hint`, `synonyms` and `entity`. A dimension that other
++  entities carry too lists them in `alsoOn`.
++- `hierarchies`: the dimensions that nest, coarse to fine.
++
++A measure can be grouped by a dimension when the dimension's `entity` is the measure's own or in that entity's
++`reaches`, or when the measure's entity is in the dimension's `alsoOn` (`groupsBy()` in `@lenspack/core`). Any other
++pair is refused. `reaches` follows the pack's joins, so a source without joins (Elasticsearch) still refuses what only a
++join reaches: `explain` has the last word.
++
++The caller's access applies: hidden keys are left out, and an entity the host keeps from them is neither listed nor
++linked.
++
+ ### Examples
+ 
+ These run against `lenspack serve` over the `commerce` example pack, with `auth: { kind: none }`. Long SQL is cut
+diff --git a/docs/reference/pack.md b/docs/reference/pack.md
+index 3813fba..9152102 100644
+--- a/docs/reference/pack.md
++++ b/docs/reference/pack.md
+@@ -28,6 +28,9 @@ An entity is one table, with its grain, its time column and its joins.
+ entities:
+   <entity_key>:
+     source: <table | schema.table | view>
++    label: <text>           # optional: its name for people (up to 80 characters). Default: the key, title-cased
++    hint: <text>            # optional: what it is, in plain words (up to 400)
++    group: <text>           # optional: the heading an app lists it under (up to 80)
+     grain: <one line, shown to the model>     # optional but recommended: "one row per order"
+     time: <column>          # the time column for series, windows and comparisons
+     # …or a field holding epoch numbers, which every source converts:
+@@ -205,6 +208,9 @@ Generated from the schema by `pnpm docs:keys`; the text above is written by hand
+ | `timeZone` | string |  |  |
+ | `entities` | map of object | yes |  |
+ | `entities.<name>.source` | string | yes |  |
++| `entities.<name>.label` | string |  |  |
++| `entities.<name>.hint` | string |  |  |
++| `entities.<name>.group` | string |  |  |
+ | `entities.<name>.grain` | string |  |  |
+ | `entities.<name>.time` | string or object |  |  |
+ | `entities.<name>.time (form 2).sql` | SQL fragment (text, or one per database) | yes |  |
+diff --git a/examples/test/catalogue.test.ts b/examples/test/catalogue.test.ts
+new file mode 100644
+index 0000000..9688ac7
+--- /dev/null
++++ b/examples/test/catalogue.test.ts
+@@ -0,0 +1,35 @@
++import { groupsBy } from "@lenspack/core";
++import { ResolveError, check } from "@lenspack/engine";
++import { catalogueFrom, expandedExpr, operands } from "@lenspack/pack";
++import { describe, expect, it } from "vitest";
++
++import { type ExampleName, contextFor, examples } from "../index";
++
++// The catalogue says which dimensions a measure can be grouped by (entities' reaches, dimensions' alsoOn), so a UI can
++// offer only those. It must say exactly what the engine does: for every example pack, every dimension × measure the
++// catalogue allows resolves, and every one it does not is refused for its joins.
++describe("the catalogue's reach is the engine's", () => {
++  it.each(Object.keys(examples) as ExampleName[])("%s", (name) => {
++    const { pack } = examples[name];
++    const catalogue = catalogueFrom(pack);
++    let checked = 0;
++    for (const m of catalogue.measures) {
++      const def = pack.measures.find((x) => x.key === m.key)!;
++      // A measure over several entities is computed side by side, each operand under its own rule.
++      if (def.levels || (def.derived && new Set(operands(expandedExpr(pack, m.key)).map((k) => pack.measures.find((x) => x.key === k)!.entity)).size > 1)) continue;
++      for (const d of catalogue.dimensions.filter((x) => x.type !== "time")) {
++        let code = "ok";
++        try {
++          check({ kind: "breakdown", dimension: d.key, measure: m.key, limit: 5, sort: "desc" }, pack, { ctx: contextFor[name] });
++        } catch (e) {
++          if (!(e instanceof ResolveError)) throw e;
++          code = e.code;
++        }
++        const says = groupsBy(catalogue, m.entity, d) ? ["ok"] : ["FANOUT_REFUSED", "NO_JOIN_PATH"];
++        expect(says, `${m.key} by ${d.key}`).toContain(code);
++        checked++;
++      }
++    }
++    expect(checked).toBeGreaterThan(0);
++  });
++});
+diff --git a/packages/kernel/core/src/catalogue.ts b/packages/kernel/core/src/catalogue.ts
+index 99fc37d..2e950a5 100644
+--- a/packages/kernel/core/src/catalogue.ts
++++ b/packages/kernel/core/src/catalogue.ts
+@@ -21,6 +21,8 @@ export type CatalogueDimension = {
+   key: string;
+   label: string;
+   entity: string;
++  /** Other entities that carry it themselves: a measure on one of them groups by it with no join. */
++  alsoOn?: string[];
+   type: DimensionType;
+   grains?: Grain[];
+   hint?: string;
+@@ -42,19 +44,35 @@ export type CatalogueMeasure = {
+ 
+ export type CatalogueEntity = {
+   key: string;
++  /** Its name for a reader; the pack's, or the key title-cased. */
++  label?: string;
+   grain?: string;
++  /** What it is, in plain words, for a UI that lists what data there is. */
++  hint?: string;
++  /** The heading a UI lists it under. */
++  group?: string;
+   hasTime: boolean;
+   hasTenant: boolean;
+   /** Each row has a latitude and longitude: it can be drawn as points on a map. */
+   hasLocation?: boolean;
++  /**
++   * The other entities whose dimensions can group or filter a measure on this one: those a chain of links reaches
++   * without multiplying rows. A source without joins (a search index) still refuses them; explain has the last word.
++   */
++  reaches?: string[];
+ };
+ 
++/** How two entities relate, said once per pair: "many" rows of `from` per row of `to`, or one. Never the join's columns. */
++export type CatalogueLink = { from: string; to: string; type: "many_to_one" | "one_to_one" };
++
+ export type Catalogue = {
+   pack: string;
+   version: number;
+   dimensions: CatalogueDimension[];
+   measures: CatalogueMeasure[];
+   entities: CatalogueEntity[];
++  /** How the entities relate. Absent when the pack declares no joins. */
++  links?: CatalogueLink[];
+   /** Dimensions that nest, coarse to fine: what a click drills through. */
+   hierarchies?: Record<string, string[]>;
+ };
+@@ -111,3 +129,39 @@ export function selectLevel(selections: Record<string, string>, dimension: strin
+   else delete next[dimension];
+   return next;
+ }
++
++/** The entities links lead to from one entity without multiplying its rows, nearest first. */
++export function reachedFrom(links: readonly CatalogueLink[], entity: string): string[] {
++  const out = [entity];
++  for (let i = 0; i < out.length; i++)
++    for (const l of links) {
++      const next = l.from === out[i] ? l.to : l.type === "one_to_one" && l.to === out[i] ? l.from : undefined;
++      if (next !== undefined && !out.includes(next)) out.push(next);
++    }
++  return out.slice(1);
++}
++
++/**
++ * Whether a measure on `entity` can be grouped or filtered by a dimension, by the pack's joins: it lives on the
++ * entity, is carried by it too (alsoOn), or is reached without multiplying rows. The engine's resolve decides for good.
++ */
++export function groupsBy(catalogue: Catalogue, entity: string, dimension: Pick<CatalogueDimension, "entity" | "alsoOn">): boolean {
++  if (dimension.entity === entity || dimension.alsoOn?.includes(entity)) return true;
++  return !!catalogue.entities.find((e) => e.key === entity)?.reaches?.includes(dimension.entity);
++}
++
++/** The catalogue without some entities: not listed, not linked, and nothing reached through them. */
++export function withoutEntities(catalogue: Catalogue, off: ReadonlySet<string>): Catalogue {
++  if (!off.size) return catalogue;
++  const { links: all, ...rest } = catalogue;
++  const links = all?.filter((l) => !off.has(l.from) && !off.has(l.to));
++  return {
++    ...rest,
++    entities: catalogue.entities.filter((e) => !off.has(e.key)).map((e) => (e.reaches ? { ...e, reaches: reachedFrom(links ?? [], e.key) } : e)),
++    ...(links?.length ? { links } : {}),
++    dimensions: catalogue.dimensions.map(({ alsoOn, ...d }) => {
++      const on = alsoOn?.filter((e) => !off.has(e));
++      return { ...d, ...(on?.length ? { alsoOn: on } : {}) };
++    }),
++  };
++}
+diff --git a/packages/kernel/pack/src/catalogue.ts b/packages/kernel/pack/src/catalogue.ts
+index 0fee174..a3c4086 100644
+--- a/packages/kernel/pack/src/catalogue.ts
++++ b/packages/kernel/pack/src/catalogue.ts
+@@ -1,4 +1,4 @@
+-import type { Catalogue, MeasureNature } from "@lenspack/core";
++import { type Catalogue, type CatalogueLink, type MeasureNature, reachedFrom } from "@lenspack/core";
+ 
+ import type { MeasureExpr } from "./expr";
+ import { type Pack, expandedExpr } from "./pack";
+@@ -7,23 +7,47 @@ function titleCase(key: string) {
+   return key.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+ }
+ 
++/**
++ * How the pack's entities relate, each pair and direction once: a join declared from both sides is one link, and a
++ * one_to_many join is the many_to_one link seen from the other end.
++ */
++export function linksOf(pack: Pack): CatalogueLink[] {
++  const links = new Map<string, CatalogueLink>();
++  for (const [key, entity] of Object.entries(pack.entities)) {
++    for (const join of entity.joins) {
++      const [from, to] = join.type === "one_to_many" ? [join.to, key] : [key, join.to];
++      const type = join.type === "one_to_one" ? "one_to_one" : "many_to_one";
++      const id = `${type} ${(type === "one_to_one" ? [from, to].sort() : [from, to]).join(" ")}`;
++      if (!links.has(id)) links.set(id, { from, to, type });
++    }
++  }
++  return [...links.values()];
++}
++
+ /** The model's vocabulary and the validator's input, derived from a pack. */
+ export function catalogueFrom(pack: Pack): Catalogue {
++  const links = linksOf(pack);
+   return {
+     pack: pack.pack,
+     version: pack.version,
+     ...(Object.keys(pack.hierarchies ?? {}).length ? { hierarchies: pack.hierarchies } : {}),
+     entities: Object.entries(pack.entities).map(([key, e]) => ({
+       key,
++      label: e.label ?? titleCase(key),
+       grain: e.grain,
++      ...(e.hint ? { hint: e.hint } : {}),
++      ...(e.group ? { group: e.group } : {}),
+       hasTime: !!e.time,
+       hasTenant: !!e.tenant,
+       ...(e.geo ? { hasLocation: true } : {}),
++      reaches: reachedFrom(links, key),
+     })),
++    ...(links.length ? { links } : {}),
+     dimensions: pack.dimensions.map((d) => ({
+       key: d.key,
+       label: d.label ?? titleCase(d.key),
+       entity: d.entity,
++      ...(d.also && Object.keys(d.also).length ? { alsoOn: Object.keys(d.also) } : {}),
+       type: d.type,
+       grains: d.grains,
+       hint: d.hint,
+diff --git a/packages/kernel/pack/src/pack.ts b/packages/kernel/pack/src/pack.ts
+index 0e0bf94..af26e53 100644
+--- a/packages/kernel/pack/src/pack.ts
++++ b/packages/kernel/pack/src/pack.ts
+@@ -72,6 +72,11 @@ export const joinSchema = z.object({
+ 
+ export const entitySchema = z.object({
+   source: qualified,
++  // For a person choosing what to look at: its name, what it is in plain words,
++  // and the heading a UI lists it under. No query reads them.
++  label: z.string().max(80).optional(),
++  hint: z.string().max(400).optional(),
++  group: z.string().min(1).max(80).optional(),
+   grain: z.string().max(200).optional(),
+   // A column, or an expression that yields a timestamp — schemas that store
+   // epoch milliseconds in a BIGINT are common enough to deserve first-class
+diff --git a/packages/kernel/pack/test/spec.test.ts b/packages/kernel/pack/test/spec.test.ts
+index ec8c3af..80d24e1 100644
+--- a/packages/kernel/pack/test/spec.test.ts
++++ b/packages/kernel/pack/test/spec.test.ts
+@@ -1,3 +1,4 @@
++import { groupsBy, withoutEntities } from "@lenspack/core";
+ import { describe, expect, it } from "vitest";
+ 
+ import { catalogueFrom } from "../src/catalogue";
+@@ -35,6 +36,37 @@ describe("pack parsing", () => {
+     expect(cat.measures.every((m) => m.verified)).toBe(true);
+   });
+ 
++  it("says in the catalogue what each entity is, how they relate and what a measure on one can be grouped by", () => {
++    const pack = parsePack({
++      ...minimal,
++      entities: {
++        items: { ...minimal.entities.items, label: "Things on file", hint: "One row for each thing someone registered.", group: "Register" },
++        // The same join said from the other side is the same link, not a second one.
++        owners: { source: "owners", joins: [{ to: "items", on: "items.owner_id = owners.id", type: "one_to_many" }, { to: "cards", on: "owners.id = cards.owner_id", type: "one_to_one" }] },
++        cards: { source: "cards" },
++      },
++      dimensions: [...minimal.dimensions, { key: "colour", entity: "cards", sql: "colour", also: { items: { sql: "colour" } } }],
++    });
++    const cat = catalogueFrom(pack);
++    expect(cat.entities[0]).toMatchObject({ key: "items", label: "Things on file", hint: "One row for each thing someone registered.", group: "Register", reaches: ["owners", "cards"] });
++    expect(cat.entities[1]).toMatchObject({ key: "owners", label: "Owners", reaches: ["cards"] });
++    expect(cat.entities[2]).toMatchObject({ key: "cards", reaches: ["owners"] });
++    expect(cat.links).toEqual([
++      { from: "items", to: "owners", type: "many_to_one" },
++      { from: "owners", to: "cards", type: "one_to_one" },
++    ]);
++    // Never the columns behind a join: the catalogue is shown to callers the pack file is not.
++    expect(JSON.stringify(cat)).not.toContain("owner_id");
++    const dim = (key: string) => cat.dimensions.find((d) => d.key === key)!;
++    expect(dim("colour").alsoOn).toEqual(["items"]);
++    expect([groupsBy(cat, "items", dim("tier")), groupsBy(cat, "owners", dim("region")), groupsBy(cat, "cards", dim("tier"))]).toEqual([true, false, true]);
++    // Without an entity: it is not listed, linked or reached, nor is anything only it led to.
++    const less = withoutEntities(cat, new Set(["owners"]));
++    expect(less.entities.map((e) => [e.key, e.reaches])).toEqual([["items", []], ["cards", []]]);
++    expect(less.links).toBeUndefined();
++    expect(withoutEntities(cat, new Set(["items"])).dimensions.find((d) => d.key === "colour")).not.toHaveProperty("alsoOn");
++  });
++
+   it("parses YAML", () => {
+     const pack = parsePackText(`
+ pack: yamlpack
+diff --git a/packages/kernel/policy/src/index.ts b/packages/kernel/policy/src/index.ts
+index b8798c7..1c98d0d 100644
+--- a/packages/kernel/policy/src/index.ts
++++ b/packages/kernel/policy/src/index.ts
+@@ -1,4 +1,4 @@
+-import { type Catalogue, type Ownership, type ScopeClause, queryKeys } from "@lenspack/core";
++import { type Catalogue, type Ownership, type ScopeClause, queryKeys, withoutEntities } from "@lenspack/core";
+ import { type Pack, operands, parseExpr } from "@lenspack/pack";
+ import { z } from "zod";
+ 
+@@ -269,8 +269,7 @@ export const shownConfig = <C extends { widgets: Record<string, unknown> }>(conf
+ /** The catalogue as the caller whose engine context this is may see it: no hidden key, and no entity kept from them, by name. */
+ export function visibleCatalogue(catalogue: Catalogue, ctx: Pick<Scoped, "hidden" | "hiddenEntities">): Catalogue {
+   const shown = withoutKeys(catalogue, ctx.hidden);
+-  const off = ctx.hiddenEntities;
+-  return off?.size ? { ...shown, entities: shown.entities.filter((e) => !off.has(e.key)) } : shown;
++  return ctx.hiddenEntities?.size ? withoutEntities(shown, ctx.hiddenEntities) : shown;
+ }
+ 
+ /**
+diff --git a/packages/kernel/policy/test/policy.test.ts b/packages/kernel/policy/test/policy.test.ts
+index dbdfd56..c4f110d 100644
+--- a/packages/kernel/policy/test/policy.test.ts
++++ b/packages/kernel/policy/test/policy.test.ts
+@@ -89,7 +89,9 @@ describe("decide", () => {
+     expect(d.ctx.accessHidden!.reason).toBe(why);
+     expect(d.ctx.accessHidden!.keys.has("project")).toBe(true);
+     expect(d.ctx.accessHidden!.keys.has("household_target")).toBe(true);
+-    expect(d.catalogue(catalogueFrom(pack)).entities.map((e) => e.key)).toEqual(["task"]);
++    const seen = d.catalogue(catalogueFrom(pack));
++    expect(seen.entities.map((e) => [e.key, e.reaches])).toEqual([["task", []]]);
++    expect(seen.dimensions.some((x) => x.alsoOn?.includes("project"))).toBe(false);
+     expect(d.notice).toBeNull();
+     expect(accessNote(d.ctx)).toMatch(/do not say the pack lacks it/);
+     expect(accessNote(d.ctx)).toContain(why);

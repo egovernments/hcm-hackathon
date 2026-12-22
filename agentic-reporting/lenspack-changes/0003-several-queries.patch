@@ -1,0 +1,476 @@
+Change to lenspack (Apache-2.0, commit 6a63153) by Team Null Junction, December 2026
+
+serve: several queries in one request (POST /api/<pack>/query)
+
+For an app that lays out its own page, such as a report with sections: up to 40 queries on one
+clock, each answered or refused on its own, with what it shows in words. It only reads, under the
+caller's tenant, row scope and hidden keys, and is off unless lenspack.yaml says queries: true.
+
+ CHANGELOG.md                              |   5 ++
+ docs/reference/config.md                  |   2 +
+ docs/reference/http-api.md                |  44 ++++++++++++++++-
+ packages/hosts/serve/src/app.ts           |  27 +++++++++-
+ packages/hosts/serve/src/cli.ts           |   2 +-
+ packages/hosts/serve/src/config.ts        |   2 +
+ packages/hosts/serve/src/index.ts         |   1 +
+ packages/hosts/serve/src/queries.ts       |  49 +++++++++++++++++++
+ packages/hosts/serve/test/queries.test.ts | 133 ++++++++++++++++++++++++++++++++++++++++++++++++++
+ packages/kernel/engine/src/run.ts         |  40 ++++++++++++++-
+ 10 files changed, 300 insertions(+), 5 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index d38ab46..f92f32c 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -25,6 +25,11 @@ brought it.
+   has no such chart, so there the chat answers it and a dashboard refuses it. See
+   [Which groups stand out](docs/features/compute.md#which-groups-stand-out). To upgrade: nothing to change. The prompt
+   version goes to 34, so saved answers are made again.
++- **Several queries in one request.** `POST /api/<pack>/query` answers up to 40 queries at once, as JSON, on one clock,
++  for an app that lays out its own page, such as a report with sections. Each is answered or refused on its own, with
++  what it shows in words. It needs no edit right, and every query is held to the caller's tenant, row scope and hidden
++  keys. Each request is an audit line. Off unless `lenspack.yaml` says `queries: true`. See
++  [Several queries at once](docs/reference/http-api.md#several-queries-at-once). Nothing to change to upgrade.
+ 
+ ### 11 December 2026
+ 
+diff --git a/docs/reference/config.md b/docs/reference/config.md
+index 88287ee..a829ccc 100644
+--- a/docs/reference/config.md
++++ b/docs/reference/config.md
+@@ -34,6 +34,7 @@ mode most options change while the server runs: see the "runtime?" column [below
+ | `features` | starting values for switches | [Feature switches](../operating/switches.md) |
+ | `brand` | the assistant's name and button label: `{ name, buttonLabel, i18n, icon, poweredBy }` | [Naming the assistant](../features/naming.md) |
+ | `export` | CSV and Excel downloads: `true`, or `{ maxRows, pageRows, formats, who, concurrent, maxSeconds }`; off unless set | [Downloads](../features/downloads.md) |
++| `queries` | `true` lets an app ask several queries in one request, under each caller's access; off unless set | [HTTP API](http-api.md#several-queries-at-once) |
+ | `telemetry` | usage records: `{ dir, retentionDays, fields }` (`groups` and `items` are the older switches, still read; `questionText` is the older name of `fields.question-text`) | [Telemetry](../features/telemetry.md) |
+ | `context` | your own labels for a board, a dataset or `role:<name>` (the fields are named `campaign`, `campaignType` and `country`), for telemetry | [Telemetry](../features/telemetry.md#tagging-records-with-your-own-context) |
+ 
+@@ -239,6 +240,7 @@ Generated from the schema by `pnpm docs:keys`; the text above is written by hand
+ | `export (form 2).who` | list of string |  |  |
+ | `export (form 2).concurrent` | number |  | `2` |
+ | `export (form 2).maxSeconds` | number |  | `600` |
++| `queries` | boolean |  |  |
+ 
+ <!-- /keys:lenspack.yaml -->
+ 
+diff --git a/docs/reference/http-api.md b/docs/reference/http-api.md
+index b7c40c1..2e6f262 100644
+--- a/docs/reference/http-api.md
++++ b/docs/reference/http-api.md
+@@ -22,11 +22,12 @@ Under `/api`, on the standalone server (`lenspack serve`, the demo) and, below i
+ 
+ | route | what it does |
+ |---|---|
+-| `GET /api` | the packs the caller may open, each with its boards, whether chat is on, the models, speech settings, `export` (the download formats and row limit, or `null` when the caller may not download) and, when signed in, `me` (`user`, `edit`, `maintain`, `usage`) |
++| `GET /api` | the packs the caller may open, each with its boards, whether chat is on, the models, speech settings, `export` (the download formats and row limit, or `null` when the caller may not download), `queries` (`{ max }`, or `null` when they are off) and, when signed in, `me` (`user`, `edit`, `maintain`, `usage`) |
+ | `GET /api/<pack>` | the pack's description, instructions, boards and catalogue as the caller may see it |
+ | `GET /api/_people` | names an editor may share a board with: `{ "people": ["…"] }`. `403` for anyone without the editor right |
+ | `GET /api/<pack>/pack` | the pack file (`{ yaml }`); `403` for a caller some keys are hidden from |
+ | `GET /api/<pack>/explain?q=<query JSON>` | compiles one query without running it: the native query it would send, or the refusal |
++| `POST /api/<pack>/query` | several queries answered in one request, when `queries: true` is set. See [Several queries at once](#several-queries-at-once) |
+ | `POST /api/<pack>/boards` | a new board owned by the caller: `{ title?, config?, temporary? }` (temporary boards are for previews and evals, deleted after) |
+ | `GET /api/<pack>/<board>` | the board as the caller may see it. `?include=data,options` adds the widget data and filter options in one response |
+ | `GET /api/<pack>/<board>/data` | every widget's data under the current selections |
+@@ -45,7 +46,8 @@ Under `/api`, on the standalone server (`lenspack serve`, the demo) and, below i
+ | `POST /api/<pack>/<board>/chat` | one chat turn, answered as a stream. See [Stream parts](stream-parts.md) |
+ 
+ Selections from the filter bar travel as query parameters on the data routes. Every route but `GET` needs the edit
+-right, except a chat turn: a read-only caller may still ask questions, and the chat's edit tools refuse. Who may edit
++right, with two exceptions. `POST /api/<pack>/query` only reads. A read-only caller may still ask the chat questions,
++and its edit tools refuse. Who may edit
+ which board is in [Rights](../access/rights.md#boards-have-owners).
+ 
+ A chat turn takes the conversation (`messages`) and optional settings. `turnKey` makes asking again safe. It is a key
+@@ -75,6 +77,44 @@ join reaches: `explain` has the last word.
+ The caller's access applies: hidden keys are left out, and an entity the host keeps from them is neither listed nor
+ linked.
+ 
++### Several queries at once
++
++`POST /api/<pack>/query` is for an app that lays out its own page (a report of several sections, a printed document)
++rather than keeping a Lenspack board. It is off unless `lenspack.yaml` says `queries: true`.
++
++```json
++{ "queries": {
++    "total":      { "kind": "value", "measure": "orders", "time": { "last": "30d" } },
++    "by_country": { "kind": "breakdown", "dimension": "country", "measure": "revenue", "limit": 5 },
++    "wrong":      { "kind": "breakdown", "dimension": "category", "measure": "revenue" } },
++  "now": "2026-09-01T00:00:00Z" }
++```
++
++`queries` holds 1 to 40 [queries](query.md), each under a name of yours. `now` is optional: the clock relative windows
++read on. All of them read on one clock, a query asked twice runs once, and at most six run at a time. The answer is
++always `200`, with each query answered on its own, so one that is refused does not take the page down:
++
++```json
++{ "now": "2026-09-01T00:00:00.000Z",
++  "results": {
++    "total": { "ok": true, "describes": "Orders (…), 2 August 2026 to 1 September 2026.",
++               "data": { "rows": [{ "group": "orders", "value": 412, "count": 412 }], "total": 412, "format": "number" } },
++    "by_country": { "ok": true, "describes": "…", "data": { "rows": ["…"], "total": 5120, "format": "currency" } },
++    "wrong": { "ok": false, "kind": "refused", "code": "FANOUT_REFUSED", "error": "…", "key": "category", "nearest": "units" } } }
++```
++
++- `data` is what a widget is given: `rows` (or `records` for `rows` and `points`), `format`, and `notes`, `computed`,
++  `peers` and `truncated` when there are any. Show the notes: they say what the answer leaves out.
++- `describes` says in words what the numbers are, as [How this was worked out](../features/explain.md) does. It is
++  absent when `explain: false`.
++- `kind` is `refused`, `unreachable`, `timeout` or `failed`. A refusal has its [code](errors.md) when there is one;
++  `INVALID` is a query that is not in the format.
++- Every query runs under the caller's tenant, row scope and hidden keys, as a board's widgets do.
++- Each request is one audit line (`action: "query"`): who, which pack, how many queries, and how many were not
++  answered.
++
++A body that is not in this format answers `400`, one over 200 KB `413`, and a server with queries off `403`.
++
+ ### Examples
+ 
+ These run against `lenspack serve` over the `commerce` example pack, with `auth: { kind: none }`. Long SQL is cut
+diff --git a/packages/hosts/serve/src/app.ts b/packages/hosts/serve/src/app.ts
+index 8d8a575..e2a1864 100644
+--- a/packages/hosts/serve/src/app.ts
++++ b/packages/hosts/serve/src/app.ts
+@@ -18,6 +18,7 @@ import { type Provider, effortFor, publicView, shapeCall, stopOnRepeatedRefusals
+ import { type Budget, type CallRecord, type UsageLedger, type UsageSink, overBudget, recordCall, turnCost, turnSummary, usageLedger, usageReport, withMeter } from "./metering";
+ import { type Brand, DEFAULT_BRAND_NAME } from "./brand";
+ import { type LanguagePolicy, catalogueText, promptVersionFor, systemParts } from "./prompt";
++import { MAX_QUERIES, answerRequest, queriesRequestSchema } from "./queries";
+ import { waitForTurn, withRetryWindow } from "./queue";
+ import { keepReplyScripts, replyScripts, userTexts } from "./reply-script";
+ import { prewarmTurns, savedChunks, smallModel } from "./reuse";
+@@ -180,6 +181,8 @@ export type AppOptions = {
+   brand?: () => Brand;
+   /** Downloads of a widget's or a chat answer's data as CSV or XLSX (lenspack.yaml `export:`, export.ts). Absent: off. */
+   export?: ExportSettings | null;
++  /** POST /api/<pack>/query: several queries in one request (lenspack.yaml `queries:`, queries.ts). Absent: off. */
++  queries?: boolean;
+ };
+ 
+ /**
+@@ -546,7 +549,7 @@ export function createApp(hosts: Host[], opts: AppOptions = {}) {
+         const me = access ? { user: who.user, edit: who.edit, maintain: !!who.maintain, usage: who.usage, ...(signOutUrl ? { signOut: signOutUrl } : {}) } : undefined;
+         // Downloads, for those who may: the formats, and where a file stops.
+         const exporting = mayExport(opts.export, who) && opts.export ? { formats: opts.export.formats, maxRows: opts.export.maxRows } : null;
+-        return json(res, 200, { examples: list, chat: offered().length > 0, models: offered().map(publicView), speech: speechInfo(), export: exporting, ...(me ? { me } : {}) });
++        return json(res, 200, { examples: list, chat: offered().length > 0, models: offered().map(publicView), speech: speechInfo(), export: exporting, queries: opts.queries ? { max: MAX_QUERIES } : null, ...(me ? { me } : {}) });
+       }
+       // What chat has cost since the server started: for those given the usage right (maintainers, unless said otherwise), as it names every user.
+       if (packName === "_usage" && req.method === "GET") {
+@@ -687,6 +690,28 @@ export function createApp(hosts: Host[], opts: AppOptions = {}) {
+       const run = { pack: h.pack, connector: h.connector, ctx };
+       // The host keeps every measure from the caller: said up front (the chat panel shows it before anything is asked).
+       const notice = d.notice ? { accessNotice: d.notice } : {};
++      // Several queries in one request, for an app with pages of its own. A POST only for its size: it changes nothing,
++      // so it needs no edit right, and every query is held to what the caller may see.
++      if (boardId === "query" && !action && req.method === "POST") {
++        const line = { user: who.user, pack: packName, action: "query" };
++        if (!opts.queries) {
++          audit({ ...line, outcome: "denied" });
++          return json(res, 403, { error: "Queries over the API are off on this server" });
++        }
++        let raw: unknown;
++        try {
++          raw = await read(req, 200_000);
++        } catch (e) {
++          return json(res, e instanceof BodyTooLarge ? 413 : 400, { error: e instanceof BodyTooLarge ? "request too large" : "body must be JSON" });
++        }
++        const body = queriesRequestSchema.safeParse(raw);
++        if (!body.success) return json(res, 400, { error: body.error.issues.map((i) => i.message).join("; ").slice(0, 300) });
++        const answered = await answerRequest(body.data, run, answerView(ctx, opts.explain?.()));
++        const all = Object.values(answered.results);
++        const refused = all.filter((r) => !r.ok).length;
++        audit({ ...line, outcome: "ok", detail: `${all.length} ${all.length === 1 ? "query" : "queries"}${refused ? `, ${refused} not answered` : ""}` });
++        return json(res, 200, answered);
++      }
+       // Everything but reading changes a board: those need the edit right.
+       const writes = req.method !== "GET" && req.method !== "HEAD";
+       // A read-only caller may still talk to the chat: its edit tools refuse with who.readOnly.
+diff --git a/packages/hosts/serve/src/cli.ts b/packages/hosts/serve/src/cli.ts
+index 2111c79..9610665 100644
+--- a/packages/hosts/serve/src/cli.ts
++++ b/packages/hosts/serve/src/cli.ts
+@@ -97,7 +97,7 @@ async function main() {
+         // With usage: in the config, every model call is also kept in a file that outlives the process.
+         usageFile: config.usage ? resolve(dir, config.usage) : undefined,
+         budget: config.budget,
+-        app: { ui, page, auth: adapter, rights, audit, historyTurns: config.historyTurns, reuse, queue: gate, limits, explain: () => explainFrom(config.explain), export: exportFrom(config.export), brand: brand.get, ...(telemetry ? { telemetry } : {}), ...(admin && review ? { review: admin.app.review, definitions: review.turn } : {}) },
++        app: { ui, page, auth: adapter, rights, audit, historyTurns: config.historyTurns, reuse, queue: gate, limits, explain: () => explainFrom(config.explain), export: exportFrom(config.export), queries: config.queries, brand: brand.get, ...(telemetry ? { telemetry } : {}), ...(admin && review ? { review: admin.app.review, definitions: review.turn } : {}) },
+         log,
+         routes: (rt) => {
+           if (!review && !cachePage) return () => {};
+diff --git a/packages/hosts/serve/src/config.ts b/packages/hosts/serve/src/config.ts
+index 3aaad3f..aff4a4a 100644
+--- a/packages/hosts/serve/src/config.ts
++++ b/packages/hosts/serve/src/config.ts
+@@ -155,6 +155,8 @@ export const configSchema = z.object({
+    * who, concurrent, maxSeconds }. Absent or false: no downloads.
+    */
+   export: exportSchema.optional(),
++  /** POST /api/<pack>/query: several queries in one request, for an app that lays out its own pages (queries.ts). Absent: off. */
++  queries: z.boolean().optional(),
+ });
+ export type LenspackConfig = z.infer<typeof configSchema>;
+ 
+diff --git a/packages/hosts/serve/src/index.ts b/packages/hosts/serve/src/index.ts
+index 68ddb8c..71c7d67 100644
+--- a/packages/hosts/serve/src/index.ts
++++ b/packages/hosts/serve/src/index.ts
+@@ -33,4 +33,5 @@ export { cacheRoutes, prewarmTurns, savedChunks, smallModel } from "./reuse";
+ export { BUSY_TEXT, busyText, retrying, waitForTurn, withRetryWindow } from "./queue";
+ export { type CacheSettings, type PrewarmRun, type QueueSettings, type QueueWait, type Reuse, type ReuseOptions, type ReuseTurn, type Served, type TurnPlace, type TurnGate, type TurnOutcome, CACHE_DEFAULTS, PREWARM_DEFAULTS, QUEUE_DEFAULTS, QueueBusy, boardHash, cacheSettings, cacheSettingsFrom, fileAnswerStore, localTurnGate, looksLikeEdit, queueSettings, queueSettingsFrom, reuseLayer } from "@lenspack/agent";
+ export * from "./export";
++export * from "./queries";
+ export { XLSX_MAX_ROWS, xlsxWriter } from "./xlsx";
+diff --git a/packages/hosts/serve/src/queries.ts b/packages/hosts/serve/src/queries.ts
+new file mode 100644
+index 0000000..e80321e
+--- /dev/null
++++ b/packages/hosts/serve/src/queries.ts
+@@ -0,0 +1,49 @@
++import { type Query, querySchema } from "@lenspack/core";
++import { type QueryAnswer, type RunOptions, answerQueries, describeQuery, nowOf } from "@lenspack/engine";
++import type { AnswerView } from "@lenspack/policy";
++import { z } from "zod";
++
++// POST /api/<pack>/query: several queries answered in one request, for an app that lays out its own page (a report's
++// sections, a printed document) instead of keeping a Lenspack board. It only reads. Off unless lenspack.yaml says
++// `queries: true`. Every query runs under the caller's tenant, row scope and hidden keys, as a board's widgets do.
++
++/** Queries in one request at most: a long report's, not a crawl of the pack. */
++export const MAX_QUERIES = 40;
++
++export const queriesRequestSchema = z
++  .object({
++    queries: z.record(z.string().min(1).max(80), z.unknown()).refine((q) => Object.keys(q).length >= 1 && Object.keys(q).length <= MAX_QUERIES, { message: `queries holds 1 to ${MAX_QUERIES} queries, by a name of yours` }),
++    /** The clock relative windows read on; absent, the pack's or now. */
++    now: z.string().datetime({ offset: true }).optional(),
++  })
++  .strict();
++export type QueriesRequest = z.infer<typeof queriesRequestSchema>;
++
++/** One query's answer: the data and what it shows in words, or why there is none. */
++export type QueryResult = (QueryAnswer & { describes?: string }) | { ok: false; kind: "refused"; code: "INVALID"; error: string };
++
++/**
++ * Every query's answer by its name. `view` is what the caller may see of how an answer was worked out (policy's
++ * answerView): with one, each answer says what it shows in words; null leaves the words out.
++ */
++export async function answerRequest(body: QueriesRequest, run: RunOptions, view: AnswerView | null): Promise<{ now: string; results: Record<string, QueryResult> }> {
++  const now = body.now ? new Date(body.now) : nowOf(run.ctx);
++  const opts = { ...run, ctx: { ...run.ctx, now } };
++  const asked: Record<string, Query> = {};
++  const invalid: Record<string, string> = {};
++  for (const [id, raw] of Object.entries(body.queries)) {
++    const q = querySchema.safeParse(raw);
++    if (q.success) asked[id] = q.data;
++    else invalid[id] = q.error.issues.slice(0, 3).map((i) => `${i.path.join(".") || "query"}: ${i.message}`).join("; ");
++  }
++  const answers = await answerQueries(asked, opts);
++  const results = Object.fromEntries(
++    Object.keys(body.queries).map((id): [string, QueryResult] => {
++      if (Object.hasOwn(invalid, id)) return [id, { ok: false, kind: "refused", code: "INVALID", error: invalid[id]!.slice(0, 300) }];
++      const a = answers[id]!;
++      if (!a.ok || !view) return [id, a];
++      return [id, { ...a, describes: describeQuery(asked[id]!, run.pack, { now, definitions: view.definitions, dialect: run.connector.kind, data: a.data }) }];
++    }),
++  );
++  return { now: now.toISOString(), results };
++}
+diff --git a/packages/hosts/serve/test/queries.test.ts b/packages/hosts/serve/test/queries.test.ts
+new file mode 100644
+index 0000000..8026465
+--- /dev/null
++++ b/packages/hosts/serve/test/queries.test.ts
+@@ -0,0 +1,133 @@
++import { mkdtempSync, writeFileSync } from "node:fs";
++import { type Server, createServer } from "node:http";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { fileURLToPath } from "node:url";
++
++import type { Identity } from "@lenspack/policy";
++import { openDuckdb } from "@lenspack/sql/duckdb";
++import { afterAll, beforeAll, describe, expect, it } from "vitest";
++
++import { seed } from "../../../../examples/campaign/seed";
++import { type AuditEvent, type Host, createApp, openConfig, readConfig } from "../src";
++
++// POST /api/<pack>/query: several queries in one request. It reads, so it needs no edit right, and it must never show a
++// caller more than a board would: the same scope, the same hidden keys, the same refusals.
++
++const campaign = fileURLToPath(new URL("../../../../examples/campaign/", import.meta.url));
++const PEOPLE: Record<string, Identity> = {
++  lead: { user: "lead", edit: true },
++  viewer: { user: "viewer" },
++  east: { user: "east", scope: [{ dimension: "province", op: "eq", value: "Eastern" }] },
++  partner: { user: "partner", roles: ["partner"] },
++};
++
++describe("several queries in one request", () => {
++  const dir = mkdtempSync(join(tmpdir(), "lenspack-queries-"));
++  const events: AuditEvent[] = [];
++  const servers: Server[] = [];
++  let hosts: Host[];
++  let close: () => Promise<void>;
++  let statements = 0;
++  let api: string;
++
++  const start = async (opts: object) => {
++    const server = createServer(createApp(hosts, { access: (req) => PEOPLE[String(req.headers["x-user"])] ?? null, audit: (e) => events.push(e), ...opts }));
++    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
++    servers.push(server);
++    return `http://127.0.0.1:${(server.address() as { port: number }).port}/api`;
++  };
++  const post = async (user: string, body: unknown, base = api) => {
++    const r = await fetch(`${base}/campaign/query`, { method: "POST", headers: { "x-user": user, "content-type": "application/json" }, body: typeof body === "string" ? body : JSON.stringify(body) });
++    return { status: r.status, body: (await r.json()) as any };
++  };
++
++  beforeAll(async () => {
++    const db = await openDuckdb(join(dir, "campaign.duckdb"));
++    await seed(db.writer, "duckdb", { households: 600 });
++    await db.close();
++    const file = join(dir, "lenspack.yaml");
++    writeFileSync(
++      file,
++      `sources:\n  data: { url: "duckdb:./campaign.duckdb" }\npacks:\n  - pack: ${campaign}pack.yaml\n    source: data\n    now: "2026-09-01T00:00:00Z"\n    access:\n      - { roles: [partner], hide: [delivered_by] }\n      - { roles: ["*"] }\nstore: { kind: memory }\nqueries: true\n`,
++    );
++    const { config, dir: base } = readConfig(file);
++    expect(config.queries).toBe(true);
++    const opened = await openConfig(config, base);
++    close = opened.close;
++    hosts = opened.hosts.map((h) => ({ ...h, connector: { ...h.connector, execute: (...a: Parameters<typeof h.connector.execute>) => (statements++, h.connector.execute(...a)) } }));
++    api = await start({ queries: true });
++  });
++  afterAll(async () => {
++    for (const s of servers) s.close();
++    await close();
++  });
++
++  const byProvince = { kind: "breakdown", dimension: "province", measure: "visits" };
++
++  it("answers each on its own for a caller who may not edit: rows, words, or why not", async () => {
++    const r = await post("viewer", {
++      queries: { total: { kind: "value", measure: "visits" }, by_province: byProvince, unknown: { kind: "value", measure: "vists" }, broken: { kind: "breakdown", measure: "visits" }, toString: { kind: "value", measure: "visits" } },
++    });
++    expect(r.status).toBe(200);
++    expect(r.body.now).toBe("2026-09-01T00:00:00.000Z");
++    const { total, by_province, unknown, broken } = r.body.results;
++    expect(total).toMatchObject({ ok: true, data: { format: "number" } });
++    expect(total.describes).toContain("over all dates");
++    expect(by_province.data.rows.map((x: any) => x.group).sort()).toEqual(["Eastern", "Northern", "Western"]);
++    expect(by_province.data.rows.reduce((n: number, x: any) => n + x.value, 0)).toBe(total.data.rows[0].value);
++    expect(unknown).toMatchObject({ ok: false, kind: "refused", code: "UNKNOWN_MEASURE", nearest: "visits" });
++    expect(broken).toMatchObject({ ok: false, code: "INVALID", error: "dimension: Required" });
++    expect(r.body.results.toString).toMatchObject({ ok: true });
++    expect(events.at(-1)).toMatchObject({ user: "viewer", pack: "campaign", action: "query", outcome: "ok", detail: "5 queries, 2 not answered" });
++  });
++
++  it("holds every query to the caller's row scope, whatever filter they send", async () => {
++    const all = await post("viewer", { queries: { p: byProvince } });
++    const r = await post("east", { queries: { p: byProvince, west: { kind: "value", measure: "visits", filters: [{ dimension: "province", op: "eq", value: "Western" }] } } });
++    expect(r.body.results.p.data.rows).toEqual(all.body.results.p.data.rows.filter((x: any) => x.group === "Eastern"));
++    expect(r.body.results.west.data.rows[0]).toMatchObject({ value: 0, count: 0 });
++  });
++
++  it("refuses a hidden key, and keeps definitions from a caller who has one", async () => {
++    const r = await post("partner", { queries: { hidden: { kind: "breakdown", dimension: "delivered_by", measure: "visits" }, rows: { kind: "rows", entity: "task", columns: ["delivered_by"] }, ok: { kind: "value", measure: "visits" } } });
++    expect(r.body.results.hidden).toMatchObject({ ok: false, code: "NOT_PERMITTED", key: "delivered_by" });
++    expect(r.body.results.rows).toMatchObject({ ok: false, code: "NOT_PERMITTED" });
++    expect(r.body.results.ok.ok).toBe(true);
++    expect(JSON.stringify(r.body)).not.toMatch(/SELECT/i);
++  });
++
++  it("reads all of them on the clock asked for, and runs the same query once", async () => {
++    statements = 0;
++    const q = { kind: "value", measure: "visits", time: { last: "30d" }, filters: [{ dimension: "province", op: "eq", value: "Northern" }] };
++    const r = await post("lead", { queries: { a: q, b: q }, now: "2020-01-01T00:00:00Z" });
++    expect(statements).toBe(1);
++    expect(r.body.results.a).toEqual(r.body.results.b);
++    expect(r.body.results.a.data.rows[0].value).toBe(0);
++    expect(r.body.results.a.describes).toContain("2019");
++  });
++
++  it("says a source's failure without its address, and answers the rest", async () => {
++    const h = hosts[0]!;
++    const failing = { ...h.connector, execute: async () => Promise.reject(new Error("connect ECONNREFUSED 203.0.113.9:5432")) };
++    const server = createServer(createApp([{ ...h, connector: failing }], { queries: true, access: () => PEOPLE.lead! }));
++    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
++    servers.push(server);
++    const r = await post("lead", { queries: { v: { kind: "value", measure: "visits" }, u: { kind: "value", measure: "nope" } } }, `http://127.0.0.1:${(server.address() as { port: number }).port}/api`);
++    expect(r.body.results.v).toMatchObject({ ok: false, kind: "unreachable" });
++    expect(JSON.stringify(r.body)).not.toContain("203.0.113.9");
++    expect(r.body.results.u.kind).toBe("refused");
++  });
++
++  it("refuses a stranger, a body it cannot read, too many queries, and everyone when it is off", async () => {
++    expect((await post("nobody", { queries: { p: byProvince } })).status).toBe(401);
++    expect((await post("lead", "{")).status).toBe(400);
++    expect((await post("lead", { queries: {} })).body.error).toMatch(/1 to 40/);
++    expect((await post("lead", { queries: Object.fromEntries(Array.from({ length: 41 }, (_, i) => [`q${i}`, byProvince])) })).status).toBe(400);
++    const off = await start({});
++    expect(await post("lead", { queries: { p: byProvince } }, off)).toEqual({ status: 403, body: { error: "Queries over the API are off on this server" } });
++    expect(events.at(-1)).toMatchObject({ action: "query", outcome: "denied" });
++    const offers = async (base: string) => ((await (await fetch(base, { headers: { "x-user": "lead" } })).json()) as { queries: unknown }).queries;
++    expect([await offers(api), await offers(off)]).toEqual([{ max: 40 }, null]);
++  });
++});
+diff --git a/packages/kernel/engine/src/run.ts b/packages/kernel/engine/src/run.ts
+index e6b7ff4..3de1cc3 100644
+--- a/packages/kernel/engine/src/run.ts
++++ b/packages/kernel/engine/src/run.ts
+@@ -5,7 +5,8 @@ import { COMPUTE_ROWS, applyCompute, computeBase, computeRefusal, describeComput
+ import type { Connector } from "./connector";
+ import { type DataRow, MAX_SERIES, SPLIT_ROWS, type WidgetData, compared, limitGroups, sortGroups, sortSeries } from "./data";
+ import { drilledQuery, packAtLevel, viewedLevel } from "./levels";
+-import { type Capabilities, type Ctx, ResolveError, SQL_CAPABILITIES, nowOf, resolve, timeWindowOf } from "./resolve";
++import { type Capabilities, type Ctx, ResolveError, type ResolveErrorCode, SQL_CAPABILITIES, nowOf, resolve, timeWindowOf } from "./resolve";
++import { type FailureKind, failureKind, sourceMessage } from "./source-errors";
+ 
+ export type RunOptions = {
+   pack: Pack;
+@@ -575,6 +576,43 @@ export async function resolveBoard(config: BoardConfig, opts: RunOptions, select
+   return data;
+ }
+ 
++/**
++ * One of several queries, answered or not. kind: refused (the question cannot be asked so, with resolution's code when
++ * it gave one), or the source was unreachable, ran out of time, or failed.
++ */
++export type QueryAnswer = { ok: true; data: WidgetData } | { ok: false; kind: Exclude<FailureKind, "compute">; code?: ResolveErrorCode; error: string; key?: string; nearest?: string };
++
++/**
++ * Several queries, each answered on its own: one that is refused or fails does not take the others along. All read on
++ * one clock, so "the last 30 days" is the same 30 days in each; the same query asked twice runs once; and at most
++ * `atOnce` run at a time. A source's error comes back without the deployment's addresses.
++ */
++export async function answerQueries(queries: Record<string, Query>, given: RunOptions, atOnce = 6): Promise<Record<string, QueryAnswer>> {
++  const opts: RunOptions = { ...given, ctx: { ...given.ctx, now: nowOf(given.ctx) } };
++  const answer = async (query: Query): Promise<QueryAnswer> => {
++    try {
++      check(query, opts.pack, { ctx: opts.ctx, capabilities: opts.connector.capabilities });
++      const data = await run(query, opts);
++      // What only the answer shows (too few groups or days for a step) is refused as data.
++      if (data.error) return { ok: false, kind: "refused", error: data.error, ...(data.hint ? { nearest: data.hint } : {}) };
++      return { ok: true, data };
++    } catch (e) {
++      if (e instanceof ResolveError) return { ok: false, kind: "refused", code: e.code, error: e.message, ...(e.key ? { key: e.key } : {}), ...(e.nearest ? { nearest: e.nearest } : {}) };
++      const kind = failureKind(e);
++      return { ok: false, kind: kind === "refused" ? "failed" : kind, error: sourceMessage(e instanceof Error ? e.message : String(e)).slice(0, 300) };
++    }
++  };
++  const waiting = new Map<string, Query>();
++  for (const q of Object.values(queries)) waiting.set(JSON.stringify(q), q);
++  const todo = [...waiting];
++  const done = new Map<string, QueryAnswer>();
++  const worker = async () => {
++    for (let next = todo.shift(); next; next = todo.shift()) done.set(next[0], await answer(next[1]));
++  };
++  await Promise.all(Array.from({ length: Math.max(1, atOnce) }, worker));
++  return Object.fromEntries(Object.entries(queries).map(([id, q]) => [id, done.get(JSON.stringify(q))!]));
++}
++
+ export type WidgetPage = WidgetData & { page: number; pageSize: number; offset: number; hasNext: boolean };
+ 
+ /**

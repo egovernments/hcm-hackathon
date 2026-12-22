@@ -1,0 +1,41 @@
+Change to lenspack (Apache-2.0, commit 6a63153) by Team Null Junction, December 2026
+
+compute: peers and other notes keep an acronym in a label as it is written
+
+"the middle LGA", not "the middle lga".
+
+ packages/kernel/engine/src/compute.ts     | 4 +++-
+ packages/kernel/engine/test/peers.test.ts | 5 +++++
+ 2 files changed, 8 insertions(+), 1 deletion(-)
+
+diff --git a/packages/kernel/engine/src/compute.ts b/packages/kernel/engine/src/compute.ts
+index e57e517..420fcd3 100644
+--- a/packages/kernel/engine/src/compute.ts
++++ b/packages/kernel/engine/src/compute.ts
+@@ -17,7 +17,9 @@ export const COMPUTE_ROWS = SERIES_ROWS;
+ // Time buckets × groups the steps run over, gaps included.
+ const GRID_CELLS = 200_000;
+ 
+-const labelOf = (pack: Pack, key: string) => ((pack.measures.find((m) => m.key === key) ?? pack.dimensions.find((d) => d.key === key))?.label ?? key.replace(/_/g, " ")).toLowerCase();
++// In lower case inside a sentence, but an acronym stays as it is: "median ORS packets".
++const lowerWords = (s: string) => s.replace(/\S+/g, (w) => (/^[A-Z][A-Z0-9]+s?$/.test(w) ? w : w.toLowerCase()));
++const labelOf = (pack: Pack, key: string) => lowerWords((pack.measures.find((m) => m.key === key) ?? pack.dimensions.find((d) => d.key === key))?.label ?? key.replace(/_/g, " "));
+ 
+ /** The refusal for a compute that cannot be done on this pack, or null: core's rules, told the measure's nature. */
+ export function computeRefusal(query: Query, pack: Pack): ResolveError | null {
+diff --git a/packages/kernel/engine/test/peers.test.ts b/packages/kernel/engine/test/peers.test.ts
+index f966afe..e170a3f 100644
+--- a/packages/kernel/engine/test/peers.test.ts
++++ b/packages/kernel/engine/test/peers.test.ts
+@@ -115,6 +115,11 @@ describe("peers", () => {
+     expect(d.notes!.join("\n")).toContain("values: moved: plain figures over the same groups and time range");
+   });
+ 
++  it("keeps an acronym in a label as it is written", async () => {
++    const acronym = { ...pack, dimensions: pack.dimensions.map((d) => (d.key === "ward" ? { ...d, label: "PO Box Area" } : d)) };
++    expect((await run(ask(), { pack: acronym, connector: stub(() => rows(WARDS)), ctx })).notes![0]).toContain("the middle PO box area");
++  });
++
+   it("is refused where there are no groups to compare", () => {
+     const refused = (q: object) => {
+       try {
