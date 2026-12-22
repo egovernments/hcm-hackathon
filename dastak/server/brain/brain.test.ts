@@ -516,6 +516,22 @@ test('the pack handed over is kept, and stays through a later round', () => {
   assert.equal(run(makeRaw(), first).delivery[0]!.packGiven, 'SPAQ 1');
 });
 
+test('a said reaction referral on a dosed child is kept, advice about one is not', () => {
+  const reading = (referralQuote: string) => {
+    const raw = makeRaw();
+    Object.assign(raw.delivery[0]!, { referralReason: 'allergic_reaction', referralQuote });
+    return raw;
+  };
+  const said = 'I am referring her now for the rash';
+  const kept = run(reading(said), undefined, `Sunita Devi and Aarav. ${said}.`);
+  assert.equal(kept.delivery[0]!.referralReason, 'allergic_reaction');
+  assert.match(kept.summarySpoken, /one referral/);
+
+  const advice = 'if she gets a rash we will refer her';
+  const dropped = run(reading(advice), undefined, `Sunita Devi and Aarav. ${advice}.`);
+  assert.equal(dropped.delivery[0]!.referralReason, undefined);
+});
+
 test('no wrong-pack line is spoken for a sick child', () => {
   const raw = makeRaw({
     eligibility: [{ individualIndex: 1, sick: true, fever: true, spaqRecently: false }],

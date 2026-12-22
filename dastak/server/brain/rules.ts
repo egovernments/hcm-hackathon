@@ -386,7 +386,9 @@ export function toVisitResult(
 
   const count = (status: DeliveryLine['status']) =>
     raw.delivery.filter((d) => d.status === status).length;
-  const dosedAndReferred = breaches.filter((b) => b.referred).length;
+  const dosedAndReferred = raw.delivery.filter(
+    (d) => d.status === 'delivered' && d.referralReason,
+  ).length;
 
   return {
     household: {

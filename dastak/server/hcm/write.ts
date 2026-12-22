@@ -433,7 +433,11 @@ async function writeChild(
   // One dose per child per round: a delivery already recorded is left as it is.
   if (member?.dosed && line.status !== 'referred') {
     notes.push(`${name}: a delivery is already recorded, so no new task was written`);
-    return { ...base, beneficiary: member.beneficiary, alreadyPresent: true };
+    if (!line.referralReason) {
+      return { ...base, beneficiary: member.beneficiary, alreadyPresent: true };
+    }
+    const [referral, referralExisted] = await writeReferral(writer, context, capture, line, child, name, notes);
+    return { ...base, beneficiary: member.beneficiary, referral, alreadyPresent: referralExisted };
   }
 
   const beneficiaryRef = clientRef(capture.visitId, REF_SUFFIX.beneficiary(index));
