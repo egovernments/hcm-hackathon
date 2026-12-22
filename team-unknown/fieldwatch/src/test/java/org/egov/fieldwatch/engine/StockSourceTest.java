@@ -1,0 +1,134 @@
+package org.egov.fieldwatch.engine;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
+import java.io.IOException;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.List;
+import org.egov.fieldwatch.config.FieldWatchProperties;
+import org.egov.fieldwatch.engine.StockSource.Given;
+import org.egov.fieldwatch.engine.StockSource.Kind;
+import org.egov.fieldwatch.engine.StockSource.Movement;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.simple.JdbcClient;
+
+/**
+ * Reads stock and what was given out from a small made-up HCM database, with the columns of HCM 2.2's stock and project
+ * services. The campaign day is 12 June.
+ */
+class StockSourceTest {
+    private static final ZoneId ZONE = ZoneId.of("Asia/Kolkata");
+    private static EmbeddedPostgres postgres;
+    private static HcmDatabase hcm;
+    private static StockSource stock;
+
+    @BeforeAll
+    static void start() throws IOException {
+        postgres = EmbeddedPostgres.start();
+        JdbcClient admin = JdbcClient.create(postgres.getPostgresDatabase());
+        admin.sql("""
+                CREATE TABLE boundary_relationship (tenantid text, hierarchytype text, code text, ancestralmaterializedpath text);
+                CREATE SCHEMA aa;
+                CREATE TABLE aa.eg_cm_campaign_details (tenantid text, campaignnumber text, projectid text, hierarchytype text);
+                CREATE TABLE aa.project (id text, tenantid text, projecthierarchy text);
+                CREATE TABLE aa.project_address (projectid text, boundary text);
+                CREATE TABLE aa.stock (id text, tenantid text, productvariantid text, quantity bigint, referenceid text,
+                    referenceidtype text, transactiontype text, transactionreason text, sendertype text, senderid text,
+                    receivertype text, receiverid text, additionaldetails jsonb, createdtime bigint, isdeleted boolean);
+                CREATE TABLE aa.project_task (id text, tenantid text, projectid text, status text, clientcreatedby text,
+                    additionaldetails jsonb, createdtime bigint, isdeleted boolean);
+                CREATE TABLE aa.task_resource (id text, tenantid text, taskid text, productvariantid text, quantity double precision,
+                    isdelivered boolean, createdtime bigint, isdeleted boolean);
+                INSERT INTO boundary_relationship VALUES ('aa', 'ADMIN', 'v1', 'c|s1|d1|b1');
+                INSERT INTO aa.eg_cm_campaign_details VALUES ('aa', 'CMP-1', 'root', 'ADMIN'), ('aa', 'CMP-2', 'root2', 'ADMIN');
+                INSERT INTO aa.project VALUES ('root', 'aa', NULL), ('v1', 'aa', 'root.v1'), ('other', 'aa', 'root2.other');
+                INSERT INTO aa.project_address VALUES ('v1', 'v1'), ('other', 'v1');
+                """).update();
+        move(admin, "s1", "WAREHOUSE", "wh", "STAFF", "u1", 300, "ACCEPTED", "2026-06-08T08:00", "v1");
+        move(admin, "s2", "WAREHOUSE", "wh", "STAFF", "u1", 50, "IN_TRANSIT", "2026-06-11T08:00", "v1");
+        move(admin, "s3", "WAREHOUSE", "wh", "STAFF", "u1", 40, null, "2026-06-11T09:00", "v1"); // older app: no status
+        move(admin, "s4", "STAFF", "u1", "WAREHOUSE", "wh", 12, null, "2026-06-12T18:00", "v1");
+        move(admin, "s5", "WAREHOUSE", "wh", "WAREHOUSE", "wh2", 900, "ACCEPTED", "2026-06-08T07:00", "v1"); // between warehouses
+        move(admin, "s6", "WAREHOUSE", "wh", "STAFF", "u2", 70, "ACCEPTED", "2026-06-08T08:00", "other"); // another campaign
+        move(admin, "s7", "WAREHOUSE", "wh", "STAFF", "u1", 99, "ACCEPTED", "2026-06-13T08:00", "v1"); // after the day
+        task(admin, "t1", "u1", "v1", "ADMINISTRATION_SUCCESS", "3", "1", "2026-06-11T10:00", true);
+        task(admin, "t2", "u1", "v1", "ADMINISTRATION_SUCCESS", "3", "1", "2026-06-12T10:00", true);
+        task(admin, "t3", "u1", "v1", "DELIVERED", "3", "2", "2026-06-12T10:00", true); // take-home dose: same pack
+        task(admin, "t4", "u1", "v1", "VISITED", null, null, "2026-06-12T11:00", true); // redose: a new pack
+        task(admin, "t5", "u1", "v1", "ADMINISTRATION_SUCCESS", "3", "1", "2026-06-12T12:00", false); // not delivered
+        task(admin, "t6", "u2", "other", "ADMINISTRATION_SUCCESS", "3", "1", "2026-06-12T10:00", true);
+        task(admin, "t7", "u1", "v1", "ADMINISTRATION_SUCCESS", "2", "1", "2026-05-20T10:00", true);
+        var properties = new FieldWatchProperties("made-up-salt-for-tests", ZONE, "aa", "CMP-1", LocalDate.of(2026, 6, 12),
+                List.of("three", "four", "five"), List.of(), 0, 0,
+                "postgresql://postgres:postgres@localhost:" + postgres.getPort() + "/postgres");
+        hcm = new HcmDatabase(properties, new CampaignDay(properties));
+        stock = new StockSource(hcm);
+    }
+
+    @AfterAll
+    static void stop() throws IOException {
+        hcm.close();
+        postgres.close();
+    }
+
+    static Instant at(String local) {
+        return LocalDateTime.parse(local).atZone(ZONE).toInstant();
+    }
+
+    static void move(JdbcClient admin, String id, String senderType, String sender, String receiverType, String receiver, long quantity,
+                     String status, String serverTime, String project) {
+        String details = status == null ? "{\"fields\": [{\"key\": \"sku\", \"value\": \"SPAQ 1\"}]}"
+                : "{\"fields\": [{\"key\": \"status\", \"value\": \"" + status + "\"}]}";
+        admin.sql("INSERT INTO aa.stock VALUES (?, 'aa', 'pv1', ?, ?, 'PROJECT', 'DISPATCHED', NULL, ?, ?, ?, ?, ?::jsonb, ?, false)")
+                .params(id, quantity, project, senderType, sender, receiverType, receiver, details, at(serverTime).toEpochMilli()).update();
+    }
+
+    static void task(JdbcClient admin, String id, String worker, String project, String status, String cycle, String dose,
+                     String serverTime, boolean delivered) {
+        String details = cycle == null ? "{\"fields\": []}"
+                : "{\"fields\": [{\"key\": \"cycleIndex\", \"value\": \"" + cycle + "\"}, {\"key\": \"doseIndex\", \"value\": \"" + dose + "\"}]}";
+        long time = at(serverTime).toEpochMilli();
+        admin.sql("INSERT INTO aa.project_task VALUES (?, 'aa', ?, ?, ?, ?::jsonb, ?, false)")
+                .params(id, project, status, worker, details, time).update();
+        admin.sql("INSERT INTO aa.task_resource VALUES (?, 'aa', ?, 'pv1', 1, ?, ?, false)").params("r" + id, id, delivered, time).update();
+    }
+
+    @Test
+    void readsIssuesAndReturnsOfThisCampaignsWorkersUpToTheEndOfTheDay() {
+        List<Movement> moved = stock.movements();
+        assertThat(moved).extracting(Movement::kind, Movement::status, Movement::quantity).containsExactly(
+                org.assertj.core.groups.Tuple.tuple(Kind.ISSUE, "ACCEPTED", 300L),
+                org.assertj.core.groups.Tuple.tuple(Kind.ISSUE, "IN_TRANSIT", 50L),
+                org.assertj.core.groups.Tuple.tuple(Kind.ISSUE, "ACCEPTED", 40L),
+                org.assertj.core.groups.Tuple.tuple(Kind.RETURN, null, 12L));
+        assertThat(moved).extracting(Movement::workerRef).containsOnly(moved.get(0).workerRef());
+        assertThat(moved.get(0).workerRef()).matches("W-[0-9A-F]{10}");
+        assertThat(moved.get(0).areaPath()).isEqualTo("d1/b1/v1/");
+        assertThat(moved.get(3).at()).isEqualTo(at("2026-06-12T18:00"));
+    }
+
+    @Test
+    void countsFirstDosesAndRedosesByRoundAndNotTakeHomeDosesOrUndelivered() {
+        List<Given> given = stock.given();
+        assertThat(given).extracting(Given::cycle, Given::quantity).containsExactlyInAnyOrder(
+                org.assertj.core.groups.Tuple.tuple(2, 1L), org.assertj.core.groups.Tuple.tuple(3, 2L),
+                org.assertj.core.groups.Tuple.tuple(1, 1L)); // the redose has no round, so it counts in round 1
+        Given round3 = given.stream().filter(g -> g.cycle() == 3).findFirst().orElseThrow();
+        assertThat(round3.firstAt()).isEqualTo(at("2026-06-11T10:00"));
+        assertThat(round3.lastAt()).isEqualTo(at("2026-06-12T10:00"));
+        assertThat(round3.workerRef()).isEqualTo(stock.movements().get(0).workerRef()); // the same person in stock and tasks
+    }
+
+    @Test
+    void aRoundNumberThatIsMissingOrNotANumberIsRoundOne() {
+        assertThat(StockSource.cycle(null)).isEqualTo(1);
+        assertThat(StockSource.cycle("x")).isEqualTo(1);
+        assertThat(StockSource.cycle("4")).isEqualTo(4);
+    }
+}

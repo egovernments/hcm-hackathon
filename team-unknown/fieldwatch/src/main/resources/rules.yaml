@@ -19,15 +19,26 @@
   explanation: "{measured}% of deliveries were far from the area centre. The limit is {threshold}%."
   innocent_reason: The phone may have had a poor GPS signal.
   enabled: false
+# Stock per worker and product, from the start of the campaign: received and accepted, against given out plus returned.
+# A gap counts only when it is over max_unaccounted_pct of what was received and at least min_units packs.
 - id: R-LOAD-01
+  version: 2
+  check: load_mismatch
+  title: More stock given out than received
+  severity: high
+  params: {mode: gave_out_more, max_unaccounted_pct: 5, min_units: 10}
+  explanation: "This worker gave out or returned {measured}% more of a product than they received. The limit is {threshold}%."
+  innocent_reason: The worker may not have accepted an issue in the app yet, or it was recorded on another phone.
+  enabled: true
+- id: R-LOAD-02
   version: 1
   check: load_mismatch
-  title: Issued stock does not match deliveries
-  severity: high
-  params: {max_unaccounted_pct: 5}
-  explanation: "{measured}% of issued stock is unaccounted for. The limit is {threshold}%."
-  innocent_reason: A return may not have been recorded yet.
-  enabled: false
+  title: Stock not given out or returned after the round
+  severity: medium
+  params: {mode: not_returned, max_unaccounted_pct: 20, min_units: 30, close_after_days: 7}
+  explanation: "After the round closed, {measured}% of the stock this worker received was neither given out nor returned. The limit is {threshold}%."
+  innocent_reason: The return may not be recorded yet, or the worker kept the stock for the next round as agreed.
+  enabled: true
 - id: R-HOURS-01
   version: 1
   check: outside_hours

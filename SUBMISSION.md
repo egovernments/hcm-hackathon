@@ -50,7 +50,8 @@ curl -sL -o /dev/null -w "%{http_code}\n" "https://$HOST/docs"      # 200, the p
 | API set 1: move a flag, update its context | Works |
 | API set 2: list, details, hourly activity, summary | Works |
 | Sync check: records that reach the server more than 24 hours late, or not at all (worked the day before, nothing synced all day while others in the block worked) | Works in tests and in a dry run on the real day: 237 of 2,971 workers flagged. The sandbox gets it with the next deploy |
-| Four more checks | Planned, rules drafted in `rules.yaml` |
+| Stock checks: a worker gave out or returned more of a product than they received (over 5% and at least 10 packs), or packs were neither given out nor returned after their round closed (over 20% and at least 30 packs) | Works in tests. Read from HCM's stock and task resource tables: one pack per child's course (first dose), redoses count. On the real campaign, about 5% of workers had given out more than they received by the replay day, and 246,212 packs were unaccounted for before round 3. The sandbox gets it with the next deploy |
+| Outside the area check | Planned, rule drafted in `rules.yaml` |
 | Sign-in and access by area | Works on the sandbox. Each user sees only their areas; a district supervisor can act on a flag only once it is escalated to them |
 | Demo supervisors | Works on the sandbox: one per block and district, and a campaign manager, made from the campaign's areas |
 | Metrics: counts, dismissal rate and median times, per rule and per area, for the user's own areas | Works on the sandbox. Waiting times stay empty there, because the campaign clock stands at the end of the day |
@@ -80,11 +81,11 @@ curl -sL -o /dev/null -w "%{http_code}\n" "https://$HOST/docs"      # 200, the p
 
 ## Tests
 
-Run `mvn verify` in the engine folder. It runs the tests, a linter and a code analysis with security rules. All 200 tests pass. They cover the check's limits, the full flag cycle, refused moves, conflicting edits, filters, browser access from the dashboard, an audit trail that cannot be changed, sign-in and lockout, access by area, acting only once escalated, and demo supervisors.
+Run `mvn verify` in the engine folder. It runs the tests, a linter and a code analysis with security rules. All 234 tests pass. They cover the check's limits, the full flag cycle, refused moves, conflicting edits, filters, browser access from the dashboard, an audit trail that cannot be changed, sign-in and lockout, access by area, acting only once escalated, and demo supervisors.
 
 Ten of them cover alert timing, digests, retries, escalation and the exact message the HCM mail service reads. We also replayed the real campaign day at high speed for one area, with the released `egov-notification-mail` image and a test inbox: all 69 alerts arrived once.
 
-Nine of them read a small made-up HCM database: day limits, duplicates, other campaigns, missing boundary levels and refused writes. Ten more check the metrics: totals, per rule and per area, medians, and only the signed-in user's areas. Ten check late and missing syncs, including that a quiet block is a rest day, not a missing sync.
+Nine of them read a small made-up HCM database: day limits, duplicates, other campaigns, missing boundary levels and refused writes. Ten more check the metrics: totals, per rule and per area, medians, and only the signed-in user's areas. Ten check late and missing syncs, including that a quiet block is a rest day, not a missing sync. Sixteen check stock: each limit, returns, a product never issued, stock not yet accepted, stock in the bag during a round, when a round closes, and reading HCM's stock and task resource tables.
 
 The newest ones cover the run loop when a database is away, the working hours limit, deadlines, what anyone can do without signing in, and requests that are too large or malformed.
 
@@ -107,6 +108,6 @@ Run `npm test` in the `fieldwatch-ui` folder. The 19 tests cover sign-in, read-o
 ## Roadmap
 
 1. Deploy the dashboard next to the engine, then finish one full journey from a real flag to a closed one.
-2. Add the remaining checks, starting with load mismatch, and connect a real mail server.
+2. Add the outside the area check, and connect a real mail server.
 3. Add the dashboard, AI wording and suggested limits from dismissal reasons.
 4. After the hackathon: read HCM's live events instead of replaying a day.
