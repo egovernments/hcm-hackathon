@@ -79,9 +79,6 @@ cd team-unknown/docs
    Check that the published password does not open `cm`.
    The demo supervisors are made when the day first loads, only if the `assignment` table is empty.
 
-**The engine moved** on 22 December from `field-watch/engine` to `team-unknown/fieldwatch`, and this guide from `field-watch` to `team-unknown/docs`. If you deployed before that, move your settings once after `git pull`, from the top of the repository:
-`mkdir -p team-unknown/fieldwatch/secrets && mv team-unknown/field-watch/engine/secrets/engine.env team-unknown/fieldwatch/secrets/`
-
 To update the engine, run `git pull`, then `cd team-unknown/fieldwatch && hack-deploy api --mem 2Gi` again.
 If your `engine.env` is older than this guide, go through step 1 again first: the tester needs its own entry in `FIELDWATCH_AUTH_USERS`,
 and the demo password must not be the published one. Repeat the checks of step 3 after every update.

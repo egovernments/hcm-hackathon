@@ -1,2 +1,10 @@
-# The old folder, now fieldwatch and fieldwatch-ui: never commit settings or build output left in it.
-/field-watch/
+# In every folder here: no passwords, campaign data or build output in this public repository.
+.env
+engine.env
+secrets/
+*.csv
+*.tsv
+*.parquet
+target/
+node_modules/
+.recall/
