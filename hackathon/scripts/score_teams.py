@@ -24,6 +24,8 @@ AREAS = [("code_quality", 20, "code quality"), ("builds", 15, "builds"),
          ("commit_quality", 10, "commit quality"), ("hygiene", 10, "hygiene"),
          ("progress", 10, "steady progress")]
 MIN_COMMITS = 5          # agreed bar: "5 commits + 1 build"
+# Kickoff, 10:00 IST on 22 Dec. Steady progress is measured against this.
+START = datetime(2026, 12, 22, 4, 30, tzinfo=timezone.utc)
 REQUIRE_BUILD = False    # see README: would bar every team until CI exists
 BOTS = {"dependabot[bot]", "github-actions[bot]", "renovate[bot]"}
 # Our own dashboard workflows run on every branch and must never be mistaken
@@ -231,20 +233,33 @@ def score_team(slug, name, usecase):
         tips.append(("Open a pull request — no approval needed", 3))
     area("hygiene", 10, hy, "; ".join(hn) or "clean")
 
-    # 7. Steady progress 10 — work spread across the event, measured from a
-    #    team's FIRST commit so a late start is not punished twice.
-    hours = sorted({c["commit"]["author"]["date"][:13] for c in commits})
-    blocks = len({h[:13] for h in hours})
-    span = max(1, len(hours))
-    pr_pts = min(10, round(10 * blocks / max(3, min(8, span))))
+    # 7. Steady progress 10 — share of the elapsed event, in three-hour
+    #    blocks, in which the team committed. Measured from the team's FIRST
+    #    commit so a late start is not punished twice. The earlier version
+    #    compared a team's active hours against its own span, which awarded
+    #    full marks to anyone active in three distinct hours: 29 commits in
+    #    one hour plus two taps later scored the same as working throughout.
+    def block_of(iso):
+        dt = datetime.strptime(iso, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+        return int((dt - START).total_seconds() // 3600 // 3)
+
+    now = datetime.now(timezone.utc)
+    stamps = sorted(c["commit"]["author"]["date"] for c in commits)
+    first_b = block_of(stamps[0])
+    now_b = int((now - START).total_seconds() // 3600 // 3)
+    available = max(1, now_b - first_b + 1)
+    active = len({block_of(t) for t in stamps})
+    pr_pts = min(10, round(10 * active / available))
     if pr_pts < 10:
         tips.append(("Keep committing through the event, not in one burst",
                      10 - pr_pts))
-    area("progress", 10, pr_pts, f"active in {blocks} separate hours")
+    area("progress", 10, pr_pts,
+         f"active in {active} of {available} three-hour blocks since you started")
 
     possible = sum(a["max"] for a in areas.values())
     got = sum(a["score"] for a in areas.values())
     total = round(100 * got / possible) if possible else 0
+    counted = sum(1 for a in areas.values() if a["max"])
 
     ranked = len(commits) >= MIN_COMMITS and adds > 0 \
              and (bool(team_runs) or not REQUIRE_BUILD)
@@ -252,6 +267,7 @@ def score_team(slug, name, usecase):
         "slug": slug, "name": name, "usecase": usecase,
         "ranked": ranked, "total": total if ranked else None,
         "areas": areas, "flags": flags,
+        "counted_areas": counted, "total_areas": len(AREAS),
         "next": [{"do": d, "worth": w}
                  for d, w in sorted(tips, key=lambda x: -x[1])[:3] if w > 0],
         "stats": {"commits": len(commits), "files": len(authored), "added": adds},
