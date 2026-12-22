@@ -26,7 +26,7 @@ Say it first and last. Everything else in the demo is evidence for it.
 | The sample service is up (walk-through) | `cd six-pm-sharp && python3 -m service`, then `http://localhost:8080/health` answers `"status": "ok"` and `"data_source": "sample"` |
 | The deployed service is up (proof) | `https://spare1.hack.digit.org/health` answers `"status": "ok"` and `"data_source": "postgres"` |
 | You know which data each tab is on | **Say what `/health` shows; never say "real data" on a tab that says `sample`** |
-| A clean start | Decisions and plan versions are now stored and come back on reload, so a reload does not clear them. Start each day again before the demo: on sample data `POST /api/days/2/reset`; on real data the reset is still being built `[changes]` |
+| A clean start | Decisions and plan versions are now stored and come back on reload, so a reload does not clear them. Start each day again before the demo: on sample data `POST /api/days/2/reset`; on the deployed address open `/?reset=1` |
 | Browser | One window, zoom 100%. Tab 1: local, Day 2. Tab 2: the deployed address, Close the day, Day 2. A third tab at phone width if you show step 9 |
 | Tests | `python3 -m unittest discover -s tests` passes (97 tests on 23 December) |
 | Fallback | A recording of this walk-through is open in another window (§5) |
@@ -68,7 +68,7 @@ One person speaks, one person clicks. The person who clicks does not speak.
 
 | Question | Answer |
 |---|---|
-| Is this on real campaign data? | The deployed service is: it reads aggregates from the shared database, read-only, for one ward and four days of one campaign. Team totals for Day 2 were checked by hand against a separate query. The walk-through itself is on sample figures. Not read on real data: missed children and another team in the area; "Today so far" is greyed out there `[changes]` |
+| Is this on real campaign data? | The deployed service is: it reads aggregates from the shared database, read-only, for one ward and four days of one campaign. Team totals for Day 2 were checked by hand against a separate query. The walk-through itself is on sample figures. Not read on real data: missed children and another team in the area; Campaign summary is switched off there `[changes]` |
 | Is this machine learning? | No. Nine written rules with stated thresholds, so every recommendation can be explained and repeated. |
 | What happens if a device never syncs? | We warn and do not block. The plan is labelled as based on incomplete data, and a late sync updates it on the next run. |
 | Does it change anything in HCM? | No. It reads aggregates and writes only to its own store. |
@@ -97,8 +97,7 @@ Do not fix anything in front of the audience.
 | 3:25 summaries | W2-02 and W2-03 are built in the service. On sample data the screen still shows the mock's wording; on real data the Day summary is drawn from the API | On the sample tab say "shown from the mock" if asked |
 | 3:50 "only two risks" | Missed children or another team's area is read on real data | Read the risks that are on the screen |
 | 3:50 figures | Any change to the read layer or the rules | Read what the screen shows. Recount the tests |
-| §2 clean start on real data | The real-data reset lands | The reset address, before each rehearsal |
-| 0:25 and 0:45 "Today so far" | W1-11 is done | Until then show it on the sample tab only; it is greyed out on real data |
+| 0:25 and 0:45 "Today so far" | **Done 23 December (W1-11).** On real data it reads the service, as of 14:00 | No change: the walk-through shows it on the sample tab |
 
 Check this table again on the morning of 24 December, against plan.md §3.1.
 
