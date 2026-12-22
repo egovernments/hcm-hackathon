@@ -1,0 +1,61 @@
+# The calendar service must exist when this starts: nginx looks up its name once, at start-up.
+server {
+    listen ${PORT};
+    server_name _;
+    underscores_in_headers on;
+    client_max_body_size 50m;   # boundary and target sheets go through the filestore proxy
+    # Behind the sandbox ingress: redirects must be relative, or they carry our internal port.
+    absolute_redirect off;
+
+    gzip on;
+    gzip_proxied any;
+    gzip_vary on;
+    gzip_types text/plain text/css application/json application/javascript text/xml application/xml text/javascript image/svg+xml;
+
+    location = / { return 302 /console/; }
+    location = /console { return 301 /console/; }
+
+    # The sandbox's home cards and menu (access-control actions in MDMS) link to /workbench-ui/,
+    # the shared build with the campaign screens. Our console build has the same modules
+    # (Workbench, Campaign), so keep people in our build: /workbench-ui/x -> /console/x.
+    location = /workbench-ui { return 302 /console/; }
+    location /workbench-ui/ {
+        rewrite ^/workbench-ui/(.*)$ /console/$1 redirect;
+    }
+
+    # Hashed bundles: cache for a long time; the build ships .gz copies.
+    location ~* ^/console/.+\.(js|css|png|jpg|jpeg|gif|svg|ico|woff2?|ttf|eot)$ {
+        root /var/web;
+        gzip_static on;
+        expires 30d;
+        add_header X-Content-Type-Options "nosniff" always;
+        try_files $uri =404;
+    }
+
+    # The single-page app: unknown paths under /console/ get index.html, never cached.
+    location /console/ {
+        root /var/web;
+        gzip_static on;
+        expires -1;
+        add_header X-Frame-Options "SAMEORIGIN" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        try_files $uri $uri/ /console/index.html;
+    }
+
+    # The calendar backend (campaign-calendar-service). Its own context path is /campaign-calendar,
+    # so the path is passed on unchanged. Used by the "share on the shared calendar?" step at Create.
+    location /campaign-calendar/ {
+        proxy_pass ${CALENDAR_SERVICE_URL};
+        proxy_read_timeout 60s;
+    }
+
+    # Everything else is the shared sandbox HCM, so the console works exactly as it does there.
+    location / {
+        proxy_pass ${HCM_URL};
+        proxy_ssl_server_name on;
+        proxy_set_header Origin "";          # same-origin for HCM, so its CORS rules never apply
+        proxy_redirect ${HCM_URL}/ /;
+        proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
+    }
+}

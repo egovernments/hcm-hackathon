@@ -1,0 +1,15 @@
+# Secrets: never commit. .env.example is the only env file in git.
+.env
+.env.*
+!.env.example
+
+node_modules/
+data/
+*.sqlite
+*.sqlite3
+*.db
+.DS_Store
+
+# Console build output (made by console/build.sh, shipped with ./deploy.sh --local console console)
+console/build/
+console/.build-backup/
