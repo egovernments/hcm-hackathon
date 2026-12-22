@@ -10,6 +10,18 @@
   explanation: "{measured} deliveries were recorded in {window_minutes} minutes. The limit is {threshold}."
   innocent_reason: Records may have been entered together after the visits.
   enabled: true
+# The ages come from the campaign's project type in HCM: SPAQ 1 for 3 to 11 months, SPAQ 2 for 12 to 59 months, or for
+# azithromycin 4 ml for 5 to 11 months. A campaign without ages there, such as bednets, gets no flags.
+# On the real campaign day 399 of 2,973 workers had at least one such child, and 196 had more than 2.
+- id: R-DOSE-01
+  version: 1
+  check: medicine_age
+  title: Medicine or dose does not match the child's age
+  severity: high
+  params: {max_children: 2, tolerance_months: 1}
+  explanation: "{measured} children were given a medicine or a dose that is not meant for their age. The limit is {threshold}."
+  innocent_reason: The birth date may have been entered wrongly, or the wrong medicine picked in the app while the right one was given.
+  enabled: true
 - id: R-AREA-01
   version: 1
   check: outside_area

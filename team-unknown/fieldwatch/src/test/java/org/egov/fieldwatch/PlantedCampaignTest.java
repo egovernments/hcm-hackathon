@@ -38,7 +38,7 @@ class PlantedCampaignTest {
 
     private static EmbeddedPostgres postgres;
     private static final Map<String, List<String>> EXPECTED = new TreeMap<>();
-    private static final List<Object[]> TASKS = new ArrayList<>(), PACKS = new ArrayList<>(), STOCK = new ArrayList<>();
+    private static final List<Object[]> TASKS = new ArrayList<>(), PACKS = new ArrayList<>(), STOCK = new ArrayList<>(), BORN = new ArrayList<>();
 
     @Autowired EngineRunner engine;
     @Autowired JdbcClient flags;
@@ -88,6 +88,11 @@ class PlantedCampaignTest {
             task(other, "other", "other-" + i, GIVEN, at, at + HOUR, "1", 1);
             task(clock, "f1", "clock-" + i, GIVEN, at, at - HOUR, "1", 0);
         }
+
+        // Medicine for another age: more than 2 children, with one month to spare. P1 is for 3 to 11 months.
+        children(worker("3 older children got the baby tablet", "R-DOSE-01"), 3, 24);
+        children(worker("only 2 older children"), 2, 24);
+        children(worker("a month outside the range"), 5, 12);
 
         // Unusual hours: more than 4 before 05:00 or from 22:00
         String late = worker("5 after ten at night", "R-HOURS-01"), four = worker("exactly 4 after ten at night");
@@ -163,6 +168,15 @@ class PlantedCampaignTest {
         for (int i = 0; i < count; i++) one(worker, START + 18 * HOUR + i * apart);
     }
 
+    /** Children of this age who got medicine P1 today. */
+    private static void children(String worker, int count, int months) {
+        for (int i = 0; i < count; i++) {
+            long at = START + 14 * HOUR + i * 5 * MINUTE;
+            one(worker, at);
+            BORN.add(new Object[] {worker + at, LocalDate.of(2026, 1, 15).minusMonths(months)});
+        }
+    }
+
     /** One delivery today that used this many packs. */
     private static String gave(String name, int packs, String... rules) {
         task(named(name, rules), "f1", name, GIVEN, START + 9 * HOUR, START + 10 * HOUR, "1", packs);
@@ -222,10 +236,14 @@ class PlantedCampaignTest {
                     projectbeneficiaryclientreferenceid text, clientcreatedtime bigint, createdtime bigint, additionaldetails jsonb, isdeleted boolean);
                 CREATE TABLE aa.task_resource (id text, tenantid text, taskid text, productvariantid text, quantity numeric, isdelivered boolean,
                     createdtime bigint, createdby text, isdeleted boolean);
+                CREATE TABLE aa.project_beneficiary (clientreferenceid text, beneficiaryclientreferenceid text);
+                CREATE TABLE aa.individual (clientreferenceid text, dateofbirth date);
                 CREATE TABLE aa.stock (tenantid text, productvariantid text, referenceidtype text, transactiontype text, referenceid text, sendertype text,
                     receivertype text, receiverid text, senderid text, quantity bigint, createdtime bigint, additionaldetails jsonb, isdeleted boolean);
                 INSERT INTO aa.eg_cm_campaign_details VALUES ('aa', 'CMP-1', 'root', 'ADMIN'), ('aa', 'CMP-2', 'root2', 'ADMIN');
-                INSERT INTO aa.project VALUES ('root', 'aa', NULL, '{}'), ('other', 'aa', 'root2.other', '{}');
+                INSERT INTO aa.project VALUES ('root', 'aa', NULL, '{"projectType": {"cycles": [{"deliveries": [{"doseCriteria": [
+                    {"condition": "3<=ageandage<=11", "ProductVariants": [{"productVariantId": "P1", "quantity": 1}]}]}]}]}}'),
+                    ('other', 'aa', 'root2.other', '{}');
                 INSERT INTO aa.project_address VALUES ('other', 'f1');
                 """).update();
         Map<String, Integer> targets = Map.of("e1", 500, "e2", 500, "e3", 500, "f1", 10, "g1", 10);
@@ -244,6 +262,8 @@ class PlantedCampaignTest {
         db.batchUpdate("""
                 INSERT INTO aa.task_resource (taskid, tenantid, productvariantid, isdelivered, quantity, createdtime, createdby)
                 VALUES (?, 'aa', 'P1', true, ?, ?, ?)""", PACKS);
+        db.batchUpdate("INSERT INTO aa.individual VALUES (?, ?)", BORN);
+        db.update("INSERT INTO aa.project_beneficiary SELECT clientreferenceid, clientreferenceid FROM aa.individual");
         // The usual cases get exactly the stock they give out, so only the planted stock cases differ.
         List<String> own = STOCK.stream().map(s -> (String) ("STAFF".equals(s[1]) ? s[4] : s[3])).toList();
         PACKS.stream().map(p -> (String) p[3]).distinct().filter(w -> !own.contains(w) && !"never received any".equals(w)).forEach(w ->

@@ -98,11 +98,18 @@ public class HcmDatabase {
      * minutes for a big state. A worker can be in two groups, so the caller adds up the rows of the same worker.
      */
     public <T> List<T> queryByAccount(String sql, int groupSize, RowMapper<T> row) {
+        return queryByAccount(sql, groupSize, Map.of(), row);
+    }
+
+    /** The same, with values of the caller's own. */
+    public <T> List<T> queryByAccount(String sql, int groupSize, Map<String, Object> more, RowMapper<T> row) {
         List<String> all = query(ACCOUNTS, (rs, n) -> rs.getString("id"));
         List<T> found = new ArrayList<>();
         for (int from = 0; from < all.size(); from += Math.min(groupSize, all.size())) {
             List<String> group = all.subList(from, (int) Math.min((long) from + groupSize, all.size()));
-            found.addAll(query(sql, Map.of("accounts", group.toArray(String[]::new)), row));
+            Map<String, Object> values = new HashMap<>(more);
+            values.put("accounts", group.toArray(String[]::new));
+            found.addAll(query(sql, values, row));
         }
         return found;
     }
