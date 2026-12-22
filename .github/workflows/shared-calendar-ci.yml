@@ -42,6 +42,14 @@ jobs:
     defaults:
       run:
         working-directory: shared-health-campaign-calendar/Backend/campaign-calendar-service
+    env:
+      # Maven Central answers "429 Too Many Requests" to busy GitHub runners. Wait and retry instead of failing:
+      # up to 6 retries, starting 15 s apart (Maven Resolver 1.9.16+, in every Maven 3.9 release since 3.9.5).
+      MAVEN_ARGS: >-
+        -B -ntp
+        -Daether.connector.http.retryHandler.count=6
+        -Daether.connector.http.retryHandler.interval=15000
+        -Daether.connector.http.retryHandler.serviceUnavailable=429,503
     steps:
       - name: Checkout code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -56,8 +64,20 @@ jobs:
           cache: maven
           cache-dependency-path: shared-health-campaign-calendar/Backend/campaign-calendar-service/pom.xml
 
+      # Downloads only, tried up to 3 times a minute apart, so a rate limit never fails the build. Test failures
+      # are not retried: they only happen in the next step.
+      - name: Download dependencies
+        run: |
+          mvn -v
+          for attempt in 1 2 3; do
+            mvn dependency:go-offline && exit 0
+            echo "Download attempt $attempt failed; trying again in 60 s"
+            sleep 60
+          done
+          exit 1
+
       - name: Build and run unit tests
-        run: mvn -B -ntp verify
+        run: mvn verify
 
   ui:
     name: UI (campaign-manager shared calendar)
