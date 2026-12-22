@@ -83,13 +83,15 @@ curl -sL -o /dev/null -w "%{http_code}\n" "https://$HOST/docs"      # 200, the p
 
 ## Tests
 
-Run `mvn verify` in the engine folder. It runs the tests, a linter and a code analysis with security rules. All of them pass, more than 240 today. They cover the check's limits, the full flag cycle, refused moves, conflicting edits, filters, browser access from the dashboard, an audit trail that cannot be changed, sign-in and lockout, access by area, acting only once escalated, and demo supervisors.
+Run `mvn verify` in the engine folder. It runs the tests, a linter and a code analysis with security rules. All of them pass, more than 260 today. They cover the check's limits, the full flag cycle, refused moves, conflicting edits, filters, browser access from the dashboard, an audit trail that cannot be changed, sign-in and lockout, access by area, acting only once escalated, and demo supervisors.
 
 Ten of them cover alert timing, digests, retries, escalation and the exact message the HCM mail service reads. We also replayed the real campaign day at high speed for one area, with the released `egov-notification-mail` image and a test inbox: all 69 alerts arrived once.
 
 Nine of them read a small made-up HCM database: day limits, duplicates, other campaigns, missing boundary levels and refused writes. Ten more check the metrics: totals, per rule and per area, medians, and only the signed-in user's areas. Ten check late and missing syncs, including that a quiet block is a rest day, not a missing sync. Sixteen check stock: each limit, returns, a product never issued, stock not yet accepted, stock in the bag during a round, when a round closes, and reading HCM's stock and task resource tables.
 
 One test runs the whole engine, with the real rules file, on a made-up campaign of 31 cases with known answers. Each limit has a case just over it, which must be flagged, and one just under it, which must not.
+
+We also test the tests: a tool breaks the check classes in 422 small ways, one at a time. The tests notice 401 of them (95%). The others mostly lead to the same flags.
 
 The newest ones cover the run loop when a database is away, the working hours limit, deadlines, what anyone can do without signing in, and requests that are too large or malformed.
 
