@@ -1,0 +1,43 @@
+import { render, screen } from "@testing-library/react";
+import HoverCard from "../../../src/features/calendar-view/HoverCard";
+import { campaign, countryName, day } from "./fixtures";
+
+const today = day("2027-02-03");
+
+describe("HoverCard", () => {
+  beforeEach(() => {
+    window.innerWidth = 1000;
+    window.innerHeight = 800;
+  });
+
+  it("shows the campaign's name, type, dates, places and source", () => {
+    render(<HoverCard c={campaign({ areas: ["Kano"] })} x={300} y={100} today={today} countryName={countryName} />);
+    const card = screen.getByRole("tooltip");
+    expect(card).toHaveTextContent("Polio NID");
+    expect(card).toHaveTextContent("SHCC_DISEASE_POLIO_SHORT · nOPV2");
+    expect(card).toHaveTextContent("Kano, Nigeria");
+    expect(card).toHaveTextContent("SHCC_TONE_RUNNING_NOW");
+    expect(card.style.top).toBe("116px");
+  });
+
+  it("says when a campaign starts or finished, and counts its rounds", () => {
+    const rounds = [
+      { s: day("2027-03-01"), e: day("2027-03-02") },
+      { s: day("2027-04-01"), e: day("2027-04-02") },
+    ];
+    const { rerender } = render(<HoverCard c={campaign({ rounds })} x={10} y={100} today={today} countryName={countryName} />);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("SHCC_STARTS_IN_N_DAYS_MANY");
+    expect(screen.getByRole("tooltip")).toHaveTextContent("SHCC_N_ROUNDS_MANY");
+    rerender(<HoverCard c={campaign()} x={10} y={100} today={day("2027-03-01")} countryName={countryName} />);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("SHCC_FINISHED");
+  });
+
+  it("stays inside the window and opens upwards near the bottom", () => {
+    render(<HoverCard c={campaign({ intervention: "" })} x={995} y={700} today={today} countryName={countryName} />);
+    const card = screen.getByRole("tooltip");
+    expect(card.style.left).toBe(`${1000 - 290 - 12}px`);
+    expect(card.style.top).toBe("");
+    expect(card.style.bottom).toBe("116px");
+    expect(card).not.toHaveTextContent("·");
+  });
+});
