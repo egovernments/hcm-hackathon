@@ -58,16 +58,26 @@ export const fetchHcm = async (hcm = config.hcm) => {
   return { districts, campaigns };
 };
 
-/** Saves an HCM snapshot. A campaign that has gone from HCM is marked cancelled, not deleted. */
-export const applyHcm = (store, { districts, campaigns }, options) => {
+/**
+ * Saves an HCM snapshot. A campaign that has gone from HCM is marked cancelled, not deleted. When the caller
+ * keeps a `missing` set, that takes two reads in a row, so one bad answer does not announce a cancellation.
+ */
+export const applyHcm = (store, { districts, campaigns: all }, { exclude = null, missing = null, ...options }) => {
+  const campaigns = exclude ? all.filter((c) => !exclude.test(c.campaignName || "")) : all;
   store.saveDistricts(districts);
   const org = store.systemOrg("HCM");
   const records = campaigns.map((c) => fromHcm(c, { ...options, districts })).filter(Boolean);
   const seen = new Set(records.map((r) => r.reference));
-  const counts = { created: 0, updated: 0, unchanged: 0, skipped: campaigns.length - records.length, removed: 0 };
+  const counts = { created: 0, updated: 0, unchanged: 0, skipped: campaigns.length - records.length, removed: 0, hidden: all.length - campaigns.length };
   store.transaction(() => {
     records.forEach((r) => counts[store.saveCampaign(org.id, r).result]++);
+    // Hidden is not cancelled: drop our copy without telling anyone
+    if (exclude) all.filter((c) => !campaigns.includes(c)).forEach((c) => store.run("DELETE FROM campaigns WHERE org_id = ? AND reference = ?", org.id, c.campaignNumber || c.id));
+    // Their overlaps go too: hiding a campaign must not count as having acted on them
+    if (exclude) store.run("DELETE FROM overlaps WHERE substr(key, 1, instr(key, '|') - 1) NOT IN (SELECT id FROM campaigns) OR substr(key, instr(key, '|') + 1) NOT IN (SELECT id FROM campaigns)");
+    seen.forEach((reference) => missing?.delete(reference));
     store.all("SELECT id, reference FROM campaigns WHERE org_id = ? AND status <> 'cancelled'", org.id).filter((r) => !seen.has(r.reference)).forEach((r) => {
+      if (missing && !missing.has(r.reference)) { missing.add(r.reference); return; }
       store.run("UPDATE campaigns SET status = 'cancelled', updated = ? WHERE id = ?", Date.now(), r.id);
       counts.removed++;
     });
