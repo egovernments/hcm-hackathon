@@ -1,0 +1,6 @@
+**/node_modules
+**/dist
+web/build
+**/.env
+web/public/globalConfigs.hack.js
+web/public/globalConfigs.demo.js

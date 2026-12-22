@@ -10,6 +10,7 @@ import Inbox from "./Inbox";
 import ReportsListPage from "./ReportsListPage";
 import ReportDetailPage from "./ReportDetailPage";
 import UserActivity from "../../components/UserActivityTracking/UserActivity";
+import NextBestAction from "./NextBestAction";
 
 const ProjectBreadCrumb = ({ location }) => {
   const { t } = useTranslation();
@@ -88,6 +89,11 @@ const ProjectBreadCrumb = ({ location }) => {
     },
     {
       internalLink: "",
+      content: t("HCM_SUPERVISOR_NEXT_BEST_ACTION") === "HCM_SUPERVISOR_NEXT_BEST_ACTION" ? "Supervisor Next Best Action" : t("HCM_SUPERVISOR_NEXT_BEST_ACTION"),
+      show: Digit.Utils.locale.getTransformedLocale(location.pathname.split("/").pop()) === "NEXT_BEST_ACTION",
+    },
+    {
+      internalLink: "",
       content: t(I18N_KEYS.NAVIGATION.HCM_REPORT_DETAIL),
       show: Digit.Utils.locale.getTransformedLocale(location.pathname.split("/").pop()) === "REPORT_DETAIL",
     },
@@ -113,6 +119,7 @@ const App = ({ stateCode, userType, tenants }) => {
         <Route path="user-activity-tracking" element={<UserActivity />} />
         <Route path="campaign-reports" element={<ReportsListPage />} />
         <Route path="report-detail" element={<ReportDetailPage />} />
+        <Route path="next-best-action" element={<NextBestAction />} />
       </Routes>
     </div>
   );
