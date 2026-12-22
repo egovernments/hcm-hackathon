@@ -68,7 +68,7 @@ curl -sL -o /dev/null -w "%{http_code}\n" "https://$HOST/docs"      # 200, the p
 - Results come from real sandbox data. The automated tests use small made-up records.
 - We replay a past campaign day on a campaign clock, and checks see only records that had reached the server by then.
 - Several rows exist per dose, so we keep successful ones and count each beneficiary once per worker.
-- Worker ids are hashed inside HCM's database. Names, GPS points and child data are not read.
+- Worker and child ids are hashed inside HCM's database. Names, GPS points and birth dates never leave it.
 - The campaign day runs from midnight to midnight in the campaign's own time zone.
 - Rows are held in memory only. No data files or real campaign ids are in this repository.
 
