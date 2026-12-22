@@ -1,6 +1,7 @@
 import express from 'express';
 
 import { duplicateCheckHandler } from './duplicate/route';
+import { evidenceConfigHandler } from './evidence/route';
 import { healthHandler } from './health';
 import {
   analyseVisitHandler,
@@ -30,6 +31,7 @@ export function createApp(): express.Express {
   // a stray web/api-health file can never shadow it.
   app.get('/api/health', healthHandler);
   app.get('/api/voice/token', voiceTokenHandler);
+  app.get('/api/evidence/config', evidenceConfigHandler);
 
   // M5. Answers before the worker starts talking, so it is mounted with the
   // rest of the API rather than behind anything that could add latency.
