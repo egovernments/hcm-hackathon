@@ -1110,4 +1110,109 @@ the only contract.
 
 ## Open questions
 
-*(collected at the end, once all sections are in.)*
+Ordered by how much they would cost us to get wrong.
+
+### 1. Does `DATABASE_URL` reflect records written through `HCM_URL` during the event, or is it a static snapshot?
+
+**This decides where the duplicate check reads from, and it is the single
+most important unknown.** The organisers describe `DATABASE_URL` as
+"read-only Postgres, synthetic data", which is compatible with both readings.
+
+- If it is **live**, the SQL in section e is the best option: one round trip
+  gives the matched household *and* what was delivered to it.
+- If it is a **static snapshot**, then any door served earlier the same day —
+  by us or by another team — is invisible to it, and the duplicate check is
+  worse than useless: it would confidently say "clear" at a door we served an
+  hour ago.
+
+**Mitigation already chosen:** prefer `POST /household/v1/_search` with
+`searchRadius: 0.03`, which reads whatever database `HCM_URL` writes to and
+is therefore correct under both readings. Use the SQL only to enrich a match
+that search has already found. This needs one probe to confirm: write a
+household through `HCM_URL`, then query `DATABASE_URL` for it.
+
+### 2. Is tenant `kb` actually provisioned, and with what?
+
+**The string `kb` does not appear anywhere in this repo.** The committed
+environments use `mz`
+(`health-campaign-devops/deploy-as-code/helm/environments/health-demo.yaml:211`)
+and `default`. An unprovisioned tenant surfaces as `InvalidTenantIdException`
+→ `TENANT_ID_INVALID`. Unknown until we can call the sandbox.
+
+Downstream of this: which project exists for `kb`, which product variants,
+which boundary codes, and which hierarchy (the services default to
+`HCM-Moz-Hierarchy`).
+
+### 3. Is the project's `beneficiaryType` `HOUSEHOLD` or `INDIVIDUAL`?
+
+`ProjectBeneficiary.beneficiaryId` is polymorphic and the request does not say
+which it is — it is resolved from the project type's `beneficiaryType` read
+from MDMS (`BeneficiaryValidator.java:131-140`). A bed-net campaign that
+registers households and one that registers individuals produce **completely
+different record shapes** from the same conversation. Dastak must read this
+before it can file anything.
+
+### 4. Which validation flags are on in the sandbox?
+
+Two flags change what is accepted, and both default to `false` in the repo:
+
+- `project.relationship.validation`
+  (`HCS/project/src/main/resources/application.properties:194`) — when off,
+  tasks and beneficiaries are accepted whose parents do not exist, and
+  `productVariantId` is not checked.
+- `household.member.relationship.validation`
+  (`HouseholdMemberConfiguration.java:46-47`) — when off, a member persists
+  with `householdId` and `individualId` **left unset** if the parents have not
+  landed yet. That is a silent data-quality failure, not an error.
+
+Dastak sends payloads valid under the strict reading either way, but we
+cannot verify the second failure mode without knowing the flag.
+
+### 5. Does the sandbox's no-resource status list include `INELIGIBLE`?
+
+In-repo it does not
+(`HCS/project/src/main/resources/application.properties:190`), which means
+the reference app's own ineligible tasks should be rejected on upsync. There
+is exactly one definition of this property and no override in
+`health-campaign-devops/`. Our `hcmOutcomes.ineligible` sends resources,
+which is correct under the in-repo reading and **wrong** if the sandbox has
+patched the list. One probe settles it.
+
+### 6. Does the gateway overwrite `RequestInfo.userInfo` from the token?
+
+The zuul source is not in the repo — only its Helm chart. If the gateway
+enriches `userInfo` from the auth token, we can send it as null; if it only
+validates `authToken` and passes the body through, omitting `userInfo.uuid`
+causes an **NPE in household, individual and project** (they do not null-guard,
+unlike `worker-registry` and `referralmanagement`). Dastak always sends a full
+`userInfo`, which is safe under both readings, but this determines whether a
+500 we see is our fault.
+
+### 7. Which roles can create households, individuals and tasks?
+
+No `ACCESSCONTROL-ROLEACTIONS` MDMS data is in the repo, so the role→action
+mapping enforced at the gateway is unknown. The only role check in service
+code is `COMMUNITY_CREATOR` for `COMMUNITY` households
+(`HCommunityValidator.java:43-56`). We will find out at first call.
+
+### 8. Smaller unknowns
+
+- **`HCM.HOUSEHOLD_MEMBER_RELATIONSHIP_TYPES`** — the allowed
+  `relationshipType` codes are fetched from MDMS at runtime and are not in
+  the repo. Missing master = the **whole request fails**
+  (`HmRelationshipTypeValidator.java:84-86`). Dastak omits
+  `memberRelationships` entirely until these are known.
+- **`HCM.REFERRAL_REASONS`** — the real list is runtime MDMS. The four
+  fallback codes are from the app's hardcoded enum, not a master file.
+- **Token refresh.** No client in the repo issues a `refresh_token` grant, so
+  that request shape is unverified. Access tokens last 7 days in the
+  committed env, so this may never matter during the event.
+- **`address.locationaccuracy` is `int` in the DDL** but `Double` in the
+  model, so the accuracy we send is rounded on write.
+- **Which boundary hierarchy level `localitycode` should hold.** By
+  convention the lowest (village), but no validator enforces a level.
+- **Three persister defects found in `referral-management-persister.yml`**
+  (`referralCode` never written, swapped bind order on the referral UPDATE,
+  `localityCode` dropped for HFReferral). The deployed persister is loaded
+  from an external config repo not in this snapshot, so these may not be live.
+  They only affect referral read-back, not our writes.
