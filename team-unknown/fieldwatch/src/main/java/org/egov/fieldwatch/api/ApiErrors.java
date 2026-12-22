@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -14,9 +15,10 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 
 @RestControllerAdvice
 class ApiErrors {
+    /** Always JSON, also when the caller asked for a stream of events. */
     @ExceptionHandler
     ResponseEntity<Dto.ErrorBody> known(ApiException e) {
-        return ResponseEntity.status(e.status).body(e.body);
+        return ResponseEntity.status(e.status).contentType(MediaType.APPLICATION_JSON).body(e.body);
     }
 
     @ExceptionHandler

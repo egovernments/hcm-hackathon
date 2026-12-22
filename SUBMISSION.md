@@ -46,6 +46,7 @@ A field supervisor who looks after many health workers in one area. Today unusua
 | Sign-in and access by area | Works on the sandbox. Each user sees only their areas; a district supervisor can act on a flag only once it is escalated to them |
 | Demo supervisors | Works on the sandbox: one per block and district, and a campaign manager, made from the campaign's areas |
 | Metrics: counts, dismissal rate and median times, per rule and per area, for the user's own areas | Works on the sandbox. Waiting times stay empty there, because the campaign clock stands at the end of the day |
+| Live updates: `GET /api/stream` tells an open dashboard which flags changed, for the user's own areas only | Works on a laptop, on a real campaign day with the clock running. The dashboard still refreshes on a timer |
 | Email alerts and escalation | Works on a laptop through HCM's own `egov-notification-mail` and a test inbox, with the campaign clock running. No real mail server is connected yet, and nothing escalates on the sandbox while its clock stands still |
 | React dashboard | Works, run locally: sign-in, flag list, flag card and every move. The map, rules, replay and scoreboard screens wait for engine calls |
 | AI wording and suggested limits | Planned |
