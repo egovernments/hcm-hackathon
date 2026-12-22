@@ -1,15 +1,20 @@
 // One function per call in api-contract/openapi.yaml. Screens never call
 // fetch directly, so swapping the mock for the engine changes nothing here.
 
-import { LOCAL_SESSION, api, query } from "../http.js";
+import { LOCAL_SESSION, USE_MOCK, api, query } from "../http.js";
+import * as engine from "./engineSession.js";
 import * as local from "./localSession.js";
 
+/** Who keeps the session outside the full mock; null when the contract's own calls do. */
+const session = USE_MOCK ? (LOCAL_SESSION ? local : null) : engine;
+
 export const FieldWatchService = {
-  // Session (kept in the tab while the engine has no sign-in)
+  // Session. The engine takes { userId, password }; the mocks take a demo user's id.
   demoUsers: () => (LOCAL_SESSION ? local.demoUsers() : api("GET", "/api/demo-users")),
-  login: (userId) => (LOCAL_SESSION ? local.login(userId) : api("POST", "/api/login", { user_id: userId })),
-  logout: () => (LOCAL_SESSION ? local.logout() : api("POST", "/api/logout")),
-  me: () => (LOCAL_SESSION ? local.me() : api("GET", "/api/me")),
+  login: (who) => (session ? session.login(who) : api("POST", "/api/login", { user_id: who })),
+  logout: () => (session ? session.logout() : api("POST", "/api/logout")),
+  me: () => (session ? session.me() : api("GET", "/api/me")),
+  health: engine.health,
 
   // API set 2: anomaly details
   flags: (filters = {}, cursor) => api("GET", `/api/flags${query({ ...filters, cursor })}`),

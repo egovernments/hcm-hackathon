@@ -1,4 +1,4 @@
-import { MOCK_PROFILE, USE_MOCK, apiBase } from "../http.js";
+import { MOCK_PROFILE, USE_MOCK, apiBase, hasToken } from "../http.js";
 
 /**
  * Listen for live changes (GET /api/stream). Calls onEvent({ type, data })
@@ -25,6 +25,13 @@ export function openStream(onEvent, onStatus = () => {}) {
       closed = true;
       stop();
     };
+  }
+
+  if (hasToken()) {
+    // Engine sign-in puts a token in the Authorization header, which
+    // EventSource cannot send, so the engine would refuse the stream.
+    const timer = setTimeout(() => onStatus("polling"), 0);
+    return () => clearTimeout(timer);
   }
 
   const source = new EventSource(`${apiBase()}/api/stream`, { withCredentials: true });

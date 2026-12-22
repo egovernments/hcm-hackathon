@@ -5,6 +5,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
+import { areaShort } from "../utils/format.js";
 import "leaflet/dist/leaflet.css";
 
 const TILE_URL = import.meta.env.VITE_MAP_TILE_URL || "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
@@ -52,6 +53,7 @@ export function AreaMap({ areas, counts = [], selectedArea, highlightArea, onSel
       observer.disconnect();
       map.current.remove();
       map.current = null;
+      tiles.current = null; // they belonged to the removed map
       fitted.current = false;
     };
   }, []);
@@ -162,8 +164,8 @@ export function AreaTable({ counts = [], selectedArea, onSelectArea }) {
           {counts.map((a) => (
             <tr key={a.area_path} className={selectedArea === a.area_path ? "live" : ""}>
               <td>
-                <button type="button" className="fw-btn link" aria-pressed={selectedArea === a.area_path} onClick={() => onSelectArea(selectedArea === a.area_path ? "" : a.area_path)}>
-                  {a.name || a.area_path}
+                <button type="button" className="fw-btn link" title={a.area_path} aria-pressed={selectedArea === a.area_path} onClick={() => onSelectArea(selectedArea === a.area_path ? "" : a.area_path)}>
+                  {a.name || areaShort(a.area_path)}
                 </button>
               </td>
               <td className="r">{a.open}</td>

@@ -1,7 +1,8 @@
-// Home: flags, the map of the user's areas and the selected flag's card on
-// one screen (requirements doc, "What the supervisor sees").
+// Home: the user's areas, the flag list and the selected flag's card on one
+// screen (requirements doc, "What the supervisor sees"). The list and the card
+// sit side by side; the areas fold away above them.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Card } from "../../components/ui.jsx";
 import { FlagFilters, FlagList, toQuery } from "../../components/FlagList.jsx";
@@ -10,6 +11,7 @@ import { FlagPanel } from "../../components/FlagCard.jsx";
 import { useSession } from "../../components/Shell.jsx";
 import { isMissing, useAreas, useBrief, useCampaignNow, useFlagList, useRules, useSummary } from "../../hooks/fieldwatch/index.js";
 import { RULE_OPTIONS } from "../../utils/constants.js";
+import { areaShort } from "../../utils/format.js";
 
 const DEFAULT_FILTERS = { view: "open", severity: "", rule_id: "", area: "", escalated: false };
 const EMPTY_BY_VIEW = { open: "No open flags in your areas.", closed: "No closed flags yet.", dismissed: "No dismissed flags.", all: "No flags in your areas yet." };
@@ -66,47 +68,79 @@ function Overview({ summary, brief, filters, onFilter }) {
   );
 }
 
-/** The areas as a map (when the engine serves shapes) or a table; both filter the list. */
-function AreasCard({ me, areas, counts, selectedArea, onSelectArea }) {
+const AREAS_KEY = "fw-areas-open";
+
+/**
+ * The areas as a strip above the list: a map (when the engine serves shapes)
+ * or a table, both of which filter the list. Folded at first so the list and
+ * the chosen flag come first; opening it is remembered.
+ */
+function AreasStrip({ me, areas, counts = [], selectedArea, onSelectArea }) {
   const noMap = isMissing(areas) || !!areas.error;
   const [view, setView] = useState("map");
+  const [saved, setSaved] = useState(() => localStorage.getItem(AREAS_KEY));
+  // Folded until the user opens it, so the list and the card come first.
+  const open = saved === "open";
+  const toggle = () => {
+    const next = open ? "closed" : "open";
+    localStorage.setItem(AREAS_KEY, next);
+    setSaved(next);
+  };
+  const bodyId = useId();
   const showMap = !noMap && view === "map";
+  const totalOpen = counts.reduce((n, a) => n + (a.open || 0), 0);
+  const chosen = counts.find((a) => a.area_path === selectedArea);
   return (
-    <Card aria-label={showMap ? "Map of your areas" : "Open flags per area"}>
-      <div className="fw-card-head">
-        <h2>{me.all_areas ? "Areas" : "Your areas"}</h2>
-        <div className="fw-btn-row">
-          {selectedArea && (
+    <section className="fw-card fw-areas" aria-label={me.all_areas ? "Areas" : "Your areas"}>
+      <div className="fw-areas-head">
+        <h2>
+          <button type="button" className="fw-areas-toggle" aria-expanded={open} aria-controls={bodyId} onClick={toggle}>
+            <span className="chev" aria-hidden="true" />
+            {me.all_areas ? "Areas" : "Your areas"}
+          </button>
+        </h2>
+        <span className="fw-small fw-muted">
+          {counts.length} {counts.length === 1 ? "area" : "areas"} with open flags · {totalOpen} open
+        </span>
+        {selectedArea && (
+          <span className="fw-areas-chosen">
+            List shows <b>{chosen?.name || areaShort(selectedArea)}</b>
             <button type="button" className="fw-btn link small" onClick={() => onSelectArea("")}>Show all areas</button>
+          </span>
+        )}
+        {open && !noMap && (
+          <div className="fw-segment" role="group" aria-label="Show areas as">
+            <button type="button" aria-pressed={view === "map"} onClick={() => setView("map")}>Map</button>
+            <button type="button" aria-pressed={view === "table"} onClick={() => setView("table")}>Table</button>
+          </div>
+        )}
+      </div>
+      {open && (
+        <div id={bodyId} className="fw-areas-body">
+          {isMissing(areas) && (
+            <p className="fw-small fw-muted">
+              No map yet: the engine does not serve area shapes (GET /api/areas). Choose an area below to filter the list.
+            </p>
           )}
-          {!noMap && (
-            <div className="fw-segment" role="group" aria-label="Show areas as">
-              <button type="button" aria-pressed={view === "map"} onClick={() => setView("map")}>Map</button>
-              <button type="button" aria-pressed={view === "table"} onClick={() => setView("table")}>Table</button>
+          {showMap ? (
+            <>
+              <AreaMap
+                areas={areas.data}
+                counts={counts}
+                selectedArea={selectedArea}
+                onSelectArea={onSelectArea}
+                label={`Map of ${me.display_name}'s areas, shaded by open flags. The table view has the same numbers.`}
+              />
+              <p className="fw-small fw-muted fw-mt">Counts per area, never single points. Choose an area to filter the list.</p>
+            </>
+          ) : (
+            <div className="fw-areas-table">
+              <AreaTable counts={counts} selectedArea={selectedArea} onSelectArea={onSelectArea} />
             </div>
           )}
         </div>
-      </div>
-      {isMissing(areas) && (
-        <p className="fw-small fw-muted">
-          No map yet: the engine does not serve area shapes (GET /api/areas). Areas with open flags are listed below; choose one to filter the list.
-        </p>
       )}
-      {showMap ? (
-        <>
-          <AreaMap
-            areas={areas.data}
-            counts={counts}
-            selectedArea={selectedArea}
-            onSelectArea={onSelectArea}
-            label={`Map of ${me.display_name}'s areas, shaded by open flags. The table view has the same numbers.`}
-          />
-          <p className="fw-small fw-muted fw-mt">Counts per area, never single points. Choose an area to filter the list.</p>
-        </>
-      ) : (
-        <AreaTable counts={counts} selectedArea={selectedArea} onSelectArea={onSelectArea} />
-      )}
-    </Card>
+    </section>
   );
 }
 
@@ -157,18 +191,18 @@ export default function Home() {
         filters={filters}
         onFilter={(patch) => setFilters((f) => ({ ...f, ...patch }))}
       />
-      <div className="fw-home">
-        <div className="fw-col-list">
-          <Card aria-label="Flag list">
-            <FlagFilters filters={filters} onChange={setFilters} onReset={() => setFilters(DEFAULT_FILTERS)} rules={ruleOptions} areas={areaOptions} />
-            <FlagList query={query} selectedId={selectedId} onSelect={choose} now={now} tz={tz} emptyText={emptyText(filters)} />
-          </Card>
-        </div>
-        <div className="fw-col-map">
-          <AreasCard me={me} areas={areas} counts={summary.data?.areas} selectedArea={filters.area} onSelectArea={setArea} />
-        </div>
-        <div className="fw-col-card" ref={cardRef}>
-          <FlagPanel id={selectedId} tz={tz} now={now} />
+      <div className="fw-home-stack">
+        <AreasStrip me={me} areas={areas} counts={summary.data?.areas} selectedArea={filters.area} onSelectArea={setArea} />
+        <div className="fw-home">
+          <div className="fw-col-list">
+            <Card aria-label="Flag list">
+              <FlagFilters filters={filters} onChange={setFilters} onReset={() => setFilters(DEFAULT_FILTERS)} rules={ruleOptions} areas={areaOptions} />
+              <FlagList query={query} selectedId={selectedId} onSelect={choose} now={now} tz={tz} emptyText={emptyText(filters)} />
+            </Card>
+          </div>
+          <div className="fw-col-card" ref={cardRef}>
+            <FlagPanel id={selectedId} tz={tz} now={now} />
+          </div>
         </div>
       </div>
     </>
