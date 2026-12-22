@@ -21,7 +21,7 @@
  * sections a–g.
  */
 
-import type { VisitCapture, VisitResult } from '../../contracts';
+import type { DeliveryLine, SkipRecord, VisitCapture, VisitResult } from '../../contracts';
 
 // ---------------------------------------------------------------------------
 // Auth
@@ -217,6 +217,12 @@ export interface TaskRecord {
   clientReferenceId: string;
   status: HcmTaskStatus;
   projectBeneficiaryId?: string;
+  /**
+   * What was handed over. Present on a task read back through `findVisit`,
+   * absent on the create response — which is why "the right SPAQ reached the
+   * right child" can only be proved by reading, never by writing.
+   */
+  resources?: Array<{ productVariantId: string; quantity: number; isDelivered: boolean }>;
 }
 
 export interface ReferralInput {
@@ -255,8 +261,37 @@ export interface NearbyHousehold {
 }
 
 // ---------------------------------------------------------------------------
-// writeVisit
+// writeVisit and writeSkip
 // ---------------------------------------------------------------------------
+
+/**
+ * What one child under five left behind in HCM.
+ *
+ * One of these per `DeliveryLine`. The campaign's `beneficiaryType` is
+ * `INDIVIDUAL`, so each child gets its **own** `ProjectBeneficiary`, and then
+ * either a task (delivered / refused / absent) or a referral (referred) or
+ * nothing at all (not_due — registered, no dose owed).
+ */
+export interface ChildReceipt {
+  /** Index into `VisitResult.individuals`. */
+  individualIndex: number;
+  /** The child's name, so a receipt can be read without the VisitResult. */
+  name: string;
+  status: DeliveryLine['status'];
+  /** "SPAQ 1" / "SPAQ 2". Absent on a line that owes no dose. */
+  product?: string;
+  beneficiary: BeneficiaryRecord | null;
+  /** Null for `referred` (HCM writes no task) and for `not_due`. */
+  task: TaskRecord | null;
+  /** Set only for `referred`. */
+  referral: ReferralRecord | null;
+  /**
+   * True when every record this child needed was already in HCM under the
+   * same `clientReferenceId` — i.e. this was a resend, and nothing new was
+   * created. The resend path depends on it being visible, not silent.
+   */
+  alreadyPresent: boolean;
+}
 
 /**
  * What a filed visit left behind in HCM. Returned rather than logged, because
@@ -267,11 +302,44 @@ export interface VisitReceipt {
   household: HouseholdRecord | null;
   individuals: IndividualRecord[];
   members: MemberRecord[];
-  beneficiary: BeneficiaryRecord | null;
-  task: TaskRecord | null;
-  referrals: ReferralRecord[];
+  /** One entry per child under five, in `individualIndex` order. */
+  children: ChildReceipt[];
   /** Steps deliberately not written, and why. Shown in the report, not aloud. */
   notes: string[];
+}
+
+/**
+ * What a skipped door left behind.
+ *
+ * The same five records the reference app's `closeHouseholdRegistration`
+ * transformer writes, and in the same order: household, head individual,
+ * member, beneficiary, `CLOSED_HOUSEHOLD` task with no resources.
+ */
+export interface SkipReceipt {
+  visitId: string;
+  household: HouseholdRecord | null;
+  head: IndividualRecord | null;
+  member: MemberRecord | null;
+  beneficiary: BeneficiaryRecord | null;
+  task: TaskRecord | null;
+  alreadyPresent: boolean;
+  notes: string[];
+}
+
+/**
+ * Everything HCM holds for one visit id, found by `clientReferenceId`.
+ *
+ * Two callers, and the second is the reason it is on the interface rather
+ * than in the test: `test:hcm` uses it to prove a visit landed with the right
+ * per-child statuses, and a resend uses it to report the ids of records that
+ * came back `DUPLICATE_ENTITY` and therefore carry no id in their response.
+ */
+export interface VisitLookup {
+  household: HouseholdRecord | null;
+  individuals: IndividualRecord[];
+  beneficiaries: BeneficiaryRecord[];
+  tasks: TaskRecord[];
+  referrals: ReferralRecord[];
 }
 
 // ---------------------------------------------------------------------------
@@ -319,15 +387,43 @@ export interface HcmClient {
 
   /**
    * File a whole visit, in HCM's required order:
-   * individuals → household → members → beneficiary → task → referrals.
+   * individuals → household → members → then, **per child under five**,
+   * beneficiary → task *or* referral.
    *
    * Sequential and awaited at each step, not fanned out: the member create
    * resolves its parents by `clientReferenceId`, and with
    * `household.member.relationship.validation` off a member whose parents have
    * not landed yet persists with its links silently unset — a data-quality
-   * failure that never surfaces as an error.
+   * failure that never surfaces as an error. The same ordering constraint
+   * binds the per-child pairs, because `project.relationship.validation` is ON
+   * in this sandbox: a task whose beneficiary has not landed is rejected.
+   *
+   * Idempotent. Every `clientReferenceId` is derived from `capture.visitId`
+   * and the child's `individualIndex`, so a resend after a dropped connection
+   * re-walks the same records and creates nothing new.
    */
   writeVisit(capture: VisitCapture, result: VisitResult): Promise<VisitReceipt>;
+
+  /**
+   * File a skipped door — a closed household.
+   *
+   * Written the way the reference app's `closeHouseholdRegistration`
+   * transformer writes it: household, one individual carrying `headName`,
+   * a member flagged head, a beneficiary, and a `CLOSED_HOUSEHOLD` task with
+   * no resources. **No reason goes to HCM**: the SMC campaign has no reasons
+   * configured on the closed-household outcome and no comment field to put
+   * one in, so `SkipRecord.reason` and `spokenReason` live only in Dastak's
+   * own record.
+   */
+  writeSkip(skip: SkipRecord): Promise<SkipReceipt>;
+
+  /**
+   * Everything HCM holds for a visit id, found by `clientReferenceId`.
+   *
+   * `maxIndividuals` bounds how many per-child references are asked for; the
+   * searches take arrays, so the whole lookup is five calls whatever it is.
+   */
+  findVisit(visitId: string, maxIndividuals?: number): Promise<VisitLookup>;
 }
 
 /**

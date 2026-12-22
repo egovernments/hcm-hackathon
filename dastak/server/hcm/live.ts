@@ -21,7 +21,7 @@
  * shape would break every call rather than one.
  */
 
-import type { VisitCapture, VisitResult } from '../../contracts';
+import type { SkipRecord, VisitCapture, VisitResult } from '../../contracts';
 import { loadTenantConfig } from '../../config';
 import type {
   BeneficiaryInput,
@@ -38,14 +38,22 @@ import type {
   NearbyHousehold,
   ReferralInput,
   ReferralRecord,
+  SkipReceipt,
   TaskInput,
   TaskRecord,
+  VisitLookup,
   VisitReceipt,
 } from './client';
 import { HcmError } from './client';
 import { distanceMetres } from './geo';
 import { hcmFormPost, hcmPost } from './http';
-import { clientRef, REF_SUFFIX } from './refs';
+import {
+  DEFAULT_MAX_INDIVIDUALS,
+  visitRefs,
+  writeSkip as planSkip,
+  writeVisit as planVisit,
+  type WriteContext,
+} from './write';
 
 // ---------------------------------------------------------------------------
 // Paths
@@ -158,6 +166,7 @@ interface WireTask {
   clientReferenceId?: string;
   status?: string;
   projectBeneficiaryId?: string;
+  resources?: Array<{ productVariantId?: string; quantity?: number; isDelivered?: boolean }>;
 }
 
 interface WireReferral {
@@ -699,172 +708,180 @@ export class LiveHcmClient implements HcmClient {
     );
   }
 
-  // -- writeVisit ----------------------------------------------------------
+  // -- writeVisit, writeSkip, findVisit -------------------------------------
 
   /**
-   * File a whole visit.
+   * Which project, and which product variant a spoken product name means.
    *
-   * Order is Individual → Household → HouseholdMember → ProjectBeneficiary →
-   * Task → HFReferral, each awaited before the next. The member create
-   * resolves its parents by `clientReferenceId`, and with
-   * `household.member.relationship.validation` off a member whose parents have
-   * not landed yet persists with its links silently unset — a data-quality
-   * failure that never surfaces as an error. Sequential is the point.
+   * Both come from `config/tenants/kb.json`, where they are the real ids read
+   * from HCM and verified by writing to them. `projectId` is the
+   * **Community-level** project of campaign `Dastak_Dec_2026`: the campaign is
+   * a six-project chain, one per boundary level, and the leaf is where the
+   * reference app files tasks.
+   */
+  private writeContext(): WriteContext {
+    const config = loadTenantConfig(this.tenantId);
+    return {
+      projectId: config.projectId,
+      productVariantId: (productName: string): string => {
+        const match = config.products.find(
+          (product) => product.name.toLowerCase() === productName.toLowerCase(),
+        );
+        if (!match) {
+          // Not a thrown error: the brain picked the band and the dose is
+          // already in the child, so refusing to file it would lose a real
+          // delivery over a naming mismatch. HCM does not validate the
+          // variant against the dose criteria anyway (probed live), so a
+          // wrong id is caught by reading the record back, not by the write.
+          throw new HcmError(
+            `no product variant configured for "${productName}" in tenant ${this.tenantId}`,
+            'resolve product variant',
+          );
+        }
+        return match.productVariantId;
+      },
+    };
+  }
+
+  /**
+   * File a whole visit: individuals, household, members, then one beneficiary
+   * and one task-or-referral per child under five.
+   *
+   * The plan itself lives in `write.ts` and is shared with the fixture client,
+   * so what a visit becomes cannot differ between the two.
    */
   async writeVisit(capture: VisitCapture, result: VisitResult): Promise<VisitReceipt> {
-    const config = loadTenantConfig(this.tenantId);
-    const notes: string[] = [];
-    const startedAt = Date.parse(capture.startedAt) || Date.now();
-    const endedAt = Date.parse(capture.endedAt) || startedAt;
+    return planVisit(this, this.writeContext(), capture, result);
+  }
 
-    const individuals: IndividualRecord[] = [];
-    for (const [index, person] of result.individuals.entries()) {
-      individuals.push(
-        await this.createIndividual({
-          clientReferenceId: clientRef(capture.visitId, REF_SUFFIX.individual(index)),
-          name: person.name,
-          ...(person.gender ? { gender: person.gender } : {}),
-          ...(person.age !== undefined ? { age: person.age } : {}),
-        }),
-      );
-    }
+  /** File a skipped door as a closed household. */
+  async writeSkip(skip: SkipRecord): Promise<SkipReceipt> {
+    return planSkip(this, this.writeContext(), skip);
+  }
 
-    const household = await this.createHousehold({
-      clientReferenceId: clientRef(capture.visitId, REF_SUFFIX.household),
-      memberCount: result.household.memberCount,
-      lat: result.household.lat,
-      lng: result.household.lng,
-      accuracyM: capture.gps.accuracyM,
-      ...(result.household.boundaryCode ? { boundaryCode: result.household.boundaryCode } : {}),
-      ...(result.household.landmark ? { landmark: result.household.landmark } : {}),
-    });
+  /**
+   * Everything HCM holds for one visit id.
+   *
+   * Five searches, each taking an array of `clientReferenceId`s, so the cost
+   * does not grow with the size of the household. Measured against the
+   * sandbox at 47–400 ms per search — worth knowing, because the M1 pass saw
+   * an *unscoped* project task search take 30 s and this is not that.
+   */
+  async findVisit(
+    visitId: string,
+    maxIndividuals: number = DEFAULT_MAX_INDIVIDUALS,
+  ): Promise<VisitLookup> {
+    const refs = visitRefs(visitId, maxIndividuals);
+    const params = { ...this.searchParams(100), includeDeleted: false };
 
-    const members: MemberRecord[] = [];
-    for (const [index, person] of result.individuals.entries()) {
-      const individual = individuals[index];
-      if (!individual) continue;
-      members.push(
-        await this.addMember({
-          clientReferenceId: clientRef(capture.visitId, REF_SUFFIX.member(index)),
-          householdClientReferenceId: household.clientReferenceId,
-          householdId: household.id,
-          individualClientReferenceId: individual.clientReferenceId,
-          individualId: individual.id,
-          isHeadOfHousehold: person.isHead,
-        }),
-      );
-    }
-
-    // Which record the beneficiary points at is decided by the project type's
-    // `beneficiaryType`, not by the request — and tenant kb's SMC project is
-    // INDIVIDUAL, so this is the head individual, not the household.
-    const head = individuals[result.individuals.findIndex((person) => person.isHead)] ?? individuals[0];
-    const beneficiaryTarget = head ?? null;
-    if (!beneficiaryTarget) {
-      notes.push('no individuals in the result: no beneficiary and no task were written');
-      return {
-        visitId: capture.visitId,
-        household,
-        individuals,
-        members,
-        beneficiary: null,
-        task: null,
-        referrals: [],
-        notes,
-      };
-    }
-
-    const beneficiary = await this.createBeneficiary({
-      clientReferenceId: clientRef(capture.visitId, REF_SUFFIX.beneficiary),
-      projectId: config.projectId,
-      beneficiaryClientReferenceId: beneficiaryTarget.clientReferenceId,
-      beneficiaryId: beneficiaryTarget.id,
-      dateOfRegistration: endedAt,
-    });
-
-    const outcome = config.hcmOutcomes[result.hcmOutcome];
-    let task: TaskRecord | null = null;
-    if (!outcome?.taskStatus) {
-      // `referred` is the one outcome with no task. `BENEFICIARY_REFERRED`
-      // exists in the enum but nothing in HCM or the reference app writes it.
-      notes.push(`${result.hcmOutcome}: no task written (the outcome maps to no task status)`);
-    } else {
-      task = await this.createTask({
-        clientReferenceId: clientRef(capture.visitId, REF_SUFFIX.task),
-        projectId: config.projectId,
-        projectBeneficiaryClientReferenceId: beneficiary.clientReferenceId,
-        projectBeneficiaryId: beneficiary.id,
-        status: outcome.taskStatus as TaskRecord['status'],
-        actualStartDate: startedAt,
-        actualEndDate: endedAt,
-        // Resources and status are coupled in BOTH directions, so this follows
-        // the tenant config rather than whatever the delivery lines happen to
-        // hold. Sending the wrong one is a non-recoverable rejection.
-        // Delivery lines are per child now (one SPAQ blister each); the
-        // variant id is resolved from the tenant's product list by name.
-        // No deliveryComment: the SMC campaign has no comment fields, so
-        // refusalReason / recipientName stay in Dastak's own record.
-        resources:
-          outcome.resources === 'empty'
-            ? []
-            : result.delivery
-                .filter((line) => line.status !== 'not_due')
-                .map((line) => ({
-                  productVariantId:
-                    config.products.find(
-                      (p) => p.name.toLowerCase() === line.product.toLowerCase(),
-                    )?.productVariantId ?? line.product,
-                  quantity: 1,
-                  isDelivered: line.status === 'delivered',
-                })),
-        lat: result.household.lat,
-        lng: result.household.lng,
-        ...(result.household.boundaryCode ? { boundaryCode: result.household.boundaryCode } : {}),
-        additionalFields: {
-          scenario: result.scenario.id,
-          scenarioConfidence: result.scenario.confidence.toFixed(2),
-          round: String(capture.round),
-          sopMissed: String(result.sop.filter((check) => check.status === 'missed').length),
-        },
-      });
-    }
-
-    const referrals: ReferralRecord[] = [];
-    if (result.hcmOutcome === 'referred') {
-      referrals.push(
-        await this.createReferral({
-          clientReferenceId: clientRef(capture.visitId, REF_SUFFIX.referral(0)),
-          symptom: config.referral.fallbackReasons[0] ?? 'SICK',
-          beneficiaryId: beneficiaryTarget.id,
-        }),
-      );
-    }
+    const [household, individualsRes, beneficiariesRes, tasksRes, referralsRes] = await Promise.all(
+      [
+        this.findHouseholdByRef(refs.household),
+        this.rawPost<unknown>(
+          HCM_PATHS.individualSearch,
+          { Individual: { clientReferenceId: refs.individuals } },
+          'find visit individuals',
+          params,
+        ),
+        this.rawPost<unknown>(
+          HCM_PATHS.beneficiarySearch,
+          { ProjectBeneficiary: { clientReferenceId: refs.beneficiaries } },
+          'find visit beneficiaries',
+          params,
+        ),
+        this.rawPost<unknown>(
+          HCM_PATHS.taskSearch,
+          { Task: { clientReferenceId: refs.tasks } },
+          'find visit tasks',
+          params,
+        ),
+        this.rawPost<unknown>(
+          HCM_PATHS.referralSearch,
+          { HFReferral: { clientReferenceId: refs.referrals } },
+          'find visit referrals',
+          params,
+        ),
+      ],
+    );
 
     return {
-      visitId: capture.visitId,
       household,
-      individuals,
-      members,
-      beneficiary,
-      task,
-      referrals,
-      notes,
+      individuals: pickAll<WireIndividual>(individualsRes, 'Individual', 'Individuals')
+        .filter((wire): wire is WireIndividual & { id: string } => Boolean(wire.id))
+        .map((wire) => ({
+          id: wire.id,
+          ...(wire.individualId ? { individualId: wire.individualId } : {}),
+          clientReferenceId: wire.clientReferenceId ?? '',
+          name: wire.name?.givenName ?? '',
+        })),
+      beneficiaries: pickAll<WireBeneficiary>(
+        beneficiariesRes,
+        'ProjectBeneficiaries',
+        'ProjectBeneficiary',
+      )
+        .filter((wire): wire is WireBeneficiary & { id: string } => Boolean(wire.id))
+        .map((wire) => ({
+          id: wire.id,
+          clientReferenceId: wire.clientReferenceId ?? '',
+          projectId: wire.projectId ?? '',
+        })),
+      tasks: pickAll<WireTask>(tasksRes, 'Tasks', 'Task')
+        .filter((wire): wire is WireTask & { id: string } => Boolean(wire.id))
+        .map((wire) => ({
+          id: wire.id,
+          clientReferenceId: wire.clientReferenceId ?? '',
+          status: wire.status as TaskRecord['status'],
+          ...(wire.projectBeneficiaryId ? { projectBeneficiaryId: wire.projectBeneficiaryId } : {}),
+          ...(wire.resources
+            ? {
+                resources: wire.resources.map((resource) => ({
+                  productVariantId: resource.productVariantId ?? '',
+                  quantity: resource.quantity ?? 0,
+                  isDelivered: resource.isDelivered ?? false,
+                })),
+              }
+            : {}),
+        })),
+      referrals: pickAll<WireReferral>(referralsRes, 'HFReferrals', 'HFReferral')
+        .filter((wire): wire is WireReferral & { id: string } => Boolean(wire.id))
+        .map((wire) => ({
+          id: wire.id,
+          clientReferenceId: wire.clientReferenceId ?? '',
+          symptom: wire.symptom ?? '',
+        })),
     };
   }
 }
 
 /**
- * HCM has no age field. A spoken age in years becomes a `dateOfBirth`, wire
- * format `dd/MM/yyyy`.
+ * HCM has no age field. A spoken age becomes a `dateOfBirth`, wire format
+ * `dd/MM/yyyy`.
  *
- * The day and month are invented — a worker says "she's four", not a birthday
- * — so this picks 1 January, which is the convention the campaign data already
- * uses and is at least obviously a placeholder rather than a false precision.
+ * **It works in months, not whole years, and that is the entire point.** The
+ * contract's `age` is in years, but for a child under five the brain reports
+ * a fraction — 11 months is `0.9166…` — because the SPAQ band is decided in
+ * months. Flooring to whole years, which this function used to do, collapsed
+ * every infant at the door to the same 1 January and could move a three-month
+ * old into the SPAQ 2 band once HCM recomputed the age from the date. The
+ * dose that reaches the child comes from the brain's band, so that never
+ * changed what was handed over — but it is what the campaign's own reports
+ * read, and it would have made them wrong.
+ *
+ * The day of the month is still invented: a worker says "she's eleven
+ * months", not a birthday. Rounding to the nearest whole month and keeping
+ * today's day-of-month puts the child in the middle of the right month,
+ * which is the best a spoken age supports.
  *
  * Careful: `age` inside a project's `doseCriteria` conditions is in MONTHS,
- * not years. This function is years-in, because that is what a worker speaks.
+ * not years. This function is years-in, because that is what the contract
+ * carries.
  */
 export function dateOfBirthFromAge(ageYears: number): string {
-  const year = new Date().getUTCFullYear() - Math.max(Math.floor(ageYears), 0);
-  return `01/01/${year}`;
+  const months = Math.max(Math.round(ageYears * 12), 0);
+  const dob = new Date();
+  dob.setUTCDate(1);
+  dob.setUTCMonth(dob.getUTCMonth() - months);
+  const day = String(Math.min(new Date().getUTCDate(), 28)).padStart(2, '0');
+  const month = String(dob.getUTCMonth() + 1).padStart(2, '0');
+  return `${day}/${month}/${dob.getUTCFullYear()}`;
 }

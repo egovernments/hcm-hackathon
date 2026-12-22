@@ -9,13 +9,17 @@
     "still DRAFT (WHO 2023 field guide, counselling steps made up for the",
     "demo).",
     "",
-    "Placeholders: projectId and every productVariantId are PLACEHOLDERS. They",
-    "are resolved at runtime from HCM (project search by projectName, product",
-    "variant search) and overlaid over this file. See config/NOTES.md."
+    "projectId and the productVariantIds are the REAL ones, read from HCM on",
+    "22 Dec 2026 and verified by writing to them. projectId is the",
+    "Community-level project of campaign Dastak_Dec_2026 (reference",
+    "CMP-2026-12-22-000685, boundary IN_KA_001_001_001_0001) - the campaign is",
+    "a six-project chain, one per boundary level, and the leaf is where the",
+    "reference app files tasks. The other five ids are in server/hcm/NOTES.md.",
+    "They are still overlaid at runtime by what HCM says; see config/NOTES.md."
   ],
   "tenantId": "kb",
   "projectName": "Dastak_Dec_2026",
-  "projectId": "PLACEHOLDER-RESOLVE-FROM-HCM-PROJECT-SEARCH",
+  "projectId": "9dd5c232-2071-4edd-8307-bab285c0ef4d",
   "_campaignComment": [
     "DRAFT. Everything the brain needs to know about the campaign that is not",
     "an SOP scenario. The eligibility window and age bands drive dosing: a",
@@ -42,14 +46,14 @@
         "label": "SPAQ 1, 3 to 11 months",
         "minAgeMonths": 3,
         "maxAgeMonths": 11,
-        "productVariantId": "PLACEHOLDER-PVAR-SPAQ-1"
+        "productVariantId": "PVAR-2024-09-23-000001"
       },
       {
         "id": "spaq_2",
         "label": "SPAQ 2, 12 to 59 months",
         "minAgeMonths": 12,
         "maxAgeMonths": 59,
-        "productVariantId": "PLACEHOLDER-PVAR-SPAQ-2"
+        "productVariantId": "PVAR-2024-09-23-000002"
       }
     ],
     "sickChildRule": "A child who is sick (with or without fever), vomiting at a later dose, or showing a reaction is NOT dosed: the dose is held and the child is referred (reason: child sick, child vomiting or allergic reaction). Dosing a sick child is a blocking error. Referral is decided PER CHILD - healthy siblings are still dosed.",
@@ -62,7 +66,7 @@
   },
   "products": [
     {
-      "productVariantId": "PLACEHOLDER-PVAR-SPAQ-1",
+      "productVariantId": "PVAR-2024-09-23-000001",
       "name": "SPAQ 1",
       "aliases": [
         "spaq",
@@ -75,7 +79,7 @@
       "ageBandId": "spaq_1"
     },
     {
-      "productVariantId": "PLACEHOLDER-PVAR-SPAQ-2",
+      "productVariantId": "PVAR-2024-09-23-000002",
       "name": "SPAQ 2",
       "aliases": [
         "spaq",

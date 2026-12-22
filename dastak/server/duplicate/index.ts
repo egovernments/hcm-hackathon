@@ -6,7 +6,7 @@
  *
  * 1. **It informs, it never blocks.** A match is `possible_match`, never a
  *    verdict. The worker is standing at the door and can see what the database
- *    cannot; they answer "same" or "new".
+ *    cannot; they answer "Dastak revisit" or "Dastak new house".
  * 2. **It fails open.** If HCM is unreachable or slow, the answer is `clear`
  *    with a spoken caveat. Stalling a worker at a door is worse than missing a
  *    duplicate.
@@ -173,16 +173,22 @@ async function search(
 /**
  * One line, short enough to hear at a door while someone is opening it.
  *
- * It always ends with the question, because the worker's next word is the
- * answer and they should not have to wait for a prompt.
+ * It ends with the two command words, because the worker's next word is the
+ * answer and they should not have to wait for a prompt. Every Dastak command
+ * starts with "Dastak" (`contracts/index.ts`, `Command`), so the line names
+ * them in full rather than asking "same house or new?" — "new" alone is
+ * ordinary speech and would not be recognised.
+ *
+ * **It says nothing about doses, and that is deliberate.** Household
+ * `_search` returns the household, never what was handed over to it, so any
+ * count here would be invented. Claiming "one child dosed" at a door where
+ * three were would be worse than saying nothing: the worker would believe it.
+ * `DuplicateMatch.delivered` stays empty for the same reason — see
+ * `server/db/NOTES.md` for what filling it would cost.
  */
-export function spokenForMatch(match: NearbyHousehold): string {
-  const where =
-    match.distanceM === undefined
-      ? 'nearby'
-      : match.distanceM < 1
-        ? 'right here'
-        : `${Math.round(match.distanceM)} metres away`;
-  const size = match.memberCount === undefined ? '' : ` of ${match.memberCount}`;
-  return `Possible repeat — a household${size} is already registered ${where}. Same house or new?`;
+export const DUPLICATE_SPOKEN =
+  'This household was already visited near here. Say Dastak revisit or Dastak new house.';
+
+export function spokenForMatch(_match: NearbyHousehold): string {
+  return DUPLICATE_SPOKEN;
 }

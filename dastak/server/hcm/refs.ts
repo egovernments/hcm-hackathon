@@ -41,13 +41,27 @@ export function isDastakRef(clientReferenceId: string | null | undefined): boole
   return typeof clientReferenceId === 'string' && clientReferenceId.startsWith(DASTAK_PREFIX);
 }
 
-/** The suffixes `writeVisit` uses, in the order it writes them. */
+/**
+ * The suffixes `writeVisit` uses, in the order it writes them.
+ *
+ * Everything below the household is numbered by **`individualIndex`** — the
+ * child's position in `VisitResult.individuals` — not by the order the writes
+ * happen in. That is what makes a retry safe: the same child always produces
+ * the same beneficiary, task and referral reference, whether it is the only
+ * child at the door or the third of four, and whether the first attempt got
+ * as far as the task or died after the beneficiary.
+ *
+ * The SMC campaign's `beneficiaryType` is `INDIVIDUAL`, so there is one
+ * beneficiary per dosed-or-not child rather than one per household — see
+ * `write.ts`.
+ */
 export const REF_SUFFIX = {
   household: 'hh',
   /** Individuals are numbered from 0 in the order the brain reported them. */
   individual: (index: number) => `i${index}`,
   member: (index: number) => `m${index}`,
-  beneficiary: 'pb',
-  task: 'pt',
+  /** One per child under five, keyed by `individualIndex`. */
+  beneficiary: (index: number) => `pb${index}`,
+  task: (index: number) => `pt${index}`,
   referral: (index: number) => `r${index}`,
 } as const;

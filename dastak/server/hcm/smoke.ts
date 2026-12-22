@@ -18,20 +18,33 @@
  * so and skips, rather than inventing a project id.
  */
 
+import fs from 'node:fs';
 import type { AddressInfo } from 'node:net';
+import path from 'node:path';
 
 import { createApp } from '../index';
-import { probeHcm } from '../health';
-import { checkDuplicate, effectiveRadiusM } from '../duplicate';
+import { probeDatabase, probeHcm, sslOptionFor } from '../health';
+import { checkDuplicate, DUPLICATE_SPOKEN, effectiveRadiusM } from '../duplicate';
 import { boundaryHints, clearBoundaryHints } from '../duplicate/hints';
-import type { DuplicateCheckResponse } from '../../contracts';
+import { getVisit, saveVisit, visitRecord, visitStoreError, visitStorePath } from '../db/visits';
+import type {
+  DeliveryLine,
+  DuplicateCheckResponse,
+  HcmOutcome,
+  ReferralReason,
+  SkipRecord,
+  VisitCapture,
+  VisitResult,
+} from '../../contracts';
+import { loadTenantConfig } from '../../config';
 import { loadDotEnv } from './env';
 import { HcmError } from './client';
-import type { HcmTaskStatus } from './client';
+import type { HcmTaskStatus, VisitReceipt } from './client';
 import { distanceMetres } from './geo';
 import { hcmPost } from './http';
-import { HCM_PATHS, LiveHcmClient, metresToSearchRadiusKm } from './live';
-import { clientRef, DASTAK_PREFIX } from './refs';
+import { dateOfBirthFromAge, HCM_PATHS, LiveHcmClient, metresToSearchRadiusKm } from './live';
+import { clientRef, DASTAK_PREFIX, REF_SUFFIX } from './refs';
+import { symptomForReason } from './write';
 import { resetHcmClient } from './index';
 
 // ---------------------------------------------------------------------------
@@ -57,6 +70,11 @@ const REFS = {
   referral: clientRef(VISIT_ID, 'r0'),
   /** The open-question 6 probe. Not expected to persist. */
   probeNoUserInfo: clientRef(VISIT_ID, 'q6'),
+  /** The age-band edge: a child of exactly 11 months (H14 in the scripts). */
+  eleven: clientRef(VISIT_ID, 'i11m'),
+  elevenBeneficiary: clientRef(VISIT_ID, 'pb11m'),
+  elevenTask: clientRef(VISIT_ID, 'pt11m'),
+  elevenWrongBand: clientRef(VISIT_ID, 'ptband'),
 };
 
 /**
@@ -81,8 +99,11 @@ const HUNDRED_METRES_AWAY = { lat: DOOR.lat + 0.0009, lng: DOOR.lng, accuracyM: 
  */
 const BOUNDARY_CODE = 'IN_KA_020_001_002_0005';
 
-/** The SMC campaign's project type. Tenant `kb` has exactly one SMC campaign. */
+/** The SMC campaign's project type. Shared with the older `SMCKarnataka`. */
 const SMC_PROJECT_TYPE = 'MR-DN';
+
+/** The campaign this build is pointed at, created by the organisers on 22 Dec. */
+const CAMPAIGN_NAME = 'Dastak_Dec_2026';
 
 const TENANT = (): string => process.env.TENANT ?? 'kb';
 
@@ -151,6 +172,10 @@ interface SmcProject {
   name?: string;
   projectNumber?: string;
   projectTypeId?: string;
+  parent?: string | null;
+  referenceID?: string;
+  isTaskEnabled?: boolean;
+  address?: { boundary?: string; boundaryType?: string };
   additionalDetails?: {
     projectType?: {
       code?: string;
@@ -166,7 +191,7 @@ interface SmcProject {
           deliveryStrategy?: string;
           doseCriteria?: Array<{
             condition?: string;
-            ProductVariants?: Array<{ productVariantId?: string; quantity?: number }>;
+            ProductVariants?: Array<{ name?: string; productVariantId?: string; quantity?: number }>;
           }>;
         }>;
       }>;
@@ -281,6 +306,48 @@ async function phaseA(state: SmokeState): Promise<void> {
 
     assert(blind.status !== 'ok', `without credentials it still said ok: ${blind.detail}`);
     return `with credentials: ok (${live.detail}); without: ${blind.status} (${blind.detail})`;
+  });
+
+  await check('b. the database is reached the way the credentials page says', async () => {
+    // The sandbox's Postgres serves a self-signed certificate and the
+    // organisers' page says sslmode=require. node-postgres verifies by
+    // default, which is why /api/health used to report the database as
+    // "unreachable: self-signed certificate" while psql on the same box was
+    // fine. A URL that asks for verify-full still gets it.
+    const plain = sslOptionFor('postgres://user:pw@db.example:5432/hack');
+    assert(plain !== false && !plain.rejectUnauthorized, 'the default is still verifying');
+    const strict = sslOptionFor('postgres://user:pw@db.example:5432/hack?sslmode=verify-full');
+    assert(strict !== false && strict.rejectUnauthorized, 'sslmode=verify-full was downgraded');
+    const off = sslOptionFor('postgres://user:pw@db.example:5432/hack?sslmode=disable');
+    assert(off === false, 'sslmode=disable still asked for TLS');
+
+    const report = await probeDatabase(process.env.DATABASE_URL);
+    return (
+      `default -> TLS without verification (sslmode=require), verify-full honoured, ` +
+      `disable honoured; DATABASE_URL here: ${report.status} (${report.detail})`
+    );
+  });
+
+  await check('b. an age in months survives the conversion to dateOfBirth', async () => {
+    // The brain reports an infant's age as a fraction of a year because the
+    // SPAQ band is decided in months. Flooring to whole years - which this
+    // used to do - put every child at the door on the same 1 January.
+    const monthsSince = (dob: string): number => {
+      const [day, month, year] = dob.split('/').map(Number) as [number, number, number];
+      const now = new Date();
+      return (
+        (now.getUTCFullYear() - year) * 12 + (now.getUTCMonth() + 1 - month) + (now.getUTCDate() >= day ? 0 : -1)
+      );
+    };
+    for (const months of [3, 11, 12, 30, 59]) {
+      const dob = dateOfBirthFromAge(months / 12);
+      const got = monthsSince(dob);
+      assert(
+        Math.abs(got - months) <= 1,
+        `${months} months became dateOfBirth ${dob}, which reads back as ${got} months`,
+      );
+    }
+    return `3, 11, 12, 30 and 59 months all round-trip within a month (e.g. 11 -> ${dateOfBirthFromAge(11 / 12)})`;
   });
 
   log('\nPHASE A - what tenant kb has');
@@ -475,8 +542,12 @@ async function phaseA(state: SmokeState): Promise<void> {
 
     const { body, ms } = await postDuplicateCheck(DOOR);
     assert(body.status === 'possible_match', `status was "${body.status}"`);
-    assert(body.spoken.length > 0, 'no spoken line');
     assert(ms < 2000, `took ${ms} ms`);
+    // The exact words, because they name the two commands the worker must say
+    // next and they claim nothing about doses - household _search does not
+    // return what was handed over, so a count here would be invented.
+    assert(body.spoken === DUPLICATE_SPOKEN, `the spoken line was "${body.spoken}"`);
+    assert(!/\d/.test(body.spoken), 'the spoken line names a number; it must not claim a dose count');
     return `${ms} ms (boundary ${learned}) - "${body.spoken}"`;
   });
 
@@ -570,7 +641,42 @@ async function phaseA(state: SmokeState): Promise<void> {
 // Phase B
 // ---------------------------------------------------------------------------
 
-/** The SMC project, or null if the organisers have not configured one yet. */
+/**
+ * The campaign, found by name rather than by project type.
+ *
+ * `Dastak_Dec_2026` is **six projects**, one per boundary level, chained by
+ * `parent` and sharing one campaign `referenceID`. The one that matters is
+ * the leaf — the Community-level project — because that is where the
+ * reference app files tasks and it is what `config/tenants/kb.json` points
+ * at. By name and not by `projectType`, because tenant `kb` holds 10,852
+ * other `MR-DN` projects (the older `SMCKarnataka` campaign) and a search by
+ * type finds one of those first.
+ */
+async function findCampaign(
+  client: LiveHcmClient,
+): Promise<{ leaf: SmcProject; all: SmcProject[] } | null> {
+  try {
+    const res = await client.rawPost<{ Project?: SmcProject[]; TotalCount?: number }>(
+      HCM_PATHS.projectSearch,
+      { Projects: [{ tenantId: TENANT(), name: CAMPAIGN_NAME }] },
+      'search the campaign by name',
+      { tenantId: TENANT(), limit: 20, offset: 0 },
+    );
+    const all = res.Project ?? [];
+    if (!all.length) return null;
+    const configured = loadTenantConfig(TENANT()).projectId;
+    // Prefer the project the config names; fall back to the deepest one.
+    const leaf =
+      all.find((project) => project.id === configured) ??
+      all.find((project) => project.address?.boundaryType === 'Community') ??
+      all[0]!;
+    return { leaf, all };
+  } catch {
+    return null;
+  }
+}
+
+/** The older SMC campaign, kept so the inventory check still reports it. */
 async function findSmcProject(client: LiveHcmClient): Promise<SmcProject | null> {
   try {
     const res = await client.rawPost<{ Project?: SmcProject[]; TotalCount?: number }>(
@@ -644,7 +750,49 @@ async function phaseB(state: SmokeState, project: SmcProject): Promise<void> {
   const { client } = state;
   const type = project.additionalDetails?.projectType;
 
-  log('\nPHASE B - the SMC project');
+  log('\nPHASE B - the campaign');
+
+  await check('a. the configured projectId is this campaign', async () => {
+    const configured = loadTenantConfig(TENANT()).projectId;
+    assert(
+      configured === project.id,
+      `config/tenants/kb.json names ${configured}, which is not the campaign project ${project.id}`,
+    );
+    return (
+      `${configured} - "${project.name}" ${project.projectNumber}, ` +
+      `${project.address?.boundaryType ?? '?'} level at ${project.address?.boundary ?? '-'}, ` +
+      `isTaskEnabled ${project.isTaskEnabled}`
+    );
+  });
+
+  await check('a. the configured SPAQ variants are the campaign\'s own', async () => {
+    const config = loadTenantConfig(TENANT());
+    const fromProject = new Map<string, string>();
+    for (const cycle of type?.cycles ?? []) {
+      for (const delivery of cycle.deliveries ?? []) {
+        for (const dose of delivery.doseCriteria ?? []) {
+          for (const variant of dose.ProductVariants ?? []) {
+            if (variant.productVariantId) {
+              fromProject.set(variant.name ?? variant.productVariantId, variant.productVariantId);
+            }
+          }
+        }
+      }
+    }
+    assert(fromProject.size > 0, 'the project type names no product variants');
+    const mismatched = config.products.filter(
+      (product) => fromProject.get(product.name) !== product.productVariantId,
+    );
+    assert(
+      !mismatched.length,
+      `config names ${mismatched
+        .map((product) => `${product.name}=${product.productVariantId}`)
+        .join(', ')}; the campaign says ${[...fromProject]
+        .map(([name, id]) => `${name}=${id}`)
+        .join(', ')}`,
+    );
+    return [...fromProject].map(([name, id]) => `${name} -> ${id}`).join('; ');
+  });
 
   await check('a. beneficiaryType and delivery rules', async () => {
     assert(type, 'the project carries no additionalDetails.projectType');
@@ -885,6 +1033,139 @@ async function phaseB(state: SmokeState, project: SmcProject): Promise<void> {
     }
   });
 
+  log('\nPHASE B - the age band at its edge');
+
+  await check('a child of exactly 11 months: which band does the campaign put them in?', async () => {
+    // H14 in specs/smc-scenarios.md is an eleven-month-old, and the band
+    // boundary is exactly there. The campaign's own dose criteria are the
+    // answer, so read them rather than infer: this sandbox's conditions are
+    // INCLUSIVE at both ends (`3<=ageandage<=11`), while the older
+    // SMCKarnataka campaign's were `3<=age<11` and left 11 months in no band
+    // at all.
+    const conditions = (type?.cycles ?? []).flatMap((cycle) =>
+      (cycle.deliveries ?? []).flatMap((delivery) =>
+        (delivery.doseCriteria ?? []).map((dose) => ({
+          condition: dose.condition ?? '',
+          product: dose.ProductVariants?.[0]?.name ?? dose.ProductVariants?.[0]?.productVariantId,
+        })),
+      ),
+    );
+    const covering = conditions.filter(({ condition }) => {
+      const bounds = /(\d+)\s*<(=?)\s*age\s*and\s*age\s*<(=?)\s*(\d+)/.exec(
+        condition.replace(/\s+/g, ''),
+      );
+      if (!bounds) return false;
+      const [, low, lowEq, highEq, high] = bounds;
+      const lowOk = lowEq ? 11 >= Number(low) : 11 > Number(low);
+      const highOk = highEq ? 11 <= Number(high) : 11 < Number(high);
+      return lowOk && highOk;
+    });
+    const products = [...new Set(covering.map(({ product }) => product))];
+    assert(
+      products.length === 1 && products[0] === 'SPAQ 1',
+      `11 months falls in ${products.length} band(s): ${products.join(', ') || 'none'}. ` +
+        `The conditions are: ${[...new Set(conditions.map((c) => c.condition))].join(' | ')}`,
+    );
+    const config = loadTenantConfig(TENANT()) as { campaign?: { ageBands?: Array<{ label: string; minAgeMonths: number; maxAgeMonths: number }> } };
+    const band = config.campaign?.ageBands?.find(
+      (candidate) => 11 >= candidate.minAgeMonths && 11 <= candidate.maxAgeMonths,
+    );
+    assert(band, 'the tenant config has no SPAQ band covering 11 months');
+    return (
+      `SPAQ 1 - the campaign's conditions are inclusive at both ends, so 11 months is ` +
+      `in the 3-11 band and not in a gap; the config agrees ("${band.label}")`
+    );
+  });
+
+  await check('HCM accepts SPAQ 1 for a child of exactly 11 months', async () => {
+    // The band being right on paper is not the same as HCM taking it, and the
+    // live answer turns out to be weaker than it looks: see below.
+    const dob = dateOfBirthFromAge(11 / 12);
+    const individual = await (async () => {
+      const existing = await client.findIndividualByRef(REFS.eleven);
+      if (existing) return existing;
+      return client.createIndividual({
+        clientReferenceId: REFS.eleven,
+        name: 'Dastak Eleven Months',
+        gender: 'FEMALE',
+        age: 11 / 12,
+      });
+    })();
+    noteCreated('individual (11-month probe)', individual.clientReferenceId, individual.id);
+
+    let beneficiaryId: string | undefined;
+    try {
+      const beneficiary = await client.createBeneficiary({
+        clientReferenceId: REFS.elevenBeneficiary,
+        projectId: target.id,
+        beneficiaryClientReferenceId: REFS.eleven,
+        beneficiaryId: individual.id,
+        dateOfRegistration: Date.now(),
+      });
+      beneficiaryId = beneficiary.id;
+      noteCreated('beneficiary (11-month probe)', beneficiary.clientReferenceId, beneficiary.id);
+    } catch (err) {
+      if (!(err instanceof HcmError && err.code === 'DUPLICATE_ENTITY')) throw err;
+      noteCreated('beneficiary (11-month probe)', REFS.elevenBeneficiary, '(already present)');
+    }
+
+    const spaq1 = loadTenantConfig(TENANT()).products.find((p) => p.name === 'SPAQ 1');
+    assert(spaq1, 'no SPAQ 1 in the tenant config');
+    try {
+      const task = await client.createTask({
+        clientReferenceId: REFS.elevenTask,
+        projectId: target.id,
+        projectBeneficiaryClientReferenceId: REFS.elevenBeneficiary,
+        ...(beneficiaryId ? { projectBeneficiaryId: beneficiaryId } : {}),
+        status: 'ADMINISTRATION_SUCCESS',
+        actualStartDate: Date.now(),
+        actualEndDate: Date.now(),
+        resources: [{ productVariantId: spaq1.productVariantId, quantity: 1, isDelivered: true }],
+        lat: DOOR.lat,
+        lng: DOOR.lng,
+        boundaryCode: BOUNDARY_CODE,
+      });
+      noteCreated('task (11-month probe)', task.clientReferenceId, task.id);
+      return `YES - ${task.status}, 1 x ${spaq1.productVariantId}, dateOfBirth ${dob}`;
+    } catch (err) {
+      if (err instanceof HcmError && err.code === 'DUPLICATE_ENTITY') {
+        noteCreated('task (11-month probe)', REFS.elevenTask, '(already present)');
+        return `YES - accepted on an earlier run (dateOfBirth ${dob})`;
+      }
+      throw err;
+    }
+  });
+
+  await check('but HCM does not check the variant against the dose criteria at all', async () => {
+    // Worth knowing before anyone trusts HCM to catch a banding mistake. SPAQ
+    // 2 for the same eleven-month-old is outside every dose condition on the
+    // project, and the task service takes it without a word — so getting the
+    // band right is entirely Dastak's job, and reading the record back is the
+    // only way to prove it was.
+    const spaq2 = loadTenantConfig(TENANT()).products.find((p) => p.name === 'SPAQ 2');
+    assert(spaq2, 'no SPAQ 2 in the tenant config');
+    try {
+      const task = await client.createTask({
+        clientReferenceId: REFS.elevenWrongBand,
+        projectId: target.id,
+        projectBeneficiaryClientReferenceId: REFS.elevenBeneficiary,
+        status: 'ADMINISTRATION_SUCCESS',
+        actualStartDate: Date.now(),
+        resources: [{ productVariantId: spaq2.productVariantId, quantity: 1, isDelivered: true }],
+        lat: DOOR.lat,
+        lng: DOOR.lng,
+      });
+      noteCreated('task (wrong-band probe)', task.clientReferenceId, task.id);
+      return 'confirmed - SPAQ 2 for an 11-month-old was accepted; the banding is ours to get right';
+    } catch (err) {
+      if (err instanceof HcmError && err.code === 'DUPLICATE_ENTITY') {
+        noteCreated('task (wrong-band probe)', REFS.elevenWrongBand, '(already present)');
+        return 'confirmed on an earlier run - an out-of-band variant is accepted';
+      }
+      return `HCM DOES validate the band after all: ${err instanceof Error ? err.message : err}`;
+    }
+  });
+
   log('\nPHASE B - two traps this sandbox sets');
 
   await check('Task.address is mandatory in practice, whatever the model says', async () => {
@@ -944,6 +1225,420 @@ async function phaseB(state: SmokeState, project: SmcProject): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
+// Phase C — a whole visit, per child
+// ---------------------------------------------------------------------------
+
+/**
+ * S4's scripted households, replayed through `writeVisit`.
+ *
+ * The **expected** half of each fixture is the input here, not the transcript:
+ * the brain's job is turning a conversation into a `VisitResult` and
+ * `test:brain` / `eval:brain` already check that. What this phase checks is
+ * the half after it — that the right HCM records come out of a `VisitResult`
+ * and can be found again with the right per-child statuses.
+ *
+ * Four doors and a skip, chosen because each writes something the others do
+ * not: H1 a plain delivery, H3 a refusal (no resources), H7 a referral (no
+ * task at all), H11 two doses in different SPAQ bands alongside a child who
+ * is not due one, and H12 a closed household.
+ */
+const PHASE_C_FIXTURES = [
+  'h01_normal_delivery_sop_followed',
+  'h03_refusal_sop_followed',
+  'h07_health_case_sop_followed',
+  'h11_mixed_ages',
+] as const;
+
+/**
+ * The boundary every Phase C household is filed under.
+ *
+ * The campaign's own Community-level project sits here, so a household filed
+ * against it is internally consistent: same tenant, same boundary, same
+ * project. The fixtures' coordinates are central Bengaluru and this boundary
+ * is not actually over them — HCM does not check one against the other — so
+ * the coordinate is the honest part and the boundary is the campaign's.
+ */
+const CAMPAIGN_BOUNDARY = 'IN_KA_001_001_001_0001';
+
+/** Visit ids for Phase C. Fixed, so a tenth run writes what the first did. */
+const phaseCVisitId = (fixture: string): string => `${VISIT_ID}-${fixture.slice(0, 3)}`;
+const SKIP_VISIT_ID = `${VISIT_ID}-h12`;
+
+interface FixtureDelivery {
+  name: string;
+  product?: string;
+  status: DeliveryLine['status'];
+  referralReason?: ReferralReason;
+}
+
+interface FixtureFile {
+  name: string;
+  description: string;
+  capture: VisitCapture;
+  expected: {
+    scenarioId: string;
+    hcmOutcome: HcmOutcome;
+    headName: string;
+    memberCount: number;
+    names: string[];
+    deliveries?: FixtureDelivery[];
+  };
+}
+
+/** `server/brain/fixtures/` — beside the source, never copied into `dist`. */
+function fixturesDir(): string {
+  const candidates = [
+    path.resolve(__dirname, '..', '..', '..', 'server', 'brain', 'fixtures'), // dist/server/hcm
+    path.resolve(__dirname, '..', 'brain', 'fixtures'), // run from source
+    path.resolve(process.cwd(), 'server', 'brain', 'fixtures'),
+  ];
+  return candidates.find((candidate) => fs.existsSync(candidate)) ?? candidates[0]!;
+}
+
+function readFixture(name: string): FixtureFile {
+  return JSON.parse(fs.readFileSync(path.join(fixturesDir(), `${name}.json`), 'utf8')) as FixtureFile;
+}
+
+/**
+ * An age in years for a child the expected block only names.
+ *
+ * The fixtures' expected blocks carry the product, not the age — the product
+ * IS the band, and the band is what decides the dose — so a representative
+ * age inside the band is enough to exercise the write. It is written here
+ * rather than guessed at the call site so that it is obviously a stand-in.
+ */
+function ageYearsForProduct(product: string | undefined): number | undefined {
+  if (product === 'SPAQ 1') return 10 / 12; // 10 months, inside 3–11
+  if (product === 'SPAQ 2') return 30 / 12; // 30 months, inside 12–59
+  return undefined;
+}
+
+/** Build the `VisitResult` the fixture says the brain should have produced. */
+function resultFromFixture(fixture: FixtureFile): VisitResult {
+  const { expected, capture } = fixture;
+  const deliveries = expected.deliveries ?? [];
+
+  const individuals: VisitResult['individuals'] = expected.names.map((name) => {
+    const line = deliveries.find((delivery) => delivery.name === name);
+    const age = ageYearsForProduct(line?.product);
+    return {
+      name,
+      isHead: name === expected.headName,
+      ...(age !== undefined ? { age } : {}),
+    };
+  });
+
+  const delivery: DeliveryLine[] = deliveries.map((line) => ({
+    individualIndex: expected.names.indexOf(line.name),
+    product: line.product ?? '',
+    status: line.status,
+    ...(line.referralReason ? { referralReason: line.referralReason } : {}),
+  }));
+
+  return {
+    household: {
+      headName: expected.headName,
+      memberCount: expected.memberCount,
+      landmark: '',
+      boundaryCode: CAMPAIGN_BOUNDARY,
+      lat: capture.gps.lat,
+      lng: capture.gps.lng,
+    },
+    individuals,
+    scenario: { id: expected.scenarioId, confidence: 1 },
+    sop: [],
+    delivery,
+    eligibility: [],
+    gaps: [],
+    hcmOutcome: expected.hcmOutcome,
+    allClear: true,
+    summarySpoken: '',
+  };
+}
+
+/** The product variant id a line should have reached HCM as. */
+function expectedVariantId(product: string): string {
+  const config = loadTenantConfig(TENANT());
+  return (
+    config.products.find((candidate) => candidate.name.toLowerCase() === product.toLowerCase())
+      ?.productVariantId ?? product
+  );
+}
+
+async function phaseC(state: SmokeState): Promise<void> {
+  const { client } = state;
+
+  log('\nPHASE C - a whole visit, written per child');
+
+  for (const name of PHASE_C_FIXTURES) {
+    const fixture = readFixture(name);
+    const visitId = phaseCVisitId(name);
+    const capture: VisitCapture = { ...fixture.capture, visitId };
+    const result = resultFromFixture(fixture);
+    const lines = result.delivery;
+    const shape = lines.length
+      ? lines.map((line) => `${result.individuals[line.individualIndex]?.name}:${line.status}`).join(' ')
+      : 'no children under five';
+
+    let receipt: VisitReceipt | undefined;
+
+    await check(`writeVisit ${name} (${shape})`, async () => {
+      receipt = await client.writeVisit(capture, result);
+      assert(receipt.household, 'no household in the receipt');
+      noteCreated(`household (${name})`, receipt.household.clientReferenceId, receipt.household.id || '(already present)');
+      for (const individual of receipt.individuals) {
+        noteCreated(`individual (${name})`, individual.clientReferenceId, individual.id || '(already present)');
+      }
+      for (const member of receipt.members) {
+        noteCreated(`member (${name})`, member.clientReferenceId, member.id || '(already present)');
+      }
+      for (const child of receipt.children) {
+        if (child.beneficiary) {
+          noteCreated(`beneficiary (${name}, ${child.name})`, child.beneficiary.clientReferenceId, child.beneficiary.id || '(already present)');
+        }
+        if (child.task) {
+          noteCreated(`task ${child.task.status} (${name}, ${child.name})`, child.task.clientReferenceId, child.task.id || '(already present)');
+        }
+        if (child.referral) {
+          noteCreated(`referral ${child.referral.symptom} (${name}, ${child.name})`, child.referral.clientReferenceId, child.referral.id || '(already present)');
+        }
+      }
+      assert(
+        receipt.children.length === lines.length,
+        `${lines.length} delivery lines produced ${receipt.children.length} child receipts`,
+      );
+      return (
+        `${receipt.individuals.length} individuals, ${receipt.members.length} members, ` +
+        receipt.children
+          .map(
+            (child) =>
+              `${child.name}=${child.status}` +
+              (child.task ? `/${child.task.status}` : '') +
+              (child.referral ? `/referral ${child.referral.symptom}` : '') +
+              (child.beneficiary ? '' : '/no beneficiary'),
+          )
+          .join(', ')
+      );
+    });
+
+    await check(`${name} is found again through HCM search, per child`, async () => {
+      const found = await client.findVisit(visitId);
+      assert(found.household, `household ${clientRef(visitId, 'hh')} was not found`);
+      assert(
+        found.individuals.length === result.individuals.length,
+        `${result.individuals.length} individuals written, ${found.individuals.length} found`,
+      );
+
+      const details: string[] = [];
+      for (const line of lines) {
+        const who = result.individuals[line.individualIndex]?.name ?? '?';
+        const beneRef = clientRef(visitId, REF_SUFFIX.beneficiary(line.individualIndex));
+        const taskRef = clientRef(visitId, REF_SUFFIX.task(line.individualIndex));
+        const referralRef = clientRef(visitId, REF_SUFFIX.referral(line.individualIndex));
+
+        const beneficiary = found.beneficiaries.find((row) => row.clientReferenceId === beneRef);
+        const task = found.tasks.find((row) => row.clientReferenceId === taskRef);
+        const referral = found.referrals.find((row) => row.clientReferenceId === referralRef);
+
+        if (line.status === 'not_due') {
+          // The one case where finding nothing is the pass: a child outside
+          // 3-59 months is registered and owes no dose, so a beneficiary here
+          // would put them in the campaign's denominator.
+          assert(!beneficiary, `${who} is not due a dose but has a project beneficiary`);
+          assert(!task, `${who} is not due a dose but has a task`);
+          details.push(`${who}: registered only`);
+          continue;
+        }
+
+        assert(beneficiary, `${who} (${line.status}) has no project beneficiary in HCM`);
+
+        if (line.status === 'referred') {
+          assert(!task, `${who} was referred but HCM has a delivery task for them`);
+          assert(referral, `${who} was referred but HCM has no HFReferral`);
+          const wanted = symptomForReason(line.referralReason);
+          assert(
+            referral.symptom === wanted,
+            `${who}: referral symptom is "${referral.symptom}", expected "${wanted}"`,
+          );
+          details.push(`${who}: referral ${referral.symptom}, no task`);
+          continue;
+        }
+
+        assert(task, `${who} (${line.status}) has no task in HCM`);
+        const wantedStatus =
+          line.status === 'delivered'
+            ? 'ADMINISTRATION_SUCCESS'
+            : line.status === 'refused'
+              ? 'BENEFICIARY_REFUSED'
+              : 'BENEFICIARY_ABSENT';
+        assert(
+          task.status === wantedStatus,
+          `${who}: task status is ${task.status}, expected ${wantedStatus}`,
+        );
+
+        const resources = task.resources ?? [];
+        if (line.status === 'delivered') {
+          const wantedVariant = expectedVariantId(line.product);
+          assert(
+            resources.length === 1,
+            `${who}: a delivery carries ${resources.length} resources, expected exactly 1`,
+          );
+          assert(
+            resources[0]!.productVariantId === wantedVariant,
+            `${who}: dosed with ${resources[0]!.productVariantId}, expected ${wantedVariant} (${line.product})`,
+          );
+          assert(resources[0]!.isDelivered, `${who}: the resource is not marked delivered`);
+          details.push(`${who}: ${task.status}, 1 x ${line.product}`);
+        } else {
+          // Status and resources are coupled in BOTH directions. An "unable to
+          // deliver" that carried a blister would be a delivery nobody made.
+          assert(
+            resources.length === 0,
+            `${who}: ${task.status} carries ${resources.length} resources, expected none`,
+          );
+          details.push(`${who}: ${task.status}, no resources`);
+        }
+      }
+
+      return `household ${found.household.id}, ${found.individuals.length} individuals; ${details.join('; ')}`;
+    });
+
+    await check(`${name} written twice creates nothing new`, async () => {
+      // The whole retry story in one check. Every clientReferenceId is derived
+      // from the visit id, so the second send walks into HCM's own duplicate
+      // protection at every step rather than filing a second household.
+      const before = await client.findVisit(visitId);
+      const again = await client.writeVisit(capture, result);
+      const after = await client.findVisit(visitId);
+
+      assert(
+        after.household?.id === before.household?.id,
+        `the household id changed: ${before.household?.id} -> ${after.household?.id}`,
+      );
+      for (const [what, b, a] of [
+        ['individuals', before.individuals, after.individuals],
+        ['beneficiaries', before.beneficiaries, after.beneficiaries],
+        ['tasks', before.tasks, after.tasks],
+        ['referrals', before.referrals, after.referrals],
+      ] as const) {
+        assert(a.length === b.length, `${what}: ${b.length} before the resend, ${a.length} after`);
+      }
+      const resent = again.children.filter((child) => child.alreadyPresent || child.status === 'not_due');
+      assert(
+        resent.length === again.children.length,
+        `${again.children.length - resent.length} children were written again rather than recognised`,
+      );
+      return (
+        `1 household, ${after.individuals.length} individuals, ` +
+        `${after.beneficiaries.length} beneficiaries, ${after.tasks.length} tasks, ` +
+        `${after.referrals.length} referrals - unchanged`
+      );
+    });
+  }
+
+  log('\nPHASE C - the skip (H12, nobody home)');
+
+  const skip: SkipRecord = {
+    visitId: SKIP_VISIT_ID,
+    lat: 12.9349,
+    lng: 77.6251,
+    doorwayFrame: '',
+    reason: 'closed',
+    spokenReason: 'Nobody home. The neighbour says the family is away today.',
+    headName: 'Fernandes',
+    hcmOutcome: 'closed',
+  };
+
+  await check('writeSkip files a closed household with the head name', async () => {
+    const receipt = await client.writeSkip(skip);
+    assert(receipt.household, 'no household');
+    assert(receipt.head, 'no head individual');
+    assert(receipt.task, 'no task');
+    noteCreated('household (skip h12)', receipt.household.clientReferenceId, receipt.household.id || '(already present)');
+    noteCreated('individual (skip h12 head)', receipt.head.clientReferenceId, receipt.head.id || '(already present)');
+    if (receipt.member) {
+      noteCreated('member (skip h12)', receipt.member.clientReferenceId, receipt.member.id || '(already present)');
+    }
+    if (receipt.beneficiary) {
+      noteCreated('beneficiary (skip h12)', receipt.beneficiary.clientReferenceId, receipt.beneficiary.id || '(already present)');
+    }
+    noteCreated('task CLOSED_HOUSEHOLD (skip h12)', receipt.task.clientReferenceId, receipt.task.id || '(already present)');
+    assert(
+      receipt.task.status === 'CLOSED_HOUSEHOLD',
+      `task status is ${receipt.task.status}, expected CLOSED_HOUSEHOLD`,
+    );
+    return (
+      `head "${receipt.head.name}", memberCount ${receipt.household.memberCount} ` +
+      `(the reference app's own default), task ${receipt.task.status} with no resources`
+    );
+  });
+
+  await check('the skip is found again, and carries no reason', async () => {
+    const found = await client.findVisit(SKIP_VISIT_ID);
+    assert(found.household, 'the closed household was not found');
+    const task = found.tasks.find(
+      (row) => row.clientReferenceId === clientRef(SKIP_VISIT_ID, REF_SUFFIX.task(0)),
+    );
+    assert(task, 'the CLOSED_HOUSEHOLD task was not found');
+    assert(task.status === 'CLOSED_HOUSEHOLD', `status is ${task.status}`);
+    assert((task.resources ?? []).length === 0, 'the closed-household task carries resources');
+    const head = found.individuals.find(
+      (row) => row.clientReferenceId === clientRef(SKIP_VISIT_ID, REF_SUFFIX.individual(0)),
+    );
+    assert(head, 'the head individual was not found');
+    assert(head.name === skip.headName, `head name is "${head.name}", expected "${skip.headName}"`);
+    return (
+      `household ${found.household.id}, head "${head.name}", task ${task.status}; ` +
+      `the reason "${skip.reason}" is in Dastak's record only, as the campaign configures none`
+    );
+  });
+
+  await check('the skip written twice creates nothing new', async () => {
+    const before = await client.findVisit(SKIP_VISIT_ID);
+    const again = await client.writeSkip(skip);
+    const after = await client.findVisit(SKIP_VISIT_ID);
+    assert(again.alreadyPresent, 'the resend wrote records rather than recognising them');
+    assert(
+      after.household?.id === before.household?.id,
+      `the household id changed: ${before.household?.id} -> ${after.household?.id}`,
+    );
+    assert(
+      after.tasks.length === before.tasks.length,
+      `${before.tasks.length} tasks before the resend, ${after.tasks.length} after`,
+    );
+    return `every record came back already present; 1 household, ${after.tasks.length} task`;
+  });
+
+  await check("Dastak's own record holds what HCM has no field for", async () => {
+    // The point of server/db. The refusal reason below is the caregiver's own
+    // words from H3 and there is nowhere in HCM to put it.
+    const fixture = readFixture('h03_refusal_sop_followed');
+    const visitId = phaseCVisitId('h03_refusal_sop_followed');
+    const result = resultFromFixture(fixture);
+    const line = result.delivery[0];
+    assert(line, 'H3 has no delivery line');
+    line.refusalReason = 'Afraid of side effects; a neighbour’s child vomited after a dose.';
+
+    const saved = saveVisit(
+      visitRecord({ ...fixture.capture, visitId }, result, { [clientRef(visitId, 'hh')]: 'see HCM' }),
+    );
+    assert(saved, `the visit store could not be opened: ${visitStoreError()}`);
+
+    const stored = getVisit(visitId);
+    assert(stored, 'the visit was not read back');
+    assert(
+      stored.children[0]?.refusalReason === line.refusalReason,
+      `the refusal reason came back as "${stored.children[0]?.refusalReason}"`,
+    );
+    assert(stored.result, 'the full VisitResult was not kept');
+    return (
+      `${stored.children.length} child lines kept with the refusal reason, the SOP check and ` +
+      `the whole VisitResult, at ${visitStorePath()} - lost on redeploy`
+    );
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Entry point
 // ---------------------------------------------------------------------------
 
@@ -963,13 +1658,23 @@ async function main(): Promise<void> {
   const state: SmokeState = { client: new LiveHcmClient() };
   await phaseA(state);
 
-  const project = await findSmcProject(state.client);
-  if (!project) {
-    log('\nPHASE B - SKIPPED');
-    record('phase B', 'skip', `no ${SMC_PROJECT_TYPE} (SMC) project found in tenant ${TENANT()}`);
+  const campaign = await findCampaign(state.client);
+  if (!campaign) {
+    log('\nPHASE B and C - SKIPPED');
+    record(
+      'phase B and C',
+      'skip',
+      `no project named "${CAMPAIGN_NAME}" in tenant ${TENANT()}: the organisers have not created the campaign`,
+    );
   } else {
-    log(`\n(SMC project: "${project.name}" ${project.projectNumber} - ${project.id})`);
-    await phaseB(state, project);
+    const { leaf, all } = campaign;
+    log(
+      `\n(campaign "${CAMPAIGN_NAME}": ${all.length} projects, reference ` +
+        `${leaf.referenceID ?? '-'}; using the ${leaf.address?.boundaryType ?? '?'}-level ` +
+        `one, ${leaf.projectNumber} - ${leaf.id})`,
+    );
+    await phaseB(state, leaf);
+    await phaseC(state);
   }
 
   log('\nrecords this run touched, by clientReferenceId:');

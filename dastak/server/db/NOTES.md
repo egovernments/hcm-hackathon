@@ -6,57 +6,111 @@ Two different databases, and the difference matters.
 duplicate check: "which households were already served near this point?".
 Never written to.
 
-**SQLite inside the container — Dastak's own state.** Visits in flight, the
-local record of what we wrote to HCM, retry queue. It is lost on every
-redeploy, so nothing may live here that we cannot rebuild or re-fetch.
+**SQLite inside the container — Dastak's own state.** `visits.ts`. The record
+of every door Dastak filed, holding what HCM has no field for.
 
-## Status
+| File | What it is |
+|---|---|
+| `visits.ts` | Dastak's own record. `saveVisit`, `getVisit`, `recentVisits`. |
 
-**Still empty, and for this pass that is the right answer.**
+## What is in it, and why it has to be
 
-Neither database was used in the M1/M5 pass, and neither was for want of time:
+Four things, and HCM configures a field for none of them:
 
-- **Postgres was explicitly out of scope.** The brief for this pass ruled out
-  `DATABASE_URL` entirely — HCM is reached over HTTP at `HCM_URL` and nothing
-  else. The 30 m SQL in `specs/SUMMARY.md` section e is still unexecuted and
-  still unverified against the real schema.
-- **SQLite was explicitly out of scope** for this pass too.
+| | Where it comes from | Why HCM cannot hold it |
+|---|---|---|
+| `refusalReason` | `DeliveryLine.refusalReason` | "Unable to Deliver: refused" has no comment field, and the campaign configured none. |
+| `recipientName` | `DeliveryLine.recipientName` | HCM has no concept of an adult who received on someone's behalf. |
+| Skip reason | `SkipRecord.reason` / `spokenReason` | The closed-household outcome is enabled with **no reasons**, so "nobody home" and "refused at the threshold" are the same record in HCM. |
+| The SOP check | `VisitResult.sop` | HCM's delivery checklist is not configurable. This is Dastak's whole point. |
 
-The duplicate check does not need either of them today. It reads through
-HCM's own household `_search`, which is correct whatever `DATABASE_URL` turns
-out to be — see `server/duplicate/NOTES.md`.
+The full `VisitResult` is kept alongside them, because the four above are only
+meaningful next to the door they came from.
+
+There is a fifth thing that is **not** here on purpose: **no frame is ever
+stored.** Images of real doorways and real children go to the brain and
+nowhere else — not to disk, not to a log.
+
+## It is lost on redeploy
+
+`hack-deploy` replaces the container, and the container is where the file
+lives — `specs/sandbox-deploy.md` §6: "Data a service stores in its container
+(for example SQLite) is lost when the service is deployed again."
+`DATABASE_URL` is read-only, so there is nowhere else to put it today.
+
+**So after a redeploy the campaign still knows a child was refused, and no
+longer knows why.** The HCM records survive; the reasons do not. That is the
+sharp edge of this folder and it is why the trade-off is written at the top of
+`visits.ts` as well as here.
+
+`DASTAK_DB_PATH` points the store at a volume the day there is one. That is
+the entire fix — one environment variable — and
+`specs/sandbox-deploy.md` already carries the open question to the organisers:
+*can a service have storage that survives a redeploy?*
+
+`/api/health` reports the store as a dependency alongside HCM and Postgres,
+with the row count and the path, so a redeploy that wiped it is visible rather
+than discovered.
+
+## Why `node:sqlite`
+
+It ships with Node, so there is no native build and no compiler in the runtime
+image. The cost is a floor of Node 22 (the Dockerfile runs `node:24-alpine`,
+where it needs no flag) and an experimental-API warning on stderr. The
+alternative, `better-sqlite3`, is a bigger change to the deployable than the
+feature is.
+
+A store that cannot be opened is reported and swallowed, never thrown: losing
+Dastak's own record is bad, and refusing to file a visit to HCM because a
+local file would not open is worse.
+
+## How to run
+
+Nothing to run. `saveVisit` is called by `POST /api/visit/confirm` and
+`POST /api/visit/skip`.
+
+## How to test
+
+```bash
+npm run test:hcm     # Phase C ends with a round-trip through the store
+curl -s localhost:8080/api/health | jq .dependencies.dastakRecord
+```
 
 ## What the duplicate check still wants from here
 
-One thing, and it is the reason this folder will not stay empty:
-`DuplicateMatch.servedOn` and `DuplicateMatch.delivered`. HCM's household
-search returns the household but not what was handed over to it, so the
-earphone currently says "a household of 4 is already registered right here"
-instead of "three nets here on Tuesday".
+One thing: `DuplicateMatch.servedOn` and `DuplicateMatch.delivered`. HCM's
+household search returns the household but not what was handed over to it, so
+the earphone says "this household was already visited near here" rather than
+"two children dosed on Tuesday".
 
-Two ways to fill that, and the choice is not yet made:
+**That is now cheaper than it was.** The M1 pass saw an unscoped project task
+search take 30 s and ruled it out of a two-second budget. A task search
+*scoped by `clientReferenceId`* was measured at **47 ms** during this pass
+(`findVisit`), so the shape of a fix exists — but it needs the match's
+reference ids, which the household search does not return either. The two
+candidates are unchanged:
 
-1. **A project task search per match**, over `HCM_URL`. Correct whatever the
-   Postgres snapshot contains, but a second round trip inside a two-second
-   budget — and the project task search was observed taking 30 s and returning
-   500s during this pass, so it cannot sit on the critical path as it stands.
+1. **A project task search per match**, over `HCM_URL`, keyed on the
+   household's own beneficiaries. Correct whatever Postgres contains.
 2. **The SQL in `SUMMARY.md` section e**, over `DATABASE_URL`. One round trip
    gives the match and the delivery together, and it is read-only so it is
-   safe to try live. It is worthless if that database is a static snapshot.
+   safe to try live. Worthless if that database is a static snapshot.
 
 ## Known issues
 
+- **Everything above is lost on redeploy.** Said twice because it is the one
+  thing somebody will be surprised by.
 - **Open question 1 in `specs/SUMMARY.md` is still open**: does `DATABASE_URL`
-  reflect records written through `HCM_URL` during the event, or is it a
-  static snapshot? Nothing in this pass touched it, so nothing in this pass
-  answered it. The probe is one line — write a household through `HCM_URL`,
-  then look for it in Postgres — and
-  `dastak-s1-smoke-0001-hh` / `H-2026-12-22-20413628` is already there to look
-  for.
-- **The SQLite file's path must be outside any mounted read-only layer**, and
-  is never committed (`.gitignore` covers `*.sqlite`).
+  reflect records written through `HCM_URL` during the event, or is it a static
+  snapshot? Still not probed — `DATABASE_URL` is empty in the local `.env` and
+  only the sandbox injects it. The probe is one line, and there are now plenty
+  of things to look for: `H-2026-12-22-20413692` through `…96` were all written
+  through `HCM_URL` today.
+- **`/api/health` now opens the store on every call.** It is a local file and
+  the handle is cached after the first open, so this is a `count(*)`, not a
+  connection — but it is no longer a pure read of memory.
 - The four traps in `SUMMARY.md` section e still apply to any SQL written
-  here: the resource table is `task_resource`, `address` is one physical table
-  shared by three services, household-to-address is one-to-one while
-  individual-to-address is many-to-many, and the API's `deliveryComment` is
-  the DB's `reasonifnotdelivered`.
+  against `DATABASE_URL`: the resource table is `task_resource`, `address` is
+  one physical table shared by three services, household-to-address is
+  one-to-one while individual-to-address is many-to-many, and the API's
+  `deliveryComment` is the DB's `reasonifnotdelivered`.
