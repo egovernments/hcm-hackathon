@@ -235,19 +235,78 @@
     say('Connected to the service · ' + d.source + ' data · run ' + d.run.number);
   }
 
+  // ---- sign-in with an HCM account: the service asks HCM to check the login and keeps neither name nor password ----
+  const el = (tag, props, ...kids) => { const x = Object.assign(document.createElement(tag), props); kids.forEach((k) => x.append(k)); return x; };
+  let session = null;
+
+  function showWho() {
+    const avatar = document.querySelector('.avatar');
+    let box = document.getElementById('sps-who');
+    if (!box) { box = el('span', {id: 'sps-who'}); box.style.cssText = 'display:inline-flex;gap:8px;align-items:center;font-size:12.5px'; if (avatar) avatar.before(box); }
+    box.textContent = '';
+    if (!session || !session.available) return;
+    if (session.signed_in) {
+      if (avatar) { avatar.textContent = session.name.charAt(0).toUpperCase(); avatar.title = session.name; }
+      box.append(el('span', {textContent: session.name}), el('button', {className: 'btn', textContent: 'Sign out', onclick: async () => { await call('DELETE', '/api/session'); location.reload(); }}));
+    } else {
+      box.append(el('button', {className: 'btn', textContent: 'Sign in with HCM', onclick: () => askSignIn().then(() => location.reload(), () => {})}));
+    }
+  }
+
+  function askSignIn() { // resolves once signed in; rejects if the box is closed
+    return new Promise((resolve, reject) => {
+      const name = el('input', {type: 'text', autocomplete: 'username', required: true}), pass = el('input', {type: 'password', autocomplete: 'current-password', required: true});
+      const msg = el('div', {role: 'alert'}), go = el('button', {className: 'btn pri', type: 'submit', textContent: 'Sign in'});
+      const lab = (text, input) => { const l = el('label', {}, el('span', {textContent: text}), input); l.style.cssText = 'display:grid;gap:4px;font-size:13px;font-weight:500'; input.style.cssText = 'padding:9px 10px;border:1px solid #c9cfe3;border-radius:8px;font:inherit'; return l; };
+      const close = el('button', {className: 'btn', type: 'button', textContent: session.required ? 'Back to HCM Console' : 'Cancel'});
+      const form = el('form', {}, el('h3', {textContent: 'Sign in with your HCM account'}),
+        el('span', {className: 'small', textContent: 'Use the same user name and password as in the HCM Console. They are sent to HCM to be checked and are not kept here.'}),
+        lab('HCM user name', name), lab('Password', pass), msg, el('div', {className: 'row'}, go, close));
+      form.style.cssText = 'display:grid;gap:12px;background:#fff;color:#1A2550;padding:24px;border-radius:14px;width:min(380px,92vw);box-shadow:0 12px 40px rgba(26,37,80,.3)';
+      msg.style.cssText = 'color:#b3261e;font-size:13px;min-height:18px';
+      const shade = el('div', {id: 'sps-signin'}, form);
+      shade.style.cssText = 'position:fixed;inset:0;z-index:60;background:rgba(26,37,80,.55);display:grid;place-items:center';
+      shade.setAttribute('role', 'dialog'); shade.setAttribute('aria-modal', 'true'); shade.setAttribute('aria-label', 'Sign in with your HCM account');
+      close.onclick = () => { if (session.required && session.hcm_console) { location.href = session.hcm_console; return; } shade.remove(); reject(new Error('closed')); };
+      form.onsubmit = async (e) => {
+        e.preventDefault(); go.disabled = true; msg.textContent = '';
+        try { session = await call('POST', '/api/session', {username: name.value, password: pass.value}); pass.value = ''; shade.remove(); resolve(); }
+        catch (err) { pass.value = ''; msg.textContent = err.message; go.disabled = false; pass.focus(); }
+      };
+      document.body.append(shade); name.focus();
+    });
+  }
+
+  function linkToHcm() {
+    const crumb = document.querySelector('.crumb');
+    if (!crumb || !session || !session.hcm_console || crumb.querySelector('a')) return;
+    const node = [...crumb.childNodes].find((n) => n.nodeType === 3 && n.textContent.includes('HCM Console'));
+    if (!node) return;
+    const rest = node.textContent.split('HCM Console');
+    const a = el('a', {href: session.hcm_console, textContent: 'HCM Console', title: 'Back to the HCM Console'}); a.style.cssText = 'color:inherit;text-decoration:underline';
+    node.replaceWith(rest[0], a, rest.slice(1).join('HCM Console'));
+  }
+
   async function load() {
     let health;
     try {
       health = await call('GET', '/health');
+      session = await call('GET', '/api/session').catch(() => null);
     } catch (e) {
       return say('Mock only: the service is not reachable');
     }
+    if (session && session.required && !session.signed_in) {
+      say('Sign in with your HCM account to see the campaign');
+      await askSignIn();
+    }
+    showWho();
     real = health.data_source !== 'sample';
     try {
       await (real ? loadReal(health) : loadSample());
     } catch (e) {
       say(real ? 'The service could not read the data: ' + e.message : 'Mock only: the service is not reachable', real);
     }
+    linkToHcm();
   }
 
   document.body.appendChild(chip);
