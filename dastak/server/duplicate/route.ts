@@ -10,7 +10,7 @@ import type { Request, Response } from 'express';
 
 import type { DuplicateCheckRequest, DuplicateCheckResponse } from '../../contracts';
 import { getHcmClient } from '../hcm';
-import { checkDuplicate } from './index';
+import { checkDuplicate, duplicateLines } from './index';
 
 /** Nothing here is `@NotNull` on the wire — the phone may have no fix yet. */
 function parse(body: unknown): DuplicateCheckRequest | null {
@@ -36,7 +36,7 @@ export async function duplicateCheckHandler(req: Request, res: Response): Promis
     // is the correct behaviour when the check could not run.
     const answer: DuplicateCheckResponse = {
       status: 'clear',
-      spoken: "Couldn't check for repeats — no location. Go ahead.",
+      spoken: duplicateLines().noLocation,
     };
     res.status(200).json(answer);
     return;
@@ -48,7 +48,7 @@ export async function duplicateCheckHandler(req: Request, res: Response): Promis
     console.error('duplicate check failed:', err instanceof Error ? err.message : err);
     const answer: DuplicateCheckResponse = {
       status: 'clear',
-      spoken: "Couldn't check for repeats. Go ahead.",
+      spoken: duplicateLines().couldNotCheck,
     };
     res.status(200).json(answer);
   }

@@ -112,6 +112,24 @@
         "draft": true
       }
     },
+    "duplicate": {
+      "match": {
+        "spoken": "This household was already visited near here. Say Dastak revisit or Dastak new house.",
+        "draft": true
+      },
+      "clear": {
+        "spoken": "Clear, go ahead.",
+        "draft": true
+      },
+      "couldNotCheck": {
+        "spoken": "Couldn't check for repeats. Go ahead.",
+        "draft": true
+      },
+      "noLocation": {
+        "spoken": "Couldn't check for repeats — no location. Go ahead.",
+        "draft": true
+      }
+    },
     "couldNotProcess": {
       "spoken": "I could not process this visit. Please say Dastak done again.",
       "draft": true

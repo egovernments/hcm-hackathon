@@ -24,7 +24,7 @@ import path from 'node:path';
 
 import { createApp } from '../index';
 import { pgConfigFor, probeDatabase, probeHcm } from '../health';
-import { checkDuplicate, DUPLICATE_SPOKEN, effectiveRadiusM } from '../duplicate';
+import { checkDuplicate, duplicateLines, effectiveRadiusM } from '../duplicate';
 import { boundaryHints, clearBoundaryHints } from '../duplicate/hints';
 import { tenantBoundaryCode } from './boundary';
 import { getVisit, saveVisit, visitRecord, visitStoreError, visitStorePath } from '../db/visits';
@@ -575,7 +575,7 @@ async function phaseOffline(): Promise<void> {
       150,
     );
     const first = await checkDuplicate(DOOR, { client, budgetMs: 50 });
-    assert(first.spoken === 'Clear, go ahead.', `first answer: "${first.spoken}"`);
+    assert(first.spoken === duplicateLines().clear, `first answer: "${first.spoken}"`);
     assert(searched.includes(home), 'the tenant boundary was not searched');
     await new Promise((resolve) => setTimeout(resolve, 250));
     assert(
@@ -612,7 +612,7 @@ async function phaseOffline(): Promise<void> {
       throw new Error('stub');
     });
     const answer = await checkDuplicate(DOOR, { client });
-    assert(answer.spoken !== 'Clear, go ahead.', 'a failed search was spoken as clear');
+    assert(answer.spoken !== duplicateLines().clear, 'a failed search was spoken as clear');
     return `"${answer.spoken}"`;
   });
 
@@ -941,7 +941,7 @@ async function phaseA(state: SmokeState): Promise<void> {
     // The exact words, because they name the two commands the worker must say
     // next and they claim nothing about doses - household _search does not
     // return what was handed over, so a count here would be invented.
-    assert(body.spoken === DUPLICATE_SPOKEN, `the spoken line was "${body.spoken}"`);
+    assert(body.spoken === duplicateLines().match, `the spoken line was "${body.spoken}"`);
     assert(!/\d/.test(body.spoken), 'the spoken line names a number; it must not claim a dose count');
     return `${ms} ms (boundary ${learned}) - "${body.spoken}"`;
   });
@@ -2048,7 +2048,7 @@ async function phaseC(state: SmokeState): Promise<void> {
   await check('100 m south of it: clear, under 2 s', async () => {
     clearBoundaryHints();
     const { body, ms } = await postDuplicateCheck(south);
-    assert(body.spoken === 'Clear, go ahead.', `"${body.spoken}"`);
+    assert(body.spoken === duplicateLines().clear, `"${body.spoken}"`);
     assert(ms < 2000, `took ${ms} ms`);
     return `${ms} ms`;
   });

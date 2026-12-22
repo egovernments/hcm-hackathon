@@ -14,7 +14,8 @@ does not block them.
 > *"This household was already visited near here. Say Dastak revisit or Dastak
 > new house."*
 
-One constant, `DUPLICATE_SPOKEN`, and `test:hcm` asserts it word for word.
+It lives in `config/sops/smc.json` as `lines.duplicate.match`, with the clear
+and couldn't-check answers beside it; `test:hcm` asserts each word for word.
 Two deliberate choices in that sentence:
 
 - **It names both commands in full.** Every Dastak command starts with
