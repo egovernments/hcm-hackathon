@@ -24,7 +24,7 @@ A field supervisor who looks after many health workers in one area. Today unusua
 
 | Item | Value |
 |---|---|
-| Address | Engine API: `api-unknown.hack.digit.org` (https). Every call is listed at `/docs`; `/health` shows `"data":"ready"` once the day has loaded |
+| Address | Engine API: https://api-unknown.hack.digit.org. Every call is listed at `/docs`; `/health` shows `"data":"ready"` once the day has loaded |
 | Test login | User `tester`, password `fw-demo-a83a52db`. A demo field supervisor for one block: sign in with `POST /api/login`, or in `/docs` with Authorize after signing in. A demo user, not a real person: the flags come from a real, anonymised campaign day, and worker ids are hashed. This public login is never locked; every other one is |
 | Walk the journey | In `/docs`: `POST /api/login` with `{"user_id": "tester", "password": "..."}`, then choose Authorize and paste the `token` from the answer (outside `/docs`, send it as `Authorization: Bearer <token>`). Next `GET /api/flags?status=NEW`, `GET /api/flags/{id}`, and `POST /api/flags/{id}/transition` four times with the actions `START_REVIEW`, `CONFIRM`, `RECORD_ACTION` and `CLOSE`. `/docs` has a ready example for each step. Send the flag's current `row_version` each time: 1 for a new flag, then one higher after each step. `CONFIRM` also needs `context.finding`, `RECORD_ACTION` needs `context.action_type` such as `CALL`, and `CLOSE` needs `context.outcome` |
 | Code | `team-unknown/fieldwatch` |
