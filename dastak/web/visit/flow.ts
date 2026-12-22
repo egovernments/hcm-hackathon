@@ -48,6 +48,8 @@ export interface Timings {
   retryMs: readonly number[];
   /** Quiet needed after "Dastak skip", so the reason said after it is heard. */
   skipQuietMs: number;
+  /** A skip goes ahead after this however much is still being said nearby. */
+  skipMaxMs: number;
 }
 
 export const TIMINGS: Timings = {
@@ -57,6 +59,7 @@ export const TIMINGS: Timings = {
   saveMs: 60_000,
   retryMs: [1000, 2000, 4000],
   skipQuietMs: 2500,
+  skipMaxMs: 10_000,
 };
 
 /** `VisitCapture.round` in HCM is the campaign cycle. The MVP runs one. */
@@ -102,6 +105,8 @@ export interface FlowDeps {
 interface Skip {
   /** Transcript length at "Dastak skip", so the words after it can be read. */
   after: number;
+  /** When to stop waiting for quiet. */
+  by: number;
   /** Transcript length once a question has been asked; the reply follows it. */
   replyFrom?: number;
   reason?: SkipReason;
@@ -436,8 +441,12 @@ export class VisitFlow {
     if (turn !== this.turn) return;
     await this.sayWarnings(visit);
     if (turn !== this.turn) return;
-    void this.deps.camera.start();
     if (briefed) this.deps.voice.playTone('briefing_done');
+    this.listen();
+  }
+
+  private listen(): void {
+    void this.deps.camera.start();
     this.to('visit');
   }
 
@@ -455,12 +464,13 @@ export class VisitFlow {
     if (turn !== this.turn) return;
     if (answer?.status === 200) return this.saved('Visit saved', answer);
 
-    visit.saveFailed = true;
+    // A refusal (4xx) wrote nothing; anything else may have written part.
+    visit.saveFailed ||= !answer || answer.status >= 500;
     this.lastSave = 'Visit not saved';
     // 422 means the server still sees a blocking gap, and says which.
     if (answer?.status === 422) visit.confirmable = undefined;
     await this.say((answer?.status === 422 && spokenIn(answer)) || SAY.confirmFailed);
-    if (turn === this.turn) this.to('visit');
+    if (turn === this.turn) this.listen();
   }
 
   /** Post a write, resending on a lost or failed answer. Writes never duplicate. */
@@ -491,7 +501,10 @@ export class VisitFlow {
   private skip(visit: Visit): void {
     this.turn++;
     if (visit.unsavedSkip) return void this.sendSkip(visit, visit.unsavedSkip);
-    visit.skip = { after: this.deps.voice.transcript.length };
+    visit.skip = {
+      after: this.deps.voice.transcript.length,
+      by: Date.now() + this.timings.skipMaxMs,
+    };
     this.to('skipping');
     this.waitForQuiet();
   }
@@ -499,10 +512,14 @@ export class VisitFlow {
   private waitForQuiet(): void {
     clearTimeout(this.quiet);
     const turn = this.turn;
-    this.quiet = setTimeout(() => {
-      const visit = this.visit;
-      if (turn === this.turn && visit && this.state === 'skipping') this.reasonThenName(visit);
-    }, this.timings.skipQuietMs);
+    const left = (this.visit?.skip?.by ?? 0) - Date.now();
+    this.quiet = setTimeout(
+      () => {
+        const visit = this.visit;
+        if (turn === this.turn && visit && this.state === 'skipping') this.reasonThenName(visit);
+      },
+      Math.min(this.timings.skipQuietMs, left),
+    );
   }
 
   private reasonThenName(visit: Visit): void {
@@ -542,7 +559,7 @@ export class VisitFlow {
     if (turn !== this.turn) return;
     if (!gps) {
       await this.say(SAY.noGpsSkip);
-      if (turn === this.turn) this.to('visit');
+      if (turn === this.turn) this.listen();
       return;
     }
     await this.sendSkip(visit, {
@@ -564,10 +581,10 @@ export class VisitFlow {
     if (turn !== this.turn) return;
     if (answer?.status === 200) return this.saved('Skip saved', answer);
     visit.unsavedSkip = record;
-    visit.saveFailed = true;
+    visit.saveFailed ||= !answer || answer.status >= 500;
     this.lastSave = 'Skip not saved';
     await this.say(SAY.skipFailed);
-    if (turn === this.turn) this.to('visit');
+    if (turn === this.turn) this.listen();
   }
 
   // -------------------------------------------------------------------------
@@ -604,8 +621,10 @@ export class VisitFlow {
   /** Null for no answer: offline, too slow, or not JSON from a 200. */
   private async post(url: string, body: unknown, ms: number): Promise<Answer | null> {
     const abort = new AbortController();
+    // Unbound: the browser's fetch throws when called as a method of `deps`.
+    const { fetch } = this.deps;
     const send = async (): Promise<Answer> => {
-      const response = await this.deps.fetch(url, {
+      const response = await fetch(url, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body),

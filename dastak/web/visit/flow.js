@@ -32,6 +32,7 @@ export const TIMINGS = {
     saveMs: 60_000,
     retryMs: [1000, 2000, 4000],
     skipQuietMs: 2500,
+    skipMaxMs: 10_000,
 };
 /** `VisitCapture.round` in HCM is the campaign cycle. The MVP runs one. */
 export const CAMPAIGN_ROUND = 1;
@@ -338,9 +339,12 @@ export class VisitFlow {
         await this.sayWarnings(visit);
         if (turn !== this.turn)
             return;
-        void this.deps.camera.start();
         if (briefed)
             this.deps.voice.playTone('briefing_done');
+        this.listen();
+    }
+    listen() {
+        void this.deps.camera.start();
         this.to('visit');
     }
     async confirm(visit) {
@@ -359,14 +363,15 @@ export class VisitFlow {
             return;
         if (answer?.status === 200)
             return this.saved('Visit saved', answer);
-        visit.saveFailed = true;
+        // A refusal (4xx) wrote nothing; anything else may have written part.
+        visit.saveFailed ||= !answer || answer.status >= 500;
         this.lastSave = 'Visit not saved';
         // 422 means the server still sees a blocking gap, and says which.
         if (answer?.status === 422)
             visit.confirmable = undefined;
         await this.say((answer?.status === 422 && spokenIn(answer)) || SAY.confirmFailed);
         if (turn === this.turn)
-            this.to('visit');
+            this.listen();
     }
     /** Post a write, resending on a lost or failed answer. Writes never duplicate. */
     async save(url, body) {
@@ -396,18 +401,22 @@ export class VisitFlow {
         this.turn++;
         if (visit.unsavedSkip)
             return void this.sendSkip(visit, visit.unsavedSkip);
-        visit.skip = { after: this.deps.voice.transcript.length };
+        visit.skip = {
+            after: this.deps.voice.transcript.length,
+            by: Date.now() + this.timings.skipMaxMs,
+        };
         this.to('skipping');
         this.waitForQuiet();
     }
     waitForQuiet() {
         clearTimeout(this.quiet);
         const turn = this.turn;
+        const left = (this.visit?.skip?.by ?? 0) - Date.now();
         this.quiet = setTimeout(() => {
             const visit = this.visit;
             if (turn === this.turn && visit && this.state === 'skipping')
                 this.reasonThenName(visit);
-        }, this.timings.skipQuietMs);
+        }, Math.min(this.timings.skipQuietMs, left));
     }
     reasonThenName(visit) {
         const skip = visit.skip;
@@ -448,7 +457,7 @@ export class VisitFlow {
         if (!gps) {
             await this.say(SAY.noGpsSkip);
             if (turn === this.turn)
-                this.to('visit');
+                this.listen();
             return;
         }
         await this.sendSkip(visit, {
@@ -471,11 +480,11 @@ export class VisitFlow {
         if (answer?.status === 200)
             return this.saved('Skip saved', answer);
         visit.unsavedSkip = record;
-        visit.saveFailed = true;
+        visit.saveFailed ||= !answer || answer.status >= 500;
         this.lastSave = 'Skip not saved';
         await this.say(SAY.skipFailed);
         if (turn === this.turn)
-            this.to('visit');
+            this.listen();
     }
     // -------------------------------------------------------------------------
     // Helpers
@@ -509,8 +518,10 @@ export class VisitFlow {
     /** Null for no answer: offline, too slow, or not JSON from a 200. */
     async post(url, body, ms) {
         const abort = new AbortController();
+        // Unbound: the browser's fetch throws when called as a method of `deps`.
+        const { fetch } = this.deps;
         const send = async () => {
-            const response = await this.deps.fetch(url, {
+            const response = await fetch(url, {
                 method: 'POST',
                 headers: { 'content-type': 'application/json' },
                 body: JSON.stringify(body),
