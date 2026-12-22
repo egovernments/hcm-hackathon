@@ -1,0 +1,680 @@
+{
+ "note": "Synthetic. Built by sample/build_sample.py. Not sandbox data.",
+ "programmes": [
+  {
+   "id": "PRG-SMC",
+   "name": "Seasonal malaria chemoprevention",
+   "intervention": "MR-DN",
+   "hierarchyType": "ADMIN",
+   "beneficiaryType": "INDIVIDUAL",
+   "needsColdChain": false,
+   "carryUnits": 0.1,
+   "rules": [
+    {
+     "condition": "3<=age<11",
+     "product": "SPAQ 1",
+     "quantity": 1
+    },
+    {
+     "condition": "12<=age<59",
+     "product": "SPAQ 2",
+     "quantity": 1
+    }
+   ],
+   "boundaries": [
+    {
+     "code": "ADMIN_WARD_014",
+     "polygon": [
+      [
+       84.988107,
+       24.993263
+      ],
+      [
+       85.00446,
+       24.993263
+      ],
+      [
+       85.00446,
+       25.006737
+      ],
+      [
+       84.988107,
+       25.006737
+      ],
+      [
+       84.988107,
+       24.993263
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "PRG-ITN",
+   "name": "Bed net distribution",
+   "intervention": "Bednet",
+   "hierarchyType": "ITN",
+   "beneficiaryType": "HOUSEHOLD",
+   "needsColdChain": false,
+   "carryUnits": 3.0,
+   "rules": [
+    {
+     "condition": "memberCount>=1andmaxCount<=3",
+     "product": "ITN",
+     "quantity": 1
+    },
+    {
+     "condition": "memberCount>=4andmaxCount<=6",
+     "product": "ITN",
+     "quantity": 2
+    },
+    {
+     "condition": "memberCount>=7",
+     "product": "ITN",
+     "quantity": 3
+    }
+   ],
+   "boundaries": [
+    {
+     "code": "ITN_HUB_231",
+     "polygon": [
+      [
+       84.996531,
+       24.993263
+      ],
+      [
+       85.011893,
+       24.993263
+      ],
+      [
+       85.011893,
+       25.006737
+      ],
+      [
+       84.996531,
+       25.006737
+      ],
+      [
+       84.996531,
+       24.993263
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "PRG-POLIO",
+   "name": "Polio vaccination",
+   "intervention": "POLIO",
+   "hierarchyType": "ADMIN",
+   "beneficiaryType": "INDIVIDUAL",
+   "needsColdChain": true,
+   "carryUnits": 0.2,
+   "rules": [
+    {
+     "condition": "0<=age<59",
+     "product": "bOPV",
+     "quantity": 1
+    }
+   ],
+   "boundaries": [
+    {
+     "code": "ADMIN_WARD_014",
+     "polygon": [
+      [
+       84.988107,
+       24.993263
+      ],
+      [
+       85.00446,
+       24.993263
+      ],
+      [
+       85.00446,
+       25.006737
+      ],
+      [
+       84.988107,
+       25.006737
+      ],
+      [
+       84.988107,
+       24.993263
+      ]
+     ]
+    },
+    {
+     "code": "ADMIN_WARD_015",
+     "polygon": [
+      [
+       85.00446,
+       24.993263
+      ],
+      [
+       85.011893,
+       24.993263
+      ],
+      [
+       85.011893,
+       25.006737
+      ],
+      [
+       85.00446,
+       25.006737
+      ],
+      [
+       85.00446,
+       24.993263
+      ]
+     ]
+    }
+   ]
+  }
+ ],
+ "households": [
+  {
+   "id": "HH-01",
+   "latitude": 25.002569,
+   "longitude": 84.990515,
+   "memberCount": 4,
+   "members": [
+    {
+     "id": "IND-01-1",
+     "ageMonths": 8,
+     "gender": "MALE"
+    },
+    {
+     "id": "IND-01-A1",
+     "ageMonths": 253,
+     "gender": "MALE"
+    },
+    {
+     "id": "IND-01-A2",
+     "ageMonths": 403,
+     "gender": "MALE"
+    },
+    {
+     "id": "IND-01-A3",
+     "ageMonths": 681,
+     "gender": "MALE"
+    }
+   ],
+   "sourceProgramme": "PRG-SMC"
+  },
+  {
+   "id": "HH-02",
+   "latitude": 24.99773,
+   "longitude": 84.991888,
+   "memberCount": 4,
+   "members": [
+    {
+     "id": "IND-02-1",
+     "ageMonths": 30,
+     "gender": "MALE"
+    },
+    {
+     "id": "IND-02-2",
+     "ageMonths": 70,
+     "gender": "MALE"
+    },
+    {
+     "id": "IND-02-A1",
+     "ageMonths": 262,
+     "gender": "FEMALE"
+    },
+    {
+     "id": "IND-02-A2",
+     "ageMonths": 246,
+     "gender": "MALE"
+    }
+   ],
+   "sourceProgramme": "PRG-SMC"
+  },
+  {
+   "id": "HH-03",
+   "latitude": 25.000945,
+   "longitude": 84.994033,
+   "memberCount": 2,
+   "members": [
+    {
+     "id": "IND-03-A1",
+     "ageMonths": 514,
+     "gender": "MALE"
+    },
+    {
+     "id": "IND-03-A2",
+     "ageMonths": 511,
+     "gender": "FEMALE"
+    }
+   ],
+   "sourceProgramme": "PRG-SMC"
+  },
+  {
+   "id": "HH-04",
+   "latitude": 24.996307,
+   "longitude": 84.995362,
+   "memberCount": 6,
+   "members": [
+    {
+     "id": "IND-04-1",
+     "ageMonths": 5,
+     "gender": "MALE"
+    },
+    {
+     "id": "IND-04-2",
+     "ageMonths": 40,
+     "gender": "FEMALE"
+    },
+    {
+     "id": "IND-04-A1",
+     "ageMonths": 430,
+     "gender": "MALE"
+    },
+    {
+     "id": "IND-04-A2",
+     "ageMonths": 492,
+     "gender": "MALE"
+    },
+    {
+     "id": "IND-04-A3",
+     "ageMonths": 508,
+     "gender": "FEMALE"
+    },
+    {
+     "id": "IND-04-A4",
+     "ageMonths": 502,
+     "gender": "MALE"
+    }
+   ],
+   "sourceProgramme": "PRG-SMC"
+  },
+  {
+   "id": "HH-05",
+   "latitude": 25.00317,
+   "longitude": 84.996869,
+   "memberCount": 3,
+   "members": [
+    {
+     "id": "IND-05-1",
+     "ageMonths": 18,
+     "gender": "MALE"
+    },
+    {
+     "id": "IND-05-A1",
+     "ageMonths": 406,
+     "gender": "MALE"
+    },
+    {
+     "id": "IND-05-A2",
+     "ageMonths": 496,
+     "gender": "MALE"
+    }
+   ],
+   "sourceProgramme": "PRG-SMC"
+  },
+  {
+   "id": "HH-06",
+   "latitude": 24.999144,
+   "longitude": 84.998539,
+   "memberCount": 5,
+   "members": [
+    {
+     "id": "IND-06-A1",
+     "ageMonths": 470,
+     "gender": "FEMALE"
+    },
+    {
+     "id": "IND-06-A2",
+     "ageMonths": 613,
+     "gender": "FEMALE"
+    },
+    {
+     "id": "IND-06-A3",
+     "ageMonths": 454,
+     "gender": "FEMALE"
+    },
+    {
+     "id": "IND-06-A4",
+     "ageMonths": 401,
+     "gender": "FEMALE"
+    },
+    {
+     "id": "IND-06-A5",
+     "ageMonths": 343,
+     "gender": "MALE"
+    }
+   ],
+   "sourceProgramme": "PRG-SMC"
+  },
+  {
+   "id": "HH-07",
+   "latitude": 25.002154,
+   "longitude": 85.000079,
+   "memberCount": 6,
+   "members": [
+    {
+     "id": "IND-07-1",
+     "ageMonths": 9,
+     "gender": "FEMALE"
+    },
+    {
+     "id": "IND-07-2",
+     "ageMonths": 26,
+     "gender": "FEMALE"
+    },
+    {
+     "id": "IND-07-3",
+     "ageMonths": 50,
+     "gender": "FEMALE"
+    },
+    {
+     "id": "IND-07-A1",
+     "ageMonths": 589,
+     "gender": "FEMALE"
+    },
+    {
+     "id": "IND-07-A2",
+     "ageMonths": 363,
+     "gender": "MALE"
+    },
+    {
+     "id": "IND-07-A3",
+     "ageMonths": 276,
+     "gender": "FEMALE"
+    }
+   ],
+   "sourceProgramme": "PRG-SMC"
+  },
+  {
+   "id": "HH-08",
+   "latitude": 24.996799,
+   "longitude": 85.001056,
+   "memberCount": 2,
+   "members": [
+    {
+     "id": "IND-08-1",
+     "ageMonths": 44,
+     "gender": "FEMALE"
+    },
+    {
+     "id": "IND-08-A1",
+     "ageMonths": 431,
+     "gender": "MALE"
+    }
+   ],
+   "sourceProgramme": "PRG-SMC"
+  },
+  {
+   "id": "HH-09",
+   "latitude": 25.000297,
+   "longitude": 85.002661,
+   "memberCount": 3,
+   "members": [
+    {
+     "id": "IND-09-A1",
+     "ageMonths": 501,
+     "gender": "FEMALE"
+    },
+    {
+     "id": "IND-09-A2",
+     "ageMonths": 390,
+     "gender": "FEMALE"
+    },
+    {
+     "id": "IND-09-A3",
+     "ageMonths": 520,
+     "gender": "FEMALE"
+    }
+   ],
+   "sourceProgramme": "PRG-SMC"
+  },
+  {
+   "id": "HH-10",
+   "latitude": 25.003578,
+   "longitude": 85.003798,
+   "memberCount": 3,
+   "members": [
+    {
+     "id": "IND-10-1",
+     "ageMonths": 2,
+     "gender": "MALE"
+    },
+    {
+     "id": "IND-10-A1",
+     "ageMonths": 699,
+     "gender": "FEMALE"
+    },
+    {
+     "id": "IND-10-A2",
+     "ageMonths": 458,
+     "gender": "MALE"
+    }
+   ],
+   "sourceProgramme": "PRG-SMC"
+  },
+  {
+   "id": "HH-11",
+   "latitude": 24.998276,
+   "longitude": 85.004979,
+   "memberCount": 7,
+   "members": [
+    {
+     "id": "IND-11-1",
+     "ageMonths": 15,
+     "gender": "FEMALE"
+    },
+    {
+     "id": "IND-11-2",
+     "ageMonths": 33,
+     "gender": "FEMALE"
+    },
+    {
+     "id": "IND-11-A1",
+     "ageMonths": 582,
+     "gender": "FEMALE"
+    },
+    {
+     "id": "IND-11-A2",
+     "ageMonths": 670,
+     "gender": "FEMALE"
+    },
+    {
+     "id": "IND-11-A3",
+     "ageMonths": 227,
+     "gender": "FEMALE"
+    },
+    {
+     "id": "IND-11-A4",
+     "ageMonths": 397,
+     "gender": "MALE"
+    },
+    {
+     "id": "IND-11-A5",
+     "ageMonths": 528,
+     "gender": "MALE"
+    }
+   ],
+   "sourceProgramme": "PRG-SMC"
+  },
+  {
+   "id": "HH-12",
+   "latitude": 25.001246,
+   "longitude": 85.00644,
+   "memberCount": 1,
+   "members": [
+    {
+     "id": "IND-12-A1",
+     "ageMonths": 363,
+     "gender": "MALE"
+    }
+   ],
+   "sourceProgramme": "PRG-SMC"
+  },
+  {
+   "id": "HH-13",
+   "latitude": 24.99637,
+   "longitude": 85.007825,
+   "memberCount": 4,
+   "members": [
+    {
+     "id": "IND-13-1",
+     "ageMonths": 61,
+     "gender": "FEMALE"
+    },
+    {
+     "id": "IND-13-A1",
+     "ageMonths": 257,
+     "gender": "MALE"
+    },
+    {
+     "id": "IND-13-A2",
+     "ageMonths": 445,
+     "gender": "FEMALE"
+    },
+    {
+     "id": "IND-13-A3",
+     "ageMonths": 497,
+     "gender": "FEMALE"
+    }
+   ],
+   "sourceProgramme": "PRG-SMC"
+  },
+  {
+   "id": "HH-14",
+   "latitude": 25.00281,
+   "longitude": 85.008873,
+   "memberCount": 7,
+   "members": [
+    {
+     "id": "IND-14-1",
+     "ageMonths": 7,
+     "gender": "FEMALE"
+    },
+    {
+     "id": "IND-14-A1",
+     "ageMonths": 577,
+     "gender": "FEMALE"
+    },
+    {
+     "id": "IND-14-A2",
+     "ageMonths": 399,
+     "gender": "FEMALE"
+    },
+    {
+     "id": "IND-14-A3",
+     "ageMonths": 706,
+     "gender": "MALE"
+    },
+    {
+     "id": "IND-14-A4",
+     "ageMonths": 293,
+     "gender": "MALE"
+    },
+    {
+     "id": "IND-14-A5",
+     "ageMonths": 306,
+     "gender": "MALE"
+    },
+    {
+     "id": "IND-14-A6",
+     "ageMonths": 334,
+     "gender": "MALE"
+    }
+   ],
+   "sourceProgramme": "PRG-SMC"
+  },
+  {
+   "id": "HH-15",
+   "latitude": 24.99967,
+   "longitude": 85.009519,
+   "memberCount": 4,
+   "members": [
+    {
+     "id": "IND-15-1",
+     "ageMonths": 20,
+     "gender": "MALE"
+    },
+    {
+     "id": "IND-15-2",
+     "ageMonths": 48,
+     "gender": "FEMALE"
+    },
+    {
+     "id": "IND-15-A1",
+     "ageMonths": 360,
+     "gender": "MALE"
+    },
+    {
+     "id": "IND-15-A2",
+     "ageMonths": 290,
+     "gender": "FEMALE"
+    }
+   ],
+   "sourceProgramme": "PRG-SMC"
+  }
+ ],
+ "workers": [
+  {
+   "id": "WKR-1",
+   "role": "HEALTH_FACILITY_WORKER",
+   "interventions": [
+    "POLIO",
+    "MR-DN"
+   ],
+   "transport": "MOTORBIKE",
+   "rangeKm": 10,
+   "coldChain": true,
+   "carryCapacity": 20,
+   "maxVisitsPerDay": 5
+  },
+  {
+   "id": "WKR-2",
+   "role": "COMMUNITY_DISTRIBUTOR",
+   "interventions": [
+    "MR-DN"
+   ],
+   "transport": "FOOT",
+   "rangeKm": 1.2,
+   "coldChain": false,
+   "carryCapacity": 10,
+   "maxVisitsPerDay": 4
+  },
+  {
+   "id": "WKR-3",
+   "role": "DISTRIBUTOR",
+   "interventions": [
+    "MR-DN",
+    "Bednet"
+   ],
+   "transport": "MOTORBIKE",
+   "rangeKm": 10,
+   "coldChain": false,
+   "carryCapacity": 12,
+   "maxVisitsPerDay": 4
+  }
+ ],
+ "facilities": [
+  {
+   "id": "FAC-HF-1",
+   "name": "Health facility",
+   "kind": "Health Facility",
+   "latitude": 25.0,
+   "longitude": 84.995045,
+   "stock": {
+    "SPAQ 1": 40,
+    "SPAQ 2": 60,
+    "bOPV": 30
+   }
+  },
+  {
+   "id": "FAC-HUB-1",
+   "name": "Distribution hub",
+   "kind": "Distribution Hub",
+   "latitude": 25.001797,
+   "longitude": 85.006938,
+   "stock": {
+    "ITN": 9
+   }
+  }
+ ]
+}

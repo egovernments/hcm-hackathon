@@ -1,0 +1,281 @@
+"""HTTP API of the integrated-delivery service."""
+import time
+from collections import defaultdict
+from datetime import date
+from typing import Optional
+
+from fastapi import FastAPI, Header, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
+
+from . import grid, planner, sources
+from .config import load_settings
+from .domain import ASSIGNED, DELIVERED_STATUSES, DONE, HCM_STATUSES, REASONS
+from .hcm import HcmClient, HcmError
+
+settings = load_settings()
+state = sources.load(settings)
+app = FastAPI(title="Integrated delivery", version="0.1.0")
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+
+def reset_state() -> None:
+    """Reload the data source and drop requests, tasks and visits. Used by tests and the demo script."""
+    global state
+    state = sources.load(settings)
+
+
+class RequestIn(BaseModel):
+    programme_id: str
+    start_date: str = Field(description="First day of the delivery window, YYYY-MM-DD")
+    days: int = Field(default=3, ge=1, le=31)
+    boundary_codes: Optional[list] = Field(default=None, description="The programme's own boundary codes; default: all of them")
+    cells: Optional[list] = Field(default=None, description="H3 cells at the working resolution, instead of boundary codes")
+    note: str = ""
+
+
+class RequestEdit(BaseModel):
+    start_date: Optional[str] = None
+    days: Optional[int] = Field(default=None, ge=1, le=31)
+    note: Optional[str] = None
+    status: Optional[str] = Field(default=None, pattern="^(OPEN|CANCELLED)$")
+
+
+class PlanIn(BaseModel):
+    start_date: str
+    days: int = Field(default=3, ge=1, le=31)
+
+
+class OutcomeIn(BaseModel):
+    status: str
+    date: Optional[str] = None
+
+
+class ViewIn(BaseModel):
+    supervisor_id: str
+    view: str = Field(pattern="^(combined|single)$")
+    programmes: int = Field(ge=1, description="How many programmes this supervisor has access to")
+
+
+def _programme(programme_id: str):
+    if programme_id not in state.programmes:
+        raise HTTPException(404, f"No programme '{programme_id}'")
+    return state.programmes[programme_id]
+
+
+def _own(req, caller: Optional[str]):
+    if caller != req.programme_id:
+        raise HTTPException(403, "A programme can change only its own requests. Send its id in X-Programme-Id.")
+
+
+def _request_out(req) -> dict:
+    return {"id": req.id, "programme_id": req.programme_id, "start_date": req.start_date, "days": req.days,
+            "cells": len(req.cells), "note": req.note, "status": req.status, "created_by": req.created_by,
+            "feasibility": planner.feasibility(state, req.id)}
+
+
+def _task_out(t) -> dict:
+    return {"id": t.id, "programme_id": t.programme_id, "intervention": t.intervention, "household_id": t.household_id,
+            "member_id": t.member_id, "product": t.product, "quantity": t.quantity, "state": t.state,
+            "reason": t.reason, "reason_meaning": REASONS.get(t.reason), "worker_id": t.worker_id, "date": t.date,
+            "visit_id": t.visit_id, "hcm_status": t.hcm_status, "hcm_task_id": t.hcm_task_id, "hcm_stored": t.hcm_stored}
+
+
+@app.get("/health")
+def health():
+    return {"ok": True, "data_source": settings.data_source, "note": state.source_note,
+            "hcm_write": settings.hcm_write, "households": len(state.households)}
+
+
+@app.get("/programmes")
+def programmes():
+    return [{"id": p.id, "name": p.name, "intervention": p.intervention, "hierarchy_type": p.hierarchy_type,
+             "beneficiary_type": p.beneficiary_type, "needs_cold_chain": p.needs_cold_chain, "rules": p.rules,
+             "boundaries": {code: len(cells) for code, cells in p.boundaries.items()},
+             "hcm_project_id": p.hcm_project_id} for p in state.programmes.values()]
+
+
+@app.get("/area")
+def area(res: int = grid.WORK_RES, programme_id: Optional[str] = None):
+    """The common grid: for each cell, which programmes cover it and how many households it holds. No points."""
+    if res not in (grid.OVERVIEW_RES, grid.WORK_RES):
+        raise HTTPException(400, f"res must be {grid.OVERVIEW_RES} or {grid.WORK_RES}")
+    cover, homes = defaultdict(set), defaultdict(int)
+    for p in state.programmes.values():
+        if programme_id and p.id != programme_id:
+            continue
+        for code, cells in p.boundaries.items():
+            for c in cells:
+                cover[grid.parent(c, res) if res != grid.WORK_RES else c].add((p.id, code))
+    for h in state.households.values():
+        homes[grid.parent(h.cell, res) if res != grid.WORK_RES else h.cell] += 1
+    return {"resolution": res, "cells": [
+        {"cell": c, "outline": grid.boundary_of(c), "programmes": sorted({p for p, _ in pairs}),
+         "boundaries": [{"programme_id": p, "code": code} for p, code in sorted(pairs)], "households": homes.get(c, 0)}
+        for c, pairs in sorted(cover.items())]}
+
+
+@app.get("/possible-same-household")
+def possible_same_household():
+    """Records from different programmes that share a 20 m cell. Candidates for a person to confirm, not matches."""
+    by_cell = defaultdict(list)
+    for h in state.households.values():
+        by_cell[h.match_cell].append(h)
+    return [{"cell": c, "households": [{"id": h.id, "source_programme": h.source_programme} for h in hs]}
+            for c, hs in by_cell.items() if len({h.source_programme for h in hs}) > 1]
+
+
+@app.get("/requests")
+def list_requests():
+    return [_request_out(r) for r in state.requests.values()]
+
+
+@app.post("/requests", status_code=201)
+def create_request(body: RequestIn, x_programme_id: Optional[str] = Header(default=None)):
+    programme = _programme(body.programme_id)
+    if x_programme_id != programme.id:
+        raise HTTPException(403, "A programme can post only its own requests. Send its id in X-Programme-Id.")
+    try:
+        date.fromisoformat(body.start_date)
+    except ValueError:
+        raise HTTPException(400, "start_date must be YYYY-MM-DD")
+    if body.cells:
+        cells = set(body.cells)
+    else:
+        codes = body.boundary_codes or list(programme.boundaries)
+        unknown = [c for c in codes if c not in programme.boundaries]
+        if unknown:
+            raise HTTPException(400, f"Not this programme's boundary codes: {unknown}")
+        cells = set().union(*[programme.boundaries[c] for c in codes])
+    req = planner.post_request(state, programme.id, cells, body.start_date, body.days, x_programme_id, body.note)
+    return _request_out(req)
+
+
+@app.put("/requests/{request_id}")
+def edit_request(request_id: str, body: RequestEdit, x_programme_id: Optional[str] = Header(default=None)):
+    if request_id not in state.requests:
+        raise HTTPException(404, f"No request '{request_id}'")
+    req = state.requests[request_id]
+    _own(req, x_programme_id)
+    for name in ("start_date", "days", "note", "status"):
+        value = getattr(body, name)
+        if value is not None:
+            setattr(req, name, value)
+    planner.log(state, "request_edited", request_id=req.id)
+    return _request_out(req)
+
+
+@app.get("/requests/{request_id}/feasibility")
+def request_feasibility(request_id: str):
+    if request_id not in state.requests:
+        raise HTTPException(404, f"No request '{request_id}'")
+    return planner.feasibility(state, request_id)
+
+
+@app.post("/plan")
+def run_plan(body: PlanIn):
+    try:
+        return planner.plan(state, body.start_date, body.days)
+    except ValueError:
+        raise HTTPException(400, "start_date must be YYYY-MM-DD")
+
+
+@app.get("/tasks")
+def list_tasks(programme_id: Optional[str] = None, state_is: Optional[str] = None):
+    return [_task_out(t) for t in state.tasks.values()
+            if (not programme_id or t.programme_id == programme_id) and (not state_is or t.state == state_is)]
+
+
+@app.get("/workers")
+def workers():
+    load = defaultdict(lambda: defaultdict(int))
+    for v in state.visits.values():
+        load[v.worker_id][v.date] += 1
+    return [{"id": w.id, "role": w.role, "interventions": w.interventions, "transport": w.transport,
+             "range_km": w.range_km, "cold_chain": w.cold_chain, "carry_capacity": w.carry_capacity,
+             "max_visits_per_day": w.max_visits_per_day, "visits_by_day": dict(load[w.id])}
+            for w in state.workers.values()]
+
+
+@app.get("/workers/{worker_id}/tasks")
+def worker_tasks(worker_id: str, on: Optional[str] = None):
+    """One task list for the worker, across every programme, in visiting order."""
+    if worker_id not in state.workers:
+        raise HTTPException(404, f"No worker '{worker_id}'")
+    visits = sorted((v for v in state.visits.values() if v.worker_id == worker_id and (not on or v.date == on)),
+                    key=lambda v: (v.date, v.order))
+    out = []
+    for v in visits:
+        h = state.households[v.household_id]
+        out.append({"visit_id": v.id, "date": v.date, "order": v.order, "household_id": h.id,
+                    "latitude": h.lat, "longitude": h.lon, "member_count": h.member_count,
+                    "pick_up": [{**p, "facility_name": state.facilities[p["facility_id"]].name} for p in v.pickups],
+                    "tasks": [_task_out(state.tasks[i]) for i in v.task_ids]})
+    return {"worker_id": worker_id, "visits": out}
+
+
+@app.get("/facilities")
+def facilities():
+    reserved = defaultdict(lambda: defaultdict(float))
+    for v in state.visits.values():
+        for p in v.pickups:
+            reserved[p["facility_id"]][p["product"]] += p["quantity"]
+    return [{"id": f.id, "name": f.name, "kind": f.kind, "cell": grid.cell(f.lat, f.lon),
+             "location_estimated": f.location_estimated,
+             "stock": [{"product": k, "available": q, "reserved": reserved[f.id].get(k, 0)} for k, q in f.stock.items()]}
+            for f in state.facilities.values()]
+
+
+@app.post("/tasks/{task_id}/outcome")
+def task_outcome(task_id: str, body: OutcomeIn):
+    if task_id not in state.tasks:
+        raise HTTPException(404, f"No task '{task_id}'")
+    if body.status not in HCM_STATUSES:
+        raise HTTPException(400, f"status must be one of HCM's task statuses: {sorted(HCM_STATUSES)}")
+    task = state.tasks[task_id]
+    if task.state not in (ASSIGNED, DONE):
+        raise HTTPException(409, "Only an assigned task can be completed")
+    on = body.date or date.today().isoformat()
+    planner.record_outcome(state, task_id, body.status, on)
+    programme = state.programmes[task.programme_id]
+    if settings.hcm_write and programme.hcm_project_id:
+        _save_to_hcm(task, programme, on)
+    return _task_out(task)
+
+
+def _save_to_hcm(task, programme, on: str) -> None:
+    household = state.households[task.household_id]
+    member = next((m for m in household.members if m.id == task.member_id), None)
+    if member is None or not task.product_variant_id:
+        task.hcm_stored = False      # household-level deliveries are not written yet: the member link is unsolved
+        return
+    born = date.fromisoformat(on)
+    months = member.age_months or 0
+    year, month = born.year - (months // 12), born.month - (months % 12)
+    if month < 1:
+        year, month = year - 1, month + 12
+    code = next((c for c, cells in programme.boundaries.items() if household.cell in cells), None)
+    try:
+        saved = HcmClient(settings).save_delivery(
+            programme.hcm_project_id, code, task.product_variant_id, task.quantity, task.hcm_status,
+            f"01/{month:02d}/{year}", member.gender, int(time.time() * 1000))
+        task.hcm_task_id, task.hcm_stored = saved["task_id"], saved["stored"]
+    except HcmError as err:
+        task.hcm_stored = False
+        planner.log(state, "hcm_write_failed", task_id=task.id, error=str(err)[:200])
+
+
+@app.get("/coverage")
+def coverage():
+    return planner.coverage(state)
+
+
+@app.post("/events/view")
+def view_opened(body: ViewIn):
+    planner.log(state, "view_opened", supervisor_id=body.supervisor_id, view=body.view, programmes=body.programmes)
+    return {"ok": True}
+
+
+@app.get("/telemetry")
+def telemetry():
+    return planner.telemetry(state)
