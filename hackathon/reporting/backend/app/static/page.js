@@ -1,0 +1,151 @@
+'use strict';
+let session = null, spec = null, columns = [], busy = false;
+const log = document.getElementById('log');
+
+// All server and database text goes in as text nodes, never as HTML.
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+function say(cls, ...children) {
+  const box = el('div', { className: 'msg ' + cls }, ...children);
+  log.append(box);
+  box.scrollIntoView({ block: 'nearest' });
+  return box;
+}
+let scope = {};  // headers naming the tenant and campaign in use
+async function api(path, body) {
+  const res = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json', ...scope }, body: JSON.stringify(body) } : { headers: scope });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Something went wrong (HTTP ' + res.status + ').');
+  return data;
+}
+async function guarded(work) {
+  if (busy) return;
+  busy = true;
+  const wait = say('', 'Working…');
+  try { await work(); } catch (e) { say('', e.message); } finally { wait.remove(); busy = false; }
+}
+// With "move", headings can be dragged, or shifted with the arrow buttons.
+function table(cols, rows, move) {
+  const heading = (c, i) => {
+    if (!move) return el('th', {}, c.label);
+    const arrow = (text, to, name) => el('button', { type: 'button', textContent: text, title: name,
+      ariaLabel: name + ': ' + c.label, disabled: to < 0 || to >= cols.length, onclick: () => move(i, to) });
+    const th = el('th', { draggable: true }, el('div', {}, c.label), arrow('\u25c0', i - 1, 'Move left'), arrow('\u25b6', i + 1, 'Move right'));
+    th.ondragstart = e => e.dataTransfer.setData('text/column', i);
+    th.ondragover = e => e.preventDefault();
+    th.ondrop = e => {
+      e.preventDefault();
+      const from = e.dataTransfer.getData('text/column');
+      if (from !== '' && Number(from) < cols.length) move(Number(from), i);
+    };
+    return th;
+  };
+  const head = el('tr', {}, ...cols.map(heading));
+  const body = rows.map(r => el('tr', {}, ...cols.map(c => el('td', {}, r[c.key] === null ? '-' : String(r[c.key])))));
+  return el('div', { className: 'scroll' }, el('table', {}, el('thead', {}, head), el('tbody', {}, ...body)));
+}
+let datasets = {};
+
+// CSV of what is on screen. A leading quote stops spreadsheets running a value as a formula.
+function download(r) {
+  const cell = v => {
+    let t = v === null ? '' : String(v);
+    if (/^[=+\-@\t\r]/.test(t) && isNaN(Number(t))) t = "'" + t;
+    return '"' + t.replaceAll('"', '""') + '"';
+  };
+  const lines = [r.columns.map(c => cell(c.label)), ...r.rows.map(row => r.columns.map(c => cell(row[c.key])))];
+  const url = URL.createObjectURL(new Blob(['\ufeff' + lines.map(l => l.join(',')).join('\r\n')], { type: 'text/csv' }));
+  el('a', { href: url, download: 'report.csv' }).click();
+  URL.revokeObjectURL(url);
+}
+
+function showPreview(p) {
+  spec = p.spec;
+  columns = datasets[spec.dataset];
+  const labelled = keys => keys.map(k => columns.find(c => c.key === k));
+  const grid = el('div');
+  const reorder = (from, to) => {
+    p.spec.columns.splice(to, 0, ...p.spec.columns.splice(from, 1));
+    spec = p.spec;
+    draw();
+  };
+  const draw = () => grid.replaceChildren(table(labelled(p.spec.columns), p.sample_rows, reorder));
+  draw();
+  const boxes = columns.map(c => {
+    const input = el('input', { type: 'checkbox', checked: spec.columns.includes(c.key) });
+    input.onchange = () => guarded(async () => {
+      const keys = input.checked ? [...p.spec.columns, c.key] : p.spec.columns.filter(k => k !== c.key);
+      try { showPreview(await api('/reports/preview', { ...p.spec, columns: keys })); }
+      catch (e) { input.checked = !input.checked; throw e; }
+    });
+    return el('label', {}, input, ' ' + c.label);
+  });
+  const generate = el('button', { type: 'button', disabled: p.too_large }, p.too_large ? 'Too large: narrow by date or area' : 'Generate report');
+  generate.onclick = () => guarded(async () => showReport(await api('/reports/run', p.spec)));
+  say('', el('div', { className: 'tag' }, 'PREVIEW: sample data, not real'),
+    el('strong', {}, spec.title), el('div', {}, 'Drag a heading or use the arrows to arrange columns.'), grid,
+    el('div', { className: 'cols' }, ...boxes),
+    el('ul', {}, ...p.logic.map(l => el('li', {}, l))),
+    el('div', {}, 'Up to ' + p.estimated_rows.toLocaleString() + ' rows.'), generate);
+}
+function showReport(r) {
+  spec = r.spec;
+  const grid = el('div');
+  const reorder = (from, to) => {
+    r.columns.splice(to, 0, ...r.columns.splice(from, 1));
+    r.spec.columns = r.columns.map(c => c.key);  // chat and CSV follow this order
+    spec = r.spec;
+    draw();
+  };
+  const draw = () => grid.replaceChildren(table(r.columns, r.rows, reorder));
+  draw();
+  say('', el('strong', {}, r.title), el('div', {}, r.rows.length + ' rows'), grid,
+    el('button', { type: 'button', onclick: () => download(r) }, 'Download CSV'),
+    el('details', {}, el('summary', {}, 'How this was calculated'),
+      el('ul', {}, ...r.logic.map(l => el('li', {}, l))),
+      el('pre', {}, r.sql), el('pre', {}, 'Parameters: ' + JSON.stringify(r.params))));
+}
+async function send(text) {
+  say('me', text);
+  await guarded(async () => {
+    const r = await api('/chat', { message: text, session_id: session, current_spec: spec });
+    session = r.session_id;
+    if (r.type === 'preview') showPreview(r);
+    else if (r.type === 'refusal') say('', r.reason);
+    else say('', r.question, el('div', {}, ...r.options.map(o => {
+      const b = el('button', { type: 'button' }, o);
+      b.onclick = () => send(o);
+      return b;
+    })));
+  });
+}
+document.getElementById('ask').onsubmit = e => {
+  e.preventDefault();
+  const input = document.getElementById('q');
+  const text = input.value.trim();
+  if (!text || busy) return;
+  input.value = '';
+  send(text);
+};
+const field = id => document.getElementById(id);
+async function useCampaign(headers) {
+  const previous = scope;
+  scope = headers;
+  try {
+    const c = await api('/campaign');
+    field('tenant').value = c.tenant;
+    field('campaign').value = c.campaign;
+    scope = { 'X-Tenant-Id': c.tenant, 'X-Campaign-Number': c.campaign };
+    field('covers').textContent = c.countries.join(', ') + ' / ' + c.states.join(', ') + '. Latest cycle ' + c.latest_cycle + ', data to ' + c.last_date + '.';
+    session = null; spec = null;
+    log.replaceChildren();
+  } catch (e) { scope = previous; throw e; }
+}
+field('use').onclick = () => guarded(() => useCampaign({ 'X-Tenant-Id': field('tenant').value.trim(), 'X-Campaign-Number': field('campaign').value.trim() }));
+useCampaign({}).catch(e => say('', e.message));
+document.getElementById('manual').onclick = () => guarded(async () =>
+  showPreview(await api('/reports/preview', { title: 'Coverage by ward', columns: ['ward', 'target', 'reached', 'coverage_pct'], sort: [{ key: 'coverage_pct', dir: 'asc' }] })));
+api('/datasets').then(d => { datasets = Object.fromEntries(d.map(x => [x.key, x.columns])); }).catch(e => say('', e.message));

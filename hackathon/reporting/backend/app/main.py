@@ -1,4 +1,5 @@
 """HTTP API and the test chat page. Stage 1: no sign-in, so run it on localhost only."""
+
 import threading
 import uuid
 from collections import OrderedDict
@@ -6,13 +7,36 @@ from pathlib import Path
 
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import agent, catalog, report, scope
+from . import agent, catalog, config, report, scope
 from .clickhouse import ClickHouseError
 from .spec import ReportSpec
 
-app = FastAPI(title="Agentic Reporting Layer")
+STATIC = Path(__file__).parent / "static"
+SECURITY_HEADERS = {
+    "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+}
+
+app = FastAPI(title="Agentic Reporting Layer", docs_url=None, redoc_url=None, openapi_url=None)
+# Refuse other host names, so a web page cannot reach this server by DNS rebinding.
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=config.ALLOWED_HOSTS)
+app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+
+@app.middleware("http")
+async def secure_headers(request, call_next):
+    response = await call_next(request)
+    response.headers.update(SECURITY_HEADERS)
+    if not request.url.path.startswith("/static"):
+        response.headers["Cache-Control"] = "no-store"  # reports can hold personal data
+    return response
+
+
 MAX_SESSIONS = 200
 sessions: "OrderedDict[str, dict]" = OrderedDict()
 sessions_lock = threading.Lock()
@@ -47,13 +71,15 @@ def _guard(action):
 
 @app.get("/")
 def page():
-    return FileResponse(Path(__file__).parent / "static" / "index.html")
+    return FileResponse(STATIC / "index.html")
 
 
 @app.get("/datasets")
 def datasets():
-    return [{"key": key, "label": label, "columns": catalog.as_dicts(columns)}
-            for key, (label, columns) in catalog.DATASETS.items()]
+    return [
+        {"key": key, "label": label, "columns": catalog.as_dicts(columns)}
+        for key, (label, columns) in catalog.DATASETS.items()
+    ]
 
 
 Tenant = Header(default=None, alias="X-Tenant-Id")
@@ -63,11 +89,18 @@ Campaign = Header(default=None, alias="X-Campaign-Number")
 @app.get("/campaign")
 def campaign(tenant: str | None = Tenant, number: str | None = Campaign):
     """Check a tenant and campaign, and say what they cover."""
+
     def action():
         chosen = scope.use(tenant, number)
         info = report.campaign_info()
-        return {"tenant": chosen[0], "campaign": chosen[1], **info,
-                "countries": report.find_areas("country"), "states": report.find_areas("state")}
+        return {
+            "tenant": chosen[0],
+            "campaign": chosen[1],
+            **info,
+            "countries": report.find_areas("country"),
+            "states": report.find_areas("state"),
+        }
+
     return _guard(action)
 
 

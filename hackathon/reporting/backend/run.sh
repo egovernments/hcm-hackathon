@@ -15,5 +15,6 @@ for name in clickhouse app anthropic; do
 done
 docker rm -f unifyhack-reporting >/dev/null 2>&1 || true
 # Published on localhost only: there is no sign-in yet.
-docker run -d --name unifyhack-reporting -p 127.0.0.1:8100:8000 "${args[@]}" unifyhack-reporting >/dev/null
+docker run -d --name unifyhack-reporting -p 127.0.0.1:8100:8000 \
+  --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges "${args[@]}" unifyhack-reporting >/dev/null
 echo "Running at http://127.0.0.1:8100"
