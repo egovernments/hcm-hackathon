@@ -87,6 +87,9 @@
   members:
     - { name: Tahera Bharmal, github: null }
     - { name: Sanjana Jain,   github: null }
+    # Account confirmed, person not yet identified. If this is Tahera or
+    # Sanjana, move the username onto their row and delete this one.
+    - { name: Nimbus1992,     github: Nimbus1992 }
 
 - slug: six-pm-sharp
   name: Six PM Sharp
