@@ -1,18 +1,36 @@
-# Working with HCM: sign-in and the link from the HCM Console
+# Working with HCM: the screen inside the HCM Console
 
-Status: **sign-in built and tested against a stand-in for HCM, 23 December.** It has not yet been tried with a real HCM login on the sandbox. The menu entry in section 3 is **not applied**.
+Status, 23 December: **the screen is a page of the HCM Console** (`/console/employee/dss/next-best-action`), in the console's dashboard module. Our build of the console is deployed at https://console-spare1.hack.digit.org/console/.
+
+**Checked on the deployed address:** the console builds and loads its login page with the sandbox's data and no errors; the new page sends a visitor who is not signed in to the login page; this service answers behind `/six-pm-sharp/`; HCM API calls pass through; a made-up token is refused. **Not yet checked:** the page after a real HCM login, and the token check with a real token (both need a person to sign in; they were checked only against a stand-in for HCM).
 
 ## 1. What is connected today
 
 | Direction | What | State |
 |---|---|---|
 | HCM → this service | Campaign data, read-only, counts only | Built ([read-layer.md](read-layer.md)) |
-| Supervisor → this service | Sign-in with the supervisor's HCM account | Built; not yet tried on the sandbox HCM |
-| This screen → HCM | "HCM Console" in the screen's path is a link back | Built |
-| HCM Console → this screen | A menu entry that opens this screen | Written below, not applied |
+| HCM Console → this screen | A console page that shows the screen, with the console's header, side menu and path | Built (section 2) |
+| Supervisor → this service | The console's own login is reused: no second sign-in | Built; checked against a stand-in for HCM only |
 | This service → HCM | Tomorrow's targets and team instructions written to HCM | Not built. It changes shared data and needs agreement first |
 
-## 2. Sign-in
+## 2. The console page
+
+| Part | Where | What it does |
+|---|---|---|
+| Page | `DIGIT-Frontend/health/micro-ui-react19/web/packages/modules/health-dss/src/pages/employee/NextBestAction.js` | Console card and heading; shows the screen in a frame at `/six-pm-sharp/?embed=1` (or the address in the console setting `NEXT_BEST_ACTION_URL`) |
+| Route and path | `.../health-dss/src/pages/employee/index.js` | `employee/dss/next-best-action` and its breadcrumb |
+| Home card link | `.../health-dss/src/components/DSSCard.js` | "Supervisor Next Best Action" for supervisor roles |
+| Console build | `DIGIT-Frontend/health/micro-ui-react19/Dockerfile`, `six-pm-sharp-console/` | Builds the `console` variant and serves three things on one address: the console (`/console/`), this service (`/six-pm-sharp/`), and the HCM APIs (everything else, passed to `HCM_URL`) |
+
+**Why a frame.** The screen was built and tested as one page before the console work started. With one day left, the console page hosts that page instead of a rewrite in console components. In embed mode (`?embed=1`) the page drops its own header and shows only the working screen.
+
+**One login.** Console and screen are on the same address, so the screen can read the login the console already holds. It sends that token once to this service (`POST /api/session {"token": …}`), the service asks HCM who it belongs to (`POST {HCM_URL}/user/_details`), and from then on the browser holds this service's own session cookie. The token is not stored and not logged.
+
+**Deploy.** On the hackathon server, from `DIGIT-Frontend/health/micro-ui-react19`: `hack-deploy console`. The main service must be deployed first (it is reached as `http://app:8080`).
+
+## 3. Sign-in on its own address
+
+Inside the console the token path of section 2 is used. Opened on its own address, the screen offers a sign-in box instead:
 
 1. The supervisor enters their HCM user name and password in the screen's sign-in box.
 2. The service passes them to HCM's own sign-in (`POST {HCM_URL}/user/oauth/token`, tenant from `HCM_LOGIN_TENANT`) and HCM answers yes or no.
@@ -33,9 +51,9 @@ Status: **sign-in built and tested against a stand-in for HCM, 23 December.** It
 
 **Limits.** Sessions are held in memory, so a restart signs everyone out. The supervisor's area is not yet taken from their HCM account: every signed-in user sees the one demo ward.
 
-## 3. Menu entry in the HCM Console (not applied)
+## 4. Menu entry in the HCM Console (not applied)
 
-The HCM Console builds its side menu from the access-control master data. An entry like the one below, given to the supervisor roles, would show "Next Best Action" in the menu and open this screen. It is **not applied**: the HCM sandbox is shared by all teams, so adding it is for the organisers to agree. The exact fields were not checked against the sandbox's master data.
+The HCM Console builds its side menu from the access-control master data. An entry like the one below, given to the supervisor roles, would show "Next Best Action" in the side menu of every console and open the page (`navigationURL`: `/console/employee/dss/next-best-action`). It is **not applied**: the HCM sandbox is shared by all teams, so adding it is for the organisers to agree. The exact fields were not checked against the sandbox's master data.
 
 ```json
 {
