@@ -1,0 +1,266 @@
+{
+ "title": "Sync status",
+ "ops": [
+  {
+   "op": "add_widget",
+   "id": "about",
+   "placement": {
+    "place": "bottom",
+    "width": "full",
+    "height": 3
+   },
+   "widget": {
+    "kind": "text",
+    "title": "How to read this",
+    "body": "Visits reach the server only when the phone syncs. **Visits that never synced are missing from every other board.**"
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "rate",
+   "placement": {
+    "place": "bottom",
+    "width": "quarter",
+    "height": 3
+   },
+   "widget": {
+    "kind": "kpi",
+    "title": "Sync rate (days synced / distributor days)",
+    "query": {
+     "kind": "value",
+     "measure": "sync_rate"
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "never",
+   "placement": {
+    "place": "bottom",
+    "width": "quarter",
+    "height": 3
+   },
+   "widget": {
+    "kind": "kpi",
+    "title": "Never synced",
+    "query": {
+     "kind": "value",
+     "measure": "distributors_never_synced"
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "stopped",
+   "placement": {
+    "place": "bottom",
+    "width": "quarter",
+    "height": 3
+   },
+   "widget": {
+    "kind": "kpi",
+    "title": "Stopped syncing",
+    "query": {
+     "kind": "value",
+     "measure": "distributors_stopped"
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "by17",
+   "placement": {
+    "place": "bottom",
+    "width": "quarter",
+    "height": 3
+   },
+   "widget": {
+    "kind": "kpi",
+    "title": "Synced by 17:00",
+    "query": {
+     "kind": "value",
+     "measure": "synced_by_17"
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "by_day",
+   "placement": {
+    "place": "bottom",
+    "width": "half",
+    "height": 8
+   },
+   "widget": {
+    "kind": "chart",
+    "chart": "line",
+    "title": "Sync rate by day",
+    "query": {
+     "kind": "series",
+     "measure": "sync_rate",
+     "grain": "day"
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "status",
+   "placement": {
+    "place": "bottom",
+    "width": "half",
+    "height": 8
+   },
+   "widget": {
+    "kind": "chart",
+    "chart": "bar",
+    "title": "Distributors by sync status, latest cycle",
+    "query": {
+     "kind": "breakdown",
+     "dimension": "sync_status",
+     "measure": "distributors_latest",
+     "limit": 6
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "worst",
+   "placement": {
+    "place": "bottom",
+    "width": "half",
+    "height": 9
+   },
+   "widget": {
+    "kind": "table",
+    "title": "Ten facilities that synced least",
+    "query": {
+     "kind": "breakdown",
+     "dimension": "facility",
+     "measure": "sync_rate",
+     "measures": [
+      "sync_days_due",
+      "days_synced",
+      "late_records"
+     ],
+     "sort": "asc",
+     "limit": 10
+    },
+    "pageSize": 10
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "heat",
+   "placement": {
+    "place": "bottom",
+    "width": "half",
+    "height": 9
+   },
+   "widget": {
+    "kind": "chart",
+    "chart": "heatmap",
+    "title": "Share of distributors who synced, by LGA and day of the cycle",
+    "query": {
+     "kind": "breakdown",
+     "dimension": "campaign_day",
+     "measure": "sync_rate",
+     "by": "lga",
+     "sortBy": "group",
+     "sort": "asc",
+     "limit": 12
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "list",
+   "placement": {
+    "place": "bottom",
+    "width": "full",
+    "height": 11
+   },
+   "widget": {
+    "kind": "table",
+    "title": "Never synced or stopped",
+    "query": {
+     "kind": "rows",
+     "entity": "sync_cycles",
+     "columns": [
+      "sync_who",
+      "sync_where",
+      "sync_when",
+      "sync_status",
+      "last_sync"
+     ],
+     "limit": 200,
+     "filters": [
+      {
+       "dimension": "sync_status",
+       "op": "in",
+       "value": [
+        "Never synced",
+        "Stopped syncing",
+        "Low (under half the days)"
+       ]
+      }
+     ],
+     "orderBy": {
+      "key": "sync_status",
+      "dir": "desc"
+     }
+    },
+    "pageSize": 15
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "version",
+   "placement": {
+    "place": "bottom",
+    "width": "full",
+    "height": 2
+   },
+   "widget": {
+    "kind": "text",
+    "title": "About the data",
+    "body": "Made-up data, **version demo-1**, frozen for the demo."
+   }
+  },
+  {
+   "op": "add_filter",
+   "filter": {
+    "id": "filter_campaign",
+    "type": "select",
+    "label": "Campaign",
+    "field": "campaign",
+    "applies": [
+     "*"
+    ]
+   }
+  },
+  {
+   "op": "add_filter",
+   "filter": {
+    "id": "filter_cycle",
+    "type": "select",
+    "label": "Cycle",
+    "field": "cycle",
+    "applies": [
+     "*"
+    ]
+   }
+  },
+  {
+   "op": "add_filter",
+   "filter": {
+    "id": "filter_lga",
+    "type": "select",
+    "label": "LGA or district",
+    "field": "lga",
+    "applies": [
+     "*"
+    ]
+   }
+  }
+ ]
+}

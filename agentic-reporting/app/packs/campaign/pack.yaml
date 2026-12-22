@@ -1,0 +1,582 @@
+# Campaign reporting on made-up DIGIT HCM data. Tables: sql/facts.sql, sql/area-checks.sql, sql/issues.sql. Stories: ../../data-stories.md.
+# Which keys a partner may see is in visibility.json beside this file (a pack file has no place for it).
+pack: campaign
+version: 2
+description: "Data version demo-1, frozen for the demo. Made-up data: every place, code and number is invented, and coordinates are a random scatter. Two finished health campaigns in DIGIT HCM's shape: SMC 2026 (malaria medicine for children, three cycles, July to August 2026) and Bed nets 2026 (ten days in August 2026). Targets, visits, coverage, stock, sync and data quality for every place."
+instructions: |
+  Both campaigns are finished: report the whole campaign, and compare cycles, before showing single days.
+  Always filter or group by campaign. A target counts children in SMC and households in Bed nets, so the two never add up together.
+  Coverage has three meanings; name the one you use and its formula. Target achievement = treated / target. Population coverage = records / target. Treatment coverage = treated / records. For Bed nets also say net coverage = nets given / target nets.
+  Every percentage of a target uses only facilities that have one. Beside it, always say treated_without_target and target_without_records when they are above zero.
+  Over several cycles a target counts each child once per cycle.
+  Status bands: Low is under 70%, Moderate 70% to under 95%, High 95% and over. Low activity is under 10 records. No target and Not reported have no coverage.
+  Visits that a phone never synced are missing from every count. Check sync status before calling an area slow.
+  Procedure checks (sop_ keys) say what is worth asking about. Always give innocent reasons (camp, compound, big family, weak GPS) and never say a worker did wrong.
+  closing_stock is a balance: show it for one day, never add it over days.
+  Distributors are codes such as CDD-0001. There are no names.
+
+# How the facts fit together:
+#   - every entity reads one table that already carries the place, campaign and day columns, so any report can be filtered at any
+#     place level without a join, and no join can count a row twice
+#   - targets are compared with activity in `performance` only: one row per community and day, there even when nobody worked
+#   - visits are dated by the phone's clock (when they happened), not by when they reached the server
+entities:
+  performance:
+    source: fact_performance
+    grain: "one row per community and campaign day, with the target beside what was done"
+    tenant: tenantid
+    time: { field: date, type: date }
+  facility_cycles:
+    source: fact_facility_cycle
+    grain: "one row per health facility and campaign cycle, with its status"
+    tenant: tenantid
+    geo: { lat: latitude, lon: longitude }
+  lga_days:
+    source: fact_lga_day
+    grain: "one row per LGA or district and campaign day, with its status that day and so far"
+    tenant: tenantid
+    time: { field: date, type: date }
+  children:
+    source: fact_child
+    grain: "one row per child enrolled for SMC, with the cycles they were treated in"
+    tenant: tenantid
+  issues:
+    source: fact_issue
+    grain: "one row per finding in the issue log, found by fixed rules"
+    tenant: tenantid
+  households:
+    source: fact_household
+    grain: "one row per registered household"
+    tenant: tenantid
+    time: { field: createdtime, unit: epoch_ms }
+    joins:
+      - { to: addresses, on: households.addressid = addresses.id, type: many_to_one }
+      - { to: members, on: members.householdid = households.id, type: one_to_many }
+  addresses:
+    source: fact_address
+    grain: "one row per household address, with its GPS point if there is one"
+    tenant: tenantid
+    geo: { lat: latitude, lon: longitude }
+  members:
+    source: fact_member
+    grain: "one row per person in a household"
+    tenant: tenantid
+    time: { field: createdtime, unit: epoch_ms }
+    joins:
+      - { to: households, on: members.householdid = households.id, type: many_to_one }
+      - { to: individuals, on: members.individualid = individuals.id, type: many_to_one }
+  individuals:
+    source: fact_individual
+    grain: "one row per person"
+    tenant: tenantid
+    time: { field: createdtime, unit: epoch_ms }
+  projects:
+    source: fact_project
+    grain: "one row per HCM project: the campaign, then one per LGA"
+    tenant: tenantid
+  beneficiaries:
+    source: fact_beneficiary
+    grain: "one row per enrolment: a child in SMC, a household in Bed nets"
+    tenant: tenantid
+    time: { field: dateofregistration, unit: epoch_ms }
+    joins:
+      - { to: projects, on: beneficiaries.projectid = projects.id, type: many_to_one }
+      - { to: households, on: beneficiaries.householdid = households.id, type: many_to_one }
+  tasks:
+    source: fact_task
+    grain: "one row per visit record: a child in a cycle (SMC) or a household (Bed nets)"
+    tenant: tenantid
+    time: { field: clientcreatedtime, unit: epoch_ms }
+    geo: { lat: latitude, lon: longitude }
+    joins:
+      - { to: projects, on: tasks.projectid = projects.id, type: many_to_one }
+      - { to: beneficiaries, on: tasks.projectbeneficiaryid = beneficiaries.id, type: many_to_one }
+      - { to: addresses, on: tasks.addressid = addresses.id, type: many_to_one }
+      - { to: resources, on: resources.taskid = tasks.id, type: one_to_many }
+      - { to: side_effects, on: side_effects.taskid = tasks.id, type: one_to_many }
+  resources:
+    source: fact_resource
+    grain: "one row per product line on a visit; for bed nets, one row per net"
+    tenant: tenantid
+    time: { field: clientcreatedtime, unit: epoch_ms }
+    joins:
+      - { to: tasks, on: resources.taskid = tasks.id, type: many_to_one }
+  side_effects:
+    source: fact_side_effect
+    grain: "one row per reported side effect"
+    tenant: tenantid
+    time: { field: clientcreatedtime, unit: epoch_ms }
+    joins:
+      - { to: tasks, on: side_effects.taskid = tasks.id, type: many_to_one }
+  referrals:
+    source: fact_referral
+    grain: "one row per referral to a health facility"
+    tenant: tenantid
+    time: { field: clientcreatedtime, unit: epoch_ms }
+    joins:
+      - { to: projects, on: referrals.projectid = projects.id, type: many_to_one }
+      - { to: beneficiaries, on: referrals.projectbeneficiaryid = beneficiaries.id, type: many_to_one }
+  quality_issues:
+    source: fact_quality_issue
+    grain: "one row per problem in a visit record; a record with two problems is here twice"
+    tenant: tenantid
+    time: { field: clientcreatedtime, unit: epoch_ms }
+  sync_days:
+    source: fact_sync_day
+    grain: "one row per distributor and campaign day, with whether their phone synced"
+    tenant: tenantid
+    time: { field: date, type: date }
+  past_days:
+    source: fact_past_day
+    grain: "MADE UP: an earlier campaign, Bed nets 2025, one row per community and campaign day. Coverage only, to compare with the same day of Bed nets 2026. Never add it to the present campaigns."
+    tenant: tenantid
+    time: { field: date, type: date }
+  sync_cycles:
+    source: fact_sync_cycle
+    grain: "one row per distributor and cycle, with their sync status"
+    tenant: tenantid
+  stock_movements:
+    source: fact_stock_movement
+    grain: "one row per movement of stock from one place to the next"
+    tenant: tenantid
+    time: { field: date, type: date }
+  stock_days:
+    source: fact_stock_day
+    grain: "one row per stock place, product and day it moved (health facilities: every campaign day)"
+    tenant: tenantid
+    time: { field: date, type: date }
+  stock_balances:
+    source: fact_stock_balance
+    grain: "one row per stock place, product and cycle: what should be left and what was counted"
+    tenant: tenantid
+  area_households:
+    source: fact_area_household
+    grain: "one row per enrolled household, with whether it was visited"
+    tenant: tenantid
+    joins:
+      - { to: households, on: area_households.id = households.id, type: one_to_one }
+  area_checks:
+    source: fact_area_check
+    grain: "one row per ward, campaign and check"
+    tenant: tenantid
+  procedure_workers:
+    source: fact_procedure_worker
+    grain: "one row per distributor and campaign round (an SMC cycle, or the whole bed-net campaign): how fast, where and when their records were captured"
+    tenant: tenantid
+  procedure_days:
+    source: fact_procedure_day
+    grain: "the same checks, one row per distributor and campaign day"
+    tenant: tenantid
+    time: { field: date, type: date }
+  procedure_findings:
+    source: fact_procedure_finding
+    grain: "one row per distributor, round and check that found something; its point is the busiest spot"
+    tenant: tenantid
+    geo: { lat: latitude, lon: longitude }
+
+dimensions:
+  # Shared by every fact
+  - { key: campaign, entity: performance, field: campaign, label: "Campaign", synonyms: ["programme"],
+      also: { facility_cycles: { field: campaign }, children: { field: campaign }, households: { field: campaign }, addresses: { field: campaign }, members: { field: campaign }, individuals: { field: campaign }, beneficiaries: { field: campaign }, projects: { field: campaign }, tasks: { field: campaign }, resources: { field: campaign }, side_effects: { field: campaign }, referrals: { field: campaign }, quality_issues: { field: campaign }, sync_days: { field: campaign }, sync_cycles: { field: campaign }, stock_movements: { field: campaign }, stock_days: { field: campaign }, stock_balances: { field: campaign }, area_households: { field: campaign }, area_checks: { field: campaign }, issues: { field: campaign }, procedure_workers: { field: campaign }, procedure_days: { field: campaign }, procedure_findings: { field: campaign }, lga_days: { field: campaign } } }
+  - { key: campaign_type, entity: performance, field: campaign_type, label: "Campaign type", type: enum, hint: "SMC (malaria medicine for children) or ITN (bed nets)", synonyms: ["intervention"],
+      also: { facility_cycles: { field: campaign_type }, children: { field: campaign_type }, households: { field: campaign_type }, addresses: { field: campaign_type }, members: { field: campaign_type }, individuals: { field: campaign_type }, beneficiaries: { field: campaign_type }, projects: { field: campaign_type }, tasks: { field: campaign_type }, resources: { field: campaign_type }, side_effects: { field: campaign_type }, referrals: { field: campaign_type }, quality_issues: { field: campaign_type }, sync_days: { field: campaign_type }, sync_cycles: { field: campaign_type }, stock_movements: { field: campaign_type }, stock_days: { field: campaign_type }, stock_balances: { field: campaign_type }, area_households: { field: campaign_type }, area_checks: { field: campaign_type }, issues: { field: campaign_type }, procedure_workers: { field: campaign_type }, procedure_days: { field: campaign_type }, procedure_findings: { field: campaign_type }, lga_days: { field: campaign_type } } }
+  - { key: cycle, entity: performance, field: cycle, label: "Cycle", hint: "SMC has Cycle 1, 2 and 3. Bed nets has a Single round.", synonyms: ["round"],
+      also: { facility_cycles: { field: cycle }, tasks: { field: cycle }, resources: { field: cycle }, side_effects: { field: cycle }, referrals: { field: cycle }, quality_issues: { field: cycle }, sync_days: { field: cycle }, sync_cycles: { field: cycle }, stock_movements: { field: cycle }, stock_days: { field: cycle }, stock_balances: { field: cycle }, issues: { field: cycle }, procedure_workers: { field: cycle }, procedure_days: { field: cycle }, procedure_findings: { field: cycle }, lga_days: { field: cycle } } }
+  - { key: campaign_day, entity: performance, field: campaign_day, label: "Campaign day", hint: "Day 01, Day 02 … within a cycle. Stock can also move Before the campaign. For an issue, the first day it could be seen.", synonyms: ["day number"],
+      also: { past_days: { field: campaign_day }, tasks: { field: campaign_day }, resources: { field: campaign_day }, side_effects: { field: campaign_day }, referrals: { field: campaign_day }, quality_issues: { field: campaign_day }, sync_days: { field: campaign_day }, stock_movements: { field: campaign_day }, stock_days: { field: campaign_day }, procedure_days: { field: campaign_day }, lga_days: { field: campaign_day }, issues: { field: known_day } } }
+  - { key: country, entity: performance, field: country, label: "Country", synonyms: ["nation"],
+      also: { past_days: { field: country }, facility_cycles: { field: country }, children: { field: country }, households: { field: country }, addresses: { field: country }, members: { field: country }, individuals: { field: country }, beneficiaries: { field: country }, projects: { field: country }, tasks: { field: country }, resources: { field: country }, side_effects: { field: country }, referrals: { field: country }, quality_issues: { field: country }, sync_days: { field: country }, sync_cycles: { field: country }, stock_movements: { field: country }, stock_days: { field: country }, stock_balances: { field: country }, area_households: { field: country }, area_checks: { field: country }, issues: { field: country }, procedure_workers: { field: country }, procedure_days: { field: country }, procedure_findings: { field: country }, lga_days: { field: country } } }
+  - { key: state, entity: performance, field: state, label: "State or county", hint: "The first level under the country.", synonyms: ["county", "region", "province"],
+      also: { past_days: { field: state }, facility_cycles: { field: state }, children: { field: state }, households: { field: state }, addresses: { field: state }, members: { field: state }, individuals: { field: state }, beneficiaries: { field: state }, projects: { field: state }, tasks: { field: state }, resources: { field: state }, side_effects: { field: state }, referrals: { field: state }, quality_issues: { field: state }, sync_days: { field: state }, sync_cycles: { field: state }, stock_movements: { field: state }, stock_days: { field: state }, stock_balances: { field: state }, area_households: { field: state }, area_checks: { field: state }, issues: { field: state }, procedure_workers: { field: state }, procedure_days: { field: state }, procedure_findings: { field: state }, lga_days: { field: state } } }
+  - { key: lga, entity: performance, field: lga, label: "LGA or district", synonyms: ["district", "local government area"],
+      also: { past_days: { field: lga }, facility_cycles: { field: lga }, children: { field: lga }, households: { field: lga }, addresses: { field: lga }, members: { field: lga }, individuals: { field: lga }, beneficiaries: { field: lga }, projects: { field: lga }, tasks: { field: lga }, resources: { field: lga }, side_effects: { field: lga }, referrals: { field: lga }, quality_issues: { field: lga }, sync_days: { field: lga }, sync_cycles: { field: lga }, stock_movements: { field: lga }, stock_days: { field: lga }, stock_balances: { field: lga }, area_households: { field: lga }, area_checks: { field: lga }, issues: { field: lga }, procedure_workers: { field: lga }, procedure_days: { field: lga }, procedure_findings: { field: lga }, lga_days: { field: lga } } }
+  - { key: ward, entity: performance, field: ward, label: "Ward",
+      also: { past_days: { field: ward }, facility_cycles: { field: ward }, children: { field: ward }, households: { field: ward }, addresses: { field: ward }, members: { field: ward }, individuals: { field: ward }, beneficiaries: { field: ward }, projects: { sql: "CAST(NULL AS VARCHAR)" }, tasks: { field: ward }, resources: { field: ward }, side_effects: { field: ward }, referrals: { field: ward }, quality_issues: { field: ward }, sync_days: { field: ward }, sync_cycles: { field: ward }, stock_movements: { field: ward }, stock_days: { field: ward }, stock_balances: { field: ward }, area_households: { field: ward }, area_checks: { field: ward }, issues: { field: ward }, procedure_workers: { field: ward }, procedure_days: { field: ward }, procedure_findings: { field: ward }, lga_days: { sql: "CAST(NULL AS VARCHAR)" } } }
+  - { key: facility, entity: performance, field: facility, label: "Health facility", synonyms: ["clinic", "health post", "distribution point", "PHC"],
+      also: { past_days: { field: facility }, facility_cycles: { field: facility }, children: { field: facility }, households: { field: facility }, addresses: { field: facility }, members: { field: facility }, individuals: { field: facility }, beneficiaries: { field: facility }, projects: { sql: "CAST(NULL AS VARCHAR)" }, tasks: { field: facility }, resources: { field: facility }, side_effects: { field: facility }, referrals: { field: facility }, quality_issues: { field: facility }, sync_days: { field: facility }, sync_cycles: { field: facility }, stock_movements: { field: facility }, stock_days: { field: facility }, stock_balances: { field: facility }, area_households: { field: facility }, area_checks: { sql: "CAST(NULL AS VARCHAR)" }, issues: { field: facility }, procedure_workers: { field: facility }, procedure_days: { field: facility }, procedure_findings: { field: facility }, lga_days: { sql: "CAST(NULL AS VARCHAR)" } } }
+  - { key: community, entity: performance, field: community, label: "Community", synonyms: ["village", "settlement"],
+      also: { past_days: { field: community }, facility_cycles: { sql: "CAST(NULL AS VARCHAR)" }, children: { field: community }, households: { field: community }, addresses: { field: community }, members: { field: community }, individuals: { field: community }, beneficiaries: { field: community }, projects: { sql: "CAST(NULL AS VARCHAR)" }, tasks: { field: community }, resources: { field: community }, side_effects: { field: community }, referrals: { field: community }, quality_issues: { field: community }, sync_days: { field: community }, sync_cycles: { field: community }, stock_movements: { field: community }, stock_days: { field: community }, stock_balances: { field: community }, area_households: { field: community }, area_checks: { sql: "CAST(NULL AS VARCHAR)" }, issues: { sql: "CAST(NULL AS VARCHAR)" }, procedure_workers: { field: community }, procedure_days: { field: community }, procedure_findings: { field: community }, lga_days: { sql: "CAST(NULL AS VARCHAR)" } } }
+  - { key: distributor, entity: performance, field: distributor, label: "Distributor code", hint: "A code such as CDD-0412. Never a name.", synonyms: ["CDD", "community drug distributor", "field worker"],
+      also: { children: { field: distributor }, households: { field: distributor }, beneficiaries: { field: distributor }, tasks: { field: distributor }, resources: { field: distributor }, side_effects: { field: distributor }, referrals: { field: distributor }, quality_issues: { field: distributor }, sync_days: { field: distributor }, sync_cycles: { field: distributor }, stock_movements: { field: distributor }, stock_days: { field: distributor }, stock_balances: { field: distributor }, area_households: { field: distributor }, procedure_workers: { field: distributor }, procedure_days: { field: distributor }, procedure_findings: { field: distributor } } }
+  - { key: team, entity: performance, field: team, label: "Team code", synonyms: ["team"],
+      also: { households: { field: team }, tasks: { field: team }, resources: { field: team }, side_effects: { field: team }, referrals: { field: team }, quality_issues: { field: team }, sync_days: { field: team }, sync_cycles: { field: team }, stock_movements: { field: team }, stock_days: { field: team }, stock_balances: { field: team }, area_households: { field: team }, procedure_workers: { field: team }, procedure_days: { field: team }, procedure_findings: { field: team } } }
+  # Performance and status
+  - { key: performance_status, entity: facility_cycles, field: performance_status, label: "Facility status", type: enum, hint: "Low under 70%, Moderate 70% to under 95%, High 95% and over; also No target, Low activity (under 10 records), Not reported. SMC uses treated / target; Bed nets uses nets given / target nets.", synonyms: ["status band", "coverage status"], also: { performance: { field: performance_status } } }
+  - { key: day_status, entity: performance, field: day_status, label: "Facility status that day", type: enum, hint: "The same bands for one day alone." }
+  - { key: lga_day_status, entity: lga_days, field: lga_day_status, label: "LGA status that day", type: enum, hint: "The same limits as for a facility, for the whole LGA on one day." }
+  - { key: lga_status_to_date, entity: lga_days, field: lga_status_to_date, label: "LGA status so far", type: enum, hint: "The same limits, for the cycle from Day 01 to that day." }
+  - { key: lga_status, entity: performance, field: lga_status, label: "LGA status (cycle)", type: enum, hint: "The same limits, for the whole cycle." }
+  - { key: lga_when, entity: lga_days, sql: "lga || ', ' || cycle || ', ' || campaign_day", label: "LGA, cycle and day" }
+  - { key: lga_day_percent, entity: lga_days, field: day_percent, label: "Coverage that day, %", type: number, hint: "SMC: treated / target. Bed nets: nets given / target nets." }
+  - { key: lga_without_target, entity: lga_days, field: lga_without_target, label: "Treated that day where there is no target", type: number, hint: "Not in the percentages." }
+  - { key: lga_to_date_percent, entity: lga_days, field: to_date_percent, label: "Coverage of the target so far, %", type: number }
+  - { key: doses, entity: children, field: doses, label: "Cycles treated in", type: enum, hint: "3 of 3, 2 of 3, 1 of 3 or Never treated.", synonyms: ["doses received", "completion"] }
+  - { key: treated_in_cycle_1, entity: children, sql: "CASE WHEN c1 = 1 THEN 'Yes' ELSE 'No' END", label: "Treated in cycle 1", type: enum }
+  - { key: treated_in_cycle_2, entity: children, sql: "CASE WHEN c2 = 1 THEN 'Yes' ELSE 'No' END", label: "Treated in cycle 2", type: enum }
+  - { key: treated_in_cycle_3, entity: children, sql: "CASE WHEN c3 = 1 THEN 'Yes' ELSE 'No' END", label: "Treated in cycle 3", type: enum }
+  # Issue log
+  - { key: issue_theme, entity: issues, field: theme, label: "Issue", type: enum, synonyms: ["problem", "lesson"] }
+  - { key: issue_priority, entity: issues, field: priority, label: "Priority", type: enum }
+  - { key: issue_place, entity: issues, field: issue_place, label: "Where" }
+  - { key: issue_where, entity: issues, sql: "CASE WHEN issue_place = lga THEN lga ELSE issue_place || ', ' || lga END", label: "Place and LGA" }
+  - { key: issue_when, entity: issues, sql: "campaign || ', ' || cycle", label: "Campaign and cycle" }
+  - { key: issue_finding, entity: issues, field: finding, label: "What was found", hint: "Some findings quote the whole campaign's figure as a yardstick, on purpose, even to someone who sees one area only." }
+  - { key: data_version, entity: performance, sql: "(SELECT version FROM dataset_info)", label: "Data version", hint: "The version of the made-up data. Frozen for the demo." }
+  - { key: issue_finding_own, entity: issues, field: finding_own, label: "What was found, own area only", hint: "The same note without the whole campaign's figure." }
+  - { key: issue_known_day, entity: issues, field: known_day, label: "Known on", hint: "The first campaign day on which the rule could find it. For a replay of a day, keep this up to that day and choose the cycle.", synonyms: ["found on"] }
+  - { key: issue_state, entity: issues, field: state_at_end, label: "At the end of the cycle", type: enum, hint: "Worked out from the data: still there, over, or a one-day event. Not a status set by a person." }
+  - { key: issue_next_step, entity: issues, field: next_step, label: "Suggested next step", hint: "A fixed suggestion for this kind of issue, not a note by a person." }
+  # Areas that need a look
+  - { key: area, entity: area_checks, field: area, label: "Area", hint: "A ward within one campaign.", also: { area_households: { field: area } } }
+  - { key: area_campaign, entity: area_checks, field: campaign, label: "Campaign (area checks)", also: { area_households: { field: campaign } } }
+  - { key: check, entity: area_checks, field: check_name, label: "Check", type: enum }
+  - { key: check_result, entity: area_checks, field: result, label: "Result", type: enum }
+  - { key: check_reason_own, entity: area_checks, field: reason_own, label: "This area's figure", hint: "Without the campaign's figure. Empty when the area isn't known." }
+  - { key: check_reason, entity: area_checks, field: reason, label: "Compared with the campaign", hint: "Shows the whole campaign's share as a yardstick, on purpose, even to someone who sees one area only." }
+  - { key: visited, entity: area_households, sql: "CASE WHEN visited = 1 THEN 'Visited' ELSE 'Not visited' END", label: "Visited or not", type: enum }
+  # Visits
+  - { key: status, entity: tasks, field: status, label: "Task status", type: enum, hint: "HCM's code, such as ADMINISTRATION_SUCCESS. Use outcome for the words." }
+  - { key: outcome, entity: tasks, field: outcome, label: "Visit result", type: enum, hint: "Treated, or why not: Refused, Absent, House closed, Ineligible, Referred, Migrated, Died, No stock, Vomited or failed.", synonyms: ["reason for non-administration", "reason not treated"] }
+  - { key: child_age, entity: tasks, field: child_age, label: "Child's age at the visit", type: enum, hint: "SMC only." }
+  - { key: visit_gender, entity: tasks, field: gender, label: "Child's gender (visits)", type: enum }
+  - { key: duplicate, entity: tasks, sql: "CASE WHEN duplicate THEN 'Yes' ELSE 'No' END", label: "Duplicate record", type: enum, hint: "A second record of the same child or household in the same cycle." }
+  - { key: visit_id, entity: tasks, field: id, label: "Visit record" }
+  - { key: product, entity: resources, field: product, label: "Product", synonyms: ["medicine", "item", "SPAQ", "net"], also: { stock_movements: { field: product }, stock_days: { field: product }, stock_balances: { field: product } } }
+  - { key: non_delivery_reason, entity: resources, field: reasonifnotdelivered, label: "Reason not delivered" }
+  - { key: net_code_entry, entity: resources, field: net_code_entry, label: "How the net code was entered", type: enum, hint: "Scanned, Typed by hand or Missing. Bed nets only." }
+  - { key: symptom, entity: side_effects, sql: { postgres: "symptoms ->> 0", duckdb: "json_extract_string(symptoms, '$[0]')" }, label: "Symptom", hint: "First symptom recorded." }
+  - { key: recipient_type, entity: referrals, field: recipienttype, label: "Referral recipient type", type: enum }
+  - { key: referral_reason, entity: referrals, field: reason, label: "Reason for referral", type: enum }
+  # Households and people
+  - { key: locality, entity: addresses, field: localitycode, label: "Community code", synonyms: ["boundary code"] }
+  - { key: city, entity: addresses, field: city, label: "City", hint: "HCM's address field; holds the LGA here." }
+  - { key: household_type, entity: households, field: householdtype, label: "Household type", type: enum }
+  - { key: gender, entity: individuals, field: gender, label: "Gender", type: enum }
+  - { key: age_band, entity: individuals, sql: { postgres: "CASE WHEN dateofbirth IS NULL THEN 'unknown' WHEN (to_timestamp(createdtime / 1000.0)::date - dateofbirth) / 365.25 < 5 THEN '0-4' WHEN (to_timestamp(createdtime / 1000.0)::date - dateofbirth) / 365.25 < 15 THEN '5-14' WHEN (to_timestamp(createdtime / 1000.0)::date - dateofbirth) / 365.25 < 50 THEN '15-49' ELSE '50+' END", duckdb: "CASE WHEN dateofbirth IS NULL THEN 'unknown' WHEN date_diff('day', dateofbirth, epoch_ms(createdtime)::DATE) / 365.25 < 5 THEN '0-4' WHEN date_diff('day', dateofbirth, epoch_ms(createdtime)::DATE) / 365.25 < 15 THEN '5-14' WHEN date_diff('day', dateofbirth, epoch_ms(createdtime)::DATE) / 365.25 < 50 THEN '15-49' ELSE '50+' END" }, label: "Age band", hint: "Age when registered." }
+  - { key: project, entity: projects, field: name, label: "Project", hint: "The project a visit or enrolment belongs to: a campaign in one LGA." }
+  - { key: project_boundary, entity: projects, field: boundary, label: "Project boundary" }
+  - { key: registered, entity: households, sql: { postgres: "(to_timestamp(createdtime / 1000.0) AT TIME ZONE 'UTC')", duckdb: "epoch_ms(createdtime)" }, label: "Registered", type: time, grains: [day, week, month] }
+  # Data quality
+  - { key: quality_issue, entity: quality_issues, field: issue, label: "Data problem", type: enum, synonyms: ["data quality issue", "error type"] }
+  - { key: quality_severity, entity: quality_issues, field: severity, label: "How serious", type: enum }
+  - { key: quality_record, entity: quality_issues, field: record_id, label: "Visit record with the problem" }
+  # Sync
+  - { key: sync_status, entity: sync_cycles, field: sync_status, label: "Sync status", type: enum, hint: "Every day; Some days missed; Low (under half the days); Stopped syncing (silent for the last 3 campaign days or more); Never synced.", also: { sync_days: { field: sync_status } } }
+  - { key: past_campaign, entity: past_days, field: past_campaign, label: "Earlier campaign (made up)", type: enum, hint: "Bed nets 2025, made up for the demo. Kept apart from the present campaigns." }
+  - { key: place_start_date, entity: sync_cycles, field: start_date, label: "Start date (community)", hint: "The original start date of the cycle there, as year-month-day." }
+  - { key: place_start_moved_to, entity: sync_cycles, field: start_moved_to, label: "Start moved to", hint: "The new date when the start was postponed. Empty when it was not. Made up for the demo." }
+  - { key: place_first_login, entity: sync_cycles, field: first_login, label: "First login", hint: "The first login from that community in the cycle, counted from the original start date on. Made up for the demo." }
+  - { key: place_logins_known, entity: sync_cycles, sql: "CASE WHEN logins_known THEN 'Yes' ELSE 'No' END", label: "Login information available", type: enum, hint: "No means we can't say whether the place started: no records, reason unknown." }
+  - { key: place_state, entity: sync_cycles, field: place_state, label: "Has the campaign started there?", type: enum, hint: "Postponed; Not started yet, as far as we can tell; Started, no data synced yet; Started, with data; Starts later; No records, reason unknown. As at the date of the data.", synonyms: ["not started", "postponed", "why no records"] }
+  - { key: last_sync, entity: sync_cycles, field: last_sync, label: "Last sync", hint: "Date of the last sync in that cycle, or Never." }
+  - { key: sync_who, entity: sync_cycles, sql: "distributor || ', ' || team", label: "Distributor and team", hint: "Codes only." }
+  - { key: sync_where, entity: sync_cycles, sql: "facility || ', ' || lga", label: "Facility and LGA" }
+  - { key: sync_when, entity: sync_cycles, sql: "campaign || ', ' || cycle", label: "Campaign and cycle (sync)" }
+  - { key: synced, entity: sync_days, field: synced_yn, label: "Synced that day", type: enum, hint: "Y or N." }
+  # Stock
+  - { key: stock_level, entity: stock_days, field: stock_level, label: "Stock level", type: enum, hint: "State warehouse, LGA store, Health facility or Distributor.", also: { stock_balances: { field: stock_level } } }
+  - { key: stock_place, entity: stock_days, field: stock_place, label: "Stock place", hint: "The store, facility or distributor code holding the stock.", synonyms: ["warehouse", "store"], also: { stock_balances: { field: stock_place } } }
+  - { key: stock_leg, entity: stock_movements, field: leg, label: "Step in the chain", type: enum, hint: "From national store to household, and back from distributor to facility." }
+  - { key: stock_from, entity: stock_movements, field: from_place, label: "Sent from" }
+  - { key: stock_to, entity: stock_movements, field: to_place, label: "Sent to" }
+  - { key: movement_status, entity: stock_movements, field: movement_status, label: "Received or on the way", type: enum, hint: "On the way: nobody confirmed receipt." }
+  - { key: stock_check, entity: stock_balances, field: stock_check, label: "Does the stock add up?", type: enum, hint: "Adds up: counted within 5% of the stock handled. Records not synced: the gap may be visits that never reached the server.", synonyms: ["reconciliation status"] }
+  # Procedure checks (SOP anomalies). Internal only. A result is a reason to ask, never proof of a mistake.
+  - { key: check_share_band, entity: facility_cycles, field: check_share_band, label: "Share of rounds worth checking (cycle)", type: enum, hint: "None, Under 20%, 20% to under 50%, 50% or more. A facility has few rounds in a cycle, so this says where to look first, no more." }
+  - { key: check_share_band_campaign, entity: facility_cycles, field: check_share_band_campaign, label: "Share of rounds worth checking (whole campaign)", type: enum, hint: "The same over all cycles. Choose one cycle, or each facility counts once per cycle." }
+  - { key: check_share, entity: facility_cycles, field: check_share, label: "Share of rounds worth checking, number (cycle)", type: number }
+  - { key: check_share_campaign, entity: facility_cycles, field: check_share_campaign, label: "Share of rounds worth checking, number (whole campaign)", type: number }
+  - { key: procedure_check, entity: procedure_findings, field: procedure_check, label: "Procedure check", type: enum, hint: "Too fast, Same place, Possible shared handover point, No location, Outside working hours or Entered in a batch.", synonyms: ["SOP anomaly", "anomaly"] }
+  - { key: finding_level, entity: procedure_findings, field: level, label: "How strong (one check)", type: enum, hint: "Note only, Worth checking or Not possible live. Never proof that someone did wrong." }
+  - { key: finding_reason, entity: procedure_findings, field: reason, label: "Reason in words (one check)" }
+  - { key: sop_level, entity: procedure_workers, field: level, label: "How strong", type: enum, hint: "The strongest result: Nothing to check, Note only, Worth checking (3 records in a minute on two occasions or more, or a large share at one spot, without a location or outside hours) or Not possible live (more than 3 records in a minute).", synonyms: ["worth checking"], also: { procedure_days: { field: level } } }
+  - { key: sop_level_number, entity: procedure_workers, field: level_number, label: "Strength, 0 to 3", type: number, hint: "For sorting: 3 is Not possible live.", also: { procedure_days: { field: level_number } } }
+  - { key: sop_reason, entity: procedure_workers, field: reason, label: "Reason in words", also: { procedure_days: { field: reason } } }
+  - { key: sop_records, entity: procedure_workers, field: records, label: "Records by this distributor", type: number, hint: "Every visit record, duplicates left out. Real reports call it total administrations by user.", also: { procedure_days: { field: records } } }
+  - { key: sop_max_in_minute, entity: procedure_workers, field: max_in_minute, label: "Most records in 1 minute", type: number, hint: "In any 60 seconds, by the phone's clock.", also: { procedure_days: { field: max_in_minute } } }
+  - { key: sop_fast_times, entity: procedure_workers, field: fast_times, label: "Times with 3 or more in 1 minute", type: number, also: { procedure_days: { field: fast_times } } }
+  - { key: sop_fast_at, entity: procedure_workers, field: fast_at, label: "When: 3 or more in 1 minute", hint: "Capture time on the phone, local time.", also: { procedure_days: { field: fast_at } } }
+  - { key: sop_with_location, entity: procedure_workers, field: with_location, label: "Records with a location", type: number, also: { procedure_days: { field: with_location } } }
+  - { key: sop_max_5, entity: procedure_workers, field: max_points_5, label: "Most records within 5 m", type: number, hint: "The busiest circle of 5 m around one of this distributor's records, that record included. A child or household counts once per cycle.", also: { procedure_days: { field: max_points_5 } } }
+  - { key: sop_percent_5, entity: procedure_workers, field: percent_5, label: "Percentage within 5 m", type: number, hint: "Most records within 5 m / records with a location x 100.", also: { procedure_days: { field: percent_5 } } }
+  - { key: sop_max_10, entity: procedure_workers, field: max_points_10, label: "Most records within 10 m", type: number, also: { procedure_days: { field: max_points_10 } } }
+  - { key: sop_percent_10, entity: procedure_workers, field: percent_10, label: "Percentage within 10 m", type: number, hint: "Most records within 10 m / records with a location x 100.", also: { procedure_days: { field: percent_10 } } }
+  - { key: sop_spot_households, entity: procedure_workers, field: spot_households, label: "Households at the busiest spot", type: number, hint: "Within 5 m. One household with many children is a big family.", also: { procedure_days: { field: spot_households } } }
+  - { key: sop_no_location, entity: procedure_workers, field: no_location, label: "Records without a location", type: number, also: { procedure_days: { field: no_location } } }
+  - { key: sop_outside_hours, entity: procedure_workers, field: outside_hours, label: "Records outside 07:00 to 17:00", type: number, hint: "Captured before 07:00 or from 17:00, by the phone's clock. Never the sync time.", also: { procedure_days: { field: outside_hours } } }
+  - { key: sop_accuracy, entity: procedure_workers, field: accuracy, label: "Typical GPS accuracy (m)", type: number, hint: "The median. Above 5 m, the 5 m count is not reliable.", also: { procedure_days: { field: accuracy } } }
+  - { key: sop_accuracy_note, entity: procedure_workers, field: accuracy_ok, label: "Is the location accurate enough?", type: enum, also: { procedure_days: { field: accuracy_ok } } }
+  - { key: sop_spot, entity: procedure_workers, field: spot_rounded, label: "Busiest spot, rounded", hint: "Rounded to about 100 m." }
+  - { key: sop_coordinates, entity: procedure_workers, field: coordinates, label: "List of exact coordinates", hint: "Exact positions of homes. Internal only, and left out of reports unless someone asks for it." }
+  - { key: sop_who, entity: procedure_workers, sql: "distributor || ', ' || team", label: "Distributor and team (checks)", hint: "Codes only." }
+  - { key: sop_where, entity: procedure_workers, sql: "facility || ', ' || lga", label: "Facility and LGA (checks)" }
+  - { key: sop_when, entity: procedure_workers, sql: "campaign || ', ' || cycle", label: "Campaign and cycle (checks)" }
+  - { key: capture_hours, entity: tasks, field: capture_hours, label: "Captured in working hours?", type: enum, hint: "Working hours are 07:00 to 17:00 local time, by the phone's clock. Never the sync time." }
+  - { key: capture_hour, entity: tasks, field: capture_hour, label: "Hour captured", hint: "Local time on the phone." }
+  - { key: entry_speed, entity: tasks, field: entry_speed, label: "Speed of entry", type: enum, hint: "Normal; 3 in a minute, once (a count, not a flag); Worth checking (3 records by one distributor within a minute, on two occasions or more in the round); Not possible live (more than 3)." }
+
+measures:
+  # Targets and coverage. Sums of `performance`, so a coverage of any area is total over total, never an average of averages.
+  - { key: target, entity: performance, agg: sum, field: target, label: "Target", hint: "Children to treat (SMC) or households to serve (Bed nets), from the microplan. Over several cycles each child counts once per cycle.", synonyms: ["campaign target", "microplan"] }
+  - { key: records, entity: performance, agg: sum, field: records, label: "Visit records", hint: "Every record, duplicates included.", synonyms: ["visits recorded"] }
+  - { key: treated, entity: performance, agg: sum, field: treated, label: "Treated", hint: "SMC: treatments given; a child treated in every cycle counts three times. Bed nets: households given nets. Duplicates included, as in the field reports.", synonyms: ["administered", "served"] }
+  - { key: not_treated, entity: performance, agg: sum, field: not_treated, label: "Not treated" }
+  - { key: records_in_coverage, entity: performance, agg: sum, field: cov_records, label: "Visit records, facilities with a target", hint: "The top of a coverage percentage: only facilities that have a target in that cycle." }
+  - { key: treated_in_coverage, entity: performance, agg: sum, field: cov_treated, label: "Treated, facilities with a target", hint: "The top of a coverage percentage: only facilities that have a target in that cycle." }
+  - { key: treated_once_in_coverage, entity: performance, agg: sum, field: cov_treated_once, label: "Treated once, facilities with a target", hint: "The top of a coverage percentage: only facilities that have a target in that cycle." }
+  - { key: nets_in_coverage, entity: performance, agg: sum, field: cov_nets, label: "Nets given, facilities with a target", hint: "The top of a coverage percentage: only facilities that have a target in that cycle." }
+  - { key: households_in_coverage, entity: performance, agg: sum, field: cov_households, label: "Households visited (bed nets), facilities with a target", hint: "The top of a coverage percentage: only facilities that have a target in that cycle." }
+  - { key: people_in_coverage, entity: performance, agg: sum, field: cov_people, label: "People covered, facilities with a target", hint: "The top of a coverage percentage: only facilities that have a target in that cycle." }
+  - { key: treated_without_target, entity: performance, agg: sum, field: treated_without_target, label: "Treated where there is no target", hint: "Treated by facilities that have no target in that cycle. Not in any coverage percentage: show it beside one.", synonyms: ["no target", "outside coverage"] }
+  - { key: records_without_target, entity: performance, agg: sum, field: records_without_target, label: "Visit records where there is no target", hint: "Not in any coverage percentage." }
+  - { key: nets_without_target, entity: performance, agg: sum, field: nets_without_target, label: "Nets given where there is no target", hint: "Not in net coverage: show it beside it." }
+  - { key: target_without_records, entity: performance, agg: sum, field: target_without_records, label: "Target in places with no records", hint: "Target of communities with no visit record in the whole cycle. It stays in the bottom of every coverage percentage: show it beside one.", synonyms: ["not reported", "missing reports"] }
+  - { key: target_nets_without_records, entity: performance, agg: sum, field: target_nets_without_records, label: "Target nets in places with no records", hint: "The same, in nets." }
+  # records / records is 1, or empty where there are no records: a share says nothing about a place nobody has reported from.
+  # The eight shares below that have it are the ones a report shows as coverage.
+  - { key: target_achievement, entity: performance, derived: "(treated_in_coverage / target) * (records / records)", format: percent, label: "Target achievement", hint: "Treated / target. Facilities without a target are left out of both; see Treated where there is no target. Empty means no visit records or no target, not 0%.", synonyms: ["coverage", "administrative coverage"] }
+  - { key: population_coverage, entity: performance, derived: "(records_in_coverage / target) * (records / records)", format: percent, label: "Population coverage", hint: "Records / target. Facilities without a target are left out of both; see Treated where there is no target. Empty means no visit records or no target, not 0%.", synonyms: ["reach"] }
+  - { key: treatment_coverage, entity: performance, derived: "treated / records", format: percent, label: "Treatment coverage", hint: "Treated / records." }
+  - { key: treated_once, entity: performance, agg: sum, field: treated_once, label: "Treated, duplicates left out", hint: "Each child or household once per cycle.", synonyms: ["unique treated"] }
+  - { key: target_where_started, entity: performance, agg: sum, field: target_where_started, label: "Target where started", hint: "Target of the communities where the campaign has started, or where we don't know." }
+  - { key: treated_where_started, entity: performance, agg: sum, field: treated_where_started, label: "Treated where started", hint: "Treated in those communities, facilities with a target only." }
+  - { key: coverage_where_started, entity: performance, derived: "(treated_where_started / target_where_started) * (records / records)", format: percent, label: "Coverage where started", hint: "Treated / target, leaving out communities that are postponed or not started. Always show it beside Target achievement, which counts every target. Empty means no visit records or no target, not 0%." }
+  - { key: target_achievement_once, entity: performance, derived: "(treated_once_in_coverage / target) * (records / records)", format: percent, label: "Target achievement, duplicates left out", hint: "Treated once / target. Facilities without a target are left out of both; see Treated where there is no target. Empty means no visit records or no target, not 0%." }
+  - { key: coverage_of_day_target, entity: performance, derived: "(treated_in_coverage / target) * (records / records)", format: percent, label: "Coverage of the day's target", hint: "Treated that day / that day's target. Choose one campaign day. Facilities without a target are left out of both; see Treated where there is no target. Empty means no visit records or no target, not 0%." }
+  - { key: target_whole, entity: performance, agg: sum, per: { key: community_cycle, agg: max, field: target_whole }, label: "Whole campaign's target", hint: "The target for all days together. Stays whole when a day is chosen. For SMC, choose one cycle." }
+  - { key: treated_so_far, entity: performance, agg: sum, per: { key: community_cycle, agg: max, field: treated_to_date }, label: "Treated so far", hint: "From Day 01 to the chosen day, or to the last of the chosen days." }
+  - { key: coverage_of_whole_target_so_far, entity: performance, derived: "treated_so_far_in_coverage / target_whole", format: percent, label: "Coverage of the whole campaign's target so far", hint: "Treated from Day 01 to the chosen day / target for all days. Facilities without a target are left out of both; see Treated where there is no target." }
+  - { key: treated_so_far_in_coverage, entity: performance, agg: sum, per: { key: community_cycle, agg: max, field: cov_treated_to_date }, label: "Treated so far, facilities with a target", hint: "From Day 01 to the chosen day." }
+  - { key: nets_so_far_in_coverage, entity: performance, agg: sum, per: { key: community_cycle, agg: max, field: cov_nets_to_date }, label: "Nets given out so far, facilities with a target", hint: "From Day 01 to the chosen day." }
+  - { key: target_nets_whole, entity: performance, agg: sum, per: { key: community_cycle, agg: max, field: target_nets_whole }, label: "Whole campaign's target nets", hint: "Target nets for all days together. Stays whole when a day is chosen." }
+  - { key: nets_so_far, entity: performance, agg: sum, per: { key: community_cycle, agg: max, field: nets_to_date }, label: "Nets given out so far", hint: "From Day 01 to the chosen day." }
+  - { key: net_coverage_of_whole_target_so_far, entity: performance, derived: "nets_so_far_in_coverage / target_nets_whole", format: percent, label: "Net coverage of the whole campaign's target so far", hint: "Nets given from Day 01 to the chosen day / target nets for all days. Facilities without a target are left out of both; see Treated where there is no target." }
+  - { key: target_gap, entity: performance, derived: "target - treated_in_coverage", label: "Still to reach", hint: "Target less treated, in facilities with a target. Below zero when an area passed its target.", synonyms: ["shortfall"] }
+  # Cycle against cycle (SMC)
+  - { key: target_cycle_1, entity: performance, agg: sum, field: target, filter: "cycle = 'Cycle 1'", label: "Target, cycle 1" }
+  - { key: treated_cycle_1, entity: performance, agg: sum, field: treated, filter: "cycle = 'Cycle 1'", label: "Treated, cycle 1" }
+  - { key: treated_in_coverage_cycle_1, entity: performance, agg: sum, field: cov_treated, filter: "cycle = 'Cycle 1'", label: "Treated in cycle 1, facilities with a target" }
+  - { key: achievement_cycle_1, entity: performance, derived: "treated_in_coverage_cycle_1 / target_cycle_1", format: percent, label: "Target achievement, cycle 1", hint: "Treated / target, in cycle 1 only. Facilities without a target are left out of both; see Treated where there is no target." }
+  - { key: target_cycle_2, entity: performance, agg: sum, field: target, filter: "cycle = 'Cycle 2'", label: "Target, cycle 2" }
+  - { key: treated_cycle_2, entity: performance, agg: sum, field: treated, filter: "cycle = 'Cycle 2'", label: "Treated, cycle 2" }
+  - { key: treated_in_coverage_cycle_2, entity: performance, agg: sum, field: cov_treated, filter: "cycle = 'Cycle 2'", label: "Treated in cycle 2, facilities with a target" }
+  - { key: achievement_cycle_2, entity: performance, derived: "treated_in_coverage_cycle_2 / target_cycle_2", format: percent, label: "Target achievement, cycle 2", hint: "Treated / target, in cycle 2 only. Facilities without a target are left out of both; see Treated where there is no target." }
+  - { key: target_cycle_3, entity: performance, agg: sum, field: target, filter: "cycle = 'Cycle 3'", label: "Target, cycle 3" }
+  - { key: treated_cycle_3, entity: performance, agg: sum, field: treated, filter: "cycle = 'Cycle 3'", label: "Treated, cycle 3" }
+  - { key: treated_in_coverage_cycle_3, entity: performance, agg: sum, field: cov_treated, filter: "cycle = 'Cycle 3'", label: "Treated in cycle 3, facilities with a target" }
+  - { key: achievement_cycle_3, entity: performance, derived: "treated_in_coverage_cycle_3 / target_cycle_3", format: percent, label: "Target achievement, cycle 3", hint: "Treated / target, in cycle 3 only. Facilities without a target are left out of both; see Treated where there is no target." }
+  - { key: achievement_change, entity: performance, derived: "achievement_cycle_3 - achievement_cycle_1", format: percent, label: "Change from cycle 1 to cycle 3", hint: "In percentage points: target achievement in cycle 3 less cycle 1.", synonyms: ["trend", "improvement"] }
+  # Bed nets
+  - { key: target_nets, entity: performance, agg: sum, field: target_nets, label: "Target nets", hint: "One net for every 1.8 people in the microplan." }
+  - { key: target_people, entity: performance, agg: sum, field: target_people, filter: "campaign_type = 'ITN'", label: "Target population", hint: "Bed nets only: people in the target households." }
+  - { key: target_households, entity: performance, agg: sum, field: target_households, label: "Target households" }
+  - { key: nets_distributed, entity: performance, agg: sum, field: nets, label: "Nets given out", synonyms: ["ITNs distributed", "LLINs"] }
+  - { key: net_coverage, entity: performance, derived: "(nets_in_coverage / target_nets) * (records / records)", format: percent, label: "Net coverage", hint: "Nets given / target nets. Facilities without a target are left out of both; see Nets given where there is no target. Empty means no visit records or no target, not 0%.", synonyms: ["ITN coverage"] }
+  - { key: households_visited, entity: performance, agg: sum, field: households_visited, label: "Households visited", hint: "Each household once per day." }
+  - { key: itn_households_visited, entity: performance, agg: sum, field: households_visited, filter: "campaign_type = 'ITN'", label: "Households visited (bed nets)" }
+  - { key: household_coverage, entity: performance, derived: "(households_in_coverage / target_households) * (records / records)", format: percent, label: "Households visited, of target", hint: "Bed nets: households visited / target households. It counts a household once it was visited, even when the house was closed or no nets were given, while coverage counts only households that got nets. Facilities without a target are left out of both; see Treated where there is no target. Empty means no visit records or no target, not 0%.", synonyms: ["household coverage"] }
+  - { key: people_covered, entity: performance, agg: sum, field: people_covered, label: "People covered by nets", hint: "Members of households given nets, duplicates left out." }
+  - { key: people_coverage, entity: performance, derived: "(people_in_coverage / target_people) * (records / records)", format: percent, label: "People covered, share of target", hint: "People in households given nets / target population. Facilities without a target are left out of both; see Treated where there is no target. Empty means no visit records or no target, not 0%." }
+  - { key: nets_scanned, entity: performance, agg: sum, field: nets_scanned, label: "Net codes scanned" }
+  - { key: nets_manual, entity: performance, agg: sum, field: nets_manual, label: "Net codes typed by hand" }
+  - { key: nets_no_code, entity: performance, agg: sum, field: nets_no_code, label: "Nets with no code" }
+  - { key: net_scan_rate, entity: performance, derived: "nets_scanned / nets_distributed", format: percent, label: "Share of nets scanned" }
+  # Medicine and reasons for not treating
+  - { key: spaq1, entity: performance, agg: sum, field: spaq1, label: "SPAQ 1 treatments (children 3-11 months)", hint: "Treatments, not children: a child treated in every cycle counts three times." }
+  - { key: spaq2, entity: performance, agg: sum, field: spaq2, label: "SPAQ 2 treatments (children 12-59 months)", hint: "Treatments, not children: a child treated in every cycle counts three times." }
+  - { key: redose, entity: performance, agg: sum, field: redose, label: "Given a second dose", hint: "Vomited within 30 minutes and dosed again." }
+  - { key: absent, entity: performance, agg: sum, field: absent, label: "Absent", hint: "Not found may only mean moved: nomadic households are elsewhere from one cycle to the next." }
+  - { key: refused, entity: performance, agg: sum, field: refused, label: "Refused" }
+  - { key: ineligible, entity: performance, agg: sum, field: ineligible, label: "Ineligible" }
+  - { key: referred, entity: performance, agg: sum, field: referred, label: "Referred" }
+  - { key: died, entity: performance, agg: sum, field: died, label: "Died" }
+  - { key: migrated, entity: performance, agg: sum, field: migrated, label: "Migrated", hint: "Not found may only mean moved: nomadic households are elsewhere from one cycle to the next." }
+  - { key: house_closed, entity: performance, agg: sum, field: house_closed, label: "House closed", hint: "Not found may only mean moved: nomadic households are elsewhere from one cycle to the next." }
+  - { key: no_stock, entity: performance, agg: sum, field: no_stock, label: "No stock" }
+  - { key: failed, entity: performance, agg: sum, field: failed, label: "Vomited or failed" }
+  # Data quality, as counts of visit records
+  - { key: duplicates, entity: performance, agg: sum, field: duplicates, label: "Duplicate records" }
+  - { key: missing_gps, entity: performance, agg: sum, field: missing_gps, label: "Missing GPS" }
+  - { key: missing_head, entity: performance, agg: sum, field: missing_head, label: "Missing household head" }
+  - { key: missing_household, entity: performance, agg: sum, field: missing_household, label: "Missing household link" }
+  - { key: missing_child, entity: performance, agg: sum, field: missing_child, label: "Missing child record" }
+  - { key: missing_gender, entity: performance, agg: sum, field: missing_gender, label: "Missing gender" }
+  - { key: age_zero, entity: performance, agg: sum, field: age_zero, label: "Age zero" }
+  - { key: age_over_59, entity: performance, agg: sum, field: age_over_59, label: "Age over 59 months" }
+  - { key: records_with_issue, entity: performance, agg: sum, field: records_with_issue, label: "Records with a problem", hint: "Records with at least one data problem, each counted once." }
+  - { key: record_issue_rate, entity: performance, derived: "records_with_issue / records", format: percent, label: "Share of records with a problem" }
+  - { key: duplicate_rate, entity: performance, derived: "duplicates / records", format: percent, label: "Duplicate rate" }
+  - { key: quality_problems, entity: quality_issues, agg: count, label: "Data problems found", hint: "A record with two problems counts twice." }
+  # Facilities
+  - { key: facilities, entity: facility_cycles, agg: count_distinct, field: facility, label: "Health facilities", hint: "With a status, choose one cycle: a facility can have a different status in each.", synonyms: ["number of facilities"] }
+  - { key: facility_records, entity: facility_cycles, agg: sum, field: records, label: "Visit records (facility)" }
+  - { key: facility_treated, entity: facility_cycles, agg: sum, field: treated, label: "Treated (facility)", hint: "For sizing dots on a map." }
+  - { key: facilities_low, entity: facility_cycles, agg: count, filter: "performance_status = 'Low'", label: "Low facility results", hint: "Facility and cycle pairs under 70%." }
+  - { key: facility_coverage_median, entity: facility_cycles, agg: median, field: coverage, format: percent, label: "Middle facility's coverage", hint: "The median over facilities of the coverage behind their status." }
+  # Children over the three SMC cycles
+  - { key: children_enrolled, entity: children, agg: count, label: "Children enrolled" }
+  - { key: children_cycle_1, entity: children, agg: sum, field: c1, label: "Children treated in cycle 1" }
+  - { key: children_cycle_2, entity: children, agg: sum, field: c2, label: "Children treated in cycle 2" }
+  - { key: children_cycle_3, entity: children, agg: sum, field: c3, label: "Children treated in cycle 3" }
+  - { key: children_all_cycles, entity: children, agg: count, filter: "cycles_treated = 3", label: "Children treated in all three cycles" }
+  - { key: children_never, entity: children, agg: count, filter: "cycles_treated = 0", label: "Children never treated" }
+  - { key: children_lost_after_1, entity: children, agg: count, filter: "c1 = 1 AND c2 = 0", label: "Treated in cycle 1, not in cycle 2" }
+  - { key: children_lost_after_2, entity: children, agg: count, filter: "c2 = 1 AND c3 = 0", label: "Treated in cycle 2, not in cycle 3" }
+  - { key: children_lost_1_to_3, entity: children, agg: count, filter: "c1 = 1 AND c3 = 0", label: "Treated in cycle 1, not in cycle 3" }
+  - { key: dropoff_1_to_2, entity: children, derived: "children_lost_after_1 / children_cycle_1", format: percent, label: "Drop-off, cycle 1 to 2", hint: "Of the children treated in cycle 1, the share not treated in cycle 2.", synonyms: ["dropout"] }
+  - { key: dropoff_2_to_3, entity: children, derived: "children_lost_after_2 / children_cycle_2", format: percent, label: "Drop-off, cycle 2 to 3", hint: "Of the children treated in cycle 2, the share not treated in cycle 3." }
+  - { key: dropoff_1_to_3, entity: children, derived: "children_lost_1_to_3 / children_cycle_1", format: percent, label: "Drop-off, cycle 1 to 3", hint: "Of the children treated in cycle 1, the share not treated in cycle 3. Nomadic families may have been treated elsewhere." }
+  - { key: full_course_rate, entity: children, derived: "children_all_cycles / children_enrolled", format: percent, label: "Treated in all three cycles, share", hint: "Of the children enrolled.", synonyms: ["completion rate"] }
+  # Issue log
+  - { key: issues_found, entity: issues, agg: count, label: "Issues found", synonyms: ["problems", "findings"] }
+  - { key: issues_high, entity: issues, agg: count, filter: "priority = 'High'", label: "High-priority issues" }
+  # Areas that need a look
+  - { key: areas_flagged, entity: area_checks, agg: count_distinct, sql: "CASE WHEN flagged = 1 THEN campaign || '/' || area END", label: "Areas that need a look", hint: "Worse than the campaign by 3 standard errors and 10 points, with at least 30 households or visits.", synonyms: ["outliers", "problem areas"] }
+  - { key: checks_flagged, entity: area_checks, agg: sum, field: flagged, label: "Checks flagged" }
+  - { key: households_missed, entity: area_households, agg: sum, sql: "1 - visited", label: "Enrolled households not visited", hint: "Never visited in any cycle. Nomadic households may have moved.", synonyms: ["gap", "missed households"] }
+  - { key: missed_rate, entity: area_households, agg: avg, sql: "1 - visited", format: percent, label: "Share of enrolled households not visited" }
+  - { key: households_enrolled, entity: area_households, agg: count, label: "Enrolled households" }
+  # Sync
+  - { key: distributors, entity: sync_cycles, agg: count_distinct, field: distributor, label: "Distributors", hint: "Counts each code once. Split by sync status, a distributor with a different status in another cycle appears under both: use distributors_latest there.", synonyms: ["CDDs", "number of distributors"] }
+  - { key: past_target_nets, entity: past_days, agg: sum, field: target_nets, label: "Target nets, 2025 (made up)", hint: "Target nets for the chosen days of the earlier campaign." }
+  - { key: past_nets, entity: past_days, agg: sum, field: nets, label: "Nets given out, 2025 (made up)", hint: "On the chosen days of the earlier campaign, facilities with a target." }
+  - { key: past_coverage, entity: past_days, derived: "past_nets / past_target_nets", format: percent, label: "Net coverage, 2025 (made up)", hint: "Nets given / target nets, as Net coverage is worked out today." }
+  - { key: past_target_nets_whole, entity: past_days, agg: sum, per: { key: community_campaign, agg: max, field: target_nets_whole }, label: "Whole campaign's target nets, 2025 (made up)", hint: "All days together. Stays whole when a day is chosen." }
+  - { key: past_nets_so_far, entity: past_days, agg: sum, per: { key: community_campaign, agg: max, field: nets_to_date }, label: "Nets given out so far, 2025 (made up)", hint: "From Day 01 to the chosen day." }
+  - { key: past_coverage_so_far, entity: past_days, derived: "past_nets_so_far / past_target_nets_whole", format: percent, label: "Net coverage of the whole target so far, 2025 (made up)", hint: "Compare it with Net coverage of the whole campaign's target so far, on the same campaign day." }
+  - { key: past_planned_days, entity: past_days, agg: max, field: planned_days, label: "Planned campaign days, 2025 (made up)", hint: "The longest in the group." }
+  - { key: past_field_users_planned, entity: past_days, agg: sum, per: { key: community_campaign, agg: max, field: field_users_planned }, label: "Field users assigned, 2025 (made up)", hint: "Assigned to the campaign, whether or not they sent records." }
+  - { key: planned_days, entity: sync_cycles, agg: max, field: days_due, label: "Planned campaign days", hint: "Days of the cycle: the whole target / these days is the day's target." }
+  - { key: field_users_planned, entity: sync_cycles, agg: count_distinct, field: distributor, label: "Field users assigned", hint: "Distributors assigned to the place, whether or not they sent records." }
+  - { key: field_users_active, entity: sync_cycles, agg: count_distinct, field: distributor, filter: "records > 0", label: "Field users who sent records", hint: "Not the same as assigned: some assigned people sent nothing." }
+  - { key: places, entity: sync_cycles, agg: count, label: "Communities", hint: "Counted once per cycle. Split by Has the campaign started there?, it says how many are postponed or not started." }
+  - { key: distributors_latest, entity: sync_cycles, agg: count, filter: "latest = true", label: "Distributors, by their latest cycle", hint: "Each distributor once, with the status of the last cycle they worked in. Adds up to the number of distributors." }
+  - { key: distributors_never_synced, entity: sync_cycles, agg: count, filter: "sync_status = 'Never synced'", label: "Distributors who never synced", hint: "Counted once per cycle." }
+  - { key: distributors_low_sync, entity: sync_cycles, agg: count, filter: "sync_status = 'Low (under half the days)'", label: "Distributors with low sync", hint: "Synced on under half the days. Counted once per cycle." }
+  - { key: distributors_stopped, entity: sync_cycles, agg: count, filter: "sync_status = 'Stopped syncing'", label: "Distributors who stopped syncing" }
+  - { key: days_silent, entity: sync_cycles, agg: max, field: days_silent, label: "Days since last sync", hint: "Campaign days without a sync at the end of the cycle; the longest in the group." }
+  - { key: sync_days_due, entity: sync_days, agg: count, label: "Distributor days", hint: "One per distributor and campaign day." }
+  - { key: days_synced, entity: sync_days, agg: count, filter: "synced = true", label: "Days synced" }
+  - { key: sync_rate, entity: sync_days, derived: "days_synced / sync_days_due", format: percent, label: "Sync rate", hint: "Days synced / distributor days." }
+  - { key: synced_by_end_of_day, entity: sync_days, derived: "days_synced / sync_days_due", format: percent, label: "Synced by end of day", hint: "Phones with a sync that day / phones expected." }
+  - { key: days_synced_by_17, entity: sync_days, agg: count, filter: "synced_by_17 = true", label: "Phones synced by 17:00", hint: "A sync before 17:00 that day. One per distributor and day." }
+  - { key: synced_by_17, entity: sync_days, derived: "days_synced_by_17 / sync_days_due", format: percent, label: "Synced by 17:00", hint: "Phones with a sync by 17:00 / phones expected." }
+  - { key: late_records, entity: sync_days, agg: sum, field: late_records, label: "Records that arrived late", hint: "Reached the server on a later day than the visit." }
+  # Procedure checks, per visit record. Duplicates are left out. Points are counted within one cycle.
+  - { key: records_checked, entity: tasks, agg: count, filter: "checked = true", label: "Records checked", hint: "Visit records, duplicates left out." }
+  - { key: records_followed, entity: tasks, agg: count, filter: "followed = true", label: "Recorded live, with location, in working hours", hint: "Not one of more than 3 in a minute, with a location, captured from 07:00 to 17:00.", synonyms: ["SOP followed", "proper use of the app"] }
+  - { key: followed_share, entity: tasks, derived: "records_followed / records_checked", format: percent, label: "Share recorded live, with location, in working hours", hint: "Recorded live, with location, in working hours / records checked." }
+  - { key: records_too_fast, entity: tasks, agg: count, filter: "entry_speed <> 'Normal'", label: "Records entered 3 or more in a minute" }
+  - { key: too_fast_share, entity: tasks, derived: "records_too_fast / records_checked", format: percent, label: "Share entered 3 or more in a minute", hint: "Records entered 3 or more in a minute / records checked." }
+  - { key: records_not_live, entity: tasks, agg: count, filter: "entry_speed = 'Not possible live'", label: "Records entered more than 3 in a minute", hint: "Not possible live: a lot is recorded for each child." }
+  - { key: records_no_location, entity: tasks, agg: count, filter: "checked = true AND latitude IS NULL", label: "Records without a location (checks)", hint: "GPS off, or the phone had no signal." }
+  - { key: no_location_share, entity: tasks, derived: "records_no_location / records_checked", format: percent, label: "Share without a location", hint: "Records without a location (checks) / records checked." }
+  - { key: records_outside_hours, entity: tasks, agg: count, filter: "capture_hours <> 'In working hours'", label: "Records captured outside working hours", hint: "Before 07:00 or from 17:00, by the phone's clock." }
+  - { key: outside_hours_share, entity: tasks, derived: "records_outside_hours / records_checked", format: percent, label: "Share captured outside working hours", hint: "Records captured outside working hours / records checked." }
+  - { key: records_near_5, entity: tasks, agg: count, filter: "near_5 > 0", label: "Records within 5 m of another", hint: "Same distributor, same cycle. Children of one home count: in SMC a record is a child, in Bed nets a household." }
+  - { key: near_5_share, entity: tasks, derived: "records_near_5 / records_checked", format: percent, label: "Share within 5 m of another record", hint: "Records within 5 m of another / records checked." }
+  - { key: largest_cluster_5, entity: tasks, agg: max, sql: "near_5 + 1", label: "Most records within 5 m", hint: "The busiest circle of 5 m: same distributor, same cycle." }
+  - { key: records_near_5_day, entity: tasks, agg: count, filter: "near_5_day > 0", label: "Records within 5 m of another, same day", hint: "Same distributor, same day." }
+  - { key: records_near_5_anyone, entity: tasks, agg: count, filter: "near_5_anyone > 0", label: "Records within 5 m of another, any distributor", hint: "Same cycle, whoever made the records." }
+  - { key: records_near_10, entity: tasks, agg: count, filter: "near_10 > 0", label: "Records within 10 m of another", hint: "Same distributor, same cycle. Children of one home count: in SMC a record is a child, in Bed nets a household." }
+  - { key: near_10_share, entity: tasks, derived: "records_near_10 / records_checked", format: percent, label: "Share within 10 m of another record", hint: "Records within 10 m of another / records checked." }
+  - { key: largest_cluster_10, entity: tasks, agg: max, sql: "near_10 + 1", label: "Most records within 10 m", hint: "The busiest circle of 10 m: same distributor, same cycle." }
+  - { key: records_near_10_day, entity: tasks, agg: count, filter: "near_10_day > 0", label: "Records within 10 m of another, same day", hint: "Same distributor, same day." }
+  - { key: records_near_10_anyone, entity: tasks, agg: count, filter: "near_10_anyone > 0", label: "Records within 10 m of another, any distributor", hint: "Same cycle, whoever made the records." }
+  - { key: typical_accuracy, entity: tasks, agg: median, field: locationaccuracy, label: "Typical GPS accuracy (m)", hint: "When it is worse than 5 m, the 5 m counts are not reliable: read the 10 m ones." }
+  # Procedure checks, per distributor
+  - { key: distributor_rounds, entity: procedure_workers, agg: count, label: "Rounds checked", hint: "A round is one distributor's work in one cycle." }
+  - { key: distributors_to_check, entity: procedure_workers, agg: count, filter: "level_number >= 2", label: "Rounds worth checking", hint: "Worth checking or Not possible live. A round is one distributor's work in one cycle. A reason to ask, never proof of a mistake." }
+  - { key: distributors_not_live, entity: procedure_workers, agg: count, filter: "level_number = 3", label: "Rounds with records not possible live" }
+  - { key: distributor_days_checked, entity: procedure_days, agg: count, label: "Distributor days checked", hint: "One per distributor and day with records. The bottom of the daily share.", synonyms: ["days checked"] }
+  - { key: days_too_fast, entity: procedure_days, agg: count, filter: "too_fast", label: "Days worth checking: too fast", hint: "Distributor days. One day can have more than one reason. A reason to ask, never proof." }
+  - { key: days_one_spot, entity: procedure_days, agg: count, filter: "one_spot", label: "Days worth checking: too many at one spot", hint: "Distributor days. A camp or a compound is a likely reason." }
+  - { key: days_no_location, entity: procedure_days, agg: count, filter: "location_missing", label: "Days worth checking: no location", hint: "Distributor days. GPS off, or no signal." }
+  - { key: days_outside_hours, entity: procedure_days, agg: count, filter: "outside_working_hours", label: "Days worth checking: outside 07:00 to 17:00", hint: "Distributor days, by the phone's clock." }
+  - { key: days_to_check_share, entity: procedure_days, derived: "distributor_days_to_check / distributor_days_checked", format: percent, label: "Share of distributor days worth checking", hint: "Distributor days worth checking / distributor days checked." }
+  - { key: rounds_too_fast, entity: procedure_workers, agg: count, filter: "too_fast", label: "Rounds worth checking: too fast", hint: "One round can have more than one reason. A reason to ask, never proof." }
+  - { key: rounds_one_spot, entity: procedure_workers, agg: count, filter: "one_spot", label: "Rounds worth checking: too many at one spot", hint: "A camp or a compound is a likely reason." }
+  - { key: rounds_no_location, entity: procedure_workers, agg: count, filter: "location_missing", label: "Rounds worth checking: no location", hint: "GPS off, or no signal." }
+  - { key: rounds_outside_hours, entity: procedure_workers, agg: count, filter: "outside_working_hours", label: "Rounds worth checking: outside 07:00 to 17:00", hint: "By the phone's clock." }
+  - { key: rounds_to_check_share, entity: procedure_workers, derived: "distributors_to_check / distributor_rounds", format: percent, label: "Share of rounds worth checking", hint: "Rounds worth checking / rounds checked. A round is one distributor in one cycle.", synonyms: ["anomaly rate"] }
+  - { key: distributor_days_to_check, entity: procedure_days, agg: count, filter: "level_number >= 2", label: "Distributor days worth checking" }
+  - { key: procedure_results, entity: procedure_findings, agg: count, label: "Procedure check results", hint: "One per distributor, cycle and check.", synonyms: ["anomalies", "SOP anomalies"] }
+  # Stock
+  - { key: stock_sent, entity: stock_movements, agg: sum, field: sent, label: "Stock sent", hint: "Group by step in the chain: adding steps counts the same stock more than once." }
+  - { key: stock_received, entity: stock_movements, agg: sum, field: received, label: "Stock received" }
+  - { key: stock_in_transit, entity: stock_movements, agg: sum, field: in_transit, label: "Stock on the way", hint: "Sent, and never confirmed as received." }
+  - { key: stock_lost_in_transit, entity: stock_movements, agg: sum, field: lost, label: "Stock lost on the way" }
+  - { key: movements, entity: stock_movements, agg: count, label: "Stock movements" }
+  - { key: day_received, entity: stock_days, agg: sum, field: received, label: "Received in", hint: "From the level above. Choose one stock level." }
+  - { key: day_issued, entity: stock_days, agg: sum, field: issued, label: "Issued" }
+  - { key: day_used, entity: stock_days, agg: sum, field: used, label: "Given to households" }
+  - { key: day_returned, entity: stock_days, agg: sum, field: returned_out, label: "Returned by distributors" }
+  - { key: closing_stock, entity: stock_days, agg: sum, field: closing, label: "Stock at the end of the day", hint: "A balance: show it for one day or as a daily line, never as a total over days." }
+  - { key: stock_out_days, entity: stock_days, agg: sum, field: stocked_out, label: "Days out of stock", hint: "Health facility, product and campaign days that ended at zero.", synonyms: ["stockouts"] }
+  - { key: facilities_out_of_stock, entity: stock_days, agg: count_distinct, field: facility, filter: "stocked_out = 1", label: "Facilities that ran out" }
+  - { key: balance_opening, entity: stock_balances, agg: sum, field: opening, label: "Left from the cycle before", hint: "Choose one stock level: the same stock passes through each." }
+  - { key: balance_received, entity: stock_balances, agg: sum, field: received, label: "Received (cycle)", hint: "Choose one stock level: the same stock passes through each." }
+  - { key: balance_returned_in, entity: stock_balances, agg: sum, field: returned_in, label: "Returned to the store", hint: "Choose one stock level: the same stock passes through each." }
+  - { key: balance_issued, entity: stock_balances, agg: sum, field: issued, label: "Issued (cycle)", hint: "Choose one stock level: the same stock passes through each." }
+  - { key: balance_used, entity: stock_balances, agg: sum, field: used, label: "Given to households (cycle)", hint: "Distributors only. From synced visits, duplicates left out." }
+  - { key: balance_returned, entity: stock_balances, agg: sum, field: returned_out, label: "Returned by distributors (cycle)" }
+  - { key: balance_lost, entity: stock_balances, agg: sum, field: lost, label: "Lost or damaged" }
+  - { key: balance_expected, entity: stock_balances, agg: sum, field: expected, label: "Should be left", hint: "Choose one stock level: the same stock passes through each." }
+  - { key: balance_counted, entity: stock_balances, agg: sum, field: counted, label: "Counted", hint: "Choose one stock level: the same stock passes through each." }
+  - { key: balance_difference, entity: stock_balances, agg: sum, field: difference, label: "Counted less expected", hint: "Below zero: stock is missing, or visits were not synced.", synonyms: ["discrepancy"] }
+  - { key: stock_not_adding_up, entity: stock_balances, agg: count, filter: "stock_check = 'Does not add up'", label: "Places where stock does not add up", hint: "Counted more than 5% away from the records." }
+  - { key: distributor_received, entity: stock_balances, agg: sum, field: received, filter: "stock_level = '4 Distributor'", label: "Received by distributors" }
+  - { key: distributor_accounted, entity: stock_balances, agg: sum, sql: "used + returned_out + lost", filter: "stock_level = '4 Distributor'", label: "Accounted for by distributors", hint: "Given out, returned or reported lost." }
+  - { key: accountability_rate, entity: stock_balances, derived: "distributor_accounted / distributor_received", format: percent, label: "Stock accounted for", hint: "Distributors: (given out + returned + lost) / received." }
+  # The registry itself
+  - { key: households, entity: households, agg: count, label: "Households" }
+  - { key: household_size, entity: households, agg: avg, field: numberofmembers, label: "Mean household size" }
+  - { key: large_household_rate, entity: households, agg: avg, sql: "CASE WHEN numberofmembers >= 6 THEN 1 ELSE 0 END", format: percent, label: "Share of households with 6+ members" }
+  - { key: addresses, entity: addresses, agg: count, label: "Addresses" }
+  - { key: members, entity: members, agg: count, label: "Household memberships" }
+  - { key: heads, entity: members, agg: count, filter: "isheadofhousehold = true", label: "Heads of household" }
+  - { key: individuals, entity: individuals, agg: count, label: "Individuals", synonyms: ["people"] }
+  - { key: mobile_on_file_rate, entity: individuals, agg: avg, sql: "CASE WHEN mobilenumber IS NOT NULL THEN 1 ELSE 0 END", format: percent, label: "Share with a mobile number", hint: "Over everyone. Numbers are masked; presence is all this measures." }
+  - { key: projects, entity: projects, agg: count, label: "Projects" }
+  - { key: beneficiaries, entity: beneficiaries, agg: count, label: "Enrolled beneficiaries", hint: "Children in SMC, households in Bed nets." }
+  - { key: tasks, entity: tasks, agg: count, label: "Tasks", synonyms: ["visits", "deliveries"] }
+  - { key: success_rate, entity: tasks, agg: avg, sql: "CASE WHEN status = 'ADMINISTRATION_SUCCESS' THEN 1 ELSE 0 END", format: percent, label: "Administration success rate" }
+  - { key: refusal_rate, entity: tasks, agg: avg, sql: "CASE WHEN status = 'BENEFICIARY_REFUSED' THEN 1 ELSE 0 END", format: percent, label: "Refusal rate" }
+  - { key: closed_household_rate, entity: tasks, agg: avg, sql: "CASE WHEN status = 'CLOSED_HOUSEHOLD' THEN 1 ELSE 0 END", format: percent, label: "Closed-household rate" }
+  - { key: median_visit_minutes, entity: tasks, agg: median, sql: "(actualenddate - actualstartdate) / 60000.0", format: duration, label: "Median visit length (min)" }
+  - { key: p90_visit_minutes, entity: tasks, agg: p90, sql: "(actualenddate - actualstartdate) / 60000.0", format: duration, label: "P90 visit length (min)" }
+  - { key: late_start_rate, entity: tasks, agg: avg, sql: "CASE WHEN actualstartdate > plannedstartdate THEN 1 ELSE 0 END", format: percent, label: "Late-start rate" }
+  - { key: median_sync_hours, entity: tasks, agg: median, field: synchours, label: "Median hours from visit to server" }
+  - { key: side_effect_rate, entity: tasks, agg: avg, sql: "CASE WHEN has_side_effect THEN 1 ELSE 0 END", format: percent, label: "Tasks with a side effect", hint: "Share of tasks with at least one reported side effect." }
+  - { key: resources, entity: resources, agg: count, label: "Product lines" }
+  - { key: delivered_rate, entity: resources, agg: avg, sql: "CASE WHEN isdelivered THEN 1 ELSE 0 END", format: percent, label: "Delivered rate", synonyms: ["delivery rate"] }
+  - { key: undelivered, entity: resources, agg: count, filter: "isdelivered = false", label: "Undelivered lines" }
+  - { key: quantity, entity: resources, agg: sum, field: quantity, filter: "isdelivered = true", label: "Quantity delivered", hint: "Medicine blisters or nets, duplicate records included." }
+  - { key: side_effects, entity: side_effects, agg: count, label: "Side effects" }
+  - { key: referrals, entity: referrals, agg: count, label: "Referrals" }
+
+hierarchies:
+  place: [country, state, lga, ward, facility, community]
+  field_team: [team, distributor]
+
+examples:
+  - question: Which areas are behind target?
+    query: { kind: breakdown, dimension: lga, measure: target_achievement, measures: [target, treated], sort: asc, limit: 15, filters: [{ dimension: campaign, op: eq, value: SMC 2026 }] }
+  - question: Did coverage get better or worse between cycles?
+    query: { kind: breakdown, dimension: lga, measure: achievement_change, measures: [achievement_cycle_1, achievement_cycle_2, achievement_cycle_3], sort: asc, limit: 15, filters: [{ dimension: campaign, op: eq, value: SMC 2026 }] }
+  - question: How many children did we lose between cycles?
+    query: { kind: breakdown, dimension: lga, measure: dropoff_1_to_3, measures: [children_cycle_1, children_lost_1_to_3], sort: desc, limit: 15 }
+  - question: How many households were not visited, by ward?
+    query: { kind: breakdown, dimension: ward, measure: households_missed, measures: [missed_rate, households_enrolled], limit: 15 }
+  - question: Why were children not treated?
+    query: { kind: breakdown, dimension: outcome, measure: tasks, limit: 12, filters: [{ dimension: campaign, op: eq, value: SMC 2026 }, { dimension: outcome, op: neq, value: Treated }] }
+  - question: Which facilities ran out of stock?
+    query: { kind: breakdown, dimension: facility, measure: stock_out_days, by: product, limit: 12 }
+  - question: Which distributors never synced?
+    query: { kind: rows, entity: sync_cycles, columns: [distributor, team, facility, lga, cycle, sync_status, last_sync], limit: 100, filters: [{ dimension: sync_status, op: eq, value: Never synced }] }
+  - question: How many records were made within 5 or 10 metres of each other?
+    query: { kind: breakdown, dimension: lga, measure: records_near_5, measures: [records_near_10, near_5_share, near_10_share, largest_cluster_5, largest_cluster_10, typical_accuracy], limit: 15, filters: [{ dimension: campaign, op: eq, value: SMC 2026 }] }
+  - question: Were records entered live?
+    query: { kind: breakdown, dimension: team, measure: followed_share, measures: [records_checked, records_not_live, records_no_location, records_outside_hours], sort: asc, limit: 15 }
+  - question: What should we learn from this campaign?
+    query: { kind: rows, entity: issues, columns: [issue_place, lga, cycle, issue_theme, issue_priority, issue_finding_own], limit: 100, orderBy: { key: issue_priority, dir: asc } }

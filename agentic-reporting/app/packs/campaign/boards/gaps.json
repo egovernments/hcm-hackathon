@@ -1,0 +1,130 @@
+{
+  "title": "Gaps and outliers",
+  "ops": [
+    {
+      "op": "add_widget",
+      "id": "flagged",
+      "placement": {
+        "place": "top",
+        "width": "third",
+        "height": 3
+      },
+      "widget": {
+        "kind": "kpi",
+        "title": "Areas that need a look",
+        "query": {
+          "kind": "value",
+          "measure": "areas_flagged"
+        }
+      }
+    },
+    {
+      "op": "add_widget",
+      "id": "missed",
+      "placement": {
+        "place": "top",
+        "width": "third",
+        "height": 3
+      },
+      "widget": {
+        "kind": "kpi",
+        "title": "Enrolled households not visited",
+        "query": {
+          "kind": "value",
+          "measure": "households_missed"
+        }
+      }
+    },
+    {
+      "op": "add_widget",
+      "id": "missed_rate",
+      "placement": {
+        "place": "top",
+        "width": "third",
+        "height": 3
+      },
+      "widget": {
+        "kind": "kpi",
+        "title": "Share not visited",
+        "query": {
+          "kind": "value",
+          "measure": "missed_rate"
+        }
+      }
+    },
+    {
+      "op": "add_widget",
+      "id": "why",
+      "placement": {
+        "place": "bottom",
+        "width": "full",
+        "height": 8
+      },
+      "widget": {
+        "kind": "table",
+        "title": "What needs a look, and why",
+        "query": {
+          "kind": "rows",
+          "entity": "area_checks",
+          "columns": [
+            "area",
+            "area_campaign",
+            "check",
+            "check_reason_own"
+          ],
+          "limit": 50,
+          "filters": [
+            {
+              "dimension": "check_result",
+              "op": "eq",
+              "value": "Needs a look"
+            }
+          ]
+        },
+        "pageSize": 10
+      }
+    },
+    {
+      "op": "add_widget",
+      "id": "gap_by_area",
+      "placement": {
+        "place": "bottom",
+        "width": "half",
+        "height": 8
+      },
+      "widget": {
+        "kind": "chart",
+        "chart": "bar",
+        "title": "Biggest gaps: households not visited, by area",
+        "query": {
+          "kind": "breakdown",
+          "dimension": "area",
+          "measure": "households_missed",
+          "limit": 12,
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "op": "add_widget",
+      "id": "rate_by_area",
+      "placement": {
+        "place": "bottom",
+        "width": "half",
+        "height": 8
+      },
+      "widget": {
+        "kind": "chart",
+        "chart": "bar",
+        "title": "Highest share not visited, by area",
+        "query": {
+          "kind": "breakdown",
+          "dimension": "area",
+          "measure": "missed_rate",
+          "limit": 12,
+          "sort": "desc"
+        }
+      }
+    }
+  ]
+}

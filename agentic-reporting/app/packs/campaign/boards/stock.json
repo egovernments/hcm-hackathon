@@ -1,0 +1,301 @@
+{
+ "title": "Stock flow",
+ "ops": [
+  {
+   "op": "add_widget",
+   "id": "about",
+   "placement": {
+    "place": "bottom",
+    "width": "full",
+    "height": 3
+   },
+   "widget": {
+    "kind": "text",
+    "title": "How to read this",
+    "body": "Stock moves from the national store to state warehouses, LGA stores, facilities, distributors and households. The same stock passes every level, so **read one level at a time**."
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "out",
+   "placement": {
+    "place": "bottom",
+    "width": "quarter",
+    "height": 3
+   },
+   "widget": {
+    "kind": "kpi",
+    "title": "Facilities that ran out",
+    "query": {
+     "kind": "value",
+     "measure": "facilities_out_of_stock"
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "bad",
+   "placement": {
+    "place": "bottom",
+    "width": "quarter",
+    "height": 3
+   },
+   "widget": {
+    "kind": "kpi",
+    "title": "Places where stock does not add up",
+    "query": {
+     "kind": "value",
+     "measure": "stock_not_adding_up"
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "acc",
+   "placement": {
+    "place": "bottom",
+    "width": "quarter",
+    "height": 3
+   },
+   "widget": {
+    "kind": "kpi",
+    "title": "Stock accounted for by distributors",
+    "query": {
+     "kind": "value",
+     "measure": "accountability_rate"
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "transit",
+   "placement": {
+    "place": "bottom",
+    "width": "quarter",
+    "height": 3
+   },
+   "widget": {
+    "kind": "kpi",
+    "title": "Sent, never confirmed as received",
+    "query": {
+     "kind": "value",
+     "measure": "stock_in_transit"
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "chain",
+   "placement": {
+    "place": "bottom",
+    "width": "full",
+    "height": 10
+   },
+   "widget": {
+    "kind": "table",
+    "title": "Down the chain",
+    "query": {
+     "kind": "breakdown",
+     "dimension": "stock_leg",
+     "measure": "stock_sent",
+     "measures": [
+      "stock_received",
+      "stock_in_transit",
+      "stock_lost_in_transit"
+     ],
+     "by": "product",
+     "sortBy": "group",
+     "sort": "asc",
+     "limit": 10
+    },
+    "pageSize": 20
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "closing",
+   "placement": {
+    "place": "bottom",
+    "width": "half",
+    "height": 8
+   },
+   "widget": {
+    "kind": "chart",
+    "chart": "line",
+    "title": "Stock at the end of each day, all facilities",
+    "query": {
+     "kind": "series",
+     "measure": "closing_stock",
+     "grain": "day",
+     "by": "product",
+     "filters": [
+      {
+       "dimension": "stock_level",
+       "op": "eq",
+       "value": "3 Health facility"
+      },
+      {
+       "dimension": "campaign_day",
+       "op": "neq",
+       "value": "Before the campaign"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "days_out",
+   "placement": {
+    "place": "bottom",
+    "width": "half",
+    "height": 8
+   },
+   "widget": {
+    "kind": "chart",
+    "chart": "bar",
+    "title": "Days out of stock, by facility",
+    "query": {
+     "kind": "breakdown",
+     "dimension": "facility",
+     "measure": "stock_out_days",
+     "by": "product",
+     "limit": 8
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "recon",
+   "placement": {
+    "place": "bottom",
+    "width": "full",
+    "height": 9
+   },
+   "widget": {
+    "kind": "table",
+    "title": "Facilities: what should be left, and what was counted",
+    "query": {
+     "kind": "breakdown",
+     "dimension": "facility",
+     "measure": "balance_difference",
+     "measures": [
+      "balance_opening",
+      "balance_received",
+      "balance_returned_in",
+      "balance_issued",
+      "balance_expected",
+      "balance_counted"
+     ],
+     "sort": "asc",
+     "limit": 200,
+     "filters": [
+      {
+       "dimension": "stock_level",
+       "op": "eq",
+       "value": "3 Health facility"
+      }
+     ]
+    },
+    "pageSize": 10
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "cdd",
+   "placement": {
+    "place": "bottom",
+    "width": "full",
+    "height": 9
+   },
+   "widget": {
+    "kind": "table",
+    "title": "Distributors: stock not accounted for",
+    "query": {
+     "kind": "breakdown",
+     "dimension": "distributor",
+     "measure": "balance_difference",
+     "measures": [
+      "distributor_received",
+      "balance_used",
+      "balance_returned",
+      "balance_lost",
+      "accountability_rate"
+     ],
+     "sort": "asc",
+     "limit": 100,
+     "filters": [
+      {
+       "dimension": "stock_level",
+       "op": "eq",
+       "value": "4 Distributor"
+      }
+     ]
+    },
+    "pageSize": 10
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "version",
+   "placement": {
+    "place": "bottom",
+    "width": "full",
+    "height": 2
+   },
+   "widget": {
+    "kind": "text",
+    "title": "About the data",
+    "body": "Made-up data, **version demo-1**, frozen for the demo."
+   }
+  },
+  {
+   "op": "add_filter",
+   "filter": {
+    "id": "filter_campaign",
+    "type": "select",
+    "label": "Campaign",
+    "field": "campaign",
+    "applies": [
+     "*"
+    ]
+   }
+  },
+  {
+   "op": "add_filter",
+   "filter": {
+    "id": "filter_cycle",
+    "type": "select",
+    "label": "Cycle",
+    "field": "cycle",
+    "applies": [
+     "*"
+    ]
+   }
+  },
+  {
+   "op": "add_filter",
+   "filter": {
+    "id": "filter_lga",
+    "type": "select",
+    "label": "LGA or district",
+    "field": "lga",
+    "applies": [
+     "*"
+    ]
+   }
+  },
+  {
+   "op": "add_filter",
+   "filter": {
+    "id": "filter_product",
+    "type": "select",
+    "label": "Product",
+    "field": "product",
+    "applies": [
+     "*"
+    ]
+   }
+  }
+ ]
+}

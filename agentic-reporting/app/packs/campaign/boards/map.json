@@ -1,0 +1,188 @@
+{
+ "title": "Coverage map",
+ "ops": [
+  {
+   "op": "add_widget",
+   "id": "about",
+   "placement": {
+    "place": "bottom",
+    "width": "full",
+    "height": 3
+   },
+   "widget": {
+    "kind": "text",
+    "title": "How to read this",
+    "body": "Each dot is a health facility or a visit. **The places are made up**: the coordinates are a random scatter, not real villages."
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "smc",
+   "placement": {
+    "place": "bottom",
+    "width": "half",
+    "height": 12
+   },
+   "widget": {
+    "kind": "chart",
+    "chart": "map",
+    "title": "SMC, cycle 3: facilities by status, sized by treatments given",
+    "query": {
+     "kind": "points",
+     "entity": "facility_cycles",
+     "color": "performance_status",
+     "label": "facility",
+     "size": "facility_treated",
+     "filters": [
+      {
+       "dimension": "campaign",
+       "op": "eq",
+       "value": "SMC 2026"
+      },
+      {
+       "dimension": "cycle",
+       "op": "eq",
+       "value": "Cycle 3"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "itn",
+   "placement": {
+    "place": "bottom",
+    "width": "half",
+    "height": 12
+   },
+   "widget": {
+    "kind": "chart",
+    "chart": "map",
+    "title": "Bed nets: facilities by status, sized by households served",
+    "query": {
+     "kind": "points",
+     "entity": "facility_cycles",
+     "color": "performance_status",
+     "label": "facility",
+     "size": "facility_treated",
+     "filters": [
+      {
+       "dimension": "campaign",
+       "op": "eq",
+       "value": "Bed nets 2026"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "refused",
+   "placement": {
+    "place": "bottom",
+    "width": "half",
+    "height": 12
+   },
+   "widget": {
+    "kind": "chart",
+    "chart": "map",
+    "title": "SMC: where visits were refused",
+    "query": {
+     "kind": "points",
+     "entity": "tasks",
+     "color": "lga",
+     "label": "ward",
+     "filters": [
+      {
+       "dimension": "campaign",
+       "op": "eq",
+       "value": "SMC 2026"
+      },
+      {
+       "dimension": "outcome",
+       "op": "eq",
+       "value": "Refused"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "lowest",
+   "placement": {
+    "place": "bottom",
+    "width": "half",
+    "height": 12
+   },
+   "widget": {
+    "kind": "table",
+    "title": "SMC, cycle 3: facilities furthest behind",
+    "query": {
+     "kind": "breakdown",
+     "dimension": "facility",
+     "measure": "target_achievement",
+     "measures": [
+      "target",
+      "treated",
+      "target_gap"
+     ],
+     "sort": "asc",
+     "limit": 50,
+     "filters": [
+      {
+       "dimension": "campaign",
+       "op": "eq",
+       "value": "SMC 2026"
+      },
+      {
+       "dimension": "cycle",
+       "op": "eq",
+       "value": "Cycle 3"
+      }
+     ]
+    },
+    "pageSize": 12
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "version",
+   "placement": {
+    "place": "bottom",
+    "width": "full",
+    "height": 2
+   },
+   "widget": {
+    "kind": "text",
+    "title": "About the data",
+    "body": "Made-up data, **version demo-1**, frozen for the demo."
+   }
+  },
+  {
+   "op": "add_filter",
+   "filter": {
+    "id": "filter_state",
+    "type": "select",
+    "label": "State or county",
+    "field": "state",
+    "applies": [
+     "*"
+    ]
+   }
+  },
+  {
+   "op": "add_filter",
+   "filter": {
+    "id": "filter_lga",
+    "type": "select",
+    "label": "LGA or district",
+    "field": "lga",
+    "applies": [
+     "*"
+    ]
+   }
+  }
+ ]
+}

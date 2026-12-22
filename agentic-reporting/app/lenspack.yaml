@@ -1,0 +1,16 @@
+# Agentic reporting prototype. Synthetic HCM data only.
+# No sign-in, so it stays on this machine: don't route a public name here until sign-in is set.
+sources:
+  hcm: { url: "duckdb:./data/reporting.duckdb" }
+packs:
+  - { pack: ./packs/campaign/pack.yaml, source: hcm, boards: ./packs/campaign/boards, now: "2026-09-01T00:00:00Z", tenant: ng.state }
+store: { kind: duckdb, path: ./state/boards.duckdb }
+auth: { kind: none }
+state: ./state
+audit: ./state/audit.jsonl
+usage: ./state/usage.jsonl
+export: true
+queries: true
+ui: { dir: ../lenspack/examples/demo/dist, mode: app, title: Campaign reports, home: campaign/gaps }
+host: 127.0.0.1
+port: 8510

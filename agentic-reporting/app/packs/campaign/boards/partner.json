@@ -1,0 +1,299 @@
+{
+ "title": "Partner summary",
+ "ops": [
+  {
+   "op": "add_widget",
+   "id": "about",
+   "placement": {
+    "place": "bottom",
+    "width": "full",
+    "height": 3
+   },
+   "widget": {
+    "kind": "text",
+    "title": "How to read this",
+    "body": "For partners: totals for facilities and larger areas only. No distributor codes, data-quality, sync or stock-check figures. **All data here is made up.**"
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "smc",
+   "placement": {
+    "place": "bottom",
+    "width": "quarter",
+    "height": 3
+   },
+   "widget": {
+    "kind": "kpi",
+    "title": "SMC 2026: target achievement (treated / target)",
+    "query": {
+     "kind": "value",
+     "measure": "target_achievement",
+     "filters": [
+      {
+       "dimension": "campaign",
+       "op": "eq",
+       "value": "SMC 2026"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "smc_n",
+   "placement": {
+    "place": "bottom",
+    "width": "quarter",
+    "height": 3
+   },
+   "widget": {
+    "kind": "kpi",
+    "title": "SMC 2026: treatments given",
+    "query": {
+     "kind": "value",
+     "measure": "treated",
+     "filters": [
+      {
+       "dimension": "campaign",
+       "op": "eq",
+       "value": "SMC 2026"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "no_target",
+   "placement": {
+    "place": "bottom",
+    "width": "quarter",
+    "height": 3
+   },
+   "widget": {
+    "kind": "kpi",
+    "title": "SMC 2026: treated where there is no target (not in the percentage)",
+    "query": {
+     "kind": "value",
+     "measure": "treated_without_target",
+     "filters": [
+      {
+       "dimension": "campaign",
+       "op": "eq",
+       "value": "SMC 2026"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "itn",
+   "placement": {
+    "place": "bottom",
+    "width": "quarter",
+    "height": 3
+   },
+   "widget": {
+    "kind": "kpi",
+    "title": "Bed nets 2026: net coverage (nets / target nets)",
+    "query": {
+     "kind": "value",
+     "measure": "net_coverage",
+     "filters": [
+      {
+       "dimension": "campaign",
+       "op": "eq",
+       "value": "Bed nets 2026"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "nets",
+   "placement": {
+    "place": "bottom",
+    "width": "quarter",
+    "height": 3
+   },
+   "widget": {
+    "kind": "kpi",
+    "title": "Bed nets 2026: nets given out",
+    "query": {
+     "kind": "value",
+     "measure": "nets_distributed",
+     "filters": [
+      {
+       "dimension": "campaign",
+       "op": "eq",
+       "value": "Bed nets 2026"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "cycles",
+   "placement": {
+    "place": "bottom",
+    "width": "half",
+    "height": 8
+   },
+   "widget": {
+    "kind": "chart",
+    "chart": "bar",
+    "title": "SMC target achievement, by cycle",
+    "query": {
+     "kind": "breakdown",
+     "dimension": "lga",
+     "measure": "target_achievement",
+     "by": "cycle",
+     "filters": [
+      {
+       "dimension": "campaign",
+       "op": "eq",
+       "value": "SMC 2026"
+      }
+     ],
+     "limit": 12,
+     "sortBy": "group",
+     "sort": "asc"
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "why",
+   "placement": {
+    "place": "bottom",
+    "width": "half",
+    "height": 8
+   },
+   "widget": {
+    "kind": "chart",
+    "chart": "bar",
+    "title": "SMC: why children were not treated",
+    "query": {
+     "kind": "breakdown",
+     "dimension": "outcome",
+     "measure": "tasks",
+     "limit": 10,
+     "filters": [
+      {
+       "dimension": "campaign",
+       "op": "eq",
+       "value": "SMC 2026"
+      },
+      {
+       "dimension": "outcome",
+       "op": "neq",
+       "value": "Treated"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "smc_lga",
+   "placement": {
+    "place": "bottom",
+    "width": "full",
+    "height": 9
+   },
+   "widget": {
+    "kind": "table",
+    "title": "SMC by LGA, all cycles",
+    "query": {
+     "kind": "breakdown",
+     "dimension": "lga",
+     "measure": "target",
+     "measures": [
+      "records",
+      "treated",
+      "treated_without_target",
+      "target_without_records",
+      "not_treated",
+      "spaq1",
+      "spaq2",
+      "target_achievement"
+     ],
+     "limit": 20,
+     "filters": [
+      {
+       "dimension": "campaign",
+       "op": "eq",
+       "value": "SMC 2026"
+      }
+     ]
+    },
+    "pageSize": 10
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "itn_lga",
+   "placement": {
+    "place": "bottom",
+    "width": "full",
+    "height": 6
+   },
+   "widget": {
+    "kind": "table",
+    "title": "Bed nets by district",
+    "query": {
+     "kind": "breakdown",
+     "dimension": "lga",
+     "measure": "target_households",
+     "measures": [
+      "household_coverage",
+      "target_people",
+      "people_covered",
+      "target_nets",
+      "nets_distributed",
+      "net_coverage"
+     ],
+     "limit": 20,
+     "filters": [
+      {
+       "dimension": "campaign",
+       "op": "eq",
+       "value": "Bed nets 2026"
+      }
+     ]
+    },
+    "pageSize": 10
+   }
+  },
+  {
+   "op": "add_widget",
+   "id": "version",
+   "placement": {
+    "place": "bottom",
+    "width": "full",
+    "height": 2
+   },
+   "widget": {
+    "kind": "text",
+    "title": "About the data",
+    "body": "Made-up data, **version demo-1**, frozen for the demo."
+   }
+  },
+  {
+   "op": "add_filter",
+   "filter": {
+    "id": "filter_state",
+    "type": "select",
+    "label": "State or county",
+    "field": "state",
+    "applies": [
+     "*"
+    ]
+   }
+  }
+ ]
+}
