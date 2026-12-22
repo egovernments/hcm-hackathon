@@ -40,11 +40,14 @@ class DeliverySourceTest {
         admin.sql("""
                 CREATE TABLE boundary_relationship (tenantid text, hierarchytype text, code text, ancestralmaterializedpath text);
                 CREATE SCHEMA aa;
+                -- some states have an empty copy of their own, the areas are in public
+                CREATE TABLE aa.boundary_relationship (tenantid text, hierarchytype text, code text, ancestralmaterializedpath text);
                 CREATE TABLE aa.eg_cm_campaign_details (tenantid text, campaignnumber text, projectid text, hierarchytype text);
                 CREATE TABLE aa.project (id text, tenantid text, projecthierarchy text);
                 CREATE TABLE aa.project_address (projectid text, boundary text);
                 CREATE TABLE aa.project_task (tenantid text, projectid text, status text, clientcreatedby text,
-                    projectbeneficiaryclientreferenceid text, clientcreatedtime bigint, createdtime bigint);
+                    projectbeneficiaryclientreferenceid text, clientcreatedtime bigint, createdtime bigint,
+                    createdby text GENERATED ALWAYS AS (clientcreatedby) STORED);
                 INSERT INTO boundary_relationship VALUES ('aa', 'ADMIN', 'v1', 'c|s1|d1|b/1'), ('aa', 'ADMIN', 'b/1', 'c|s1|d1'),
                     ('aa', 'OTHER', 'v1', 'x|y|z');
                 INSERT INTO aa.eg_cm_campaign_details VALUES ('aa', 'CMP-1', 'root', 'ADMIN'), ('aa', 'CMP-2', 'root2', 'ADMIN');

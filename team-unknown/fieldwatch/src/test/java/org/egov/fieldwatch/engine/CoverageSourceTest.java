@@ -41,7 +41,7 @@ class CoverageSourceTest {
                 CREATE TABLE aa.project_address (projectid text, boundary text);
                 CREATE TABLE aa.project_target (projectid text, beneficiarytype text, targetno bigint, isdeleted boolean);
                 CREATE TABLE aa.project_task (tenantid text, projectid text, status text, projectbeneficiaryclientreferenceid text,
-                    clientcreatedtime bigint, createdtime bigint);
+                    clientcreatedtime bigint, createdtime bigint, createdby text DEFAULT 'u1');
                 INSERT INTO boundary_relationship VALUES ('aa', 'ADMIN', 'b1', 'c|s1|d1'), ('aa', 'ADMIN', 'f1', 'c|s1|d1|b1'),
                     ('aa', 'ADMIN', 'v1', 'c|s1|d1|b1|f1'), ('aa', 'ADMIN', 'v2', 'c|s1|d1|b1|f1'), ('aa', 'ADMIN', 'f2', 'c|s1|d1|b1');
                 INSERT INTO aa.eg_cm_campaign_details VALUES ('aa', 'CMP-1', 'root', 'ADMIN');

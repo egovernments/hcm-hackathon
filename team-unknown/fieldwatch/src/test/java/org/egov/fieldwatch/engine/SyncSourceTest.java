@@ -34,7 +34,8 @@ class SyncSourceTest {
                 CREATE TABLE aa.project (id text, tenantid text, projecthierarchy text);
                 CREATE TABLE aa.project_address (projectid text, boundary text);
                 CREATE TABLE aa.project_task (tenantid text, projectid text, status text, clientcreatedby text,
-                    projectbeneficiaryclientreferenceid text, clientcreatedtime bigint, createdtime bigint);
+                    projectbeneficiaryclientreferenceid text, clientcreatedtime bigint, createdtime bigint,
+                    createdby text GENERATED ALWAYS AS (clientcreatedby) STORED);
                 INSERT INTO boundary_relationship VALUES ('aa', 'ADMIN', 'v1', 'c|s1|d1|b1'), ('aa', 'ADMIN', 'v2', 'c|s1|d1|b1');
                 INSERT INTO aa.eg_cm_campaign_details VALUES ('aa', 'CMP-1', 'root', 'ADMIN'), ('aa', 'CMP-2', 'root2', 'ADMIN');
                 INSERT INTO aa.project VALUES ('root', 'aa', NULL), ('v1', 'aa', 'root.v1'), ('v2', 'aa', 'root.v2'),

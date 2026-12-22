@@ -50,19 +50,28 @@ public class StockSource {
     // Hashing after grouping keeps the query well under the 60 second limit on a whole campaign.
     private static final String GIVEN = """
             SELECT %s AS worker, projectid AS project, product, cycle, quantity, first_at, last_at FROM (
-              SELECT t.clientcreatedby AS worker, t.projectid, tr.productvariantid AS product,
-                     jsonb_path_query_first(t.additionaldetails, '$.fields[*] ? (@.key == "cycleIndex").value') #>> '{}' AS cycle,
-                     sum(tr.quantity) AS quantity, min(t.createdtime) AS first_at, max(t.createdtime) AS last_at
-              FROM task_resource tr
-              JOIN project_task t ON t.id = tr.taskid
-              WHERE tr.tenantid = :tenant AND tr.isdelivered AND NOT coalesce(tr.isdeleted, false)
-                AND tr.createdtime >= %s AND tr.createdtime < :day_end
-                AND t.tenantid = :tenant AND t.clientcreatedby <> '' AND NOT coalesce(t.isdeleted, false)
-                AND t.createdtime < :day_end -- server time: when the record reached HCM
-                AND coalesce(jsonb_path_query_first(t.additionaldetails,
-                      '$.fields[*] ? (@.key == "doseIndex").value') #>> '{}', '1') = '1'
+              SELECT t.worker, t.projectid, r.productvariantid AS product, t.cycle,
+                     sum(r.quantity) AS quantity, min(t.createdtime) AS first_at, max(t.createdtime) AS last_at
+              FROM unnest(:accounts) AS account(id) CROSS JOIN LATERAL (
+                  SELECT id, clientcreatedby AS worker, projectid, createdtime,
+                         jsonb_path_query_first(additionaldetails, '$.fields[*] ? (@.key == "cycleIndex").value') #>> '{}' AS cycle,
+                         jsonb_path_query_first(additionaldetails, '$.fields[*] ? (@.key == "doseIndex").value') #>> '{}' AS dose
+                  FROM project_task
+                  WHERE tenantid = :tenant AND createdby = account.id
+                    AND createdtime >= {from} AND createdtime < :day_end -- server time: when the record reached HCM
+                    AND clientcreatedby <> '' AND NOT coalesce(isdeleted, false)
+                  OFFSET 0) AS t
+              JOIN (SELECT given.* FROM unnest(:accounts) AS account(id) CROSS JOIN LATERAL (
+                  SELECT taskid, productvariantid, quantity FROM task_resource
+                  WHERE tenantid = :tenant AND createdby = account.id
+                    AND createdtime >= {from} AND createdtime < :day_end
+                    AND isdelivered AND NOT coalesce(isdeleted, false)
+                  OFFSET 0) AS given) AS r ON r.taskid = t.id
+              WHERE coalesce(ltrim(t.dose, '0'), '1') = '1'
               GROUP BY 1, 2, 3, 4) g
-            """.formatted(HcmDatabase.hashed("worker", "W"), FROM);
+            """.replace("{from}", FROM).formatted(HcmDatabase.hashed("worker", "W"));
+    /** Up to four months of records, so a big state is read in parts that each stay under the 60 second limit. */
+    private static final int GROUP = 300;
 
     private final HcmDatabase hcm;
     private List<Movement> movements;
@@ -99,7 +108,7 @@ public class StockSource {
 
     private List<Given> loadGiven(Map<String, String> areas) {
         List<Given> found = new ArrayList<>();
-        hcm.query(GIVEN, (rs, n) -> {
+        hcm.queryByAccount(GIVEN, GROUP, (rs, n) -> {
             String area = areas.get(rs.getString("project"));
             if (area != null) {
                 found.add(new Given(rs.getString("worker"), area, rs.getString("product"), cycle(rs.getString("cycle")),

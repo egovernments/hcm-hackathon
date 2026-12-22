@@ -14,11 +14,15 @@ public class DeliverySource {
     private static final String SQL = """
             SELECT DISTINCT ON (clientcreatedby, projectbeneficiaryclientreferenceid)
                    %s AS worker, projectid, clientcreatedtime, createdtime
-            FROM project_task
-            WHERE tenantid = :tenant AND status = 'ADMINISTRATION_SUCCESS' AND clientcreatedby <> '' AND projectid <> ''
-              AND clientcreatedtime >= :day_start AND clientcreatedtime < :day_end
-              AND createdtime >= clientcreatedtime
-              AND createdtime >= :day_start AND createdtime <= :replay_end -- server time, the indexed column
+            FROM unnest(:accounts) AS account(id) CROSS JOIN LATERAL (
+                SELECT clientcreatedby, projectbeneficiaryclientreferenceid, projectid, clientcreatedtime, createdtime
+                FROM project_task
+                WHERE tenantid = :tenant AND createdby = account.id
+                  AND createdtime >= :day_start AND createdtime <= :replay_end -- server time, the indexed column
+                  AND status = 'ADMINISTRATION_SUCCESS' AND clientcreatedby <> '' AND projectid <> ''
+                  AND clientcreatedtime >= :day_start AND clientcreatedtime < :day_end
+                  AND createdtime >= clientcreatedtime
+                OFFSET 0) AS task
             ORDER BY clientcreatedby, projectbeneficiaryclientreferenceid, clientcreatedtime, createdtime
             """.formatted(HcmDatabase.hashed("clientcreatedby", "W"));
 
@@ -30,7 +34,7 @@ public class DeliverySource {
 
     public List<Delivery> loadDay() {
         Map<String, String> areas = hcm.areas();
-        return hcm.query(SQL, (rs, n) -> {
+        return hcm.queryByAccount(SQL, HcmDatabase.ALL, (rs, n) -> {
             String area = areas.get(rs.getString("projectid"));
             return area == null ? null : new Delivery(rs.getString("worker"), area,
                     Instant.ofEpochMilli(rs.getLong("clientcreatedtime")), Instant.ofEpochMilli(rs.getLong("createdtime")));

@@ -42,9 +42,10 @@ class StockSourceTest {
                     referenceidtype text, transactiontype text, transactionreason text, sendertype text, senderid text,
                     receivertype text, receiverid text, additionaldetails jsonb, createdtime bigint, isdeleted boolean);
                 CREATE TABLE aa.project_task (id text, tenantid text, projectid text, status text, clientcreatedby text,
-                    additionaldetails jsonb, createdtime bigint, isdeleted boolean);
+                    additionaldetails jsonb, createdtime bigint, isdeleted boolean,
+                    createdby text GENERATED ALWAYS AS (clientcreatedby) STORED);
                 CREATE TABLE aa.task_resource (id text, tenantid text, taskid text, productvariantid text, quantity double precision,
-                    isdelivered boolean, createdtime bigint, isdeleted boolean);
+                    isdelivered boolean, createdtime bigint, isdeleted boolean, createdby text);
                 INSERT INTO boundary_relationship VALUES ('aa', 'ADMIN', 'v1', 'c|s1|d1|b1');
                 INSERT INTO aa.eg_cm_campaign_details VALUES ('aa', 'CMP-1', 'root', 'ADMIN'), ('aa', 'CMP-2', 'root2', 'ADMIN');
                 INSERT INTO aa.project VALUES ('root', 'aa', NULL), ('v1', 'aa', 'root.v1'), ('other', 'aa', 'root2.other');
@@ -96,7 +97,8 @@ class StockSourceTest {
         long time = at(serverTime).toEpochMilli();
         admin.sql("INSERT INTO aa.project_task VALUES (?, 'aa', ?, ?, ?, ?::jsonb, ?, false)")
                 .params(id, project, status, worker, details, time).update();
-        admin.sql("INSERT INTO aa.task_resource VALUES (?, 'aa', ?, 'pv1', 1, ?, ?, false)").params("r" + id, id, delivered, time).update();
+        admin.sql("INSERT INTO aa.task_resource VALUES (?, 'aa', ?, 'pv1', 1, ?, ?, false, ?)")
+                .params("r" + id, id, delivered, time, worker).update();
     }
 
     @Test

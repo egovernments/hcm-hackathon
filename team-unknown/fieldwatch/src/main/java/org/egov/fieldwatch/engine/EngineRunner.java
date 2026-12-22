@@ -3,7 +3,10 @@ package org.egov.fieldwatch.engine;
 import jakarta.annotation.PostConstruct;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.egov.fieldwatch.auth.DemoSupervisors;
 import org.egov.fieldwatch.checks.Delivery;
 import org.egov.fieldwatch.checks.Finding;
@@ -30,6 +33,8 @@ public class EngineRunner {
     private final DemoSupervisors demo;
     /** Rest after a failed read, because all teams share that database. */
     Duration pause = Duration.ofMinutes(1);
+    /** A check that failed goes last in the next run, so one slow read cannot keep the others waiting. */
+    private final Map<String, Instant> failedAt = new HashMap<>();
     private Instant nextLoad = Instant.MIN;
     private Instant lastRun;
     private volatile String state = "not_configured";
@@ -83,12 +88,17 @@ public class EngineRunner {
     private void runChecks(Instant now) {
         List<Delivery> arrived = day.arrivedBy(now);
         RuntimeException failure = null;
-        for (Rule rule : rules.enabled()) {
+        List<Rule> order = rules.enabled().stream().sorted(Comparator.comparing(r -> failedAt.getOrDefault(r.id(), Instant.MIN))).toList();
+        for (Rule rule : order) {
             try {
                 List<Finding> findings = rules.run(rule, arrived, properties.campaign(), properties.timezone());
                 long created = findings.stream().filter(f -> store.save(f, now)).count();
+                failedAt.remove(rule.id());
                 log.info("{} at {}: {} findings, {} new flags", rule.id(), now, findings.size(), created);
+            } catch (HcmDatabase.RestingException e) {
+                failure = failure == null ? e : failure; // not this check's fault, so it keeps its place
             } catch (RuntimeException e) {
+                failedAt.put(rule.id(), Instant.now());
                 log.warn("{} failed: {}", rule.id(), cause(e));
                 failure = e;
             }

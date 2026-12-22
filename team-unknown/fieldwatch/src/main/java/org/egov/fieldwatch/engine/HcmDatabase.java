@@ -5,6 +5,7 @@ import jakarta.annotation.PreDestroy;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,9 +34,30 @@ public class HcmDatabase {
             JOIN project_address a ON a.projectid = p.id
             JOIN boundary_relationship b ON b.tenantid = c.tenantid AND b.hierarchytype = c.hierarchytype AND b.code = a.boundary
             WHERE c.tenantid = :tenant AND c.campaignnumber = :campaign""";
+    // Steps through HCM's index from one account to the next, so it takes seconds where a plain DISTINCT reads every row.
+    private static final String ACCOUNTS = """
+            WITH RECURSIVE account AS (
+                (SELECT createdby AS id FROM project_task WHERE tenantid = :tenant ORDER BY createdby LIMIT 1)
+                UNION ALL
+                SELECT (SELECT t.createdby FROM project_task t WHERE t.tenantid = :tenant AND t.createdby > account.id
+                        ORDER BY t.createdby LIMIT 1)
+                FROM account WHERE account.id IS NOT NULL
+            )
+            SELECT id FROM account WHERE id IS NOT NULL""";
+    /** Every account at once, for a query whose rows cannot be added up afterwards. */
+    public static final int ALL = Integer.MAX_VALUE;
     private static final List<String> LEVELS =
             List.of("one", "two", "three", "four", "five", "six", "seven", "eight", "nine");
     private static final Pattern URL = Pattern.compile("postgres(?:ql)?://([^:/@]+):(.*)@([^/@?]+/[^?]+)(\\?.*)?");
+
+    /** Thrown during the rest after a failed read. Nothing was sent to the database. */
+    public static class RestingException extends IllegalStateException {
+        private static final long serialVersionUID = 1L;
+
+        RestingException() {
+            super("The last read from HCM's database failed, waiting before the next");
+        }
+    }
 
     private final FieldWatchProperties properties;
     private final CampaignDay day;
@@ -59,11 +81,35 @@ public class HcmDatabase {
     public synchronized Map<String, String> areas() {
         if (areas == null) {
             Map<String, String> found = new HashMap<>();
-            query(AREAS, (rs, n) -> found.put(rs.getString("id"), areaPath(rs.getString("codes"))));
+            RowMapper<String> row = (rs, n) -> found.put(rs.getString("id"), areaPath(rs.getString("codes")));
+            query(AREAS, row);
+            // Some states have an empty boundary table of their own, which hides the shared one.
+            if (found.isEmpty()) query(AREAS.replace("JOIN boundary_relationship", "JOIN public.boundary_relationship"), row);
             if (found.isEmpty()) throw new IllegalStateException("No projects found for FIELDWATCH_CAMPAIGN in FIELDWATCH_TENANT");
             areas = Map.copyOf(found);
         }
         return areas;
+    }
+
+    /**
+     * Runs one SELECT for a group of accounts at a time and returns all rows. It has to start with
+     * "FROM unnest(:accounts) AS account(id) CROSS JOIN LATERAL (... createdby = account.id ...)".
+     * HCM's index is on tenant, account and server time. A query with only the time reads the whole table, which takes
+     * minutes for a big state. A worker can be in two groups, so the caller adds up the rows of the same worker.
+     */
+    public <T> List<T> queryByAccount(String sql, int groupSize, RowMapper<T> row) {
+        List<String> all = query(ACCOUNTS, (rs, n) -> rs.getString("id"));
+        List<T> found = new ArrayList<>();
+        for (int from = 0; from < all.size(); from += Math.min(groupSize, all.size())) {
+            List<String> group = all.subList(from, (int) Math.min((long) from + groupSize, all.size()));
+            found.addAll(query(sql, Map.of("accounts", group.toArray(String[]::new)), row));
+        }
+        return found;
+    }
+
+    /** False for a project above the area level, such as a whole district. Its path has an empty part. */
+    public static boolean isWholePath(String path) {
+        return !path.startsWith("/") && !path.contains("//");
     }
 
     /** Keeps the configured levels of "country|state|district|...". A missing level is an empty part. */
@@ -76,6 +122,10 @@ public class HcmDatabase {
 
     /** Runs one SELECT. It may use :tenant, :campaign, :salt and the times :day_start, :day_end, :replay_end in milliseconds. */
     public <T> List<T> query(String sql, RowMapper<T> row) {
+        return query(sql, Map.of(), row);
+    }
+
+    private <T> List<T> query(String sql, Map<String, Object> more, RowMapper<T> row) {
         if (!properties.hasSource()) throw new IllegalStateException("Set DATABASE_URL, FIELDWATCH_TENANT, FIELDWATCH_CAMPAIGN and FIELDWATCH_DAY");
         if (properties.salt().length() < 16) throw new IllegalStateException("Set FIELDWATCH_SALT to 16 characters or more");
         Map<String, Object> values = Map.of("salt", properties.salt(), "tenant", properties.tenant(),
@@ -88,13 +138,13 @@ public class HcmDatabase {
         JdbcClient db = JdbcClient.create(template);
         TransactionTemplate readOnly = new TransactionTemplate(new DataSourceTransactionManager(source));
         readOnly.setReadOnly(true);
-        if (Instant.now().isBefore(restUntil)) throw new IllegalStateException("The last read from HCM's database failed, waiting before the next");
+        if (Instant.now().isBefore(restUntil)) throw new RestingException();
         try {
             // Set for this transaction only, because the server's pooler hands the connection to others afterwards.
             return readOnly.execute(tx -> {
                 db.sql("SELECT set_config('search_path', ?, true), set_config('statement_timeout', '60s', true)")
                         .param(schema() + ", public").query().singleRow();
-                return db.sql(sql).params(values).query(row).list();
+                return db.sql(sql).params(values).params(more).query(row).list();
             });
         } catch (DataAccessException | TransactionException e) {
             restUntil = Instant.now().plus(rest);

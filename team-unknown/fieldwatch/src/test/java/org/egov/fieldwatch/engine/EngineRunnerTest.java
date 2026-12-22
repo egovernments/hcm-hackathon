@@ -100,6 +100,28 @@ class EngineRunnerTest {
         verify(rules, times(2)).run(eq(broken), any(), any(), any());
     }
 
+    /** The slow check reads first and fails, and the rest that follows blocks the next check. It has to get its turn anyway. */
+    @Test
+    void aCheckThatAlwaysFailsGoesLastInTheNextRun() {
+        Rule slow = new Rule("R-0", 1, "b", "t", "high", Map.of(), "", "", true);
+        when(rules.enabled()).thenReturn(List.of(slow, FINDING.rule()));
+        boolean[] resting = {false};
+        when(rules.run(eq(slow), any(), any(), any())).thenAnswer(call -> {
+            if (resting[0]) throw new HcmDatabase.RestingException();
+            resting[0] = true;
+            throw new IllegalStateException("canceling statement due to statement timeout");
+        });
+        when(rules.run(eq(FINDING.rule()), any(), any(), any())).thenAnswer(call -> {
+            if (resting[0]) throw new HcmDatabase.RestingException();
+            return List.of(FINDING);
+        });
+        assertThat(statesAfter(2)).containsExactly("failed", "failed");
+        verify(store, never()).save(any(), any());
+        resting[0] = false; // the minute is over
+        assertThat(statesAfter(1)).containsExactly("failed");
+        verify(store).save(FINDING, CLOCK);
+    }
+
     @Test
     void aDayWithoutDeliveriesIsAnErrorNotAQuietDay() {
         when(source.loadDay()).thenReturn(List.of());
