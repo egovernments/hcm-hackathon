@@ -4,6 +4,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Changed
+- Moved the reporting layer from `reporting/` to `hackathon/reporting/`.
+
 ### Added
 - Coverage and distribution report by area and cycle, with its SQL and a plain-language explanation.
 - Children list, one row per child and dose. Personal details are masked unless `SHOW_PERSONAL_DATA=true`.

@@ -4,7 +4,7 @@ Read `00-shared-context.md` first. You turn a report spec into permitted, correc
 
 | Stage | Do | Output | Done when | Needs |
 | --- | --- | --- | --- | --- |
-| 1 | FastAPI project in `reporting/backend`; mock `/datasets`, `/reports` | Running API | Frontend can call it | Nothing |
+| 1 | FastAPI project in `hackathon/reporting/backend`; mock `/datasets`, `/reports` | Running API | Frontend can call it | Nothing |
 | 2 | Catalogue loader, spec validation, parameterised SQL builder, logic in words | Distribution report | Coverage by ward and cycle matches verified totals | Views, catalogue |
 | 3 | Role and area checks inside the builder; restricted columns | Permission layer | Another district is refused, also by direct API call | `rpt_user_access` |
 | 4 | Background jobs with chunking and progress; CSV and Excel; audit log (SQLite) | Child list and export | Progress shown; export has only ticked columns | Child view |

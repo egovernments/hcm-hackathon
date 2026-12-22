@@ -1,6 +1,6 @@
 # Frontend plan
 
-Read `00-shared-context.md` first. React component in `reporting/frontend`, usable on any screen.
+Read `00-shared-context.md` first. React component in `hackathon/reporting/frontend`, usable on any screen.
 
 Layout: one chat thread. Questions appear as choice buttons; the preview is a card with editable columns and filters, a "Sample data" label, the estimated size and a Generate button; the result appears in the same thread.
 

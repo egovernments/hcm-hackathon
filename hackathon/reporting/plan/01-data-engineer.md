@@ -31,7 +31,7 @@ Verify each source; these are starting points, not confirmed.
 | Stage | Do | Output | Done when |
 | --- | --- | --- | --- |
 | 1 | Area names, areas, distribution, targets | 4 views | Totals match a direct query |
-| 2 | Column dictionary (name, meaning, synonyms, restricted) | `reporting/catalog/*.yaml` | Backend 1 can load it |
+| 2 | Column dictionary (name, meaning, synonyms, restricted) | `hackathon/reporting/catalog/*.yaml` | Backend 1 can load it |
 | 3 | Registration, user access, demo users | 2 views, 3 users | National, district and field users differ |
 | 4 | Child delivery and stock | 2 views | One ward returns quickly |
 | 5 | Five verified totals for QA | list, shared privately | QA has them |
