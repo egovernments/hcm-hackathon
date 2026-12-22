@@ -188,6 +188,21 @@ def plan(state: State, start_date: str = None, days: int = None) -> dict:
         if req.status == "OPEN":
             expand(state, req)
 
+    # Plan again only when something that planning depends on has changed. Otherwise a second run, for
+    # example after some deliveries are recorded, would reshuffle visits that workers are already following.
+    signature = (
+        tuple(sorted((t.id, t.reason == "OUTSIDE_AREA") for t in state.tasks.values())),
+        tuple(sorted((r.id, r.start_date, r.days) for r in state.requests.values() if r.status == "OPEN")),
+        tuple(window), repr(sorted(state.workers.items())),
+        repr(sorted((f.id, f.lat, f.lon, sorted(f.stock.items())) for f in state.facilities.values())),
+    )
+    if getattr(state, "plan_signature", None) == signature:
+        live = [t for t in state.tasks.values() if t.reason != "OUTSIDE_AREA"]
+        return {"window": window, "tasks": len(live), "visits": len(state.visits), "changed": False,
+                "assigned": sum(1 for t in live if t.state == ASSIGNED),
+                "unassigned": sum(1 for t in live if t.state == UNASSIGNED), "seconds": round(time.time() - started, 3)}
+    state.plan_signature = signature
+
     before = {t.id: (t.worker_id, t.date) for t in state.tasks.values() if t.state == ASSIGNED}
     todo = [t for t in state.tasks.values() if t.state in (OPEN, ASSIGNED, UNASSIGNED) and t.reason != "OUTSIDE_AREA"
             and state.requests[t.request_id].status == "OPEN"]
@@ -250,7 +265,7 @@ def plan(state: State, start_date: str = None, days: int = None) -> dict:
         if req.status == "OPEN":
             f = feasibility(state, req.id)
             log(state, "request_feasibility", request_id=req.id, verdict=f["verdict"], reasons=f["reasons"])
-    return {"window": window, "tasks": len(todo), "visits": len(state.visits),
+    return {"window": window, "tasks": len(todo), "visits": len(state.visits), "changed": True,
             "assigned": sum(1 for t in todo if t.state == ASSIGNED),
             "unassigned": sum(1 for t in todo if t.state == UNASSIGNED), "seconds": round(now - started, 3)}
 
