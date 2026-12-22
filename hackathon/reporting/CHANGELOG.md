@@ -19,6 +19,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Moved the reporting layer from `reporting/` to `hackathon/reporting/`.
 
 ### Added
+- Choice of download format for a report: Excel or CSV. The Excel file has a second sheet saying how the figures were worked out.
 - SPAQ stock in hand to date, by health facility or by user, through chat or the column picker. User details are masked unless `SHOW_PERSONAL_DATA=true`.
 - Coverage and distribution report by area and cycle, with its SQL and a plain-language explanation.
 - Children list, one row per child and dose. Personal details are masked unless `SHOW_PERSONAL_DATA=true`.

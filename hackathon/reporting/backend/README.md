@@ -30,6 +30,7 @@ Without an API key, "Start without chat" still previews and generates the report
 | `app/spec.py` | Report spec and validation |
 | `app/report.py` | SQL builder, run, logic, preview sample |
 | `app/stock.py` | Stock in hand by health facility or user |
+| `app/export.py` | CSV and Excel files |
 | `app/agent.py` | Claude chat: ask, refuse or propose |
 | `app/main.py` | API |
 

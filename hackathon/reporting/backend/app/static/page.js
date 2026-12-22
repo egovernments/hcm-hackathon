@@ -49,17 +49,21 @@ function table(cols, rows, move) {
 }
 let datasets = {};
 
-// CSV of what is on screen. A leading quote stops spreadsheets running a value as a formula.
-function download(r) {
-  const cell = v => {
-    let t = v === null ? '' : String(v);
-    if (/^[=+\-@\t\r]/.test(t) && isNaN(Number(t))) t = "'" + t;
-    return '"' + t.replaceAll('"', '""') + '"';
-  };
-  const lines = [r.columns.map(c => cell(c.label)), ...r.rows.map(row => r.columns.map(c => cell(row[c.key])))];
-  const url = URL.createObjectURL(new Blob(['\ufeff' + lines.map(l => l.join(',')).join('\r\n')], { type: 'text/csv' }));
-  el('a', { href: url, download: 'report.csv' }).click();
+// The server builds the file, with the same columns, order and masking as the screen.
+async function download(reportSpec, format) {
+  const res = await fetch('/reports/export?format=' + format,
+    { method: 'POST', headers: { 'Content-Type': 'application/json', ...scope }, body: JSON.stringify(reportSpec) });
+  if (!res.ok) throw new Error('The download failed (HTTP ' + res.status + ').');
+  const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '');
+  const url = URL.createObjectURL(await res.blob());
+  el('a', { href: url, download: name ? name[1] : 'report.' + format }).click();
   URL.revokeObjectURL(url);
+}
+function downloadControls(r) {
+  const format = el('select', {}, el('option', { value: 'xlsx' }, 'Excel (.xlsx)'), el('option', { value: 'csv' }, 'CSV'));
+  const button = el('button', { type: 'button' }, 'Download');
+  button.onclick = () => guarded(() => download(r.spec, format.value));
+  return el('div', {}, el('label', {}, 'Format ', format), ' ', button);
 }
 
 function showPreview(p) {
@@ -103,7 +107,7 @@ function showReport(r) {
   const draw = () => grid.replaceChildren(table(r.columns, r.rows, reorder));
   draw();
   say('', el('strong', {}, r.title), el('div', {}, r.rows.length + ' rows'), grid,
-    el('button', { type: 'button', onclick: () => download(r) }, 'Download CSV'),
+    downloadControls(r),
     el('details', {}, el('summary', {}, 'How this was calculated'),
       el('ul', {}, ...r.logic.map(l => el('li', {}, l))),
       el('pre', {}, r.sql), el('pre', {}, 'Parameters: ' + JSON.stringify(r.params))));

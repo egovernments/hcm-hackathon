@@ -3,15 +3,17 @@
 import threading
 import uuid
 from collections import OrderedDict
+from datetime import date
 from pathlib import Path
+from typing import Literal
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import agent, catalog, config, report, scope
+from . import agent, catalog, config, export, report, scope
 from .clickhouse import ClickHouseError
 from .spec import ReportSpec
 
@@ -122,3 +124,20 @@ def preview(spec: ReportSpec, tenant: str | None = Tenant, number: str | None = 
 @app.post("/reports/run")
 def run(spec: ReportSpec, tenant: str | None = Tenant, number: str | None = Campaign):
     return _guard(lambda: (scope.use(tenant, number), agent.engine(spec).run(spec))[1])
+
+
+@app.post("/reports/export")
+def export_report(
+    spec: ReportSpec,
+    format: Literal["csv", "xlsx"] = "xlsx",
+    tenant: str | None = Tenant,
+    number: str | None = Campaign,
+):
+    """The report as a file. It is run again here, so the same masking and limits apply."""
+    result = _guard(lambda: (scope.use(tenant, number), agent.engine(spec).run(spec))[1])
+    build, media_type = export.FORMATS[format]
+    # The name holds no campaign number or typed text.
+    name = f"{result['spec']['dataset']}-{date.today()}.{format}"
+    return Response(
+        build(result), media_type=media_type, headers={"Content-Disposition": f'attachment; filename="{name}"'}
+    )
