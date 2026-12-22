@@ -34,7 +34,7 @@ A field supervisor who looks after many health workers in one area. Today unusua
 
 | Part | State |
 |---|---|
-| Reading a real campaign day from HCM's own Postgres tables through `DATABASE_URL` | Works. The sandbox gets it with the next deploy; until then it reads the same data from ClickHouse |
+| Reading a real campaign day from HCM's own Postgres tables through `DATABASE_URL` | Works on the sandbox. ClickHouse is no longer used: it is a copy of the same tables, and the day's deliveries match it exactly |
 | Delivery rate check | Works on real data |
 | Flag store with audit trail and no duplicates | Works |
 | API set 1: move a flag, update its context | Works |
@@ -42,10 +42,11 @@ A field supervisor who looks after many health workers in one area. Today unusua
 | Six more checks | Planned, rules drafted in `rules.yaml` |
 | Sign-in and access by area | Works on the sandbox. Each user sees only their areas; a district supervisor can act on a flag only once it is escalated to them |
 | Demo supervisors | Works on the sandbox: one per block and district, and a campaign manager, made from the campaign's areas |
+| Metrics: counts, dismissal rate and median times, per rule and per area, for the user's own areas | Works in tests. On the sandbox after the next `api` redeploy |
 | Email alerts and escalation | Works on a laptop through HCM's own `egov-notification-mail` and a test inbox. No real mail server is connected yet |
 | React dashboard | Planned in this repository |
 | AI wording and suggested limits | Planned |
-| Sandbox deployment | Works: the engine and its own Postgres. The dashboard is not deployed yet |
+| Sandbox deployment | Works: the engine, reading HCM's Postgres, and its own Postgres for flags. The dashboard is not deployed yet |
 
 ## Data
 
@@ -67,17 +68,17 @@ A field supervisor who looks after many health workers in one area. Today unusua
 
 ## Tests
 
-Run `mvn test` in the engine folder. The 42 tests cover the check's limits, the full flag cycle, refused moves, conflicting edits, filters, browser access from the dashboard, an audit trail that cannot be changed, sign-in and lockout, access by area, acting only once escalated, and demo supervisors.
+Run `mvn test` in the engine folder. All 61 tests pass. They cover the check's limits, the full flag cycle, refused moves, conflicting edits, filters, browser access from the dashboard, an audit trail that cannot be changed, sign-in and lockout, access by area, acting only once escalated, and demo supervisors.
 
-Ten more tests cover alert timing, digests, retries, escalation and the exact message the HCM mail service reads. We also replayed the real campaign day at high speed for one area, with the released `egov-notification-mail` image and a test inbox: all 69 alerts arrived once.
+Ten of them cover alert timing, digests, retries, escalation and the exact message the HCM mail service reads. We also replayed the real campaign day at high speed for one area, with the released `egov-notification-mail` image and a test inbox: all 69 alerts arrived once.
 
-Nine tests read a small made-up HCM database: day limits, duplicates, other campaigns, missing boundary levels and refused writes. That makes 51 in total.
+Nine of them read a small made-up HCM database: day limits, duplicates, other campaigns, missing boundary levels and refused writes. Ten more check the metrics: totals, per rule and per area, medians, and only the signed-in user's areas.
 
 ## Assumptions and gaps
 
 - The limits are our proposals. The programme experts have not agreed them yet.
 - Real data has no confirmed anomalies, so we do not claim an accuracy figure. We plan an expert review of a sample of flags.
-- The campaign data has no supervisors, so the demo makes its own from the campaign's areas: one field supervisor per block, one district supervisor per district and one campaign manager.
+- The campaign data has no field or district supervisor roles, so the demo makes its own from the campaign's areas: one field supervisor per block, one district supervisor per district and one campaign manager.
 - A flag is a reason to look, not proof of wrongdoing. Every rule carries a possible innocent reason.
 - Only one state has been tested so far. We plan to test a second.
 
