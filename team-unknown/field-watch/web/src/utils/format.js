@@ -77,6 +77,34 @@ export function timerFor(flag, nowIso, tz = DEFAULT_TZ) {
 /** Last part of an area path, for when no name is known: "d1/b1/a1/" to "a1". */
 export const areaShort = (path) => (path || "").split("/").filter(Boolean).pop() || path;
 
+// The engine should never send these. This is a second guard, on the words in an evidence key.
+const PRIVATE_WORDS = new Set(
+  ("name names lat latitude lon lng long longitude gps geo location locations coordinate coordinates point points child children " +
+    "beneficiary beneficiaries household households phone mobile email address age dob birth gender").split(" "),
+);
+const isObject = (v) => v !== null && typeof v === "object";
+
+/** Evidence that may be shown, and how many entries were held back. Keys with a label above are known counts and times. */
+export function safeEvidence(evidence) {
+  const all = Object.entries(evidence || {});
+  const shown = all.filter(([key, value]) => {
+    if (isObject(value) && !(Array.isArray(value) && !value.some(isObject))) return false;
+    if (Object.hasOwn(EVIDENCE_LABELS, key)) return true;
+    const words = key.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase().split(/[^a-z]+/);
+    return !words.some((w) => PRIVATE_WORDS.has(w));
+  });
+  return { shown, hidden: all.length - shown.length };
+}
+
+/** The engine leaves out hours with no deliveries. Put them back as 0, so the chart shows a gap as a gap. */
+export function fillHours(hours = []) {
+  if (!hours.length) return [];
+  const count = new Map(hours.map((h) => [h.hour, h.deliveries]));
+  const first = Math.min(...count.keys());
+  const last = Math.max(...count.keys());
+  return Array.from({ length: last - first + 1 }, (_, i) => ({ hour: first + i, deliveries: count.get(first + i) ?? 0 }));
+}
+
 /** Human label and value for one evidence entry. */
 export function formatEvidence(key, value, tz) {
   const label = EVIDENCE_LABELS[key] || key.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());

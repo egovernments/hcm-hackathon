@@ -40,7 +40,7 @@ A field supervisor who looks after many health workers in one area. Today unusua
 | Six more checks | Planned, rules drafted in `rules.yaml` |
 | Sign-in and access by area | Planned. A shared token protects the API until then |
 | Email alerts and escalation | First alerts are queued; sending is planned |
-| React dashboard | Planned in this repository |
+| React dashboard | Works, run locally: sign-in, flag list, flag card and every move. The map, rules, replay and scoreboard screens wait for engine calls |
 | AI wording and suggested limits | Planned |
 | Sandbox deployment | Planned |
 
@@ -62,6 +62,8 @@ A field supervisor who looks after many health workers in one area. Today unusua
 ## Tests
 
 Run `mvn test` in the engine folder. The 16 tests cover the check's limits, the full flag cycle, refused moves, conflicting edits, filters, browser access from the dashboard, and an audit trail that cannot be changed.
+
+Run `npm test` in the `web` folder. The 16 tests cover sign-in, the fields each move needs, conflicting edits, hidden evidence and hourly counts.
 
 ## Assumptions and gaps
 

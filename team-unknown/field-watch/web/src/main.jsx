@@ -5,16 +5,13 @@ import { QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-qu
 import App from "./App.jsx";
 import { ToastProvider } from "./components/ui.jsx";
 import { ApiError } from "./services/errors.js";
-import { LOCAL_SESSION } from "./services/http.js";
 import "./styles/fieldwatch.css";
 
 const queryClient = new QueryClient({
   queryCache: new QueryCache({
-    // A lapsed session anywhere sends the user to sign-in, then back. With
-    // the tab-only sign-in a 401 means the engine's access token is missing
-    // or wrong, which signing in again cannot fix; the screens say so.
+    // A lapsed session anywhere sends the user to sign-in, then back.
     onError: (error) => {
-      if (!LOCAL_SESSION && error instanceof ApiError && error.status === 401) queryClient.setQueryData(["me"], null);
+      if (error instanceof ApiError && error.status === 401) queryClient.setQueryData(["me"], null);
     },
   }),
   defaultOptions: {

@@ -6,7 +6,6 @@
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from "react";
 import { SEVERITY, STATUS } from "../utils/constants.js";
 import { ApiError, notBuilt } from "../services/errors.js";
-import { LOCAL_SESSION, USE_MOCK } from "../services/http.js";
 
 export function Button({ label, variation = "secondary", size, type = "button", children, className = "", ...rest }) {
   const cls = ["fw-btn", variation === "primary" && "primary", variation === "link" && "link", size === "small" && "small", className].filter(Boolean).join(" ");
@@ -54,16 +53,6 @@ export function Notice({ tone = "info", title, children }) {
 
 /** A friendly message for a failed query. 404 never hints that the record exists. */
 export function ErrorState({ error, onRetry }) {
-  if (LOCAL_SESSION && !USE_MOCK && error instanceof ApiError && error.status === 401) {
-    return (
-      <Notice tone="error" title="The engine refused the request">
-        <p>
-          The access token is missing or wrong. Put the engine's token in <code>web/.env.local</code> as <code>FIELDWATCH_ACCESS_TOKEN</code>, then restart <code>npm run dev</code>.
-        </p>
-        {onRetry && <Button size="small" label="Try again" onClick={onRetry} />}
-      </Notice>
-    );
-  }
   if (notBuilt(error)) {
     return <Notice tone="info" title="Not built yet">The FieldWatch engine does not answer this yet.</Notice>;
   }

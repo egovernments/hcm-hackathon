@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ACTORS, CONTEXT_FIELDS, REASONS, STATUS, TRAIL_ACTION, CONTACT, ACTION_TYPES } from "../utils/constants.js";
-import { formatDateTime, formatEvidence, formatTime, formatDate } from "../utils/format.js";
+import { fillHours, formatDateTime, formatEvidence, formatTime, formatDate, plural, safeEvidence } from "../utils/format.js";
 import { Button } from "./ui.jsx";
 
 /** Measured value against the rule's limit, as a bar with a limit marker. */
@@ -28,9 +28,11 @@ export function MeasureBar({ measured, threshold, unit }) {
 }
 
 export function EvidenceTable({ evidence, tz }) {
-  const entries = Object.entries(evidence || {});
-  if (!entries.length) return <p className="fw-muted fw-small">No evidence recorded.</p>;
+  const { shown: entries, hidden } = safeEvidence(evidence);
+  const note = hidden > 0 && <p className="fw-muted fw-small">{plural(hidden, "item")} not shown, because of possible private data.</p>;
+  if (!entries.length) return note || <p className="fw-muted fw-small">No evidence recorded.</p>;
   return (
+    <>
     <table className="fw-evidence">
       <caption className="fw-sr">Data behind the flag</caption>
       <tbody>
@@ -45,6 +47,8 @@ export function EvidenceTable({ evidence, tz }) {
         })}
       </tbody>
     </table>
+    {note}
+    </>
   );
 }
 
@@ -103,7 +107,7 @@ export function Trail({ trail = [], tz, limit }) {
 export function ActivityChart({ activity, focusHour, tz }) {
   const [hover, setHover] = useState(null);
   const [asTable, setAsTable] = useState(false);
-  const hours = activity?.hours || [];
+  const hours = fillHours(activity?.hours);
   if (!hours.length) return <p className="fw-muted fw-small">No deliveries recorded yet today.</p>;
 
   const W = 520;
