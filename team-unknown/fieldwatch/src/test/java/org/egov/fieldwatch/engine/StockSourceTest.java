@@ -148,6 +148,12 @@ class StockSourceTest {
     }
 
     @Test
+    void readsTheSharedDatabaseOnlyOnce() {
+        assertThat(stock.movements()).isSameAs(stock.movements());
+        assertThat(stock.given()).isSameAs(stock.given());
+    }
+
+    @Test
     void aRoundNumberThatIsMissingOrNotANumberIsRoundOne() {
         assertThat(StockSource.cycle(null)).isEqualTo(1);
         assertThat(StockSource.cycle("x")).isEqualTo(1);
