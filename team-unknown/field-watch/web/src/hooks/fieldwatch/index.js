@@ -41,6 +41,9 @@ const optional = (fn) => async (...args) => {
 /** True when the query answered and the engine does not have the call yet. */
 export const isMissing = (query) => query.isSuccess && query.data === null;
 
+/** A call the engine does not have stays missing until the page reloads: no refetch on every visit. */
+const missingStays = { staleTime: (query) => (query.state.data === null ? Infinity : 0) };
+
 /** Refetch a query unless it already found the call missing. */
 const refresh = (qc, queryKey) => {
   if (qc.getQueryData(queryKey) !== null) qc.invalidateQueries({ queryKey });
@@ -150,7 +153,7 @@ export function useUpdateContext(id) {
 
 // ------------------------------------------------------------ live/replay
 
-export const useReplay = () => useQuery({ queryKey: keys.replay, queryFn: optional(S.replay) });
+export const useReplay = () => useQuery({ queryKey: keys.replay, queryFn: optional(S.replay), ...missingStays });
 
 export function useReplayControl() {
   const qc = useQueryClient();
@@ -223,10 +226,10 @@ export function useLiveUpdates(enabled) {
 
 // ------------------------------------------------------- rules and tuning
 
-export const useRules = () => useQuery({ queryKey: keys.rules, queryFn: optional(S.rules) });
+export const useRules = () => useQuery({ queryKey: keys.rules, queryFn: optional(S.rules), ...missingStays });
 export const useRuleVersions = (ruleId, enabled = true) =>
-  useQuery({ queryKey: keys.ruleVersions(ruleId), queryFn: optional(() => S.ruleVersions(ruleId)), enabled: !!ruleId && enabled });
-export const useSuggestions = () => useQuery({ queryKey: keys.suggestions, queryFn: optional(() => S.suggestions("ALL")) });
+  useQuery({ queryKey: keys.ruleVersions(ruleId), queryFn: optional(() => S.ruleVersions(ruleId)), enabled: !!ruleId && enabled, ...missingStays });
+export const useSuggestions = () => useQuery({ queryKey: keys.suggestions, queryFn: optional(() => S.suggestions("ALL")), ...missingStays });
 
 function useRuleChange(mutationFn) {
   const qc = useQueryClient();
@@ -248,5 +251,5 @@ export const useDraftRule = () => useMutation({ mutationFn: (text) => S.draftRul
 
 // ------------------------------------------------------------- scoreboard
 
-export const useMetrics = () => useQuery({ queryKey: keys.metrics, queryFn: optional(S.metrics) });
-export const useBrief = () => useQuery({ queryKey: keys.brief, queryFn: optional(() => S.brief()) });
+export const useMetrics = () => useQuery({ queryKey: keys.metrics, queryFn: optional(S.metrics), ...missingStays });
+export const useBrief = () => useQuery({ queryKey: keys.brief, queryFn: optional(() => S.brief()), ...missingStays });

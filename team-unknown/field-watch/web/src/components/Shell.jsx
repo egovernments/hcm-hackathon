@@ -189,6 +189,10 @@ export function SignedInShell() {
   const location = useLocation();
   const live = useLiveUpdates(!!me);
   const topRef = useTopHeight(!!me);
+  // A new page opens at its top; choosing a flag (?flag=) keeps the place.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [location.pathname]);
   if (!me) {
     const next = encodeURIComponent(location.pathname + location.search);
     return <Navigate to={`/login?next=${next}`} replace />;

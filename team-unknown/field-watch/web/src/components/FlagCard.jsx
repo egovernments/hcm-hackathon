@@ -8,7 +8,7 @@ import { Button, Card, ErrorState, Loader, Notice, SeverityTag, StatusTag } from
 import { MeasureBar, Trail } from "./FlagParts.jsx";
 import { TransitionDialog } from "./TransitionDialog.jsx";
 import { ACTIONS, ACTION_ORDER, CHECKS, FINAL_STATUSES, LEVELS, RULE_INFO, STATUS_ORDER, STATUS } from "../utils/constants.js";
-import { formatDateTime, formatTime, timerFor } from "../utils/format.js";
+import { formatDateTime, timerFor } from "../utils/format.js";
 import { useFlag } from "../hooks/fieldwatch/index.js";
 
 /** Where the flag is on its way to closure. A dismissed flag stops the track. */
@@ -73,11 +73,11 @@ export function FlagSummary({ flag, tz, now, variant = "panel" }) {
         <dt>Happened</dt>
         <dd>{formatDateTime(flag.event_at, tz)}</dd>
         <dt>Flagged</dt>
-        <dd>{formatTime(flag.detected_at, tz)}</dd>
+        <dd>{formatDateTime(flag.detected_at, tz)}</dd>
         {flag.ack_due_at && (
           <>
             <dt>Start review by</dt>
-            <dd>{formatTime(flag.ack_due_at, tz)}</dd>
+            <dd>{formatDateTime(flag.ack_due_at, tz)}</dd>
           </>
         )}
         {flag.close_due_at && (

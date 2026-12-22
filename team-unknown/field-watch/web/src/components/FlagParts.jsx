@@ -154,7 +154,7 @@ export function ActivityChart({ activity, focusHour, tz }) {
             {[0, 1, 2, 3].map((i) => (
               <text key={i} x={pad.l - 6} y={y(step * i) + 4} textAnchor="end">{step * i}</text>
             ))}
-            {hours.map((h, i) => (h.hour % 2 === 0 ? (
+            {hours.map((h, i) => (hours.length <= 8 || h.hour % 2 === 0 || h.hour === focusHour ? (
               <text key={h.hour} x={pad.l + i * slot + slot / 2} y={H - 6} textAnchor="middle">{String(h.hour).padStart(2, "0")}</text>
             ) : null))}
           </g>
