@@ -4,7 +4,7 @@ The backend is one service in our team's space on the sandbox (`team-unknown`):
 
 | Service | Folder | Command | Address from other services | Memory |
 |---|---|---|---|---|
-| `api`: the FieldWatch engine (Spring Boot) | `team-unknown/fieldwatch` | `hack-deploy api --mem 2Gi` | `http://api:8080` | 2 Gi |
+| `api`: the FieldWatch engine (Spring Boot) | `../fieldwatch/` | `hack-deploy api --mem 2Gi` | `http://api:8080` | 2 Gi |
 
 The dashboard will be a second service later.
 
@@ -40,11 +40,10 @@ Do this once per person who deploys. Never commit the `secrets/` files, and neve
 ssh <team>@<sandbox host>                 # with the team key; ask the team for both
 git clone https://github.com/egovernments/hcm-hackathon.git
 cd hcm-hackathon && git switch unknown
-cd team-unknown/fieldwatch
-mkdir -p secrets                          # git ignores it
+cd team-unknown/docs
 ```
 
-1. **Write the engine settings** in `secrets/engine.env`. It is read by `sh`, so wrap any value that contains `$`, spaces or quotes in single quotes:
+1. **Write the engine settings** in `../fieldwatch/secrets/engine.env`. It is read by `sh`, so wrap any value that contains `$`, spaces or quotes in single quotes:
 
    ```sh
    # Our schema in the hackathon database: the host and database are the ones in DATABASE_URL.
@@ -70,17 +69,17 @@ mkdir -p secrets                          # git ignores it
 2. **Deploy the engine.** It stops at start-up if it cannot reach its database. Its first start creates the tables in our schema.
 
    ```sh
-   hack-deploy api --mem 2Gi
+   (cd ../fieldwatch && hack-deploy api --mem 2Gi)
    hack-list                      # shows the addresses
    hack-logs api                  # follow the engine's log
    ```
 
-3. **Check it:** `https://api-unknown.hack.digit.org/health` should show `"data":"ready"`. `/docs` lists every call.
+3. **Check it:** open the address that `hack-list` shows for `api`. `/health` should show `"data":"ready"`. `/docs` lists every call.
    Sign in with `POST /api/login` in `/docs`, as `tester` with the published password; `GET /api/me` shows the tester's block.
    Check that the published password does not open `cm`.
    The demo supervisors are made when the day first loads, only if the `assignment` table is empty.
 
-**The engine moved** on 22 December from `field-watch/engine` to `team-unknown/fieldwatch`. If you deployed before that, move your settings once after `git pull`, from the top of the repository:
+**The engine moved** on 22 December from `field-watch/engine` to `team-unknown/fieldwatch`, and this guide from `field-watch` to `team-unknown/docs`. If you deployed before that, move your settings once after `git pull`, from the top of the repository:
 `mkdir -p team-unknown/fieldwatch/secrets && mv team-unknown/field-watch/engine/secrets/engine.env team-unknown/fieldwatch/secrets/`
 
 To update the engine, run `git pull`, then `cd team-unknown/fieldwatch && hack-deploy api --mem 2Gi` again.
