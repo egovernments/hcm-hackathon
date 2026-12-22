@@ -95,6 +95,8 @@ def make_handler(settings: Settings, rules: dict, days: Days = None):
                 return days.view(day)
             if (method, rest) == ("GET", "/summary"):
                 return days.summary(day)
+            if (method, rest) == ("POST", "/reset"):
+                return days.reset(day)
             if (method, rest) == ("POST", "/runs"):
                 return days.run(day, include_late=body.get("include_late") is True)
             if (method, rest) == ("POST", "/decisions"):

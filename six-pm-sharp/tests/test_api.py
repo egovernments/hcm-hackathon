@@ -122,6 +122,13 @@ class ApiTest(unittest.TestCase):
                      dict(moves=[{"from": "T1", "to": "T2", "n": -5}]), dict(moves=["x"])]:
             self.assertEqual(self.call("PUT", "/api/days/2/plan", body)[0], 400, body)
 
+    def test_reset_starts_the_sample_day_again(self):
+        self.call("POST", "/api/days/2/decisions", dict(key="refusals:Village 7", action=0))
+        self.call("PUT", "/api/days/2/plan", dict(adjust={"T2": 10}))
+        status, d = self.call("POST", "/api/days/2/reset", {})
+        self.assertEqual((status, d["open"], d["run"]["number"], d["plan"]["changes"]), (200, 9, 1, dict(adjust={}, moves=[])))
+        self.assertEqual(self.call("POST", "/api/days/1/reset", {})[0], 409)
+
     def test_summaries(self):
         status, s = self.call("GET", "/api/days/2/summary")
         self.assertEqual((status, s["totals"]["done"]), (200, 1491))

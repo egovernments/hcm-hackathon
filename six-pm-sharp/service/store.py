@@ -73,6 +73,13 @@ class Store:
                           "WHERE run.day = ? AND r.key = ? ORDER BY run.run_no DESC LIMIT 1", (day, key))
         return json.loads(rows[0]["body"]) if rows else None
 
+    def reset(self, day):
+        """Forget everything stored for a day. For starting a demo again on sample data."""
+        with closing(self._open()) as c, c:
+            c.execute("DELETE FROM recommendation WHERE run_id IN (SELECT id FROM run WHERE day = ?)", (day,))
+            for table in ("run", "own_recommendation", "decision", "plan_change", "plan_version"):
+                c.execute(f"DELETE FROM {table} WHERE day = ?", (day,))  # noqa: S608 - table names are fixed above
+
     # own recommendations
     def add_own(self, day, rec):
         n = self._rows("SELECT COUNT(*) FROM own_recommendation WHERE day = ?", (day,))[0][0] + 1

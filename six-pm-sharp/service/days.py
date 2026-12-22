@@ -123,6 +123,15 @@ class Days:
                     finish_day=math.ceil(target / pace) if pace else None,
                     days=days, teams=sorted(team_totals.values(), key=lambda t: t["id"]))
 
+    def reset(self, day):
+        """Start the day again. Only on sample data: stored decisions on real data are never wiped this way."""
+        self._editable(day)
+        run = self.store.latest_run(day)
+        if run and run["source"] != "sample":
+            raise Refused("A day on real data cannot be reset.")
+        self.store.reset(day)
+        return self.run(day)
+
     # deciding
     def decide(self, day, key, action, note="", confirmed=False):
         self._editable(day)
