@@ -9,7 +9,7 @@ info:
     Sources, in order:
 
     1. The engine code: pull request 26, branch `team/unknown/engine-starter`
-       (`team-unknown/field-watch/engine`). Its Swagger page is `/docs`.
+       (`team-unknown/fieldwatch`). Its Swagger page is `/docs`.
     2. The "FieldWatch engine design" site in the team hub (API reference,
        flag cycle, checks, alerts, data and plan pages).
 

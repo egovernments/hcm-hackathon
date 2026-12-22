@@ -1,0 +1,2 @@
+# The engine moved to fieldwatch: never commit settings or build output left in the old folder.
+/field-watch/engine/

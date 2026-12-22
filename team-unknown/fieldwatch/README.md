@@ -83,7 +83,7 @@ credentials and never read a real database, also not in a shell where `.env` is 
 ## Add a check
 
 1. Write a class that implements `Check`, with tests just below, at and just above its limit. Name the evidence fields as in
-   `../api-contract/README.md`, because the dashboard has a label for each of them.
+   `../field-watch/api-contract/README.md`, because the dashboard has a label for each of them.
 2. If it needs other data, inject `HcmDatabase` and load it in your own class, as described below. Do not change `Delivery` or `DeliverySource`, because every check uses them. Compare arrival times with `CampaignDay.now()`.
 3. Set `enabled: true` for its rule. The engine will not start if an enabled rule has no class.
 

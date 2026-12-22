@@ -5,7 +5,7 @@ The backend runs as two services in our team's space on the sandbox (`team-unkno
 | Service | Folder | Command | Address from other services | Memory |
 |---|---|---|---|---|
 | `db`: our own Postgres for flags, audit trail and rules | `db/` | `hack-deploy db --port 5432 --mem 1Gi` | `db:5432` | 1 Gi |
-| `api`: the FieldWatch engine (Spring Boot) | `engine/` | `hack-deploy api --mem 2Gi` | `http://api:8080` | 2 Gi |
+| `api`: the FieldWatch engine (Spring Boot) | `../fieldwatch/` | `hack-deploy api --mem 2Gi` | `http://api:8080` | 2 Gi |
 
 The dashboard will be a third service later. Together they fit well inside the team limit of 8 CPUs, 16 Gi and 20 containers.
 
@@ -42,7 +42,7 @@ cd team-unknown/field-watch
    openssl rand -hex 24 > db/secrets/db_password
    ```
 
-2. **Write the engine settings** in `engine/secrets/engine.env`. It is read by `sh`, so wrap any value that contains `$`, spaces or quotes in single quotes:
+2. **Write the engine settings** in `../fieldwatch/secrets/engine.env`. It is read by `sh`, so wrap any value that contains `$`, spaces or quotes in single quotes:
 
    ```sh
    FIELDWATCH_DB_URL=jdbc:postgresql://db:5432/fieldwatch
@@ -67,7 +67,7 @@ cd team-unknown/field-watch
 
    ```sh
    (cd db && hack-deploy db --port 5432 --mem 1Gi)
-   (cd engine && hack-deploy api --mem 2Gi)
+   (cd ../fieldwatch && hack-deploy api --mem 2Gi)
    hack-list                      # shows the addresses
    hack-logs api                  # follow the engine's log
    ```
@@ -77,7 +77,10 @@ cd team-unknown/field-watch
    Check that the published password does not open `cm`.
    The demo supervisors are made when the day first loads, only if the `assignment` table is empty.
 
-To update the engine, run `git pull`, then `cd engine && hack-deploy api --mem 2Gi` again. Do not redeploy `db` unless you mean to empty it.
+**The engine moved** on 22 December from `field-watch/engine` to `team-unknown/fieldwatch`. If you deployed before that, move your settings once after `git pull`, from the top of the repository:
+`mv team-unknown/field-watch/engine/secrets/engine.env team-unknown/fieldwatch/secrets/`
+
+To update the engine, run `git pull`, then `cd team-unknown/fieldwatch && hack-deploy api --mem 2Gi` again. Do not redeploy `db` unless you mean to empty it.
 If your `engine.env` is older than this guide, go through step 2 again first: the tester needs its own entry in `FIELDWATCH_AUTH_USERS`,
 and the demo password must not be the published one. Repeat the checks of step 4 after every update.
 
