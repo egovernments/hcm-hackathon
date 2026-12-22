@@ -38,7 +38,9 @@ h1{font-size:56px;font-weight:850;letter-spacing:-.035em;line-height:.92;margin:
 .sub{font-size:14px;font-weight:600;margin:8px 0 0}
 .clock{margin-left:auto;text-align:right}
 .day{font-size:30px;font-weight:850;letter-spacing:-.03em;line-height:1}
-.left{font-family:var(--mono);font-size:12.5px;font-weight:700;margin-top:4px}
+.left{font-family:var(--mono);font-size:17px;font-weight:700;margin-top:3px;
+ font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.left b{font-weight:850;font-size:19px}
 .pulse{display:flex;align-items:center;gap:6px;justify-content:flex-end;margin-top:6px;
  font-family:var(--mono);font-size:10.5px;text-transform:uppercase;letter-spacing:.08em}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--ink);display:inline-block}
@@ -136,6 +138,12 @@ const REFRESH = 60000;                 // 1 minute
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c =>
   ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
+function agoShort(iso){
+  const s = Math.max(0, (Date.now() - new Date(iso).getTime())/1000);
+  if (s < 60) return Math.floor(s) + "s ago";
+  return ago(iso);
+}
+
 function ago(iso){
   const s = (Date.now() - new Date(iso).getTime())/1000;
   if (s < 90)    return "just now";
@@ -158,19 +166,37 @@ const LABEL = {live:"coding now", recent:"just pushed", earlier:"earlier today",
 
 let data = null, fetchedAt = 0;
 
-function render(){
+// Runs every second. Only rewrites the clock, progress bar and status —
+// rebuilding the team rows at 1Hz would flicker and drop hover tooltips.
+function tick(){
   if (!data) return;
   const start = new Date(data.start), end = new Date(data.end), now = Date.now();
   const span = end - start, done = Math.min(Math.max(now - start, 0), span);
+  document.getElementById("prog").style.width = (100*done/span).toFixed(2) + "%";
   const dayN = Math.min(3, Math.max(1, Math.floor((now - start)/86400000) + 1));
-  document.getElementById("prog").style.width = (100*done/span).toFixed(1) + "%";
   document.getElementById("day").textContent =
     now < start ? "Not started" : now > end ? "Finished" : "Day " + dayN;
-  const ms = end - now;
-  document.getElementById("left").textContent = ms > 0
-    ? `${Math.floor(ms/3600000)}h ${Math.floor(ms%3600000/60000)}m left`
-    : "time's up";
 
+  let ms = end - now;
+  if (ms > 0){
+    const h = Math.floor(ms/3600000),
+          m = Math.floor(ms%3600000/60000),
+          sec = Math.floor(ms%60000/1000);
+    document.getElementById("left").innerHTML =
+      `<b>${h}</b>h <b>${String(m).padStart(2,"0")}</b>m ` +
+      `<b>${String(sec).padStart(2,"0")}</b>s left`;
+  } else {
+    document.getElementById("left").textContent = "time's up";
+  }
+
+  const stale = Date.now() - fetchedAt > REFRESH * 3;
+  document.getElementById("dot").className = "dot" + (stale ? " stale" : " beat");
+  document.getElementById("status").textContent =
+    fetchedAt ? "updated " + agoShort(new Date(fetchedAt).toISOString()) : "—";
+}
+
+function render(){
+  if (!data) return;
   const teams = data.teams.slice().sort((a,b) => {
     if (!a.last && !b.last) return a.name.localeCompare(b.name);
     if (!a.last) return 1;
@@ -232,10 +258,6 @@ function render(){
         <span class="fw">${esc(ago(c.when))}</span></div>`).join("")
     : `<div class="empty">No commits from any team yet.</div>`;
 
-  const stale = Date.now() - fetchedAt > REFRESH * 3;
-  document.getElementById("dot").className = "dot" + (stale ? " stale" : " beat");
-  document.getElementById("status").textContent =
-    fetchedAt ? "updated " + ago(new Date(fetchedAt).toISOString()) : "—";
   document.getElementById("foot").innerHTML =
     `Each bar is ${data.bucket_hours} hours across the 3 days. All branches scanned
      (${data.branches_scanned}). Bot commits ignored. Page refreshes every minute ·
@@ -253,11 +275,12 @@ async function load(){
     document.getElementById("dot").className = "dot stale";
     return;
   }
-  render();
+  render(); tick();
 }
 load();
 setInterval(load, REFRESH);
 setInterval(render, 15000);
+setInterval(tick, 1000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
 </script>
 </body>
