@@ -18,12 +18,12 @@ ROOT = Path(__file__).resolve().parents[2]
 HACK, DOCS = ROOT / "hackathon", ROOT / "docs"
 REPO = os.environ.get("PULSE_REPO", "egovernments/hcm-hackathon")
 BASE = "main"
-# Sathish P's rubric, 22 Dec 2026. Weights are theirs.
+# Agreed rubric, 22 Dec 2026.
 AREAS = [("code_quality", 20, "code quality"), ("builds", 15, "builds"),
          ("security", 20, "security & privacy"), ("reusability", 15, "reusability"),
          ("commit_quality", 10, "commit quality"), ("hygiene", 10, "hygiene"),
          ("progress", 10, "steady progress")]
-MIN_COMMITS = 5          # Sathish: "needs 5 commits + 1 build"
+MIN_COMMITS = 5          # agreed bar: "5 commits + 1 build"
 REQUIRE_BUILD = False    # see README: would bar every team until CI exists
 BOTS = {"dependabot[bot]", "github-actions[bot]", "renovate[bot]"}
 # Our own dashboard workflows run on every branch and must never be mistaken

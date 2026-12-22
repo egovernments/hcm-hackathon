@@ -70,8 +70,7 @@ not it has been merged to `main`.
 
 ## Quality leaderboard
 
-Scored against **Sathish P's rubric** (22 Dec 2026). `scripts/score_teams.py`
-writes `docs/scores.json`; the board reads it. Judges decide the result —
+`scripts/score_teams.py` writes `docs/scores.json`; the board reads it. Judges decide the result —
 this is an input, not a verdict.
 
 **What is scored is the team's own work**, meaning `git diff main...<branch>`.
@@ -98,9 +97,9 @@ worse than a missed one.
 never punished for a check that has not started. Teams without CI show
 "not counted" for Builds rather than zero.
 
-**Not yet ranked.** A team needs 5 commits containing code. Sathish's rubric
-says "5 commits + 1 build"; the build half is not enforced because no team has
-CI yet and it would leave the leaderboard empty. It can be switched on by
+**Not yet ranked.** A team needs 5 commits containing code. The agreed bar is
+"5 commits + 1 build"; the build half is not enforced because no team has CI
+yet and it would leave the leaderboard empty. It can be switched on by
 setting `REQUIRE_BUILD = True` once teams have adopted CI.
 
 ### How your score moves
