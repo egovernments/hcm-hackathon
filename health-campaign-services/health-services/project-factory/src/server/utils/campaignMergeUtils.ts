@@ -75,30 +75,66 @@ function toSourceTask(source: SourceCampaign, campaign: CampaignWindow, projectT
     return { task: { code, name: name ?? source.projectType, projectType: source.projectType, campaignNumber: source.campaignNumber, startDate, endDate }, rule, notes };
 }
 
-/** Every boundary of any source once, in the sources' order. */
-function mergeBoundaries(sources: SourceCampaign[]): CampaignBoundary[] {
-    const merged = new Map<BoundaryCode, CampaignBoundary>();
-    for (const { insertedAfter, ...boundary } of sources.flatMap(source => source.boundaries ?? [])) {
-        if (!merged.has(boundary.code as BoundaryCode)) merged.set(boundary.code as BoundaryCode, { ...boundary, code: boundary.code as BoundaryCode, includeAllChildren: false });
-    }
-    return [...merged.values()];
+/** Boundaries a source covers with everything below them: flagged includeAllChildren, or below one that is. */
+function findFullyCovered(source: SourceCampaign): Set<BoundaryCode> {
+    const byCode = new Map((source.boundaries ?? []).map(boundary => [boundary.code, boundary]));
+    const covered = new Map<BoundaryCode, boolean>();
+    const isCovered = (code: BoundaryCode | null | undefined): boolean => {
+        const boundary = code ? byCode.get(code) : undefined;
+        if (!boundary) return false;
+        const known = covered.get(boundary.code);
+        if (known !== undefined) return known;
+        const result = Boolean(boundary.includeAllChildren) || isCovered(boundary.parent);
+        covered.set(boundary.code, result);
+        return result;
+    };
+    return new Set([...byCode.keys()].filter(isCovered));
 }
 
-/** A boundary delivers the tasks of exactly the campaigns that selected it. */
-function mergeBoundaryTasks(sources: SourceCampaign[], tasks: MergedTask[]): IntegratedCampaignConfig["boundaryTasks"] {
-    const codesByBoundary = new Map<BoundaryCode, Set<IntegratedTaskCode>>();
+interface BoundaryCoverage { boundary: CampaignBoundary; sources: number[]; isFull: boolean }
+
+/** Which sources selected each boundary, and whether all of those cover everything below it. */
+function getCoverage(sources: SourceCampaign[]): Map<BoundaryCode, BoundaryCoverage> {
+    const coverage = new Map<BoundaryCode, BoundaryCoverage>();
     sources.forEach((source, index) => {
-        for (const { code } of source.boundaries ?? []) {
-            codesByBoundary.set(code, (codesByBoundary.get(code) ?? new Set()).add(tasks[index].code));
+        const fullyCovered = findFullyCovered(source);
+        for (const { insertedAfter, ...boundary } of source.boundaries ?? []) {
+            const known = coverage.get(boundary.code as BoundaryCode) ?? { boundary: { ...boundary, code: boundary.code as BoundaryCode }, sources: [], isFull: true };
+            known.sources.push(index);
+            known.isFull = known.isFull && fullyCovered.has(boundary.code as BoundaryCode);
+            coverage.set(boundary.code as BoundaryCode, known);
         }
     });
-    return [...codesByBoundary].map(([boundaryCode, codes]) => ({ boundaryCode, tasks: [...codes].map(code => ({ code })) }));
+    return coverage;
+}
+
+/**
+ * Whether the children behind includeAllChildren must be listed: only when one source covers everything
+ * below a boundary that another source selected without that, because the children then differ.
+ */
+export function needsChildBoundaries(sources: SourceCampaign[]): boolean {
+    const fullyCovered = sources.map(findFullyCovered);
+    return [...getCoverage(sources)].some(([code, { sources: covering, isFull }]) => !isFull && covering.some(index => fullyCovered[index].has(code)));
+}
+
+/** Every selected boundary once. Below one that all its campaigns cover fully, includeAllChildren stands for the children. */
+function mergeBoundaries(coverage: Map<BoundaryCode, BoundaryCoverage>): CampaignBoundary[] {
+    return [...coverage.values()]
+        .filter(({ boundary }) => !(boundary.parent && coverage.get(boundary.parent)?.isFull))
+        .map(({ boundary, isFull }) => ({ ...boundary, includeAllChildren: isFull }));
+}
+
+/** A boundary delivers the tasks of exactly the campaigns that selected it; written only where that differs from its parent. */
+function mergeBoundaryTasks(coverage: Map<BoundaryCode, BoundaryCoverage>, tasks: MergedTask[]): IntegratedCampaignConfig["boundaryTasks"] {
+    return [...coverage.values()]
+        .filter(({ boundary, sources }) => !boundary.parent || coverage.get(boundary.parent)?.sources.join() !== sources.join())
+        .map(({ boundary, sources }) => ({ boundaryCode: boundary.code, tasks: sources.map(index => ({ code: tasks[index].code })) }));
 }
 
 /**
  * Turns separate campaigns into one integrated campaign: the same configuration someone would write by
  * hand, so everything after it (validation, projects, product mapping) is the ordinary per-boundary flow.
- * Sources must list every boundary they cover (includeAllChildren already expanded).
+ * When needsChildBoundaries says so, the sources must list the children behind includeAllChildren.
  * Throws when the campaigns cannot be merged without guessing.
  */
 export function mergeCampaigns(sources: SourceCampaign[], projectTypes: Map<ProjectTypeCode, DeliveryRule>, request: CampaignMergeRequest, dates: Partial<CampaignWindow>): MergedCampaign {
@@ -112,17 +148,18 @@ export function mergeCampaigns(sources: SourceCampaign[], projectTypes: Map<Proj
     const converted = sources.map(source => toSourceTask(source, campaign, projectTypes, names.get(source.projectType)));
     const tasks = converted.map(({ task }) => task);
     const deliveryRules = converted.map(({ rule }) => rule);
+    const coverage = getCoverage(sources);
     return {
         integratedCampaign: {
             sourceCampaigns: sources.map(source => source.campaignNumber),
             tasks,
-            boundaryTasks: mergeBoundaryTasks(sources, tasks),
+            boundaryTasks: mergeBoundaryTasks(coverage, tasks),
             notes: converted.flatMap(({ notes }) => notes)
         },
         projectType: (getPrimaryRule(deliveryRules)?.code ?? sources[0].projectType) as ProjectTypeCode,
         hierarchyType: sources[0].hierarchyType,
         ...campaign,
         deliveryRules,
-        boundaries: mergeBoundaries(sources)
+        boundaries: mergeBoundaries(coverage)
     };
 }

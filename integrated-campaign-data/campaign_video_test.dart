@@ -28,11 +28,11 @@ import 'fake_data_source.dart';
 const navy = Color(0xFF0B4B66), orange = Color(0xFFC84C0E);
 const ink = Color(0xFF22323A), soft = Color(0xFF5B6B73);
 const polioColor = Color(0xFF1565C0), netColor = Color(0xFF2E7D32);
-const numbers = {
+final numbers = {
   'POLIO': 'CMP-2026-12-22-000675',
   'Bednet': 'CMP-2026-12-22-000674',
 };
-const colors = {'POLIO': polioColor, 'Bednet': netColor};
+final colors = {'POLIO': polioColor, 'Bednet': netColor};
 
 /// Two real wards. The nets-only ward has no Bed nets project in the
 /// database yet (that campaign is a draft), so its project id is made up.

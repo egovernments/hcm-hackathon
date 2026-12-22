@@ -1,4 +1,5 @@
 jest.mock('../utils/logger', () => ({ logger: { info: jest.fn(), error: jest.fn(), warn: jest.fn(), debug: jest.fn() }, getFormattedStringForDebug: jest.fn() }));
+jest.mock('../utils/redisUtils', () => ({ redis: { get: jest.fn(), set: jest.fn(), del: jest.fn(), expire: jest.fn() }, checkRedisConnection: jest.fn().mockResolvedValue(false) }));
 jest.mock('../api/coreApis', () => ({ searchMDMSDataViaV2Api: jest.fn() }));
 jest.mock('../utils/campaignUtils', () => ({ searchProjectCampaignResourcData: jest.fn() }));
 jest.mock('../utils/onGoingCampaignUpdateUtils', () => ({ getAllBoundariesFromCampaign: jest.fn() }));
@@ -76,13 +77,32 @@ describe('mergeSourceCampaigns', () => {
             expect(merged.additionalDetails.integratedCampaign.tasks).toMatchObject([{ name: 'Polio drops', startDate: 120, endDate: 190 }, { startDate: 150, endDate: 250 }]);
         });
 
-        it('expands includeAllChildren, so a campaign reaches only its own children', async () => {
-            campaigns['CMP-P'].boundaries = [{ code: 'ROOT', type: 'State', includeAllChildren: true }];
-            expandMock.mockResolvedValue([{ code: 'ROOT', type: 'State', includeAllChildren: true }, { code: 'D', type: 'Ward', parent: 'ROOT', insertedAfter: true }]);
+        const taskCodes = (merged: any, boundaries: any[]) =>
+            Object.fromEntries([...resolveBoundaryTasks(merged, boundaries)].map(([boundary, list]) => [boundary, list.map(task => task.code).join('+')]));
+
+        it('keeps includeAllChildren, without listing the children, where the campaigns agree', async () => {
+            for (const campaign of Object.values(campaigns)) campaign.boundaries.slice(1).forEach((b: any) => { b.includeAllChildren = true; });
             const merged = await merge();
-            expect(merged.boundaries).toContainEqual({ code: 'D', type: 'Ward', parent: 'ROOT', includeAllChildren: false });
-            expect(resolveBoundaryTasks(merged, merged.boundaries).get('D' as any)!.map(task => task.code)).toEqual(['POLIO']);
+            expect(expandMock).not.toHaveBeenCalled();
+            expect(merged.boundaries.map((b: any) => [b.code, b.includeAllChildren])).toEqual([['ROOT', false], ['A', true], ['B', true], ['C', true]]);
+            const children = ['A', 'B', 'C'].map(parent => ({ code: `${parent}1`, parent }));
+            expect(taskCodes(merged, [...merged.boundaries, ...children])).toMatchObject({ A1: 'POLIO', B1: 'POLIO+NETS', C1: 'NETS' });
         });
+
+        it('lists the children where only some campaigns cover them', async () => {
+            campaigns['CMP-P'].boundaries = [{ code: 'ROOT', type: 'State', includeAllChildren: true }];
+            const inserted = (code: string, parent: string) => ({ code, type: 'Ward', parent, insertedAfter: true });
+            expandMock.mockResolvedValue([{ code: 'ROOT', type: 'State', includeAllChildren: true }, inserted('B', 'ROOT'), inserted('B1', 'B'), inserted('C', 'ROOT'), inserted('D', 'ROOT'), inserted('D1', 'D')] as any);
+            campaigns['CMP-N'].boundaries[2].includeAllChildren = false;
+            const merged = await merge();
+            expect(expandMock).toHaveBeenCalledTimes(1);
+            expect(merged.boundaries).toContainEqual({ code: 'D', type: 'Ward', parent: 'ROOT', includeAllChildren: true });
+            expect(merged.boundaries.map((b: any) => b.code)).toEqual(['ROOT', 'B', 'B1', 'C', 'D']);
+            expect(taskCodes(merged, merged.boundaries)).toEqual({ ROOT: 'POLIO+NETS', B: 'POLIO+NETS', B1: 'POLIO', C: 'POLIO+NETS', D: 'POLIO' });
+        });
+
+        it('writes a task entry only where it differs from the parent', async () =>
+            expect((await merge()).additionalDetails.integratedCampaign.boundaryTasks.map((entry: any) => entry.boundaryCode)).toEqual(['ROOT', 'A', 'C']));
     });
 
     describe('saving again', () => {

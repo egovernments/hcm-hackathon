@@ -25,9 +25,11 @@ Create (or save as draft) a campaign that names the others:
 Before validation project-factory fills in the rest:
 
 - `deliveryRules`: one per source. A source that has none yet (a draft) gets its campaign type's MDMS rule.
-- `boundaries`: every boundary any source selected. `includeAllChildren` is expanded first.
+- `boundaries`: every boundary any source selected. `includeAllChildren` stays where all its campaigns have it;
+  where only some do, the children are listed, because they then get different tasks.
 - `tasks`: one per source, `code` = campaign type, with the source's delivery dates and `campaignNumber`.
-- `boundaryTasks`: each boundary gets the tasks of exactly the campaigns that selected it.
+- `boundaryTasks`: each boundary gets the tasks of exactly the campaigns that selected it. An entry is written
+  only where it differs from the parent's, so levels below inherit.
 - `startDate` / `endDate`: the widest of the sources, unless given; then tasks are shortened to fit.
 - `projectType`: the first per-person source's, unless given. `notes`: anything the merge had to decide.
 

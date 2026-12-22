@@ -5,7 +5,7 @@ import { campaignStatuses } from "../config/constants";
 import { searchMDMSDataViaV2Api } from "../api/coreApis";
 import { searchProjectCampaignResourcData } from "../utils/campaignUtils";
 import { getAllBoundariesFromCampaign } from "../utils/onGoingCampaignUpdateUtils";
-import { findTypesWithoutRule, mergeCampaigns } from "../utils/campaignMergeUtils";
+import { findTypesWithoutRule, mergeCampaigns, needsChildBoundaries } from "../utils/campaignMergeUtils";
 import { throwError } from "../utils/genericUtils";
 import { logger } from "../utils/logger";
 
@@ -61,6 +61,10 @@ async function loadSource(tenantId: TenantId, campaignNumber: CampaignNumber): P
     const source = responseData[0] as SourceCampaign | undefined;
     if (!source) return rejectMerge(`campaign ${campaignNumber} was not found`);
     if (source.status === (campaignStatuses.cancelled as CampaignStatus)) return rejectMerge(`campaign ${campaignNumber} is cancelled`);
+    return source;
+}
+
+async function withChildBoundaries(tenantId: TenantId, source: SourceCampaign): Promise<SourceCampaign> {
     if (!source.boundaries?.some(boundary => boundary.includeAllChildren)) return source;
     return { ...source, boundaries: await getAllBoundariesFromCampaign({ ...source, tenantId }) };
 }
@@ -82,8 +86,11 @@ export async function mergeSourceCampaigns(request: CampaignRequest): Promise<vo
     if (!mergeRequest) return;
     if (!details.tenantId) return rejectMerge("tenantId is required");
 
+    const loaded: SourceCampaign[] = [];
+    for (const campaignNumber of mergeRequest.sourceCampaigns) loaded.push(await loadSource(details.tenantId, campaignNumber));
+    const listChildren = needsChildBoundaries(loaded);
     const sources: SourceCampaign[] = [];
-    for (const campaignNumber of mergeRequest.sourceCampaigns) sources.push(await loadSource(details.tenantId, campaignNumber));
+    for (const source of loaded) sources.push(listChildren ? await withChildBoundaries(details.tenantId, source) : source);
     const projectTypes = new Map<ProjectTypeCode, DeliveryRule>();
     for (const code of findTypesWithoutRule(sources).filter(Boolean)) {
         const projectType = await loadProjectType(details.tenantId, code, requestInfo);

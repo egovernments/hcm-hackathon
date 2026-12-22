@@ -1,0 +1,543 @@
+{
+ "request": {
+  "sourceCampaigns": [
+   "CMP-2026-12-22-000675",
+   "CMP-2026-12-22-000674",
+   "CMP-2026-12-22-000683"
+  ],
+  "tasks": [
+   {
+    "code": "POLIO",
+    "name": "Polio"
+   },
+   {
+    "code": "Bednet",
+    "name": "Bed nets"
+   },
+   {
+    "code": "MR-DN",
+    "name": "SMC"
+   }
+  ]
+ },
+ "startDate": 1797964200000,
+ "endDate": 1801349999000,
+ "projectType": "POLIO",
+ "boundaries": 238,
+ "deliveryRules": 3,
+ "tasks": [
+  {
+   "code": "POLIO",
+   "name": "Polio",
+   "projectType": "POLIO",
+   "campaignNumber": "CMP-2026-12-22-000675",
+   "startDate": 1797964200000,
+   "endDate": 1798741799000
+  },
+  {
+   "code": "Bednet",
+   "name": "Bed nets",
+   "projectType": "Bednet",
+   "campaignNumber": "CMP-2026-12-22-000674",
+   "startDate": 1797964200000,
+   "endDate": 1798828199000
+  },
+  {
+   "code": "MR-DN",
+   "name": "SMC",
+   "projectType": "MR-DN",
+   "campaignNumber": "CMP-2026-12-22-000683",
+   "startDate": 1799103600000,
+   "endDate": 1801349999000
+  }
+ ],
+ "notes": [
+  "CMP-2026-12-22-000674: it has no delivery rule, so the standard rule of Bednet is used with the campaign's dates",
+  "CMP-2026-12-22-000683: only the first of 3 doses per round reaches the field app, which has no follow-up doses"
+ ],
+ "wards": {
+  "POLIO+Bednet": [
+   "IN_KA_020_001",
+   "IN_KA_020_006",
+   "IN_KA_020_003",
+   "IN_KA_020_002",
+   "IN_KA_020_004",
+   "IN_KA_020_007",
+   "IN_KA_020_008",
+   "IN_KA_020_010",
+   "IN_KA_020_005",
+   "IN_KA_020_009"
+  ],
+  "Bednet": [
+   "IN_KA_004_003",
+   "IN_KA_004_009",
+   "IN_KA_004_006",
+   "IN_KA_004_007",
+   "IN_KA_004_001",
+   "IN_KA_004_002",
+   "IN_KA_004_011",
+   "IN_KA_004_005",
+   "IN_KA_004_010",
+   "IN_KA_004_008",
+   "IN_KA_004_004",
+   "IN_KA_002_011",
+   "IN_KA_002_005",
+   "IN_KA_002_007",
+   "IN_KA_002_009",
+   "IN_KA_002_003",
+   "IN_KA_002_006",
+   "IN_KA_002_004",
+   "IN_KA_002_010",
+   "IN_KA_002_001",
+   "IN_KA_002_008",
+   "IN_KA_027_006",
+   "IN_KA_027_013",
+   "IN_KA_027_002",
+   "IN_KA_027_014",
+   "IN_KA_027_004",
+   "IN_KA_027_010",
+   "IN_KA_027_012",
+   "IN_KA_027_001",
+   "IN_KA_027_005",
+   "IN_KA_027_007",
+   "IN_KA_027_003",
+   "IN_KA_027_009",
+   "IN_KA_027_008",
+   "IN_KA_027_015",
+   "IN_KA_027_011",
+   "IN_KA_040_003",
+   "IN_KA_040_005",
+   "IN_KA_040_008",
+   "IN_KA_040_009",
+   "IN_KA_040_004",
+   "IN_KA_040_010",
+   "IN_KA_040_007",
+   "IN_KA_040_006",
+   "IN_KA_040_001",
+   "IN_KA_040_002",
+   "IN_KA_012_003",
+   "IN_KA_012_004",
+   "IN_KA_012_001",
+   "IN_KA_012_009",
+   "IN_KA_012_007",
+   "IN_KA_012_002",
+   "IN_KA_012_005",
+   "IN_KA_012_010",
+   "IN_KA_012_008",
+   "IN_KA_012_011",
+   "IN_KA_012_006",
+   "IN_KA_008_007",
+   "IN_KA_008_010",
+   "IN_KA_008_003",
+   "IN_KA_008_008",
+   "IN_KA_008_006",
+   "IN_KA_008_001",
+   "IN_KA_008_009",
+   "IN_KA_008_002",
+   "IN_KA_008_004",
+   "IN_KA_008_005",
+   "IN_KA_034_010",
+   "IN_KA_034_005",
+   "IN_KA_034_007",
+   "IN_KA_034_001",
+   "IN_KA_034_003",
+   "IN_KA_034_002",
+   "IN_KA_034_009",
+   "IN_KA_034_006",
+   "IN_KA_034_008",
+   "IN_KA_034_004",
+   "IN_KA_014_004",
+   "IN_KA_014_008",
+   "IN_KA_014_002",
+   "IN_KA_014_009",
+   "IN_KA_014_011",
+   "IN_KA_014_006",
+   "IN_KA_014_005",
+   "IN_KA_014_007",
+   "IN_KA_014_001",
+   "IN_KA_014_010",
+   "IN_KA_014_003",
+   "IN_KA_029_006",
+   "IN_KA_029_004",
+   "IN_KA_029_011",
+   "IN_KA_029_001",
+   "IN_KA_029_005",
+   "IN_KA_029_002",
+   "IN_KA_029_008",
+   "IN_KA_029_009",
+   "IN_KA_029_003",
+   "IN_KA_029_007",
+   "IN_KA_029_010",
+   "IN_KA_005_003",
+   "IN_KA_005_004",
+   "IN_KA_005_009",
+   "IN_KA_005_007",
+   "IN_KA_005_010",
+   "IN_KA_005_005",
+   "IN_KA_005_008",
+   "IN_KA_005_002",
+   "IN_KA_005_001",
+   "IN_KA_005_006",
+   "IN_KA_009_002",
+   "IN_KA_009_009",
+   "IN_KA_009_008",
+   "IN_KA_009_011",
+   "IN_KA_009_001",
+   "IN_KA_009_010",
+   "IN_KA_009_004",
+   "IN_KA_009_005",
+   "IN_KA_009_006",
+   "IN_KA_009_007",
+   "IN_KA_009_003",
+   "IN_KA_036_003",
+   "IN_KA_036_007",
+   "IN_KA_036_009",
+   "IN_KA_036_002",
+   "IN_KA_036_004",
+   "IN_KA_036_005",
+   "IN_KA_036_001",
+   "IN_KA_036_010",
+   "IN_KA_036_006",
+   "IN_KA_036_008",
+   "IN_KA_018_001",
+   "IN_KA_018_007",
+   "IN_KA_018_008",
+   "IN_KA_018_002",
+   "IN_KA_018_010",
+   "IN_KA_018_005",
+   "IN_KA_018_004",
+   "IN_KA_018_011",
+   "IN_KA_018_012",
+   "IN_KA_018_009",
+   "IN_KA_018_003",
+   "IN_KA_018_006",
+   "IN_KA_032_009",
+   "IN_KA_032_010",
+   "IN_KA_032_004",
+   "IN_KA_032_011",
+   "IN_KA_032_006",
+   "IN_KA_032_008",
+   "IN_KA_032_005",
+   "IN_KA_032_007",
+   "IN_KA_032_001",
+   "IN_KA_032_002",
+   "IN_KA_032_003",
+   "IN_KA_016_010",
+   "IN_KA_016_007",
+   "IN_KA_016_008",
+   "IN_KA_016_002",
+   "IN_KA_016_003",
+   "IN_KA_016_009",
+   "IN_KA_016_004",
+   "IN_KA_016_001",
+   "IN_KA_016_006",
+   "IN_KA_016_005",
+   "IN_KA_022_011",
+   "IN_KA_022_007",
+   "IN_KA_022_010",
+   "IN_KA_022_002",
+   "IN_KA_022_004",
+   "IN_KA_022_009",
+   "IN_KA_022_005",
+   "IN_KA_022_008",
+   "IN_KA_022_001",
+   "IN_KA_022_003",
+   "IN_KA_022_006",
+   "IN_KA_024_008",
+   "IN_KA_024_011",
+   "IN_KA_024_001",
+   "IN_KA_024_006",
+   "IN_KA_024_003",
+   "IN_KA_024_004",
+   "IN_KA_024_005",
+   "IN_KA_024_010",
+   "IN_KA_024_002",
+   "IN_KA_024_009",
+   "IN_KA_024_007",
+   "IN_KA_026_008",
+   "IN_KA_026_002",
+   "IN_KA_026_006",
+   "IN_KA_026_003",
+   "IN_KA_026_007",
+   "IN_KA_026_005",
+   "IN_KA_026_010",
+   "IN_KA_026_004",
+   "IN_KA_026_009",
+   "IN_KA_026_001",
+   "IN_KA_038_006",
+   "IN_KA_038_001",
+   "IN_KA_038_010",
+   "IN_KA_038_003",
+   "IN_KA_038_002",
+   "IN_KA_038_004",
+   "IN_KA_038_007",
+   "IN_KA_038_008",
+   "IN_KA_038_005",
+   "IN_KA_038_009"
+  ],
+  "Bednet+MR-DN": [
+   "IN_KA_002_002"
+  ]
+ },
+ "interventions": {
+  "POLIO+Bednet": [
+   {
+    "code": "POLIO",
+    "name": "Polio",
+    "beneficiaryType": "INDIVIDUAL",
+    "startDate": 1797964200000,
+    "endDate": 1798741799000,
+    "campaignNumber": "CMP-2026-12-22-000675",
+    "doseCriteria": [
+     {
+      "condition": "0<=age and age<=59",
+      "ProductVariants": [
+       {
+        "productVariantId": "PVAR-2026-12-22-000097",
+        "name": "nOPV2",
+        "quantity": 1
+       },
+       {
+        "productVariantId": "PVAR-2026-12-22-000098",
+        "name": "mOPV2",
+        "quantity": 1
+       },
+       {
+        "productVariantId": "PVAR-2026-12-22-000099",
+        "name": "bOPV",
+        "quantity": 1
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "code": "Bednet",
+    "name": "Bed nets",
+    "beneficiaryType": "HOUSEHOLD",
+    "startDate": 1797964200000,
+    "endDate": 1798828199000,
+    "campaignNumber": "CMP-2026-12-22-000674",
+    "doseCriteria": [
+     {
+      "condition": "memberCount>4",
+      "ProductVariants": [
+       {
+        "productVariantId": "PVAR-2026-12-22-000100",
+        "name": "ITN",
+        "quantity": 3
+       }
+      ]
+     },
+     {
+      "condition": "memberCount>=1",
+      "perMembers": 2,
+      "ProductVariants": [
+       {
+        "productVariantId": "PVAR-2026-12-22-000100",
+        "name": "ITN",
+        "quantity": 1
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "Bednet": [
+   {
+    "code": "Bednet",
+    "name": "Bed nets",
+    "beneficiaryType": "HOUSEHOLD",
+    "startDate": 1797964200000,
+    "endDate": 1798828199000,
+    "campaignNumber": "CMP-2026-12-22-000674",
+    "doseCriteria": [
+     {
+      "condition": "memberCount>4",
+      "ProductVariants": [
+       {
+        "productVariantId": "PVAR-2026-12-22-000100",
+        "name": "ITN",
+        "quantity": 3
+       }
+      ]
+     },
+     {
+      "condition": "memberCount>=1",
+      "perMembers": 2,
+      "ProductVariants": [
+       {
+        "productVariantId": "PVAR-2026-12-22-000100",
+        "name": "ITN",
+        "quantity": 1
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "Bednet+MR-DN": [
+   {
+    "code": "Bednet",
+    "name": "Bed nets",
+    "beneficiaryType": "HOUSEHOLD",
+    "startDate": 1797964200000,
+    "endDate": 1798828199000,
+    "campaignNumber": "CMP-2026-12-22-000674",
+    "doseCriteria": [
+     {
+      "condition": "memberCount>4",
+      "ProductVariants": [
+       {
+        "productVariantId": "PVAR-2026-12-22-000100",
+        "name": "ITN",
+        "quantity": 3
+       }
+      ]
+     },
+     {
+      "condition": "memberCount>=1",
+      "perMembers": 2,
+      "ProductVariants": [
+       {
+        "productVariantId": "PVAR-2026-12-22-000100",
+        "name": "ITN",
+        "quantity": 1
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "code": "MR-DN-C1",
+    "name": "SMC 1/4",
+    "beneficiaryType": "INDIVIDUAL",
+    "startDate": 1799103600000,
+    "endDate": 1799621999000,
+    "campaignNumber": "CMP-2026-12-22-000683",
+    "doseCriteria": [
+     {
+      "condition": "3<=age and age<=11",
+      "ProductVariants": [
+       {
+        "productVariantId": "PVAR-2024-09-23-000001",
+        "name": "SPAQ 1",
+        "quantity": 1
+       }
+      ]
+     },
+     {
+      "condition": "12<=age and age<=59",
+      "ProductVariants": [
+       {
+        "productVariantId": "PVAR-2024-09-23-000002",
+        "name": "SPAQ 2",
+        "quantity": 1
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "code": "MR-DN-C2",
+    "name": "SMC 2/4",
+    "beneficiaryType": "INDIVIDUAL",
+    "startDate": 1799622000000,
+    "endDate": 1800140399000,
+    "campaignNumber": "CMP-2026-12-22-000683",
+    "doseCriteria": [
+     {
+      "condition": "3<=age and age<=11",
+      "ProductVariants": [
+       {
+        "productVariantId": "PVAR-2024-09-23-000001",
+        "name": "SPAQ 1",
+        "quantity": 1
+       }
+      ]
+     },
+     {
+      "condition": "12<=age and age<=59",
+      "ProductVariants": [
+       {
+        "productVariantId": "PVAR-2024-09-23-000002",
+        "name": "SPAQ 2",
+        "quantity": 1
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "code": "MR-DN-C3",
+    "name": "SMC 3/4",
+    "beneficiaryType": "INDIVIDUAL",
+    "startDate": 1800140400000,
+    "endDate": 1800658799000,
+    "campaignNumber": "CMP-2026-12-22-000683",
+    "doseCriteria": [
+     {
+      "condition": "3<=age and age<=11",
+      "ProductVariants": [
+       {
+        "productVariantId": "PVAR-2024-09-23-000001",
+        "name": "SPAQ 1",
+        "quantity": 1
+       }
+      ]
+     },
+     {
+      "condition": "12<=age and age<=59",
+      "ProductVariants": [
+       {
+        "productVariantId": "PVAR-2024-09-23-000002",
+        "name": "SPAQ 2",
+        "quantity": 1
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "code": "MR-DN-C4",
+    "name": "SMC 4/4",
+    "beneficiaryType": "INDIVIDUAL",
+    "startDate": 1800658800000,
+    "endDate": 1801349999000,
+    "campaignNumber": "CMP-2026-12-22-000683",
+    "doseCriteria": [
+     {
+      "condition": "3<=age and age<=11",
+      "ProductVariants": [
+       {
+        "productVariantId": "PVAR-2024-09-23-000001",
+        "name": "SPAQ 1",
+        "quantity": 1
+       }
+      ]
+     },
+     {
+      "condition": "12<=age and age<=59",
+      "ProductVariants": [
+       {
+        "productVariantId": "PVAR-2024-09-23-000002",
+        "name": "SPAQ 2",
+        "quantity": 1
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "refusals": {
+  "sameType": {
+   "status": 400,
+   "description": "The campaigns cannot be merged: CMP-2026-12-22-000675 and CMP-POLIO-2 are both of type POLIO; only campaigns of different types can be merged"
+  },
+  "missing": {
+   "status": 400,
+   "description": "The campaigns cannot be merged: campaign CMP-NOT-THERE was not found"
+  }
+ }
+}
