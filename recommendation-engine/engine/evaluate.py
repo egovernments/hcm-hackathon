@@ -1,0 +1,269 @@
+"""Step 2: apply the rules, find the likely cause, choose the action, set severity and order. No AI here."""
+import re
+from collections import Counter, defaultdict
+from datetime import date
+from math import ceil
+from statistics import median
+
+from .feedback import Feedback
+from .ruleset import SEVERITIES
+
+AREA = re.compile(r"\b[A-Z]{2}(?:_[A-Z0-9]+)+\b")
+STAKE = {   # how many children (or records) one finding is about: decides the order inside a severity
+    "COVERAGE_BELOW_PLAN": "end_short", "NO_DELIVERIES": "missing", "MISSED_CHILDREN": "missed", "REFUSALS_TODAY": "refused", "REFUSALS_TO_DATE": "refused",
+    "REPEAT_DELIVERIES": "repeats", "MANY_ENTRIES_PER_MINUTE": "burst_records", "OUTSIDE_ASSIGNED_AREA": "outside"}
+SPARE = 0.5      # a team below half of its facility's average today may have time to help elsewhere
+
+
+def _fmt(v):
+    return f"{v:,}" if isinstance(v, int) else v
+
+
+def _list(items, say=str):
+    return ", ".join(say(x) for x in items[:3]) + (f" and {len(items) - 3} more" if len(items) > 3 else "")
+
+
+def _team(w):
+    return "Team " + w[:8]
+
+
+def _holds(when, facts):
+    """Every condition must hold. A fact that is not known never matches."""
+    for k, limit in when.items():
+        name, side = k.rsplit("_", 1)
+        v = facts.get(name)
+        if v is None or (v < limit if side == "min" else v > limit):
+            return False
+    return True
+
+
+def signals(f: dict, rules: dict, day: str) -> tuple[list[dict], dict]:
+    """Returns (every fired signal, facts per facility)."""
+    P = {r["ruleId"]: r["params"] for r in rules["rules"] if r.get("enabled", True)}
+    fac_of = {p["project_id"]: p["facility"] for p in f["projects"]}
+    target = {t["code"]: int(t["target"]) for t in f["targets"]}
+    day_no = (date.fromisoformat(day) - date.fromisoformat(rules["startDate"])).days + 1
+    plan, days_left = min(day_no / rules["plannedDays"], 1), max(rules["plannedDays"] - day_no, 0)
+    out, F, unmapped = [], {}, 0
+
+    def fac(code):
+        return F.setdefault(code, {"given_today": 0, "given_total": 0, "visits_today": 0, "refused_today": 0, "not_given_other_today": 0, "night": 0,
+                                   "by_day": Counter(), "target": target.get(code, 0), "teams": [], "silent": [], "late_records": 0,
+                                   "missed": 0, "registered": 0, "missed_areas": [], "unreached": [], "idle": [], "repeats": 0, "children_today": 0})
+
+    def fire(rid, facility, area="", worker="", **ev):
+        if rid in P:
+            out.append({"rule": rid, "facility": facility, "area": area, "worker": worker, "evidence": ev})
+
+    def rate(p, part, whole):
+        return p and whole and part >= p["min_count"] and part / whole >= p["min_rate"]
+
+    # --- facts per facility
+    for r in f["facility_day"]:
+        if code := fac_of.get(r["project_id"]):
+            x = fac(code)
+            x["by_day"][r["day"]] += r["given"]; x["given_total"] += r["given"]
+            x["repeats"] += r["repeats"]; x["children_today"] += r["children_today"]
+    today, totals = [], defaultdict(int)
+    for r in f["area_day"]:
+        code = fac_of.get(r["project_id"])
+        if not code:
+            unmapped += r["visits"]
+            continue
+        x = fac(code)
+        x["given_today"] += r["given"]; x["visits_today"] += r["visits"]; x["night"] += r["night"]
+        x["refused_today"] += r["refused"]; x["not_given_other_today"] += r["not_given_other"]
+        today.append((code, r))
+    for r in f["area_total"]:
+        if code := fac_of.get(r["project_id"]):
+            totals[r["area"]] += r["given"]
+            if rate(P.get("REFUSALS_TO_DATE"), r["refused"], r["visits"]):
+                fire("REFUSALS_TO_DATE", code, r["area"], refused=r["refused"], visits=r["visits"], pct=round(100 * r["refused"] / r["visits"]))
+    for w in f["worker_day"]:
+        if code := fac_of.get(w["project_id"]):
+            fac(code)["teams" if w["visits"] else "silent"].append(w)
+            fac(code)["late_records"] += w["late_24h"]
+    for m in f["missed"]:
+        code = fac_of.get(m["project_id"])
+        if code in F:
+            F[code]["missed"] += m["missed"]; F[code]["registered"] += m["registered"]
+            if m["missed"] and m["area"]:
+                F[code]["missed_areas"].append((m["area"], m["missed"]))
+
+    # Expected children per community = the lower of the earlier rounds. Early in the round most communities are simply not due yet.
+    p, old = P.get("NO_DELIVERIES"), f["history"]
+    expected = {a: min(h[a] for h in old) for a in set(old[0]).intersection(*old[1:])} if old else {}
+    if p and day_no >= p["from_day"]:
+        worked = {(c, r["area"]) for c, r in today if r["given"]}
+        pace = P.get("COVERAGE_BELOW_PLAN", {}).get("pace_factor", 1)
+        for area, n in expected.items():
+            code = area.rsplit("_", 1)[0]
+            if code in F and n >= p["min_expected"] and (code, area) not in worked and totals[area] / n < plan * pace:
+                if not totals[area]:
+                    F[code]["unreached"].append((area, n))
+                if F[code]["given_today"] >= p["min_hf_deliveries"]:
+                    F[code]["idle"].append((area, n))
+
+    usual = median([w["given"] for x in F.values() for w in x["teams"] if w["given"]] or [1])
+    start = P.get("LATE_FIRST_DELIVERY")
+    for code, x in F.items():
+        working = [w for w in x["teams"] if w["given"]]
+        x["per_team"] = round(sum(w["given"] for w in working) / len(working)) if working else round(usual)
+        x["coverage"] = round(100 * x["given_total"] / x["target"], 1) if x["target"] else None
+        rest = days_left / day_no                                # days left at the speed so far
+        x["forecast"] = round(x["coverage"] * (1 + rest), 1) if x["target"] else None
+        x["end_short"] = max(round(x["target"] - x["given_total"] * (1 + rest)), 0) if x["target"] else None
+        x["team_days"] = ceil(x["end_short"] / x["per_team"]) if x["end_short"] else 0
+        slow = min(working, key=lambda w: w["given"], default=None)
+        x["spare"] = slow if slow and len(working) > 1 and slow["given"] < SPARE * x["per_team"] else None
+        x["late_teams"] = sum(w["visits"] >= start["min_records"] and w["first_given"] > start["latest_start"] for w in working) if start else 0
+        for k in ("unreached", "missed_areas"):
+            x[k].sort(key=lambda a: (-a[1], a[0]))
+
+        # --- facility rules
+        spare = {"spare": x["spare"]["given"], "spare_team": _team(x["spare"]["worker"])} if x["spare"] else {}
+        for area, n in x["idle"]:
+            fire("NO_DELIVERIES", code, area, given=totals[area], expected=n, missing=n - totals[area], facility_given=x["given_today"], **spare)
+        p = P.get("COVERAGE_BELOW_PLAN")
+        if p and day_no >= p["from_day"] and x["target"] >= p["min_target"] and x["given_total"] / x["target"] < plan * p["pace_factor"] - 1e-9:
+            not_reached = sum(n for _, n in x["unreached"])
+            fire("COVERAGE_BELOW_PLAN", code, given=x["given_total"], target=x["target"], plan=round(100 * plan), short=round(plan * x["target"]) - x["given_total"],
+                 end_short=x["end_short"], team_days=x["team_days"], per_team=x["per_team"], unreached=not_reached, unreached_n=len(x["unreached"]),
+                 unreached_pct=round(100 * not_reached / x["end_short"]) if x["end_short"] else 0,
+                 missed=x["missed"], late_teams=x["late_teams"], places=[a for a, _ in x["unreached"]], **spare)
+        if rate(P.get("MISSED_CHILDREN"), x["missed"], x["registered"]):
+            fire("MISSED_CHILDREN", code, missed=x["missed"], registered=x["registered"], pct=round(100 * x["missed"] / x["registered"]), places=[a for a, _ in x["missed_areas"]])
+        if rate(P.get("REPEAT_DELIVERIES"), x["repeats"], x["children_today"]):
+            fire("REPEAT_DELIVERIES", code, repeats=x["repeats"], children=x["children_today"], pct=round(100 * x["repeats"] / x["children_today"]))
+
+        # --- team rules
+        for w in x["teams"]:
+            a = (code, w["area"], w["worker"])
+            p = P.get("MANY_ENTRIES_PER_MINUTE")
+            if p and w["burst_minutes"] >= p["min_burst_minutes"]:
+                fire("MANY_ENTRIES_PER_MINUTE", *a, minutes=w["burst_minutes"], most=w["max_in_minute"], visits=w["visits"], burst_records=w["burst_records"])
+            if rate(P.get("OUTSIDE_ASSIGNED_AREA"), w["outside"], w["visits"]):
+                fire("OUTSIDE_ASSIGNED_AREA", *a, outside=w["outside"], visits=w["visits"], pct=round(100 * w["outside"] / w["visits"]))
+            p = P.get("LATE_SYNC")
+            if p and w["visits"] >= p["min_records"] and w["lag_hours"] * 3600 > p["max_p50_lag_s"]:
+                fire("LATE_SYNC", *a, hours=w["lag_hours"], records=w["visits"])
+            if start and w["given"] and w["visits"] >= start["min_records"] and w["first_given"] > start["latest_start"]:
+                fire("LATE_FIRST_DELIVERY", *a, first=w["first_given"], limit=start["latest_start"], visits=w["visits"])
+
+    for code, r in today:
+        if rate(P.get("REFUSALS_TODAY"), r["refused"], r["visits"]):
+            fire("REFUSALS_TODAY", code, r["area"], refused=r["refused"], visits=r["visits"], pct=round(100 * r["refused"] / r["visits"]))
+    # Stores above facility level (LGA, state) are not the facility supervisor's work: only facilities in F are kept.
+    for s in f["stock"]:
+        code, p, lost = fac_of.get(s["project_id"]), P.get("STOCK_WASTAGE"), s["wasted"] + s["short"]
+        if p and code in F and s["moved"] >= p["min_qty"] and lost / s["moved"] > p["max_rate"]:
+            fire("STOCK_WASTAGE", code, lost=round(lost), moved=s["moved"], pct=round(100 * lost / s["moved"]), product=s["product"])
+    for s in f["stock_count"]:
+        code, p, gap = fac_of.get(s["project_id"]), P.get("STOCK_RECON_GAP"), s["counted"] - s["expected"]
+        if p and code in F and abs(gap) >= p["min_abs"] and (s["expected"] <= 0 or abs(gap) / s["expected"] > p["max_rate"]):
+            fire("STOCK_RECON_GAP", code, gap=abs(gap), counted=s["counted"], expected=s["expected"], product=s["product"])
+    F["_run"] = {"day_no": day_no, "days_left": days_left, "plan": round(100 * plan), "visits_without_facility": unmapped, "expected": expected, "totals": totals}
+    return out, F
+
+
+def actions(sig: list[dict], F: dict, rules: dict, previous: dict, feedback: Feedback | None = None) -> list[dict]:
+    """The penalty changes the plan and the order inside a severity. It never lowers the severity: a rejected plan does not make the problem smaller.
+    One row per facility + rule + place; more than groupAbove places of one rule become one row.
+    previous: (facility, rule, area, worker) -> days in a row up to yesterday."""
+    R, run, feedback = {r["ruleId"]: r for r in rules["rules"]}, F["_run"], feedback or Feedback()
+    groups, everyone = defaultdict(list), len(F) - 1
+    for s in sig:
+        s["days_in_a_row"] = previous.get((s["facility"], s["rule"], s["area"], s["worker"]), 0) + 1
+        groups[(s["facility"], s["rule"])].append(s)
+    seen_in = Counter(rid for _, rid in groups)
+    by = defaultdict(list)
+    for (code, rid), items in groups.items():
+        rule, stake, x = R[rid], STAKE.get(rid), F[code]
+        size = lambda s: s["evidence"].get(stake) or 0
+        items.sort(key=lambda s: (-size(s), -s["days_in_a_row"], s["area"], s["worker"]))
+        for part in ([items] if len(items) > rules.get("groupAbove", 2) else [[s] for s in items]):
+            n, total, streak = len(part), sum(map(size, part)), max(s["days_in_a_row"] for s in part)
+            areas, workers = [s["area"] for s in part if s["area"]], [s["worker"] for s in part if s["worker"]]
+            areas, workers = list(dict.fromkeys(areas)), list(dict.fromkeys(workers))
+            ev = {**part[0]["evidence"], **({stake: total} if stake else {}), "day": run["day_no"], "days_left": run["days_left"], "days_in_a_row": streak,
+                  "coverage": x["coverage"], "forecast": x["forecast"], "n": n, "total": total, "who": _list(workers, _team)}
+            ev["places"] = _list(part[0]["evidence"].get("places") or areas)
+            severity = next((v["severity"] for v in rule.get("levels", []) if _holds(v["when"], ev)), rule["severity"])
+            note, share = "", seen_in[rid] / everyone
+            if rule.get("lowerWhenTargetMet") and x["target"] and x["given_total"] >= x["target"]:
+                severity = "low"
+            if "lowerWhenCommon" in rule and share > rule["lowerWhenCommon"]:
+                severity, note = "low", f" Seen in {round(100 * share)}% of facilities today, so it is not only a local problem."
+            fits = [v for v in rule.get("plansByCause", []) if _holds(v["when"], ev)] + [{"id": "standard", "planOfAction": rule["planOfAction"]}]
+            plan, penalty = feedback.choose(rid, code, fits)
+            say = lambda text, e: text.format(**{k: _fmt(v) for k, v in e.items()})
+            by[code].append({
+                "facility": code, "rule": rid, "severity": severity, "areas": areas, "workers": workers, "places": n, "children": total if stake else 0,
+                "issue": say(rule.get("groupIssue") or rule["issue"], ev) if n > 1 else say(rule["issue"], ev),
+                "detail": "; ".join(say(rule["detail"], {**ev, **s["evidence"]}).rstrip(".") for s in part[:3]) + (f"; and {n - 3} more" if n > 3 else "") + "." + note,
+                "action": say(plan["planOfAction"], ev), "plan_id": plan["id"], "penalty": penalty,
+                "days_in_a_row": streak, "source": "rule", "ai_action": "", "ai_reason": "", "ai_model": "", "prompt_version": "",
+                "evidence": [{k: s[k] for k in ("area", "worker", "days_in_a_row", "evidence")} for s in part]})
+    order = {r["ruleId"]: i for i, r in enumerate(rules["rules"])}
+    for group in by.values():
+        group.sort(key=lambda r: (SEVERITIES.index(r["severity"]), -r["children"] * (1 - r["penalty"]), -r["days_in_a_row"], order[r["rule"]], r["areas"], r["workers"]))
+        for i, r in enumerate(group, 1):
+            r["rank"] = i
+    return [r for group in by.values() for r in group]
+
+
+def labels(code: str, rows: list[dict], F: dict) -> dict:
+    """worker id -> "Team A": the AI never sees a worker id."""
+    ids = {w["worker"] for w in F[code]["teams"] + F[code]["silent"]} | {w for r in rows for w in r["workers"]}
+    return {w: "Team " + (chr(65 + i) if i < 26 else chr(64 + i // 26) + chr(65 + i % 26)) for i, w in enumerate(sorted(ids))}
+
+
+def fact_sheet(code: str, rows: list[dict], F: dict, day: str, feedback: Feedback | None = None) -> dict:
+    """All facts about one facility, for the AI and for the summary. No names, logins or GPS points."""
+    past = {r["rule"]: feedback.for_ai(r["rule"], code) for r in rows if r["severity"] != "low"} if feedback else {}
+    x, run, ward, team = F[code], F["_run"], code.rsplit("_", 1)[0], labels(code, rows, F)
+    near = [y["coverage"] for c, y in F.items() if c not in (code, "_run") and c.rsplit("_", 1)[0] == ward and y["coverage"] is not None]
+
+    def hide(text):
+        for w, name in team.items():
+            text = text.replace(_team(w), name)
+        return text
+    warn = [] if x["target"] else ["No target for this facility, so coverage is not known."]
+    if not x["visits_today"]:
+        warn.append("No records from this facility today.")
+    if x["late_records"]:
+        warn.append(f"{x['late_records']} of today's records arrived more than 24 hours late.")
+    if x["night"]:
+        warn.append(f"{x['night']} of today's records were made between 21:00 and 05:00.")
+    return {"facility": code, "day": day, "campaign_day": run["day_no"], "days_left": run["days_left"], "plan_percent": run["plan"],
+            "target": x["target"], "given_total": x["given_total"], "coverage_percent": x["coverage"], "forecast_percent_at_this_pace": x["forecast"],
+            "ward_average_coverage": round(sum(near) / len(near), 1) if near else None, "given_by_day": dict(sorted(x["by_day"].items())),
+            "children_per_team_today": x["per_team"], "extra_team_days_needed": x["team_days"], "visits_today": x["visits_today"], "refused_today": x["refused_today"],
+            "not_given_other_reason_today": x["not_given_other_today"], "children_dosed_again_today": x["repeats"],
+            "teams_today": [{"team": team[w["worker"]], "children": w["given"], "first_dose": w["first_given"], "community": w["area"],
+                             "community_children_so_far": run["totals"][w["area"]], "community_expected": run["expected"].get(w["area"])}
+                            for w in sorted(x["teams"], key=lambda w: (-w["given"], w["worker"]))[:12]],
+            "teams_with_no_record_today": sorted(team[w["worker"]] for w in x["silent"])[:12],
+            "communities_not_reached": [{"area": a, "expected": n} for a, n in x["unreached"][:6]],
+            "registered_not_given": x["missed"], "registered_not_given_by_community": [{"area": a, "children": n} for a, n in x["missed_areas"][:6]],
+            "warnings": warn,
+            "issues": [{"rank": r["rank"], "rule": r["rule"], "severity": r["severity"], "issue": r["issue"], "detail": hide(r["detail"]),
+                        "areas": r["areas"][:10], "teams": [team[w] for w in r["workers"]][:10], "days_in_a_row": r["days_in_a_row"],
+                        "standard_action": hide(r["action"])} for r in sorted(rows, key=lambda r: r["rank"])],
+            **({"past_feedback": {k: v for k, v in past.items() if v}} if any(past.values()) else {})}
+
+
+def summary(sheet: dict, rows: list[dict]) -> str:
+    """Opening lines of the evening meeting when there is no AI text."""
+    s = sheet
+    text = (f"{s['given_total']:,} of {s['target']:,} children reached ({s['coverage_percent']}%). The plan for today is {s['plan_percent']}%." if s["target"]
+            else f"{s['given_total']:,} children reached so far. This facility has no target in the data.")
+    if s["target"] and s["days_left"]:
+        text += f" At this pace it will end near {s['forecast_percent_at_this_pace']}%."
+    top = min((r for r in rows if r["severity"] != "low"), key=lambda r: r["rank"], default=None)
+    return text + (f" First step for tomorrow: {top['action']}" if top else " No important problem found today.")
+
+
+def named(text: str, names: dict) -> str:
+    """Replace place codes by place names for the reader."""
+    return AREA.sub(lambda m: names.get(m[0]) or m[0], text)
