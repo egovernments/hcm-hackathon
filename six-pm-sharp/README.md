@@ -4,7 +4,9 @@ Every evening a field supervisor has to close the day and set up tomorrow for fi
 
 | File | What it is |
 |---|---|
-| [PLAN.md](PLAN.md) | The problem, what we are building, data sources, build order and open decisions |
+| [docs/intent.md](docs/intent.md) | Why: the problem, the outcome we want, constraints, success criteria S1 to S9, open questions and dated decisions |
+| [docs/spec.md](docs/spec.md) | What: requirements R1 to R16, architecture, data we read, store, API, plan check, tests |
+| [docs/plan.md](docs/plan.md) | How: the changes in waves, each with its proof, the order of work, and where each success criterion is proven |
 | [RECOMMENDATIONS.md](RECOMMENDATIONS.md) | How a recommendation is produced, the rules, follow-up and the plan check |
 | [mock/index.html](mock/index.html) | The frozen design: a clickable web console and twelve phone screens. Open it in a browser |
 | [mock/screens/](mock/screens/) | Screenshots of the main screens |

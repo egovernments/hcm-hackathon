@@ -10,7 +10,14 @@ Every evening a field supervisor has to close the day and set up tomorrow for fi
 - **Not built yet:** the service. No rule runs against real data, and nothing is read from or written to HCM.
 - **Data:** every figure in the mock is a sample value. The repo holds no campaign data and no credentials.
 
-Details: [six-pm-sharp/PLAN.md](six-pm-sharp/PLAN.md) (plan and build order) and [six-pm-sharp/RECOMMENDATIONS.md](six-pm-sharp/RECOMMENDATIONS.md) (how recommendations, follow-up and the plan check work).
+Programme documents, in reading order:
+
+| Document | What it settles |
+|---|---|
+| [six-pm-sharp/docs/intent.md](six-pm-sharp/docs/intent.md) | Why: problem, outcome, constraints, success criteria S1 to S9, open questions, decisions |
+| [six-pm-sharp/docs/spec.md](six-pm-sharp/docs/spec.md) | What: requirements R1 to R16, architecture, data, store, API, plan check, tests |
+| [six-pm-sharp/docs/plan.md](six-pm-sharp/docs/plan.md) | How: changes W0-01 to W3-05, each with its proof, order of work, proof of each criterion |
+| [six-pm-sharp/RECOMMENDATIONS.md](six-pm-sharp/RECOMMENDATIONS.md) | How recommendations, follow-up and the plan check work |
 
 ## run
 
