@@ -43,6 +43,9 @@ class PlantedCampaignTest {
     @Autowired EngineRunner engine;
     @Autowired JdbcClient flags;
 
+    /** Packs counted in the warehouse of an area, where the records say 1,000. */
+    private static final Map<String, Integer> COUNTS = new TreeMap<>();
+
     @DynamicPropertySource
     static void settings(DynamicPropertyRegistry registry) throws IOException {
         postgres = EmbeddedPostgres.start();
@@ -127,9 +130,13 @@ class PlantedCampaignTest {
         String unused = named("received 50 and gave none", "R-LOAD-02");
         move(unused, 50, "ACCEPTED", START - 9 * DAY);
 
+        // Warehouse count: more than 5% and more than 10 packs away from the records
+        COUNTS.put("e2", 949); // of 1,000, in an area with enough visits
+        COUNTS.put("f1", 950);
+
         // Coverage: the round began yesterday, so 40% of the target is expected. More than 20% of that has to be missing.
         cover("e1", 158, "R-SKIP-01"); // 158 of 200 expected
-        cover("e2", 160);
+        cover("e2", 160, "R-COUNT-01");
         cover("e3", 0, "R-SKIP-01");
         EXPECTED.put("d1/b1/f1/", List.of());
     }
@@ -227,7 +234,11 @@ class PlantedCampaignTest {
                 INSERT INTO aa.eg_cm_campaign_details VALUES ('aa', 'CMP-1', 'root', 'ADMIN'), ('aa', 'CMP-2', 'root2', 'ADMIN');
                 INSERT INTO aa.project VALUES ('root', 'aa', NULL, '{}'), ('other', 'aa', 'root2.other', '{}');
                 INSERT INTO aa.project_address VALUES ('other', 'f1');
+                CREATE TABLE aa.stock_reconciliation_log (tenantid text, referenceidtype text, referenceid text, facilityid text,
+                    productvariantid text, calculatedcount int, physicalrecordedcount int, createdtime bigint, isdeleted boolean);
                 """).update();
+        COUNTS.forEach((area, counted) -> hcm.sql("INSERT INTO aa.stock_reconciliation_log VALUES ('aa', 'PROJECT', ?, 'store', 'P1', 1000, ?, ?, false)")
+                .params(area, counted, START + 17 * HOUR).update());
         Map<String, Integer> targets = Map.of("e1", 500, "e2", 500, "e3", 500, "f1", 10, "g1", 10);
         Map<String, String> blocks = Map.of("e", "b3", "f", "b1", "g", "b2");
         targets.forEach((area, target) -> {

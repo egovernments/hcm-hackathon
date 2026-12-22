@@ -41,6 +41,16 @@
   explanation: "After the round closed, {measured}% of the stock this worker received was neither given out nor returned. The limit is {threshold}%."
   innocent_reason: The return may not be recorded yet, or the worker kept the stock for the next round as agreed.
   enabled: true
+# HCM's stock reconciliation saves what the records say and what was counted by hand. This flag is about the area's warehouse.
+- id: R-COUNT-01
+  version: 1
+  check: warehouse_count
+  title: Warehouse count does not match the records
+  severity: medium
+  params: {max_difference_pct: 5, min_units: 10}
+  explanation: "The count in this warehouse differs by {measured} packs from the records. The limit is {threshold}."
+  innocent_reason: A delivery or a return may not be recorded yet, or boxes were counted instead of packs.
+  enabled: true
 - id: R-HOURS-01
   version: 1
   check: outside_hours
