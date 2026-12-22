@@ -46,7 +46,8 @@ class PlantedCampaignTest {
     @DynamicPropertySource
     static void settings(DynamicPropertyRegistry registry) throws IOException {
         postgres = EmbeddedPostgres.start();
-        plant();
+        plantDeliveries();
+        plantStockAndCoverage();
         fill();
         String login = "://postgres:postgres@localhost:" + postgres.getPort() + "/template1";
         registry.add("spring.datasource.url", () -> postgres.getJdbcUrl("postgres", "postgres"));
@@ -72,8 +73,8 @@ class PlantedCampaignTest {
         assertThat(EXPECTED).hasSizeGreaterThan(raised.size() + 15); // the cases that must stay quiet are really there
     }
 
-    /** Every case, with the rules it has to raise. */
-    private static void plant() {
+    /** Every case about the day's records, with the rules it has to raise. */
+    private static void plantDeliveries() {
         // Too many deliveries in a short time: more than 20 within 10 minutes
         burst(worker("21 in under ten minutes", "R-RATE-01"), 21, 29 * SECOND);
         burst(worker("exactly 20 in ten minutes"), 20, 10 * SECOND);
@@ -100,7 +101,9 @@ class PlantedCampaignTest {
         task(worker("a record took exactly 24 hours"), "f1", "slow2", GIVEN, START + 12 * HOUR + 1, START + 36 * HOUR + 1, "1", 1);
         issue(yesterday("nothing sent all day", "f1", "R-SYNC-01"), 10);
         for (int i = 0; i < 3; i++) issue(yesterday("the whole block rests " + i, "g1"), 10);
+    }
 
+    private static void plantStockAndCoverage() {
         // More stock given out than received: over 5% and at least 10 packs, or a product never received
         issue(gave("12 packs more", 52, "R-LOAD-01"), 40);
         issue(gave("9 packs more", 49), 40);
