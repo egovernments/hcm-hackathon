@@ -2,6 +2,11 @@ import express from 'express';
 
 import { duplicateCheckHandler } from './duplicate/route';
 import { healthHandler } from './health';
+import {
+  analyseVisitHandler,
+  confirmVisitHandler,
+  skipVisitHandler,
+} from './visit/route';
 import { WEB_ROOT } from './paths';
 import { getHcmClient, hcmClientReason } from './hcm';
 import { loadDotEnv } from './hcm/env';
@@ -27,6 +32,13 @@ export function createApp(): express.Express {
   // M5. Answers before the worker starts talking, so it is mounted with the
   // rest of the API rather than behind anything that could add latency.
   app.post('/api/duplicate/check', duplicateCheckHandler);
+
+  // The visit itself. `analyse` proposes and writes nothing; `confirm` is the
+  // only call that writes to HCM, and only after the worker said "dastak
+  // confirm". `skip` is the shortcut for a door with nothing to learn.
+  app.post('/api/visit/analyse', analyseVisitHandler);
+  app.post('/api/visit/confirm', confirmVisitHandler);
+  app.post('/api/visit/skip', skipVisitHandler);
 
   // The phone web app.
   app.use('/', express.static(WEB_ROOT, { index: 'index.html', maxAge: 0 }));

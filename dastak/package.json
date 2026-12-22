@@ -5,7 +5,7 @@
   "description": "Dastak - phone-first, hands-free door-to-door capture for health campaign field workers",
   "license": "MIT",
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "main": "dist/server/index.js",
   "scripts": {
