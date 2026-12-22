@@ -1,0 +1,75 @@
+name: FieldWatch engine
+
+# Builds, tests and scans the engine on every pull request into our team branch, and again after the merge.
+on:
+  push:
+    branches: [unknown]
+    paths:
+      - team-unknown/fieldwatch/**
+      - .github/workflows/fieldwatch-engine.yml
+  pull_request:
+    branches: [unknown]
+    paths:
+      - team-unknown/fieldwatch/**
+      - .github/workflows/fieldwatch-engine.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  # A newer push replaces the run of a pull request. After a merge every run finishes, also when merges follow each other quickly.
+  group: fieldwatch-engine-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
+
+env:
+  ENGINE: team-unknown/fieldwatch
+
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          sparse-checkout: ${{ env.ENGINE }} # the repository carries the whole HCM snapshot
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: maven
+          cache-dependency-path: ${{ env.ENGINE }}/pom.xml
+      - name: Tests, linter and code analysis
+        working-directory: ${{ env.ENGINE }}
+        run: mvn -B -ntp verify
+
+      # The scan of eGov's shared build (DIGIT-DevOps, reusable-build.yaml): same tool, same settings, only a critical problem stops it.
+      - name: Known security problems in our libraries
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        env:
+          TRIVY_OFFLINE_SCAN: 'true'
+          TRIVY_TIMEOUT: 15m
+        with:
+          scan-type: rootfs
+          scan-ref: ${{ env.ENGINE }}/target
+          scanners: vuln,secret
+          severity: CRITICAL,HIGH,MEDIUM
+          format: table
+          exit-code: '0'
+          hide-progress: true
+          trivyignores: ${{ env.ENGINE }}/.trivyignore.yaml
+      - name: Stop on a critical problem without a written reason
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        env:
+          TRIVY_OFFLINE_SCAN: 'true'
+          TRIVY_TIMEOUT: 15m
+        with:
+          scan-type: rootfs
+          scan-ref: ${{ env.ENGINE }}/target
+          scanners: vuln,secret
+          severity: CRITICAL
+          format: table
+          exit-code: '1'
+          hide-progress: true
+          skip-setup-trivy: true
+          trivyignores: ${{ env.ENGINE }}/.trivyignore.yaml
