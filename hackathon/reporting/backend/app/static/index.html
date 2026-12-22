@@ -12,8 +12,10 @@
   <button id="manual" type="button">Start without chat</button></p>
 <div id="scope">
   <label>Tenant <input id="tenant" size="8" autocomplete="off"></label>
-  <label>Campaign number <input id="campaign" size="28" autocomplete="off"></label>
+  <label>Campaign number <input id="campaign" size="56" list="campaigns" autocomplete="off" placeholder="Pick or type"></label>
+  <datalist id="campaigns"></datalist>
   <button id="use" type="button">Use this campaign</button>
+  <div id="found" aria-live="polite"></div>
   <div id="covers" aria-live="polite"></div>
 </div>
 <div id="log" aria-live="polite"></div>

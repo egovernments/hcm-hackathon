@@ -298,3 +298,21 @@ def test_export_endpoint_names_the_file_without_campaign_details(monkeypatch):
     assert response.status_code == 200
     assert response.headers["content-disposition"].startswith('attachment; filename="distribution-')
     assert client.post("/reports/export?format=pdf", json={"columns": ["ward"]}).status_code == 422
+
+
+def test_campaigns_are_listed_with_their_names(monkeypatch):
+    answers = [
+        [{"campaign": "N-1", "latest_cycle": 1, "last_date": "2026-01-01"}],
+        [{"campaign": "N-1", "name": "Name"}],
+    ]
+    monkeypatch.setattr(report.clickhouse, "query", lambda sql, params=None: answers.pop(0))
+    assert report.list_campaigns("t")[0]["name"] == "Name"
+
+
+def test_campaign_list_needs_only_a_valid_tenant(monkeypatch):
+    asked = []
+    monkeypatch.setattr(report, "list_campaigns", lambda tenant: asked.append(tenant) or [])
+    client = TestClient(app, base_url="http://localhost")
+    assert client.get("/campaigns", headers={"X-Tenant-Id": "so"}).status_code == 200
+    assert client.get("/campaigns", headers={"X-Tenant-Id": "x' OR 1=1"}).status_code == 422
+    assert asked == ["so"]

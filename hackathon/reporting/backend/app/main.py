@@ -88,6 +88,12 @@ Tenant = Header(default=None, alias="X-Tenant-Id")
 Campaign = Header(default=None, alias="X-Campaign-Number")
 
 
+@app.get("/campaigns")
+def campaigns(tenant: str | None = Tenant):
+    """The campaigns a tenant can choose from. When sign-in exists, limit this to the user's own."""
+    return _guard(lambda: report.list_campaigns(scope.tenant_only(tenant)))
+
+
 @app.get("/campaign")
 def campaign(tenant: str | None = Tenant, number: str | None = Campaign):
     """Check a tenant and campaign, and say what they cover."""

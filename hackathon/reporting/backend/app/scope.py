@@ -24,5 +24,13 @@ def use(tenant: str | None, campaign: str | None) -> tuple[str, str]:
     return chosen
 
 
+def tenant_only(tenant: str | None) -> str:
+    """A tenant on its own, to list its campaigns."""
+    chosen = (tenant or config.TENANT).strip()
+    if not VALID.match(chosen):
+        raise ValueError("Enter a tenant, using letters, numbers, dots or dashes.")
+    return chosen
+
+
 def current() -> tuple[str, str]:
     return _current.get() or (config.TENANT, config.CAMPAIGN)

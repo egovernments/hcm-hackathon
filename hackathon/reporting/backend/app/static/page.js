@@ -148,8 +148,40 @@ async function useCampaign(headers) {
     log.replaceChildren();
   } catch (e) { scope = previous; throw e; }
 }
-field('use').onclick = () => guarded(() => useCampaign({ 'X-Tenant-Id': field('tenant').value.trim(), 'X-Campaign-Number': field('campaign').value.trim() }));
-useCampaign({}).catch(e => say('', e.message));
+// The box shows "name (number)"; only the number is sent. A typed number works too.
+let campaignLabels = new Map();
+const campaignNumber = text => (/\(([^()]*)\)\s*$/.exec(text)?.[1] ?? text).trim();
+function showLabel() {
+  const number = campaignNumber(field('campaign').value);
+  if (campaignLabels.has(number)) field('campaign').value = campaignLabels.get(number);
+}
+
+// Fill the campaign choices for the tenant typed in.
+async function listCampaigns(tenant) {
+  const list = field('campaigns'), found = field('found');
+  list.replaceChildren();
+  if (!tenant) { found.textContent = ''; return; }
+  found.textContent = 'Finding campaigns…';
+  try {
+    const res = await fetch('/campaigns', { headers: { 'X-Tenant-Id': tenant } });
+    if (!res.ok) throw new Error();
+    const rows = await res.json();
+    if (tenant !== field('tenant').value.trim()) return;  // the tenant changed while waiting
+    campaignLabels = new Map(rows.map(c => [c.campaign, c.name ? c.name + ' (' + c.campaign + ')' : c.campaign]));
+    list.replaceChildren(...rows.map(c =>
+      el('option', { value: campaignLabels.get(c.campaign) }, 'Cycle ' + c.latest_cycle + ', data to ' + c.last_date)));
+    showLabel();
+    found.textContent = rows.length
+      ? rows.length + ' campaigns with delivery data. Clear the campaign box to see them all.'
+      : 'No campaigns with delivery data for this tenant.';
+  } catch { found.textContent = 'Could not list campaigns. You can still type the number.'; }
+}
+field('tenant').onchange = () => {
+  field('campaign').value = '';
+  listCampaigns(field('tenant').value.trim());
+};
+field('use').onclick = () => guarded(() => useCampaign({ 'X-Tenant-Id': field('tenant').value.trim(), 'X-Campaign-Number': campaignNumber(field('campaign').value) }).then(showLabel));
+useCampaign({}).then(() => listCampaigns(field('tenant').value)).catch(e => say('', e.message));
 document.getElementById('manual').onclick = () => guarded(async () =>
   showPreview(await api('/reports/preview', { title: 'Coverage by ward', columns: ['ward', 'target', 'reached', 'coverage_pct'], sort: [{ key: 'coverage_pct', dir: 'asc' }] })));
 api('/datasets').then(d => { datasets = Object.fromEntries(d.map(x => [x.key, x.columns])); }).catch(e => say('', e.message));

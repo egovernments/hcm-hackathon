@@ -9,7 +9,7 @@
 body { font: 16px/1.5 system-ui, sans-serif; max-width: 960px; margin: 0 auto; padding: 24px 16px 120px;
   background: var(--bg); color: var(--text); }
 h1 { font-size: 1.6rem; margin: 0 0 4px; }
-em, #covers { color: var(--muted); }
+em, #covers, #found { color: var(--muted); }
 #scope { margin-bottom: 8px; }
 .msg { margin: 12px 0; padding: 14px 16px; background: var(--card); border: 1px solid var(--line);
   border-radius: 12px; box-shadow: 0 1px 2px rgb(0 0 0 / 6%); }
@@ -22,6 +22,7 @@ button:disabled { opacity: .5; cursor: default; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #send { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
 input[type=text], #scope input { padding: 8px 10px; }
+#campaign { max-width: 100%; }
 .scroll { overflow: auto; max-height: 420px; border: 1px solid var(--line); border-radius: 8px; margin: 8px 0; }
 table { border-collapse: collapse; width: 100%; font-size: .9rem; font-variant-numeric: tabular-nums; }
 th, td { border-bottom: 1px solid var(--line); padding: 6px 10px; text-align: left; white-space: nowrap; }
