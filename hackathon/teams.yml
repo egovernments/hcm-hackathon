@@ -70,6 +70,7 @@
     - { name: Rahul Jose,            github: null }
     - { name: Elzan,                 github: null }
     - { name: Karthikeyan,           github: null }
+    - { name: Kanav Dwevedi,           github: KDwevedi }
 
 - slug: exception-handlers
   name: Exception Handlers
