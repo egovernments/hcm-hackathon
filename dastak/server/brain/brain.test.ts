@@ -141,6 +141,23 @@ test('sop gaps block only when the SOP file marks the step ifMissed blocking', (
   assert.equal(out[1]!.blocking, false);
 });
 
+test('dose watched and health talk are advisory: no delivery checklist in HCM for this campaign', () => {
+  const scenario = config.sopScenarios.find((s) => s.id === 'normal_delivery')!;
+  const dose = scenario.requiredActions.find((s) => s.item.includes('watched by the worker'))!;
+  const talk = scenario.requiredActions.find((s) => s.item === 'Give the health talk')!;
+  assert.equal(dose.ifMissed, 'advisory');
+  assert.equal(talk.ifMissed, 'advisory');
+  const out = enforceGapRules(
+    [
+      gap({ type: 'sop', blocking: true, item: dose.item, spoken: 'watch the dose' }),
+      gap({ type: 'sop', blocking: true, item: talk.item, spoken: 'give the health talk' }),
+    ],
+    config,
+    scenario,
+  );
+  assert.deepEqual(out.map((g) => g.blocking), [false, false]);
+});
+
 test('delivery and evidence gaps never block', () => {
   const out = enforceGapRules(
     [

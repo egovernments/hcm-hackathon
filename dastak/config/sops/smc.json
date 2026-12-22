@@ -40,7 +40,8 @@
         },
         {
           "item": "Give today's dose for the age band (SPAQ 1 for 3-11 months, SPAQ 2 for 12-59 months), watched by the worker",
-          "ifMissed": "blocking"
+          "ifMissed": "advisory",
+          "_note": "Advisory since 22 Dec 2026: HCM has no delivery checklist for this campaign. Read out once, never stops the visit."
         },
         {
           "item": "Hand over the tablets for days 2 and 3",
@@ -48,7 +49,8 @@
         },
         {
           "item": "Give the health talk",
-          "ifMissed": "blocking"
+          "ifMissed": "advisory",
+          "_note": "Advisory since 22 Dec 2026: HCM has no delivery checklist for this campaign. Read out once, never stops the visit."
         }
       ],
       "messages": [

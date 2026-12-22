@@ -1,6 +1,6 @@
 {
   "name": "h02_normal_delivery_step_missed",
-  "description": "H2: normal delivery with the health talk left out - a required checklist item, blocking. Round 2 gives the talk and the visit goes all clear.",
+  "description": "H2: normal delivery with the health talk left out. Advisory since 22 Dec 2026 (HCM has no delivery checklist for this campaign): read out once, never stops the visit. Round 2 gives the talk anyway.",
   "capture": {
     "visitId": "fx-h02",
     "workerId": "worker-kb-01",
@@ -26,14 +26,14 @@
       "Rekha",
       "Diya"
     ],
-    "allClear": false,
+    "allClear": true,
     "misses": [
       {
         "keywords": [
           "health talk",
           "messages"
         ],
-        "blocking": true
+        "blocking": false
       }
     ],
     "deliveries": [
