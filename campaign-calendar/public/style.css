@@ -62,3 +62,5 @@ fieldset { border: 1px solid var(--line); border-radius: .3rem; margin: 0 0 .75r
 @media (max-width: 40rem) { .top, .filters, main { padding-left: .75rem; padding-right: .75rem; } .legend { margin-left: 0; } .bar { padding: 0 .2rem; font-size: .75rem; } }
 summary { cursor: pointer; padding: .4rem 0; font-weight: 600; }
 details .cards { margin-top: .4rem; }
+.legend.key { margin: .75rem 0 0; }
+.legend.key i { border: 1px solid #b8b8b8; } .legend .none { background: #fff; }
