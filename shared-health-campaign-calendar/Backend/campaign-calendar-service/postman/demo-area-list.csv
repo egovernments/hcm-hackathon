@@ -1,0 +1,14 @@
+Country,Province,District,Administrative Post,Service Boundary Code
+Nigeria,,,,NIGERIA_NI
+Nigeria,Plateau,,,NIGERIA_NI_09_PLATEAU
+Nigeria,Plateau,Jos North,,NIGERIA_NI_09_16_JOS_NORTH
+Nigeria,Plateau,Jos North,Gangare,NIGERIA_NI_09_16_11_GANGARE
+Nigeria,Plateau,Jos North,Garba Daho,NIGERIA_NI_09_16_17_GARBA_DAHO
+Nigeria,Plateau,Jos North,Jenta Adamu,NIGERIA_NI_09_16_19_JENTA_ADAMU
+Nigeria,Plateau,Jos South,,NIGERIA_NI_09_15_JOS_SOUTH
+Nigeria,Plateau,Bassa,,NIGERIA_NI_09_09_BASSA
+Nigeria,Kogi,,,NIGERIA_NI_03_KOGI
+Nigeria,Kogi,Bassa,,NIGERIA_NI_03_04_BASSA
+Nigeria,Nasarawa,,,NIGERIA_NI_08_NASARAWA
+Nigeria,Nasarawa,Kokona,,NIGERIA_NI_08_07_KOKONA
+Nigeria,Nasarawa,Kokona,Bassa,NIGERIA_NI_08_07_03_BASSA

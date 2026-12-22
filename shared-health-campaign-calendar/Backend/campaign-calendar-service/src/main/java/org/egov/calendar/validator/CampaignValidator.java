@@ -1,0 +1,189 @@
+package org.egov.calendar.validator;
+
+import lombok.RequiredArgsConstructor;
+import org.egov.calendar.config.CalendarProperties;
+import org.egov.calendar.exception.CustomException;
+import org.egov.calendar.web.models.BoundaryRef;
+import org.egov.calendar.web.models.CampaignDetails;
+import org.egov.calendar.web.models.CampaignSearchCriteria;
+import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.egov.calendar.exception.ErrorCodes.*;
+
+/** Checks requests and reports every problem at once. */
+@Component
+@RequiredArgsConstructor
+public class CampaignValidator {
+
+    public static final int MAX_SEARCH_LIMIT = 200;
+
+    private final CalendarProperties properties;
+
+    /** For a clash check: no id or name is needed. */
+    public void validateForCheck(CampaignDetails details) {
+        Map<String, String> errors = new LinkedHashMap<>();
+        validateCommon(details, errors);
+        throwIfAny(errors);
+    }
+
+    /** For saving: the id (in the system it came from) and the name are required as well. */
+    public void validateForUpsert(CampaignDetails details) {
+        validateForUpsert(details, false);
+    }
+
+    /**
+     * @param idOptional true when a partner adds a campaign by hand: an id is made for it when none is given
+     */
+    public void validateForUpsert(CampaignDetails details, boolean idOptional) {
+        Map<String, String> errors = new LinkedHashMap<>();
+        validateCommon(details, errors);
+        if (details != null) {
+            if (!idOptional && !StringUtils.hasText(details.getId())) {
+                errors.put(INVALID_CAMPAIGN_ID, "CampaignDetails.id (the campaign's id in HCM or the system it comes from) "
+                        + "is required to save a campaign");
+            }
+            if (!StringUtils.hasText(details.getCampaignName())) {
+                errors.put(INVALID_CAMPAIGN_NAME, "CampaignDetails.campaignName is required to save a campaign");
+            }
+        }
+        throwIfAny(errors);
+    }
+
+    public void validateSearch(CampaignSearchCriteria criteria) {
+        Map<String, String> errors = new LinkedHashMap<>();
+        if (criteria == null) {
+            throw new CustomException(MISSING_SEARCH_CRITERIA, "SearchCriteria is required");
+        }
+        if ((criteria.getArea() != null && criteria.getArea().length() > 1000)
+                || (criteria.getCountry() != null && criteria.getCountry().length() > 64)) {
+            errors.put(INVALID_FIELD_LENGTH, "SearchCriteria.area (at most 1000 characters) or country (at most 64) is too long");
+        }
+        if (criteria.getLimit() != null && (criteria.getLimit() < 1 || criteria.getLimit() > MAX_SEARCH_LIMIT)) {
+            errors.put(INVALID_PAGINATION, "SearchCriteria.limit must be between 1 and " + MAX_SEARCH_LIMIT);
+        }
+        if (criteria.getOffset() != null && criteria.getOffset() < 0) {
+            errors.put(INVALID_PAGINATION, "SearchCriteria.offset must not be negative");
+        }
+        if (criteria.getFromDate() != null && criteria.getToDate() != null
+                && criteria.getToDate() < criteria.getFromDate()) {
+            errors.put(INVALID_DATES, "SearchCriteria.toDate must not be before fromDate");
+        }
+        throwIfAny(errors);
+    }
+
+    private void validateCommon(CampaignDetails d, Map<String, String> errors) {
+        if (d == null) {
+            throw new CustomException(MISSING_CAMPAIGN_DETAILS, "CampaignDetails is required");
+        }
+        if (!StringUtils.hasText(d.getProjectType())) {
+            errors.put(INVALID_PROJECT_TYPE, "CampaignDetails.projectType is required");
+        }
+        checkLength(errors, "tenantId", d.getTenantId(), 64);
+        checkLength(errors, "id", d.getId(), 128);
+        checkLength(errors, "campaignNumber", d.getCampaignNumber(), 128);
+        checkLength(errors, "campaignName", d.getCampaignName(), 512);
+        checkLength(errors, "projectType", d.getProjectType(), 128);
+        checkLength(errors, "hierarchyType", d.getHierarchyType(), 128);
+        checkLength(errors, "sourceSystem", d.getSourceSystem(), 32);
+        checkLength(errors, "organisationName", d.getOrganisationName(), 256);
+        checkLength(errors, "seriesId", d.getSeriesId(), 128);
+        if (d.getStage() != null && !d.getStage().isBlank()
+                && !List.of("PLANNED", "CONFIRMED").contains(d.getStage().trim().toUpperCase(java.util.Locale.ROOT))) {
+            errors.put(INVALID_STAGE, "CampaignDetails.stage must be PLANNED (dates may still change) or CONFIRMED "
+                    + "(dates settled). Ongoing and completed are worked out from the dates.");
+        }
+        if (d.getInterventions() != null) {
+            if (d.getInterventions().size() > MAX_INTERVENTIONS) {
+                errors.put(INVALID_INTERVENTIONS, "CampaignDetails.interventions has more than " + MAX_INTERVENTIONS + " entries");
+            } else if (d.getInterventions().stream().anyMatch(i -> i != null && i.trim().length() > 128)) {
+                errors.put(INVALID_INTERVENTIONS, "Each of CampaignDetails.interventions must be at most 128 characters");
+            }
+        }
+        validateTagsAndLink(d, errors);
+
+        if (d.getStartDate() == null || d.getEndDate() == null) {
+            errors.put(INVALID_DATES, "CampaignDetails.startDate and endDate (epoch milliseconds) are required");
+        } else if (d.getStartDate() <= 0 || d.getEndDate() <= 0) {
+            errors.put(INVALID_DATES, "CampaignDetails.startDate and endDate must be positive epoch milliseconds");
+        } else if (d.getEndDate() < d.getStartDate()) {
+            errors.put(INVALID_DATES, "CampaignDetails.endDate must not be before startDate");
+        }
+
+        if (d.getAreas() != null && !d.getAreas().isEmpty()) {
+            // places by name (partners, or HCM when it sends names): checked against the area list when saved
+            if (d.getAreas().size() > properties.getClash().getMaxBoundaries()) {
+                errors.put(INVALID_BOUNDARIES, "CampaignDetails.areas has " + d.getAreas().size()
+                        + " entries; the limit is " + properties.getClash().getMaxBoundaries());
+            }
+            if (d.getBoundaries() != null && !d.getBoundaries().isEmpty()) {
+                validateBoundaries(d.getBoundaries(), errors);
+            }
+        } else {
+            validateBoundaries(d.getBoundaries(), errors);
+        }
+        // deliveryRules and their cycles are accepted as HCM sends them and ignored: only the campaign dates count
+    }
+
+    private void validateBoundaries(List<BoundaryRef> boundaries, Map<String, String> errors) {
+        if (boundaries == null || boundaries.isEmpty()) {
+            errors.put(INVALID_BOUNDARIES, "Give the campaign's places: CampaignDetails.areas (name paths such as "
+                    + "[\"Nigeria\", \"Plateau\", \"Jos North\"]) or CampaignDetails.boundaries (HCM codes)");
+            return;
+        }
+        int max = properties.getClash().getMaxBoundaries();
+        if (boundaries.size() > max) {
+            errors.put(INVALID_BOUNDARIES, "CampaignDetails.boundaries has " + boundaries.size()
+                    + " entries; the limit is " + max);
+            return;
+        }
+        for (int i = 0; i < boundaries.size(); i++) {
+            BoundaryRef b = boundaries.get(i);
+            if (b == null || !StringUtils.hasText(b.getCode()) || !StringUtils.hasText(b.getType())) {
+                errors.put(INVALID_BOUNDARIES, "CampaignDetails.boundaries[" + i + "] needs a code and a type");
+                return;
+            }
+            if (b.getCode().length() > 256 || b.getType().length() > 128) {
+                errors.put(INVALID_BOUNDARIES, "CampaignDetails.boundaries[" + i + "] code or type is too long");
+                return;
+            }
+        }
+    }
+
+    public static final int MAX_TAGS = 20;
+    public static final int MAX_INTERVENTIONS = 20;
+    public static final int MAX_TAG_LENGTH = 50;
+
+    private static void validateTagsAndLink(CampaignDetails d, Map<String, String> errors) {
+        if (d.getTags() != null) {
+            if (d.getTags().size() > MAX_TAGS) {
+                errors.put(INVALID_TAGS, "CampaignDetails.tags has more than " + MAX_TAGS + " entries");
+            } else if (d.getTags().stream().anyMatch(t -> t != null && t.trim().length() > MAX_TAG_LENGTH)) {
+                errors.put(INVALID_TAGS, "Each tag must be at most " + MAX_TAG_LENGTH + " characters");
+            }
+        }
+        if (StringUtils.hasText(d.getPlanUrl())) {
+            String url = d.getPlanUrl().trim();
+            if (url.length() > 1000 || !(url.startsWith("https://") || url.startsWith("http://")) || url.contains(" ")) {
+                errors.put(INVALID_PLAN_URL, "CampaignDetails.planUrl must be a web link starting with https:// "
+                        + "(at most 1000 characters)");
+            }
+        }
+    }
+
+    private static void checkLength(Map<String, String> errors, String field, String value, int max) {
+        if (value != null && value.length() > max) {
+            errors.putIfAbsent(INVALID_FIELD_LENGTH, "CampaignDetails." + field + " is longer than " + max + " characters");
+        }
+    }
+
+    private static void throwIfAny(Map<String, String> errors) {
+        if (!errors.isEmpty()) {
+            throw new CustomException(errors);
+        }
+    }
+}

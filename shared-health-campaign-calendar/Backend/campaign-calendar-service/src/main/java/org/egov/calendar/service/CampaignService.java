@@ -1,0 +1,202 @@
+package org.egov.calendar.service;
+
+import lombok.RequiredArgsConstructor;
+import org.egov.calendar.config.CalendarProperties;
+import org.egov.calendar.domain.CampaignStatus;
+import org.egov.calendar.domain.StoredCampaign;
+import org.egov.calendar.exception.CustomException;
+import org.egov.calendar.exception.ErrorCodes;
+import org.egov.calendar.repository.CampaignRepository;
+import org.egov.calendar.validator.CampaignValidator;
+import org.egov.calendar.web.models.CalendarCampaign;
+import org.egov.calendar.web.models.CampaignCalendarResponse;
+import org.egov.calendar.web.models.CampaignDetails;
+import org.egov.calendar.web.models.CampaignSearchCriteria;
+import org.egov.calendar.web.models.CampaignSearchResponse;
+import org.egov.calendar.web.models.ClashCheckResponse;
+import org.egov.calendar.web.models.ClashResult;
+import org.egov.calendar.web.models.RequestInfo;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+@Service
+@RequiredArgsConstructor
+public class CampaignService {
+
+    private static final int DEFAULT_SEARCH_LIMIT = 50;
+
+    static final String CREATED = "CREATED";
+    static final String UPDATED = "UPDATED";
+
+    private final CampaignValidator validator;
+    private final CampaignMapper mapper;
+    private final CampaignRepository repository;
+    private final ClashService clashService;
+    private final SavedClashService savedClashService;
+    private final TelemetryService telemetry;
+    private final CampaignLookup campaignLookup;
+    private final CalendarProperties properties;
+
+    /**
+     * A campaign just created in HCM (or added by a partner) goes into the calendar. Refused (409) when the same
+     * campaign (source system and its id there) is already there: use {@link #syncToCalendar} for changes.
+     */
+    @Transactional
+    public CampaignCalendarResponse addToCalendar(RequestInfo requestInfo, CampaignDetails details) {
+        return save(requestInfo, details, true);
+    }
+
+    /**
+     * A campaign changed in HCM (dates, areas, interventions, stage, status): the calendar copy is replaced by
+     * what is sent and its clashes are checked again. A campaign not yet in the calendar is added, so an
+     * edit is never lost.
+     */
+    @Transactional
+    public CampaignCalendarResponse syncToCalendar(RequestInfo requestInfo, CampaignDetails details) {
+        return save(requestInfo, details, false);
+    }
+
+    /**
+     * Saves the campaign, checks it against the others and keeps its saved clashes up to date, all in one
+     * transaction.
+     * <ul>
+     *   <li>Planned or active: clashes found are saved; earlier ones no longer found are closed.</li>
+     *   <li>Draft: the check is shown as a preview only; its earlier clashes are closed.</li>
+     *   <li>Cancelled, failed or completed: not checked; its earlier clashes are closed.</li>
+     * </ul>
+     */
+    private CampaignCalendarResponse save(RequestInfo requestInfo, CampaignDetails details, boolean addOnly) {
+        String source = details == null ? null : CampaignMapper.sourceSystem(details);
+        // a partner adding a campaign by hand may have no id of their own: one is made for them
+        boolean idOptional = addOnly && !CampaignMapper.DEFAULT_SOURCE_SYSTEM.equals(source);
+        validator.validateForUpsert(details, idOptional);
+        if (!org.springframework.util.StringUtils.hasText(details.getId())) {
+            details.setId("CAL-" + UUID.randomUUID());
+        }
+        String externalId = details.getId().trim();
+        details.setId(externalId);
+        // areas are checked before anything is written, so a wrong name changes nothing
+        ClashService.Resolved resolved = clashService.resolve(details);
+        String countryKey = resolved.places().countryKey();
+        StoredCampaign toSave = mapper.toStored(details, externalId, System.currentTimeMillis()).toBuilder()
+                .countryKey(countryKey).build();
+        // one save at a time, so two campaigns saved together still find each other
+        repository.lockForSave();
+
+        StoredCampaign before = repository.findIdBySource(source, externalId)
+                .map(repository::findById)
+                .orElse(null);
+        if (addOnly && before != null) {
+            throw new CustomException(ErrorCodes.CAMPAIGN_ALREADY_IN_CALENDAR,
+                    "Campaign " + externalId + " is already in the calendar. "
+                            + "Use /v1/campaign/syncToCalendar to update it.", HttpStatus.CONFLICT);
+        }
+
+        UUID id = repository.upsert(toSave, mapper.additionalDetailsJson(details), CampaignMapper.boundaryRows(details));
+        repository.savePlaces(id, countryKey, resolved.places().areaMode() ? resolved.places().listed() : List.of(),
+                resolved.places().indexKeys());
+        CampaignStatus status = CampaignStatus.valueOf(toSave.getStatus());
+        String scope = TelemetryService.scope(countryKey);
+
+        ClashCheckResponse check;
+        List<UUID> closed;
+        if (status == CampaignStatus.PLANNED || status == CampaignStatus.ACTIVE) {
+            // full list of shared areas is saved; the response is trimmed below
+            ClashService.CheckRun run = clashService.run(requestInfo, details, resolved, id, false, Integer.MAX_VALUE);
+            check = run.response();
+            closed = savedClashService.recordForCampaign(id, scope, status, check.getResults(), run.complete());
+        } else if (status == CampaignStatus.DRAFT) {
+            check = clashService.run(requestInfo, details, resolved, id, false, Integer.MAX_VALUE).response();
+            closed = savedClashService.recordForCampaign(id, scope, status, List.of(), true);
+            ClashService.addWarning(check, ClashService.warning(ClashService.WARN_DRAFT_PREVIEW_ONLY, java.util.Map.of(),
+                    "This is a draft: the flags above are a preview and are not saved until it is published."));
+        } else {
+            check = clashService.notChecked(requestInfo, resolved.setting(), status.name());
+            closed = savedClashService.recordForCampaign(id, scope, status, List.of(), true);
+        }
+        trimSharedBoundaries(check.getResults());
+
+        java.util.Map<String, Object> event = new java.util.LinkedHashMap<>();
+        event.put("status", toSave.getStatus());
+        if (before != null) {
+            event.put("datesChanged", before.getStartDate() != toSave.getStartDate()
+                    || before.getEndDate() != toSave.getEndDate());
+            event.put("statusChanged", !before.getStatus().equals(toSave.getStatus()));
+        }
+        telemetry.record(scope, before == null ? TelemetryService.CAMPAIGN_ADDED : TelemetryService.CAMPAIGN_UPDATED,
+                id, null, toSave.getSourceSystem(), event);
+
+        CampaignCalendarResponse.CampaignCalendarResponseBuilder response = CampaignCalendarResponse.builder()
+                .responseInfo(ResponseInfoFactory.create(requestInfo, true))
+                .action(before == null ? CREATED : UPDATED)
+                .campaign(mapper.toApiNow(repository.findById(id)))
+                .closedClashIds(closed.isEmpty() ? null : closed.stream().map(UUID::toString).toList())
+                .clashCheck(check);
+        if (before != null) {
+            response.previousStartDate(before.getStartDate())
+                    .previousEndDate(before.getEndDate())
+                    .previousStatus(before.getStatus());
+        }
+        return response.build();
+    }
+
+    /**
+     * One campaign with all its areas and its open flags. {@code id} is this service's id, or the id in the
+     * system it came from (with sourceSystem when it is not HCM).
+     */
+    public org.egov.calendar.web.models.CampaignDetailResponse detail(String id, String sourceSystem) {
+        StoredCampaign campaign = campaignLookup.find(id.trim(), sourceSystem);
+        if (campaign == null) {
+            throw new CustomException(ErrorCodes.CAMPAIGN_NOT_FOUND, "No campaign with id " + id, HttpStatus.NOT_FOUND);
+        }
+        List<org.egov.calendar.web.models.BoundaryRef> boundaries = repository.findBoundaries(campaign.getId()).stream()
+                .map(b -> org.egov.calendar.web.models.BoundaryRef.builder().code(b[0]).type(b[1]).build())
+                .toList();
+        List<org.egov.calendar.domain.ClashStatus> open = java.util.Arrays.stream(org.egov.calendar.domain.ClashStatus.values())
+                .filter(s -> s != org.egov.calendar.domain.ClashStatus.RESOLVED).toList();
+        var clashes = savedClashService.search(null, org.egov.calendar.web.models.ClashSearchCriteria.builder()
+                .campaignIds(List.of(campaign.getId().toString()))
+                .statuses(open)
+                .limit(org.egov.calendar.validator.ClashValidator.MAX_LIMIT)
+                .build()).getClashes();
+        StoredCampaign withCount = campaign.toBuilder().boundaryCount(boundaries.size()).build();
+        return org.egov.calendar.web.models.CampaignDetailResponse.builder()
+                .responseInfo(ResponseInfoFactory.create(null, true))
+                .campaign(mapper.toApiNow(withCount))
+                .areas(repository.findListedAreas(List.of(campaign.getId())).getOrDefault(campaign.getId(), List.of())
+                        .stream().map(org.egov.calendar.service.match.PlaceResolver.Listed::key).sorted().toList())
+                .boundaries(boundaries)
+                .clashes(clashes)
+                .calendarFilePath("/v1/calendar/campaign/" + campaign.getId() + ".ics")
+                .build();
+    }
+
+    public CampaignSearchResponse search(RequestInfo requestInfo, CampaignSearchCriteria criteria) {
+        validator.validateSearch(criteria);
+        int limit = criteria.getLimit() != null ? criteria.getLimit() : DEFAULT_SEARCH_LIMIT;
+        int offset = criteria.getOffset() != null ? criteria.getOffset() : 0;
+        List<CalendarCampaign> campaigns = repository.search(criteria, limit, offset).stream()
+                .map(mapper::toApiNow)
+                .toList();
+        return CampaignSearchResponse.builder()
+                .responseInfo(ResponseInfoFactory.create(requestInfo, true))
+                .campaigns(campaigns)
+                .totalCount(repository.count(criteria))
+                .build();
+    }
+
+    private void trimSharedBoundaries(List<ClashResult> results) {
+        int cap = properties.getClash().getMaxSharedBoundariesInResponse();
+        for (ClashResult r : results) {
+            if (r.getSharedBoundaries() != null && r.getSharedBoundaries().size() > cap) {
+                r.setSharedBoundaries(r.getSharedBoundaries().subList(0, cap));
+            }
+        }
+    }
+
+}

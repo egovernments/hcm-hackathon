@@ -1,0 +1,146 @@
+package org.egov.calendar.service;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.egov.calendar.domain.CampaignStatus;
+import org.egov.calendar.domain.ClashSetting;
+import org.egov.calendar.domain.StoredCampaign;
+import org.egov.calendar.repository.CampaignRepository;
+import org.egov.calendar.repository.ClashRuleRepository;
+import org.egov.calendar.service.match.PlaceResolver;
+import org.egov.calendar.web.models.CampaignDetails;
+import org.egov.calendar.web.models.RecheckResponse;
+import org.egov.calendar.web.models.RequestInfo;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * Works every saved flag out again with today's rules: stages move on with the dates (planned, ongoing,
+ * completed), settings change, and area lists are uploaded after campaigns were saved. Flags that no longer
+ * meet the rules are closed; new ones are opened. Each campaign is done in its own transaction.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class RecheckService {
+
+    private final CampaignRepository campaignRepository;
+    private final ClashRuleRepository ruleRepository;
+    private final PlaceResolver placeResolver;
+    private final ClashService clashService;
+    private final SavedClashService savedClashService;
+    private final TransactionTemplate transactionTemplate;
+
+    private final AtomicBoolean running = new AtomicBoolean();
+
+    /** Re-checks every planned or active campaign. Returns null when a re-check is already running here. */
+    public RecheckResponse recheckAll(RequestInfo requestInfo) {
+        if (!running.compareAndSet(false, true)) {
+            return null;
+        }
+        long started = System.currentTimeMillis();
+        int checked = 0;
+        int flagged = 0;
+        int closed = 0;
+        int failed = 0;
+        try {
+            List<UUID> ids = campaignRepository.findCheckedIds();
+            // first every campaign's places, so no campaign is missed because its places were not worked out yet
+            for (UUID id : ids) {
+                try {
+                    transactionTemplate.executeWithoutResult(status -> refreshPlaces(id));
+                } catch (RuntimeException e) {
+                    log.warn("Places of campaign {} not refreshed: {}", id, e.getMessage());
+                }
+            }
+            for (UUID id : ids) {
+                try {
+                    int[] r = transactionTemplate.execute(status -> recheckOne(requestInfo, id));
+                    if (r != null) {
+                        checked++;
+                        flagged += r[0];
+                        closed += r[1];
+                    }
+                } catch (RuntimeException e) {
+                    failed++;
+                    log.warn("Re-check of campaign {} failed: {}", id, e.getMessage());
+                }
+            }
+        } finally {
+            running.set(false);
+        }
+        log.info("Re-check done: {} campaigns, {} flags found, {} closed, {} failed", checked, flagged, closed, failed);
+        return RecheckResponse.builder()
+                .responseInfo(ResponseInfoFactory.create(requestInfo, true))
+                .campaignsChecked(checked)
+                .flagsFound(flagged)
+                .flagsClosed(closed)
+                .campaignsFailed(failed)
+                .tookMs(System.currentTimeMillis() - started)
+                .build();
+    }
+
+    /** The rules and places of a saved campaign, worked out again from its area list or codes, and stored. */
+    private ClashService.Resolved refreshPlaces(UUID id) {
+        StoredCampaign c = campaignRepository.findById(id);
+        if (c == null) {
+            return null;
+        }
+        List<PlaceResolver.Listed> listed = campaignRepository.findListedAreas(List.of(id)).getOrDefault(id, List.of());
+        List<String[]> boundaries = campaignRepository.findBoundaries(id);
+        ClashSetting setting = ruleRepository.findSetting(null);
+        PlaceResolver.Places places = placeResolver.fromStored(listed, boundaries, c.getHierarchyType(),
+                setting.checkBoundaryType());
+        if (places.countryKey() != null) {
+            ClashSetting own = ruleRepository.findSetting(places.countryKey());
+            if (!own.checkBoundaryType().equalsIgnoreCase(setting.checkBoundaryType())) {
+                places = placeResolver.fromStored(listed, boundaries, c.getHierarchyType(), own.checkBoundaryType());
+            }
+            setting = own;
+        }
+        campaignRepository.savePlaces(id, places.countryKey(), places.areaMode() ? places.listed() : List.of(),
+                places.indexKeys());
+        return new ClashService.Resolved(setting, places);
+    }
+
+    /** {flags found, flags closed}, or null when the campaign is gone or no longer checked. */
+    private int[] recheckOne(RequestInfo requestInfo, UUID id) {
+        campaignRepository.lockForSave();
+        StoredCampaign c = campaignRepository.findById(id);
+        if (c == null) {
+            return null;
+        }
+        CampaignStatus status = CampaignStatus.valueOf(c.getStatus());
+        if (status != CampaignStatus.PLANNED && status != CampaignStatus.ACTIVE) {
+            return null;
+        }
+        ClashService.Resolved resolved = refreshPlaces(id);
+        PlaceResolver.Places places = resolved.places();
+        ClashService.CheckRun run = clashService.run(requestInfo, details(c), resolved, id, false, Integer.MAX_VALUE);
+        List<UUID> closedIds = savedClashService.recordForCampaign(id, TelemetryService.scope(places.countryKey()),
+                status, run.response().getResults(), run.complete());
+        return new int[]{run.response().getResults().size(), closedIds.size()};
+    }
+
+    /** The saved campaign as the rules read it. */
+    static CampaignDetails details(StoredCampaign c) {
+        return CampaignDetails.builder()
+                .id(c.getExternalId())
+                .tenantId(c.getTenantId())
+                .sourceSystem(c.getSourceSystem())
+                .campaignName(c.getName())
+                .organisationName(c.getOrganisationName())
+                .projectType(c.getProjectType())
+                .interventions(c.getInterventions())
+                .stage(c.getOwnerStage())
+                .seriesId(c.getSeriesId())
+                .hierarchyType(c.getHierarchyType())
+                .startDate(c.getStartDate())
+                .endDate(c.getEndDate())
+                .build();
+    }
+}
