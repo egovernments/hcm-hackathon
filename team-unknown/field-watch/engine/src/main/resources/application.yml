@@ -59,4 +59,4 @@ fieldwatch:
   # HCM's own Postgres, read only. The sandbox sets DATABASE_URL in every container.
   database-url: ${DATABASE_URL:}
   alerts:
-    dashboard-url: ${FIELDWATCH_DASHBOARD_URL:http://localhost:3000}
+    dashboard-url: ${FIELDWATCH_DASHBOARD_URL:http://localhost:5173}

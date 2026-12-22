@@ -92,6 +92,17 @@ class AlertTest {
     }
 
     @Test
+    void aLongDigestListsFiftyFlagsAndLinksToTheRest() {
+        for (int i = 0; i < 51; i++) raise("medium", "W-" + i);
+        assertThat(sendAt(Duration.ofMinutes(20))).isEqualTo(1);
+        ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+        verify(email).send(any(), eq("51 medium flags to check"), body.capture());
+        assertThat(body.getValue().split("Measured:")).hasSize(51); // the text before the first flag, then 50 flags
+        assertThat(body.getValue()).contains("And 1 more: http://localhost:5173/\n");
+        assertThat(db.sql("SELECT DISTINCT state FROM outbox").query(String.class).list()).containsExactly("SENT");
+    }
+
+    @Test
     void lowFlagsWaitForMidnightAndNeverEscalate() {
         raise("low", "W-1");
         assertThat(sendAt(Duration.ofHours(12))).isZero();
@@ -103,8 +114,11 @@ class AlertTest {
     void failedEmailIsRetriedThreeTimesThenMarkedFailed() {
         doThrow(new KafkaException("down")).when(email).send(any(), any(), any());
         raise("high", "W-1");
-        for (int minute : new int[] {0, 0, 1, 5, 6, 20, 21, 60}) sendAt(Duration.ofMinutes(minute));
-        verify(email, times(4)).send(any(), any(), any());
+        int[][] triesByMinute = {{0, 1}, {0, 1}, {1, 2}, {5, 2}, {6, 3}, {20, 3}, {21, 4}, {60, 4}}; // waits 1, 5 and 15 minutes
+        for (int[] t : triesByMinute) {
+            sendAt(Duration.ofMinutes(t[0]));
+            verify(email, times(t[1])).send(any(), any(), any());
+        }
         assertThat(db.sql("SELECT state FROM outbox").query(String.class).single()).isEqualTo("FAILED");
     }
 

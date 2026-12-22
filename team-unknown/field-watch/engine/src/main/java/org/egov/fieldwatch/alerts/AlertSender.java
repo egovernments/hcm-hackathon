@@ -98,7 +98,7 @@ public class AlertSender {
                 + "\n" + dashboard + "/flags/" + a.flagId()).collect(Collectors.joining("\n\n"));
         int more = group.size() - LINES_PER_DIGEST;
         return (group.get(0).level() > 1 ? "This flag was not handled in time and now needs you.\n\n" : "") + flags
-                + (more > 0 ? "\n\nAnd " + more + " more: " + dashboard + "/flags" : "")
+                + (more > 0 ? "\n\nAnd " + more + " more: " + dashboard + "/" : "")
                 + "\n\nA flag is a reason to check, not proof of wrongdoing.";
     }
 
