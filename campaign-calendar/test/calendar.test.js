@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { createApp } from "../app.js";
+import { readForm, replyTo } from "../lib/ask.js";
+import { createReader } from "../lib/claude.js";
 import { districtFinder, parseCsv, readCampaignCsv, readDate } from "../lib/csv.js";
 import { applyHcm, fetchHcm, fromHcm } from "../lib/hcm.js";
 import { buildIcs, fold } from "../lib/ics.js";
@@ -76,14 +79,14 @@ test("ICS uses exclusive end dates, escapes text and folds long lines", () => {
   assert.equal(fold("x".repeat(200)).replaceAll("\r\n ", ""), "x".repeat(200));
 });
 
-const start = async (t, { mail = true } = {}) => {
+const start = async (t, { readQuestion = null, mail = true } = {}) => {
   const store = openStore(":memory:");
   const orgs = await seed(store, { today: TODAY });
   const inbox = [];
   const config = { timeZone: "Asia/Kolkata", windowDays: 7, publicUrl: "http://localhost" };
   const mailer = mail ? { sendMail: async (m) => { inbox.push(m); } } : null;
   const notifier = createNotifier({ store, mailer, from: "calendar@example.org", publicUrl: config.publicUrl, windowDays: 7, today: () => TODAY });
-  const server = createApp({ store, notifier, config, now: () => NOW });
+  const server = createApp({ store, notifier, config, readQuestion, now: () => NOW });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   t.after(() => { server.close(); server.closeAllConnections(); });
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -97,7 +100,7 @@ const start = async (t, { mail = true } = {}) => {
     };
   };
   const signedIn = async (name) => { const call = client(); assert.equal((await call("POST", "/api/login", { name, code: orgs.find((o) => o.name === name).code })).status, 200); return call; };
-  return { store, inbox, notifier, client, signedIn };
+  return { store, inbox, notifier, client, signedIn, base };
 };
 const CAMPAIGN = { name: "New round", category: "Polio", districts: ["DEMO_SAGARA"], start: "2027-03-01", end: "2027-03-04", status: "planned" };
 
@@ -281,4 +284,441 @@ test("a full calendar stays quick", async (t) => {
   await client()("POST", "/api/check", { districts: ["DEMO_ASHWATI"], category: "Polio", start: "2027-04-01", end: "2027-04-02" });
   const ms = performance.now() - begun;
   assert.ok(ms < 5000, `took ${Math.round(ms)} ms`);
+});
+
+test("an organisation is told about overlaps and about decisions by others, once it confirms its contact", async (t) => {
+  const { signedIn, client, inbox, notifier } = await start(t);
+  const settle = () => new Promise((r) => setTimeout(r, 60));
+  const trust = await signedIn("Child Health Trust"), network = await signedIn("Malaria Relief Network");
+  assert.equal((await client()("POST", "/api/contact", { email: "a@example.org" })).status, 401);
+  const confirm = async (call, email) => {
+    assert.equal((await call("POST", "/api/contact", { email })).status, 200);
+    const path = /http:\/\/localhost(\/subscription\?token=\S+)/.exec(inbox.findLast((m) => m.to === email).text)[1];
+    await call("POST", `${path}&action=confirm`);
+    await settle();
+  };
+  const mailTo = (email) => inbox.filter((m) => m.to === email && !/^Confirm/.test(m.subject));
+  await trust("POST", "/api/campaigns", CAMPAIGN);
+  await confirm(trust, "trust@example.org"); await confirm(network, "network@example.org");
+  const before = mailTo("trust@example.org").length;
+  const { id } = (await network("POST", "/api/campaigns", { ...CAMPAIGN, category: "Bednet distribution", start: "2027-03-02", end: "2027-03-03" })).json;
+  await settle();
+  const alert = mailTo("trust@example.org").at(-1);
+  assert.equal(mailTo("trust@example.org").length, before + 1);
+  assert.match(alert.text, /Your New round .* and New round \(Malaria Relief Network/);
+  assert.match(alert.text, /Contact Malaria Relief Network: network@example.org/);
+  const key = (await trust("GET", "/api/overlaps")).json.overlaps.find((o) => [o.a, o.b].includes(id)).key;
+  const seen = mailTo("trust@example.org").length;
+  await network("POST", "/api/overlaps/decision", { key, decision: "dismissed", note: "Different villages" });
+  await settle();
+  assert.equal(mailTo("trust@example.org").length, seen + 1);
+  assert.match(mailTo("trust@example.org").at(-1).text, /Malaria Relief Network decided: no problem. Note: Different villages/);
+  assert.doesNotMatch(mailTo("network@example.org").at(-1).text, /Different villages/); // not told about its own decision
+  assert.equal(await notifier.run(), 0);
+  assert.equal((await trust("GET", "/api/bootstrap")).json.org.contact.email, "trust@example.org");
+  assert.doesNotMatch((await client()("GET", "/api/overlaps")).text + (await client()("GET", "/api/campaigns")).text + (await client()("GET", "/api/bootstrap")).text, /@example.org/);
+  await trust("POST", "/api/contact", { email: "" });
+  assert.equal((await trust("GET", "/api/bootstrap")).json.org.contact, null);
+});
+
+test("a district officer hears when a campaign they were told about moves or is cancelled", async (t) => {
+  const { signedIn, client, inbox, notifier } = await start(t);
+  const trust = await signedIn("Child Health Trust");
+  const soon = { ...CAMPAIGN, name: "Deworming day", category: "Deworming", start: "2026-12-28", end: "2026-12-29" };
+  const { id } = (await trust("POST", "/api/campaigns", soon)).json;
+  const officer = client();
+  await officer("POST", "/api/subscriptions", { email: "officer@example.org", district: "DEMO_SAGARA" });
+  const path = /http:\/\/localhost(\/subscription\?token=\S+)/.exec(inbox.at(-1).text)[1];
+  await officer("POST", `${path}&action=confirm`);
+  await notifier.run();
+  assert.match(inbox.at(-1).text, /Deworming day/);
+  await trust("PUT", `/api/campaigns/${id}`, { ...soon, start: "2027-01-04", end: "2027-01-05" });
+  await notifier.run();
+  assert.match(inbox.at(-1).subject, /Deworming day .* moved. New dates: 4 Jan 2027 to 5 Jan 2027. Before: 28 Dec 2026 to 29 Dec 2026/);
+  const count = inbox.length;
+  assert.equal(await notifier.run(), 0);
+  await trust("PUT", `/api/campaigns/${id}`, { ...soon, start: "2027-01-04", end: "2027-01-05", status: "cancelled" });
+  await notifier.run();
+  assert.equal(inbox.length, count + 1);
+  assert.match(inbox.at(-1).text, /Deworming day .* is cancelled/);
+  assert.equal(await notifier.run(), 0);
+});
+
+test("a coordinator gets undecided overlaps once a week, and a partner is asked about old plans", async (t) => {
+  const { signedIn, store, inbox, notifier } = await start(t);
+  const follow = async (name, email) => {
+    const call = await signedIn(name);
+    await call("POST", "/api/contact", { email });
+    await call("POST", `${/http:\/\/localhost(\/subscription\?token=\S+)/.exec(inbox.at(-1).text)[1]}&action=confirm`);
+    await notifier.run();
+    return call;
+  };
+  await follow("State Coordination Cell", "coordinator@example.org");
+  assert.match(inbox.at(-1).subject, /This week: \d+ campaign overlaps? without a decision/);
+  assert.equal(await notifier.run(), 0);
+  const alliance = await follow("Immunisation Alliance", "alliance@example.org");
+  store.run("UPDATE campaigns SET updated = ? WHERE name = 'HPV school campaign'", Date.parse("2026-11-01"));
+  await notifier.run();
+  assert.match(inbox.at(-1).text, /STILL CORRECT\?\n- HPV school campaign/);
+  const { id } = store.campaigns().find((x) => x.name === "HPV school campaign");
+  assert.equal((await (await signedIn("Child Health Trust"))("POST", `/api/campaigns/${id}/confirm`, {})).status, 403);
+  assert.equal((await alliance("POST", `/api/campaigns/${id}/confirm`, {})).status, 200);
+  assert.equal(await notifier.run(), 0);
+});
+
+test("test campaigns can be hidden, and one missing read does not cancel a campaign", () => {
+  const store = openStore(":memory:");
+  const make = (n) => ({ campaignNumber: n, campaignName: n, startDate: Date.UTC(2027, 0, 1), endDate: Date.UTC(2027, 0, 2) });
+  const read = (names, extra = {}) => applyHcm(store, { districts, campaigns: names.map(make) }, { timeZone: "UTC", districtLevel: "LGA", ...extra });
+  const missing = new Set();
+  read(["Nets", "zz-test-1"], { missing });
+  assert.equal(read(["Nets", "zz-test-1"], { missing, exclude: /test/i }).hidden, 1);
+  assert.deepEqual(store.campaigns().map((x) => x.name), ["Nets"]);
+  read(["Polio"], { missing });
+  assert.equal(store.campaigns().find((x) => x.name === "Nets").status, "planned");
+  read(["Polio"], { missing });
+  assert.equal(store.campaigns().find((x) => x.name === "Nets").status, "cancelled");
+});
+
+test("hiding an HCM campaign removes its overlaps, so they do not count as acted on", () => {
+  const store = openStore(":memory:");
+  const make = (n) => ({ campaignNumber: n, campaignName: n, projectType: "Bednet", startDate: Date.UTC(2027, 0, 1), endDate: Date.UTC(2027, 0, 2), boundaries: [{ code: "D1", type: "LGA" }] });
+  const read = (exclude) => { applyHcm(store, { districts, campaigns: ["A", "B", "zz-test"].map(make) }, { timeZone: "UTC", districtLevel: "LGA", exclude }); store.overlaps(7); };
+  read(null);
+  assert.equal(store.all("SELECT * FROM overlaps").length, 3);
+  read(/test/);
+  assert.deepEqual(store.all("SELECT resolved_at FROM overlaps").map((r) => r.resolved_at), [null]); // only A with B is left, undecided
+});
+
+test("an AI assistant can ask what is coming and check dates, and gets clear errors", async (t) => {
+  const { base } = await start(t);
+  const child = spawn(process.execPath, [new URL("../mcp.js", import.meta.url).pathname], { env: { ...process.env, CALENDAR_URL: base } });
+  t.after(() => child.kill());
+  let id = 0, buffer = "";
+  const waiting = new Map();
+  child.stdout.on("data", (d) => { buffer += d; const lines = buffer.split("\n"); buffer = lines.pop(); lines.map((l) => JSON.parse(l)).forEach((m) => waiting.get(m.id)(m)); });
+  const ask = (method, params) => new Promise((resolve) => { waiting.set(++id, resolve); child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`); });
+  const use = async (name, args) => (await ask("tools/call", { name, arguments: args })).result;
+  assert.equal((await ask("initialize", {})).result.serverInfo.name, "campaign-calendar");
+  assert.equal((await ask("tools/list")).result.tools.length, 2);
+  const coming = JSON.parse((await use("whats_coming", { district: "ashwati" })).content[0].text);
+  assert.ok(coming.campaigns.some((x) => x.source === "HCM") && coming.overlaps.length);
+  const checked = JSON.parse((await use("check_dates", { district: "Ashwati", category: "Polio", start: "2027-01-22", end: "2027-01-24" })).content[0].text);
+  assert.ok(checked.overlaps.length && checked.suggestion.start);
+  assert.match((await use("whats_coming", { district: "Atlantis" })).content[0].text, /Known districts: Ashwati/);
+  assert.equal((await ask("nope")).error.code, -32601);
+});
+
+test("a cancelled campaign never takes a calendar row from a live one", async () => {
+  const { layoutWeek } = await import("../public/layout.js");
+  const week = ["2027-01-18", "2027-01-19", "2027-01-20", "2027-01-21", "2027-01-22", "2027-01-23", "2027-01-24"];
+  const campaign = (id, status) => ({ id, status, start: "2027-01-18", end: "2027-01-24" });
+  const { bars, hidden } = layoutWeek([campaign("a", "cancelled"), campaign("b", "confirmed"), campaign("c", "planned")], week, 2);
+  assert.deepEqual(bars.map((b) => b.campaign.id), ["b", "c"]);
+  assert.equal(hidden[0], 1);
+});
+
+/** A partner campaign and an HCM one that meet in Sagara and Ashwati, with an HCM read that can move the second. */
+const jointSetup = async (t, extra = {}) => {
+  const app = await start(t);
+  const trust = await app.signedIn("Child Health Trust"), cell = await app.signedIn("State Coordination Cell"), network = await app.signedIn("Malaria Relief Network");
+  const both = ["DEMO_ASHWATI", "DEMO_SAGARA"];
+  const partner = { ...CAMPAIGN, name: "Vitamin A round", category: "Vitamin A", districts: both, start: "2027-05-23", end: "2027-05-26" };
+  const { id } = (await trust("POST", "/api/campaigns", { ...partner, ...extra })).json;
+  const hcmOrg = app.store.systemOrg("HCM");
+  const fromHcmRead = (changes = {}) => app.store.saveCampaign(hcmOrg.id, { reference: "CMP-J", name: "Bednet", category: "Bednet distribution", start: "2027-05-22", end: "2027-05-26", status: "confirmed", source: "HCM", districts: both, ...changes }).id;
+  const hcmId = fromHcmRead();
+  const key = [id, hcmId].sort().join("|");
+  const plan = { key, districts: ["DEMO_SAGARA"], shared: ["visit"], start: "2027-05-23", end: "2027-05-26", lead: hcmOrg.id, replyBy: "2027-01-10", note: "Share posts" };
+  const round = async (call = trust) => (await call("GET", "/api/rounds")).json.rounds.at(-1);
+  const overlap = async () => (await trust("GET", "/api/overlaps")).json.overlaps.find((o) => o.key === key);
+  const follow = async (call, path, body) => {
+    await call("POST", path, body);
+    await call("POST", `${/http:\/\/localhost(\/subscription\?token=\S+)/.exec(app.inbox.findLast((m) => m.to === body.email).text)[1]}&action=confirm`);
+    await app.notifier.run();
+  };
+  const mail = (to) => app.inbox.filter((m) => m.to === to).at(-1);
+  return { ...app, trust, cell, network, partner, id, hcmId, hcmOrg, fromHcmRead, key, plan, round, overlap, follow, mail };
+};
+
+test("a joint round needs both sides, settles only its own districts, and never changes a campaign", async (t) => {
+  const { trust, cell, network, client, plan, round, overlap, store, id, hcmId } = await jointSetup(t);
+  const before = JSON.stringify(store.campaigns());
+  assert.equal((await client()("POST", "/api/rounds", plan)).status, 401);
+  assert.equal((await network("POST", "/api/rounds", plan)).status, 403);
+  for (const wrong of [{ districts: [] }, { districts: ["DEMO_MALNAD"] }, { shared: [] }, { lead: "nobody" }, { end: "2027-05-01" }, { replyBy: "2026-01-01" }]) assert.equal((await trust("POST", "/api/rounds", { ...plan, ...wrong })).status, 400, JSON.stringify(wrong));
+  assert.equal((await trust("POST", "/api/rounds", plan)).json.status, "proposed");
+  assert.deepEqual((({ joint, talking, settled }) => ({ joint, talking, settled }))(await overlap()), { joint: [], talking: ["DEMO_SAGARA"], settled: false });
+  assert.equal((await trust("POST", "/api/rounds", plan)).status, 409); // one at a time in a district
+  const { id: roundId } = await round();
+  assert.equal((await network("POST", `/api/rounds/${roundId}/answer`, { answer: "yes" })).status, 403);
+  await trust("POST", `/api/rounds/${roundId}/answer`, { answer: "yes" });
+  assert.equal((await round()).status, "proposed"); // one side cannot answer for the other
+  assert.equal((await cell("POST", `/api/rounds/${roundId}/answer`, { answer: "yes" })).json.status, "agreed");
+  const o = await overlap();
+  assert.deepEqual([o.joint, o.settled, o.open], [["DEMO_SAGARA"], false, true]); // Ashwati still needs an answer
+  assert.equal((await trust("GET", "/api/metrics")).json.jointRounds, 1);
+  assert.equal(JSON.stringify(store.campaigns()), before);
+  const feed = (await client()("GET", "/calendar.ics?district=DEMO_SAGARA")).text.replace(/\r\n /g, "");
+  assert.match(feed, /Joint round in Sagara with Bednet \(HCM\)/);
+  assert.doesNotMatch(feed, new RegExp(`overlap-${[id, hcmId].sort().join("-")}`));
+});
+
+test("when HCM moves a campaign in a joint round, only our copy changes and the partner is asked again", async (t) => {
+  const { trust, cell, plan, round, fromHcmRead, partner, id, hcmId, store, follow, notifier, mail } = await jointSetup(t);
+  await follow(trust, "/api/contact", { email: "trust@example.org" });
+  await trust("POST", "/api/rounds", plan);
+  await cell("POST", `/api/rounds/${(await round()).id}/answer`, { answer: "yes" });
+  await notifier.run();
+  assert.match(mail("trust@example.org").text, /Agreed: .*Bednet \(HCM\)/s);
+
+  assert.equal(fromHcmRead({ name: "Bednet 2027" }), hcmId); // the same campaign, so the round still points to it
+  assert.equal((await round()).status, "agreed");
+  fromHcmRead({ name: "Bednet 2027", start: "2027-06-01", end: "2027-06-05" });
+  let r = await round();
+  assert.equal(r.status, "review");
+  assert.match(r.changes.join(), /Bednet 2027 moved\. New dates: 1 Jun 2027 to 5 Jun 2027\. Before: 22 May 2027 to 26 May 2027/);
+  assert.deepEqual(r.members.filter((m) => m.look).map((m) => m.campaign), [id]);
+  assert.equal(store.campaigns().find((x) => x.id === id).start, partner.start);
+  await notifier.run();
+  assert.match(mail("trust@example.org").subject, /needs another look/);
+  const sent = await notifier.run();
+  assert.equal(sent, 0);
+
+  fromHcmRead({ start: "2027-05-20", end: "2027-05-30" }); // covers the agreed dates again: it clears by itself
+  assert.equal((await round()).status, "agreed");
+  fromHcmRead({ start: "2027-06-01", end: "2027-06-05" });
+  assert.equal((await round()).status, "review");
+  await trust("PUT", `/api/campaigns/${id}`, { ...partner, start: "2027-06-01", end: "2027-06-05" }); // the partner follows
+  r = await round();
+  assert.deepEqual([r.status, r.start, r.end], ["agreed", "2027-06-01", "2027-06-05"]);
+});
+
+test("accepting a change settles it; a district that is dropped or a cancelled campaign ends the plan", async (t) => {
+  const { trust, cell, plan, round, fromHcmRead, overlap, follow, notifier, mail } = await jointSetup(t);
+  await follow(trust, "/api/contact", { email: "trust@example.org" });
+  await trust("POST", "/api/rounds", plan);
+  const { id: roundId } = await round();
+  await cell("POST", `/api/rounds/${roundId}/answer`, { answer: "yes" });
+  fromHcmRead({ start: "2027-05-28", end: "2027-05-30" });
+  assert.equal((await trust("POST", `/api/rounds/${roundId}/answer`, { answer: "yes" })).json.status, "agreed");
+  fromHcmRead({ districts: ["DEMO_ASHWATI"] });
+  assert.match((await round()).changes.join(), /no longer covers Sagara/);
+  assert.equal((await trust("POST", `/api/rounds/${roundId}/answer`, { answer: "yes" })).status, 409);
+  fromHcmRead({ status: "cancelled" });
+  assert.equal((await round()).status, "ended");
+  await notifier.run();
+  assert.match(mail("trust@example.org").text, /Bednet \(HCM\).* is cancelled\. The joint round is over\. Your campaign carries on/);
+  fromHcmRead();
+  assert.equal((await trust("POST", `/api/rounds/${roundId}/answer`, { answer: "no" })).status, 400); // a reason is needed
+  await trust("POST", `/api/rounds/${roundId}/answer`, { answer: "no", reason: "No vaccines yet" });
+  assert.equal((await round()).status, "ended");
+  assert.equal((await overlap()).open, true);
+});
+
+test("a refusal says what really happened, and no one walks away once the round is running", async (t) => {
+  const { trust, cell, plan, round, fromHcmRead, follow, notifier, mail, store } = await jointSetup(t);
+  await follow(cell, "/api/contact", { email: "cell@example.org" });
+  const last = async () => (await round()).members.map((m) => m.how).filter(Boolean);
+  const answer = async (call, body) => call("POST", `/api/rounds/${(await round()).id}/answer`, body);
+  await trust("POST", "/api/rounds", plan);
+  await answer(trust, { answer: "no", reason: "Wrong district" });
+  assert.deepEqual(await last(), ["withdrew"]);
+  await notifier.run();
+  assert.match(mail("cell@example.org").text, /Child Health Trust withdrew its proposal for a joint round in Sagara .*Wrong district/);
+  await trust("POST", "/api/rounds", plan);
+  await answer(cell, { answer: "no", reason: "No nets" });
+  assert.deepEqual(await last(), ["declined"]);
+  await trust("POST", "/api/rounds", plan);
+  await answer(cell, { answer: "yes" });
+  await answer(cell, { answer: "no", reason: "Nets are late" });
+  assert.deepEqual(await last(), ["left"]);
+
+  await trust("POST", "/api/rounds", plan);
+  await answer(cell, { answer: "yes" });
+  store.run("UPDATE rounds SET start = ? WHERE id = ?", TODAY, (await round()).id); // the joint dates begin today
+  fromHcmRead({ start: TODAY }); // HCM still covers every agreed day, so nobody is asked again
+  assert.equal((await round()).started, true);
+  assert.equal((await answer(cell, { answer: "no", reason: "Changed our mind" })).status, 409);
+  fromHcmRead({ start: "2027-05-28", end: "2027-05-30" });
+  assert.equal((await round()).status, "review");
+  assert.equal((await answer(trust, { answer: "no", reason: "The new dates do not work" })).status, 200); // may refuse a change
+});
+
+test("a third campaign can join; the first two stay agreed while it decides", async (t) => {
+  const { trust, cell, network, plan, round, partner } = await jointSetup(t);
+  await trust("POST", "/api/rounds", plan);
+  const { id: roundId } = await round();
+  await cell("POST", `/api/rounds/${roundId}/answer`, { answer: "yes" });
+  const third = (await network("POST", "/api/campaigns", { ...partner, name: "Net top-up", category: "Deworming" })).json.id;
+  assert.equal((await network("POST", `/api/rounds/${roundId}/invite`, { campaign: third })).status, 403);
+  assert.equal((await trust("POST", `/api/rounds/${roundId}/invite`, { campaign: third })).json.status, "agreed");
+  assert.equal((await network("POST", `/api/rounds/${roundId}/answer`, { answer: "yes" })).json.status, "agreed");
+  await network("PUT", `/api/campaigns/${third}`, { ...partner, name: "Net top-up", category: "Deworming", start: "2027-05-10", end: "2027-05-11" });
+  const r = await round();
+  assert.equal(r.status, "review");
+  assert.equal(r.members.filter((m) => m.look).length, 2); // both others relied on the third's dates
+  await network("POST", `/api/rounds/${roundId}/answer`, { answer: "no", reason: "Too far apart" });
+  assert.equal((await round()).status, "agreed");
+});
+
+test("a district follower hears about an agreed joint round, and if it ends", async (t) => {
+  const { trust, cell, client, plan, round, follow, notifier, mail, inbox } = await jointSetup(t);
+  await follow(client(), "/api/subscriptions", { email: "officer@example.org", district: "DEMO_SAGARA" });
+  await follow(cell, "/api/contact", { email: "cell@example.org" });
+  await trust("POST", "/api/rounds", plan);
+  await notifier.run();
+  assert.match(mail("cell@example.org").text, /Please reply by 10 Jan 2027: .*Vitamin A round/); // answers for HCM
+  const { id: roundId } = await round();
+  await cell("POST", `/api/rounds/${roundId}/answer`, { answer: "yes" });
+  await notifier.run();
+  assert.match(mail("officer@example.org").text, /JOINT ROUNDS IN SAGARA\n- .*will work together/);
+  await cell("POST", `/api/rounds/${roundId}/answer`, { answer: "no", reason: "Nets are late" });
+  await notifier.run();
+  assert.match(mail("officer@example.org").text, /No longer a joint round/);
+  const count = inbox.length;
+  assert.equal(await notifier.run(), 0);
+  assert.equal(inbox.length, count);
+});
+
+test("a microplan link is https only, survives an older file, and is shown only to the people who need it", async (t) => {
+  const microplan = "https://files.example.org/plan";
+  const { trust, cell, network, client, plan, round, partner, id } = await jointSetup(t, { microplan });
+  const seenBy = async (call) => (await call("GET", "/api/campaigns")).json.campaigns.find((x) => x.id === id).microplan;
+  assert.deepEqual([await seenBy(trust), await seenBy(cell), await seenBy(network), await seenBy(client())], [microplan, microplan, undefined, undefined]);
+  for (const bad of ["http://files.example.org", "javascript:alert(1)", "https://user:pass@files.example.org", "plan.xlsx"]) assert.equal((await trust("PUT", `/api/campaigns/${id}`, { ...partner, microplan: bad })).status, 400, bad);
+  await trust("PUT", `/api/campaigns/${id}`, { ...partner, name: "Renamed" }); // sent without the field
+  assert.equal(await seenBy(trust), microplan);
+  const csv = (header, value) => `reference,name,category,districts,start_date,end_date${header}\nR9,Polio nine,Polio,Sagara,2027-05-23,2027-05-26${value}\n`;
+  await network("POST", "/api/import", { csv: csv(",microplan_link", `,${microplan}`), save: true });
+  assert.equal((await network("POST", "/api/import", { csv: csv("", ""), save: true })).json.unchanged, 1);
+  const own = async (call) => (await call("GET", "/api/campaigns")).json.campaigns.find((x) => x.name === "Polio nine");
+  assert.equal((await own(network)).microplan, microplan);
+  // Being invited is not enough; both sides must have accepted
+  await trust("POST", "/api/rounds", plan);
+  const { id: roundId } = await round();
+  await cell("POST", `/api/rounds/${roundId}/answer`, { answer: "yes" });
+  await trust("POST", `/api/rounds/${roundId}/invite`, { campaign: (await own(network)).id });
+  assert.equal(await seenBy(network), undefined);
+  await network("POST", `/api/rounds/${roundId}/answer`, { answer: "yes" });
+  assert.equal(await seenBy(network), microplan);
+  assert.doesNotMatch((await client()("GET", "/calendar.ics")).text + (await client()("GET", "/api/rounds")).text, /files\.example/);
+});
+
+test("a calendar made before the microplan link still opens", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const { mkdtempSync, rmSync } = await import("node:fs");
+  const dir = mkdtempSync("/tmp/calendar-");
+  const old = new DatabaseSync(`${dir}/c.db`);
+  old.exec("CREATE TABLE orgs (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, role TEXT NOT NULL, code TEXT); INSERT INTO orgs VALUES ('o','Trust','partner',NULL); CREATE TABLE campaigns (id TEXT PRIMARY KEY, org_id TEXT NOT NULL REFERENCES orgs(id), reference TEXT NOT NULL, name TEXT NOT NULL, category TEXT NOT NULL, start TEXT NOT NULL, end TEXT NOT NULL, status TEXT NOT NULL, source TEXT NOT NULL, created INTEGER NOT NULL, updated INTEGER NOT NULL, UNIQUE (org_id, reference)); INSERT INTO campaigns VALUES ('c','o','R','Polio','Polio','2027-01-01','2027-01-02','planned','Excel',1,1)");
+  old.close();
+  const store = openStore(`${dir}/c.db`);
+  assert.equal(store.campaigns()[0].name, "Polio");
+  assert.equal(store.saveCampaign("o", { reference: "R", name: "Polio", category: "Polio", start: "2027-01-01", end: "2027-01-02", status: "planned", source: "Excel", districts: [], microplan: "https://x.example/" }).result, "updated");
+  assert.equal(store.microplans().get("c"), "https://x.example/");
+  store.close();
+  rmSync(dir, { recursive: true });
+});
+
+/* ---------- ask the calendar ---------- */
+const askRules = { find: districtFinder(districts), today: TODAY, shown: [["a"], ["a", "b"]] };
+const one = (check) => ({ kind: "checks", checks: [check] });
+
+test("a form from the AI is checked before it is used", () => {
+  const read = (form) => readForm(form, askRules);
+  assert.deepEqual(read(one({ check: "dates", district: "ashwati", start: "2027-02-01", end: null, category: "polio", only: null, item: null })), one({ check: "dates", district: "D1", start: "2027-02-01", end: "2027-02-01", category: "Polio" }));
+  assert.deepEqual(read(one({ check: "coming", district: "Atlantis" })), { kind: "unclear", missing: "district", said: "Atlantis" });
+  assert.equal(read(one({ check: "dates", district: "D1", start: "2027-02-31" })).missing, "dates");
+  assert.equal(read(one({ check: "dates", district: "D1", start: "2027-02-05", end: "2027-02-01" })).missing, "dates");
+  assert.equal(read(one({ check: "dates", start: "2027-02-05" })).missing, "district");
+  assert.equal(read(one({ check: "delete", district: "D1" })).missing, "question");
+  assert.deepEqual(read(one({ check: "campaign", item: 2 })), one({ check: "campaign", ids: ["a", "b"] }));
+  assert.equal(read(one({ check: "campaign", item: 9 })).missing, "item");
+  assert.equal(read({ kind: "checks", checks: Array(4).fill({ check: "coming" }) }).kind, "too_many");
+  for (const bad of [null, "x", { kind: "admin" }, { kind: "checks" }, one(null), one({ check: "campaign", ids: [{}] })]) assert.equal(read(bad).kind, "unclear");
+  const twins = districtFinder([{ code: "A", name: "Same", state: "S1" }, { code: "B", name: "Same", state: "S2" }]);
+  assert.equal(readForm(one({ check: "coming", district: "Same" }), { ...askRules, find: twins }).missing, "district");
+  assert.equal(readForm(one({ check: "coming", district: "Same (S2)" }), { ...askRules, find: twins }).checks[0].district, "B");
+});
+
+test("answers use the calendar's own rules, and suggestions never repeat a question", () => {
+  const campaigns = [c("a", "2027-02-01", "2027-02-03", "Vitamin A"), c("b", "2027-02-04", "2027-02-05", "Measles-rubella"), c("x", "2027-02-01", "2027-02-03", "Polio", ["D1"], { status: "cancelled" })];
+  const overlaps = findOverlaps(campaigns, 7).map((o) => ({ ...o, joint: [], settled: false, decision: null }));
+  const context = { ...askRules, campaigns, overlaps, windowDays: 7, nameOf: (code) => districts.find((d) => d.code === code).name, here: null };
+  const say = (check, asked) => replyTo(readForm(one(check), context), context, asked);
+  const taken = say({ check: "dates", district: "D1", start: "2027-02-02", end: "2027-02-04", category: "Vitamin A" });
+  assert.equal(taken.answers[0].title, "Ashwati, 2 Feb 2027 to 4 Feb 2027, Vitamin A");
+  assert.deepEqual(taken.answers[0].rows.map((r) => [r.ids[0], r.type]), [["a", "clash"], ["b", "combine"]]);
+  assert.match(taken.answers[0].text, /Nearest clear dates: 22 Jan 2027 to 24 Jan 2027/);
+  const other = taken.next[0].form; // "What about 22 to 24 January?"
+  const clear = replyTo(other, context, [taken.form]);
+  assert.match(clear.answers[0].text, /These dates are clear/);
+  assert.deepEqual(clear.next[0].add, { districts: ["D1"], start: "2027-01-22", end: "2027-01-24", category: "Vitamin A" });
+  assert.ok(!replyTo(taken.form, context, [other]).next.some((s) => JSON.stringify(s.form) === JSON.stringify(other)));
+  assert.match(say({ check: "dates", district: "D1", start: "2026-12-01" }).answers[0].text, /have passed/);
+  assert.match(say({ check: "free", district: "D1", start: "2027-02-01", days: 3 }).answers[0].text, /13 Feb 2027 to 15 Feb 2027/);
+  assert.deepEqual(say({ check: "coming", district: "D1" }).answers[0].rows.map((r) => r.ids[0]), ["a", "b"]);
+  assert.equal(say({ check: "coming", district: "D2", ...{ start: "2027-01-01", end: "2027-01-31" } }).next[0].label, "What about February 2027?");
+  assert.match(say({ check: "overlaps", only: "combine" }).answers[0].text, /1 chance to combine. 1 still needs a decision/);
+  const both = replyTo({ kind: "checks", checks: [{ check: "coming", district: "D1" }, { check: "coming", district: "D2" }] }, context);
+  assert.deepEqual(both.next[0].form.checks.map((x) => [x.check, x.district]), [["overlaps", "D1"], ["overlaps", "D2"]]); // about both lists
+  assert.match(say({ check: "campaign", ids: ["gone"] }).answers[0].text, /no longer/);
+  assert.equal(replyTo({ kind: "unrelated" }, context).next.length, 2);
+});
+
+test("only questions and district names reach the AI, and its failure is explained", async (t) => {
+  const seen = [];
+  let result = one({ check: "coming", district: "Chandrapuri" });
+  const { client, store } = await start(t, { readQuestion: async (q) => { seen.push(q); if (result instanceof Error) throw result; return result; } });
+  const call = client();
+  assert.equal((await call("GET", "/api/bootstrap")).json.askEnabled, true);
+  const first = (await call("POST", "/api/ask", { question: "What is coming to Chandrapuri?" })).json;
+  assert.ok(first.answers[0].rows.length > 0);
+  // The browser's copy of the conversation can be changed by anyone, so it is checked too
+  await call("POST", "/api/ask", { question: "and Sagara?", here: "nope", history: [{ question: "x", form: { ...first.form, secret: "s" } }, { question: "y", form: one({ check: "campaign", ids: ["id-1"] }) }] });
+  assert.deepEqual(seen[1].earlier, [{ question: "x", form: one({ check: "coming", district: "Chandrapuri" }) }, { question: "y", form: one({ check: "campaign" }) }]);
+  assert.equal(seen[1].here, null);
+  const sent = JSON.stringify(seen);
+  store.campaigns().forEach((x) => assert.ok(!sent.includes(x.name) && !sent.includes(x.id)));
+  store.all("SELECT name FROM orgs").forEach((o) => assert.ok(!sent.includes(`"${o.name}"`)));
+  assert.equal((await call("GET", "/api/metrics")).json.questions, 2);
+  assert.ok(!JSON.stringify(store.all("SELECT * FROM events")).includes("Sagara")); // the text is not kept
+  const again = (await call("POST", "/api/ask/run", { forms: [first.form, { kind: "junk" }] })).json.replies;
+  assert.deepEqual(again[0].answers, first.answers);
+  assert.equal(again[1].form.kind, "unclear");
+  assert.equal(seen.length, 2); // running saved forms does not use the AI
+  assert.equal((await call("POST", "/api/ask", { question: "a".repeat(301) })).status, 400);
+  assert.equal((await call("POST", "/api/ask", { question: " " })).status, 400);
+  const log = console.error; console.error = () => {};
+  t.after(() => { console.error = log; });
+  result = new Error("down");
+  const failed = await call("POST", "/api/ask", { question: "What is coming?" });
+  assert.equal(failed.status, 502);
+  assert.doesNotMatch(failed.json.message, /down/);
+  let last;
+  for (let i = 0; i < 20; i++) last = await call("POST", "/api/ask", { question: "What is coming?" });
+  assert.equal(last.status, 429);
+});
+
+test("without an AI key, questions are off and the rest works", async (t) => {
+  const call = (await start(t)).client();
+  assert.equal((await call("GET", "/api/bootstrap")).json.askEnabled, false);
+  assert.equal((await call("POST", "/api/ask", { question: "What is coming?" })).status, 503);
+});
+
+test("Claude's reply is used only when it is complete", async () => {
+  let reply, request;
+  const client = { beta: { messages: { create: async (r) => { request = r; return reply; } } } };
+  const read = createReader({ client, key: "sk-ant-x" });
+  const question = { question: "q", earlier: [], here: null, today: TODAY, districts: [{ name: "Same", state: "S1" }, { name: "Same", state: "S2" }] };
+  reply = { stop_reason: "end_turn", content: [{ type: "thinking" }, { type: "text", text: '{"kind":"unrelated"}' }] };
+  assert.deepEqual(await read(question), { kind: "unrelated" });
+  assert.match(request.system[0].text, /Same \(S1\); Same \(S2\)/);
+  assert.match(request.messages[0].content, /Tuesday 2026-12-22/);
+  assert.equal(request.fallbacks, "default");
+  await createReader({ client, key: "sk-or-x" })(question); // OpenRouter does not accept these
+  assert.ok(!("fallbacks" in request) && !("betas" in request));
+  reply = { stop_reason: "refusal", content: [] };
+  assert.deepEqual(await read(question), { kind: "unrelated" });
+  for (const stop_reason of ["max_tokens", "schema_enforcement_failed"]) { reply = { stop_reason, content: [{ type: "text", text: '{"kind":' }] }; await assert.rejects(read(question)); }
 });
