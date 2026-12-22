@@ -1,0 +1,40 @@
+{
+  "algorithm": "default",
+  "token": {
+    "brandAppName": "Campaign reports",
+    "colorPrimary": "#C84C0E",
+    "colorLink": "#B0420B",
+    "colorLinkHover": "#8F3609",
+    "colorError": "#B91900",
+    "colorWarning": "#9E5F00",
+    "colorSuccess": "#00703C",
+    "colorInfo": "#0057BD",
+    "colorTextBase": "#363636",
+    "colorText": "#363636",
+    "colorTextSecondary": "#505A5F",
+    "colorTextTertiary": "#6B6B6B",
+    "colorTextHeading": "#0B4B66",
+    "colorBgLayout": "#EEEEEE",
+    "colorBgContainer": "#FFFFFF",
+    "colorBorder": "#505A5F",
+    "colorBorderSecondary": "#D6D5D4",
+    "colorSplit": "#D6D5D4",
+    "fontFamily": "Roboto, 'Fira Sans', 'Noto Sans', system-ui, sans-serif",
+    "fontSize": 14,
+    "fontWeightNormal": "400",
+    "fontWeightStrong": "700",
+    "fontWeightBold": "700",
+    "borderRadius": 6,
+    "borderRadiusLG": 12,
+    "borderRadiusSM": 4,
+    "boxShadowTertiary": "0 1px 2px rgba(0,0,0,0.16)",
+    "colorEditorSelection": "#FBEEE8"
+  },
+  "components": {
+    "Button": { "borderRadius": 8, "fontWeight": 500, "primaryShadow": "none", "defaultColor": "#B0420B", "defaultBorderColor": "#C84C0E" },
+    "Table": { "headerBg": "#EEEEEE", "headerColor": "#0B4B66", "borderColor": "#D6D5D4", "rowHoverBg": "#FAFAFA", "headerBorderRadius": 4 },
+    "Menu": { "itemSelectedColor": "#B0420B", "horizontalItemSelectedColor": "#B0420B", "itemSelectedBg": "#FBEEE8" },
+    "Tabs": { "itemSelectedColor": "#B0420B", "inkBarColor": "#C84C0E", "itemColor": "#505A5F" },
+    "Card": { "borderRadiusLG": 12 }
+  }
+}

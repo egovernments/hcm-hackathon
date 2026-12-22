@@ -1,0 +1,234 @@
+/* DIGIT-style parts in plain CSS. Works in React, Preact, plain HTML and Superset's own CSS box.
+   Load after tokens.css. Every class starts with dg-, so nothing else is touched.
+   Meant for data-theme="digit"; the classes only use tokens, so the other themes work too.
+   Spacing comes from --space-1 to --space-8. Only two things are in em, because they must grow with the words beside them: icons, and the gap
+   between a link and its underline. Corners of 4, 6 and 8 px and fixed heights (72 px bar, 56 px menu row) are DIGIT's own.
+   Shapes and sizes were measured on DIGIT's Storybook and the HCM console */
+
+:root {
+  --dg-i-info: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-6h2zm0-8h-2V7h2z'/%3E%3C/svg%3E");
+  --dg-i-warning: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M1 21h22L12 2zm12-3h-2v-2h2zm0-4h-2v-4h2z'/%3E%3C/svg%3E");
+  --dg-i-error: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-2h2zm0-4h-2V7h2z'/%3E%3C/svg%3E");
+  --dg-i-success: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-2 15-5-5 1.4-1.4L10 14.2l7.6-7.6L19 8z'/%3E%3C/svg%3E");
+  --dg-i-close: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z'/%3E%3C/svg%3E");
+  --dg-i-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z'/%3E%3C/svg%3E");
+  --dg-i-home: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z'/%3E%3C/svg%3E");
+  --dg-i-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m7 10 5 5 5-5z'/%3E%3C/svg%3E");
+  --dg-i-search: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M15.5 14h-.8l-.3-.3a6.5 6.5 0 1 0-.7.7l.3.3v.8l5 5 1.5-1.5zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z'/%3E%3C/svg%3E");
+  --dg-i-report: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zM9 17H7v-7h2zm4 0h-2V7h2zm4 0h-2v-4h2z'/%3E%3C/svg%3E");
+  --dg-i-table: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 3v18h18V3zm8 16H5v-5h6zm0-7H5V8h6zm8 7h-6v-5h6zm0-7h-6V8h6z'/%3E%3C/svg%3E");
+  --dg-i-people: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-2.7 0-8 1.3-8 4v2h16v-2c0-2.700-5.300-4-8-4zm7-2a4 4 0 0 0 0-8 4 4 0 0 0-1.200.2 6 6 0 0 1 0 7.600A4 4 0 0 0 16 12zm1.500 2.200A5 5 0 0 1 19 18v2h4v-2c0-2-2.900-3.300-5.500-3.800z'/%3E%3C/svg%3E");
+  --dg-i-link: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3.900 12A3.100 3.100 0 0 1 7 8.900h4V7H7a5 5 0 0 0 0 10h4v-1.900H7A3.100 3.100 0 0 1 3.900 12zM8 13h8v-2H8zm9-6h-4v1.900h4a3.100 3.100 0 0 1 0 6.200h-4V17h4a5 5 0 0 0 0-10z'/%3E%3C/svg%3E");
+  --dg-i-lock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M18 8h-1V6A5 5 0 0 0 7 6v2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2zM9 6a3 3 0 0 1 6 0v2H9zm3 11a2 2 0 1 1 0-4 2 2 0 0 1 0 4z'/%3E%3C/svg%3E");
+  --dg-i-edit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 17.200V21h3.800L17.800 9.900l-3.700-3.700zM20.700 7a1 1 0 0 0 0-1.400l-2.300-2.300a1 1 0 0 0-1.400 0l-1.800 1.800 3.700 3.700z'/%3E%3C/svg%3E");
+}
+
+/* ---- Icons: <span class="dg-i" data-i="info"></span>, or put your own svg.dg-icon ---- */
+.dg-i { display: inline-block; flex: none; width: 1.25em; height: 1.25em; background: currentColor; -webkit-mask: var(--dg-i, linear-gradient(transparent, transparent)) center / contain no-repeat; mask: var(--dg-i, linear-gradient(transparent, transparent)) center / contain no-repeat; }
+.dg-i[data-i="info"] { --dg-i: var(--dg-i-info); }
+.dg-i[data-i="warning"] { --dg-i: var(--dg-i-warning); }
+.dg-i[data-i="error"] { --dg-i: var(--dg-i-error); }
+.dg-i[data-i="success"] { --dg-i: var(--dg-i-success); }
+.dg-i[data-i="close"] { --dg-i: var(--dg-i-close); }
+.dg-i[data-i="check"] { --dg-i: var(--dg-i-check); }
+.dg-i[data-i="home"] { --dg-i: var(--dg-i-home); }
+.dg-i[data-i="down"] { --dg-i: var(--dg-i-down); }
+.dg-i[data-i="search"] { --dg-i: var(--dg-i-search); }
+.dg-i[data-i="report"] { --dg-i: var(--dg-i-report); }
+.dg-i[data-i="table"] { --dg-i: var(--dg-i-table); }
+.dg-i[data-i="people"] { --dg-i: var(--dg-i-people); }
+.dg-i[data-i="link"] { --dg-i: var(--dg-i-link); }
+.dg-i[data-i="lock"] { --dg-i: var(--dg-i-lock); }
+.dg-i[data-i="edit"] { --dg-i: var(--dg-i-edit); }
+svg.dg-icon { width: 1.5rem; height: 1.5rem; flex: none; fill: currentColor; }
+
+/* ---- Page frame ---- */
+.dg-page { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font: var(--text-base)/var(--leading) var(--font-sans); }
+.dg-page *, .dg-page *::before, .dg-page *::after { box-sizing: border-box; }
+.dg-page :focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 4px; }
+.dg-frame { display: grid; grid-template-columns: 13.5rem minmax(0, 1fr); align-items: start; }
+.dg-main { padding: var(--space-5); padding-bottom: var(--space-7); min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); align-content: start; }
+
+/* ---- Top bar: white, 72px, organisation left, language and person right ---- */
+.dg-top { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: var(--space-4); min-height: 4.5rem; padding: 0 var(--space-5) 0 var(--space-5); background: var(--surface); color: var(--text); border-bottom: 1px solid var(--border); box-shadow: var(--shadow-panel, none); }
+.dg-top-name { font-weight: 700; }
+.dg-top-end { white-space: nowrap; margin-left: auto; display: flex; align-items: center; gap: var(--space-5); }
+.dg-top a { color: inherit; text-decoration: none; }
+/* A marked place for a logo. No real logo is used here. */
+.dg-logo-slot { display: inline-grid; place-items: center; min-width: 4rem; height: 2rem; padding: 0 var(--space-2); border: 1px dashed var(--border-control); color: var(--text-muted); font-size: var(--text-xs); }
+.dg-avatar { flex: none; display: inline-grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; background: var(--heading, var(--text)); color: var(--surface); font-weight: 700; }
+
+/* ---- Side menu: light, current item solid orange. Words always shown, unlike the console's icon strip ---- */
+.dg-nav { position: sticky; top: 4.5rem; min-height: calc(100vh - 4.5rem); background: var(--surface-2); border-right: 1px solid var(--border); }
+.dg-nav ul { list-style: none; margin: 0; padding: 0; }
+.dg-nav a { position: relative; display: flex; align-items: center; gap: var(--space-3); min-height: 3.5rem; padding: 0 var(--space-4); color: var(--heading, var(--text)); text-decoration: none; }
+.dg-nav a:hover { background: var(--surface-sunk); }
+.dg-nav a[aria-current] { background: var(--primary); color: var(--primary-text); font-weight: 700; }
+.dg-nav a[aria-current]::before { content: ""; position: absolute; inset: 1px auto 1px 0; width: .375rem; background: var(--surface); border-radius: 0 4px 4px 0; }
+.dg-nav a:focus-visible { box-shadow: inset 0 0 0 3px var(--focus); }
+.dg-nav a[aria-current]:focus-visible { box-shadow: inset 0 0 0 3px var(--focus), inset 0 0 0 5px var(--surface); }
+
+/* ---- Breadcrumb: <nav class="dg-crumbs" aria-label="You are here"><ol><li><a>…</a></li><li aria-current="page">…</li></ol></nav> ---- */
+.dg-crumbs ol { list-style: none; display: flex; flex-wrap: wrap; margin: 0; padding: 0; }
+.dg-crumbs li { display: flex; align-items: center; color: var(--text-muted); }
+.dg-crumbs li + li::before { content: "/"; margin: 0 var(--space-2); color: var(--text-muted); }
+.dg-crumbs a { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--link); text-decoration: none; }
+.dg-crumbs a:hover { text-decoration: underline; }
+
+/* ---- Headings ---- */
+.dg-title { margin: 0; font: 700 var(--text-2xl)/var(--leading-tight) var(--font-title, var(--font-head)); color: var(--heading, var(--text)); text-wrap: balance; }
+.dg-h2 { margin: 0; font: 700 var(--text-xl)/var(--leading-tight) var(--font-head); color: var(--heading, var(--text)); }
+.dg-h3 { margin: 0; font: 700 var(--text-lg)/1.25 var(--font-head); color: var(--heading, var(--text)); }
+.dg-lead { margin: 0; max-width: var(--measure); color: var(--text-2); }
+.dg-link { color: var(--link); text-underline-offset: .2em; }
+.dg-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
+.dg-push { margin-left: auto; }
+
+/* ---- Card: white, 12px corners, one soft shadow, no border ---- */
+.dg-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); align-content: start; padding: var(--space-5); background: var(--surface); border-radius: var(--radius-panel); box-shadow: var(--shadow-panel, 0 0 0 1px var(--border)); }
+.dg-card > * { margin: 0; }
+.dg-card-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); margin: var(--space-2) calc(-1 * var(--space-5)) calc(-1 * var(--space-5)); padding: var(--space-4) var(--space-5); border-top: 1px solid var(--border); }
+.dg-cards { display: grid; gap: var(--space-5); grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); }
+a.dg-card { color: inherit; text-decoration: none; }
+a.dg-card:hover { box-shadow: 0 0 0 1px var(--primary-border), var(--shadow-panel, 0 0 0 0 transparent); }
+.dg-rule { border: 0; border-top: 1px solid var(--border); margin: 0; width: 100%; }
+
+/* ---- Buttons. One dg-btn-primary per view ---- */
+.dg-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: var(--control-h); min-width: 6.5rem; padding: var(--space-1) var(--space-5); font: 500 var(--text-base)/1.2 var(--font-sans); text-align: center; text-decoration: none; cursor: pointer; border: 1px solid var(--primary-border); border-radius: var(--radius-control); background: var(--surface); color: var(--link); }
+.dg-btn:hover { box-shadow: inset 0 -2px 0 var(--primary-border); }
+.dg-btn-primary { background: var(--primary); color: var(--primary-text); }
+.dg-btn-primary:hover { background: var(--primary-hover); box-shadow: inset 0 -2px 0 var(--text); }
+.dg-btn-text { border-color: transparent; background: none; min-width: 0; padding-inline: var(--space-2); }
+.dg-btn-text:hover { box-shadow: none; text-decoration: underline; }
+.dg-btn-small { min-height: 2rem; min-width: 0; padding-inline: var(--space-3); font-size: var(--text-sm); }
+.dg-btn[disabled], .dg-btn[aria-disabled="true"] { background: var(--disabled-bg); border-color: var(--disabled-bg); color: var(--disabled-text); box-shadow: none; cursor: not-allowed; }
+.dg-page .dg-btn:focus-visible { box-shadow: var(--focus-ring); border-radius: var(--radius-control); }
+
+/* ---- Fields: <label class="dg-field"><span class="dg-label">Area</span><input class="dg-input"><span class="dg-hint">…</span></label> ---- */
+.dg-field { display: grid; gap: var(--space-1); align-content: start; min-width: 0; }
+.dg-label { color: var(--text); }
+.dg-input { width: 100%; min-width: 0; min-height: var(--control-h); padding: var(--space-2) var(--space-3); font: 400 var(--text-base)/var(--leading) var(--font-sans); color: var(--text); background: var(--surface); border: 1px solid var(--border-control); border-radius: var(--radius-field, var(--radius-control)); }
+.dg-input::placeholder { color: var(--text-muted); opacity: 1; }
+select.dg-input { appearance: none; padding-right: var(--space-6); background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(-45deg, transparent 50%, currentColor 50%); background-size: 5px 5px; background-position: right 1.05rem center, right .75rem center; background-repeat: no-repeat; }
+.dg-page .dg-input:focus { outline: none; border-color: var(--primary-border); box-shadow: 0 0 0 1px var(--primary-border), 0 0 0 4px var(--selected); }
+.dg-page .dg-input:focus-visible { box-shadow: var(--focus-ring); border-radius: var(--radius-field, var(--radius-control)); }
+.dg-input[disabled] { background: var(--surface-sunk); border-color: var(--border); color: var(--disabled-text); }
+.dg-input[aria-invalid="true"] { border-color: var(--error-text); box-shadow: 0 0 0 1px var(--error-text); }
+.dg-hint { color: var(--text-muted); font-size: var(--text-sm); }
+.dg-error { color: var(--error-text); font-size: var(--text-sm); display: flex; gap: var(--space-1); align-items: center; }
+.dg-filters { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); align-items: start; }
+
+/* ---- Table: grey head with dark-blue words, row lines, no stripes ---- */
+.dg-table-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; }
+.dg-table { width: 100%; border-collapse: collapse; }
+.dg-table th { padding: var(--space-3) var(--space-4); text-align: left; vertical-align: bottom; background: var(--surface-sunk); color: var(--heading, var(--text)); font-weight: 700; line-height: 1.25; }
+.dg-table thead th { position: sticky; top: 0; border-bottom: 1px solid var(--border); }
+.dg-table tbody th { background: none; color: var(--text); vertical-align: top; line-height: inherit; }
+.dg-table td { padding: var(--space-3) var(--space-4); vertical-align: top; }
+.dg-table tbody tr + tr > * { border-top: 1px solid var(--border); }
+.dg-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.dg-table tbody tr:hover { background: var(--surface-2); }
+.dg-table tr[aria-selected="true"] { background: var(--selected); }
+.dg-table-dense th, .dg-table-dense td { padding: var(--space-2) var(--space-3); }
+
+/* ---- Tag says what something is. Not for Low, Moderate, High: those use .status in tokens.css ---- */
+.dg-tag { display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-3); line-height: 1.37; border: 1px solid; border-radius: 8px; color: var(--heading, var(--text)); background: var(--surface-2); }
+.dg-tag[data-kind="info"] { color: var(--info-text); background: var(--info-bg); }
+.dg-tag[data-kind="success"] { color: var(--ok-text); background: var(--ok-bg); }
+.dg-tag[data-kind="warning"] { color: var(--warn-text); background: var(--warn-bg); }
+.dg-tag[data-kind="error"] { color: var(--error-text); background: var(--error-bg); }
+.dg-tag-quiet { border-color: transparent; }
+/* Chip: something the person picked and can take away */
+.dg-chip { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 2.25rem; padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3); font: inherit; font-size: var(--text-sm); color: var(--text); background: var(--surface-sunk); border: 1px solid var(--border); border-radius: 4px; }
+.dg-chip button { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; border: 0; border-radius: 4px; background: var(--text-2); color: var(--surface); cursor: pointer; }
+
+/* ---- Stepper: <ol class="dg-steps"><li data-done>…</li><li aria-current="step">…</li><li>…</li></ol> ---- */
+.dg-steps { list-style: none; counter-reset: dg; display: flex; margin: 0; padding: 0; }
+.dg-steps li { counter-increment: dg; position: relative; flex: 1; display: grid; justify-items: center; align-content: start; gap: var(--space-2); color: var(--text-muted); text-align: center; }
+.dg-steps li::before { content: counter(dg); z-index: 1; display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; border: 2px solid var(--border); background: var(--surface); color: var(--text-muted); font-weight: 700; }
+.dg-steps li + li::after { content: ""; position: absolute; top: calc(1rem - 1px); right: calc(50% + 1rem); width: calc(100% - 2rem); height: 2px; background: var(--border); }
+.dg-steps li[aria-current], .dg-steps li[data-done] { color: var(--text); }
+.dg-steps li[aria-current] { font-weight: 700; }
+.dg-steps li[aria-current]::before, .dg-steps li[data-done]::before { background: var(--primary); border-color: var(--primary-border); color: var(--primary-text); }
+.dg-steps li[data-done]::before { content: "✓"; content: "✓" / "done"; }
+.dg-steps li[data-done] + li::after { background: var(--primary-border); }
+
+/* ---- Tabs ---- */
+.dg-tabs { display: flex; align-items: flex-end; overflow-x: auto; }
+.dg-tabs > * { flex: none; min-height: 3rem; min-width: 6.5rem; padding: var(--space-3) var(--space-4); display: inline-flex; align-items: center; justify-content: center; font: 400 var(--text-base)/1.2 var(--font-sans); color: var(--text-2); background: var(--surface-2); border: 1px solid var(--border-control); margin-left: -1px; border-radius: 8px 8px 0 0; text-decoration: none; cursor: pointer; }
+.dg-tabs > :first-child { margin-left: 0; }
+.dg-tabs > [aria-selected="true"], .dg-tabs > [aria-current] { z-index: 1; min-height: 3.25rem; background: var(--surface); color: var(--link); font-weight: 700; border: 2px solid var(--primary-border); border-bottom-width: 4px; }
+.dg-tabs > :focus-visible { box-shadow: inset 0 0 0 3px var(--focus); }
+
+/* ---- Messages. data-kind = info | success | warning | error ---- */
+.dg-alert { --k: var(--info-text); --kb: var(--info-bg); --dg-i: var(--dg-i-info); position: relative; display: grid; gap: var(--space-2); padding: var(--space-4) var(--space-4) var(--space-4) var(--space-7); background: var(--kb); color: var(--text); border: 1px solid var(--k); border-left-width: 4px; }
+.dg-alert > * { margin: 0; }
+.dg-alert > strong:first-child { color: var(--k); }
+.dg-alert::before, .dg-toast::before { content: ""; width: 1.375rem; height: 1.375rem; flex: none; background: currentColor; -webkit-mask: var(--dg-i) center / contain no-repeat; mask: var(--dg-i) center / contain no-repeat; }
+.dg-alert::before { position: absolute; left: .875rem; top: 1rem; background: var(--k); }
+.dg-alert[data-kind="success"], .dg-toast[data-kind="success"] { --k: var(--ok-text); --kb: var(--ok-bg); --dg-i: var(--dg-i-success); }
+.dg-alert[data-kind="warning"], .dg-toast[data-kind="warning"] { --k: var(--warn-text); --kb: var(--warn-bg); --dg-i: var(--dg-i-warning); }
+.dg-alert[data-kind="error"], .dg-toast[data-kind="error"] { --k: var(--error-text); --kb: var(--error-bg); --dg-i: var(--dg-i-error); }
+/* <div class="dg-toast" role="status" data-kind="success"><span>Saved.</span><button class="dg-toast-close" aria-label="Close">…</button></div> */
+.dg-toast { --k: var(--info-text); --dg-i: var(--dg-i-info); position: fixed; z-index: 60; left: 50%; bottom: 5.5rem; transform: translateX(-50%); display: flex; align-items: center; gap: var(--space-2); width: max-content; max-width: calc(100vw - 2rem); min-height: 3rem; padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); background: var(--k); color: var(--surface); font-weight: 500; border-radius: 6px; box-shadow: var(--shadow-pop); animation: dg-up var(--motion) ease-out; }
+.dg-toast > span { padding-right: var(--space-2); }
+.dg-toast a, .dg-toast button { display: inline-grid; place-items: center; color: inherit; background: none; border: 0; font: inherit; text-decoration: underline; min-width: 2rem; min-height: 2rem; cursor: pointer; }
+.dg-page .dg-toast :focus-visible { box-shadow: 0 0 0 3px var(--surface); }
+@keyframes dg-up { from { transform: translate(-50%, 1rem); opacity: 0; } }
+.dg-empty { display: grid; justify-items: center; gap: var(--space-3); padding: var(--space-7) var(--space-4); text-align: center; color: var(--text-2); }
+
+/* ---- Bar at the foot of a page: back on the left, the one main action on the right ---- */
+.dg-actionbar { position: sticky; bottom: 0; z-index: 20; display: flex; align-items: center; gap: var(--space-4); min-height: 4.5rem; padding: var(--space-3) var(--space-5); background: var(--surface); box-shadow: 0 -1px 2px rgb(0 0 0 / .16); }
+.dg-actionbar > :last-child:not(:first-child) { margin-left: auto; }
+
+/* ---- Pop-up ---- */
+.dg-popup { width: min(40rem, calc(100vw - 2rem)); max-height: calc(100vh - 4rem); padding: var(--space-5); overflow: auto; border: 0; border-radius: var(--radius-panel); background: var(--surface); color: var(--text); box-shadow: var(--shadow-pop); }
+.dg-popup::backdrop { background: rgb(0 0 0 / .5); }
+
+/* ---- Headline numbers, side by side ---- */
+.dg-metrics { display: flex; flex-wrap: wrap; gap: var(--space-5); }
+.dg-metrics > * { flex: 1 1 9rem; min-width: 0; padding-left: var(--space-5); border-left: 1px solid var(--border); }
+.dg-metrics > :first-child { padding-left: 0; border-left: 0; }
+.dg-figure { display: block; font: 700 var(--text-figure)/1.1 var(--font-head); color: var(--heading, var(--text)); font-variant-numeric: tabular-nums; }
+
+/* ---- Switch: <button class="dg-switch" role="switch" aria-checked="true">On</button> ---- */
+.dg-switch { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--control-h); padding: 0; border: 0; background: none; color: var(--text); font: inherit; cursor: pointer; }
+.dg-switch::before { content: ""; width: 2.75rem; height: 1.5rem; border-radius: 1rem; background: radial-gradient(circle at .75rem 50%, var(--surface) .5625rem, transparent .5938rem) var(--border-control); }
+.dg-switch[aria-checked="true"]::before { background: radial-gradient(circle at 2rem 50%, var(--surface) .5625rem, transparent .5938rem) var(--primary); }
+
+/* ---- Phone ---- */
+@media (max-width: 640px) {
+  .dg-top { min-height: 3.5rem; padding: 0 var(--space-4); gap: var(--space-3); }
+  .dg-top-end { gap: var(--space-3); }
+  .dg-wide-only { display: none !important; }
+  .dg-frame { display: block; }
+  .dg-main { padding: var(--space-4); padding-bottom: calc(2 * var(--space-7)); gap: var(--space-4); }
+  /* The menu becomes a labelled bar at the bottom, in thumb reach */
+  .dg-nav { position: fixed; inset: auto 0 0; top: auto; z-index: 30; min-height: 0; border: 0; border-top: 1px solid var(--border); background: var(--surface); }
+  .dg-nav ul { display: flex; }
+  .dg-nav li { flex: 1; min-width: 0; }
+  .dg-nav a { flex-direction: column; justify-content: center; gap: var(--space-1); min-height: 3.75rem; padding: var(--space-1); font-size: var(--text-xs); text-align: center; line-height: 1.2; }
+  .dg-nav a[aria-current] { background: var(--surface); color: var(--link); }
+  .dg-nav a[aria-current]::before { inset: 0 0 auto; width: auto; height: 4px; background: var(--primary); border-radius: 0; }
+  .dg-card { padding: var(--space-4); }
+  .dg-card-foot { margin-inline: calc(-1 * var(--space-4)); margin-bottom: calc(-1 * var(--space-4)); padding-inline: var(--space-4); }
+  .dg-btn-small { min-height: 2.75rem; }
+  .dg-chip { min-height: 2.75rem; }
+  .dg-chip button { width: 2.25rem; height: 2.25rem; }
+  .dg-metrics > * { flex-basis: 100%; padding: var(--space-3) 0 0; border-left: 0; border-top: 1px solid var(--border); }
+  .dg-metrics > :first-child { padding-top: 0; border-top: 0; }
+  /* Long steppers: the numbers stay, only the current step keeps its words */
+  .dg-steps li { font-size: 0; }
+  .dg-steps li::before { font-size: 1rem; }
+  .dg-steps li[aria-current] { font-size: var(--text-sm); }
+  /* put dg-has-nav on <body> when a page has both a dg-nav and a dg-actionbar */
+  .dg-has-nav .dg-actionbar { bottom: 3.75rem; }
+  .dg-has-nav .dg-toast { bottom: 9rem; }
+  /* add dg-focused to <body> for one long task (editing, a form): the menu steps aside so the action bar is the only bar */
+  .dg-focused .dg-nav { display: none; }
+  .dg-focused .dg-actionbar { bottom: 0; }
+  .dg-focused .dg-toast { bottom: 5.5rem; }
+}
+@media print { .dg-top, .dg-nav, .dg-actionbar, .dg-toast { display: none; } .dg-frame { display: block; } .dg-card { box-shadow: none; } }
+@media (forced-colors: active) { .dg-i, .dg-alert::before, .dg-toast::before { background: CanvasText; forced-color-adjust: none; } .dg-btn, .dg-card { border: 1px solid; } .dg-nav a[aria-current] { outline: 2px solid Highlight; } }
+@media (prefers-reduced-motion: reduce) { .dg-toast { animation: none; } }
