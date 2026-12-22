@@ -89,10 +89,10 @@ class PlantedCampaignTest {
             task(clock, "f1", "clock-" + i, GIVEN, at, at - HOUR, "1", 0);
         }
 
-        // Medicine for another age: more than 2 children, with one month to spare. P1 is for 3 to 11 months.
-        children(worker("3 older children got the baby tablet", "R-DOSE-01"), 3, 24);
-        children(worker("only 2 older children"), 2, 24);
-        children(worker("a month outside the range"), 5, 12);
+        // Medicine for another age: more than 4 children, with one month to spare. P1 is for 3 to 11 months.
+        children(worker("5 older children got the baby tablet", "R-DOSE-01"), 5, 24);
+        children(worker("only 4 older children"), 4, 24);
+        children(worker("a month outside the range"), 7, 12);
 
         // Unusual hours: more than 4 before 05:00 or from 22:00
         String late = worker("5 after ten at night", "R-HOURS-01"), four = worker("exactly 4 after ten at night");

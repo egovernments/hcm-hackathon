@@ -45,7 +45,7 @@ curl -sL -o /dev/null -w "%{http_code}\n" "https://$HOST/docs"      # 200, the p
 | Reading a real campaign day from HCM's own Postgres tables through `DATABASE_URL` | Works on the sandbox. ClickHouse is no longer used: it is a copy of the same tables, and the day's deliveries match it exactly |
 | Delivery rate check | Works on the sandbox, on a real campaign day |
 | Working hours check | Works on the sandbox, on a real campaign day |
-| Medicine for the age: over 2 children in one day got a medicine or strength that the campaign's own rules do not allow at their age, with a month to spare | Works on a real campaign day: 184 of 2,971 workers flagged. Birth dates are compared inside HCM's database |
+| Medicine for the age: over 4 children in one day got a medicine or strength that the campaign's own rules do not allow at their age, with a month to spare | Works on a real campaign day: 103 of 2,971 workers flagged. Birth dates are compared inside HCM's database |
 | Coverage gap check: areas where over 20% of the children expected by that day of the round were not visited. Bednets are planned per household, so an area is judged on households and only once its round should be over | Works on the sandbox, on a real campaign day. It flags 223 of 591 areas; 123 of them had no visit at all |
 | Flag store with audit trail and no duplicates | Works |
 | API set 1: move a flag, update its context | Works |
