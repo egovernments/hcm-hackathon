@@ -78,6 +78,8 @@ cd team-unknown/field-watch
    The demo supervisors are made when the day first loads, only if the `assignment` table is empty.
 
 To update the engine, run `git pull`, then `cd engine && hack-deploy api --mem 2Gi` again. Do not redeploy `db` unless you mean to empty it.
+If your `engine.env` is older than this guide, go through step 2 again first: the tester needs its own entry in `FIELDWATCH_AUTH_USERS`,
+and the demo password must not be the published one. Repeat the checks of step 4 after every update.
 
 ## Open problems
 
