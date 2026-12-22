@@ -1,0 +1,14 @@
+{
+  "name": "hack-share",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "description": "Roles, saving, sharing, schedules, audit and the test inbox (hackathon demo)",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --disable-warning=ExperimentalWarning --test \"test/*.test.mjs\""
+  },
+  "dependencies": {
+    "nodemailer": "^10.6.10"
+  }
+}

@@ -1,0 +1,22 @@
+// How this service is set up. What each role may do and see is NOT here: it is in platform/access/policy.yaml, read through rules.mjs.
+export const SETTINGS = {
+  // "both": a Keycloak token, or else the simulated X-Demo-Role header. "token": tokens only. "header": the simulation only.
+  signIn: signInFrom(process.env.SHARE_SIGN_IN),
+  audience: "share",        // a token must be meant for this tool
+  dataTenant: "ng.state",   // whose records the data service holds. It has no tenant split, so people of another tenant get no numbers
+  // "on": scheduled runs of signed-in people ask with a signed ticket for each reader. "off" serves them as before.
+  tickets: { on: (process.env.SHARE_TICKETS ?? "on") === "on", kid: "share-1", file: new URL("./state/keys/ticket-share-1.pem", import.meta.url) },
+  chatKey: new URL("./state/keys/chat.key", import.meta.url), // the AI chat's own key, for what it refused
+  bridgeKey: new URL("./state/keys/bridge.key", import.meta.url), // what the bridge to Superset shows when it writes in the activity list
+  connected: ["email"], // email goes to our test inbox. WhatsApp and SMS have no service behind them: they can be previewed, not sent or scheduled
+  peopleKeptSeconds: 60,    // how old the list of people may be when someone shares. A scheduled run asks again (5 seconds at most)
+};
+// A place is its path of names: "State|LGA|Ward|Facility|Community". The names are made up, like the data.
+// The simulation only: the area the demo partner supports, and an outside address with it.
+export const PARTNER_AREA = "Zemebodor";
+
+/** Demo roles are on only when somebody says so, in exactly these words. A missing or unclear setting means real sign-in only. */
+export function signInFrom(said, log = console.error) {
+  if (["both", "token", "header"].includes(said)) return said;
+  log(`SHARE_SIGN_IN is ${said === undefined ? "missing" : "not one of both, token, header"}: demo roles are off.`); return "token";
+}
