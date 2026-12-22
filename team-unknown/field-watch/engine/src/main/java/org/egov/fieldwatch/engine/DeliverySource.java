@@ -1,0 +1,39 @@
+package org.egov.fieldwatch.engine;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import org.egov.fieldwatch.checks.Delivery;
+import org.springframework.stereotype.Component;
+
+/** Reads the deliveries of one campaign day from HCM's project_task table. */
+@Component
+public class DeliverySource {
+    // Several rows exist per dose, so keep successful ones and count each beneficiary once per worker.
+    private static final String SQL = """
+            SELECT DISTINCT ON (clientcreatedby, projectbeneficiaryclientreferenceid)
+                   %s AS worker, projectid, clientcreatedtime, createdtime
+            FROM project_task
+            WHERE tenantid = :tenant AND status = 'ADMINISTRATION_SUCCESS' AND clientcreatedby <> ''
+              AND clientcreatedtime >= :day_start AND clientcreatedtime < :day_end
+              AND createdtime >= clientcreatedtime
+              AND createdtime >= :day_start AND createdtime <= :replay_end -- server time, the indexed column
+            ORDER BY clientcreatedby, projectbeneficiaryclientreferenceid, clientcreatedtime, createdtime
+            """.formatted(HcmDatabase.hashed("clientcreatedby", "W"));
+
+    private final HcmDatabase hcm;
+
+    DeliverySource(HcmDatabase hcm) {
+        this.hcm = hcm;
+    }
+
+    public List<Delivery> loadDay() {
+        Map<String, String> areas = hcm.areas();
+        return hcm.query(SQL, (rs, n) -> {
+            String area = areas.get(rs.getString("projectid"));
+            return area == null ? null : new Delivery(rs.getString("worker"), area,
+                    Instant.ofEpochMilli(rs.getLong("clientcreatedtime")), Instant.ofEpochMilli(rs.getLong("createdtime")));
+        }).stream().filter(Objects::nonNull).toList();
+    }
+}

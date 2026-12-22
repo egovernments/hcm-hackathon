@@ -34,7 +34,7 @@ A field supervisor who looks after many health workers in one area. Today unusua
 
 | Part | State |
 |---|---|
-| Reading a real campaign day from the sandbox ClickHouse | Works on the sandbox |
+| Reading a real campaign day from HCM's own Postgres tables through `DATABASE_URL` | Works. The sandbox gets it with the next deploy; until then it reads the same data from ClickHouse |
 | Delivery rate check | Works on real data |
 | Flag store with audit trail and no duplicates | Works |
 | API set 1: move a flag, update its context | Works |
@@ -52,13 +52,14 @@ A field supervisor who looks after many health workers in one area. Today unusua
 - Results come from real sandbox data. The automated tests use small made-up records.
 - We replay a past campaign day on a campaign clock, and checks see only records that had reached the server by then.
 - Several rows exist per dose, so we keep successful ones and count each beneficiary once per worker.
-- Worker ids are hashed inside ClickHouse. Names, GPS points and child data are not read.
+- Worker ids are hashed inside HCM's database. Names, GPS points and child data are not read.
+- The campaign day runs from midnight to midnight in the campaign's own time zone.
 - Rows are held in memory only. No data files or real campaign ids are in this repository.
 
 ## Fit with HCM
 
 - Same Java and Spring Boot versions as the HCM services we checked.
-- Reads HCM's own analytics tables and boundary codes.
+- Reads HCM's own tables, read only: `project_task`, `project`, `project_address`, `eg_cm_campaign_details` and `boundary_relationship`. Each state has the same tables in its own schema, chosen by the tenant setting.
 - Tenant, campaign, day, time zone and boundary levels are settings. Limits live in a rules file, with a version kept on every flag.
 - Alert emails use HCM's existing path: a message on `egov.core.notification.email`, sent by `egov-notification-mail`, unchanged.
 - Sign-in works like HCM's egov-user and gateway: an open login call, a personal token on every other call, a 30-minute lockout, and no shared token. Users carry HCM role codes such as `FIELD_SUPERVISOR` and `DISTRICT_SUPERVISOR`.
@@ -69,6 +70,8 @@ A field supervisor who looks after many health workers in one area. Today unusua
 Run `mvn test` in the engine folder. The 42 tests cover the check's limits, the full flag cycle, refused moves, conflicting edits, filters, browser access from the dashboard, an audit trail that cannot be changed, sign-in and lockout, access by area, acting only once escalated, and demo supervisors.
 
 Ten more tests cover alert timing, digests, retries, escalation and the exact message the HCM mail service reads. We also replayed the real campaign day at high speed for one area, with the released `egov-notification-mail` image and a test inbox: all 69 alerts arrived once.
+
+Nine tests read a small made-up HCM database: day limits, duplicates, other campaigns, missing boundary levels and refused writes. That makes 51 in total.
 
 ## Assumptions and gaps
 

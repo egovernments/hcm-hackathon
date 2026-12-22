@@ -1,7 +1,7 @@
 # Mapping HCM data to FieldWatch tables
 
-Where each check can find its data in HCM. The Java engine in `engine/` reads the sandbox
-ClickHouse directly. **Never commit real data.**
+Where each check can find its data in HCM. The Java engine in `engine/` reads HCM's own Postgres
+tables, read only. **Never commit real data.**
 
 | Data | Columns the checks use | HCM source (model / table) |
 |---|---|---|
@@ -23,3 +23,11 @@ ClickHouse directly. **Never commit real data.**
 * Real GPS in the hackathon copy is shifted for anonymity: allow for the shift in the distance limit.
 * `arrival_ts` (when the server received a record) drives detection time. If unavailable, use
   `ts` plus a typical sync delay, and say so.
+* In Postgres, phone time is `clientcreatedtime` and server time is `createdtime`, both in milliseconds. Only
+  server time has an index on `project_task`, so always limit by it.
+* `stock.facilityid` and `stock.transactingpartyid` are empty. Use `senderid` and `receiverid` with their types.
+  Whether stock was accepted, rejected or is still in transit is only in `additionaldetails`.
+* `project_target` has an `INDIVIDUAL` and a `PRODUCT` row. `INDIVIDUAL` counts children, `PRODUCT` counts
+  treatments, several per child. Compare children reached with `INDIVIDUAL`.
+* `user_action` is empty for our state, so there are no GPS pings. Skip a position that is missing or 0.
+* The analytics copy in ClickHouse starts its days at midnight UTC (`task_dates`), 05:30 in India. We use local midnight.

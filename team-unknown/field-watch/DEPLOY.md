@@ -14,7 +14,7 @@ The dashboard will be a third service later. Together they fit well inside the t
 Checked against the sandbox's `hack` tool on 22 Dec 2026.
 
 - **Only four environment variables:** `PORT`, `HCM_URL`, `TEAM` and `DATABASE_URL`. `hack-deploy` has no option to set others. That is why each folder has a `secrets/` folder, ignored by git, that is built into the image on the sandbox only.
-- **`DATABASE_URL` is the shared read-only hackathon database** (`ngcentralprd`, the raw HCM tables per state schema such as `zf.project_task`). It is not our flag store. It is a `postgresql://` URL, not a JDBC URL.
+- **`DATABASE_URL` is the shared read-only hackathon database** (`ngcentralprd`, the raw HCM tables per state schema such as `zf.project_task`). The engine reads the campaign day from it, so no login has to be set for that. It is not our flag store. It is a `postgresql://` URL, not a JDBC URL.
 - **No volumes.** A container keeps its files only until it restarts. If `db` restarts or is redeployed, every flag, audit row and rule version is lost. Deploy `db` once and avoid redeploying it.
 - **No health checks.** `hack-deploy` only waits up to 120 s for the container to start. A crash after that shows up only in `hack-logs`.
 - **Network rules for our containers:**
@@ -55,9 +55,6 @@ cd team-unknown/field-watch
    # Optional: the dashboard's address, so the browser may call the engine
    FIELDWATCH_ALLOWED_ORIGINS=
    FIELDWATCH_SALT='<long random text, 16 characters or more>'
-   CLICKHOUSE_URL=https://clickhouse.hack.digit.org
-   CLICKHOUSE_USER=unknown
-   CLICKHOUSE_PASSWORD='<from the hub Credentials page>'
    FIELDWATCH_TENANT=zf
    FIELDWATCH_CAMPAIGN=<campaign number>
    FIELDWATCH_DAY=<campaign day, e.g. 2026-05-14>
@@ -80,6 +77,5 @@ To update the engine, run `git pull`, then `cd engine && hack-deploy api --mem 2
 
 ## Open problems
 
-1. **ClickHouse may be unreachable from our containers.** `clickhouse.hack.digit.org` resolves to the sandbox server's own public address, and the server cannot connect to it. If containers cannot either, the engine starts but stays in `failed` and raises no flags. Ask the organisers for an address our containers can use. The fallback is a second source that reads the raw HCM tables through `DATABASE_URL`, which our containers are allowed to reach. That needs joins to get place codes, so it is about half a day of work.
-2. **Settings are built into the image.** This is only acceptable because the image stays on the sandbox (`hack-deploy` loads it straight into the cluster and never pushes it anywhere). Ask the organisers for a way to pass environment variables or secrets, then remove the `secrets/` folders.
-3. **Flags are lost when `db` restarts.** Before the demo, rerun the engine on the demo day: flags are keyed by rule, worker and day, so it raises the same flags again. Supervisors' review history cannot be rebuilt this way. A persistent volume, or a database the organisers host, would fix it.
+1. **Settings are built into the image.** This is only acceptable because the image stays on the sandbox (`hack-deploy` loads it straight into the cluster and never pushes it anywhere). Ask the organisers for a way to pass environment variables or secrets, then remove the `secrets/` folders.
+2. **Flags are lost when `db` restarts.** Before the demo, rerun the engine on the demo day: flags are keyed by rule, worker and day, so it raises the same flags again. Supervisors' review history cannot be rebuilt this way. A persistent volume, or a database the organisers host, would fix it.
