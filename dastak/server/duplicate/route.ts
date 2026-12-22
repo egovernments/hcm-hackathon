@@ -12,6 +12,18 @@ import type { DuplicateCheckRequest, DuplicateCheckResponse } from '../../contra
 import { getHcmClient } from '../hcm';
 import { checkDuplicate, duplicateLines } from './index';
 
+/**
+ * A could-not-check answer from the SOP file. The route must fail open even
+ * when that file will not load, so a broken config falls back to one fixed line.
+ */
+function fallbackLine(id: 'couldNotCheck' | 'noLocation'): string {
+  try {
+    return duplicateLines()[id];
+  } catch {
+    return "Couldn't check for repeats. Go ahead.";
+  }
+}
+
 /** Nothing here is `@NotNull` on the wire — the phone may have no fix yet. */
 function parse(body: unknown): DuplicateCheckRequest | null {
   if (typeof body !== 'object' || body === null) return null;
@@ -36,7 +48,7 @@ export async function duplicateCheckHandler(req: Request, res: Response): Promis
     // is the correct behaviour when the check could not run.
     const answer: DuplicateCheckResponse = {
       status: 'clear',
-      spoken: duplicateLines().noLocation,
+      spoken: fallbackLine('noLocation'),
     };
     res.status(200).json(answer);
     return;
@@ -48,7 +60,7 @@ export async function duplicateCheckHandler(req: Request, res: Response): Promis
     console.error('duplicate check failed:', err instanceof Error ? err.message : err);
     const answer: DuplicateCheckResponse = {
       status: 'clear',
-      spoken: duplicateLines().couldNotCheck,
+      spoken: fallbackLine('couldNotCheck'),
     };
     res.status(200).json(answer);
   }
