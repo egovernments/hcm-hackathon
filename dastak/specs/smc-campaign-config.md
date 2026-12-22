@@ -8,8 +8,8 @@ How the SMC campaign is actually configured in the sandbox HCM (tenant kb), as r
 | --- | --- | --- |
 | Campaign name | Dastak_Dec_2026 | Configured |
 | Campaign type | SMC (seasonal malaria chemoprevention) | Configured |
-| Delivery type | DOT N, 2 cycles of 3 deliveries each | As planned, not confirmed |
-| Cycle dates | Were blank at set-up | Open |
+| Delivery type | DOT 1: the worker watches dose 1; the caregiver gives days 2 and 3 at home | Configured |
+| Cycle dates | 22 to 27 December 2026 | Configured |
 
 The MVP covers one delivery visit per household: dose 1 watched by the worker, days 2 and 3 given at home by the caregiver. No return visits, no cycle 2, no stock tracking.
 
