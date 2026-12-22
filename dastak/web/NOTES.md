@@ -18,6 +18,9 @@ cd dastak && npm start   # then open http://localhost:8080
 Speech recognition needs Chrome, and the microphone and camera need a secure
 context — `localhost` is treated as secure, any other host needs HTTPS.
 
+Test pages, which save their results to the team's test log (`evidence/`):
+`/server-test.html`, `/camera/camera-test.html`, `/voice/voice-test.html`.
+
 ## How to test
 
 On a real phone, in Chrome, with the phone chest-mounted and an earphone in.

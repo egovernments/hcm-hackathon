@@ -56,6 +56,8 @@ cd dastak && npm install && npm --prefix web/camera run build
 ```
 
 Test page for the phone: `/camera/camera-test.html` (HTTPS or `localhost`).
+On Stop it **uploads the photos and GPS** to the team's test log
+(`web/evidence/NOTES.md`), so build `web/evidence` too.
 
 ## How to test
 
@@ -86,3 +88,5 @@ Built and unit-tested; checked in desktop headless Chrome with a fake camera.
   yield nothing usable.
 - Frames show people and the inside of their homes. They are sent to Claude
   for analysis and must not be written to disk or logged by anything downstream.
+  The one exception is the test page, which saves them to the team's Drive:
+  photograph only people who have agreed.

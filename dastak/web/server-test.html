@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Dastak server test</title>
+    <style>
+      :root { color-scheme: dark; }
+      body {
+        margin: 0 auto;
+        max-width: 40rem;
+        padding: 1rem;
+        background: #0f172a;
+        color: #f1f5f9;
+        font: 17px/1.5 system-ui, sans-serif;
+      }
+      section { margin: 1.25rem 0; }
+      section > button {
+        display: block;
+        width: 100%;
+        min-height: 4.5rem;
+        padding: 0.5rem 1rem;
+        border: 0;
+        border-radius: 0.75rem;
+        background: #2563eb;
+        color: #fff;
+        font-size: 1.35rem;
+        font-weight: 600;
+      }
+      section.writes > button { background: #b45309; }
+      section > button:disabled { background: #334155; color: #94a3b8; }
+      section > button small { display: block; font-size: 0.95rem; font-weight: 700; }
+      .verdict { margin: 0.5rem 0 0; font-size: 1.8rem; font-weight: 700; }
+      .pass { color: #4ade80; }
+      .fail { color: #f87171; }
+      .lines p { margin: 0.25rem 0; overflow-wrap: anywhere; }
+      a { color: #93c5fd; }
+      #saves button { min-height: 3rem; font-size: 1.1rem; }
+    </style>
+  </head>
+  <body>
+    <h1>Server test</h1>
+    <p>
+      Press each button from the top. Every result is saved to the team's test folder, with your
+      name and, for S2, your location.
+    </p>
+    <p><strong>The two orange buttons create real records</strong> in the campaign sandbox.</p>
+
+    <div id="who"></div>
+
+    <section data-check="S1"><button type="button">S1 Is the server healthy?</button></section>
+    <section data-check="S2"><button type="button">S2 Duplicate check where I am</button></section>
+    <section data-check="S3"><button type="button">S3 Duplicate check at the test household</button></section>
+    <section data-check="S4"><button type="button">S4 Analyse a sample visit</button></section>
+    <section data-check="S5" class="writes">
+      <button type="button" disabled>
+        S5 Save the sample visit
+        <small>WRITES A REAL RECORD. Pass S4 first.</small>
+      </button>
+    </section>
+    <section data-check="S6" class="writes">
+      <button type="button">
+        S6 Skip a sample house
+        <small>WRITES A REAL RECORD</small>
+      </button>
+    </section>
+
+    <h2>Saved runs</h2>
+    <div id="saves" aria-live="polite"></div>
+
+    <script type="module">
+      import { buildPayload, createFields, saveRun, ServerChecks } from '/evidence/index.js';
+
+      const $ = (id) => document.getElementById(id);
+      const fields = createFields($('who'), 'server');
+      const getGps = () =>
+        new Promise((resolve) => {
+          if (!navigator.geolocation) return resolve(null);
+          navigator.geolocation.getCurrentPosition(
+            ({ coords }) =>
+              resolve({ lat: coords.latitude, lng: coords.longitude, accuracyM: coords.accuracy }),
+            () => resolve(null),
+            { enableHighAccuracy: true, maximumAge: 0, timeout: 20_000 },
+          );
+        });
+      const checks = new ServerChecks({ fetch: (...args) => fetch(...args), getGps });
+
+      const sections = [...document.querySelectorAll('section[data-check]')];
+      const buttons = () => sections.map((section) => section.querySelector('button'));
+      /** One check at a time, so a double tap cannot write twice. */
+      function lock(busy) {
+        for (const section of sections) {
+          section.querySelector('button').disabled =
+            busy || (section.dataset.check === 'S5' && !checks.canConfirm);
+        }
+      }
+
+      for (const section of sections) {
+        const id = section.dataset.check;
+        const verdict = document.createElement('p');
+        verdict.className = 'verdict';
+        verdict.setAttribute('role', 'status');
+        const lines = document.createElement('div');
+        lines.className = 'lines';
+        section.append(verdict, lines);
+
+        section.querySelector('button').onclick = async () => {
+          const name = section.querySelector('button').firstChild.textContent.trim();
+          fields.setTestId(id);
+          const who = fields.read();
+          lock(true);
+          lines.replaceChildren();
+          verdict.className = 'verdict';
+          const from = Date.now();
+          const tick = () =>
+            (verdict.textContent = `Running… ${Math.round((Date.now() - from) / 1000)} s`);
+          tick();
+          const ticker = setInterval(tick, 1000);
+          const outcome = await checks.run(id);
+          clearInterval(ticker);
+          const word = outcome.pass ? 'PASS' : 'FAIL';
+          verdict.textContent = word;
+          verdict.className = `verdict ${outcome.pass ? 'pass' : 'fail'}`;
+          for (const text of outcome.lines) {
+            const line = document.createElement('p');
+            line.textContent = text;
+            lines.append(line);
+          }
+          lock(false);
+          saveRun(
+            buildPayload({
+              kind: 'server',
+              who,
+              summary: `${name}: ${word}. ${outcome.lines.join(' ')}`,
+              transcript: outcome.transcript,
+              details: { pass: outcome.pass, ...outcome.details, userAgent: navigator.userAgent },
+            }),
+            $('saves'),
+          );
+        };
+      }
+    </script>
+  </body>
+</html>

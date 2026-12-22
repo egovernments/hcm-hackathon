@@ -33,11 +33,18 @@
       figure { margin: 0; }
       img { width: 100%; border-radius: 0.25rem; }
       figcaption { font-size: 0.8rem; color: #94a3b8; }
+      a { color: #93c5fd; }
+      #saves button { min-height: 3rem; margin-top: 0.5rem; font-size: 1.1rem; }
     </style>
   </head>
   <body>
     <h1>Camera test</h1>
-    <p>Pictures stay on this page. Nothing is uploaded or saved.</p>
+    <p>
+      <strong>Pictures and location are uploaded</strong> to the team's test folder when you press
+      Stop. Photograph only people who have agreed.
+    </p>
+
+    <div id="who"></div>
 
     <button id="start">Start</button>
     <button id="door" disabled>Doorway frame</button>
@@ -46,6 +53,9 @@
     <div id="timer" role="timer">00:00</div>
     <p id="status" role="status">Idle.</p>
     <ul id="errors" aria-live="assertive"></ul>
+
+    <h2>Saved runs</h2>
+    <div id="saves" aria-live="polite"></div>
 
     <h2>GPS</h2>
     <p id="gps">No fix yet.</p>
@@ -59,15 +69,20 @@
 
     <script type="module">
       import { createCamera } from '/camera/index.js';
+      import { buildPayload, cameraSummary, createFields, kb as sizeKb, saveRun } from '/evidence/index.js';
 
       const $ = (id) => document.getElementById(id);
       const camera = createCamera();
+      const fields = createFields($('who'), 'camera');
+      let doorwayFrame = null;
+      let errors = [];
       let ticker;
       let startedAt = 0;
       let visit = 0;
       let failed = false;
 
       camera.onError(({ code, spoken }) => {
+        errors.push({ code, spoken, atS: Math.round((Date.now() - startedAt) / 1000) });
         const item = document.createElement('li');
         item.textContent = `${spoken} (${code})`;
         $('errors').append(item);
@@ -86,6 +101,41 @@
         };
         element.append(img, caption);
         return element;
+      }
+
+      async function dimensions(base64) {
+        const img = new Image();
+        img.src = `data:image/jpeg;base64,${base64}`;
+        try {
+          await img.decode();
+          return `${img.naturalWidth}×${img.naturalHeight}`;
+        } catch {
+          return 'unreadable';
+        }
+      }
+
+      async function save(run) {
+        const photos = run.doorway ? [run.doorway, ...run.frames] : run.frames;
+        const payload = buildPayload({
+          kind: 'camera',
+          who: fields.read(),
+          summary: cameraSummary(run.frames, run.doorway, run.gps),
+          photos,
+          details: {
+            durationS: run.durationS,
+            captured: run.captured,
+            picked: run.frames.length,
+            firstPhotoIsDoorway: !!run.doorway,
+            gps: run.gps,
+            errors: run.errors,
+            screenLockHeld: run.screenLockHeld,
+            photos: await Promise.all(
+              photos.map(async (photo) => ({ kb: sizeKb(photo), size: await dimensions(photo) })),
+            ),
+            userAgent: navigator.userAgent,
+          },
+        });
+        saveRun(payload, $('saves'));
       }
 
       function tick() {
@@ -110,6 +160,8 @@
       $('start').onclick = async () => {
         visit += 1;
         failed = false;
+        doorwayFrame = null;
+        errors = [];
         $('start').disabled = true;
         $('door').disabled = $('stop').disabled = false;
         for (const id of ['errors', 'doorway', 'frames']) $(id).replaceChildren();
@@ -128,7 +180,10 @@
         const forVisit = visit;
         const frame = await camera.grabDoorwayFrame();
         if (forVisit !== visit) return;
-        if (frame) $('doorway').replaceChildren(figure(frame, 'Doorway'));
+        if (frame) {
+          doorwayFrame = frame;
+          $('doorway').replaceChildren(figure(frame, 'Doorway'));
+        }
         showGps(forVisit);
       };
 
@@ -136,7 +191,12 @@
         clearInterval(ticker);
         $('door').disabled = $('stop').disabled = true;
         const captured = camera.capturedCount;
+        const screenLockHeld = camera.screenLockHeld;
+        const durationS = Math.round((Date.now() - startedAt) / 1000);
         const frames = await camera.stop();
+        // Answers at once after stop(), with the best fix of the run.
+        const gps = await camera.getGps();
+        const run = { frames, doorway: doorwayFrame, gps, captured, screenLockHeld, durationS, errors };
         $('start').disabled = false;
         $('status').textContent = `Stopped. ${captured} frames captured, ${frames.length} picked.`;
         const total = frames.reduce((sum, frame) => sum + frame.length, 0);
@@ -145,6 +205,7 @@
           `${frames.length} frames, ${(total / 1000).toFixed(0)} KB in total, ` +
           `largest ${(largest / 1000).toFixed(0)} KB (limits: 150 KB each, 2000 KB the set).`;
         $('frames').replaceChildren(...frames.map((frame, i) => figure(frame, `#${i + 1}`)));
+        await save(run);
       };
     </script>
   </body>
