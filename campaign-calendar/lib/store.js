@@ -3,6 +3,7 @@ import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { findOverlaps } from "./overlaps.js";
+import { readRound } from "./rounds.js";
 
 const sha = (v) => createHash("sha256").update(v).digest("hex");
 const hashCode = (code, salt = randomBytes(16).toString("hex")) => `${salt}:${scryptSync(code, salt, 32).toString("hex")}`;
@@ -22,17 +23,22 @@ export const openStore = (path) => {
     CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, org_id TEXT NOT NULL REFERENCES orgs(id), expires INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS campaigns (
       id TEXT PRIMARY KEY, org_id TEXT NOT NULL REFERENCES orgs(id), reference TEXT NOT NULL, name TEXT NOT NULL, category TEXT NOT NULL,
-      start TEXT NOT NULL, end TEXT NOT NULL, status TEXT NOT NULL, source TEXT NOT NULL, created INTEGER NOT NULL, updated INTEGER NOT NULL,
+      start TEXT NOT NULL, end TEXT NOT NULL, status TEXT NOT NULL, source TEXT NOT NULL, created INTEGER NOT NULL, updated INTEGER NOT NULL, microplan TEXT NOT NULL DEFAULT '',
       UNIQUE (org_id, reference));
     CREATE TABLE IF NOT EXISTS campaign_districts (campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE, district TEXT NOT NULL, PRIMARY KEY (campaign_id, district));
     CREATE TABLE IF NOT EXISTS overlaps (key TEXT PRIMARY KEY, start TEXT NOT NULL, type TEXT NOT NULL, first_seen INTEGER NOT NULL, decision TEXT, note TEXT, decided_by TEXT, decided_at INTEGER, resolved_at INTEGER, basis TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS subscribers (id TEXT PRIMARY KEY, email TEXT NOT NULL, district TEXT NOT NULL, token TEXT NOT NULL UNIQUE, confirmed INTEGER NOT NULL DEFAULT 0, UNIQUE (email, district));
     CREATE TABLE IF NOT EXISTS sent (subscriber_id TEXT NOT NULL REFERENCES subscribers(id) ON DELETE CASCADE, item TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (subscriber_id, item));
+    CREATE TABLE IF NOT EXISTS told (subscriber_id TEXT NOT NULL REFERENCES subscribers(id) ON DELETE CASCADE, campaign_id TEXT NOT NULL, name TEXT NOT NULL, start TEXT NOT NULL, end TEXT NOT NULL, PRIMARY KEY (subscriber_id, campaign_id));
+    CREATE TABLE IF NOT EXISTS rounds (id TEXT PRIMARY KEY, districts TEXT NOT NULL, shared TEXT NOT NULL, start TEXT NOT NULL, end TEXT NOT NULL, lead TEXT NOT NULL REFERENCES orgs(id), reply_by TEXT NOT NULL, note TEXT NOT NULL, created_by TEXT NOT NULL REFERENCES orgs(id), created INTEGER NOT NULL, agreed_at INTEGER);
+    CREATE TABLE IF NOT EXISTS round_members (round_id TEXT NOT NULL REFERENCES rounds(id) ON DELETE CASCADE, campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE, answer TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '', answered_by TEXT, answered_at INTEGER, terms TEXT NOT NULL DEFAULT '{}', PRIMARY KEY (round_id, campaign_id));
     CREATE TABLE IF NOT EXISTS events (at INTEGER NOT NULL, type TEXT NOT NULL, org_id TEXT, detail TEXT NOT NULL DEFAULT '{}');
   `);
   const all = (sql, ...a) => db.prepare(sql).all(...a);
   const one = (sql, ...a) => db.prepare(sql).get(...a);
   const run = (sql, ...a) => db.prepare(sql).run(...a);
+  // Databases made before the microplan link existed
+  if (!all("PRAGMA table_info(campaigns)").some((c) => c.name === "microplan")) db.exec("ALTER TABLE campaigns ADD COLUMN microplan TEXT NOT NULL DEFAULT ''");
   const transaction = (fn) => {
     db.exec("BEGIN");
     try { const r = fn(); db.exec("COMMIT"); return r; } catch (e) { db.exec("ROLLBACK"); throw e; }
@@ -67,11 +73,35 @@ export const openStore = (path) => {
     orgForToken: (token) => (token ? one("SELECT o.id, o.name, o.role FROM sessions s JOIN orgs o ON o.id = s.org_id WHERE s.token = ? AND s.expires > ?", sha(token), Date.now()) || null : null),
     signOut: (token) => run("DELETE FROM sessions WHERE token = ?", sha(token)),
 
+    /** Leaves out the microplan link, which is not public. Ask for it with microplans(). */
     campaigns: () => {
       const byCampaign = Map.groupBy(all("SELECT * FROM campaign_districts ORDER BY district"), (r) => r.campaign_id);
       return all("SELECT c.id, c.name, c.category, c.start, c.end, c.status, c.source, c.reference, c.updated, c.org_id AS orgId, o.name AS org FROM campaigns c JOIN orgs o ON o.id = c.org_id ORDER BY c.start, c.name")
         .map((c) => ({ ...c, districts: (byCampaign.get(c.id) || []).map((r) => r.district) }));
     },
+    microplans: () => new Map(all("SELECT id, microplan FROM campaigns WHERE microplan <> ''").map((r) => [r.id, r.microplan])),
+
+    /** Joint rounds as they stand today, given what each campaign says now. */
+    rounds: (today) => {
+      const campaigns = new Map(store.campaigns().map((c) => [c.id, c]));
+      const names = new Map(store.districts().map((d) => [d.code, d.name]));
+      const members = Map.groupBy(all("SELECT * FROM round_members ORDER BY rowid"), (r) => r.round_id);
+      return all("SELECT r.*, o.name AS created_by_name FROM rounds r JOIN orgs o ON o.id = r.created_by ORDER BY r.created, r.rowid").map((r) => readRound({
+        id: r.id, districts: JSON.parse(r.districts), shared: JSON.parse(r.shared), start: r.start, end: r.end, lead: r.lead, replyBy: r.reply_by, note: r.note, createdBy: r.created_by, createdByName: r.created_by_name, agreedAt: r.agreed_at,
+        members: (members.get(r.id) || []).map((m) => ({ campaignId: m.campaign_id, answer: m.answer, reason: m.reason, by: m.answered_by, at: m.answered_at, terms: JSON.parse(m.terms) })),
+      }, campaigns, today, (d) => names.get(d) || d));
+    },
+    addRound: (r) => {
+      const id = randomUUID();
+      run("INSERT INTO rounds VALUES (?,?,?,?,?,?,?,?,?,?,NULL)", id, JSON.stringify(r.districts), JSON.stringify(r.shared), r.start, r.end, r.lead, r.replyBy, r.note, r.createdBy, Date.now());
+      return id;
+    },
+    /** One side's answer. Also used to invite: a new member starts as "waiting". */
+    answerRound: (roundId, campaignId, { answer, reason = "", by = null, terms = {} }) => run(`INSERT INTO round_members VALUES (?,?,?,?,?,?,?) ON CONFLICT(round_id, campaign_id) DO UPDATE SET
+      answer = excluded.answer, reason = excluded.reason, answered_by = excluded.answered_by, answered_at = excluded.answered_at, terms = excluded.terms`, roundId, campaignId, answer, reason, by, Date.now(), JSON.stringify(terms)),
+
+    /** The owner says the plan still holds, without changing it. */
+    confirmCampaign: (orgId, id) => run("UPDATE campaigns SET updated = ? WHERE id = ? AND org_id = ?", Date.now(), id, orgId).changes === 1,
     addCampaign: (orgId, c) => store.saveCampaign(orgId, c, null, true),
     /** Creates or updates by (organisation, reference), so importing the same file twice is safe. */
     saveCampaign: (orgId, c, id = null, isNew = false) => {
@@ -80,14 +110,15 @@ export const openStore = (path) => {
       const now = Date.now();
       if (!old) {
         const newId = randomUUID();
-        run("INSERT INTO campaigns VALUES (?,?,?,?,?,?,?,?,?,?,?)", newId, orgId, reference, c.name, c.category, c.start, c.end, c.status, c.source, now, now);
+        run("INSERT INTO campaigns (id, org_id, reference, name, category, start, end, status, source, created, updated, microplan) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", newId, orgId, reference, c.name, c.category, c.start, c.end, c.status, c.source, now, now, c.microplan ?? "");
         c.districts.forEach((d) => run("INSERT INTO campaign_districts VALUES (?,?)", newId, d));
         return { id: newId, result: "created" };
       }
       const before = all("SELECT district FROM campaign_districts WHERE campaign_id = ? ORDER BY district", old.id).map((r) => r.district).join();
-      const same = ["name", "category", "start", "end", "status", "source"].every((k) => old[k] === c[k]) && old.reference === reference && before === [...c.districts].sort().join();
+      const microplan = c.microplan ?? old.microplan;
+      const same = microplan === old.microplan && ["name", "category", "start", "end", "status", "source"].every((k) => old[k] === c[k]) && old.reference === reference && before === [...c.districts].sort().join();
       if (same) return { id: old.id, result: "unchanged" };
-      run("UPDATE campaigns SET name=?, category=?, start=?, end=?, status=?, source=?, reference=?, updated=? WHERE id=?", c.name, c.category, c.start, c.end, c.status, c.source, reference, now, old.id);
+      run("UPDATE campaigns SET name=?, category=?, start=?, end=?, status=?, source=?, reference=?, updated=?, microplan=? WHERE id=?", c.name, c.category, c.start, c.end, c.status, c.source, reference, now, microplan, old.id);
       run("DELETE FROM campaign_districts WHERE campaign_id = ?", old.id);
       c.districts.forEach((d) => run("INSERT INTO campaign_districts VALUES (?,?)", old.id, d));
       return { id: old.id, result: "updated" };
@@ -114,7 +145,7 @@ export const openStore = (path) => {
         before.forEach((r) => { if (!r.resolved_at && !current.has(r.key)) run("UPDATE overlaps SET resolved_at = ? WHERE key = ?", Date.now(), r.key); });
       });
       const saved = read();
-      return list.map((o) => { const r = saved.get(o.key); return { ...o, decision: r.decision, note: r.note, decidedBy: r.decided_by }; });
+      return list.map((o) => { const r = saved.get(o.key); return { ...o, decision: r.decision, note: r.note, decidedBy: r.decided_by, decidedAt: r.decided_at }; });
     },
   };
   store.systemOrg("HCM"); // takes the name before anyone can join with it
