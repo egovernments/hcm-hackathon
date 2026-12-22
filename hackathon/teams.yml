@@ -12,7 +12,7 @@
   lead: Vansh Aggarwal
   usecase: null
   members:
-    - { name: Vansh Aggarwal, github: vanshaggarwal-eng4664 }
+    - { name: Vansh Aggarwal, github: [Vansh4664, vanshaggarwal-eng4664] }
     - { name: Krishnadev,     github: kdev-egov }
     - { name: Shanoor,        github: shanoorb }
     - { name: Rudra,          github: null }
@@ -85,11 +85,8 @@
   lead: Tahera Bharmal
   usecase: null
   members:
-    - { name: Tahera Bharmal, github: null }
+    - { name: Tahera Bharmal, github: Nimbus1992 }
     - { name: Sanjana Jain,   github: null }
-    # Account confirmed, person not yet identified. If this is Tahera or
-    # Sanjana, move the username onto their row and delete this one.
-    - { name: Nimbus1992,     github: Nimbus1992 }
 
 - slug: six-pm-sharp
   name: Six PM Sharp
