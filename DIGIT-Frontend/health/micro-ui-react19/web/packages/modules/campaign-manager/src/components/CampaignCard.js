@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import React, { Fragment, useEffect } from "react";
 import { EmployeeModuleCard } from "@egovernments/digit-ui-react-components";
 import { I18N_KEYS } from "../utils/i18nKeyConstants";
+import { calendarText } from "../utils/campaignCalendarText";
 
 const ROLES = {
   CAMPAIGN_MANAGER: ["CAMPAIGN_MANAGER", "MICROPLAN_CAMPAIGN_INTEGRATOR"],
@@ -57,6 +58,12 @@ const CampaignCard = () => {
       id:`admin-console-home-screen-my-campaign-new-link`,
       roles: ROLES.CAMPAIGN_MANAGER,
       // count: isLoading?"-":data
+    },
+    {
+      label: calendarText(t, I18N_KEYS.CAMPAIGN_CALENDAR.HCM_CAMPAIGN_CALENDAR),
+      link: `/${window?.contextPath}/employee/campaign/campaign-calendar`,
+      id:`admin-console-home-screen-campaign-calendar-link`,
+      roles: ROLES.CAMPAIGN_MANAGER,
     },
     {
       label: t(I18N_KEYS.COMMON.CAMPAIGN_TEMPLATES),

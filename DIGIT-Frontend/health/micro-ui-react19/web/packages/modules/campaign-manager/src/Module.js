@@ -4,6 +4,7 @@ import React, { useEffect, useMemo } from "react";
 import { useLocation } from "react-router-dom";
 
 import { CustomisedHooks } from "./hooks";
+import { withCampaignCalendarLink } from "./hooks/withCampaignCalendarLink";
 import { UICustomizations } from "./configs/UICustomizations";
 import CampaignCard from "./components/CampaignCard";
 import CycleConfiguration from "./pages/employee/CycleConfiguration";
@@ -349,6 +350,7 @@ const updateCustomConfigs = () => {
 const initCampaignComponents = () => {
   overrideHooks();
   updateCustomConfigs();
+  setupLibraries("Hooks", "useAccessControl", withCampaignCalendarLink(window.Digit.Hooks.useAccessControl));
   Object.entries(componentsToRegister).forEach(([key, value]) => {
     Digit.ComponentRegistryService.setComponent(key, value);
   });
