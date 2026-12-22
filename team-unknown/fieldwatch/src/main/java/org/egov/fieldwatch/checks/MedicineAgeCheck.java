@@ -58,7 +58,7 @@ public class MedicineAgeCheck implements Check {
             Map<String, Object> evidence = new HashMap<>();
             evidence.put("too_young_for_the_medicine", tooYoung);
             evidence.put("too_old_for_the_medicine", wrong.size() - tooYoung);
-            evidence.put("children_that_day", children.getOrDefault(worker, 0L));
+            evidence.put("deliveries_today", children.getOrDefault(worker, 0L));
             evidence.put("first_at", inOrder.get(0).occurredAt().toString());
             findings.add(new Finding(rule, campaign, worker, crossed.areaPath(), day, BigDecimal.valueOf(wrong.size()),
                     BigDecimal.valueOf(limit), crossed.occurredAt(), evidence));

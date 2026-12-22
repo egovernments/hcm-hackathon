@@ -42,7 +42,7 @@ class MedicineAgeCheckTest {
             assertThat(f.threshold()).isEqualByComparingTo(BigDecimal.valueOf(2));
             assertThat(f.eventAt()).isEqualTo(NOON.plusSeconds(120));
             assertThat(f.evidence()).containsOnly(Map.entry("too_young_for_the_medicine", 2), Map.entry("too_old_for_the_medicine", 1),
-                    Map.entry("children_that_day", 1L), Map.entry("first_at", NOON.toString()));
+                    Map.entry("deliveries_today", 1L), Map.entry("first_at", NOON.toString()));
         });
     }
 
