@@ -5,8 +5,12 @@ The read layer (W1-04) will return the same shape from ClickHouse aggregates.
 import copy
 
 TODAY = 2
-_TEAM = lambda i, done, sync="ok", last="17:40", **kw: dict(
-    id=f"T{i}", name=f"Team {i}", planned=360, capacity=460, done=done, sync=sync, last=last, **kw)
+
+
+def _TEAM(i, done, sync="ok", last="17:40", **kw):
+    return dict(id=f"T{i}", name=f"Team {i}", planned=360, capacity=460, done=done, sync=sync, last=last, **kw)
+
+
 
 _DAYS = {
     1: dict(

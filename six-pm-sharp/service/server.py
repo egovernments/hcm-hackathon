@@ -2,8 +2,8 @@
 import json
 import mimetypes
 import re
-from urllib.parse import parse_qs, urlsplit
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
 
 from . import rules as rules_mod
 from .days import Days, Refused
@@ -71,7 +71,7 @@ def make_handler(settings: Settings, rules: dict, days: Days = None):
             try:
                 body = json.loads(self.rfile.read(n))
             except ValueError:
-                raise Refused("The request body is not valid JSON.", 400)
+                raise Refused("The request body is not valid JSON.", 400) from None
             if not isinstance(body, dict):
                 raise Refused("The request body must be a JSON object.", 400)
             return body

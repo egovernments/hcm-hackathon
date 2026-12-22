@@ -6,7 +6,7 @@ def _rec(rule, place, what, evidence, actions, key=None):
     return dict(
         key=f"{rule['id']}:{key or place}", rule_id=rule["id"], rule_version=rule["version"], name=rule["name"],
         severity=rule["severity"], place=place, what=what,
-        evidence=[dict(value=str(v), label=l) for v, l in zip(evidence, rule["evidence"])],
+        evidence=[dict(value=str(v), label=label) for v, label in zip(evidence, rule["evidence"], strict=True)],
         risk=rule["risk"], actions=actions)
 
 
