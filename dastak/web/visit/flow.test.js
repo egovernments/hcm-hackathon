@@ -774,7 +774,7 @@ test('the closing lines are the ones in config/sops/smc.json', async () => {
 // --- Reminders already read go back every round. ---
 
 test('the reminders already read are sent every round, even after a result that named nobody', async (t) => {
-  const [a, b, c, d] = ['Give the health talk.', 'Tell the family about fever.', 'Ask who lives here.', 'Tell the next visit date.'];
+  const [a, b, c, d] = ['Give the health talk.', 'Tell the family about fever.', 'Ask who lives here.', 'Ask the family to keep the empty blister packs.'];
   const named = { ...result(), remindersHeard: [a, b] };
   const nameless = { ...result({ people: 0 }), remindersHeard: [a, b, c, d] };
   const failed = {

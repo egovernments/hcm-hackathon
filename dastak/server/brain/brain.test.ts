@@ -244,7 +244,7 @@ test('2 reminders are spoken at a time, after every must-fix line', () => {
 // ---------------------------------------------------------------------------
 
 /** Five advisory steps missed at a healthy, dosed door: five reminders, nothing blocks. */
-const FIVE = ['normal.health_talk', 'normal.msg_fever', 'normal.msg_share', 'normal.msg_blister', 'normal.msg_next_visit'];
+const FIVE = ['normal.health_talk', 'normal.msg_fever', 'normal.msg_share', 'normal.msg_blister', 'normal.msg_vomiting'];
 /** A step's spoken line as a reminder starts it, to tell which step a line is. */
 const capitalised = (id: string) => {
   const line = allSteps.find((s) => s.id === id)!.spoken;
@@ -301,14 +301,14 @@ test('two reminders: no "more" line', () => {
 
 test('reminders read in a round that named nobody are not read again', async () => {
   // Nobody named yet, so the phone has no `previous` to send: only the lines read so far.
-  const FOUR = ['normal.ask_household', 'normal.health_talk', 'normal.msg_fever', 'normal.msg_next_visit'];
-  const nameless = makeRaw({ sop: missed(...FOUR), individuals: [], delivery: [], eligibility: [] });
+  const THREE = ['normal.ask_household', 'normal.health_talk', 'normal.msg_fever'];
+  const nameless = makeRaw({ sop: missed(...THREE), individuals: [], delivery: [], eligibility: [] });
   const first = run(nameless);
   assert.equal(first.individuals.length, 0);
   const heard = (first as { remindersHeard?: string[] }).remindersHeard!;
   assert.equal(heard.length, 2);
   const second = toVisitResult(nameless, makeCapture(), config, undefined, heard);
-  assert.equal(reminderLines(second).length, 2);
+  assert.equal(reminderLines(second).length, 1);
   assert.ok(reminderLines(second).every((line) => !heard.includes(line)), 'none read twice');
 
   // A "could not process" round hands the list back, so the round after it skips them too.

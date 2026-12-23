@@ -301,13 +301,6 @@
           "speakOnlyIf": "dose_given"
         },
         {
-          "id": "normal.msg_next_visit",
-          "item": "Say the next visit date",
-          "ifMissed": "advisory",
-          "spoken": "tell the family the next visit date.",
-          "draft": true
-        },
-        {
           "id": "normal.msg_vomiting",
           "item": "If the child vomits within 30 minutes, rest 10 minutes and repeat the dose",
           "ifMissed": "advisory",
