@@ -4,8 +4,8 @@ export const COLUMNS = ["reference", "name", "category", "districts", "start_dat
 export const STATUSES = ["planned", "confirmed", "completed", "cancelled"];
 const MAX_ROWS = 200, MAX_DAYS = 730;
 
-/** RFC 4180 CSV: quoted fields, doubled quotes, commas and line breaks inside quotes. */
-export const parseCsv = (text) => {
+/** RFC 4180 CSV: quoted fields, doubled quotes, commas and line breaks inside quotes. `mark` is what separates the cells. */
+export const parseCsv = (text, mark = ",") => {
   const rows = [];
   let row = [], field = "", quoted = false;
   const s = text.replace(/^\uFEFF/, "");
@@ -16,7 +16,7 @@ export const parseCsv = (text) => {
       else if (s[i + 1] === '"') { field += '"'; i++; }
       else quoted = false;
     } else if (c === '"') quoted = true;
-    else if (c === ",") { row.push(field); field = ""; }
+    else if (c === mark) { row.push(field); field = ""; }
     else if (c === "\n") { row.push(field.replace(/\r$/, "")); rows.push(row); row = []; field = ""; }
     else field += c;
   }
@@ -86,7 +86,7 @@ export const validateCampaign = (input, findDistrict, today = null) => {
 
 const columnsOf = (header = []) => header.map((h) => h.trim().toLowerCase().replace(/\s+/g, "_"));
 const missingFrom = (header) => ["name", "category", "districts", "start_date", "end_date"].filter((c) => !columnsOf(header).includes(c));
-/** Whether a table uses our template's columns. If not, only the AI can say what its columns mean. */
+/** Whether a table uses our template's columns. If not, `columns.js` guesses what its columns mean. */
 export const isTemplate = (rows) => rows.length > 0 && !missingFrom(rows[0]).length;
 
 /** Turns a table in our template's columns into entries to check. Returns {fatal} or {entries}. */
@@ -98,7 +98,7 @@ export const readTable = ([header = [], ...rows], findDistrict) => {
   const monthFirst = isMonthFirst(records.flatMap((r) => [r.start_date, r.end_date]));
   const day = (v) => (monthFirst ? v.trim().replace(/^(\d{1,2})([/.-])(\d{1,2})\2(\d{4})$/, "$3$2$1$2$4") : v);
   // A comma also separates districts, unless it is part of one's name
-  const split = (v) => v.split(/[;|]/).flatMap((d) => (findDistrict(d) ? [d] : d.split(",")));
+  const split = (v) => v.split(/[;|\n]/).flatMap((d) => (findDistrict(d) ? [d] : d.split(",")));
   return { entries: records.map((r, i) => ({
     line: i + 2, name: r.name, category: r.category, start: day(r.start_date), end: day(r.end_date), districts: split(r.districts), status: r.status, source: r.source_system, reference: r.reference, microplan: r.microplan_link,
   })) };
