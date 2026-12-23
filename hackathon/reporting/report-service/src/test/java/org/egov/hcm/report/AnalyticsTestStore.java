@@ -23,6 +23,8 @@ public class AnalyticsTestStore implements ApplicationContextInitializer<Configu
                 .withEnv("CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT", "1")
                 .withCopyFileToContainer(MountableFile.forClasspathResource("analytics/seed.sql"),
                         "/docker-entrypoint-initdb.d/seed.sql")
+                .withCopyFileToContainer(MountableFile.forClasspathResource("analytics/reports.sql"),
+                        "/docker-entrypoint-initdb.d/reports.sql")
                 .withExposedPorts(HTTP)
                 .waitingFor(Wait.forHttp("/ping").forPort(HTTP).withStartupTimeout(Duration.ofMinutes(2)));
 

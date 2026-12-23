@@ -32,3 +32,7 @@ report:
     dags:
       report-generate: test-report-generate
       schedule-dispatch: test-schedule-dispatch
+  query:
+    database-overrides:
+      unifyhack_workspace: default
+      analytics: default

@@ -254,6 +254,8 @@ Postgres holds the user-owned state. Flyway applies `src/main/resources/db/migra
 | Property | Environment variable | Default |
 |---|---|---|
 | `report.query.default-timezone` | `REPORT_QUERY_DEFAULT_TIMEZONE` | `UTC`, used when neither the request nor the template names an IANA timezone (`USER` in the templates) |
+| `report.query.database-overrides.<name>` | none | Database name to read instead of `<name>` in dataset sources, for a deployment whose workspace database differs. Both names must be plain identifiers |
+| `report.query.tables.individual` | `REPORT_QUERY_TABLES_INDIVIDUAL` | `analytics.stg_individual`, the table the `individual.*` lookups read |
 
 Spec resolution (`core.spec.SpecResolver`) turns a `ReportSpec` and the caller's `ResolvedScope` into an immutable `ResolvedSpec`:
 
@@ -268,6 +270,18 @@ Spec resolution (`core.spec.SpecResolver`) turns a `ReportSpec` and the caller's
 - A filter applies to the dataset column with its key, or to the one non-repeated column with the same value set or run-time source. A filter with no such column is dropped when it only has a default and refused when the request sends it (`measure`, `user`, `facility`, `not_synced_hours` today). Dataset builders take the filters they know.
 - Boundary level per sheet: `boundary_level` if given, between the scope level and the deepest level the dataset and the hierarchy both have; otherwise one level below the scope for aggregates and the deepest level for lists and pivots.
 - Error descriptions and params name the field, never the value sent.
+
+Query building (`core.query.QueryBuilder`) turns one sheet of a `ResolvedSpec` into SQL text, named parameters and an ordered list of output columns:
+
+- It is the only place that writes report SQL. Identifiers come only from the catalog (pattern-checked at load), from the validated `report.query` settings or from constants in the builder. Every value from the request is a named parameter; lists are `Array(...)` parameters. Output columns are aliased `_c1`, `_c2`, … in file order, so no catalog key is used as a name in SQL.
+- Every query reads through `AnalyticsStorePort` with the `ResolvedScope`, which binds tenant, campaign and scope codes. The main table is filtered on the dataset's `tenantColumn`, `campaignColumn` and `has({scope_codes:Array(String)}, <boundary column of the scope level>)`; the column is `boundaryColumns.boundary[level - 1]`. A dataset with no column at that level is refused.
+- A join reads the joined table as a subquery filtered on its own tenant, campaign and scope level column (D-5), then joins on the catalog keys. A table whose name ends in `_entity` is read with `FINAL`; marts are not.
+- Lookup columns (`{lookup, ref}`) read the latest version per id from `report.query.tables.individual` (`name`, `dateOfBirth`, `gender`, `mobileNumber`, `age`), only for ids of rows inside the scope, and in the scope's tenant. Any other lookup is refused naming the column. Lookup columns are always personal data.
+- A column with no source (`null` in the catalog) is an empty column, as in the reference report queries, so presets keep their column sequence.
+- Each output column carries its code, label code, type, format, repeat value and personal-data rule. A conditional rule (`{when, is}`) adds its condition column as a hidden output when it is not selected; when the dataset has no such column the rule becomes "always".
+- Date filters compare `toDate(<date field>, run timezone)` with the bound dates; timestamp columns are converted to the run timezone.
+- Order: the sheet sort, then every other output column, which makes the order total, so parts are stable. For a role without personal-data access, personal columns are left out of that tie-breaker and a hash of them comes last, so rows are never ordered by values the role sees masked.
+- Parts: `rows(spec, sheet, Window(offset, limit))` adds `LIMIT {part_limit} OFFSET {part_offset}`. `count(spec, sheet)` counts the same rows for the estimate.
 
 ## Generator notes
 

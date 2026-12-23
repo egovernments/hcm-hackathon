@@ -1,0 +1,376 @@
+package org.egov.hcm.report.core.query;
+
+import static org.egov.hcm.report.port.AnalyticsStorePort.CONTEXT;
+import static org.egov.hcm.report.port.AnalyticsStorePort.SCOPE_CODES;
+import static org.egov.hcm.report.port.AnalyticsStorePort.TENANT;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import org.egov.hcm.report.core.config.TemplateCatalog.ColumnSource;
+import org.egov.hcm.report.core.config.TemplateCatalog.ColumnType;
+import org.egov.hcm.report.core.config.TemplateCatalog.Dataset;
+import org.egov.hcm.report.core.config.TemplateCatalog.Measure;
+import org.egov.hcm.report.core.config.TemplateCatalog.MeasureOp;
+import org.egov.hcm.report.core.config.TemplateCatalog.Operand;
+import org.egov.hcm.report.core.config.TemplateCatalog.PersonalData;
+import org.egov.hcm.report.core.config.TemplateCatalog.SortKey;
+import org.egov.hcm.report.core.spec.FilterSetting;
+import org.egov.hcm.report.core.spec.ResolvedSheet;
+import org.egov.hcm.report.core.spec.ResolvedSpec;
+import org.egov.hcm.report.core.spec.SpecColumn;
+import org.egov.hcm.report.error.ReportException;
+import org.egov.hcm.report.port.ConfigPort;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.stereotype.Component;
+
+@Component
+@EnableConfigurationProperties(QueryProperties.class)
+public class QueryBuilder {
+
+    private static final Pattern NAME = Pattern.compile("[a-z_][a-z0-9_]*");
+    private static final Pattern TABLE = Pattern.compile("[a-z_][a-z0-9_]*\\.[a-z_][a-z0-9_]*");
+    private static final String SCOPE_COLUMN = "boundary";
+    private static final String INDIVIDUAL = "individual";
+    private static final Map<String, String> INDIVIDUAL_FIELDS = Map.of(
+            "name", "argMax(given_name, row_version)",
+            "dateOfBirth", "argMax(date_of_birth, row_version)",
+            "gender", "argMax(gender, row_version)",
+            "mobileNumber", "argMax(mobile_number, row_version)",
+            "age", "age('year', argMax(date_of_birth, row_version), today())");
+    private static final PersonalData ALWAYS = new PersonalData(true, null, null);
+
+    public record Window(long offset, long limit) {
+    }
+
+    private final ConfigPort config;
+    private final Map<String, String> databases;
+    private final Map<String, String> tables;
+
+    public QueryBuilder(ConfigPort config, QueryProperties properties) {
+        this.config = config;
+        properties.databaseOverrides().forEach((from, to) -> {
+            if (!NAME.matcher(from).matches() || !NAME.matcher(to).matches()) {
+                throw new IllegalStateException("report.query.database-overrides: " + from + " is not a database name");
+            }
+        });
+        properties.tables().forEach((key, table) -> {
+            if (!TABLE.matcher(table).matches()) {
+                throw new IllegalStateException("report.query.tables." + key + " is not a database.table name");
+            }
+        });
+        if (!properties.tables().containsKey(INDIVIDUAL)) {
+            throw new IllegalStateException("report.query.tables." + INDIVIDUAL + " is not set");
+        }
+        this.databases = properties.databaseOverrides();
+        this.tables = properties.tables();
+    }
+
+    public Query rows(ResolvedSpec spec, ResolvedSheet sheet, Window window) {
+        Build build = new Build(spec, sheet);
+        String sql = build.select() + "\nORDER BY " + build.orderBy();
+        if (window != null) {
+            build.params.put("part_limit", window.limit());
+            build.params.put("part_offset", window.offset());
+            sql += "\nLIMIT {part_limit:UInt64} OFFSET {part_offset:UInt64}";
+        }
+        return new Query(sql, build.params, build.outputs);
+    }
+
+    public Query count(ResolvedSpec spec, ResolvedSheet sheet) {
+        Build build = new Build(spec, sheet);
+        return new Query("SELECT count() AS n FROM (\n" + build.select() + "\n)", build.params, List.of());
+    }
+
+    private final class Build {
+
+        final ResolvedSpec spec;
+        final ResolvedSheet sheet;
+        final Dataset dataset;
+        final Map<String, Object> params = new LinkedHashMap<>();
+        final List<OutputColumn> outputs = new ArrayList<>();
+        final List<String> expressions = new ArrayList<>();
+        final Map<String, String> lookupAliases = new LinkedHashMap<>();
+        final Map<String, List<String>> lookupFields = new LinkedHashMap<>();
+        final Set<String> conditions = new LinkedHashSet<>();
+
+        Build(ResolvedSpec spec, ResolvedSheet sheet) {
+            this.spec = spec;
+            this.sheet = sheet;
+            this.dataset = spec.dataset();
+            if (dataset.builder() != null) {
+                throw ReportException.invalidSpec("This dataset is not available yet.", Map.of("dataset", spec.datasetKey()));
+            }
+            columns();
+        }
+
+        String bind(String type, Object value) {
+            String name = "p" + (params.size() + 1);
+            params.put(name, value);
+            return "{" + name + ":" + type + "}";
+        }
+
+        String timezone() {
+            params.putIfAbsent("tz", spec.timezone().getId());
+            return "{tz:String}";
+        }
+
+        void add(String expression, OutputColumn column) {
+            expressions.add(expression);
+            outputs.add(column);
+        }
+
+        String alias() {
+            return "_c" + (outputs.size() + 1);
+        }
+
+        void columns() {
+            for (SpecColumn column : sheet.columns()) {
+                if (column.boundary()) {
+                    for (int level = spec.scope().level(); level <= sheet.boundaryLevel(); level++) {
+                        List<String> fields = column.boundaryFields();
+                        String type = config.boundaryTypes().get(level - 1);
+                        add(fields != null && level <= fields.size() ? fields.get(level - 1) : "NULL",
+                                output(column, type, type));
+                    }
+                } else if (column.repeatPer() != null) {
+                    throw unsupported(column.key(), "repeats and needs a pivot sheet");
+                } else {
+                    add(expression(column), output(column, column.definition().labelCode(), null));
+                }
+            }
+            Set<String> selected = sheet.columns().stream().map(SpecColumn::key).collect(Collectors.toSet());
+            for (String condition : conditions) {
+                if (!selected.contains(condition)) {
+                    var definition = config.column(condition).orElseThrow();
+                    add(field(condition), new OutputColumn(alias(), condition, definition.labelCode(), definition.type(),
+                            null, null, null, true));
+                }
+            }
+        }
+
+        OutputColumn output(SpecColumn column, String labelCode, String repeatValue) {
+            return new OutputColumn(alias(), column.key(), labelCode, column.definition().type(),
+                    column.definition().format(), repeatValue, personalData(column), false);
+        }
+
+        PersonalData personalData(SpecColumn column) {
+            if (column.source() != null && column.source().lookup() != null) {
+                return ALWAYS;
+            }
+            PersonalData rule = column.definition().personalData();
+            if (rule == null || !rule.always() && rule.when() == null) {
+                return null;
+            }
+            if (rule.when() != null) {
+                ColumnSource condition = dataset.columns().get(rule.when());
+                if (condition == null || condition.field() == null) {
+                    return ALWAYS;
+                }
+                conditions.add(rule.when());
+            }
+            return rule;
+        }
+
+        String expression(SpecColumn column) {
+            if (column.measure() != null) {
+                return measure(column.measure(), this::operand);
+            }
+            ColumnSource source = column.source();
+            if (source == null) {
+                return "NULL";
+            }
+            if (source.lookup() != null) {
+                return lookup(column.key(), source);
+            }
+            if (source.field().startsWith("sum(")) {
+                throw unsupported(column.key(), "is a total and needs an aggregate sheet");
+            }
+            return column.definition().type() == ColumnType.DATETIME
+                    ? "toTimeZone(" + source.field() + ", " + timezone() + ")"
+                    : source.field();
+        }
+
+        String operand(String key) {
+            ColumnSource source = dataset.columns().get(key);
+            if (source != null && source.lookup() != null) {
+                throw unsupported(key, "is looked up and cannot be used in a measure");
+            }
+            return source == null ? "NULL" : source.field();
+        }
+
+        String measure(Measure measure, Function<String, String> operand) {
+            List<String> parts = new ArrayList<>();
+            for (Operand of : measure.of()) {
+                parts.add(of.number() != null ? bind("Float64", of.number().doubleValue())
+                        : "(" + of.keys().stream().map(operand).collect(Collectors.joining(" + ")) + ")");
+            }
+            if (measure.op() != MeasureOp.SUM && parts.size() != 2) {
+                throw new IllegalStateException("measure " + measure.key() + " needs two operands");
+            }
+            return switch (measure.op()) {
+                case SUM -> "(" + String.join(" + ", parts) + ")";
+                case DIFF -> "(" + parts.get(0) + " - " + parts.get(1) + ")";
+                case RATIO -> (measure.scale() == null ? "" : bind("Float64", measure.scale().doubleValue()) + " * ")
+                        + parts.get(0) + " / nullIf(" + parts.get(1) + ", 0)";
+            };
+        }
+
+        String lookup(String key, ColumnSource source) {
+            String[] parts = source.lookup().split("\\.");
+            if (!INDIVIDUAL.equals(parts[0]) || !INDIVIDUAL_FIELDS.containsKey(parts[1])) {
+                throw unsupported(key, "is looked up from a source that is not supported");
+            }
+            String alias = lookupAliases.computeIfAbsent(source.ref(), ref -> "l" + (lookupAliases.size() + 1));
+            List<String> fields = lookupFields.computeIfAbsent(source.ref(), ref -> new ArrayList<>());
+            if (!fields.contains(parts[1])) {
+                fields.add(parts[1]);
+            }
+            return alias + ".f" + (fields.indexOf(parts[1]) + 1);
+        }
+
+        String field(String key) {
+            return dataset.columns().get(key).field();
+        }
+
+        String select() {
+            List<String> selects = new ArrayList<>();
+            for (int i = 0; i < outputs.size(); i++) {
+                selects.add(expressions.get(i) + " AS " + outputs.get(i).alias());
+            }
+            return "SELECT " + String.join(",\n    ", selects) + "\n" + from() + "\nWHERE " + where();
+        }
+
+        String from() {
+            StringBuilder from = new StringBuilder("FROM ").append(main());
+            if (dataset.join() != null) {
+                if (dataset.alias() == null) {
+                    throw new IllegalStateException("dataset " + spec.datasetKey() + " joins without an alias");
+                }
+                String joined = dataset.join().alias();
+                from.append("\nLEFT JOIN (SELECT * FROM ").append(source(dataset.join().source(), joined))
+                        .append(" WHERE ").append(scoped(joined + "." + name(dataset.tenantColumn()),
+                                joined + "." + name(dataset.campaignColumn()), joined + "." + name(scopeField())))
+                        .append(") AS ").append(joined).append(" ON ")
+                        .append(dataset.join().on().stream().map(key -> dataset.alias() + "." + key + " = " + joined + "." + key)
+                                .collect(Collectors.joining(" AND ")));
+            }
+            lookupAliases.forEach((ref, alias) -> {
+                List<String> fields = lookupFields.get(ref);
+                List<String> values = new ArrayList<>();
+                for (int i = 0; i < fields.size(); i++) {
+                    values.add(INDIVIDUAL_FIELDS.get(fields.get(i)) + " AS f" + (i + 1));
+                }
+                from.append("\nLEFT JOIN (SELECT client_reference_id AS ref, ").append(String.join(", ", values))
+                        .append(" FROM ").append(table(tables.get(INDIVIDUAL)))
+                        .append(" WHERE tenant_id = ").append(TENANT)
+                        .append(" AND client_reference_id IN (SELECT ").append(ref).append(" FROM ").append(main())
+                        .append(" WHERE ").append(mainScope()).append(")")
+                        .append(" GROUP BY client_reference_id) AS ").append(alias)
+                        .append(" ON ").append(alias).append(".ref = ").append(ref);
+            });
+            return from.toString();
+        }
+
+        String main() {
+            return source(dataset.source(), dataset.alias());
+        }
+
+        String scopeField() {
+            List<String> fields = dataset.boundaryColumns().get(SCOPE_COLUMN);
+            int level = spec.scope().level();
+            if (fields == null || level > fields.size()) {
+                throw ReportException.invalidSpec("The dataset has no column for the boundary level of your scope.",
+                        Map.of("dataset", spec.datasetKey()));
+            }
+            return fields.get(level - 1);
+        }
+
+        String mainScope() {
+            return scoped(dataset.tenantColumn(), dataset.campaignColumn(), scopeField());
+        }
+
+        String where() {
+            List<String> where = new ArrayList<>(List.of(mainScope()));
+            for (FilterSetting filter : sheet.filters().values()) {
+                switch (filter.type()) {
+                    case DATE_RANGE -> {
+                        String day = "toDate(" + dataset.dateFields().get(sheet.dateField()) + ", " + timezone() + ")";
+                        if (filter.from() != null) {
+                            where.add(day + " >= " + bind("Date", filter.from().toString()));
+                        }
+                        if (filter.to() != null) {
+                            where.add(day + " <= " + bind("Date", filter.to().toString()));
+                        }
+                    }
+                    case CYCLE -> where.add("has(" + bind("Array(Int64)", filter.values()) + ", toInt64("
+                            + dataset.cycleField() + "))");
+                    default -> {
+                        if (filter.column() != null) {
+                            // Catalog columns can be arrays or non-text, so values are compared as text on a flattened array.
+                            where.add("hasAny(" + bind("Array(String)", filter.values().stream().map(Object::toString).toList())
+                                    + ", arrayMap(x -> toString(x), arrayFlatten([" + field(filter.column()) + "])))");
+                        }
+                    }
+                }
+            }
+            return String.join("\n  AND ", where);
+        }
+
+        String orderBy() {
+            List<String> order = new ArrayList<>();
+            Set<String> used = new LinkedHashSet<>();
+            for (SortKey key : sheet.sort()) {
+                outputs.stream().filter(o -> o.code().equals(key.key()) && !o.hidden()).forEach(o -> {
+                    if (used.add(o.alias())) {
+                        order.add(o.alias() + " " + key.dir().name());
+                    }
+                });
+            }
+            boolean personalAllowed = Boolean.TRUE.equals(spec.scope().role().personalData());
+            List<String> personal = new ArrayList<>();
+            for (OutputColumn output : outputs) {
+                if (!personalAllowed && output.personalData() != null) {
+                    personal.add(output.alias());
+                } else if (used.add(output.alias())) {
+                    order.add(output.alias() + " ASC");
+                }
+            }
+            if (!personal.isEmpty()) {
+                // A hash keeps the order total without ordering rows by values the role sees masked.
+                order.add("cityHash64(toString(tuple(" + String.join(", ", personal) + "))) ASC");
+            }
+            return String.join(", ", order);
+        }
+    }
+
+    private String source(String qualified, String alias) {
+        String sql = table(qualified) + (alias == null ? "" : " AS " + alias);
+        return name(qualified).endsWith("_entity") ? sql + " FINAL" : sql;
+    }
+
+    private String table(String qualified) {
+        int dot = qualified.indexOf('.');
+        String database = qualified.substring(0, dot);
+        return databases.getOrDefault(database, database) + qualified.substring(dot);
+    }
+
+    private static String scoped(String tenantColumn, String campaignColumn, String scopeField) {
+        return tenantColumn + " = " + TENANT + " AND " + campaignColumn + " = " + CONTEXT
+                + " AND has(" + SCOPE_CODES + ", " + scopeField + ")";
+    }
+
+    private static String name(String column) {
+        return column.substring(column.lastIndexOf('.') + 1);
+    }
+
+    private static ReportException unsupported(String column, String why) {
+        return ReportException.invalidSpec("Column " + column + " " + why + ".", Map.of("column", column));
+    }
+}
