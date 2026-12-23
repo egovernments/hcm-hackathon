@@ -25,6 +25,10 @@ public interface ReportWriter {
         return Long.MAX_VALUE;
     }
 
+    default boolean compressible() {
+        return true;
+    }
+
     Part open(Path file, Options options);
 
     record Column(String code, String label, ColumnType type, String format) {

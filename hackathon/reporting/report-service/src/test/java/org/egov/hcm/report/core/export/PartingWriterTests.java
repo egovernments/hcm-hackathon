@@ -40,7 +40,7 @@ class PartingWriterTests {
     @TempDir
     Path dir;
 
-    private final OutputPlanner planner = new OutputPlanner(new ExportSettings(Map.of("default", 10.0), MAX_SHEETS),
+    private final OutputPlanner planner = new OutputPlanner(new ExportSettings(Map.of("default", 10.0), MAX_SHEETS, Path.of("tmp")),
             new ReportWriters(List.of(new CsvWriter(), new XlsxWriter())));
 
     static Stream<Arguments> cases() {

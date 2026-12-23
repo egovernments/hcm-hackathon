@@ -51,6 +51,11 @@ public class XlsxWriter implements ReportWriter {
     }
 
     @Override
+    public boolean compressible() {
+        return false;
+    }
+
+    @Override
     public Part open(Path file, Options options) {
         try {
             OutputStream out = Files.newOutputStream(file);

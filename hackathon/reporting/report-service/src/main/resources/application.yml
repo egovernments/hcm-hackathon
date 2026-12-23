@@ -102,3 +102,4 @@ report:
       xlsx: ${REPORT_EXPORT_BYTES_PER_CELL_XLSX:8}
       pdf: ${REPORT_EXPORT_BYTES_PER_CELL_PDF:30}
     max-sheets-per-workbook: ${REPORT_EXPORT_MAX_SHEETS_PER_WORKBOOK:100}
+    temp-dir: ${REPORT_EXPORT_TEMP_DIR:${java.io.tmpdir}/report-service}

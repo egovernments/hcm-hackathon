@@ -37,6 +37,10 @@ public record FileNames(String base, boolean bySheet) {
         return name.append('.').append(extension).toString();
     }
 
+    public String zipName() {
+        return base + ".zip";
+    }
+
     static String safe(String text, int max) {
         if (text == null) {
             return "";

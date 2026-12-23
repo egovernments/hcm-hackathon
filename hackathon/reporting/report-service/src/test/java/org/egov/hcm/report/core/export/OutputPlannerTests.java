@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 class OutputPlannerTests {
 
     private final OutputPlanner planner = new OutputPlanner(
-            new ExportSettings(Map.of("default", 10.0, "csv", 12.0, "xlsx", 8.0, "pdf", 30.0), 2),
+            new ExportSettings(Map.of("default", 10.0, "csv", 12.0, "xlsx", 8.0, "pdf", 30.0), 2, Path.of("tmp")),
             new ReportWriters(List.of(new CsvWriter(), new XlsxWriter())));
 
     @Test
