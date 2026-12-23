@@ -775,3 +775,16 @@
     flex: 1;
   }
 }
+/* The chat button shrinks to its icon, and opens up again when pointed at or focused. */
+.ra-launcher-text {
+  max-width: 20rem;
+  overflow: hidden;
+  white-space: nowrap;
+  transition:
+    max-width 0.3s,
+    margin 0.3s;
+}
+.ra-launcher-small:not(:hover, :focus-visible) .ra-launcher-text {
+  max-width: 0;
+  margin-left: -0.5rem;
+}

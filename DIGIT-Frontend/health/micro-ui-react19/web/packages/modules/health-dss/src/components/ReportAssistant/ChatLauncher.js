@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
 import { Button, TextInput } from "@egovernments/digit-ui-components";
@@ -59,15 +59,30 @@ const HelloChat = ({ choices, ready, onPick, onClose }) => {
   );
 };
 
+/** How long the button shows its greeting before shrinking, so that it does not cover the page. */
+const GREETING_MS = 5000;
+
 /** The floating chat button and the greeting window behind it. */
 const ChatLauncher = ({ choices, ready, onPick }) => {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+  const [small, setSmall] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setSmall(true), GREETING_MS);
+    return () => clearTimeout(timer);
+  }, []);
 
   if (!open) {
     return (
-      <button type="button" className="ra-launcher" onClick={() => setOpen(true)}>
-        <span aria-hidden="true">💬</span> {t(RA.LAUNCHER)}
+      <button
+        type="button"
+        className={small ? "ra-launcher ra-launcher-small" : "ra-launcher"}
+        aria-label={t(RA.LAUNCHER)}
+        onClick={() => setOpen(true)}
+      >
+        <span aria-hidden="true">💬</span>
+        <span className="ra-launcher-text">{t(RA.LAUNCHER)}</span>
       </button>
     );
   }

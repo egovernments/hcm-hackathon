@@ -15,6 +15,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - A note on the code layout, languages, how to run and test it, and what is not done: `docs/report-assistant-dashboard.md`.
 - The Report Assistant opens with a campaign already selected and shows the tenant's localised name.
 - A preview shows as soon as a report is picked, with the usual choices filled in; tags change them, and chat answers say what they answer.
+- The chat button shrinks to its icon after a few seconds and opens up when pointed at.
 
 ### Report Assistant prototype (for UI and UX review)
 - The assistant now shows chat and preview side by side, takes a whole request in one sentence, shows what it understood as tags, changes the preview by chatting, shows progress steps and "How this was calculated", and fills the screen on a phone.
