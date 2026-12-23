@@ -1,0 +1,62 @@
+"""FastAPI dependencies: one DB transaction per request, the boundary source, and the caller's user id."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from typing import Annotated
+
+from fastapi import Depends, Header, Path, Request
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.adapters.db.models import Microplan
+from app.adapters.hcm.boundary import BoundarySource
+from app.api.schemas import CODE_MAX, CODE_PATTERN
+from app.core.config import get_settings
+from app.core.errors import NotFoundError
+from app.domain.actor import Actor
+from app.services.microplans.commands import get_microplan
+
+
+def get_db(request: Request) -> Iterator[Session]:
+    """Commits when the route returns normally, rolls back when it raises."""
+    factory: sessionmaker[Session] = request.app.state.session_factory
+    with factory() as session, session.begin():
+        yield session
+
+
+def get_boundaries(request: Request) -> BoundarySource:
+    source: BoundarySource = request.app.state.boundaries
+    return source
+
+
+UserIdHeader = Header(alias="X-User-Id", min_length=1, max_length=CODE_MAX, pattern=CODE_PATTERN)
+
+
+def current_user(user_id: Annotated[str, UserIdHeader]) -> Actor:
+    """The HCM user id of the caller (D8: an id, never a name).
+
+    Not authentication: the header is trusted as sent (see SECURITY.md). The pattern keeps it an id
+    token, so names or e-mail addresses are refused. TODO(L8): take it from the HCM auth token.
+    """
+    return Actor.user(user_id)
+
+
+Db = Annotated[Session, Depends(get_db)]
+
+
+def tenant_plan(
+    microplan_id: Annotated[str, Path(max_length=CODE_MAX, pattern=CODE_PATTERN)], db: Db
+) -> Microplan:
+    """The plan in the URL, only if it belongs to this server's tenant.
+
+    A plan of another tenant answers 404, like a missing one, so its existence is not revealed.
+    """
+    plan = get_microplan(db, microplan_id)
+    if plan.tenant_id != get_settings().hcm_tenant_id:
+        raise NotFoundError(f"microplan {microplan_id!r} not found")
+    return plan
+
+
+TenantPlan = Annotated[Microplan, Depends(tenant_plan)]
+Boundaries = Annotated[BoundarySource, Depends(get_boundaries)]
+CurrentUser = Annotated[Actor, Depends(current_user)]

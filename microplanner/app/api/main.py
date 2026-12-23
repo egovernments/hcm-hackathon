@@ -1,120 +1,106 @@
-"""HTTP API (thin). Business logic lives in the graph and the pure modules, never in routes.
+"""HTTP API (thin). Business logic lives in ``services/``, never in routes.
 
-Flow (D13): POST /plans -> POST /plans/{id}/files (runs until the first human checkpoint)
--> POST /plans/{id}/resume (answer the checkpoint) ... -> GET /plans/{id}/package
+Run: ``uv run uvicorn app.api.main:app --reload`` (needs the database: ``docker compose up -d db`` and
+``uv run alembic upgrade head``). Docs at http://localhost:8000/docs.
 
-TODO(api owner): persistence (Postgres checkpointer), auth, list plans, scenario & command endpoints
-for the UI, copilot chat endpoint.
+Startup fails fast, with the fix in the message, when the database URL is missing, the database is
+unreachable or not migrated, or a template file changed without a new version. Then the template files
+are loaded into ``campaign_template`` (Ch 1).
 """
 
 from __future__ import annotations
 
 import logging
-from pathlib import Path
-from typing import Any
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, UploadFile
-from langgraph.types import Command
-from pydantic import BaseModel
+import httpx
+from fastapi import FastAPI, Request, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session, sessionmaker
 
-from app.adapters.hcm.boundary import HcmBoundarySource
-from app.adapters.llm import build_llm
-from app.core.config import get_settings
-from app.pipeline.builder import build_graph
-from app.pipeline.deps import Deps
-from app.utils.ids import new_id, sha256_bytes
+from app.adapters.db.migrate import ensure_schema_current
+from app.adapters.db.session import make_session_factory, transaction
+from app.adapters.hcm.boundary import BoundarySource, HcmBoundarySource
+from app.api.routes import microplans, pipeline_legacy
+from app.core.config import ConfigurationError, get_settings
+from app.core.errors import ConflictError, DomainError, InvalidInputError, NotFoundError
+from app.services.templates.sync import sync_templates
+
+log = logging.getLogger(__name__)
+
+_STATUS = {
+    NotFoundError: status.HTTP_404_NOT_FOUND,
+    ConflictError: status.HTTP_409_CONFLICT,
+    InvalidInputError: status.HTTP_422_UNPROCESSABLE_CONTENT,
+}
+
+
+def _hcm_boundaries() -> BoundarySource:
+    s = get_settings()
+    return HcmBoundarySource(s.hcm_base_url, s.hcm_tenant_id, s.hcm_hierarchy_type, s.hcm_auth_token)
+
+
+def _prepare_database(factory: sessionmaker[Session]) -> None:
+    try:
+        with transaction(factory) as session:
+            ensure_schema_current(session.connection())
+            for result in sync_templates(session, get_settings().profiles_dir):
+                log.info("template %s v%s: %s", result.code, result.version, result.outcome)
+    except OperationalError as exc:
+        reason = str(exc.orig).splitlines()[0] if exc.orig else exc.__class__.__name__
+        raise ConfigurationError(
+            f"Cannot reach the database ({reason}). Is it running? docker compose up -d db"
+        ) from exc
+
+
+def create_app(
+    session_factory: sessionmaker[Session] | None = None,
+    boundaries: BoundarySource | None = None,
+) -> FastAPI:
+    """Tests pass their own session factory (test database) and a static boundary tree.
+
+    The database connection is made on startup, not on import, so importing the app needs no database.
+    """
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        if app.state.session_factory is None:
+            app.state.session_factory = make_session_factory()
+        _prepare_database(app.state.session_factory)
+        yield
+
+    app = FastAPI(title="Smart Microplanning Tool", version="0.1.0", lifespan=lifespan)
+    app.state.session_factory = session_factory
+    app.state.boundaries = boundaries or _hcm_boundaries()
+
+    @app.exception_handler(DomainError)
+    async def domain_error(_: Request, exc: DomainError) -> JSONResponse:
+        code = next((c for kind, c in _STATUS.items() if isinstance(exc, kind)), status.HTTP_400_BAD_REQUEST)
+        return JSONResponse({"detail": str(exc)}, status_code=code)
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(_: Request, exc: RequestValidationError) -> JSONResponse:
+        # Say which field is wrong and why, but never echo the rejected value: it may be personal data.
+        errors = [{k: v for k, v in e.items() if k in ("type", "loc", "msg")} for e in exc.errors()]
+        return JSONResponse({"detail": errors}, status_code=status.HTTP_422_UNPROCESSABLE_CONTENT)
+
+    @app.exception_handler(httpx.HTTPError)
+    async def hcm_failed(_: Request, exc: httpx.HTTPError) -> JSONResponse:
+        # Details go to the log only; the caller gets a generic message (no internal URLs or payloads).
+        log.warning("HCM call failed: %s", exc)
+        return JSONResponse({"detail": "The HCM request failed"}, status_code=status.HTTP_502_BAD_GATEWAY)
+
+    @app.get("/health", tags=["health"])
+    def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    app.include_router(microplans.router)
+    app.include_router(pipeline_legacy.router)
+    return app
+
 
 logging.basicConfig(level=get_settings().log_level)
-app = FastAPI(title="Smart Microplanning Tool", version="0.1.0")
-
-_settings = get_settings()
-_graph = build_graph(
-    Deps(
-        llm=build_llm(),
-        boundaries=HcmBoundarySource(
-            _settings.hcm_base_url,
-            _settings.hcm_tenant_id,
-            _settings.hcm_hierarchy_type,
-            _settings.hcm_auth_token,
-        ),
-    )
-)
-_plans: dict[str, dict[str, Any]] = {}  # TODO: move to the database
-
-
-class CreatePlan(BaseModel):
-    name: str
-    campaign_type: str = "llin_mass_campaign"
-    scope_boundary_code: str
-
-
-def _cfg(plan_id: str) -> dict[str, Any]:
-    return {"configurable": {"thread_id": plan_id}}
-
-
-def _status(plan_id: str) -> dict[str, Any]:
-    snap = _graph.get_state(_cfg(plan_id))
-    if snap.interrupts:
-        return {"plan_id": plan_id, "status": "waiting_for_user", "checkpoint": snap.interrupts[0].value}
-    done = not snap.next
-    return {
-        "plan_id": plan_id,
-        "status": "done" if done else "running",
-        "issues": snap.values.get("issues", []),
-    }
-
-
-@app.get("/health")
-def health() -> dict[str, str]:
-    return {"status": "ok"}
-
-
-@app.post("/plans")
-def create_plan(body: CreatePlan) -> dict[str, Any]:
-    plan_id = new_id("P")
-    _plans[plan_id] = {
-        "plan_id": plan_id,
-        "plan_name": body.name,
-        "tenant_id": _settings.hcm_tenant_id,
-        "campaign_type": body.campaign_type,
-        "scope_boundary_code": body.scope_boundary_code,
-    }
-    return {"plan_id": plan_id}
-
-
-@app.post("/plans/{plan_id}/files")
-async def upload_files(plan_id: str, files: list[UploadFile]) -> dict[str, Any]:
-    if plan_id not in _plans:
-        raise HTTPException(404, "unknown plan")
-    folder = _settings.upload_dir / plan_id
-    folder.mkdir(parents=True, exist_ok=True)
-    stored = []
-    for f in files:
-        data = await f.read()
-        file_id = new_id("F")
-        path = folder / f"{file_id}{Path(f.filename or '').suffix}"
-        path.write_bytes(data)
-        stored.append(
-            {"file_id": file_id, "filename": f.filename, "path": str(path), "sha256": sha256_bytes(data)}
-        )
-    _graph.invoke({**_plans[plan_id], "files": stored, "issues": [], "events": []}, _cfg(plan_id))
-    return _status(plan_id)
-
-
-@app.post("/plans/{plan_id}/resume")
-def resume(plan_id: str, answer: dict[str, Any]) -> dict[str, Any]:
-    _graph.invoke(Command(resume=answer), _cfg(plan_id))
-    return _status(plan_id)
-
-
-@app.get("/plans/{plan_id}")
-def get_plan(plan_id: str) -> dict[str, Any]:
-    return _status(plan_id)
-
-
-@app.get("/plans/{plan_id}/package")
-def get_package(plan_id: str) -> dict[str, Any]:
-    package = _graph.get_state(_cfg(plan_id)).values.get("package")
-    if not package:
-        raise HTTPException(409, "plan not finished yet")
-    return package  # type: ignore[no-any-return]
+app = create_app()

@@ -1,0 +1,83 @@
+"""Campaign templates, microplans, their change history and their issues (Ch 1, 11, 12).
+
+Routes stay thin: parse, call one service function, return. Errors are mapped in ``app/api/main.py``.
+Every ``/microplans/{microplan_id}`` route takes :data:`TenantPlan`, which refuses plans of other tenants.
+"""
+
+from __future__ import annotations
+
+from typing import Annotated
+
+from fastapi import APIRouter, Path, status
+
+from app.api.deps import Boundaries, CurrentUser, Db, TenantPlan
+from app.api.schemas import (
+    CODE_MAX,
+    CODE_PATTERN,
+    ChangeLogOut,
+    CreateMicroplan,
+    DecideIssue,
+    IssueOut,
+    MicroplanOut,
+    TemplateOut,
+)
+from app.core.config import get_settings
+from app.services.history.change_log import history
+from app.services.issues.commands import decide_issue, list_issues
+from app.services.microplans.commands import create_microplan, list_microplans
+from app.services.templates.sync import active_templates
+
+router = APIRouter()
+IssueId = Annotated[str, Path(max_length=CODE_MAX, pattern=CODE_PATTERN)]
+
+
+@router.get("/campaign-templates", response_model=list[TemplateOut], tags=["templates"])
+def campaign_templates(db: Db) -> list[TemplateOut]:
+    """The campaign-type dropdown: active templates only."""
+    return [TemplateOut.model_validate(t) for t in active_templates(db)]
+
+
+@router.post(
+    "/microplans", response_model=MicroplanOut, status_code=status.HTTP_201_CREATED, tags=["microplans"]
+)
+def new_microplan(body: CreateMicroplan, db: Db, user: CurrentUser, boundaries: Boundaries) -> MicroplanOut:
+    plan = create_microplan(
+        db,
+        name=body.name,
+        campaign_template_id=body.campaign_template_id,
+        boundary_code=body.boundary_code,
+        tenant_id=get_settings().hcm_tenant_id,
+        actor=user,
+        boundaries=boundaries,
+    )
+    db.refresh(plan)  # load server-side defaults (timestamps)
+    return MicroplanOut.model_validate(plan)
+
+
+@router.get("/microplans", response_model=list[MicroplanOut], tags=["microplans"])
+def my_microplans(db: Db, user: CurrentUser) -> list[MicroplanOut]:
+    plans = list_microplans(db, tenant_id=get_settings().hcm_tenant_id, created_by=user.id)
+    return [MicroplanOut.model_validate(p) for p in plans]
+
+
+@router.get("/microplans/{microplan_id}", response_model=MicroplanOut, tags=["microplans"])
+def one_microplan(plan: TenantPlan) -> MicroplanOut:
+    return MicroplanOut.model_validate(plan)
+
+
+@router.get("/microplans/{microplan_id}/change-log", response_model=list[ChangeLogOut], tags=["history"])
+def change_log(plan: TenantPlan, db: Db) -> list[ChangeLogOut]:
+    return [ChangeLogOut.model_validate(r) for r in history(db, plan.id)]
+
+
+@router.get("/microplans/{microplan_id}/issues", response_model=list[IssueOut], tags=["issues"])
+def issues(plan: TenantPlan, db: Db) -> list[IssueOut]:
+    return [IssueOut.model_validate(i) for i in list_issues(db, plan.id)]
+
+
+@router.post(
+    "/microplans/{microplan_id}/issues/{issue_id}/decision", response_model=IssueOut, tags=["issues"]
+)
+def decide(plan: TenantPlan, issue_id: IssueId, body: DecideIssue, db: Db, user: CurrentUser) -> IssueOut:
+    issue = decide_issue(db, plan.id, issue_id, body.decision, user, note=body.note)
+    return IssueOut.model_validate(issue)

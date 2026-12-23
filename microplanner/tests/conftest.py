@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import OperationalError
@@ -15,6 +16,7 @@ from app.adapters.db.migrate import recreate_database, upgrade
 from app.adapters.db.models import CampaignTemplate
 from app.adapters.hcm.boundary import StaticBoundarySource
 from app.adapters.llm.fake import FakeLLM
+from app.api.main import create_app
 from app.core.config import ConfigurationError, get_settings
 from app.pipeline.builder import build_graph
 from app.pipeline.deps import Deps
@@ -119,3 +121,9 @@ def llin_template(db: Session) -> CampaignTemplate:
     """Templates loaded from app/profiles/, returns the active LLIN one."""
     sync_templates(db, get_settings().profiles_dir)
     return next(t for t in active_templates(db) if t.code == "llin_mass_campaign")
+
+
+@pytest.fixture
+def client(session_factory: sessionmaker[Session], boundaries: StaticBoundarySource) -> Iterator[TestClient]:
+    with TestClient(create_app(session_factory, boundaries)) as test_client:
+        yield test_client
