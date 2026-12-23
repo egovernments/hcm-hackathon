@@ -1,6 +1,6 @@
 """Our score on the organisers' leaderboard, before we push: runs their own script (hackathon/scripts/score_teams.py on main) on the local files.
 python3 claude/check_score.py      needs git, a logged-in gh, and pyyaml. Changes nothing.
-Ends with an error when the score would fall or the script finds a secret or personal data."""
+Ends with an error when an area would lose points compared with our branch on GitHub, or the script finds a secret or personal data."""
 import json
 import re
 import subprocess
@@ -35,12 +35,19 @@ def main():
     now, ask = their["score_team"](TEAM, TEAM, None), their["gh"]
     their["gh"] = lambda path, default=None: local_compare() if "/compare/" in path else ask(path, default)
     new = their["score_team"](TEAM, TEAM, None)
+    full = {key: points for key, points, *_ in their["AREAS"]}
+    lost = []
     for area, was in now["areas"].items():
-        print(f"{area:15} {was['score']:3} -> {new['areas'][area]['score']:3}   {new['areas'][area]['note']}")
-    print(f"{'TOTAL':15} {now['total']:3} -> {new['total']:3}   (builds: only runs that are already on GitHub)")
+        got = new["areas"][area]
+        print(f"{area:15} {was['score']:3} -> {got['score']:3} of {got['max'] or full[area]}   {got['note']}")
+        if got["score"] < was["score"] and area != "progress":          # progress falls with time; a push can only raise it
+            lost.append(area)
+    print(f"{'TOTAL':15} {now['total']:3} -> {new['total']:3}")
+    if not new["areas"]["builds"]["max"]:
+        print(f"builds: no run on our branch yet, up to {full['builds']} more when CI passes there")
     print("What to do next:", json.dumps(new["next"]), "\nFindings:", new["flags"] or "none")
-    if new["flags"] or new["total"] < now["total"]:
-        sys.exit("STOP: do not push. The score would fall, or there is a secret or personal data.")
+    if lost or new["flags"]:
+        sys.exit(f"STOP: do not push. Points would be lost in: {', '.join(lost) or 'security (see findings)'}")
 
 
 if __name__ == "__main__":
