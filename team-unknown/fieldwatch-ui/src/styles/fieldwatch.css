@@ -254,6 +254,13 @@ fieldset.fw-field { border: 0; padding: 0; margin: 0 0 14px; }
 .fw-form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0 12px; }
 .fw-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; border-radius: var(--fw-radius); }
 .fw-choice { display: flex; align-items: center; gap: 8px; border: 1px solid var(--fw-line); border-radius: var(--fw-radius); padding: 8px 10px; cursor: pointer; background: #fff; }
+.fw-choice:last-child:nth-child(odd) { grid-column: 1 / -1; } /* no hole beside the last one */
+.fw-choice-detail { margin-top: 8px; padding: 10px 12px; background: var(--fw-surface-2); border-left: 3px solid var(--fw-line); font-size: 14px; line-height: 20px; }
+.fw-choice-detail.ai { background: #f7f5fd; border-left-color: #c9bdf3; }
+.fw-choice-detail p { margin: 0; }
+.fw-field legend .fw-tag { margin-left: 4px; vertical-align: middle; }
+.fw-field legend { min-height: 26px; } /* room for the tag, so the list stays put when it appears */
+.fw-choice input { flex: none; }
 .fw-choice:hover { border-color: var(--fw-ink-2); }
 .fw-choice:has(input:checked) { border-color: var(--fw-primary); background: var(--fw-primary-bg); }
 .fw-choice input { accent-color: var(--fw-primary); width: 18px; height: 18px; }

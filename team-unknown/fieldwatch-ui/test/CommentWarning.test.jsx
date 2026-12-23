@@ -5,9 +5,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 let aiOn = false;
 vi.mock("../src/services/ai.js", () => ({
   aiStatusQuery: { queryKey: ["ai-status"], queryFn: async () => ({ enabled: aiOn }), staleTime: Infinity, retry: false },
-  askAi: vi.fn(),
+  askAi: (feature, body) => (feature === "dismiss" ? suggest(body) : askAi(feature, body)),
 }));
-const { askAi } = await import("../src/services/ai.js");
+const askAi = vi.fn(); // the comment check
+const suggest = vi.fn(); // the dismiss suggestions
 const { remember } = await import("../src/services/commentCheck.js");
 const { TransitionDialog } = await import("../src/components/TransitionDialog.jsx");
 const { FieldWatchService: S } = await import("../src/services/fieldwatch/FieldWatchService.js");
@@ -17,6 +18,7 @@ const FLAG = { id: 7, tenantId: "st", rowVersion: 3, context: {}, title: "Delive
 beforeEach(() => {
   sessionStorage.clear();
   aiOn = false;
+  suggest.mockReset().mockResolvedValue({ reasons: {} });
   vi.spyOn(S, "me").mockResolvedValue({ userId: "u1" });
 });
 afterEach(() => {
@@ -128,4 +130,65 @@ test("if Claude cannot answer, the step is saved anyway", async () => {
   submit();
   await waitFor(() => expect(onClose).toHaveBeenCalled());
   expect(send).toHaveBeenCalledTimes(1);
+});
+
+test("only the chosen reason's detail shows, and choosing it leaves the note alone", async () => {
+  aiOn = true;
+  suggest.mockResolvedValue({ reasons: {
+    APPROVED_HOURS: "The 6 early deliveries may have been approved.",
+    GPS_ERROR: "A poor position would not change the time.",
+  } });
+  open("DISMISS");
+  await waitFor(() => expect(suggest).toHaveBeenCalled());
+  await new Promise((r) => setTimeout(r));
+  expect(screen.getAllByRole("radio").some((r) => r.checked)).toBe(false);
+  expect(screen.getAllByText("AI Generated")).toHaveLength(1);
+  const note = () => screen.getByRole("textbox").value;
+  fireEvent.click(screen.getByRole("radio", { name: "Approved extra hours" }));
+  expect(screen.getByText("The 6 early deliveries may have been approved.")).toBeTruthy();
+  expect(screen.getAllByText("AI Generated")).toHaveLength(1);
+  expect(note()).toBe("");
+  type(/^Note/, "Team lead agreed a 04:30 start.");
+  fireEvent.click(screen.getByRole("radio", { name: "GPS error" }));
+  expect(screen.getByText("A poor position would not change the time.")).toBeTruthy();
+  expect(screen.queryByText("The 6 early deliveries may have been approved.")).toBeNull();
+  expect(note()).toBe("Team lead agreed a 04:30 start.");
+});
+
+test("Other needs a note and shows nothing written by Claude", async () => {
+  aiOn = true;
+  askAi.mockResolvedValue({ comments: [{ field: "note", verdict: "fits", reason: "" }] });
+  suggest.mockResolvedValue({ reasons: { GPS_ERROR: "Unlikely." } });
+  const send = vi.spyOn(S, "transition").mockResolvedValue(FLAG);
+  const onClose = open("DISMISS");
+  await waitFor(() => expect(suggest).toHaveBeenCalled());
+  await new Promise((r) => setTimeout(r));
+  fireEvent.click(screen.getByRole("radio", { name: "Other" }));
+  expect(screen.getByText(/A harmless cause that no other reason covers/)).toBeTruthy();
+  expect(screen.getByRole("textbox").value).toBe("");
+  submit();
+  await screen.findByText("Note is required.");
+  expect(send).not.toHaveBeenCalled();
+  // Another reason does not need it.
+  fireEvent.click(screen.getByRole("radio", { name: "GPS error" }));
+  expect(screen.queryByText("Note is required.")).toBeNull();
+  fireEvent.click(screen.getByRole("radio", { name: "Other" }));
+  type(/^Note/, "The phone clock was a day behind.");
+  submit();
+  await waitFor(() => expect(onClose).toHaveBeenCalled());
+  expect(send).toHaveBeenCalledWith(FLAG, { action: "DISMISS", reasonCode: "OTHER", comments: "The phone clock was a day behind." }, undefined);
+});
+
+test("if Claude fails, a reason alone still dismisses the flag", async () => {
+  aiOn = true;
+  suggest.mockRejectedValue(new Error("Claude is not answering right now."));
+  const send = vi.spyOn(S, "transition").mockResolvedValue(FLAG);
+  const onClose = open("DISMISS");
+  await waitFor(() => expect(suggest).toHaveBeenCalled());
+  fireEvent.click(screen.getByLabelText("GPS error"));
+  expect(screen.getByText("The phone's position was wrong or poor.")).toBeTruthy();
+  expect(screen.queryByText("AI Generated")).toBeNull();
+  submit();
+  await waitFor(() => expect(onClose).toHaveBeenCalled());
+  expect(send).toHaveBeenCalledWith(FLAG, { action: "DISMISS", reasonCode: "GPS_ERROR" }, undefined);
 });

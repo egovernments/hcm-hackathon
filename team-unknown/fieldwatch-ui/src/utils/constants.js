@@ -52,6 +52,16 @@ export const REASONS = {
   THRESHOLD_TOO_STRICT: "Threshold too strict",
   OTHER: "Other",
 };
+/** What each reason means. Shown when it is chosen, until Claude's text for the flag is there; Claude is told these too. */
+export const REASON_DETAILS = {
+  BULK_ENTRY: "The work was done earlier and typed in together afterwards.",
+  GPS_ERROR: "The phone's position was wrong or poor.",
+  APPROVED_HOURS: "Working early or late was agreed.",
+  SHARED_DEVICE: "More than one person recorded on the same phone.",
+  AREA_CHANGED: "The assignment or target in the system is out of date.",
+  THRESHOLD_TOO_STRICT: "Normal work goes over the rule's limit.",
+  OTHER: "A harmless cause that no other reason covers, such as no network or stock not yet accepted in the app.",
+};
 /** Reasons that feed threshold suggestions (engine design, section 3). */
 export const THRESHOLD_REASONS = ["THRESHOLD_TOO_STRICT", "BULK_ENTRY", "GPS_ERROR"];
 
