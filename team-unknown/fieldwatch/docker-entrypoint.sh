@@ -1,10 +1,7 @@
 #!/bin/sh
-# Loads the engine's settings from secrets/engine.env when it was built into the image,
-# then starts the engine. Variables already set (PORT, DATABASE_URL, HCM_URL, TEAM) are kept.
+# Starts the engine. Every setting comes from the environment: application.yml holds the defaults and any
+# environment variable overrides them (Spring's relaxed binding, as in the HCM services), for example
+# FIELDWATCH_DAY or SPRING_KAFKA_BOOTSTRAP_SERVERS. JAVA_OPTS and JAVA_ARGS are split into words on purpose.
 set -eu
-if [ -f /app/secrets/engine.env ]; then
-  set -a
-  . /app/secrets/engine.env
-  set +a
-fi
-exec java -XX:MaxRAMPercentage=70 -jar /app/app.jar
+# shellcheck disable=SC2086
+exec java ${JAVA_OPTS:-} -jar /app/app.jar ${JAVA_ARGS:-}

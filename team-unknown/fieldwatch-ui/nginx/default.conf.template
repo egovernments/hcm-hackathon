@@ -1,0 +1,47 @@
+# A template: when the container starts, the nginx image fills in ${FIELDWATCH_ENGINE_URL} from the environment
+# (default in the Dockerfile: the engine service in our team space). Other $ names are nginx's own and stay as they are.
+
+server {
+    listen 8080;
+    server_tokens off;
+    root /usr/share/nginx/html;
+
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+    add_header Referrer-Policy same-origin always;
+
+    # The engine reads X-Forwarded-* (forward-headers-strategy: framework), so it sees the dashboard's own address.
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Host $host;
+    proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+    location /api/ {
+        proxy_pass ${FIELDWATCH_ENGINE_URL};
+        # Live updates (GET /api/stream) stay open, so do not buffer them or cut them short.
+        proxy_buffering off;
+        proxy_read_timeout 1h;
+    }
+
+    location = /health {
+        proxy_pass ${FIELDWATCH_ENGINE_URL};
+    }
+
+    # The AI helper exists only in the dev server. Answer 404, not the page, so the dashboard switches the check off.
+    location /ai/ {
+        return 404;
+    }
+
+    location /assets/ {
+        add_header Cache-Control "public, max-age=31536000, immutable";
+        add_header X-Content-Type-Options nosniff always;
+    }
+
+    location / {
+        try_files $uri /index.html;
+        add_header Cache-Control no-cache;
+        add_header X-Content-Type-Options nosniff always;
+        add_header X-Frame-Options DENY always;
+        add_header Referrer-Policy same-origin always;
+    }
+}
