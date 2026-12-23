@@ -69,7 +69,7 @@ const {chromium} = require('playwright-core');
 
   // team plans
   await p.click('#sps-teams'); await p.waitForSelector('.tplan', {timeout: 30000});
-  ok(await p.locator('.tplan').count() === v.plan.teams.length && /team plans are with the teams/.test(await text('#lead')), 'team plans: one card a team, as sent', await text('#lead'));
+  ok(await p.locator('.tplan').count() === v.plan.teams.length && /team plans are confirmed/.test(await text('#lead')), 'team plans: one card a team, as confirmed', await text('#lead'));
   ok(await p.locator('.tplan ol li').count() >= v.plan.teams.length * 2, 'each team has a ranked list of what to do'); await shot('f5-team-plans');
   ok(await p.locator('#sps-tree .sps-node').count() >= day + 1, 'team plans page has the same menu');
   if (day > 1) { await p.click('#sps-tree a.sps-moment'); await p.waitForSelector('.tplan', {timeout: 30000}); ok(/Morning meeting, Day/.test(await text('#when')), 'Morning meeting opens the plan made the day before', await text('#when')); await shot('f6-morning'); }
