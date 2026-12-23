@@ -32,6 +32,7 @@ export const openStore = (path) => {
     CREATE TABLE IF NOT EXISTS told (subscriber_id TEXT NOT NULL REFERENCES subscribers(id) ON DELETE CASCADE, campaign_id TEXT NOT NULL, name TEXT NOT NULL, start TEXT NOT NULL, end TEXT NOT NULL, PRIMARY KEY (subscriber_id, campaign_id));
     CREATE TABLE IF NOT EXISTS rounds (id TEXT PRIMARY KEY, districts TEXT NOT NULL, shared TEXT NOT NULL, start TEXT NOT NULL, end TEXT NOT NULL, lead TEXT NOT NULL REFERENCES orgs(id), reply_by TEXT NOT NULL, note TEXT NOT NULL, created_by TEXT NOT NULL REFERENCES orgs(id), created INTEGER NOT NULL, agreed_at INTEGER);
     CREATE TABLE IF NOT EXISTS round_members (round_id TEXT NOT NULL REFERENCES rounds(id) ON DELETE CASCADE, campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE, answer TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '', answered_by TEXT, answered_at INTEGER, terms TEXT NOT NULL DEFAULT '{}', PRIMARY KEY (round_id, campaign_id));
+    CREATE TABLE IF NOT EXISTS hcm_requests (campaign_id TEXT PRIMARY KEY REFERENCES campaigns(id) ON DELETE CASCADE, status TEXT NOT NULL, at INTEGER NOT NULL, by TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '', reference TEXT UNIQUE, original TEXT);
     CREATE TABLE IF NOT EXISTS events (at INTEGER NOT NULL, type TEXT NOT NULL, org_id TEXT, detail TEXT NOT NULL DEFAULT '{}');
   `);
   const all = (sql, ...a) => db.prepare(sql).all(...a);
@@ -76,10 +77,48 @@ export const openStore = (path) => {
     /** Leaves out the microplan link, which is not public. Ask for it with microplans(). */
     campaigns: () => {
       const byCampaign = Map.groupBy(all("SELECT * FROM campaign_districts ORDER BY district"), (r) => r.campaign_id);
-      return all("SELECT c.id, c.name, c.category, c.start, c.end, c.status, c.source, c.reference, c.updated, c.org_id AS orgId, o.name AS org FROM campaigns c JOIN orgs o ON o.id = c.org_id ORDER BY c.start, c.name")
+      return all("SELECT c.id, c.name, c.category, c.start, c.end, c.status, c.source, c.reference, c.updated, c.org_id AS orgId, o.name AS org, h.reference AS inHcm FROM campaigns c JOIN orgs o ON o.id = c.org_id LEFT JOIN hcm_requests h ON h.campaign_id = c.id ORDER BY c.start, c.name")
         .map((c) => ({ ...c, districts: (byCampaign.get(c.id) || []).map((r) => r.district) }));
     },
     microplans: () => new Map(all("SELECT id, microplan FROM campaigns WHERE microplan <> ''").map((r) => [r.id, r.microplan])),
+
+    /**
+     * Partner campaigns and HCM drafts, by campaign id:
+     *   asked     its owner asked for a draft, and a coordinator has not answered
+     *   declined  a coordinator said no, with a reason
+     *   created   the draft exists, `reference` is its number, and our record follows HCM
+     *   returned  the draft was removed in HCM, so the record is the owner's again
+     */
+    hcmRequests: () => new Map(all("SELECT campaign_id, status, at, by, reason, reference FROM hcm_requests").map((r) => [r.campaign_id, r])),
+    setHcmRequest: (id, status, by, reason = "") => run(`INSERT INTO hcm_requests (campaign_id, status, at, by, reason) VALUES (?,?,?,?,?) ON CONFLICT(campaign_id) DO UPDATE SET
+      status = excluded.status, at = excluded.at, by = excluded.by, reason = excluded.reason, reference = NULL, original = NULL`, id, status, Date.now(), by, reason),
+    dropHcmRequest: (id) => run("DELETE FROM hcm_requests WHERE campaign_id = ? AND reference IS NULL", id),
+    linkedToHcm: () => all("SELECT campaign_id AS id, reference FROM hcm_requests WHERE reference IS NOT NULL"),
+    /** From now on the record follows HCM. What the owner entered is kept, in case the draft is removed. */
+    joinHcm: (id, reference, by) => transaction(() => {
+      const original = JSON.stringify(store.campaigns().find((c) => c.id === id));
+      // HCM may have been read between creating the draft and this moment: one campaign, not two
+      const copy = one("SELECT c.id FROM campaigns c JOIN orgs o ON o.id = c.org_id WHERE o.role = 'system' AND c.reference = ?", reference);
+      if (copy) {
+        run("DELETE FROM campaigns WHERE id = ?", copy.id);
+        run("DELETE FROM overlaps WHERE instr('|' || key || '|', '|' || ? || '|') > 0", copy.id);
+      }
+      store.setHcmRequest(id, "created", by);
+      run("UPDATE hcm_requests SET reference = ?, original = ? WHERE campaign_id = ?", reference, original, id);
+      run("UPDATE campaigns SET status = 'planned', updated = ? WHERE id = ?", Date.now(), id);
+    }),
+    followHcm: (id, { name, category, start, end, status, districts }) => {
+      const { org_id: orgId, source, reference } = one("SELECT org_id, source, reference FROM campaigns WHERE id = ?", id);
+      return store.saveCampaign(orgId, { name, category, start, end, status, districts, source, reference, fromHcm: true }, id).result;
+    },
+    /** A removed draft gives the owner's entry back. A campaign HCM had already started is cancelled. */
+    leaveHcm: (id) => {
+      const { original } = one("SELECT original FROM hcm_requests WHERE campaign_id = ?", id);
+      const now = one("SELECT status FROM campaigns WHERE id = ?", id);
+      store.setHcmRequest(id, "returned", "HCM");
+      if (now.status === "planned") store.saveCampaign(JSON.parse(original).orgId, JSON.parse(original), id);
+      else run("UPDATE campaigns SET status = 'cancelled', updated = ? WHERE id = ?", Date.now(), id);
+    },
 
     /** Joint rounds as they stand today, given what each campaign says now. */
     rounds: (today) => {
@@ -114,6 +153,8 @@ export const openStore = (path) => {
         c.districts.forEach((d) => run("INSERT INTO campaign_districts VALUES (?,?)", newId, d));
         return { id: newId, result: "created" };
       }
+      // Importing an older file must not undo what HCM says now
+      if (!c.fromHcm && one("SELECT 1 FROM hcm_requests WHERE campaign_id = ? AND reference IS NOT NULL", old.id)) return { id: old.id, result: "unchanged" };
       const before = all("SELECT district FROM campaign_districts WHERE campaign_id = ? ORDER BY district", old.id).map((r) => r.district).join();
       const microplan = c.microplan ?? old.microplan;
       const same = microplan === old.microplan && ["name", "category", "start", "end", "status", "source"].every((k) => old[k] === c[k]) && old.reference === reference && before === [...c.districts].sort().join();
