@@ -1,6 +1,6 @@
 # What is new: before and after
 
-Fifteen additions to the calendar, each with an example. Names and numbers in the examples are made up.
+Seventeen additions to the calendar, each with an example. Names and numbers in the examples are made up.
 
 ## From HCM's own data
 
@@ -14,12 +14,12 @@ These need the HCM connection, and a user who may read HCM's project, staff and 
 ### 2. How many people an overlap affects
 - **Before:** every overlap looked equally important. *"Clash in Bellary: Polio and Bednets."*
 - **After:** the card says how many each campaign plans to reach, and the meeting agenda puts the largest first. *"To reach here: Polio, 25,000 people; Bednets, 40,000 households."*
-- **Where:** **Overlaps**, **Meeting**, campaign details. The two numbers are never added up, because they may be the same people.
+- **Where:** **Overlaps** and campaign details. The two numbers are never added up, because they may be the same people.
 
 ### 3. Shared health workers
 - **Before:** a general warning. *"They compete for the same health workers."*
 - **After:** a number. *"12 health workers are assigned to both campaigns."*
-- **Where:** **Overlaps** and **Meeting**. Both campaigns must be in HCM. Only the number is kept, never names, and only the two organisations and coordinators see it.
+- **Where:** **Overlaps**. Both campaigns must be in HCM. Only the number is kept, never names, and only the two organisations and coordinators see it.
 
 ### 4. Shared stores
 - **Before:** nobody knew until the store was full.
@@ -43,12 +43,12 @@ These work without HCM.
 ### 7. "These dates will not work here"
 - **Before:** a district could only receive news. *An officer who knew about school exams had to find a phone number.*
 - **After:** the officer chooses the campaign and a reason, with no login. The planner is told and changes the dates, or says why they stay, and the officer hears the answer. *"These dates will not work in Bellary: school exams or holidays. Exams until 30 January."*
-- **Where:** the link in every district alert, or **Dates will not work** in a campaign's details when signed in. It shows on the campaign and in **Meeting**. The officer's email address is never shown. It goes away when the dates change.
+- **Where:** the link in every district alert, or **Dates will not work** in a campaign's details when signed in. It shows on the campaign and on **Overlaps**. The officer's email address is never shown. It goes away when the dates change.
 
 ### 8. Untangle clashes
 - **Before:** the calendar listed clashes, and people worked out by hand what to move. *Moving one campaign often caused a new clash.*
 - **After:** one button suggests the fewest moves. *"Moving 1 campaign would bring the open clashes from 1 to 0. Net top-up: 28 Jan – 2 Feb → 5 Feb – 10 Feb (8 days later)."*
-- **Where:** **Untangle clashes** on **Overlaps** and **Meeting**. It only suggests: the owner saves the new dates, and others can send the suggestion.
+- **Where:** **Untangle clashes** on **Overlaps**. It only suggests: the owner saves the new dates, and others can send the suggestion.
 
 ### 9. No time to recover
 - **Before:** **District load** coloured busy weeks, but not a long run of them. *Four campaigns in a row, one each week, never turned red.*
@@ -93,3 +93,32 @@ These work without HCM.
 - **Safe:** the search runs on a copy without private data, cannot change anything, and AI never sees the result. The answer says that it needed a special search and should be checked.
 - **Still not possible:** what the calendar does not hold, such as budgets or results. It says so.
 - **Where:** **Ask AI**.
+
+### 16. A calendar you can read at a glance
+- **Before:** two colours, one for HCM and one for partners. *To learn that a bar was a polio round, or which days clashed, you had to open it.*
+- **After:** each campaign type has its own colour and icon, **H** or **P** shows where it comes from, and a red line sits under the days that clash. *A bednet round from 28 December to 2 January is blue, with the red line from 29 December, where school deworming begins.*
+- **Follow one campaign:** point at a bar, or reach it with the keyboard. It stands out in every week, the campaigns it clashes with stay lit, and a small card shows its dates and districts. A long campaign keeps its row from week to week.
+- **Press the counts:** the numbers and types above the month are buttons. *Press "18 clashes ahead" to see those clashes.*
+- **On every page:** cards, tags and time lines look the same, so a clash on **Overlaps** and in campaign details reads the same way.
+- **On a phone:** the same pages, with larger buttons and forms that open from the bottom.
+
+### 17. More for partners, and fewer pages
+- **Check before joining:** *Before: a visitor had to create an account to see whether dates were free. After: **Add campaign** opens at once and shows clashes and clear dates. An account is needed only to save, and what was typed is kept.*
+- **An answer to every plan:** *Before: a partner added a plan and heard nothing. After: "Accepted by State Coordination Cell, 23 Dec", or "Please avoid the school holidays".* When the plan changes, it goes back for a new answer.
+- **News about neighbours:** *Before: a partner was told about overlaps, but not when the other campaign moved. After: "Bednet round 2, which was near your campaign, moved to 17 to 21 March."*
+- **Your own sheet:** *Before: a partner that plans in a sheet had to import it again after each change. After: link it once, and the calendar reads it every day. If many campaigns change at once, it asks first.*
+- **Your own calendar feed:** your campaigns and the ones near them, in Google, Outlook or Apple Calendar.
+- **Private references:** an organisation's own reference numbers are no longer visible to everyone.
+- **Four pages instead of six:** **Meeting** is now a switch on **Overlaps**, because both listed the same overlaps. The usage numbers are now **Calendar report**, which a coordinator opens from their name at the top right. Old links still work.
+- **Where:** choose your organisation's name at the top for the sheet and the feed. Answers are on the campaign and on **Overlaps**.
+
+### 18. Merge two campaigns by dragging
+- **Before:** two campaigns that belonged together stayed two bars, and linking them meant filling in a form on another page.
+- **After:** drag one bar onto the other. *Drag "Deworming days" onto "Vitamin A round 1" and they become one bar, "Vitamin A + Deworming", in the districts they share.* While you drag, bars that can be merged light up and the others fade.
+- **Each campaign's days stay visible:** *Vitamin A on 4 to 10 October is the full bar, and Polio on 6 to 8 October is a slimmer bar inside it, with yellow above and below.* If Polio ran on past Vitamin A, its slimmer bar would simply continue.
+- **Approval:** your own campaigns merge at once, with **Undo**. If the other campaign belongs to another organisation, they have to agree first, whoever starts. A coordinator answers for HCM.
+- **A suggestion, never a block:** *Polio with bednets says "Share only some parts": nets for 25 homes weigh about 29 to 60 kg, and polio should not wait for them.* It gives its sources, and you decide.
+- **AI looks at these two campaigns:** *"Vitamin A reached only 61% in Chandrapuri; villages across the river had no visits, without transport on two days. Shared transport could help close this gap."* It uses their dates, districts, past results and what else runs there, and shows what it is based on. The past results are sample data for now.
+- **Easy to undo:** separate the bar at any time. If one campaign moves far away, the bar separates by itself and both sides are told.
+- **Unchanged:** each campaign keeps its own dates, owner and results, and HCM is not changed.
+- **Where:** the month in **Calendar**, **Merge with…** in a campaign (also on a phone), or **Merge** on **Overlaps**.

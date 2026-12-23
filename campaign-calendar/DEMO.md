@@ -14,20 +14,20 @@ Everything worth showing, with what to click and say, is in [DEMO_CHECKLIST.md](
 | Time | Do | Say |
 |---|---|---|
 | 0:00 | Title | More than 450 health campaigns are planned worldwide each year, in different tools. Nobody sees them together. |
-| 0:20 | **Calendar**, January | Blue comes from HCM on its own. Purple comes from partners using other tools. |
+| 0:20 | **Calendar**, January | Each colour is a type of campaign. H comes from HCM on its own, P from partners using other tools. A red line marks the days that clash. |
 | 0:45 | **Add campaign** in the followed district, on dates near a campaign you could combine with | Before we save, it shows who else is there and why. We can join their dates or avoid them. Choose **Join these dates** and save. |
 | 1:25 | Hold up the phone | This district officer has never logged in. |
-| 1:50 | Coordinator opens **Meeting**, opens the overlap, chooses **Plan a joint round**; the partner accepts in a second browser | This is the weekly meeting: what to decide, who decides, by when. The campaigns are linked, not merged, and each keeps its own results. |
-| 2:20 | **District load** | Red weeks are worth a look. When intensive campaigns came to the Far North of Cameroon, outpatient visits fell 18%. |
-| 2:40 | **Impact** | We measure whether overlaps are acted on in time. It is useful to the first partner who joins. |
+| 1:50 | Coordinator drags one bar onto another in the month, reads the suggestion and sends it for approval; the partner agrees in a second browser | Two campaigns become one bar where they share a district. The other organisation has to agree, and each campaign keeps its own results. |
+| 2:20 | **District load** | Orange weeks are worth a look. When intensive campaigns came to the Far North of Cameroon, outpatient visits fell 18%. |
+| 2:40 | Signed in as coordinator: your name at the top right, then **Calendar report** | We measure whether overlaps are acted on in time. It is useful to the first partner who joins. |
 
 ## Questions to expect
 
 - **Is it live?** HCM is. The header shows when it was last read. The partners are made up.
-- **Is it AI?** The overlap rules are fixed and explained, on purpose. In **Ask AI**, Claude only turns a question into a form; our rules write the answer, so it cannot invent a campaign. An AI assistant can query the calendar through `mcp.js`.
+- **Is it AI?** The overlap rules are fixed and explained, on purpose. In **Ask AI**, Claude only turns a question into a form; our rules write the answer, so it cannot invent a campaign. When two campaigns are merged, Claude also writes a short suggestion from facts we list and check. It never decides. An AI assistant can query the calendar through `mcp.js`.
 - **Who acts on a clash?** The two organisations. The coordinator gets a weekly list of what is still undecided.
-- **What happens after a joint round is agreed?** The overlap is settled in the chosen districts and followers are told. Dates change only when an owner changes them.
-- **What if HCM changes afterwards?** The next read updates our copy. The round then asks the partner to look again. We never change a campaign in HCM; a coordinator can only create a new draft there.
+- **What happens after a merge is agreed?** The two show as one bar, the overlap is settled in the districts they share, and followers are told. The campaigns and HCM do not change, and either side can separate them again.
+- **What if HCM changes afterwards?** The next read updates our copy. A merged bar that no longer fits separates by itself. The calendar never writes to HCM.
 - **Why not merge the campaigns?** Merging is hard to undo and each campaign would lose its own results. Use case 07 in the brief says the same.
 - **Is this the first campaign calendar?** No. The Health Campaign Effectiveness Coalition lists one: <https://campaigneffectiveness.org/campaign-calendar/>. Ours adds overlaps by district, recorded decisions, and alerts for people who never log in. We compared it only with that page, not with the tool itself.
 - **Can anyone join as any organisation?** Today, yes, if the name is free. A rollout needs someone to approve them.

@@ -9,7 +9,7 @@ Tick a point when it is in the demo, on a slide, or ready as an answer.
 1. **HCM campaigns appear on their own**, next to partners who use other tools.
 2. **Paste an email, get checked campaigns.** AI reads the plan, a person reviews it, then publishes.
 3. **Every overlap is explained**: a clash, or a chance to combine, with the reason and clear dates.
-4. **It ends in a decision**: a joint round both sides agree to, or a date change that stays open until the dates really move.
+4. **It ends in a decision**: a merge both sides agree to, or a date change that stays open until the dates really move.
 5. **People who never log in still find out**, by email or in their own calendar.
 
 ## Before you start
@@ -50,7 +50,7 @@ Tick a point when it is in the demo, on a slide, or ready as an answer.
 - **Say:** "The cheapest time to fix a clash is before it exists."
 
 ### 5. A decision, not just a warning
-- [ ] **Show:** **Overlaps**, "Vitamin A round 1" (21 to 25 January; there are two with this name) with "Nutrition screening week", then **Plan a joint round**. Accept it in the second browser.
+- [ ] **Show:** **Overlaps**, "Vitamin A round 1" (21 to 25 January; there are two with this name) with "Nutrition screening week", then **Merge**, or drag one bar onto the other in the calendar. Choose **Agree and merge** in the second browser.
 - **Say:** "The campaigns are linked, not merged. Each keeps its own team, dates and results."
 - [ ] **Also say:** "Needs a date change" does not close an overlap. It stays open until the dates really move.
 
@@ -58,9 +58,9 @@ Tick a point when it is in the demo, on a slide, or ready as an answer.
 - **Say:** "It does not only find the problem. It suggests the smallest change that fixes it, and people decide."
 
 ### 6. Alerts without a login
-- [ ] **Show:** the phone with the alert, then **My district** and **Tell me about changes**.
+- [ ] **Show:** the phone with the alert, then **My district** and **Follow** with the district's name.
 - **Say:** "This district officer has never signed in. They can also add the calendar to Google, Outlook or Apple."
-- [ ] **Show:** the link in the alert, "Will some of these dates not work?". Choose a campaign and "School exams or holidays". It appears on the campaign and in **Meeting**.
+- [ ] **Show:** the link in the alert, "Will some of these dates not work?". Choose a campaign and "School exams or holidays". It appears on the campaign and on **Overlaps**.
 - **Say:** "The district does not only receive news. It can answer, without an account."
 
 ### 7. Ask AI
@@ -69,11 +69,13 @@ Tick a point when it is in the demo, on a slide, or ready as an answer.
 
 ## Show if there is time
 
-- [ ] **Meeting:** the agenda writes itself: what to decide now and next, who decides, by when, and dates still to change. **Print or save as PDF**.
-- [ ] **Draft in HCM:** a partner chooses **Ask to run this in HCM**, and the coordinator chooses **Create draft in HCM**. Nobody types it twice, and it stays one campaign. This writes a real draft in HCM, so use one that already exists on stage.
+- [ ] **Meeting**, a switch on **Overlaps**: the agenda writes itself: what to decide now and next, who decides, by when, and dates still to change. **Print or save as PDF**.
+- [ ] **Why would a partner join?** Sign out and choose **Add campaign**: the form shows clashes and clear dates before any account. **Say:** "They get something back before they give us anything."
+- [ ] **Their own sheet:** as a partner, choose your name, then **Link a sheet**. **Say:** "They keep planning where they plan today. We read it every day." Prepare a sheet that anyone with the link can view.
+- [ ] **An answer to every plan:** as the coordinator, open **Overlaps** and choose **Accept this plan**, or **Ask for a change** with a reason. The partner sees it on the campaign.
 - [ ] **Ask AI adds a campaign:** type "Add a polio campaign in Bellary", then "10 to 14 March 2027". It warns about a clash and offers clear dates; choose them, choose the name, check the summary, then **Create campaign**. This adds a real entry to the calendar. **Say:** "It asks only for what is missing, and warns about the clash before the campaign exists. A person presses Create."
 - [ ] **Ask AI compares:** type "Which campaigns could be combined in January?"
-- [ ] **Ask AI, several steps:** type "When is the busiest district free next?", then "Which districts have vitamin A but no polio?". The answer shows its steps. **Say:** "Claude makes the plan, and never sees the calendar. Our rules run it and show how they got there."
+- [ ] **Ask AI, several steps:** type "When is the busiest district free next?", then "Which districts have vitamin A but no polio?". The answer shows its steps. **Say:** "Claude makes the plan, and does not see the campaigns. Our rules run it and show how they got there."
 - [ ] **Ask AI counts:** choose "Which districts are busiest?", then "Show the campaigns in …".
 - [ ] **Ask AI, unusual questions:** type "Which weekday do most campaigns start on?". It takes about 5 seconds and shows a table, marked as a special search. **Say:** "No rule covers this, so Claude writes a search. It runs on a copy without private data, and Claude never sees the result."
 - [ ] **Ask AI is honest:** type "Is Bellary free 10 to 14 March 2027 for polio, avoiding school exams?". It answers and says that it could not take the exams into account. **Say:** "When it cannot use part of a question, it says so."
@@ -85,7 +87,7 @@ Tick a point when it is in the demo, on a slide, or ready as an answer.
 - [ ] **People affected, shared workers, shared stores, running late:** on the overlap card. They need HCM connected and campaigns launched there, so check first which ones have data.
 - [ ] **Reminder email:** a partner presses **Still correct**, or changes the dates, without signing in.
 - [ ] **Share on WhatsApp:** on an overlap. The message is ready, and the person chooses who gets it.
-- [ ] **Impact:** campaigns from outside HCM, overlaps acted on in time, how fresh the plans are.
+- [ ] **Calendar report**, from the coordinator's name at the top right: campaigns from outside HCM, overlaps settled in time, how fresh the plans are.
 - [ ] **Filters:** district, category, organisation, source, status and dates, on both **Month** and **List**. The address keeps them, so a view can be shared as a link.
 - [ ] **My district:** what is coming to one place, on a phone.
 - [ ] **Still correct:** one click tells everyone a plan was checked today. Old plans get a reminder by email.
@@ -95,10 +97,10 @@ Tick a point when it is in the demo, on a slide, or ready as an answer.
 - [ ] **AI assistants:** `mcp.js` lets an assistant such as Claude Code ask what is coming, check dates, find free dates and list open clashes. It is read-only.
 - [ ] **Other systems:** [INTEGRATION.md](INTEGRATION.md) shows a developer how to read the calendar and send campaigns to it, with a script that works as written.
 - [ ] **Inside HCM too:** the HCM web app has its own **Campaign calendar** page, for people who create campaigns there.
-- [ ] **What the AI sees:** a question or a plan, today's date, and the names of districts and campaign types, plus for questions the last few questions and the district on screen. Never the calendar's campaigns, organisations or emails.
+- [ ] **What the AI sees:** a question or a plan, today's date, and the names of districts and campaign types, plus for questions the last few questions and the district on screen. Never the names of campaigns or organisations, or emails. For a merge suggestion it also gets the two campaigns' types, dates, districts and past results.
 - [ ] **AI switched off:** the calendar, overlaps, alerts and the import template still work.
-- [ ] **HCM changes later:** the next read updates our copy, and a joint round that no longer fits asks for another look.
-- [ ] **Privacy:** a microplan link is seen only by its owner, coordinators and the sides that accepted a joint round.
+- [ ] **HCM changes later:** the next read updates our copy, and a merged bar that no longer fits separates by itself and tells the others.
+- [ ] **Privacy:** a microplan link is seen only by its owner, coordinators and the sides that agreed to a merge.
 - [ ] **Quality:** 85 automated tests, and 71 questions with answers worked out by hand, run on every push. Two packages to install, one file of data.
 - [ ] **Any deployment:** districts come from HCM's own boundary tree, not from our code.
 
@@ -122,7 +124,8 @@ Tick a point when it is in the demo, on a slide, or ready as an answer.
 
 - That the partner organisations or their campaigns are real.
 - That money or lives were saved. We measure overlaps acted on, nothing more.
-- That a joint round moves dates or changes HCM. It does not.
+- That merging moves dates or changes HCM. It changes only what the calendar shows.
+- That the past results in the AI suggestion are real. They are sample data.
 - That the list of types that combine is medical advice. It is a starting point for discussion.
 - That it reads scanned PDFs. We have not tested one.
 - That organisations are approved. Today anyone can join under a free name.

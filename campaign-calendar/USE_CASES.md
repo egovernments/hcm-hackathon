@@ -19,7 +19,7 @@ No real partner has tested these stories yet.
 | 5 | Coordinator | Meeting agenda | Built |
 | 6 | Everyone | "Still correct" and stale-plan reminders | Built |
 | 7 | Programme manager | District load | Built |
-| 8 | Coordinator, partners | Joint round: link campaigns, do not merge them | Built |
+| 8 | Coordinator, partners | Merge two campaigns into one bar, each keeping its own results | Built |
 | 9 | Programme director | Decision follow-through: owner and due date | Proposed |
 | 10 | Administrator | Approve organisations, appoint coordinators | Proposed |
 | 11 | Coordinator | Coordinator limited to chosen districts | Proposed |
@@ -36,7 +36,6 @@ No real partner has tested these stories yet.
 | 22 | Health facility in-charge | Printable district notice | Proposed |
 | 23 | Administrator | Weekly clean-up list | Proposed |
 | 24 | Partner planner | Microplan link | Built |
-| 25 | Partner planner | Create a draft in HCM from the calendar | Built |
 | 26 | District officer, partner planner | Ask the calendar in plain words | Built |
 | 27 | Coordinator | See people affected, shared workers and stores, from HCM | Built |
 | 28 | Partner planner | Hear that a campaign before mine may run late | Built |
@@ -74,7 +73,7 @@ No real partner has tested these stories yet.
 ### 5. Meeting agenda
 **Story:** As a coordinator, I want a ready agenda, so that the meeting is spent deciding rather than collecting updates.
 **Based on:** Brief: one shared schedule to run coordination meetings from. Source: India's immunisation drive uses a monthly District Task Force chaired by the District Magistrate ([guidelines, section 8.1](https://nhm.gov.in/New_Updates_2018/NHM_Components/Immunization/Guildelines_for_immunization/Mission_Indradhanush_Guidelines.pdf)).
-**Feature:** Meeting page with decide now, decide next and already decided; prints or saves as PDF. An agreed date change stays on the agenda until the dates really change. Coordinators with a contact email also get a weekly list of open overlaps.
+**Feature:** Meeting view on the Overlaps page, with decide now, decide next and already decided; prints or saves as PDF. An agreed date change stays on the agenda until the dates really change. Coordinators with a contact email also get a weekly list of open overlaps.
 
 ### 6. "Still correct" and stale-plan reminders
 **Story:** As anyone reading the calendar, I want to know the dates were checked recently, so that I can trust them.
@@ -86,14 +85,14 @@ No real partner has tested these stories yet.
 **Based on:** Brief: Cameroon's Far North hosted nine campaigns in one year; during its intensive campaigns antenatal care fell about 70%.
 **Feature:** Campaigns per district per week, with three or more marked. It counts campaigns, not staff or vehicles.
 
-### 8. Joint round: link campaigns, do not merge them
+### 8. Merge two campaigns into one bar, each keeping its own results
 **Story:** As two organisations working in the same district, we want to plan one round together, so that households get one visit, while each of us keeps our own campaign and results.
 **Based on:**
 - Brief, use case 07: merging campaigns is hard to undo, and each loses its own coverage reporting. Campaigns may run together in one area and apart in another.
 - Source: full integration delivers services at the same point; partial integration shares parts such as planning or logistics ([BMJ Global Health](https://gh.bmj.com/content/7/12/e010321.long)).
 - Source: a draft design for England's roadworks system names a lead and lets each party say whether others can join ([design notes](https://department-for-transport-streetmanager.github.io/street-manager-docs/api-documentation/versions-and-changes/upcoming-epics/clash-and-collaboration-management)).
 
-**Feature:** Choose the districts, what is shared, joint dates, a lead and a reply date. The other side accepts or declines; a coordinator answers for HCM campaigns. More campaigns can join and any side can leave. If a campaign changes later, including in HCM, the others are asked to look again.
+**Feature:** Drag one bar onto another, or choose **Merge**. The two show as one bar in the districts they share. Within one organisation this happens at once; between two, the other side has to agree, and a coordinator answers for HCM. A suggestion says how well the types fit, with published results, and never stops anyone. Either side can separate them again, and a big change of dates separates them by itself.
 **Limit:** do not promise savings. Tanzania's joint campaign cost US$7.19m against US$6.04m separately, partly because services were added ([study](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC5014249/)).
 
 ### 21. Import the plan I already have
@@ -102,14 +101,9 @@ No real partner has tested these stories yet.
 **Feature:** Paste an email, or choose an Excel, Word, PDF or CSV file. Claude lists the campaigns in it, the partner corrects them and sees overlaps, and joins only to publish. Sending the plan again moves campaigns instead of copying them. Files in our template need no AI.
 
 ### 24. Microplan link
-**Story:** As a partner planner, I want to point my joint round partners to our microplan, so that they can plan with it without another copy being made.
+**Story:** As a partner planner, I want to point the organisations I merged with to our microplan, so that they can plan with it without another copy being made.
 **Based on:** Our view: partners keep microplans in their own tools, and the brief asks for a tool-neutral calendar.
-**Feature:** An optional link, also in the import. Shown only to the owner, coordinators and joint round partners who accepted.
-
-### 25. Create a draft in HCM from the calendar
-**Story:** As a partner who decides to run a campaign in HCM, I want to start from what I already entered, so that I do not type it twice.
-**Based on:** Our view, not yet checked with users.
-**Feature:** The owner asks, and a coordinator creates the draft or declines with a reason. HCM gets the name, type, dates and districts; setup and the microplan are finished there. The calendar keeps one campaign, which then follows HCM. If the draft is removed, the owner's entry comes back.
+**Feature:** An optional link, also in the import. Shown only to the owner, coordinators and organisations that agreed to a merge.
 
 ### 26. Ask the calendar in plain words
 **Story:** As a district officer, I want to type "is 1 to 3 February free in Bellary?" and get an answer, so that I do not have to learn the filters.
@@ -210,7 +204,7 @@ No real partner has tested these stories yet.
 | See campaigns | Yes | Yes | Yes | Yes |
 | Add and edit campaigns | No | Own | Own | No |
 | Decide an overlap | No | Own | In its districts | No |
-| Answer a joint round | No | Own | For HCM campaigns | No |
+| Agree to a merge | No | Own | For HCM campaigns | No |
 | Approve organisations, appoint coordinators | No | No | No | Yes |
 
 A chief operating officer, product head or donor is a viewer or belongs to an organisation. They need different views, not different rights.

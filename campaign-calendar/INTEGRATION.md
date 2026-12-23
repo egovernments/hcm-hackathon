@@ -87,12 +87,12 @@ console.log(`${answer.created} added, ${answer.updated} changed, ${answer.unchan
 answer.errors.forEach((e) => console.error(`Row ${e.line}, ${e.name}: ${e.errors.join(". ")}`));
 ```
 
-- **`reference` is your own id for the campaign.** Always send it. Sending the same reference again updates that campaign instead of adding a second one, so it is safe to send everything each time.
+- **`reference` is your own id for the campaign.** Always send it. Only you and coordinators can read it back. Sending the same reference again updates that campaign instead of adding a second one, so it is safe to send everything each time.
 - **Leaving a campaign out does not remove it.** Send it with `"status": "cancelled"`.
 - **Good rows are saved even when others are wrong**, so always read `errors`.
 - **To test without saving**, leave out `save`. No sign-in is needed, and the answer shows how each row was read and what it overlaps with.
 - **CSV works too.** Send `{"save": true, "csv": "..."}` with the columns from `/api/template.csv`. Separate districts with `;`.
-- You can change only your own organisation's campaigns. Once one is in HCM, its dates are changed there.
+- You can change only your own organisation's campaigns.
 
 ## Calendar feed
 
@@ -100,9 +100,10 @@ answer.errors.forEach((e) => console.error(`Row ${e.line}, ${e.name}: ${e.errors
 http://localhost:8080/calendar.ics
 http://localhost:8080/calendar.ics?district=IN_KA_032
 http://localhost:8080/calendar.ics?district=IN_KA_032&category=Polio
+http://localhost:8080/calendar.ics?org=Child%20Health%20Trust
 ```
 
-A district feed also shows its overlaps. Google Calendar and Outlook on the web can read it only from a public address.
+A district feed also shows its overlaps. An organisation's feed has its campaigns and those near them. Google Calendar and Outlook on the web can read it only from a public address.
 
 ## AI assistants (MCP)
 

@@ -27,7 +27,7 @@ At start and every 10 minutes the calendar reads, through HCM's APIs:
 
 Set `HCM_EXCLUDE_NAMES` to leave out HCM campaigns by name, for example `test`.
 
-The page header says when HCM was last read. Reading changes nothing in HCM. The only thing the calendar ever writes there is a draft that a coordinator chooses to create, described next.
+The page header says when HCM was last read. The calendar only reads from HCM and never writes to it. Campaigns that run in HCM are created in HCM; partners add theirs here.
 
 ### What HCM knows about launched campaigns
 
@@ -38,22 +38,9 @@ About once an hour the calendar also reads HCM's project service (`HCM_PROJECT_P
 - "May run late" means that at least half of the days have gone, and the share reached is 20 points or more behind. Campaigns with several rounds of doses are left out. Visits still on a phone are not counted.
 - If the HCM user may not read one of these, that part is left out.
 
-### Create a draft in HCM
-
-A partner that decides to run its campaign in HCM does not have to type it again.
-
-1. The owner opens its campaign and chooses **Ask to run this in HCM**. This is offered for categories HCM has a project type for: bednets, seasonal malaria chemoprevention, polio and mass drug administration. The campaign must start after today and last at least two days.
-2. A coordinator sees the request on the **Meeting** tab with any undecided overlaps, and chooses **Create draft in HCM**, or declines with a reason the owner can read.
-3. HCM gets a draft with the name, type, dates and districts. The calendar cannot start it: someone completes the setup in HCM.
-4. The calendar still shows one campaign, owned by the partner and marked **HCM** on its bar. The Source filter shows it under both HCM and Partners. Its name, dates and districts now follow HCM, and joint rounds and decisions stay with it. The owner can still change its microplan link, which HCM does not hold.
-
-If the draft is removed in HCM, the partner's own entry comes back. If HCM had already started the campaign, it is shown as cancelled. If HCM does not answer, nothing changes and the coordinator can try again; a second try finds the first draft instead of making another.
-
-The HCM user in `HCM_ADMIN_USERNAME` must be allowed to create campaigns.
-
 ## See every campaign
 
-The **Calendar** tab opens to everyone, signed in or not, with every organisation's campaigns. **Month** fits one month to the window, so a larger screen shows more campaigns in each week. The rest are behind **+ more**, and campaigns with an undecided clash are the last to go there. **List** shows them all in date order, with those that are over folded away. The filters work on both, and the page address keeps the choice, so a view can be shared as a link.
+The **Calendar** tab opens to everyone, signed in or not, with every organisation's campaigns. **Month** fits one month to the window; busy weeks are taller, and the page grows when they need the room. The rest are behind **+ more**, and campaigns with an undecided clash are the last to go there. **List** shows them all in date order, with those that are over folded away. The filters work on both, and the page address keeps the choice, so a view can be shared as a link.
 
 ## The shared record
 
@@ -73,6 +60,21 @@ Sending a plan again updates it. A row is matched to the organisation's own camp
 
 **Anything else** is read by Claude, which needs the same key as [Ask AI](#ask-the-calendar). It is sent the plan, today's date, and the names of districts and campaign types, never what is in the calendar. The server does not keep the plan. Claude's list is checked by the same rules as the form, and nothing is saved until a person publishes it. It reads up to 50 campaigns, 60,000 characters or about 30 PDF pages at a time. Each plan is a paid call, limited to 8 in 10 minutes for one address and `PLAN_DAILY_LIMIT` (100) a day in total.
 
+### Keep your own sheet
+
+An organisation that plans in a Google Sheet, or an Excel or CSV file on the web, can link it once: choose its name at the top, then **Link a sheet**. The calendar reads it once a day and publishes what changed.
+
+- The sheet needs the columns of the template, and anyone with the link must be able to view it. The link is shown only to its organisation.
+- The first time, a summary shows what was found, which rows cannot be read and what they overlap with. Nothing is published before you agree.
+- If many campaigns would change at once, nothing is published until the owner says so. A row that disappears does not cancel its campaign: the calendar tells the owner instead.
+- Only public `https` addresses are read. Files over 4 MB are refused.
+
+## Answers to plans
+
+A partner's plan for the coming weeks waits for a coordinator, who chooses **Accept this plan** or **Ask for a change** with a reason. Everyone sees that a plan was accepted, and by whom. A request to change it is shown only to its owner and to coordinators. When the dates, districts or category change, the plan goes back for a new answer. Accepting a plan is not needed to publish it.
+
+An organisation with a contact email is also told when a campaign near its own moves or is cancelled.
+
 ## How overlaps are found
 
 - Two campaigns overlap when they share a district and are at most 7 days apart (`OVERLAP_WINDOW_DAYS`). Cancelled campaigns are ignored.
@@ -82,23 +84,26 @@ Sending a plan again updates it. A row is matched to the organisation's own camp
 
 These are fixed rules, not AI. The chat only reads questions; it does not decide what overlaps. The two organisations, or a coordinator, make the decision. "No problem" is cleared if the dates or districts change.
 
-**Untangle clashes** suggests the fewest date changes that settle a month's open clashes. It takes the move that settles most first, prefers dates that are not confirmed, and picks the nearest dates that clash with nothing. Campaigns that have started or are in a joint round stay. It changes nothing: owners save their own dates.
+**Untangle clashes** suggests the fewest date changes that settle a month's open clashes. It takes the move that settles most first, prefers dates that are not confirmed, and picks the nearest dates that clash with nothing. Campaigns that have started or are merged stay. It changes nothing: owners save their own dates.
 
 A district has **no time to recover** when three or more campaigns follow each other for at least four weeks without a free week.
 
 After signing in, an organisation sees its own overlaps and meeting list first, and can choose "All" in the Organisation filter. Coordinators see all.
 
-## Joint rounds
+## Merging campaigns
 
-A joint round links campaigns in the districts you choose. It never merges them, moves their dates or writes to HCM.
+Two campaigns can become one bar in the calendar, in the districts they share. Drag one bar onto the other in the month, or open a campaign and choose **Merge with…** (phones and keyboard), or choose **Merge** on an overlap.
 
-1. One side proposes: districts, what is shared, joint dates, who leads, and a reply date.
-2. The other side accepts or declines with a reason. A coordinator answers for HCM campaigns, because no one can sign in as HCM.
-3. Once agreed, the overlap is settled in those districts only. Other campaigns can be invited.
+1. **Who has to agree.** Campaigns of the same organisation merge at once, with **Undo**. Between two organisations the other side always has to agree, whoever starts. A coordinator answers for HCM campaigns, because no one can sign in as HCM. When a coordinator merges campaigns of two partners, both have to agree.
+2. **What can merge.** The two must share a district and be close in time, by the same number of days as overlaps. The bar runs from the first start to the last end. The campaign that starts first is drawn at full height, and the others as slimmer bars on their own days, so each one's dates show without opening it. A campaign that runs on past the first keeps its slimmer height. With two campaigns the second is about half as high; when three or more run at the same time, the heights go down in even steps. With a district filter on, only campaigns that are together in that district are one bar.
+3. **Suggestion.** Before merging, the calendar says how well the two types fit: *Good match*, *Share only some parts*, *Better kept apart* or *Check first*, with reasons and links to published campaigns. It never stops anyone. These are fixed rules in `public/fit.js`, and a health expert should confirm them. With Claude set up, an [AI suggestion](#ai-suggestion) for these two campaigns replaces them after a few seconds.
+4. **Separating.** Either side can separate the bar at any time, also after the start. If one campaign moves too far away or leaves the shared district, the bar separates by itself and the others are told. It stays separate until someone merges again.
 
-HCM is still read every few minutes, and our copy of a campaign is updated whether or not it is in a joint round. If one no longer covers the agreed dates, changes category or drops a district, the round becomes "Needs another look" and the others are told. Covering the agreed dates again clears it. Any side can leave until the joint dates start.
+Merging changes only what the calendar shows. Each campaign keeps its own name, dates, owner and results, and nothing is written to HCM.
 
-The optional microplan link is shown only to the campaign's owner, coordinators, and the sides that accepted a joint round. The calendar stores the link, never the file.
+Joint rounds from earlier versions still work and are shown the same way. A joint round also records what is shared, the joint dates and who leads.
+
+The optional microplan link is shown only to the campaign's owner, coordinators, and the sides that agreed to a merge. The calendar stores the link, never the file.
 
 ## Alerts and calendar feeds
 
@@ -110,8 +115,8 @@ Who hears what by email:
 | Who | What they are told |
 |---|---|
 | Follower of a district | New overlaps, campaigns starting within 14 days, and when a campaign they were told about moves or is cancelled |
-| Organisation, once it adds a contact email | New overlaps with its campaigns, decisions others record about them, joint round proposals, replies and changes, what became of a request for an HCM draft, and a reminder about plans not checked for 14 days that start within 30 |
-| Coordinator, once it adds a contact email | Also requests for a draft in HCM, and a weekly list of open overlaps whose second campaign starts within 21 days |
+| Organisation, once it adds a contact email | New overlaps with its campaigns, decisions others record about them, merge requests, answers and changes, and a reminder about plans not checked for 14 days that start within 30 |
+| Coordinator, once it adds a contact email | Also a weekly list of open overlaps whose second campaign starts within 21 days |
 
 Two pages open from an email, without a login:
 
@@ -122,7 +127,7 @@ An organisation's contact email appears only in alerts to organisations whose ca
 
 ## Coordination meetings
 
-The **Meeting** tab is an agenda: what to decide now, what to decide next, what was already decided, and which campaigns could not be checked. It says who decides and by when. Filter it by district or organisation, then print it or save it as a PDF, for example for a donor.
+On the **Overlaps** tab, **Meeting** turns the cards into an agenda: what to decide now, what to decide next, what was already decided, and which campaigns could not be checked. It says who decides and by when. What is happening now comes first, then what reaches most people. Filter it by district or organisation, then print it or save it as a PDF, for example for a donor.
 
 ## Ask the calendar
 
@@ -144,7 +149,7 @@ To add something to filter or count by, add a line to `FIELDS` in `lib/plan.js`,
 
 <a id="special-search"></a>**When no block fits**, as in "Which weekday do most campaigns start on?", Claude writes one SQL query and the server runs it (`lib/search.js`). If the query fails or finds nothing, Claude is told so and tries again, up to three times. The table goes to the screen, not to Claude. The answer says that it needed a special search and should be checked, because here Claude decides how to search and words the title.
 
-- The query runs on a copy in memory, made for that question, never on the calendar's own file. The copy holds campaigns, overlaps, decisions, joint rounds and districts' objections, which everyone can already see. It has no email addresses, workers, access codes or microplan links.
+- The query runs on a copy in memory, made for that question, never on the calendar's own file. The copy holds campaigns, overlaps, decisions, merges and districts' objections, which everyone can already see. It has no email addresses, workers, access codes or microplan links.
 - It runs in a separate process that gets no settings or keys and is stopped after 3 seconds. Only a single `SELECT` is accepted, and at most 50 rows come back.
 - The browser keeps the query for when the conversation is opened again. It is signed, so the server runs only queries it made itself. After a restart, the question must be asked again.
 - Claude is told that a query failed or found nothing, and SQLite's message when the wording was wrong. It is never told what was found.
@@ -164,6 +169,19 @@ When part of a question fits no field, the answer says so: *I could not take thi
 The conversation stays in the browser tab: the last 20 questions survive a refresh, and are cleared by signing in or out, **Start again**, or closing the tab. The server counts questions but does not keep their text. Anthropic's own data retention applies to what is sent to Claude.
 
 To turn it on, set `ANTHROPIC_API_KEY`. On your own computer you can instead run `ant auth login` (ant CLI: <https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart>) and set `ASK_ENABLED=true`. An OpenRouter key (`sk-or-…`) in `ANTHROPIC_API_KEY` also works; questions then pass through OpenRouter as well. Each typed question is a paid call, limited to 20 in 10 minutes for one address and `ASK_DAILY_LIMIT` (300) a day in total. Set a spending limit on the key too. Without either setting the button is hidden and everything else works.
+
+## AI suggestion
+
+When you are about to merge two campaigns, Claude says in 2 to 4 short points what matters for these two, for example that vitamin A reached only 61% in Chandrapuri last time because there was no transport, and that a shared vehicle could help.
+
+1. `lib/advice.js` lists the facts: types, dates, status, shared districts, people to reach, the number of shared workers, the rules and published results, past results, and what else runs there at the time.
+2. Claude gets only these numbered facts. It gets no names of campaigns, organisations or people, no emails and no links. A campaign type, or a note on a past result, goes as it was typed.
+3. The server checks the answer. A point is dropped if it names no fact, or holds a number that is not in the facts. The suggestion can be more careful than the fixed rules, never less, and what the rules say about safety always stays. If Claude fails or is not set up, the fixed rules stay on the screen.
+4. **What is this based on?** lists the facts it used. It never blocks a merge.
+
+Past results are private: an organisation gets only its own, and coordinators get all. The same facts are paid for once while the server runs. Suggestions count towards `ASK_DAILY_LIMIT`, and one visitor can ask for 20 in 10 minutes.
+
+**The past results are sample data** (`seed/results.json`), marked as such on the screen. `npm run seed:results` adds them to an existing calendar. There is no form yet to enter real ones, and results of finished HCM campaigns are not read yet.
 
 ## Ask from an AI assistant
 
@@ -190,17 +208,17 @@ An assignment does not prove that someone took part, and past work does not prov
 
 ## What is measured
 
-The **Impact** tab and `/api/metrics` show partner organisations with campaigns, the share of campaigns from outside HCM, the share of partner campaigns added, changed or checked in the last 14 days, overlaps acted on before the campaign date, feed downloads, email subscribers, alerts sent, imports, questions typed to the calendar, plans updated from an email, and how often a district said that dates will not work. An overlap counts as acted on when it is marked as no problem, when a joint round is agreed, or when a campaign is moved or cancelled so that the two no longer meet. Recording **Needs a date change** is not enough: the overlap stays open, on the calendar and on the meeting agenda, until the dates change.
+**Calendar report**, which a coordinator opens from their name at the top right, and `/api/metrics` show partner organisations with campaigns, the share of campaigns from outside HCM, the share of partner campaigns added, changed or checked in the last 14 days, overlaps acted on before the campaign date, feed downloads, email subscribers, alerts sent, imports, questions typed to the calendar, plans updated from an email, and how often a district said that dates will not work. An overlap counts as acted on when it is marked as no problem, when a joint round is agreed, or when a campaign is moved or cancelled so that the two no longer meet. Recording **Needs a date change** is not enough: the overlap stays open, on the calendar and on the meeting agenda, until the dates change.
 
 ## Who can do what
 
-| | View | Add and edit own campaigns | Decide an overlap | Draft in HCM |
-|---|---|---|---|---|
-| Anyone | Yes | | | |
-| Organisation | Yes | Yes | When one of the two campaigns is theirs | Ask, for its own campaigns |
-| Coordinator | Yes | Yes | Any | Create or decline |
+| | View | Add and edit own campaigns | Decide an overlap |
+|---|---|---|---|
+| Anyone | Yes, and check dates before joining | | |
+| Organisation | Yes | Yes | When one of the two campaigns is theirs |
+| Coordinator | Yes, and answer partners' plans | Yes | Any |
 
-HCM campaigns, and partner campaigns that are now in HCM, can only be changed in HCM.
+HCM campaigns can only be changed in HCM. An organisation's own reference numbers are shown only to it and to coordinators.
 
 ## The calendar page inside HCM
 
@@ -218,7 +236,7 @@ This repo also adds a calendar page to the HCM web app, for administrators who c
 - **Who to tell** uses sample workers and sample past campaigns. Before real ones are loaded, check that every coordinator may see HCM staff.
 - Districts come from one HCM boundary hierarchy (`HCM_HIERARCHY_TYPE`). A campaign or worker recorded in another hierarchy cannot be matched to them yet.
 - A lost access code cannot be recovered.
-- HCM drafts without a boundary appear on the calendar but cannot be checked for overlaps.
+- Unfinished HCM campaigns without a boundary appear on the calendar but cannot be checked for overlaps.
 - If HCM has other dates for one district only, they are shown in the campaign's details, but overlaps use the campaign's own dates.
 - Anyone who confirms an email address can follow a district and say that dates will not work there.
 - Everything is stored in one SQLite file, so run one server. Behind a reverse proxy, set `TRUST_PROXY=true`.
@@ -230,11 +248,12 @@ This repo also adds a calendar page to the HCM web app, for administrators who c
 
 ### A short tour
 
-1. Open **Calendar**. HCM and partner campaigns are side by side, in different colours.
+1. Open **Calendar**. HCM and partner campaigns are side by side: each type has its own colour and icon, **H** marks HCM and **P** a partner, and a red line marks the days that clash.
 2. Join as a new organisation and choose **Add campaign**. Pick a district and dates that are already taken: the overlap, its reason and the nearest clear dates appear before you save.
-3. Open **Overlaps** and choose **Plan a joint round**, or record that a date must change or there is no problem.
-4. Open **My district**, choose **Tell me about changes**, and follow by email or calendar feed.
-5. Open **District load**, **Meeting** and **Impact**.
+3. Open **Overlaps** and choose **Merge**, or record that a date must change or there is no problem.
+4. Open **My district**, choose **Follow** with its name, and get changes by email or calendar feed.
+5. On **Overlaps**, switch to **Meeting**. Then open **District load**.
+6. As the coordinator, accept a partner's plan or ask for a change. The partner sees the answer on the campaign.
 
 [DEMO.md](DEMO.md) has a timed script for presenting.
 
