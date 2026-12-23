@@ -163,4 +163,12 @@ class EngineRunnerTest {
         assertThat(idle.state()).isEqualTo("not_configured");
         verify(source, never()).loadDay();
     }
+
+    @Test
+    void theRestIsForLoadingTheDayNotForACheckThatFailed() {
+        runner.pause = Duration.ofMinutes(1);
+        when(rules.run(any(), any(), any(), any())).thenThrow(new IllegalStateException("away")).thenReturn(List.of(FINDING));
+        assertThat(statesAfter(2)).containsExactly("failed", "ready");
+        verify(source, times(1)).loadDay();
+    }
 }

@@ -67,4 +67,13 @@ class SessionStoreTest {
         sessions.recordFailure("s1");
         assertThat(sessions.isLockedOut("s1")).isFalse();
     }
+
+    @Test
+    void anotherPersonSigningInDoesNotSignMeOut() {
+        String mine = sessions.open("s1").token();
+        now = now.plus(Duration.ofHours(1));
+        String theirs = sessions.open("s2").token();
+        assertThat(sessions.find(mine)).get().extracting(SessionStore.Session::userId).isEqualTo("s1");
+        assertThat(sessions.find(theirs)).get().extracting(SessionStore.Session::userId).isEqualTo("s2");
+    }
 }
