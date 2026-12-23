@@ -126,6 +126,24 @@ class Plan:
     def names(self, **params: Any) -> list[str]:
         return [p["name"] for p in self.places(limit=500, **params)]
 
+    # -------------------------------------------------------- the end
+    def finalise(self) -> Json:
+        return dict(self._ok(self.client.post(f"{self.url}/finalise", headers=ME)))
+
+    def checks(self) -> dict[str, Json]:
+        """The newest run, by name."""
+        return {c["check_name"]: c for c in self._ok(self.client.get(f"{self.url}/checks"))}
+
+    def failed(self) -> list[str]:
+        """What finalising says is wrong; empty: the plan is final now."""
+        result = self.finalise()
+        failed = [c["check_name"] for c in result["checks"] if c["is_hard"] and not c["passed"]]
+        assert result["status"] == ("issue_review" if failed else "final")
+        return failed
+
+    def reopen_review(self, reason: str = "test") -> Any:
+        return self.client.post(f"{self.url}/reopen-review", json={"reason": reason}, headers=ME)
+
     # -------------------------------------------------------- rates and issues
     def rates(self) -> dict[tuple[str, str | None], Json]:
         """By key and health area; None: the whole plan."""

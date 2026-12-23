@@ -512,3 +512,26 @@ class RateOut(_FromRow):
     @classmethod
     def from_row(cls, row: RateRow) -> Self:
         return cls.model_validate(row.rate).model_copy(update={"location_name": row.location_name})
+
+
+# ---------------------------------------------------------------- the final check (Ch 13)
+class CheckOut(_FromRow):
+    run: int
+    check_name: str
+    is_hard: bool  # keeps the plan from becoming final if it fails
+    passed: bool
+    expected: Any
+    actual: Any
+    failures: list[Any]
+    change_log_seq: int
+    ran_at: datetime
+
+
+class FinaliseOut(BaseModel):
+    status: str  # "final", or still "issue_review"
+    checks: list[CheckOut]
+
+
+class ReopenReview(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reason: Reason = Field(examples=["The district counted two villages again"])

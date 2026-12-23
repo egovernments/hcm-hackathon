@@ -33,6 +33,8 @@ from app.services.boundary_matching.names import HEALTH_AREA
 from app.services.boundary_matching.queries import matches_in_use, places_view
 from app.services.calculation.numbers import Values, new_value
 from app.services.history.change_log import record
+from app.services.integrity.source import load_source
+from app.services.integrity.subtotals import report_subtotals
 from app.services.mapping.sheets import active_sheets, columns_by_sheet, fields_by_letter, plan_profile
 from app.services.microplans.commands import change_status, lock_microplan
 from app.services.planning.fields import PlanFields
@@ -89,6 +91,7 @@ def build_plan(session: Session, microplan_id: str, actor: Actor) -> None:
         },
     )
     check_tree(session, plan.id, tree)
+    report_subtotals(session, plan.id, load_source(session, plan.id))
     check_numbers(session, plan.id, fields, rates)
     report_lost_numbers(session, plan.id, lost)
     report_lost_changes(session, plan.id, _lost_changes(tree, known, before))

@@ -94,6 +94,16 @@ def _skipped(row: GridRow, reason: SkipReason, unreadable: dict[str, str] | None
     return CleanRow(row.number, RowStatus.SKIPPED, reason, unreadable=unreadable or {})
 
 
+def read_cell(raw: Any, field: str, profile: Profile, code_of: CodeOf) -> Any | None:
+    """What a cell means for this field; None if it should be a number and is not."""
+    kind = profile.columns[field].type
+    if kind == "number":
+        return to_number(raw)
+    if kind == "enum":
+        return code_of(field, value_key(raw)) or _text(raw)  # no code: keep what was typed (Ch 5.6)
+    return _text(raw)
+
+
 def _clean_row(
     row: GridRow,
     fields: Mapping[str, str],
@@ -120,18 +130,13 @@ def _clean_row(
     categories: dict[str, str] = {}
     unreadable: dict[str, str] = {}
     for f, (raw, cell) in {**typed, **copied}.items():
-        kind = profile.columns[f].type
-        if kind == "number":
-            number = to_number(raw)
-            if number is None:
-                unreadable[f] = cell
-            else:
-                values[f] = number
-        elif kind == "enum":
-            categories[f] = value_key(raw)
-            values[f] = code_of(f, categories[f]) or _text(raw)  # no code: keep what was typed (Ch 5.6)
+        value = read_cell(raw, f, profile, code_of)
+        if value is None:
+            unreadable[f] = cell
         else:
-            values[f] = _text(raw)
+            values[f] = value
+        if profile.columns[f].type == "enum":
+            categories[f] = value_key(raw)
 
     if "settlement" not in values:
         return _skipped(row, SkipReason.NO_SETTLEMENT_OR_POPULATION)  # not a village: a note, a heading

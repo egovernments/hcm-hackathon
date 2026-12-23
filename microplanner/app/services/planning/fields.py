@@ -8,6 +8,7 @@ from typing import Any
 from app.adapters.db.models import LocationLevel
 from app.core.errors import InvalidInputError
 from app.domain.profile import ColumnDef, FormulaDef, PlaceKind, Profile
+from app.services.calculation.numbers import SUM
 
 # The template's word for a level -> ours. A column without a level is a value of the village.
 _LEVELS = {
@@ -37,6 +38,11 @@ class PlanFields:
 
     def formulas(self, level: LocationLevel) -> list[FormulaDef]:
         return self._formulas.get(level, [])
+
+    def sums_of_site(self) -> dict[str, str]:
+        """Numbers of a site that are only a sum over its villages: {of the site: of the village}."""
+        formulas = {f.output: f.expression.strip() for f in self.formulas(LocationLevel.SITE)}
+        return {o: e.removeprefix(SUM) for o, e in formulas.items() if e.startswith(SUM) and e.isidentifier()}
 
     @cached_property
     def _units(self) -> dict[str, str]:

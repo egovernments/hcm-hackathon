@@ -3,11 +3,11 @@
 ```
 draft -> mapping_review -> engine_running -> issue_review -> final
                 ^                                  |
-                +------- new upload, reopen -------+
+                +------- new upload, reopen -------+      final -> issue_review: reopen the review
 ```
 
-``final`` needs no open blocking issue (Ch 11.8). Later layers call :func:`change_status` from their
-own commands (upload -> ``mapping_review``, finalise -> ``final``); there is no "set any status" API.
+``final`` needs no open blocking issue (Ch 11.8). Commands call :func:`change_status` (upload ->
+``mapping_review``, finalise -> ``final``); there is no "set any status" API.
 """
 
 from __future__ import annotations
@@ -30,7 +30,8 @@ ALLOWED_MOVES: dict[MicroplanStatus, set[MicroplanStatus]] = {
     MicroplanStatus.ENGINE_RUNNING: {MicroplanStatus.ISSUE_REVIEW},
     # Back to mapping when a new file arrives during review, or when the user reopens it.
     MicroplanStatus.ISSUE_REVIEW: {MicroplanStatus.FINAL, MicroplanStatus.MAPPING_REVIEW},
-    MicroplanStatus.FINAL: set(),
+    # Something changed after the plan was handed out: the next final version is version 2.
+    MicroplanStatus.FINAL: {MicroplanStatus.ISSUE_REVIEW},
 }
 
 
