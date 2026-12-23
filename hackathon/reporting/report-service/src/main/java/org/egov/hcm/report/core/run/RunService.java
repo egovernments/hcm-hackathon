@@ -77,7 +77,7 @@ public class RunService {
         String hash = hash(request);
         Optional<Run> first = runs.findByKey(identity.tenantId(), UUID.fromString(identity.uuid()), request.getIdempotencyKey());
         if (first.isPresent()) {
-            return same(first.get(), hash);
+            return replayed(first.get(), hash);
         }
         Plan plan = planner.plan(identity, request.getSpec());
         String format = plan.spec().format().getValue();
@@ -100,21 +100,25 @@ public class RunService {
                 plan.spec().locale(), plan.spec().timezone().getId(), Boolean.TRUE.equals(request.getPrivate()), acknowledged,
                 plan.rows(), json.valueToTree(plan.files()), request.getIdempotencyKey(), hash, Instant.now()));
         Run run = inserted.run();
-        if (inserted.created()) {
-            record(scope, AuditAction.REPORT_CREATED, run, Map.of("format", format, "estimatedRows", plan.rows()));
-            if (acknowledged) {
-                record(scope, AuditAction.LARGE_REPORT_ACKNOWLEDGED, run, Map.of("estimatedRows", plan.rows()));
-            }
-            trigger(run);
+        if (!inserted.created()) {
+            return replayed(run, hash);
         }
-        return same(run, hash);
+        record(scope, AuditAction.REPORT_CREATED, run, Map.of("format", format, "estimatedRows", plan.rows()));
+        if (acknowledged) {
+            record(scope, AuditAction.LARGE_REPORT_ACKNOWLEDGED, run, Map.of("estimatedRows", plan.rows()));
+        }
+        trigger(run);
+        return run;
     }
 
-    private static Run same(Run run, String hash) {
+    private Run replayed(Run run, String hash) {
         if (!hash.equals(run.requestHash())) {
             throw new ReportException(ErrorCode.IDEMPOTENCY_KEY_CONFLICT,
                     "This request key was already used for a different request.",
                     "Use a new idempotencyKey for a new request.", Map.of("idempotencyKey", run.idempotencyKey()));
+        }
+        if (RunStatus.QUEUED.getValue().equals(run.status())) {
+            trigger(run);
         }
         return run;
     }

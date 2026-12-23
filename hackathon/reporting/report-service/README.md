@@ -379,7 +379,7 @@ Package `org.egov.hcm.report.core.run` connects the query engine, the writers, t
 - A known `idempotencyKey` of the caller returns the first run without reading the store; another body under the same key answers `IDEMPOTENCY_KEY_CONFLICT`. The body is the spec, `acknowledgeLarge` and `private`; the order of filters does not matter.
 - Plans the report as the preview does. A PDF above its row limit answers `FORMAT_LIMIT_EXCEEDED`, a format with no writer `INVALID_REQUEST`, and a large report without `acknowledgeLarge` `LARGE_REPORT_NOT_ACKNOWLEDGED`.
 - Stores the resolved spec as `QUEUED`, audits `REPORT_CREATED` (and `LARGE_REPORT_ACKNOWLEDGED`), then triggers the workflow `report-generate` with the run key `report__<run id>` and the conf `{runId, tenantId}`.
-- A failed trigger is logged with the run id and code; the run stays `QUEUED` and is returned.
+- A failed trigger is logged with the run id and code; the run stays `QUEUED` and is returned. A replay of the same request while the run is `QUEUED` triggers it again; the fixed run key keeps it to one workflow run.
 
 `internal/runs/_execute` (`RunExecutor`):
 

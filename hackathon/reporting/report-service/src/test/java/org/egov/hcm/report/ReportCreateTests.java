@@ -2,6 +2,7 @@ package org.egov.hcm.report;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -62,9 +63,12 @@ class ReportCreateTests extends ReportFixture {
         reordered.put("cycle", filters.get("cycle"));
         String first = body(create(DISTRICT, key, spec("filters", filters))).at("/run/id").asString();
         assertThat(body(create(DISTRICT, key, spec("filters", reordered))).at("/run/id").asString()).isEqualTo(first);
-        verify(workflow, times(1)).trigger(any(), any(), any());
         create(DISTRICT, key, spec("format", "XLSX")).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.Errors[0].code").value("IDEMPOTENCY_KEY_CONFLICT"));
+        verify(workflow, times(2)).trigger("report-generate", "report__" + first, Map.of("runId", first, "tenantId", "tenant.a"));
+        jdbc.sql("UPDATE report_run SET status = 'RUNNING' WHERE id = :id").param("id", UUID.fromString(first)).update();
+        create(DISTRICT, key, spec("filters", filters)).andExpect(jsonPath("$.run.status").value("RUNNING"));
+        verify(workflow, times(2)).trigger(any(), any(), any());
     }
 
     @Test
@@ -79,9 +83,14 @@ class ReportCreateTests extends ReportFixture {
     }
 
     @Test
-    void withTheWorkflowEngineDownTheRunStaysQueued() throws Exception {
+    void withTheWorkflowEngineDownTheRunStaysQueuedAndAReplayStartsIt() throws Exception {
         doThrow(new ReportException(ErrorCode.WORKFLOW_UNAVAILABLE, "Down", "Test", Map.of())).when(workflow).trigger(any(), any(), any());
-        create(DISTRICT, key(), spec()).andExpect(status().isOk()).andExpect(jsonPath("$.run.status").value("QUEUED"));
+        String key = key();
+        String id = body(create(DISTRICT, key, spec()).andExpect(status().isOk()).andExpect(jsonPath("$.run.status").value("QUEUED")))
+                .at("/run/id").asString();
+        doReturn("started").when(workflow).trigger(any(), any(), any());
+        create(DISTRICT, key, spec()).andExpect(jsonPath("$.run.id").value(id));
+        verify(workflow, times(2)).trigger("report-generate", "report__" + id, Map.of("runId", id, "tenantId", "tenant.a"));
     }
 
     @Test
