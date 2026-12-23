@@ -15,3 +15,11 @@ report:
     query-timeout: PT10S
   scope:
     assignment-fixture-file: src/test/resources/fixtures/assignment-fixture.json
+  filestore:
+    adapter: s3
+    s3:
+      endpoint: http://unused.invalid
+      region: test-region
+      bucket: test-bucket
+      access-key: test-access
+      secret-key: test-secret

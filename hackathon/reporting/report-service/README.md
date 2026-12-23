@@ -12,13 +12,14 @@ Java service behind the report API. The contract `../openapi/report-service.yaml
 
 ## Build and test
 
-Java 25 and Maven run inside Docker. Run from `hackathon/reporting`. The tests read `../hcm_report_templates.json`, so the mount is the `hackathon` folder. The analytics tests start a ClickHouse container through Testcontainers, so the Docker socket is mounted and Testcontainers reaches the container through the host:
+Java 25 and Maven run inside Docker. Run from `hackathon/reporting`. The tests read `../hcm_report_templates.json`, so the mount is the `hackathon` folder. The tests start containers through Testcontainers (ClickHouse, Postgres and MinIO), so the Maven container gets the Docker socket and a name for the host that sibling containers answer on:
 
 ```
 docker run --rm --add-host host.docker.internal:host-gateway -e TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/..":/w -v "$HOME/.m2":/root/.m2 -w /w/reporting/report-service maven:3.9-eclipse-temurin-25 mvn -B clean verify
 ```
 
-- On a machine with Docker and Java 25, `mvn -B verify` runs the same tests directly.
+- In CI, `mvn -B verify` runs directly on the runner and needs none of the extra flags. On a machine with Docker and Java 25 it runs the same tests directly.
+- `--network host` does not work on Docker Desktop: a server listening on loopback inside the container refuses connections.
 - One ClickHouse container (`clickhouse/clickhouse-server:24.8-alpine`) is started per test run and seeded from `src/test/resources/analytics/seed.sql`. All data in it is synthetic.
 
 Build the image. The build context is `hackathon/reporting`, so the contract is reachable:
@@ -144,6 +145,31 @@ The service reads the analytics store (ClickHouse) through `AnalyticsStorePort`.
 - Callers cannot pass a value under these reserved names, cannot pass a parameter the SQL does not use, and cannot send SQL that holds a comment.
 - `stream` hands rows to a callback one at a time; the callback returns `false` to stop. `list` holds at most `max-result-rows` rows and fails above it.
 - Store unreachable, timeout, quota and memory limits answer `ANALYTICS_UNAVAILABLE` (503). Any other store error is an internal error. Logs hold the query id and the ClickHouse error code, never the server message, which can quote SQL or data.
+
+### File store
+
+- `report.filestore.adapter` chooses the adapter: `s3` or `egov`. It has no default; an unset value stops start-up.
+- Only the chosen adapter's settings are read. The port is `FileStorePort`: `put`, `open` (streamed) and `delete`, each with a tenant id.
+
+| Setting | Environment variable | Meaning |
+|---|---|---|
+| `report.filestore.adapter` | `REPORT_FILESTORE_ADAPTER` | `s3` or `egov`; required |
+| `report.filestore.idle-timeout` | `REPORT_FILESTORE_IDLE_TIMEOUT` | Longest silence on the connection before a try fails; not a limit on the whole transfer (60s) |
+| `report.filestore.retry.attempts` | `REPORT_FILESTORE_RETRY_ATTEMPTS` | Total tries per call, first included (3) |
+| `report.filestore.retry.initial-delay` | `REPORT_FILESTORE_RETRY_INITIAL_DELAY` | Wait before the second try (500ms) |
+| `report.filestore.retry.multiplier` | `REPORT_FILESTORE_RETRY_MULTIPLIER` | Growth of the wait between tries (2.0) |
+| `report.filestore.s3.endpoint` | `REPORT_FILESTORE_S3_ENDPOINT` | Base URL of any S3-compatible store; required |
+| `report.filestore.s3.region` | `REPORT_FILESTORE_S3_REGION` | Signing region; required |
+| `report.filestore.s3.bucket` | `REPORT_FILESTORE_S3_BUCKET` | Bucket that holds the exports; required, must exist |
+| `report.filestore.s3.access-key` | `REPORT_FILESTORE_S3_ACCESS_KEY` | Access key; required |
+| `report.filestore.s3.secret-key` | `REPORT_FILESTORE_S3_SECRET_KEY` | Secret key; required |
+| `report.filestore.s3.path-style` | `REPORT_FILESTORE_S3_PATH_STYLE` | Path-style addressing, needed by most self-hosted stores (false) |
+| `report.filestore.s3.key-prefix` | `REPORT_FILESTORE_S3_KEY_PREFIX` | Optional prefix before `<tenant>/<random id>` |
+| `report.filestore.s3.connect-timeout` | `REPORT_FILESTORE_S3_CONNECT_TIMEOUT` | Connect time limit (5s) |
+
+- S3 object keys are `<prefix>/<tenant>/<random uuid>`; the user-facing file name is never part of the key. The key is the reference, and a reference only opens under its own tenant.
+- The idle timeout is a socket read timeout on both adapters, so large files may take as long as they keep moving. Uploads are streamed from the file; there is no limit on the time an upload write may block.
+- A missing object is not retried; a connection failure, 5xx, 408 or 429 is. After the last try the call fails with `FILESTORE_UNAVAILABLE`.
 
 ## Generator notes
 
