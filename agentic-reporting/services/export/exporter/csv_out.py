@@ -27,7 +27,7 @@ def text(rows, tail=()):
 
 
 def about(doc):
-    return [("Report", doc["title"])] + meta(doc) + ([("Synthetic", doc["synthetic"])] if doc["synthetic"] else [])
+    return [("Report", doc["title"])] + meta(doc) + ([("Note", doc["synthetic"])] if doc["synthetic"] else [])
 
 
 def slug(s):

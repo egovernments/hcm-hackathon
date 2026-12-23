@@ -68,7 +68,7 @@ def render(doc):
         amp = lambda s: s.replace("&", "&&")
         ws.set_footer(f"&L&8{amp(footline(doc))[:150]}&R&8Page &P of &N")
         if doc["synthetic"]:
-            ws.set_header("&R&8Synthetic data")
+            ws.set_header("&R&8" + doc["made_up"])
 
     def sheet(name, sec, rows, note, tab=None, with_total=True, tones=None):
         """Title row, header row, data from row 3: as in today's performance workbook."""
@@ -80,7 +80,7 @@ def render(doc):
         if tab:
             ws.set_tab_color(tab)
         n = len(cols) + 1
-        line = "  |  ".join([sec["title"], doc["campaign"], *doc["under"]]) + ("  |  Synthetic data" if doc["synthetic"] else "") + (f"\n{note}" if note else "")
+        line = "  |  ".join([sec["title"], doc["campaign"], *doc["under"]]) + (f"  |  {doc['made_up']}" if doc["synthetic"] else "") + (f"\n{note}" if note else "")
         # The title runs over at least eight columns, so a narrow table's title can be read.
         span = max(n, 8)
         ws.merge_range(0, 0, 0, span - 1, "", title_f)
@@ -343,7 +343,7 @@ def render(doc):
     # Data
     ws = wb.add_worksheet("Data"); page(ws)
     heads = [("Section", 28), ("Row", 28), ("Split by", 26), ("Also", 26), ("Measure", 32), ("Value", 16), ("Name in the data", 24), ("Unit", 12)]
-    ws.merge_range(0, 0, 0, 7, "", title_f); ws.write_string(0, 0, ("Every figure as this file prints it" if doc["audience"] == "partner" else "Every figure as the data service sent it") + f"  |  {doc['campaign']}  |  {doc['upto']}" + ("  |  Synthetic data" if doc["synthetic"] else ""), title_f); ws.set_row(0, 24)
+    ws.merge_range(0, 0, 0, 7, "", title_f); ws.write_string(0, 0, ("Every figure as this file prints it" if doc["audience"] == "partner" else "Every figure as the data service sent it") + f"  |  {doc['campaign']}  |  {doc['upto']}" + (f"  |  {doc['made_up']}" if doc["synthetic"] else ""), title_f); ws.set_row(0, 24)
     for i, (h, w) in enumerate(heads):
         ws.write_string(1, i, h, head_l); ws.set_column(i, i, w)
     r, stop = 2, 200000

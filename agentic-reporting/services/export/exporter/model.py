@@ -788,7 +788,7 @@ def write_out(spec, role, lens, fmt, now=None):
        
         "campaign": one_line(spec.get("campaign"), 160) or "All campaigns in the data", "audience": "partner" if partner else "internal", "role": role,
         "upto": upto(data_time), "data_time": when(data_time), "data_day": day(data_time), "now": now_s, "generated": when(datetime.now(timezone.utc)),
-        "filters": [filter_words(f, w) for f in filters], "synthetic": cfg["synthetic_words"] if cfg.get("synthetic") else None,
+        "filters": [filter_words(f, w) for f in filters], "synthetic": cfg["synthetic_words"] if cfg.get("synthetic") else None, "made_up": cfg["synthetic_short"] if cfg.get("synthetic") else None,
         "created_by": one_line(spec.get("createdBy"), 60), "source_name": cfg["source_name"], "source_words": cfg["source_name"] + " when this file was made", "source_kind": pack.get("source"),
         "sections": [], "definitions": [], "notes": [], "bands": cfg["bands"], "raw_filters": filters,
     }

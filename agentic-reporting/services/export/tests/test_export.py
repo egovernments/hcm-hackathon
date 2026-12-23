@@ -134,7 +134,7 @@ class Formats(unittest.TestCase):
             d = pdf_pages(b); t = pdf_text(b)
             self.assertEqual(round(d[0][1]), 595)
             self.assertEqual(shown(spec, a) - set(t.replace("(", " ").replace(")", " ").split()), set())
-            for w in ("Synthetic data", "Data up to 31 August 2026", "Generated", "Filters", "National (simulated)", "past campaign", "How the numbers were worked out", f"Page 1 of {len(d)}"):
+            for w in ("Made-up data", "Data up to 31 August 2026", "Generated", "Filters", "National (simulated)", "past campaign", "How the numbers were worked out", f"Page 1 of {len(d)}"):
                 self.assertIn(w, t)
 
     def test_pdf_repeats_table_headers(self):
@@ -179,7 +179,7 @@ class Formats(unittest.TestCase):
             self.assertTrue([p for p in d.paragraphs if p.style.name.startswith("Heading 1")])
             values = {fmt.number(float(v.text), "percent" if "%" in (v.getparent().getparent().findtext("{*}formatCode") or "") else "number") for v in charts(b, "word") for v in [v]}
             self.assertEqual(shown(spec, a) - set(t.split()) - values, set())
-            self.assertIn("Synthetic data", t)
+            self.assertIn("Made-up data", t)
 
     def test_pptx(self):
         for spec, a, b in self.every("pptx"):
@@ -195,7 +195,7 @@ class Formats(unittest.TestCase):
             for x in a.values():
                 if x["q"]["kind"] == "value":
                     self.assertTrue(shown(spec, {"x": x}) <= set(re.split(r"[\s:]+", t)))
-            self.assertIn("Synthetic data", t)
+            self.assertIn("Made-up data", t)
 
     def test_csv(self):
         for spec, a, b in self.every("csv"):
@@ -208,7 +208,7 @@ class Formats(unittest.TestCase):
                 for m, vs in x["m"].items():
                     cols = [[float(r[c]) for r in rows[1:] if re.fullmatch(r"-?[\d.]+(e-?\d+)?", r[c])] for c in range(len(rows[0]))]
                     self.assertTrue(any(near(nums(vs), c) for c in cols), (f, m))
-            self.assertIn("Synthetic", z.read("00-about.csv").decode())
+            self.assertIn("Made-up data", z.read("00-about.csv").decode())
 
     def test_superset(self):
         for spec, a, b in self.every("superset"):
@@ -226,7 +226,7 @@ class Formats(unittest.TestCase):
         for spec, a, b in self.every("phone"):
             im = Image.open(io.BytesIO(b)); self.assertEqual((im.format, im.width), ("PNG", 1080)); self.assertLess(im.height, 6000)
         for spec, a, b in self.every("message"):
-            t = b.decode(); self.assertLess(len(t), 2500); self.assertIn("Synthetic data", t)
+            t = b.decode(); self.assertLess(len(t), 2500); self.assertIn("Made-up data", t)
             for x in a.values():
                 if x["q"]["kind"] == "value":
                     self.assertTrue(any(v in t for v in shown(spec, {"x": x})))

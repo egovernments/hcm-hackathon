@@ -1,6 +1,7 @@
 {
   "synthetic": true,
-  "synthetic_words": "Synthetic data: made up for a demonstration, not real results",
+  "synthetic_words": "Made-up data for a demonstration, not real results",
+  "synthetic_short": "Made-up data",
   "source_name": "the campaign reporting data service",
   "bands": {
     "low_below": 0.7,

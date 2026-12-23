@@ -327,7 +327,7 @@ class Doc(BaseDocTemplate):
         if self.page > 1:
             charts.text(c, M, h - 11 * mm, charts.fit(self.d["title"], "NSB", 8, w * 0.55), 8, "NSB", NAVY)
             if self.d["synthetic"]:
-                charts.text(c, w - M, h - 11 * mm, "Synthetic data", 7.5, "NSB", "#9E5F00", "right")
+                charts.text(c, w - M, h - 11 * mm, self.d["made_up"], 7.5, "NSB", "#9E5F00", "right")
             c.setStrokeColor(HexColor("#D6D5D4")); c.setLineWidth(0.6); c.line(M, h - 13 * mm, w - M, h - 13 * mm)
         num = f"Page {self.page} of {getattr(self, 'pages_before', 0) or self.page}"
         charts.text(c, M, 9 * mm, charts.fit(footline(self.d) + f" · Generated {self.d['generated']}", "NS", 7, w - 2 * M - 70), 7, color=MUTED)

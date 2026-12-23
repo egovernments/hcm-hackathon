@@ -19,7 +19,7 @@ def parts(doc):
         elif s["status"] == "empty":
             out.append(f"• {flat(s['title'])}: no records.")
     a = doc.get("answer")
-    L = [f"*{flat(doc['title'])}*", *(["Synthetic data, not real results"] if doc["synthetic"] else []), *(flat(x) + "." for x in doc["under"]), "", *out[:8]]
+    L = [f"*{flat(doc['title'])}*", *([f"{doc['made_up']}, not real results"] if doc["synthetic"] else []), *(flat(x) + "." for x in doc["under"]), "", *out[:8]]
     if len(out) > 8:
         L.append(f"and {len(out) - 8} more parts in the full report")
     if a:
@@ -34,7 +34,7 @@ def render(doc):
         return "\n".join(parts(doc)).encode(), "txt"
     L = [f"*{flat(a['line'])}.*" if a else f"*{flat(doc['title'])}*"]
     if doc["synthetic"]:
-        L.append("Synthetic data, not real results")
+        L.append(f"{doc['made_up']}, not real results")
     if a and a["detail"]:
         L.append(flat(a["detail"]))
     if a and a["places"]:

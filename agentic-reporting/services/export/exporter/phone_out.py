@@ -59,7 +59,7 @@ def render(doc):
             T(M, y - hh + 10 + 14 * (len(dl) - 1 - i), l, 10, "NS", "#D3E6EE")
         y -= hh
         if doc["synthetic"]:
-            R(0, y - 22, w, 22, "#FFF9F0"); T(M, y - 15, "Synthetic data, not real results", 10.5, "NSB", "#9E5F00"); y -= 22
+            R(0, y - 22, w, 22, "#FFF9F0"); T(M, y - 15, f"{doc['made_up']}, not real results", 10.5, "NSB", "#9E5F00"); y -= 22
         def summary():
             nonlocal y
             if a:

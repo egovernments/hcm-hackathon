@@ -60,7 +60,7 @@ def render(doc):
         p.runs[0].font.size, p.runs[0].font.bold, p.runs[0].font.name, p.runs[0].font.color.rgb = Pt(28 if len(message) < 62 else 23), True, "Calibri", RGB(NAVY)
         box(sl, 0.6, 0.3, 9.5, 0.3, small, 13, MUTED)
         if doc["synthetic"]:
-            box(sl, 10.4, 0.3, 2.3, 0.3, "Synthetic data", 11, "#9E5F00", True, PP_ALIGN.RIGHT)
+            box(sl, 10.4, 0.3, 2.3, 0.3, doc["made_up"], 11, "#9E5F00", True, PP_ALIGN.RIGHT)
         box(sl, 0.6, 7.05, 10.8, 0.25, f"{doc['title']} · {footline(doc)}", 10, MUTED)
         box(sl, 11.7, 7.05, 1.0, 0.25, str(len(prs.slides)), 10, MUTED, True, PP_ALIGN.RIGHT)
         if notes:
