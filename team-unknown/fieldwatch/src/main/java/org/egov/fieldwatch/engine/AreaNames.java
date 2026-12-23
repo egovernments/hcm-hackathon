@@ -21,7 +21,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class AreaNames {
     // The user may not have the right to read that table, and asking first costs no failed read, which would make every check rest.
-    private static final String READABLE =
+    static final String READABLE =
             "SELECT coalesce(has_table_privilege(to_regclass('%s')::oid, 'SELECT'), false) AS readable";
     private static final String NAMES = """
             SELECT DISTINCT ON (code) code, message FROM %s

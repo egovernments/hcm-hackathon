@@ -52,6 +52,11 @@ class EmailChannelTest {
             assertThat(mail.get("isHTML").asBoolean()).isFalse();
             // Only the correlation id of the HCM services, never the name of a Java class.
             assertThat(record.headers()).allMatch(header -> header.key().equals("x-correlation-id"));
+
+            email.sendHtml("s@example.org", "Summary", "<p>One flag</p>");
+            JsonNode html = new ObjectMapper().readTree(KafkaTestUtils.getSingleRecord(consumer, TOPIC, Duration.ofSeconds(15)).value()).get("email");
+            assertThat(html.get("isHTML").asBoolean()).isTrue();
+            assertThat(html.get("body").asText()).isEqualTo("<p>One flag</p>");
         }
     }
 }

@@ -272,7 +272,9 @@ data:{"id":1042,"change":"updated","status":"IN_REVIEW","row_version":2}
 
 Each supervisor gets a short email at 07:00 and 19:00 in the campaign's time zone, in place of single emails for medium and low flags: new flags since the last summary by
 severity and kind, how many were handled, and how many are open, past their deadline, due before the next summary or escalated. It has counts, rule titles and area codes only.
+It is as short and plain as the emails of HCM payments, sent as HTML through `egov-notification-mail`. The texts are English only.
 
+- The email is signed with the name HCM's own screens show for the tenant (`TENANT_TENANTS_...` in its translated texts). `FIELDWATCH_ENVIRONMENT` replaces it.
 - Set the times with `FIELDWATCH_SUMMARY_TIMES=07:00,19:00`. `FIELDWATCH_SUMMARY_ENABLED=false` switches it off. Medium flags then go out at the next full hour and
   low ones at the end of the day, grouped.
 - A medium flag may be escalated after 4 hours, so before its supervisor hears of it at 19:00 or 07:00.

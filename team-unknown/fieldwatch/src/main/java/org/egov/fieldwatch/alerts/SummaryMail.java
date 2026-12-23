@@ -7,8 +7,13 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.springframework.web.util.HtmlUtils;
 
-/** The words of one summary. It holds counts, rule titles and area codes, never a worker, a name, a GPS point or child data. */
+/**
+ * One summary, as short and plain as the emails of HCM payments: a greeting, a few lines, the link and who sent it. It holds counts, rule
+ * titles and area codes, never a worker, a name, a GPS point or child data.
+ */
 record SummaryMail(Instant slot, Instant since, List<String> areas, Counts counts, List<Kind> kinds) {
     private static final int MOST_AREAS = 3;
 
@@ -27,35 +32,48 @@ record SummaryMail(Instant slot, Instant since, List<String> areas, Counts count
     }
 
     String subject(ZoneId zone) {
-        return "FieldWatch " + name(zone) + " summary, " + format("d MMM", slot, zone) + ": " + counts.raised() + " new, " + counts.open() + " open";
+        return "FieldWatch - " + title(zone) + ", " + format("d MMM", slot, zone) + ": " + counts.raised() + " new, " + counts.open() + " open";
     }
 
-    String body(ZoneId zone, String dashboard) {
-        StringBuilder text = new StringBuilder("Your areas: ").append(areas.stream().limit(MOST_AREAS).collect(Collectors.joining(", ")));
-        if (areas.size() > MOST_AREAS) text.append(" and ").append(areas.size() - MOST_AREAS).append(" more");
-        text.append("\n\nNew flags since ").append(format("d MMM, HH:mm", since, zone)).append(": ").append(counts.raised());
-        if (counts.raised() > 0) {
-            text.append("\n  High: ").append(counts.high()).append(", medium: ").append(counts.medium()).append(", low: ").append(counts.low());
-        }
-        kinds.forEach(k -> text.append("\n  - ").append(k.title()).append(": ").append(k.flags()));
-        if (counts.handled() > 0) {
-            text.append("\n\nHandled since then: ").append(counts.handled());
-            line(text, "Closed", counts.closed());
-            line(text, "Dismissed", counts.dismissed());
-        }
-        text.append("\n\nStill open: ").append(counts.open());
-        line(text, "Past the deadline", counts.late());
-        line(text, "Due before the next summary", counts.soon());
-        line(text, "Escalated", counts.escalated());
-        return text.append("\n\nOpen your flags: ").append(dashboard).append("/\n\nA flag is a reason to check, not proof of wrongdoing.").toString();
+    /** @param dashboard its address, without a slash at the end */
+    String body(ZoneId zone, String dashboard, String environment) {
+        String link = HtmlUtils.htmlEscape(dashboard) + "/";
+        String mostly = kinds.stream().map(k -> HtmlUtils.htmlEscape(k.title()) + " (" + k.flags() + ")").collect(Collectors.joining(", "));
+        String first = Stream.of(part(counts.late(), "past the deadline"), part(counts.soon(), "due before the next summary"),
+                part(counts.escalated(), "escalated")).filter(s -> !s.isEmpty()).collect(Collectors.joining(", "));
+        return Stream.of("Dear Supervisor,",
+                "You have " + bold(counts.open()) + " open flag(s) in " + bold(areaList()) + " waiting for your review.",
+                "Since " + format("d MMM, HH:mm", since, zone) + ": " + bold(counts.raised()) + " new"
+                        + detail(counts.raised(), "High", counts.high(), "Medium", counts.medium(), "Low", counts.low()) + " and " + bold(counts.handled())
+                        + " handled" + detail(counts.handled(), "Closed", counts.closed(), "Dismissed", counts.dismissed()) + ".",
+                mostly.isEmpty() ? "" : "Most new flags: " + mostly + ".",
+                first.isEmpty() ? "" : "Please check first: " + first + ".",
+                "A flag is a reason to check, not proof of wrongdoing.",
+                "Please log in to <a href=\"" + link + "\">" + link + "</a> to take action.",
+                "- " + HtmlUtils.htmlEscape(environment)).filter(s -> !s.isEmpty()).map(s -> "<p>" + s + "</p>").collect(Collectors.joining("\n"));
     }
 
-    private static void line(StringBuilder text, String label, long flags) {
-        if (flags > 0) text.append("\n  ").append(label).append(": ").append(flags);
+    private String areaList() {
+        String some = areas.stream().limit(MOST_AREAS).map(HtmlUtils::htmlEscape).collect(Collectors.joining(", "));
+        return areas.size() > MOST_AREAS ? some + " and " + (areas.size() - MOST_AREAS) + " more" : some;
     }
 
-    private String name(ZoneId zone) {
-        return slot.atZone(zone).toLocalTime().isBefore(LocalTime.NOON) ? "morning" : "evening";
+    private static String bold(Object value) {
+        return "<b>" + value + "</b>";
+    }
+
+    private static String part(long flags, String what) {
+        return flags > 0 ? bold(flags) + " " + what : "";
+    }
+
+    /** " (High 3, Medium 6, Low 0)", from pairs of a name and a count. Nothing when there are none. */
+    private static String detail(long total, Object... parts) {
+        if (total == 0) return "";
+        return Stream.iterate(0, i -> i < parts.length, i -> i + 2).map(i -> parts[i] + " " + parts[i + 1]).collect(Collectors.joining(", ", " (", ")"));
+    }
+
+    private String title(ZoneId zone) {
+        return slot.atZone(zone).toLocalTime().isBefore(LocalTime.NOON) ? "Morning summary" : "Evening summary";
     }
 
     private static String format(String pattern, Instant time, ZoneId zone) {

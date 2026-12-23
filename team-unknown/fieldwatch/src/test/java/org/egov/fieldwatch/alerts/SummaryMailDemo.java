@@ -51,7 +51,7 @@ public final class SummaryMailDemo {
         EmailChannel inboxChannel(FieldWatchProperties properties) {
             return new EmailChannel(null, "inbox", "none", properties, Duration.ofSeconds(1)) {
                 @Override
-                public void send(String to, String subject, String body) {
+                public void sendHtml(String to, String subject, String body) {
                     MAILS.add(0, new Mail(to, subject, body, clock));
                 }
             };
@@ -159,19 +159,19 @@ public final class SummaryMailDemo {
                 h1{font-size:26px;margin:0;color:#0b4b66} form{display:inline} .bar,article{background:#fff;border:1px solid #d6d5d4;border-radius:4px;padding:16px;margin:16px 0}
                 button{font:inherit;padding:8px 14px;border:1px solid #c84c0e;border-radius:4px;background:#fff;color:#a33d0a;cursor:pointer}
                 button.go{background:#c84c0e;color:#fff} h2{font-size:18px;margin:0 0 4px} small{color:#505a5f}
-                pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;border-top:1px solid #eee;margin:12px 0 0;padding-top:12px}
+                iframe{width:100%;height:400px;border:1px solid #d6d5d4;margin-top:12px}
                 </style><h1>FieldWatch summary mails</h1>
                 <p>Demo with made-up flags. This page stands in for the mail service, so nothing is really sent.</p>
                 <div class="bar"><p>Clock: <b>""").append(CLOCK.format(Inbox.clock)).append("</b> (India)</p>")
                 .append("<form method=post action=/next><button class=go>Go to ").append(next).append("</button></form> ")
                 .append("<form method=post action=/again><button>Start over</button></form></div>");
         if (Inbox.MAILS.isEmpty()) page.append("<p>No mail yet.</p>");
-        Inbox.MAILS.forEach(m -> page.append("<article><h2>").append(HtmlUtils.htmlEscape(m.subject())).append("</h2><small>To ").append(m.to())
-                .append(" · ").append(CLOCK.format(m.at())).append("</small><pre>").append(links(HtmlUtils.htmlEscape(m.body()))).append("</pre></article>"));
+        for (Mail m : Inbox.MAILS) {
+            String mail = "<base target=\"_blank\"><style>body{font:14px/1.5 Arial,sans-serif;color:#222}</style>" + m.body(); // about as Gmail shows it
+            page.append("<article><h2>").append(HtmlUtils.htmlEscape(m.subject())).append("</h2><small>To ").append(m.to()).append(" · ")
+                    .append(CLOCK.format(m.at())).append("</small><iframe title=\"").append(HtmlUtils.htmlEscape(m.subject()))
+                    .append("\" srcdoc=\"").append(HtmlUtils.htmlEscape(mail)).append("\"></iframe></article>");
+        }
         return page.append("</html>").toString();
-    }
-
-    private static String links(String text) {
-        return text.replaceAll("(http://localhost:\\d+/)", "<a href=\"$1\">$1</a>");
     }
 }

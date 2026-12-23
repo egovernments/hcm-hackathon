@@ -11,6 +11,7 @@ import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 import org.egov.fieldwatch.auth.Viewer;
 import org.egov.fieldwatch.config.FieldWatchProperties;
+import org.egov.fieldwatch.engine.EnvironmentName;
 import org.egov.fieldwatch.store.FlagScope;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.KafkaException;
@@ -42,14 +43,17 @@ public class SummarySender {
     private final EmailChannel email;
     private final AlertProperties alerts;
     private final SummaryProperties settings;
+    private final EnvironmentName environment;
     private final ZoneId zone;
 
-    SummarySender(JdbcClient db, FlagScope scope, EmailChannel email, AlertProperties alerts, SummaryProperties settings, FieldWatchProperties properties) {
+    SummarySender(JdbcClient db, FlagScope scope, EmailChannel email, AlertProperties alerts, SummaryProperties settings,
+                  EnvironmentName environment, FieldWatchProperties properties) {
         this.db = db;
         this.scope = scope;
         this.email = email;
         this.alerts = alerts;
         this.settings = settings;
+        this.environment = environment;
         this.zone = properties.timezone();
     }
 
@@ -69,7 +73,7 @@ public class SummarySender {
                 continue;
             }
             try {
-                email.send(person.email(), mail.subject(zone), mail.body(zone, alerts.dashboardUrl().replaceAll("/+$", "")));
+                email.sendHtml(person.email(), mail.subject(zone), mail.body(zone, alerts.dashboardUrl().replaceAll("/+$", ""), environment.get()));
             } catch (KafkaException e) {
                 boolean giveUp = person.attempts() >= alerts.retry().size();
                 save(person, slot, giveUp ? "FAILED" : "PENDING", null, giveUp ? null : realNow.plus(alerts.retry().get(person.attempts())));
