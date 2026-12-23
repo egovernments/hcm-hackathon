@@ -43,8 +43,9 @@ Start ─► idle ──"Dastak"──► checking ──possible match──►
   the test log (see `web/evidence/NOTES.md`).
 - The duplicate check never stalls a door: no GPS fix within 5 s, or no answer
   within 3 s, counts as clear.
-- `analyse` gets the whole transcript, up to 15 frames from all rounds, and the
-  latest result that named anyone as `previous`.
+- `analyse` gets the whole transcript, up to 15 frames from all rounds, the
+  latest result that named anyone as `previous`, and `remindersHeard`: every
+  reminder line any result of this visit said was read, so none is read twice.
 - `round` is the correction round on `analyse`, and `1` (the campaign cycle,
   which HCM stores) on `confirm`.
 - `confirm` and `skip` are resent up to 3 times on a 5xx, a timeout (60 s) or
@@ -101,7 +102,7 @@ network or key.
 
 ## Status
 
-45 tests pass, including the confirm route on a revisit and idling after
+46 tests pass, including the confirm route on a revisit and idling after
 each kind of close. On 23 Dec 2026 the real page also ran in desktop headless Chrome
 with a fake camera, speech service and speech output, against the real
 duplicate, confirm and skip routes on the fixture HCM client (`analyse` was
