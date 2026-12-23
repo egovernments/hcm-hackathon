@@ -1,7 +1,7 @@
 /**
  * npm run eval:brain - runs fixtures H1-H11 against the real API and scores:
  *
- *   scenario correct        target 11/11
+ *   scenario correct        target all fixtures
  *   mandatory fields        target 100% (head name + member count)
  *   names                   target 90%+
  *   SOP misses caught       target all but one
@@ -18,6 +18,8 @@ import path from 'node:path';
 import type { VisitCapture, VisitResult } from '../../contracts';
 import { analyseVisit } from './index';
 import { anthropicApiKey, brainModel } from './env';
+import { hasNonLatin } from './latin';
+import { setTimingSink, type RoundTiming } from './timing';
 
 interface ExpectedMiss {
   keywords: string[];
@@ -51,6 +53,10 @@ interface Expected {
   mustFix?: string[];
   deliveries?: ExpectedDelivery[];
   eligibility?: ExpectedEligibility[];
+  /** Children who must have no delivery line: at home, no outcome said. */
+  noDelivery?: string[];
+  /** Words that must not be in any line the worker hears. */
+  notSpoken?: string[];
 }
 
 interface Fixture {
@@ -136,6 +142,24 @@ function checkExpectations(e: Partial<Expected>, result: VisitResult): string[] 
     }
   }
 
+  for (const name of e.noDelivery ?? []) {
+    const line = lineFor(name, result);
+    if (line) lines.push(`${name}: delivery line ${line.status}, want none`);
+  }
+
+  const heard = [result.summarySpoken, ...result.gaps.map((g) => g.spoken)].join(' | ');
+  for (const words of e.notSpoken ?? []) {
+    if (norm(heard).includes(norm(words))) lines.push(`spoken: "${words}" must not be said`);
+  }
+  // Names go to HCM and the earphone: Latin letters only, whatever the transcript's script.
+  const written = [
+    result.household.headName,
+    ...result.individuals.map((p) => p.name),
+    ...result.delivery.map((d) => d.recipientName ?? ''),
+    heard,
+  ].join(' ');
+  if (hasNonLatin(written)) lines.push('a name or spoken line holds non-Latin letters');
+
   for (const el of e.eligibility ?? []) {
     const got = eligibilityFor(el.name, result);
     if (!got) {
@@ -169,6 +193,42 @@ function attachFrames(fixture: Fixture, dir: string): void {
   if (frames.length) fixture.capture.frames = frames;
 }
 
+function avgOf(values: number[]): number {
+  return values.length ? Math.round(values.reduce((a, b) => a + b, 0) / values.length) : 0;
+}
+
+/** One line of the split for one round: milliseconds and token counts only. */
+function splitLine(t: RoundTiming | undefined): string {
+  if (!t) return '';
+  const c = t.call;
+  return (
+    `    split: prep ${t.imagePrepMs} ms (${t.frames} frames) | call ${t.callMs} ms ` +
+    `(first token ${c.firstTokenMs ?? '-'} ms, first text ${c.firstTextMs ?? '-'} ms, attempts ${t.attempts}) | ` +
+    `rules ${t.rulesMs} ms | tokens in ${c.inputTokens ?? '-'} cache-read ${c.cacheReadTokens ?? '-'} ` +
+    `cache-write ${c.cacheWriteTokens ?? '-'} out ${c.outputTokens ?? '-'} | ${c.model ?? '-'}`
+  );
+}
+
+function splitTotals(label: string, rounds: RoundTiming[]): void {
+  if (!rounds.length) return;
+  const col = (pick: (t: RoundTiming) => number | undefined): string => {
+    const values = rounds.map(pick).filter((v): v is number => v !== undefined);
+    return `avg ${avgOf(values)} / max ${values.length ? Math.max(...values) : 0}`;
+  };
+  console.log(`${label} (${rounds.length} calls, ms)`);
+  console.log(`  total               ${col((t) => t.totalMs)}`);
+  console.log(`  image prep          ${col((t) => t.imagePrepMs)}`);
+  console.log(`  Claude call         ${col((t) => t.callMs)}`);
+  console.log(`    to first token    ${col((t) => t.call.firstTokenMs)}`);
+  console.log(`    to first text     ${col((t) => t.call.firstTextMs)}`);
+  console.log(`  rule code           ${col((t) => t.rulesMs)}`);
+  console.log(
+    `  tokens              in avg ${avgOf(rounds.map((t) => t.call.inputTokens ?? 0))}, ` +
+      `cache-read avg ${avgOf(rounds.map((t) => t.call.cacheReadTokens ?? 0))}, ` +
+      `out avg ${avgOf(rounds.map((t) => t.call.outputTokens ?? 0))}`,
+  );
+}
+
 async function main(): Promise<void> {
   if (!anthropicApiKey()) {
     console.error('eval not run: ANTHROPIC_API_KEY is not set (environment or dastak/.env).');
@@ -195,10 +255,18 @@ async function main(): Promise<void> {
   let round2Ok = 0;
   let round2Total = 0;
   const times: number[] = [];
+  const times2: number[] = [];
+  const split1: RoundTiming[] = [];
+  const split2: RoundTiming[] = [];
+  let lastTiming: RoundTiming | undefined;
+  setTimingSink((t) => {
+    lastTiming = t;
+  });
 
   for (const fixture of fixtures) {
     attachFrames(fixture, dir);
     const t0 = Date.now();
+    lastTiming = undefined;
     let result: VisitResult;
     try {
       result = await analyseVisit(fixture.capture);
@@ -208,6 +276,8 @@ async function main(): Promise<void> {
     }
     const ms = Date.now() - t0;
     times.push(ms);
+    const timing1 = lastTiming as RoundTiming | undefined;
+    if (timing1) split1.push(timing1);
 
     const e = fixture.expected;
     const lines: string[] = [];
@@ -249,6 +319,7 @@ async function main(): Promise<void> {
 
     console.log(`${lines.length === 0 ? '✓' : '✗'} ${fixture.name} (${ms} ms)`);
     for (const l of lines) console.log(`    ${l}`);
+    console.log(splitLine(timing1));
 
     if (fixture.round2) {
       round2Total += 1;
@@ -261,8 +332,12 @@ async function main(): Promise<void> {
         frames: [],
       };
       const t1 = Date.now();
+      lastTiming = undefined;
       const result2 = await analyseVisit(capture2, result);
       const ms2 = Date.now() - t1;
+      times2.push(ms2);
+      const timing2 = lastTiming as RoundTiming | undefined;
+      if (timing2) split2.push(timing2);
       const l2 = checkExpectations(fixture.round2.expected, result2);
       const reminded = result.gaps.some((g) => g.spoken === 'Reminders:');
       if (reminded && result2.gaps.some((g) => g.spoken === 'Reminders:')) {
@@ -271,6 +346,7 @@ async function main(): Promise<void> {
       if (l2.length === 0) round2Ok += 1;
       console.log(`${l2.length === 0 ? '✓' : '✗'} ${fixture.name} round 2 (${ms2} ms)`);
       for (const l of l2) console.log(`    ${l}`);
+      console.log(splitLine(timing2));
     }
   }
 
@@ -288,6 +364,13 @@ async function main(): Promise<void> {
   console.log(`optional-field gaps   ${optionalViolations}   (target 0)`);
   if (round2Total) console.log(`round 2 correct       ${round2Ok}/${round2Total}`);
   console.log(`response time         avg ${avg} ms, max ${max} ms   (target < 8000 ms)`);
+  if (times2.length) {
+    console.log(`round 2 response time avg ${avgOf(times2)} ms, max ${Math.max(...times2)} ms`);
+  }
+
+  console.log('\n--- where the time goes ---');
+  splitTotals('round 1', split1);
+  splitTotals('round 2', split2);
 }
 
 main().catch((err) => {
