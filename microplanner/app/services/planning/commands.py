@@ -29,7 +29,7 @@ from app.core.errors import ConflictError, InvalidInputError, NotFoundError
 from app.domain.actor import Actor
 from app.domain.profile import Profile
 from app.services.calculation.numbers import NO_CODE, PlanValue, new_value
-from app.services.history.change_log import record
+from app.services.history.change_log import record, record_many
 from app.services.mapping.sheets import plan_profile
 from app.services.master_data import plan_master_data
 from app.services.microplans.commands import change_status, lock_microplan
@@ -98,11 +98,7 @@ def choose_value(
     reason = need_reason(reason)
 
     def change(_: Location, __: PlanFields, number: PlanValue) -> None:
-        if number.slot(slot) is None:
-            raise ConflictError(f"{field} has no {slot.value} value here")
-        if slot is Slot.FILE and NO_CODE in number.flags:
-            raise ConflictError(f"the file's {field} is not one of the allowed codes")
-        number.choose(slot, actor.id, datetime.now(UTC))
+        _choose(number, slot, actor, datetime.now(UTC))
 
     _change_number(
         session,
@@ -115,6 +111,106 @@ def choose_value(
         reason=reason,
         issue_id=None,
     )
+
+
+def choose_values(
+    session: Session,
+    microplan_id: str,
+    actor: Actor,
+    *,
+    field: str,
+    location_ids: list[str],
+    slot: Slot,
+    reason: str,
+    issue_id: str | None = None,
+) -> None:
+    """:func:`choose_value` for many places at once (an issue's fix), calculated and checked once."""
+    reason = need_reason(reason)
+    plan = lock_for_review(session, microplan_id)
+    fields = PlanFields(plan_profile(session, plan))
+    places = [get_location(session, plan.id, id_) for id_ in dict.fromkeys(location_ids)]
+    for place in places:
+        fields.check_field(place.level, field)
+    numbers = load_numbers(session, plan.id, {p.served_by_id or p.id for p in places})
+    before, now = numbers.snapshot(), datetime.now(UTC)
+    entries = []
+    for place in places:
+        number = numbers.values[place.id].get(field) or PlanValue(field)
+        old, was = number.final_value, number.choice()
+        try:
+            _choose(number, slot, actor, now)
+        except ConflictError as exc:
+            raise ConflictError(f"{place.name}: {exc}") from exc
+        entries.append(
+            {
+                "target_id": f"{place.id}:{field}",
+                "field": field,
+                "before": old,
+                "after": number.final_value,
+                "reason": reason,
+                "issue_id": issue_id,
+                "payload": {"chosen": number.chosen, WAS: was},
+            }
+        )
+    rates = RateBook.load(session, plan.id)
+    numbers.calculate(fields, rates)
+    changes = save_changes(session, plan.id, before, numbers.values)
+    logged = record_many(
+        session, plan.id, actor, "choose_value", target_table="location_value", entries=entries
+    )
+    chosen = {(p.id, field) for p in places}
+    others = [c for c in changes if (c.location_id, c.field) not in chosen]
+    log_recalculated(session, plan.id, others, logged[-1].seq)
+    check_numbers(session, plan.id, fields, rates)
+
+
+def restore_choices(
+    session: Session, microplan_id: str, actor: Actor, made: list[ChangeLog], *, reason: str
+) -> None:
+    """Take back what these history rows of ``choose_value`` say, calculated and checked once."""
+    plan = lock_for_review(session, microplan_id)
+    fields = PlanFields(plan_profile(session, plan))
+    targets = [(row, *(row.target_id or "").rpartition(":")[::2]) for row in made]
+    places = {id_: get_location(session, plan.id, id_) for _, id_, _ in targets}
+    numbers = load_numbers(session, plan.id, {p.served_by_id or p.id for p in places.values()})
+    before = numbers.snapshot()
+    entries = []
+    for row, location_id, field in reversed(targets):
+        number = numbers.values[location_id].get(field)
+        if number is None or number.updated_by is None or number.chosen != Slot(row.payload["chosen"]):
+            raise ConflictError(CHANGED_SINCE)
+        old, was = number.final_value, number.choice()
+        number.restore(row.payload[WAS])
+        entries.append(
+            {
+                "target_id": row.target_id,
+                "field": field,
+                "before": old,
+                "after": number.final_value,
+                "reason": reason,
+                "issue_id": row.issue_id,
+                "payload": {"chosen": number.chosen, WAS: was},
+            }
+        )
+    rates = RateBook.load(session, plan.id)
+    numbers.calculate(fields, rates)
+    changes = save_changes(session, plan.id, before, numbers.values)
+    logged = record_many(
+        session, plan.id, actor, "restore_value", target_table="location_value", entries=entries
+    )
+    restored = {(location_id, field) for _, location_id, field in targets}
+    log_recalculated(
+        session, plan.id, [c for c in changes if (c.location_id, c.field) not in restored], logged[-1].seq
+    )
+    check_numbers(session, plan.id, fields, rates)
+
+
+def _choose(number: PlanValue, slot: Slot, actor: Actor, at: datetime) -> None:
+    if number.slot(slot) is None:
+        raise ConflictError(f"{number.field} has no {slot.value} value here")
+    if slot is Slot.FILE and NO_CODE in number.flags:
+        raise ConflictError(f"the file's {number.field} is not one of the allowed codes")
+    number.choose(slot, actor.id, at)
 
 
 def restore_number(

@@ -1,6 +1,6 @@
 # L9: Master data, area facts and cost
 
-Status: **phases A and D built** (Ch 9.10 and 9.11 of `database.md`); B, C and the screens follow. Branch `microplan-feature/master-data-costs`. Commits tagged `[L9]`.
+Status: **phases A, B and D built** (Ch 9.10 and 9.11 of `database.md`, screens in `microplanner-web`); C (roads) follows. Branch `microplan-feature/master-data-costs`. Commits tagged `[L9]`.
 
 ## 1. The goal in one paragraph
 
@@ -243,7 +243,7 @@ How it works:
 | Phase | Builds | Done when |
 |---|---|---|
 | **A. Master data + cost** | `master_data` table and sync, plan pinning, rates from master data, template v5 formulas and cost measures, depot distance from file/user, cost in plan, preview, package, workbook | `demo_L9.py`: the test district's cost equals a table worked out by hand; changing `net_cost` changes only commodity and total cost |
-| **B. Area type** | Density per village from buildings / WorldPop, `area_class`, computed slot with its source, defaults + grouped issue, disagreement issue; formulas read it | Score: on an invented district with known types, ≥ 90 % of villages get the right type; a village with no data is flagged, never silently typed |
+| **B. Area type** ✅ built | Density per village from buildings / WorldPop, `area_class`, computed slot with its source, defaults + grouped issue, disagreement issue; formulas read it | Score: on an invented district with known types, ≥ 90 % of villages get the right type; a village with no data is flagged, never silently typed. `demo_L9_area_score.py`: 25 of 27 right (93%), the 3 without data flagged |
 | **D. Try it out + options** (built, Ch 9.11; cost on camp suggestions still open) | `POST /try` (runtime only), compare in the page, apply as plan rates, vehicle options per site ranked by cost and limited by access, cost on camp suggestions | Applying a scenario gives exactly the numbers `try` showed; `try` writes nothing (test counts rows) |
 | **C. Access (roads)** | A script cuts a country's OpenStreetMap roads (Geofabrik extract) to a file, like `cut_buildings.py`; road class + distance to the nearest road → access; road factor for depot distance; nearest HCM warehouse as depot | Score: planted roads and villages give the right access; a truck is never proposed for a village without a road |
 | Web | Master data page, cost on totals / site cards / Impact, area type and access on village cards, the Try it out page, cost in Final plan | Vitest for the new helpers and the Try it out page |

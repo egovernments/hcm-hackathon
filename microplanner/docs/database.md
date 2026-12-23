@@ -1737,6 +1737,54 @@ A template whose formulas need figures that neither it nor the master data has c
 They are measures (section `cost`), so they add up per health area and district, appear in every preview of a
 decision ("transport cost −31,200"), in the package and in the workbook.
 
+#### How a village's area type is found (phase B)
+
+`residence_type` is a fact of the village with the usual three slots (8.3). The **computed** slot is the
+density, worked out in `planning/area_types.py`:
+
+1. **Buildings** (10.9), if the plan has them: the buildings in the village's outline (all its parts), else in
+   a circle of `MP_VILLAGE_RADIUS_KM` (2 km) around its position, per km² of that area. Buildings of a
+   neighbour count too: it is about how built-up the place is, not whose roofs they are.
+2. Else **WorldPop**, if the plan uses it: its people in the same area per km², divided by the rate
+   `people_per_building` (4).
+3. The master data's table `area_class` turns the density into a type: the class with the highest
+   `min_buildings_per_km2` that is reached (example: urban from 1,500, rural dense from 150, rural sparse
+   from 0). It is read from the master data the plan is pinned to; formulas don't use it.
+
+| Village | What is known | `file_value` | `computed_value` | `formula` | Final |
+|---|---|---|---|---|---|
+| Kalgoa 1 | 64 roofs in its outline of 0.04 km² | rural | urban | `density 1,610 buildings/km² (Google Open Buildings 2023, in its outline)` | urban |
+| Mouroum | 5 roofs within 2 km | — | rural_sparse | `density 0.4 buildings/km² (Google Open Buildings 2023, within 2 km)` | rural_sparse |
+| Tikem Nord | no position, no outline | — | rural_dense | — (flag `template_default`) | rural_dense |
+
+Rules:
+
+* The density wins over the file, the user over both (`choose_value` or an own value), as for every number.
+  Without a density the computed slot holds what the build puts there: the template's default if the file has
+  no usable type, flagged `template_default`, else nothing (the file's type counts). So the default is only
+  used when nothing else is known, and the flag stays honest.
+* **No buildings in the area = no density** (a wrong position or a hole in the file is likelier than an empty
+  village); WorldPop or the default is used then.
+* **Camps** can't be told from buildings: a file that says `refugee_camp` or `nomadic_camp` keeps it.
+  `rural` in a file means `rural_dense`, also when comparing.
+* It is worked out again on every build (after the buildings are read), when buildings are switched on or off,
+  outlines or a golden set are loaded or removed, and after every change to places (a village put on the map
+  or added). WorldPop's grid is only at hand on a build and when outside data is loaded; in between a type it
+  gave stays. Teams, days and costs follow at once; the history has one `recalculate` row that says so.
+
+Two issues (rules `area_type_assumed`, `area_type_differs`), one for all villages each:
+
+* *"2 village(s) have no area type that the plan knows, so rural dense is assumed: Mouroum, Tikem Nord …"*:
+  info when no village has a type (that is how this campaign plans), else a warning. Villages a user added or
+  decided about are left out, as for sites.
+* *"1 village(s) have another area type in the file than their density shows: Kalgoa 1: the file says rural,
+  the buildings say urban (1,610 buildings/km²). …"*. Its fix is `choose_values`: **Accept** chooses the
+  computed slot for these villages, **Reject** the file's (`on_reject`); both are the user's choice from then
+  on, kept by later builds. Undo takes the choices back (`restore_value`).
+
+**Limit:** the circle of 2 km dilutes: a village of 300 roofs is 24 per km² there, so rural sparse with the
+example limits. Villages with an outline, or limits a country sets for its own circles, give truer types.
+
 ### 9.11 Try it out, apply, and previews of changes by hand (L9)
 
 **Try it out is calculation only: no table, no row, no lock, no history.** `POST /microplans/{id}/try` takes up

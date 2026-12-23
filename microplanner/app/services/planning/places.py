@@ -24,6 +24,7 @@ from app.services.calculation.numbers import Values, new_value
 from app.services.history.change_log import record
 from app.services.mapping.sheets import plan_profile
 from app.services.microplans.commands import get_microplan
+from app.services.planning.area_types import update_area_types
 from app.services.planning.build import set_facts
 from app.services.planning.commands import (
     WAS,
@@ -349,6 +350,8 @@ class PlaceChange:
         changes: list[Change] = save_changes(self._session, self.plan.id, self.before, self.numbers.values)
         others = [c for c in changes if (c.location_id, c.field) != known]
         log_recalculated(self._session, self.plan.id, others, after_seq)
+        # A village with another position or a new one: another density, so maybe another area type.
+        update_area_types(self._session, self.plan, self.fields, after_seq=after_seq)
         check_numbers(self._session, self.plan.id, self.fields, rates)
 
 
