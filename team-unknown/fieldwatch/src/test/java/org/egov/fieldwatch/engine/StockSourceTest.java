@@ -13,6 +13,8 @@ import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.egov.fieldwatch.engine.StockSource.Given;
 import org.egov.fieldwatch.engine.StockSource.Kind;
 import org.egov.fieldwatch.engine.StockSource.Movement;
+import org.egov.fieldwatch.engine.StockSource.Route;
+import org.egov.fieldwatch.engine.StockSource.Shipment;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -41,7 +43,7 @@ class StockSourceTest {
                 CREATE TABLE aa.project_address (projectid text, boundary text);
                 CREATE TABLE aa.stock (id text, tenantid text, productvariantid text, quantity bigint, referenceid text,
                     referenceidtype text, transactiontype text, transactionreason text, sendertype text, senderid text,
-                    receivertype text, receiverid text, additionaldetails jsonb, createdtime bigint, isdeleted boolean);
+                    receivertype text, receiverid text, additionaldetails jsonb, createdtime bigint, isdeleted boolean, lastmodifiedtime bigint, waybillnumber text);
                 CREATE TABLE aa.project_task (id text, tenantid text, projectid text, status text, clientcreatedby text,
                     additionaldetails jsonb, createdtime bigint, isdeleted boolean,
                     createdby text GENERATED ALWAYS AS (clientcreatedby) STORED);
@@ -109,7 +111,7 @@ class StockSourceTest {
                 org.assertj.core.groups.Tuple.tuple(Kind.ISSUE, "ACCEPTED", 300L),
                 org.assertj.core.groups.Tuple.tuple(Kind.ISSUE, "IN_TRANSIT", 50L),
                 org.assertj.core.groups.Tuple.tuple(Kind.ISSUE, "ACCEPTED", 40L),
-                org.assertj.core.groups.Tuple.tuple(Kind.RETURN, null, 12L));
+                org.assertj.core.groups.Tuple.tuple(Kind.RETURN, "ACCEPTED", 12L)); // older app: no status
         assertThat(moved).extracting(Movement::workerRef).containsOnly(moved.get(0).workerRef());
         assertThat(moved.get(0).workerRef()).matches("W-[0-9A-F]{10}");
         assertThat(moved.get(0).areaPath()).isEqualTo("d1/b1/v1/");
@@ -147,10 +149,67 @@ class StockSourceTest {
         }
     }
 
+    /**
+     * Open shipments: still in transit at the end of the day, confirmed only after it, or (older app) sent with a waybill that no
+     * RECEIVED record matched by then. Every product counts, even one that is not given in whole packs, because a bottle of
+     * azithromycin or a bale of nets that nobody confirmed is just as missing.
+     */
+    @Test
+    void readsShipmentsNobodyHadConfirmedByTheEndOfTheDayOnEveryRoute() {
+        String bottles = "{\"projectType\": {\"cycles\": [{\"deliveries\": [{\"doseCriteria\": "
+                + "[{\"ProductVariants\": [{\"productVariantId\": \"pv1\", \"quantity\": 4}]}]}]}]}}";
+        try {
+            admin.sql("UPDATE aa.project SET additionaldetails = ?::jsonb WHERE id = 'root'").param(bottles).update();
+            move(admin, "o1", "STAFF", "u1", "WAREHOUSE", "wh", 20, "IN_TRANSIT", "2026-06-10T09:00", "v1");
+            move(admin, "o2", "WAREHOUSE", "wh", "WAREHOUSE", "wh2", 5000, "IN_TRANSIT", "2026-06-05T09:00", "v1");
+            move(admin, "o3", "WAREHOUSE", "wh", "STAFF", "u1", 60, "ACCEPTED", "2026-06-09T09:00", "v1"); // confirmed on 14 June
+            move(admin, "o4", "WAREHOUSE", "wh", "STAFF", "u1", 70, "ACCEPTED", "2026-06-09T10:00", "v1"); // confirmed on 12 June
+            admin.sql("UPDATE aa.stock SET lastmodifiedtime = ? WHERE id = 'o3'").param(at("2026-06-14T08:00").toEpochMilli()).update();
+            admin.sql("UPDATE aa.stock SET lastmodifiedtime = ? WHERE id = 'o4'").param(at("2026-06-12T08:00").toEpochMilli()).update();
+            // Older app: no status; the receiver records RECEIVED with the same waybill
+            waybill("o5", 80, "WB5", "2026-06-08T10:00", null);
+            waybill("o6", 90, "WB6", "2026-06-08T11:00", "2026-06-08T15:00");
+            waybill("o7", 15, "WB7", "2026-06-08T12:00", "2026-06-13T09:00"); // received after the day
+            move(admin, "o8", "STAFF", "u1", "WAREHOUSE", "wh", 5, null, "2026-06-07T10:00", "v1"); // no waybill: cannot tell
+            move(admin, "o9", "WAREHOUSE", "wh", "STAFF", "u1", 25, "IN_TRANSIT", "2026-06-08T13:00", "v1"); // status not updated,
+            receipt("o9", "WB9", "2026-06-09T08:00");                                                      // but received
+            List<Shipment> open = new StockSource(hcm).openShipments();
+            assertThat(open).extracting(Shipment::route, Shipment::quantity).containsExactly(
+                    org.assertj.core.groups.Tuple.tuple(Route.BETWEEN_STORES, 5000L),
+                    org.assertj.core.groups.Tuple.tuple(Route.TO_WORKER, 80L),
+                    org.assertj.core.groups.Tuple.tuple(Route.TO_WORKER, 15L),
+                    org.assertj.core.groups.Tuple.tuple(Route.TO_WORKER, 60L),
+                    org.assertj.core.groups.Tuple.tuple(Route.RETURN_TO_STORE, 20L),
+                    org.assertj.core.groups.Tuple.tuple(Route.TO_WORKER, 50L));
+            String worker = open.get(1).workerRef();
+            assertThat(worker).matches("W-[0-9A-F]{10}");
+            assertThat(open).extracting(Shipment::workerRef).containsExactly(null, worker, worker, worker, worker, worker);
+            assertThat(open).extracting(Shipment::areaPath).containsOnly("d1/b1/v1/");
+            assertThat(open.get(0).sentAt()).isEqualTo(at("2026-06-05T09:00"));
+        } finally {
+            admin.sql("DELETE FROM aa.stock WHERE id LIKE 'o%' OR id LIKE 'r%'").update();
+            admin.sql("UPDATE aa.project SET additionaldetails = NULL").update();
+        }
+    }
+
+    /** An older-app issue to worker u1 with a waybill, and its RECEIVED record if it came. */
+    private static void waybill(String id, long quantity, String number, String sent, String received) {
+        move(admin, id, "WAREHOUSE", "wh", "STAFF", "u1", quantity, null, sent, "v1");
+        if (received != null) receipt(id, number, received);
+        admin.sql("UPDATE aa.stock SET waybillnumber = ? WHERE id = ?").params(number, id).update();
+    }
+
+    private static void receipt(String id, String number, String at) {
+        admin.sql("UPDATE aa.stock SET waybillnumber = ? WHERE id = ?").params(number, id).update();
+        admin.sql("INSERT INTO aa.stock (id, tenantid, transactiontype, waybillnumber, createdtime, isdeleted) VALUES (?, 'aa', 'RECEIVED', ?, ?, false)")
+                .params("r" + id, number, at(at).toEpochMilli()).update();
+    }
+
     @Test
     void readsTheSharedDatabaseOnlyOnce() {
         assertThat(stock.movements()).isSameAs(stock.movements());
         assertThat(stock.given()).isSameAs(stock.given());
+        assertThat(stock.openShipments()).isSameAs(stock.openShipments());
     }
 
     @Test

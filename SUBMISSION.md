@@ -50,7 +50,8 @@ curl -sL -o /dev/null -w "%{http_code}\n" "https://$HOST/docs"      # 200, the p
 | API set 1: move a flag, update its context | Works |
 | API set 2: list, details, hourly activity, summary | Works |
 | Sync check: records that reach the server more than 24 hours late, or not at all (worked the day before, nothing synced all day while others in the block worked) | Works on the sandbox, on a real campaign day: 237 of 2,971 workers flagged |
-| Stock checks: a worker gave out or returned more of a product than they received (over 5% and at least 10 packs), or packs were neither given out nor returned after their round closed (over 20% and at least 30 packs) | Works on a real campaign day. Read from HCM's stock and task resource tables: one pack per child's course (first dose), redoses count. 187 of 3,524 workers had given out more than they received, and 663 had not returned packs from an earlier round |
+| Stock checks: a worker gave out or returned more of a product than they received (over 5% and at least 10 packs), or packs were neither given out nor returned after their round closed (over 20% and at least 30 packs). A return counts only once the store confirmed it | Works on a real campaign day. Read from HCM's stock and task resource tables: one pack per child's course (first dose), redoses count. 187 of 3,524 workers had given out more than they received, and 663 had not returned packs from an earlier round |
+| Unconfirmed shipment check: stock sent to or returned by a worker that nobody confirmed within 3 days, or sent between stores and not confirmed within 7 days. Works for every product: SMC packs, azithromycin bottles and bednets. The newer app confirms with a status, the older app with a receipt carrying the same waybill | Counted in SQL on the sandbox, not yet deployed. At the end of 12 June, 848 workers and 42 store areas had stock open past the limit (265,749 units). In 1,349 of the 1,548 open shipments to workers, the worker later accepted the same product, so most look like a missed tap; the flag shows this. Not yet in the second implementation |
 | Stock on the shelf does not match the records: the stock counted by hand differs from the records by over 5% and over 10 packs. The flag is for the area, not a worker | Works on real campaign days: none on ours, 114 areas in a bednet campaign |
 | Outside the area check | Planned, rule drafted in `rules.yaml` |
 | Sign-in and access by area | Works on the sandbox. Each user sees only their areas; a district supervisor can act on a flag only once it is escalated to them |
@@ -84,11 +85,11 @@ curl -sL -o /dev/null -w "%{http_code}\n" "https://$HOST/docs"      # 200, the p
 
 ## Tests
 
-Run `mvn verify` in the engine folder. It runs the tests, a linter and a code analysis with security rules. All of them pass, more than 260 today. They cover the check's limits, the full flag cycle, refused moves, conflicting edits, filters, browser access from the dashboard, an audit trail that cannot be changed, sign-in and lockout, access by area, acting only once escalated, and demo supervisors.
+Run `mvn verify` in the engine folder. It runs the tests, a linter and a code analysis with security rules. All of them pass, more than 280 today. They cover the check's limits, the full flag cycle, refused moves, conflicting edits, filters, browser access from the dashboard, an audit trail that cannot be changed, sign-in and lockout, access by area, acting only once escalated, and demo supervisors.
 
 Ten of them cover alert timing, digests, retries, escalation and the exact message the HCM mail service reads. We also replayed the real campaign day at high speed for one area, with the released `egov-notification-mail` image and a test inbox: all 69 alerts arrived once.
 
-About 30 of them read a small made-up HCM database: day limits, duplicates, other campaigns, missing boundary levels and refused writes. Eleven check the metrics: totals, per rule and per area, medians, and only the signed-in user's areas. Fifteen check late and missing syncs, including that a quiet block is a rest day, not a missing sync. More than 20 check stock: each limit, returns, a product never issued, stock not yet accepted, stock in the bag during a round, when a round closes, and reading HCM's stock and task resource tables.
+About 30 of them read a small made-up HCM database: day limits, duplicates, other campaigns, missing boundary levels and refused writes. Eleven check the metrics: totals, per rule and per area, medians, and only the signed-in user's areas. Fifteen check late and missing syncs, including that a quiet block is a rest day, not a missing sync. More than 30 check stock: each limit, returns and whether the store confirmed them, a product never issued, stock not yet accepted, stock in the bag during a round, when a round closes, shipments nobody confirmed on each route, the older app's waybill receipts, and reading HCM's stock and task resource tables.
 
 One test runs the whole engine, with the real rules file, on a made-up campaign of 31 cases with known answers. Each limit has a case just over it, which must be flagged, and one just under it, which must not.
 
@@ -110,7 +111,8 @@ Run `npm test` in the `fieldwatch-ui` folder. The 19 tests cover sign-in, read-o
 - Real data has no confirmed anomalies, so we do not claim how many flags are real problems. We plan an expert review of a sample. What we did check is that the engine applies its rules correctly: we wrote every rule a second time in SQL and compared the two flag by flag, on the busiest day of 16 campaigns. That showed that the engine stopped on most big states. With the fix, all six rules run on each of the 16, and all 19,302 flags match: same worker, same area, same value. Both sides follow the same written rules, so this shows that the rules are applied correctly, not that the limits are right.
 - The campaign data has no field or district supervisor roles, so the demo makes its own from the campaign's areas: one field supervisor per block, one district supervisor per district and one campaign manager.
 - A flag is a reason to look, not proof of wrongdoing. Every rule carries a possible innocent reason.
-- A campaign whose stock is counted in another unit than its doses, such as azithromycin in bottles and millilitres, gets no stock flags. HCM does not hold the bottle size.
+- A campaign whose stock is counted in another unit than its doses, such as azithromycin in bottles and millilitres, gets no flags for given-out versus received stock. HCM does not hold the bottle size. Unconfirmed shipments are still flagged for it.
+- An older-app return carries no waybill, so it cannot be matched to its receipt and is not checked for confirmation.
 
 ## Roadmap
 

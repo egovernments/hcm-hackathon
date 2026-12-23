@@ -112,9 +112,12 @@ class PlantedCampaignTest {
         issue(gave("9 packs more", 49), 40);
         issue(gave("exactly 5% more", 420), 400);
         gave("never received any", 6, "R-LOAD-01");
-        String transit = gave("not accepted yet", 40, "R-LOAD-01");
+        String transit = gave("not accepted yet", 40, "R-LOAD-01", "R-LOAD-03"); // and unconfirmed for 20 days: R-LOAD-03 too
         issue(transit, 20);
         move(transit, 20, "IN_TRANSIT", START - 20 * DAY);
+        String recent = gave("unconfirmed for two days", 20); // R-LOAD-03 waits three days
+        issue(recent, 20);
+        move(recent, 10, "IN_TRANSIT", START - DAY);
         String second = gave("second doses", 10);
         for (int i = 0; i < 20; i++) task(second, "f1", "second-" + i, GIVEN, START + 15 * HOUR + i * 5 * MINUTE, START + 17 * HOUR, "2", 1);
         issue(second, 10);
@@ -230,7 +233,8 @@ class PlantedCampaignTest {
                 CREATE TABLE aa.task_resource (id text, tenantid text, taskid text, productvariantid text, quantity numeric, isdelivered boolean,
                     createdtime bigint, createdby text, isdeleted boolean);
                 CREATE TABLE aa.stock (tenantid text, productvariantid text, referenceidtype text, transactiontype text, referenceid text, sendertype text,
-                    receivertype text, receiverid text, senderid text, quantity bigint, createdtime bigint, additionaldetails jsonb, isdeleted boolean);
+                    receivertype text, receiverid text, senderid text, quantity bigint, createdtime bigint, additionaldetails jsonb, isdeleted boolean,
+                    lastmodifiedtime bigint, waybillnumber text);
                 INSERT INTO aa.eg_cm_campaign_details VALUES ('aa', 'CMP-1', 'root', 'ADMIN'), ('aa', 'CMP-2', 'root2', 'ADMIN');
                 INSERT INTO aa.project VALUES ('root', 'aa', NULL, '{}'), ('other', 'aa', 'root2.other', '{}');
                 INSERT INTO aa.project_address VALUES ('other', 'f1');
