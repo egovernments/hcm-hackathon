@@ -155,7 +155,8 @@ public class ClashService {
         String typeCode = type == null ? CampaignTypeService.key(details.getProjectType()) : type.code();
         MatchEngine.Side subject = new MatchEngine.Side(trim(details.getCampaignName()),
                 MatchEngine.ownerKey(details.getOrganisationName(), CampaignMapper.sourceSystem(details), details.getTenantId()),
-                trim(details.getSeriesId()), SourceKind.of(details.getSourceSystem()), Stage.ownerChoice(details.getStage()),
+                trim(details.getSeriesId()), SourceKind.of(details.getSourceSystem()),
+                Stage.ownerChoice(details.getStage(), SourceKind.of(details.getSourceSystem())),
                 MatchEngine.day(days.start(), zone), MatchEngine.day(days.end(), zone),
                 typeCode, campaignTypes.nameOf(typeCode));
         if (subject.lastDay().isBefore(today)) {
@@ -223,7 +224,8 @@ public class ClashService {
     static MatchEngine.Side side(StoredCampaign c, ZoneId zone, String typeName) {
         String type = c.getCampaignType() != null ? c.getCampaignType() : CampaignTypeService.key(c.getProjectType());
         return new MatchEngine.Side(c.getName(), MatchEngine.ownerKey(c.getOrganisationName(), c.getSourceSystem(), c.getTenantId()),
-                c.getSeriesId(), SourceKind.of(c.getSourceSystem()), Stage.ownerChoice(c.getOwnerStage()),
+                c.getSeriesId(), SourceKind.of(c.getSourceSystem()),
+                Stage.ownerChoice(c.getOwnerStage(), SourceKind.of(c.getSourceSystem())),
                 MatchEngine.day(c.getStartDate(), zone), MatchEngine.day(c.getEndDate(), zone), type,
                 typeName == null ? type : typeName);
     }
@@ -339,6 +341,9 @@ public class ClashService {
         List<String> notes = new ArrayList<>();
         for (MatchEngine.Side s : List.of(a, b)) {
             Stage stage = s == a ? m.stageA() : m.stageB();
+            if (stage == Stage.PLANNED) {
+                notes.add(s.name() + ": dates not final (still being planned).");
+            }
             if (stage == Stage.ONGOING) {
                 notes.add(s.name() + " is ongoing: its start is never moved.");
             }
@@ -366,6 +371,7 @@ public class ClashService {
                 .calculation(m.calculation())
                 .sharedAreas(m.place().shared())
                 .areasTogether(m.place().together())
+                .areasOfSmaller(Math.min(m.place().areasA(), m.place().areasB()))
                 .areaLevel(m.place().level())
                 .roughAreaMatch(m.place().rough())
                 .sharedDays(m.sharedDays())
