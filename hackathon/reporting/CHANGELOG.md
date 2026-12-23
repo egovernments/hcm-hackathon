@@ -20,6 +20,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - File store: the `egov-filestore` adapter (multipart upload, streamed download) behind the same port, chosen with `report.filestore.adapter=egov`; the standard service has no delete, so `delete` does nothing there. Tests run against WireMock.
 - `report-service/`: Postgres metadata store with Flyway and `JdbcClient`; the `report_run` table and repository with idempotent create, unique scheduled runs, guarded status changes and tenant-bound visibility.
 - `audit_event`: append-only audit store, enforced by a database trigger, with tenant-and-context-bound search.
+- `report_template`: store for user and team templates saved from a system template, idempotent on create and visible by owner or team scope key.
 
 ### Contract and mock for the UI developer
 - `openapi/report-service.yaml`: the API contract, DIGIT style, with a named example on every request and response and a fixed error-code catalogue. `openapi/redocly.yaml` makes a wrong example a lint error.
