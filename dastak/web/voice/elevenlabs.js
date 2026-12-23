@@ -1,5 +1,5 @@
 import { VoiceEngine } from './engine.js';
-import { parseSegment, stripCommands } from './matcher.js';
+import { parseSegment, partsAfter, settledCommands } from './matcher.js';
 import { audioMessage, readMessage, scribeUrl } from './scribe.js';
 import { SpeechQueue } from './speaker.js';
 export const SPOKEN = {
@@ -17,6 +17,8 @@ export const SILENT_SERVER_MS = 8000;
 /** A session this old counts as recovered. */
 export const STABLE_MS = 10_000;
 export const SILENT_MIC_MS = 4000;
+/** A bare "Dastak" this long unchanged in a partial is not followed by "done". Matches the server's pause. */
+export const SETTLE_MS = 800;
 export const ECHO_TAIL_MS = 300;
 export const MEDIA_KEY_DEBOUNCE_MS = 800;
 const TICK_MS = 250;
@@ -158,6 +160,7 @@ export class ElevenLabsVoiceEngine extends VoiceEngine {
                 heardAt: Date.now(),
                 partial: '',
                 partialAt: 0,
+                fired: 0,
                 settle: resolve,
             };
             this.session = session;
@@ -204,26 +207,51 @@ export class ElevenLabsVoiceEngine extends VoiceEngine {
             session.partial = event.text;
             session.partialAt = Date.now();
             this.emit('partial', event.text);
+            this.early(session, false);
         }
         else if (event.type === 'committed') {
+            const fired = session.fired;
             session.partial = '';
+            session.fired = 0;
             this.emit('partial', '');
-            this.commit(event.text);
+            this.commit(event.text, fired);
         }
         else if (event.type === 'failed') {
             console.warn('speech service:', event.reason);
             this.lost();
         }
     }
-    commit(segment) {
+    /** `fired` commands at the start of the segment were already acted on from partials. */
+    commit(segment, fired = 0) {
         if (!segment.trim())
             return;
         this.emit('heard', segment);
-        for (const part of parseSegment(segment)) {
+        for (const part of partsAfter(parseSegment(segment), fired)) {
             if ('command' in part)
                 this.command(part.command);
             else
                 this.keep(part.text);
+        }
+    }
+    /**
+     * Acts on commands in the partial that can no longer change, without waiting
+     * for the server to end the segment: in noise that can take many seconds.
+     * Words before each command are kept first, as on a commit.
+     */
+    early(session, settled) {
+        const ready = settledCommands(session.partial, settled);
+        if (ready <= session.fired)
+            return;
+        for (const part of partsAfter(parseSegment(session.partial), session.fired)) {
+            if (session.fired === ready || session !== this.session)
+                break;
+            if ('command' in part) {
+                session.fired++;
+                this.command(part.command);
+            }
+            else {
+                this.keep(part.text);
+            }
         }
     }
     command(command) {
@@ -247,7 +275,10 @@ export class ElevenLabsVoiceEngine extends VoiceEngine {
         // Words received but never committed are still part of the visit.
         if (session.partial) {
             this.emit('partial', '');
-            this.keep(stripCommands(session.partial));
+            for (const part of partsAfter(parseSegment(session.partial), session.fired)) {
+                if ('text' in part)
+                    this.keep(part.text);
+            }
         }
         session.socket?.close();
         session.settle(false);
@@ -279,8 +310,12 @@ export class ElevenLabsVoiceEngine extends VoiceEngine {
             return;
         // The phone never commits by hand: a commit that crosses the server's own
         // (under 0.3 s of new audio) gets `commit_throttled`, and the session closes.
-        if (now - session.heardAt > SILENT_SERVER_MS)
+        if (now - session.heardAt > SILENT_SERVER_MS) {
             this.lost();
+            return;
+        }
+        if (session.partial && now - session.partialAt >= SETTLE_MS)
+            this.early(session, true);
     }
     async reopenMic() {
         if (this.openingMic)

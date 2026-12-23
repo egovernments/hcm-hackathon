@@ -10,7 +10,7 @@ export {
   type VoiceEvents,
   type VoiceStatus,
 } from './engine.js';
-export { findCommands, parseSegment, stripCommands } from './matcher.js';
+export { findCommands, parseSegment, settledCommands, stripCommands } from './matcher.js';
 export { StubVoiceEngine, STUB_SCRIPT, type StubStep } from './stub.js';
 
 export function createVoice(options: { audio?: Partial<AudioSettings> } = {}): ElevenLabsVoiceEngine {

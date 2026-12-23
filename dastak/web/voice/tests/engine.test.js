@@ -5,6 +5,7 @@ import {
   CONNECT_TIMEOUT_MS,
   ElevenLabsVoiceEngine,
   RETRY_MS,
+  SETTLE_MS,
   SILENT_SERVER_MS,
   SPOKEN,
 } from '../elevenlabs.js';
@@ -122,13 +123,64 @@ test('connects with a token, the key terms and Indian English', async (t) => {
   assert.equal(decode(chunk)[0], 1000);
 });
 
-test('commands come from committed text only, in order, and are stripped', async (t) => {
+test('commands in committed text come out in order and are stripped', async (t) => {
   const { socket, seen, engine } = await listening(t);
-  socket.receive('partial_transcript', { text: 'Dastak done' });
-  assert.deepEqual(seen.commands, []);
   socket.commit('Keep the pack. Dastak done.');
   assert.deepEqual(seen.order, ['Keep the pack.', 'dastak_done']);
   assert.equal(engine.transcript, 'Keep the pack.');
+});
+
+test('a command in a partial fires at once, and its commit does not repeat it', async (t) => {
+  const { env, socket, seen, engine } = await listening(t);
+  socket.receive('partial_transcript', { text: 'Keep the pack. Dastak' });
+  assert.deepEqual(seen.commands, []);
+  socket.receive('partial_transcript', { text: 'Keep the pack. Dastak done.' });
+  assert.deepEqual(seen.order, ['Keep the pack.', 'dastak_done'], 'no wait for the server to end the segment');
+  // Noise keeps the segment open; the worker carries on talking.
+  socket.receive('partial_transcript', { text: 'Keep the pack. Dastak done. The mother says' });
+  await run(t, env, 5000);
+  socket.commit('Keep the pack. Dastak done. The mother says he is well.');
+  assert.deepEqual(seen.commands, ['dastak_done']);
+  assert.equal(engine.transcript, 'Keep the pack. The mother says he is well.');
+});
+
+test('a bare "Dastak" in a partial fires once it settles, inside 1.5 s', async (t) => {
+  const { env, socket, seen } = await listening(t);
+  const saidAt = Date.now();
+  socket.receive('partial_transcript', { text: 'Dastak' });
+  let firedAt;
+  for (let waited = 0; waited < 3000; waited += 100) {
+    await run(t, env, 100);
+    if (seen.commands.length) {
+      firedAt = Date.now();
+      break;
+    }
+  }
+  assert.deepEqual(seen.commands, ['dastak']);
+  assert.ok(firedAt - saidAt >= SETTLE_MS, 'waits for a possible "done"');
+  assert.ok(firedAt - saidAt <= 1500, `${firedAt - saidAt} ms`);
+  socket.commit('Dastak.');
+  assert.deepEqual(seen.commands, ['dastak']);
+});
+
+test('a bare "Dastak" followed by more words fires without waiting', async (t) => {
+  const { socket, seen } = await listening(t);
+  socket.receive('partial_transcript', { text: 'Dastak. Namaste' });
+  assert.deepEqual(seen.commands, []);
+  socket.receive('partial_transcript', { text: 'Dastak. Namaste, who lives' });
+  assert.deepEqual(seen.commands, ['dastak']);
+});
+
+test('a command in a partial that is never committed is acted on once', async (t) => {
+  const { env, socket, seen, engine } = await listening(t);
+  socket.receive('partial_transcript', { text: 'All given. Dastak done. Next the mother' });
+  socket.drop();
+  assert.deepEqual(seen.commands, ['dastak_done']);
+  assert.equal(engine.transcript, 'All given. Next the mother');
+  await run(t, env, RETRY_MS[0]);
+  env.sockets[1].ready();
+  env.sockets[1].commit('Dastak skip.');
+  assert.deepEqual(seen.commands, ['dastak_done', 'dastak_skip']);
 });
 
 test('a listener that clears the transcript at "dastak" keeps what follows', async (t) => {
@@ -136,6 +188,14 @@ test('a listener that clears the transcript at "dastak" keeps what follows', asy
   socket.commit('Chatter from the last door.');
   engine.on('command', (c) => c === 'dastak' && engine.clearTranscript());
   socket.commit('Dastak. Namaste, who lives here?');
+  assert.equal(engine.transcript, 'Namaste, who lives here?');
+});
+
+test('the same holds when "dastak" comes from a partial', async (t) => {
+  const { socket, engine } = await listening(t);
+  engine.on('command', (c) => c === 'dastak' && engine.clearTranscript());
+  socket.receive('partial_transcript', { text: 'Chatter from the last door. Dastak. Namaste, who' });
+  socket.commit('Chatter from the last door. Dastak. Namaste, who lives here?');
   assert.equal(engine.transcript, 'Namaste, who lives here?');
 });
 
