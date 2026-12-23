@@ -42,7 +42,7 @@ One campaign:
 }
 ```
 
-`status` is `planned`, `confirmed` or `cancelled`. Cancelled campaigns stay in the list, so leave them out if you do not want them. `source` is `HCM` for a campaign that came from HCM.
+`status` is `planned`, `confirmed`, `completed` or `cancelled`. `unverified` is `true` while no coordinator has checked the organisation. Cancelled campaigns stay in the list, so leave them out if you do not want them. `source` is `HCM` for a campaign that came from HCM.
 
 In an overlap, `a` and `b` are campaign ids, and `type` is `clash` or `combine`. `decision` is empty until someone decides: `clash` means the dates must change, and `dismissed` means no problem. `settled` is true when nothing is left to do.
 
