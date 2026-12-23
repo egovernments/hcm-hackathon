@@ -5,6 +5,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 ## Unreleased
 
 ### Checks
+- CI builds and tests the backend, the screen and the container, and scans with bandit, pip-audit, npm audit and gitleaks.
 - Test runner updated to clear two critical advisories.
 - The backend tests no longer need the screen to be built first.
 
