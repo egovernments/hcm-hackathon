@@ -1,14 +1,14 @@
 # Checks
 
-`.github/workflows/agentic-reporting.yml` runs these on each push to our branch that changes this folder. Any finding fails the run. By hand, from `agentic-reporting/`:
+`.github/workflows/agentic-reporting.yml` runs these on each push to our branch that changes this folder. Any finding fails the run. The rules behind them: [QUALITY.md](QUALITY.md). By hand, from `agentic-reporting/`:
 
 | Check | Command |
 |---|---|
-| Mistakes in the code | `npm ci --prefix ci`, `pip install -r ci/requirements.txt`, then `ci/lint.sh` (needs shellcheck) |
+| Mistakes in the code, and length of files | `npm ci --prefix ci`, `pip install -r ci/requirements.txt`, then `ci/lint.sh` (needs shellcheck) |
 | Tests | `./test.sh` for every part, or `ci/test.sh ci`, or `data`, `field`, `engine`, `access`, `share`, `writer`, `export`, `app` for one |
 | Keys and passwords | `gitleaks dir . --config ci/gitleaks.toml --redact=100` |
 | Known holes in packages | `osv-scanner scan source --config ci/osv-scanner.toml --recursive .` |
-| Commit messages, by [COMMITS.md](COMMITS.md) | `node ci/commits.mjs` |
+| Commit messages, by [COMMITS.md](COMMITS.md), and a test with each fix | `node ci/commits.mjs` |
 
 You need Node 24 and Python 3.12. An exception stands in `ci/gitleaks.toml` or `ci/osv-scanner.toml`, with its reason.
 

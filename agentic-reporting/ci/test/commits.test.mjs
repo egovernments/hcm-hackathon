@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { people, problems } from "../commits.mjs";
+import { people, problems, untested } from "../commits.mjs";
 
 // Put together here, because checks for personal data take any written-out address for a real one.
 const at = (name, host) => [name, host].join("@"), BOT = at("noreply", "anthropic.com"), US = at("1+a", "users.noreply.github.com");
@@ -25,7 +25,7 @@ test("a message in the right form passes, with an issue or with the reason why t
 });
 test("the example in COMMITS.md passes its own check", () => {
   const page = readFileSync(new URL("../COMMITS.md", import.meta.url), "utf8"), example = /## Example\n[\s\S]*?```\n([\s\S]*?)```/.exec(page)?.[1];
-  assert.ok(example); assert.deepEqual(problems(example), []);
+  assert.ok(example); assert.deepEqual([...problems(example), ...untested(example, ["start.sh"])], []);
 });
 test("the subject: form, type, length, full stop and empty words", () => {
   only(GOOD.replace("fix(start): say", "Say"), /isn't "type\(part\)/);
@@ -51,13 +51,22 @@ test("nothing private, and the finding doesn't repeat it", () => {
   assert.deepEqual(problems(GOOD.replace("macOS", "127.0.0.1:8518, version 1.2.3 and " + at("somebody", "example.org"))), []);
   assert.equal(people([US, email]).length, 1); assert.deepEqual(people([US]), []);
 });
+test("a fix brings a test or the reason why not; other types needn't", () => {
+  for (const f of ["app/test/redirects.mjs", "app/catalogue/lib.test.mjs", "services/export/tests/test_export.py", "test_one.py"]) assert.deepEqual(untested(GOOD, ["start.sh", f]), [], f);
+  for (const f of ["start.sh", "test.sh", "app/latest/a.mjs", "docs/contest.md"]) assert.match(untested(GOOD, [f]).join(), /fix without a test/, f);
+  assert.deepEqual(untested(GOOD + "\nNo test: it only changes a printed line.", ["start.sh"]), []); assert.equal(untested(GOOD + "\nNo test:", ["start.sh"]).length, 1);
+  assert.deepEqual(untested(GOOD.replace("fix(", "docs("), ["README.md"]), []);
+});
 test("only commits after the given one count, only in our folder, and one wrong message fails the run", () => {
   const dir = mkdtempSync(join(tmpdir(), "commits-")), as = US;
   const env = { ...process.env, GIT_AUTHOR_NAME: "a", GIT_AUTHOR_EMAIL: as, GIT_COMMITTER_NAME: "a", GIT_COMMITTER_EMAIL: as, GIT_CONFIG_GLOBAL: "/dev/null" };
   const git = (...a) => execFileSync("git", ["-C", dir, ...a], { env, encoding: "utf8" }).trim(); git("init", "-q"); mkdirSync(join(dir, "agentic-reporting"));
+  mkdirSync(join(dir, "agentic-reporting/test")); const TOLD = GOOD + "\nNo test: only words change.";
   const commit = (file, message) => { writeFileSync(join(dir, file), message + Math.random()); git("add", "-A"); git("commit", "-q", "-m", message); return git("rev-parse", "HEAD"); };
   const run = (from) => { try { return [0, execFileSync(process.execPath, [fileURLToPath(new URL("../commits.mjs", import.meta.url)), from], { cwd: dir, env, encoding: "utf8" })]; } catch (e) { return [e.status, e.stdout]; } };
-  const old = commit("agentic-reporting/a", "stuff"); commit("other", "stuff of somebody else"); commit("agentic-reporting/a", GOOD);
+  const old = commit("agentic-reporting/a", "stuff"); commit("other", "stuff of somebody else"); commit("agentic-reporting/a", TOLD);
   const [good, said] = run(old); assert.equal(good, 0, said); assert.match(said, /1 new commits, 0 wrong/);
   commit("agentic-reporting/a", "more stuff"); const [bad, why] = run(old); assert.equal(bad, 1); assert.match(why, /2 new commits, 1 wrong/);
+  const before = commit("agentic-reporting/test/a.mjs", GOOD); assert.equal(run(old)[1].match(/fix without a test/g), null, "with a test file it is fine");
+  commit("agentic-reporting/a", GOOD); assert.match(run(before)[1], /1 new commits, 1 wrong/); git("rm", "-q", "agentic-reporting/test/a.mjs"); git("commit", "-q", "-m", GOOD); assert.match(run(before)[1], /2 new commits, 2 wrong/, "taking a test away doesn't count as one");
 });

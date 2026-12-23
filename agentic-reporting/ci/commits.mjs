@@ -1,4 +1,4 @@
-// Checks the messages of new commits against ci/COMMITS.md.
+// Checks new commits: the message against ci/COMMITS.md, and that a fix brings a test, by ci/QUALITY.md.
 // node ci/commits.mjs [FROM]    every commit after FROM that changes our folder; without FROM those that aren't on GitHub yet
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
@@ -40,24 +40,34 @@ export function privateThings(text) {
   return out;
 }
 
+const TEST = /(^|\/)tests?\/|\.test\.[a-z]+$|(^|\/)test_[^/]+\.py$/;
+/** A fix brings the test that would have caught the fault, or says why there is none (ci/QUALITY.md). `files`: what the commit adds or changes. */
+export function untested(message, files) {
+  if (!/^fix\(/.test(message) || files.some((f) => TEST.test(f)) || /^No test: \S+ \S+/m.test(message)) return [];
+  return ["A fix without a test: change or add one in the same commit, or write a line \"No test: reason\"."];
+}
+
 /** Name and email of author and committer. */
 export const people = (emails) => (emails.every((e) => OURS.some((o) => o.test(e))) ? [] : ["Author or committer has an email address that isn't a noreply one."]);
 
 const git = (...a) => execFileSync("git", a, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 const known = (c) => { try { git("cat-file", "-e", `${c}^{commit}`); return true; } catch { return false; } };
 
+/** Files a commit adds or changes; not those it deletes. */
+const changedBy = (top, id) => git("-C", top, "diff-tree", "--root", "--no-commit-id", "--name-only", "--diff-filter=d", "-r", "-z", id).split("\0").filter(Boolean);
+
 /** New commits since `from`, oldest first. Never one from before this form. */
 export function commitsSince(from) {
   const top = git("rev-parse", "--show-toplevel"), not = [START, from].filter((c) => c && !/^0+$/.test(c) && known(c)).map((c) => `^${c}`);
   if (!not.length) throw new Error("The commit to start from isn't in this copy. Fetch the whole history first.");
   const log = git("-C", top, "log", "--no-merges", "--reverse", "--format=%H%x1f%ae%x1f%ce%x1f%B%x1e", "HEAD", ...not, "--", "agentic-reporting", ".github/workflows/agentic-reporting.yml");
-  return log.split("\x1e").map((c) => c.trim()).filter(Boolean).map((c) => { const [id, author, committer, message] = c.split("\x1f"); return { id, emails: [author, committer], message }; });
+  return log.split("\x1e").map((c) => c.trim()).filter(Boolean).map((c) => { const [id, author, committer, message] = c.split("\x1f"); return { id, emails: [author, committer], message, files: changedBy(top, id) }; });
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const all = commitsSince(process.argv[2] ?? "origin/null-junction"); let bad = 0;
   for (const c of all) {
-    const found = [...problems(c.message), ...people(c.emails)]; if (found.length) bad++;
+    const found = [...problems(c.message), ...untested(c.message, c.files), ...people(c.emails)]; if (found.length) bad++;
     console.log(`${found.length ? "wrong" : "ok   "} ${c.id.slice(0, 7)}${found.map((f) => `\n        ${f}`).join("")}`);
   }
   console.log(`${all.length} new commits, ${bad} wrong.${bad ? " The form stands in agentic-reporting/ci/COMMITS.md." : ""}`);
