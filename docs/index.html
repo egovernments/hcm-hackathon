@@ -492,10 +492,10 @@ function renderBoard(){
           return n ? `<span class="next">↑ ${esc(n.do)} <b>+${n.worth}</b></span>` : "";
         })()}</span>${flag}
       <span class="bars">${bars}</span>
-      <span class="tot">${t.total}<small title="${
+      <span class="tot" title="${esc(
         t.attainable < (t.rubric_max||100)
-          ? `${t.rubric_max - t.attainable} points are not reachable yet — see the rubric`
-          : "the whole rubric is in play"}">/${t.rubric_max||100}</small></span></li>`;
+          ? `${t.rubric_max - t.attainable} points are not in play yet — Builds counts only once you have CI`
+          : "the whole rubric is in play")}">${t.total}</span></li>`;
   }).join("");
 
   const tail = rest.length
@@ -506,12 +506,9 @@ function renderBoard(){
   const note = shared.length
     ? `<li class="lb shared"><span class="nm">Everyone can gain:
         ${esc(shared.join(" · "))}</span></li>` : "";
-  const lowest = Math.min(...ranked.map(t => t.attainable || 100));
-  const foot = lowest < 100
-    ? `<li class="lb shared"><span class="nm">Out of 100. Up to ${100 - lowest}
-        points are not reachable yet: lint is not scored until a linter runs,
-        and Builds needs your own CI. Nothing is deducted for either —
-        they are simply not earned.</span></li>` : "";
+  // No denominator on the board until the rubric's total is agreed. rubric_max
+  // still ships in scores.json, so putting it back is a rendering change.
+  const foot = "";
   el.innerHTML = note + rows + tail + foot;
 }
 
