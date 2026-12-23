@@ -53,6 +53,28 @@ jobs:
       - name: Scan the dependencies (npm audit)
         run: npm audit --audit-level=critical
 
+  report-service:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: hackathon/reporting/report-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      - name: Build and test
+        run: mvn -B verify
+      # Reads the Maven cache the build filled, so the scan asks the package registry for nothing.
+      - name: Scan the dependencies (trivy)
+        run: >
+          docker run --rm -v "$HOME/.m2:/root/.m2:ro" -v "$PWD/pom.xml:/src/pom.xml:ro"
+          ghcr.io/aquasecurity/trivy:0.77.0 fs --scanners vuln --severity HIGH,CRITICAL
+          --ignore-unfixed --exit-code 1 --offline-scan /src
+
   secrets:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -64,8 +86,10 @@ jobs:
   image:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    needs: [backend, frontend]
+    needs: [backend, frontend, report-service]
     steps:
       - uses: actions/checkout@v4
       - name: Build the container
         run: docker build -f hackathon/reporting/backend/Dockerfile hackathon/reporting
+      - name: Build the report service container
+        run: docker build -f hackathon/reporting/report-service/Dockerfile hackathon/reporting
