@@ -107,6 +107,12 @@ class ApiTest(unittest.TestCase):
             self.assertEqual(self.call(method, path, body)[0], 409, path)
         self.assertEqual(self.call("GET", "/api/days/1")[1]["open"], d["open"])
 
+    def test_a_day_that_has_not_started_is_refused(self):
+        status, d = self.call("GET", "/api/days/3")
+        self.assertEqual(status, 404)
+        self.assertTrue("has not started" in d["error"] or "no Day 3" in d["error"])
+        self.assertEqual(self.call("POST", "/api/days/3/plan/confirm", {})[0], 404)
+
     def test_unknown_day_and_path(self):
         self.assertEqual(self.call("GET", "/api/days/9")[0], 404)
         self.assertEqual(self.call("GET", "/api/days/2/nope")[0], 404)

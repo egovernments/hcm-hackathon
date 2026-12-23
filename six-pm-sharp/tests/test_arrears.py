@@ -28,6 +28,13 @@ class ArrearsTest(unittest.TestCase):
             self.assertEqual(two["arrears"][t["id"]], 0 if t["sync"] == "none" else max(0, t["planned"] - t["done"]), t["id"])
         self.assertGreater(sum(two["arrears"].values()), 0)
 
+    def test_a_day_after_today_is_refused(self):
+        from service.days import Refused
+        self.days.today = 1
+        with self.assertRaises(Refused) as e:
+            self.days.view(2)
+        self.assertIn("has not started", str(e.exception))
+
     def test_arrears_are_never_negative(self):
         self.assertTrue(all(n >= 0 for n in self.days.view(2)["arrears"].values()))
 

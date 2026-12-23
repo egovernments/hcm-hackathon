@@ -4,7 +4,7 @@ const {chromium} = require('playwright-core');
 const fs = require('fs');
 (async () => {
   const [base, out] = process.argv.slice(2);
-  const pages = ['', 'plan.html', 'team-plans.html', 'team-plans.html?day=1', 'rules.html', 'campaigns.html', 'rule-sets.html', 'practice.html'];
+  const pages = ['', 'plan.html', 'team-plans.html', 'team-plans.html?day=1', 'rules.html', 'campaigns.html', 'rule-sets.html'];
   const b = await chromium.launch({channel: 'chrome'});
   const report = [];
   for (const embed of [true, false]) {

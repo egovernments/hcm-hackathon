@@ -43,7 +43,7 @@ docker run -p 8080:8080 six-pm-sharp
 | `POST`, `DELETE /api/campaign/extension` | Add days to the campaign (`{"days", "reason"}`) or take the last extension back. The target stays; what is left is spread over the days left ([../docs/extension-and-handover.md](../docs/extension-and-handover.md)) |
 | `GET /api/days/{day}/notices?to=`, `POST /api/days/{day}/notices/seen` | The notices written when a plan is confirmed: one for the health facility supervisor and one for each team |
 | `DELETE /api/days/{day}/own?key=` | Remove one of the supervisor's own recommendations |
-| `/practice.html`, `GET /api/practice`, `POST /api/practice/plan`, `/today`, `/next`, `/restart` | The practice campaign, with `PRACTICE_CAMPAIGN=1`: pick the situations before Day 1 and for a day (`{"situations": [...]}`), start the next day, start again ([../docs/practice-campaign.md](../docs/practice-campaign.md)) |
+| `GET /api/practice`, `POST /api/practice/plan`, `/today`, `/next`, `/restart` | The practice campaign, with `PRACTICE_CAMPAIGN=1`: pick the situations before Day 1 and for a day (`{"situations": [...]}`), start the next day, start again ([../docs/practice-campaign.md](../docs/practice-campaign.md)) |
 | `/campaigns.html`, `GET /api/campaigns`, `/api/c/{campaign}/...` | The campaigns the service knows, and every route above for one of them |
 | `/rule-sets.html`, `GET /api/rules/types`, `PUT /api/rules/types/{type}` | The rule set of each campaign type. Only a user with one of `ADMIN_ROLES` can change one |
 | `GET /api/days/{day}/summary` | What went well, what went badly, what was decided and what is still open |

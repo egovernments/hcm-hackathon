@@ -108,6 +108,8 @@ class Days:
     def _day(self, day):
         if day not in self.known_days():
             raise Refused(f"There is no Day {day}.", 404)
+        if day > self.today:
+            raise Refused(f"Day {day} has not started. Today is Day {self.today}.", 404)
         return day
 
     def _editable(self, day):
