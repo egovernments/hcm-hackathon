@@ -24,18 +24,19 @@ A field supervisor who looks after many health workers in one area. Today unusua
 
 | Item | Value |
 |---|---|
-| Address | Engine API: host `api-unknown.hack.digit.org`, open it over HTTPS. Every call is listed at `/docs`; `/health` shows `"data":"ready"` once the day has loaded |
+| Address | Dashboard: `https://fieldwatch-ui-unknown.hack.digit.org`, sign in with the test login below. Engine API: host `fieldwatch-engine-unknown.hack.digit.org`, open it over HTTPS. Every call is listed at `/docs`; `/health` shows `"data":"ready"` once the day has loaded |
 | Test login | User `tester`, password `fw-demo-a83a52db`. A demo field supervisor for one block: sign in with `POST /api/login`, or in `/docs` with Authorize after signing in. A demo user, not a real person: the flags come from a real, anonymised campaign day, and worker ids are hashed. This public login is never locked; every other one is |
 | Walk the journey | In `/docs`: `POST /api/login` with `{"user_id": "tester", "password": "..."}`, then choose Authorize and paste the `token` from the answer (outside `/docs`, send it as `Authorization: Bearer <token>`). Next `GET /api/flags?status=NEW`, `GET /api/flags/{id}`, and `POST /api/flags/{id}/transition` four times with the actions `START_REVIEW`, `CONFIRM`, `RECORD_ACTION` and `CLOSE`. `/docs` has a ready example for each step. Send the flag's current `row_version` each time: 1 for a new flag, then one higher after each step. `CONFIRM` also needs `context.finding`, `RECORD_ACTION` needs `context.action_type` such as `CALL`, and `CLOSE` needs `context.outcome` |
-| Code | `team-unknown/fieldwatch` |
+| Code | Engine `team-unknown/fieldwatch`, dashboard `team-unknown/fieldwatch-ui` |
 | Run locally | See `team-unknown/fieldwatch/README.md` |
 
 Check that it is up:
 
 ```sh
-HOST=api-unknown.hack.digit.org
+HOST=fieldwatch-engine-unknown.hack.digit.org
 curl -s "https://$HOST/health"      # {"data":"ready","status":"UP"}
 curl -sL -o /dev/null -w "%{http_code}\n" "https://$HOST/docs"      # 200, the page with every call
+curl -s "https://fieldwatch-ui-unknown.hack.digit.org/health"      # the same answer, through the dashboard
 ```
 
 ## Status
@@ -59,7 +60,7 @@ curl -sL -o /dev/null -w "%{http_code}\n" "https://$HOST/docs"      # 200, the p
 | Metrics: counts, dismissal rate and median times, per rule and per area, for the user's own areas | Works on the sandbox. Waiting times stay empty there, because the campaign clock stands at the end of the day |
 | Live updates: `GET /api/stream` tells an open dashboard which flags changed, for the user's own areas only | Works on a laptop, on a real campaign day with the clock running. The dashboard still refreshes on a timer |
 | Email alerts and escalation | Works on a laptop through HCM's own `egov-notification-mail` and a test inbox, with the campaign clock running. No real mail server is connected yet, and nothing escalates on the sandbox while its clock stands still |
-| React dashboard | Works, run locally: sign-in, flag list, flag card and every move. The map, rules, replay and scoreboard screens wait for engine calls |
+| React dashboard | Works on the sandbox at `https://fieldwatch-ui-unknown.hack.digit.org`, on the live engine: sign-in, flag list, flag card and every move. The map, rules, replay and scoreboard screens wait for engine calls |
 | AI insights: patterns across flags, with a supervisor accepting or rejecting each one | Built and tested on made-up flags, switched off until the organisers approve sending flag data to an AI service. The dashboard has no screen for it yet |
 | Suggested limits | Planned |
 | Automatic build | GitHub builds, tests and scans the part that changed, engine or dashboard, on every pull request and again after the merge |
@@ -117,7 +118,7 @@ Run `npm test` in the `fieldwatch-ui` folder. The 19 tests cover sign-in, read-o
 
 ## Roadmap
 
-1. Deploy the dashboard next to the engine, then finish one full journey from a real flag to a closed one.
+1. Finish one full journey from a real flag to a closed one on the sandbox dashboard.
 2. Add the outside the area check, and connect a real mail server.
 3. Switch on the AI insights once approved, and suggest limits from dismissal reasons.
 4. After the hackathon: read HCM's live events instead of replaying a day.

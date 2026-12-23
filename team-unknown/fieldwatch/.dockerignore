@@ -2,3 +2,7 @@ target
 .env
 data
 .idea
+# Settings come from the environment, never from a file in the image
+secrets
+.env.*
+!.env.example

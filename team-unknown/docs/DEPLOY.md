@@ -1,12 +1,14 @@
 # Deploying FieldWatch on the hackathon sandbox
 
-The backend is one service in our team's space on the sandbox (`team-unknown`):
+FieldWatch is two services in our team's space on the sandbox (`team-unknown`):
 
-| Service | Folder | Command | Address from other services | Memory |
-|---|---|---|---|---|
-| `api`: the FieldWatch engine (Spring Boot) | `../fieldwatch/` | `hack-deploy api --mem 2Gi` | `http://api:8080` | 2 Gi |
+| Service | Folder | Command | Public address | Address from other services | Memory |
+|---|---|---|---|---|---|
+| `fieldwatch-engine`: the engine (Spring Boot) | `../fieldwatch/` | `hack-deploy fieldwatch-engine --mem 2Gi` | `https://fieldwatch-engine-unknown.hack.digit.org` | `http://fieldwatch-engine:8080` | 2 Gi |
+| `fieldwatch-ui`: the dashboard (React, served by nginx) | `../fieldwatch-ui/` | `hack-deploy fieldwatch-ui --mem 256Mi` | `https://fieldwatch-ui-unknown.hack.digit.org` | `http://fieldwatch-ui:8080` | 256 Mi |
 
-The dashboard will be a second service later.
+The dashboard's nginx passes `/api` and `/health` to `fieldwatch-engine`, so the browser sees one address. nginx looks the
+engine up when it starts, so deploy `fieldwatch-engine` first. Until 23 December the engine ran as `api`; that service is removed.
 
 **Where the data is.** The engine reads HCM's records through `DATABASE_URL` (read only) and keeps flags, the audit trail
 and rule versions in **a schema of its own in the same hackathon database**, with a team login that may write there
@@ -16,13 +18,14 @@ service of our own to run.
 **Until that login exists,** the sandbox still runs the old `db` service (plain Postgres). Do not remove or redeploy it:
 it holds the live flags. If it is lost anyway, start a plain one again with
 `hack-deploy db --image postgres:16-alpine --port 5432 --mem 1Gi --env-file <file with POSTGRES_DB, POSTGRES_USER and POSTGRES_PASSWORD>`
-and redeploy `api`.
+and redeploy `fieldwatch-engine`.
 
 ## What the sandbox gives a service, and what it does not
 
 Checked against the sandbox's `hack` tool on 22 Dec 2026.
 
-- **Four environment variables are always set:** `PORT`, `HCM_URL`, `TEAM` and `DATABASE_URL`. Since 22 December `hack-deploy` also takes `--env KEY=VALUE` and `--env-file FILE` (a file in your home folder, stored as a secret in the cluster). The engine still reads its settings from `secrets/engine.env`, which is built into the image on the sandbox only; moving it to `--env-file` is open problem 1.
+- **Four environment variables are always set:** `PORT`, `HCM_URL`, `TEAM` and `DATABASE_URL`. `hack-deploy` also takes `--env KEY=VALUE` and `--env-file FILE` (a file in your home folder, stored as a secret in the cluster and given to the container as environment variables). We use `--env-file`.
+- **Settings work like in the HCM services.** The images hold no settings. The engine's `application.yml` holds the defaults, and any environment variable overrides them through Spring's relaxed binding, as the Helm `env` of a health service does: for example `FIELDWATCH_DAY`, `SPRING_KAFKA_BOOTSTRAP_SERVERS` or `JAVA_OPTS`. Every variable is listed in `../fieldwatch/.env.example`. The dashboard's nginx reads `FIELDWATCH_ENGINE_URL` (default `http://fieldwatch-engine:8080`) when it starts.
 - **`DATABASE_URL` is the shared read-only hackathon database** (the raw HCM tables, one schema per state). The engine reads the campaign day from it, so no login has to be set for that. It is not our flag store. It is a `postgresql://` URL, not a JDBC URL.
 - **No volumes.** A container keeps its files only until it restarts. That is why flags belong in the hackathon database, not in a container.
 - **No health checks.** `hack-deploy` only waits up to 120 s for the container to start. A crash after that shows up only in `hack-logs`.
@@ -34,7 +37,7 @@ Checked against the sandbox's `hack` tool on 22 Dec 2026.
 
 ## Steps on the sandbox
 
-Do this once per person who deploys. Never commit the `secrets/` files, and never copy them off the sandbox.
+Do this once per person who deploys. Keep the settings file in your home folder, outside the repository: never commit it and never copy it off the sandbox.
 
 ```sh
 ssh <team>@<sandbox host>                 # with the team key; ask the team for both
@@ -43,7 +46,7 @@ cd hcm-hackathon && git switch unknown
 cd team-unknown/docs
 ```
 
-1. **Write the engine settings** in `../fieldwatch/secrets/engine.env`. It is read by `sh`, so wrap any value that contains `$`, spaces or quotes in single quotes:
+1. **Write the engine settings** in `~/fieldwatch-private/engine.env` (`mkdir -m 700 ~/fieldwatch-private` first). One `KEY=VALUE` per line; wrap any value that contains `$`, spaces or quotes in single quotes:
 
    ```sh
    # Our schema in the hackathon database: the host and database are the ones in DATABASE_URL.
@@ -59,7 +62,8 @@ cd team-unknown/docs
    # Users with their own passwords: user_id:bcrypt_hash, comma-separated. tester's password is public, in SUBMISSION.md.
    FIELDWATCH_AUTH_USERS='tester:<hash of the published password>'
    # The addresses the dashboard runs on. It replaces the default, so keep the two localhost entries.
-   # FIELDWATCH_ALLOWED_ORIGINS='https://<dashboard address>,http://localhost:[*],http://127.0.0.1:[*]'
+   FIELDWATCH_ALLOWED_ORIGINS='https://fieldwatch-ui-unknown.hack.digit.org,http://localhost:[*],http://127.0.0.1:[*]'
+   FIELDWATCH_DASHBOARD_URL=https://fieldwatch-ui-unknown.hack.digit.org   # links in alert emails
    FIELDWATCH_SALT=                         # openssl rand -hex 24; changing it later raises every flag again
    FIELDWATCH_TENANT=<state tenant>
    FIELDWATCH_CAMPAIGN=<campaign number>
@@ -69,21 +73,33 @@ cd team-unknown/docs
 2. **Deploy the engine.** It stops at start-up if it cannot reach its database. Its first start creates the tables in our schema.
 
    ```sh
-   (cd ../fieldwatch && hack-deploy api --mem 2Gi)
+   (cd ../fieldwatch && hack-deploy fieldwatch-engine --mem 2Gi --env-file ~/fieldwatch-private/engine.env)
    hack-list                      # shows the addresses
-   hack-logs api                  # follow the engine's log
+   timeout -s INT 15 hack-logs fieldwatch-engine   # the engine's log; hack-logs follows until stopped
    ```
 
-3. **Check it:** open the address that `hack-list` shows for `api`. `/health` should show `"data":"ready"`. `/docs` lists every call.
+3. **Check it:** open the address that `hack-list` shows for `fieldwatch-engine`. `/health` should show `"data":"ready"`. `/docs` lists every call.
    Sign in with `POST /api/login` in `/docs`, as `tester` with the published password; `GET /api/me` shows the tester's block.
    Check that the published password does not open `cm`.
    The demo supervisors are made when the day first loads, only if the `assignment` table is empty.
 
-To update the engine, run `git pull`, then `cd team-unknown/fieldwatch && hack-deploy api --mem 2Gi` again.
+4. **Deploy the dashboard** once the engine runs. Its image builds the site with `VITE_USE_MOCK=false`, so it calls the engine.
+   It needs no secrets. Its one setting, `FIELDWATCH_ENGINE_URL`, defaults to the engine service. The AI comment check stays off: a built site has no AI helper.
+
+   ```sh
+   (cd ../fieldwatch-ui && hack-deploy fieldwatch-ui --mem 256Mi)
+   ```
+
+   Open `https://fieldwatch-ui-unknown.hack.digit.org` and sign in as `tester`. `/health` on that address shows the engine's answer.
+   The engine must list the dashboard's address in `FIELDWATCH_ALLOWED_ORIGINS`, and `FIELDWATCH_DASHBOARD_URL` makes
+   the links in alert emails open it (step 1).
+
+To update the engine, run `git pull`, then `cd team-unknown/fieldwatch && hack-deploy fieldwatch-engine --mem 2Gi --env-file ~/fieldwatch-private/engine.env` again.
+Without `--env-file`, `hack-deploy` keeps the variables of the last deploy. After changing the file, deploy again with it.
+To update the dashboard, `cd team-unknown/fieldwatch-ui && hack-deploy fieldwatch-ui --mem 256Mi`.
 If your `engine.env` is older than this guide, go through step 1 again first: the tester needs its own entry in `FIELDWATCH_AUTH_USERS`,
 and the demo password must not be the published one. Repeat the checks of step 3 after every update.
 
 ## Open problems
 
-1. **Settings are built into the image.** This is only acceptable because the image stays on the sandbox (`hack-deploy` loads it straight into the cluster and never pushes it anywhere). `hack-deploy --env-file` now stores them as a cluster secret instead; switch to it and remove the `secrets/` folder.
-2. **A write login for our schema in the hackathon database.** Until the organisers give it, flags live in the old `db` container and are lost if it restarts. Flags are keyed by rule, worker and day, so the engine raises the same ones again; supervisors' review history cannot be rebuilt.
+1. **A write login for our schema in the hackathon database.** Until the organisers give it, flags live in the old `db` container and are lost if it restarts. Flags are keyed by rule, worker and day, so the engine raises the same ones again; supervisors' review history cannot be rebuilt.
