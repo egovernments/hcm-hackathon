@@ -23,7 +23,9 @@ FROM project_beneficiary b JOIN v_place p ON p.localitycode = b.localitycode LEF
 
 CREATE OR REPLACE VIEW fact_project AS SELECT v.*, c.name AS campaign, c.type AS campaign_type, p.country, p.state, p.lga FROM v_project v JOIN campaign c ON c.id = v.root LEFT JOIN place p ON p.code = v.boundary;
 
--- One row per visit record, with who was visited, the campaign day (by the phone's clock) and any data problem found in it
+-- One row per visit record, with who was visited, the campaign day (by the phone's clock) and any data problem found in it.
+-- duplicate: the child or household was already treated in this cycle, or the same result was entered again on the same day.
+-- A second visit after "absent" or "refused" is not a duplicate, so a treatment on it counts.
 CREATE OR REPLACE TABLE fact_task AS
 WITH t AS (
   SELECT t.*, b.beneficiaryid, epoch_ms(t.clientcreatedtime)::DATE AS date, json_extract_string(t.additionaldetails, '$.reDose') = 'true' AS redose
@@ -46,7 +48,8 @@ SELECT x.id, x.tenantid, x.projectid, x.projectbeneficiaryid, x.addressid, x.sta
   x.latitude, x.longitude, x.locationaccuracy, coalesce(x.childhousehold, h.id) AS householdid, x.beneficiaryid, h.numberofmembers AS members, x.gender,
   CASE WHEN x.campaign_type <> 'SMC' THEN NULL WHEN x.childid IS NULL THEN 'Not known' WHEN x.age_zero THEN 'Age zero' WHEN x.agemonths < 12 THEN '03-11 months' WHEN x.agemonths < 60 THEN '12-59 months' ELSE 'Over 59 months' END AS child_age,
   EXISTS (SELECT 1 FROM side_effect s WHERE s.taskid = x.id AND s.isdeleted = false) AS has_side_effect,
-  row_number() OVER (PARTITION BY x.projectbeneficiaryid, x.cycleid ORDER BY x.clientcreatedtime, x.id) > 1 AS duplicate,
+  coalesce(bool_or(x.status = 'ADMINISTRATION_SUCCESS') OVER (PARTITION BY x.projectbeneficiaryid, x.cycleid ORDER BY x.clientcreatedtime, x.id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), false)
+    OR row_number() OVER (PARTITION BY x.projectbeneficiaryid, x.cycleid, x.date, x.status ORDER BY x.clientcreatedtime, x.id) > 1 AS duplicate,
   x.latitude IS NULL AS missing_gps, h.id IS NOT NULL AND NOT h.has_head AS missing_head,
   x.campaign_type = 'SMC' AND x.childhousehold IS NULL AS missing_household, x.campaign_type = 'SMC' AND x.childid IS NULL AS missing_child,
   x.campaign_type = 'SMC' AND x.childid IS NOT NULL AND x.gender IS NULL AS missing_gender, coalesce(x.age_zero, false) AS age_zero, coalesce(x.agemonths >= 60, false) AS age_over_59

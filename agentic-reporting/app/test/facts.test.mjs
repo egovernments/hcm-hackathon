@@ -14,7 +14,7 @@ test("each visit gets its result, its day and the child's age group on that day"
     "T1 | Treated | Cycle 1 | Day 01 | 12-59 months | CDD-N1", "T2 | Treated | Cycle 1 | Day 01 | 03-11 months | CDD-N1", "T3 | Refused | Cycle 1 | Day 01 | 12-59 months | CDD-N1", "T4 | Treated | Cycle 1 | Day 02 | 12-59 months | CDD-N1",
     "T6 | Treated | Cycle 3 | Day 01 | 12-59 months | CDD-N2", "T7 | Treated | Cycle 3 | Day 01 | Not known | CDD-N2", "T8 | Treated | Cycle 3 | Day 01 | Age zero | CDD-N2", "T9 | Ineligible | Cycle 3 | Day 01 | Over 59 months | CDD-N2"]));
 
-test("only the second record in the same cycle is a duplicate, not the same child in a later cycle", () => is("SELECT id FROM fact_task WHERE duplicate ORDER BY id", ["N3", "T4"]));
+test("a record after a treatment in the same cycle is a duplicate, not the same child in a later cycle", () => is("SELECT id FROM fact_task WHERE duplicate ORDER BY id", ["N3", "T4"]));
 
 test("a record with two problems is in the list of problems twice, and one without any is not there", () => is("SELECT id, severity FROM fact_quality_issue ORDER BY id", [
   "T3/Missing household head | Medium", "T4/Duplicate record | High", "T4/Missing GPS | Low", "T6/Missing gender | Medium", "T6/Missing household link | High", "T7/Missing child record | High", "T8/Age zero | Medium", "T9/Age over 59 months | High", "N3/Duplicate record | High"].sort()));
@@ -73,3 +73,16 @@ test("stock on the way is not received yet", () => is("SELECT waybill, received,
 
 // East: children 1 to 6 were treated in all cycles, 7 in two, 8 to 19 in the first only, 20 never. North: 1 and 2 once (the second visit adds nothing), 3 refused, 6 to 8 once, 9 too old. South: child 1 twice, 2 to 10 once.
 test("in how many cycles each child was treated", () => is("SELECT facility, doses, count(*) FROM fact_child GROUP BY ALL ORDER BY 1, 2", ["East | 1 of 3 cycles | 12", "East | 2 of 3 cycles | 1", "East | 3 of 3 cycles | 6", "East | Never treated | 1", "North | 1 of 3 cycles | 5", "North | Never treated | 2", "South | 1 of 3 cycles | 9", "South | 2 of 3 cycles | 1"]));
+
+// Child K3 refused on day 1 (T3). Then: refused again five minutes later, treated the next day, and refused an hour after that. Child E20 was absent on both days.
+// Household B refused its nets on day 1 (N2) and took them on day 2; its four people are then covered.
+test("a treatment after a refusal counts; only a record after a treatment, or the same result on the same day, is a duplicate", async () => {
+  const again = await smallCampaign([["X1", "K3", "2026-07-02", "10:05", "BENEFICIARY_REFUSED", []], ["X2", "K3", "2026-07-03", "09:00", "ADMINISTRATION_SUCCESS", [["PVAR-SPAQ-12-59", 1]]], ["X3", "K3", "2026-07-03", "10:00", "BENEFICIARY_REFUSED", []],
+    ["X4", "E20", "2026-07-03", "09:00", "BENEFICIARY_ABSENT", []], ["X5", "B", "2026-08-11", "11:00", "ADMINISTRATION_SUCCESS", [["PVAR-ITN", 1, "SCANNED"]]]]);
+  try {
+    assert.deepEqual(await again.list("SELECT id FROM fact_task WHERE duplicate ORDER BY id"), ["N3", "T4", "X1", "X3"]);
+    // day, records, treated, treated without duplicates, not treated (visits, so the refusals stay there), duplicates
+    assert.deepEqual(await again.list("SELECT daynumber, records, treated, treated_once, not_treated, duplicates FROM fact_performance WHERE localitycode = 'N1' AND cycle = 'Cycle 1' ORDER BY 1"), ["1 | 4 | 2 | 2 | 2 | 1", "2 | 3 | 2 | 1 | 1 | 2"]);
+    assert.deepEqual(await again.list("SELECT daynumber, treated_once, people_covered FROM fact_performance WHERE localitycode = 'W1' AND daynumber < 3 ORDER BY 1"), ["1 | 1 | 5", "2 | 2 | 6"]);
+  } finally { again.close(); }
+});
