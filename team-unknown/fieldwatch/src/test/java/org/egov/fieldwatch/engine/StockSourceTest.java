@@ -9,6 +9,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import org.egov.fieldwatch.TestSettings;
 import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.egov.fieldwatch.engine.StockSource.Given;
 import org.egov.fieldwatch.engine.StockSource.Kind;
@@ -43,7 +44,8 @@ class StockSourceTest {
                 CREATE TABLE aa.project_address (projectid text, boundary text);
                 CREATE TABLE aa.stock (id text, tenantid text, productvariantid text, quantity bigint, referenceid text,
                     referenceidtype text, transactiontype text, transactionreason text, sendertype text, senderid text,
-                    receivertype text, receiverid text, additionaldetails jsonb, createdtime bigint, isdeleted boolean, lastmodifiedtime bigint, waybillnumber text);
+                    receivertype text, receiverid text, additionaldetails jsonb, createdtime bigint, isdeleted boolean,
+                    lastmodifiedtime bigint, waybillnumber text, clientreferenceid text);
                 CREATE TABLE aa.project_task (id text, tenantid text, projectid text, status text, clientcreatedby text,
                     additionaldetails jsonb, createdtime bigint, isdeleted boolean,
                     createdby text GENERATED ALWAYS AS (clientcreatedby) STORED);
@@ -71,8 +73,8 @@ class StockSourceTest {
         var properties = new FieldWatchProperties("made-up-salt-for-tests", ZONE, "aa", "CMP-1", LocalDate.of(2026, 6, 12),
                 List.of("three", "four", "five"), List.of(), 0, 0,
                 "postgresql://postgres:postgres@localhost:" + postgres.getPort() + "/postgres");
-        hcm = new HcmDatabase(properties, new CampaignDay(properties));
-        stock = new StockSource(hcm);
+        hcm = new HcmDatabase(properties, new CampaignDay(properties, TestSettings.TUNING), TestSettings.TUNING);
+        stock = new StockSource(hcm, TestSettings.TUNING);
     }
 
     @AfterAll
@@ -139,9 +141,9 @@ class StockSourceTest {
                   {"ProductVariants": [{"productVariantId": "pv2", "quantity": 1}]}]}]}]}}""";
         try {
             admin.sql("UPDATE aa.project SET additionaldetails = ?::jsonb WHERE id = 'root'").param(dose.formatted("1")).update();
-            assertThat(new StockSource(hcm).given()).hasSize(3);
+            assertThat(new StockSource(hcm, TestSettings.TUNING).given()).hasSize(3);
             admin.sql("UPDATE aa.project SET additionaldetails = ?::jsonb WHERE id = 'root'").param(dose.formatted("4")).update();
-            StockSource millilitres = new StockSource(hcm);
+            StockSource millilitres = new StockSource(hcm, TestSettings.TUNING);
             assertThat(millilitres.given()).isEmpty();
             assertThat(millilitres.movements()).isEmpty();
         } finally {
@@ -173,7 +175,7 @@ class StockSourceTest {
             move(admin, "o8", "STAFF", "u1", "WAREHOUSE", "wh", 5, null, "2026-06-07T10:00", "v1"); // no waybill: cannot tell
             move(admin, "o9", "WAREHOUSE", "wh", "STAFF", "u1", 25, "IN_TRANSIT", "2026-06-08T13:00", "v1"); // status not updated,
             receipt("o9", "WB9", "2026-06-09T08:00");                                                      // but received
-            List<Shipment> open = new StockSource(hcm).openShipments();
+            List<Shipment> open = new StockSource(hcm, TestSettings.TUNING).openShipments();
             assertThat(open).extracting(Shipment::route, Shipment::quantity).containsExactly(
                     org.assertj.core.groups.Tuple.tuple(Route.BETWEEN_STORES, 5000L),
                     org.assertj.core.groups.Tuple.tuple(Route.TO_WORKER, 80L),
@@ -203,6 +205,40 @@ class StockSourceTest {
         admin.sql("UPDATE aa.stock SET waybillnumber = ? WHERE id = ?").params(number, id).update();
         admin.sql("INSERT INTO aa.stock (id, tenantid, transactiontype, waybillnumber, createdtime, isdeleted) VALUES (?, 'aa', 'RECEIVED', ?, ?, false)")
                 .params("r" + id, number, at(at).toEpochMilli()).update();
+    }
+
+    /**
+     * Field app v2.1: a CDD who scans the store's QR code saves a RECEIVED record naming the dispatch, and the dispatch stays
+     * IN_TRANSIT. It counts as accepted, unless the scan reached the server only after the day.
+     */
+    @Test
+    void aDispatchACddReceivedByScanningTheQrCodeCountsAsAccepted() {
+        try {
+            move(admin, "c1", "WAREHOUSE", "wh", "STAFF", "u1", 70, "IN_TRANSIT", "2026-06-09T08:00", "v1");
+            move(admin, "c2", "WAREHOUSE", "wh", "STAFF", "u1", 30, "IN_TRANSIT", "2026-06-09T09:00", "v1");
+            admin.sql("UPDATE aa.stock SET clientreferenceid = id WHERE id IN ('c1', 'c2')").update();
+            scan("c1", "2026-06-09T12:00");
+            scan("c2", "2026-06-13T09:00"); // after the day
+            StockSource fresh = new StockSource(hcm, TestSettings.TUNING);
+            assertThat(fresh.movements()).extracting(Movement::status, Movement::quantity).containsExactly(
+                    org.assertj.core.groups.Tuple.tuple("ACCEPTED", 300L),
+                    org.assertj.core.groups.Tuple.tuple("ACCEPTED", 70L),
+                    org.assertj.core.groups.Tuple.tuple("IN_TRANSIT", 30L),
+                    org.assertj.core.groups.Tuple.tuple("IN_TRANSIT", 50L),
+                    org.assertj.core.groups.Tuple.tuple("ACCEPTED", 40L),
+                    org.assertj.core.groups.Tuple.tuple("ACCEPTED", 12L));
+            assertThat(fresh.openShipments()).extracting(Shipment::quantity).containsExactly(30L, 50L);
+        } finally {
+            admin.sql("DELETE FROM aa.stock WHERE id LIKE 'c%' OR id LIKE 'rc%'").update();
+        }
+    }
+
+    /** The RECEIVED record the v2.1 app saves when a CDD scans the QR code of a dispatch. */
+    private static void scan(String dispatch, String at) {
+        admin.sql("INSERT INTO aa.stock (id, tenantid, transactiontype, receivertype, receiverid, additionaldetails, createdtime, isdeleted) "
+                + "VALUES (?, 'aa', 'RECEIVED', 'STAFF', 'u1', ?::jsonb, ?, false)")
+                .params("r" + dispatch, "{\"fields\": [{\"key\": \"dispatchClientReferenceId\", \"value\": \"" + dispatch + "\"}]}",
+                        at(at).toEpochMilli()).update();
     }
 
     @Test

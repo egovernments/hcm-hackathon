@@ -37,11 +37,16 @@ class PlantedCampaignTest {
     private static final String GIVEN = "ADMINISTRATION_SUCCESS";
 
     private static EmbeddedPostgres postgres;
+    private static final List<Object[]> PLACES = new ArrayList<>();
+    private static final List<Object[]> HOMES = new ArrayList<>();
     private static final Map<String, List<String>> EXPECTED = new TreeMap<>();
     private static final List<Object[]> TASKS = new ArrayList<>(), PACKS = new ArrayList<>(), STOCK = new ArrayList<>();
 
     @Autowired EngineRunner engine;
     @Autowired JdbcClient flags;
+
+    /** Packs counted in the warehouse of an area, where the records say 1,000. */
+    private static final Map<String, Integer> COUNTS = new TreeMap<>();
 
     @DynamicPropertySource
     static void settings(DynamicPropertyRegistry registry) throws IOException {
@@ -98,6 +103,27 @@ class PlantedCampaignTest {
         one(four, START + 22 * HOUR - 1);
         one(four, START + 5 * HOUR);
 
+        // Many homes at one spot: more than 20, and more than half of the worker's day
+        homes(worker("21 of 31 homes at one spot", "R-SPOT-01"), 21, 0);
+        homes(worker("exactly 20 homes at one spot"), 20, 0);
+        homes(worker("30 of 60 homes at one spot"), 30, 20);
+        String self = worker("registered the 21 homes at this spot too", "R-SPOT-01"), neighbours = worker("others registered the 21 homes at this spot");
+        homes(self, 21, 0);
+        homes(neighbours, 21, 0);
+        HOMES.add(new Object[] {self, self});
+        HOMES.add(new Object[] {neighbours, self});
+        stuck(worker("one position 21 times, a home every 90 seconds"), 90_000);
+        stuck(worker("one position 21 times, a home every 89 seconds", "R-SPOT-01"), 89_000);
+        for (int i = 0; i < 7; i++) homes(worker("from home to home " + i), 0, 5); // so the usual worker of this block does walk
+        for (int i = 0; i < 5; i++) { // a school day: everyone in block b4 stays at one spot
+            String name = named("the whole block stays at one spot " + i);
+            for (int home = 0; home < 25; home++) {
+                long at = START + 9 * HOUR + home * 5 * MINUTE;
+                task(name, "h1", name + at, GIVEN, at, at + HOUR, "1", 0);
+                PLACES.add(new Object[] {name + at, 12.5});
+            }
+        }
+
         // Late or missing sync: over 24 hours, or nothing sent all day while others in the block worked
         task(worker("a record took over 24 hours", "R-SYNC-01"), "f1", "slow", GIVEN, START + 12 * HOUR + 1, START + 36 * HOUR + 2, "1", 1);
         task(worker("a record took exactly 24 hours"), "f1", "slow2", GIVEN, START + 12 * HOUR + 1, START + 36 * HOUR + 1, "1", 1);
@@ -132,9 +158,13 @@ class PlantedCampaignTest {
         String unused = named("received 50 and gave none", "R-LOAD-02");
         move(unused, 50, "ACCEPTED", START - 9 * DAY);
 
+        // Warehouse count: more than 5% and more than 10 packs away from the records
+        COUNTS.put("e2", 949); // of 1,000, in an area with enough visits
+        COUNTS.put("f1", 950);
+
         // Coverage: the round began yesterday, so 40% of the target is expected. More than 20% of that has to be missing.
         cover("e1", 158, "R-SKIP-01"); // 158 of 200 expected
-        cover("e2", 160);
+        cover("e2", 160, "R-COUNT-01");
         cover("e3", 0, "R-SKIP-01");
         EXPECTED.put("d1/b1/f1/", List.of());
     }
@@ -189,6 +219,47 @@ class PlantedCampaignTest {
         }
     }
 
+    /** Homes at one spot, and others 110 metres apart, five minutes from one to the next. */
+    private static void homes(String worker, int atSpot, int elsewhere) {
+        for (int i = 0; i < atSpot + elsewhere; i++) {
+            long at = START + 13 * HOUR + i * 5 * MINUTE;
+            one(worker, at);
+            PLACES.add(new Object[] {worker + at, i < atSpot ? 10.5 + i * 0.000001 : 11 + i * 0.001});
+        }
+    }
+
+    /** A phone that gives the very same position for 21 homes. */
+    private static void stuck(String worker, long apart) {
+        for (int i = 0; i < 21; i++) {
+            long at = START + 13 * HOUR + i * apart;
+            one(worker, at);
+            PLACES.add(new Object[] {worker + at, 10.5});
+        }
+    }
+
+    /** Where each home is, and area h1 for the school day. */
+    private static void plantPlaces(JdbcTemplate db) {
+        db.execute("""
+                CREATE TABLE aa.address (id text, latitude double precision, longitude double precision);
+                CREATE TABLE aa.household_member (householdclientreferenceid text, individualclientreferenceid text, isdeleted boolean);
+                CREATE TABLE aa.household (clientreferenceid text, addressid text, clientcreatedby text, clientcreatedtime bigint);
+                CREATE TABLE IF NOT EXISTS aa.project_beneficiary (clientreferenceid text, beneficiaryclientreferenceid text);
+                INSERT INTO boundary_relationship VALUES ('aa', 'ADMIN', 'h1', 'c|s1|d1|b4');
+                INSERT INTO aa.project VALUES ('h1', 'aa', 'root.h1', '{}');
+                INSERT INTO aa.project_address VALUES ('h1', 'h1');
+                UPDATE aa.project_task SET addressid = projectbeneficiaryclientreferenceid;
+                INSERT INTO aa.project_beneficiary
+                SELECT DISTINCT projectbeneficiaryclientreferenceid, projectbeneficiaryclientreferenceid FROM aa.project_task""");
+        db.batchUpdate("INSERT INTO aa.address VALUES (?, ?, 7.5)", PLACES);
+        db.update("INSERT INTO aa.address VALUES ('spot', 10.50001, 7.50001)");
+        for (Object[] home : HOMES) { // every home this worker visited, registered at the spot yesterday by the second name
+            db.update("INSERT INTO aa.household_member SELECT DISTINCT 'home of ' || projectbeneficiaryclientreferenceid,"
+                    + " projectbeneficiaryclientreferenceid, false FROM aa.project_task WHERE clientcreatedby = ?", home[0]);
+            db.update("INSERT INTO aa.household SELECT DISTINCT 'home of ' || projectbeneficiaryclientreferenceid, 'spot', ?, ?::bigint"
+                    + " FROM aa.project_task WHERE clientcreatedby = ?", home[1], START - DAY, home[0]);
+        }
+    }
+
     private static void task(String worker, String area, String child, String status, long phone, long server, String dose, int packs) {
         String id = "t" + TASKS.size();
         TASKS.add(new Object[] {id, area, status, worker, child, phone, server,
@@ -224,16 +295,20 @@ class PlantedCampaignTest {
                 CREATE TABLE aa.project_address (projectid text, boundary text);
                 CREATE TABLE aa.project_target (projectid text, beneficiarytype text, targetno bigint, isdeleted boolean);
                 CREATE TABLE aa.project_task (id text, tenantid text, projectid text, status text, clientcreatedby text, createdby text,
-                    projectbeneficiaryclientreferenceid text, clientcreatedtime bigint, createdtime bigint, additionaldetails jsonb, isdeleted boolean);
+                    projectbeneficiaryclientreferenceid text, clientcreatedtime bigint, createdtime bigint, additionaldetails jsonb, isdeleted boolean, addressid text);
                 CREATE TABLE aa.task_resource (id text, tenantid text, taskid text, productvariantid text, quantity numeric, isdelivered boolean,
                     createdtime bigint, createdby text, isdeleted boolean);
                 CREATE TABLE aa.stock (tenantid text, productvariantid text, referenceidtype text, transactiontype text, referenceid text, sendertype text,
                     receivertype text, receiverid text, senderid text, quantity bigint, createdtime bigint, additionaldetails jsonb, isdeleted boolean,
-                    lastmodifiedtime bigint, waybillnumber text);
+                    lastmodifiedtime bigint, waybillnumber text, clientreferenceid text);
                 INSERT INTO aa.eg_cm_campaign_details VALUES ('aa', 'CMP-1', 'root', 'ADMIN'), ('aa', 'CMP-2', 'root2', 'ADMIN');
                 INSERT INTO aa.project VALUES ('root', 'aa', NULL, '{}'), ('other', 'aa', 'root2.other', '{}');
                 INSERT INTO aa.project_address VALUES ('other', 'f1');
+                CREATE TABLE aa.stock_reconciliation_log (tenantid text, referenceidtype text, referenceid text, facilityid text,
+                    productvariantid text, calculatedcount int, physicalrecordedcount int, createdtime bigint, isdeleted boolean);
                 """).update();
+        COUNTS.forEach((area, counted) -> hcm.sql("INSERT INTO aa.stock_reconciliation_log VALUES ('aa', 'PROJECT', ?, 'store', 'P1', 1000, ?, ?, false)")
+                .params(area, counted, START + 17 * HOUR).update());
         Map<String, Integer> targets = Map.of("e1", 500, "e2", 500, "e3", 500, "f1", 10, "g1", 10);
         Map<String, String> blocks = Map.of("e", "b3", "f", "b1", "g", "b2");
         targets.forEach((area, target) -> {
@@ -247,6 +322,7 @@ class PlantedCampaignTest {
                 INSERT INTO aa.project_task (id, tenantid, projectid, status, clientcreatedby, projectbeneficiaryclientreferenceid,
                     clientcreatedtime, createdtime, additionaldetails) VALUES (?, 'aa', ?, ?, ?, ?, ?, ?, ?::jsonb)""", TASKS);
         db.update("UPDATE aa.project_task SET createdby = clientcreatedby");
+        plantPlaces(db);
         db.batchUpdate("""
                 INSERT INTO aa.task_resource (taskid, tenantid, productvariantid, isdelivered, quantity, createdtime, createdby)
                 VALUES (?, 'aa', 'P1', true, ?, ?, ?)""", PACKS);

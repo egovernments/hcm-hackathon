@@ -13,6 +13,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.egov.fieldwatch.config.FieldWatchProperties;
+import org.egov.fieldwatch.config.TuningProperties;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -61,15 +62,18 @@ public class HcmDatabase {
 
     private final FieldWatchProperties properties;
     private final CampaignDay day;
+    private final TuningProperties.Hcm tuning;
     /** All teams share that database, so it gets a rest after a failed read. */
-    Duration rest = Duration.ofMinutes(1);
+    Duration rest;
     private volatile Instant restUntil = Instant.MIN;
     private HikariDataSource pool;
     private Map<String, String> areas;
 
-    HcmDatabase(FieldWatchProperties properties, CampaignDay day) {
+    HcmDatabase(FieldWatchProperties properties, CampaignDay day, TuningProperties tuning) {
         this.properties = properties;
         this.day = day;
+        this.tuning = tuning.hcm();
+        this.rest = this.tuning.restAfterFailure();
     }
 
     /** SQL that hashes an id column inside the database. Never select a real id. */
@@ -134,7 +138,7 @@ public class HcmDatabase {
                 "replay_end", day.end().toEpochMilli());
         HikariDataSource source = pool();
         JdbcTemplate template = new JdbcTemplate(source);
-        template.setFetchSize(20_000);
+        template.setFetchSize(tuning.fetchSize());
         JdbcClient db = JdbcClient.create(template);
         TransactionTemplate readOnly = new TransactionTemplate(new DataSourceTransactionManager(source));
         readOnly.setReadOnly(true);
@@ -142,8 +146,8 @@ public class HcmDatabase {
         try {
             // Set for this transaction only, because the server's pooler hands the connection to others afterwards.
             return readOnly.execute(tx -> {
-                db.sql("SELECT set_config('search_path', ?, true), set_config('statement_timeout', '60s', true)")
-                        .param(schema() + ", public").query().singleRow();
+                db.sql("SELECT set_config('search_path', ?, true), set_config('statement_timeout', ?, true)")
+                        .param(schema() + ", public").param(tuning.statementTimeout().toMillis() + "ms").query().singleRow();
                 return db.sql(sql).params(values).params(more).query(row).list();
             });
         } catch (DataAccessException | TransactionException e) {
@@ -161,12 +165,12 @@ public class HcmDatabase {
 
     // Not a Spring bean: a second DataSource bean would switch off the one for our own database.
     private synchronized HikariDataSource pool() {
-        if (pool == null) pool = open(properties.databaseUrl());
+        if (pool == null) pool = open(properties.databaseUrl(), tuning);
         return pool;
     }
 
     /** Opens a small pool from postgresql://user:password@host:port/database. Errors never show the address, it holds a password. */
-    static HikariDataSource open(String url) {
+    static HikariDataSource open(String url, TuningProperties.Hcm tuning) {
         Matcher m = URL.matcher(url.trim());
         if (!m.matches()) throw new IllegalStateException("DATABASE_URL must look like postgresql://user:password@host:5432/database");
         HikariDataSource pool = new HikariDataSource();
@@ -175,14 +179,14 @@ public class HcmDatabase {
         pool.setUsername(decode(m.group(1)));
         pool.setPassword(decode(m.group(2)));
         pool.addDataSourceProperty("prepareThreshold", "0"); // named statements do not survive a pooler
-        pool.addDataSourceProperty("socketTimeout", "90"); // longer than statement_timeout, for a connection that was cut silently
+        pool.addDataSourceProperty("socketTimeout", String.valueOf(tuning.socketTimeout().toSeconds()));
         pool.setReadOnly(true);
         pool.setAutoCommit(false);
-        // The whole team shares 20 connections, so take few and give them back when idle.
-        pool.setMaximumPoolSize(2);
+        // All teams share that database, so take few connections and give them back when idle.
+        pool.setMaximumPoolSize(tuning.poolSize());
         pool.setMinimumIdle(0);
-        pool.setIdleTimeout(30_000);
-        pool.setConnectionTimeout(15_000);
+        pool.setIdleTimeout(tuning.idleTimeout().toMillis());
+        pool.setConnectionTimeout(tuning.connectionTimeout().toMillis());
         return pool;
     }
 

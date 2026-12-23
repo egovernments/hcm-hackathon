@@ -20,9 +20,6 @@ import org.springframework.stereotype.Component;
 @Component
 public class AlertSender {
     private static final Logger log = LoggerFactory.getLogger(AlertSender.class);
-    private static final Duration[] RETRY = {Duration.ofMinutes(1), Duration.ofMinutes(5), Duration.ofMinutes(15)};
-    private static final int EMAILS_PER_RUN = 20;
-    private static final int LINES_PER_DIGEST = 50;
 
     private record Alert(long id, long flagId, String recipient, int level, int attempts, String severity,
                          String title, String area, BigDecimal measured, BigDecimal threshold) {
@@ -35,11 +32,17 @@ public class AlertSender {
     private final JdbcClient db;
     private final EmailChannel email;
     private final String dashboard;
+    private final List<Duration> retry;
+    private final int emailsPerRun;
+    private final int linesPerDigest;
 
     AlertSender(JdbcClient db, EmailChannel email, AlertProperties properties) {
         this.db = db;
         this.email = email;
         this.dashboard = properties.dashboardUrl().replaceAll("/+$", "");
+        this.retry = List.copyOf(properties.retry());
+        this.emailsPerRun = properties.emailsPerRun();
+        this.linesPerDigest = properties.linesPerDigest();
     }
 
     /** campaignNow decides what is due. realNow is used only for retries. Returns how many emails were handed over. */
@@ -60,7 +63,7 @@ public class AlertSender {
                 .collect(Collectors.groupingBy(Alert::group, LinkedHashMap::new, Collectors.toList()));
         int sent = 0;
         for (List<Alert> group : groups.values()) {
-            if (sent == EMAILS_PER_RUN) break;
+            if (sent == emailsPerRun) break;
             List<Long> ids = group.stream().map(Alert::id).toList();
             try {
                 email.send(group.get(0).recipient(), subject(group), body(group));
@@ -78,10 +81,10 @@ public class AlertSender {
     }
 
     private void retryLater(List<Long> ids, int failedBefore, Instant realNow) {
-        boolean giveUp = failedBefore >= RETRY.length;
+        boolean giveUp = failedBefore >= retry.size();
         db.sql("UPDATE outbox SET state = :state, attempts = :attempts, retry_at = :retry::timestamptz WHERE id IN (:ids)")
                 .param("state", giveUp ? "FAILED" : "PENDING").param("attempts", failedBefore + 1)
-                .param("retry", giveUp ? null : realNow.plus(RETRY[failedBefore]).atOffset(ZoneOffset.UTC))
+                .param("retry", giveUp ? null : realNow.plus(retry.get(failedBefore)).atOffset(ZoneOffset.UTC))
                 .param("ids", ids).update();
     }
 
@@ -93,10 +96,10 @@ public class AlertSender {
     }
 
     private String body(List<Alert> group) {
-        String flags = group.stream().limit(LINES_PER_DIGEST).map(a -> a.title() + "\nArea: " + a.area()
+        String flags = group.stream().limit(linesPerDigest).map(a -> a.title() + "\nArea: " + a.area()
                 + "\nMeasured: " + plain(a.measured()) + ", limit: " + plain(a.threshold())
                 + "\n" + dashboard + "/flags/" + a.flagId()).collect(Collectors.joining("\n\n"));
-        int more = group.size() - LINES_PER_DIGEST;
+        int more = group.size() - linesPerDigest;
         return (group.get(0).level() > 1 ? "This flag was not handled in time and now needs you.\n\n" : "") + flags
                 + (more > 0 ? "\n\nAnd " + more + " more: " + dashboard + "/" : "")
                 + "\n\nA flag is a reason to check, not proof of wrongdoing.";

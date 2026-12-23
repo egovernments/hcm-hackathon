@@ -2,9 +2,12 @@ package org.egov.fieldwatch.engine;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.egov.fieldwatch.config.TuningProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -22,6 +25,9 @@ import org.springframework.stereotype.Component;
  * status is still IN_TRANSIT at the end of the day, or it has no status but a waybill, and no RECEIVED record with that waybill
  * reached the server by then. HCM keeps only the latest status, so a shipment confirmed after the day (lastModifiedTime)
  * counts as open on it. An older-app shipment without a waybill (returns) cannot be matched to its receipt, so it is left out.</li>
+ * <li>Scan to receive (field app v2.1): a CDD who scans the store's QR code saves a RECEIVED record that names the dispatch in
+ * additionalFields.dispatchClientReferenceId, and the dispatch itself stays IN_TRANSIT. Such a dispatch counts as accepted, as
+ * the app itself counts it (StockCalculationUtils.claimedInboundDispatchRefs).</li>
  * <li>Given out (HCM project service): task resources marked delivered. One pack covers a child's whole course, so only the
  * first dose (doseIndex 1) uses stock. A record without doseIndex, such as a redose or a single-visit campaign, uses stock too.
  * cycleIndex says the round; without it, the record belongs to round 1.</li>
@@ -32,7 +38,6 @@ import org.springframework.stereotype.Component;
 @Component
 public class StockSource {
     /** How far back from the campaign day records are read. Longer than any campaign we replay. */
-    static final int LOOKBACK_DAYS = 120;
 
     public enum Kind { ISSUE, RETURN }
 
@@ -51,11 +56,12 @@ public class StockSource {
      */
     public record Shipment(Route route, String workerRef, String areaPath, String product, long quantity, Instant sentAt) {}
 
-    private static final String FROM = ":day_start - " + LOOKBACK_DAYS + " * 86400000::bigint";
+    // {lookback_days} is set from fieldwatch.tuning.stock.lookback-days when the source is made.
+    private static final String FROM = ":day_start - {lookback_days} * 86400000::bigint";
 
     private static final String OPEN_SHIPMENTS = """
             SELECT s.sendertype, s.receivertype, %s AS worker, s.referenceid AS project, s.productvariantid AS product,
-                   s.quantity, s.createdtime
+                   s.quantity, s.createdtime, s.clientreferenceid
             FROM stock s
             CROSS JOIN LATERAL (SELECT jsonb_path_query_first(s.additionaldetails,
                    '$.fields[*] ? (@.key == "status").value') #>> '{}' AS status) st
@@ -78,7 +84,7 @@ public class StockSource {
                    CASE WHEN s.sendertype = 'WAREHOUSE' THEN 'ISSUE' ELSE 'RETURN' END AS kind,
                    coalesce(jsonb_path_query_first(s.additionaldetails,
                         '$.fields[*] ? (@.key == "status").value') #>> '{}', 'ACCEPTED') AS status,
-                   s.quantity, s.createdtime
+                   s.quantity, s.createdtime, s.clientreferenceid
             FROM stock s
             WHERE s.tenantid = :tenant AND NOT coalesce(s.isdeleted, false) AND s.referenceidtype = 'PROJECT'
               AND s.transactiontype = 'DISPATCHED' AND s.quantity > 0
@@ -86,6 +92,16 @@ public class StockSource {
                 OR (s.sendertype = 'STAFF' AND s.receivertype = 'WAREHOUSE' AND s.senderid <> ''))
               AND s.createdtime >= %s AND s.createdtime < :day_end
             """.formatted(HcmDatabase.hashed("CASE WHEN s.sendertype = 'WAREHOUSE' THEN s.receiverid ELSE s.senderid END", "W"), FROM);
+
+    /** Dispatches that a v2.1 receipt names, received by the end of the day. */
+    private static final String SCAN_RECEIPTS = """
+            SELECT DISTINCT jsonb_path_query_first(additionaldetails,
+                   '$.fields[*] ? (@.key == "dispatchClientReferenceId").value') #>> '{}' AS dispatch
+            FROM stock
+            WHERE tenantid = :tenant AND transactiontype = 'RECEIVED' AND NOT coalesce(isdeleted, false)
+              AND createdtime >= %s AND createdtime < :day_end
+              AND jsonb_path_exists(additionaldetails, '$.fields[*] ? (@.key == "dispatchClientReferenceId")')
+            """.formatted(FROM);
 
     // Hashing after grouping keeps the query well under the 60 second limit on a whole campaign.
     private static final String GIVEN = """
@@ -118,18 +134,29 @@ public class StockSource {
                 '$.projectType.cycles[*].deliveries[*].doseCriteria[*].ProductVariants[*] ? (@.quantity.double() > 1)') AS v
             WHERE c.tenantid = :tenant AND c.campaignnumber = :campaign""";
     /** Up to four months of records, so a big state is read in small parts. With 300 accounts one part took over 60 seconds. */
-    private static final int GROUP = 100;
 
     private static final Logger log = LoggerFactory.getLogger(StockSource.class);
 
     private final HcmDatabase hcm;
+    private final int accountsPerQuery;
+    private final String openShipmentsSql;
+    private final String movementsSql;
+    private final String scanReceiptsSql;
+    private final String givenSql;
     private Set<String> notInPacks;
+    private Set<String> scanReceived;
     private List<Movement> movements;
     private List<Given> given;
     private List<Shipment> openShipments;
 
-    StockSource(HcmDatabase hcm) {
+    StockSource(HcmDatabase hcm, TuningProperties tuning) {
         this.hcm = hcm;
+        this.accountsPerQuery = tuning.stock().accountsPerQuery();
+        String days = String.valueOf(tuning.stock().lookbackDays());
+        this.openShipmentsSql = OPEN_SHIPMENTS.replace("{lookback_days}", days);
+        this.movementsSql = MOVEMENTS.replace("{lookback_days}", days);
+        this.scanReceiptsSql = SCAN_RECEIPTS.replace("{lookback_days}", days);
+        this.givenSql = GIVEN.replace("{lookback_days}", days);
     }
 
     /** Issues and returns of this campaign's workers, oldest first. */
@@ -151,10 +178,11 @@ public class StockSource {
     }
 
     private List<Shipment> loadOpenShipments(Map<String, String> areas) {
+        Set<String> received = scanReceived();
         List<Shipment> found = new ArrayList<>();
-        hcm.query(OPEN_SHIPMENTS, (rs, n) -> {
+        hcm.query(openShipmentsSql, (rs, n) -> {
             String area = areas.get(rs.getString("project"));
-            if (area == null) return null;
+            if (area == null || received.contains(rs.getString("clientreferenceid"))) return null;
             Route route = "STAFF".equals(rs.getString("receivertype")) ? Route.TO_WORKER
                     : "STAFF".equals(rs.getString("sendertype")) ? Route.RETURN_TO_STORE : Route.BETWEEN_STORES;
             found.add(new Shipment(route, route == Route.BETWEEN_STORES ? null : rs.getString("worker"), area, rs.getString("product"),
@@ -162,6 +190,18 @@ public class StockSource {
             return null;
         });
         return found;
+    }
+
+    /** Dispatches received by scanning the store's QR code (v2.1), whose own status was never updated. */
+    private Set<String> scanReceived() {
+        if (scanReceived == null) {
+            // A HashSet, because older dispatches have no client reference and an immutable set refuses to look up null.
+            Set<String> refs = new HashSet<>(hcm.query(scanReceiptsSql, (rs, n) -> rs.getString("dispatch")));
+            refs.remove(null);
+            scanReceived = Collections.unmodifiableSet(refs);
+            if (!scanReceived.isEmpty()) log.info("{} dispatch(es) were received by scanning a QR code", scanReceived.size());
+        }
+        return scanReceived;
     }
 
     private Set<String> notInPacks() {
@@ -173,13 +213,14 @@ public class StockSource {
     }
 
     private List<Movement> loadMovements(Map<String, String> areas) {
-        Set<String> skip = notInPacks();
+        Set<String> skip = notInPacks(), received = scanReceived();
         List<Movement> found = new ArrayList<>();
-        hcm.query(MOVEMENTS + " ORDER BY s.createdtime", (rs, n) -> {
+        hcm.query(movementsSql + " ORDER BY s.createdtime", (rs, n) -> {
             String area = areas.get(rs.getString("project")), product = rs.getString("product");
             if (area != null && !skip.contains(product)) {
+                String status = received.contains(rs.getString("clientreferenceid")) ? "ACCEPTED" : rs.getString("status");
                 found.add(new Movement(rs.getString("worker"), area, product, Kind.valueOf(rs.getString("kind")),
-                        rs.getString("status"), Math.round(rs.getDouble("quantity")), Instant.ofEpochMilli(rs.getLong("createdtime"))));
+                        status, Math.round(rs.getDouble("quantity")), Instant.ofEpochMilli(rs.getLong("createdtime"))));
             }
             return null;
         });
@@ -189,7 +230,7 @@ public class StockSource {
     private List<Given> loadGiven(Map<String, String> areas) {
         Set<String> skip = notInPacks();
         List<Given> found = new ArrayList<>();
-        hcm.queryByAccount(GIVEN, GROUP, (rs, n) -> {
+        hcm.queryByAccount(givenSql, accountsPerQuery, (rs, n) -> {
             String area = areas.get(rs.getString("project")), product = rs.getString("product");
             if (area != null && !skip.contains(product)) {
                 found.add(new Given(rs.getString("worker"), area, product, cycle(rs.getString("cycle")),

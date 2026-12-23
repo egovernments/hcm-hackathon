@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
+import org.egov.fieldwatch.config.TuningProperties;
 import org.springframework.stereotype.Component;
 
 /**
@@ -29,23 +30,26 @@ public class SyncSource {
             FROM unnest(:accounts) AS account(id) CROSS JOIN LATERAL (
                 SELECT clientcreatedby, projectid, clientcreatedtime, createdtime FROM project_task
                 WHERE tenantid = :tenant AND createdby = account.id AND clientcreatedby <> ''
-                  AND createdtime >= :day_start - 2 * 86400000 AND createdtime <= :replay_end -- server time, the indexed column
+                  AND createdtime >= :day_start - {days_before} * 86400000 AND createdtime <= :replay_end -- server time, the indexed column
                 OFFSET 0) AS task
             GROUP BY 1, 2
             """.formatted(HcmDatabase.hashed("clientcreatedby", "W"));
 
-    private static final int GROUP = 2_000;
 
     private record Row(String worker, String project, boolean workedBefore, Long lastBefore, List<Long> syncs) {}
 
     private final HcmDatabase hcm;
+    private final String sql;
+    private final int accountsPerQuery;
     private Map<String, Worker> workers;
 
-    SyncSource(HcmDatabase hcm) {
+    SyncSource(HcmDatabase hcm, TuningProperties tuning) {
         this.hcm = hcm;
+        this.sql = SQL.replace("{days_before}", String.valueOf(tuning.sync().daysBefore()));
+        this.accountsPerQuery = tuning.sync().accountsPerQuery();
     }
 
-    /** Every worker of this campaign who had a record arrive from two days before the day to the end of the replay. */
+    /** Every worker of this campaign who had a record arrive from sync.days-before days before the day to the end of the replay. */
     public synchronized Map<String, Worker> workers() {
         if (workers == null) workers = Map.copyOf(load());
         return workers;
@@ -54,7 +58,7 @@ public class SyncSource {
     private Map<String, Worker> load() {
         Map<String, String> areas = hcm.areas();
         Map<String, Worker> merged = new HashMap<>();
-        for (Row row : hcm.queryByAccount(SQL, GROUP, (rs, n) -> new Row(rs.getString("worker"), rs.getString("projectid"),
+        for (Row row : hcm.queryByAccount(sql, accountsPerQuery, (rs, n) -> new Row(rs.getString("worker"), rs.getString("projectid"),
                 rs.getBoolean("worked_before"), (Long) rs.getObject("last_before", Long.class), millis(rs.getArray("syncs"))))) {
             String area = areas.get(row.project());
             if (area == null) continue; // another campaign

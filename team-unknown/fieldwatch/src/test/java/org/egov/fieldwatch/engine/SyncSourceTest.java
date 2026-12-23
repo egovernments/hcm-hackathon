@@ -10,6 +10,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
+import org.egov.fieldwatch.TestSettings;
 import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -56,8 +57,8 @@ class SyncSourceTest {
         var properties = new FieldWatchProperties("made-up-salt-for-tests", ZONE, "aa", "CMP-1", LocalDate.of(2026, 1, 15),
                 List.of("three", "four", "five"), List.of(), 0, 0,
                 "postgresql://postgres:postgres@localhost:" + postgres.getPort() + "/postgres");
-        hcm = new HcmDatabase(properties, new CampaignDay(properties));
-        workers = new SyncSource(hcm).workers();
+        hcm = new HcmDatabase(properties, new CampaignDay(properties, TestSettings.TUNING), TestSettings.TUNING);
+        workers = new SyncSource(hcm, TestSettings.TUNING).workers();
     }
 
     @AfterAll

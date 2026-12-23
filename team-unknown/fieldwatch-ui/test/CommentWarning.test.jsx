@@ -1,0 +1,110 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
+let aiOn = false;
+vi.mock("../src/services/ai.js", () => ({
+  aiStatusQuery: { queryKey: ["ai-status"], queryFn: async () => ({ enabled: aiOn }), staleTime: Infinity, retry: false },
+  askAi: vi.fn(),
+}));
+const { askAi } = await import("../src/services/ai.js");
+const { remember } = await import("../src/services/commentCheck.js");
+const { TransitionDialog } = await import("../src/components/TransitionDialog.jsx");
+const { FieldWatchService: S } = await import("../src/services/fieldwatch/FieldWatchService.js");
+
+const FLAG = { id: 7, row_version: 3, context: {}, title: "Deliveries at unusual hours", rule: { id: "R-HOURS-01" }, allowed_actions: ["DISMISS", "CLOSE"] };
+
+beforeEach(() => {
+  sessionStorage.clear();
+  aiOn = false;
+  vi.spyOn(S, "me").mockResolvedValue({ user_id: "u1" });
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  askAi.mockReset();
+});
+
+function open(action) {
+  const onClose = vi.fn();
+  render(<QueryClientProvider client={new QueryClient()}><TransitionDialog flag={FLAG} action={action} onClose={onClose} /></QueryClientProvider>);
+  return onClose;
+}
+const type = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const submit = () => fireEvent.submit(document.getElementById("fw-transition"));
+
+test("a vague note is held back with a warning; the next press saves it anyway", async () => {
+  aiOn = true;
+  askAi.mockResolvedValue({ comments: [{ field: "note", verdict: "too_vague", reason: "Say what showed it was a GPS error." }] });
+  const send = vi.spyOn(S, "transition").mockResolvedValue(FLAG);
+  const onClose = open("DISMISS");
+  await screen.findByText(/Claude checks that each comment fits/);
+  fireEvent.click(screen.getByLabelText("GPS error"));
+  type(/Note/, "ok");
+  submit();
+  await screen.findByText("Too vague.");
+  expect(screen.getByText(/Say what showed it was a GPS error/)).toBeTruthy();
+  expect(screen.getByLabelText(/Note/).getAttribute("aria-describedby")).toMatch(/-warn/);
+  expect(send).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: "Dismiss anyway" })).toBeTruthy();
+
+  submit();
+  await waitFor(() => expect(onClose).toHaveBeenCalled());
+  expect(send).toHaveBeenCalledWith(7, { action: "DISMISS", row_version: 3, reason_code: "GPS_ERROR", note: "ok" });
+  expect(askAi).toHaveBeenCalledTimes(1);
+});
+
+test("changing the comment clears the warning and checks it again", async () => {
+  aiOn = true;
+  askAi
+    .mockResolvedValueOnce({ comments: [{ field: "outcome", verdict: "doesnt_fit", reason: "Say what changed for the early deliveries." }] })
+    .mockResolvedValueOnce({ comments: [{ field: "outcome", verdict: "fits", reason: "" }] });
+  const send = vi.spyOn(S, "transition").mockResolvedValue(FLAG);
+  const onClose = open("CLOSE");
+  type(/Outcome/, "Stock was recounted.");
+  submit();
+  await screen.findByText("Doesn't fit this flag.");
+  type(/Outcome/, "The team lead moved the start to 05:30; no early deliveries since.");
+  expect(screen.queryByText("Doesn't fit this flag.")).toBeNull();
+  expect(screen.getByRole("button", { name: "Close" })).toBeTruthy();
+  submit();
+  await waitFor(() => expect(onClose).toHaveBeenCalled());
+  expect(askAi).toHaveBeenCalledTimes(2);
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+test("the same text as on another flag is caught without AI", async () => {
+  remember("u1", 4, ["GPS jumped to the next ward"]);
+  const send = vi.spyOn(S, "transition").mockResolvedValue(FLAG);
+  open("DISMISS");
+  await waitFor(() => expect(S.me).toHaveBeenCalled());
+  fireEvent.click(screen.getByLabelText("GPS error"));
+  type(/Note/, "gps jumped to the next ward.");
+  submit();
+  await screen.findByText("Used before.");
+  expect(screen.getByText(/same text on flag #4/)).toBeTruthy();
+  expect(askAi).not.toHaveBeenCalled();
+  expect(send).not.toHaveBeenCalled();
+});
+
+test("a saved comment is remembered, so reusing it on another flag warns", async () => {
+  vi.spyOn(S, "transition").mockResolvedValue(FLAG);
+  const onClose = open("CLOSE");
+  await waitFor(() => expect(S.me).toHaveBeenCalled());
+  type(/Outcome/, "Retrained the worker on the sync button.");
+  submit();
+  await waitFor(() => expect(onClose).toHaveBeenCalled());
+  const { usedOn } = await import("../src/services/commentCheck.js");
+  expect(usedOn("u1", 9, "Retrained the worker on the sync button")).toBe(7);
+});
+
+test("if Claude cannot answer, the step is saved anyway", async () => {
+  aiOn = true;
+  askAi.mockRejectedValue(new Error("Claude is not answering right now."));
+  const send = vi.spyOn(S, "transition").mockResolvedValue(FLAG);
+  const onClose = open("CLOSE");
+  type(/Outcome/, "Retrained the worker on the sync button.");
+  submit();
+  await waitFor(() => expect(onClose).toHaveBeenCalled());
+  expect(send).toHaveBeenCalledTimes(1);
+});

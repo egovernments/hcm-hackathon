@@ -24,18 +24,19 @@ A field supervisor who looks after many health workers in one area. Today unusua
 
 | Item | Value |
 |---|---|
-| Address | Engine API: host `api-unknown.hack.digit.org`, open it over HTTPS. Every call is listed at `/docs`; `/health` shows `"data":"ready"` once the day has loaded |
+| Address | Dashboard: `https://fieldwatch-ui-unknown.hack.digit.org`, sign in with the test login below. Engine API: host `fieldwatch-engine-unknown.hack.digit.org`, open it over HTTPS. Every call is listed at `/docs`; `/health` shows `"data":"ready"` once the day has loaded |
 | Test login | User `tester`, password `fw-demo-a83a52db`. A demo field supervisor for one block: sign in with `POST /api/login`, or in `/docs` with Authorize after signing in. A demo user, not a real person: the flags come from a real, anonymised campaign day, and worker ids are hashed. This public login is never locked; every other one is |
 | Walk the journey | In `/docs`: `POST /api/login` with `{"user_id": "tester", "password": "..."}`, then choose Authorize and paste the `token` from the answer (outside `/docs`, send it as `Authorization: Bearer <token>`). Next `GET /api/flags?status=NEW`, `GET /api/flags/{id}`, and `POST /api/flags/{id}/transition` four times with the actions `START_REVIEW`, `CONFIRM`, `RECORD_ACTION` and `CLOSE`. `/docs` has a ready example for each step. Send the flag's current `row_version` each time: 1 for a new flag, then one higher after each step. `CONFIRM` also needs `context.finding`, `RECORD_ACTION` needs `context.action_type` such as `CALL`, and `CLOSE` needs `context.outcome` |
-| Code | `team-unknown/fieldwatch` |
+| Code | Engine `team-unknown/fieldwatch`, dashboard `team-unknown/fieldwatch-ui` |
 | Run locally | See `team-unknown/fieldwatch/README.md` |
 
 Check that it is up:
 
 ```sh
-HOST=api-unknown.hack.digit.org
+HOST=fieldwatch-engine-unknown.hack.digit.org
 curl -s "https://$HOST/health"      # {"data":"ready","status":"UP"}
 curl -sL -o /dev/null -w "%{http_code}\n" "https://$HOST/docs"      # 200, the page with every call
+curl -s "https://fieldwatch-ui-unknown.hack.digit.org/health"      # the same answer, through the dashboard
 ```
 
 ## Status
@@ -53,13 +54,15 @@ curl -sL -o /dev/null -w "%{http_code}\n" "https://$HOST/docs"      # 200, the p
 | Phone date or time is wrong, so this work cannot be checked: over 4 records saved more than 5 minutes after the server got them, so the phone's clock is ahead. The other checks leave such records out, and this one makes sure that nobody disappears that way | Works on a real campaign day: 5 workers flagged |
 | Stock checks: a worker gave out or returned more of a product than they received (over 5% and at least 10 packs), or packs were neither given out nor returned after their round closed (over 20% and at least 30 packs). A return counts only once the store confirmed it | Works on a real campaign day. Read from HCM's stock and task resource tables: one pack per child's course (first dose), redoses count. 187 of 3,524 workers had given out more than they received, and 663 had not returned packs from an earlier round |
 | Unconfirmed shipment check: stock sent to or returned by a worker that nobody confirmed within 3 days, or sent between stores and not confirmed within 7 days. Works for every product: SMC packs, azithromycin bottles and bednets. The newer app confirms with a status, the older app with a receipt carrying the same waybill | Counted in SQL on the sandbox, not yet deployed. At the end of 12 June, 848 workers and 42 store areas had stock open past the limit (265,749 units). In 1,349 of the 1,548 open shipments to workers, the worker later accepted the same product, so most look like a missed tap; the flag shows this. Not yet in the second implementation |
+| Stock on the shelf does not match the records: the stock counted by hand differs from the records by over 5% and over 10 packs. The flag is for the area, not a worker | Works on real campaign days: none on ours, 114 areas in a bednet campaign |
 | Outside the area check | Planned, rule drafted in `rules.yaml` |
+| Many homes recorded without moving: over 20 homes at one point on the map, more than half of the worker's day. Left out: blocks where most workers do this, because medicine is given at fixed points such as schools; homes that other workers registered right there, which are real neighbours; and a phone that repeated one position while the homes came at a normal pace. Homes the same worker registered at that place are no excuse | Works on a real campaign day: 90 of 2,971 workers flagged. GPS points are compared inside HCM's database |
 | Sign-in and access by area | Works on the sandbox. Each user sees only their areas; a district supervisor can act on a flag only once it is escalated to them |
 | Demo supervisors | Works on the sandbox: one per block and district, and a campaign manager, made from the areas in the campaign's plan. With the next deploy areas nobody visited get one too, so every flag has a supervisor |
 | Metrics: counts, dismissal rate and median times, per rule and per area, for the user's own areas | Works on the sandbox. Waiting times stay empty there, because the campaign clock stands at the end of the day |
 | Live updates: `GET /api/stream` tells an open dashboard which flags changed, for the user's own areas only | Works on a laptop, on a real campaign day with the clock running. The dashboard still refreshes on a timer |
 | Email alerts and escalation | Works on a laptop through HCM's own `egov-notification-mail` and a test inbox, with the campaign clock running. No real mail server is connected yet, and nothing escalates on the sandbox while its clock stands still |
-| React dashboard | Works, run locally: sign-in, flag list, flag card and every move. The map, rules, replay and scoreboard screens wait for engine calls |
+| React dashboard | Works on the sandbox at `https://fieldwatch-ui-unknown.hack.digit.org`, on the live engine: sign-in, flag list, flag card and every move. The map, rules, replay and scoreboard screens wait for engine calls |
 | AI insights: patterns across flags, with a supervisor accepting or rejecting each one | Built and tested on made-up flags, switched off until the organisers approve sending flag data to an AI service. The dashboard has no screen for it yet |
 | Suggested limits | Planned |
 | Automatic build | GitHub builds, tests and scans the part that changed, engine or dashboard, on every pull request and again after the merge |
@@ -89,7 +92,7 @@ Run `mvn verify` in the engine folder. It runs the tests, a linter and a code an
 
 Ten of them cover alert timing, digests, retries, escalation and the exact message the HCM mail service reads. We also replayed the real campaign day at high speed for one area, with the released `egov-notification-mail` image and a test inbox: all 69 alerts arrived once.
 
-About 30 of them read a small made-up HCM database: day limits, duplicates, other campaigns, missing boundary levels and refused writes. Eleven check the metrics: totals, per rule and per area, medians, and only the signed-in user's areas. Fifteen check late and missing syncs, including that a quiet block is a rest day, not a missing sync. More than 30 check stock: each limit, returns and whether the store confirmed them, a product never issued, stock not yet accepted, stock in the bag during a round, when a round closes, shipments nobody confirmed on each route, the older app's waybill receipts, and reading HCM's stock and task resource tables.
+About 30 of them read a small made-up HCM database: day limits, duplicates, other campaigns, missing boundary levels and refused writes. Eleven check the metrics: totals, per rule and per area, medians, and only the signed-in user's areas. Fifteen check late and missing syncs, including that a quiet block is a rest day, not a missing sync. More than 30 check stock: each limit, returns and whether the store confirmed them, a product never issued, stock not yet accepted, stock in the bag during a round, when a round closes, shipments nobody confirmed on each route, the older app's waybill receipts, a CDD receiving by scanning the store's QR code (field app v2.1), and reading HCM's stock and task resource tables.
 
 One test runs the whole engine, with the real rules file, on a made-up campaign of 31 cases with known answers. Each limit has a case just over it, which must be flagged, and one just under it, which must not.
 
@@ -113,10 +116,11 @@ Run `npm test` in the `fieldwatch-ui` folder. The 19 tests cover sign-in, read-o
 - A flag is a reason to look, not proof of wrongdoing. Every rule carries a possible innocent reason.
 - A campaign whose stock is counted in another unit than its doses, such as azithromycin in bottles and millilitres, gets no flags for given-out versus received stock. HCM does not hold the bottle size. Unconfirmed shipments are still flagged for it.
 - An older-app return carries no waybill, so it cannot be matched to its receipt and is not checked for confirmation.
+- With field app v2.1 a CDD can receive stock by scanning the store's QR code. The app then saves a receipt that names the dispatch but leaves the dispatch itself in transit. The stock checks count such a dispatch as received, as the app does. None of the 16 states in the sandbox has data from v2.1 yet, so this is tested on made-up records only.
 
 ## Roadmap
 
-1. Deploy the dashboard next to the engine, then finish one full journey from a real flag to a closed one.
+1. Finish one full journey from a real flag to a closed one on the sandbox dashboard.
 2. Add the outside the area check, and connect a real mail server.
 3. Switch on the AI insights once approved, and suggest limits from dismissal reasons.
 4. After the hackathon: read HCM's live events instead of replaying a day.
