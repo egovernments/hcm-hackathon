@@ -175,12 +175,12 @@ The service reads the analytics store (ClickHouse) through `AnalyticsStorePort`.
 
 ### File store
 
-- `report.filestore.adapter` chooses the adapter: `s3` or `egov`. It has no default; an unset value stops start-up.
+- `report.filestore.adapter` chooses the adapter: `s3`, `egov` or `db`. It has no default; an unset value stops start-up.
 - Only the chosen adapter's settings are read. The port is `FileStorePort`: `put`, `open` (streamed) and `delete`, each with a tenant id.
 
 | Setting | Environment variable | Meaning |
 |---|---|---|
-| `report.filestore.adapter` | `REPORT_FILESTORE_ADAPTER` | `s3` or `egov`; required |
+| `report.filestore.adapter` | `REPORT_FILESTORE_ADAPTER` | `s3`, `egov` or `db`; required |
 | `report.filestore.idle-timeout` | `REPORT_FILESTORE_IDLE_TIMEOUT` | Longest silence on the connection before a try fails; not a limit on the whole transfer (60s) |
 | `report.filestore.retry.attempts` | `REPORT_FILESTORE_RETRY_ATTEMPTS` | Total tries per call, first included (3) |
 | `report.filestore.retry.initial-delay` | `REPORT_FILESTORE_RETRY_INITIAL_DELAY` | Wait before the second try (500ms) |
@@ -198,7 +198,9 @@ The service reads the analytics store (ClickHouse) through `AnalyticsStorePort`.
 | `report.filestore.s3.path-style` | `REPORT_FILESTORE_S3_PATH_STYLE` | Path-style addressing, needed by most self-hosted stores (false) |
 | `report.filestore.s3.key-prefix` | `REPORT_FILESTORE_S3_KEY_PREFIX` | Optional prefix before `<tenant>/<random id>` |
 | `report.filestore.s3.connect-timeout` | `REPORT_FILESTORE_S3_CONNECT_TIMEOUT` | Connect time limit (5s) |
+| `report.filestore.db.chunk-size` | `REPORT_FILESTORE_DB_CHUNK_SIZE` | Bytes per stored chunk, at most 64MB (1MB) |
 
+- `db` keeps files in the service's own Postgres (`report_file`, `report_file_chunk`). A file is cut into chunks, one statement each, inside one transaction, so a reader sees the whole file or none. Reading fetches one chunk at a time and holds no connection in between. The reference is a random uuid that only opens under its own tenant.
 - S3 object keys are `<prefix>/<tenant>/<random uuid>`; the user-facing file name is never part of the key. The key is the reference, and a reference only opens under its own tenant.
 - The `egov` reference is the `fileStoreId`; the tenant of the run is sent on upload and download. The standard file store has no delete, so `delete` does nothing there. A retried upload can leave an extra stored copy that cannot be removed.
 - The idle timeout is a socket read timeout on both adapters, so large files may take as long as they keep moving. Uploads are streamed from the file; there is no limit on the time an upload write may block.

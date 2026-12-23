@@ -23,7 +23,7 @@ public class FileStoreConfig {
     @ConfigurationProperties("report.filestore")
     public record Settings(@NotNull Adapter adapter, @NotNull Duration idleTimeout, @Valid @NotNull Retry retry) {
 
-        public enum Adapter { s3, egov }
+        public enum Adapter { s3, egov, db }
 
         @AssertTrue(message = "report.filestore.idle-timeout must be a positive duration")
         public boolean isIdleTimeoutPositive() {

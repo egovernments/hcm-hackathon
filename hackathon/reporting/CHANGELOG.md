@@ -57,6 +57,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Airflow DAGs: `report_generate` sends the tenant and reads the run id as the contract's `internal/runs/_execute` defines them.
 - `compose/`: the local stack (service, its Postgres, Airflow) as project `hcm-report`, on loopback ports, with settings from a file outside the repository.
 - `compose/check_e2e.py`: end-to-end check of the running stack, from the campaign list to the downloaded files and the refusals; totals are compared with Postgres.
+- File store: a `db` adapter keeps report files in the service's own Postgres in chunks, bound to the tenant and chosen with `report.filestore.adapter=db`.
 
 ### Contract and mock for the UI developer
 - `openapi/report-service.yaml`: the API contract, DIGIT style, with a named example on every request and response and a fixed error-code catalogue. `openapi/redocly.yaml` makes a wrong example a lint error.
