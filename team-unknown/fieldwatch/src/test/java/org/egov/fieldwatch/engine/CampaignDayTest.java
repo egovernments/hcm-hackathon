@@ -61,4 +61,12 @@ class CampaignDayTest {
         assertThat(day.arrivedBy(Instant.parse("2026-01-15T10:00:00Z"))).containsExactly(a);
         assertThat(day.arrivedBy(END)).containsExactly(a, b);
     }
+
+    @Test
+    void withoutACampaignDayItIsTheRealTime() {
+        CampaignDay none = new CampaignDay(new FieldWatchProperties("", ZoneId.of("Asia/Kolkata"), "", "", null, List.of(), List.of(), 0, 0, ""));
+        Instant before = Instant.now();
+        assertThat(none.now()).isBetween(before, Instant.now());
+        assertThat(none.standsStill()).isFalse(); // so waiting times on the scoreboard are real too
+    }
 }
