@@ -327,6 +327,7 @@ const REFRESH = 60000;                 // 1 minute
 const Q = new URLSearchParams(location.search);
 const TV = Q.has("tv");
 const PIN = Q.get("view");            // "board" or "activity" pins one view
+const SOUND = Q.has("sound");         // ?sound=1 arms the pencils-down chime
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c =>
   ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
@@ -366,6 +367,55 @@ const rubricOf = s => s.rubric ||
 
 // Runs every second. Only rewrites the clock, progress bar and status —
 // rebuilding the team rows at 1Hz would flicker and drop hover tooltips.
+/* One sound, once, when the clock reaches zero.
+ *
+ * Deliberately not wired to anything else. Ranks moved in sixteen of the last
+ * seventeen half-hour windows, four teams at a time, and this page re-reads
+ * its data every minute -- a chime on rank change would fire every few
+ * minutes all night in a room where nine teams are concentrating. A chime on
+ * a red flag would be worse: every flag this board has raised so far has been
+ * a false positive, and it would have broadcast each one to the room.
+ *
+ * Synthesised rather than loaded, so there is no asset to embed, nothing to
+ * fetch, and nothing to go missing when the TV is offline.
+ */
+let audioCtx = null, chimed = false, sawTimeLeft = false;
+// Rides on the end of the status line rather than taking a line of its own:
+// its own line grew the header and compressed all nine rows on the projector.
+let soundState = SOUND ? "\u266a click to arm" : "";
+
+// Browsers refuse audio until the page has been interacted with. A board left
+// running on a TV has had no interaction, so arm it on the first click or key
+// and say so on screen -- a display that is supposed to make a sound and
+// silently cannot is worse than one that never offered.
+function armSound(){
+  if (!SOUND || audioCtx) return;
+  try {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    audioCtx.resume();
+    soundState = "\u266a armed";
+  } catch (e) { /* no audio on this device; the board is unaffected */ }
+}
+
+function chime(){
+  if (!audioCtx) return;
+  // Three notes a fifth apart, each a soft sine with its own decay. A square
+  // or a sawtooth carries over a noisy room but reads as an alarm, and this
+  // marks the end of the event, not a fault.
+  [[880, 0], [1174.66, .18], [1318.51, .36]].forEach(([hz, at]) => {
+    const t = audioCtx.currentTime + at;
+    const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+    osc.type = "sine";
+    osc.frequency.value = hz;
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(.22, t + .02);
+    gain.gain.exponentialRampToValueAtTime(.0001, t + 1.1);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start(t);
+    osc.stop(t + 1.2);
+  });
+}
+
 function tick(){
   if (!data) return;
   const start = new Date(data.start), end = new Date(data.end), now = Date.now();
@@ -389,14 +439,19 @@ function tick(){
     document.getElementById("left").innerHTML =
       `<b>${h}</b>h <b>${String(m).padStart(2,"0")}</b>m ` +
       `<b>${String(sec).padStart(2,"0")}</b>s left`;
+    sawTimeLeft = true;
   } else {
     document.getElementById("left").textContent = "time's up";
+    // Only on the crossing. Opening the board after the event has finished is
+    // not the moment the event finished, and a chime then would be a lie.
+    if (SOUND && sawTimeLeft && !chimed) { chimed = true; chime(); }
   }
 
   const stale = Date.now() - fetchedAt > REFRESH * 3;
   document.getElementById("dot").className = "dot" + (stale ? " stale" : " beat");
   document.getElementById("status").textContent =
-    fetchedAt ? "updated " + agoShort(new Date(fetchedAt).toISOString()) : "—";
+    (fetchedAt ? "updated " + agoShort(new Date(fetchedAt).toISOString()) : "—")
+    + (soundState ? " \u00b7 " + soundState : "");
 }
 
 function render(){
@@ -605,6 +660,14 @@ async function load(){
     return;
   }
   render(); tick();
+  if (SOUND) {
+    ["pointerdown", "keydown"].forEach(ev =>
+      addEventListener(ev, armSound, {once: false, passive: true}));
+    // Shift+T plays it once so the room can be checked before it matters.
+    addEventListener("keydown", e => {
+      if (e.shiftKey && e.key.toLowerCase() === "t") { armSound(); chime(); }
+    });
+  }
 }
 if (TV) document.body.classList.add("tv");
 load();
