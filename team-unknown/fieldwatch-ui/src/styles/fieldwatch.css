@@ -623,6 +623,38 @@ button.fw-counter[aria-pressed="true"] { background: var(--fw-info-bg); box-shad
 .fw-rule-toggle[aria-expanded="true"] span { transform: rotate(180deg); }
 .fw-rule-more { padding: 4px 20px 18px; background: var(--fw-surface-2); border-top: 1px solid var(--fw-line-2); }
 .fw-rule-more h4 { margin: 16px 0 0; }
+/* the same rules for people who only read them */
+.fw-page-head h1 .fw-tag { vertical-align: middle; font-family: var(--fw-font); }
+.fw-guide { --subject: var(--fw-header); --subject-bg: #e4eff4; }
+.fw-guide.stock { --subject: #8a4a00; --subject-bg: #fdf0dc; }
+.fw-guide.records { --subject: #43308f; --subject-bg: #f0ecfb; }
+.fw-guide.other { --subject: var(--fw-ink-2); --subject-bg: var(--fw-line-2); }
+.fw-guide .head, .fw-guide .line { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) 90px 130px 24px; gap: 4px 24px; align-items: center; padding: 14px 20px 14px 17px; }
+.fw-guide .head { padding: 10px 20px; background: var(--fw-head); border-bottom: 1px solid var(--fw-line); font-size: 13px; font-weight: 500; color: var(--fw-ink-2); }
+.fw-guide .head h2 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 18px; }
+.fw-guide .head svg { flex: none; width: 32px; height: 32px; padding: 6px; border-radius: 50%; background: var(--subject-bg); fill: none; stroke: var(--subject); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.fw-guide ul { list-style: none; margin: 0; padding: 0; }
+.fw-guide-rule { border-left: 3px solid var(--fw-sev-low); }
+.fw-guide-rule.high { border-left-color: var(--fw-sev-high); }
+.fw-guide-rule.medium { border-left-color: var(--fw-warn-line); }
+.fw-guide-rule.off { border-left-color: transparent; background: var(--fw-surface-2); }
+.fw-guide-rule + .fw-guide-rule { border-top: 1px solid var(--fw-line-2); }
+.fw-guide .line { position: relative; }
+.fw-guide .line:hover { background: var(--fw-surface-2); }
+.fw-guide .line > .fw-tag { justify-self: start; }
+.fw-guide h3 { font-size: 16px; }
+.fw-guide-rule.off h3 { color: var(--fw-ink-2); }
+.fw-guide .line p { margin: 2px 0 0; font-size: 14px; color: var(--fw-ink-2); }
+.fw-guide .line .harmless { margin: 0; }
+.fw-guide .harmless span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } /* the column's head says it; shown on narrow screens */
+.fw-guide .count { font-size: 14px; }
+.fw-guide .count small { display: block; font-size: 13px; color: var(--fw-ink-2); }
+.fw-guide .line button { width: 24px; height: 24px; padding: 0; border: 0; background: none; color: var(--fw-ink-2); cursor: pointer; }
+.fw-guide .line button::after { content: ""; position: absolute; inset: 0; } /* the whole line opens the details */
+.fw-guide .line button:focus-visible { outline: none; }
+.fw-guide .line button:focus-visible::after { outline: 3px solid var(--fw-focus); outline-offset: -3px; }
+.fw-guide .line svg { display: block; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.15s; }
+.fw-guide .line button[aria-expanded="true"] svg { transform: rotate(180deg); }
 .fw-switch { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 0; border: 0; background: none; font-size: 14px; cursor: pointer; }
 .fw-switch .knob { position: relative; width: 36px; height: 20px; border-radius: 10px; background: var(--fw-sev-low); }
 .fw-switch .knob::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left 0.15s; }
@@ -725,6 +757,16 @@ button.fw-counter[aria-pressed="true"] { background: var(--fw-info-bg); box-shad
   .fw-queue .issue { min-width: 180px; }
 }
 @media (max-width: 1100px) {
+  .fw-guide .head { display: block; }
+  .fw-guide .head > span { display: none; }
+  .fw-guide .line { grid-template-columns: auto minmax(0, 1fr) 24px; }
+  .fw-guide .line > div:first-child, .fw-guide .line .harmless { grid-column: 1 / 3; }
+  .fw-guide .line .harmless { grid-row: 2; }
+  .fw-guide .harmless span { position: static; width: auto; height: auto; clip-path: none; font-weight: 500; color: var(--fw-ink); }
+  .fw-guide .line > .fw-tag { grid-row: 3; margin-top: 4px; }
+  .fw-guide .count { grid-row: 3; margin-top: 4px; }
+  .fw-guide .count small { display: inline; margin-left: 8px; }
+  .fw-guide .line button { grid-column: 3; grid-row: 1; }
   .fw-brand small { display: none; }
   .fw-user-text small { max-width: 180px; }
   .fw-rail button { display: none; }

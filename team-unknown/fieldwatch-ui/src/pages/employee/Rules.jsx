@@ -4,6 +4,7 @@
 // a DRAFT version, and runs only once they switch it on. Flags already raised
 // keep the version that raised them.
 // The page is one line per rule; details, versions and the editor open on demand.
+// Supervisors only read it, so they get the rules by subject, each with its harmless reason (RuleGuide).
 //   POST /fieldwatch/rule/v1/_search, /signal/v1/_search, /rule/v1/_create,
 //   /rule/v1/_preview and /rule/v1/_update (ACTIVATE, PAUSE, REJECT).
 
@@ -391,15 +392,15 @@ function VersionHistory({ ruleId, title, unitOf, tz }) {
   );
 }
 
-/** Everything about a rule that is not needed to use it. Opens under its line. */
-function RuleDetails({ rule, stats, unitOf, tz }) {
+/** Everything about a rule that is not needed to use it. Opens under its line. `inGuide` leaves out what that line already shows. */
+function RuleDetails({ rule, stats, unitOf, tz, inGuide }) {
   const reasons = Object.entries(stats?.dismissReasons || {}).filter(([, n]) => n > 0);
   const skips = rule.skipWhen?.length || 0;
   const facts = [
     ...paramList(rule.params).map((p) => [p.label, paramValue(p)]),
     skips > 0 && ["Not flagged", `In ${plural(skips, "case")} with a known reason`],
-    ["Innocent reason shown", rule.innocentReason],
-    stats?.flags > 0 && ["Flags so far", `${stats.open ?? 0} open, ${stats.closed ?? 0} closed, ${stats.dismissed ?? 0} dismissed`],
+    !inGuide && ["Innocent reason shown", rule.innocentReason],
+    !inGuide && stats?.flags > 0 && ["Flags so far", `${stats.open ?? 0} open, ${stats.closed ?? 0} closed, ${stats.dismissed ?? 0} dismissed`],
     reasons.length > 0 && ["Dismissed because", reasons.map(([k, n]) => `${REASONS[k] || k} ×${n}`).join(", ")],
   ].filter(Boolean);
   return (
@@ -454,6 +455,65 @@ function RuleItem({ rule, signal, signalsKnown, stats, canEdit, unitOf, onEdit, 
       {open && <RuleDetails rule={rule} stats={stats} unitOf={unitOf} tz={tz} />}
     </li>
   );
+}
+
+const SUBJECTS = [
+  { key: "visits", title: "Visits and deliveries", checks: ["delivery_rate", "outside_area", "outside_hours", "coverage_gap", "one_spot"], icon: "M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11zM12 12.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z" },
+  { key: "stock", title: "Medicine stock", checks: ["load_mismatch", "unconfirmed_shipment", "store_count"], icon: "M4 8l8-4.5L20 8v8.5L12 21l-8-4.5zM4 8l8 4.5L20 8M12 12.5V21" },
+  { key: "records", title: "Children and records", checks: ["duplicate_beneficiary", "age_change", "late_sync"], icon: "M6.5 3.5h7.5L18.5 8v12.5h-12zM13.5 3.5V8.5h5M9.5 12.5h6M9.5 16.5h6" },
+  { key: "other", title: "Other checks", icon: "M4.5 7.5h9M18 7.5h1.5M4.5 16.5H6M10.5 16.5h9M15.75 9.75a2.25 2.25 0 1 0 0-4.5 2.25 2.25 0 0 0 0 4.5zM8.25 18.75a2.25 2.25 0 1 0 0-4.5 2.25 2.25 0 0 0 0 4.5z" },
+];
+const subjectOf = (rule) => SUBJECTS.find((s) => s.checks?.includes(RULE_INFO[rule.id]?.check))?.key || "other";
+const SEVERITY_ORDER = Object.keys(SEVERITY);
+const bySeverity = (a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity);
+
+/** A rule for reading. The whole line opens its details. */
+function GuideItem({ rule, stats, known, unitOf, tz }) {
+  const [open, setOpen] = useState(false);
+  const on = rule.status !== "PAUSED";
+  const split = [["open", "open"], ["closed", "closed"], ["dismissed", "dismissed"]].filter(([key]) => stats?.[key] > 0).map(([key, label]) => `${stats[key]} ${label}`);
+  return (
+    <li className={`fw-guide-rule ${on ? rule.severity : "off"}`}>
+      <div className="line">
+        <div>
+          <h3>{rule.title}{!on && <> <span className="fw-tag readonly">Switched off</span></>}</h3>
+          <p>{ruleSentence(rule, unitOf)}</p>
+        </div>
+        <p className="harmless"><span>Possible harmless reason: </span>{rule.innocentReason || "–"}</p>
+        <SeverityTag severity={rule.severity} />
+        <div className="count">
+          {stats?.flags > 0 ? <><b className="fw-num">{plural(stats.flags, "flag")}</b><small>{split.join(", ")}</small></> : known && <span className="fw-muted">No flags</span>}
+        </div>
+        <button type="button" aria-expanded={open} aria-label={`Details: ${rule.title}`} onClick={() => setOpen((v) => !v)}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+        </button>
+      </div>
+      {open && <RuleDetails rule={rule} stats={stats} unitOf={unitOf} tz={tz} inGuide />}
+    </li>
+  );
+}
+
+/** The rules for people who only read them: by subject, the most severe first and those switched off last. */
+function RuleGuide({ rules, statsOf, known, unitOf, tz }) {
+  return SUBJECTS.map((s) => {
+    const mine = rules.filter((r) => subjectOf(r) === s.key).sort((a, b) => (a.status === "PAUSED") - (b.status === "PAUSED") || bySeverity(a, b));
+    return mine.length > 0 && (
+      <section key={s.key} className={`fw-card fw-flush fw-guide ${s.key}`} aria-labelledby={`guide-${s.key}`}>
+        <div className="head">
+          <h2 id={`guide-${s.key}`}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d={s.icon} /></svg>
+            {s.title}
+          </h2>
+          <span aria-hidden="true">Possible harmless reason</span>
+          <span aria-hidden="true">Severity</span>
+          <span aria-hidden="true">In your areas</span>
+        </div>
+        <ul>
+          {mine.map((r) => <GuideItem key={r.id} rule={r} stats={statsOf(r.id)} known={known} unitOf={unitOf} tz={tz} />)}
+        </ul>
+      </section>
+    );
+  });
 }
 
 /** Changes waiting for a campaign manager. Nothing waiting, nothing shown. Exported for its tests. */
@@ -598,7 +658,7 @@ export default function Rules() {
     <>
       <div className="fw-page-head">
         <div>
-          <h1>Rules</h1>
+          <h1>Rules{!canEdit && <> <span className="fw-tag readonly">Read only</span></>}</h1>
           <p>
             These rules decide what is flagged.
             {data && ` ${data.length - paused} on, ${paused} off.`}
@@ -609,7 +669,8 @@ export default function Rules() {
       </div>
       {canEdit && signals.isSuccess && !signals.data && <Notice tone="info">This engine does not let you change the limits here yet.</Notice>}
       <RuleDrafts canEdit={canEdit} rules={data || []} unitOf={unitOf} onEdit={signals.data ? editFrom : undefined} />
-      <Card className="fw-flush" aria-label="All rules">
+      {!canEdit && data && <RuleGuide rules={data} statsOf={statsOf} known={!!metrics.data?.byRule} unitOf={unitOf} tz={tz} />}
+      {(canEdit || !data) && <Card className="fw-flush" aria-label="All rules">
         {isLoading && <Loader label="Loading rules" />}
         {error && <ErrorState error={error} onRetry={refetch} />}
         {data && (
@@ -630,7 +691,7 @@ export default function Rules() {
             ))}
           </ul>
         )}
-      </Card>
+      </Card>}
       {dialog?.edit && signalOf(dialog.edit.signal) && (
         <RuleEditor rule={dialog.edit} signal={signalOf(dialog.edit.signal)} preset={dialog.preset} unitOf={unitOf} onDone={close} />
       )}
