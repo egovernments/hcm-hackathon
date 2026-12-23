@@ -66,6 +66,13 @@ function round6(value: number): number {
 
 export type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
 
+let defaultFetcher: Fetcher = (url, init) => fetch(url, init);
+
+/** Test seam: tests run offline and must never reach Overpass. */
+export function setBuildingsFetcher(fetcher: Fetcher): void {
+  defaultFetcher = fetcher;
+}
+
 let memo: { answer: BuildingsAnswer; until: number } | null = null;
 
 /** Test seam. */
@@ -89,7 +96,7 @@ export function fallbackBuildings(map: MapConfig): BuildingsAnswer {
 /** Footprints for the configured area: Overpass when it answers in time, else the cached file. */
 export async function loadBuildings(
   map: MapConfig,
-  fetcher: Fetcher = fetch,
+  fetcher: Fetcher = defaultFetcher,
   now: number = Date.now(),
 ): Promise<BuildingsAnswer> {
   if (memo && memo.until > now) return memo.answer;

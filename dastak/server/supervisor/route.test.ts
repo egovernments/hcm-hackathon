@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import type { AddressInfo } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { after, before, beforeEach, test } from 'node:test';
+
+import { closeVisitStore } from '../db/visits';
+import { createApp } from '../index';
+import { clearBuildingsCache, setBuildingsFetcher } from './buildings';
+import { localDay, loadSupervisorConfig } from './config';
+import { evidence, skip } from './fixtures.test-helpers';
+import { clearPasscodeFailures, daysBefore, PASSCODE_HEADER, passcodeMatches } from './route';
+import { saveEvidence } from './store';
+
+const PASSCODE = 'test-passcode-not-real';
+let base = '';
+let server: ReturnType<ReturnType<typeof createApp>['listen']>;
+
+const get = (url: string, passcode?: string) =>
+  fetch(`${base}${url}`, { headers: passcode === undefined ? {} : { [PASSCODE_HEADER]: passcode } });
+
+before(async () => {
+  closeVisitStore();
+  process.env.DASTAK_DB_PATH = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dastak-route-')), 'v.db');
+  // Offline: Overpass "fails", so the cached file is used.
+  setBuildingsFetcher(async () => {
+    throw new Error('offline');
+  });
+  server = createApp().listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+
+after(() => {
+  server.close();
+  closeVisitStore();
+  clearBuildingsCache();
+  delete process.env.DASTAK_DB_PATH;
+  delete process.env.SUPERVISOR_PASSCODE;
+});
+
+beforeEach(() => {
+  process.env.SUPERVISOR_PASSCODE = PASSCODE;
+  clearPasscodeFailures();
+});
+
+test('passcode comparison', () => {
+  assert.equal(passcodeMatches('abc', 'abc'), true);
+  assert.equal(passcodeMatches('abc', 'abcd'), false);
+  assert.equal(passcodeMatches('', 'abc'), false);
+});
+
+test('days before a day, for the look-back window', () => {
+  assert.deepEqual(daysBefore('2026-03-01', 2), ['2026-03-01', '2026-02-28', '2026-02-27']);
+});
+
+test('with no passcode set, the page and the API do not exist', async () => {
+  delete process.env.SUPERVISOR_PASSCODE;
+  assert.equal((await get('/supervisor')).status, 404);
+  assert.equal((await get('/supervisor/main.js')).status, 404);
+  assert.equal((await get('/api/supervisor/live', 'anything')).status, 404);
+  process.env.SUPERVISOR_PASSCODE = '   ';
+  assert.equal((await get('/api/supervisor/session', '   ')).status, 404);
+});
+
+test('the API needs the passcode, in a header', async () => {
+  assert.equal((await get('/api/supervisor/session')).status, 401);
+  assert.equal((await get('/api/supervisor/session', 'wrong')).status, 401);
+  const ok = await get('/api/supervisor/session', PASSCODE);
+  assert.equal(ok.status, 204);
+  assert.equal(ok.headers.get('cache-control'), 'no-store');
+});
+
+test('too many wrong passcodes are refused for a while', async () => {
+  for (let i = 0; i < 10; i++) await get('/api/supervisor/session', 'wrong');
+  assert.equal((await get('/api/supervisor/session', PASSCODE)).status, 429);
+});
+
+test('live: today\'s flagged visits only, critical first', async () => {
+  const { timezone } = loadSupervisorConfig();
+  const now = Date.now();
+  const at = (minutesAgo: number) => new Date(now - minutesAgo * 60_000).toISOString();
+  // Keep "today" safe near midnight: every visit is in today's local day.
+  const sameDay = (iso: string) => localDay(iso, timezone) === localDay(new Date(now), timezone);
+  const times = [0.5, 1, 1.5].map(at).filter(sameDay);
+  if (times.length < 3) return;
+  saveEvidence(evidence({ visitId: 'live-clean', startedAt: times[2]!, lat: 1 }));
+  saveEvidence(evidence({ visitId: 'live-gps', startedAt: times[1]!, accuracyM: 80, lat: 2 }));
+  saveEvidence(evidence({ visitId: 'live-short', startedAt: times[2]!, minutes: 1, lat: 3 }));
+  saveEvidence(skip({ visitId: 'live-yesterday', endedAt: '2000-01-01T05:00:00Z', skipReasonGiven: false }));
+
+  const res = await get('/api/supervisor/live', PASSCODE);
+  assert.equal(res.status, 200);
+  const body = (await res.json()) as { refreshSeconds: number; items: Array<{ visitId: string; flags: unknown[] }> };
+  assert.equal(body.refreshSeconds, 30);
+  assert.deepEqual(body.items.map((i) => i.visitId), ['live-short', 'live-gps']);
+});
+
+test('day: counts, targets, revisit list and the map with the cached buildings', async () => {
+  saveEvidence(evidence({ visitId: 'day-1', startedAt: '2026-11-02T05:00:00Z', minutes: 1 }));
+  saveEvidence(skip({ visitId: 'day-2', endedAt: '2026-11-02T06:00:00Z', lat: 12.937, lng: 77.622 }));
+
+  const res = await get('/api/supervisor/day?date=2026-11-02', PASSCODE);
+  assert.equal(res.status, 200);
+  const body = (await res.json()) as {
+    counts: { visits: number; skips: number; flaggedVisits: number };
+    revisit: string[];
+    map: { points: unknown[]; buildingsSource: string; missedBuildings: number; buildings: { features: unknown[] } };
+  };
+  assert.equal(body.counts.visits, 1);
+  assert.equal(body.counts.skips, 1);
+  assert.equal(body.counts.flaggedVisits, 1);
+  assert.equal(body.map.points.length, 2);
+  assert.equal(body.map.buildingsSource, 'cached file');
+  assert.ok(body.map.missedBuildings < body.map.buildings.features.length);
+  assert.match(body.revisit[0]!, /^10:30 · Visit day-1 · Visit took 1 min/);
+  assert.ok(body.revisit.some((line) => line.includes('possibly missed: people may live here')));
+
+  assert.equal((await get('/api/supervisor/day?date=yesterday', PASSCODE)).status, 400);
+});
