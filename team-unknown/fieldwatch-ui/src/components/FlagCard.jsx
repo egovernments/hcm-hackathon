@@ -9,7 +9,7 @@ import { MeasureBar, Trail } from "./FlagParts.jsx";
 import { TransitionDialog } from "./TransitionDialog.jsx";
 import { ACTIONS, ACTION_ORDER, CHECKS, FINAL_STATUSES, LEVELS, RULE_INFO, STATUS_ORDER, STATUS } from "../utils/constants.js";
 import { formatDateTime, timerFor } from "../utils/format.js";
-import { useFlag } from "../hooks/fieldwatch/index.js";
+import { useFlag, useWording } from "../hooks/fieldwatch/index.js";
 
 /** Where the flag is on its way to closure. A dismissed flag stops the track. */
 function StepTrack({ status }) {
@@ -33,6 +33,9 @@ function StepTrack({ status }) {
 
 export function FlagSummary({ flag, tz, now, variant = "panel" }) {
   const [action, setAction] = useState(null);
+  const { data: wording } = useWording(flag);
+  const aiText = wording?.source === "AI" ? wording.text : null;
+  const byAi = aiText || flag.explanation_source === "ai";
   const timer = timerFor(flag, now, tz);
   const actions = ACTION_ORDER.filter((a) => flag.allowed_actions.includes(a));
   // The engine sends no reason: an open flag without actions has not reached the user's level.
@@ -53,9 +56,10 @@ export function FlagSummary({ flag, tz, now, variant = "panel" }) {
       </div>
       <StepTrack status={flag.status} />
       <p className="explain">
-        {flag.explanation}{" "}
-        {flag.explanation_source === "ai" && <span className="fw-tag ai" title="Written by AI from the flag's facts; the rule decided the flag">AI-written</span>}
+        {aiText || flag.explanation}{" "}
+        {byAi && <span className="fw-tag ai" title="Written by AI from the flag's facts; the rule decided the flag">AI-written</span>}
       </p>
+      {aiText && <p className="fw-small fw-muted">The rule says: {flag.explanation}</p>}
       <p className="innocent">
         <b>Possible innocent reason:</b> {flag.innocent_reason}
       </p>

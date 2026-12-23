@@ -68,7 +68,7 @@ class InsightChecker {
         if (item.flags().isEmpty() || !facts.keys().flagIds().keySet().containsAll(item.flags())) return "it names no flags, or unknown ones";
         String all = String.join("\n", texts);
         if (LABEL.matcher(all).find()) return "a label is in the text";
-        if (UNFAIR.matcher(all).find()) return "the wording is not fair";
+        if (isUnfair(all)) return "the wording is not fair";
         List<Facts.FlagFact> flags = flagsOf(item, facts);
         if (!allowedNumbers(flags, facts).containsAll(numbers(all))) return "a number is not in the data";
         return item.type() == Reply.Type.SUPPORT_NEEDED ? supportProblem(item, flags) : null;
@@ -132,7 +132,11 @@ class InsightChecker {
         }
     }
 
-    private static Set<BigDecimal> numbers(String text) {
+    static boolean isUnfair(String text) {
+        return UNFAIR.matcher(text).find();
+    }
+
+    static Set<BigDecimal> numbers(String text) {
         Set<BigDecimal> found = new TreeSet<>();
         for (Matcher m = NUMBER.matcher(text.replaceAll("(?<=\\d),(?=\\d{3})", "")); m.find(); ) found.add(new BigDecimal(m.group()));
         return found;

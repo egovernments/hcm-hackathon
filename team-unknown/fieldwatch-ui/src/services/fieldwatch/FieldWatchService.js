@@ -21,6 +21,7 @@ export const FieldWatchService = {
   summary: () => api("GET", "/api/flags/summary"),
   flag: (id) => api("GET", `/api/flags/${id}`),
   activity: (id) => api("GET", `/api/flags/${id}/activity`),
+  wording: (id) => api("GET", `/api/flags/${id}/wording`),
 
   // API set 1: flag cycle
   transition: (id, body) => api("POST", `/api/flags/${id}/transition`, body),
