@@ -1,5 +1,5 @@
 /* A suggested change, laid over the report where it would go. Nothing in the report moves until the person accepts. */
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Body, Paper } from "../Blocks";
 import { PackCtx, usePack, useSection } from "../lib";
@@ -29,8 +29,8 @@ function Preview({ s, spec }: { s: Section; spec: Spec }) {
   usePack(); const data = useSection(s.hidden ? {} : s.query, spec.filters, !s.hidden && !!s.query.kind);
   return <div className={"ch-prev" + (isPhone() ? " phone" : "")}><h3>{s.title}</h3>{s.hidden ? s.hidden === "wait" ? <div className="skeleton" /> : <p>{s.hidden}</p> : <Paper.Provider value={isPhone() ? 300 : 0}><Body section={s} spec={spec} data={data} live={false} /></Paper.Provider>}</div>;
 }
-function Layer({ p, desk }: { p: Proposal; desk: HTMLElement }) {
-  const s = t(), r = openReport.value!, app = useApp(), plan = spots(p, r.spec), parts = plan.spots.flatMap((x) => x.parts), scoped = useScoped(app, { ...p.spec, audience: r.spec.audience, sections: parts }), shown = scoped?.spec ?? { ...p.spec, audience: r.spec.audience };
+function Layer({ p: given, desk }: { p: Proposal; desk: HTMLElement }) {
+  const s = t(), r = openReport.value!, p = useMemo(() => ({ ...given, spec: r.take(given.spec, given.changes) }), [given, r.spec]), app = useApp(), plan = spots(p, r.spec), parts = plan.spots.flatMap((x) => x.parts), scoped = useScoped(app, { ...p.spec, audience: r.spec.audience, sections: parts }), shown = scoped?.spec ?? { ...p.spec, audience: r.spec.audience };
   const [at, setAt] = useState<Record<string, { top: number; left: number; width: number; height: number }>>({}), moved = useRef("");
   useLayoutEffect(() => {
     const place = () => { const d = desk.getBoundingClientRect(), out: typeof at = {}; for (const x of plan.spots) { const el = x.id ? desk.querySelector(`[data-sec="${CSS.escape(x.id)}"]`) : desk.querySelector(".doc-head"); if (!el) continue; const b = el.getBoundingClientRect(), pg = desk.querySelector(".paper")!.getBoundingClientRect(), wide = x.at === "after"; out[x.at + x.id] = { top: b.top - d.top + desk.scrollTop, left: (wide ? pg.left + 12 : b.left) - d.left + desk.scrollLeft, width: wide ? pg.width - 24 : b.width, height: b.height }; } setAt((o) => JSON.stringify(o) === JSON.stringify(out) ? o : out); };

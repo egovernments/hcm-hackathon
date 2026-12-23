@@ -4,6 +4,7 @@ import { person, sure } from "../access.ts";
 import { freshMine, mine, saveMine } from "../mine.ts";
 import * as g from "../guide/store.ts";
 import { openPlace, openReport } from "../openReport";
+import { between, run as apply } from "../ops.ts";
 import { newSpec } from "../store";
 import type { Section, Spec } from "../types";
 import * as api from "./api.ts";
@@ -122,8 +123,10 @@ export async function accept(p: Proposal) {
     const copy = p.kind === "change" && p.apply === "copy", sent = r?.spec, d = await api.accept(p.id, p.kind === "change" ? sent : undefined, copy), now = openReport.value;
     if (p.kind === "new" || copy) { startReport(d.spec); setFate(p.id, { state: "opened" }); if (covers()) isOpen.value = false; return; }
     if (!now || !sent || json(now.spec) !== json(sent)) return setFate(p.id, { state: "failed", text: t().failed, retry: true });
-    now.change(() => d.spec); onPage.value = null;
-    setFate(p.id, { state: "accepted", before: json(sent), after: json(d.spec) });
+    // The same named changes as by hand, one step for Undo together. If they don't lead there exactly, the whole report is taken; the mark tells tests which.
+    const want = now.take(d.spec, p.changes), ops = between(now.spec, want), made = ops ? ops.reduce(apply, now.spec) : want; performance.mark(ops ? "ai-change-by-name" : "ai-change-whole");
+    now.change(() => made); onPage.value = null;
+    setFate(p.id, { state: "accepted", before: json(sent), after: json(made) });
     const first = p.changes.find((c) => c.op !== "remove" && d.spec.sections.some((s) => s.id === c.part)); if (first) requestAnimationFrame(() => document.querySelector(`[data-sec="${CSS.escape(first.part!)}"]`)?.scrollIntoView({ block: "center" }));
     if (covers()) { g.toast(t().accepted, { label: t().undo, run: () => openReport.value?.undo() }); }
   } catch (e) { onPage.value = null; setFate(p.id, { state: "failed", text: why(e), retry: true }); }
@@ -144,7 +147,7 @@ export async function takeCopy(p: Proposal) {
 /** Opens the panel on a report, with a question already asked if one was tapped. */
 export async function openChat(a: Asked) {
   const { ask: q, ...page } = a, nothing = () => {}; reading.value = page as Asked;
-  openReport.value = { spec: a.spec, view: a.spec, savedId: a.savedId, selected: null, select: nothing, change: nothing, add: () => [], undo: nothing }; isOpen.value = true; if (!q) return;
+  openReport.value = { spec: a.spec, view: a.spec, savedId: a.savedId, selected: null, select: nothing, change: nothing, add: () => [], take: (to) => to, undo: nothing }; isOpen.value = true; if (!q) return;
   await new Promise((k) => setTimeout(k)); if (!status.value?.on) await loadStatus(); if (!status.value?.on) return;
   if (busy()) stop(); clear(); saveTalk(null); await ask(q);
 }

@@ -19,7 +19,8 @@ import { useDrag } from "./edit/drag";
 import { Picture } from "./edit/pictures";
 import { Starts } from "./edit/Starts";
 import { ON_PAGE } from "./edit/TypeHere";
-import { after, reword, run } from "./ops";
+import { adopt } from "./adopt";
+import { after, after as next, reword, run } from "./ops";
 import { DatesBar } from "./Dates";
 import { forPartners as wholeFor, inDates, setDates } from "./dates";
 import { save, share, useApp, useHistory, useScoped, type Saved } from "./store";
@@ -67,11 +68,11 @@ export function Editor({ start, savedStart, fresh, send, onHome, onDraft, onKeep
   useEffect(() => { let on = true; setReach(false); if (!app.share) setReach(true); else anyoneToSend(() => share(app.role, "/people?for=send&audience=internal")).then((v) => on && setReach(v)); return () => { on = false; }; }, [app.share, app.role, app.me?.id]);
   const select = useCallback((id: string | null, f?: Focus) => { hold(id); setSel(id); setFocus(f ?? {}); setTab(f ? "counted" : "change"); // On a phone the bar on the part does the usual things; the panel covers half the page, so it waits to be asked for.
     if (id && (f || !matchMedia("(max-width: 640px)").matches)) setOpen("panel"); }, []);
-  const onSpec = (p: Partial<Spec> | ((s: Spec) => Spec), key?: string) => h.change(typeof p === "function" ? p : (s) => ({ ...s, ...p }), key);
+  const onSpec = (p: Partial<Spec> | ((s: Spec) => Spec), key?: string) => h.change(typeof p === "function" ? p : (s) => run(s, { op: "report", set: p }), key);
   const claims = useClaimCheck(spec, scoped?.spec, !!scoped && !!scoped.pending, (id, m) => { select(id, m ? { measure: m.split("|")[0] } : undefined); document.querySelector(`[data-sec="${id}"]`)?.scrollIntoView({ block: "center" }); });
   const [gate, setGate] = useState<{ what: string; go: () => void } | null>(null), fixWords = () => { setGate(null); setDlg(""); const id = [...claims.by].find(([, c]) => c.issues.length)?.[0]; if (id) { select(id); document.querySelector(`[data-sec="${id}"]`)?.scrollIntoView({ block: "center" }); } };
   const guard = async (what: string, go: () => void) => { setMenu(null); if (await claims.settled()) setGate({ what, go }); else go(); };
-  const setSec = (s: Section, key?: string) => h.change((x) => inDates(pack, { ...x, sections: x.sections.map((o) => o.id === s.id ? s : o) }), key);
+  const setSec = (s: Section, key?: string) => h.change((x) => inDates(pack, run(x, { op: "set", part: s })), key);
   const show = (id: string, block: ScrollLogicalPosition = "center") => setTimeout(() => { const e = document.querySelector<HTMLElement>(`[data-sec="${id}"]`); e?.scrollIntoView({ block, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); if (e) { e.dataset.landed = ""; setTimeout(() => { delete e.dataset.landed; }, 1200); } }, 120);
   const insert = (s: Section, before: string | null = sel ? after(spec, sel) : null) => { const part = { ...s, id: s.id || uid() }; h.change((x) => inDates(pack, run(x, { op: "add", part, before }))); setSel(part.id); setTab("change"); setFocus({}); show(part.id); };
   const add = async (k: Kind, before?: string | null) => { insert({ ...(await makeBlock(pack, k, inside(app.me?.area?.code, spec.filters))), id: uid() }, before); setOpen(""); };
@@ -105,8 +106,8 @@ export function Editor({ start, savedStart, fresh, send, onHome, onDraft, onKeep
   // Lets chat and Superset see the open report and change it, each call being one step for Undo.
   useEffect(() => {
     const view = scoped && !scoped.pending ? scoped.spec : { ...spec, sections: spec.sections.map((s) => (s.query.kind ? { ...s, hidden: s.hidden ?? "wait" } : s)) };
-    openReport.value = { spec, view: app.share ? view : spec, savedId: saved?.where === "service" ? saved.id : null, selected: sel, select: (id) => select(id), change: (fn) => h.change((s) => wholeFor(pack, fn(s))), undo: h.undo,
-      add: (l, after) => { const made = l.map((s) => ({ ...clone(s), id: uid() }) as Section); h.change((x) => { const i = after ? x.sections.findIndex((s) => s.id === after) : -1, o = [...x.sections]; o.splice(i < 0 ? o.length : i + 1, 0, ...made); return { ...x, sections: o }; }); return made.map((s) => s.id); } };
+    openReport.value = { spec, view: app.share ? view : spec, savedId: saved?.where === "service" ? saved.id : null, selected: sel, select: (id) => select(id), change: (fn) => h.change((s) => wholeFor(pack, fn(s))), undo: h.undo, take: (to, changes) => adopt(pack, spec, to, changes),
+      add: (l, after) => { const made = l.map((s) => ({ ...clone(s), id: uid() }) as Section); h.change((x) => { const before = after ? next(x, after) : null; return made.reduce((y, part) => run(y, { op: "add", part, before }), x); }); return made.map((s) => s.id); } };
   }, [spec, scoped, saved, sel, h]);
   useEffect(() => () => { openReport.value = null; }, []);
   useEffect(() => { if (saved && clean === null && justSaved.current === null && saved.spec.title === spec.title && spec.id === saved.id) setClean(spec); }, [spec, saved]);

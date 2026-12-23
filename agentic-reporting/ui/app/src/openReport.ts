@@ -12,6 +12,8 @@ export type OpenReport = {
   change: (fn: (spec: Spec) => Spec) => void;
   /** Puts new parts in: after the part with this id, or at the end. They get fresh ids. One step for Undo. Returns the new ids. */
   add: (sections: Omit<Section, "id">[], after?: string | null) => string[];
+  /** A suggestion of the assistant as this report would have it: dates belong to the report, not to each part. For showing and for accepting. */
+  take: (next: Spec, changes: { op: string }[]) => Spec;
   undo: () => void;
 };
 export const openReport = signal<OpenReport | null>(null);
