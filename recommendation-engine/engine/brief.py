@@ -19,9 +19,13 @@ LIMIT = {        # rule -> its limit from MDMS in words, so that the supervisor 
 }
 
 
-def evidence(r: dict) -> str:
+def limit(rule_id: str, params: dict | None) -> str:
     """An idea of the AI has no rule behind it, so it has no limit."""
-    return f"{r['detail']} (limit: {LIMIT[r['rule_id']](r['limits'])})" if r["rule_id"] in LIMIT and r["limits"] else r["detail"]
+    return LIMIT[rule_id](params) if rule_id in LIMIT and params else ""
+
+
+def evidence(r: dict) -> str:
+    return f"{r['detail']} (limit: {r['rule_limit']})" if r["rule_limit"] else r["detail"]
 
 
 def millis(at: datetime) -> int:

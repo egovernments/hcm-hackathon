@@ -143,8 +143,7 @@ def search(q: Search, x_user_id: str = Header("")):
         check_boundary(who, q.campaignNumber, q.boundaryCode, *([head["facility"]] if head else []))
         if day and not head:
             raise ApiError(404, "BOUNDARY_NOT_FOUND", "this boundary is not in the list of this campaign")
-        rows = pg.execute("""SELECT r.*, d.decision, (SELECT x -> 'params' FROM nba.run u, jsonb_array_elements(u.rules -> 'rules') x WHERE u.run_id = r.run_id AND x ->> 'ruleId' = r.rule_id) AS limits
-            FROM nba.recommendation r LEFT JOIN nba.decision d ON d.campaign_number = r.campaign_number AND d.question = r.question AND d.decided_by = %s
+        rows = pg.execute("""SELECT r.*, d.decision FROM nba.recommendation r LEFT JOIN nba.decision d ON d.campaign_number = r.campaign_number AND d.question = r.question AND d.decided_by = %s
             WHERE r.campaign_number = %s AND r.day = %s AND r.facility = %s AND r.is_current AND (r.facility = %s OR %s = ANY (r.areas)) ORDER BY r.rank""",
                           (who["id"], q.campaignNumber, day, head["facility"], q.boundaryCode, q.boundaryCode)).fetchall() if head else []
     return brief(head, rows)

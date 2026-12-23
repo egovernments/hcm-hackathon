@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS nba.recommendation (
   plan_id text NOT NULL, priority real, penalty real NOT NULL, score real, score_parts jsonb NOT NULL, days_in_a_row int NOT NULL, run_id uuid NOT NULL,
   is_current boolean NOT NULL DEFAULT true,       -- false: a later run of the same day no longer has it
   saved_at timestamptz NOT NULL DEFAULT now());
+ALTER TABLE nba.recommendation ADD COLUMN IF NOT EXISTS rule_limit text NOT NULL DEFAULT '';      -- the limit of the rule in words, for the reader. Empty: an idea of the AI
 CREATE INDEX IF NOT EXISTS recommendation_day ON nba.recommendation (campaign_number, day, facility);
 -- Accept or reject: each supervisor answers a rule once per version of the rule. Feedback never changes the rules or that day's list.
 CREATE TABLE IF NOT EXISTS nba.decision (
@@ -86,15 +87,29 @@ CREATE TABLE IF NOT EXISTS nba.rule_change (
 CREATE TABLE IF NOT EXISTS nba.rule_suggestion (
   campaign_type text NOT NULL, rule_id text NOT NULL, field text NOT NULL, default_value text NOT NULL, suggested_value text NOT NULL, why text NOT NULL, answers int NOT NULL, facilities int NOT NULL, campaigns int NOT NULL,
   made_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (campaign_type, rule_id, field));
--- What Superset reads: the six columns of the meeting table, plus filters. The app service reads the same rows.
+-- What Superset reads: the six columns of the meeting table, the limit, the status, plus filters. The app service reads the same rows, without the solved ones.
+-- status: new, repeated or solved. A solved problem was in the list of one of the last two days, and the first newer check of the same rule with the same limits does not find it.
+-- It is worked out here from the lists that are saved, so it can never disagree with them, and the penalty never sees it.
 CREATE OR REPLACE VIEW nba.action_list AS
-SELECT r.tenant_id, r.recommendation_id, r.run_id, r.campaign_number, r.campaign_type, r.day, r.campaign_day, r.facility, f.facility_name, r.level_two_code, r.level_three_code, r.level_four_code, r.level_five_code,
-  r.rank, array_position(ARRAY['critical', 'high', 'medium', 'low'], r.severity) AS severity_rank, r.severity AS "Severity",
+SELECT r.tenant_id, r.recommendation_id, f.run_id, r.campaign_number, r.campaign_type, f.day, r.campaign_day + (f.day - r.day) AS campaign_day, r.facility, f.facility_name, r.level_two_code, r.level_three_code, r.level_four_code, r.level_five_code,
+  CASE WHEN NOT r.solved THEN r.rank END AS rank, CASE WHEN r.solved THEN 5 ELSE array_position(ARRAY['critical', 'high', 'medium', 'low'], r.severity) END AS severity_rank, r.severity AS "Severity",
   coalesce((SELECT string_agg(left(w, 8), ', ' ORDER BY n) FROM unnest(r.workers) WITH ORDINALITY AS t(w, n)), '') AS "Team",
   CASE WHEN r.area_names = '{}' THEN f.facility_name ELSE array_to_string(r.area_names, ', ') END AS "Locality",
-  r.issue AS "Issue", r.detail AS "Detail", r.action AS "Action for tomorrow",
-  r.days_in_a_row > 1 AS also_flagged_yesterday, r.days_in_a_row, r.children, r.rule_id, r.rule_version, r.plan_id, r.priority, r.penalty, r.score, r.score_parts, r.source, r.action_by, r.ai_reason, r.ai_model, r.prompt_version
-FROM nba.recommendation r JOIN nba.facility_day f USING (campaign_number, day, facility) WHERE r.is_current;
+  r.issue AS "Issue", CASE WHEN r.solved THEN 'Flagged on day ' || r.campaign_day || '. The newest check does not find it any more.' ELSE r.detail END AS "Detail",
+  CASE WHEN r.solved THEN 'Solved, nothing to do' ELSE r.action END AS "Action for tomorrow",
+  CASE WHEN r.solved THEN r.day = f.day - 1 ELSE r.days_in_a_row > 1 END AS also_flagged_yesterday, r.days_in_a_row, r.children, r.rule_id, r.rule_version, r.plan_id, r.priority, r.penalty, r.score, r.score_parts, r.source, r.action_by, r.ai_reason, r.ai_model, r.prompt_version,
+  r.rule_limit AS "Limit", CASE WHEN r.solved THEN 'solved' WHEN r.days_in_a_row > 1 THEN 'repeated' ELSE 'new' END AS status
+FROM nba.facility_day f CROSS JOIN LATERAL (
+  SELECT r.*, false AS solved FROM nba.recommendation r WHERE r.campaign_number = f.campaign_number AND r.day = f.day AND r.facility = f.facility AND r.is_current
+  UNION ALL
+  SELECT r.*, true FROM nba.recommendation r JOIN nba.facility_day o ON o.campaign_number = r.campaign_number AND o.day = r.day AND o.facility = r.facility
+  WHERE r.campaign_number = f.campaign_number AND r.facility = f.facility AND r.day BETWEEN f.day - 2 AND f.day - 1 AND r.is_current
+    AND (f.checked ->> r.rule_id)::date > coalesce((o.checked ->> r.rule_id)::date, r.day)
+    AND NOT EXISTS (SELECT 1 FROM nba.facility_day b WHERE b.campaign_number = r.campaign_number AND b.facility = r.facility AND b.day > r.day AND b.day < f.day        -- a list in between has already shown it as solved
+                    AND (b.checked ->> r.rule_id)::date > coalesce((o.checked ->> r.rule_id)::date, r.day))
+    AND NOT EXISTS (SELECT 1 FROM nba.recommendation n WHERE n.campaign_number = r.campaign_number AND n.facility = r.facility AND n.day > r.day AND n.day <= f.day AND n.rule_id = r.rule_id AND n.is_current
+                    AND (r.areas = '{}' OR n.areas && r.areas OR n.workers && r.workers))
+    AND (SELECT count(DISTINCT x -> 'params') FROM nba.run u, jsonb_array_elements(u.rules -> 'rules') x WHERE u.run_id IN (r.run_id, f.run_id) AND x ->> 'ruleId' = r.rule_id) = 1) r;
 CREATE OR REPLACE VIEW nba.facility_list AS      -- header and facility filter
 SELECT tenant_id, campaign_number, day, facility, facility_name, level_two_code, level_three_code, level_four_code, level_five_code, summary, summary_by,
   (facts ->> 'target')::int AS target, (facts ->> 'given')::int AS given, (facts ->> 'coverage')::float AS coverage, (facts ->> 'forecast')::float AS forecast, (facts ->> 'plan')::float AS plan, checked, run_id, saved_at
