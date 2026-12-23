@@ -44,6 +44,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Export: a streaming XLSX writer with a frozen header, a filter, inline strings and safe sheet names.
 - Export: an output planner (parts, sheets, size estimate) and a writer that starts a new file or sheet at the row limit; the plan equals what is written.
 - Export: a zip packager with safe entry names, and a per-run temp directory that deletes only run folders directly under its root.
+- `docs/PLAN.md`: Phase 2 is split; the building blocks are done and the wiring of the report operations is next.
 
 ### Contract and mock for the UI developer
 - `openapi/report-service.yaml`: the API contract, DIGIT style, with a named example on every request and response and a fixed error-code catalogue. `openapi/redocly.yaml` makes a wrong example a lint error.

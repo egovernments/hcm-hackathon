@@ -1,6 +1,6 @@
 # Report service: build plan
 
-Status: approved plan. Phase 0 and Phase 1 are done; Phase 2 is in progress: steps 2.1, 2.2, 2.3, 2.5 (stores) and 2.7 (adapters) are built. The design is in [DESIGN.md](DESIGN.md).
+Status: approved plan. Phase 0 and Phase 1 are done. Phase 2a (building blocks) is done: steps 2.1, 2.2, 2.3, 2.4, 2.5 (stores), 2.7 (adapters), the writers, planner and zip of 2.6, and the Airflow adapter, schedule timing and DAGs of 2.8. Phase 2b is next: wiring them into the report operations (preview, create, search, get, cancel, download), masking before writers, the internal execute and dispatch calls, the schedule and template operations, and the compose stack (2.13); then steps 2.9 to 2.12. The design is in [DESIGN.md](DESIGN.md).
 This plan replaces the staged plan in `../plan.md` and `../plan/` where they differ.
 
 ## Goal and order
