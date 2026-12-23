@@ -71,6 +71,25 @@ Identity:
 - A tenant in the request must equal `userInfo.tenantId` exactly. The contract defines no sub-tenant rule, so a city tenant under the user's tenant is also refused with `SCOPE_DENIED`.
 - Roles are the `userInfo.roles` codes whose `tenantId` is empty or equals the user's tenant. Roles of another tenant are ignored.
 
+Assignments (`ScopePort`, implemented by `StaffTableScope` on the analytics store):
+
+- The user's assignments in a campaign are the staff rows with the tenant, the user and the campaign number, read with `FINAL`, deleted rows left out. Each gives a project, the role on the row and a boundary code.
+- The boundary path (codes from level one down to the boundary) comes from the campaign hierarchy table of the same tenant and campaign, restricted to the `hierarchyType` of `boundary-hierarchy.json`. Rows of another hierarchy type are never read. A code that is not in that campaign's hierarchy has no path. When several rows hold a code, the first in code and level order is used.
+- Campaign type is the staff rows' project type. Start and end dates are the earliest start and latest end of the campaign's projects, as UTC dates.
+- The staff lookups are allow-listed (`CONTEXTS`, `ASSIGNMENTS`, `BOUNDARY_PATHS`) and bind tenant and user. The path lookup also only runs for a campaign the user is assigned to.
+- `report.scope.staff-user-column` names the staff column compared with `userInfo.uuid` (assumption A-2: it holds the user uuid). If the store holds an individual id instead, this column changes and a uuid-to-individual lookup is needed; that lookup is not built.
+- Assignment fixture (assumption A-3, demo only): an optional JSON array of `{tenantId, userUuid, contextId, boundaryCodes}`. A code from it is used only for a staff row of that user and campaign whose boundary code is empty. It never creates an assignment, and its codes go through the same hierarchy lookup. Keep the real file outside the repository; `src/test/resources/fixtures/assignment-fixture.json` is synthetic.
+
+| Property | Environment variable | Default |
+|---|---|---|
+| `report.scope.staff-table` | `REPORT_SCOPE_STAFF_TABLE` | `project_staff_entity` |
+| `report.scope.staff-user-column` | `REPORT_SCOPE_STAFF_USER_COLUMN` | `user_id` |
+| `report.scope.project-table` | `REPORT_SCOPE_PROJECT_TABLE` | `project_entity` |
+| `report.scope.hierarchy-table` | `REPORT_SCOPE_HIERARCHY_TABLE` | `dm_campaign_hierarchy` |
+| `report.scope.assignment-fixture-file` | `REPORT_SCOPE_ASSIGNMENT_FIXTURE_FILE` | none (no fixture) |
+
+- Table and column names must be plain identifiers; anything else stops the service.
+
 ## Analytics store
 
 The service reads the analytics store (ClickHouse) through `AnalyticsStorePort`. `ClickHouseAnalyticsStore` is the only implementation.

@@ -35,6 +35,8 @@ public interface ConfigPort {
 
     Limits limits();
 
+    String hierarchyType();
+
     List<String> boundaryTypes();
 
     OptionalInt level(String boundaryType);

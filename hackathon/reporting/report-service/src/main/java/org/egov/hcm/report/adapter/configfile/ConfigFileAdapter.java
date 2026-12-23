@@ -130,6 +130,11 @@ public class ConfigFileAdapter implements ConfigPort {
     }
 
     @Override
+    public String hierarchyType() {
+        return hierarchy.hierarchyType();
+    }
+
+    @Override
     public List<String> boundaryTypes() {
         return hierarchy.boundaryTypes();
     }
@@ -139,7 +144,7 @@ public class ConfigFileAdapter implements ConfigPort {
         return hierarchy.level(boundaryType);
     }
 
-    private static JavaType listOf(Class<?> type) {
+    public static JavaType listOf(Class<?> type) {
         return JSON.getTypeFactory().constructCollectionType(List.class, type);
     }
 
@@ -156,7 +161,7 @@ public class ConfigFileAdapter implements ConfigPort {
         }
     }
 
-    static <T> T read(String location, String property, JavaType type) {
+    public static <T> T read(String location, String property, JavaType type) {
         if (location == null || location.isBlank()) {
             throw new IllegalStateException(property + " is not set");
         }

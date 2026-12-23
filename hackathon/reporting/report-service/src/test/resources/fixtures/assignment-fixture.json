@@ -1,0 +1,7 @@
+[
+  {"tenantId": "tenant.a", "userUuid": "00000000-0000-4000-8000-000000000002", "contextId": "CTX-A", "boundaryCodes": ["BND_DISTRICT_A1"]},
+  {"tenantId": "tenant.a", "userUuid": "00000000-0000-4000-8000-000000000003", "contextId": "CTX-A", "boundaryCodes": ["BND_COUNTRY_A"]},
+  {"tenantId": "tenant.a", "userUuid": "00000000-0000-4000-8000-000000000004", "contextId": "CTX-A", "boundaryCodes": ["BND_COUNTRY_A"]},
+  {"tenantId": "tenant.a", "userUuid": "00000000-0000-4000-8000-000000000006", "contextId": "CTX-A", "boundaryCodes": ["BND_COUNTRY_A"]},
+  {"tenantId": "tenant.a", "userUuid": "00000000-0000-4000-8000-000000000008", "contextId": "CTX-A", "boundaryCodes": ["BND_DISTRICT_ZZ"]}
+]

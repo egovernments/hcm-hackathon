@@ -27,3 +27,9 @@ report:
     query-timeout: ${REPORT_ANALYTICS_QUERY_TIMEOUT:PT60S}
     max-result-rows: ${REPORT_ANALYTICS_MAX_RESULT_ROWS:10000}
     retries: ${REPORT_ANALYTICS_RETRIES:2}
+  scope:
+    staff-table: ${REPORT_SCOPE_STAFF_TABLE:project_staff_entity}
+    staff-user-column: ${REPORT_SCOPE_STAFF_USER_COLUMN:user_id}
+    project-table: ${REPORT_SCOPE_PROJECT_TABLE:project_entity}
+    hierarchy-table: ${REPORT_SCOPE_HIERARCHY_TABLE:dm_campaign_hierarchy}
+    assignment-fixture-file: ${REPORT_SCOPE_ASSIGNMENT_FIXTURE_FILE:}

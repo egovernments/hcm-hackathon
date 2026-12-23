@@ -13,3 +13,5 @@ report:
     password: reader
     connect-timeout: PT2S
     query-timeout: PT10S
+  scope:
+    assignment-fixture-file: src/test/resources/fixtures/assignment-fixture.json
