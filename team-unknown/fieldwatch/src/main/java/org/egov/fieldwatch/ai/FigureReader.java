@@ -61,7 +61,7 @@ class FigureReader {
     /** Again from time to time while the campaign clock moves, because more records may have arrived. After a failed read too. */
     @Scheduled(fixedDelayString = "${fieldwatch.run-every-ms}")
     void today() {
-        Instant now = day.now();
+        Instant now = day.dataTime(); // stands still once the day is over, so a finished day is not read again and again
         if (!day.isLoaded() || !properties.hasSource() || now.equals(readUntil) || Instant.now().isBefore(next)) return;
         next = Instant.now().plus(every);
         worker.execute(() -> {

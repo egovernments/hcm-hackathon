@@ -7,6 +7,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -167,6 +169,22 @@ class FiguresFromHcmTest {
 
     private static Resource yaml(String text) {
         return new ByteArrayResource(text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** The engine's clock goes on after the campaign day, but no more records come. */
+    @Test
+    void aFinishedDayIsReadOnlyOnce() throws Exception {
+        CampaignDay finished = MadeUpDay.day(properties);
+        MadeUpDay.load(finished, List.of());
+        FigureReader reader = new FigureReader(new Figures(new Resource[] {yaml(FILE)}), counts, hcm, finished, properties, new ObjectMapper(), Duration.ZERO);
+        reader.today();
+        verify(counts, timeout(10_000)).save(any(), any(), any());
+        Thread.sleep(200); // until the reader has noted it
+        reader.today();
+        reader.today();
+        Thread.sleep(500);
+        verify(counts, times(1)).save(any(), any(), any());
+        reader.stop();
     }
 
     @Test
