@@ -111,15 +111,22 @@ public class OsmClient {
         List<OsmPlace> places = new ArrayList<>();
         for (JsonNode e : root.path("elements")) {
             JsonNode t = e.path("tags");
+            // the local name, unless it is in another script (India: Hindi): then the English one
             String name = t.path("name").asText("").trim();
-            if (name.isEmpty()) {
-                name = t.path("name_en").asText("").trim();
+            String english = t.path("name_en").asText("").trim();
+            if (name.isEmpty() || (!latin(name) && !english.isEmpty())) {
+                name = english;
             }
             String parent = t.path("parent").asText("");
             places.add(new OsmPlace(e.path("id").asLong(), name, parent.isEmpty() ? null : Long.parseLong(parent),
                     Integer.parseInt(t.path("depth").asText("1"))));
         }
         return places;
+    }
+
+    /** Latin letters (with accents), digits and punctuation only. */
+    static boolean latin(String s) {
+        return s.codePoints().allMatch(c -> c < 0x250 || (c >= 0x2010 && c <= 0x2027));
     }
 
     /**
