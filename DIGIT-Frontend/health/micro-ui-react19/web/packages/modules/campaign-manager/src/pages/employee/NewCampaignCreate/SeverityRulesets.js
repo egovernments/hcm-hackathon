@@ -126,7 +126,6 @@ const RuleCard = ({ rule, value, error, isOpen, onOpen, onChange, tr }) => {
                   </div>
                   <SeveritySelect id={`${ruleId}-level-${i}-severity`} label={label} value={level.severity} severities={choices(level.severity)} onChange={(severity) => onChange({ levels: replaceAt(levels, i, { severity }) })} tr={tr} />
                   <div style={END}><LinkButton icon="Delete" label={tr(K.DELETE)} name={label} onClick={() => onChange({ levels: removeAt(levels, i) })} /></div>
-                  {level.severity && SEVERITIES.indexOf(level.severity) >= SEVERITIES.indexOf(value.severity) && <p style={{ ...HINT, flex: "1 1 100%" }}>{tr(K.LESS_SEVERE)}</p>}
                 </div>
               );
             })}
