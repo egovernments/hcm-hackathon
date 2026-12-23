@@ -1,0 +1,222 @@
+// The plan on a map (L7), with Leaflet: outlines, buildings coloured by what they mean for the plan, villages,
+// sites and camps, over OpenStreetMap or satellite tiles. Everything on top of the tiles comes from the API.
+// The tile servers only see which squares of the map are shown, never plan data.
+
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
+import { useEffect, useMemo, useRef } from "react";
+import type { Location, MapPoints, Outline } from "../api/types";
+import { plural } from "../labels";
+
+export const STATUS_COLOUR: Record<string, string> = {
+  covered: "#1C7A4D",
+  too_far: "#D98E04",
+  site_unknown: "#8A97A8",
+  not_in_plan: "#7B4FC9",
+  outside_plan: "#C5CCD6",
+  gap: "#C0392B",
+  owner_unknown: "#A8B0BC",
+};
+
+export const STATUS_WORDS: Record<string, string> = {
+  covered: "Covered: its site is in reach",
+  too_far: "Too far from its site",
+  site_unknown: "Its site's place is not known",
+  not_in_plan: "In an HCM village the plan does not have",
+  outside_plan: "Outside this plan",
+  gap: "Nobody's: a possible missed settlement",
+  owner_unknown: "Nobody's, but too few villages are on the map to call it a gap",
+};
+
+const HEIGHT = 520;
+
+// Leaflet 1.9: a canvas repaint queued just before the map is removed can still run once its canvas is gone, and
+// throws "reading 'clearRect'". Skip that repaint; nothing is left to paint.
+type CanvasInternals = { _ctx?: CanvasRenderingContext2D; _redrawRequest: number | null; _redraw: () => void };
+const canvasProto = L.Canvas.prototype as unknown as CanvasInternals;
+const leafletRedraw = canvasProto._redraw;
+canvasProto._redraw = function (this: CanvasInternals) {
+  if (this._ctx) leafletRedraw.call(this);
+  else this._redrawRequest = null;
+};
+
+/**
+ * Where to draw each place: its own position; else a village at the middle of its outline, and a site beside
+ * the village it stands in. Only for drawing; nothing is sent back.
+ */
+function drawnPlaces(places: Location[], outlines: Outline[]): (Location & { latitude: number; longitude: number })[] {
+  const middle = new Map<string, [number, number]>();
+  for (const o of outlines) {
+    let la = 0, lo = 0, n = 0;
+    for (const poly of o.shape.coordinates) for (const ring of poly) for (const [lon, lat] of ring) { la += lat as number; lo += lon as number; n++; }
+    if (n) middle.set(o.boundary_code, [la / n, lo / n]);
+  }
+  const at = new Map<string, [number, number]>();
+  for (const p of places) {
+    if (p.latitude !== null && p.longitude !== null) at.set(p.id, [p.latitude, p.longitude]);
+    else if (p.level === "settlement" && p.boundary_code && middle.has(p.boundary_code)) at.set(p.id, middle.get(p.boundary_code) as [number, number]);
+  }
+  for (const p of places) {
+    if (p.level === "site" && !at.has(p.id) && p.located_in_id && at.has(p.located_in_id)) {
+      const [la, lo] = at.get(p.located_in_id) as [number, number];
+      at.set(p.id, [la - 0.0015, lo + 0.0015]);
+    }
+  }
+  return places
+    .filter((p) => (p.level === "site" || p.level === "settlement") && at.has(p.id))
+    .map((p) => {
+      const [la, lo] = at.get(p.id) as [number, number];
+      return { ...p, latitude: la, longitude: lo };
+    });
+}
+
+function esc(text: string): string {
+  return text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
+}
+
+function siteIcon(camp: boolean): L.DivIcon {
+  const colour = camp ? "#D98E04" : "#17212F";
+  return L.divIcon({
+    className: "",
+    html: `<span style="display:block;width:14px;height:14px;background:${colour};border:2px solid #fff;border-radius:3px;box-shadow:0 1px 3px rgba(0,0,0,.4)"></span>`,
+    iconSize: [14, 14],
+    iconAnchor: [7, 7],
+  });
+}
+
+export function PlanMap({ places, outlines, points }: { places: Location[]; outlines: Outline[]; points: MapPoints | null }) {
+  const box = useRef<HTMLDivElement>(null);
+  const map = useRef<L.Map | null>(null);
+  const layer = useRef<L.LayerGroup | null>(null);
+  const dots = useRef<L.Canvas | null>(null); // one canvas for all buildings, made with the map
+  const fitted = useRef(false);
+  const drawn = useMemo(() => drawnPlaces(places, outlines), [places, outlines]);
+
+  // The map itself: once.
+  useEffect(() => {
+    if (!box.current || map.current) return;
+    const m = L.map(box.current, { preferCanvas: true, zoomControl: true, scrollWheelZoom: false });
+    const streets = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    });
+    const satellite = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+      maxZoom: 19,
+      attribution: "Imagery &copy; Esri, Maxar, Earthstar Geographics",
+    });
+    streets.addTo(m);
+    L.control.layers({ Map: streets, Satellite: satellite }, undefined, { position: "topright" }).addTo(m);
+    L.control.scale({ imperial: false }).addTo(m);
+    m.on("focus", () => m.scrollWheelZoom.enable());
+    m.on("blur", () => m.scrollWheelZoom.disable());
+    m.setView([0, 0], 2);
+    layer.current = L.layerGroup().addTo(m);
+    dots.current = L.canvas({ padding: 0.3 });
+    map.current = m;
+    return () => {
+      m.stop();
+      m.remove();
+      map.current = null;
+      layer.current = null;
+      dots.current = null;
+      fitted.current = false;
+    };
+  }, []);
+
+  // What is on it: again on every change of the plan.
+  useEffect(() => {
+    const m = map.current;
+    const g = layer.current;
+    const renderer = dots.current;
+    if (!m || !g || !renderer) return;
+    g.clearLayers();
+    const bounds = L.latLngBounds([]);
+
+    for (const o of outlines) {
+      const shape = L.geoJSON(o.shape as GeoJSON.MultiPolygon, {
+        style: {
+          color: o.in_plan ? (o.is_village ? "#6F8FD6" : "#2350B5") : "#9AA3AF",
+          weight: o.is_village ? 1.5 : 2.5,
+          dashArray: o.in_plan ? undefined : "5 5",
+          fillColor: o.in_plan ? "#2350B5" : "#9AA3AF",
+          fillOpacity: o.in_plan && o.is_village ? 0.06 : 0.02,
+        },
+      }).bindTooltip(`${esc(o.name)}${o.in_plan ? "" : " (not in this plan)"}`, { sticky: true });
+      shape.addTo(g);
+      if (o.in_plan) bounds.extend(shape.getBounds());
+    }
+
+    if (points) {
+      for (const [lat, lon, s] of points.points) {
+        const status = points.statuses[s] ?? "";
+        L.circleMarker([lat, lon], {
+          renderer,
+          radius: 2.5,
+          stroke: false,
+          fillColor: STATUS_COLOUR[status] ?? "#999",
+          fillOpacity: 0.9,
+          interactive: false,
+        }).addTo(g);
+      }
+    }
+
+    const byId = new Map(drawn.map((p) => [p.id, p]));
+    for (const v of drawn.filter((p) => p.level === "settlement")) {
+      const site = v.served_by_id ? byId.get(v.served_by_id) : undefined;
+      if (site) L.polyline([[v.latitude, v.longitude], [site.latitude, site.longitude]], { color: "#17212F", weight: 1.5, opacity: 0.45, dashArray: "4 4", interactive: false }).addTo(g);
+    }
+    for (const p of drawn) {
+      const people = p.numbers.population?.final_value;
+      const peopleText = typeof people === "number" ? `<br>${people.toLocaleString("en-US")} people` : "";
+      if (p.level === "site") {
+        L.marker([p.latitude, p.longitude], { icon: siteIcon(p.is_temporary), zIndexOffset: 1000 })
+          .bindTooltip(`<strong>${esc(p.name)}</strong>`, { permanent: true, direction: "bottom", offset: [0, 8], className: "map-label" })
+          .bindPopup(`<strong>${p.is_temporary ? "Camp" : "Site"}: ${esc(p.name)}</strong>${peopleText}`)
+          .addTo(g);
+      } else {
+        L.circleMarker([p.latitude, p.longitude], { radius: 6, color: "#fff", weight: 2, fillColor: "#2350B5", fillOpacity: 1 })
+          .bindTooltip(esc(p.name), { permanent: true, direction: "right", offset: [8, 0], className: "map-label" })
+          .bindPopup(`<strong>Village: ${esc(p.name)}</strong>${peopleText}${p.site_name ? `<br>Served by ${esc(p.site_name)}` : ""}`)
+          .addTo(g);
+      }
+      bounds.extend([p.latitude, p.longitude]);
+    }
+    if (!bounds.isValid() && points?.points.length) for (const [lat, lon] of points.points) bounds.extend([lat, lon]);
+
+    if (bounds.isValid() && !fitted.current) {
+      m.fitBounds(bounds, { padding: [30, 30], animate: false });
+      fitted.current = true;
+    }
+  }, [outlines, points, drawn]);
+
+  const empty = !outlines.length && !drawn.length && !points?.points.length;
+  const shown = points ? points.statuses.filter((_, i) => points.points.some((x) => x[2] === i)) : [];
+
+  return (
+    <div>
+      {empty && (
+        <p className="muted small" style={{ margin: "0 0 8px" }}>
+          Nothing to draw yet. Load outlines, switch on buildings, or say where sites and villages are.
+        </p>
+      )}
+      {/* isolate: Leaflet's own layers (z-index 400–1000) stay under the sticky header and the drawer */}
+      <div ref={box} style={{ height: HEIGHT, borderRadius: 10, border: "1px solid var(--line)", isolation: "isolate", zIndex: 0 }} aria-label="Map of the plan" />
+      <div className="row small" style={{ gap: "4px 16px", marginTop: 8 }}>
+        <span><Swatch colour="#17212F" square /> Site</span>
+        <span><Swatch colour="#D98E04" square /> Camp</span>
+        <span><Swatch colour="#2350B5" /> Village</span>
+        {shown.map((s) => (
+          <span key={s}><Swatch colour={STATUS_COLOUR[s] ?? "#999"} /> {STATUS_WORDS[s] ?? s}</span>
+        ))}
+        {points && points.points.length < points.total && (
+          <span className="muted">Showing {plural(points.points.length, "building")} of {points.total.toLocaleString("en-US")}</span>
+        )}
+      </div>
+      <p className="muted small" style={{ margin: "4px 0 0" }}>Click the map to zoom with the mouse wheel. Click a place for its numbers.</p>
+    </div>
+  );
+}
+
+export function Swatch({ colour, square = false }: { colour: string; square?: boolean }) {
+  return <span style={{ display: "inline-block", width: 10, height: 10, borderRadius: square ? 2 : 5, background: colour, marginRight: 4, verticalAlign: "middle" }} />;
+}
