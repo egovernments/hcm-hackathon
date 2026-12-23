@@ -31,8 +31,8 @@ ready before the 18:00 meeting. Shown in Superset. Added scope: push + insight c
 | 9 | Readiness log | `nba_run_log` table |
 | 10 | README + open licence | Neither |
 
-Added scope: field app insights / Accept-Reject / push: **not started**. Console severity-rulesets screen: **mock**
-(no load or save), and its four thresholds per rule do not match the engine's one-record-per-rule model.
+Added scope: field app insights / Accept-Reject / push: **not started**. Console severity-rulesets screen: reads and
+saves the campaign's `insights-engine` ruleset in MDMS; tested against a fake MDMS only (see [frontend-health.md](frontend-health.md)).
 
 Code paths: [backend-services.md](backend-services.md) section 8, [frontend-health.md](frontend-health.md).
 

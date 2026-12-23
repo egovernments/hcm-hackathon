@@ -90,28 +90,24 @@ Commits `09deef8`, `44fdb80`, `9c97f9d`. All under `W/packages/modules/campaign-
 
 | File | Role |
 |---|---|
-| `src/pages/employee/NewCampaignCreate/SeverityRulesets.js` | The whole screen: rules, state, render, save |
+| `src/pages/employee/NewCampaignCreate/SeverityRulesets.js` | The screen: load, form, save |
 | `src/pages/employee/NewCampaignCreate/CampaignDetails.js` | Card with "Configure severity rulesets" button -> `severity-rulesets?campaignNumber&tenantId` |
-| `src/pages/employee/index.js` | Lazy route `severity-rulesets` + breadcrumb (label hardcoded English) |
+| `src/pages/employee/index.js` | Lazy route `severity-rulesets` + breadcrumb |
 | `src/utils/i18nKeyConstants.js` | `I18N_KEYS.SEVERITY_RULESETS.*`, `CAMPAIGN_CREATE.HCM_SEVERITY_RULESETS_{HEADING,DESC,BUTTON}` |
-| `severity-rulesets-i18n-en.json` | English strings for upload to localization; not imported by code. Lacks the three card keys (they have inline English defaults) |
+| `severity-rulesets-i18n-en.json` | English strings for upload to localization; also the page's fallback texts |
 
-**Status: NOT wired to any API. UI-only mock.**
-- Rules are the hardcoded `INITIAL_RULES` array (12 rules: id, default severity, `inputType` number/time/null, default value). The source comment says rules and thresholds come from a mock and are not agreed.
-- Number/time rules: a threshold and action text per severity (CRITICAL/HIGH/MEDIUM/LOW). Others: one severity radio and one action.
-- Data flow: `INITIAL_RULES` -> `useState` -> Save calls `console.info` + toast "saved on this page only". Nothing loads or persists; leaving the page loses edits. `campaignNumber`/`tenantId` from the URL are not read. Production builds strip `console.info`.
-- Save payload sketched in code: `{id, values:{SEV}, actions:{SEV}}` or `{id, severity, action}`.
+**Status: reads and writes the campaign's ruleset in MDMS** (schema `HCM-INSIGHTS.Ruleset`, used by `health-campaign-services/insights-engine/`). Checked in a browser against a fake MDMS, not yet a real one.
+- Load: the campaign's own record, else the `DEFAULT` one, like the engine. Save: updates the campaign's record, or creates it as a copy of `DEFAULT`. `DEFAULT` itself is never changed here.
+- One severity, one action and at most one number or time per rule. The number is the one in the rule's title (`{threshold}`, or a param such as `{entriesPerMinute}`); R01, R02 and R11 have none. Titles come from MDMS, not localization.
+- A changed rule gets `version` + 1; the engine rejects a change without it.
+- Logic: `src/utils/severityRulesets.js`. Test, from the module folder: `node --test src/utils/severityRulesets.test.mjs` (reads the engine's JSON files). No CI job runs it yet.
+- Needs in the tenant's MDMS: the schema (`insights-engine/mdms/ruleset-schema.json`), the `DEFAULT` record (`default-ruleset.json`), and create/update rights for the campaign manager's role. The engine's `MDMS_SCHEMA_CODE` and tenant must be the same.
+- `recommendation-engine/` uses another schema (`HCM.NBA_RULES`); this screen does not change it.
 
-**Backend that exists** (`health-campaign-services/utilities/airflow-dags/`): DAG `dags/supervisor_nba_daily.py`, engine `dags/supervisor_nba/engine.py` (+ optional LLM wording `advisor.py`), `campaign.yaml`, `sql/schema.sql`, `persister/supervisor-nba-persister.yml`.
+**Older backend** (`health-campaign-services/utilities/airflow-dags/`): DAG `dags/supervisor_nba_daily.py`, engine `dags/supervisor_nba/engine.py` (+ optional LLM wording `advisor.py`), `campaign.yaml`, `sql/schema.sql`, `persister/supervisor-nba-persister.yml`.
 - Reads rules from MDMS v2 schema `HCM-SUPERVISOR-NBA.rules` (tenant from `MDMS_TENANT`); record fields: `ruleId, version, campaignNumber ('*' or specific), enabled, severity, level, metric, operator, threshold, evidenceTemplate, action`.
 - Writes Postgres `supervisor_recommendation` / `nba_run_log` (directly or via Kafka + persister).
-- No frontend code reads those recommendations. No MDMS schema or rule data for these rules was found in the repo.
-
-**Gap to close when wiring (model mismatch):**
-- Engine picks **one record per `ruleId`** (one severity, one threshold). The UI holds four thresholds/actions per numeric rule. Agree on one model first (e.g. distinct `ruleId` per severity, or change `choose_rules`).
-- UI records lack `metric`, `operator`, `level`, `evidenceTemplate`, `version`; UI ids are not known to match MDMS `ruleId`s. Preserve those fields on update.
-- Likely shape (inferred): read/write MDMS v2 `HCM-SUPERVISOR-NBA.rules` filtered by `campaignNumber`, with `useCustomAPIHook` as `CampaignDetails.js` does for reports config; also check the tenant the DAG reads equals the one the UI writes.
-- `/mdms-v2` is already in the dev proxy. A new recommendations API would need adding to the `webpack.dev.js` proxy list.
+- No frontend code reads those recommendations.
 
 ## Run, build, test (from `W`)
 
