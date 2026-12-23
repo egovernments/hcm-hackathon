@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../../api/client";
 import type { PlanNumberDetail, Slot, TotalChange } from "../../api/types";
-import { ChangePreview, PREVIEW_REASON } from "../../components/ChangePreview";
+import { ChangePreview } from "../../components/ChangePreview";
 import { ReasonForm } from "../../components/ReasonForm";
 import { Chip, ErrorNote, Spinner, useAction, useLoad } from "../../components/ui";
 import { SITE_FACTS, VILLAGE_FACTS } from "../../lib/facts";
@@ -51,7 +51,7 @@ export function NumberDrawer(props: {
 
   const ownValue: number | string | null = isCode ? value || null : parseNumber(value);
   const preview = (body: { value: number | string } | { choose: Slot }) => async (): Promise<TotalChange[]> =>
-    (await api.previewNumber(props.planId, props.locationId, props.field, { ...body, reason: PREVIEW_REASON })).totals;
+    (await api.previewNumber(props.planId, props.locationId, props.field, body)).totals;
 
   return (
     <>

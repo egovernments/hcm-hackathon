@@ -267,14 +267,11 @@ export const api = {
     id: string,
     locationId: string,
     field: string,
-    change: { value: number | string; reason: string } | { choose: Slot; reason: string },
+    change: { value: number | string } | { choose: Slot },
   ) => request<ChangePreview>("POST", `${plan(id)}/plan/locations/${locationId}/values/${field}/preview`, change),
   /** What moving a village would do to the totals. Changes nothing. */
-  previewMove: (id: string, locationId: string, servedById: string, reason: string) =>
-    request<ChangePreview>("POST", `${plan(id)}/plan/locations/${locationId}/preview`, {
-      served_by_id: servedById,
-      reason,
-    }),
+  previewMove: (id: string, locationId: string, servedById: string) =>
+    request<ChangePreview>("POST", `${plan(id)}/plan/locations/${locationId}/preview`, { served_by_id: servedById }),
   /** Every vehicle for one site, with its trips and cost; those its access does not allow say why. */
   vehicleOptions: (id: string, siteId: string) =>
     request<VehicleOption[]>("GET", `${plan(id)}/plan/locations/${siteId}/vehicles`),

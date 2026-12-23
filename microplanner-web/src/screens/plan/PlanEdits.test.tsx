@@ -28,7 +28,7 @@ it("shows what moving a village would change before it is moved", async () => {
   await user.click(screen.getByRole("button", { name: "Move" }));
   await user.selectOptions(screen.getByLabelText("Move to"), "loc_site_a2");
   expect(await screen.findByText(/Total cost: −8,000 XAF/)).toBeInTheDocument();
-  expect(preview).toHaveBeenCalledWith("mp_test", "loc_1", "loc_site_a2", expect.any(String));
+  expect(preview).toHaveBeenCalledWith("mp_test", "loc_1", "loc_site_a2");
   expect(move).not.toHaveBeenCalled();
   await user.type(screen.getByLabelText("Why?"), "Closer by road");
   await user.click(screen.getByRole("button", { name: "Move" }));

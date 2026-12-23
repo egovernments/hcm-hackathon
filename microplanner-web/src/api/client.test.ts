@@ -52,8 +52,8 @@ describe("the API client", () => {
     const changes = [{ key: "net_cost", location_id: null, value: 1500 }];
     await api.tryRates("mp_1", changes);
     await api.applyRates("mp_1", changes, "New supplier price");
-    await api.previewNumber("mp_1", "loc_s", "transport_mode", { value: "tricycle", reason: "preview" });
-    await api.previewMove("mp_1", "loc_v", "loc_s2", "preview");
+    await api.previewNumber("mp_1", "loc_s", "transport_mode", { value: "tricycle" });
+    await api.previewMove("mp_1", "loc_v", "loc_s2");
     await api.vehicleOptions("mp_1", "loc_s");
     await api.masterData("md_1");
     const calls = fetch.mock.calls as [string, RequestInit][];
@@ -67,7 +67,7 @@ describe("the API client", () => {
     ]);
     expect(JSON.parse(calls[0]?.[1].body as string)).toEqual({ changes });
     expect(JSON.parse(calls[1]?.[1].body as string)).toEqual({ changes, reason: "New supplier price" });
-    expect(JSON.parse(calls[3]?.[1].body as string)).toEqual({ served_by_id: "loc_s2", reason: "preview" });
+    expect(JSON.parse(calls[3]?.[1].body as string)).toEqual({ served_by_id: "loc_s2" });
   });
 
   it("puts query values in the address, encoded", async () => {

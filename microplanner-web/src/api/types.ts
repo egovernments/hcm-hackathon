@@ -646,11 +646,12 @@ export interface MasterData {
   rates: Figure[];
 }
 
-/** One figure to try or apply. `location_id`: only for this health area; empty: the whole plan. */
+/** One figure to try or apply. `location_id`: only for this health area; empty: the whole plan.
+ * `value` null: back to the usual figure (the plan's), or the health area uses the plan's figure again. */
 export interface RateChange {
   key: string;
   location_id: string | null;
-  value: number;
+  value: number | null;
 }
 
 export interface AreaTried {

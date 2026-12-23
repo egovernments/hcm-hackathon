@@ -6,7 +6,7 @@ import { useState } from "react";
 import { api } from "../../api/client";
 import type { EarlierPlace, Location } from "../../api/types";
 import { PositionFields, type PositionText } from "./PositionFields";
-import { ChangePreview, PREVIEW_REASON } from "../../components/ChangePreview";
+import { ChangePreview } from "../../components/ChangePreview";
 import { ReasonForm } from "../../components/ReasonForm";
 import { ErrorNote, Spinner, useAction, useLoad } from "../../components/ui";
 import { earlierPlaceTarget, sortForSite } from "../../lib/earlier";
@@ -323,7 +323,7 @@ export function VillageActions({
         {mode === "move" && (
           <ChangePreview
             what={site}
-            load={site ? async () => (await api.previewMove(planId, village.id, site, PREVIEW_REASON)).totals : null}
+            load={site ? async () => (await api.previewMove(planId, village.id, site)).totals : null}
           />
         )}
         {mode === "place" && <PositionFields mapOpen value={position} onChange={setPosition} />}

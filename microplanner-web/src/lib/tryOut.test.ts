@@ -39,6 +39,22 @@ describe("trying figures", () => {
     ]);
   });
 
+  it("goes back to the usual figure only where that changes something", () => {
+    const changed = [{ ...makeRate("net_cost", 1400), default_value: 1250 }, ...rates.slice(1)];
+    const back = [
+      { key: "net_cost", areaId: null, text: "", toDefault: true },
+      { key: "agents_per_team", areaId: null, text: "", toDefault: true }, // already the usual one
+      { key: "agents_per_team", areaId: "loc_ha_b", text: "", toDefault: true }, // drops HA Beta's own
+      { key: "agents_per_team", areaId: "loc_ha_a", text: "", toDefault: true }, // has none of its own
+    ];
+    expect(changesOf(back, changed)).toEqual([
+      { key: "net_cost", location_id: null, value: null },
+      { key: "agents_per_team", location_id: "loc_ha_b", value: null },
+    ]);
+    const kept = keepScenario([], { name: "Usual nets", edits: [back[0]!] });
+    expect(kept?.[0]?.edits).toEqual([back[0]]);
+  });
+
   it("replaces an edit in its place, and drops it only when asked", () => {
     const a = { key: "a", areaId: null, text: "1" };
     const b = { key: "b", areaId: null, text: "2" };

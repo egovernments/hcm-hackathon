@@ -7,7 +7,7 @@ import { useCurrency } from "../../components/Currency";
 import { GROUP_WORDS, groupRates, workersPer100 } from "../../lib/figures";
 import { formatAmount } from "../../lib/money";
 import { parseNumber } from "../../lib/parse";
-import { currentValue, type Edit } from "../../lib/tryOut";
+import { canGoBack, currentValue, type Edit } from "../../lib/tryOut";
 import { formatNumber, rateLabel, unitLabel } from "../../labels";
 
 export function FigureList({
@@ -84,10 +84,26 @@ function FigureRow({
           className={`i narrow${plan && tried !== null && tried !== rate.value ? " moved" : ""}`}
           inputMode="decimal"
           placeholder={formatNumber(rate.value)}
-          value={plan?.text ?? ""}
+          value={plan?.toDefault ? "" : (plan?.text ?? "")}
           onChange={(e) => onEdit({ key: rate.key, areaId: null, text: e.target.value })}
         />
       </div>
+      {canGoBack(rates, rate.key, null) &&
+        (plan?.toDefault ? (
+          <p className="small flush">
+            Back to the usual {formatAmount(rate.default_value, rate.unit, currency)}{" "}
+            <button className="q small" onClick={() => onDrop(plan)}>
+              Undo
+            </button>
+          </p>
+        ) : (
+          <button
+            className="q small"
+            onClick={() => onEdit({ key: rate.key, areaId: null, text: "", toDefault: true })}
+          >
+            Back to the usual {formatAmount(rate.default_value, rate.unit, currency)}
+          </button>
+        ))}
       <div className="muted small">
         Now {formatAmount(rate.value, rate.unit, currency)}
         {rate.unit !== "money" && rate.unit ? ` ${unitLabel(rate.unit)}` : ""}
@@ -97,6 +113,14 @@ function FigureRow({
           <span key={r.location_id}>
             {" "}
             · {r.location_name}: {formatAmount(r.value, r.unit, currency)}
+            {!forAreas.some((e) => e.areaId === r.location_id) && (
+              <button
+                className="q small"
+                onClick={() => onEdit({ key: rate.key, areaId: r.location_id, text: "", toDefault: true })}
+              >
+                use the plan&apos;s figure
+              </button>
+            )}
           </span>
         ))}
       </div>
@@ -147,6 +171,15 @@ function AreaEdit({
   onDrop: (edit: Edit) => void;
 }) {
   const name = areas.find((a) => a.id === edit.areaId)?.name ?? "a health area";
+  if (edit.toDefault)
+    return (
+      <div className="row tight small gap-above">
+        <span className="grow">{name}: uses the plan&apos;s figure again</span>
+        <button className="q small" onClick={() => onDrop(edit)}>
+          Undo
+        </button>
+      </div>
+    );
   return (
     <div className="row tight small gap-above">
       <label className="grow" htmlFor={`try-${edit.key}-${edit.areaId}`}>

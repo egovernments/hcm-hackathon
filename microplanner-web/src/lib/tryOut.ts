@@ -5,11 +5,13 @@ import type { AreaTried, Rate, RateChange, SiteTried, TotalChange, Tried } from 
 import { COST_FIELDS } from "./money";
 import { parseNumber } from "./parse";
 
-/** A figure as the user typed it. `areaId` empty: the whole plan. */
+/** A figure as the user typed it. `areaId` empty: the whole plan. `toDefault`: back to the usual figure
+ * (for a health area: the plan's figure again), whatever `text` says. */
 export interface Edit {
   key: string;
   areaId: string | null;
   text: string;
+  toDefault?: boolean;
 }
 
 export interface Scenario {
@@ -40,9 +42,18 @@ export function dropEdit(edits: Edit[], edit: Pick<Edit, "key" | "areaId">): Edi
   return edits.filter((e) => !sameEdit(e, edit));
 }
 
+/** Whether going back changes anything: the plan's figure is not the usual one, or the area has its own. */
+export function canGoBack(rates: Rate[], key: string, areaId: string | null): boolean {
+  if (areaId) return rates.some((r) => r.key === key && r.location_id === areaId);
+  const rate = rates.find((r) => r.key === key && !r.location_id);
+  return rate !== undefined && rate.value !== rate.default_value;
+}
+
 /** What is sent to the server: only numbers that differ from what the plan uses now. */
 export function changesOf(edits: Edit[], rates: Rate[]): RateChange[] {
-  return edits.flatMap((e) => {
+  return edits.flatMap((e): RateChange[] => {
+    if (e.toDefault)
+      return canGoBack(rates, e.key, e.areaId) ? [{ key: e.key, location_id: e.areaId, value: null }] : [];
     const value = parseNumber(e.text);
     if (value === null || value === currentValue(rates, e.key, e.areaId)) return [];
     return [{ key: e.key, location_id: e.areaId, value }];
@@ -52,7 +63,7 @@ export function changesOf(edits: Edit[], rates: Rate[]): RateChange[] {
 /** Adds a scenario, or replaces one of the same name; refused (`null`) beyond the limit. */
 export function keepScenario(list: Scenario[], scenario: Scenario): Scenario[] | null {
   const name = scenario.name.trim();
-  const edits = scenario.edits.filter((e) => e.text.trim() !== "");
+  const edits = scenario.edits.filter((e) => e.toDefault || e.text.trim() !== "");
   if (!name || !edits.length) return null;
   const at = list.findIndex((s) => s.name === name);
   if (at >= 0) return list.map((s, i) => (i === at ? { name, edits } : s));

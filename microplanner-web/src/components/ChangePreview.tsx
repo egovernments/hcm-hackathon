@@ -6,9 +6,6 @@ import type { TotalChange } from "../api/types";
 import { changeWords } from "../lib/money";
 import { useCurrency } from "./Currency";
 
-/** The reason a preview sends: the server asks for one, as for the change itself, and stores nothing. */
-export const PREVIEW_REASON = "Preview: nothing is stored";
-
 /** Typing a number asks once the user stops, not at every key. */
 const WAIT_MS = 300;
 

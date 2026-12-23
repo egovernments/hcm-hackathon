@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { Location } from "../../api/types";
-import { PREVIEW_REASON } from "../../components/ChangePreview";
 import { useCurrency } from "../../components/Currency";
 import { Chip } from "../../components/ui";
 import { FACT_SOURCE_WORDS, factSource } from "../../lib/facts";
@@ -167,8 +166,7 @@ export function SiteCard({
               editable
                 ? {
                     preview: async (v) =>
-                      (await api.previewNumber(planId, site.id, "transport_mode", { value: v, reason: PREVIEW_REASON }))
-                        .totals,
+                      (await api.previewNumber(planId, site.id, "transport_mode", { value: v })).totals,
                     confirm: async (v, reason) => {
                       await api.changeNumber(planId, site.id, "transport_mode", { value: v, reason });
                       await onChanged(`${site.name}: vehicle = ${codeLabel(v).toLowerCase()}`);
