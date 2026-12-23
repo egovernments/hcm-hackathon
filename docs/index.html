@@ -10,26 +10,26 @@
 :root{
  --ground:#FFD400;--surface:#FFE45C;--ink:#111111;--muted:#5C4408;--faint:#6B5F33;
  --line:#111111;--line-soft:rgba(17,17,17,.22);
- --live:#111111;--live-on:#FFD400;--podium2:#C28700;--podium3:#EFC14E;
- --maxed:#129156;--maxed-lead:#5FD39B;--maxed-silver:#0A4D2E;--maxed-bronze:#0F7B48;--t1:#15804F;--t2:#24559E;--t3:#8A3214;--t4:#6B3FA0;--t-on:#FFFFFF;
+ --live:#111111;--live-on:#FFD400;--podium2:#704B00;--podium2-on:#FFE45C;--podium3:#EFC14E;
+ --maxed:#129156;--maxed-lead:#5FD39B;--maxed-silver:#5FD39B;--maxed-bronze:#0F7B48;--t1:#15804F;--t2:#24559E;--t3:#8A3214;--t4:#6B3FA0;--t-on:#FFFFFF;
  --recent:#0F5C3A;--earlier:#5C4408;--quiet:#6B5F33;
- --hot:#8A3214;
+ --hot:#8A3214;--hot-lead:#FFE2D6;--hot-silver:#FFE2D6;
  --sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
  --ground:#111111;--surface:#1C1C1A;--ink:#F7F3E8;--muted:#C9BE93;--faint:#8A8370;
  --line:#FFD400;--line-soft:rgba(255,212,0,.28);
- --live:#FFD400;--live-on:#111111;--podium2:#7A6112;--podium3:#3F330C;
+ --live:#FFD400;--live-on:#111111;--podium2:#6B5510;--podium2-on:#F7F3E8;--podium3:#3F330C;
  --maxed:#5FD39B;--maxed-lead:#118850;--maxed-silver:#5FD39B;--maxed-bronze:#5FD39B;--t1:#1E9E63;--t2:#4D85D4;--t3:#D4653C;--t4:#9B72D9;--t-on:#111111;
  --recent:#5FD39B;--earlier:#E0B44A;--quiet:#8A8370;
- --hot:#F08A63}}
+ --hot:#F08A63;--hot-lead:#8A3214;--hot-silver:#FFE2D6}}
 :root[data-theme="dark"]{
  --ground:#111111;--surface:#1C1C1A;--ink:#F7F3E8;--muted:#C9BE93;--faint:#8A8370;
  --line:#FFD400;--line-soft:rgba(255,212,0,.28);
- --live:#FFD400;--live-on:#111111;--podium2:#7A6112;--podium3:#3F330C;
+ --live:#FFD400;--live-on:#111111;--podium2:#6B5510;--podium2-on:#F7F3E8;--podium3:#3F330C;
  --maxed:#5FD39B;--maxed-lead:#118850;--maxed-silver:#5FD39B;--maxed-bronze:#5FD39B;--t1:#1E9E63;--t2:#4D85D4;--t3:#D4653C;--t4:#9B72D9;--t-on:#111111;
  --recent:#5FD39B;--earlier:#E0B44A;--quiet:#8A8370;
- --hot:#F08A63}
+ --hot:#F08A63;--hot-lead:#8A3214;--hot-silver:#FFE2D6}
 body{margin:0;background:var(--ground);color:var(--ink);font-family:var(--sans);
  font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}
 .wrap{max-width:940px;margin:0 auto;padding:34px 22px 64px}
@@ -77,12 +77,18 @@ ul,ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:
 .lb{background:var(--surface);border:2.5px solid var(--line);border-radius:10px;
  padding:11px 15px;display:flex;align-items:center;gap:12px}
 .lb.lead{background:var(--live);color:var(--live-on);border-color:var(--live)}
+/* Silver used to sit at 0.288 luminance, the one tone where no green reads:
+   dark greens and light mints both land inside 3:1 of it, so rank 2 showed
+   near-black bars while every other row showed green. It moves down the same
+   gold ramp to 0.080 and inverts its text, as the lead row already does. The
+   ramp stays ordinal -- 0.006, 0.080, 0.570, 0.775 -- and rank 2 now carries
+   the same mint the lead row does. */
 /* Rank is ordinal, so the podium is one hue in monotone steps -- lead, podium,
    plain -- not a hue per position. Colour by position would repaint rows on
    every scoring run and say nothing a reader could learn. */
 /* Four ordinal steps, so 2nd and 3rd stop reading as a tie. */
 .lb.podium{border-width:3px}
-.lb.silver{background:var(--podium2)}
+.lb.silver{background:var(--podium2);color:var(--podium2-on)}
 .lb.bronze{background:var(--podium3)}
 .lb .rk{font-weight:850;font-size:20px;min-width:2.5em;font-variant-numeric:tabular-nums;
  display:inline-flex;align-items:baseline;gap:.18em}
@@ -104,7 +110,13 @@ ul,ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:
 /* "Not counted" must not look like "scored zero" -- they are opposite claims.
    A fainter fill cannot carry that, so the empty slot changes shape instead. */
 .bars .nc span{background:none;border:1.5px dashed currentColor;opacity:.6}
-.bars i{display:block;height:7px;background:currentColor;border-radius:2px;margin-top:-7px}
+/* position:relative so the fill paints ABOVE the track. The track carries
+   opacity:.55, which makes it a stacking context, and a stacking context
+   paints after plain block siblings -- so the dimmed track was being drawn
+   over the fill and blending every colour beneath it. The maxed greens were
+   arriving on screen as #B7D346 and #114B30 rather than as their tokens. */
+.bars i{display:block;position:relative;height:7px;background:currentColor;
+ border-radius:2px;margin-top:-7px}
 /* One green per row ground, not one for the whole board. Rows run across four
    grounds -- plain, lead, silver, bronze -- and no single green clears 3:1 on
    all of them. The old pair was pinned dark by the silver row, which left the
@@ -119,6 +131,11 @@ ul,ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:
 .bars em{display:block;font-size:8px;font-style:normal;opacity:.7;margin-top:3px;
  text-align:center;text-transform:uppercase;letter-spacing:.01em}
 .lb .flag{font-size:11px;font-weight:800;color:var(--hot);white-space:nowrap}
+/* A dark red vanished on the inverted rows: 1.06:1 on the new silver and
+   2.29:1 on the lead. It was already unreadable on the old silver at
+   2.65:1 -- no team carries a flag today, so nobody had seen it yet. */
+.lb.lead .flag{color:var(--hot-lead)}
+.lb.silver .flag{color:var(--hot-silver)}
 .unranked{border-style:dashed;opacity:.7;font-size:12.5px}
 .lb.shared{background:transparent;border-style:dashed;font-size:12.5px;opacity:.85}
 .lb.shared .nm{font-weight:650;white-space:normal}
