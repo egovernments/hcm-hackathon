@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 from itertools import combinations
 
@@ -462,6 +463,51 @@ class Crosswalk:
         if any(step["call"]["path"] not in EXAMPLE_PATHS for step in steps):
             raise invalid("the examples file names a call this service does not have")
         return {"tenantId": request.tenantId, **{k: v for k, v in found.items() if k != "note"}}
+
+    def suggest(self, request: Signed) -> dict:
+        """An example to try on a real tenant, picked here so that no real code has to be
+        written into a page or a file: a unit one level above the lowest of the tenant's first
+        map, of about the size of a facility, and the second map to restate it in, at a fine
+        level and at the level above. Always the same pick for the same trees. It passes
+        through the trees' own access check like every other call."""
+        call = self._open(request)
+        trees = []
+        for name in sorted(self._hierarchy_types(request)):
+            try:
+                tree = call.tree(name)
+            except CrosswalkError as error:
+                if error.status not in (401, 403, 404):
+                    raise
+                continue
+            if len(tree.levels) >= 3:
+                trees.append(tree)
+            if len(trees) == 2:
+                break
+        if len(trees) < 2:
+            raise not_found(f"tenant {request.tenantId} has no two maps to show an example with")
+        own, other = trees
+        wanted = (self.settings.suggest_min_leaves + self.settings.suggest_max_leaves) / 2
+
+        def fit(code: str) -> tuple:
+            size = len(own.leaves_of(code))
+            inside = self.settings.suggest_min_leaves <= size <= self.settings.suggest_max_leaves
+            return (not inside, abs(size - wanted), hashlib.sha256(code.encode()).hexdigest())
+
+        code = min(own.codes_at(own.levels[-2]), key=fit)
+        return {
+            "tenantId": request.tenantId,
+            "subject": {
+                "hierarchyType": own.hierarchy_type,
+                "code": code,
+                "boundaryType": own.levels[-2],
+                "leafUnits": len(own.leaves_of(code)),
+            },
+            "target": {
+                "hierarchyType": other.hierarchy_type,
+                "fine": other.levels[-2],
+                "coarse": other.levels[-3],
+            },
+        }
 
     def browse(self, request: BrowseRequest) -> dict:
         """One step of walking a tree: its hierarchy types, or one page of one node's

@@ -175,6 +175,10 @@ def create_app(
     def examples(request: ExamplesRequest) -> dict:
         return marked(request, service.examples(request))
 
+    @app.post("/suggest")
+    def suggest(request: Signed) -> dict:
+        return marked(request, service.suggest(request))
+
     @app.post("/browse")
     def browse(request: BrowseRequest) -> dict:
         return marked(request, service.browse(request))
