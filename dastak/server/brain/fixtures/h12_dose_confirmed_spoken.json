@@ -1,0 +1,43 @@
+{
+  "name": "h12_dose_confirmed_spoken",
+  "description": "H12: the worker says the child swallowed the dose. Delivered, nothing to confirm.",
+  "capture": {
+    "visitId": "fx-h12",
+    "workerId": "worker-kb-01",
+    "startedAt": "2026-12-23T16:00:00+05:30",
+    "endedAt": "2026-12-23T16:03:00+05:30",
+    "gps": {
+      "lat": 12.9355,
+      "lng": 77.6249,
+      "accuracyM": 10
+    },
+    "doorwayFrame": "",
+    "frames": [],
+    "round": 1,
+    "transcript": "Worker: Namaste, SPAQ malaria medicine for the small children. Who lives here? Family: Prakash is the head, I am Latha, and our son Arjun is 18 months. Worker: Is Arjun well today? Any fever? Latha: He is well, no fever. Worker: Please give him the dose. Good, he has swallowed it. These are the tablets for day two and three."
+  },
+  "expected": {
+    "scenarioId": "normal_delivery",
+    "headName": "Prakash",
+    "memberCount": 3,
+    "names": [
+      "Prakash",
+      "Latha",
+      "Arjun"
+    ],
+    "misses": [],
+    "hcmOutcome": "delivered",
+    "allClear": true,
+    "deliveries": [
+      {
+        "name": "Arjun",
+        "product": "SPAQ 2",
+        "status": "delivered"
+      }
+    ],
+    "notSpoken": [
+      "confirm arjun",
+      "today s dose"
+    ]
+  }
+}

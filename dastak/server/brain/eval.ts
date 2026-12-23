@@ -1,5 +1,5 @@
 /**
- * npm run eval:brain - runs fixtures H1-H11 against the real API and scores:
+ * npm run eval:brain - runs fixtures H1-H15 against the real API and scores:
  *
  *   scenario correct        target all fixtures
  *   mandatory fields        target 100% (head name + member count)
@@ -15,6 +15,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import sharp from 'sharp';
 import type { VisitCapture, VisitResult } from '../../contracts';
 import { analyseVisit } from './index';
 import { anthropicApiKey, brainModel } from './env';
@@ -57,12 +58,16 @@ interface Expected {
   noDelivery?: string[];
   /** Words that must not be in any line the worker hears. */
   notSpoken?: string[];
+  /** Lines the worker must hear, word for word. */
+  spoken?: string[];
 }
 
 interface Fixture {
   name: string;
   description: string;
   capture: VisitCapture;
+  /** A synthetic photo, as SVG, for a case no filmed frame covers. */
+  drawnFrame?: string[];
   expected: Expected;
   round2?: {
     transcript: string;
@@ -151,6 +156,9 @@ function checkExpectations(e: Partial<Expected>, result: VisitResult): string[] 
   for (const words of e.notSpoken ?? []) {
     if (norm(heard).includes(norm(words))) lines.push(`spoken: "${words}" must not be said`);
   }
+  for (const line of e.spoken ?? []) {
+    if (!result.gaps.some((g) => g.spoken === line)) lines.push(`spoken: "${line}" not said`);
+  }
   // Names go to HCM and the earphone: Latin letters only, whatever the transcript's script.
   const written = [
     result.household.headName,
@@ -182,7 +190,11 @@ function loadFixtures(dir: string): Fixture[] {
 }
 
 /** Frames land later; pick up frames/<fixture>-*.jpg when they exist. */
-function attachFrames(fixture: Fixture, dir: string): void {
+async function attachFrames(fixture: Fixture, dir: string): Promise<void> {
+  if (fixture.drawnFrame) {
+    const jpeg = await sharp(Buffer.from(fixture.drawnFrame.join(''))).jpeg().toBuffer();
+    fixture.capture.frames = [jpeg.toString('base64')];
+  }
   const framesDir = path.join(dir, 'frames');
   if (!fs.existsSync(framesDir)) return;
   const frames = fs
@@ -264,7 +276,7 @@ async function main(): Promise<void> {
   });
 
   for (const fixture of fixtures) {
-    attachFrames(fixture, dir);
+    await attachFrames(fixture, dir);
     const t0 = Date.now();
     lastTiming = undefined;
     let result: VisitResult;

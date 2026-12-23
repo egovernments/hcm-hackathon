@@ -1,0 +1,58 @@
+{
+  "name": "h13_photo_handover",
+  "description": "H13: the photo (a drawing) shows the SPAQ 2 pack handed over and the worker asks the family to give it; nobody says it was taken. Delivered, with a reminder to confirm.",
+  "capture": {
+    "visitId": "fx-h13",
+    "workerId": "worker-kb-01",
+    "startedAt": "2026-12-23T16:00:00+05:30",
+    "endedAt": "2026-12-23T16:03:00+05:30",
+    "gps": {
+      "lat": 12.9355,
+      "lng": 77.6249,
+      "accuracyM": 10
+    },
+    "doorwayFrame": "",
+    "frames": [],
+    "round": 1,
+    "transcript": "Worker: Namaste, SPAQ malaria medicine for the small children. Who lives here? Family: Prakash is the head, I am Latha, and our son Arjun is 18 months. Worker: Is Arjun well today? Any fever? Latha: He is well, no fever. Worker: Here is his pack. Please give him the dose."
+  },
+  "drawnFrame": [
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"768\" height=\"768\" font-family=\"Helvetica, Arial, sans-serif\">",
+    "<rect width=\"768\" height=\"768\" fill=\"#d9cbb3\"/>",
+    "<rect x=\"0\" y=\"470\" width=\"360\" height=\"130\" rx=\"60\" fill=\"#8d5a3b\"/>",
+    "<rect x=\"480\" y=\"520\" width=\"288\" height=\"120\" rx=\"55\" fill=\"#a96f4c\"/>",
+    "<rect x=\"180\" y=\"200\" width=\"420\" height=\"330\" rx=\"24\" fill=\"#c9ced4\" stroke=\"#555\" stroke-width=\"5\"/>",
+    "<rect x=\"180\" y=\"200\" width=\"420\" height=\"110\" rx=\"24\" fill=\"#1f5fae\"/>",
+    "<text x=\"390\" y=\"275\" font-size=\"68\" font-weight=\"bold\" fill=\"#fff\" text-anchor=\"middle\">SPAQ 2</text>",
+    "<text x=\"390\" y=\"350\" font-size=\"30\" fill=\"#222\" text-anchor=\"middle\">12 - 59 months</text>",
+    "<circle cx=\"290\" cy=\"430\" r=\"48\" fill=\"#f4e27a\" stroke=\"#777\" stroke-width=\"4\"/>",
+    "<circle cx=\"400\" cy=\"430\" r=\"48\" fill=\"#f4e27a\" stroke=\"#777\" stroke-width=\"4\"/>",
+    "<circle cx=\"510\" cy=\"430\" r=\"48\" fill=\"#f4e27a\" stroke=\"#777\" stroke-width=\"4\"/>",
+    "<rect x=\"150\" y=\"480\" width=\"120\" height=\"70\" rx=\"35\" fill=\"#8d5a3b\"/>",
+    "<rect x=\"520\" y=\"490\" width=\"110\" height=\"65\" rx=\"32\" fill=\"#a96f4c\"/>",
+    "</svg>"
+  ],
+  "expected": {
+    "scenarioId": "normal_delivery",
+    "headName": "Prakash",
+    "memberCount": 3,
+    "names": [
+      "Prakash",
+      "Latha",
+      "Arjun"
+    ],
+    "misses": [],
+    "hcmOutcome": "delivered",
+    "allClear": true,
+    "deliveries": [
+      {
+        "name": "Arjun",
+        "product": "SPAQ 2",
+        "status": "delivered"
+      }
+    ],
+    "spoken": [
+      "Confirm Arjun swallowed today's dose."
+    ]
+  }
+}

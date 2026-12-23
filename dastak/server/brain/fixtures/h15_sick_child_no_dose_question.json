@@ -1,0 +1,39 @@
+{
+  "name": "h15_sick_child_no_dose_question",
+  "description": "H15: a feverish child and no referral recorded. Only the referral is asked for, never the dose.",
+  "capture": {
+    "visitId": "fx-h15",
+    "workerId": "worker-kb-01",
+    "startedAt": "2026-12-23T16:00:00+05:30",
+    "endedAt": "2026-12-23T16:03:00+05:30",
+    "gps": {
+      "lat": 12.9355,
+      "lng": 77.6249,
+      "accuracyM": 10
+    },
+    "doorwayFrame": "",
+    "frames": [],
+    "round": 1,
+    "transcript": "Worker: Namaste, SPAQ malaria medicine for the small children. Who lives here? Family: Prakash is the head, I am Latha, and our son Arjun is 18 months. Latha: Arjun has a fever since morning. Worker: Then no medicine for him today. Take him to the clinic."
+  },
+  "expected": {
+    "scenarioId": "health_referral",
+    "headName": "Prakash",
+    "memberCount": 3,
+    "names": [
+      "Prakash",
+      "Latha",
+      "Arjun"
+    ],
+    "misses": [],
+    "hcmOutcome": "referred",
+    "allClear": false,
+    "mustFix": [
+      "Must fix: record the referral for Arjun, with the reason."
+    ],
+    "notSpoken": [
+      "today s dose",
+      "swallowed"
+    ]
+  }
+}

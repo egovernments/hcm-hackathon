@@ -1,0 +1,38 @@
+{
+  "name": "h14_no_dose_said",
+  "description": "H14: nothing said or shown about the dose. Blocks on the outcome.",
+  "capture": {
+    "visitId": "fx-h14",
+    "workerId": "worker-kb-01",
+    "startedAt": "2026-12-23T16:00:00+05:30",
+    "endedAt": "2026-12-23T16:03:00+05:30",
+    "gps": {
+      "lat": 12.9355,
+      "lng": 77.6249,
+      "accuracyM": 10
+    },
+    "doorwayFrame": "",
+    "frames": [],
+    "round": 1,
+    "transcript": "Worker: Namaste, SPAQ malaria medicine for the small children. Who lives here? Family: Prakash is the head, I am Latha, and our son Arjun is 18 months. Worker: Is Arjun well today? Any fever? Latha: He is well, no fever. Worker: Thank you."
+  },
+  "expected": {
+    "scenarioId": "normal_delivery",
+    "headName": "Prakash",
+    "memberCount": 3,
+    "names": [
+      "Prakash",
+      "Latha",
+      "Arjun"
+    ],
+    "misses": [],
+    "hcmOutcome": "closed",
+    "allClear": false,
+    "mustFix": [
+      "Must fix: say when Arjun has swallowed today's dose, or why Arjun can't take it."
+    ],
+    "noDelivery": [
+      "Arjun"
+    ]
+  }
+}
