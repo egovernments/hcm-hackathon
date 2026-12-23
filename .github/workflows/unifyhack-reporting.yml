@@ -1,0 +1,71 @@
+name: UnifyHack reporting
+
+# Builds, tests and scans hackathon/reporting. It uses no secrets and no real data.
+on:
+  push:
+    paths: ["hackathon/reporting/**", ".github/workflows/unifyhack-reporting.yml"]
+  pull_request:
+    paths: ["hackathon/reporting/**", ".github/workflows/unifyhack-reporting.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: hackathon/reporting/backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt "ruff==0.14.*" bandit pip-audit
+      - name: Lint and format
+        run: ruff check app tests && ruff format --check app tests
+      - name: Test
+        run: python -m pytest -q tests
+      # B608 and B311 are skipped: SQL is assembled from a fixed catalogue with values passed as
+      # parameters, and random numbers only make the preview's sample rows.
+      - name: Scan the code (bandit)
+        run: bandit -q -r app -s B608,B311
+      - name: Scan the dependencies (pip-audit)
+        run: pip-audit -r requirements.txt
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: hackathon/reporting/frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Lint, test and build
+        run: npm run check
+      # Fails on critical advisories. The high ones are in versions the DIGIT UI library pins;
+      # see frontend/README.md.
+      - name: Scan the dependencies (npm audit)
+        run: npm audit --audit-level=critical
+
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Scan for committed secrets (gitleaks)
+        run: docker run --rm -v "$PWD/hackathon/reporting:/src:ro" ghcr.io/gitleaks/gitleaks:v8.30.1 dir /src --redact --no-banner
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the container
+        run: docker build -f hackathon/reporting/backend/Dockerfile hackathon/reporting
