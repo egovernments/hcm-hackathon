@@ -1101,7 +1101,7 @@ paths:
       tags: [Schedules]
       operationId: cancelSchedule
       summary: Cancel a schedule
-      description: Stops future runs. A run already started is not affected; cancel it with `reports/_cancel`. Cancelling a cancelled or ended schedule returns it unchanged.
+      description: Stops future runs. A run already started is not affected; cancel it with `reports/_cancel`. Cancelling a cancelled or ended schedule returns it unchanged. Only the owner may cancel; a caller who can see the schedule but does not own it gets 403 `FEATURE_NOT_ALLOWED`.
       requestBody:
         required: true
         content:
@@ -2060,6 +2060,7 @@ paths:
         Service credential only. Never routed through the gateway. Not for the UI.
         Called by the `schedule_dispatcher` workflow. Each schedule due before `dueBefore` becomes one run, unique per schedule and due time, so a repeated call creates nothing new.
         The campaign end date is read again for each due schedule. A schedule past its effective end becomes `ENDED`. A schedule whose owner no longer has scope becomes `SUSPENDED`.
+        When several due times were missed, one run is created, for the most recent of them, and the schedule moves to its first due time after `dueBefore`. A `NOW` or `ONCE` schedule becomes `ENDED` when its run is created.
       security:
         - serviceCredential: []
       requestBody:
@@ -2089,6 +2090,7 @@ paths:
                       - scheduleId: 4f6e8d0c-2b4a-4c6e-8f0a-1b3d5f7a9c2e
                         dueAt: '2026-12-28T05:00:00Z'
                         runId: be4a6c8e-0f2b-4d4e-9a6c-8e0f2b4d6a8c
+                        tenantId: demo
                         created: true
                     ended: []
                     suspended: [d7f9b1c3-e5a7-4d9f-8b1c-5e7a9d1f3b5c]
@@ -3769,11 +3771,12 @@ components:
           type: array
           items:
             type: object
-            required: [scheduleId, dueAt, runId, created]
+            required: [scheduleId, dueAt, runId, tenantId, created]
             properties:
               scheduleId: { $ref: '#/components/schemas/Uuid' }
               dueAt: { type: string, format: date-time }
               runId: { $ref: '#/components/schemas/Uuid' }
+              tenantId: { $ref: '#/components/schemas/TenantId' }
               created: { type: boolean, description: "False when the run for this due time already existed." }
         ended:
           type: array

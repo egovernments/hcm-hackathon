@@ -79,6 +79,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Threshold alerts: `alerts/_create`, `_search`, `_cancel` and the `ALERT_FIRED` notification.
 - Checks: lint rejects unknown fields in examples; `check_mock.py` compares every named example of every status and reads the operations from the contract.
 - Review outcomes recorded: open items in `docs/PLAN.md`, new threats and open items in `docs/SECURITY.md`.
+- Schedules: each dispatched item carries `tenantId`; only the owner may cancel a schedule (a caller who can see it but does not own it gets `FEATURE_NOT_ALLOWED`); dispatch makes one run for the latest missed due time, and `NOW` and `ONCE` schedules end with their run.
 
 ### Shared documents for the report service
 - `docs/RULEBOOK.md`: rules for security, data, API, configuration, LLM, mocks, tests, git and scoring, with the assumptions register.
