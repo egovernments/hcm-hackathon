@@ -24,6 +24,7 @@ voice.clearTranscript();                     // at "dastak"
 capture.transcript = voice.transcript;       // at "dastak done"
 await voice.speak(result.summarySpoken);
 voice.playTone('start');                     // 'start' | 'briefing_done' | 'saved'
+voice.on('said', ({ text, heard }) => {});   // after each speak(); heard false = the tone played
 voice.stop();                                // end of shift
 ```
 
@@ -58,6 +59,25 @@ does not wait for the server to end the segment (`settledCommands` in
 - The commit then skips the commands already acted on.
 
 The earphone's inline button (media key) repeats the last command.
+
+## Speaking
+
+`speaker.ts`. Messages go out one at a time, sentence by sentence. Each
+sentence is watched (`sayWatched`):
+
+- Before every utterance, `speechSynthesis.cancel()` then `resume()`. Chrome on
+  Android can leave speech stuck, or paused after another stream takes audio
+  focus; `cancel()` alone does not undo a pause.
+- Not started in 2 s (`START_MS`) or not ended in 15 s (`END_MS`, longer for a
+  very long sentence): cancelled and tried again. The retry uses the default
+  voice, in case the Indian English voice object went stale.
+- Two failed tries: the rest of the message is dropped and the `unheard` tone
+  (low, falling) plays. The visit page shows the line marked "Not heard".
+- Every message is reported on the `said` event, `{ text, heard }`.
+- The console gets `speech: <outcome> <codes>` (`no-start`, `no-end`,
+  `error:<code>`), never the words.
+
+Soak run in headless Chrome, with stalls faked: `web/visit/NOTES.md`.
 
 ## Speech service
 
@@ -160,6 +180,11 @@ with commands 0.4 to 1.3 s after the end of speech.
 `docs/reports/2026-12-22-s2-voice.md`.
 
 ## Known issues
+
+- If the phone's speech engine is dead for good, each message costs up to 4 s
+  of muted mic (two 2 s tries) before its tone. Not yet seen on a phone.
+- On 23 Dec 2026 the earphone went silent mid-session on the Moto (#214). The
+  fix above is tested with faked stalls only; the phone cause is not confirmed.
 
 - The gate ratio (3) and the confidence floor (-1) come from synthetic tests,
   not from phone recordings. A very soft voice in a loud room may be gated.

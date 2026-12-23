@@ -51,6 +51,13 @@ Start ─► idle ──"Dastak"──► checking ──possible match──►
 - Tones: `start` a visit opens; `briefing_done` at "Checking" and after a
   readback; `saved` after a confirm or skip.
 
+## When speech fails
+
+If the phone cannot say a line even after a retry (`web/voice`, "Speaking"), a
+low falling tone plays and the line stays on screen under **Said**, large, in
+amber, with "Not heard in the earphone. Read it here." The test log lists such
+lines as `unheard`. The page asks for the screen lock again if Android drops it.
+
 ## Skip
 
 "Dastak skip" waits for 2.5 s of quiet (10 s at most), so words said after the
@@ -92,6 +99,20 @@ with a fake camera, speech service and speech output, against the real
 duplicate, confirm and skip routes on the fixture HCM client (`analyse` was
 mocked). **Not yet tried on a phone**; the checklist is in
 `docs/reports/2026-12-23-s5-visit.md`.
+
+## Soak run
+
+```bash
+cd dastak && node web/visit/soak/soak.mjs 30    # minutes; needs Google Chrome
+```
+
+Full visits for that long in headless Chrome with `?log=SOAK`. The speech
+service, the server's routes, the evidence logger and `speechSynthesis` are
+faked (`soak/fakes.js`), so nothing leaves the machine. The fake speech drops
+6% of utterances, hangs 3%, and is paused whenever the test-log recorder
+starts. It fails if any line was neither played nor marked unheard. Not part of
+`npm test`. A second argument runs another copy of `web/`, such as an old
+commit's.
 
 ## Known issues
 
