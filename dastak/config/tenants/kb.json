@@ -411,7 +411,7 @@
     "are passed through untouched."
   ],
   "frames": {
-    "maxPerVisit": 8,
+    "maxPerVisit": 6,
     "longSidePx": 768
   },
   "_smokeComment": [

@@ -32,7 +32,7 @@ error message, not in a request dump.
 - `frames.ts` — the frame budget, applied before the call: at most
   `frames.maxPerVisit` frames (evenly spaced, first and last always kept),
   each downscaled to `frames.longSidePx` on its long side (sharp). Both
-  numbers live in the tenant config (8 / 768 px for kb), not in code.
+  numbers live in the tenant config (6 / 768 px for kb), not in code.
 - `schema.ts` — the model output schema and `parseModelOutput`. Claude returns
   facts only: people, per-child lines, step ids with status and a transcript
   quote. No field of it is read to the worker except names. Note: nullable

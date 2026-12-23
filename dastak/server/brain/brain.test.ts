@@ -595,7 +595,7 @@ test('sampleFrames picks evenly, first and last always kept', () => {
 });
 
 test('prepareFrames enforces the configured budget: count capped, frames downscaled', async () => {
-  assert.equal(config.frames.maxPerVisit, 8);
+  assert.equal(config.frames.maxPerVisit, 6);
   assert.equal(config.frames.longSidePx, 768);
 
   const big = (
