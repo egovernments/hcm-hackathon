@@ -84,6 +84,10 @@ most. Each item says what the web app does today.
 20. **Issues on the map.** `issue.map_point` is stored (camps, missed settlements) but `IssueOut` does not return it.
     The fix often has the position, but not every issue has a fix. Suggest: `latitude`/`longitude` on `IssueOut`.
 
+21. **The gap limit, from the API.** The comparison highlights differences above `MP_SOURCE_GAP_PERCENT`, but the
+    API does not say what that is. _Web app today:_ `VITE_SOURCE_GAP_PERCENT` (default 15) must be kept equal by
+    hand. Suggest: return it with `/comparison` (or on `DatasetOut`).
+
 ## Doc drift noticed
 
 - `ARCHITECTURE.md §6` says computed wins on a mismatch, while `recalculate.py` keeps the submitted value and flags

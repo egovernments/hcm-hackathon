@@ -14,10 +14,11 @@ cd microplanner
 docker compose up -d db && uv run alembic upgrade head
 uv run python ../microplanner-web/dev/run_api.py        # http://127.0.0.1:8000
 
-# 2. The web app
+# 2. The web app (Node 20 or newer; .nvmrc says 22)
 cd ../microplanner-web
-cp .env.example .env    # optional: API address and the X-User-Id to send
-npm install
+nvm use                 # or any Node >= 20
+cp .env.example .env    # optional: API address, X-User-Id, gap limit, map tiles
+npm ci
 npm run dev             # http://localhost:5173 (forwards /api to the API)
 ```
 
@@ -35,7 +36,32 @@ Demo, all with synthetic files:
 6. "Send the targets to HCM" needs an HCM campaign file. A synthetic one comes from the tests:
    `cd microplanner && uv run python -c "from tests.hcm_file import hcm_file; open('/tmp/campaign.xlsx','wb').write(hcm_file())"`.
 
-Checks: `npm run typecheck` and `npm run build`.
+## Checks
+
+The same as CI (`.github/workflows/microplanner-web.yml`, on every change to this folder):
+
+```bash
+npm run typecheck      # TypeScript, strict
+npm run lint           # ESLint: recommended rules and React's rules of hooks
+npm run format:check   # Prettier (npm run format fixes it)
+npm test               # Vitest: helpers, API client and key components, with a fake API
+npm run build
+npm audit
+```
+
+CI also runs a secret scan (gitleaks). Add a test next to the code it covers (`*.test.ts(x)`); fixtures are in
+`src/test/fixtures.ts` and are synthetic.
+
+## Code layout
+
+| Folder            | What is in it                                                                                                                                              |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/api/`        | `types.ts` mirrors the backend's schemas; `client.ts` has one function per route and turns errors into readable messages                                   |
+| `src/lib/`        | Logic without UI, all tested: reading form input (`parse`), showing values (`format`), issue rules and fixes (`issues`), the plan in words (`planInWords`) |
+| `src/components/` | Shared pieces: `ReasonForm` (every change asks "Why?"), `PositionFields`, and small helpers (`useLoad`, `useAction`, `ErrorNote`…)                         |
+| `src/screens/`    | One file per step; the plan and output steps have their own folders, one component per card                                                                |
+| `src/config.ts`   | Every setting, from `VITE_*` variables, checked at start                                                                                                   |
+| `src/labels.ts`   | Plain words for every code the API sends                                                                                                                   |
 
 ## Screens and the routes they use
 
