@@ -63,6 +63,17 @@ Each change is used at once: the rule gets a new `version` in the campaign's rec
 
 The default rules of a campaign type are never changed by the AI. AI changes that are in force in a campaign become suggestions (`nba.rule_suggestion`). When the campaign manager takes one over into the default rules, it disappears from the list.
 
+## Default rules per campaign type
+
+`mdms/rules/` has one list for each campaign type of the console: `AZT`, `MR-DN` (SMC), `Bednet` and `POLIO`. All have the same 13 rules. The limits, texts and status words differ.
+
+- Most limits come from past campaigns: a rule should list about 1 in 10 facilities, or facilities that mostly ended badly. `changeNote` says what the past campaigns showed; a rule without it has a chosen limit. A rule that the records of a type cannot answer is off (`MISSED_CHILDREN` for `Bednet`).
+- Only `BENEFICIARY_REFUSED` counts as a refusal. `VISITED` with vomiting or redose is a new dose for a child that already has a dose record.
+- `status.laterDoses` (SMC: `DELIVERED`) names records of doses that the family gives on the next days. They are saved together with dose 1 and are not visits.
+- `OUTSIDE_ASSIGNED_AREA` works only where the code of a community starts with the code of its facility.
+
+Another campaign type needs its own record `<type>.DEFAULT` in MDMS, no code.
+
 ## Run
 
 ```
@@ -124,7 +135,7 @@ Three calls, as written in the team's contract (`health-campaign-services/insigh
 
 - Campaigns of one type that run in one tenant on the same days are kept apart by their campaign number. Older projects have a number per project; there only the campaign type tells them apart.
 - The code writes rules only to a local MDMS (`MDMS_URL`). In a shared environment the learning step stops with an error and the list is made with the rules as they are.
-- Only the AZT default rules are tuned with data. Another campaign type needs its own default record.
+- Most default limits of AZT, SMC (`MR-DN`) and bed nets (`Bednet`) come from past campaigns. The data has no past `POLIO` campaign, so its limits are taken from AZT and must be checked in the first round.
 - In the evening many records are still on the phones (on one past day only 37% had arrived at 18:00). So a live run judges coverage, unreached communities and missed children up to yesterday, and only where at least 75% of the teams have synced today (`TEAMS_NOT_SYNCED`, limit in MDMS). Other facilities are first told which teams must sync. Run it several times in the evening, for example every 30 minutes, so the list gets complete as teams sync.
 - At 18:00 most lists are therefore only partly complete. What they show agreed with the complete data in about 6 to 9 of 10 cases on two past days.
 - A supervisor login without a project in the campaign gets 403 from the app service, because it checks that the facility is theirs.

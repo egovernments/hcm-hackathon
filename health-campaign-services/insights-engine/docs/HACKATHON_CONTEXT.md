@@ -398,6 +398,11 @@ Sources, checked against the user's own messages on 2026-12-23: **BRIEF** = the 
 | 2026-12-23 | The page refuses to save over a newer version. | CLAUDE |
 | 2026-12-23 | Superset and the app use `nba.recommendation` of `recommendation-engine/`. It gets the limit of the rule and a mark for solved problems, as the `insights` table has. | USER (bhaswatmandal-egov); to agree with the owner of `insights` |
 | 2026-12-23 | A solved problem gets no row of its own: the view `nba.action_list` works it out from the saved lists. | CLAUDE: to be confirmed |
+| 2026-12-23 | `HCM.NBA_RULES` has default rules for the console's four campaign types: AZT, MR-DN (SMC), Bednet and POLIO. The engine works for any campaign type; a new type needs only a record. | USER (bhaswatmandal-egov) |
+| 2026-12-23 | The default limits come from past campaigns. | USER (bhaswatmandal-egov) |
+| 2026-12-23 | A limit should list about 1 in 10 facilities, or facilities that mostly ended badly. The data has no past polio campaign, so POLIO takes the AZT limits; its 20% stock loss is a planning number for 50-dose vials. `MISSED_CHILDREN` is off for Bednet. | CLAUDE: to be confirmed |
+| 2026-12-23 | Finding, on totals of past campaigns: `VISITED` with vomiting or redose is a new dose, because these children also have a dose record. Only `BENEFICIARY_REFUSED` counts as a refusal in `HCM.NBA_RULES`. | Event |
+| 2026-12-23 | Finding, not built: polio refusals can be saved as `ADMINISTRATION_FAILED` with the reason `REFUSED`. The POLIO default rules do not count them yet. | CLAUDE: open |
 
 ### Where we differ from the brief, or may (found 2026-12-23, not decided)
 
