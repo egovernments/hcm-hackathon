@@ -278,6 +278,23 @@ public class CampaignRepository {
                 + "OR EXISTS (SELECT 1 FROM calendar_campaign_boundary b WHERE b.campaign_id = c.id AND b.boundary_code = ?))";
     }
 
+    /**
+     * "Runs in the whole of a place above": a listed area above it with nothing listed under that area. HCM lists the
+     * country and the state of a district campaign too, and those do not make it run in the whole state.
+     */
+    private static final String ABOVE_PLACE = "EXISTS (SELECT 1 FROM calendar_campaign_area a WHERE a.campaign_id = c.id "
+            + "AND a.area_key = ANY(?) AND NOT EXISTS (SELECT 1 FROM calendar_campaign_area d "
+            + "WHERE d.campaign_id = a.campaign_id AND d.area_key LIKE a.area_key || '/%'))";
+
+    /** The area keys above a place, nearest first: nigeria/kano/dala gives nigeria/kano and nigeria. */
+    static List<String> placesAbove(String place) {
+        List<String> above = new ArrayList<>();
+        for (int i = place.lastIndexOf('/'); i > 0; i = place.lastIndexOf('/', i - 1)) {
+            above.add(place.substring(0, i));
+        }
+        return above;
+    }
+
     private static List<Object> inPlaceArgs(String place) {
         return List.of(place, place + "/%", place);
     }
@@ -378,8 +395,13 @@ public class CampaignRepository {
             appendTextMatch(where, args, word);
         }
         if (StringUtils.hasText(s.getArea())) {
-            where.append(" AND ").append(inPlace());
-            args.addAll(inPlaceArgs(placeOf(s.getArea())));
+            String place = placeOf(s.getArea());
+            boolean above = Boolean.TRUE.equals(s.getAreaAndAbove());
+            where.append(" AND (").append(inPlace()).append(above ? " OR " + ABOVE_PLACE : "").append(")");
+            args.addAll(inPlaceArgs(place));
+            if (above) {
+                args.add(SqlArray.ofText(placesAbove(place)));
+            }
         }
         if (s.getAddedBy() != null) {
             where.append(" AND c.created_by = ?");

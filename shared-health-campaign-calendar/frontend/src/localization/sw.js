@@ -24,6 +24,10 @@ const sw = {
   SHCC_ALL_TYPES: "Aina zote za kampeni",
   SHCC_COUNTRY_NOT_GIVEN: "Nchi haijatajwa",
   SHCC_FILTER_COUNTRY: "Nchi",
+  SHCC_FILTER_REGION: "Jimbo au mkoa",
+  SHCC_ALL_REGIONS: "Majimbo na mikoa yote",
+  SHCC_FILTER_DISTRICT: "Wilaya",
+  SHCC_ALL_DISTRICTS: "Wilaya zote",
   SHCC_CLEAR_FILTERS: "Ondoa vichujio",
   SHCC_ORG_UNKNOWN: "Shirika halijatajwa",
   SHCC_ORG_DIGIT_HCM: "DIGIT HCM",
@@ -467,6 +471,8 @@ const sw = {
   SHCC_AC_CHOOSE_DISEASE_FIRST: "Chagua ugonjwa kwanza",
   SHCC_AC_ERR_DISEASE: "Chagua ugonjwa",
   SHCC_AC_ERR_TYPE: "Chagua aina ya kampeni",
+  SHCC_AC_CAMPAIGN_NAME: "Jina la kampeni",
+  SHCC_AC_CAMPAIGN_NAME_HINT: "Jina ambalo timu yako hutumia, kwa mfano Polio awamu ya 1. Ukiliacha wazi, kampeni itapewa jina la aina yake.",
 
   // Manual: when
   SHCC_AC_TITLE_WHEN: "Kampeni yako inafanyika lini?",
@@ -587,6 +593,12 @@ const sw = {
   SHCC_AC_OV_A_CAMPAIGN: "Kampeni",
   SHCC_AC_OV_AN_ORGANISATION: "shirika lingine",
   SHCC_AC_OV_TODO: "Unachoweza kufanya",
+  SHCC_AC_OV_FREE_TITLE: "Tarehe zisizo na mwingiliano",
+  SHCC_AC_OV_FREE_FIND: "Tafuta tarehe zilizo wazi",
+  SHCC_AC_OV_FREE_LOOKING: "Inatafuta tarehe zilizo wazi...",
+  SHCC_AC_OV_FREE_PICK: "Siku za karibu zisizo na mwingiliano, kwa idadi ileile ya siku. Chagua moja ili kuitumia.",
+  SHCC_AC_OV_FREE_NONE: "Hakuna siku zilizo wazi ndani ya siku 60 za tarehe zako.",
+  SHCC_AC_OV_FREE_FAILED: "Hatukuweza kutafuta tarehe zilizo wazi. Jaribu tena.",
   SHCC_AC_ADD_ANYWAY: "Ruka na uongeze kampeni yangu",
 
   // Connect another platform

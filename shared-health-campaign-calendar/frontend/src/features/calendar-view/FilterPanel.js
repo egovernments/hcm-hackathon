@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { Button, MultiSelectDropdown } from "@egovernments/digit-ui-components";
 import { Ico } from "./icons";
 import { DISEASES, SOURCES, orgKey } from "./model";
+import PlaceFilter from "./PlaceFilter";
 import { useCalendarText } from "./text";
 import { namesOnly } from "../../localization/enDigitLibrary";
 
@@ -81,7 +82,7 @@ const MultiFilter = ({ id, label, allLabel, options: given, value, onChange }) =
 };
 
 /**
- * The filter panel on the left of a calendar page (prototype "Filter"): country, disease,
+ * The filter panel on the left of a calendar page (prototype "Filter"): country, state and district (one country), disease,
  * campaign type, organisation and campaign platform. Counts are over the campaigns of the page. Every choice
  * applies at once; "Clear all" shows while a filter is on. Picking countries opens their calendar (onCountries).
  * On small screens it slides in over the calendar; `onClose` closes it there.
@@ -131,6 +132,8 @@ const FilterPanel = ({ campaigns, base, filters, setFilter, filtersOn, onClearAl
           onChange={(next) => [...next].sort().join(",") !== [...picked].sort().join(",") && onCountries(next)}
         />
       )}
+
+      {picked.length === 1 && !sample && <PlaceFilter key={picked[0]} country={picked[0]} filters={filters} setFilter={setFilter} Filter={MultiFilter} />}
 
       <section className="hcal-side-sec">
         <h3 className="hcal-dd-label" id="hcal-dz-l">

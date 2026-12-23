@@ -11,6 +11,7 @@ import { boundariesCsv, diseaseOf, download, googleCalendarUrl, outlookCalendarU
 import OverlapList from "./OverlapList";
 import { OrgBadge, SourceTag, StatusTag } from "./parts";
 import { useCalendarText } from "./text";
+import { placePath, placesOf } from "./places";
 import { useCampaignAreas } from "./useCalendarData";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -55,7 +56,8 @@ const DetailsPanel = ({ c, today, countryName, closeRef, onClose, onToast, canOp
     if (follow === "form") document.getElementById("hcal-follow-email")?.focus();
   }, [follow]);
 
-  const place = [areas.join(", "), c.countryKey ? country : ""].filter(Boolean).join(", ");
+  const places = placesOf(areas);
+  const place = [...places.groups.flatMap((g) => [...g.names, g.parent]), c.countryKey ? country : ""].filter(Boolean).join(", ");
   const describe = (campaign, i) => ({
     title: campaign.rounds.length > 1 ? t("SHCC_EVENT_TITLE_ROUND", { name: titleOf(campaign), n: i + 1 }) : titleOf(campaign),
     place,
@@ -87,7 +89,7 @@ const DetailsPanel = ({ c, today, countryName, closeRef, onClose, onToast, canOp
       t("SHCC_CSV_START"),
       t("SHCC_CSV_END"),
     ];
-    const rows = areas.map((a) => [title, c.code, c.countryKey ? country : "", a, disease(c.disease), organisation(c), source(c.source), isoOf(sp.s), isoOf(sp.e)]);
+    const rows = areas.map((a) => [title, c.code, c.countryKey ? country : "", placePath(a), disease(c.disease), organisation(c), source(c.source), isoOf(sp.s), isoOf(sp.e)]);
     download(`${String(c.code || c.id).replace(/[^\w-]+/g, "-")}-boundaries.csv`, boundariesCsv(head, rows), "text/csv;charset=utf-8");
     onToast(n(areas.length, "SHCC_BOUNDARIES_DONE"));
   };
@@ -134,14 +136,27 @@ const DetailsPanel = ({ c, today, countryName, closeRef, onClose, onToast, canOp
   const boundaries = areasLoading ? (
     t("SHCC_LOADING")
   ) : areas.length ? (
-    <Button
-      variation="link"
-      size="medium"
-      icon="FileDownload"
-      isSuffix
-      label={t("SHCC_VIEW_ALL_BOUNDARIES")}
-      onClick={saveBoundaries}
-    />
+    <>
+      {places.groups.length > 0 && (
+        <ul className="hcal-dx-places">
+          {places.groups.map((g) => (
+            <li key={g.parent}>
+              {g.parent && <span>{g.parent}: </span>}
+              {g.names.join(", ")}
+            </li>
+          ))}
+          {places.more > 0 && <li>{t("SHCC_PLUS_MORE", { count: places.more })}</li>}
+        </ul>
+      )}
+      <Button
+        variation="link"
+        size="medium"
+        icon="FileDownload"
+        isSuffix
+        label={t("SHCC_VIEW_ALL_BOUNDARIES")}
+        onClick={saveBoundaries}
+      />
+    </>
   ) : c.areaCount ? (
     n(c.areaCount, "SHCC_N_AREAS")
   ) : (
@@ -173,6 +188,7 @@ const DetailsPanel = ({ c, today, countryName, closeRef, onClose, onToast, canOp
       <div className="hcal-details-body">
         <div className="hcal-dx-top">
           <h2 id="hcal-details-title">{title}</h2>
+          {c.name && c.name !== title && <p className="hcal-dx-name">{c.name}</p>}
           <div className="hcal-dt-tags">
             <StatusTag status={status} />
             {multi && <span className="hcal-dx-count">{n(c.rounds.length, "SHCC_N_ROUNDS")}</span>}
