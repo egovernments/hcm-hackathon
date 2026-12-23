@@ -143,6 +143,9 @@
         const was = Math.round(w.teams.reduce((a, t) => a + t.done, 0) / w.teams.reduce((a, t) => a + t.planned, 0) * 100), diff = pct - was;
         return '<span class="' + (diff >= 0 ? 'kd' : 'small') + '">' + (diff ? Math.abs(diff) + ' points ' + (diff > 0 ? 'up' : 'down') + ' on' : 'Same as') + ' Day ' + (S.day - 1) + '</span>';
       },
+      before() { return views[S.day].done_before || 0; },
+      news() { return (views[S.day].plan || {}).new_data || null; }, // targets that late data moved after the plan was confirmed
+      sent() { return (views[S.day].plan || {}).published || null; }, // children reached on the days before this one
       finish(tot) { // the same sum as the service's will-not-finish rule
         const pace = ((views[S.day].done_before || 0) + tot) / S.day;
         return pace > 0 ? Math.ceil((views[S.day].campaign_target || T.reduce((a, t) => a + t.plan, 0) * DAYS) / pace) : '?';
@@ -352,6 +355,7 @@
       views[DAY].plan = (await call('GET', base)).plan; // the service's plan after this change, for the "next" lines
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '');
       if (!typing && before !== JSON.stringify(views[DAY].plan.teams.map((t) => t.next))) draw();
+      else if (window.spsFrame) window.spsFrame(); // the headline and the late-data flag follow the service's plan
       flow();
     }
     return text;

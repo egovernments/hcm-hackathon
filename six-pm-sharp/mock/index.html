@@ -275,6 +275,7 @@ details .log{padding:0 16px 12px}
 .embed .browser{border:0;border-radius:0;box-shadow:none;min-width:0;background:transparent}
 .embed .shell{display:block}
 </style>
+<link rel="stylesheet" href="shell.css">
 <script src="embed.js"></script>
 </head>
 <body>
@@ -905,6 +906,7 @@ $('stage').onclick=e=>{const d=e.target.closest('button');if(!d)return;const ds=
 const boot=d=>{if(d&&d.log)S=Object.assign(S,d);if(!S.days){S.days={1:D1};S.day=TODAY;}swapDay();if(!S.exp)S.exp={};if(!S.tried)S.tried={};if(!S.adj)S.adj={};if(!S.mv)S.mv=[];if(!S.ver)S.ver=2;draw();};
 window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data);
 </script>
+<script src="shell.js"></script>
 <script>if(location.protocol.startsWith('http')&&!window.claude){const s=document.createElement('script');s.src='api-bridge.js';document.body.appendChild(s);}</script>
 </body>
 </html>

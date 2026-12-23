@@ -1,0 +1,96 @@
+/* The frame shared by the Supervisor Next Best Action pages: a left menu with the campaign's days and a sheet with one headline. */
+.sps-shell{display:grid;grid-template-columns:212px minmax(0,1fr);gap:0;padding:0;background:#F6F7FA;align-items:start}
+.sps-page{max-width:1420px;margin:0 auto;border:1px solid var(--line,#D3DAE6);border-radius:14px;overflow:hidden}
+.sps-page .wrap{max-width:none;margin:0}
+#sps-sheet{display:flex;flex-direction:column;gap:16px;padding:22px 26px 28px;min-width:0}
+.shell{display:block}
+.shell>.rail{display:none}
+
+/* left menu */
+#sps-rail{padding:20px 0 24px 16px;border-right:1px solid var(--line,#D3DAE6);align-self:stretch;font:400 14px/1.4 "DM Sans","Segoe UI",system-ui,sans-serif;color:var(--ink,#1A2550)}
+#sps-camp{margin:0 14px 14px 0;font-weight:700;font-size:14.5px;line-height:1.3;overflow-wrap:anywhere}
+#sps-camp span{display:block;font-weight:500;font-size:12.5px;color:var(--muted,#4A5578)}
+#sps-tree{position:relative;display:flex;flex-direction:column}
+#sps-tree::before{content:"";position:absolute;left:8px;top:16px;bottom:16px;width:2px;background:var(--line,#D3DAE6)}
+#sps-tree #days,#sps-tree #views{display:contents}
+#sps-tree .sps-node,#sps-tree #days button,#sps-tree #sps-plantab{all:unset;box-sizing:border-box;display:block!important;width:100%;height:auto!important;position:relative;padding:9px 12px 9px 28px!important;border-radius:8px 0 0 8px!important;
+  cursor:pointer;color:var(--ink,#1A2550)!important;background:none!important;border:0!important;margin:0!important;font:400 14px/1.4 "DM Sans","Segoe UI",system-ui,sans-serif!important}
+#sps-tree .sps-node::before,#sps-tree #days button::before,#sps-tree #sps-plantab::before{content:"";position:absolute;left:3px;top:14px;width:12px;height:12px;border-radius:50%;background:#fff;border:2px solid #8D95AA;box-sizing:border-box}
+#sps-tree #sps-plantab::before,#sps-tree .sps-node.sq::before{border-radius:3px}
+#sps-tree b{display:block;font-weight:600;font-size:14px}
+#sps-tree .sps-node span,#sps-tree #days button span,#sps-tree #sps-plantab span{display:block;font-size:12.5px;color:var(--muted,#4A5578);font-weight:400}
+#sps-tree #days button:hover,#sps-tree #sps-plantab:hover,#sps-tree a.sps-node:hover{background:#ECEFF5!important}
+#sps-tree #days button[aria-pressed="true"]::before,#sps-tree .sps-node.on::before{background:var(--ink,#1A2550);border-color:var(--ink,#1A2550)}
+#sps-tree .sps-node.on{background:#fff!important}
+#sps-tree #days button.closed::before{background:#1F7A4D;border-color:#1F7A4D}
+#sps-tree #days button.closed::after{content:"";position:absolute;left:7px;top:16px;width:3px;height:6px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+#sps-tree #days button.wait b::after{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent,#F58522);margin-left:7px;vertical-align:1px}
+#sps-tree .sps-later{cursor:default}
+#sps-tree .sps-later b{color:var(--muted,#4A5578);font-weight:500}
+#sps-tree .sps-later::before{border-style:dashed}
+/* the moments of the open day */
+#sps-tree #views button,#sps-tree a.sps-moment{all:unset;box-sizing:border-box;display:block;position:relative;margin:0 0 0 22px;padding:8px 12px 8px 14px;border-left:3px solid var(--line,#D3DAE6);cursor:pointer;
+  font:400 14px/1.4 "DM Sans","Segoe UI",system-ui,sans-serif;color:var(--ink,#1A2550);background:#F6F7FA;border-radius:0}
+#sps-tree #views button b,#sps-tree a.sps-moment b{font-weight:600}
+#sps-tree #views button span,#sps-tree a.sps-moment span{display:block;font-size:12.5px;color:var(--muted,#4A5578)}
+#sps-tree #views button[aria-pressed="true"],#sps-tree a.sps-moment.on{border-left-color:var(--accent,#F58522);background:#fff}
+#sps-tree #views button:hover,#sps-tree a.sps-moment:hover{background:#ECEFF5}
+#sps-tree #views button:disabled{opacity:.45;cursor:not-allowed}
+#sps-tree #views button[data-v="end"]{margin:14px 0 0;padding:6px 8px 6px 0;border-left:0;background:none;text-decoration:underline;order:9995}
+#sps-tree #views button[data-v="end"][aria-pressed="true"]{font-weight:700}
+#sps-tree #views button[data-v="end"] span{display:none}
+#sps-tree :focus-visible,#sps-more :focus-visible{outline:3px solid var(--accent,#F58522);outline-offset:1px}
+#sps-more{margin:14px 14px 0 0;padding-top:12px;border-top:1px solid var(--line,#D3DAE6);display:grid;gap:7px;font-size:13.5px}
+#sps-more a{color:var(--ink,#1A2550)}
+#sps-more a.on{font-weight:700}
+#sps-rail #sps-nav{display:grid!important;gap:7px!important;padding:0!important;margin:0!important;border:0!important;background:none!important;border-radius:0!important;font:400 13.5px/1.4 "DM Sans","Segoe UI",system-ui,sans-serif!important}
+#sps-rail #sps-nav a{padding:0!important;background:none!important;color:var(--ink,#1A2550)!important;text-decoration:underline!important;border-radius:0!important}
+#sps-rail #sps-nav a[aria-current="page"]{font-weight:700}
+
+/* the sheet: one headline, then the work */
+.sps-gone{display:none!important}
+#sps-lead .when{margin:0;font-size:13.5px;color:var(--muted,#4A5578)}
+#sps-lead h1{margin:4px 0 0;font:700 27px/1.25 "DM Sans","Segoe UI",system-ui,sans-serif;letter-spacing:-.015em;max-width:28em;color:var(--ink,#1A2550)}
+#sps-lead h1 em{font-style:normal;color:#C2500F}
+#sps-lead .sub{margin:8px 0 0;color:var(--muted,#4A5578);max-width:72ch}
+#sps-bar{margin-top:12px;max-width:560px}
+#sps-bar>span{display:block;position:relative;height:8px;border-radius:4px;background:#E3E6EE}
+#sps-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--ink,#1A2550)}
+#sps-bar u{position:absolute;top:-4px;bottom:-4px;border-left:2px solid #6B7591}
+#sps-bar em{display:block;font-style:normal;font-size:13px;color:var(--muted,#4A5578);margin-top:5px}
+#sps-bar em b{color:var(--ink,#1A2550)}
+.sps-shell .titlerow{justify-content:flex-start}
+.sps-shell .titlerow>.row{display:none}
+.sps-shell .panel,.browser .sps-shell .panel{box-shadow:none;border:1px solid var(--line);border-radius:12px}
+.sps-shell .steps{gap:8px}
+.sps-shell .step{box-shadow:none;border:1px solid var(--line);border-radius:10px;padding:9px 12px}
+.sps-shell .step .n{width:26px;height:26px;font-size:13px}
+.sps-shell .step[aria-pressed="true"]{border-color:var(--ink);box-shadow:inset 0 -3px 0 var(--accent)}
+.sps-shell .dcard,.sps-shell .dcard.s-crit,.sps-shell .dcard.s-high,.sps-shell .dcard.s-med{background:var(--surface);border-radius:10px;box-shadow:inset 0 0 0 1px var(--line)}
+.sps-shell .dcard .chip{background:none;border-radius:0;padding:2px 14px 2px 0;margin-right:2px;border-right:1px solid var(--line);font-size:12.5px;color:var(--muted)}
+.sps-shell .dcard .chip:last-child{border-right:0}
+.sps-shell .dcard .chip b{display:block;font-size:17px;color:var(--ink)}
+.sps-shell .sugg{box-shadow:none;border-top:1px solid var(--line);border-radius:0;padding:12px 0 0}
+.sps-shell .btn.go{box-shadow:none}
+.sps-shell .ddone{border-left:4px solid #1F7A4D;border-radius:10px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line)}
+
+#sps-flag{background:var(--surface,#fff);border:1px solid var(--line,#D3DAE6);border-left:4px solid #3B5BDB;border-radius:10px;padding:14px 16px}
+#sps-flag>b{display:block;font-size:15.5px}
+#sps-flag p{margin:6px 0 0;color:var(--muted,#4A5578);font-size:14px}
+#sps-flag .sps-tag{display:inline-block;margin-bottom:6px;border-radius:6px;padding:2px 8px;font-size:12.5px;font-weight:600;background:#E3E9FB;color:#1A2550}
+#sps-flag table{margin-top:10px;border-collapse:collapse;border:1px solid var(--line,#D3DAE6);font-size:14.5px}
+#sps-flag th{font-size:12.5px;font-weight:600;color:var(--muted,#4A5578);text-align:right;padding:7px 14px;border-bottom:1px solid var(--line,#D3DAE6);text-transform:none;letter-spacing:0;background:none}
+#sps-flag td{padding:8px 14px;text-align:right;border-bottom:1px solid var(--line,#D3DAE6);font-variant-numeric:tabular-nums}
+#sps-flag th:first-child,#sps-flag td:first-child{text-align:left}
+#sps-flag .sps-act{margin-top:12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:13.5px;color:var(--muted,#4A5578)}
+
+/* highlight only what just appeared or changed */
+@keyframes sps-rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes sps-ring{0%{outline:4px solid rgba(245,133,34,.5)}100%{outline:4px solid rgba(245,133,34,0)}}
+@keyframes sps-mark{0%,35%{background-color:#FFD2B3}100%{background-color:transparent}}
+.sps-in{animation:sps-rise .32s cubic-bezier(.2,.7,.3,1) both,sps-ring 1.3s ease-out .1s both}
+.sps-chg{animation:sps-mark 1.6s ease-out both}
+@media(prefers-reduced-motion:reduce){.sps-in,.sps-chg{animation:none}}
+@media(max-width:900px){.sps-shell{grid-template-columns:1fr}#sps-rail{border-right:0;border-bottom:1px solid var(--line,#D3DAE6);padding-right:16px}}
+/* on the pages beside the screen the menu has the days, so the page's own row of day buttons goes */
+.sps-page nav.days,.sps-page .days{display:none}
