@@ -27,7 +27,7 @@ export function createLinks(settings, file = new URL('../../knowledge/links.json
   const ready = new Map();
   for (const l of links) {
     const url = l.url ?? settings[l.setting];
-    if (url && /^https?:\/\//.test(url)) ready.set(l.id, { text: l.text, url });
+    if (url && /^https?:\/\//.test(url)) ready.set(l.id, { id: l.id, text: l.text, url });
   }
   return ready;
 }

@@ -105,11 +105,20 @@ const VIEWS = {
       return el('div', { class: 'item who' }, badge(o), el('div', {}, name(t, o, open), score(t, o), shared && el('div', { text: shared }), el('div', { class: 'm', text: [span(t, o.start, o.end), o.organisation].filter(Boolean).join('. ') }),
         rail(bar(z, o), mark(z, asked.from, asked.to, 'yours')), reason(t, o)));
     };
+    // The rounds that would wait, before and after. Grey is the plan, colour is where the round would go.
+    const waits = (m) => {
+      const days = scale([...m.moved.flatMap((r) => [r.planned, r.plannedEnd, r.start, r.end]), asked.from, asked.to]);
+      return el('div', { class: 'item' }, el('b', { class: 'n', text: t.ifWaits(m.moved.length) }), el('div', { class: 'm', text: m.name }),
+        m.moved.map((r) => el('div', { class: 'later' }, el('div', { class: 'line2' }, el('span', { class: 'n', text: t.round(r.round) }), el('span', { class: 'm', text: t.daysLater(r.late) })),
+          el('div', { class: 'm', text: t.fromTo(show(t, r.planned), show(t, r.start, true)) }), rail(mark(days, r.planned, r.plannedEnd, 'bar busy'), bar(days, { ...r, type: m.type }), mark(days, asked.from, asked.to, 'yours')))),
+        m.apart && el('div', { class: 'm', text: t.roundsApart(m.apart) }));
+    };
     const free = (label, x) => el('div', { class: x ? 'free' : 'free none' }, el('span', { class: 'm', text: label }), el('b', { text: x ? span(t, x.start, x.end) : t.noneNear }));
     return el('section', { class: 'view', 'aria-label': t.planTitle },
-      el('div', { class: 'verdict' }, el('b', { class: v.free ? 'ok' : 'hit', text: v.free ? t.noOverlap : t.overlapsWith(meets.length) }), el('div', { class: 'm', text: [asked.type, asked.place, span(t, asked.from, asked.to)].filter(Boolean).join(', ') })),
+      el('div', { class: 'verdict' }, el('b', { class: v.free ? 'ok' : 'hit', text: v.moves?.length ? t.onRound(v.moves[0].hit) : v.free ? t.noOverlap : t.overlapsWith(meets.length) }), el('div', { class: 'm', text: [asked.type, asked.place, span(t, asked.from, asked.to)].filter(Boolean).join(', ') })),
       !own && el('div', { class: 'item m', text: asked.type ? t.daysOnly : t.sayType }),
       v.maybeSame?.length > 0 && el('div', { class: 'item' }, el('div', { class: 'n', text: t.maybeSame }), el('div', { class: 'm', text: v.maybeSame.slice(0, 3).join(', ') })),
+      (v.moves ?? []).map(waits),
       some(t, meets, one),
       meets.length > 0 && el('div', { class: 'item m keyed' }, el('span', { class: 'dash', 'aria-hidden': 'true' }), t.yourDays),
       !v.free && (v.before || v.after || own) && el('div', { class: 'item' }, el('b', { class: 'n', text: t.nearest }), el('div', { class: 'two' }, free(t.before, v.before), free(t.after, v.after))),

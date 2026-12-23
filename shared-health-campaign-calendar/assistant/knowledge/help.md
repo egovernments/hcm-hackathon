@@ -19,9 +19,14 @@ Also asked as: add campaign, new campaign, create, paper, partner, ngo, form, cs
 Sign in with Google, then add the campaign with its name, type, dates, country and districts. Everyone who opens the calendar can see it. Many campaigns can be added at once from a spreadsheet. Campaigns on HCM do not need this.
 [link: add-campaign]
 
+## How to change or delete a campaign
+Also asked as: edit, update, move dates, wrong date, cancel, remove, delete campaign, correct, my campaigns
+Sign in and open My campaigns. Choose Edit or Delete beside the campaign and say why. The change shows on the calendar at once. You can only do this for campaigns you added or uploaded yourself. A campaign from HCM or another platform is changed there.
+[link: my-campaigns]
+
 ## What an overlap is
 Also asked as: clash meaning, clash, conflict, how do you decide, same district, percentage, match, score, strong, good
-Two campaigns overlap when they are in the same place and on the same days, or close together. The calendar gives each pair a score out of 100: up to 40 for how much of the area they share, up to 30 for how many days they share, and 30 when both are the same type of campaign. From 60 it is shown as an overlap, and from 80 as a strong one. A country can set other limits. Two campaigns of the same type can overlap even with no day in common, when at most 14 days lie between them. Rounds of one campaign are not compared with each other.
+Two campaigns overlap when they are in the same place and on the same days, or close together. The calendar gives each pair a score out of 100: up to 40 for how much of the smaller campaign's area they share, up to 30 for how many days they share, and 30 when both are the same type of campaign. From 60 it is shown as an overlap, and from 80 as a strong one. A country can set other limits. Two campaigns of the same type can overlap even with no day in common, when at most 14 days lie between them and the dates of at least one can still change. Rounds of one campaign are not compared with each other.
 
 ## What to do about an overlap
 Also asked as: solve clash, clash, fix overlap, resolve, what now, who decides, combine, collaborate, move dates
@@ -50,7 +55,7 @@ Give the days and a state or country, such as "which districts of Nampula are fr
 
 ## Whether dates are final
 Also asked as: planned, confirmed, tentative, stage, not final, sure dates
-A campaign shows as confirmed until it starts, then as ongoing and completed, worked out from its dates. Its team can still change the dates before it starts. A campaign that has started is the harder one to move, and the calendar says so when two campaigns overlap.
+Before it starts, a campaign shows as planned when its team said that the dates may still change, and as confirmed when everything is fixed or nothing was said. Campaigns from HCM always show as confirmed. After that it shows as ongoing and completed, worked out from its dates. A planned campaign is the easier one to move. A campaign that has started is the harder one to move, and the calendar says so when two campaigns overlap.
 
 ## What happens inside a campaign
 Also asked as: steps, activities, rounds, house to house, day by day, agenda, series

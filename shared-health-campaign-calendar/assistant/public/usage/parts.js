@@ -57,7 +57,7 @@ function teams(d, { go }) {
 }
 // Several figures joined into one sentence each. Each leads to the place where it can be seen.
 const WORTH = {
-  crowded_place: (f, go) => [`${f.place} gets crowded in ${month(f.month)}`, `${count(f.campaigns, 'campaign')} by ${count(f.organisations, 'organisation')}, ${count(f.openOverlaps, 'open overlap')}.`, 'See places', () => go({ view: 'places', open: null })],
+  crowded_place: (f, go) => [f.crowdedFrom && f.campaigns >= f.crowdedFrom ? `${f.place} gets crowded in ${month(f.month)}: ${count(f.campaigns, 'campaign')}` : `${f.place} has ${count(f.campaigns, 'campaign')} in ${month(f.month)}`, `From ${count(f.organisations, 'organisation')}, with ${count(f.openOverlaps, 'open overlap')}.`, 'See places', () => go({ view: 'places', open: null })],
   peak_month: (f, go) => [`${month(f.month)} is the month to watch`, `${num(f.overlaps)} of ${num(f.of)} open overlaps and ${count(f.begin, 'start')}.`, 'See months', () => go({ view: 'places', open: null })],
   old_dates: (f, go) => [`${count(f.campaigns, 'campaign')} may have old dates`, `Starting soon, not touched for 30 days. First: ${f.first.name}, ${inDays(f.first.startsInDays)}.`, 'See what to check', () => go({ view: 'campaigns', open: null, to: 'health' })],
   asked_but_empty: (f, go) => [`People ask about ${f.place}`, `${count(f.questions, 'question')}, and no campaign is listed there.`, 'See questions', () => go({ view: 'use', open: null, to: 'questions' })],
@@ -166,7 +166,7 @@ export const names = (d) => new Set([...(d.filters?.choices.organisation ?? []).
 // The four numbers that make sense alone.
 export function glance(d) {
   const c = d.content; const p = d.partners;
-  return [[c?.campaigns, 'in the calendar'], [c?.running, 'running today'], [c?.startIn30Days, 'start in 30 days'], [p?.active?.now, `organisations active in ${d.period.days} days`]].map(([n, text]) => el('div', {}, el('dt', { text: first(text) }), el('dd', { class: known(n) ? null : 'dim', text: num(n) })));
+  return [[c?.campaigns, 'in the calendar'], [c?.running, 'running today'], [c?.startIn30Days, 'start in 30 days'], [p?.active?.now, 'organisations with new or changed campaigns']].map(([n, text]) => el('div', {}, el('dt', { text: first(text) }), el('dd', { class: known(n) ? null : 'dim', text: num(n) })));
 }
 // The one sentence that says whether somebody has to do something today.
 export function headline(d) {
