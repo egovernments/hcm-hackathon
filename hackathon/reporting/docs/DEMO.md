@@ -26,7 +26,7 @@ The story: a campaign manager needs numbers during a campaign and cannot write q
 | 0:30 | Chat: "Show coverage by ward, lowest first" | There is no "ward" here, so it asks. It does not guess. |
 | 1:00 | "Show coverage by district, lowest first" | A preview before anything is made. Open "Query used". |
 | 1:45 | "Only districts below 80%" | Refined by talking. |
-| 2:15 | Create report; in My reports open "What the data shows"; open the file | The trend, the worst and best areas, from the data. |
+| 2:15 | Create report; open the file from My reports | A real file in seconds, with the district figures. |
 | 2:45 | "Needs attention" strip: **Look inside** the district furthest behind | It points at the problem before anyone asks, and leads into it. Press **×** only in the real demo: the finding stays dismissed. |
 | 3:00 | Share, with your own employee code; open Notifications | Sent to a colleague inside HCM. |
 | 3:30 | Create a report, Coverage by boundary: "Alert me when below" 80, then "Schedule it" | It watches and sends for you. |

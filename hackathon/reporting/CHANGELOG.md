@@ -9,8 +9,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ### Report Assistant in the HCM dashboard
 - The chat shows a report preview in a large window over the page, with its buttons and a box to ask for changes.
-- On screen: the summary of a finished report, the query behind a preview, sharing by employee code, a threshold alert, and a demo start time.
-- "What the data shows" lists only findings; a summary with no figure to report, or with untranslated codes, is left out.
+- On screen: the query behind a preview, sharing by employee code, a threshold alert, and a demo start time.
 - "Needs attention": the service's findings in a compact strip, with a look inside the area furthest behind, its report, and dismiss.
 - The chat shows the area, dates, size, columns and made-up sample rows before **Create report**, and for a large report offers ways to narrow it down, or to create the full file on purpose.
 - Fixed: creating a large report from the chat was rejected.

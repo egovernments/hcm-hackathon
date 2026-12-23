@@ -128,17 +128,6 @@ const ReportsTable = ({ jobs, onAction, onCreate, suggestions, onPick, highlight
               <tr key={job.id} ref={job.id === highlight ? reveal : undefined} className={job.id === highlight ? "ra-row-new" : undefined}>
                 <td>
                   <strong>{nameOf(job, t)}</strong>
-                  {/* Only summaries with a figure to report have findings. */}
-                  {job.findings && (
-                    <details className="ra-how" open={job.id === highlight || undefined}>
-                      <summary>{t(RA.SUMMARY)}</summary>
-                      <ul>
-                        {job.findings.map((finding) => (
-                          <li key={finding}>{finding}</li>
-                        ))}
-                      </ul>
-                    </details>
-                  )}
                 </td>
                 <td>
                   <span className={`ra-status ra-status-${job.state}`}>{t(STATES[job.state])}</span>
@@ -178,7 +167,6 @@ const jobShape = PropTypes.shape({
   rows: PropTypes.number,
   when: PropTypes.string,
   whenKey: PropTypes.string,
-  findings: PropTypes.arrayOf(PropTypes.string),
 });
 
 RowActions.propTypes = {

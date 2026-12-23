@@ -52,18 +52,6 @@ export const previewRows = (preview) =>
 const STATES = { COMPLETED: "done", FAILED: "failed", CANCELLED: "cancelled" };
 const when = (value, language) => (value ? new Date(value).toLocaleString((language || "en_IN").replace("_", "-")) : "");
 
-/**
- * The sentences of a run summary worth reading. A summary with no figure to report (only a row count,
- * or a stored reply that was never a summary) or with untranslated codes gives none.
- */
-export const findings = (text = "") => {
-  if (!/%|overall|lowest|highest/i.test(text) || text.includes("HCM_")) {
-    return [];
-  }
-  // The table already shows the row count.
-  return text.split(/(?<=\.)\s+(?=\S)/).filter((sentence) => !/^Rows in the report: \d+\.$/.test(sentence));
-};
-
 /** A run as a row of the reports table. */
 export const runToJob = (run, names, language) => ({
   id: run.id,
@@ -72,7 +60,6 @@ export const runToJob = (run, names, language) => ({
   state: ACTIVE_STATUSES.includes(run.status) ? "running" : STATES[run.status],
   format: run.format,
   when: when(run.createdAt, language),
-  ...(findings(run.summary?.text).length > 0 && { findings: findings(run.summary.text) }),
   // A finished report can also be sent to colleagues.
   ...(run.status === "COMPLETED" && { actions: ["download", "rerun", "share"] }),
 });
