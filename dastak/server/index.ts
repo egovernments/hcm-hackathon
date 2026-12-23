@@ -12,7 +12,8 @@ import {
 import { mountSupervisor } from './supervisor/route';
 import { voiceTokenHandler } from './voice/route';
 import { WEB_ROOT } from './paths';
-import { getHcmClient, hcmClientReason } from './hcm';
+import { getHcmClient, hcmClientReason, type HcmClient } from './hcm';
+import { errorLogDetail } from './log-detail';
 import { loadDotEnv } from './hcm/env';
 import { currentTenantId, loadTenantConfig } from '../config';
 
@@ -59,6 +60,14 @@ export function createApp(options: { debug?: DebugDeps } = {}): express.Express 
   return app;
 }
 
+/** Log in ahead of the first door. Says neither who logged in nor HCM's error text. */
+export function mintToken(client: Pick<HcmClient, 'getToken'>): Promise<void> {
+  return client
+    .getToken()
+    .then(() => console.log('hcm token: ready'))
+    .catch((err) => console.error('hcm token:', errorLogDetail('login', err)));
+}
+
 /** Only when run directly — importing this module must not open a socket. */
 if (require.main === module) {
   // The sandbox injects HCM_URL and the credentials; on a laptop they are in
@@ -96,10 +105,7 @@ if (require.main === module) {
     // where that second is least affordable. Never fatal: /api/health reports
     // a failed login, and the duplicate check fails open regardless.
     if (reason === 'live') {
-      getHcmClient()
-        .getToken()
-        .then((token) => console.log(`hcm token: ready for ${token.userInfo.userName}`))
-        .catch((err) => console.error('hcm token:', err instanceof Error ? err.message : err));
+      void mintToken(getHcmClient());
     }
   });
 
