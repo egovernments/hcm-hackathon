@@ -356,7 +356,15 @@ async function phaseOffline(): Promise<void> {
     // HCM username (a fake one planted in the error, and the real one if set),
     // and anything from the request body (the name and the transcript above).
     const username = 'secret-user-dastak';
-    const never = ['secret', username, 'Testhead', 'test door', 'HTTP', process.env.HCM_USERNAME ?? ''].filter(Boolean);
+    // Each with a fixed label: a failure message names the label, never the value.
+    const never: Array<[label: string, value: string]> = [
+      ['HCM error text', 'secret'],
+      ['the planted username', username],
+      ['the request name', 'Testhead'],
+      ['the transcript', 'test door'],
+      ['an HTTP line', 'HTTP'],
+    ];
+    if (process.env.HCM_USERNAME) never.push(['HCM_USERNAME', process.env.HCM_USERNAME]);
     const failures = [
       {
         error: new HcmError(
@@ -391,7 +399,7 @@ async function phaseOffline(): Promise<void> {
           assert(!/secret|HTTP|household/.test(text), `${route} leaked detail: ${text}`);
           const log = logged.join('\n');
           assert(log.includes(wanted), `${route}: the log lost the step, status and code (wanted "${wanted}")`);
-          for (const word of never) assert(!log.includes(word), `${route}: the log holds "${word === process.env.HCM_USERNAME ? 'HCM_USERNAME' : word}"`);
+          for (const [label, value] of never) assert(!log.includes(value), `${route}: the log holds ${label}`);
         }
       }
       return 'confirm and skip answer 502 with the spoken line only; the log has step, status and code, and no HCM text, username or request body';
