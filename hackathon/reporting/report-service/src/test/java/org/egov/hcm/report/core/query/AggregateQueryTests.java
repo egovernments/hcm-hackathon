@@ -80,7 +80,7 @@ class AggregateQueryTests {
     void aTotalSourceIsKeptAsItIsInAnAggregate() {
         List<Map<String, Object>> rows = rows(QueryFixture.scope(1, "NATIONAL_SUPERVISOR", "CTX-B"),
                 spec("templateCode", "ITN_BEDNETS_BY_HEALTH_FACILITY_WITH_SUMMARY"));
-        assertThat(rows).singleElement().satisfies(row -> {
+        assertThat(rows).filteredOn(row -> "BND_PROVINCE_A1".equals(row.get("boundary@PROVINCE"))).singleElement().satisfies(row -> {
             assertThat(row).containsEntry("boundary@PROVINCE", "BND_PROVINCE_A1").containsEntry("total_bednets_delivered", 3L);
             assertThat(row.get("total_assigned_bednet_codes")).isNull();
         });

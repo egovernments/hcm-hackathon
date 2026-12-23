@@ -394,3 +394,15 @@ FROM values('tenant String, campaign String, province String, district String, p
     ('tenant.a', 'CTX-B', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', '2026-03-02', 'ADMINISTRATION_SUCCESS', 1, 'IND-50', 1),
     ('tenant.b', 'CTX-A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', '2026-03-02', 'ADMINISTRATION_SUCCESS', 1, 'IND-60', 1))
 GROUP BY tenant, campaign, province, district, post, day, status, cycle;
+
+INSERT INTO rpt_household_registration (tenant_id, campaign_number, hierarchy_type, level_one_code, level_two_code,
+    level_three_code, level_four_code, household_id, household_ref, head_individual_ref, cycle_index, member_count,
+    required_bednets, registration_date, registered_at, latitude, longitude, user_name, name_of_user) VALUES
+    ('tenant.a', 'CTX-B', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', 'HID-7', 'HR-7', '', 1, 5, 3, '2026-03-04', '2026-03-04 08:00:00', 1.5, 2.5, 'reg-b1', 'Synthetic Registrar B1'),
+    ('tenant.a', 'CTX-B', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_B1', 'BND_DISTRICT_B1', 'BND_POST_B1_1', 'HID-8', 'HR-8', '', 1, 2, 1, '2026-03-02', '2026-03-02 08:00:00', 1.5, 2.5, 'reg-b2', 'Synthetic Registrar B2');
+
+INSERT INTO rpt_household_distribution (tenant_id, campaign_number, hierarchy_type, level_one_code, level_two_code,
+    level_three_code, level_four_code, task_row_id, household_ref, cycle_index, administration_status, is_delivered,
+    product_name, quantity, member_count, distribution_date, distributed_at, user_name, name_of_user, role) VALUES
+    ('tenant.a', 'CTX-B', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_B1', 'BND_DISTRICT_B1', 'BND_POST_B1_1', 'T-8', 'HR-8', 1, 'BENEFICIARY_REFUSED', false, 'NET', 1, 2, '2026-03-06', '2026-03-06 09:00:00', 'dist-b2', 'Synthetic Distributor B2', 'DISTRIBUTOR'),
+    ('tenant.a', 'CTX-B', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_B1', 'BND_DISTRICT_B1', 'BND_POST_B1_1', 'T-9', 'HR-8', 1, 'ADMINISTRATION_SUCCESS', true, 'NET', 1, 2, '2026-03-06', '2026-03-06 10:00:00', 'dist-b2', 'Synthetic Distributor B2', 'DISTRIBUTOR');

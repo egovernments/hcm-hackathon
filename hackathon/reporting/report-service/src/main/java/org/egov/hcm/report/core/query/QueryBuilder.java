@@ -50,7 +50,8 @@ public class QueryBuilder {
     private static final Set<ColumnType> NUMERIC = Set.of(ColumnType.INTEGER, ColumnType.DECIMAL, ColumnType.PERCENT);
     private static final PersonalData ALWAYS = new PersonalData(true, null, null);
     private static final Map<String, DatasetBuilder> BUILDERS = Map.of(
-            "coverage", new CoverageBuilder());
+            "coverage", new CoverageBuilder(),
+            "household_coverage", new HouseholdCoverageBuilder());
 
     public record Window(long offset, long limit) {
     }
@@ -432,6 +433,13 @@ public class QueryBuilder {
 
         ResolvedSheet sheet() {
             return sheet;
+        }
+
+        String mainTable() {
+            if (dataset.source() == null) {
+                throw new IllegalStateException("dataset " + spec.datasetKey() + " has no source for its builder");
+            }
+            return table(dataset.source());
         }
 
         String configuredTable(String key) {
