@@ -43,7 +43,7 @@ All twelve figures match. **Not hand-checked:** the people, refusals, stock and 
 
 ## 4. What the service says on real data
 
-Day 2, first run: five of six teams are **received late**; two risks are raised, "Team 4 reached 385 of 446 today" and "At the pace so far the work runs to Day 7, past the planned end on Day 4". Both also fired on Day 1, so they show as came back.
+Day 2, first run: five of six teams are **received late**; two risks are raised, "Team 4 reached 385 of 446 today" and "At the pace so far the work runs to Day 7, past the planned end on Day 4". Both also fired on Day 1, so they show as came back. Since 23 December a third, lower-priority risk is raised: "Team 3 reached 93 of 210 today" (44%), whose gap fits into the next day.
 
 Reading one day takes about 5 seconds.
 

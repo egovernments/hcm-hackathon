@@ -32,7 +32,7 @@ Each has a severity (Critical, High, Medium) and a tag: "New today" or "Came bac
 |---|---|---|---|---|---|
 | 1 | Planned work, nothing received | A team had a target and no records arrived | Critical | Notify the team to sync | `dm_targets_base`, `dm_user_sync` |
 | 2 | Missed children | Children outstanding in a village above a share of those visited | High | Revisit the next morning | `dm_missed_children_daily_by_node` |
-| 3 | Coverage below plan | A team is more than 5% under its day target (assumed) | High | Move part of its area to a team that is ahead | `dm_targets_base`, `dm_campaign_daily_progress` |
+| 3 | Coverage below plan | A team is more than 5% under its day target and the gap does not fit into its next day. Also, at lower priority, a team under 60% of its day even when the gap fits (both assumed) | High; Medium when the gap fits | Move part of its area to a team that is ahead; when the gap fits, call the team lead to find the cause | `dm_targets_base`, `dm_campaign_daily_progress` |
 | 4 | Work outside the assigned area | Records fall in a village not on the team's list | High | Ask the team first, then refer for enquiry | task records by boundary |
 | 5 | Refusals | Refusals cluster in one place | Medium | Send the community mobiliser | `project_task_entity` status |
 | 6 | Stock count gap | Issued minus returned differs from doses recorded | Medium | Recount before the next issue | `dm_stock_reconciliation` |
