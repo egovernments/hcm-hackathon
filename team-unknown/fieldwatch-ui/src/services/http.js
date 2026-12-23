@@ -26,6 +26,8 @@ export const setTenant = (value) => { tenantId = value || null; };
 /** True when the engine ended the session, rather than the user signing out. */
 export const sessionEnded = () => ended;
 export const hasToken = () => token !== null;
+/** For the shared AI helper on this page's own server (services/ai). */
+export const signInHeader = () => (token ? { Authorization: `Bearer ${token}` } : {});
 
 const mock = () => import("../mock/server.js");
 const NO_ENGINE = (status) =>

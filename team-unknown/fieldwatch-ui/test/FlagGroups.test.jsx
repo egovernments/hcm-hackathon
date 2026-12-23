@@ -16,6 +16,7 @@ vi.mock("../src/services/fieldwatch/FieldWatchService.js", () => ({ FieldWatchSe
 let aiOn = false;
 const askAi = vi.fn();
 vi.mock("../src/services/ai.js", () => ({
+  aiAnswers: (status) => status?.enabled === true,
   aiStatusQuery: { queryKey: ["ai-status"], queryFn: async () => ({ enabled: aiOn }), staleTime: Infinity, retry: false },
   askAi: (...args) => askAi(...args),
 }));

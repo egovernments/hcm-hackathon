@@ -13,6 +13,12 @@
 // are real engine data, so the check stays off there unless
 // FIELDWATCH_AI_REAL_COMMENTS=on: send them only once that is approved. The
 // same switch covers the dismiss suggestions, which send counts only.
+//
+// A built site that `vite preview` serves to other computers can have the
+// comment check too, with the `shared` option (sharedWithEngine). Then a call
+// needs the sign-in token of a user the engine knows, only the named features
+// are answered, each user has their own limit, and the check stops at a total
+// cost. The site must be built with VITE_AI_HELPER=on.
 
 import { createHash } from "node:crypto";
 import { FEATURES } from "./features.js";
@@ -25,6 +31,8 @@ const PRICES = {
 
 const MAX_BODY = 64 * 1024;
 const PER_MINUTE = 20;
+const PER_USER_MINUTE = 6;
+const SIGNED_IN_MS = 60 * 1000; // how long the engine's answer about a token is kept
 const CACHE_MS = 30 * 60 * 1000;
 const CACHE_SIZE = 200;
 const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
@@ -68,9 +76,9 @@ function readBody(req) {
   });
 }
 
-/** Only this computer, only the dashboard's own pages. */
-function guard(req) {
-  if (!LOOPBACK.has(req.socket.remoteAddress)) throw new AiFail(403, "FORBIDDEN", "AI calls are answered only for this computer.");
+/** Only the dashboard's own pages, and only on this computer unless the check is shared. */
+function guard(req, shared) {
+  if (!shared && !LOOPBACK.has(req.socket.remoteAddress)) throw new AiFail(403, "FORBIDDEN", "AI calls are answered only for this computer.");
   const site = req.headers["sec-fetch-site"];
   if (site && site !== "same-origin" && site !== "none") throw new AiFail(403, "FORBIDDEN", "AI calls are answered only for the dashboard's own pages.");
   const origin = req.headers.origin;
@@ -83,6 +91,35 @@ function guard(req) {
     }
     if (host !== req.headers.host) throw new AiFail(403, "FORBIDDEN", "AI calls are answered only for the dashboard's own pages.");
   }
+}
+
+/**
+ * The `shared` option for a site whose users sign in at the engine: only comments, up to `maxUsd` in one run.
+ * `tenantId` is the engine's state: it refuses a call without it (400), even with a good token.
+ * `userOf(token)` asks the engine who a token belongs to, and is null when it refuses the token.
+ */
+export function sharedWithEngine(engine, { tenantId, maxUsd = 2, features = ["comment"], fetch: ask = fetch } = {}) {
+  return {
+    maxUsd, features,
+    async userOf(token) {
+      const ts = Date.now();
+      let res;
+      try {
+        res = await ask(`${engine}/fieldwatch/supervisor/v1/_search?tenantId=${encodeURIComponent(tenantId)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({ RequestInfo: { apiId: "fieldwatch", ver: "1.0", ts, msgId: `${ts}|en_IN`, authToken: token } }),
+          signal: AbortSignal.timeout(10_000),
+        });
+      } catch {
+        throw new AiFail(503, "AI_UNAVAILABLE", "The engine did not confirm the sign-in. Try again shortly.");
+      }
+      if (res.status === 401 || res.status === 403) return null;
+      const user = res.ok ? (await res.json().catch(() => null))?.Supervisor?.userName : null;
+      if (!user) throw new AiFail(503, "AI_UNAVAILABLE", `The engine did not confirm the sign-in (${res.status}).`);
+      return user;
+    },
+  };
 }
 
 function cost(model, usage) {
@@ -107,13 +144,16 @@ export function offReason(env) {
   return null;
 }
 
-export function fieldwatchAi(env, { client: testClient } = {}) {
+export function fieldwatchAi(env, { client: testClient, shared = null } = {}) {
   const key = env.FIELDWATCH_ANTHROPIC_API_KEY || "";
   const model = env.FIELDWATCH_AI_MODEL || "claude-opus-5-5";
   const off = offReason(env);
   const cache = new Map(); // hash -> { at, answer }
   const inFlight = new Map(); // hash -> promise
   const recent = []; // call times in the last minute
+  const byUser = new Map(); // shared: user -> their call times in the last minute
+  const signedIn = new Map(); // shared: hash of a token -> { at, user }
+  const features = shared ? shared.features : Object.keys(FEATURES);
   let sdk = null; // { Anthropic, client }, loaded on the first call
   let spent = 0;
 
@@ -175,20 +215,45 @@ export function fieldwatchAi(env, { client: testClient } = {}) {
     return { ...feature.check(answer, input), meta: { model: msg.model, cost_usd: usd, cached: false } };
   }
 
+  /** The signed-in user of a shared call. The token is asked about, never kept or logged. */
+  async function userOf(req) {
+    const token = /^Bearer (\S{1,4096})$/.exec(String(req.headers.authorization || ""))?.[1];
+    const refused = new AiFail(401, "SIGN_IN", "Sign in first.");
+    if (!token) throw refused;
+    const now = Date.now();
+    for (const [k, v] of signedIn) if (now - v.at >= SIGNED_IN_MS) signedIn.delete(k);
+    const id = createHash("sha256").update(token).digest("hex");
+    const known = signedIn.get(id);
+    if (known) return known.user;
+    const user = await shared.userOf(token);
+    if (!user) throw refused;
+    signedIn.set(id, { at: now, user });
+    return user;
+  }
+
+  /** Counts a call against a list of call times, or refuses it. */
+  function take(times, most) {
+    const now = Date.now();
+    while (times.length && now - times[0] > 60_000) times.shift();
+    if (times.length >= most) throw new AiFail(429, "AI_BUSY", `At most ${most} AI requests a minute. Try again shortly.`);
+    times.push(now);
+  }
+
   async function handle(req, res, log) {
-    guard(req);
+    guard(req, shared);
     const path = (req.url || "/").split("?")[0];
     if (req.method === "GET" && path === "/status") {
-      send(res, 200, off ? { enabled: false, reason: off } : { enabled: true, model, features: Object.keys(FEATURES) });
+      send(res, 200, off ? { enabled: false, reason: off } : { enabled: true, model, features });
       return;
     }
     const name = path.slice(1);
-    const feature = Object.hasOwn(FEATURES, name) ? FEATURES[name] : null;
+    const feature = features.includes(name) && Object.hasOwn(FEATURES, name) ? FEATURES[name] : null;
     if (req.method !== "POST" || !feature) throw new AiFail(404, "NOT_FOUND", "No such AI call.");
     if (req.headers["x-fieldwatch-ai"] !== "1" || !String(req.headers["content-type"] || "").includes("application/json")) {
       throw new AiFail(403, "FORBIDDEN", "AI calls are answered only for the dashboard's own pages.");
     }
     if (off) throw new AiFail(503, "AI_OFF", off);
+    const user = shared ? await userOf(req) : null;
 
     const body = await readBody(req);
     let input;
@@ -206,10 +271,12 @@ export function fieldwatchAi(env, { client: testClient } = {}) {
       return;
     }
     if (!inFlight.has(hash)) {
-      const now = Date.now();
-      while (recent.length && now - recent[0] > 60_000) recent.shift();
-      if (recent.length >= PER_MINUTE) throw new AiFail(429, "AI_BUSY", `At most ${PER_MINUTE} AI requests a minute. Try again shortly.`);
-      recent.push(now);
+      if (shared) {
+        if (spent >= shared.maxUsd) throw new AiFail(503, "AI_OFF", "The comment check has reached its spending limit.");
+        if (!byUser.has(user)) byUser.set(user, []);
+        take(byUser.get(user), PER_USER_MINUTE);
+      }
+      take(recent, PER_MINUTE);
       const p = run(name, feature, input, log).finally(() => inFlight.delete(hash));
       inFlight.set(hash, p);
     }
@@ -219,27 +286,31 @@ export function fieldwatchAi(env, { client: testClient } = {}) {
     send(res, 200, answer);
   }
 
+  function serve(server) {
+    const log = server.config.logger;
+    log.info(
+      off
+        ? `[fieldwatch-ai] Off: ${off}`
+        : `[fieldwatch-ai] ${features.join(" and ")} on (${model})${shared ? `, for signed-in users, up to $${shared.maxUsd} in this run` : ""}. Each call is billed to the key in .env.local and logged here.`,
+    );
+    server.middlewares.use("/ai", (req, res) => {
+      handle(req, res, log).catch((e) => {
+        if (e instanceof AiFail) {
+          log.warn(`[fieldwatch-ai] Refused: ${e.status} ${e.code}. ${e.message}`, { timestamp: true });
+          send(res, e.status, { code: e.code, message: e.message });
+          return;
+        }
+        log.error(`[fieldwatch-ai] ${e?.message || e}`, { timestamp: true });
+        send(res, 500, { code: "AI_ERROR", message: "The AI helper failed. See the dev server's terminal." });
+      });
+    });
+  }
+
   return {
     name: "fieldwatch-ai",
     apply: "serve",
     handle, // for tests
-    configureServer(server) {
-      const log = server.config.logger;
-      log.info(
-        off
-          ? `[fieldwatch-ai] Off: ${off}`
-          : `[fieldwatch-ai] Comment check and dismiss suggestions on (${model}). Each call is billed to the key in .env.local and logged here.`,
-      );
-      server.middlewares.use("/ai", (req, res) => {
-        handle(req, res, log).catch((e) => {
-          if (e instanceof AiFail) {
-            send(res, e.status, { code: e.code, message: e.message });
-            return;
-          }
-          log.error(`[fieldwatch-ai] ${e?.message || e}`, { timestamp: true });
-          send(res, 500, { code: "AI_ERROR", message: "The AI helper failed. See the dev server's terminal." });
-        });
-      });
-    },
+    // Shared or not is one or the other: the dev server never answers other computers, and a preview only when it is shared.
+    ...(shared ? { configurePreviewServer: serve } : { configureServer: serve }),
   };
 }

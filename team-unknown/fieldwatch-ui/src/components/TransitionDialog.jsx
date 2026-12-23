@@ -24,7 +24,7 @@ import { Button, Choices, Field, Modal, Notice, useToast } from "./ui.jsx";
 import { ACTIONS, ACTION_TYPES, CONTACT, NO_PERSONAL_DETAILS, REASONS, REASON_DETAILS, THRESHOLD_REASONS } from "../utils/constants.js";
 import { useCampaignToday, useTransition } from "../hooks/fieldwatch/index.js";
 import { ApiError, FIELD_CODES, fieldName, isCode } from "../services/errors.js";
-import { aiStatusQuery, askAi } from "../services/ai.js";
+import { aiAnswers, aiStatusQuery, askAi } from "../services/ai.js";
 import { RECORDS_COMMENT_CHECK } from "../services/http.js";
 import { dismissFacts } from "../services/dismissFacts.js";
 import { CommentCheckNotice, useCommentCheck } from "./CommentCheck.jsx";
@@ -71,7 +71,7 @@ export function TransitionDialog({ flag, action, tz, onClose }) {
   const meta = ACTIONS[action];
   const toast = useToast();
   const mutation = useTransition(flag.id);
-  const ai = useQuery(aiStatusQuery).data?.enabled === true;
+  const ai = aiAnswers(useQuery(aiStatusQuery).data, "dismiss");
   const aiReasons = useAiReasons(flag, ai && action === "DISMISS");
   const today = useCampaignToday(tz, form.some((f) => f.kind === "date"));
   // A date nobody has set or cleared yet stays undefined, and shows today.

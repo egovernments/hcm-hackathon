@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 let aiOn = false;
 vi.mock("../src/services/ai.js", () => ({
+  aiAnswers: (status) => status?.enabled === true,
   aiStatusQuery: { queryKey: ["ai-status"], queryFn: async () => ({ enabled: aiOn }), staleTime: Infinity, retry: false },
   askAi: (feature, body) => (feature === "dismiss" ? suggest(body) : askAi(feature, body)),
 }));

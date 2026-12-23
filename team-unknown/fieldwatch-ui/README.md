@@ -117,7 +117,10 @@ the comment is for and their range of values, not which flags or workers.
   comment with the rule, the measured value and the chosen reason, never the
   worker, area or evidence. Only `npm run dev` with
   `FIELDWATCH_ANTHROPIC_API_KEY` set answers it; with `VITE_USE_MOCK=false`
-  it is off unless `FIELDWATCH_AI_REAL_COMMENTS=on`. A built site skips it. If
+  it is off unless `FIELDWATCH_AI_REAL_COMMENTS=on`. A built site skips it, unless
+  it is built with `VITE_AI_HELPER=on` and its server has the helper with
+  `sharedWithEngine` (`server/ai`): then only users signed in at the engine are
+  answered, with a limit for each and a cap on the total cost. If
   Claude does not answer, the step is saved and the toast says the comments
   were not checked. Each check costs about US$0.002 to 0.01 and is logged in
   the dev server's terminal. Phone numbers, emails and worker codes are taken

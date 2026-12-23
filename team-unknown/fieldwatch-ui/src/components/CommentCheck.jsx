@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Notice } from "./ui.jsx";
 import { useMe } from "../hooks/fieldwatch/index.js";
-import { aiStatusQuery } from "../services/ai.js";
+import { aiAnswers, aiStatusQuery } from "../services/ai.js";
 import { VERDICT_LABELS, checkComments, remember } from "../services/commentCheck.js";
 
 /** The typed comments of a form: [{ field, text }], without the empty ones. */
@@ -17,7 +17,7 @@ const typedIn = (form, values) =>
 export function useCommentCheck({ about, action, form, values }) {
   const qc = useQueryClient();
   const user = useMe().data?.userId ?? null;
-  const ai = useQuery(aiStatusQuery).data?.enabled === true;
+  const ai = aiAnswers(useQuery(aiStatusQuery).data, "comment");
   const [checking, setChecking] = useState(false);
   const [warnings, setWarnings] = useState({}); // field -> { verdict, reason }
   const [warnedFor, setWarnedFor] = useState(null); // the form values the warnings are about
@@ -30,7 +30,7 @@ export function useCommentCheck({ about, action, form, values }) {
     const typed = typedIn(form, values);
     if (!typed.length || anyway) return { hold: false, notChecked: null };
     setChecking(true);
-    const useAi = (await qc.ensureQueryData(aiStatusQuery).catch(() => null))?.enabled === true;
+    const useAi = aiAnswers(await qc.ensureQueryData(aiStatusQuery).catch(() => null), "comment");
     const result = await checkComments({ user, flag: about, action, comments: typed, values, ai: useAi });
     setChecking(false);
     if (!Object.keys(result.warnings).length) return { hold: false, notChecked: result.aiError };
