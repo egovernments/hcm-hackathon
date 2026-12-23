@@ -54,6 +54,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Analytics client: at most `report.analytics.max-concurrent` queries at once; a query that finds no free slot in time answers `ANALYTICS_UNAVAILABLE`.
 - Labels: area names come from the analytics store per tenant and locale (`report.localization.*`); the newest text wins and a code without one is its own label.
 - `meta/boundaries/_search` answers with the labelled areas below a boundary, always inside the caller's scope.
+- Airflow DAGs: `report_generate` sends the tenant and reads the run id as the contract's `internal/runs/_execute` defines them.
 
 ### Contract and mock for the UI developer
 - `openapi/report-service.yaml`: the API contract, DIGIT style, with a named example on every request and response and a fixed error-code catalogue. `openapi/redocly.yaml` makes a wrong example a lint error.
