@@ -322,6 +322,10 @@ function render(){
   const n = {live:0, recent:0, earlier:0, quiet:0};
   teams.forEach(t => n[tier(t.last && t.last.when)]++);
   const total = teams.reduce((s,t) => s + t.total, 0);
+  // Authored lines only: score_teams.py already strips vendored trees and
+  // lockfiles, so this counts work rather than a dependency import.
+  const loc = ((scores && scores.teams) || [])
+    .reduce((s,t) => s + ((t.stats && t.stats.added) || 0), 0);
 
   document.getElementById("sub").textContent =
     `${teams.length - n.quiet} of ${teams.length} teams pushed in the last 12 hours.`;
@@ -333,8 +337,8 @@ function render(){
       <div class="k">PUSHED IN LAST 2 HOURS</div></div>
     <div class="tile"><div class="v">${total}</div>
       <div class="k">COMMITS THIS HACKATHON</div></div>
-    <div class="tile"><div class="v">${n.quiet}</div>
-      <div class="k">TEAMS YET TO START</div></div>`;
+    <div class="tile"><div class="v">${loc.toLocaleString()}</div>
+      <div class="k">LINES WRITTEN</div></div>`;
 
   document.getElementById("list").innerHTML = teams.map(t => {
     const k = tier(t.last && t.last.when);

@@ -90,8 +90,7 @@ def main():
         return sorted(brs)[0]
 
     act = {t["slug"]: {"commits": [], "buckets": defaultdict(int), "people": set(),
-                       "branches": set(), "modules": defaultdict(int),
-                       "add": 0, "dele": 0}
+                       "branches": set(), "modules": defaultdict(int)}
            for t in teams}
     bots = 0
 
@@ -125,8 +124,6 @@ def main():
         if isinstance(d, dict):
             for f in (d.get("files") or [])[:60]:
                 a["modules"][module_of(f["filename"])] += 1
-            st = d.get("stats") or {}
-            a["add"], a["dele"] = st.get("additions", 0), st.get("deletions", 0)
 
     pr_count = defaultdict(int)
     for p in gh(f"repos/{REPO}/pulls?state=open&per_page=100"):
@@ -164,7 +161,6 @@ def main():
             "branches": sorted(a["branches"])[:3],
             "prs": pr_count.get(t["slug"], 0),
             "modules": [m for m, _ in sorted(a["modules"].items(), key=lambda x: -x[1])[:3]],
-            "add": a["add"], "dele": a["dele"],
             "spark": [a["buckets"].get(i, 0) for i in range(lo, elapsed)],
         })
 
