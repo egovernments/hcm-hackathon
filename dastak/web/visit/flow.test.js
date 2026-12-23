@@ -188,11 +188,23 @@ test('revisit, then skip: no second household is filed', async (t) => {
   assert.equal(s.calls.length, 1);
 });
 
-test('a bare "Dastak" at the duplicate prompt asks the question again', async (t) => {
+test('"revisit or new house" is asked once: done, confirm or a bare "Dastak" do not ask it again (#314)', async (t) => {
   const s = await shift(t, { '/api/duplicate/check': [POSSIBLE] });
-  await s.run('dastak', 'dastak');
-  assert.equal(s.voice.spoken.at(-1), MATCH);
+  await s.run('dastak', 'dastak', 'dastak_done', 'dastak_confirm');
+  assert.deepEqual(s.voice.spoken, [SAY.ready, MATCH]);
   assert.equal(s.flow.screen.state, 'duplicate');
+});
+
+test('answered early, the question never comes back, even when a second check matches (#314)', async (t) => {
+  const good = result();
+  const s = await shift(t, {
+    '/api/duplicate/check': [POSSIBLE, POSSIBLE],
+    '/api/visit/analyse': [[200, result({ gaps: ['Must fix: say the age.'] })], [200, good]],
+  });
+  await s.run('dastak', 'dastak_new_house', say(TALK), 'dastak_done', say('He is 18 months.'), 'dastak_done');
+  assert.equal(s.voice.spoken.filter((line) => line === MATCH).length, 1);
+  assert.equal(s.flow.screen.state, 'visit');
+  assert.equal(s.flow.screen.allClear, true);
 });
 
 test('possible match, then new house: a normal visit', async (t) => {
@@ -651,6 +663,46 @@ test('a late fix that finds nothing lets the visit carry on unasked', async (t) 
   assert.deepEqual(s.calls[0], DUPLICATE);
   assert.deepEqual(s.voice.spoken, [SAY.ready, SAY.checking, good.summarySpoken, SAY.saved]);
   assert.equal(filed[0].duplicateCheck, 'late clear');
+});
+
+test('a late match while she talks waits for "Dastak done", is asked once, before any must-fix (#314)', async (t) => {
+  const fix = result({ gaps: ['Must fix: say the age.'] });
+  const s = await shift(t, {
+    '/api/duplicate/check': [POSSIBLE],
+    '/api/visit/analyse': [[200, fix], [200, fix]],
+  });
+  slowFix(s.camera, 90);
+  await s.run('dastak', say(TALK));
+  await pause();
+  // The match came back while she was talking: nothing said over her.
+  assert.deepEqual(s.calls, [DUPLICATE]);
+  assert.deepEqual(s.voice.spoken, [SAY.ready]);
+  assert.equal(s.flow.screen.state, 'visit');
+
+  await s.run('dastak_done');
+  assert.deepEqual(s.voice.spoken, [SAY.ready, MATCH], 'asked before any check');
+  assert.equal(s.flow.screen.state, 'duplicate');
+  assert.deepEqual(s.calls, [DUPLICATE]);
+
+  // The answer goes straight on to the check she asked for.
+  await s.run('dastak_new_house');
+  assert.deepEqual(s.voice.spoken, [SAY.ready, MATCH, SAY.checking, 'Must fix: say the age.']);
+  await s.run('dastak_done');
+  assert.equal(s.voice.spoken.filter((line) => line === MATCH).length, 1, 'never asked again');
+  assert.equal(s.calls.filter(([url]) => url === '/api/visit/analyse').length, 2);
+});
+
+test('a late match held for "Dastak done" and answered revisit links the household', async (t) => {
+  const s = await shift(t, {
+    '/api/duplicate/check': [[200, { status: 'possible_match', spoken: MATCH, match: { householdId: 'hh-7' } }]],
+    '/api/visit/analyse': [[200, result()]],
+  });
+  slowFix(s.camera, 90);
+  await s.run('dastak', say(TALK));
+  await pause();
+  await s.run('dastak_done', 'dastak_revisit');
+  assert.deepEqual(s.voice.spoken, [SAY.ready, MATCH, SAY.checkDosed, SAY.checking, result().summarySpoken]);
+  assert.equal(s.calls.at(-1)[1].householdId, 'hh-7');
 });
 
 test('a late match after "Dastak done" is not asked', async (t) => {

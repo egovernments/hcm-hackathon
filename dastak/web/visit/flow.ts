@@ -190,7 +190,14 @@ interface Visit {
   /** A skip that failed to save, resent unchanged. */
   unsavedSkip?: SkipRecord;
   saveFailed: boolean;
-  duplicatePrompt: string;
+  /** "Revisit or new house" has been asked: it is never asked twice (#314). */
+  duplicateAsked: boolean;
+  /** The worker said "Dastak revisit" or "Dastak new house". */
+  duplicateAnswered: boolean;
+  /** A late match found while the worker was talking: asked at the next "Dastak done". */
+  duplicateLater?: DuplicateCheckResponse;
+  /** The question was asked at "Dastak done", so the answer goes on to the check. */
+  analyseOnAnswer: boolean;
   matchedId?: string;
   /** What the duplicate check answered, for the test log. See `DuplicateCheck`. */
   duplicateCheck: DuplicateCheck;
@@ -323,8 +330,14 @@ export class VisitFlow {
       else this.deps.voice.idle();
       return;
     }
-    // A bare "Dastak" here is a half-heard answer, so ask the question again.
-    if (command === 'dastak' && state === 'duplicate') return void this.say(visit.duplicatePrompt);
+    // "Revisit or new house" is asked once (#314). A bare "Dastak", or done or
+    // confirm, while it waits for an answer is often the earphone's own words
+    // heard back, so nothing is said over it.
+    if (state === 'duplicate' && command !== 'dastak_revisit' && command !== 'dastak_new_house') {
+      if (command === 'dastak_cancel') return this.cancel(visit);
+      if (command === 'dastak_skip') return this.skip(visit);
+      return;
+    }
     if (command === 'dastak') return void this.say(SAY.stillOpen);
     if (state === 'saving') return void this.say(SAY.stillSaving);
 
@@ -336,18 +349,12 @@ export class VisitFlow {
         if (visit.householdId) return void this.say(SAY.skipOnRevisit);
         return this.skip(visit);
       case 'dastak_revisit':
-        if (state === 'duplicate') {
-          visit.householdId = visit.matchedId;
-          void this.begin(visit, ++this.turn);
-        }
-        return;
       case 'dastak_new_house':
-        if (state === 'duplicate') void this.begin(visit, ++this.turn);
+        if (state === 'duplicate') void this.answered(visit, command === 'dastak_revisit');
         return;
       case 'dastak_done':
       case 'dastak_confirm':
-        if (state === 'duplicate') void this.say(visit.duplicatePrompt);
-        else if (state === 'checking' || state === 'analysing') void this.say(SAY.stillChecking);
+        if (state === 'checking' || state === 'analysing') void this.say(SAY.stillChecking);
         else if (state === 'ask_reason') void this.ask(visit, 'ask_reason', SAY.askReason);
         else if (state === 'ask_head') void this.ask(visit, 'ask_head', SAY.askHead);
         else if (state === 'visit') {
@@ -401,7 +408,9 @@ export class VisitFlow {
       round: 0,
       saveFailed: false,
       doneFailed: false,
-      duplicatePrompt: '',
+      duplicateAsked: false,
+      duplicateAnswered: false,
+      analyseOnAnswer: false,
       duplicateCheck: 'not run',
       warnings: [],
       warned: new Set(),
@@ -440,8 +449,10 @@ export class VisitFlow {
    * Ask the server whether this door was already visited. On a possible match
    * the worker is asked "revisit or new house" and this returns true.
    *
-   * A late check only asks while the visit is still in its first listening
-   * turn: once "Dastak done" has been said, the answer is dropped.
+   * Asked at most once a visit, and never once answered (#314). A late check
+   * only asks while the visit is still in its first listening turn: once
+   * "Dastak done" has been said, the answer is dropped. If the worker has
+   * started talking, it does not cut in: the next "Dastak done" asks it.
    */
   private async checkDuplicate(visit: Visit, turn: number, late: boolean): Promise<boolean> {
     const answer = await this.post(
@@ -454,12 +465,39 @@ export class VisitFlow {
     const status = check?.status ?? 'no answer';
     visit.duplicateCheck = late ? `late ${status}` : status;
     if (check?.status !== 'possible_match') return false;
+    if (visit.duplicateAsked || visit.duplicateAnswered) return false;
     if (late && this.state !== 'visit') return false;
-    visit.duplicatePrompt = check.spoken;
+    if (late && this.deps.voice.transcript.trim()) {
+      visit.duplicateLater = check;
+      return false;
+    }
+    this.askDuplicate(visit, check, false);
+    return true;
+  }
+
+  private askDuplicate(visit: Visit, check: DuplicateCheckResponse, atDone: boolean): void {
+    visit.duplicateAsked = true;
+    visit.duplicateLater = undefined;
     visit.matchedId = check.match?.householdId;
+    visit.analyseOnAnswer = atDone;
     this.to('duplicate');
     void this.say(check.spoken);
-    return true;
+  }
+
+  /** "Dastak revisit" or "Dastak new house": the visit starts, or its check goes ahead. */
+  private async answered(visit: Visit, revisit: boolean): Promise<void> {
+    visit.duplicateAnswered = true;
+    if (revisit) visit.householdId = visit.matchedId;
+    const turn = ++this.turn;
+    if (!visit.analyseOnAnswer) return this.begin(visit, turn);
+    visit.analyseOnAnswer = false;
+    this.to('checking');
+    if (revisit) {
+      await this.say(SAY.checkDosed);
+      if (turn !== this.turn) return;
+    }
+    this.to('visit');
+    await this.analyse(visit);
   }
 
   private async checkWhenFixed(visit: Visit, turn: number, fix: Promise<unknown>): Promise<void> {
@@ -514,6 +552,11 @@ export class VisitFlow {
   private async analyse(visit: Visit): Promise<void> {
     const { voice, camera } = this.deps;
     if (!voice.transcript.trim()) return void this.say(SAY.nothingHeard);
+    // A late match held back while she talked: asked now, before any must-fix.
+    if (visit.duplicateLater && !visit.duplicateAnswered && !visit.duplicateAsked) {
+      this.turn++;
+      return this.askDuplicate(visit, visit.duplicateLater, true);
+    }
     const turn = ++this.turn;
     visit.unsavedSkip = undefined;
     // An earlier all clear does not cover what has been said since.
