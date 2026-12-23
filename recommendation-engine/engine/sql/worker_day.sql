@@ -1,5 +1,5 @@
 -- Today's workers, and the ones who worked yesterday but have no record today (visits = 0).
--- outside: only where a community's code starts with its facility's code. Codes without levels (SMC) do not tell where a community belongs.
+-- outside: only where a community's code starts with its facility's code. Codes without levels (the SMC records of kb) do not tell where a community belongs.
 WITH t AS ({{tasks}}),
 m AS (SELECT worker, count() AS burst_minutes, max(c) AS max_in_minute, sum(c) AS burst_records FROM
         (SELECT worker, toStartOfMinute(at) AS mi, count() AS c FROM t WHERE d = {{day}} GROUP BY worker, mi HAVING c >= {{burst}})
