@@ -33,6 +33,8 @@ export function filingBlockers(result: VisitResult): string[] {
 export async function analyseVisit(
   capture: VisitCapture,
   previous?: VisitResult,
+  /** Reminder lines already read at this door, from every round. */
+  remindersHeard: readonly string[] = [],
 ): Promise<VisitResult> {
-  return analyseVisitWithModel(capture, previous);
+  return analyseVisitWithModel(capture, previous, undefined, remindersHeard);
 }

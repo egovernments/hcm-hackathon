@@ -92,7 +92,8 @@ export interface SpokenLines {
   summary: Record<
     | 'allGood' | 'memberOne' | 'membersMany' | 'dosedNone' | 'dosedOne' | 'dosedMany'
     | 'refused' | 'referredOne' | 'referredMany' | 'absentOne' | 'absentMany'
-    | 'confirm' | 'fixOne' | 'fixMany' | 'reminders' | 'mustFix',
+    | 'confirm' | 'fixOne' | 'fixMany' | 'reminders' | 'moreOne' | 'moreMany'
+    | 'moreOrConfirmOne' | 'moreOrConfirmMany' | 'mustFix',
     SpokenLine
   >;
   couldNotProcess: SpokenLine;

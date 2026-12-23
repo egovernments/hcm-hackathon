@@ -33,16 +33,22 @@ import {
   fill,
   fixCountLine,
   joinNames,
+  moreRemindersLine,
   numberWord,
   ordinalWord,
   pronouns,
   safeName,
 } from './wording';
 
+/** Reminders read per "Dastak done"; the rest wait for the next one. */
 const MAX_REMINDERS = 2;
 
-/** The phone passes this back as `previous`; the extra field rides along. */
-export type BrainResult = VisitResult & { remindersSpoken?: boolean };
+/**
+ * The phone passes this back as `previous`; the extra field rides along.
+ * `remindersHeard`: every reminder line already read at this door, so each
+ * round reads the next ones, whether or not the earlier ones were acted on.
+ */
+export type BrainResult = VisitResult & { remindersHeard?: string[] };
 
 function norm(s: string): string {
   return s.toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
@@ -435,6 +441,7 @@ function toDeliveryLines(raw: RawModelResult, config: BrainTenantConfig): Delive
 function readback(
   blocking: Gap[],
   reminders: Gap[],
+  later: number,
   config: BrainTenantConfig,
 ): Gap[] {
   const heading = (spoken: string): Gap => ({
@@ -448,6 +455,8 @@ function readback(
     ...(reminders.length
       ? [heading(config.lines.summary.reminders.spoken), ...reminders]
       : []),
+    // With nothing to fix, the summary says how many are left instead.
+    ...(later && blocking.length ? [heading(moreRemindersLine(config.lines, later, false))] : []),
   ];
 }
 
@@ -457,6 +466,7 @@ export function toVisitResult(
   capture: VisitCapture,
   config: BrainTenantConfig,
   previous?: BrainResult,
+  remindersHeard: readonly string[] = [],
 ): BrainResult {
   const raw = mergeWithPrevious(reading, previous, capture.transcript, config);
   const scenario = config.sopScenarios.find((s) => s.id === raw.scenario.id);
@@ -490,14 +500,17 @@ export function toVisitResult(
     ...fieldGaps(raw, config, facts),
     ...outcomeGaps(raw, config, facts),
   ];
-  const reminded = previous?.remindersSpoken === true;
-  const reminders = reminded
-    ? []
-    : [
-        ...deliveryChecks(raw, config, facts).map((line) => gap('delivery', false, line)),
-        ...steps.filter((g) => !g.blocking),
-        ...unclear,
-      ].slice(0, MAX_REMINDERS);
+  // Ranked as ever; a reminder fixed since drops out because it is no longer found.
+  // Also sent on its own, so a round whose result named nobody (and so is not
+  // sent back as `previous`) loses none of them.
+  const heard = new Set([...(previous?.remindersHeard ?? []), ...remindersHeard]);
+  const unheard = [
+    ...deliveryChecks(raw, config, facts).map((line) => gap('delivery', false, line)),
+    ...steps.filter((g) => !g.blocking),
+    ...unclear,
+  ].filter((g) => !heard.has(g.spoken));
+  const reminders = unheard.slice(0, MAX_REMINDERS);
+  const later = unheard.length - reminders.length;
 
   const individuals = raw.individuals.map((p) => ({
     name: p.name,
@@ -540,13 +553,15 @@ export function toVisitResult(
       fever: e.fever,
       spaqRecently: e.spaqRecently,
     })),
-    gaps: readback(blocking, reminders, config),
-    remindersSpoken: reminded || reminders.length > 0,
+    gaps: readback(blocking, reminders, later, config),
+    remindersHeard: [...heard, ...reminders.map((g) => g.spoken)],
     hcmOutcome: raw.hcmOutcome,
     allClear: blocking.length === 0,
     summarySpoken: blocking.length
       ? fixCountLine(config.lines, blocking.length)
-      : allGoodSummary(config.lines, {
+      : later
+        ? moreRemindersLine(config.lines, later, true)
+        : allGoodSummary(config.lines, {
           members: raw.household.memberCount,
           dosed: count('delivered'),
           refused: count('refused') > 0,
@@ -557,9 +572,15 @@ export function toVisitResult(
 }
 
 /** The response when Claude's output could not be used even after a retry. */
-export function safeFallbackResult(capture: VisitCapture, config: BrainTenantConfig): VisitResult {
+export function safeFallbackResult(
+  capture: VisitCapture,
+  config: BrainTenantConfig,
+  remindersHeard: readonly string[] = [],
+): BrainResult {
   const line = config.lines.couldNotProcess.spoken;
   return {
+    // Handed back unchanged, so the next round still skips them.
+    remindersHeard: [...remindersHeard],
     household: {
       headName: '',
       memberCount: 0,

@@ -38,9 +38,17 @@ error message, not in a request dump.
   quote. No field of it is read to the worker except names. Note: nullable
   enums must be `anyOf: [{enum}, {type: null}]`.
 - `rules.ts` — decides every gap and builds every spoken line. Read-back order:
-  "N things to fix.", each "Must fix:" line, "Reminders:" with at most 2
-  advisory lines (once per visit, `remindersSpoken` rides along on the result),
-  then the summary when all clear. No dose instruction is spoken in a household
+  "N things to fix.", each "Must fix:" line, "Reminders:" with the next 2
+  advisory lines not yet read, and "Two more reminders after this." (or "One
+  more…") if any are left while something must be fixed. With nothing to fix,
+  the summary is "Two more reminders. Say Dastak done to hear them, or Dastak
+  confirm to save." while any are unheard, and "All good… Say Dastak confirm."
+  only once all are read. Each "Dastak done" reads the next two in the same
+  ranking: `remindersHeard` (lines already read) rides along on the result,
+  and the phone also sends its own list from every round as `remindersHeard`
+  beside `previous`, so a round that named nobody loses none. A fixed reminder
+  drops out because it is no longer found; an unfixed one is not read again. Reminders never block;
+  `sop` still records every missed step for the supervisor. No dose instruction is spoken in a household
   with a sick child.
 - `merge.ts` — what may change between rounds: nothing is taken back. The
   larger member count stands unless a correction is quoted, people and

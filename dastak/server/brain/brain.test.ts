@@ -229,13 +229,146 @@ test('advisory steps never block', () => {
   assert.ok(result.gaps.every((g) => !g.blocking));
 });
 
-test('at most 2 reminders are spoken, after every must-fix line', () => {
+test('2 reminders are spoken at a time, after every must-fix line', () => {
   const result = run(makeRaw({ ...UNASKED, sop: missed(...allSteps.map((s) => s.id)) }));
   const lines = spokenOf(result);
   assert.equal(lines[0], 'One thing to fix.');
   assert.match(lines[1]!, /^Must fix: /);
   assert.equal(lines[2], 'Reminders:');
-  assert.equal(lines.length, 5);
+  assert.equal(lines.length, 6);
+  assert.match(lines[5]!, /^\w+ more reminders? after this\.$/);
+});
+
+// ---------------------------------------------------------------------------
+// Reminders in batches of two, one batch per "Dastak done"
+// ---------------------------------------------------------------------------
+
+/** Five advisory steps missed at a healthy, dosed door: five reminders, nothing blocks. */
+const FIVE = ['normal.health_talk', 'normal.msg_fever', 'normal.msg_share', 'normal.msg_blister', 'normal.msg_next_visit'];
+/** A step's spoken line as a reminder starts it, to tell which step a line is. */
+const capitalised = (id: string) => {
+  const line = allSteps.find((s) => s.id === id)!.spoken;
+  return line.charAt(0).toUpperCase() + line.slice(1, 20);
+};
+const reminderLines = (result: VisitResult) =>
+  result.gaps.filter((g) => !g.blocking && g.priority > 1).map((g) => g.spoken);
+
+test('five reminders are heard 2, then 2, then 1, across three "Dastak done"', () => {
+  const raw = makeRaw({ sop: missed(...FIVE) });
+  const first = run(raw);
+  const second = run(raw, first);
+  const third = run(raw, second);
+  const fourth = run(raw, third);
+
+  const all = [...reminderLines(first), ...reminderLines(second), ...reminderLines(third)];
+  assert.equal(new Set(all).size, 5, 'each reminder once');
+  assert.deepEqual(spokenOf(first), ['Reminders:', ...reminderLines(first)]);
+  assert.deepEqual(spokenOf(second), ['Reminders:', ...reminderLines(second)]);
+  assert.deepEqual(spokenOf(third), ['Reminders:', ...reminderLines(third)]);
+  assert.deepEqual(spokenOf(fourth), [], 'nothing left: only the all good summary');
+  // While any are unheard, the summary says so in place of "All good".
+  assert.equal(first.summarySpoken, 'Three more reminders. Say Dastak done to hear them, or Dastak confirm to save.');
+  assert.equal(second.summarySpoken, 'One more reminder. Say Dastak done to hear it, or Dastak confirm to save.');
+  assert.deepEqual([first, second, third, fourth].map((r) => reminderLines(r).length), [2, 2, 1, 0]);
+  // The brain's own ranking, unchanged: SOP reminders in the order of the SOP file.
+  const order = (line: string) => FIVE.findIndex((id) => line.includes(capitalised(id)));
+  assert.deepEqual(all.map(order), [0, 1, 2, 3, 4]);
+  for (const result of [first, second, third, fourth]) assert.equal(result.allClear, true, 'reminders never block');
+  for (const result of [third, fourth]) assert.match(result.summarySpoken, /^All good\./);
+});
+
+test('a reminder fixed since drops out, and the next ones are read', () => {
+  const first = run(makeRaw({ sop: missed(...FIVE) }));
+  // The worker gave the advice the third line asks for; two remain unheard.
+  const third = FIVE[2]!;
+  const fixed = makeRaw({
+    sop: [...missed(...FIVE.filter((id) => id !== third)), { id: third, status: 'covered', quote: '' }],
+  });
+  const second = run(fixed, first);
+  assert.equal(reminderLines(second).length, 2);
+  assert.ok(reminderLines(second).every((line) => !reminderLines(first).includes(line)));
+  assert.ok(reminderLines(second).every((line) => !line.includes(capitalised(third))));
+  assert.deepEqual(spokenOf(second).at(-1), reminderLines(second)[1]);
+  assert.match(second.summarySpoken, /^All good\./, 'none left');
+});
+
+test('two reminders: no "more" line', () => {
+  const result = run(makeRaw({ sop: missed('normal.health_talk', 'normal.msg_fever') }));
+  assert.equal(reminderLines(result).length, 2);
+  assert.ok(spokenOf(result).every((line) => !/more reminder/.test(line)));
+  assert.match(result.summarySpoken, /^All good\./);
+});
+
+test('reminders read in a round that named nobody are not read again', async () => {
+  // Nobody named yet, so the phone has no `previous` to send: only the lines read so far.
+  const FOUR = ['normal.ask_household', 'normal.health_talk', 'normal.msg_fever', 'normal.msg_next_visit'];
+  const nameless = makeRaw({ sop: missed(...FOUR), individuals: [], delivery: [], eligibility: [] });
+  const first = run(nameless);
+  assert.equal(first.individuals.length, 0);
+  const heard = (first as { remindersHeard?: string[] }).remindersHeard!;
+  assert.equal(heard.length, 2);
+  const second = toVisitResult(nameless, makeCapture(), config, undefined, heard);
+  assert.equal(reminderLines(second).length, 2);
+  assert.ok(reminderLines(second).every((line) => !heard.includes(line)), 'none read twice');
+
+  // A "could not process" round hands the list back, so the round after it skips them too.
+  const failed = await analyseVisitWithModel(makeCapture(), undefined, async () => 'not json', heard);
+  assert.deepEqual((failed as { remindersHeard?: string[] }).remindersHeard, heard);
+  const after = await analyseVisitWithModel(makeCapture(), undefined, async () => JSON.stringify(toCompact(nameless)), heard);
+  assert.deepEqual(reminderLines(after), reminderLines(second));
+});
+
+test('analyse refuses a remindersHeard that is not a list of lines, before any model call', async () => {
+  const server = createApp().listen(0);
+  try {
+    const { port } = server.address() as AddressInfo;
+    const res = await fetch(`http://127.0.0.1:${port}/api/visit/analyse`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ...makeCapture(), remindersHeard: 'Give the health talk.' }),
+    });
+    assert.equal(res.status, 400);
+  } finally {
+    server.close();
+  }
+});
+
+test('every must-fix line is still read each round, with the next two reminders', () => {
+  const raw = makeRaw({ ...UNASKED, sop: missed('normal.eligibility', ...FIVE) });
+  const first = run(raw);
+  const second = run(raw, first);
+  for (const result of [first, second]) {
+    const lines = spokenOf(result);
+    assert.deepEqual(lines.slice(0, 2), ['One thing to fix.', 'Must fix: ask if Aarav is well or has any fever.']);
+    assert.equal(result.allClear, false);
+  }
+  assert.equal(spokenOf(first).at(-1), 'Three more reminders after this.');
+  assert.equal(spokenOf(second).at(-1), 'One more reminder after this.');
+});
+
+test('confirm after the first two reminders files the visit with all five recorded', async () => {
+  process.env.DASTAK_HCM_CLIENT = 'fixture';
+  process.env.DASTAK_DB_PATH = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dastak-')), 'v.db');
+  const server = createApp().listen(0);
+  try {
+    const { port } = server.address() as AddressInfo;
+    const capture = makeCapture({ visitId: 'dastak-test-reminders-1' });
+    const first = toVisitResult(makeRaw({ sop: missed(...FIVE) }), capture, config);
+    assert.equal(reminderLines(first).length, 2);
+    const res = await fetch(`http://127.0.0.1:${port}/api/visit/confirm`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ capture, result: first }),
+    });
+    assert.equal(res.status, 200);
+    const saved = await getVisit(capture.visitId);
+    const missedItems = saved!.sop.filter((check) => check.status === 'missed').map((check) => check.item);
+    assert.deepEqual(missedItems.sort(), FIVE.map(stepItem).sort());
+  } finally {
+    server.close();
+    await closeVisitStore();
+    delete process.env.DASTAK_DB_PATH;
+  }
 });
 
 // ---------------------------------------------------------------------------
