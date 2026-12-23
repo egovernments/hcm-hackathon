@@ -74,6 +74,11 @@ export interface WriteContext {
   boundaryCode?: string;
   /** `"SPAQ 1"` → `"PVAR-2024-09-23-000001"`. */
   productVariantId(productName: string): string;
+  /**
+   * The campaign checklist answers for one child's task, by question code
+   * (`server/hcm/checklist.ts`). Absent: no checklist answers are written.
+   */
+  checklist?(result: VisitResult, individualIndex: number, dosed: boolean): Record<string, string>;
 }
 
 // ---------------------------------------------------------------------------
@@ -635,6 +640,10 @@ async function writeChild(
           // any other task filed as NOT_ADMINISTERED.
           outcome: line.status,
           sopMissed: String(result.sop.filter((check) => check.status === 'missed').length),
+          // The eligibility (and, for a dose given, delivery) checklist
+          // answers, under the campaign's question codes, where the
+          // reference app keeps them. Unknown answers are left out.
+          ...context.checklist?.(result, index, line.status === 'delivered'),
         },
       }),
     { id: '', clientReferenceId: taskRef, status },

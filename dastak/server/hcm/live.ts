@@ -45,6 +45,7 @@ import type {
   VisitLookup,
   VisitReceipt,
 } from './client';
+import { checklistFields, loadChecklistPlan } from './checklist';
 import { HcmError } from './client';
 import { distanceMetres } from './geo';
 import { hcmFormPost, hcmPost, withDeadline } from './http';
@@ -832,6 +833,7 @@ export class LiveHcmClient implements HcmClient {
     return {
       projectId: config.projectId,
       ...(boundaryCode ? { boundaryCode } : {}),
+      checklist: (result, index, dosed) => checklistFields(loadChecklistPlan(), result, index, dosed),
       productVariantId: (productName: string): string => {
         const match = config.products.find(
           (product) => product.name.toLowerCase() === productName.toLowerCase(),

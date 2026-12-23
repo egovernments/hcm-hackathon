@@ -263,3 +263,26 @@ test('a skip resend continues from the first record not yet saved', async () => 
   ]);
   assert.equal(receipt.alreadyPresent, false);
 });
+
+test('checklist answers ride on the task create, for a dosed child and a refused one', async () => {
+  const withChecklist: WriteContext = {
+    ...context,
+    checklist: (_result, index, dosed) => ({ ec1: `child ${index}`, ...(dosed ? { ACTION3: 'true' } : {}) }),
+  };
+  const twoChildren: VisitResult = {
+    ...result,
+    individuals: [...result.individuals, { name: 'Test Child Two', isHead: false, age: 3 }],
+    delivery: [
+      { individualIndex: 1, product: 'SPAQ 2', status: 'delivered' },
+      { individualIndex: 2, product: 'SPAQ 2', status: 'refused' },
+    ],
+  };
+  const { writer, calls, tasks } = fakeWriter([empty()]);
+  await writeVisit(writer, withChecklist, capture, twoChildren);
+  assert.equal(calls.filter((c) => c.startsWith('task')).length, 2, 'no extra call');
+  assert.equal(tasks[0]!.additionalFields?.['ec1'], 'child 1');
+  assert.equal(tasks[0]!.additionalFields?.['ACTION3'], 'true');
+  assert.equal(tasks[0]!.additionalFields?.['outcome'], 'delivered', "Dastak's own fields stay");
+  assert.equal(tasks[1]!.additionalFields?.['ec1'], 'child 2');
+  assert.equal(tasks[1]!.additionalFields?.['ACTION3'], undefined, 'no delivery checklist for a refusal');
+});
