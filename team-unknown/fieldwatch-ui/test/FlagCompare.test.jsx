@@ -27,6 +27,19 @@ test("the day has the usual line, its legend and its table column only with usua
   expect(screen.getAllByRole("row").map((r) => r.textContent)).toEqual(["HourDeliveriesUsual nearby", "09:0035", "10:0080"]);
 });
 
+test("the day's times are clock times at the start of an hour, and the flagged hour always has one", () => {
+  const hours = Array.from({ length: 14 }, (_, i) => ({ hour: 9 + i, deliveries: i + 1 }));
+  const times = (focusHour, list = hours) => {
+    const { container } = render(<ActivityChart activity={{ hours: list }} focusHour={focusHour} tz="UTC" />);
+    const out = [...container.querySelectorAll(".time text")].map((t) => t.textContent);
+    cleanup();
+    return out;
+  };
+  expect(times(22)).toEqual(["10:00", "12:00", "14:00", "16:00", "18:00", "20:00", "22:00"]);
+  expect(times(9)).toEqual(["09:00", "11:00", "13:00", "15:00", "17:00", "19:00", "21:00", "23:00"]);
+  expect(times(22, hours.slice(-2))).toEqual(["21:00", "22:00", "23:00"]);
+});
+
 test("a row's button names the flag's next step, as its page does, and View when there is none", () => {
   const item = (id, status, more) => ({ id, status, title: "t", severity: "high", level: 1, areaPath: "d1/", eventAt: 0, ...more });
   const Flags = [item(1, "NEW"), item(2, "IN_REVIEW"), item(3, "VALIDATED"), item(4, "CLOSED"), item(5, "NEW", { canAct: false }), item(6, "ACTION")];
