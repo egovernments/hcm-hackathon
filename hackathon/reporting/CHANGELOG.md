@@ -68,6 +68,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Query engine: a sheet may be split or pivoted into at most `report.query.max-slices` values, and a filter never binds to a personal-data column.
 - Tests: the scope resolver tests no longer close the analytics client that the cache tests share, so the suite passes in any class order.
 - `schedules/_create`: checks scope, spec, the `SCHEDULE` feature, the template's schedule types and channels, and the timing, then stores the first run time and the effective end. The same key and body return the first schedule; another body is `IDEMPOTENCY_KEY_CONFLICT`; a key older than `report.idempotency.window` is released (V6) and starts a new one. Audited as `SCHEDULE_CREATED`. Until the user directory lookup is merged (rulebook A-9), a report made only of personal-data columns cannot be scheduled.
+- `schedules/_search`: the caller's schedules, and those with the same scope key when the role's `historyVisibility` is `SCOPE`; without `contextId` it covers every campaign the caller can resolve. Paged.
 
 ### Contract and mock for the UI developer
 - `openapi/report-service.yaml`: the API contract, DIGIT style, with a named example on every request and response and a fixed error-code catalogue. `openapi/redocly.yaml` makes a wrong example a lint error.

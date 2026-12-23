@@ -4,6 +4,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,9 +44,21 @@ public class ScheduleRepository {
     public record Inserted(Schedule schedule, boolean created, boolean sameBody) {
     }
 
+    public record Area(String contextId, String scopeKey, HistoryVisibility historyVisibility) {
+    }
+
     public record Query(
-            String tenantId, String contextId, UUID caller, String scopeKey, HistoryVisibility historyVisibility,
-            List<UUID> ids, List<String> statuses, boolean mine, int limit, int offset) {
+            String tenantId, UUID caller, List<Area> areas, List<UUID> ids, List<String> statuses, boolean mine,
+            int limit, int offset) {
+
+        public Query {
+            areas = List.copyOf(areas);
+        }
+
+        public Query(String tenantId, String contextId, UUID caller, String scopeKey, HistoryVisibility historyVisibility,
+                List<UUID> ids, List<String> statuses, boolean mine, int limit, int offset) {
+            this(tenantId, caller, List.of(new Area(contextId, scopeKey, historyVisibility)), ids, statuses, mine, limit, offset);
+        }
     }
 
     private final JdbcClient jdbc;
@@ -108,13 +121,21 @@ public class ScheduleRepository {
     }
 
     public Page<Schedule> search(Query q) {
-        StringBuilder where = new StringBuilder(VISIBLE);
+        if (q.areas().isEmpty()) {
+            return new Page<>(List.of(), 0);
+        }
         Map<String, Object> params = new HashMap<>();
         params.put("tenant", q.tenantId());
-        params.put("context", q.contextId());
         params.put("caller", q.caller());
-        params.put("shared", q.historyVisibility() == HistoryVisibility.SCOPE);
-        params.put("scopeKey", q.scopeKey());
+        List<String> areas = new ArrayList<>();
+        for (int i = 0; i < q.areas().size(); i++) {
+            Area area = q.areas().get(i);
+            areas.add("(context_id = :context" + i + " AND (owner_uuid = :caller OR (:shared" + i + " AND scope_key = :scopeKey" + i + ")))");
+            params.put("context" + i, area.contextId());
+            params.put("shared" + i, area.historyVisibility() == HistoryVisibility.SCOPE);
+            params.put("scopeKey" + i, area.scopeKey());
+        }
+        StringBuilder where = new StringBuilder("tenant_id = :tenant AND (" + String.join(" OR ", areas) + ")");
         if (q.ids() != null && !q.ids().isEmpty()) {
             where.append(" AND id IN (:ids)");
             params.put("ids", q.ids());
