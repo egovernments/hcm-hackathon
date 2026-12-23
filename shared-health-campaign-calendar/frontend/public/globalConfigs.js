@@ -25,6 +25,9 @@ var globalConfigs = (function () {
     CALENDAR_DATA_SOURCE: "api",
     // HCM Console base URL, used for a campaign's "Open in HCM Console" link.
     HCM_CONSOLE_URL: "https://unified-qa.digit.org/workbench-ui",
+    // Google OAuth client id for partner sign-in (the same one the calendar service has in GOOGLE_CLIENT_IDS).
+    // Add this site's address to its authorised JavaScript origins. Empty turns partner sign-in off.
+    GOOGLE_CLIENT_ID: "",
 
     // --- Telemetry ---
     // Google Analytics 4 measurement ID, e.g. "G-XXXXXXXXXX". Empty turns Google Analytics off.

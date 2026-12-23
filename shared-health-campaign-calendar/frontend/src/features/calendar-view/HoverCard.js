@@ -1,18 +1,19 @@
 import { fmtRange } from "./dates";
-import { diseaseOf, span } from "./model";
+import { diseaseOf, span, titleOf } from "./model";
 import { OrgBadge, SourceTag } from "./parts";
 import { useCalendarText } from "./text";
 
 const WIDTH = 290;
 
-/** Follows the pointer over a campaign in the month and timeline views. */
+/** Follows the pointer over a campaign in the month view. */
 const HoverCard = ({ c, x, y, today, countryName }) => {
   const { t, n, locale, diseaseShort } = useCalendarText();
   const d = diseaseOf(c.disease);
   const sp = span(c);
   const left = Math.min(window.innerWidth - WIDTH - 12, Math.max(12, x - WIDTH / 2));
   const below = y + 220 < window.innerHeight;
-  const when = sp.e < today ? t("SHCC_FINISHED") : sp.s <= today ? t("SHCC_TONE_RUNNING_NOW") : n(sp.s - today, "SHCC_STARTS_IN_N_DAYS");
+  const when = sp.e < today ? t("SHCC_FINISHED") : sp.s <= today ? t("SHCC_STATUS_ONGOING") : n(sp.s - today, "SHCC_STARTS_IN_N_DAYS");
+  const title = titleOf(c);
   return (
     <div
       className="hcal-hover"
@@ -23,10 +24,10 @@ const HoverCard = ({ c, x, y, today, countryName }) => {
         <OrgBadge name={c.organisation} size="md" />
         <span className="hcal-hover-when">{when}</span>
       </div>
-      <strong>{c.name}</strong>
+      <strong>{title}</strong>
       <span>
         {diseaseShort(c.disease)}
-        {c.intervention ? ` · ${c.intervention}` : ""}
+        {c.name && c.name !== title ? ` · ${c.name}` : ""}
       </span>
       <span>
         {fmtRange(sp.s, sp.e, locale)}

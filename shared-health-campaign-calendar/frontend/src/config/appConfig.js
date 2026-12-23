@@ -10,6 +10,8 @@ const DEFAULTS = {
   CALENDAR_API_URL: "/campaign-calendar",
   CALENDAR_DATA_SOURCE: "api",
   HCM_CONSOLE_URL: "",
+  // Google OAuth client id (type "Web application") for partner sign-in. Empty: sign-in is off.
+  GOOGLE_CLIENT_ID: "",
   GA_MEASUREMENT_ID: "",
   TELEMETRY_REQUIRE_CONSENT: true,
   TELEMETRY_BACKEND_URL: "",

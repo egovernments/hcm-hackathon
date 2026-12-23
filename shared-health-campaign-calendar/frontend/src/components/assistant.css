@@ -1,0 +1,53 @@
+/* Kalenda, the calendar's helper (prototype planner.css, "pl-assist"). DIGIT colours: #C84C0E, #0B4B66, #505A5F. */
+.kal { position: fixed; right: 24px; bottom: 24px; z-index: 45; display: flex; flex-direction: column; align-items: flex-end; gap: 12px; font-family: "Roboto", sans-serif; }
+.kal-sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.kal-open { display: inline-flex; align-items: center; gap: 10px; height: 56px; padding: 0 22px 0 6px; border: 0; border-radius: 28px; background: #c84c0e; box-shadow: 0 10px 28px rgba(200, 76, 14, .35); font: 700 16px "Roboto", sans-serif; color: #fff; cursor: pointer; transition: transform .15s, background .15s; }
+.kal-open:hover { background: #a33e0b; transform: translateY(-1px); }
+.kal-open:focus-visible { outline: 3px solid #0b4b66; outline-offset: 3px; }
+.kal-open .kal-bud { box-shadow: 0 0 0 2px #fff; }
+
+.kal-ask { width: min(400px, calc(100vw - 48px)); padding: 16px; border: 1px solid #d6d5d4; border-radius: 8px; background: #fff; box-shadow: 0 12px 32px rgba(0, 0, 0, .16); animation: kal-pop .25s ease-out; }
+.kal-ask-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.kal-ask h2 { display: block; margin: 0; font: 700 16px/1.14 "Roboto", sans-serif; color: #0b4b66; }
+.kal-ask-role { display: block; margin-top: 2px; font-size: 14px; color: #505a5f; }
+.kal-ask-close { margin-left: auto; }
+.kal-ask-close:hover { background: #f3f3f3; }
+.kal-ask-close:focus-visible { outline: 2px solid #0b4b66; outline-offset: 1px; }
+
+.kal-chat { display: flex; flex-direction: column; gap: 8px; max-height: 300px; overflow-y: auto; margin-bottom: 12px; }
+.kal-msg { max-width: 85%; margin: 0; padding: 10px 12px; font-size: 14px; line-height: 1.37; animation: kal-pop .25s ease-out; }
+.kal-msg.is-bot { align-self: flex-start; border-radius: 4px 12px 12px 12px; background: #f3f7f9; color: #363636; }
+.kal-msg.is-me { align-self: flex-end; border-radius: 12px 4px 12px 12px; background: #0b4b66; color: #fff; }
+.kal-suggest { display: flex; flex-wrap: wrap; gap: 6px; }
+.kal-typing { display: flex; gap: 4px; align-items: center; }
+.kal-typing i { width: 6px; height: 6px; border-radius: 50%; background: #505a5f; animation: kal-dot 1s infinite; }
+.kal-typing i:nth-of-type(2) { animation-delay: .15s; }
+.kal-typing i:nth-of-type(3) { animation-delay: .3s; }
+
+.kal-ask-row { display: flex; gap: 8px; }
+.kal-ask-row input:focus { outline: 2px solid #0b4b66; outline-offset: 1px; }
+
+/* helper face */
+.kal-bud { flex: none; display: block; border-radius: 50%; overflow: visible; }
+.kal-bud-blink { transform-box: fill-box; transform-origin: center; animation: kal-blink 4.5s infinite; }
+.kal-bud-hand { transform-box: view-box; transform-origin: 50px 52px; opacity: 0; transition: opacity .2s; }
+.kal-bud.is-waving .kal-bud-hand { opacity: 1; animation: kal-wave 1.2s ease-in-out infinite; }
+
+@keyframes kal-blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
+@keyframes kal-wave { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-18deg); } 75% { transform: rotate(14deg); } }
+@keyframes kal-pop { from { opacity: 0; transform: translateY(8px) scale(.96); } }
+@keyframes kal-dot { 0%, 60%, 100% { opacity: .3; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
+
+@media (max-width: 560px) {
+  .kal-open > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .kal-open { padding: 0 6px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kal-bud-blink, .kal-bud.is-waving .kal-bud-hand, .kal-msg, .kal-typing i, .kal-ask { animation: none; }
+}
+
+/* DIGIT TextInput and Buttons inside the chat: the field takes the row, the buttons keep their own width. */
+.kal-ask-row .digit-text-input-field { flex: 1; min-width: 0; margin: 0; }
+.kal-ask-row .digit-button-primary,
+.kal-ask-close.digit-button-teritiary,
+.kal-suggest .digit-button-secondary { width: auto; min-width: 0; }

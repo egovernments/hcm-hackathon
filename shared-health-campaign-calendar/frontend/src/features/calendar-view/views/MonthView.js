@@ -1,13 +1,15 @@
 import { fmt, fmtRange, mk, monthName, parts, weekdayName } from "../dates";
-import { DiseaseIcon } from "../icons";
-import { diseaseOf, statusOf, STATUS_LABEL } from "../model";
+import { diseaseOf, statusOf, STATUS_LABEL, titleOf } from "../model";
 import { OrgBadge } from "../parts";
 import { useCalendarText } from "../text";
 
 const LANES = 3; // cards stacked per week before "+N more"
 
-/** One row per week; each campaign round is one card across the days it runs that week. */
-const MonthView = ({ cursor, today, list, countryName, onOpen, onDay, onWeek, onTip, offTip }) => {
+/**
+ * One row per week; each campaign round is one card across the days it runs that week.
+ * `picked` is a day chosen in the date picker: it is outlined.
+ */
+const MonthView = ({ cursor, today, list, countryName, onOpen, onDay, onWeek, onTip, offTip, picked = null }) => {
   const { t, n, locale, organisation } = useCalendarText();
   const c = parts(cursor);
   const first = mk(c.y, c.m, 1);
@@ -34,7 +36,7 @@ const MonthView = ({ cursor, today, list, countryName, onOpen, onDay, onWeek, on
         const segs = rounds
           .filter((x) => x.e >= from && x.s <= to)
           .map((x) => ({ ...x, a: Math.max(x.s, from), b: Math.min(x.e, to) }))
-          .sort((x, y) => x.a - y.a || y.b - y.a - (x.b - x.a) || x.c.name.localeCompare(y.c.name));
+          .sort((x, y) => x.a - y.a || y.b - y.a - (x.b - x.a) || titleOf(x.c).localeCompare(titleOf(y.c)));
         // Stack cards in lanes so they never overlap.
         const lanes = [];
         const placed = segs.map((sg) => {
@@ -70,7 +72,7 @@ const MonthView = ({ cursor, today, list, countryName, onOpen, onDay, onWeek, on
                 return (
                   <div
                     key={d}
-                    className={`hcal-mg-cell${p.m !== c.m ? " is-out" : ""}${d === today ? " is-today" : ""}${p.wd >= 5 ? " is-wkend" : ""}`}
+                    className={`hcal-mg-cell${p.m !== c.m ? " is-out" : ""}${d === today ? " is-today" : ""}${d === picked ? " is-picked" : ""}${p.wd >= 5 ? " is-wkend" : ""}`}
                     style={{ gridColumn: i + 1 }}
                   >
                     <button
@@ -98,17 +100,11 @@ const MonthView = ({ cursor, today, list, countryName, onOpen, onDay, onWeek, on
                     onMouseEnter={(e) => onTip(sg.c.id, e)}
                     onMouseMove={(e) => onTip(sg.c.id, e)}
                     onMouseLeave={offTip}
-                    aria-label={[sg.c.name, countryName(sg.c.countryKey), organisation(sg.c), fmtRange(sg.s, sg.e, locale), t(STATUS_LABEL[statusOf(sg.c, today)])].join(", ")}
+                    aria-label={[titleOf(sg.c), countryName(sg.c.countryKey), organisation(sg.c), fmtRange(sg.s, sg.e, locale), t(STATUS_LABEL[statusOf(sg.c, today)])].join(", ")}
                   >
-                    <span className="hcal-sp-ic" aria-hidden="true">
-                      <DiseaseIcon k={sg.c.disease} size={13} />
-                    </span>
                     <span className="hcal-sp-text">
-                      <strong>{sg.c.name}</strong>
-                      <span>
-                        {countryName(sg.c.countryKey)}
-                        {sg.s < sg.a && ` · ${t("SHCC_SINCE", { date: fmt(sg.s, locale, false) })}`}
-                      </span>
+                      <strong>{titleOf(sg.c)}</strong>
+                      <span>{countryName(sg.c.countryKey)}</span>
                     </span>
                     {days > 1 && <OrgBadge name={sg.c.organisation} size="sm" />}
                   </button>

@@ -55,7 +55,8 @@
     },
     {
       "files": [
-        "tests/**/*.js"
+        "tests/**/*.js",
+        "src/**/*.test.js"
       ],
       "env": {
         "jest": true,

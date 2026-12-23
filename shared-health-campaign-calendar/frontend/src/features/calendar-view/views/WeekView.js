@@ -1,15 +1,19 @@
+import { useEffect } from "react";
 import { monthName, parts, weekdayName, weekStart } from "../dates";
-import { DiseaseIcon } from "../icons";
-import { diseaseOf, roundWord, statusOf } from "../model";
-import { OrgBadge } from "../parts";
+import { dayInRound, roundWord, titleOf, toneOf } from "../model";
 import { useCalendarText } from "../text";
+import ItemCard from "./ItemCard";
 
-const TONE_LABEL = { done: "SHCC_TONE_DONE", planned: "SHCC_STATUS_PLANNED", live: "SHCC_TONE_RUNNING_NOW", confirmed: "SHCC_STATUS_CONFIRMED" };
+const reducedMotion = () => typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** One row per day of the week, with a card for every campaign running that day. */
-const WeekView = ({ cursor, today, list, countryName, onOpen }) => {
-  const { t, n, locale, organisation } = useCalendarText();
+/** One row per day of the week, with a card for every campaign running that day. `picked` is a day chosen in the date picker. */
+const WeekView = ({ cursor, today, list, countryName, onOpen, picked = null }) => {
+  const { t, n, locale } = useCalendarText();
   const ws = weekStart(cursor);
+  useEffect(() => {
+    if (picked === null) return;
+    document.querySelector(`.hcal-wd-row[data-day="${picked}"]`)?.scrollIntoView?.({ block: "start", behavior: reducedMotion() ? "auto" : "smooth" });
+  }, [picked]);
   return (
     <div className="hcal-wd">
       {Array.from({ length: 7 }, (_, i) => {
@@ -21,10 +25,15 @@ const WeekView = ({ cursor, today, list, countryName, onOpen }) => {
             if (r.s <= day && day <= r.e) items.push({ c: x, r: k, s: r.s, e: r.e });
           })
         );
-        items.sort((a, b) => a.s - b.s || a.c.name.localeCompare(b.c.name));
+        items.sort((a, b) => a.s - b.s || titleOf(a.c).localeCompare(titleOf(b.c)));
         const id = `hcal-wd-${day}`;
         return (
-          <section key={day} className={`hcal-wd-row${day === today ? " is-today" : ""}${p.wd >= 5 ? " is-wkend" : ""}`} aria-labelledby={id}>
+          <section
+            key={day}
+            data-day={day}
+            className={`hcal-wd-row${day === today ? " is-today" : ""}${day === picked ? " is-picked" : ""}${p.wd >= 5 ? " is-wkend" : ""}`}
+            aria-labelledby={id}
+          >
             <h2
               id={id}
               className="hcal-wd-date"
@@ -39,43 +48,11 @@ const WeekView = ({ cursor, today, list, countryName, onOpen }) => {
             ) : (
               <ul className="hcal-wd-list">
                 {items.map((it) => {
-                  const d = diseaseOf(it.c.disease);
-                  const where =
-                    it.s === it.e
-                      ? t("SHCC_ONE_DAY")
-                      : day === it.s
-                        ? t("SHCC_STARTS_TODAY")
-                        : day === it.e
-                          ? t("SHCC_ENDS_TODAY")
-                          : t("SHCC_DAY_N_OF", { n: day - it.s + 1, total: it.e - it.s + 1 });
-                  const status = statusOf(it.c, today);
-                  const tone = it.e < today ? "done" : status === "planned" ? "planned" : day === today ? "live" : "confirmed";
-                  const round = it.c.rounds.length > 1 ? ` · ${t(roundWord(it.c), { n: it.r + 1 })}` : "";
+                  const step = it.c.rounds.length > 1 ? ` · ${t(roundWord(it.c), { n: it.r + 1 })}` : "";
+                  const meta = `${countryName(it.c.countryKey)} · ${dayInRound(t, day, it.s, it.e)}${step}`;
                   return (
                     <li key={`${it.c.id}-${it.r}`}>
-                      <button
-                        type="button"
-                        className="hcal-wd-item"
-                        style={{ "--c": d.colour, "--t": d.tint }}
-                        onClick={(e) => onOpen(it.c.id, e.currentTarget)}
-                        aria-label={[it.c.name, countryName(it.c.countryKey), organisation(it.c), `${where}${round}`, t(TONE_LABEL[tone])].join(", ")}
-                      >
-                        <span className="hcal-wd-ic" aria-hidden="true">
-                          <DiseaseIcon k={it.c.disease} size={14} />
-                        </span>
-                        <span className="hcal-wd-text">
-                          <strong>{it.c.name}</strong>
-                          <span>
-                            {countryName(it.c.countryKey)} · {where}
-                            {round}
-                          </span>
-                        </span>
-                        <OrgBadge name={it.c.organisation} size="sm" />
-                        <span className={`hcal-mcard-st is-${tone}`}>
-                          {tone === "live" && <i aria-hidden="true" />}
-                          {t(TONE_LABEL[tone])}
-                        </span>
-                      </button>
+                      <ItemCard c={it.c} title={titleOf(it.c)} meta={meta} tone={toneOf(it.c, day, it.e, today)} onOpen={onOpen} />
                     </li>
                   );
                 })}

@@ -2,13 +2,14 @@
  * Campaign data for the calendar view: from the calendar service, or the sample set when
  * CALENDAR_DATA_SOURCE is "sample".
  */
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getConfig } from "../../config/appConfig";
 import { calendarApi } from "../../services/calendarApi";
 import { countryResolver, loadWorld } from "./countries";
 import { areasOf, mapCalendarCampaigns } from "./mapCalendarCampaign";
 import { sampleCampaigns } from "./sampleData";
+import { useCalendarText } from "./text";
 
 // campaign-calendar-service answers 400 above 200 a page (CampaignValidator.MAX_SEARCH_LIMIT).
 const PAGE = 200;
@@ -49,6 +50,26 @@ export const useCampaignAreas = (campaign) => {
   if (!campaign) return { areas: [], isLoading: false, isError: false };
   if (!needed) return { areas: campaign.areas || [], isLoading: false, isError: false };
   return { areas: query.data ? areasOf(query.data) : [], isLoading: query.isLoading, isError: query.isError };
+};
+
+/**
+ * Countries of a list of campaigns, for the globe, the country pickers and every "where" line.
+ * A campaign the service sends without a country is shown as "Country not given"; that is not a country.
+ */
+export const useCountries = (campaigns) => {
+  const { t, locale } = useCalendarText();
+  const { features, failed, resolve } = useWorld();
+  const resolveCountry = useCallback(
+    (key) => (key ? resolve(key) : { key: "", code: null, name: t("SHCC_COUNTRY_NOT_GIVEN"), lat: null, lng: null }),
+    [resolve, t]
+  );
+  const countryName = useCallback((key) => resolveCountry(key).name, [resolveCountry]);
+  const countries = useMemo(
+    () =>
+      [...new Set(campaigns.map((c) => c.countryKey).filter(Boolean))].map(resolve).sort((a, b) => a.name.localeCompare(b.name, locale)),
+    [campaigns, resolve, locale]
+  );
+  return { world: failed ? undefined : features, resolve, countryName, countries };
 };
 
 /** The world outline (for the globe) and a country resolver built from it. */

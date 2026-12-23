@@ -7,9 +7,16 @@ import PublicShell from "./components/PublicShell";
 import { BASENAME } from "./config/appConfig";
 import { ROUTES } from "./config/routes";
 
-// The privacy page is its own chunk, so the calendar does not download it.
-const CalendarViewPage = lazy(() => import("./features/calendar-view/CalendarViewPage"));
+// Each part is its own chunk: visitors of the public calendar do not download the console, and the other way round.
+const HomePage = lazy(() => import("./features/calendar-view/HomePage"));
+const CalendarPage = lazy(() => import("./features/calendar-view/CalendarPage"));
 const PrivacyPage = lazy(() => import("./features/privacy/PrivacyPage"));
+const SignInPage = lazy(() => import("./features/console/SignInPage"));
+const ConsoleShell = lazy(() => import("./features/console/ConsoleShell"));
+const ConsoleHome = lazy(() => import("./features/console/ConsoleHome"));
+const MyCampaignsPage = lazy(() => import("./features/console/MyCampaignsPage"));
+const AddCampaignPage = lazy(() => import("./features/console/AddCampaignPage"));
+const ProfilePage = lazy(() => import("./features/console/ProfilePage"));
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 60_000, refetchOnWindowFocus: false, retry: 1 } },
@@ -30,11 +37,23 @@ const App = () => (
     <BrowserRouter basename={BASENAME}>
       <Suspense fallback={<Loader variant="PageLoader" />}>
         <Routes>
-          {/* The calendar draws its own header. /campaigns/:campaignId opens one campaign in it. */}
           <Route element={<PublicShell />}>
-            <Route path={ROUTES.HOME} element={<CalendarViewPage />} />
-            <Route path={ROUTES.CAMPAIGN} element={<CalendarViewPage />} />
+            {/* Public, no sign-in. /campaigns/:campaignId opens one campaign in the all-countries calendar. */}
+            <Route path={ROUTES.HOME} element={<HomePage />} />
+            <Route path={ROUTES.COUNTRY} element={<CalendarPage />} />
+            <Route path={ROUTES.ALL} element={<CalendarPage />} />
+            <Route path={ROUTES.CAMPAIGN} element={<CalendarPage />} />
             <Route path={ROUTES.PRIVACY} element={<PrivacyPage />} />
+
+            {/* Signed-in partners. The shell sends anyone not signed in to the sign-in page. */}
+            <Route path={ROUTES.SIGN_IN} element={<SignInPage />} />
+            <Route element={<ConsoleShell />}>
+              <Route path={ROUTES.MY_HOME} element={<ConsoleHome />} />
+              <Route path={ROUTES.MY_CAMPAIGNS} element={<MyCampaignsPage />} />
+              <Route path={ROUTES.MY_ADD} element={<AddCampaignPage />} />
+              <Route path={ROUTES.MY_PROFILE} element={<ProfilePage />} />
+            </Route>
+
             <Route path="*" element={<NotFound />} />
           </Route>
           <Route path={ROUTES.CALENDAR} element={<Navigate to={ROUTES.HOME} replace />} />

@@ -7,7 +7,7 @@
  *     stage: "planned" | "confirmed", rounds: [{ s, e }] (day numbers), areas: string[],
  *     areaCount, campaignNumber, planUrl, reported?: [{ s, e, what }] }
  */
-import { isoOf, mk, parts } from "./dates";
+import { isoOf } from "./dates";
 
 /** Disease groups, the prototype's colours. "other" holds anything that matches none of them. */
 export const DISEASES = Object.freeze([
@@ -81,6 +81,33 @@ export const sourceFor = (sourceSystem) => {
 
 /** HCM calls its rounds cycles. */
 export const roundWord = (c) => (c.source === "hcm" ? "SHCC_CYCLE_N" : "SHCC_ROUND_N");
+
+/** What a card calls a campaign: its kind ("Polio vaccination"), as the prototype does; else its own name. */
+export const titleOf = (c) => c.intervention || c.name;
+
+/**
+ * Tag on a card in the day and week views, for one day of one round:
+ * done (the round is over), planned (dates may still change), live (today), or confirmed.
+ */
+export const toneOf = (c, day, roundEnd, today) =>
+  roundEnd < today ? "done" : statusOf(c, today) === "planned" ? "planned" : day === today ? "live" : "confirmed";
+
+export const TONE_LABEL = Object.freeze({
+  done: "SHCC_TONE_DONE",
+  planned: "SHCC_STATUS_PLANNED",
+  live: "SHCC_STATUS_ONGOING",
+  confirmed: "SHCC_STATUS_CONFIRMED",
+});
+
+/** Where a day falls in a round: "One day", "Starts today", "Ends today" or "Day 3 of 7". */
+export const dayInRound = (t, day, s, e) =>
+  s === e
+    ? t("SHCC_ONE_DAY")
+    : day === s
+      ? t("SHCC_STARTS_TODAY")
+      : day === e
+        ? t("SHCC_ENDS_TODAY")
+        : t("SHCC_DAY_N_OF", { n: day - s + 1, total: e - s + 1 });
 
 export const span = (c) => ({
   s: Math.min(...c.rounds.map((r) => r.s)),
@@ -199,16 +226,9 @@ export const download = (name, text, type) => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
-/** The months a list of campaigns covers, for the timeline: from its first month to its last. */
-export const coverage = (list, today) => {
-  if (!list.length) {
-    const p = parts(today);
-    return { s: mk(p.y, p.m, 1), e: mk(p.y, p.m + 6, 0) };
-  }
-  const s = Math.min(today, ...list.map((c) => span(c).s));
-  const e = Math.max(today, ...list.map((c) => span(c).e));
-  const a = parts(s);
-  const b = parts(e);
-  return { s: mk(a.y, a.m, 1), e: mk(b.y, b.m + 1, 0) };
+/** A campaign's places as a CSV file that opens in Excel (a byte-order mark, quoted cells, CRLF lines). */
+export const boundariesCsv = (head, rows) => {
+  const cell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  return `\uFEFF${[head, ...rows].map((r) => r.map(cell).join(",")).join("\r\n")}`;
 };
 

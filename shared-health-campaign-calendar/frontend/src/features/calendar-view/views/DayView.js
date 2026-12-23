@@ -1,78 +1,48 @@
-import { fmt, fmtRange } from "../dates";
-import { runningOn } from "../model";
+import { Button } from "@egovernments/digit-ui-components";
+import { fmt, fmtLong } from "../dates";
+import { dayInRound, roundWord, runningOn, titleOf, toneOf } from "../model";
 import { useCalendarText } from "../text";
-import CampaignCard from "./CampaignCard";
+import ItemCard from "./ItemCard";
 
-const SOON_DAYS = 14;
-
-/** What runs on one day, by country, and what starts in the next 14 days. */
-const DayView = ({ day, today, list, countries, onOpen, onDay }) => {
+/** Every campaign running on one day, one card each. With none, a link to the next day that has one. */
+const DayView = ({ day, today, list, countryName, onOpen, onDay }) => {
   const { t, n, locale } = useCalendarText();
   const running = runningOn(list, day);
-  const soon = list
-    .map((c) => ({ c, next: c.rounds.find((r) => r.s > day && r.s <= day + SOON_DAYS) }))
-    .filter((x) => x.next)
-    .sort((a, b) => a.next.s - b.next.s);
-  const groups = countries.map((ct) => ({ ct, items: running.filter((c) => c.countryKey === ct.key) })).filter((g) => g.items.length);
   const nextAny = list
     .flatMap((c) => c.rounds.map((r) => r.s))
     .filter((s) => s > day)
     .sort((a, b) => a - b)[0];
+  const heading = fmtLong(day, locale);
 
   return (
     <div className="hcal-day">
       <section>
         <h2 className="hcal-day-h">
-          {t(day === today ? "SHCC_RUNNING_TODAY" : "SHCC_RUNNING_ON_DAY")} <span>{running.length}</span>
+          {day === today ? t("SHCC_TODAY_DATE", { date: heading }) : heading} <span aria-label={n(running.length, "SHCC_N_CAMPAIGNS")}>{running.length}</span>
         </h2>
         {running.length === 0 ? (
           <div className="hcal-day-empty">
             <p>{t("SHCC_NONE_ON_DAY")}</p>
             {nextAny !== undefined && (
-              <button type="button" className="hcal-btn hcal-btn--ghost" onClick={() => onDay(nextAny)}>
-                {t("SHCC_GO_TO_NEXT", { date: fmt(nextAny, locale) })}
-              </button>
+              <div className="hcal-next">
+                <span>{t("SHCC_NEXT_CAMPAIGN_ON")}</span>
+                <Button className="hcal-next-link" variation="link" size="medium" label={fmt(nextAny, locale)} onClick={() => onDay(nextAny)} />
+              </div>
             )}
           </div>
         ) : (
-          groups.map(({ ct, items }) => (
-            <div key={ct.key} className="hcal-day-group">
-              <h3>{ct.name}</h3>
-              <ul>
-                {items.map((c) => {
-                  const i = c.rounds.findIndex((r) => r.s <= day && day <= r.e);
-                  const r = c.rounds[i];
-                  const round = c.rounds.length > 1 ? `${t("SHCC_ROUND_N_OF", { n: i + 1, total: c.rounds.length })} · ` : "";
-                  const note = `${round}${fmtRange(r.s, r.e, locale)} · ${t("SHCC_DAY_N_OF", { n: day - r.s + 1, total: r.e - r.s + 1 })}`;
-                  return (
-                    <li key={c.id}>
-                      <CampaignCard c={c} today={today} onOpen={onOpen} note={note} />
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ))
-        )}
-      </section>
-      <section className="hcal-day-soon">
-        <h2 className="hcal-day-h">
-          {t("SHCC_STARTING_SOON", { days: SOON_DAYS })} <span>{soon.length}</span>
-        </h2>
-        {soon.length === 0 ? (
-          <p className="hcal-muted">{t("SHCC_NOTHING_SOON", { days: SOON_DAYS })}</p>
-        ) : (
-          <ul>
-            {soon.map(({ c, next }) => (
-              <li key={c.id}>
-                <CampaignCard
-                  c={c}
-                  today={today}
-                  onOpen={onOpen}
-                  note={`${t("SHCC_STARTS_ON", { date: fmt(next.s, locale) })} · ${n(next.s - day, "SHCC_IN_N_DAYS")}`}
-                />
-              </li>
-            ))}
+          <ul className="hcal-day-list">
+            {running.map((c) => {
+              const i = c.rounds.findIndex((r) => r.s <= day && day <= r.e);
+              const r = c.rounds[i];
+              const step = c.rounds.length > 1 ? ` · ${t(roundWord(c), { n: i + 1 })}` : "";
+              const meta = `${countryName(c.countryKey)} · ${dayInRound(t, day, r.s, r.e)}${step}`;
+              return (
+                <li key={c.id}>
+                  <ItemCard c={c} title={titleOf(c)} meta={meta} tone={toneOf(c, day, r.e, today)} onOpen={onOpen} />
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>

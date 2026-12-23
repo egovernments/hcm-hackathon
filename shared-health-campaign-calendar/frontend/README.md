@@ -38,7 +38,8 @@ Runtime settings live in [public/globalConfigs.js](public/globalConfigs.js). The
 | `CONTEXT_PATH` | DIGIT context path (`calendar`). The app is served at `/calendar/`, from `homepage` in `package.json` or `PUBLIC_PATH` at build time. |
 | `CALENDAR_API_URL` | Base URL of the calendar backend (`campaign-calendar-service`), default `/campaign-calendar`. The calendar reads `POST /v1/campaign/_search` and `GET /v1/campaign/{id}`. |
 | `CALENDAR_DATA_SOURCE` | `api` (default) shows what the calendar service holds. `sample` shows made-up example campaigns, marked as samples on the page, for demos without a backend. |
-| `HCM_CONSOLE_URL` | Used for a campaign's "Open in HCM Console" link. |
+| `HCM_CONSOLE_URL` | Used for a campaign's "Open in HCM Console" link, and by Add Campaign → "From HCM Console" in the partner console. |
+| `GOOGLE_CLIENT_ID` | Google OAuth client id (type "Web application") for partner sign-in at `/sign-in`. It is public, not a secret. The calendar service must have Google sign-in switched on with the same client id. Empty: the sign-in page says sign-in is off. |
 | `GA_MEASUREMENT_ID` | Google Analytics 4 ID (`G-…`). Empty turns Google Analytics off. |
 | `TELEMETRY_REQUIRE_CONSENT` | `true` (the default) loads Google Analytics only after the person accepts the banner. |
 | `TELEMETRY_BACKEND_URL` | Optional first-party sink for anonymous events. |
