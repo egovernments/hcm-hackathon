@@ -1,0 +1,663 @@
+/*
+ * Report Assistant prototype. Controls, header, tabs and tables are DIGIT components with DIGIT's
+ * own styles; this file only lays them out and styles the chat popup, which DIGIT does not provide.
+ */
+body {
+  margin: 0;
+  background: #eee;
+  color: #363636;
+  font-family: "Roboto", system-ui, sans-serif;
+}
+.ra p,
+.ra h2 {
+  margin: 0;
+}
+/* Page and section headings, as on HCM screens. */
+.ra h1,
+.ra h2,
+.ra-heading {
+  color: #0b4b66;
+  font-family: "Roboto Condensed", "Roboto", sans-serif;
+  font-size: 2rem;
+  font-weight: 700;
+}
+.ra-grid ~ .ra-heading,
+.ra-main section .ra-heading {
+  font-size: 1.5rem;
+}
+.ra-popup header h2 {
+  font-size: 1.25rem;
+}
+/* Show button labels in full instead of cutting them off. */
+.ra button,
+.ra button h2 {
+  max-width: none;
+}
+.ra button h2 {
+  overflow: visible;
+  color: inherit;
+  font-family: "Roboto", system-ui, sans-serif;
+  font-size: 1rem;
+}
+.ra button[class*="primary"] h2 {
+  color: #fff;
+}
+.ra .digit-header-img {
+  flex: none;
+  object-fit: contain;
+}
+.ra-user {
+  white-space: nowrap;
+  color: #fff;
+}
+.ra-phone-only {
+  display: none;
+  justify-content: flex-end;
+}
+@media (max-width: 768px) {
+  .ra-phone-only {
+    display: flex;
+  }
+}
+.ra-note {
+  color: #505a5f;
+  font-size: 0.875rem;
+}
+.ra-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.ra-stack,
+.ra-preview,
+.ra-delivery {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.ra-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.ra-field input {
+  font: inherit;
+  height: 2.5rem;
+  padding: 0 0.5rem;
+  border: 1px solid #505a5f;
+  background: #fff;
+}
+/* Drop-down list */
+.ra-select {
+  position: relative;
+  min-width: 11rem;
+}
+.ra .ra-select > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.875rem;
+  border: 1px solid #d6d5d4;
+  border-radius: 0.5rem;
+  background: #fff;
+  color: #363636;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ra .ra-select > button::after {
+  content: "";
+  flex: none;
+  width: 0.45rem;
+  height: 0.45rem;
+  border: solid #c84c0e;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.ra .ra-select > button:hover:not(:disabled),
+.ra .ra-select > button[aria-expanded="true"] {
+  border-color: #c84c0e;
+  box-shadow: 0 0 0 3px #fbeee8;
+}
+.ra .ra-select > button:disabled {
+  background: #fafafa;
+  color: #9b9b9b;
+  cursor: not-allowed;
+}
+.ra-placeholder {
+  color: #787878;
+}
+.ra-select ul {
+  position: absolute;
+  top: calc(100% + 0.375rem);
+  left: 0;
+  z-index: 20;
+  min-width: 100%;
+  max-height: 16rem;
+  overflow-y: auto;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0.375rem;
+  list-style: none;
+  border: 1px solid #d6d5d4;
+  border-radius: 0.5rem;
+  background: #fff;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 16%);
+  animation: ra-rise 0.15s ease-out;
+}
+.ra-select li {
+  padding: 0.6rem 0.75rem;
+  border-radius: 0.375rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ra-select li.ra-active {
+  background: #fbeee8;
+}
+.ra-select li[aria-selected="true"] {
+  color: #c84c0e;
+  font-weight: 700;
+}
+/* Floating chat button and its greeting window */
+.ra .ra-launcher {
+  position: fixed;
+  right: 1.5rem;
+  bottom: 1.5rem;
+  z-index: 10000000;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  border: 0;
+  border-radius: 999px;
+  background: #c84c0e;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  padding: 0.9rem 1.4rem;
+  box-shadow: 0 8px 24px rgb(200 76 14 / 45%);
+  cursor: pointer;
+  animation: ra-bob 2.4s ease-in-out infinite;
+}
+.ra-hello {
+  position: fixed;
+  right: 1.5rem;
+  bottom: 1.5rem;
+  z-index: 10000000;
+  display: flex;
+  flex-direction: column;
+  width: min(24rem, calc(100vw - 3rem));
+  height: min(30rem, calc(100vh - 3rem));
+  overflow: hidden;
+  border-radius: 0.75rem;
+  background: #fff;
+  box-shadow: 0 12px 40px rgb(0 0 0 / 30%);
+  animation: ra-rise 0.25s ease-out;
+}
+.ra-hello header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem 1rem;
+  background: #0b4b66;
+}
+.ra-hello header h2 {
+  color: #fff;
+  font-size: 1.15rem;
+}
+@keyframes ra-bob {
+  50% {
+    transform: translateY(-6px);
+  }
+}
+.ra-scroll {
+  overflow-x: auto;
+}
+.ra-login {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5rem;
+  padding: 1rem;
+  background: #0b4b66;
+}
+.ra-login .ra-login-card {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  width: min(25rem, 100%);
+  box-sizing: border-box;
+  padding: 1.5rem;
+}
+.ra-footer {
+  display: flex;
+  justify-content: center;
+  padding: 1rem;
+}
+.ra-footer-logo {
+  height: 1.1rem;
+}
+.ra-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-height: 80vh;
+  padding: 5.5rem 1.5rem 1rem;
+}
+/* A white card, used for every block on the page. */
+.ra-panel {
+  background: #fff;
+  border-radius: 0.5rem;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 14%);
+  padding: 1.5rem;
+}
+.ra-scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 1.5rem;
+}
+.ra-scope .ra-field {
+  width: min(24rem, 100%);
+}
+.ra-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+.ra-segments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 0.5rem;
+  background: #eee;
+}
+.ra-segments button {
+  border: 0;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: #505a5f;
+  font: inherit;
+  padding: 0.5rem 1rem;
+  cursor: pointer;
+}
+.ra-segments button[aria-pressed="true"] {
+  background: #fff;
+  color: #c84c0e;
+  font-weight: 700;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 18%);
+}
+.ra-count {
+  display: inline-block;
+  min-width: 1.25rem;
+  margin-left: 0.25rem;
+  border-radius: 999px;
+  background: #fbeee8;
+  color: #c84c0e;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.ra-search {
+  width: min(20rem, 100%);
+}
+.ra .ra-jobs {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.ra .ra-jobs th {
+  background: #fafafa;
+  color: #0b4b66;
+  text-align: left;
+  padding: 0.75rem 1rem;
+  border-block: 1px solid #d6d5d4;
+}
+.ra .ra-jobs td {
+  padding: 1rem;
+  border-bottom: 1px solid #eee;
+  vertical-align: middle;
+}
+.ra .ra-jobs tbody tr:hover {
+  background: #fbeee8;
+}
+.ra-jobs td:first-child strong {
+  display: block;
+}
+.ra-jobs th:last-child,
+.ra-jobs td:last-child {
+  text-align: right;
+}
+.ra-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border-radius: 999px;
+  padding: 0.25rem 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.ra-status::before {
+  content: "";
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: currentcolor;
+}
+.ra-status-scheduled {
+  background: #e8f1f5;
+  color: #0b4b66;
+}
+.ra-status-running {
+  background: #fbeee8;
+  color: #c84c0e;
+}
+.ra-status-running::before {
+  animation: ra-blink 1s ease-in-out infinite;
+}
+.ra-status-done {
+  background: #e6f2ea;
+  color: #00703c;
+}
+.ra-status-failed {
+  background: #fbe9e9;
+  color: #b91900;
+}
+.ra-status-paused {
+  background: #eee;
+  color: #505a5f;
+}
+.ra-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+.ra-actions button {
+  border: 1px solid #c84c0e;
+  border-radius: 0.375rem;
+  background: #fff;
+  color: #c84c0e;
+  font: inherit;
+  font-size: 0.875rem;
+  padding: 0.35rem 0.75rem;
+  cursor: pointer;
+}
+.ra-actions button:hover {
+  background: #c84c0e;
+  color: #fff;
+}
+.ra-empty {
+  text-align: center;
+  color: #505a5f;
+  padding: 2rem;
+}
+/* On a phone each report becomes its own card. */
+@media (max-width: 640px) {
+  .ra .ra-jobs thead {
+    display: none;
+  }
+  .ra .ra-jobs,
+  .ra .ra-jobs tbody,
+  .ra .ra-jobs tr,
+  .ra .ra-jobs td {
+    display: block;
+    text-align: left;
+  }
+  .ra .ra-jobs tr {
+    border: 1px solid #d6d5d4;
+    border-radius: 0.5rem;
+    margin-bottom: 0.75rem;
+  }
+  .ra .ra-jobs td {
+    padding: 0.5rem 0.75rem;
+    border: 0;
+  }
+}
+.ra-notice {
+  border-left: 4px solid #00703c;
+  background: #fff;
+  padding: 0.75rem 1rem;
+}
+.ra-catalogue {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.ra-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 1rem;
+  margin-top: 1rem;
+}
+.ra button.ra-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  text-align: left;
+  font: inherit;
+  color: #363636;
+  background: #fff;
+  border: 1px solid #d6d5d4;
+  border-radius: 0.5rem;
+  padding: 1.25rem;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s,
+    transform 0.15s;
+}
+.ra button.ra-tile:hover,
+.ra button.ra-tile:focus-visible {
+  border-color: #c84c0e;
+  box-shadow: 0 6px 16px rgb(200 76 14 / 18%);
+  transform: translateY(-2px);
+}
+.ra-badge {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.5rem;
+  background: #fbeee8;
+  color: #c84c0e;
+  font-weight: 700;
+  font-size: 1.1rem;
+}
+.ra-tile-template .ra-badge {
+  background: #e8f1f5;
+  color: #0b4b66;
+}
+.ra-go {
+  margin-top: auto;
+  padding-top: 0.5rem;
+  color: #c84c0e;
+  font-weight: 700;
+  font-size: 0.875rem;
+}
+.ra-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+.ra-table th,
+.ra-table td {
+  border-bottom: 1px solid #d6d5d4;
+  padding: 0.5rem;
+  text-align: left;
+  white-space: nowrap;
+}
+/* The assistant opens in the middle of the screen over a dimmed page. */
+.ra-overlay {
+  position: fixed;
+  inset: 0;
+  /* Above the DIGIT top bar, which sits at 9999999. */
+  z-index: 10000000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgb(0 0 0 / 50%);
+}
+.ra-popup {
+  display: flex;
+  flex-direction: column;
+  width: min(52rem, calc(100vw - 2rem));
+  height: min(46rem, calc(100vh - 3rem));
+  overflow: hidden;
+  border-radius: 0.5rem;
+  background: #fff;
+  box-shadow: 0 8px 32px rgb(0 0 0 / 30%);
+  animation: ra-rise 0.25s ease-out;
+}
+.ra-popup header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  background: #0b4b66;
+  color: #fff;
+}
+.ra-popup header h2,
+.ra-popup header .ra-note {
+  color: #fff;
+}
+.ra-close {
+  background: none;
+  border: 0;
+  color: #fff;
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+.ra-thread {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem;
+  background: #fafafa;
+}
+.ra-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  animation: ra-rise 0.25s ease-out;
+}
+.ra-bubble {
+  align-self: flex-start;
+  max-width: 85%;
+  border: 1px solid #d6d5d4;
+  border-radius: 0.5rem;
+  background: #fff;
+  padding: 0.5rem 0.75rem;
+}
+.ra-mine {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  align-self: flex-end;
+  border-color: #c84c0e;
+  background: #fbeee8;
+}
+.ra-preview,
+.ra-delivery {
+  border: 1px solid #d6d5d4;
+  border-radius: 0.5rem;
+  background: #fff;
+  padding: 0.75rem;
+}
+.ra-schedule {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+}
+.ra-composer {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border-top: 1px solid #d6d5d4;
+}
+.ra-composer > :first-child {
+  flex: 1;
+  margin: 0;
+}
+.ra-typing {
+  display: flex;
+  gap: 0.35rem;
+}
+.ra-typing span {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: #c84c0e;
+  animation: ra-blink 1s ease-in-out infinite;
+}
+.ra-typing span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.ra-typing span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes ra-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+@keyframes ra-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ra * {
+    animation: none !important;
+  }
+}
+
+/* The tabs sit directly on the card below them. */
+.ra .digit-tab-main,
+.ra .digit-tab {
+  margin: 0;
+}
+.ra .digit-tab-main {
+  margin-bottom: -1rem;
+}
+.ra-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  cursor: pointer;
+}
+.ra-choice input {
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: #c84c0e;
+}
+.ra-choice:has(input:disabled) {
+  color: #9b9b9b;
+  cursor: not-allowed;
+}
+.ra-formats {
+  margin-right: 0.75rem;
+  padding-right: 0.75rem;
+  border-right: 1px solid #d6d5d4;
+}
