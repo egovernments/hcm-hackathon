@@ -11,6 +11,7 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.egov.fieldwatch.checks.AreaCoverage;
 import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.junit.jupiter.api.AfterAll;
@@ -37,11 +38,11 @@ class CoverageSourceTest {
                 CREATE TABLE boundary_relationship (tenantid text, hierarchytype text, code text, ancestralmaterializedpath text);
                 CREATE SCHEMA aa;
                 CREATE TABLE aa.eg_cm_campaign_details (tenantid text, campaignnumber text, projectid text, hierarchytype text);
-                CREATE TABLE aa.project (id text, tenantid text, projecthierarchy text);
+                CREATE TABLE aa.project (id text, tenantid text, projecthierarchy text, additionaldetails jsonb);
                 CREATE TABLE aa.project_address (projectid text, boundary text);
                 CREATE TABLE aa.project_target (projectid text, beneficiarytype text, targetno bigint, isdeleted boolean);
                 CREATE TABLE aa.project_task (tenantid text, projectid text, status text, projectbeneficiaryclientreferenceid text,
-                    clientcreatedtime bigint, createdtime bigint);
+                    clientcreatedtime bigint, createdtime bigint, createdby text DEFAULT 'u1');
                 INSERT INTO boundary_relationship VALUES ('aa', 'ADMIN', 'b1', 'c|s1|d1'), ('aa', 'ADMIN', 'f1', 'c|s1|d1|b1'),
                     ('aa', 'ADMIN', 'v1', 'c|s1|d1|b1|f1'), ('aa', 'ADMIN', 'v2', 'c|s1|d1|b1|f1'), ('aa', 'ADMIN', 'f2', 'c|s1|d1|b1');
                 INSERT INTO aa.eg_cm_campaign_details VALUES ('aa', 'CMP-1', 'root', 'ADMIN');
@@ -90,8 +91,33 @@ class CoverageSourceTest {
         visit("village1", "a", GIVEN, "2026-01-15T10:00:00", "2026-01-15T11:00:00");
         visit("village2", "b", "BENEFICIARY_ABSENT", "2026-01-15T10:00:00", "2026-01-15T11:00:00");
         visit("facility", "c", GIVEN, "2026-01-15T10:00:00", "2026-01-15T11:00:00");
-        assertThat(areas()).containsOnly(Map.entry("d1/b1/f1/", new AreaCoverage("d1/b1/f1/", 2, 100, 3)),
-                Map.entry("d1/b1/f2/", new AreaCoverage("d1/b1/f2/", 2, 50, 0)));
+        assertThat(areas()).containsOnly(Map.entry("d1/b1/f1/", new AreaCoverage("d1/b1/f1/", false, 2, 100, 3)),
+                Map.entry("d1/b1/f2/", new AreaCoverage("d1/b1/f2/", false, 2, 50, 0)));
+    }
+
+    /** A bednet visit is saved once per household, so against the target for people nearly every area would look missed. */
+    @Test
+    void aBednetCampaignIsComparedWithTheTargetForHouseholds() {
+        admin.sql("INSERT INTO aa.project VALUES ('root', 'aa', NULL, '{\"projectType\": {\"beneficiaryType\": \"HOUSEHOLD\"}}')").update();
+        admin.sql("INSERT INTO aa.project_target VALUES ('facility', 'HOUSEHOLD', 20, false)").update();
+        try {
+            visit("village1", "house", GIVEN, "2026-01-15T10:00:00", "2026-01-15T11:00:00");
+            assertThat(areas()).containsOnly(Map.entry("d1/b1/f1/", new AreaCoverage("d1/b1/f1/", true, 1, 20, 1)));
+        } finally {
+            admin.sql("DELETE FROM aa.project WHERE id = 'root'").update();
+            admin.sql("DELETE FROM aa.project_target WHERE beneficiarytype = 'HOUSEHOLD'").update();
+        }
+    }
+
+    @Test
+    void aMalariaCampaignIsComparedWithTheTargetForPeople() {
+        admin.sql("INSERT INTO aa.project VALUES ('root', 'aa', NULL, '{\"projectType\": {\"beneficiaryType\": \"INDIVIDUAL\"}}')").update();
+        try {
+            visit("village1", "a", GIVEN, "2026-01-15T10:00:00", "2026-01-15T11:00:00");
+            assertThat(areas().get("d1/b1/f1/")).isEqualTo(new AreaCoverage("d1/b1/f1/", false, 1, 100, 1));
+        } finally {
+            admin.sql("DELETE FROM aa.project WHERE id = 'root'").update();
+        }
     }
 
     @Test
@@ -101,7 +127,7 @@ class CoverageSourceTest {
         visit("village1", "tomorrow", GIVEN, "2026-01-16T00:00:00", "2026-01-16T01:00:00");
         visit("village1", "tablets", "DELIVERED", "2026-01-15T10:00:00", "2026-01-15T11:00:00");
         visit("elsewhere", "other", GIVEN, "2026-01-15T10:00:00", "2026-01-15T11:00:00");
-        assertThat(areas().get("d1/b1/f1/")).isEqualTo(new AreaCoverage("d1/b1/f1/", 1, 100, 1));
+        assertThat(areas().get("d1/b1/f1/")).isEqualTo(new AreaCoverage("d1/b1/f1/", false, 1, 100, 1));
     }
 
     @Test
@@ -111,6 +137,27 @@ class CoverageSourceTest {
         assertThat(CoverageSource.roundBegan(Map.of(0, 1000L, -1, 900L, -4, 800L))).isEqualTo(4); // a weekend in between
         assertThat(CoverageSource.roundBegan(Map.of(0, 1000L, -1, 900L, -5, 800L))).isEqualTo(1);
         assertThat(CoverageSource.roundBegan(Map.of(0, 3L, -4, 1000L, -5, 900L))).isEqualTo(5); // only stragglers on the day itself
+    }
+
+    /** Only 20 days are read, so a round is never said to be longer. A tenth of the busiest day is just enough for a working day. */
+    @Test
+    void theEdgesOfARound() {
+        Map<Integer, Long> everyDay = IntStream.rangeClosed(0, 25).boxed().collect(Collectors.toMap(d -> -d, d -> 1000L));
+        assertThat(CoverageSource.roundBegan(everyDay)).isEqualTo(20);
+        assertThat(CoverageSource.roundBegan(Map.of(-20, 1000L))).isEqualTo(20);
+        assertThat(CoverageSource.roundBegan(Map.of())).isEqualTo(20); // no records at all
+        assertThat(CoverageSource.roundBegan(Map.of(0, 1000L, -1, 100L))).isEqualTo(1);
+        assertThat(CoverageSource.roundBegan(Map.of(0, 1000L, -1, 99L))).isZero();
+    }
+
+    @Test
+    void readsTheSharedDatabaseOnlyOnce() {
+        visit("village1", "a", GIVEN, "2026-01-15T10:00:00", "2026-01-15T11:00:00");
+        CoverageSource source = new CoverageSource(hcm);
+        List<AreaCoverage> first = source.areas();
+        visit("village1", "b", GIVEN, "2026-01-15T10:00:00", "2026-01-15T11:00:00");
+        assertThat(source.areas()).isSameAs(first);
+        assertThat(areas().get("d1/b1/f1/").visited()).isEqualTo(2); // a new run sees both
     }
 
     @Test

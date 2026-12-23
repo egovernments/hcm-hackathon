@@ -284,4 +284,55 @@ class DuplicateCheckTest {
         }
         assertThat(rule.explanation()).startsWith("{measured} repeat(s) in one day");
     }
+
+    @Test
+    void withAHigherLimitTheFlagStartsAtTheRecordThatPassedIt() {
+        Rule two = new Rule("R-DUP-01", 2, "duplicate_beneficiary", "t", "low", Map.of("max_repeats", 2), "", "", false);
+        Instant dayOver = Instant.parse("2026-01-15T18:30:00Z");
+        for (String[] childAndTime : new String[][] {{"c3", "12:00"}, {"c2", "11:00"}, {"c1", "10:00"}}) {
+            given("A", childAndTime[0], TODAY + "08:00", 1, SPAQ1);
+            if (childAndTime[0].equals("c1")) assertThat(DuplicateCheck.find(visits, dayOver, two, "c1", DAY, ZONE)).as("two repeats").isEmpty();
+            given("B", childAndTime[0], TODAY + childAndTime[1], 1, SPAQ1);
+        }
+        assertThat(DuplicateCheck.find(visits, dayOver, two, "c1", DAY, ZONE)).singleElement()
+                .satisfies(f -> assertThat(f.eventAt()).isEqualTo(LocalDateTime.parse(TODAY + "12:00").atZone(ZONE).toInstant()));
+    }
+
+    @Test
+    void medicinesOnARecordWithoutADoseGivenAreNotADose() {
+        given("A", "c1", TODAY + "09:00", 1, SPAQ1);
+        visit("A", "c1", TODAY + "10:00", Result.REFUSED, 1, 1, SPAQ1, SPAQ2);
+        visit("A", "c2", TODAY + "09:00", Result.REFUSED, 1, 1, SPAQ1, SPAQ2);
+        given("A", "c2", TODAY + "10:00", 1, SPAQ1);
+        assertThat(run()).isEmpty();
+    }
+
+    @Test
+    void theOtherStrengthForTheNextDoseIsNotTwoStrengthsInOneDay() {
+        given("A", "c1", YESTERDAY + "09:00", 1, SPAQ1);
+        given("A", "c1", TODAY + "09:00", 2, SPAQ2);
+        assertThat(run()).isEmpty();
+    }
+
+    @Test
+    void theSameResultOnTwoDaysOrForAnotherDoseIsFine() {
+        other("A", "c1", YESTERDAY + "09:00", Result.REFUSED);
+        other("B", "c1", TODAY + "09:00", Result.REFUSED);
+        given("A", "c2", YESTERDAY + "09:00", 1, SPAQ1);
+        visit("B", "c2", TODAY + "09:00", Result.ABSENT, 1, 2);
+        visit("B", "c2", TODAY + "10:00", Result.REFUSED, 1, 2);
+        assertThat(run()).isEmpty();
+    }
+
+    @Test
+    void aMissingRoundOnOneRecordStillComparesTheDose() {
+        visit("A", "c1", YESTERDAY + "09:00", Result.GIVEN, null, 1, SPAQ1);
+        visit("B", "c1", TODAY + "09:00", Result.GIVEN, 1, 1, SPAQ1);
+        visit("A", "c2", YESTERDAY + "09:00", Result.GIVEN, 1, 1, SPAQ1);
+        visit("B", "c2", TODAY + "09:00", Result.GIVEN, null, 1, SPAQ1);
+        visit("A", "c3", YESTERDAY + "09:00", Result.GIVEN, 1, null, SPAQ1);
+        visit("B", "c3", TODAY + "09:00", Result.GIVEN, 1, 1, SPAQ1); // no dose number and another day: not a repeat
+        flagged("B", 2, "same_dose_again");
+        assertThat(run().get(0).evidence()).containsEntry("possible_double_registrations", 0);
+    }
 }

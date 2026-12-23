@@ -40,11 +40,14 @@ class DeliverySourceTest {
         admin.sql("""
                 CREATE TABLE boundary_relationship (tenantid text, hierarchytype text, code text, ancestralmaterializedpath text);
                 CREATE SCHEMA aa;
+                -- some states have an empty copy of their own, the areas are in public
+                CREATE TABLE aa.boundary_relationship (tenantid text, hierarchytype text, code text, ancestralmaterializedpath text);
                 CREATE TABLE aa.eg_cm_campaign_details (tenantid text, campaignnumber text, projectid text, hierarchytype text);
                 CREATE TABLE aa.project (id text, tenantid text, projecthierarchy text);
                 CREATE TABLE aa.project_address (projectid text, boundary text);
                 CREATE TABLE aa.project_task (tenantid text, projectid text, status text, clientcreatedby text,
-                    projectbeneficiaryclientreferenceid text, clientcreatedtime bigint, createdtime bigint);
+                    projectbeneficiaryclientreferenceid text, clientcreatedtime bigint, createdtime bigint,
+                    createdby text GENERATED ALWAYS AS (clientcreatedby) STORED);
                 INSERT INTO boundary_relationship VALUES ('aa', 'ADMIN', 'v1', 'c|s1|d1|b/1'), ('aa', 'ADMIN', 'b/1', 'c|s1|d1'),
                     ('aa', 'OTHER', 'v1', 'x|y|z');
                 INSERT INTO aa.eg_cm_campaign_details VALUES ('aa', 'CMP-1', 'root', 'ADMIN'), ('aa', 'CMP-2', 'root2', 'ADMIN');
@@ -143,11 +146,69 @@ class DeliverySourceTest {
         other.close();
     }
 
+    /** Most states share the area table, some have a filled one of their own. */
+    @Test
+    void theStatesOwnAreaTableComesFirst() {
+        admin.sql("INSERT INTO aa.boundary_relationship VALUES ('aa', 'ADMIN', 'v1', 'c|s1|own|b9'), ('aa', 'ADMIN', 'b/1', 'c|s1|own')").update();
+        HcmDatabase own = with("aa", "CMP-1", List.of("three", "four", "five"), url());
+        try {
+            assertThat(own.areas()).containsEntry("village", "own/b9/v1/").containsEntry("block", "own/b-1//");
+            assertThat(own.areas()).isSameAs(own.areas()); // read once
+        } finally {
+            admin.sql("TRUNCATE aa.boundary_relationship").update();
+            own.close();
+        }
+    }
+
+    @Test
+    void aPathIsWholeWhenNoPartIsEmpty() {
+        assertThat(HcmDatabase.isWholePath("d1/b1/v1/")).isTrue();
+        assertThat(HcmDatabase.isWholePath("d1/b1//")).isFalse();
+        assertThat(HcmDatabase.isWholePath("d1//v1/")).isFalse();
+        assertThat(HcmDatabase.isWholePath("/b1/v1/")).isFalse();
+    }
+
+    @Test
+    void aSaltOfSixteenCharactersIsLongEnough() {
+        var properties = new FieldWatchProperties("sixteen-letters!", ZONE, "aa", "CMP-1", LocalDate.of(2026, 1, 15), List.of("three"),
+                List.of(), 0, 0, url());
+        HcmDatabase shortest = new HcmDatabase(properties, new CampaignDay(properties));
+        assertThat(shortest.areas()).containsKey("village");
+        shortest.close();
+    }
+
     @Test
     void aShortSaltIsRefused() {
         var properties = new FieldWatchProperties("fifteen-letters", ZONE, "aa", "CMP-1", LocalDate.of(2026, 1, 15), List.of("three"),
                 List.of(), 0, 0, "postgresql://postgres:postgres@localhost:" + postgres.getPort() + "/postgres");
         assertThatThrownBy(new HcmDatabase(properties, new CampaignDay(properties))::areas).hasMessageContaining("FIELDWATCH_SALT");
+    }
+
+    private static String url() {
+        return "postgresql://postgres:postgres@localhost:" + postgres.getPort() + "/postgres";
+    }
+
+    private static HcmDatabase with(String tenant, String campaign, List<String> levels, String url) {
+        var properties = new FieldWatchProperties(SALT, ZONE, tenant, campaign, LocalDate.of(2026, 1, 15), levels, List.of(), 0, 0, url);
+        return new HcmDatabase(properties, new CampaignDay(properties));
+    }
+
+    @Test
+    void wrongSettingsAreRefusedByNameBeforeAnyQuery() {
+        String url = url();
+        for (String tenant : List.of("aa\", public; DROP TABLE project_task; --", "AA", "1a", "aa-b")) {
+            HcmDatabase other = with(tenant, "CMP-1", List.of("three"), url);
+            assertThatThrownBy(other::areas).as(tenant).hasMessageContaining("FIELDWATCH_TENANT");
+            other.close();
+        }
+        HcmDatabase level = with("aa", "CMP-1", List.of("three", "eleventh"), url);
+        assertThatThrownBy(level::areas).hasMessageContaining("area-levels");
+        level.close();
+        for (String missing : List.of("url", "tenant", "campaign")) {
+            HcmDatabase other = with(missing.equals("tenant") ? "" : "aa", missing.equals("campaign") ? " " : "CMP-1", List.of("three"),
+                    missing.equals("url") ? "" : url);
+            assertThatThrownBy(other::areas).as(missing).hasMessageContaining("DATABASE_URL, FIELDWATCH_TENANT, FIELDWATCH_CAMPAIGN");
+        }
     }
 
     @Test
@@ -168,6 +229,18 @@ class DeliverySourceTest {
         try (HikariDataSource pool = HcmDatabase.open("postgres://team:100%@home@db.example/hcm")) {
             assertThat(pool.getJdbcUrl()).isEqualTo("jdbc:postgresql://db.example/hcm");
             assertThat(pool.getPassword()).isEqualTo("100%@home");
+        }
+    }
+
+    /** All teams share the database, so the engine takes few connections and can only read. */
+    @Test
+    void takesTwoConnectionsAtMostAndOnlyReads() {
+        try (HikariDataSource pool = HcmDatabase.open("postgres://team:x@db.example/hcm")) {
+            assertThat(pool.isReadOnly()).isTrue();
+            assertThat(pool.isAutoCommit()).isFalse();
+            assertThat(pool.getMaximumPoolSize()).isEqualTo(2);
+            assertThat(pool.getMinimumIdle()).isZero();
+            assertThat(pool.getDataSourceProperties()).containsEntry("socketTimeout", "90").containsEntry("prepareThreshold", "0");
         }
     }
 

@@ -47,7 +47,7 @@ class FlagActivityTest {
     }
 
     private Dto.Activity activityOf(String worker) {
-        Dto.Flag flag = new Dto.Flag(7, "NEW", "high", 1, 1, "", "", "", worker, "d1/b1/a1/", LocalDate.of(2026, 1, 15), null,
+        Dto.Flag flag = new Dto.Flag(7, "NEW", "high", 1, 1, "", "", "", "aa", "c1", worker, "d1/b1/a1/", LocalDate.of(2026, 1, 15), null,
                 BigDecimal.TEN, BigDecimal.ONE, null, null, NOW, NOW, null, null, List.of(), List.of());
         when(flags.find(anyLong(), any())).thenReturn(Optional.of(flag));
         return service.activity(7, VIEWER);

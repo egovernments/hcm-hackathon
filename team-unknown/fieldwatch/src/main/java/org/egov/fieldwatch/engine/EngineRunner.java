@@ -3,7 +3,10 @@ package org.egov.fieldwatch.engine;
 import jakarta.annotation.PostConstruct;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.egov.fieldwatch.auth.DemoSupervisors;
 import org.egov.fieldwatch.checks.Delivery;
 import org.egov.fieldwatch.checks.Finding;
@@ -24,20 +27,24 @@ public class EngineRunner {
 
     private final FieldWatchProperties properties;
     private final DeliverySource source;
+    private final HcmDatabase hcm;
     private final CampaignDay day;
     private final RuleBook rules;
     private final FindingStore store;
     private final DemoSupervisors demo;
     /** Rest after a failed read, because all teams share that database. */
     Duration pause = Duration.ofMinutes(1);
+    /** A check that failed goes last in the next run, so one slow read cannot keep the others waiting. */
+    private final Map<String, Instant> failedAt = new HashMap<>();
     private Instant nextLoad = Instant.MIN;
     private Instant lastRun;
     private volatile String state = "not_configured";
 
-    EngineRunner(FieldWatchProperties properties, DeliverySource source, CampaignDay day, RuleBook rules, FindingStore store,
-                 DemoSupervisors demo) {
+    EngineRunner(FieldWatchProperties properties, DeliverySource source, HcmDatabase hcm, CampaignDay day, RuleBook rules,
+                 FindingStore store, DemoSupervisors demo) {
         this.properties = properties;
         this.source = source;
+        this.hcm = hcm;
         this.day = day;
         this.rules = rules;
         this.store = store;
@@ -62,7 +69,8 @@ public class EngineRunner {
                 List<Delivery> rows = source.loadDay();
                 if (rows.isEmpty()) throw new IllegalStateException("No deliveries found for FIELDWATCH_DAY");
                 log.info("Loaded {} deliveries", rows.size());
-                demo.seed(rows.stream().map(Delivery::areaPath).toList()); // before the first flag, so it has a supervisor
+                // Before the first flag, so it has a supervisor. An area without a single delivery needs one too.
+                demo.seed(rows.stream().map(Delivery::areaPath).toList(), hcm.areas().values());
                 day.load(rows);
             }
             Instant now = day.now();
@@ -83,12 +91,17 @@ public class EngineRunner {
     private void runChecks(Instant now) {
         List<Delivery> arrived = day.arrivedBy(now);
         RuntimeException failure = null;
-        for (Rule rule : rules.enabled()) {
+        List<Rule> order = rules.enabled().stream().sorted(Comparator.comparing(r -> failedAt.getOrDefault(r.id(), Instant.MIN))).toList();
+        for (Rule rule : order) {
             try {
                 List<Finding> findings = rules.run(rule, arrived, properties.campaign(), properties.timezone());
                 long created = findings.stream().filter(f -> store.save(f, now)).count();
+                failedAt.remove(rule.id());
                 log.info("{} at {}: {} findings, {} new flags", rule.id(), now, findings.size(), created);
+            } catch (HcmDatabase.RestingException e) {
+                failure = failure == null ? e : failure; // not this check's fault, so it keeps its place
             } catch (RuntimeException e) {
+                failedAt.put(rule.id(), Instant.now());
                 log.warn("{} failed: {}", rule.id(), cause(e));
                 failure = e;
             }

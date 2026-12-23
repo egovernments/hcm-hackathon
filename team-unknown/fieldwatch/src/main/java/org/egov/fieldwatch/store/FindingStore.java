@@ -47,13 +47,13 @@ public class FindingStore {
         Instant ackDue = Timers.reviewDue(severity, now);
         Instant closeDue = Timers.closeDue(severity, now, properties.timezone());
         Long id = db.sql("""
-                INSERT INTO flag (fingerprint, rule_id, rule_version, severity, campaign, worker_ref, area_path, day,
+                INSERT INTO flag (fingerprint, rule_id, rule_version, severity, tenant, campaign, worker_ref, area_path, day,
                                   measured, threshold, evidence, event_at, detected_at, ack_due_at, close_due_at)
-                VALUES (:fp, :rule, :version, :severity, :campaign, :worker, :area, :day,
+                VALUES (:fp, :rule, :version, :severity, :tenant, :campaign, :worker, :area, :day,
                         :measured, :threshold, :evidence::jsonb, :event, :now, :ack::timestamptz, :close::timestamptz)
                 ON CONFLICT (fingerprint) DO NOTHING RETURNING id""")
                 .param("fp", f.fingerprint()).param("rule", f.rule().id()).param("version", f.rule().version())
-                .param("severity", severity).param("campaign", f.campaign()).param("worker", f.workerRef())
+                .param("severity", severity).param("tenant", properties.tenant()).param("campaign", f.campaign()).param("worker", f.workerRef())
                 .param("area", f.areaPath()).param("day", f.day()).param("measured", f.measured())
                 .param("threshold", f.threshold()).param("evidence", json(f.evidence())).param("event", at(f.eventAt()))
                 .param("now", at(now)).param("ack", at(ackDue)).param("close", at(closeDue))

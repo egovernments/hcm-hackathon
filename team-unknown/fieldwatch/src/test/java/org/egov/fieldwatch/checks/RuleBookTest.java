@@ -10,9 +10,12 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.yaml.snakeyaml.Yaml;
@@ -41,13 +44,45 @@ class RuleBookTest {
     @Test
     void everyRuleHasWhatTheFlagCardShows() throws IOException {
         List<Rule> rules = realRules().rules();
-        assertThat(rules).extracting(Rule::id).doesNotHaveDuplicates();
+        assertThat(rules).isNotEmpty().extracting(Rule::id).doesNotHaveDuplicates();
         assertThat(rules).allSatisfy(r -> {
             assertThat(r.severity()).isIn("high", "medium", "low");
             assertThat(r.title()).isNotBlank();
             assertThat(r.explanation()).contains("{measured}");
             assertThat(r.innocentReason()).isNotBlank();
         });
+    }
+
+    @Test
+    void everyNumberInAnExplanationCanBeFilledIn() throws IOException {
+        assertThat(realRules().rules()).allSatisfy(r -> {
+            String filled = r.explanation().replace("{measured}", "7").replace("{threshold}", "5");
+            for (String param : r.params().keySet()) filled = filled.replace("{" + param + "}", "1");
+            assertThat(filled).as(r.id()).doesNotContain("{", "}");
+        });
+    }
+
+    /** The database gives rows in any order, so the order must not change who is flagged, for how much, or since when. */
+    @Test
+    void theOrderOfTheRecordsDoesNotMatter() throws IOException {
+        RuleBook book = realRules();
+        Instant evening = Instant.parse("2026-01-15T16:20:00Z"); // 21:50 in India, so the burst runs past 22:00
+        List<Delivery> records = new ArrayList<>();
+        for (int i = 0; i < 90; i++) {
+            Instant at = evening.plusSeconds(i * 10L);
+            records.add(new Delivery("W-" + i % 2, "d1/b1/a" + i % 3 + "/", at, at.plusSeconds(60)));
+        }
+        List<List<Object>> first = run(book, records);
+        assertThat(first).hasSize(4);
+        for (int seed = 0; seed < 20; seed++) {
+            Collections.shuffle(records, new Random(seed));
+            assertThat(run(book, records)).as("seed %d", seed).containsExactlyInAnyOrderElementsOf(first);
+        }
+    }
+
+    private static List<List<Object>> run(RuleBook book, List<Delivery> records) {
+        return book.enabled().stream().flatMap(rule -> book.run(rule, records, "c1", ZoneId.of("Asia/Kolkata")).stream())
+                .map(f -> List.<Object>of(f.fingerprint(), f.measured(), f.areaPath(), f.eventAt(), f.evidence())).toList();
     }
 
     private RuleBook realRules() throws IOException {

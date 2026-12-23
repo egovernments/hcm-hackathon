@@ -97,6 +97,16 @@ class LateSyncCheckTest {
     }
 
     @Test
+    void withoutAnEarlierSyncTheSilenceCountsFromTheDayBefore() {
+        List<Delivery> others = List.of(d("W-2", "d1/b1/v2/", "2026-01-15T09:00", "2026-01-15T09:10"));
+        SyncSource.Worker never = new SyncSource.Worker("W-1", "d1/b1/v1/", true, null, List.of(at("2026-01-16T20:00")));
+        assertThat(run(others, List.of(never), at("2026-01-16T19:59"))).singleElement().satisfies(f -> {
+            assertThat(f.measured()).isEqualByComparingTo("48.0");
+            assertThat(f.evidence()).containsEntry("last_sync_before_day", null).containsEntry("came_back_at", null); // not back yet
+        });
+    }
+
+    @Test
     void whenTheMissingRecordsArriveTheSameFlagGetsTheWait() {
         List<Delivery> arrived = List.of(
                 d("W-2", "d1/b1/v2/", "2026-01-15T09:00", "2026-01-15T09:10"),
@@ -127,5 +137,34 @@ class LateSyncCheckTest {
     void anAreaBelongsToTheBlockAboveIt() {
         assertThat(LateSyncCheck.block("d1/b1/v1/")).isEqualTo("d1/b1/");
         assertThat(LateSyncCheck.block("d1/")).isEqualTo("d1/");
+        assertThat(LateSyncCheck.block("d1/b1/v1")).isEqualTo("d1/b1/");
+    }
+
+    @Test
+    void theAreasUsualWaitIsTheOneThatNineOutOfTenRecordsStayUnder() {
+        List<Delivery> arrived = new ArrayList<>();
+        arrived.add(d("W-1", "d1/b1/v1/", "2026-01-15T08:00", "2026-01-16T14:00")); // 30 hours, first in the list
+        for (int hours = 9; hours > 0; hours--) {
+            arrived.add(new Delivery("W-2", "d1/b1/v1/", at("2026-01-15T08:00"), at("2026-01-15T08:00").plusSeconds(hours * 3600L)));
+        }
+        assertThat(run(arrived, List.of(), MIDNIGHT_AFTER)).singleElement()
+                .satisfies(f -> assertThat(f.evidence()).containsEntry("area_p90_wait_hours", new java.math.BigDecimal("9.0")));
+    }
+
+    @Test
+    void aSyncBeforeTheDayStartedDoesNotCountAsASyncOnTheDay() {
+        List<Delivery> others = List.of(d("W-2", "d1/b1/v2/", "2026-01-15T09:00", "2026-01-15T09:10"));
+        assertThat(run(others, List.of(silent("W-1", "d1/b1/v1/", "2026-01-14T23:59")), MIDNIGHT_AFTER)).singleElement()
+                .satisfies(f -> assertThat(f.evidence()).containsEntry("came_back_at", null)
+                        .containsEntry("last_sync_before_day", at("2026-01-14T18:00").toString()));
+    }
+
+    @Test
+    void withAShorterLimitTheFlagStartsWhenTheFirstRecordWasTooLate() {
+        Rule twelve = new Rule("R-SYNC-01", 2, "late_sync", "t", "medium", Map.of("max_wait_hours", 12, "flag_no_sync", true), "e", "i", true);
+        List<Delivery> arrived = List.of(d("W-2", "d1/b1/v2/", "2026-01-15T09:00", "2026-01-15T09:10"),
+                d("W-1", "d1/b1/v1/", "2026-01-15T08:00", "2026-01-16T20:00"));
+        assertThat(LateSyncCheck.evaluate(arrived, List.of(silent("W-1", "d1/b1/v1/", "2026-01-16T20:00")), at("2026-01-16T21:00"), DAY, twelve,
+                "CMP-1", ZONE)).singleElement().satisfies(f -> assertThat(f.eventAt()).isEqualTo(at("2026-01-15T20:00")));
     }
 }

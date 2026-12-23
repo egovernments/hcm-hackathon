@@ -32,8 +32,9 @@ mvn spring-boot:run
 
 ## Demo supervisors
 
-The campaign data has no supervisors, so with `FIELDWATCH_DEMO=true` the engine makes them from the day's areas when the
-`assignment` table is empty:
+The campaign data has no supervisors, so with `FIELDWATCH_DEMO=true` the engine makes them from all areas of the campaign.
+At every start it adds the ones that are missing and keeps the numbers it gave before. If the `assignment` table holds any
+other user, it changes nothing.
 
 | User | Level | Area |
 |---|---|---|
@@ -96,6 +97,9 @@ and in a comment on the pull request.
 `R-SKIP-01` flags an area, not a worker, when too few children were visited so far in this treatment round.
 
 - **Target:** `project_target` with type `INDIVIDUAL`, the number of children for the whole round. An area without a target is skipped.
+  A bednet campaign visits households (`beneficiaryType` in HCM's project type), so there the `HOUSEHOLD` target is used. Its teams
+  finish one area before the next, so an area is judged only after `household_round_days` (10). Compared with the target for people
+  on day 2, 1,791 of the 1,797 areas of a real campaign were flagged.
 - **Expected by now:** a round takes `round_days` days (5), so on day 2 it is 40% of the target. Against the full target, 588 of the 591 real areas would be flagged on that day.
 - **Visited:** different children with any recorded result since the round began, also absent or refused.
 - **The round's first day** comes from the records: back from the campaign day until three quiet days. HCM keeps round dates in the
@@ -111,7 +115,12 @@ schema (`FIELDWATCH_DB_URL`), with a login that may write there, because the `DA
   It can use `:tenant`, `:campaign`, `:salt`, `:day_start`, `:day_end` and `:replay_end`.
 - `hcm.areas()` gives the area path of every project in the campaign. Select `projectid` (or `referenceid` for stock), look it
   up there and skip rows it does not contain. Do not join `project` in SQL: Postgres misjudges that join and it takes minutes.
-- Limit big tables by `tenantid` and `createdtime` (server time). Phone time has no index.
+- Read `project_task` and `task_resource` with `hcm.queryByAccount(sql, groupSize, row)`. Their index is on `tenantid`, `createdby`
+  and `createdtime` (server time), in that order. With only the time, Postgres reads the whole table: one day of a big state
+  took over a minute that way and 1.4 seconds by account. Copy the form of the query in `DeliverySource`.
+- Use `HcmDatabase.ALL` when the rows of two groups cannot be added up, such as a count of different children.
+- A read stops after 60 seconds, and then the database gets a minute of rest. A check that failed goes last in the next run,
+  so the others still get their turn.
 - Use `HcmDatabase.hashed(column, "W")` for ids, so a real id never leaves the database.
 - The team shares 20 connections. Load once and keep the result; do not query on every run.
 

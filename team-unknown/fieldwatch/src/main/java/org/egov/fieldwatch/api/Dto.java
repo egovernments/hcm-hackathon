@@ -25,7 +25,10 @@ public final class Dto {
     public record ContextRequest(@NotNull Integer rowVersion,
                                  @NotNull @Schema(type = "object", description = CONTEXT_HELP) ObjectNode context) {}
 
-    public record FlagItem(long id, String title, String severity, String status, int level, String workerRef,
+    static final String TENANT_HELP = "The state the flag comes from. Null for flags raised before 23 December 2026";
+
+    public record FlagItem(long id, String title, String severity, String status, int level,
+                           @Schema(description = TENANT_HELP) String tenant, String campaign, String workerRef,
                            String areaPath, Instant eventAt, Instant ackDueAt) {}
 
     public record FlagPage(List<FlagItem> items, long total, String nextCursor) {}
@@ -36,13 +39,14 @@ public final class Dto {
                             String reasonCode, String note) {}
 
     public record Flag(long id, String status, String severity, int level, int rowVersion, String title, String explanation,
-                       String innocentReason, String workerRef, String areaPath, LocalDate day, RuleInfo rule,
+                       String innocentReason, @Schema(description = TENANT_HELP) String tenant, String campaign,
+                       String workerRef, String areaPath, LocalDate day, RuleInfo rule,
                        BigDecimal measured, BigDecimal threshold, @Schema(type = "object") JsonNode evidence,
                        @Schema(type = "object") JsonNode context, Instant eventAt, Instant detectedAt, Instant ackDueAt,
                        Instant closeDueAt, List<Move> allowedActions, List<TrailItem> trail) {
         Flag withTrail(List<TrailItem> items) {
-            return new Flag(id, status, severity, level, rowVersion, title, explanation, innocentReason, workerRef, areaPath, day,
-                    rule, measured, threshold, evidence, context, eventAt, detectedAt, ackDueAt, closeDueAt, allowedActions, items);
+            return new Flag(id, status, severity, level, rowVersion, title, explanation, innocentReason, tenant, campaign, workerRef,
+                    areaPath, day, rule, measured, threshold, evidence, context, eventAt, detectedAt, ackDueAt, closeDueAt, allowedActions, items);
         }
     }
 

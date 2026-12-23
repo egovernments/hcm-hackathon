@@ -26,11 +26,15 @@ public class SyncSource {
                    bool_or(clientcreatedtime >= :day_start - 86400000 AND clientcreatedtime < :day_start) AS worked_before,
                    max(createdtime) FILTER (WHERE createdtime < :day_start) AS last_before,
                    array_agg(DISTINCT createdtime / 60000 * 60000) FILTER (WHERE createdtime >= :day_start) AS syncs
-            FROM project_task
-            WHERE tenantid = :tenant AND clientcreatedby <> ''
-              AND createdtime >= :day_start - 2 * 86400000 AND createdtime <= :replay_end -- server time, the indexed column
+            FROM unnest(:accounts) AS account(id) CROSS JOIN LATERAL (
+                SELECT clientcreatedby, projectid, clientcreatedtime, createdtime FROM project_task
+                WHERE tenantid = :tenant AND createdby = account.id AND clientcreatedby <> ''
+                  AND createdtime >= :day_start - 2 * 86400000 AND createdtime <= :replay_end -- server time, the indexed column
+                OFFSET 0) AS task
             GROUP BY 1, 2
             """.formatted(HcmDatabase.hashed("clientcreatedby", "W"));
+
+    private static final int GROUP = 2_000;
 
     private record Row(String worker, String project, boolean workedBefore, Long lastBefore, List<Long> syncs) {}
 
@@ -50,7 +54,7 @@ public class SyncSource {
     private Map<String, Worker> load() {
         Map<String, String> areas = hcm.areas();
         Map<String, Worker> merged = new HashMap<>();
-        for (Row row : hcm.query(SQL, (rs, n) -> new Row(rs.getString("worker"), rs.getString("projectid"),
+        for (Row row : hcm.queryByAccount(SQL, GROUP, (rs, n) -> new Row(rs.getString("worker"), rs.getString("projectid"),
                 rs.getBoolean("worked_before"), (Long) rs.getObject("last_before", Long.class), millis(rs.getArray("syncs"))))) {
             String area = areas.get(row.project());
             if (area == null) continue; // another campaign
