@@ -62,8 +62,9 @@ The earphone's inline button (media key) repeats the last command.
 ## Speech service
 
 - Model `scribe_v3_live`, `language_code=en` (there is no `en-IN` option),
-  server voice detection with 0.8 s of silence ending a segment, and word
-  scores on each commit (`include_timestamps`). All in `scribe.ts`.
+  server voice detection with 0.8 s of silence ending a segment. Word scores
+  on each commit (`include_timestamps`) only with the confidence guard. All in
+  `scribe.ts`.
 - The phone gets a single-use token from `GET /api/voice/token`
   (`server/voice/route.ts`), which also returns `keyTerms` from
   `config/speech-glossary.json`. **Key terms are the command phrases only.**
@@ -80,18 +81,18 @@ The earphone's inline button (media key) repeats the last command.
 
 ## Words nobody said
 
-Three guards keep phantom words ("Fever.", "Dose.") from the transcript, and so
-from the brain:
+Guards that keep phantom words ("Fever.", "Dose.") from the transcript, and so
+from the brain. Besides key terms being the command phrases only:
 
-1. **Voice gate** (`gate.ts`). A block quieter than 3 times the quietest block
-   of the last 3 s is sent as silence. Blocks go out 100 ms late so word starts
-   are kept, and the gate holds open 600 ms after speech.
-2. **Scores** (`trust.ts`). A committed segment whose text (commands removed)
-   is one or two words is kept only if every word scored at least -1. Longer
-   text is always kept. Commands in the segment still count.
-3. **Left-overs.** When the line drops, uncommitted words are kept only if
-   there are three or more. The server repeats its last guess while the room is
-   quiet, so a lone "Fever." could otherwise sit there and be kept.
+| Guard | Default | Test page | What it does |
+|---|---|---|---|
+| `gate` (`gate.ts`) | on | `?gate=0` turns it off | A block quieter than 3 times the quietest block of the last 3 s is sent as silence. Blocks go out 100 ms late so word starts are kept; the gate holds open 600 ms after speech. |
+| `confidence` (`trust.ts`) | **off** | `?conf=1` turns it on | Asks for word scores. A commit whose text (commands removed) is one or two words is kept only if every word scored at least -1. Commands still count. Off because it can drop a quietly said "Yes" or "Fever"; the phone test decides whether it comes back. |
+| `dropShort` | on | `?drop=0` turns it off | When the line drops, uncommitted words are kept only if there are three or more. The server repeats its last guess while the room is quiet, so a lone "Fever." could otherwise be kept. |
+
+In code: `createVoice({ guards: { confidence: true } })`; defaults in
+`DEFAULT_GUARDS`. The engine logs `voice guards: …` when it starts, and the
+test page puts the same line in the run's summary and details.
 
 ## Microphone
 
@@ -105,9 +106,11 @@ test page address:
 | Echo cancellation off | `/voice/voice-test.html?ec=0` |
 | Auto gain off | `/voice/voice-test.html?agc=0` |
 | All off | `?ns=0&ec=0&agc=0` |
-| Voice gate off | `/voice/voice-test.html?gate=0` |
 
-In code: `createVoice({ audio: { noiseSuppression: false }, gate: false })`.
+The phantom-word switches (`?gate=0`, `?conf=1`, `?drop=0`) are in
+"Words nobody said" above.
+
+In code: `createVoice({ audio: { noiseSuppression: false } })`.
 The test page shows what the browser actually applied.
 
 ## How to run
@@ -148,18 +151,19 @@ protocol errors. Also run in desktop headless Chrome with a fake microphone.
 Phone tests on 23 Dec 2026 (Moto, Chrome) found phantom words, late beeps
 and repeated reconnects; fixed the same day (`docs/reports/2026-12-23-voice-fixes.md`).
 After the fix, the real engine run live for 11 minutes on a synthetic track
-(Indian English voice, hiss and babble) stayed on one connection with no
-error, no false command and no word that was not spoken. Commands fired 0.4 to
-1.5 s after the end of speech.
+(Indian English voice, hiss and babble; all four guards on) stayed on one
+connection with no error, no false command and no word that was not spoken.
+With the final defaults (confidence guard off), a 4-minute rerun gave the same,
+with commands 0.4 to 1.3 s after the end of speech.
 
 **The fixes are not yet tried on the phone.** The checklist is in
 `docs/reports/2026-12-22-s2-voice.md`.
 
 ## Known issues
 
-- The confidence floor (-1) and the gate ratio (3) come from synthetic tests,
-  not from phone recordings. A short answer ("No.") heard weakly is dropped; a
-  very soft voice in a loud room may be gated. Tune them from captures.
+- The gate ratio (3) and the confidence floor (-1) come from synthetic tests,
+  not from phone recordings. A very soft voice in a loud room may be gated.
+  With `?conf=1`, a short answer ("Yes.") heard weakly is dropped.
 - A bare "Dastak" fires 0.8 s after it stops changing, so the beep for it
   comes a little later than for the other commands.
 
