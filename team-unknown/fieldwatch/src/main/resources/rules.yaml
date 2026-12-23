@@ -107,14 +107,15 @@
   explanation: "{measured}% of the children or households expected by this day of the round have no recorded visit. The limit is {threshold}%."
   innocent_reason: The target may be out of date, or another team may be covering the area.
   enabled: true
-# Even one repeat gives a flag: one for each worker, at the end of the day, with the day's total.
-# On the real campaign day that is 1,228 of 2,971 workers. Off until the team agrees.
+# A first dose for a child who had one in the same round, from anyone, at most round_days earlier. The worker who came second is flagged.
+# Take-home doses and doses given again after vomiting do not count. Bednets go to households, so they get no flags.
+# On the real campaign day that is 431 of 2,971 workers. With a limit of 20 it would be 216.
 - id: R-DUP-01
-  version: 2
-  check: duplicate_beneficiary
-  title: Same beneficiary recorded more than once
-  severity: low
-  params: {max_repeats: 0}
-  explanation: "{measured} repeat(s) in one day: records for children who already had one. No repeat is allowed."
-  innocent_reason: The phone may have saved a record twice, or the family may have moved between two workers.
-  enabled: false
+  version: 3
+  check: given_twice
+  title: Child given the medicine twice in the same round
+  severity: high
+  params: {max_children: 10, round_days: 7}
+  explanation: "This worker gave the medicine to {measured} children who had already received it in this round. The limit is {threshold}."
+  innocent_reason: Two teams may have been sent to the same homes, and the second phone did not show the first visit yet.
+  enabled: true

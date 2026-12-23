@@ -84,7 +84,7 @@ class PlantedCampaignTest {
         burst(worker("21 in under ten minutes", "R-RATE-01"), 21, 29 * SECOND);
         burst(worker("exactly 20 in ten minutes"), 20, 10 * SECOND);
         burst(worker("21 over a full ten minutes"), 21, 30 * SECOND);
-        String again = worker("30 records of 15 children");
+        String again = worker("30 records of 15 children", "R-DUP-01"); // not a burst, but each child was given the medicine twice
         for (int i = 0; i < 30; i++) task(again, "f1", "again-" + i % 15, GIVEN, START + 18 * HOUR + i * 10 * SECOND, START + 19 * HOUR, "1", i < 15 ? 1 : 0);
         String refused = worker("30 refusals"), other = worker("burst in another campaign"), clock = worker("burst with a wrong phone clock");
         for (int i = 0; i < 30; i++) {
@@ -121,6 +121,11 @@ class PlantedCampaignTest {
                 PLACES.add(new Object[] {name + at, 12.5});
             }
         }
+
+        // Given twice in the round: more than 10 children who had their first dose from anyone
+        String first = worker("came first");
+        givenAgain(worker("gave 11 children a second first dose", "R-DUP-01"), 11, first);
+        givenAgain(worker("gave 10 children a second first dose"), 10, first);
 
         // Late or missing sync: over 24 hours, or nothing sent all day while others in the block worked
         task(worker("a record took over 24 hours", "R-SYNC-01"), "f1", "slow", GIVEN, START + 12 * HOUR + 1, START + 36 * HOUR + 2, "1", 1);
@@ -194,6 +199,15 @@ class PlantedCampaignTest {
 
     private static void burst(String worker, int count, long apart) {
         for (int i = 0; i < count; i++) one(worker, START + 18 * HOUR + i * apart);
+    }
+
+    /** Children who had their first dose from someone else six hours before this worker gave them another one. */
+    private static void givenAgain(String worker, int count, String first) {
+        for (int i = 0; i < count; i++) {
+            long at = START + 15 * HOUR + i * 5 * MINUTE;
+            task(first, "f1", worker + "-" + i, GIVEN, at - 6 * HOUR, at - 5 * HOUR, "1", 1);
+            task(worker, "f1", worker + "-" + i, GIVEN, at, at + HOUR, "1", 1);
+        }
     }
 
     /** One delivery today that used this many packs. */

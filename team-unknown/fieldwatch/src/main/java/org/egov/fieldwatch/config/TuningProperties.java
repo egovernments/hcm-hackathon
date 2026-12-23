@@ -53,8 +53,11 @@ public record TuningProperties(Hcm hcm, Engine engine, Stock stock, Sync sync, S
     /** @param accountsPerQuery accounts read in one query */
     public record Spot(int accountsPerQuery) {}
 
-    /** @param daysBefore days before the campaign day read to find a dose given on an earlier day */
-    public record Visit(int daysBefore) {}
+    /**
+     * @param daysBefore       days before the campaign day read to find a dose given on an earlier day
+     * @param accountsPerQuery accounts read in one query
+     */
+    public record Visit(int daysBefore, int accountsPerQuery) {}
 
     /**
      * @param timeToSync time after the campaign day for phones to sync before coverage is judged
