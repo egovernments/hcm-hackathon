@@ -2,6 +2,9 @@
 
     SRC_PGHOST=... SRC_PGUSER=... SRC_PGPASSWORD=... SRC_PGDATABASE=... python data-platform/campaign_snapshot.py data/hcm_campaigns.json
 
+Which campaigns to read is in a JSON file outside Git (NIRAMAYA_HCM_CAMPAIGN_LIST, default data/hcm_campaign_list.json), because the
+names and schemas belong to HCM. campaigns.example.json shows the format with an invented campaign.
+
 What leaves the source is one row per worker and team: how many deliveries, and how many times each of three rules was met. Worker and
 area ids are replaced INSIDE the query by running numbers in an order that depends on a random value made for this run and never
 stored, so a number cannot be traced back. No name, contact, child, household, address, position or raw id is selected. The session is
@@ -20,17 +23,8 @@ import sys
 
 DAY_START, DAY_END, MAX_PER_MINUTE, TIMEOUT_S = 7, 19, 8, 240
 RULES = ["ODD_HOURS", "RATE", "DUPLICATE_BENEFICIARY"]
-# id, shown name, type, source schema, campaign name in the source, from, to (local dates, end excluded)
-CAMPAIGNS = [
-    ("ka-azt-2025-02", "Karnataka AZT, round 1", "Azithromycin", "kb", "AZT", "2025-02-01", "2025-03-01"),
-    ("ka-azt-2025-09", "Karnataka AZT, round 2", "Azithromycin", "kb", "AZT", "2025-09-01", "2025-10-01"),
-    ("ka-azt-2026-02", "Karnataka AZT, round 3", "Azithromycin", "kb", "AZT", "2026-02-01", "2026-03-01"),
-    ("ka-smc-2024-07", "Karnataka SMC, July 2024", "Seasonal malaria", "kb", "SMCKarnataka", "2024-07-01", "2024-08-01"),
-    ("kl-azm-2026-07", "Kerala AZM 2026", "Azithromycin", "ad", "KERALA_AZM_CAMPAIGN_2026", "2026-07-01", "2026-08-01"),
-    ("pb-azm-2026-07", "Punjab AZM 2026", "Azithromycin", "go", "Punjab-AZM-Camapign-2026", "2026-07-01", "2026-08-01"),
-    ("jh-azt-2026-03", "Jharkhand AZT 2026", "Azithromycin", "jg", "Jharkhand_AZT_June_2026", "2026-02-20", "2026-04-01"),
-    ("hr-itn-2025-06", "Haryana bed nets 2025", "Bed nets", "od", "Haryana_ITN_Campaign", "2025-06-01", "2025-07-01"),
-]
+FIELDS = ("id", "name", "type", "schema", "source_name", "start", "end")        # of one campaign in the list; dates are local, end excluded
+DEFAULT_LIST = "data/hcm_campaign_list.json"                                    # data/ is never committed
 
 SQL = """
 WITH p AS (SELECT p.id, split_part(p.projecthierarchy,'.',3) district FROM {s}.project p
@@ -55,6 +49,34 @@ SELECT dense_rank() OVER (ORDER BY md5(district||:'salt')), dense_rank() OVER (O
        dense_rank() OVER (ORDER BY md5(w||:'salt')), base.n, odd, coalesce(rate.n,0), coalesce(dup.n,0)
 FROM base LEFT JOIN rate USING (team, w) LEFT JOIN dup USING (team, w) ORDER BY 1,2,3;
 """
+
+
+def load_campaigns(path):
+    """The campaigns to read, each a tuple in the order of FIELDS. A missing file or a wrong entry stops the run before HCM is contacted.
+    Messages give the entry's position, never its content."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            entries = json.load(f)
+    except FileNotFoundError:
+        raise SystemExit(f"no campaign list at {path}: copy data-platform/campaigns.example.json there and fill it in") from None
+    except ValueError:
+        raise SystemExit("the campaign list is not valid JSON") from None
+    if not isinstance(entries, list) or not entries:
+        raise SystemExit("the campaign list must be a JSON list with at least one campaign")
+    for i, e in enumerate(entries, 1):
+        if not isinstance(e, dict) or set(e) != set(FIELDS) or not all(isinstance(v, str) and v.strip() for v in e.values()):
+            raise SystemExit(f"campaign {i} of the list must have exactly these text fields: {', '.join(FIELDS)}")
+        if not re.fullmatch(r"[a-z]{2}", e["schema"]):
+            raise SystemExit(f"campaign {i} of the list has an unexpected schema name")
+        try:
+            in_order = dt.date.fromisoformat(e["start"]) < dt.date.fromisoformat(e["end"])
+        except ValueError:
+            in_order = False
+        if not in_order:
+            raise SystemExit(f"campaign {i} of the list needs a start date before its end date, as YYYY-MM-DD")
+    if len({e["id"] for e in entries}) != len(entries):
+        raise SystemExit("two campaigns of the list have the same id")
+    return [tuple(e[k] for k in FIELDS) for e in entries]
 
 
 def query(schema):
@@ -90,7 +112,7 @@ def fetch(campaign, env):
 
 def main(path, env=os.environ, fetch=fetch):
     out = []
-    for c in CAMPAIGNS:
+    for c in load_campaigns(env.get("NIRAMAYA_HCM_CAMPAIGN_LIST", DEFAULT_LIST)):
         try:
             rows = fetch(c, env)
         except (RuntimeError, ValueError, subprocess.TimeoutExpired) as e:

@@ -118,7 +118,7 @@ Still open:
   not what it holds now. Provenance is re-checked inside the reset transaction, but SQLite takes its write lock only at the
   first write, so another process could change the database in between (not tested).
 - **HCM campaign totals are unreviewed.** They cover three of the seven rules. Whether a repeated person and dose is a real double
-  treatment, a second registration or a sync effect is not known, and the jump in Karnataka between round 1 and round 2 is unexplained.
+  treatment, a second registration or a sync effect is not known, and a jump between two rounds of one campaign is unexplained.
 - **The reset clears only the tables the app defines.** A table it does not know about keeps its rows. Such a table also makes
   a database count as "has records", so start-up keeps it and never seeds over it.
 - Concurrent start-ups of several processes can still fail (one wins and the others stop with a database error). Nothing

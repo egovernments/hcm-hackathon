@@ -215,7 +215,8 @@ supervisor gets only their own team in the demo campaign and no HCM campaign; an
 
 HCM totals come from an optional file, `data/hcm_campaigns.json` (or `NIRAMAYA_HCM_SNAPSHOT`), which is never committed. It is made by
 hand with `data-platform/campaign_snapshot.py`, which reads HCM in a read-only session and brings back counts only: worker and area ids
-are replaced by running numbers inside the query. `hcm_error` is set when the file is damaged; it is then ignored as a whole.
+are replaced by running numbers inside the query. Which campaigns it reads is in `data/hcm_campaign_list.json` (or
+`NIRAMAYA_HCM_CAMPAIGN_LIST`), also never committed; `data-platform/campaigns.example.json` shows the format. `hcm_error` is set when the file is damaged; it is then ignored as a whole.
 
 `pattern` says where a problem likely sits. It comes from fixed limits, not AI, and is a place to start looking, not a cause:
 
