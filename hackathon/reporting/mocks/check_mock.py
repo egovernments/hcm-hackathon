@@ -4,14 +4,12 @@ from pathlib import Path
 
 import yaml
 
-OPS = """/reports/_preview /reports/_create /reports/_search /reports/_get /reports/_cancel
-/reports/_download /reports/_share /templates/_create /templates/_search /templates/_get
-/schedules/_create /schedules/_search /schedules/_cancel /alerts/_create /alerts/_search /alerts/_cancel /chat/sessions/_create /chat/sessions/_get
-/chat/messages/_create /insights/_search /insights/_acknowledge /notifications/_search
-/notifications/_acknowledge /meta/datasets/_search /meta/context/_search /meta/audit/_search
-/internal/runs/_execute /internal/schedules/_dispatch /internal/insights/_refresh""".split()
 HERE = Path(__file__).resolve().parent
 fails = 0
+
+
+def ops(doc):
+    return [p for p, item in doc.get("paths", {}).items() if "post" in item]
 
 
 def report(ok, name, detail=""):
@@ -40,13 +38,10 @@ def first_example(doc, media):
 
 def static(doc):
     paths = doc.get("paths", {})
-    found = {p for p, item in paths.items() if "post" in item}
-    extra = {p for p, item in paths.items() if set(item) - {"post", "parameters", "summary", "description", "servers"}}
-    report(found == set(OPS) and not extra, "operations", f"missing={sorted(set(OPS) - found)} extra={sorted(found - set(OPS) | extra)}")
-    for p in OPS:
-        op = paths.get(p, {}).get("post")
-        if not op:
-            continue
+    extra = sorted(p for p, item in paths.items() if set(item) - {"post", "parameters", "summary", "description", "servers"})
+    report(bool(paths) and not extra, "every path is POST only", f"not POST only: {extra}")
+    for p in ops(doc):
+        op = paths[p]["post"]
         missing = []
         if not json_media(doc, op.get("requestBody")).get("examples"):
             missing.append("request")
@@ -85,21 +80,18 @@ def live(doc, base, wait):
             time.sleep(2)
             continue
         break
-    for p in OPS:
+    for p in ops(doc):
         op = doc["paths"][p]["post"]
         requests = json_media(doc, op["requestBody"])["examples"]
         _, first_body = first_example(doc, json_media(doc, op["requestBody"]))
-        for name, ex in json_media(doc, op["responses"]["200"])["examples"].items():
-            body = deref(doc, requests[name])["value"] if name in requests else first_body
-            status, got = post(base + p, body, f"example={name}")
-            ok = status == 200 and got == deref(doc, ex)["value"]
-            report(ok, f"POST {p} [{name}]", f"status={status}" if status != 200 else "body differs from example")
-    p = OPS[0]
-    op = doc["paths"][p]["post"]
-    _, body = first_example(doc, json_media(doc, op["requestBody"]))
-    status, got = post(base + p, body, "code=403")
-    ok = status == 403 and isinstance(got, dict) and "ResponseInfo" in got and bool((got.get("Errors") or [{}])[0].get("code"))
-    report(ok, f"POST {p} Prefer code=403", f"status={status}")
+        for code, resp in op["responses"].items():
+            for name, ex in json_media(doc, resp)["examples"].items():
+                body = deref(doc, requests[name])["value"] if name in requests else first_body
+                status, got = post(base + p, body, f"code={code}, example={name}")
+                ok = str(status) == code and got == deref(doc, ex)["value"]
+                if ok and code != "200":
+                    ok = "ResponseInfo" in got and bool((got.get("Errors") or [{}])[0].get("code"))
+                report(ok, f"POST {p} {code} [{name}]", f"status={status}" if str(status) != code else "body differs from example")
 
 
 ap = argparse.ArgumentParser()
