@@ -52,6 +52,28 @@ All teams fit on one screen — nothing scrolls and nothing cycles, so no team
 has to wait for its card to come round. Type sizes are in viewport units, so it
 adapts from a 1080p TV to a 4K panel without changing anything.
 
+### The pencils-down chime
+
+Add `?sound=1` for one chime when the countdown reaches zero:
+
+    https://egovernments.github.io/hcm-hackathon/?tv=1&sound=1
+
+**Click the page once after opening it.** Browsers refuse to play audio until
+a page has been interacted with, and a board left running on a TV has had no
+interaction. The status line says which state it is in — `click to arm`, then
+`armed`. Press **Shift+T** to hear it once and check the room before it
+matters.
+
+It is the only sound on the board, and that is deliberate. Ranks moved in
+sixteen of the last seventeen half-hour windows, four teams at a time, and the
+page re-reads its data every minute — a chime on rank change would fire every
+few minutes all night at people who are trying to concentrate. A chime on a
+red flag would be worse: every flag this board has raised so far turned out to
+be a false positive, and it would have announced each one to the room.
+
+Nothing sounds without `?sound=1`, and opening the board after the event has
+already finished stays silent: the chime marks the crossing, not the state.
+
 ## Branch policy
 
 `main` is protected:
