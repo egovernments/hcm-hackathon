@@ -130,6 +130,23 @@ def box_cells(outer: Ring, resolution: int) -> float:
     return height * width / h3.average_hexagon_area(resolution, unit="km^2")
 
 
+def fill_slots(outer: Ring, resolution: int) -> float:
+    """About how much room the fill sets aside for a ring, in cells. The fill sizes its
+    working space from the box's diagonal, not its area, so a box that is very long and very
+    thin costs far more than the few cells it holds. This follows that sizing: the diagonal
+    squared, divided by the box's proportions (at most 3) and by a small cell's area."""
+    latitudes, longitudes = [p[0] for p in outer], [p[1] for p in outer]
+    south, north, west, east = min(latitudes), max(latitudes), min(longitudes), max(longitudes)
+    diagonal = h3.great_circle_distance((south, west), (north, east), unit="km")
+    widest = 0.0 if south <= 0 <= north else min(abs(south), abs(north))
+    sides = sorted(
+        ((north - south) * 111.32, (east - west) * 111.32 * math.cos(math.radians(widest)))
+    )
+    proportion = min(3.0, sides[1] / sides[0]) if sides[0] > 0 else 3.0
+    small_cell = h3.average_hexagon_area(resolution, unit="km^2") / 2
+    return diagonal**2 / proportion / small_cell
+
+
 def _fill(outer: Ring, holes: tuple[Ring, ...], resolution: int) -> set:
     return set(
         h3.polygon_to_cells(h3.LatLngPoly(list(outer), *(list(h) for h in holes)), resolution)
@@ -161,11 +178,14 @@ def cells_of(
     # estimates are added up, so neither one country-sized polygon nor many parts that are
     # each within the allowance can use the memory before being refused. A box can hold up
     # to twice the cells of a shape that is still within the allowance, hence the factor.
+    # The room the fill itself sets aside is bounded the same way: a long thin box holds
+    # few cells but makes the fill reserve space for its whole diagonal.
     cells: set[str] = set()
-    estimated = 0.0
+    estimated = reserved = 0.0
     for outer, holes in shape.polygons:
         estimated += box_cells(outer, resolution)
-        if estimated > 2 * max_cells:
+        reserved += fill_slots(outer, resolution)
+        if estimated > 2 * max_cells or reserved > 8 * max_cells:
             _too_many("a boundary polygon", max_cells)
         cells |= _fill(outer, holes, resolution)
         if len(cells) > max_cells:

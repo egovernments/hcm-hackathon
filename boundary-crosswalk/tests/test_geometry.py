@@ -12,6 +12,7 @@ from app.geometry import (
     box_cells,
     cells_of,
     centroid,
+    fill_slots,
     read_shape,
 )
 
@@ -189,3 +190,31 @@ def test_parts_that_are_each_within_the_allowance_are_refused_when_together_they
     fills.clear()
     assert len(cells({"type": "MultiPolygon", "coordinates": squares[:1]}, max_cells=10).cells) == 8
     assert len(fills) == 1
+
+
+@pytest.mark.parametrize(
+    "sliver",
+    [
+        box(1.0, 2.0, 61.0, 2.000001),  # near-vertical: sixty degrees tall, a hand wide
+        box(1.0, 2.0, 1.000001, 62.0),  # near-horizontal
+        box(1.0, 2.0, 61.0, 2.0),  # no width at all
+    ],
+)
+def test_a_long_thin_polygon_is_refused_for_the_room_its_fill_would_take(sliver, fills):
+    """Such a box holds almost no cells by area, but the fill reserves space for the whole
+    of its diagonal: hundreds of megabytes for these."""
+    shape = read_shape({"type": "Polygon", "coordinates": [sliver]}, 100)
+    assert box_cells(shape.polygons[0][0], RES) < 2  # the area estimate alone lets it through
+    assert fill_slots(shape.polygons[0][0], RES) > 1_000_000
+    with pytest.raises(CrosswalkError, match="more than 20000 cells") as error:
+        cells_of(shape, RES, 20000)
+    assert (error.value.status, fills) == (422, [])  # no fill is carried out
+
+
+def test_an_ordinary_thin_boundary_is_still_filled(fills):
+    corridor = {"type": "Polygon", "coordinates": [box(2.0, 2.0, 2.4, 2.01)]}  # 44 km by 1 km
+    placed = cells(corridor, max_cells=20000)
+    assert 30 < len(placed.cells) < 120 and fills == [1]
+    assert fill_slots(read_shape(SQUARE, 100).polygons[0][0], RES) == pytest.approx(
+        4 * box_cells(read_shape(SQUARE, 100).polygons[0][0], RES), rel=0.02
+    )
