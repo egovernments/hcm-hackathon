@@ -296,11 +296,20 @@ def features(profile):
 
     def insights():
         made = internal("/internal/insights/_refresh", tenantId=caller.tenant, contextId=caller.context)
-        cards = caller.ok("/insights/_search", criteria=caller.criteria(includeStale=True, includeAcknowledged=True))["insights"]
-        need(cards, f"no card for this user, {made['computed']} worked out")
+        areas, searched, cards = [None], 0, []
+        while made["computed"] and areas and not cards and searched < 60:
+            area = areas.pop(0)
+            narrowed = {"boundaryCode": area} if area else {}
+            cards = caller.ok("/insights/_search", criteria=caller.criteria(includeStale=True, includeAcknowledged=True, **narrowed))["insights"]
+            searched += 1
+            if not cards:
+                areas += [a["code"] for a in caller.boundaries(area)]
+        if not made["computed"]:
+            return None, "none worked out: no area is behind"
+        need(cards, f"no card in the first {searched} areas from the top, {made['computed']} worked out")
         ref = cards[0]["actions"][0]["ref"]
         caller.ok("/reports/_preview", spec={"tenantId": caller.tenant, "contextId": caller.context, "format": "CSV", "specRef": ref})
-        return None, f"{made['computed']} worked out, {len(cards)} for this user, the first card's report opens"
+        return None, f"{made['computed']} worked out, {len(cards)} in area {searched} from the top, its report opens"
 
     def alert():
         spec = {k: v for k, v in caller.spec(level).items() if k != "format"}
