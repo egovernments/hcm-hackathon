@@ -14,6 +14,7 @@ import org.egov.calendar.service.CampaignTypeService;
 import org.egov.calendar.web.models.ClashType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.util.List;
 import java.util.Map;
@@ -73,7 +74,15 @@ class NotificationServiceTest {
 
     private void known(ClashRecord f, StoredCampaign... campaigns) {
         when(clashRepository.findByIds(List.of(f.id()))).thenReturn(List.of(f));
+        when(clashRepository.findOpenForCampaigns(any())).thenReturn(List.of(f));
         when(campaignRepository.findByIds(any())).thenReturn(List.of(campaigns));
+    }
+
+    /** The body of the one email written to this address. */
+    private String bodyTo(String to) {
+        ArgumentCaptor<EmailComposer.Text> text = ArgumentCaptor.forClass(EmailComposer.Text.class);
+        verify(outbox).write(any(), eq(to), text.capture(), any(), any(), any(), any());
+        return text.getValue().body();
     }
 
     @Test
@@ -85,13 +94,81 @@ class NotificationServiceTest {
     }
 
     @Test
-    void nothingStartedMeansNoLookupsButClearedFlagsAreForgotten() {
-        UUID cleared = UUID.randomUUID();
+    void nothingChangedMeansNoLookups() {
+        service.onFlags(List.of(), List.of(), List.of());
 
-        service.onFlags(List.of(), List.of(), List.of(cleared));
-
-        verify(emailRepository).forget(List.of(cleared));
         verifyNoInteractions(clashRepository, outbox);
+    }
+
+    @Test
+    void eachOwnerHearsOnlyAboutTheBestMatch() {
+        StoredCampaign a = campaign("SMC Jos North", "owner-a@example.org");
+        StoredCampaign b = campaign("Bednet Jos North", null);
+        StoredCampaign c = campaign("Polio Jos North", null);
+        ClashRecord best = flag(a, b, 88, "STRONG");
+        ClashRecord second = flag(a, c, 79, "GOOD");
+        when(clashRepository.findByIds(any())).thenReturn(List.of(best, second));
+        when(clashRepository.findOpenForCampaigns(any())).thenReturn(List.of(second, best));
+        when(campaignRepository.findByIds(any())).thenReturn(List.of(a, b, c));
+
+        service.onFlags(List.of(best.id(), second.id()), List.of(), List.of());
+
+        String body = bodyTo("owner-a@example.org");
+        assertThat(body).contains("Bednet Jos North").doesNotContain("Polio Jos North");
+        // the second match is not counted as told, so it can be sent when the best one clears
+        verify(emailRepository, never()).markNoticed(eq(second.id()), anyString(), anyString(), anyLong());
+    }
+
+    @Test
+    void onATieTheOneStillPlannedThenTheOneStartingSoonerIsTheBest() {
+        StoredCampaign a = campaign("SMC Jos North", "owner-a@example.org");
+        StoredCampaign confirmed = campaign("Confirmed partner", null).toBuilder().sourceSystem("MANUAL")
+                .ownerStage("CONFIRMED").startDate(a.getStartDate() - DAY).build();
+        StoredCampaign planned = campaign("Planned partner", null).toBuilder().sourceSystem("MANUAL")
+                .ownerStage("PLANNED").build();
+        ClashRecord withConfirmed = flag(a, confirmed, 75, "GOOD");
+        ClashRecord withPlanned = flag(a, planned, 75, "GOOD");
+        when(clashRepository.findByIds(any())).thenReturn(List.of(withConfirmed, withPlanned));
+        when(clashRepository.findOpenForCampaigns(any())).thenReturn(List.of(withConfirmed, withPlanned));
+        when(campaignRepository.findByIds(any())).thenReturn(List.of(a, confirmed, planned));
+
+        service.onFlags(List.of(withConfirmed.id(), withPlanned.id()), List.of(), List.of());
+
+        assertThat(bodyTo("owner-a@example.org")).contains("Planned partner").doesNotContain("Confirmed partner");
+    }
+
+    @Test
+    void whenTheBestMatchClearsTheNextBestIsSent() {
+        StoredCampaign a = campaign("SMC Jos North", "owner-a@example.org");
+        StoredCampaign b = campaign("Bednet Jos North", null);
+        StoredCampaign c = campaign("Polio Jos North", null);
+        ClashRecord cleared = flag(a, b, 88, "STRONG");
+        ClashRecord next = flag(a, c, 79, "GOOD");
+        when(clashRepository.findByIds(List.of(cleared.id()))).thenReturn(List.of(cleared));
+        when(clashRepository.findOpenForCampaigns(any())).thenReturn(List.of(next));
+        when(campaignRepository.findByIds(any())).thenReturn(List.of(a, c));
+
+        service.onFlags(List.of(), List.of(), List.of(cleared.id()));
+
+        verify(emailRepository).forget(List.of(cleared.id()));
+        assertThat(bodyTo("owner-a@example.org")).contains("Polio Jos North");
+    }
+
+    @Test
+    void aNewWeakerMatchIsNotSentWhileTheOwnerKnowsAboutABetterOne() {
+        StoredCampaign a = campaign("SMC Jos North", "owner-a@example.org");
+        StoredCampaign b = campaign("Bednet Jos North", null);
+        StoredCampaign c = campaign("Polio Jos North", null);
+        ClashRecord told = flag(a, b, 88, "STRONG");
+        ClashRecord weaker = flag(a, c, 70, "GOOD");
+        when(clashRepository.findByIds(any())).thenReturn(List.of(weaker));
+        when(clashRepository.findOpenForCampaigns(any())).thenReturn(List.of(told, weaker));
+        when(campaignRepository.findByIds(any())).thenReturn(List.of(a, b, c));
+        when(emailRepository.markNoticed(eq(told.id()), anyString(), anyString(), anyLong())).thenReturn(false);
+
+        service.onFlags(List.of(weaker.id()), List.of(), List.of());
+
+        verify(outbox, never()).write(any(), eq("owner-a@example.org"), any(), any(), any(), any(), any());
     }
 
     @Test

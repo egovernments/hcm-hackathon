@@ -98,7 +98,7 @@ already has. Unknown fields are ignored.
 | `startDate`, `endDate` | yes | epoch milliseconds; exact days are required (a month alone is not accepted) |
 | `boundaries[]` `{code, type}` **or** `areas[]` `{path}` | yes | HCM sends codes; partners send names, for example `{"path": ["Nigeria", "Plateau", "Jos North"]}`. Codes are looked up in the area list for `hierarchyType`. |
 | `hierarchyType` | with codes | for example `NIGERIA` or `ADMIN`; codes of the same place differ between hierarchies and clusters, names do not |
-| `stage` | no | Not needed: every campaign is `CONFIRMED` until it starts, then ongoing and completed from the dates. `PLANNED` is still accepted and counts as `CONFIRMED`. |
+| `stage` | no | The owner's answer before the campaign starts: `PLANNED` ("Planning": dates may still change) or `CONFIRMED` ("All planned", the default). Campaigns from HCM are always `CONFIRMED`. Ongoing and completed are worked out from the dates. A planned campaign has more room to change than a confirmed one. |
 | `seriesId` | no | rounds of one campaign share it and are never compared with each other (same owner only) |
 | `deliveryRules` (and their `cycles`) | no | accepted as HCM sends them and **ignored**. Only the campaign's start and end dates count. |
 | `id`, `sourceSystem` | on edit | leave the campaign itself out of the check; `sourceSystem` default `HCM` |
@@ -116,7 +116,8 @@ already has. Unknown fields are ignored.
 3. The two must share at least one area. Coarser campaigns are expanded to the areas under them.
 4. They must share a day, or have at most `windowDays` (14) between the end of one and the start of the other.
 5. Two settled campaigns (both confirmed, or both ongoing) with no shared day: nothing.
-6. **Score** = place `40 x shared areas / areas together` + dates `30 x shared days / days together` (no shared
+6. **Score** = place `40 x shared areas / areas of the smaller campaign` (a district campaign inside a region-wide
+   one gets all 40) + dates `30 x shared days / days together` (no shared
    day: `windowDays + 1 - gap`, at least 1) + campaign type `30` when the types are the same, else `0`. There is no
    list of types that go together. The weights are country settings (40/30/30 by default). Areas are compared at
    the finer level, using the area list; when it has nothing finer, at the level both have (`roughAreaMatch: true`).
@@ -138,7 +139,7 @@ The response has `checkBoundaryType`, `windowDays`, `flagFromPct`, `strongFromPc
 - `type`, `matchScore` (0-100), `strength` (`STRONG` or `GOOD`), `otherCampaign`;
 - `sharedBoundaries` (first 50, area keys or codes) and `sharedBoundaryCount`, `overlaps[]` or `gapDays`;
 - `reason` (the suggestion's first line), `reasonCode` and `reasonParams` (`score`, `strength`, `sharedDays`,
-  `sameType`, `datesMeet`, `gapDays`, `sharedAreas`, `areasTogether`, `areaLevel`);
+  `sameType`, `datesMeet`, `gapDays`, `sharedAreas`, `areasTogether`, `areasOfSmaller`, `areaLevel`);
 - `match`: how the score was worked out. `calculation` ("Place 40 x 2/2 = 40. Dates 30 x 5/7 = 21.43.
   Type 0 (different types). (40+21.43+0) / 100 = 61%."), `exactScore`, the parts, `sameType`, `campaignTypes`,
   `datesMeet`, and per
@@ -231,7 +232,7 @@ Both return:
 - `closedClashIds`: the flags this change closed.
 - `ClashCheck`: as `_check`; each result also carries a `clashId` and a `status`.
 
-`Campaign` includes `campaignType` and `campaignTypeName`, `stage` (CONFIRMED before it starts, then ONGOING and COMPLETED, from today's date),
+`Campaign` includes `campaignType` and `campaignTypeName`, `stage` (PLANNED or CONFIRMED before it starts, as its owner said, then ONGOING and COMPLETED, from today's date),
 `seriesId`, `country` (from the area list), `sourceKind` (`HCM`, `OTHER_PLATFORM`, `PAPER`) and `selfReported`.
 
 How HCM's status is read. **The action decides first**, because HCM Console's final Create sends
@@ -476,7 +477,7 @@ Rules 9 and 10 of "Hackathon Cases", and the brief's "at least one notification"
 
 | Who | Gets | When |
 |---|---|---|
-| Both owners (`ownerEmail`) | Their own percentages, the suggestion, the other team's contact, the calendar file | **once when a flag starts**: one email per owner address across all their campaigns, listing up to 3 flags, strongest first ("2 campaigns in Kinondoni may be worth a conversation", "and 2 more nearby") |
+| Both owners (`ownerEmail`) | Their own percentages, the suggestion, the other team's contact, the calendar file | **once when a flag starts**, for each campaign's **best match only** (highest score, then the other campaign still being planned, then the one that starts sooner). Other matches are not listed; when the best one clears, the next best is sent. One email per owner address across all their campaigns |
 | Both owners | "Now a strong match" | only when a good match becomes strong |
 | Both owners | A reminder | **once**, in the morning, when the earlier campaign starts within 7 days (`CALENDAR_REMINDER_DAYS_BEFORE`) |
 | Nobody | - | when a flag clears. A flag that clears and comes back is news again. |

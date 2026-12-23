@@ -102,7 +102,8 @@ public class CampaignMapper {
                 .sourceSystem(sourceSystem(d))
                 .externalId(externalId)
                 .campaignType(campaignType)
-                .ownerStage(org.egov.calendar.domain.Stage.ownerChoice(d.getStage()).name())
+                .ownerStage(org.egov.calendar.domain.Stage.ownerChoice(d.getStage(),
+                        org.egov.calendar.domain.SourceKind.of(sourceSystem(d))).name())
                 .seriesId(trimToNull(d.getSeriesId()))
                 .ownerEmail(d.getOwnerEmail() == null || d.getOwnerEmail().isBlank() ? null
                         : d.getOwnerEmail().trim().toLowerCase(Locale.ROOT))
@@ -156,7 +157,7 @@ public class CampaignMapper {
         String stage = c.getStatus() != null && (c.getStatus().equals("PLANNED") || c.getStatus().equals("ACTIVE")
                 || c.getStatus().equals("COMPLETED"))
                 ? org.egov.calendar.domain.Stage.on(today, day(c.getStartDate(), zone), day(c.getEndDate(), zone),
-                        org.egov.calendar.domain.Stage.ownerChoice(c.getOwnerStage())).name()
+                        org.egov.calendar.domain.Stage.ownerChoice(c.getOwnerStage(), kind)).name()
                 : null;
         return CalendarCampaign.builder()
                 .campaignType(c.getCampaignType())
