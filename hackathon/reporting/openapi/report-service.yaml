@@ -1861,7 +1861,7 @@ paths:
       operationId: searchContext
       summary: Get the caller's resolved scope per campaign
       description: |
-        One entry per campaign the caller is assigned to: role, boundary roots, allowed features, templates, formats, channels and limits.
+        One entry per campaign the caller's area covers: role, boundary roots, allowed features, templates, formats, channels and limits.
         The UI uses it to decide what to show. The server enforces the same values on every call.
       requestBody:
         required: true
@@ -1916,6 +1916,51 @@ paths:
                           previewSampleRows: 5
                           notificationPollSeconds: 60
                     totalCount: 1
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /meta/boundaries/_search:
+    post:
+      tags: [Meta]
+      operationId: searchBoundaries
+      summary: Search the areas below a boundary
+      description: |
+        Returns the direct children of `parentCode` in the campaign, with a label in the requested locale. Without `parentCode` it returns the caller's own boundary roots.
+        A parent outside the caller's scope answers `OUT_OF_SCOPE`. A missing label falls back to the code.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BoundarySearchRequest' }
+            examples:
+              districtsOfProvince:
+                summary: The districts below a province
+                value:
+                  RequestInfo: { apiId: hcm-report-ui, ver: '1.0', msgId: msg-boundaries-01 }
+                  criteria:
+                    tenantId: demo
+                    contextId: CMP-DEMO-01
+                    parentCode: BND_PROVINCE_A
+                    locale: en_IN
+                  limit: 100
+                  offset: 0
+      responses:
+        '200':
+          description: One page of boundaries, ordered by code.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BoundarySearchResponse' }
+              examples:
+                districtsOfProvince:
+                  summary: Two districts
+                  value:
+                    ResponseInfo: { apiId: hcm-report-ui, ver: '1.0', msgId: msg-boundaries-01, resMsgId: res-boundaries-01, status: successful }
+                    boundaries:
+                      - { code: BND_DISTRICT_A1, type: DISTRICT, label: District A1 }
+                      - { code: BND_DISTRICT_A2, type: DISTRICT, label: District A2 }
+                    totalCount: 2
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '500': { $ref: '#/components/responses/InternalError' }
@@ -2442,7 +2487,7 @@ components:
       pattern: '^[a-z][a-z0-9.]*$'
     ContextId:
       type: string
-      description: Campaign identifier, the campaign number in HCM.
+      description: Campaign identifier from `meta/context/_search`. In HCM it is the id of the campaign's root project. Treat it as opaque.
       minLength: 1
       maxLength: 64
     BoundaryCode:
@@ -3621,6 +3666,7 @@ components:
       properties:
         tenantId: { $ref: '#/components/schemas/TenantId' }
         contextId: { $ref: '#/components/schemas/ContextId' }
+        campaignName: { type: string, description: "Name to show in the campaign picker." }
         campaignType: { type: string }
         campaignStartDate: { type: string, format: date }
         campaignEndDate: { type: string, format: date, description: "Repeating schedules stop here. Read again at each due time." }
@@ -3630,7 +3676,7 @@ components:
           required: [code, scopeLevel, personalData, historyVisibility]
           properties:
             code: { type: string }
-            scopeLevel: { type: string, description: "Boundary type the role works at." }
+            scopeLevel: { type: string, description: "Boundary type of the area the caller sees." }
             personalData: { type: boolean, description: "Whether masked columns may be shown." }
             historyVisibility: { type: string, enum: [OWN, SCOPE] }
         boundaryRoots:
@@ -3696,6 +3742,37 @@ components:
           type: array
           items: { $ref: '#/components/schemas/ResolvedContext' }
         totalCount: { $ref: '#/components/schemas/TotalCount' }
+    BoundarySearchRequest:
+      type: object
+      required: [RequestInfo, criteria]
+      properties:
+        RequestInfo: { $ref: '#/components/schemas/RequestInfo' }
+        criteria:
+          type: object
+          required: [tenantId, contextId]
+          properties:
+            tenantId: { $ref: '#/components/schemas/TenantId' }
+            contextId: { $ref: '#/components/schemas/ContextId' }
+            parentCode: { $ref: '#/components/schemas/BoundaryCode' }
+            locale: { type: string, pattern: '^[a-z]{2}_[A-Z]{2}$', description: "Locale of the labels. The deployment's default when absent." }
+        limit: { $ref: '#/components/schemas/Limit' }
+        offset: { $ref: '#/components/schemas/Offset' }
+    BoundarySearchResponse:
+      type: object
+      required: [ResponseInfo, boundaries, totalCount]
+      properties:
+        ResponseInfo: { $ref: '#/components/schemas/ResponseInfo' }
+        boundaries:
+          type: array
+          items: { $ref: '#/components/schemas/Boundary' }
+        totalCount: { $ref: '#/components/schemas/TotalCount' }
+    Boundary:
+      type: object
+      required: [code, type, label]
+      properties:
+        code: { $ref: '#/components/schemas/BoundaryCode' }
+        type: { type: string }
+        label: { type: string, description: "Text in the requested locale, or the code when there is none." }
     AuditAction:
       type: string
       enum: [REPORT_CREATED, REPORT_DOWNLOADED, REPORT_SHARED, REPORT_CANCELLED, LARGE_REPORT_ACKNOWLEDGED, SCOPE_REFUSED, SCHEDULE_CREATED, SCHEDULE_CANCELLED, TEMPLATE_CREATED, CHAT_TURN, INSIGHT_ACKNOWLEDGED, ALERT_CREATED, ALERT_CANCELLED, ALERT_FIRED]
