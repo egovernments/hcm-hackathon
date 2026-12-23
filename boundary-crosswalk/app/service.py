@@ -216,6 +216,9 @@ class _Call:
         if subject.rootProjectId:
             projects = all_projects(self._projects([subject.rootProjectId], True))
         else:
+            most = self.service.settings.max_campaign_project_ids
+            if len(subject.projectIds) > most:
+                raise invalid(f"a campaign can list at most {most} project ids")
             projects = self._projects(list(dict.fromkeys(subject.projectIds)), False)
         tree, type_from = self._tree_of(subject.hierarchyType, projects)
         return campaign_footprint(tree, projects, subject.rootProjectId, subject.label, type_from)

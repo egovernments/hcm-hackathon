@@ -146,3 +146,15 @@ def test_a_campaign_needs_exactly_one_of_root_or_ids():
     for subject in ({"kind": "campaign"}, {**BEDNETS, "projectIds": ["bn-birch"]}):
         with pytest.raises(ValueError, match="either rootProjectId or projectIds"):
             FootprintRequest(tenantId=TENANT, subject=subject)
+
+
+def test_a_campaign_cannot_list_more_project_ids_than_the_setting_allows():
+    service, source = make({"MAX_CAMPAIGN_PROJECT_IDS": "2"}, source_type=CheckedSource)
+    source.projects = None  # any project search would fail the test: the check comes first
+    subject = {"kind": "campaign", "projectIds": ["a", "b", "c"], "hierarchyType": "HEALTH"}
+    with pytest.raises(CrosswalkError, match="at most 2 project ids") as error:
+        footprint(service, subject)
+    assert error.value.status == 422
+    for bad in ("", "x" * 129):
+        with pytest.raises(ValueError):
+            FootprintRequest(tenantId=TENANT, subject={"kind": "campaign", "projectIds": [bad]})

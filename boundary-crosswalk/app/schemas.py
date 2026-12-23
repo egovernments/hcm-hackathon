@@ -28,7 +28,8 @@ class CampaignSubject(BaseModel):
 
     kind: Literal["campaign"]
     rootProjectId: str | None = Field(default=None, min_length=1, max_length=128)
-    projectIds: list[str] | None = Field(default=None, min_length=1)
+    # How many ids are allowed is a setting, checked by the service before any HCM call.
+    projectIds: list[Annotated[str, Name]] | None = Field(default=None, min_length=1)
     hierarchyType: str | None = Field(default=None, min_length=1, max_length=128)
     label: str | None = Field(default=None, min_length=1, max_length=128)
 

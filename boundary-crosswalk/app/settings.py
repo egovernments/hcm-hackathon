@@ -39,6 +39,7 @@ class Settings:
     tree_cache_seconds: float
     tree_cache_max_trees: int
     max_subjects: int
+    max_campaign_project_ids: int
     max_atoms_returned: int
     log_level: str
 
@@ -74,6 +75,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         tree_cache_seconds=_positive(values, "TREE_CACHE_SECONDS", float),
         tree_cache_max_trees=_positive(values, "TREE_CACHE_MAX_TREES"),
         max_subjects=_positive(values, "MAX_SUBJECTS"),
+        max_campaign_project_ids=_positive(values, "MAX_CAMPAIGN_PROJECT_IDS"),
         max_atoms_returned=_positive(values, "MAX_ATOMS_RETURNED"),
         log_level=values["LOG_LEVEL"].upper(),
     )

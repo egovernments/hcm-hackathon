@@ -156,6 +156,7 @@ All settings come from the environment; `defaults.env` holds the non-secret defa
 | `PROJECT_SEARCH_PATH`, `PROJECT_SEARCH_LIMIT` | The project search, and the most ids sent in one call. |
 | `TREE_CACHE_SECONDS`, `TREE_CACHE_MAX_TREES` | How long a loaded tree is kept, and how many. |
 | `MAX_SUBJECTS` | Most subjects in one `/compare`. |
+| `MAX_CAMPAIGN_PROJECT_IDS` | Most project ids one campaign subject may list. |
 | `MAX_ATOMS_RETURNED` | Most atoms listed in one response when `includeAtoms` is set. |
 | `PORT` | Port the container listens on. |
 
