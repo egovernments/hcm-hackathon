@@ -394,7 +394,8 @@ Sources, checked against the user's own messages on 2026-12-23: **BRIEF** = the 
 | 2026-12-23 | Campaign start date, days, time zone and meeting time come from the campaign JSON file, not MDMS. Whether to read dates from the HCM project service or a second MDMS schema is open. | UNTRACED; open |
 | 2026-12-23 | The old NBA DAG is removed: `dags/supervisor_nba/`, `supervisor_nba_daily.py`, `persister/supervisor-nba-persister.yml` and their two test files. `supervisor_next_best_action_daily` is the only NBA DAG; `recommendation-engine` has no schedule until the team picks one. | USER |
 | 2026-12-23 | The console's severity rulesets page edits the campaign's ruleset of `recommendation-engine` (MDMS `HCM.NBA_RULES`), not the `insights-engine` one. Default rules are defined per campaign type. | USER |
-| 2026-12-23 | The page makes the campaign's copy of the default itself when none exists, and refuses to save over a newer version. | CLAUDE |
+| 2026-12-23 | A campaign configured for the first time shows its type's default rules; the first save makes them the campaign's own ruleset, also when nothing was changed. | USER; saving without a change is CLAUDE |
+| 2026-12-23 | The page refuses to save over a newer version. | CLAUDE |
 | 2026-12-23 | Superset and the app use `nba.recommendation` of `recommendation-engine/`. It gets the limit of the rule and a mark for solved problems, as the `insights` table has. | USER (bhaswatmandal-egov); to agree with the owner of `insights` |
 | 2026-12-23 | A solved problem gets no row of its own: the view `nba.action_list` works it out from the saved lists. | CLAUDE: to be confirmed |
 

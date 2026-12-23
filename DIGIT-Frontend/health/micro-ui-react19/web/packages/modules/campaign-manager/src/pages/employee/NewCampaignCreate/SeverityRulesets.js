@@ -75,7 +75,8 @@ const RulesetForm = ({ loaded, tr }) => {
     setErrors(found);
     if (Object.values(found).some(Boolean)) return setToast({ type: "error", label: tr(K.FIX_ERRORS) });
     const changed = applyForm(record.data, form);
-    if (changed === record.data) return setToast({ type: "info", label: tr(K.NO_CHANGES) });
+    // The first save makes the campaign's own ruleset, also when the default rules are kept as they are.
+    if (record.id && changed === record.data) return setToast({ type: "info", label: tr(K.NO_CHANGES) });
     setIsSaving(true);
     try {
       const saved = await saveRuleset(record, changed);
