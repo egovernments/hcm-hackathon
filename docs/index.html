@@ -10,7 +10,8 @@
 :root{
  --ground:#FFD400;--surface:#FFE45C;--ink:#111111;--muted:#5C4408;--faint:#6B5F33;
  --line:#111111;--line-soft:rgba(17,17,17,.22);
- --live:#111111;--live-on:#FFD400;--podium:#D69700;
+ --live:#111111;--live-on:#FFD400;--podium2:#C28700;--podium3:#EFC14E;
+ --maxed:#0B4A2E;--maxed-lead:#5FD39B;--t1:#15804F;--t2:#24559E;--t3:#8A3214;--t4:#6B3FA0;--t-on:#FFFFFF;
  --recent:#0F5C3A;--earlier:#5C4408;--quiet:#6B5F33;
  --hot:#8A3214;
  --sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
@@ -18,13 +19,15 @@
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
  --ground:#111111;--surface:#1C1C1A;--ink:#F7F3E8;--muted:#C9BE93;--faint:#8A8370;
  --line:#FFD400;--line-soft:rgba(255,212,0,.28);
- --live:#FFD400;--live-on:#111111;--podium:#5C4A10;
+ --live:#FFD400;--live-on:#111111;--podium2:#7A6112;--podium3:#3F330C;
+ --maxed:#5FD39B;--maxed-lead:#0B4A2E;--t1:#1E9E63;--t2:#4D85D4;--t3:#D4653C;--t4:#9B72D9;--t-on:#111111;
  --recent:#5FD39B;--earlier:#E0B44A;--quiet:#8A8370;
  --hot:#F08A63}}
 :root[data-theme="dark"]{
  --ground:#111111;--surface:#1C1C1A;--ink:#F7F3E8;--muted:#C9BE93;--faint:#8A8370;
  --line:#FFD400;--line-soft:rgba(255,212,0,.28);
- --live:#FFD400;--live-on:#111111;--podium:#5C4A10;
+ --live:#FFD400;--live-on:#111111;--podium2:#7A6112;--podium3:#3F330C;
+ --maxed:#5FD39B;--maxed-lead:#0B4A2E;--t1:#1E9E63;--t2:#4D85D4;--t3:#D4653C;--t4:#9B72D9;--t-on:#111111;
  --recent:#5FD39B;--earlier:#E0B44A;--quiet:#8A8370;
  --hot:#F08A63}
 body{margin:0;background:var(--ground);color:var(--ink);font-family:var(--sans);
@@ -58,6 +61,12 @@ h1{font-size:34px;font-weight:850;letter-spacing:-.03em;line-height:1;margin:3px
 .tile{border:2.5px solid var(--line);border-radius:10px;padding:13px 15px;
  background:var(--surface)}
 .tile.fill{background:var(--live);border-color:var(--live);color:var(--live-on)}
+/* Four stable metrics that never reorder -- categorical, so fixed hues. */
+.tile.c1,.tile.c2,.tile.c3,.tile.c4{color:var(--t-on)}
+.tile.c1{background:var(--t1);border-color:var(--t1)}
+.tile.c2{background:var(--t2);border-color:var(--t2)}
+.tile.c3{background:var(--t3);border-color:var(--t3)}
+.tile.c4{background:var(--t4);border-color:var(--t4)}
 .tile .v{font-size:32px;font-weight:850;letter-spacing:-.03em;line-height:1;
  font-variant-numeric:tabular-nums}
 .tile .k{font-size:11.5px;font-weight:650;margin-top:3px}
@@ -71,7 +80,10 @@ ul,ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:
 /* Rank is ordinal, so the podium is one hue in monotone steps -- lead, podium,
    plain -- not a hue per position. Colour by position would repaint rows on
    every scoring run and say nothing a reader could learn. */
-.lb.podium{background:var(--podium);border-width:3px}
+/* Four ordinal steps, so 2nd and 3rd stop reading as a tie. */
+.lb.podium{border-width:3px}
+.lb.silver{background:var(--podium2)}
+.lb.bronze{background:var(--podium3)}
 .lb .rk{font-weight:850;font-size:20px;min-width:2.5em;font-variant-numeric:tabular-nums;
  display:inline-flex;align-items:baseline;gap:.18em}
 /* Direction is the glyph, not the colour: these rows sit on four different
@@ -85,11 +97,20 @@ ul,ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:
 .lb .next b{font-weight:800}
 .lb .tot{font-family:var(--mono);font-weight:850;font-size:20px;
  font-variant-numeric:tabular-nums}
-.lb .tot small{font-size:.5em;opacity:.55;font-weight:700}
+.lb .tot small{font-size:.5em;opacity:.68;font-weight:700}
 .bars{display:flex;gap:6px;flex:none;margin-right:12px}
 .bars div{width:42px}
-.bars span{display:block;height:7px;background:currentColor;border-radius:2px;opacity:.28}
+.bars span{display:block;height:7px;background:currentColor;border-radius:2px;opacity:.55}
+/* "Not counted" must not look like "scored zero" -- they are opposite claims.
+   A fainter fill cannot carry that, so the empty slot changes shape instead. */
+.bars .nc span{background:none;border:1.5px dashed currentColor;opacity:.6}
 .bars i{display:block;height:7px;background:currentColor;border-radius:2px;margin-top:-7px}
+/* Two steps, not one: rows run from #FFE45C to #111111 and no single green
+   clears 3:1 at both ends. Shape still carries the other two states. */
+.bars .max i{background:var(--maxed)}
+/* The lead row inverts its ground, so the green inverts with it: the dark
+   step reads 1.83:1 on black and the light step 1.30:1 on yellow. */
+.lb.lead .bars .max i{background:var(--maxed-lead)}
 .bars em{display:block;font-size:8px;font-style:normal;opacity:.7;margin-top:3px;
  text-align:center;text-transform:uppercase;letter-spacing:.01em}
 .lb .flag{font-size:11px;font-weight:800;color:var(--hot);white-space:nowrap}
@@ -187,6 +208,7 @@ body.tv .bars div{width:calc(3.4*var(--u))}
 body.tv .bars span,body.tv .bars i{height:calc(.5*var(--u))}
 body.tv .bars i{margin-top:calc(-.5*var(--u))}
 body.tv .bars em{font-size:calc(.56*var(--u))}
+body.tv .bars .nc span{border-width:calc(.11*var(--u))}
 body.tv .unranked{font-size:calc(1.1*var(--u))}
 body.tv.show-board #list,body.tv.show-board #h-teams{display:none}
 body.tv:not(.show-board) #board,body.tv:not(.show-board) #h-board{display:none}
@@ -351,13 +373,13 @@ function render(){
     `${teams.length - n.quiet} of ${teams.length} teams pushed in the last 12 hours.`;
 
   document.getElementById("tiles").innerHTML = `
-    <div class="tile fill"><div class="v">${n.live}</div>
+    <div class="tile c1"><div class="v">${n.live}</div>
       <div class="k">CODING RIGHT NOW</div></div>
-    <div class="tile"><div class="v">${n.live + n.recent}</div>
+    <div class="tile c2"><div class="v">${n.live + n.recent}</div>
       <div class="k">PUSHED IN LAST 2 HOURS</div></div>
-    <div class="tile"><div class="v">${total}</div>
+    <div class="tile c3"><div class="v">${total}</div>
       <div class="k">COMMITS THIS HACKATHON</div></div>
-    <div class="tile"><div class="v">${loc.toLocaleString()}</div>
+    <div class="tile c4"><div class="v">${loc.toLocaleString()}</div>
       <div class="k">LINES WRITTEN</div></div>`;
 
   document.getElementById("list").innerHTML = teams.map(t => {
@@ -445,13 +467,13 @@ function renderBoard(){
       const pct = a.max ? Math.round(100*a.score/a.max) : 0;
       const title = a.max ? `${label}: ${a.score}/${a.max} — ${a.note||""}`
                           : `${label}: ${a.note||"not counted"}`;
-      return `<div title="${esc(title)}"><span></span>
-        <i style="width:${pct}%${a.max?"":";opacity:.15"}"></i><em>${esc(label)}</em></div>`;
+      return `<div class="${!a.max?"nc":a.score>=a.max?"max":""}" title="${esc(title)}"><span></span>
+        <i style="width:${pct}%"></i><em>${esc(label)}</em></div>`;
     }).join("");
     const flag = t.flags && t.flags.length
       ? `<span class="flag" title="${esc(t.flags.map(f=>f.what+" in "+f.file).join("; "))}">
            ⚑ ${t.flags.length} to review</span>` : "";
-    return `<li class="lb${t.rank===1?" lead":t.rank<=3?" podium":""}">
+    return `<li class="lb${t.rank===1?" lead":t.rank===2?" podium silver":t.rank===3?" podium bronze":""}">
       <span class="rk">${t.rank}${(() => {
         const d = t.delta || 0;
         if (!d) return "";
