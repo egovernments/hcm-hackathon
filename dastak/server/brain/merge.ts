@@ -7,6 +7,7 @@
 import type { VisitResult } from '../../contracts';
 import type { BrainTenantConfig, SopStep } from './config';
 import type { RawIndividual, RawModelResult } from './schema';
+import { nameInOtherScript } from './latin';
 import { numberWord } from './wording';
 
 export function normWords(s: string): string {
@@ -96,7 +97,9 @@ export function mergeWithPrevious(
   const correction = correctedCount(raw, transcript);
   const before = previous?.individuals ?? [];
   const known = new Set(before.map((p) => normWords(p.name)).filter(Boolean));
-  const heard = (name: string) => known.has(normWords(name)) || nameSaid(words, name);
+  // A name the recogniser wrote in another script is matched by its sound.
+  const said = (name: string) => nameSaid(words, name) || nameInOtherScript(transcript, name);
+  const heard = (name: string) => known.has(normWords(name)) || said(name);
 
   let individuals: RawIndividual[] = raw.individuals.map((p) => ({
     ...p,
@@ -132,7 +135,7 @@ export function mergeWithPrevious(
   const delivery = raw.delivery.map((line) => ({
     ...line,
     recipientName:
-      line.recipientName && nameSaid(words, line.recipientName) ? line.recipientName : null,
+      line.recipientName && said(line.recipientName) ? line.recipientName : null,
   }));
   for (const old of previous?.delivery ?? []) {
     const index = matched.get(old.individualIndex);
@@ -140,6 +143,7 @@ export function mergeWithPrevious(
     const line = delivery.find((d) => d.individualIndex === index);
     if (!line) {
       delivery.push({
+        absentQuote: null,
         referralQuote: null,
         packGiven: old.packGiven ?? null,
         individualIndex: index,
@@ -154,6 +158,16 @@ export function mergeWithPrevious(
     line.packGiven ??= old.packGiven ?? null;
     line.refusalReason ??= old.refusalReason ?? null;
     line.recipientName ??= old.recipientName ?? null;
+  }
+
+  // Absent only on the transcript's word that the child is not at home. Without
+  // it the child is taken as present with nothing said yet, which blocks.
+  for (const line of delivery) {
+    if (line.status !== 'absent' || quoted(transcript, line.absentQuote ?? '')) continue;
+    const wasAbsent = (previous?.delivery ?? []).some(
+      (old) => old.status === 'absent' && matched.get(old.individualIndex) === line.individualIndex,
+    );
+    if (!wasAbsent) line.status = 'pending';
   }
 
   const eligibility = raw.eligibility.map((e) => ({ ...e }));
@@ -252,9 +266,35 @@ export function openSteps(previous: VisitResult | undefined, config: BrainTenant
     .filter((step) => step.ifMissed === 'blocking' && open.has(step.item));
 }
 
+/**
+ * Children whose fever answer the visit still needs: every child under five
+ * who is at home and not refused or referred. `children` is every child known.
+ */
+export function feverNeeded(raw: RawModelResult, children: number[]): number[] {
+  const exempt = new Set(
+    raw.delivery
+      .filter((d) => d.status !== 'delivered' && d.status !== 'pending')
+      .map((d) => d.individualIndex),
+  );
+  return children.filter((i) => !exempt.has(i));
+}
+
+/** Of those, the ones whose fever is unknown: not asked, or asked and not answered. */
+export function feverUnknown(raw: RawModelResult, children: number[]): number[] {
+  return feverNeeded(raw, children).filter(
+    (i) => !raw.eligibility.some((e) => e.individualIndex === i && e.fever !== null),
+  );
+}
+
 /** Whether the merged visit now holds what an open step was asking for. */
 export function stepSupplied(step: SopStep, raw: RawModelResult, transcript: string): boolean {
   const report = raw.sop.find((s) => s.id === step.id);
+  if (step.needs === 'eligibility') {
+    // Nobody left to ask about, or the answer was really said.
+    const children = [...new Set([...raw.delivery, ...raw.eligibility].map((l) => l.individualIndex))];
+    if (feverNeeded(raw, children).length === 0) return true;
+    if (feverUnknown(raw, children).length > 0) return false;
+  }
   if (report?.status !== 'covered' || !quoted(transcript, report.quote)) return false;
 
   const lines = (status: string) => raw.delivery.filter((d) => d.status === status);
@@ -263,13 +303,6 @@ export function stepSupplied(step: SopStep, raw: RawModelResult, transcript: str
   if (step.needs === 'recipientName') {
     const dosed = lines('delivered');
     return dosed.length === 0 || dosed.some((d) => d.recipientName);
-  }
-  if (step.needs === 'eligibility') {
-    return lines('delivered').every((d) =>
-      raw.eligibility.some(
-        (e) => e.individualIndex === d.individualIndex && (e.sick !== null || e.fever !== null),
-      ),
-    );
   }
   return true;
 }

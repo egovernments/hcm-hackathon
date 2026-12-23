@@ -45,7 +45,7 @@ import { distanceMetres } from './geo';
 import { hcmPost } from './http';
 import { dateOfBirthFromAge, HCM_PATHS, LiveHcmClient, metresToSearchRadiusKm } from './live';
 import { clientRef, DASTAK_PREFIX, REF_SUFFIX } from './refs';
-import { symptomForReason } from './write';
+import { symptomForReason, TASK_STATUS_BY_LINE } from './write';
 import { FixtureHcmClient } from './fixture';
 import { getHcmClient, resetHcmClient } from './index';
 import { analyseLogDetail, spokenLines } from '../brain';
@@ -503,7 +503,8 @@ async function phaseOffline(): Promise<void> {
       scenario: { id: 'normal_delivery', confidence: 1 },
       sop: [],
       delivery: [{ individualIndex: 1, product: 'SPAQ 2', status: 'delivered' }],
-      eligibility: [],
+      // Fever answered: confirm refuses a dose for a child it was never asked about.
+      eligibility: [{ individualIndex: 1, sick: false, fever: false, spaqRecently: false }],
       gaps: [],
       hcmOutcome: 'delivered',
       allClear: true,
@@ -1440,6 +1441,51 @@ async function phaseB(state: SmokeState, project: SmcProject): Promise<void> {
     }
   });
 
+  await check('e. (6) which no-resource statuses the sandbox can read at all', async () => {
+    // A status the sandbox's own enum does not hold is read as null and
+    // answered "status must not be null" - which is how an absent child failed
+    // to save on 23 Dec. Each status below is in the sandbox's no-resource
+    // list, so sending it WITH a resource is always rejected and never writes:
+    // TASK_NOT_ALLOWED means the status was understood, NotNull that it was not.
+    assert(productVariantId, 'no product variant to send');
+    const candidates = [
+      'BENEFICIARY_REFUSED',
+      'BENEFICIARY_ABSENT',
+      'NOT_ADMINISTERED',
+      'ADMINISTRATION_FAILED',
+      'CLOSED_HOUSEHOLD',
+      'BENEFICIARY_DIED',
+      'BENEFICIARY_MIGRATED',
+    ] as const;
+    const known: string[] = [];
+    const unknown: string[] = [];
+    for (const status of candidates) {
+      try {
+        await client.createTask({
+          clientReferenceId: clientRef(VISIT_ID, 'ptprobe'),
+          projectId: target.id,
+          projectBeneficiaryClientReferenceId: targetRefs.beneficiary,
+          ...(beneficiaryId ? { projectBeneficiaryId: beneficiaryId } : {}),
+          status,
+          actualStartDate: Date.now(),
+          resources: [{ productVariantId, quantity: 0, isDelivered: false }],
+          lat: DOOR.lat,
+          lng: DOOR.lng,
+        });
+        throw new Error(`${status} with a resource was ACCEPTED`);
+      } catch (err) {
+        const code = err instanceof HcmError ? err.code : undefined;
+        if (code === 'TASK_NOT_ALLOWED') known.push(status);
+        else if (code?.startsWith('NotNull')) unknown.push(status);
+        else throw err;
+      }
+    }
+    const absent = TASK_STATUS_BY_LINE.absent ?? 'no task';
+    const found = `readable: ${known.join(', ') || 'none'}; NOT readable: ${unknown.join(', ') || 'none'}`;
+    assert(known.includes(absent), `an absent child is sent as ${absent}, which the sandbox cannot read. ${found}`);
+    return `${found}; an absent child is sent as ${absent}`;
+  });
+
   log('\nPHASE B - the age band at its edge');
 
   await check('a child of exactly 11 months: which band does the campaign put them in?', async () => {
@@ -1653,6 +1699,7 @@ const PHASE_C_FIXTURES = [
   'h01_normal_delivery_sop_followed',
   'h03_refusal_sop_followed',
   'h07_health_case_sop_followed',
+  'h10_child_absent',
   'h11_mixed_ages',
 ] as const;
 
@@ -1876,12 +1923,7 @@ async function phaseC(state: SmokeState): Promise<void> {
         }
 
         assert(task, `${who} (${line.status}) has no task in HCM`);
-        const wantedStatus =
-          line.status === 'delivered'
-            ? 'ADMINISTRATION_SUCCESS'
-            : line.status === 'refused'
-              ? 'BENEFICIARY_REFUSED'
-              : 'BENEFICIARY_ABSENT';
+        const wantedStatus = TASK_STATUS_BY_LINE[line.status];
         assert(
           task.status === wantedStatus,
           `${who}: task status is ${task.status}, expected ${wantedStatus}`,

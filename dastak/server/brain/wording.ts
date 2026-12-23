@@ -35,7 +35,8 @@ const NOT_A_NAME = /\b(give|dose|doses|medicine|tablets?|fever|sick|spaq)\b/i;
 /** The name if it is safe to read aloud as a name, else "". */
 export function safeName(name: string): string {
   const n = name.trim().replace(/\s+/g, ' ');
-  if (!/^\p{L}[\p{L}\p{M} .'’-]{0,39}$/u.test(n)) return '';
+  // Latin letters only: a name in another script is never read aloud.
+  if (!/^\p{Script=Latin}[\p{Script=Latin} .'’-]{0,39}$/u.test(n)) return '';
   if (n.split(' ').length > 3 || NOT_A_NAME.test(n)) return '';
   return n;
 }

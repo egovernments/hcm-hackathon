@@ -1,8 +1,8 @@
 /**
- * The shape Claude must return, and the parser that refuses anything else.
+ * The facts the rules work on, and the parser that refuses anything else.
  *
- * The JSON schema is sent as `output_config.format`, so the API already
- * constrains the output. `parseModelOutput` still validates by hand: the eval
+ * Claude writes a compact form of this (compact.ts), which the API constrains
+ * with a JSON schema; it is expanded and then validated here by hand: the eval
  * and the round-2 merge depend on the parsed object being exactly right, a
  * refusal or truncation can still produce junk, and the unit tests need to
  * exercise the contract without an API key.
@@ -29,7 +29,11 @@ export interface RawDeliveryLine {
   individualIndex: number;
   /** "SPAQ 1" (3-11 months), "SPAQ 2" (12-59 months), or "" when not due. */
   product: string;
-  status: 'delivered' | 'refused' | 'absent' | 'referred' | 'not_due';
+  /**
+   * `pending`: the child is at home and no dose, refusal or referral was said.
+   * It never leaves the brain: the rules turn it into a blocking gap.
+   */
+  status: 'delivered' | 'refused' | 'absent' | 'referred' | 'not_due' | 'pending';
   referralReason: 'child_sick' | 'child_vomiting' | 'allergic_reaction' | null;
   refusalReason: string | null;
   recipientName: string | null;
@@ -37,6 +41,8 @@ export interface RawDeliveryLine {
   referralQuote: string | null;
   /** The pack actually handed over, as said or seen; never inferred from age. */
   packGiven: string | null;
+  /** Transcript words saying the child is not at home; needed with absent. */
+  absentQuote: string | null;
 }
 
 export interface RawEligibility {
@@ -71,155 +77,14 @@ export interface RawModelResult {
 
 const OUTCOMES = ['delivered', 'refused', 'referred', 'closed', 'ineligible'] as const;
 const SOP_STATUSES = ['covered', 'partial', 'missed'] as const;
-const DELIVERY_STATUSES = ['delivered', 'refused', 'absent', 'referred', 'not_due'] as const;
+const DELIVERY_STATUSES = ['delivered', 'refused', 'absent', 'referred', 'not_due', 'pending'] as const;
 const REFERRAL_REASONS = ['child_sick', 'child_vomiting', 'allergic_reaction'] as const;
-
-/** JSON schema for `output_config.format`. Mirrors RawModelResult exactly. */
-export const MODEL_OUTPUT_SCHEMA = {
-  type: 'object',
-  additionalProperties: false,
-  required: [
-    'household',
-    'individuals',
-    'scenario',
-    'sop',
-    'delivery',
-    'eligibility',
-    'photos',
-    'hcmOutcome',
-  ],
-  properties: {
-    household: {
-      type: 'object',
-      additionalProperties: false,
-      required: ['headName', 'memberCount', 'landmark', 'memberCountCorrection'],
-      properties: {
-        headName: { type: 'string', description: 'Head of household name as spoken; "" if never heard.' },
-        memberCount: { type: 'integer', description: 'People living in the household; 0 if never heard.' },
-        landmark: { type: 'string', description: 'Any spoken landmark; "" if none.' },
-        memberCountCorrection: {
-          anyOf: [
-            {
-              type: 'object',
-              additionalProperties: false,
-              required: ['count', 'quote'],
-              properties: { count: { type: 'integer' }, quote: { type: 'string' } },
-            },
-            { type: 'null' },
-          ],
-        },
-      },
-    },
-    individuals: {
-      type: 'array',
-      items: {
-        type: 'object',
-        additionalProperties: false,
-        required: ['name', 'isHead', 'ageYears', 'gender', 'relationship'],
-        properties: {
-          name: { type: 'string', description: 'Given name as spoken; "" if a person was described but never named.' },
-          isHead: { type: 'boolean' },
-          ageYears: {
-            type: ['number', 'null'],
-            description: 'Age in years, fractional for infants (7 months = 0.58). null when never stated.',
-          },
-          gender: {
-            anyOf: [
-              { type: 'string', enum: ['MALE', 'FEMALE', 'OTHER', 'TRANSGENDER'] },
-              { type: 'null' },
-            ],
-          },
-          relationship: { type: ['string', 'null'], description: 'Relationship to the head, as spoken.' },
-        },
-      },
-    },
-    scenario: {
-      type: 'object',
-      additionalProperties: false,
-      required: ['id', 'confidence'],
-      properties: {
-        id: { type: 'string', description: 'One of the configured sopScenarios ids.' },
-        confidence: { type: 'number', description: '0 to 1.' },
-      },
-    },
-    sop: {
-      type: 'array',
-      description: 'One entry per SOP step of the chosen scenario.',
-      items: {
-        type: 'object',
-        additionalProperties: false,
-        required: ['id', 'status', 'quote'],
-        properties: {
-          id: { type: 'string', description: 'The step id from the scenario.' },
-          status: { type: 'string', enum: [...SOP_STATUSES] },
-          quote: { type: 'string', description: 'Exact transcript words showing it was done; "" if not.' },
-        },
-      },
-    },
-    delivery: {
-      type: 'array',
-      description: 'One line per child under 5, in individuals[] order.',
-      items: {
-        type: 'object',
-        additionalProperties: false,
-        required: [
-          'individualIndex',
-          'product',
-          'status',
-          'referralReason',
-          'refusalReason',
-          'recipientName',
-          'referralQuote',
-          'packGiven',
-        ],
-        properties: {
-          individualIndex: { type: 'integer', description: 'Index into individuals[] of this child.' },
-          product: { type: 'string', description: '"SPAQ 1" (3-11 months), "SPAQ 2" (12-59 months), "" when not_due.' },
-          status: { type: 'string', enum: [...DELIVERY_STATUSES] },
-          referralReason: {
-            anyOf: [{ type: 'string', enum: [...REFERRAL_REASONS] }, { type: 'null' }],
-            description: 'Set when a referral is recorded for this child, whatever the status.',
-          },
-          referralQuote: { type: ['string', 'null'], description: 'Exact transcript words recording the referral.' },
-          packGiven: { type: ['string', 'null'], description: 'The product name actually handed over, only if said or clearly seen.' },
-          refusalReason: { type: ['string', 'null'], description: "The caregiver's reason in their own words, when status is refused." },
-          recipientName: { type: ['string', 'null'], description: 'The adult who received the doses when the head is away.' },
-        },
-      },
-    },
-    eligibility: {
-      type: 'array',
-      description: 'One entry per child under 5, in individuals[] order. null = not asked (for example the child was absent).',
-      items: {
-        type: 'object',
-        additionalProperties: false,
-        required: ['individualIndex', 'sick', 'fever', 'spaqRecently'],
-        properties: {
-          individualIndex: { type: 'integer', description: 'Index into individuals[] of this child.' },
-          sick: { type: ['boolean', 'null'] },
-          fever: { type: ['boolean', 'null'] },
-          spaqRecently: { type: ['boolean', 'null'], description: 'SPAQ or SP/AQ given in the last month.' },
-        },
-      },
-    },
-    photos: {
-      type: 'object',
-      additionalProperties: false,
-      required: ['dosesSeen', 'unclear'],
-      properties: {
-        dosesSeen: { type: ['integer', 'null'], description: "Children seen or heard being given today's dose." },
-        unclear: { type: 'boolean', description: 'Photos were sent and none shows the packs clearly.' },
-      },
-    },
-    hcmOutcome: { type: 'string', enum: [...OUTCOMES] },
-  },
-} as const;
 
 /** `code` is safe to log; the message may quote the reply and is not. */
 export class ParseError extends Error {
   constructor(
     message: string,
-    readonly code: 'INVALID_JSON' | 'BAD_SHAPE' | 'UNKNOWN_SCENARIO' = 'BAD_SHAPE',
+    readonly code: 'INVALID_JSON' | 'BAD_SHAPE' | 'UNKNOWN_SCENARIO' | 'NON_LATIN_NAME' = 'BAD_SHAPE',
   ) {
     super(message);
   }
@@ -333,6 +198,7 @@ export function parseModelOutput(text: string): RawModelResult {
       recipientName: strOrNull(o.recipientName, `${p}.recipientName`),
       referralQuote: strOrNull(o.referralQuote, `${p}.referralQuote`),
       packGiven: strOrNull(o.packGiven, `${p}.packGiven`),
+      absentQuote: strOrNull(o.absentQuote, `${p}.absentQuote`),
     };
   });
 

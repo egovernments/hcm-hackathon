@@ -95,12 +95,17 @@ export interface WriteContext {
  * and resources are coupled in BOTH directions, so a refusal carrying a
  * resource is as hard a rejection as a delivery carrying none.
  */
-const TASK_STATUS_BY_LINE: Record<DeliveryLine['status'], HcmTaskStatus | null> = {
+export const TASK_STATUS_BY_LINE: Record<DeliveryLine['status'], HcmTaskStatus | null> = {
   delivered: 'ADMINISTRATION_SUCCESS',
   // "Unable to Deliver: refused" on the campaign's outcome screen.
   refused: 'BENEFICIARY_REFUSED',
-  // "Unable to Deliver: absent".
-  absent: 'BENEFICIARY_ABSENT',
+  // "Unable to Deliver: absent". NOT `BENEFICIARY_ABSENT`: the sandbox names
+  // that status in its no-resource list but its task model cannot read it, so
+  // it arrives as null and the task is refused ("status must not be null").
+  // Found live on 23 Dec 2026 (`npm run test:hcm`, check e. (6)).
+  // `NOT_ADMINISTERED` is the readable status that says a dose was not given
+  // without saying the family refused; the task's `outcome` field says absent.
+  absent: 'NOT_ADMINISTERED',
   // Referral, not a task.
   referred: null,
   // Registered only.
@@ -626,6 +631,9 @@ async function writeChild(
           round: String(capture.round),
           dastakVisitId: capture.visitId,
           childIndex: String(index),
+          // Dastak's own word for what happened: tells an absent child from
+          // any other task filed as NOT_ADMINISTERED.
+          outcome: line.status,
           sopMissed: String(result.sop.filter((check) => check.status === 'missed').length),
         },
       }),

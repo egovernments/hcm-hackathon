@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { SkipRecord, VisitCapture, VisitResult } from '../../contracts';
-import { HcmError, type VisitLookup } from './client';
+import { HcmError, type TaskInput, type VisitLookup } from './client';
 import { clientRef, REF_SUFFIX } from './refs';
 import { writeSkip, writeVisit, type HcmWriter, type WriteContext } from './write';
 
@@ -65,6 +65,7 @@ const unhandled = () =>
 /** A writer that records every create and answers `findVisit` from `lookups`, in turn. */
 function fakeWriter(lookups: Array<VisitLookup | Error>) {
   const calls: string[] = [];
+  const tasks: TaskInput[] = [];
   let id = 0;
   const next = (prefix: string) => `${prefix}-${(id += 1)}`;
   let lookupIndex = 0;
@@ -104,6 +105,7 @@ function fakeWriter(lookups: Array<VisitLookup | Error>) {
     },
     createTask: async (input) => {
       calls.push(`task ${input.clientReferenceId}`);
+      tasks.push(input);
       return { id: next('pt'), clientReferenceId: input.clientReferenceId, status: input.status };
     },
     createReferral: async (input) => {
@@ -111,7 +113,7 @@ function fakeWriter(lookups: Array<VisitLookup | Error>) {
       return { id: next('r'), clientReferenceId: input.clientReferenceId, symptom: input.symptom };
     },
   };
-  return { writer, calls };
+  return { writer, calls, tasks };
 }
 
 test('a first send creates every record', async () => {
@@ -127,6 +129,24 @@ test('a first send creates every record', async () => {
     `task ${ref('pt1')}`,
   ]);
   assert.equal(receipt.children[0]?.alreadyPresent, false);
+});
+
+test('an absent child is filed with a status the sandbox can read, and no resources', async () => {
+  // The 15:25 phone visit of 23 Dec: BENEFICIARY_ABSENT is not in the sandbox's
+  // task model, so every save answered "status must not be null".
+  const absent: VisitResult = {
+    ...result,
+    delivery: [{ individualIndex: 1, product: 'SPAQ 2', status: 'absent' }],
+    hcmOutcome: 'closed',
+  };
+  const { writer, tasks } = fakeWriter([empty()]);
+  const receipt = await writeVisit(writer, context, capture, absent);
+  assert.equal(tasks.length, 1);
+  assert.equal(tasks[0]!.status, 'NOT_ADMINISTERED');
+  assert.deepEqual(tasks[0]!.resources, []);
+  assert.equal(tasks[0]!.additionalFields?.['outcome'], 'absent');
+  assert.equal(receipt.children[0]!.status, 'absent');
+  assert.equal(receipt.children[0]!.task?.status, 'NOT_ADMINISTERED');
 });
 
 test('a resend after a stuck member write skips the household and continues', async () => {

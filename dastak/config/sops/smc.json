@@ -44,6 +44,16 @@
       "age": {
         "spoken": "say {child}'s age in months.",
         "draft": true
+      },
+      "fever": {
+        "spoken": "ask if {child} has any fever.",
+        "draft": true,
+        "_note": "Said when the child is known to be well or sick but the fever question was not answered. When neither was answered, the eligibility step's own line is said. Blocking for every child under five who is at home and not refused or referred."
+      },
+      "outcome": {
+        "spoken": "say if {child} was given today's dose, or why not.",
+        "draft": true,
+        "_note": "A child under five who is at home, with no dose, refusal or referral said. Blocking. Worded as a question to the worker, not an instruction to dose, so it is safe for a sick child."
       }
     },
     "summary": {

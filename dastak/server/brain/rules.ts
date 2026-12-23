@@ -8,7 +8,13 @@
  *    the SOP file marks ifMissed "blocking";
  *  - optional fields (DOB, gender, phone, address lines) never produce a gap;
  *  - fewer names than members is itself blocking;
+ *  - a child under five who is at home and whose fever is unknown is blocking,
+ *    and the line asks only for what is missing;
+ *  - a child under five with no dose, refusal, referral or absence said is
+ *    blocking, and absent needs the transcript's word for it (merge.ts);
  *  - round 2+ can only supply facts, never take them back (merge.ts);
+ *  - a step about a given dose is never listed when no child was dosed, and
+ *    confirm refuses a result that lists one as covered;
  *  - no dose instruction is spoken in a household with a sick child;
  *  - a sick child who was dosed blocks until a referral is recorded;
  *  - read-back order: "N things to fix.", every "Must fix:" line, then
@@ -19,7 +25,7 @@
 import type { DeliveryLine, Gap, VisitCapture, VisitResult } from '../../contracts';
 import { sickChildrenDosed, type Breach } from './breach';
 import type { BrainSopScenario, BrainTenantConfig, SopStep } from './config';
-import { mergeWithPrevious, openSteps, stepSupplied } from './merge';
+import { feverNeeded, feverUnknown, mergeWithPrevious, openSteps, stepSupplied } from './merge';
 import type { RawModelResult, RawSopCheck } from './schema';
 import {
   allGoodSummary,
@@ -96,6 +102,9 @@ function stepReports(
       ...s.requiredActions.map((step) => ({ step, kind: 'action' as const })),
       ...s.messages.map((step) => ({ step, kind: 'message' as const })),
     ].flatMap(({ step, kind }) => {
+      // "Dose given, watched" cannot stand beside a child who is absent,
+      // refused or not yet dosed: with no dose, the step is not part of the visit.
+      if (step.speakOnlyIf === 'dose_given' && !facts.dosed.size) return [];
       if (breaches.length && step.whenSickChildDosed) {
         return [{ step, kind, status: 'missed' as const, silent: true }];
       }
@@ -108,6 +117,11 @@ function stepReports(
         return [{ step, kind, status: status as RawSopCheck['status'] }];
       }
       const status = s.id === scenario?.id ? reported.get(step.id) : undefined;
+      if (status && step.needs === 'eligibility') {
+        // Decided from the recorded answers, not from the model's reading of the step.
+        const unknown = feverUnknown(raw, facts.children).length > 0;
+        return [{ step, kind, status: unknown ? ('missed' as const) : ('covered' as const) }];
+      }
       return status ? [{ step, kind, status }] : [];
     }),
   );
@@ -135,7 +149,8 @@ function sopGaps(
   config: BrainTenantConfig,
 ): Gap[] {
   return reports.flatMap(({ step, status, silent }) => {
-    if (silent) return [];
+    // The fever question has its own lines, per child (feverGaps).
+    if (silent || step.needs === 'eligibility') return [];
     const blocking = step.ifMissed === 'blocking';
     if (status === 'covered' || (status === 'partial' && !blocking)) return [];
     if (step.speakOnlyIf && facts.sick.size) return [];
@@ -150,6 +165,49 @@ function sopGaps(
       },
     ];
   });
+}
+
+/**
+ * The blocking lines for children whose fever is unknown, asking only for what
+ * is missing: "well or fever" when neither was answered, fever alone when the
+ * child is known to be well or sick.
+ */
+function feverLines(
+  who: number[],
+  individuals: Array<{ name?: string }>,
+  eligibility: Array<{ individualIndex: number; sick?: boolean | null }>,
+  config: BrainTenantConfig,
+): string[] {
+  const wellKnown = (i: number) =>
+    eligibility.some((e) => e.individualIndex === i && typeof e.sick === 'boolean');
+  const both = config.sopScenarios
+    .flatMap((s) => s.requiredActions)
+    .find((step) => step.needs === 'eligibility');
+  const names = (list: number[]) => joinNames(list.map((i) => individuals[i]?.name ?? ''));
+  const feverOnly = who.filter((i) => wellKnown(i) || !both);
+  const neither = who.filter((i) => !feverOnly.includes(i));
+  return [
+    ...(neither.length && both ? [fill(both.spoken, { child: names(neither) })] : []),
+    ...(feverOnly.length ? [fill(config.lines.fields.fever.spoken, { child: names(feverOnly) })] : []),
+  ].map((line) => mustFix(config, line));
+}
+
+function feverGaps(
+  reports: StepReport[],
+  raw: RawModelResult,
+  facts: ChildFacts,
+  config: BrainTenantConfig,
+): Gap[] {
+  const unknown = feverUnknown(raw, facts.children);
+  // A step left open last round closes only on the words that answered it.
+  const stepOpen = reports.some((r) => r.step.needs === 'eligibility' && r.status !== 'covered');
+  const who = unknown.length ? unknown : stepOpen ? feverNeeded(raw, facts.children) : [];
+  return feverLines(who, raw.individuals, raw.eligibility, config).map((spoken) => ({
+    type: 'sop' as const,
+    blocking: true,
+    priority: 1 as const,
+    spoken,
+  }));
 }
 
 /** One blocking line per dosed sick child whose referral is not yet recorded. */
@@ -241,6 +299,26 @@ export function memberCountLine(
   return mustFix(config, line);
 }
 
+/**
+ * True when the SOP list contradicts the delivery lines: a step about a given
+ * dose is marked covered, and no child was dosed.
+ */
+export function sopContradictsDelivery(
+  result: Pick<VisitResult, 'sop' | 'delivery'>,
+  config: BrainTenantConfig,
+): boolean {
+  const delivery = Array.isArray(result.delivery) ? result.delivery : [];
+  if (delivery.some((d) => d?.status === 'delivered')) return false;
+  const doseSteps = new Set(
+    config.sopScenarios
+      .flatMap((s) => [...s.requiredActions, ...s.messages])
+      .filter((step) => step.speakOnlyIf === 'dose_given')
+      .map((step) => step.item),
+  );
+  const sop = Array.isArray(result.sop) ? result.sop : [];
+  return sop.some((s) => s?.status === 'covered' && doseSteps.has(s.item));
+}
+
 /** Why a result may not be written to HCM, as lines for the earphone. */
 export function filingBlockers(result: VisitResult, config: BrainTenantConfig): string[] {
   const gaps = Array.isArray(result.gaps) ? result.gaps : [];
@@ -251,6 +329,21 @@ export function filingBlockers(result: VisitResult, config: BrainTenantConfig): 
     config,
   );
   if (count) lines.push(count);
+  // Not left to the gaps alone: every child under five needs an outcome.
+  const delivery = Array.isArray(result.delivery) ? result.delivery : [];
+  result.individuals.forEach((person, i) => {
+    const age = typeof person?.age === 'number' ? person.age : null;
+    if (age === null || age >= config.campaign.ageMandatoryUnderYears) return;
+    if (!delivery.some((d) => d?.individualIndex === i)) lines.push(outcomeLine(person.name, config));
+  });
+  // Nor is a dose filed for a child whose fever was never answered.
+  const eligibility = Array.isArray(result.eligibility) ? result.eligibility : [];
+  const unasked = delivery
+    .filter((d) => d?.status === 'delivered')
+    .map((d) => d.individualIndex)
+    .filter((i) => !eligibility.some((e) => e?.individualIndex === i && typeof e.fever === 'boolean'));
+  lines.push(...feverLines(unasked, result.individuals, eligibility, config));
+  if (sopContradictsDelivery(result, config)) lines.push(config.lines.visit.notClear.spoken);
   lines.push(...breachLines(sickChildrenDosed(result), result.individuals, config));
   return [...new Set(lines)];
 }
@@ -287,8 +380,32 @@ function fieldGaps(raw: RawModelResult, config: BrainTenantConfig, facts: ChildF
   ].map((spoken) => ({ type: 'mandatory_field', blocking: true, priority: 1, spoken }));
 }
 
+/** The blocking line asking what happened with this child's dose. */
+function outcomeLine(name: string | undefined, config: BrainTenantConfig): string {
+  const child = safeName(name ?? '') || 'the child';
+  return mustFix(config, fill(config.lines.fields.outcome.spoken, { child }));
+}
+
+/** Children under five with no outcome yet: at home, and nothing said. */
+function outcomeGaps(raw: RawModelResult, config: BrainTenantConfig, facts: ChildFacts): Gap[] {
+  const decided = new Set(
+    raw.delivery.filter((d) => d.status !== 'pending').map((d) => d.individualIndex),
+  );
+  return facts.children
+    .filter((i) => !decided.has(i))
+    .map((i) => ({
+      type: 'delivery' as const,
+      blocking: true,
+      priority: 1 as const,
+      spoken: outcomeLine(raw.individuals[i]?.name, config),
+    }));
+}
+
 function toDeliveryLines(raw: RawModelResult, config: BrainTenantConfig): DeliveryLine[] {
-  return raw.delivery.map((line) => {
+  return raw.delivery.flatMap((line) => {
+    // Pending is not an outcome: the wire result has no line for that child,
+    // and the blocking gap stands in its place.
+    if (line.status === 'pending') return [];
     // Normalise the product to the configured name ("SPAQ 1" / "SPAQ 2") so
     // the hcm layer can resolve the variant; keep whatever the model said
     // when it matches nothing (a not_due line is usually "").
@@ -302,7 +419,7 @@ function toDeliveryLines(raw: RawModelResult, config: BrainTenantConfig): Delive
       line.status === 'delivered'
         ? config.products.find((p) => norm(p.name) === norm(line.packGiven ?? ''))
         : undefined;
-    return {
+    return [{
       individualIndex: line.individualIndex,
       product: configured?.name ?? line.product,
       status: line.status,
@@ -310,7 +427,7 @@ function toDeliveryLines(raw: RawModelResult, config: BrainTenantConfig): Delive
       ...(line.referralReason ? { referralReason: line.referralReason } : {}),
       ...(line.refusalReason ? { refusalReason: line.refusalReason } : {}),
       ...(line.recipientName ? { recipientName: line.recipientName } : {}),
-    };
+    }];
   });
 }
 
@@ -369,7 +486,9 @@ export function toVisitResult(
   const blocking = [
     ...breachLines(breaches, raw.individuals, config).map((line) => gap('sop', true, line)),
     ...steps.filter((g) => g.blocking),
+    ...feverGaps(reports, raw, facts, config),
     ...fieldGaps(raw, config, facts),
+    ...outcomeGaps(raw, config, facts),
   ];
   const reminded = previous?.remindersSpoken === true;
   const reminders = reminded

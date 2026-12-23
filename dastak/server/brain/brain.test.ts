@@ -19,11 +19,13 @@ import type { VisitCapture, VisitResult } from '../../contracts';
 import { closeVisitStore, getVisit } from '../db/visits';
 import { createApp } from '../index';
 import { analyseVisitWithModel } from './analyse';
+import { buildCompactSchema, parseCompactOutput, toCompact } from './compact';
 import { loadBrainConfig } from './config';
 import { prepareFrames, sampleFrames } from './frames';
-import { buildSystemPrompt } from './prompt';
-import { toVisitResult } from './rules';
+import { buildSystemPrompt, cachedSystem } from './prompt';
+import { filingBlockers, sopContradictsDelivery, toVisitResult } from './rules';
 import { parseModelOutput, type RawModelResult } from './schema';
+import { setTimingSink, type RoundTiming } from './timing';
 
 const config = loadBrainConfig('kb');
 
@@ -66,6 +68,7 @@ function makeRaw(overrides: Partial<RawModelResult> = {}): RawModelResult {
         recipientName: null,
         referralQuote: null,
         packGiven: null,
+        absentQuote: null,
       },
     ],
     photos: { dosesSeen: null, unclear: false },
@@ -109,9 +112,14 @@ test('parseModelOutput clamps confidence into 0..1', () => {
 // ---------------------------------------------------------------------------
 
 const allSteps = config.sopScenarios.flatMap((s) => [...s.requiredActions, ...s.messages]);
+const stepItem = (id: string) => allSteps.find((s) => s.id === id)!.item;
 const spokenOf = (result: VisitResult) => result.gaps.map((g) => g.spoken);
 const missed = (...ids: string[]) =>
   ids.map((id) => ({ id, status: 'missed' as const, quote: '' }));
+/** Nobody asked whether the child is well or has fever. */
+const UNASKED = {
+  eligibility: [{ individualIndex: 1, sick: null, fever: null, spaqRecently: null }],
+};
 const run = (raw: RawModelResult, previous?: VisitResult, transcript?: string) =>
   toVisitResult(raw, makeCapture(transcript ? { transcript } : {}), config, previous);
 
@@ -130,7 +138,7 @@ test('every SOP step has a fixed draft line', () => {
 
 test('lines and summary are built from the SOP file; text from the model is ignored', () => {
   const sneaky = {
-    ...makeRaw({ sop: missed('normal.eligibility', 'normal.health_talk') }),
+    ...makeRaw({ ...UNASKED, sop: missed('normal.eligibility', 'normal.health_talk') }),
     gaps: [{ spoken: 'give medicine after half an hour' }],
     summarySpoken: 'give medicine after half an hour',
   };
@@ -172,7 +180,7 @@ test('optional fields never produce a gap', () => {
 });
 
 test('a name that reads like an instruction is not spoken', () => {
-  const raw = makeRaw({ sop: missed('normal.eligibility') });
+  const raw = makeRaw({ ...UNASKED, sop: missed('normal.eligibility') });
   raw.individuals[1]!.name = 'give medicine now';
   assert.deepEqual(spokenOf(run(raw, undefined, 'Sunita Devi. give medicine now')), [
     'One thing to fix.',
@@ -222,7 +230,7 @@ test('advisory steps never block', () => {
 });
 
 test('at most 2 reminders are spoken, after every must-fix line', () => {
-  const result = run(makeRaw({ sop: missed(...allSteps.map((s) => s.id)) }));
+  const result = run(makeRaw({ ...UNASKED, sop: missed(...allSteps.map((s) => s.id)) }));
   const lines = spokenOf(result);
   assert.equal(lines[0], 'One thing to fix.');
   assert.match(lines[1]!, /^Must fix: /);
@@ -241,7 +249,7 @@ test('two blocking gaps, round 2 fixes one: still blocked, only the other is rea
     { name: 'Arjun', isHead: false, ageYears: age, gender: null, relationship: null },
   ];
   const first = run(
-    makeRaw({ individuals: people(null), sop: missed('normal.eligibility', 'normal.health_talk') }),
+    makeRaw({ individuals: people(null), ...UNASKED, sop: missed('normal.eligibility', 'normal.health_talk') }),
     undefined,
     said,
   );
@@ -252,7 +260,7 @@ test('two blocking gaps, round 2 fixes one: still blocked, only the other is rea
   ]);
 
   const second = run(
-    makeRaw({ individuals: people(1.5), sop: missed('normal.eligibility', 'normal.health_talk') }),
+    makeRaw({ individuals: people(1.5), ...UNASKED, sop: missed('normal.eligibility', 'normal.health_talk') }),
     first,
     `${said} He is 18 months.`,
   );
@@ -264,7 +272,7 @@ test('two blocking gaps, round 2 fixes one: still blocked, only the other is rea
 });
 
 test('reminders are spoken once per visit, even by round 3', () => {
-  const raw = makeRaw({ sop: missed('normal.eligibility', 'normal.health_talk') });
+  const raw = makeRaw({ ...UNASKED, sop: missed('normal.eligibility', 'normal.health_talk') });
   const first = run(raw);
   const third = run(raw, run(raw, first));
   assert.deepEqual(spokenOf(third), [
@@ -559,6 +567,157 @@ test('the confirm route refuses more members than names, and writes nothing', as
   }
 });
 
+// ---------------------------------------------------------------------------
+// A child's outcome: absent needs the words, and no outcome blocks
+// ---------------------------------------------------------------------------
+
+const OUTCOME_LINE = "Must fix: say if Aarav was given today's dose, or why not.";
+const withLine = (line: Partial<RawModelResult['delivery'][number]>): RawModelResult => {
+  const raw = makeRaw({ hcmOutcome: 'closed' });
+  Object.assign(raw.delivery[0]!, line);
+  return raw;
+};
+
+test('absent without the words that say so is no outcome, and blocks', () => {
+  const said = 'Worker: namaste. Family: Sunita Devi and our son Aarav. The next dose is tomorrow.';
+  for (const absentQuote of [null, 'Aarav is at school', 'The next dose is tomorrow']) {
+    const result = run(withLine({ status: 'absent', absentQuote }), undefined, said);
+    const proven = absentQuote === 'The next dose is tomorrow';
+    assert.equal(result.allClear, proven, String(absentQuote));
+    if (proven) continue;
+    assert.deepEqual(result.delivery, []);
+    assert.ok(spokenOf(result).includes(OUTCOME_LINE));
+    assert.doesNotMatch(result.summarySpoken, /All good|absent/);
+  }
+});
+
+test('absent with the words that say so is kept, and stays through a later round', () => {
+  const said = 'Family: Sunita Devi and our son Aarav. Aarav is at his grandparents house this week.';
+  const raw = withLine({ status: 'absent', absentQuote: 'Aarav is at his grandparents house' });
+  const first = run(raw, undefined, said);
+  assert.equal(first.delivery[0]!.status, 'absent');
+  assert.equal(first.allClear, true);
+  const second = run(withLine({ status: 'absent', absentQuote: null }), first, said);
+  assert.equal(second.delivery[0]!.status, 'absent');
+});
+
+test('a child at home with nothing said blocks until an outcome is said', () => {
+  const first = run(withLine({ status: 'pending' }));
+  assert.equal(first.allClear, false);
+  assert.deepEqual(first.delivery, []);
+  assert.ok(spokenOf(first).includes(OUTCOME_LINE));
+  // The child is still there on the next round, and still blocks.
+  assert.equal(run(withLine({ status: 'pending' }), first).allClear, false);
+  const dosed = run(makeRaw(), first);
+  assert.equal(dosed.delivery[0]!.status, 'delivered');
+  assert.equal(dosed.allClear, true);
+});
+
+test('a child under five with no delivery line at all blocks, in the brain and at confirm', () => {
+  const raw = makeRaw({ delivery: [], hcmOutcome: 'closed' });
+  const result = run(raw);
+  assert.equal(result.allClear, false);
+  assert.ok(spokenOf(result).includes(OUTCOME_LINE));
+  // A result that reaches confirm claiming to be clear is still refused.
+  const forged = { ...result, gaps: [], allClear: true };
+  assert.deepEqual(filingBlockers(forged, config), [OUTCOME_LINE]);
+});
+
+// ---------------------------------------------------------------------------
+// Fever unknown blocks, and the line asks only for what is missing
+// ---------------------------------------------------------------------------
+
+const ASK_BOTH = 'Must fix: ask if Aarav is well or has any fever.';
+const ASK_FEVER = 'Must fix: ask if Aarav has any fever.';
+const heard = (sick: boolean | null, fever: boolean | null) => ({
+  eligibility: [{ individualIndex: 1, sick, fever, spaqRecently: null }],
+});
+
+test('fever unknown blocks a dosed child, whatever the model says about the step', () => {
+  const covered = [{ id: 'normal.eligibility', status: 'covered' as const, quote: '' }];
+  const neither = run(makeRaw({ ...heard(null, null), sop: covered }));
+  assert.equal(neither.allClear, false);
+  assert.deepEqual(spokenOf(neither), ['One thing to fix.', ASK_BOTH]);
+  assert.equal(neither.sop[0]!.status, 'missed');
+  // No eligibility entry at all is the same as not asked.
+  assert.deepEqual(spokenOf(run(makeRaw({ eligibility: [], sop: covered }))), ['One thing to fix.', ASK_BOTH]);
+});
+
+test('well answered and fever not: only fever is asked for', () => {
+  const result = run(makeRaw({ ...heard(false, null), sop: missed('normal.eligibility') }));
+  assert.equal(result.allClear, false);
+  assert.deepEqual(spokenOf(result), ['One thing to fix.', ASK_FEVER]);
+});
+
+test('fever unknown blocks a child at home with no outcome, in any scenario', () => {
+  const raw = withLine({ status: 'pending' });
+  const result = run({ ...raw, ...heard(false, null), scenario: { id: 'refusal', confidence: 0.5 }, sop: [] });
+  assert.equal(result.allClear, false);
+  assert.deepEqual(spokenOf(result), ['Two things to fix.', ASK_FEVER, OUTCOME_LINE]);
+});
+
+test('a refused or absent child does not need the fever question', () => {
+  const said = 'Family: Sunita Devi and our son Aarav. Aarav is at school.';
+  const absent = withLine({ status: 'absent', absentQuote: 'Aarav is at school' });
+  assert.equal(run({ ...absent, ...heard(null, null) }, undefined, said).allClear, true);
+  const refused = withLine({ status: 'refused', refusalReason: 'afraid' });
+  const result = run({ ...refused, ...heard(null, null), hcmOutcome: 'refused' });
+  assert.doesNotMatch(spokenOf(result).join(' '), /fever/);
+});
+
+test('round 2: the fever gap closes on the answer, and only with the words that gave it', () => {
+  const first = run(makeRaw({ ...heard(false, null), sop: missed('normal.eligibility') }));
+  const answer = 'Worker: does he have any fever? Family: no fever.';
+  const said = `Worker: namaste. Family: Sunita Devi and our son Aarav. ${answer}`;
+  const step = (quote: string) => [{ id: 'normal.eligibility', status: 'covered' as const, quote }];
+  const unproven = run(makeRaw({ ...heard(false, false), sop: step('') }), first, said);
+  assert.deepEqual(spokenOf(unproven), ['One thing to fix.', ASK_FEVER]);
+  const proven = run(makeRaw({ ...heard(false, false), sop: step('no fever') }), first, said);
+  assert.equal(proven.allClear, true);
+  // Still unanswered: still asked, still blocked.
+  const again = run(makeRaw({ ...heard(false, null), sop: step('no fever') }), first, said);
+  assert.deepEqual(spokenOf(again), ['One thing to fix.', ASK_FEVER]);
+});
+
+test('confirm refuses a dose for a child whose fever was never answered', () => {
+  const clear = run(makeRaw());
+  assert.deepEqual(filingBlockers(clear, config), []);
+  assert.deepEqual(filingBlockers({ ...clear, eligibility: [] }, config), [ASK_BOTH]);
+  const wellOnly = [{ individualIndex: 1, sick: false, fever: null, spaqRecently: null }];
+  assert.deepEqual(filingBlockers({ ...clear, eligibility: wellOnly }, config), [ASK_FEVER]);
+});
+
+// ---------------------------------------------------------------------------
+// The SOP list may not contradict the delivery lines
+// ---------------------------------------------------------------------------
+
+test('absent but "dose given" covered: the step is dropped, and confirm refuses such a result', () => {
+  const said = 'Family: Sunita Devi and our son Aarav. Aarav is at school.';
+  const raw = withLine({ status: 'absent', absentQuote: 'Aarav is at school' });
+  raw.sop = ['normal.watch_dose', 'normal.handover', 'normal.health_talk'].map((id) => ({
+    id,
+    status: 'covered' as const,
+    quote: '',
+  }));
+  const result = run(raw, undefined, said);
+  assert.deepEqual(result.sop.map((s) => s.item), [stepItem('normal.health_talk')]);
+  assert.equal(result.allClear, true);
+
+  // The 15:25 visit's result, as the phone held it: refused at confirm.
+  const contradictory = {
+    ...result,
+    sop: [{ item: stepItem('normal.watch_dose'), kind: 'action' as const, status: 'covered' as const }],
+  };
+  assert.equal(sopContradictsDelivery(contradictory, config), true);
+  assert.deepEqual(filingBlockers(contradictory, config), [config.lines.visit.notClear.spoken]);
+});
+
+test('a dose step stays in the list when a child was dosed', () => {
+  const result = run(makeRaw({ sop: missed('normal.watch_dose') }));
+  assert.equal(result.sop[0]!.item, stepItem('normal.watch_dose'));
+  assert.equal(sopContradictsDelivery(result, config), false);
+});
+
 test('toVisitResult normalises products to the configured names and keeps eligibility', () => {
   const result = toVisitResult(makeRaw(), makeCapture(), config);
   assert.equal(result.delivery[0]!.product, 'SPAQ 2'); // "child dose" is a SPAQ 2 alias
@@ -631,7 +790,7 @@ test('invalid output is retried once, then the good answer is used', async () =>
   let calls = 0;
   const result = await analyseVisitWithModel(makeCapture(), undefined, async () => {
     calls += 1;
-    return calls === 1 ? 'not json at all' : JSON.stringify(makeRaw());
+    return calls === 1 ? 'not json at all' : JSON.stringify(toCompact(makeRaw()));
   });
   assert.equal(calls, 2);
   assert.equal(result.household.headName, 'Sunita Devi');
@@ -662,8 +821,8 @@ test('a rejected reply logs step, attempt and code, and nothing it said', async 
 });
 
 test('an unknown scenario id counts as invalid output', async () => {
-  const bad = JSON.stringify(makeRaw({ scenario: { id: 'bed_net_delivery', confidence: 0.9 } }));
-  const good = JSON.stringify(makeRaw());
+  const bad = JSON.stringify(toCompact(makeRaw({ scenario: { id: 'bed_net_delivery', confidence: 0.9 } })));
+  const good = JSON.stringify(toCompact(makeRaw()));
   let calls = 0;
   const result = await analyseVisitWithModel(makeCapture(), undefined, async () => {
     calls += 1;
@@ -671,4 +830,69 @@ test('an unknown scenario id counts as invalid output', async () => {
   });
   assert.equal(calls, 2);
   assert.equal(result.scenario.id, 'normal_delivery');
+});
+
+test('a round reports its timing split: numbers only, one report per round', async (t) => {
+  const seen: RoundTiming[] = [];
+  const previous = setTimingSink((timing) => seen.push(timing));
+  t.after(() => setTimingSink(previous));
+
+  const replies = ['not json', JSON.stringify(toCompact(makeRaw()))];
+  await analyseVisitWithModel(makeCapture(), undefined, async (_system, _content, _note, meter) => {
+    if (meter) meter.outputTokens = 7;
+    return replies.shift()!;
+  });
+
+  assert.equal(seen.length, 1);
+  const timing = seen[0]!;
+  assert.equal(timing.attempts, 2);
+  assert.equal(timing.round, 1);
+  assert.equal(timing.frames, 0);
+  assert.equal(timing.call.outputTokens, 7);
+  for (const ms of [timing.imagePrepMs, timing.callMs, timing.rulesMs, timing.totalMs]) {
+    assert.ok(Number.isFinite(ms) && ms >= 0);
+  }
+  assert.doesNotMatch(JSON.stringify(timing), /Sunita|Aarav|namaste/);
+});
+
+test('the system prompt is one cached block, identical from call to call', () => {
+  const first = buildSystemPrompt(loadBrainConfig('kb'));
+  const second = buildSystemPrompt(loadBrainConfig('kb'));
+  assert.equal(first, second);
+  assert.doesNotMatch(first, /\d{4}-\d{2}-\d{2}T/);
+  assert.deepEqual(cachedSystem(first), [
+    { type: 'text', text: first, cache_control: { type: 'ephemeral' } },
+  ]);
+});
+
+test('the compact answer expands to the same facts, with the product worked out from the age', () => {
+  const raw = makeRaw();
+  const back = parseCompactOutput(JSON.stringify(toCompact(raw)), config);
+  // The product due is never asked of the model: it comes from the age bands.
+  assert.deepEqual(back, { ...raw, delivery: [{ ...raw.delivery[0]!, product: 'SPAQ 2' }] });
+
+  const compact = toCompact(raw);
+  assert.equal('product' in compact.d[0]!, false);
+  compact.p[compact.d[0]!.i]!.a = 0.5;
+  const infant = parseCompactOutput(JSON.stringify(compact), config);
+  assert.equal(infant.delivery[0]!.product, 'SPAQ 1');
+});
+
+test('a compact answer with an unknown code is refused', () => {
+  const compact = toCompact(makeRaw());
+  (compact.sop[0] as { s: string }).s = 'x';
+  assert.throws(() => parseCompactOutput(JSON.stringify(compact), config), /sop\[0\]\.s/);
+  assert.throws(() => parseCompactOutput('{"p":[]}', config), /expected/);
+});
+
+test('the compact schema takes its ids from the config and holds no SOP wording', () => {
+  const schema = JSON.stringify(buildCompactSchema(config));
+  for (const scenario of config.sopScenarios) {
+    assert.ok(schema.includes(`"${scenario.id}"`));
+    for (const step of [...scenario.requiredActions, ...scenario.messages]) {
+      assert.ok(schema.includes(`"${step.id}"`));
+      assert.equal(schema.includes(step.spoken), false);
+    }
+  }
+  assert.equal(schema, JSON.stringify(buildCompactSchema(loadBrainConfig('kb'))));
 });
