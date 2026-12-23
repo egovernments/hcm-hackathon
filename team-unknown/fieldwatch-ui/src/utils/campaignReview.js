@@ -59,11 +59,13 @@ export function byGroup(rows = [], mine = []) {
   const groups = new Map();
   for (const r of rows) {
     const key = groupOf(r.areaPath, mine);
-    const g = groups.get(key) || { areaPath: key, areas: 0, raised: 0, confirmed: 0, dismissed: 0, open: 0, escalated: 0, coverageGaps: 0 };
+    const g = groups.get(key) || { areaPath: key, areas: 0, paths: [], raised: 0, confirmed: 0, closed: 0, dismissed: 0, open: 0, escalated: 0, coverageGaps: 0 };
     g.areas += 1;
+    g.paths.push(r.areaPath);
     // Every flag is open, closed or dismissed.
     g.raised += (r.open ?? 0) + (r.closed ?? 0) + (r.dismissed ?? 0);
     g.confirmed += r.confirmed ?? 0;
+    g.closed += r.closed ?? 0;
     g.dismissed += r.dismissed ?? 0;
     g.open += r.open ?? 0;
     g.escalated += r.escalated ?? 0;
@@ -97,6 +99,16 @@ export function areaNamer({ mine = [], rows = [], features = [] } = {}) {
   for (const r of rows) if (r.name) names[r.areaPath] = r.name;
   for (const a of mine) if (a.name && a.name !== a.areaPath) names[a.areaPath] = a.name;
   return (path) => names[path] || areaShort(path);
+}
+
+/** What to call a row of byGroup. A group without a name of its own goes by the areas in it: "Lake clinic, Hill post + 2 more". */
+export function groupName(group, nameOf) {
+  const code = areaShort(group.areaPath);
+  if (nameOf(group.areaPath) !== code) return nameOf(group.areaPath);
+  const named = group.paths.filter((p) => nameOf(p) !== areaShort(p)).map(nameOf);
+  if (!named.length) return code;
+  const more = group.paths.length - Math.min(named.length, 2);
+  return `${named.slice(0, 2).join(", ")}${more ? ` + ${more} more` : ""}`;
 }
 
 // ---------------------------------------------------------------- CSV

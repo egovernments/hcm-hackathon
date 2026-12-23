@@ -12,12 +12,12 @@ import { isMissing, useAreas, useMetrics, useReplay, useRuleDrafts, useRules, us
 import { RULE_INFO } from "../../utils/constants.js";
 import { formatDateTime, formatDuration, formatPct, plural, ruleChanges } from "../../utils/format.js";
 import {
-  CHECK_FROM, MIN_DECIDED, OFF_FROM, areaNamer, byGroup, canReviewCampaign, downloadCsv, followUps, nextStep, toCsv, topReasons,
+  CHECK_FROM, MIN_DECIDED, OFF_FROM, areaNamer, byGroup, canReviewCampaign, downloadCsv, followUps, groupName, nextStep, toCsv, topReasons,
 } from "../../utils/campaignReview.js";
 
-function Kpi({ label, value, sub }) {
+function Kpi({ label, value, sub, tone = "" }) {
   return (
-    <div className="fw-kpi">
+    <div className={`fw-kpi ${tone}`}>
       <div className="label">{label}</div>
       <div className="value fw-num">{value}</div>
       {sub && <div className="sub">{sub}</div>}
@@ -43,11 +43,31 @@ const fileDay = (asOf) => new Date(asOf ?? Date.now()).toISOString().slice(0, 10
 
 // ---------------------------------------------------------------- outcome
 
+const decidedOf = (x) => (x.confirmed ?? 0) + (x.dismissed ?? 0);
+
+/** "25% (1 of 4)": a share means little without the count it is over. */
+const FalseAlarms = ({ of }) => (
+  <td className={`r ${decidedOf(of) ? "" : "zero"}`}>
+    {formatPct(of.dismissalRate, 0)}
+    {decidedOf(of) > 0 && <span className="fw-muted"> ({of.dismissed ?? 0} of {decidedOf(of)})</span>}
+  </td>
+);
+const Count = ({ n, late }) => <td className={`r ${!n ? "zero" : late ? "late" : ""}`}>{n ?? 0}</td>;
+
+/** Where an area's flags stand now, drawn against the area with the most flags. The numbers beside it say the same. */
+const SPLIT = [["open", "Still open"], ["closed", "Closed"], ["dismissed", "Dismissed"]];
+const SplitBar = ({ g, most }) => (
+  <span className="fw-split" aria-hidden="true" title={SPLIT.map(([key, label]) => `${label}: ${g[key]}`).join(", ")}>
+    {SPLIT.map(([key]) => g[key] > 0 && <i key={key} className={key} style={{ width: `${(g[key] / most) * 100}%` }} />)}
+  </span>
+);
+
 function Outcome({ c, groups, nameOf, asOf }) {
-  const decided = (c.confirmed ?? 0) + (c.dismissed ?? 0);
+  const decided = decidedOf(c);
+  const most = Math.max(1, ...groups.map((g) => g.raised));
   const csv = () =>
     downloadCsv(`fieldwatch-campaign-outcome-${fileDay(asOf)}.csv`, toCsv([
-      { label: "Area", value: (g) => nameOf(g.areaPath) },
+      { label: "Area", value: (g) => groupName(g, nameOf) },
       { label: "Area path", value: (g) => g.areaPath },
       { label: "Flags raised", value: (g) => g.raised },
       { label: "Confirmed", value: (g) => g.confirmed },
@@ -58,55 +78,52 @@ function Outcome({ c, groups, nameOf, asOf }) {
     ], groups));
   return (
     <>
-      <div className="fw-kpis">
-        <Kpi label="Flags raised" value={c.flagsRaised ?? "–"} sub="Over the whole campaign in your areas." />
-        <Kpi label="Confirmed problems" value={c.confirmed ?? "–"} sub="A supervisor checked the data and found something to follow up." />
+      <div className="fw-kpis fw-scores">
+        <Kpi label="Flags raised" value={c.flagsRaised ?? "–"} sub="Over the whole campaign." />
+        <Kpi label="Confirmed problems" value={c.confirmed ?? "–"} tone="confirmed" sub="Checked, and something to follow up." />
         <Kpi
           label="False alarms"
+          tone="false"
           value={formatPct(c.dismissalRate, 0)}
-          sub={decided ? `${c.dismissed} of ${plural(decided, "confirmed or dismissed flag")} dismissed.` : "No flag is confirmed or dismissed yet."}
+          sub={decided ? `${c.dismissed} of ${plural(decided, "checked flag")} dismissed.` : "No flag is confirmed or dismissed yet."}
         />
-        <Kpi label="Still open" value={c.open ?? "–"} sub="Not closed or dismissed. Carry these into the next round." />
-        <Kpi label="Escalated" value={c.escalated ?? "–"} sub="Went up a level because nobody acted in time." />
-        <Kpi
-          label="Median time from flag to close"
-          value={c.medianFlagToCloseMin == null ? "–" : formatDuration(c.medianFlagToCloseMin)}
-          sub={`Over ${plural(c.closed, "closed flag")}.`}
-        />
+        <Kpi label="Still open" value={c.open ?? "–"} tone="open" sub="Carry these into the next round." />
+        <Kpi label="Escalated" value={c.escalated ?? "–"} tone={c.escalated ? "late" : ""} sub="Nobody acted in time." />
+        {c.medianFlagToCloseMin != null && ( // the engine has no median for a few flags or a clock that stands still
+          <Kpi label="Time to close" value={formatDuration(c.medianFlagToCloseMin)} sub={`The median over ${plural(c.closed, "closed flag")}.`} />
+        )}
       </div>
       <Card aria-labelledby="cr-outcome-h">
         <Head id="cr-outcome-h" title="Outcome by area" onCsv={groups.length ? csv : null} />
-        <p className="fw-small fw-muted">One row per area one level below yours. Each row adds up the areas under it.</p>
+        <p className="fw-split-key">{SPLIT.map(([key, label]) => <span key={key}><i className={key} aria-hidden="true" />{label}</span>)}</p>
         {groups.length === 0 ? (
           <p className="fw-muted fw-small">No flags in your areas.</p>
         ) : (
           <div className="fw-table-wrap">
-            <table className="fw-table">
-              <caption className="fw-sr">Campaign outcome by area</caption>
+            <table className="fw-table fw-area-scores">
+              <caption className="fw-sr">Campaign outcome by area, the most flags first</caption>
               <thead>
                 <tr>
                   <th>Area</th>
-                  <th className="r">Flags raised</th>
-                  <th className="r">Confirmed</th>
-                  <th className="r">Dismissed</th>
-                  <th className="r">False-alarm rate</th>
+                  <th>Flags raised</th>
                   <th className="r">Still open</th>
+                  <th className="r">Confirmed</th>
+                  <th className="r">False alarms</th>
                   <th className="r">Escalated</th>
                 </tr>
               </thead>
               <tbody>
                 {groups.map((g) => (
                   <tr key={g.areaPath}>
-                    <td>
-                      {nameOf(g.areaPath)}
+                    <td title={g.areaPath}>
+                      <b>{groupName(g, nameOf)}</b>
                       {g.areas > 1 && <span className="fw-muted fw-small"> · {plural(g.areas, "area")}</span>}
                     </td>
-                    <td className="r">{g.raised}</td>
-                    <td className="r">{g.confirmed}</td>
-                    <td className="r">{g.dismissed}</td>
-                    <td className="r">{formatPct(g.dismissalRate, 0)}</td>
-                    <td className="r">{g.open}</td>
-                    <td className="r">{g.escalated}</td>
+                    <td className="open"><span className="fw-num">{g.raised}</span><SplitBar g={g} most={most} /></td>
+                    <Count n={g.open} />
+                    <Count n={g.confirmed} />
+                    <FalseAlarms of={g} />
+                    <Count n={g.escalated} late />
                   </tr>
                 ))}
               </tbody>
@@ -134,8 +151,14 @@ function DraftText({ draft, current, unitOf }) {
 /** A rule by its name. Its id is for the engine, not for people. */
 const nameOf = (r) => r.title || RULE_INFO[r.ruleId]?.title || "Unnamed rule";
 
+const STEP_ORDER = ["off", "check", "keep", "few"];
+
 function RuleReview({ rows, pendingOf, haveReasons, asOf }) {
   const used = rows.filter((r) => r.flags > 0);
+  // The rules to do something about come first. One with too few decisions has nothing to say yet, unless a draft waits.
+  const isShort = (r) => nextStep(r).key === "few" && !pendingOf(r.ruleId);
+  const judged = used.filter((r) => !isShort(r)).sort((a, b) => STEP_ORDER.indexOf(nextStep(a).key) - STEP_ORDER.indexOf(nextStep(b).key) || b.flags - a.flags);
+  const short = used.filter(isShort).sort((a, b) => b.flags - a.flags);
   const silent = rows.filter((r) => !r.flags);
   const csv = () =>
     downloadCsv(`fieldwatch-rule-review-${fileDay(asOf)}.csv`, toCsv([
@@ -154,41 +177,38 @@ function RuleReview({ rows, pendingOf, haveReasons, asOf }) {
         <Link className="fw-small fw-noprint" to="/rules">Open the rules</Link>
       </Head>
       <p className="fw-small fw-muted">
-        A suggested next step is only a starting point: a campaign manager changes a rule on the Rules page. It needs {MIN_DECIDED} confirmed or
-        dismissed flags. Check the threshold from {formatPct(CHECK_FROM, 0)} false alarms; consider turning the rule off from {formatPct(OFF_FROM, 0)}.
+        Suggestions only; you decide on the Rules page. From {formatPct(CHECK_FROM, 0)} false alarms: check the threshold. From {formatPct(OFF_FROM, 0)}: consider turning the rule off.
       </p>
       {used.length === 0 ? (
         <p className="fw-muted fw-small">No rule raised a flag in your areas.</p>
-      ) : (
+      ) : judged.length > 0 && (
         <div className="fw-table-wrap">
-          <table className="fw-table">
+          <table className="fw-table fw-area-scores">
             <caption className="fw-sr">Rule review: flags, false alarms and a suggested next step per rule</caption>
             <thead>
               <tr>
                 <th>Rule</th>
                 <th className="r">Flags</th>
                 <th className="r">Confirmed</th>
-                <th className="r">Dismissed</th>
-                <th className="r">False-alarm rate</th>
+                <th className="r">False alarms</th>
                 {haveReasons && <th>Main dismissal reasons</th>}
                 <th>Suggested next step</th>
               </tr>
             </thead>
             <tbody>
-              {used.map((r) => {
+              {judged.map((r) => {
                 const step = nextStep(r);
                 const pending = pendingOf(r.ruleId);
                 const severity = r.severity || RULE_INFO[r.ruleId]?.severity;
                 return (
                   <tr key={r.ruleId}>
                     <td>
-                      <div>{nameOf(r)}</div>
+                      <b>{nameOf(r)}</b>
                       {severity && <div className="fw-small"><SeverityTag severity={severity} /></div>}
                     </td>
-                    <td className="r">{r.flags}</td>
-                    <td className="r">{r.confirmed ?? 0}</td>
-                    <td className="r">{r.dismissed ?? 0}</td>
-                    <td className="r">{formatPct(r.dismissalRate, 0)}</td>
+                    <Count n={r.flags} />
+                    <Count n={r.confirmed} />
+                    <FalseAlarms of={r} />
                     {haveReasons && <td className="fw-small">{topReasons(r.dismissReasons) || <span className="fw-muted">–</span>}</td>}
                     <td>
                       <span className={`fw-tag fw-step ${step.key}`}>{step.label}</span>
@@ -202,13 +222,18 @@ function RuleReview({ rows, pendingOf, haveReasons, asOf }) {
           </table>
         </div>
       )}
+      {short.length > 0 && (
+        <div className="fw-undecided">
+          <h3>Too early to judge: fewer than {MIN_DECIDED} flags confirmed or dismissed</h3>
+          <ul>
+            {short.map((r) => <li key={r.ruleId}>{nameOf(r)} <span className="fw-muted">({plural(r.flags, "flag")}, {decidedOf(r)} checked)</span></li>)}
+          </ul>
+        </div>
+      )}
       {silent.length > 0 && (
-        <p className="fw-small fw-muted">
+        <p className="fw-small fw-muted fw-after">
           No flags from: {silent.map(nameOf).join(", ")}. If you expected some, check the rule is switched on.
         </p>
-      )}
-      {!haveReasons && (
-        <p className="fw-small fw-muted">The engine does not send dismissal reasons per rule yet, so they are not shown.</p>
       )}
     </Card>
   );
@@ -234,14 +259,13 @@ function NextRound({ rows, nameOf, asOf }) {
     <Card aria-labelledby="cr-next-h">
       <Head id="cr-next-h" title="Areas to follow up next round" onCsv={list.length ? csv : null} />
       <p className="fw-small fw-muted">
-        Most confirmed problems first, then flags still open, coverage gaps and escalations. Coverage gaps are open “families in this
-        area may have been missed” flags, so they are also counted as still open.
+        The most confirmed problems first. Coverage gaps: open flags that families in the area may have been missed.
       </p>
       {list.length === 0 ? (
         <p className="fw-muted fw-small">No area has anything to follow up.</p>
       ) : (
         <div className="fw-table-wrap">
-          <table className="fw-table">
+          <table className="fw-table fw-area-scores">
             <caption className="fw-sr">Areas to follow up next round, most confirmed problems first</caption>
             <thead>
               <tr>
@@ -256,19 +280,19 @@ function NextRound({ rows, nameOf, asOf }) {
             <tbody>
               {list.map((r) => (
                 <tr key={r.areaPath}>
-                  <td>{nameOf(r.areaPath)}</td>
+                  <td title={r.areaPath}><b>{nameOf(r.areaPath)}</b></td>
                   {withSupervisor && <td>{r.supervisorLabel || "–"}</td>}
-                  <td className="r">{r.confirmed ?? 0}</td>
-                  <td className="r">{r.open ?? 0}</td>
-                  <td className="r">{r.coverageGaps ?? 0}</td>
-                  <td className="r">{r.escalated ?? 0}</td>
+                  <Count n={r.confirmed} />
+                  <Count n={r.open} />
+                  <Count n={r.coverageGaps} />
+                  <Count n={r.escalated} late />
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
-      {quiet > 0 && list.length > 0 && <p className="fw-small fw-muted">{plural(quiet, "other area")} had nothing to follow up.</p>}
+      {quiet > 0 && list.length > 0 && <p className="fw-small fw-muted fw-after">{plural(quiet, "other area")} had nothing to follow up.</p>}
     </Card>
   );
 }
@@ -320,7 +344,7 @@ function Report() {
   const byArea = data.byArea || [];
   const byRule = data.byRule || [];
   const nameOf = areaNamer({ mine: [...(summary.data?.areas || []), ...me.areas], rows: byArea, features: areas.data?.features || [] });
-  const groups = byGroup(byArea, mine).sort((a, b) => nameOf(a.areaPath).localeCompare(nameOf(b.areaPath)));
+  const groups = byGroup(byArea, mine).sort((a, b) => b.raised - a.raised || groupName(a, nameOf).localeCompare(groupName(b, nameOf)));
   const haveReasons = byRule.some((r) => r.dismissReasons);
   const units = Object.fromEntries((signals.data || []).flatMap((s) => (s.metrics || []).map((m) => [m.name, m.unit])));
   const unitOf = (metric) => units[metric] || "";
@@ -349,12 +373,10 @@ function Report() {
           These numbers change until the day is over. “Still open” means open now.
         </Notice>
       )}
-      <Notice tone="info">
-        These are counts per area and per rule, never per worker. A false alarm is a flag a supervisor dismissed with a reason.
-      </Notice>
       <Outcome c={data.current} groups={groups} nameOf={nameOf} asOf={data.asOf} />
       <RuleReview rows={byRule} pendingOf={pendingOf} haveReasons={haveReasons} asOf={data.asOf} />
       <NextRound rows={byArea} nameOf={nameOf} asOf={data.asOf} />
+      <p className="fw-small fw-muted">Counts per area and per rule, never per worker. A false alarm is a flag that a supervisor dismissed with a reason.</p>
     </div>
   );
 }

@@ -606,11 +606,14 @@ button.fw-counter[aria-pressed="true"] { background: var(--fw-info-bg); box-shad
 .fw-hbar .track span { position: absolute; left: 0; top: 0; bottom: 0; background: var(--fw-seq-450); border-radius: 0 4px 4px 0; }
 .fw-hbar:hover { background: var(--fw-surface-2); }
 /* scoreboard */
+.fw-review .fw-scores { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
 .fw-scores .fw-kpi { border-top: 4px solid var(--fw-header); padding-top: 12px; }
 .fw-scores .fw-kpi .label { font-weight: 700; color: var(--fw-ink); }
 .fw-scores .open { border-top-color: var(--fw-seq-450); }
 .fw-scores .closed { border-top-color: var(--fw-success); }
 .fw-scores .closed .value { color: var(--fw-success); }
+.fw-scores .confirmed { border-top-color: var(--fw-primary); }
+.fw-scores .confirmed .value { color: var(--fw-primary); }
 .fw-scores .false { border-top-color: var(--fw-sev-low); }
 .fw-scores .late { border-top-color: var(--fw-warn-line); }
 .fw-scores .late .value { color: var(--fw-warn-ink); }
@@ -621,6 +624,7 @@ button.fw-counter[aria-pressed="true"] { background: var(--fw-info-bg); box-shad
 .fw-scores-grid .fw-hbar { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 100px; gap: 16px; padding: 9px 4px; }
 .fw-undecided { margin-top: 12px; padding: 12px 14px; border-radius: var(--fw-radius); background: var(--fw-surface-2); font-size: 14px; }
 .fw-undecided h3 { margin: 0 0 6px; font-size: 14px; }
+.fw-review .fw-undecided ul { columns: 2 380px; column-gap: 32px; }
 .fw-undecided li { break-inside: avoid; }
 .fw-undecided ul { margin: 0; padding-left: 18px; line-height: 1.6; }
 .fw-times { margin: 0; }
@@ -639,6 +643,15 @@ button.fw-counter[aria-pressed="true"] { background: var(--fw-info-bg); box-shad
 .fw-area-scores .late { color: var(--fw-warn-ink); font-weight: 700; }
 .fw-area-scores .open { white-space: nowrap; }
 .fw-area-scores .open .fw-num { display: inline-block; width: 28px; font-weight: 700; }
+.fw-split { display: inline-flex; gap: 2px; width: 160px; height: 10px; vertical-align: middle; }
+.fw-split i { min-width: 3px; border-radius: 2px; }
+.fw-split .open, .fw-split-key .open { background: var(--fw-seq-450); }
+.fw-split .closed, .fw-split-key .closed { background: var(--fw-success); }
+.fw-split .dismissed, .fw-split-key .dismissed { background: var(--fw-sev-low); }
+.fw-split-key { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--fw-ink-2); }
+.fw-split-key i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 2px; }
+.fw-split i, .fw-split-key i, .fw-area-scores .track span, .fw-hbar .track span { print-color-adjust: exact; -webkit-print-color-adjust: exact; } /* a report without its bars says less */
+.fw-after { margin: 12px 0 0; }
 .fw-area-scores .track { display: inline-block; width: 90px; height: 8px; border-radius: 4px; background: var(--fw-line-2); overflow: hidden; }
 .fw-area-scores .track span { display: block; height: 100%; background: var(--fw-seq-450); }
 
@@ -852,7 +865,7 @@ button.fw-counter[aria-pressed="true"] { background: var(--fw-info-bg); box-shad
   .fw-queue td.issue { flex-wrap: nowrap; flex-direction: column; gap: 0; order: -1; }
   .fw-queue td.issue::before { display: none; }
   .fw-table.fw-queue td.act { padding-top: 8px; }
-  .fw-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fw-kpis, .fw-review .fw-scores { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fw-kpi .value { font-size: 26px; }
   .fw-card:not(.fw-flush) { padding: 14px; }
   .fw-rule-line { grid-template-columns: auto minmax(0, 1fr) auto 32px; padding: 14px; }
@@ -886,7 +899,7 @@ button.fw-counter[aria-pressed="true"] { background: var(--fw-info-bg); box-shad
   .fw-top, .fw-rail, .fw-crumbs, .fw-skip, .fw-noprint { display: none !important; }
   .fw-main { padding: 0; max-width: none; }
   .fw-card, .fw-kpi { box-shadow: none; border: 1px solid var(--fw-line); break-inside: avoid; }
-  .fw-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .fw-kpis, .fw-review .fw-scores { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .fw-table-wrap { overflow: visible; }
   .fw-table tbody tr:hover td { background: none; }
   .fw-table tr { break-inside: avoid; }
