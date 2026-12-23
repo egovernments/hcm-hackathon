@@ -32,7 +32,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.engine import make_url
 
 from app.adapters.db import migrate
-from app.adapters.db.models import BuildingStatus, LocationLevel
+from app.adapters.db.models import BuildingStatus, IssueStatus, LocationLevel
 from app.adapters.db.session import make_session_factory
 from app.adapters.geo import Box, Roof
 from app.adapters.hcm.boundary import StaticBoundarySource
@@ -259,7 +259,9 @@ def score_colours(demo: Demo, district: District) -> bool:
 # ---------------------------------------------------------------- hamlets
 def score_gaps(demo: Demo, district: District) -> bool:
     title("Hamlets that no file has")
-    found = [i for i in demo.run(lambda db: list_issues(db, demo.plan_id)) if i.rule == "missed_settlement"]
+    # Open only: the first build looks before the outlines are in; the engine closes what they explain.
+    issues = demo.run(lambda db: list_issues(db, demo.plan_id))
+    found = [i for i in issues if i.rule == "missed_settlement" and i.status == IssueStatus.OPEN]
     raised = [degrees_to_km(i.evidence["latitude"], i.evidence["longitude"]) for i in found]
     hits = [h for h in district.hamlets if any(dist(h.at, at) < 0.3 for at in raised)]
     wrong = sum(all(dist(h.at, at) >= 0.3 for h in district.hamlets) for at in raised)
