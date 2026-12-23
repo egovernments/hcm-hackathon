@@ -12,6 +12,8 @@
  *    and the line asks only for what is missing;
  *  - a child under five with no dose, refusal, referral or absence said is
  *    blocking, and absent needs the transcript's word for it (merge.ts);
+ *  - a child known to be sick or feverish is never asked about the dose: the
+ *    referral line covers them;
  *  - round 2+ can only supply facts, never take them back (merge.ts);
  *  - a step about a given dose is never listed when no child was dosed, and
  *    confirm refuses a result that lists one as covered;
@@ -336,14 +338,16 @@ export function filingBlockers(result: VisitResult, config: BrainTenantConfig): 
   );
   if (count) lines.push(count);
   // Not left to the gaps alone: every child under five needs an outcome.
+  const eligibility = Array.isArray(result.eligibility) ? result.eligibility : [];
   const delivery = Array.isArray(result.delivery) ? result.delivery : [];
   result.individuals.forEach((person, i) => {
     const age = typeof person?.age === 'number' ? person.age : null;
     if (age === null || age >= config.campaign.ageMandatoryUnderYears) return;
-    if (!delivery.some((d) => d?.individualIndex === i)) lines.push(outcomeLine(person.name, config));
+    if (delivery.some((d) => d?.individualIndex === i)) return;
+    const sick = eligibility.some((e) => e?.individualIndex === i && (e.sick || e.fever));
+    lines.push((sick && referralLine([person.name], config)) || outcomeLine(person.name, config));
   });
   // Nor is a dose filed for a child whose fever was never answered.
-  const eligibility = Array.isArray(result.eligibility) ? result.eligibility : [];
   const unasked = delivery
     .filter((d) => d?.status === 'delivered')
     .map((d) => d.individualIndex)
@@ -392,19 +396,41 @@ function outcomeLine(name: string | undefined, config: BrainTenantConfig): strin
   return mustFix(config, fill(config.lines.fields.outcome.spoken, { child }));
 }
 
-/** Children under five with no outcome yet: at home, and nothing said. */
-function outcomeGaps(raw: RawModelResult, config: BrainTenantConfig, facts: ChildFacts): Gap[] {
+/** The referral step's blocking line, for sick children with no outcome. */
+function referralLine(names: string[], config: BrainTenantConfig): string | null {
+  const step = config.sopScenarios
+    .flatMap((s) => s.requiredActions)
+    .find((s) => s.needs === 'referral');
+  return step ? mustFix(config, fill(step.spoken, { child: joinNames(names) })) : null;
+}
+
+/**
+ * Children under five with no outcome yet: at home, and nothing said. A sick or
+ * feverish one is never asked about the dose. Their referral line covers them,
+ * and is added here when the chosen scenario did not already say it.
+ */
+function outcomeGaps(
+  reports: StepReport[],
+  raw: RawModelResult,
+  config: BrainTenantConfig,
+  facts: ChildFacts,
+): Gap[] {
   const decided = new Set(
     raw.delivery.filter((d) => d.status !== 'pending').map((d) => d.individualIndex),
   );
-  return facts.children
-    .filter((i) => !decided.has(i))
-    .map((i) => ({
-      type: 'delivery' as const,
-      blocking: true,
-      priority: 1 as const,
-      spoken: outcomeLine(raw.individuals[i]?.name, config),
-    }));
+  const open = facts.children.filter((i) => !decided.has(i));
+  const sick = open.filter((i) => facts.sick.has(i));
+  const covered = reports.some(
+    (r) => r.step.needs === 'referral' && r.status !== 'covered' && !r.silent,
+  );
+  const referral =
+    sick.length && !covered
+      ? referralLine(sick.map((i) => raw.individuals[i]?.name ?? ''), config)
+      : null;
+  return [
+    ...(referral ? [referral] : []),
+    ...open.filter((i) => !facts.sick.has(i)).map((i) => outcomeLine(raw.individuals[i]?.name, config)),
+  ].map((spoken) => ({ type: 'delivery' as const, blocking: true, priority: 1 as const, spoken }));
 }
 
 function toDeliveryLines(raw: RawModelResult, config: BrainTenantConfig): DeliveryLine[] {
@@ -498,7 +524,7 @@ export function toVisitResult(
     ...steps.filter((g) => g.blocking),
     ...feverGaps(reports, raw, facts, config),
     ...fieldGaps(raw, config, facts),
-    ...outcomeGaps(raw, config, facts),
+    ...outcomeGaps(reports, raw, config, facts),
   ];
   // Ranked as ever; a reminder fixed since drops out because it is no longer found.
   // Also sent on its own, so a round whose result named nobody (and so is not

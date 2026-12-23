@@ -758,6 +758,26 @@ test('a child under five with no delivery line at all blocks, in the brain and a
   assert.deepEqual(filingBlockers(forged, config), [OUTCOME_LINE]);
 });
 
+test('a sick child with no outcome is asked for the referral, never about the dose', () => {
+  const sick = { eligibility: [{ individualIndex: 1, sick: true, fever: true, spaqRecently: null }] };
+  const pending = { ...withLine({ status: 'pending' }), ...sick };
+  const referral = 'Must fix: record the referral for Aarav, with the reason.';
+  // In the sick-child scenario the step says it; in any other, it is added.
+  for (const raw of [
+    { ...pending, scenario: { id: 'health_referral', confidence: 0.9 }, sop: missed('referral.record') },
+    pending,
+    { ...pending, delivery: [] },
+  ]) {
+    const result = run(raw);
+    assert.equal(result.allClear, false);
+    assert.deepEqual(
+      result.gaps.filter((g) => g.blocking).map((g) => g.spoken),
+      [referral],
+    );
+    assert.deepEqual(filingBlockers({ ...result, gaps: [], allClear: true }, config), [referral]);
+  }
+});
+
 // ---------------------------------------------------------------------------
 // Fever unknown blocks, and the line asks only for what is missing
 // ---------------------------------------------------------------------------
