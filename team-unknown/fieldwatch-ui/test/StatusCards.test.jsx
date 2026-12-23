@@ -25,7 +25,7 @@ test("each card's count is the list it opens, and one card is always on", async 
     fireEvent.click(button);
     expect(buttons.filter((b) => b.getAttribute("aria-pressed") === "true")).toEqual([button]);
     const count = Number(button.querySelector("b").textContent);
-    await waitFor(() => expect(document.querySelector(".fw-queue-bar").textContent).toMatch(new RegExp(`^${count} flag`)));
+    await waitFor(() => expect(document.querySelector(".fw-queue-bar").textContent).toMatch(new RegExp(`^${count} (open )?flag`))); // "open" when they are grouped
   }
   expect(within(screen.getByRole("group", { name: "Filter flags" })).queryByText("Status")).toBeNull();
 

@@ -10,7 +10,8 @@
 //   full   the engine's calls with extra fields the dashboard proposes
 //          (names, read-only reasons, the comment check), plus calls only
 //          the mock has: areas, replay clock, brief, demo users, rule
-//          drafts from a sentence. Emails and suggested rule drafts too.
+//          drafts from a sentence. Emails and suggested rule drafts too, and
+//          groups of flags (groups.js), which the engine has on a branch.
 //   engine only the engine's calls, with exactly the contract's fields,
 //          and the whole day already processed. The mock-only calls get
 //          Spring's 404 without a code, which the dashboard reads as "not
@@ -21,6 +22,8 @@ import {
   AREAS, AREA_NAMES, CAMPAIGN, DAY, DAY_END, DAY_PLUS_2, DAY_START, DEMO_START, FLAG_SCRIPT, OFFSET_MIN,
   ROLE_LABEL, RULES, SIGNALS, USERS, at, supervisorOf,
 } from "./seed.js";
+import { GROUP_FLAGS } from "./groupFlags.js";
+import { decideGroup, formGroups, searchGroups } from "./groups.js";
 import { ACTORS, METRIC_LABELS, ROLES, RULE_INFO } from "../utils/constants.js";
 import { plural } from "../utils/format.js";
 
@@ -138,7 +141,7 @@ function newFlag(def) {
     eventAt: at(def.event), detectedAt: at(def.detected),
     released: false, suppressed: false, status: "NEW", level: 1, rowVersion: 1, context: {}, trail: [],
     ackDue: null, closeDue: null, escNext: null, closeEscalated: false, closedAt: null, reviewedAt: null,
-    emailAt: null, emailed: false, applied: new Set(), commentChecks: [],
+    emailAt: null, emailed: false, applied: new Set(), commentChecks: [], group: null, takenOut: false,
     aiSample: def.id === 1004 && !ENGINE,
   };
 }
@@ -148,7 +151,8 @@ function createDb(startAt) {
     now: DAY_START,
     replay: { state: "PAUSED", speed: 60 },
     rules: buildRules(),
-    flags: new Map(FLAG_SCRIPT.map((def) => [def.id, newFlag(def)])),
+    flags: new Map([...FLAG_SCRIPT, ...(ENGINE ? [] : GROUP_FLAGS)].map((def) => [def.id, newFlag(def)])),
+    groups: new Map(),
     changed: new Map(),
   };
   advanceTo(startAt);
@@ -171,9 +175,13 @@ function markChanged(f, change) {
 }
 
 function processMinute(m) {
+  let raised = false;
   for (const f of db.flags.values()) {
-    if (!f.released && !f.suppressed && f.detectedAt <= m) release(f);
+    if (f.released || f.suppressed || f.detectedAt > m) continue;
+    release(f);
+    raised ||= f.released;
   }
+  if (raised && !ENGINE) formGroups(db, m);
   for (const f of db.flags.values()) {
     if (!f.released) continue;
     // Digest emails for medium and low flags (not built in the engine yet).
@@ -699,6 +707,14 @@ function updateFlag(user, body) {
   return { Flag: detail(f, user) };
 }
 
+/** What groups.js needs to know about this user and their flags. */
+const groupContext = (user) => ({
+  db, fail, tenantId: TENANT, flags: visibleFlags(user), canAct: (f) => canAct(user, f),
+  allowedFrom: (status) => Object.keys(MOVES).filter((a) => MOVES[a].from.includes(status)),
+  innocentReason: (f) => versionOf(f).innocentReason,
+  transition: (f, step) => doTransition(f, user, step, db.now, false, { id: f.id, tenantId: TENANT, rowVersion: f.rowVersion }),
+});
+
 function areaCollection(user) {
   return {
     type: "FeatureCollection",
@@ -1162,6 +1178,10 @@ call("/user/_logout", () => {
 call("/supervisor/v1/_search", () => ({ Supervisor: supervisor(requireUser()) }));
 call("/flag/v1/_search", (_, q, body) => searchFlags(requireUser(), body.Flag, q));
 call("/flag/v1/_update", (_, __, body) => updateFlag(requireUser(), body));
+if (!ENGINE) {
+  call("/case/v1/_search", (_, q, body) => searchGroups(groupContext(requireUser()), body.Case, q));
+  call("/case/v1/_update", (_, __, body) => decideGroup(groupContext(requireUser()), body));
+}
 call("/flag/summary/v1/_search", () => ({ Summary: summary(requireUser()) }));
 call("/flag/activity/v1/_search", (_, __, body) => {
   const user = requireUser();
