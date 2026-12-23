@@ -39,7 +39,11 @@ export function RatesPanel({
     if (!ok) return;
     setEdit(null);
     const where = area ? ` in ${areas.find((a) => a.id === area)?.name}` : "";
-    await onChanged(value === null ? `${rateLabel(key)}${where} back to the template's value` : `${rateLabel(key)} = ${value}${where}`);
+    await onChanged(
+      value === null
+        ? `${rateLabel(key)}${where} back to the template's value`
+        : `${rateLabel(key)} = ${value}${where}`,
+    );
   };
 
   return (
@@ -70,9 +74,14 @@ export function RatesPanel({
                 </div>
                 <div className="row tight small">
                   <Chip tone={r.source === "user" ? "blue" : "grey"}>{SOURCE_WORD[r.source] ?? r.source}</Chip>
-                  {r.value !== r.default_value && <span className="muted">template: {formatNumber(r.default_value)}</span>}
+                  {r.value !== r.default_value && (
+                    <span className="muted">template: {formatNumber(r.default_value)}</span>
+                  )}
                   {editable && !editing && (
-                    <button className="q" onClick={() => setEdit({ key: r.key, value: String(r.value), area: r.location_id ?? "" })}>
+                    <button
+                      className="q"
+                      onClick={() => setEdit({ key: r.key, value: String(r.value), area: r.location_id ?? "" })}
+                    >
                       Change
                     </button>
                   )}
@@ -85,8 +94,19 @@ export function RatesPanel({
                 {r.note && <div className="muted small">{r.note}</div>}
                 {editing && (
                   <div className="row tight rise gap-above">
-                    <input className="i narrow" inputMode="decimal" value={editing.value} aria-label="New value" onChange={(e) => setEdit({ ...editing, value: e.target.value })} />
-                    <select className="i auto" value={editing.area} aria-label="Where" onChange={(e) => setEdit({ ...editing, area: e.target.value })}>
+                    <input
+                      className="i narrow"
+                      inputMode="decimal"
+                      value={editing.value}
+                      aria-label="New value"
+                      onChange={(e) => setEdit({ ...editing, value: e.target.value })}
+                    />
+                    <select
+                      className="i auto"
+                      value={editing.area}
+                      aria-label="Where"
+                      onChange={(e) => setEdit({ ...editing, area: e.target.value })}
+                    >
                       <option value="">Whole plan</option>
                       {areas.map((a) => (
                         <option key={a.id} value={a.id}>
@@ -94,7 +114,11 @@ export function RatesPanel({
                         </option>
                       ))}
                     </select>
-                    <button className="b" disabled={action.busy || newValue === null} onClick={() => newValue !== null && void save(r.key, newValue, editing.area || null)}>
+                    <button
+                      className="b"
+                      disabled={action.busy || newValue === null}
+                      onClick={() => newValue !== null && void save(r.key, newValue, editing.area || null)}
+                    >
                       Save
                     </button>
                     <button className="q" onClick={() => setEdit(null)}>

@@ -19,13 +19,27 @@ function positionText(place: Location): PositionText {
 }
 
 /** "Add a village the files missed" and "Add a site", in one card. */
-export function AddPlace({ planId, areas, sites, villages, onChanged }: { planId: string; areas: Location[]; sites: Location[]; villages: Location[]; onChanged: Changed }) {
+export function AddPlace({
+  planId,
+  areas,
+  sites,
+  villages,
+  onChanged,
+}: {
+  planId: string;
+  areas: Location[];
+  sites: Location[];
+  villages: Location[];
+  onChanged: Changed;
+}) {
   const [kind, setKind] = useState<"settlement" | "site" | null>(null);
   if (!kind) {
     return (
       <div className="c pad">
         <h3 className="flush">Something missing?</h3>
-        <p className="muted small sub">A village the files left out, or a new site closer to some villages. It stays when the plan is built again.</p>
+        <p className="muted small sub">
+          A village the files left out, or a new site closer to some villages. It stays when the plan is built again.
+        </p>
         <div className="row">
           <button className="s" onClick={() => setKind("settlement")}>
             Add a village
@@ -85,14 +99,22 @@ function AddPlaceForm({
   const areaSites = sites.filter((s) => s.parent_id === area);
   const where = isSite && standsIn ? null : parsePosition(position.lat, position.lon);
   const population = parseCount(people);
-  const ready = name.trim() !== "" && area !== "" && where !== "invalid" && (isSite || (site !== "" && population !== null));
+  const ready =
+    name.trim() !== "" && area !== "" && where !== "invalid" && (isSite || (site !== "" && population !== null));
 
   const save = async (reason: string) => {
     if (!ready) return;
     const base = { name: name.trim(), health_area_id: area, reason, ...(where ?? {}) };
     const added = isSite
       ? await action.run(() => api.addSite(planId, { ...base, located_in_id: standsIn || null, is_temporary: camp }))
-      : await action.run(() => api.addSettlement(planId, { ...base, served_by_id: site, population: population ?? 0, boundary_code: code.trim() || null }));
+      : await action.run(() =>
+          api.addSettlement(planId, {
+            ...base,
+            served_by_id: site,
+            population: population ?? 0,
+            boundary_code: code.trim() || null,
+          }),
+        );
     if (added) await onAdded(isSite ? `Added the site ${added.name}` : `Added ${added.name} (${population} people)`);
   };
 
@@ -101,7 +123,11 @@ function AddPlaceForm({
       <h3 className="sub">{isSite ? "Add a site" : "Add a village"}</h3>
       <ReasonForm
         submitLabel={isSite ? "Add the site" : "Add the village"}
-        placeholder={isSite ? "Why? e.g. some villages are too far from their site" : "Why? e.g. covered last campaign, missing in the file"}
+        placeholder={
+          isSite
+            ? "Why? e.g. some villages are too far from their site"
+            : "Why? e.g. covered last campaign, missing in the file"
+        }
         disabled={!ready}
         busy={action.busy}
         error={action.error}
@@ -143,20 +169,32 @@ function AddPlaceForm({
                 ))}
               </select>
             </label>
-            {areaSites.length === 0 && <span className="muted small">This health area has no site yet. Add a site first.</span>}
+            {areaSites.length === 0 && (
+              <span className="muted small">This health area has no site yet. Add a site first.</span>
+            )}
             <label className="small">
               People
               <input className="i" inputMode="numeric" value={people} onChange={(e) => setPeople(e.target.value)} />
             </label>
             <label className="small">
               HCM boundary code (optional)
-              <input className="i" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Leave empty if HCM does not have it" />
+              <input
+                className="i"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                placeholder="Leave empty if HCM does not have it"
+              />
             </label>
           </>
         )}
         {isSite && (
           <>
-            <StandsIn villages={areaVillages} value={standsIn} onChange={setStandsIn} empty="Not in a village of the plan (give a position below, or none)" />
+            <StandsIn
+              villages={areaVillages}
+              value={standsIn}
+              onChange={setStandsIn}
+              empty="Not in a village of the plan (give a position below, or none)"
+            />
             <CampBox checked={camp} onChange={setCamp} />
           </>
         )}
@@ -166,7 +204,17 @@ function AddPlaceForm({
   );
 }
 
-function StandsIn({ villages, value, onChange, empty }: { villages: Location[]; value: string; onChange: (id: string) => void; empty: string }) {
+function StandsIn({
+  villages,
+  value,
+  onChange,
+  empty,
+}: {
+  villages: Location[];
+  value: string;
+  onChange: (id: string) => void;
+  empty: string;
+}) {
   return (
     <label className="small">
       Stands in
@@ -185,13 +233,24 @@ function StandsIn({ villages, value, onChange, empty }: { villages: Location[]; 
 function CampBox({ checked, onChange }: { checked: boolean; onChange: (camp: boolean) => void }) {
   return (
     <label className="row tight small">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} /> A camp for this campaign only (not a health centre)
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} /> A camp for this campaign
+      only (not a health centre)
     </label>
   );
 }
 
 /** Under a village row: say where it is, move it to another site of its health area, or remove it if a user added it. */
-export function VillageActions({ planId, village, sites, onChanged }: { planId: string; village: Location; sites: Location[]; onChanged: Changed }) {
+export function VillageActions({
+  planId,
+  village,
+  sites,
+  onChanged,
+}: {
+  planId: string;
+  village: Location;
+  sites: Location[];
+  onChanged: Changed;
+}) {
   const [mode, setMode] = useState<"move" | "remove" | "place" | null>(null);
   const [site, setSite] = useState("");
   const [position, setPosition] = useState(() => positionText(village));
@@ -241,7 +300,14 @@ export function VillageActions({ planId, village, sites, onChanged }: { planId: 
   const ready = mode === "move" ? site !== "" : mode === "place" ? where !== null && where !== "invalid" : true;
   return (
     <div className="village-form">
-      <ReasonForm submitLabel={label} disabled={!ready} busy={action.busy} error={action.error} onSubmit={submit} onCancel={() => setMode(null)}>
+      <ReasonForm
+        submitLabel={label}
+        disabled={!ready}
+        busy={action.busy}
+        error={action.error}
+        onSubmit={submit}
+        onCancel={() => setMode(null)}
+      >
         {mode === "move" && (
           <select className="i" value={site} aria-label="Move to" onChange={(e) => setSite(e.target.value)}>
             <option value="">Move to…</option>
@@ -284,7 +350,17 @@ export function RemoveSite({ planId, site, onChanged }: { planId: string; site: 
 }
 
 /** Where a site is: the village it stands in, or a position; and whether it is a camp. */
-export function SitePlace({ planId, site, villages, onChanged }: { planId: string; site: Location; villages: Location[]; onChanged: Changed }) {
+export function SitePlace({
+  planId,
+  site,
+  villages,
+  onChanged,
+}: {
+  planId: string;
+  site: Location;
+  villages: Location[];
+  onChanged: Changed;
+}) {
   const [open, setOpen] = useState(false);
   const [standsIn, setStandsIn] = useState(site.located_in_id ?? "");
   const [position, setPosition] = useState(() => (site.located_in_id ? NO_POSITION : positionText(site)));
@@ -308,7 +384,13 @@ export function SitePlace({ planId, site, villages, onChanged }: { planId: strin
   if (!open) {
     return (
       <span className="small">
-        {standsInName ? <>Stands in {standsInName}</> : site.latitude !== null ? <>On the map</> : <span className="muted">Place not known</span>}{" "}
+        {standsInName ? (
+          <>Stands in {standsInName}</>
+        ) : site.latitude !== null ? (
+          <>On the map</>
+        ) : (
+          <span className="muted">Place not known</span>
+        )}{" "}
         <button className="q small" onClick={() => setOpen(true)}>
           Where is it?
         </button>
@@ -326,7 +408,12 @@ export function SitePlace({ planId, site, villages, onChanged }: { planId: strin
         onSubmit={save}
         onCancel={() => setOpen(false)}
       >
-        <StandsIn villages={areaVillages} value={standsIn} onChange={setStandsIn} empty="Not in a village of the plan: give its position" />
+        <StandsIn
+          villages={areaVillages}
+          value={standsIn}
+          onChange={setStandsIn}
+          empty="Not in a village of the plan: give its position"
+        />
         {!standsIn && <PositionFields value={position} onChange={setPosition} />}
         <CampBox checked={camp} onChange={setCamp} />
       </ReasonForm>

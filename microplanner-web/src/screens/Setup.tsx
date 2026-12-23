@@ -30,7 +30,14 @@ export function Setup() {
         <div className="c pad">
           <label className="f">
             Name
-            <input className="i" value={name} onChange={(e) => setName(e.target.value)} maxLength={200} required placeholder="LLIN 2026 – Test District" />
+            <input
+              className="i"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              maxLength={200}
+              required
+              placeholder="LLIN 2026 – Test District"
+            />
           </label>
           <label className="f">
             Campaign
@@ -64,12 +71,12 @@ export function Setup() {
       </form>
       <aside className="side stack">
         <NotYet title="Pick the area from a list or map">
-          The backend checks the code against HCM when the plan is created, but has no endpoint to browse the
-          boundary tree before a plan exists.
+          The backend checks the code against HCM when the plan is created, but has no endpoint to browse the boundary
+          tree before a plan exists.
         </NotYet>
         <NotYet title="Strategy defaults from the last campaign">
-          Rates come from the campaign template. You can change them on the plan screen. Past-campaign
-          defaults are not stored yet.
+          Rates come from the campaign template. You can change them on the plan screen. Past-campaign defaults are not
+          stored yet.
         </NotYet>
       </aside>
     </div>

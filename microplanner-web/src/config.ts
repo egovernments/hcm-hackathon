@@ -39,10 +39,16 @@ export const config = {
   map: {
     streets: {
       url: tileUrl("VITE_MAP_TILES_URL", "https://tile.openstreetmap.org/{z}/{x}/{y}.png"),
-      attribution: text("VITE_MAP_TILES_ATTRIBUTION", '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'),
+      attribution: text(
+        "VITE_MAP_TILES_ATTRIBUTION",
+        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+      ),
     },
     satellite: {
-      url: tileUrl("VITE_SATELLITE_TILES_URL", "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"),
+      url: tileUrl(
+        "VITE_SATELLITE_TILES_URL",
+        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+      ),
       attribution: text("VITE_SATELLITE_TILES_ATTRIBUTION", "Imagery &copy; Esri, Maxar, Earthstar Geographics"),
     },
   },

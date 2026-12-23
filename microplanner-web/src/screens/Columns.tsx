@@ -76,10 +76,15 @@ export function Columns({ plan, onChange }: { plan: Microplan; onChange: () => P
             <div>rows used</div>
           </div>
           <ul style={{ flex: "1 1 360px", margin: 0, paddingLeft: 20, fontSize: 18 }}>
-            <li>{plural(live.length, "sheet")} in use{m.sheets.length > live.length ? `, ${m.sheets.length - live.length} left out` : ""}.</li>
+            <li>
+              {plural(live.length, "sheet")} in use
+              {m.sheets.length > live.length ? `, ${m.sheets.length - live.length} left out` : ""}.
+            </li>
             <li>{plural(skipped, "row")} skipped (headers, totals, empty rows).</li>
             {removed > 0 && <li>{plural(removed, "column")} with personal data removed for privacy.</li>}
-            {m.values.length > 0 && <li>{plural(m.values.length, "category value")} matched to the template's codes.</li>}
+            {m.values.length > 0 && (
+              <li>{plural(m.values.length, "category value")} matched to the template's codes.</li>
+            )}
           </ul>
         </div>
       )}
@@ -104,7 +109,11 @@ export function Columns({ plan, onChange }: { plan: Microplan; onChange: () => P
       </div>
 
       {m.values.length > 0 && (
-        <ValuesCard mapping={m} busy={action.busy} onValue={(id, code) => apply(() => api.setValue(plan.id, id, code))} />
+        <ValuesCard
+          mapping={m}
+          busy={action.busy}
+          onValue={(id, code) => apply(() => api.setValue(plan.id, id, code))}
+        />
       )}
 
       <div className="row" style={{ marginTop: 28 }}>
@@ -147,7 +156,12 @@ function SheetCard(props: {
         </div>
         {sheet.status === "used" && <Chip tone="green">Confirmed ✓</Chip>}
         {sheet.status === "ignored" && <Chip>Left out</Chip>}
-        {sheet.status === "pending" && (toCheck ? <Chip tone="amber">{plural(toCheck, "column")} to check</Chip> : <Chip tone="blue">Ready to confirm</Chip>)}
+        {sheet.status === "pending" &&
+          (toCheck ? (
+            <Chip tone="amber">{plural(toCheck, "column")} to check</Chip>
+          ) : (
+            <Chip tone="blue">Ready to confirm</Chip>
+          ))}
         <button className="q" onClick={() => setOpen(!open)} aria-expanded={open}>
           {open ? "Hide columns" : "See columns"}
         </button>
@@ -192,7 +206,11 @@ function SheetCard(props: {
           </div>
           <div className="row" style={{ marginTop: 14 }}>
             {sheet.status === "pending" && (
-              <button className="b" disabled={props.busy || sheet.open_points.length > 0} onClick={() => void props.onConfirm()}>
+              <button
+                className="b"
+                disabled={props.busy || sheet.open_points.length > 0}
+                onClick={() => void props.onConfirm()}
+              >
                 Confirm this sheet
               </button>
             )}
@@ -208,7 +226,13 @@ function SheetCard(props: {
             <span className="grow" />
             <label className="row small">
               Header is on row
-              <input className="i" style={{ width: 80, height: 40 }} inputMode="numeric" value={headerRow} onChange={(e) => setHeaderRow(e.target.value)} />
+              <input
+                className="i"
+                style={{ width: 80, height: 40 }}
+                inputMode="numeric"
+                value={headerRow}
+                onChange={(e) => setHeaderRow(e.target.value)}
+              />
             </label>
             <button
               className="q"
@@ -258,7 +282,9 @@ function ColumnRow(props: {
             ))}
           </select>
           {c.is_confirmed ? (
-            <span style={{ color: "var(--green)" }} aria-label="confirmed">✓</span>
+            <span style={{ color: "var(--green)" }} aria-label="confirmed">
+              ✓
+            </span>
           ) : (
             !props.disabled && (
               <button className="q" onClick={() => void props.onChange(c.field)}>
@@ -268,17 +294,31 @@ function ColumnRow(props: {
           )}
           {props.competing && <Chip tone="amber">Another column seems to mean this too</Chip>}
         </div>
-        {c.ai_reason && <div className="muted small" style={{ marginTop: 4 }}>{c.ai_reason}</div>}
+        {c.ai_reason && (
+          <div className="muted small" style={{ marginTop: 4 }}>
+            {c.ai_reason}
+          </div>
+        )}
       </td>
       <td className="small">
         <span className="muted">{METHOD_LABEL[c.method] ?? c.method}</span>
-        {confidence !== null && <span className="muted"> · {Math.round(confidence <= 1 ? confidence * 100 : confidence)}%</span>}
+        {confidence !== null && (
+          <span className="muted"> · {Math.round(confidence <= 1 ? confidence * 100 : confidence)}%</span>
+        )}
       </td>
     </tr>
   );
 }
 
-function ValuesCard({ mapping, busy, onValue }: { mapping: Mapping; busy: boolean; onValue: (id: string, code: string | null) => Promise<void> }) {
+function ValuesCard({
+  mapping,
+  busy,
+  onValue,
+}: {
+  mapping: Mapping;
+  busy: boolean;
+  onValue: (id: string, code: string | null) => Promise<void>;
+}) {
   const byField = new Map<string, typeof mapping.values>();
   for (const v of mapping.values) byField.set(v.field, [...(byField.get(v.field) ?? []), v]);
   const codes = (field: string) => mapping.fields.find((f) => f.field === field)?.codes ?? [];
@@ -314,7 +354,13 @@ function ValuesCard({ mapping, busy, onValue }: { mapping: Mapping; busy: boolea
                         ))}
                       </select>
                     </td>
-                    <td style={{ width: 30 }}>{v.is_confirmed ? <span style={{ color: "var(--green)" }}>✓</span> : <Chip tone="amber">Check</Chip>}</td>
+                    <td style={{ width: 30 }}>
+                      {v.is_confirmed ? (
+                        <span style={{ color: "var(--green)" }}>✓</span>
+                      ) : (
+                        <Chip tone="amber">Check</Chip>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>

@@ -100,8 +100,8 @@ export function Plan({ plan, onChange }: { plan: Microplan; onChange: () => Prom
         <div className="grow">
           <h1 className="big">{touched ? "Plan & improve" : "Your first plan is ready."}</h1>
           <p className="lead flush">
-            {plural(villages.length, "village")}, {plural(sites.length, "site")}, {plural(areas.length, "health area")}. Click any underlined
-            number to see where it comes from.
+            {plural(villages.length, "village")}, {plural(sites.length, "site")}, {plural(areas.length, "health area")}.
+            Click any underlined number to see where it comes from.
           </p>
         </div>
         {editable && (
@@ -150,12 +150,15 @@ export function Plan({ plan, onChange }: { plan: Microplan; onChange: () => Prom
               onChanged={changed}
             />
           ))}
-          {editable && <AddPlace planId={plan.id} areas={areas} sites={sites} villages={villages} onChanged={changed} />}
+          {editable && (
+            <AddPlace planId={plan.id} areas={areas} sites={sites} villages={villages} onChanged={changed} />
+          )}
           <MapCard planId={plan.id} places={places} version={version} />
           <p className="small flush">
             {villagePeople === totalPeople ? (
               <strong className="up">
-                ✓ Population adds up: the villages ({formatNumber(villagePeople)}) = the plan total ({formatNumber(totalPeople)}).
+                ✓ Population adds up: the villages ({formatNumber(villagePeople)}) = the plan total (
+                {formatNumber(totalPeople)}).
               </strong>
             ) : (
               <strong className="down">
@@ -167,7 +170,9 @@ export function Plan({ plan, onChange }: { plan: Microplan; onChange: () => Prom
         </div>
 
         <aside className="side stack">
-          <h2 className="flush">{open.length ? `${plural(open.length, "thing")} to look at` : "Nothing to look at ✓"}</h2>
+          <h2 className="flush">
+            {open.length ? `${plural(open.length, "thing")} to look at` : "Nothing to look at ✓"}
+          </h2>
           {open.map((issue) => (
             <IssueCard
               key={issue.id}
@@ -183,7 +188,9 @@ export function Plan({ plan, onChange }: { plan: Microplan; onChange: () => Prom
           <RatesPanel planId={plan.id} rates={rates} areas={areas} editable={editable} onChanged={changed} />
           <OutsideData planId={plan.id} editable={editable} version={version} onChanged={changed} />
           <BuildingsPanel planId={plan.id} editable={editable} version={version} onChanged={changed} />
-          <NotYet title="Ask about this plan">There is no chat endpoint yet. Every change here goes through the buttons, and each one is logged.</NotYet>
+          <NotYet title="Ask about this plan">
+            There is no chat endpoint yet. Every change here goes through the buttons, and each one is logged.
+          </NotYet>
         </aside>
       </div>
 
@@ -191,7 +198,9 @@ export function Plan({ plan, onChange }: { plan: Microplan; onChange: () => Prom
         <button className="b" onClick={() => go({ page: "plan", id: plan.id, step: "output" })}>
           Next: final check and output
         </button>
-        {open.length > 0 && <span className="muted">{plural(open.length, "suggestion")} still open. You can come back to them.</span>}
+        {open.length > 0 && (
+          <span className="muted">{plural(open.length, "suggestion")} still open. You can come back to them.</span>
+        )}
       </div>
 
       {drawer && (

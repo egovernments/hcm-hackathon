@@ -9,13 +9,28 @@ import { formatValue } from "../../lib/format";
 import { plural, when } from "../../labels";
 
 const CHECK_WORDS: Record<string, { name: string; what: string }> = {
-  row_accounting: { name: "Every row accounted for", what: "Each row of the files is used or has a reason to be skipped." },
-  cell_round_trip: { name: "Numbers match the files", what: "Every number taken from a file is still the one in its cell." },
+  row_accounting: {
+    name: "Every row accounted for",
+    what: "Each row of the files is used or has a reason to be skipped.",
+  },
+  cell_round_trip: {
+    name: "Numbers match the files",
+    what: "Every number taken from a file is still the one in its cell.",
+  },
   population_total: { name: "Population adds up", what: "The villages add up to the plan's total." },
-  difference_explained: { name: "Every change explained", what: "Where the plan differs from the files, a logged change says why." },
-  subtotal_match: { name: "File totals agree", what: "Total rows in the files match the plan (a warning, not a stop)." },
+  difference_explained: {
+    name: "Every change explained",
+    what: "Where the plan differs from the files, a logged change says why.",
+  },
+  subtotal_match: {
+    name: "File totals agree",
+    what: "Total rows in the files match the plan (a warning, not a stop).",
+  },
   rollup_match: { name: "Areas add up", what: "Sites, health areas and the district add up." },
-  ai_wrote_no_numbers: { name: "The AI wrote no numbers", what: "The AI only read columns; every number is from a file, a formula or a person." },
+  ai_wrote_no_numbers: {
+    name: "The AI wrote no numbers",
+    what: "The AI only read columns; every number is from a file, a formula or a person.",
+  },
   no_blocking_issues: { name: "Nothing blocking open", what: "Every blocking problem is decided." },
   coverage: { name: "Coverage", what: "How many villages have an HCM boundary (for information)." },
 };
@@ -66,17 +81,25 @@ export function FinalCheck({ plan, onChange }: { plan: Microplan; onChange: () =
     <div className="c pad stack" style={{ gap: 12 }}>
       <div className="row">
         <h2 className="grow flush">{isFinal ? `Final: version ${newest ?? 1}` : "Final check"}</h2>
-        {isFinal ? <Chip tone="green">Final</Chip> : checks.length > 0 && failed.length > 0 ? <Chip tone="red">{plural(failed.length, "check")} failed</Chip> : null}
+        {isFinal ? (
+          <Chip tone="green">Final</Chip>
+        ) : checks.length > 0 && failed.length > 0 ? (
+          <Chip tone="red">{plural(failed.length, "check")} failed</Chip>
+        ) : null}
       </div>
 
       {!isFinal && (
         <>
           <p className="small flush">
-            Nine checks make sure the plan can be trusted. If every one that matters passes, the plan becomes final and its files
-            are made. You can still change it afterwards; that makes a new version.
+            Nine checks make sure the plan can be trusted. If every one that matters passes, the plan becomes final and
+            its files are made. You can still change it afterwards; that makes a new version.
           </p>
           <div className="row">
-            <button className="b" disabled={action.busy || plan.status !== "issue_review"} onClick={() => void finalise()}>
+            <button
+              className="b"
+              disabled={action.busy || plan.status !== "issue_review"}
+              onClick={() => void finalise()}
+            >
               {action.busy ? "Checking…" : checks.length ? "Check again and finalise" : "Check and finalise"}
             </button>
             {plan.status !== "issue_review" && <span className="muted small">Build the plan first.</span>}
@@ -93,22 +116,37 @@ export function FinalCheck({ plan, onChange }: { plan: Microplan; onChange: () =
           {current.map((o) => (
             <div key={o.id} className="row tight">
               <span className="grow">
-                <strong>{o.format === "xlsx" ? "Excel workbook" : o.format === "package_json" ? "Plan package (JSON)" : o.format}</strong>
-                <span className="muted small"> · version {o.version} · {when(o.created_at)} · quality {Math.round(o.quality_score * 100)}%</span>
+                <strong>
+                  {o.format === "xlsx"
+                    ? "Excel workbook"
+                    : o.format === "package_json"
+                      ? "Plan package (JSON)"
+                      : o.format}
+                </strong>
+                <span className="muted small">
+                  {" "}
+                  · version {o.version} · {when(o.created_at)} · quality {Math.round(o.quality_score * 100)}%
+                </span>
               </span>
-              <button className="s" disabled={action.busy} onClick={() => void download(o)}>Download</button>
+              <button className="s" disabled={action.busy} onClick={() => void download(o)}>
+                Download
+              </button>
             </div>
           ))}
           {saved && <span className="up small">Saved {saved}</span>}
           {outputs.length > current.length && (
-            <span className="muted small">Earlier versions keep their files: {plural(outputs.length - current.length, "file")}.</span>
+            <span className="muted small">
+              Earlier versions keep their files: {plural(outputs.length - current.length, "file")}.
+            </span>
           )}
         </div>
       )}
 
       {isFinal && !reopening && (
         <div className="row">
-          <button className="q" onClick={() => setReopening(true)}>Change the plan (makes a new version)</button>
+          <button className="q" onClick={() => setReopening(true)}>
+            Change the plan (makes a new version)
+          </button>
         </div>
       )}
       {reopening && (
@@ -145,7 +183,9 @@ function Checks({ checks }: { checks: Check[] }) {
             {open === c.check_name && (
               <div className="small rise" style={{ marginTop: 4 }}>
                 {words.what && <div className="muted">{words.what}</div>}
-                <div>Expected {formatValue(c.expected)}, found {formatValue(c.actual)}.</div>
+                <div>
+                  Expected {formatValue(c.expected)}, found {formatValue(c.actual)}.
+                </div>
                 {c.failures.length > 0 && (
                   <ul className="list">
                     {c.failures.slice(0, 10).map((f, i) => (

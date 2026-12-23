@@ -14,7 +14,11 @@ function N({ place, field, onNumber }: { place: Location; field: string; onNumbe
   const n = place.numbers[field];
   if (!n) return <span className="muted">—</span>;
   return (
-    <button className="n" onClick={() => onNumber(place.id, field)} title={n.chosen === "user" ? "Your change" : undefined}>
+    <button
+      className="n"
+      onClick={() => onNumber(place.id, field)}
+      title={n.chosen === "user" ? "Your change" : undefined}
+    >
       {formatNumber(n.final_value)}
       {n.chosen === "user" && " ✎"}
     </button>
@@ -49,7 +53,8 @@ export function SiteCard({ planId, site, sites, allVillages, villages, editable,
         <span className="site-mark" />
         <span className="grow">
           <strong className="block">
-            {site.name} {site.is_temporary && <Chip tone="amber">Camp</Chip>} {site.added_by && <Chip tone="blue">Added by you</Chip>}
+            {site.name} {site.is_temporary && <Chip tone="amber">Camp</Chip>}{" "}
+            {site.added_by && <Chip tone="blue">Added by you</Chip>}
           </strong>
           <span className="muted small">
             {site.parent_name} · {plural(villages.length, "village")} · {codeLabel(String(vehicle ?? ""))}
@@ -71,14 +76,15 @@ export function SiteCard({ planId, site, sites, allVillages, villages, editable,
           <N place={site} field="bales" onNumber={onNumber} /> bales
         </span>
         <span>
-          <N place={site} field="teams" onNumber={onNumber} /> {word(site, "teams", "team")} · <N place={site} field="agents" onNumber={onNumber} />{" "}
-          {word(site, "agents", "distributor")}
+          <N place={site} field="teams" onNumber={onNumber} /> {word(site, "teams", "team")} ·{" "}
+          <N place={site} field="agents" onNumber={onNumber} /> {word(site, "agents", "distributor")}
         </span>
         <span>
           <N place={site} field="days" onNumber={onNumber} /> {word(site, "days", "day")}
         </span>
         <span>
-          <N place={site} field="trips" onNumber={onNumber} /> {word(site, "trips", "trip")} by <N place={site} field="transport_mode" onNumber={onNumber} />
+          <N place={site} field="trips" onNumber={onNumber} /> {word(site, "trips", "trip")} by{" "}
+          <N place={site} field="transport_mode" onNumber={onNumber} />
         </span>
       </div>
       {editable && (
@@ -86,7 +92,16 @@ export function SiteCard({ planId, site, sites, allVillages, villages, editable,
           <SitePlace planId={planId} site={site} villages={allVillages} onChanged={onChanged} />
         </div>
       )}
-      {open && <VillageTable planId={planId} villages={villages} sites={sites} editable={editable} onNumber={onNumber} onChanged={onChanged} />}
+      {open && (
+        <VillageTable
+          planId={planId}
+          villages={villages}
+          sites={sites}
+          editable={editable}
+          onNumber={onNumber}
+          onChanged={onChanged}
+        />
+      )}
       {open && villages.length === 0 && (
         <div className="small rise site-section">
           <span className="muted">Serves no village yet. Move a village here, or add one.</span>{" "}
@@ -144,7 +159,13 @@ function VillageTable({
             <td className="r">
               <N place={v} field="distance_to_site_km" onNumber={onNumber} />
             </td>
-            <td>{v.boundary_code ? <span className="muted small">{v.boundary_code}</span> : <Chip tone="amber">Not in HCM</Chip>}</td>
+            <td>
+              {v.boundary_code ? (
+                <span className="muted small">{v.boundary_code}</span>
+              ) : (
+                <Chip tone="amber">Not in HCM</Chip>
+              )}
+            </td>
             {editable && (
               <td className="r">
                 <VillageActions planId={planId} village={v} sites={sites} onChanged={onChanged} />

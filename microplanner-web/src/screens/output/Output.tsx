@@ -11,7 +11,14 @@ import { go } from "../../route";
 
 export function Output({ plan, onChange }: { plan: Microplan; onChange: () => Promise<void> }) {
   const data = useLoad(
-    () => Promise.all([api.plan(plan.id), api.locations(plan.id), api.issues(plan.id), api.rates(plan.id), api.changeLog(plan.id)]),
+    () =>
+      Promise.all([
+        api.plan(plan.id),
+        api.locations(plan.id),
+        api.issues(plan.id),
+        api.rates(plan.id),
+        api.changeLog(plan.id),
+      ]),
     [plan.id],
     plan.status,
   );
@@ -22,7 +29,13 @@ export function Output({ plan, onChange }: { plan: Microplan; onChange: () => Pr
   if (!data.data) return <Spinner label="Writing your plan…" />;
   const [summary, places, issues, rates, log] = data.data;
   const words = planInWords(plan, summary, places, issues, rates);
-  const asText = [words.intro, "", ...words.sites.flatMap((s) => [s.heading, ...s.lines.map((l) => `- ${l}`), ""]), "Things to watch:", ...words.watch.map((w) => `- ${w}`)].join("\n");
+  const asText = [
+    words.intro,
+    "",
+    ...words.sites.flatMap((s) => [s.heading, ...s.lines.map((l) => `- ${l}`), ""]),
+    "Things to watch:",
+    ...words.watch.map((w) => `- ${w}`),
+  ].join("\n");
 
   const copy = async () => {
     await navigator.clipboard.writeText(asText);
@@ -37,8 +50,12 @@ export function Output({ plan, onChange }: { plan: Microplan; onChange: () => Pr
           <h1 className="big">{plan.status === "final" ? "Your plan is final" : "Check, finalise and share"}</h1>
           <p className="lead flush">The plan in plain words, the final check, its files, and HCM's campaign file.</p>
         </div>
-        <button className="s" onClick={() => void copy()}>{copied ? "Copied ✓" : "Copy text"}</button>
-        <button className="s" onClick={() => window.print()}>Print / PDF</button>
+        <button className="s" onClick={() => void copy()}>
+          {copied ? "Copied ✓" : "Copy text"}
+        </button>
+        <button className="s" onClick={() => window.print()}>
+          Print / PDF
+        </button>
       </div>
 
       <div className="stack" style={{ marginBottom: 28 }}>
@@ -48,7 +65,9 @@ export function Output({ plan, onChange }: { plan: Microplan; onChange: () => Pr
 
       <h2>The plan in plain words</h2>
       <div className="c" style={{ padding: "8px 30px 22px", marginBottom: 28 }}>
-        <p style={{ fontSize: 19, padding: "20px 0", borderBottom: "1px solid var(--line-soft)", margin: 0 }}>{words.intro}</p>
+        <p style={{ fontSize: 19, padding: "20px 0", borderBottom: "1px solid var(--line-soft)", margin: 0 }}>
+          {words.intro}
+        </p>
         {words.sites.map((s) => (
           <div key={s.heading} style={{ padding: "20px 0", borderBottom: "1px solid var(--line-soft)" }}>
             <h3>{s.heading}</h3>
@@ -77,13 +96,17 @@ export function Output({ plan, onChange }: { plan: Microplan; onChange: () => Pr
         <div className="main">
           <div className="row">
             <h2 className="grow flush">History</h2>
-            <button className="q" onClick={() => setShowLog(!showLog)}>{showLog ? "Hide" : `Show all ${log.length} steps`}</button>
+            <button className="q" onClick={() => setShowLog(!showLog)}>
+              {showLog ? "Hide" : `Show all ${log.length} steps`}
+            </button>
           </div>
           <p className="muted small">Every change, by a person or by the tool, in order.</p>
           {showLog && <History log={log} />}
         </div>
         <aside className="side stack">
-          <button className="s" onClick={() => go({ page: "plan", id: plan.id, step: "plan" })}>Back to the plan</button>
+          <button className="s" onClick={() => go({ page: "plan", id: plan.id, step: "plan" })}>
+            Back to the plan
+          </button>
         </aside>
       </div>
     </>
@@ -127,12 +150,15 @@ function History({ log }: { log: ChangeLogEntry[] }) {
           <span className="seq">{e.seq}</span>
           <span className="grow">
             <strong>{COMMAND_WORDS[e.command] ?? e.command}</strong>
-            {e.field && <> · {fieldLabel(e.field)}</>}: {e.before !== null && e.before !== undefined && <>{formatValue(e.before)} → </>}
+            {e.field && <> · {fieldLabel(e.field)}</>}:{" "}
+            {e.before !== null && e.before !== undefined && <>{formatValue(e.before)} → </>}
             {formatValue(e.after)}
             {e.reason && <div className="muted">“{e.reason}”</div>}
           </span>
           <span className="muted small" style={{ textAlign: "right" }}>
-            <Chip tone={e.actor_type === "user" ? "blue" : "grey"}>{e.actor_type === "user" ? e.actor_id : e.actor_type}</Chip>
+            <Chip tone={e.actor_type === "user" ? "blue" : "grey"}>
+              {e.actor_type === "user" ? e.actor_id : e.actor_type}
+            </Chip>
             <div>{when(e.at)}</div>
           </span>
         </li>

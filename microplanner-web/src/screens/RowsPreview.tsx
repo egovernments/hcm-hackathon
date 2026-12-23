@@ -28,7 +28,10 @@ export function RowsPreview({ planId, sheetId }: { planId: string; sheetId: stri
             <tr key={r.id} className={r.status === "skipped" ? "skip" : ""}>
               <td className="muted">{r.row_number}</td>
               {letters.map((l) => (
-                <td key={l} title={r.filled_down?.[l] ? `Empty in the file; filled from ${r.filled_down[l]}` : undefined}>
+                <td
+                  key={l}
+                  title={r.filled_down?.[l] ? `Empty in the file; filled from ${r.filled_down[l]}` : undefined}
+                >
                   {String(r.raw_cells[l] ?? "")}
                 </td>
               ))}

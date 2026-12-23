@@ -18,7 +18,13 @@ function f(value: number | null): string {
 }
 
 /** The plan written out as sentences, only from numbers the API returned. */
-export function planInWords(plan: Microplan, summary: PlanSummary, places: Location[], issues: Issue[], rates: Rate[]): { intro: string; sites: Words[]; watch: string[] } {
+export function planInWords(
+  plan: Microplan,
+  summary: PlanSummary,
+  places: Location[],
+  issues: Issue[],
+  rates: Rate[],
+): { intro: string; sites: Words[]; watch: string[] } {
   const total = (field: string) => summary.totals.find((t) => t.field === field)?.value ?? null;
   const sites = places.filter((p) => p.level === "site");
   const villages = places.filter((p) => p.level === "settlement");
@@ -50,16 +56,21 @@ export function planInWords(plan: Microplan, summary: PlanSummary, places: Locat
   const watch: string[] = [];
   for (const site of sites) {
     const d = num(site, "days");
-    if (days !== null && d !== null && d >= days - 1) watch.push(`${site.name} needs ${d} of the ${days} distribution days: little room if something slips.`);
+    if (days !== null && d !== null && d >= days - 1)
+      watch.push(`${site.name} needs ${d} of the ${days} distribution days: little room if something slips.`);
   }
   for (const v of villages) {
-    if (!v.boundary_code) watch.push(`${v.name} is not in HCM yet. It is planned, but HCM must add it before the campaign.`);
+    if (!v.boundary_code)
+      watch.push(`${v.name} is not in HCM yet. It is planned, but HCM must add it before the campaign.`);
     if (num(v, "distance_to_site_km") === null) watch.push(`${v.name}: distance to its site is not known.`);
   }
-  const userChanges = places.flatMap((p) => Object.entries(p.numbers).filter(([, n]) => n.chosen === "user").map(([field]) => `${p.name} ${fieldLabel(field).toLowerCase()}`));
+  const userChanges = places.flatMap((p) =>
+    Object.entries(p.numbers)
+      .filter(([, n]) => n.chosen === "user")
+      .map(([field]) => `${p.name} ${fieldLabel(field).toLowerCase()}`),
+  );
   if (userChanges.length) watch.push(`Changed by hand: ${userChanges.join(", ")}.`);
   const open = issues.filter((i) => i.status === "open");
   if (open.length) watch.push(`${plural(open.length, "suggestion")} not decided yet.`);
   return { intro, sites: siteWords, watch };
 }
-

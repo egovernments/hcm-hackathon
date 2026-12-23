@@ -127,8 +127,18 @@ export const api = {
     request<Microplan>("POST", "/microplans", body),
   changeLog: (id: string) => request<ChangeLogEntry[]>("GET", `${plan(id)}/change-log`),
   issues: (id: string) => request<Issue[]>("GET", `${plan(id)}/issues`),
-  decideIssue: (id: string, issueId: string, decision: "accepted" | "edited" | "rejected", note?: string, edit?: EditFix) =>
-    request<Issue>("POST", `${plan(id)}/issues/${issueId}/decision`, { decision, note: note || null, edit: edit ?? null }),
+  decideIssue: (
+    id: string,
+    issueId: string,
+    decision: "accepted" | "edited" | "rejected",
+    note?: string,
+    edit?: EditFix,
+  ) =>
+    request<Issue>("POST", `${plan(id)}/issues/${issueId}/decision`, {
+      decision,
+      note: note || null,
+      edit: edit ?? null,
+    }),
 
   files: (id: string) => request<UploadedFile[]>("GET", `${plan(id)}/files`),
   upload: (id: string, file: File, replacesFileId?: string) => {
@@ -224,7 +234,8 @@ export const api = {
   buildingsOn: (id: string) => request<Buildings>("POST", `${plan(id)}/buildings`),
   buildingsOff: (id: string) => request<Buildings>("DELETE", `${plan(id)}/buildings`),
   camps: (id: string, extra = 5) => request<Camps>("GET", `${plan(id)}/camps${q({ extra })}`),
-  buildingPoints: (id: string, limit = 20000) => request<MapPoints>("GET", `${plan(id)}/buildings/points${q({ limit })}`),
+  buildingPoints: (id: string, limit = 20000) =>
+    request<MapPoints>("GET", `${plan(id)}/buildings/points${q({ limit })}`),
   outlines: (id: string) => request<Outline[]>("GET", `${plan(id)}/boundary-shapes`),
   comparison: (id: string, source?: ReferenceSource, offset = 0, limit = 200) =>
     request<Comparison[]>("GET", `${plan(id)}/comparison${q({ source, offset, limit })}`),

@@ -63,7 +63,12 @@ export function closesByItself(rule: string): string | null {
   return CLOSES_BY_ITSELF[rule] ?? null;
 }
 
-const TYPE_WORD: Record<string, string> = { suggestion: "Suggestion", problem: "Problem", source_gap: "Outside data", info: "Note" };
+const TYPE_WORD: Record<string, string> = {
+  suggestion: "Suggestion",
+  problem: "Problem",
+  source_gap: "Outside data",
+  info: "Note",
+};
 
 export function issueKind(issue: Issue): string {
   const word = TYPE_WORD[issue.type] ?? "Note";
@@ -117,7 +122,14 @@ export function readFix(issue: Issue): Fix | null {
   };
 }
 
-const EDITABLE = new Set(["set_override", "set_assumption", "add_settlement", "add_site", "set_position", "move_settlement"]);
+const EDITABLE = new Set([
+  "set_override",
+  "set_assumption",
+  "add_settlement",
+  "add_site",
+  "set_position",
+  "move_settlement",
+]);
 
 /** The backend lets the user change the values of these fixes before they run ("edited"). */
 export function canEdit(fix: Fix | null): boolean {

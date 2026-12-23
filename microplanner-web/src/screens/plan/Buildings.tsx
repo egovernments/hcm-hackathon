@@ -11,7 +11,17 @@ import { PlanMap, STATUS_COLOUR, STATUS_WORDS, Swatch } from "./PlanMap";
 const ORDER = ["covered", "too_far", "site_unknown", "not_in_plan", "gap", "outside_plan"];
 
 /** The switch, the colours, and what each extra camp would bring. In the side column. */
-export function BuildingsPanel({ planId, editable, version, onChanged }: { planId: string; editable: boolean; version: number; onChanged: (what: string) => Promise<void> }) {
+export function BuildingsPanel({
+  planId,
+  editable,
+  version,
+  onChanged,
+}: {
+  planId: string;
+  editable: boolean;
+  version: number;
+  onChanged: (what: string) => Promise<void>;
+}) {
   const data = useLoad(() => api.buildings(planId), [planId], version);
   const action = useAction();
   const b: BuildingsData | null = data.data;
@@ -32,7 +42,8 @@ export function BuildingsPanel({ planId, editable, version, onChanged }: { planI
         {b?.is_on && <Chip tone="green">On</Chip>}
       </div>
       <p className="muted small sub">
-        Google Open Buildings: rooftops seen from space. Finds settlements the files missed and villages too far from their site.
+        Google Open Buildings: rooftops seen from space. Finds settlements the files missed and villages too far from
+        their site.
       </p>
       <ErrorNote error={data.error ?? action.error} />
       {b?.is_on && b.dataset && (
@@ -53,7 +64,8 @@ export function BuildingsPanel({ planId, editable, version, onChanged }: { planI
       )}
       {b?.is_on && b.villages_without_buildings.length > 0 && (
         <p className="small" style={{ margin: "0 0 8px" }}>
-          <strong className="down">No buildings found near:</strong> {b.villages_without_buildings.join(", ")}. Check the village's place.
+          <strong className="down">No buildings found near:</strong> {b.villages_without_buildings.join(", ")}. Check
+          the village's place.
         </p>
       )}
       {editable && b && (
@@ -68,15 +80,22 @@ export function BuildingsPanel({ planId, editable, version, onChanged }: { planI
 
 function CampSteps({ planId, version }: { planId: string; version: number }) {
   const [open, setOpen] = useState(false);
-  const camps = useLoad<Camps | null>(() => (open ? api.camps(planId) : Promise.resolve(null)), [planId, open], version);
+  const camps = useLoad<Camps | null>(
+    () => (open ? api.camps(planId) : Promise.resolve(null)),
+    [planId, open],
+    version,
+  );
   return (
     <div style={{ marginTop: 10, borderTop: "1px solid var(--line-soft)", paddingTop: 10 }}>
-      <button className="q" onClick={() => setOpen(!open)}>{open ? "Hide" : "What would extra camps bring?"}</button>
+      <button className="q" onClick={() => setOpen(!open)}>
+        {open ? "Hide" : "What would extra camps bring?"}
+      </button>
       <ErrorNote error={camps.error} />
       {open && camps.data && (
         <div className="small rise" style={{ marginTop: 6 }}>
           <p style={{ margin: "0 0 6px" }}>
-            Today {formatNumber(camps.data.people_in_reach)} of {formatNumber(camps.data.people)} people live within reach of their site.
+            Today {formatNumber(camps.data.people_in_reach)} of {formatNumber(camps.data.people)} people live within
+            reach of their site.
           </p>
           <table className="t">
             <thead>
@@ -98,7 +117,9 @@ function CampSteps({ planId, version }: { planId: string; version: number }) {
               ))}
             </tbody>
           </table>
-          <p className="muted" style={{ margin: "6px 0 0" }}>The camps worth it are also in the list above, where they can be accepted.</p>
+          <p className="muted" style={{ margin: "6px 0 0" }}>
+            The camps worth it are also in the list above, where they can be accepted.
+          </p>
         </div>
       )}
     </div>
@@ -117,12 +138,19 @@ export function MapCard({ planId, places, version }: { planId: string; places: L
     [planId],
     version,
   );
-  const anything = (data.data?.[0].length ?? 0) > 0 || (data.data?.[1]?.points.length ?? 0) > 0 || places.some((p) => p.latitude !== null);
+  const anything =
+    (data.data?.[0].length ?? 0) > 0 ||
+    (data.data?.[1]?.points.length ?? 0) > 0 ||
+    places.some((p) => p.latitude !== null);
   return (
     <div className="c pad">
       <div className="row">
         <h2 className="grow flush">Map</h2>
-        {anything && <button className="q" onClick={() => setOpen(!open)}>{open ? "Hide" : "Show"}</button>}
+        {anything && (
+          <button className="q" onClick={() => setOpen(!open)}>
+            {open ? "Hide" : "Show"}
+          </button>
+        )}
       </div>
       <ErrorNote error={data.error} />
       {open && data.data && (

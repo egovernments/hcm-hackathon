@@ -48,14 +48,23 @@ canvasProto._redraw = function (this: CanvasInternals) {
 function drawnPlaces(places: Location[], outlines: Outline[]): (Location & { latitude: number; longitude: number })[] {
   const middle = new Map<string, [number, number]>();
   for (const o of outlines) {
-    let la = 0, lo = 0, n = 0;
-    for (const poly of o.shape.coordinates) for (const ring of poly) for (const [lon, lat] of ring) { la += lat as number; lo += lon as number; n++; }
+    let la = 0,
+      lo = 0,
+      n = 0;
+    for (const poly of o.shape.coordinates)
+      for (const ring of poly)
+        for (const [lon, lat] of ring) {
+          la += lat as number;
+          lo += lon as number;
+          n++;
+        }
     if (n) middle.set(o.boundary_code, [la / n, lo / n]);
   }
   const at = new Map<string, [number, number]>();
   for (const p of places) {
     if (p.latitude !== null && p.longitude !== null) at.set(p.id, [p.latitude, p.longitude]);
-    else if (p.level === "settlement" && p.boundary_code && middle.has(p.boundary_code)) at.set(p.id, middle.get(p.boundary_code) as [number, number]);
+    else if (p.level === "settlement" && p.boundary_code && middle.has(p.boundary_code))
+      at.set(p.id, middle.get(p.boundary_code) as [number, number]);
   }
   for (const p of places) {
     if (p.level === "site" && !at.has(p.id) && p.located_in_id && at.has(p.located_in_id)) {
@@ -72,7 +81,10 @@ function drawnPlaces(places: Location[], outlines: Outline[]): (Location & { lat
 }
 
 function esc(text: string): string {
-  return text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
+  return text.replace(
+    /[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string,
+  );
 }
 
 function siteIcon(camp: boolean): L.DivIcon {
@@ -85,7 +97,15 @@ function siteIcon(camp: boolean): L.DivIcon {
   });
 }
 
-export function PlanMap({ places, outlines, points }: { places: Location[]; outlines: Outline[]; points: MapPoints | null }) {
+export function PlanMap({
+  places,
+  outlines,
+  points,
+}: {
+  places: Location[];
+  outlines: Outline[];
+  points: MapPoints | null;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const layer = useRef<L.LayerGroup | null>(null);
@@ -98,7 +118,10 @@ export function PlanMap({ places, outlines, points }: { places: Location[]; outl
     if (!box.current || map.current) return;
     const m = L.map(box.current, { preferCanvas: true, zoomControl: true, scrollWheelZoom: false });
     const streets = L.tileLayer(config.map.streets.url, { maxZoom: 19, attribution: config.map.streets.attribution });
-    const satellite = L.tileLayer(config.map.satellite.url, { maxZoom: 19, attribution: config.map.satellite.attribution });
+    const satellite = L.tileLayer(config.map.satellite.url, {
+      maxZoom: 19,
+      attribution: config.map.satellite.attribution,
+    });
     streets.addTo(m);
     L.control.layers({ Map: streets, Satellite: satellite }, undefined, { position: "topright" }).addTo(m);
     L.control.scale({ imperial: false }).addTo(m);
@@ -158,20 +181,40 @@ export function PlanMap({ places, outlines, points }: { places: Location[]; outl
     const byId = new Map(drawn.map((p) => [p.id, p]));
     for (const v of drawn.filter((p) => p.level === "settlement")) {
       const site = v.served_by_id ? byId.get(v.served_by_id) : undefined;
-      if (site) L.polyline([[v.latitude, v.longitude], [site.latitude, site.longitude]], { color: "#17212F", weight: 1.5, opacity: 0.45, dashArray: "4 4", interactive: false }).addTo(g);
+      if (site)
+        L.polyline(
+          [
+            [v.latitude, v.longitude],
+            [site.latitude, site.longitude],
+          ],
+          { color: "#17212F", weight: 1.5, opacity: 0.45, dashArray: "4 4", interactive: false },
+        ).addTo(g);
     }
     for (const p of drawn) {
       const people = p.numbers.population?.final_value;
       const peopleText = typeof people === "number" ? `<br>${people.toLocaleString("en-US")} people` : "";
       if (p.level === "site") {
         L.marker([p.latitude, p.longitude], { icon: siteIcon(p.is_temporary), zIndexOffset: 1000 })
-          .bindTooltip(`<strong>${esc(p.name)}</strong>`, { permanent: true, direction: "bottom", offset: [0, 8], className: "map-label" })
+          .bindTooltip(`<strong>${esc(p.name)}</strong>`, {
+            permanent: true,
+            direction: "bottom",
+            offset: [0, 8],
+            className: "map-label",
+          })
           .bindPopup(`<strong>${p.is_temporary ? "Camp" : "Site"}: ${esc(p.name)}</strong>${peopleText}`)
           .addTo(g);
       } else {
-        L.circleMarker([p.latitude, p.longitude], { radius: 6, color: "#fff", weight: 2, fillColor: "#2350B5", fillOpacity: 1 })
+        L.circleMarker([p.latitude, p.longitude], {
+          radius: 6,
+          color: "#fff",
+          weight: 2,
+          fillColor: "#2350B5",
+          fillOpacity: 1,
+        })
           .bindTooltip(esc(p.name), { permanent: true, direction: "right", offset: [8, 0], className: "map-label" })
-          .bindPopup(`<strong>Village: ${esc(p.name)}</strong>${peopleText}${p.site_name ? `<br>Served by ${esc(p.site_name)}` : ""}`)
+          .bindPopup(
+            `<strong>Village: ${esc(p.name)}</strong>${peopleText}${p.site_name ? `<br>Served by ${esc(p.site_name)}` : ""}`,
+          )
           .addTo(g);
       }
       bounds.extend([p.latitude, p.longitude]);
@@ -195,23 +238,51 @@ export function PlanMap({ places, outlines, points }: { places: Location[]; outl
         </p>
       )}
       {/* isolate: Leaflet's own layers (z-index 400–1000) stay under the sticky header and the drawer */}
-      <div ref={box} style={{ height: HEIGHT, borderRadius: 10, border: "1px solid var(--line)", isolation: "isolate", zIndex: 0 }} aria-label="Map of the plan" />
+      <div
+        ref={box}
+        style={{ height: HEIGHT, borderRadius: 10, border: "1px solid var(--line)", isolation: "isolate", zIndex: 0 }}
+        aria-label="Map of the plan"
+      />
       <div className="row small" style={{ gap: "4px 16px", marginTop: 8 }}>
-        <span><Swatch colour="#17212F" square /> Site</span>
-        <span><Swatch colour="#D98E04" square /> Camp</span>
-        <span><Swatch colour="#2350B5" /> Village</span>
+        <span>
+          <Swatch colour="#17212F" square /> Site
+        </span>
+        <span>
+          <Swatch colour="#D98E04" square /> Camp
+        </span>
+        <span>
+          <Swatch colour="#2350B5" /> Village
+        </span>
         {shown.map((s) => (
-          <span key={s}><Swatch colour={STATUS_COLOUR[s] ?? "#999"} /> {STATUS_WORDS[s] ?? s}</span>
+          <span key={s}>
+            <Swatch colour={STATUS_COLOUR[s] ?? "#999"} /> {STATUS_WORDS[s] ?? s}
+          </span>
         ))}
         {points && points.points.length < points.total && (
-          <span className="muted">Showing {plural(points.points.length, "building")} of {points.total.toLocaleString("en-US")}</span>
+          <span className="muted">
+            Showing {plural(points.points.length, "building")} of {points.total.toLocaleString("en-US")}
+          </span>
         )}
       </div>
-      <p className="muted small" style={{ margin: "4px 0 0" }}>Click the map to zoom with the mouse wheel. Click a place for its numbers.</p>
+      <p className="muted small" style={{ margin: "4px 0 0" }}>
+        Click the map to zoom with the mouse wheel. Click a place for its numbers.
+      </p>
     </div>
   );
 }
 
 export function Swatch({ colour, square = false }: { colour: string; square?: boolean }) {
-  return <span style={{ display: "inline-block", width: 10, height: 10, borderRadius: square ? 2 : 5, background: colour, marginRight: 4, verticalAlign: "middle" }} />;
+  return (
+    <span
+      style={{
+        display: "inline-block",
+        width: 10,
+        height: 10,
+        borderRadius: square ? 2 : 5,
+        background: colour,
+        marginRight: 4,
+        verticalAlign: "middle",
+      }}
+    />
+  );
 }

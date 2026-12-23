@@ -23,14 +23,30 @@ export function PositionFields({
       <div className="row tight">
         <label className="grow small">
           Latitude{suffix}
-          <input className="i" inputMode="decimal" placeholder="10.1" value={value.lat} onChange={(e) => onChange({ ...value, lat: e.target.value })} />
+          <input
+            className="i"
+            inputMode="decimal"
+            placeholder="10.1"
+            value={value.lat}
+            onChange={(e) => onChange({ ...value, lat: e.target.value })}
+          />
         </label>
         <label className="grow small">
           Longitude{suffix}
-          <input className="i" inputMode="decimal" placeholder="15.2" value={value.lon} onChange={(e) => onChange({ ...value, lon: e.target.value })} />
+          <input
+            className="i"
+            inputMode="decimal"
+            placeholder="15.2"
+            value={value.lon}
+            onChange={(e) => onChange({ ...value, lon: e.target.value })}
+          />
         </label>
       </div>
-      {invalid && <span className="down small">Give both latitude (−90 to 90) and longitude (−180 to 180){optional ? ", or neither" : ""}.</span>}
+      {invalid && (
+        <span className="down small">
+          Give both latitude (−90 to 90) and longitude (−180 to 180){optional ? ", or neither" : ""}.
+        </span>
+      )}
     </>
   );
 }

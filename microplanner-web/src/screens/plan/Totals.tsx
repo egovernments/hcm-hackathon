@@ -14,7 +14,11 @@ export function TotalTiles({ totals, before }: { totals: Total[]; before: Total[
             <span className="muted">{t.label}</span>
             <span className="v">{formatNumber(t.value)}</span>
             <span className="d">
-              {was !== undefined && was !== t.value ? <Delta from={was} to={t.value} /> : <span className="muted">{t.unit}</span>}
+              {was !== undefined && was !== t.value ? (
+                <Delta from={was} to={t.value} />
+              ) : (
+                <span className="muted">{t.unit}</span>
+              )}
             </span>
           </div>
         );
@@ -44,7 +48,8 @@ export function BeforeAfter({ before, after }: { before: Total[]; after: Total[]
     <div className="row small">
       {moved.map((t) => (
         <span key={t.field}>
-          {t.label}: {formatNumber(before.find((b) => b.field === t.field)?.value)} → <strong>{formatNumber(t.value)}</strong>
+          {t.label}: {formatNumber(before.find((b) => b.field === t.field)?.value)} →{" "}
+          <strong>{formatNumber(t.value)}</strong>
         </span>
       ))}
     </div>

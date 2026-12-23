@@ -42,8 +42,8 @@ export function HcmExport({ plan }: { plan: Microplan }) {
         {!isFinal && <Chip>After the final check</Chip>}
       </div>
       <p className="small flush">
-        Download the campaign file from HCM's admin console and choose it here. You get the same file back with the targets of
-        this plan in it, ready to upload to HCM. Only the target cells change. The file is not kept here.
+        Download the campaign file from HCM's admin console and choose it here. You get the same file back with the
+        targets of this plan in it, ready to upload to HCM. Only the target cells change. The file is not kept here.
       </p>
       {isFinal && (
         <input
@@ -68,7 +68,8 @@ export function HcmExport({ plan }: { plan: Microplan }) {
             <strong>
               {preview.villages_filled} of {plural(preview.villages_in_plan, "village")} in the plan
             </strong>{" "}
-            get their targets in sheet “{preview.sheet}” ({plural(preview.villages_in_file, "village")} in the file), from version {preview.version}.
+            get their targets in sheet “{preview.sheet}” ({plural(preview.villages_in_file, "village")} in the file),
+            from version {preview.version}.
           </p>
 
           <div className="scroll">
@@ -88,10 +89,18 @@ export function HcmExport({ plan }: { plan: Microplan }) {
                       <strong>{c.column}</strong> {c.label}
                     </td>
                     <td>
-                      <select className="i" style={{ width: "auto" }} value={c.measure ?? ""} disabled={action.busy} onChange={(e) => void choose(c.key, e.target.value)}>
+                      <select
+                        className="i"
+                        style={{ width: "auto" }}
+                        value={c.measure ?? ""}
+                        disabled={action.busy}
+                        onChange={(e) => void choose(c.key, e.target.value)}
+                      >
                         <option value="">Leave it alone</option>
                         {Object.entries(preview.measures).map(([code, label]) => (
-                          <option key={code} value={code}>{label}</option>
+                          <option key={code} value={code}>
+                            {label}
+                          </option>
                         ))}
                       </select>
                     </td>
@@ -106,31 +115,52 @@ export function HcmExport({ plan }: { plan: Microplan }) {
             </table>
           </div>
 
-          <LeftOut title="Not in HCM, so not written" hint="Ask HCM to add them, then fill the file again." villages={preview.without_code} />
-          <LeftOut title="In HCM, but not in this campaign's file" hint="Add them to the campaign in HCM, download the file again." villages={preview.not_in_file} />
+          <LeftOut
+            title="Not in HCM, so not written"
+            hint="Ask HCM to add them, then fill the file again."
+            villages={preview.without_code}
+          />
+          <LeftOut
+            title="In HCM, but not in this campaign's file"
+            hint="Add them to the campaign in HCM, download the file again."
+            villages={preview.not_in_file}
+          />
           {preview.added_together.length > 0 && (
-            <Section title={`${plural(preview.added_together.length, "village")} of HCM get several places of the plan, added together`}>
+            <Section
+              title={`${plural(preview.added_together.length, "village")} of HCM get several places of the plan, added together`}
+            >
               {preview.added_together.map((group, i) => (
-                <li key={i}>{group.map((v) => v.name).join(" + ")} → {group[0]?.boundary_code}</li>
+                <li key={i}>
+                  {group.map((v) => v.name).join(" + ")} → {group[0]?.boundary_code}
+                </li>
               ))}
             </Section>
           )}
           {preview.refused.length > 0 && (
-            <Section title={`${plural(preview.refused.length, "number")} HCM does not take (it needs 1 or more); those cells stay empty`}>
+            <Section
+              title={`${plural(preview.refused.length, "number")} HCM does not take (it needs 1 or more); those cells stay empty`}
+            >
               {preview.refused.map((r, i) => (
-                <li key={i}>{r.name}, column {r.column}: {formatNumber(r.value)}</li>
+                <li key={i}>
+                  {r.name}, column {r.column}: {formatNumber(r.value)}
+                </li>
               ))}
             </Section>
           )}
           {preview.not_in_plan.length > 0 && (
             <p className="muted small flush">
-              {preview.not_in_plan.length === 1 ? "1 village of the file is" : `${preview.not_in_plan.length} villages of the file are`} not in this plan and stay as they are
+              {preview.not_in_plan.length === 1
+                ? "1 village of the file is"
+                : `${preview.not_in_plan.length} villages of the file are`}{" "}
+              not in this plan and stay as they are
               {preview.not_in_plan.some((v) => v.has_numbers) && " (some already have numbers from someone else)"}.
             </p>
           )}
 
           <div className="row">
-            <button className="b" disabled={action.busy} onClick={() => void fill()}>Download the filled file</button>
+            <button className="b" disabled={action.busy} onClick={() => void fill()}>
+              Download the filled file
+            </button>
             {saved && <span className="up small">Saved {saved}. Upload it in HCM's admin console.</span>}
           </div>
         </div>

@@ -87,7 +87,9 @@ export function Files({ plan, onChange }: { plan: Microplan; onChange: () => Pro
           <button className="b" disabled={!usable.length || reading.busy} onClick={() => void readFiles()}>
             {reading.busy ? "Reading your files…" : "Read my files"}
           </button>
-          {reading.busy && <Spinner label="Finding the header, the columns and the categories. With the AI on this can take a little while." />}
+          {reading.busy && (
+            <Spinner label="Finding the header, the columns and the categories. With the AI on this can take a little while." />
+          )}
         </div>
         <ErrorNote error={reading.error} />
       </div>
@@ -95,8 +97,8 @@ export function Files({ plan, onChange }: { plan: Microplan; onChange: () => Pro
         <div className="c pad small">
           <strong>Privacy</strong>
           <p className="muted" style={{ margin: "6px 0 0" }}>
-            Columns with names or phone numbers are found and their cells are removed before anything is stored
-            as clean data or sent to the AI.
+            Columns with names or phone numbers are found and their cells are removed before anything is stored as clean
+            data or sent to the AI.
           </p>
         </div>
         <NotYet title="Phone photos and PDFs">Only spreadsheet and text files are read today.</NotYet>

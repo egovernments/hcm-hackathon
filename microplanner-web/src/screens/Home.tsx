@@ -35,7 +35,14 @@ export function Home() {
               key={p.id}
               className="c"
               onClick={() => go({ page: "plan", id: p.id, step: null })}
-              style={{ padding: 24, display: "flex", flexDirection: "column", gap: 6, minHeight: 200, textAlign: "left" }}
+              style={{
+                padding: 24,
+                display: "flex",
+                flexDirection: "column",
+                gap: 6,
+                minHeight: 200,
+                textAlign: "left",
+              }}
             >
               <span className="spaced-small">
                 <Chip tone={status.tone}>{status.text}</Chip>
@@ -54,8 +61,8 @@ export function Home() {
       </div>
       <div style={{ marginTop: 32 }}>
         <NotYet title="Districts overview (denominator dashboard)">
-          Comparing each area with WorldPop, the golden set and rooftops needs the outside-source layer (Layer 6).
-          The plan already lists <code>reference_sources</code>, but nothing is computed from them yet.
+          Comparing each area with WorldPop, the golden set and rooftops needs the outside-source layer (Layer 6). The
+          plan already lists <code>reference_sources</code>, but nothing is computed from them yet.
         </NotYet>
       </div>
     </>

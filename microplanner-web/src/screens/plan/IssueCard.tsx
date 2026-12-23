@@ -51,7 +51,8 @@ export function IssueCard({ issue, sites, villages, vehicles, busy, onDecide }: 
       {evidence.transport && (
         <div className="row small spaced-small">
           <span>
-            {codeLabel(evidence.transport.from.vehicle)}: <strong>{plural(evidence.transport.from.trips, "trip")}</strong>
+            {codeLabel(evidence.transport.from.vehicle)}:{" "}
+            <strong>{plural(evidence.transport.from.trips, "trip")}</strong>
           </span>
           <span>→</span>
           <span className="up">
@@ -62,14 +63,17 @@ export function IssueCard({ issue, sites, villages, vehicles, busy, onDecide }: 
       {evidence.outside && (
         <div className="row small spaced-small">
           <span>
-            Plan: <strong>{evidence.outside.ours === null ? "not in the plan" : formatNumber(evidence.outside.ours)}</strong>
+            Plan:{" "}
+            <strong>{evidence.outside.ours === null ? "not in the plan" : formatNumber(evidence.outside.ours)}</strong>
           </span>
           <span>·</span>
           <span>
             {evidence.outside.source === "worldpop" ? "WorldPop" : "Last campaign"} {evidence.outside.year}:{" "}
             <strong>{formatNumber(evidence.outside.value)}</strong>
           </span>
-          {evidence.outside.gapPercent !== null && <span className="down">({formatPercent(evidence.outside.gapPercent)})</span>}
+          {evidence.outside.gapPercent !== null && (
+            <span className="down">({formatPercent(evidence.outside.gapPercent)})</span>
+          )}
         </div>
       )}
 
@@ -160,9 +164,17 @@ function EditFixForm({
   );
 
   return (
-    <ReasonForm optional placeholder="Why? (optional)" submitLabel="Use my values" disabled={!edit} busy={busy} onSubmit={async (why) => {
+    <ReasonForm
+      optional
+      placeholder="Why? (optional)"
+      submitLabel="Use my values"
+      disabled={!edit}
+      busy={busy}
+      onSubmit={async (why) => {
         if (edit) await onSave(edit, why);
-      }} onCancel={onCancel}>
+      }}
+      onCancel={onCancel}
+    >
       {kind === "site" && (
         <label className="small">
           Name
