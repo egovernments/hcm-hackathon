@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS nba.recommendation (
   plan_id text NOT NULL, priority real, penalty real NOT NULL, score real, score_parts jsonb NOT NULL, days_in_a_row int NOT NULL, run_id uuid NOT NULL,
   is_current boolean NOT NULL DEFAULT true,       -- false: a later run of the same day no longer has it
   saved_at timestamptz NOT NULL DEFAULT now());
+ALTER TABLE nba.recommendation ADD COLUMN IF NOT EXISTS rule_limit text NOT NULL DEFAULT '';      -- the limit of the rule in words, for the reader. Empty: an idea of the AI
 CREATE INDEX IF NOT EXISTS recommendation_day ON nba.recommendation (campaign_number, day, facility);
 -- Accept or reject: each supervisor answers a rule once per version of the rule. Feedback never changes the rules or that day's list.
 CREATE TABLE IF NOT EXISTS nba.decision (

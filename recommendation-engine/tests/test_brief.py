@@ -20,7 +20,7 @@ SHOWN = {  # rule -> how the app shows its limit
 
 def row(rule, n=1, areas=(FAC + "_1",), **k):
     return {"recommendation_id": f"id-{rule}-{n}", "rule_id": rule, "rule_version": 1, "severity": "medium", "areas": list(areas), "area_names": ["Lake Side"] * len(areas), "workers": [], "issue": "i", "detail": f"{rule} detail",
-            "action": "a", "days_in_a_row": n, "decision": None, "limits": LIMITS.get(rule), **k}
+            "action": "a", "days_in_a_row": n, "decision": None, "rule_limit": brief.limit(rule, LIMITS.get(rule)), **k}
 
 
 def test_every_rule_shows_its_limit():
