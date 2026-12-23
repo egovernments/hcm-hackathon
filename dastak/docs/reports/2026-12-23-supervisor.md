@@ -1,6 +1,6 @@
 # S8 supervisor evidence page: 23 Dec 2026
 
-Branch `dastak-supervisor`, issue #151, PR into `dastak`. There are 16 small commits, each
+Branch `dastak-supervisor`, issue #151, PR into `dastak`. Small commits, each
 pushed as it was made. Before every commit, `npm run lint`, `npm run typecheck` and
 `npm test` passed. `npm test` now runs 216 tests: 214 pass and the 2 live tests skip.
 Of those, 55 are new: 50 in `server/supervisor/` and 5 in `web/supervisor/`.
