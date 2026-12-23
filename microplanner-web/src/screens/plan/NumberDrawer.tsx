@@ -1,8 +1,10 @@
-import { useEffect, useState } from "react";
-import { api } from "../api/client";
-import type { PlanNumberDetail, Slot } from "../api/types";
-import { Chip, ErrorNote, Spinner, useAction, useLoad } from "../components/ui";
-import { codeLabel, fieldLabel, formatNumber, rateLabel, SLOT_LABEL, when } from "../labels";
+import { useEffect, useState, type ReactNode } from "react";
+import { api } from "../../api/client";
+import type { PlanNumberDetail, Slot } from "../../api/types";
+import { ReasonForm } from "../../components/ReasonForm";
+import { Chip, ErrorNote, Spinner, useAction, useLoad } from "../../components/ui";
+import { parseNumber } from "../../lib/parse";
+import { codeLabel, fieldLabel, formatNumber, rateLabel, SLOT_LABEL, when } from "../../labels";
 
 /** "Where does this come from": every version of one number, and the way to change it. */
 export function NumberDrawer(props: {
@@ -17,7 +19,6 @@ export function NumberDrawer(props: {
   const detail = useLoad(() => api.location(props.planId, props.locationId), [props.planId, props.locationId]);
   const action = useAction();
   const [value, setValue] = useState("");
-  const [reason, setReason] = useState("");
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && props.onClose();
@@ -35,13 +36,11 @@ export function NumberDrawer(props: {
     if (next) {
       detail.setData(next);
       setValue("");
-      setReason("");
       await props.onChanged(`${place?.name}: ${what}`);
     }
   };
 
-  const ownValue = isVehicle ? value : Number(value);
-  const canSave = reason.trim() && value !== "" && (isVehicle || Number.isFinite(ownValue));
+  const ownValue: number | string | null = isVehicle ? value || null : parseNumber(value);
 
   return (
     <>
@@ -98,20 +97,27 @@ export function NumberDrawer(props: {
               <div className="c pad">
                 <h3>Use your own {label.toLowerCase()}</h3>
                 {isVehicle ? (
-                  <select className="i" value={value} onChange={(e) => setValue(e.target.value)} style={{ marginBottom: 10 }}>
+                  <select className="i spaced-small" value={value} onChange={(e) => setValue(e.target.value)}>
                     <option value="">Pick a vehicle</option>
                     {props.vehicles.map((v) => (
                       <option key={v} value={v}>{codeLabel(v)}</option>
                     ))}
                   </select>
                 ) : (
-                  <input className="i" inputMode="decimal" placeholder="New value" value={value} onChange={(e) => setValue(e.target.value)} style={{ marginBottom: 10 }} />
+                  <input className="i spaced-small" inputMode="decimal" placeholder="New value" value={value} onChange={(e) => setValue(e.target.value)} />
                 )}
-                <textarea className="i" placeholder="Why? (required, kept in the history)" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={1000} />
-                <ErrorNote error={action.error} />
-                <button className="b" style={{ marginTop: 10 }} disabled={!canSave || action.busy} onClick={() => void change({ value: ownValue, reason: reason.trim() }, `${label} = ${formatNumber(ownValue)}`)}>
-                  {action.busy ? "Saving…" : "Save and recalculate"}
-                </button>
+                <ReasonForm
+                  key={n.updated_at ?? "none"} // a fresh, empty reason after each change
+                  multiline
+                  placeholder="Why? (required, kept in the history)"
+                  submitLabel={action.busy ? "Saving…" : "Save and recalculate"}
+                  disabled={ownValue === null}
+                  busy={action.busy}
+                  error={action.error}
+                  onSubmit={async (reason) => {
+                    if (ownValue !== null) await change({ value: ownValue, reason }, `${label} = ${formatNumber(ownValue)}`);
+                  }}
+                />
               </div>
             ) : (
               <p className="note">The plan is open for changes in the files. Build it again to change numbers.</p>
@@ -131,14 +137,13 @@ function SlotCard(props: {
   editable: boolean;
   busy: boolean;
   onUse: (reason: string) => Promise<void>;
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
   const [asking, setAsking] = useState(false);
-  const [reason, setReason] = useState("");
   const has = props.value !== null && props.value !== undefined;
   return (
     <div className={`slot ${props.on ? "on" : ""}`}>
-      <div className="row" style={{ gap: 8 }}>
+      <div className="row tight">
         <strong className="grow">{SLOT_LABEL[props.slot]}</strong>
         <strong>{formatNumber(props.value)}</strong>
         {props.on && <Chip tone="blue">Counts</Chip>}
@@ -148,9 +153,8 @@ function SlotCard(props: {
         <button className="q small" onClick={() => setAsking(true)}>Use this one</button>
       )}
       {asking && (
-        <div className="row" style={{ gap: 8, marginTop: 8 }}>
-          <input className="i grow" style={{ flex: "1 1 160px", height: 40 }} placeholder="Why?" value={reason} onChange={(e) => setReason(e.target.value)} />
-          <button className="s" disabled={!reason.trim() || props.busy} onClick={() => void props.onUse(reason.trim())}>Use</button>
+        <div className="gap-above">
+          <ReasonForm submitLabel="Use" busy={props.busy} onSubmit={props.onUse} onCancel={() => setAsking(false)} />
         </div>
       )}
     </div>

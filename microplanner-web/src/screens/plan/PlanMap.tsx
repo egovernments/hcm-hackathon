@@ -5,8 +5,9 @@
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useEffect, useMemo, useRef } from "react";
-import type { Location, MapPoints, Outline } from "../api/types";
-import { plural } from "../labels";
+import type { Location, MapPoints, Outline } from "../../api/types";
+import { config } from "../../config";
+import { plural } from "../../labels";
 
 export const STATUS_COLOUR: Record<string, string> = {
   covered: "#1C7A4D",
@@ -96,14 +97,8 @@ export function PlanMap({ places, outlines, points }: { places: Location[]; outl
   useEffect(() => {
     if (!box.current || map.current) return;
     const m = L.map(box.current, { preferCanvas: true, zoomControl: true, scrollWheelZoom: false });
-    const streets = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    });
-    const satellite = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
-      maxZoom: 19,
-      attribution: "Imagery &copy; Esri, Maxar, Earthstar Geographics",
-    });
+    const streets = L.tileLayer(config.map.streets.url, { maxZoom: 19, attribution: config.map.streets.attribution });
+    const satellite = L.tileLayer(config.map.satellite.url, { maxZoom: 19, attribution: config.map.satellite.attribution });
     streets.addTo(m);
     L.control.layers({ Map: streets, Satellite: satellite }, undefined, { position: "topright" }).addTo(m);
     L.control.scale({ imperial: false }).addTo(m);

@@ -125,9 +125,9 @@ function FileCard({
         {file.duplicate_of_file_id && <Chip tone="amber">Same as a file already here</Chip>}
         <span className="muted small">{(file.size_bytes / 1024).toFixed(1)} KB</span>
       </div>
-      {failed && <p className="note err" style={{ marginTop: 10 }}>{file.error_message}</p>}
+      {failed && <p className="note err gap-above">{file.error_message}</p>}
       {file.sheets.map((s) => (
-        <div key={s.id} style={{ marginTop: 10 }}>
+        <div key={s.id} className="gap-above">
           <div className="row small">
             <span className="grow">
               Sheet <strong>{s.sheet_name}</strong>: {plural(s.total_rows, "row")}, {plural(s.total_columns, "column")}

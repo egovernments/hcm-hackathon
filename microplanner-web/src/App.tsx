@@ -5,9 +5,9 @@ import { ErrorNote, Spinner } from "./components/ui";
 import { Columns } from "./screens/Columns";
 import { Files } from "./screens/Files";
 import { Home } from "./screens/Home";
-import { Output } from "./screens/Output";
+import { Output } from "./screens/output/Output";
 import { Places } from "./screens/Places";
-import { Plan } from "./screens/Plan";
+import { Plan } from "./screens/plan/Plan";
 import { Setup } from "./screens/Setup";
 import { go, readHash, STEPS, type Route, type Step } from "./route";
 

@@ -2,10 +2,10 @@
 // what that means shows up as things to look at (missed settlements, sites too far, extra camps).
 
 import { useState } from "react";
-import { api } from "../api/client";
-import type { Buildings as BuildingsData, Camps, Location, MapPoints, Outline } from "../api/types";
-import { Chip, ErrorNote, useAction, useLoad } from "../components/ui";
-import { formatNumber, plural } from "../labels";
+import { api } from "../../api/client";
+import type { Buildings as BuildingsData, Camps, Location, MapPoints, Outline } from "../../api/types";
+import { Chip, ErrorNote, useAction, useLoad } from "../../components/ui";
+import { formatNumber, plural } from "../../labels";
 import { PlanMap, STATUS_COLOUR, STATUS_WORDS, Swatch } from "./PlanMap";
 
 const ORDER = ["covered", "too_far", "site_unknown", "not_in_plan", "gap", "outside_plan"];
@@ -28,10 +28,10 @@ export function BuildingsPanel({ planId, editable, version, onChanged }: { planI
   return (
     <div className="c pad">
       <div className="row">
-        <h3 className="grow" style={{ margin: 0 }}>Buildings</h3>
+        <h3 className="grow flush">Buildings</h3>
         {b?.is_on && <Chip tone="green">On</Chip>}
       </div>
-      <p className="muted small" style={{ margin: "4px 0 10px" }}>
+      <p className="muted small sub">
         Google Open Buildings: rooftops seen from space. Finds settlements the files missed and villages too far from their site.
       </p>
       <ErrorNote error={data.error ?? action.error} />
@@ -120,12 +120,12 @@ export function MapCard({ planId, places, version }: { planId: string; places: L
   return (
     <div className="c pad">
       <div className="row">
-        <h2 className="grow" style={{ margin: 0 }}>Map</h2>
+        <h2 className="grow flush">Map</h2>
         {anything && <button className="q" onClick={() => setOpen(!open)}>{open ? "Hide" : "Show"}</button>}
       </div>
       <ErrorNote error={data.error} />
       {open && data.data && (
-        <div style={{ marginTop: 10 }}>
+        <div className="gap-above">
           <PlanMap places={places} outlines={data.data[0]} points={data.data[1]} />
         </div>
       )}

@@ -82,7 +82,7 @@ export function Places({ plan, onChange }: { plan: Microplan; onChange: () => Pr
 
           <div className="c pad">
             <div className="row">
-              <h3 className="grow" style={{ margin: 0 }}>
+              <h3 className="grow flush">
                 Matched places ({done.length})
               </h3>
               <button className="q" onClick={() => setShowDone(!showDone)}>
@@ -90,7 +90,7 @@ export function Places({ plan, onChange }: { plan: Microplan; onChange: () => Pr
               </button>
             </div>
             {showDone && (
-              <table className="t rise" style={{ marginTop: 10 }}>
+              <table className="t rise gap-above">
                 <thead>
                   <tr>
                     <th>In your file</th>
@@ -240,7 +240,7 @@ function LevelMap(props: {
         {open ? "Close" : "Wrong level? Change it"}
       </button>
       {open && types.data && (
-        <div className="stack rise" style={{ gap: 8 }}>
+        <div className="stack rise tight">
           {[
             ["Health area", ha, setHa],
             ["Village", village, setVillage],

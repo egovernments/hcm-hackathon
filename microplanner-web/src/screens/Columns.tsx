@@ -139,7 +139,7 @@ function SheetCard(props: {
     <div className="c pad">
       <div className="row">
         <div className="grow">
-          <h3 style={{ margin: 0 }}>{props.fileName}</h3>
+          <h3 className="flush">{props.fileName}</h3>
           <span className="muted small">
             Sheet “{sheet.sheet_name}” · header on row {sheet.header_row_number ?? "?"}
             {sheet.rows_kept !== null && ` · ${sheet.rows_kept} rows used, ${sheet.rows_skipped} skipped`}
@@ -243,7 +243,7 @@ function ColumnRow(props: {
       <td className="muted">{c.column_letter}</td>
       <th scope="row">{c.header_text ?? <span className="muted">(no header)</span>}</th>
       <td>
-        <div className="row" style={{ gap: 8 }}>
+        <div className="row tight">
           <select
             className="i"
             style={{ height: 40, width: "auto", minWidth: 210 }}

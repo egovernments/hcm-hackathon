@@ -37,7 +37,7 @@ export function Home() {
               onClick={() => go({ page: "plan", id: p.id, step: null })}
               style={{ padding: 24, display: "flex", flexDirection: "column", gap: 6, minHeight: 200, textAlign: "left" }}
             >
-              <span style={{ marginBottom: 10 }}>
+              <span className="spaced-small">
                 <Chip tone={status.tone}>{status.text}</Chip>
               </span>
               <span style={{ fontSize: 21, fontWeight: 700, lineHeight: 1.25 }}>{p.name}</span>

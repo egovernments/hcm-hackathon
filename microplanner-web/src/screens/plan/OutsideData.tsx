@@ -2,10 +2,12 @@
 // issues in the list above; this panel loads the households and shows the whole comparison.
 
 import { useState } from "react";
-import { api } from "../api/client";
-import type { Comparison, Dataset } from "../api/types";
-import { Chip, ErrorNote, useAction, useLoad } from "../components/ui";
-import { fieldLabel, formatNumber, plural, when } from "../labels";
+import { api } from "../../api/client";
+import type { Comparison, Dataset } from "../../api/types";
+import { Chip, ErrorNote, useAction, useLoad } from "../../components/ui";
+import { config } from "../../config";
+import { fieldLabel, formatNumber, plural, when } from "../../labels";
+import { formatPercent } from "../../lib/format";
 
 const SOURCE_LABEL: Record<string, string> = {
   hcm_golden_set: "Last campaign's households",
@@ -18,6 +20,11 @@ const SKIPPED_LABEL: Record<string, string> = {
   not_in_the_area_of_the_plan: "outside this plan's area",
   without_a_code_or_number_of_people: "without a boundary code or a number of people",
 };
+
+/** Above the API's limit (MP_SOURCE_GAP_PERCENT), so an issue was raised about it. */
+function isFar(r: Comparison): boolean {
+  return r.gap_percent !== null && Math.abs(r.gap_percent) > config.sourceGapPercent;
+}
 
 export function sourceLabel(source: string): string {
   return SOURCE_LABEL[source] ?? source;
@@ -34,7 +41,7 @@ export function OutsideData({ planId, editable, version, onChanged }: { planId: 
   const golden = datasets.find((d) => d.source === "hcm_golden_set");
   const shapes = datasets.find((d) => d.source === "boundary_shapes");
   const missing = rows.filter((r) => !r.location_id);
-  const far = rows.filter((r) => r.location_id && r.gap_percent !== null && Math.abs(r.gap_percent) >= 15);
+  const far = rows.filter((r) => r.location_id && isFar(r));
 
   const changed = async (what: string) => {
     await data.reload();
@@ -49,10 +56,10 @@ export function OutsideData({ planId, editable, version, onChanged }: { planId: 
   return (
     <div className="c pad">
       <div className="row">
-        <h3 className="grow" style={{ margin: 0 }}>Compare with outside data</h3>
+        <h3 className="grow flush">Compare with outside data</h3>
         {rows.length > 0 && <button className="q" onClick={() => setOpen(!open)}>{open ? "Hide" : "See the comparison"}</button>}
       </div>
-      <p className="muted small" style={{ margin: "4px 0 10px" }}>
+      <p className="muted small sub">
         Last campaign's registered households, the outlines of villages, and WorldPop if the server has it. Big differences
         show up as things to look at.
       </p>
@@ -60,8 +67,8 @@ export function OutsideData({ planId, editable, version, onChanged }: { planId: 
 
       {datasets.filter((d) => d.source !== "google_open_buildings").length === 0 && !adding && <p className="small" style={{ margin: "0 0 8px" }}>Nothing loaded yet.</p>}
       {datasets.filter((d) => d.source !== "google_open_buildings").map((d) => (
-        <div key={d.id} style={{ padding: "8px 0", borderTop: "1px solid var(--line-soft)" }}>
-          <div className="row" style={{ gap: 8 }}>
+        <div key={d.id} className="divided">
+          <div className="row tight">
             <Chip tone="blue">{sourceLabel(d.source)}</Chip>
             <strong className="grow">{d.label}</strong>
             <span className="muted small">{d.data_year}</span>
@@ -82,7 +89,7 @@ export function OutsideData({ planId, editable, version, onChanged }: { planId: 
       {rows.length > 0 && (
         <p className="small" style={{ margin: "8px 0" }}>
           {missing.length > 0 && <strong className="down">{plural(missing.length, "place")} the plan does not have. </strong>}
-          {far.length > 0 ? `${plural(far.length, "number")} differ by 15% or more.` : missing.length === 0 ? "The plan agrees with the outside data." : ""}
+          {far.length > 0 ? `${plural(far.length, "number")} differ by more than ${config.sourceGapPercent}%.` : missing.length === 0 ? "The plan agrees with the outside data." : ""}
         </p>
       )}
 
@@ -131,18 +138,18 @@ function DatasetForm({ planId, kind, onCancel, onLoaded }: { planId: string; kin
   return (
     <div className="stack rise" style={{ gap: 8, marginTop: 8 }}>
       {outlines ? (
-        <p className="small" style={{ margin: 0 }}>
+        <p className="small flush">
           GeoJSON in latitude and longitude, each outline with its HCM code as the property <code>boundary_code</code>. Outlines of
           neighbouring places help too: their buildings are then not taken for a gap of this plan.
         </p>
       ) : (
-        <p className="small" style={{ margin: 0 }}>
+        <p className="small flush">
           A CSV with the columns <code>boundary_code</code>, <code>latitude</code>, <code>longitude</code> and <code>people</code>, one row per
           household. Other columns are not read, positions are rounded to about 100 m, and the file is not kept.
         </p>
       )}
       <input className="i" type="file" accept={outlines ? ".geojson,.json,application/geo+json,application/json" : ".csv,text/csv"} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-      <div className="row" style={{ gap: 8 }}>
+      <div className="row tight">
         <label className="grow small">
           Name
           <input className="i" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={200} />
@@ -175,7 +182,7 @@ function DatasetForm({ planId, kind, onCancel, onLoaded }: { planId: string; kin
 
 function ComparisonTable({ rows }: { rows: Comparison[] }) {
   return (
-    <div className="scroll rise" style={{ marginTop: 10 }}>
+    <div className="scroll rise gap-above">
       <table className="t small">
         <thead>
           <tr>
@@ -203,8 +210,8 @@ function ComparisonTable({ rows }: { rows: Comparison[] }) {
               <td className="r">
                 {formatNumber(r.value)} <span className="muted">{fieldLabel(r.field).toLowerCase()}</span>
               </td>
-              <td className={`r ${r.gap_percent !== null && Math.abs(r.gap_percent) >= 15 ? "down" : ""}`}>
-                {r.gap_percent === null ? "—" : `${r.gap_percent > 0 ? "+" : ""}${formatNumber(Math.round(r.gap_percent * 10) / 10)}%`}
+              <td className={`r ${isFar(r) ? "down" : ""}`}>
+                {r.gap_percent === null ? "—" : formatPercent(r.gap_percent)}
               </td>
             </tr>
           ))}

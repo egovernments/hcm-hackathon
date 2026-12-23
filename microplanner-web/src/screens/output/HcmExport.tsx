@@ -3,10 +3,10 @@
 // The file is never stored on our side: it also has the campaign's users and their passwords.
 
 import { useState, type ReactNode } from "react";
-import { api } from "../api/client";
-import type { HcmExport as Preview, Microplan, PlanVillage } from "../api/types";
-import { Chip, ErrorNote, useAction } from "../components/ui";
-import { formatNumber, plural } from "../labels";
+import { api } from "../../api/client";
+import type { HcmExport as Preview, Microplan, PlanVillage } from "../../api/types";
+import { Chip, ErrorNote, useAction } from "../../components/ui";
+import { formatNumber, plural } from "../../labels";
 
 export function HcmExport({ plan }: { plan: Microplan }) {
   const [file, setFile] = useState<File | null>(null);
@@ -38,10 +38,10 @@ export function HcmExport({ plan }: { plan: Microplan }) {
   return (
     <div className="c pad stack" style={{ gap: 12 }}>
       <div className="row">
-        <h2 className="grow" style={{ margin: 0 }}>Send the targets to HCM</h2>
+        <h2 className="grow flush">Send the targets to HCM</h2>
         {!isFinal && <Chip>After the final check</Chip>}
       </div>
-      <p className="small" style={{ margin: 0 }}>
+      <p className="small flush">
         Download the campaign file from HCM's admin console and choose it here. You get the same file back with the targets of
         this plan in it, ready to upload to HCM. Only the target cells change. The file is not kept here.
       </p>
@@ -64,7 +64,7 @@ export function HcmExport({ plan }: { plan: Microplan }) {
 
       {preview && (
         <div className="stack rise" style={{ gap: 12 }}>
-          <p style={{ margin: 0 }}>
+          <p className="flush">
             <strong>
               {preview.villages_filled} of {plural(preview.villages_in_plan, "village")} in the plan
             </strong>{" "}
@@ -123,7 +123,7 @@ export function HcmExport({ plan }: { plan: Microplan }) {
             </Section>
           )}
           {preview.not_in_plan.length > 0 && (
-            <p className="muted small" style={{ margin: 0 }}>
+            <p className="muted small flush">
               {preview.not_in_plan.length === 1 ? "1 village of the file is" : `${preview.not_in_plan.length} villages of the file are`} not in this plan and stay as they are
               {preview.not_in_plan.some((v) => v.has_numbers) && " (some already have numbers from someone else)"}.
             </p>
@@ -155,10 +155,10 @@ function LeftOut({ title, hint, villages }: { title: string; hint: string; villa
 
 function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
-    <div className="note" style={{ margin: 0 }}>
+    <div className="note flush">
       <strong>{title}</strong>
       {hint && <div className="small">{hint}</div>}
-      <ul className="small" style={{ margin: "4px 0 0", paddingLeft: 18 }}>{children}</ul>
+      <ul className="small list">{children}</ul>
     </div>
   );
 }
