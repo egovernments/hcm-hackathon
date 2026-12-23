@@ -93,6 +93,10 @@ class Settings(BaseSettings):
     # Buildings of nobody become an issue when this many stand together, each this near to the next one.
     gap_min_buildings: int = Field(default=10, gt=0)
     gap_group_metres: float = Field(default=200, gt=0, le=5000)
+    # An extra camp is suggested if it brings at least this many more people within reach.
+    min_camp_people: int = Field(default=200, gt=0)
+    max_camps: int = Field(default=5, ge=0, le=20)  # suggested at the same time
+    min_site_coverage: float = Field(default=0.8, ge=0, le=1)  # less of the people in reach is worth a note
     # First values of two rates; the user changes them per plan.
     site_reach_km: float = Field(default=3, gt=0, le=100)
     people_per_building: float = Field(default=4, gt=0, le=100)

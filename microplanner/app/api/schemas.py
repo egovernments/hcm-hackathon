@@ -571,6 +571,28 @@ class BuildingsOut(_FromRow):
     villages_without_buildings: list[str]
 
 
+class CampOut(_FromRow):
+    place: str
+    health_area: str
+    latitude: float
+    longitude: float
+    people_gained: int
+    villages: list[str]
+
+
+class CampStepOut(_FromRow):
+    extra_camps: int
+    people_in_reach: int
+    share: float
+    camps: list[CampOut]
+
+
+class CampsOut(_FromRow):
+    people: int  # in villages of which the place and the site's place are known
+    people_in_reach: int  # today
+    steps: list[CampStepOut]  # 0, 1, 2 ... extra camps; it ends when no camp helps any more
+
+
 class OutlineOut(_FromRow):
     boundary_code: str
     name: str

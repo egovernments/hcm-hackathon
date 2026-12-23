@@ -12,6 +12,8 @@ from app.adapters.hcm.boundary import BoundarySource
 from app.core.errors import ConflictError, InvalidInputError
 from app.domain.actor import Actor
 from app.services.boundary_matching.area import Area
+from app.services.buildings.camp_issues import HAVE_A_NEXT_BEST
+from app.services.buildings.checks import check_buildings
 from app.services.issues.commands import Decision, decide_issue, get_issue
 from app.services.microplans.commands import lock_microplan
 from app.services.planning.commands import set_assumption, set_override
@@ -25,6 +27,7 @@ from app.services.planning.places import (
     move_settlement,
     set_position,
 )
+from app.services.planning.rates import RateBook
 
 # What Edit may change. The rest says what the issue is about: another place would be another change.
 EDITABLE = {
@@ -67,6 +70,9 @@ def decide_and_fix(
         fix = _edited(fix, edit or {})
     if fix and decision != "rejected":
         _run(session, issue, fix, actor, reason=note or issue.message, hcm=hcm)
+    look_again = decision == "rejected" and issue.rule in HAVE_A_NEXT_BEST
+    if look_again and plan.status is MicroplanStatus.ISSUE_REVIEW:
+        check_buildings(session, microplan_id, RateBook.load(session, microplan_id))
     return issue
 
 

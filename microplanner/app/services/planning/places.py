@@ -55,6 +55,7 @@ class NewSite:
     longitude: float | None = None
     located_in_id: str | None = None  # the village it stands in, instead of a pin
     is_temporary: bool = False  # a camp for this campaign
+    serves: Collection[str] = ()  # villages that move to it at once
 
 
 @dataclass(frozen=True)
@@ -136,9 +137,10 @@ def add_site(
     reason: str,
     issue_id: str | None = None,
 ) -> Location:
-    """It gets numbers as soon as a village is moved to it."""
+    """It gets numbers as soon as a village is moved to it, here or later."""
     reason = need_reason(reason)
     change = _Change(session, microplan_id)
+    villages = [_served_village(session, change.plan, id_) for id_ in dict.fromkeys(new.serves)]
     area = _health_area(session, change.plan, new.health_area_id)
     site = _new_place(session, area, LocationLevel.SITE, new)
     site.added_by, site.is_temporary = actor.id, new.is_temporary
@@ -147,7 +149,7 @@ def add_site(
         put_at(site, village=village, latitude=new.latitude, longitude=new.longitude)
     session.add(site)
     session.flush()
-    numbers = change.load([site.id])
+    numbers = change.load([site.id, *(v.served_by_id for v in villages if v.served_by_id)])
     set_facts(numbers.values[site.id], {}, site.level, change.fields)
     logged = record(
         session,
@@ -161,6 +163,8 @@ def add_site(
         issue_id=issue_id,
         payload={"health_area": area.name},
     )
+    for village in villages:
+        logged = change.move(village, site, actor, reason=reason, issue_id=issue_id)
     change.finish(logged.seq)
     return site
 

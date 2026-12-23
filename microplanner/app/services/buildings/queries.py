@@ -23,6 +23,8 @@ from app.adapters.db.models import (
 from app.adapters.geo.population import METRES_PER_DEGREE
 from app.core.errors import ConflictError
 from app.services.boundary_matching.names import SETTLEMENT
+from app.services.buildings.camp_issues import spot_name
+from app.services.buildings.checks import advice_now
 from app.services.buildings.load import is_switched_on
 from app.services.outside_data.compare import find_dataset
 from app.services.planning.commands import get_location
@@ -43,6 +45,58 @@ class MapPoints:
     total: int  # also those after ``limit``
     statuses: list[str]
     points: list[tuple[float, float, int]]  # latitude, longitude, number of the status
+
+
+@dataclass(frozen=True)
+class CampView:
+    place: str
+    health_area: str
+    latitude: float
+    longitude: float
+    people_gained: int
+    villages: list[str]
+
+
+@dataclass(frozen=True)
+class CampStep:
+    extra_camps: int
+    people_in_reach: int
+    share: float  # of ``people``
+    camps: list[CampView]
+
+
+@dataclass(frozen=True)
+class CampsView:
+    people: int  # in villages of which we know the place and the site's place
+    people_in_reach: int  # today
+    steps: list[CampStep]  # after every other suggestion about sites; it ends when no camp helps any more
+
+
+def camps_view(session: Session, plan: Microplan, extra: int) -> CampsView:
+    """What every extra camp would bring, so the user can stop where it is not worth it any more."""
+    dataset = find_dataset(session, plan.id, ReferenceSource.BUILDINGS)
+    if dataset is None:
+        return CampsView(0, 0, [])
+    picture, advice = advice_now(session, dataset, extra)
+    areas = {v.area_id: v.area_name for v in picture.villages}
+    steps = []
+    for camps in advice.steps if advice.people else []:
+        reached = advice.improved + sum(c.gain for c in camps)
+        views = []
+        for camp in camps:
+            latitude, longitude = picture.flat.position(camp.spot.at)
+            views.append(
+                CampView(
+                    place=spot_name(camp.spot),
+                    health_area=areas[camp.area_id],
+                    latitude=round(latitude, 6),
+                    longitude=round(longitude, 6),
+                    people_gained=round(camp.gain),
+                    villages=[v.name for v, _ in camp.serves],
+                )
+            )
+        steps.append(CampStep(len(camps), round(reached), round(reached / advice.people, 3), views))
+    return CampsView(round(advice.people), round(advice.in_reach), steps)
 
 
 def buildings_view(session: Session, plan: Microplan) -> BuildingsView:

@@ -7,8 +7,8 @@ from typing import Annotated
 from fastapi import APIRouter, Query
 
 from app.api.deps import CurrentUser, Db, Roofs, TenantPlan
-from app.api.schemas import CODE_MAX, CODE_PATTERN, BuildingsOut, MapPointsOut, OutlineOut
-from app.services.buildings.queries import buildings_view, map_points, outlines
+from app.api.schemas import CODE_MAX, CODE_PATTERN, BuildingsOut, CampsOut, MapPointsOut, OutlineOut
+from app.services.buildings.queries import buildings_view, camps_view, map_points, outlines
 from app.services.buildings.switch import switch_off, switch_on
 
 router = APIRouter(prefix="/microplans/{microplan_id}", tags=["buildings"])
@@ -27,7 +27,7 @@ def check(plan: TenantPlan, db: Db, roofs: Roofs, user: CurrentUser) -> Building
 
 @router.delete("/buildings", response_model=BuildingsOut)
 def stop(plan: TenantPlan, db: Db, user: CurrentUser) -> BuildingsOut:
-    """Stop checking."""
+    """Stop checking. What was accepted from the suggestions stays."""
     switch_off(db, plan.id, user)
     return BuildingsOut.model_validate(buildings_view(db, plan))
 
@@ -36,6 +36,15 @@ def stop(plan: TenantPlan, db: Db, user: CurrentUser) -> BuildingsOut:
 def summary(plan: TenantPlan, db: Db) -> BuildingsOut:
     """How many buildings have each colour. Every building is counted once."""
     return BuildingsOut.model_validate(buildings_view(db, plan))
+
+
+@router.get("/camps", response_model=CampsOut)
+def camps(plan: TenantPlan, db: Db, extra: Annotated[int, Query(ge=0, le=20)] = 5) -> CampsOut:
+    """The best places for 0, 1, ... ``extra`` more camps, and how many people each step brings in reach.
+
+    Changes nothing. The camps worth it are also issues, where they can be accepted.
+    """
+    return CampsOut.model_validate(camps_view(db, plan, extra))
 
 
 @router.get("/buildings/points", response_model=MapPointsOut)
