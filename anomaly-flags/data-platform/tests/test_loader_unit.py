@@ -92,7 +92,7 @@ def test_personal_json_values_are_dropped_or_rejected_not_sent():
     f = factory()
     m = loader(f).load(fx.poisoned(), SCOPE)
     t = m["tables"]["project_task"]
-    assert t["rejected_values_by_key"] == {"additionaldetails.cycleIndex": 1, "additionaldetails.latitude": 1}
+    assert t["rejected_values_by_key"] == {"additionaldetails.cycleIndex": 1, "additionaldetails.doseIndex": 1}
     for needle in ("householdHeadName", "uniqueBeneficiaryId", "memberCount", "UBI-ZQX-1", "gender"):
         assert needle not in all_text(f)
 
@@ -125,8 +125,8 @@ def test_manifest_counts_ranges_checksum_and_soft_deletes():
 
 
 def test_checksum_is_order_independent_and_ignores_duplicates():
-    t = ALLOW.tables["address"]
-    rows = fx.rows()["address"]
+    t = ALLOW.tables["project_address"]
+    rows = fx.rows()["project_address"]
     a, b = TableStats(t), TableStats(t)
     for r in rows:
         a.accept({"id": r["id"]})
@@ -153,7 +153,7 @@ def test_unknown_party_types_quarantine_the_row_and_report_only_aggregates():
 def test_bad_types_and_missing_pk_are_quarantined_by_code():
     d = fx.rows()
     d["project_target"][0]["totalno"] = "five hundred ZQX"
-    d["address"][0]["latitude"] = float("nan")
+    d["task_resource"][0]["quantity"] = "ZQX-many"
     d["project_task"][0]["id"] = None
     d["project_staff"][0]["startdate"] = True
     d["project_beneficiary"][0]["tenantid"] = "x" * 2000
@@ -161,7 +161,7 @@ def test_bad_types_and_missing_pk_are_quarantined_by_code():
     f = factory()
     m = loader(f).load(d, SCOPE)
     q = {n: t.get("quarantine_by_reason") for n, t in m["tables"].items() if t["quarantined_rows"]}
-    assert q == {"project_target": {"project_target.totalno:bad_type": 1}, "address": {"address.latitude:bad_type": 1},
+    assert q == {"project_target": {"project_target.totalno:bad_type": 1}, "task_resource": {"task_resource.quantity:bad_type": 1},
                  "project_task": {"project_task:pk_missing": 1}, "project_staff": {"project_staff.startdate:bad_type": 1},
                  "project_beneficiary": {"project_beneficiary.tenantid:bad_type": 1},
                  "project_address": {"project_address.boundary:bad_type": 1}}
@@ -207,10 +207,10 @@ def test_mismatched_key_is_refused_before_any_row_is_read():
 
     def rows():
         consumed.append(1)
-        yield from fx.rows()["address"]
+        yield from fx.rows()["project_address"]
     f = factory(precheck_out="1\n")
     with pytest.raises(ld.KeyMismatch) as e:
-        loader(f).load({"address": rows()}, SCOPE)
+        loader(f).load({"project_address": rows()}, SCOPE)
     assert consumed == [] and len(f.made) == 1 and e.value.code == "key_fingerprint_mismatch"
     assert "BEGIN" not in all_text(f)
 
@@ -245,11 +245,11 @@ def test_failure_in_the_row_source_never_leaks_its_message_or_chains_it(caplog):
     caplog.set_level(logging.DEBUG)
 
     def boom():
-        yield fx.rows()["address"][0]
+        yield fx.rows()["project_address"][0]
         raise ValueError(f"cannot read {fx.WORKER_A} / {fx.PERSON}")
     f = factory()
     with pytest.raises(ld.LoaderError) as e:
-        loader(f).load({"address": boom()}, SCOPE)
+        loader(f).load({"project_address": boom()}, SCOPE)
     assert e.value.code == "source_or_internal_error"
     assert fx.MARK not in (str(e.value) + repr(e.value)).lower()
     assert e.value.__cause__ is None and e.value.__context__ is None
@@ -333,6 +333,6 @@ def test_orphan_relations_reference_real_allow_listed_columns_and_only_read():
 
 
 def test_orphan_and_row_counts_from_the_database_are_merged_into_the_returned_manifest():
-    f = factory(main_out='{"address":{"inserted":3,"updated":0}}\n{"x":{"checked":1,"null_reference":0,"orphans":1}}\n')
+    f = factory(main_out='{"project_address":{"inserted":3,"updated":0}}\n{"x":{"checked":1,"null_reference":0,"orphans":1}}\n')
     m = loader(f).load(fx.rows(), SCOPE)
-    assert m["row_counts"]["address"]["inserted"] == 3 and m["orphan_report"]["x"]["orphans"] == 1
+    assert m["row_counts"]["project_address"]["inserted"] == 3 and m["orphan_report"]["x"]["orphans"] == 1

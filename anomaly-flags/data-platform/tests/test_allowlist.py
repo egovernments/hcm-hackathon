@@ -9,25 +9,23 @@ from extract import allowlist as al
 
 # Frozen golden copy: ANY change to the allow-list must be a deliberate, reviewed edit of this file too.
 GOLDEN = {
-    "project_task": {"id", "clientreferenceid", "tenantid", "projectid", "projectbeneficiaryid", "addressid", "status",
+    "project_task": {"id", "clientreferenceid", "tenantid", "projectid", "projectbeneficiaryid", "status",
                      "createdby_pseudo", "createdtime", "lastmodifiedtime", "clientcreatedtime", "clientcreatedby_pseudo",
                      "isdeleted", "details"},
     "task_resource": {"id", "taskid", "productvariantid", "quantity", "isdelivered", "createdtime", "lastmodifiedtime", "isdeleted"},
-    "address": {"id", "latitude", "longitude", "locationaccuracy", "type", "localitycode", "wardcode"},
     "project": {"id", "tenantid", "projecttypeid", "projecttype", "projectsubtype", "projectnumber", "referenceid", "parent",
                 "projecthierarchy", "startdate", "enddate", "istaskenabled", "isdeleted"},
     "project_address": {"id", "projectid", "boundary", "boundarytype"},
     "project_target": {"id", "projectid", "beneficiarytype", "totalno", "targetno", "isdeleted"},
     "project_staff": {"id", "projectid", "staff_pseudo", "startdate", "enddate", "isdeleted"},
-    "project_beneficiary": {"id", "tenantid", "projectid", "beneficiaryid", "beneficiaryclientreferenceid", "dateofregistration",
+    "project_beneficiary": {"id", "tenantid", "projectid", "beneficiary_pseudo", "dateofregistration",
                             "createdby_pseudo", "createdtime", "isdeleted"},
     "stock": {"id", "tenantid", "facilityid", "productvariantid", "quantity", "referenceid", "referenceidtype", "transactiontype",
               "transactionreason", "sender_ref", "sendertype", "receiver_ref", "receivertype", "dateofentry", "campaignnumber",
               "createdby_pseudo", "createdtime", "lastmodifiedtime", "clientcreatedtime", "clientcreatedby_pseudo", "isdeleted"},
 }
 GOLDEN_DETAIL_KEYS = {"cycleIndex", "doseIndex", "deliveryStrategy", "deliveryType", "taskStatus", "dateOfAdministration",
-                      "dateOfDelivery", "dateOfVerification", "latitude", "longitude", "previousLatitude", "previousLongitude",
-                      "reAdministered"}
+                      "dateOfDelivery", "dateOfVerification", "reAdministered"}
 PERSONAL_JSON_KEYS = ["householdHeadName", "name", "age", "gender", "height", "uniqueBeneficiaryId", "memberCount", "mobileNumber"]
 PERSONAL_COLUMNS = ["name", "givenname", "mobilenumber", "emailid", "photo", "addressline1", "addressline2", "doorno", "landmark",
                     "street", "buildingname", "pincode", "city", "identifierid", "dateofbirth", "gender", "tag",
@@ -74,13 +72,13 @@ def test_personal_json_keys_are_rejected_at_load(key):
 @pytest.mark.parametrize("col", PERSONAL_COLUMNS)
 def test_personal_columns_are_rejected_at_load(col):
     d = doc()
-    d["tables"]["address"]["columns"].append({"name": col, "type": "text"})
+    d["tables"]["project_address"]["columns"].append({"name": col, "type": "text"})
     with pytest.raises(al.AllowlistError):
         al.parse(d)
 
 
 @pytest.mark.parametrize("table", ["individual", "individual_identifier", "household", "household_member", "user_action",
-                                   "user_location", "facility"])
+                                   "user_location", "facility", "address"])
 def test_forbidden_tables_are_rejected_at_load(table):
     d = doc()
     d["tables"][table] = copy.deepcopy(d["tables"]["project_target"])
@@ -153,5 +151,67 @@ def test_unknown_scope_and_bad_identifiers_are_rejected():
 def test_pk_must_be_an_allowed_column():
     d = doc()
     d["tables"]["project_target"]["pk"] = "secret"
+    with pytest.raises(al.AllowlistError):
+        al.parse(d)
+
+
+# ------------------------------------------------------------------------------------------------ Stage 2B: beneficiary privacy
+def test_the_address_table_and_every_residential_location_column_are_gone():
+    a = al.load()
+    assert "address" not in a.tables and "address" in al.FORBIDDEN_TABLES
+    assert "address_via_task" not in al.SCOPES
+    for t in a.tables.values():
+        for c in t.columns:
+            assert c.name not in {"addressid", "latitude", "longitude", "locationaccuracy", "localitycode", "wardcode"}, (t.name, c.name)
+        for j in t.json:
+            assert not any("lat" in k.name.lower() or "lon" in k.name.lower() for k in j.keys), (t.name, j.column)
+
+
+@pytest.mark.parametrize("col", ["addressid", "latitude", "longitude", "lat", "lon", "lng", "household_latitude"])
+def test_residential_location_columns_cannot_be_added_back(col):
+    d = doc()
+    d["tables"]["project_target"]["columns"].append({"name": col, "type": "text" if col == "addressid" else "double"})
+    with pytest.raises(al.AllowlistError):
+        al.parse(d)
+
+
+@pytest.mark.parametrize("key", ["latitude", "longitude", "previousLatitude", "previousLongitude", "lat", "lng"])
+def test_coordinate_json_keys_cannot_be_added_back(key):
+    d = doc()
+    d["tables"]["project_task"]["json"][0]["keys"].append({"name": key, "type": "number"})
+    with pytest.raises(al.AllowlistError):
+        al.parse(d)
+
+
+def test_address_scope_cannot_be_reintroduced_by_a_new_scope_name():
+    d = doc()
+    d["tables"]["project_target"]["scope"] = "address_via_task"
+    with pytest.raises(al.AllowlistError):
+        al.parse(d)
+
+
+@pytest.mark.parametrize("name", ["beneficiaryid", "beneficiaryclientreferenceid", "uniquebeneficiaryid", "individualid"])
+def test_a_raw_beneficiary_identifier_cannot_be_allow_listed(name):
+    d = doc()
+    d["tables"]["project_beneficiary"]["columns"].append({"name": name, "type": "text"})
+    with pytest.raises(al.AllowlistError):
+        al.parse(d)
+    d = doc()                                                            # ...and the worker pseudonym is not an acceptable substitute
+    d["tables"]["project_beneficiary"]["columns"].append({"name": name, "type": "text", "as": "x_pseudo", "transform": "pseudonym_worker"})
+    with pytest.raises(al.AllowlistError):
+        al.parse(d)
+
+
+def test_the_real_beneficiary_id_is_pseudonymised_renamed_and_the_client_reference_is_absent():
+    t = al.load().tables["project_beneficiary"]
+    c = {x.name: x for x in t.columns}
+    assert c["beneficiaryid"].transform == "pseudonym_beneficiary" and c["beneficiaryid"].target == "beneficiary_pseudo"
+    assert "beneficiaryclientreferenceid" not in c
+    assert c["id"].transform is None and al.load().tables["project_task"].columns[4].name == "projectbeneficiaryid"
+
+
+def test_the_beneficiary_transform_is_refused_on_any_other_column():
+    d = doc()
+    d["tables"]["project_target"]["columns"].append({"name": "targetno2", "type": "text", "as": "t2", "transform": "pseudonym_beneficiary"})
     with pytest.raises(al.AllowlistError):
         al.parse(d)

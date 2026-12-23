@@ -13,9 +13,10 @@ KEYS = TASK.json[0].keys
 
 def test_unknown_and_personal_keys_are_dropped_silently():
     raw = {"cycleIndex": 1, "householdHeadName": "A B", "name": "C", "age": 30, "gender": "F", "height": 100,
-           "uniqueBeneficiaryId": "U1", "memberCount": 4, "latitude": 12.5}
+           "uniqueBeneficiaryId": "U1", "memberCount": 4, "latitude": 12.5, "longitude": 77.5, "previousLatitude": 1.0,
+           "previousLongitude": 2.0}
     clean, rejected = filter_details(raw, KEYS)
-    assert clean == {"cycleIndex": 1, "latitude": 12.5}
+    assert clean == {"cycleIndex": 1}                                    # coordinates are not approved keys: dropped like any other
     assert rejected == []
     assert "A B" not in repr(clean)
 
@@ -41,9 +42,9 @@ def test_value_validation_by_type(jtype, good, bad):
 
 
 def test_bad_value_under_approved_key_is_rejected_by_name_only_and_never_stored():
-    clean, rejected = filter_details({"cycleIndex": "Ramesh Kumar", "latitude": {"nested": "Ramesh"}, "doseIndex": 2}, KEYS)
-    assert clean == {"doseIndex": 2}
-    assert sorted(rejected) == ["cycleIndex", "latitude"]
+    clean, rejected = filter_details({"cycleIndex": "Ramesh Kumar", "doseIndex": {"nested": "Ramesh"}, "taskStatus": "DELIVERED"}, KEYS)
+    assert clean == {"taskStatus": "DELIVERED"}
+    assert sorted(rejected) == ["cycleIndex", "doseIndex"]
     assert "Ramesh" not in repr((clean, rejected))
 
 
@@ -63,7 +64,7 @@ def test_transform_project_task_pseudonymises_and_filters_and_leaves_no_raw_work
            "details": {"cycleIndex": 1, "householdHeadName": "X Y", "latitude": 1.0}}
     out, rej = transform_row(TASK, raw, KEY)
     assert out["createdby_pseudo"].startswith("p1_") and out["clientcreatedby_pseudo"].startswith("p1_")
-    assert out["details"] == {"cycleIndex": 1, "latitude": 1.0}
+    assert out["details"] == {"cycleIndex": 1}
     assert "createdby" not in out and "clientcreatedby" not in out
     blob = repr(out).lower()
     assert "aaaa-1111" not in blob and "bbbb-2222" not in blob and "x y" not in blob

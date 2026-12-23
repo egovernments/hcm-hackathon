@@ -37,6 +37,8 @@ log = logging.getLogger("niramaya.loader")
 
 LOADER_ROLE = "anomaly_loader"
 KEY_MISMATCH_SQLSTATE = "NK001"
+SCOPE_CONFLICT_SQLSTATE = "NK003"
+SCOPE_CONFLICT_CODE = "snapshot_scope_conflict"
 MAX_TEXT = 1000
 CHUNK = 400
 NOTE_RE = re.compile(r"^[A-Za-z0-9 _.,:;()\-]{0,200}$")
@@ -56,6 +58,10 @@ class KeyMismatch(LoaderError):
 
 class TruncatedExtract(LoaderError):
     pass
+
+
+class ScopeConflict(LoaderError):
+    """A COMPLETE batch with a DIFFERENT scope already exists. Only one active snapshot scope is supported (see extract/snapshot.py)."""
 
 
 # ----------------------------------------------------------------------------------------------- encoding helpers
@@ -122,6 +128,34 @@ def validate_row(table: Table, row: dict) -> None:
         raise QuarantineRow(f"{table.name}:pk_missing")
 
 
+_EXTRACTION_KEY = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
+_EXTRACTION_TEXT = re.compile(r"^[A-Za-z0-9 _.,:;()+/\-]{0,120}$")
+
+
+def clean_extraction(meta: Mapping[str, object] | None) -> dict:
+    """Provenance of the extraction (server version, timestamp, isolation...) for the manifest. Only short, plain, aggregate-style
+    values are accepted, so nothing that looks like a connection string, host, credential or row content can ride along."""
+    if not meta:
+        return {}
+    if len(meta) > 20:
+        raise LoaderError("extraction_invalid")
+    out: dict = {}
+    for k, v in meta.items():
+        ok = isinstance(k, str) and _EXTRACTION_KEY.match(k)
+        if isinstance(v, bool) or (isinstance(v, int) and abs(v) < 10**12):
+            pass
+        elif isinstance(v, str) and _EXTRACTION_TEXT.match(v) and "://" not in v and "@" not in v:
+            pass
+        elif isinstance(v, (list, tuple)) and len(v) <= 20 and all(isinstance(i, str) and _EXTRACTION_TEXT.match(i) for i in v):
+            v = list(v)
+        else:
+            ok = False
+        if not ok:
+            raise LoaderError("extraction_invalid")
+        out[k] = v
+    return out
+
+
 def allowlist_digest(path: Path | str = ALLOWLIST_PATH) -> str:
     data = Path(path).read_bytes().replace(b"\r\n", b"\n")
     return hashlib.sha256(data).hexdigest()
@@ -139,7 +173,9 @@ class PsqlTransport:
         self.proc: subprocess.Popen | None = None
 
     def start(self) -> None:
-        env = dict(os.environ, PGAPPNAME="niramaya-snapshot-loader")
+        # The destination psql never needs the HCM source credentials or the pseudonymisation key: do not hand them over.
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("SRC_PG", "PSEUDONYM_KEY"))}
+        env["PGAPPNAME"] = "niramaya-snapshot-loader"
         self.proc = subprocess.Popen(
             [self.psql, self.conninfo, "-X", "-q", "-A", "-t", "-v", "ON_ERROR_STOP=1"],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env,
@@ -217,14 +253,42 @@ class Loader:
         return (f"SELECT count(*) FROM src.import_batch WHERE pseudonym_key_fp IS NOT NULL "
                 f"AND pseudonym_key_fp <> {sql_literal(fp)} AND status <> 'FAILED'")
 
-    def _precheck_key(self, fp: str) -> None:
-        out = self._run_once(self._preheader() + f"SET ROLE {self._role};\n{self._key_conflict_sql(fp)};\n")
-        if out.strip() != "0":
+    def _scope_conflict_sql(self, scope: Scope) -> str:
+        """Rows of COMPLETE batches whose scope differs from `scope` (other project set, other window, or no recorded scope at all:
+        fail closed). Failed and still-running batches never count. `max_rows` and `note` are not part of a scope's identity."""
+        ids = "ARRAY[" + ",".join(sql_literal(p) for p in sorted(scope.project_ids)) + "]::text[]"
+        return ("SELECT 1 FROM src.import_batch WHERE status = 'COMPLETE' AND ("
+                "(SELECT array_agg(p ORDER BY p) FROM unnest(scope_project_ids) AS p) IS DISTINCT FROM " + ids +
+                f" OR from_ms IS DISTINCT FROM {int(scope.from_ms)} OR to_ms IS DISTINCT FROM {int(scope.to_ms)})")
+
+    def _precheck(self, fp: str, scope: Scope) -> None:
+        """ONE read-only query, before any source row is read: 0 = fine, 1 = pseudonymisation key conflict, 2 = scope conflict."""
+        key_sql = self._key_conflict_sql(fp).replace("SELECT count(*)", "SELECT 1")
+        out = self._run_once(self._preheader() + f"SET ROLE {self._role};\n"
+                             f"SELECT CASE WHEN EXISTS ({key_sql}) THEN 1 WHEN EXISTS ({self._scope_conflict_sql(scope)}) THEN 2 ELSE 0 END;\n")
+        verdict = out.strip()
+        if verdict == "0":
+            return
+        if verdict == "1":
             raise KeyMismatch("key_fingerprint_mismatch")
+        if verdict == "2":
+            raise ScopeConflict(SCOPE_CONFLICT_CODE)
+        raise LoaderError("precheck_unexpected_result")          # anything else: fail closed, never proceed
+
+    def preflight(self, scope: Scope) -> None:
+        """Refuse a mismatched pseudonymisation key or a conflicting snapshot scope BEFORE any source is contacted. Reads nothing
+        and writes nothing; `load()` repeats the checks (and again atomically inside its transaction)."""
+        if not isinstance(scope, Scope):
+            raise LoaderError("scope_required")
+        try:
+            scope.validate()
+        except ScopeError:
+            raise LoaderError("scope_invalid") from None
+        self._precheck(key_fingerprint(self._key), scope)
 
     # ------------------------------------------------------------------------------------------- load
     def load(self, tables: Mapping[str, Iterable[dict]], scope: Scope, note: str | None = None,
-             source_server_version: str | None = None) -> dict:
+             source_server_version: str | None = None, extraction: Mapping[str, object] | None = None) -> dict:
         """`scope` is MANDATORY and is the only source of the row cap: there is no separate max_rows argument and no way to
         load without a validated project scope, time window and cap (default 200,000; hard maximum 2,000,000). Anything
         missing or invalid fails closed BEFORE any database contact."""
@@ -240,8 +304,9 @@ class Loader:
             raise LoaderError("unknown_table")
         if note is not None and not NOTE_RE.match(note):
             raise LoaderError("note_invalid")
+        extraction = clean_extraction(extraction)
         fp = key_fingerprint(self._key)
-        self._precheck_key(fp)                      # refuses a mismatched key BEFORE any row is read
+        self._precheck(fp, scope)                   # refuses a mismatched key or a conflicting scope BEFORE any row is read
 
         batch = str(uuid.uuid4())
         stats = {n: TableStats(t) for n, t in self.allow.tables.items()}
@@ -253,11 +318,14 @@ class Loader:
             self._send(self._preheader() + "BEGIN;\n" + f"SET ROLE {self._role};\n"
                        "SELECT pg_advisory_xact_lock(hashtext('niramaya_src_loader'));\n"
                        "DO $$ BEGIN IF EXISTS (" + self._key_conflict_sql(fp).replace("SELECT count(*)", "SELECT 1")
-                       + f") THEN RAISE EXCEPTION 'key' USING ERRCODE = '{KEY_MISMATCH_SQLSTATE}'; END IF; END $$;\n")
+                       + f") THEN RAISE EXCEPTION 'key' USING ERRCODE = '{KEY_MISMATCH_SQLSTATE}'; END IF; END $$;\n"
+                       # same guard again, atomically: after the advisory lock, so two concurrent loads cannot both pass it
+                       "DO $$ BEGIN IF EXISTS (" + self._scope_conflict_sql(scope)
+                       + f") THEN RAISE EXCEPTION 'scope' USING ERRCODE = '{SCOPE_CONFLICT_SQLSTATE}'; END IF; END $$;\n")
             self._send(self._insert_batch_sql(batch, fp, scope, note, source_server_version, max_rows))
             for name, table in self.allow.tables.items():
                 self._load_table(batch, table, tables.get(name, ()), stats[name], max_rows)
-            self._send(self._final_sql(batch, stats, fp, scope, max_rows))
+            self._send(self._final_sql(batch, stats, fp, scope, max_rows, extraction))
             rc, out, err = self._t.finish()
             if rc != 0:
                 raise LoaderError(_sqlstate(err))
@@ -276,6 +344,8 @@ class Loader:
             cls, code = failure
             if code == KEY_MISMATCH_SQLSTATE:
                 raise KeyMismatch("key_fingerprint_mismatch")
+            if code == SCOPE_CONFLICT_SQLSTATE:
+                raise ScopeConflict(SCOPE_CONFLICT_CODE)
             self._record_failure(batch, fp, scope, code)
             raise cls(code)
         return self._manifest(out)
@@ -342,7 +412,7 @@ class Loader:
         log.info("table %s received=%d accepted=%d quarantined=%d excluded=%d", table.name, st.received, st.accepted,
                  sum(st.quarantined.values()), sum(st.excluded.values()))
 
-    def _py_manifest(self, batch, stats, fp, scope, max_rows) -> dict:
+    def _py_manifest(self, batch, stats, fp, scope, max_rows, extraction=None) -> dict:
         tables = {}
         for n, s in stats.items():
             d = s.to_dict()
@@ -365,11 +435,12 @@ class Loader:
             "pseudonym_key_fingerprint": fp,
             "scope": {"project_ids": list(scope.project_ids), "from_ms": scope.from_ms, "to_ms": scope.to_ms},
             "max_rows": max_rows,
+            "extraction": extraction or {},
             "tables": tables,
         }
 
-    def _final_sql(self, batch, stats, fp, scope, max_rows) -> str:
-        manifest = self._py_manifest(batch, stats, fp, scope, max_rows)
+    def _final_sql(self, batch, stats, fp, scope, max_rows, extraction=None) -> str:
+        manifest = self._py_manifest(batch, stats, fp, scope, max_rows, extraction)
         rejected = {n: dict(sorted(s.rejected.items())) for n, s in stats.items() if s.rejected}
         quarantine = {n: dict(sorted(s.quarantined.items())) for n, s in stats.items() if s.quarantined}
         self._py = manifest

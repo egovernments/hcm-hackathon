@@ -90,8 +90,6 @@ def build_query(allow: Allowlist, table_name: str) -> str:
         where = _task_scope(a)
     elif t.scope == "via_task":
         where = f"{a}.taskid IN (SELECT s.id FROM {SOURCE_SCHEMA}.project_task AS s WHERE {_task_scope('s')})"
-    elif t.scope == "address_via_task":
-        where = f"{a}.id IN (SELECT s.addressid FROM {SOURCE_SCHEMA}.project_task AS s WHERE {_task_scope('s')})"
     elif t.scope == "project_ids":
         where = f"{a}.id = ANY ({_PIDS})"
     elif t.scope == "by_project":

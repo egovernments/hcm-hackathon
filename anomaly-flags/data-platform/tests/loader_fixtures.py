@@ -10,7 +10,12 @@ WORKER_B = "ZQXWORKER-BETA-7782"
 WORKER_C = "ZQXWORKER-GAMMA-7783"
 PERSON = "ZQXPERSON Ramesh Kumar"
 FACILITY = "ZQXFACILITY-9001"                                    # facilities are NOT workers: kept raw by design
-RAW_SECRETS = [WORKER_A, WORKER_B, WORKER_C, PERSON, "ZQXPERSON", "ramesh kumar"]
+BENEFICIARY_IDS = [f"ZQXBENEFICIARY-{i}-5501" for i in (1, 2, 3)]  # raw beneficiary identifiers: must never be stored anywhere
+BENEFICIARY_CLIENT_REFS = [f"ZQXBCR-{i}-6602" for i in (1, 2, 3)]  # not extracted at all
+ADDRESS_ID = "ZQXADDR-7703"                                      # residential address record id: not extracted
+COORDS = ["12.34567891", "77.12345678"]                          # household coordinates: not extracted (any table, any JSON key)
+RAW_SECRETS = [WORKER_A, WORKER_B, WORKER_C, PERSON, "ZQXPERSON", "ramesh kumar", *BENEFICIARY_IDS, *BENEFICIARY_CLIENT_REFS,
+               ADDRESS_ID, *COORDS]
 
 T0 = 1_735_689_600_000                                           # 2025-01-01 UTC in ms
 P1, P2 = "PRJ-0001", "PRJ-0002"
@@ -25,29 +30,19 @@ def rows() -> dict[str, list[dict]]:
          "projectnumber": "CMP-2", "referenceid": "REF-2", "parent": P1, "projecthierarchy": f"{P1}.{P2}",
          "startdate": T0, "enddate": T0 + 86_400_000 * 30, "istaskenabled": True, "isdeleted": False},
     ]
-    address = [
-        {"id": "ADDR-1", "latitude": 12.97, "longitude": 77.59, "locationaccuracy": 12, "type": "PERMANENT",
-         "localitycode": "LOC-1", "wardcode": "W-1"},
-        {"id": "ADDR-2", "latitude": 12.98, "longitude": 77.60, "locationaccuracy": 8, "type": "PERMANENT",
-         "localitycode": "LOC-1", "wardcode": "W-1"},
-        {"id": "ADDR-3", "latitude": 0.0, "longitude": 0.0, "locationaccuracy": None, "type": None,
-         "localitycode": None, "wardcode": None},
-    ]
     beneficiary = [
-        {"id": f"PB-{i}", "tenantid": "kb", "projectid": P1, "beneficiaryid": f"BEN-{i}",
-         "beneficiaryclientreferenceid": f"BCR-{i}", "dateofregistration": T0 + i, "createdby": WORKER_A,
-         "createdtime": T0 + i, "isdeleted": False} for i in (1, 2, 3)
+        {"id": f"PB-{i}", "tenantid": "kb", "projectid": P1, "beneficiaryid": BENEFICIARY_IDS[i - 1],
+         "dateofregistration": T0 + i, "createdby": WORKER_A, "createdtime": T0 + i, "isdeleted": False} for i in (1, 2, 3)
     ]
     task = []
-    for i, (who, addr, cyc) in enumerate([(WORKER_A, "ADDR-1", 1), (WORKER_A, "ADDR-2", 1), (WORKER_B, "ADDR-2", 2),
-                                          (WORKER_B, "ADDR-3", 1)], 1):
+    for i, (who, cyc) in enumerate([(WORKER_A, 1), (WORKER_A, 1), (WORKER_B, 2), (WORKER_B, 1)], 1):
         task.append({
             "id": f"TASK-{i}", "clientreferenceid": f"CREF-{i}", "tenantid": "kb", "projectid": P1,
-            "projectbeneficiaryid": f"PB-{min(i, 3)}", "addressid": addr, "status": "ADMINISTRATION_SUCCESS",
+            "projectbeneficiaryid": f"PB-{min(i, 3)}", "status": "ADMINISTRATION_SUCCESS",
             "createdby": who, "createdtime": T0 + 1000 * i, "lastmodifiedtime": T0 + 1000 * i + 5,
             "clientcreatedtime": T0 + 1000 * i - 60_000, "clientcreatedby": who, "isdeleted": False,
-            "details": {"cycleIndex": cyc, "doseIndex": 1, "deliveryStrategy": "DIRECT", "latitude": 12.97,
-                        "longitude": 77.59, "reAdministered": False, "dateOfAdministration": "2025-01-01"},
+            "details": {"cycleIndex": cyc, "doseIndex": 1, "deliveryStrategy": "DIRECT",
+                        "reAdministered": False, "dateOfAdministration": "2025-01-01"},
         })
     resource = [
         {"id": f"RES-{i}", "taskid": f"TASK-{i}", "productvariantid": "PV-1", "quantity": 1, "isdelivered": True,
@@ -70,12 +65,12 @@ def rows() -> dict[str, list[dict]]:
     st(4, "RECEIVED", "RETURNED", WORKER_B, "STAFF", FACILITY, "WAREHOUSE", 7)
     st(5, "DISPATCHED", None, FACILITY, "WAREHOUSE", "ZQXFACILITY-9002", "WAREHOUSE", 50)   # warehouse-to-warehouse
     return {
-        "project": project, "project_address": [{"id": "PA-1", "projectid": P1, "boundary": "B1", "boundarytype": "VILLAGE"}],
+        "project": project, "project_address": [{"id": f"PA-{i}", "projectid": P1, "boundary": f"B{i}", "boundarytype": "VILLAGE"} for i in (1, 2, 3)],
         "project_target": [{"id": "PT-1", "projectid": P1, "beneficiarytype": "INDIVIDUAL", "totalno": 500, "targetno": 450,
                             "isdeleted": False}],
         "project_staff": [{"id": "PS-1", "projectid": P1, "staffid": WORKER_A, "startdate": T0, "enddate": None, "isdeleted": False},
                           {"id": "PS-2", "projectid": P1, "staffid": WORKER_B, "startdate": T0, "enddate": None, "isdeleted": False}],
-        "project_beneficiary": beneficiary, "address": address, "project_task": task, "task_resource": resource, "stock": stock,
+        "project_beneficiary": beneficiary, "project_task": task, "task_resource": resource, "stock": stock,
     }
 
 
@@ -85,7 +80,13 @@ def poisoned() -> dict[str, list[dict]]:
     d["project_task"][0]["details"].update({"householdHeadName": PERSON, "name": PERSON, "age": 44, "gender": "F",
                                             "uniqueBeneficiaryId": "UBI-ZQX-1", "memberCount": 5, "height": 160})
     d["project_task"][1]["details"]["cycleIndex"] = PERSON            # personal text under an approved key
-    d["project_task"][2]["details"]["latitude"] = {"nested": PERSON}  # nested object under an approved key
+    d["project_task"][2]["details"]["doseIndex"] = {"nested": PERSON}  # nested object under an approved key
+    # things the source query no longer selects, forced into the raw rows anyway: the transformation must still drop them
+    d["project_task"][0]["addressid"] = ADDRESS_ID
+    d["project_task"][0]["details"].update({"latitude": float(COORDS[0]), "longitude": float(COORDS[1]),
+                                            "previousLatitude": 1.5, "previousLongitude": 2.5})
+    for i, row in enumerate(d["project_beneficiary"]):
+        row["beneficiaryclientreferenceid"] = BENEFICIARY_CLIENT_REFS[i]
     return d
 
 

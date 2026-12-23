@@ -1,4 +1,10 @@
-"""Worker-identifier pseudonymisation: HMAC-SHA-256 with a secret key held OUTSIDE the repository.
+"""Identifier pseudonymisation: HMAC-SHA-256 with a secret key held OUTSIDE the repository.
+
+Two identity categories, each with its OWN HMAC domain and its OWN visible prefix, so the same raw value can never produce the
+same pseudonym in two categories (a worker id and a beneficiary id that happen to be equal stay unlinkable):
+  workers       pseudonymize_worker()       prefix p1_  domain niramaya/worker/v1       (createdby, clientcreatedby, staffid, STAFF stock parties)
+  beneficiaries pseudonymize_beneficiary()  prefix b1_  domain niramaya/beneficiary/v1  (project_beneficiary.beneficiaryid)
+Only EQUALITY is preserved, which is what DUPLICATE_BENEFICIARY needs; the raw beneficiary id is never stored anywhere.
 
 * Same function for createdby, clientcreatedby, project_staff.staffid and staff-type stock parties.
 * Deterministic, so the same worker maps to the same pseudonym in every import, as long as the key is unchanged.
@@ -18,7 +24,9 @@ import re
 from typing import Mapping
 
 PREFIX = "p1_"                     # pseudonym scheme version (change only together with a documented key/scheme rotation)
+BENEFICIARY_PREFIX = "b1_"
 _DOMAIN = b"niramaya/worker/v1\x00"
+_BENEFICIARY_DOMAIN = b"niramaya/beneficiary/v1\x00"
 _KEYCHECK = b"niramaya/key-check/v1"
 MIN_KEY_BYTES = 32
 # Stock party types are an explicit closed set. Anything else is rejected (fail closed), never guessed.
@@ -76,11 +84,21 @@ def facility_id(raw) -> str | None:
     return s
 
 
-def pseudonymize_worker(raw, key: bytes) -> str | None:
+def _pseudonym(prefix: str, domain: bytes, raw, key: bytes) -> str | None:
     s = normalize(raw)
     if s is None:
         return None
-    return PREFIX + hmac.new(key, _DOMAIN + s.encode("utf-8"), hashlib.sha256).hexdigest()
+    return prefix + hmac.new(key, domain + s.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def pseudonymize_worker(raw, key: bytes) -> str | None:
+    return _pseudonym(PREFIX, _DOMAIN, raw, key)
+
+
+def pseudonymize_beneficiary(raw, key: bytes) -> str | None:
+    """Beneficiary identifier -> domain-separated pseudonym. Same raw id (after trim/lower-casing) -> same pseudonym, for as long
+    as the key is unchanged; a blank or oversized id gives None (it cannot be a real id and must not be grouped with others)."""
+    return _pseudonym(BENEFICIARY_PREFIX, _BENEFICIARY_DOMAIN, raw, key)
 
 
 def key_fingerprint(key: bytes) -> str:

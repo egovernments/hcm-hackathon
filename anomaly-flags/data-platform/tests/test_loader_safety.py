@@ -64,23 +64,23 @@ def test_c_the_default_cap_is_200000_and_the_hard_maximum_is_2000000():
 @pytest.mark.parametrize("n", [1, 1234, 199_999, 200_000, bq.HARD_MAX_ROWS - 1, bq.HARD_MAX_ROWS])
 def test_d_valid_explicit_maximums_are_accepted_up_to_the_hard_cap_inclusive(n):
     f = factory()
-    m = loader(f).load({"address": fx.rows()["address"][:1]}, scope(max_rows=n))      # one row fits under every cap
+    m = loader(f).load({"project_address": fx.rows()["project_address"][:1]}, scope(max_rows=n))      # one row fits under every cap
     assert m["max_rows"] == n and f"{n}" in f.made[1].script
 
 
 def test_e_exactly_max_rows_rows_is_fine_and_one_more_is_a_truncated_extract():
-    rows = fx.rows()["address"]                                       # 3 rows
+    rows = fx.rows()["project_address"]                               # 3 rows
     f = factory()
-    loader(f).load({"address": rows}, scope(max_rows=3))              # == cap: accepted
+    loader(f).load({"project_address": rows}, scope(max_rows=3))      # == cap: accepted
     f2 = factory()
     with pytest.raises(ld.TruncatedExtract) as e:
-        loader(f2).load({"address": rows + [dict(rows[0], id="ADDR-EXTRA")]}, scope(max_rows=3))   # cap + 1 (the extra probe row)
+        loader(f2).load({"project_address": rows + [dict(rows[0], id="PA-EXTRA")]}, scope(max_rows=3))   # cap + 1 (the extra probe row)
     assert e.value.code == "truncated_extract" and f2.made[1].aborted
-    assert "failed:truncated_extract" in f2.made[2].script and "ADDR-" not in f2.made[2].script
+    assert "failed:truncated_extract" in f2.made[2].script and "PA-" not in f2.made[2].script
     # the cap applies to EVERY table independently
     f3 = factory()
     with pytest.raises(ld.TruncatedExtract):
-        loader(f3).load({"project_task": fx.rows()["project_task"], "address": rows}, scope(max_rows=3))   # 4 tasks > 3
+        loader(f3).load({"project_task": fx.rows()["project_task"], "project_address": rows}, scope(max_rows=3))   # 4 tasks > 3
 
 
 def test_f_the_source_query_still_fetches_one_row_more_than_the_cap():
@@ -96,7 +96,10 @@ def test_g_no_alternative_call_path_can_bypass_the_cap():
     assert "max_rows is not None" not in src and "max_rows: int | None" not in src
     assert inspect.signature(ld.Loader._load_table).parameters["max_rows"].annotation in (int, "int")
     public = [n for n, v in inspect.getmembers(ld.Loader, inspect.isfunction) if not n.startswith("_")]
-    assert public == ["load"]
+    assert public == ["load", "preflight"]
+    # preflight only runs the read-only key/scope checks: it takes the (mandatory) scope and nothing else, no rows, no cap, no override
+    assert list(inspect.signature(ld.Loader.preflight).parameters) == ["self", "scope"]
+    assert not {"force", "replace", "overwrite", "skip_guard", "allow_scope_change"} & set(inspect.signature(ld.Loader.load).parameters)
     # Scope is immutable; and even a forced mutation is caught because validate() runs again inside load()
     s = scope()
     with pytest.raises(dataclasses.FrozenInstanceError):
@@ -170,7 +173,7 @@ def test_m_stock_parties_still_match_the_stock_facility_column_through_the_loade
 
 # --------------------------------------------------------------------------------------------- D. memory
 def test_n_finish_keeps_every_manifest_statistic_but_frees_the_id_set():
-    t = ALLOW.tables["address"]
+    t = ALLOW.tables["project_address"]
     rows = [{"id": f"A{i % 700}", "isdeleted": None} for i in range(1000)]            # 700 distinct, 300 duplicates
     a, b = TableStats(t), TableStats(t)
     for r in rows:
@@ -201,7 +204,7 @@ def test_o_the_loader_never_holds_more_than_one_tables_ids_at_a_time(monkeypatch
     monkeypatch.setattr(TableStats, "accept", accept)
     n = 2000
     tables = {
-        "address": [{"id": f"ADDR-{i}"} for i in range(n)],
+        "project_staff": [{"id": f"PS-{i}", "projectid": fx.P1} for i in range(n)],
         "project_target": [{"id": f"PT-{i}", "projectid": fx.P1} for i in range(n)],
         "project_address": [{"id": f"PA-{i}", "projectid": fx.P1} for i in range(n)],
     }

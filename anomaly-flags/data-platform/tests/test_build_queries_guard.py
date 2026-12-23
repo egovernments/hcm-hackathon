@@ -135,13 +135,14 @@ def test_dry_run_cli_prints_sql_and_refuses_bad_input(capsys):
 
 
 def test_extract_package_has_no_database_driver_or_network_code():
-    """No driver, socket or HTTP client anywhere. The ONLY subprocess use is loader.py running the local psql client (and
-    urllib.parse for URL parsing); the dry-run/extraction side (run_extract, build_queries, source_guard) can never connect."""
+    """No driver, socket or HTTP client anywhere. The ONLY subprocess use is the local psql client, in exactly two places:
+    loader.py (the local destination) and source.py (the read-only HCM source session). Everything else (run_extract, build_queries,
+    source_guard, pipeline, snapshot, run_snapshot, the allow-list, transform, pseudonym...) can never connect to anything."""
     banned = re.compile(r"^\s*(import|from)\s+(psycopg\w*|socket|sqlalchemy|pg8000|asyncpg|requests|http\S*|ssl|urllib\.(request|error)\S*)\b", re.M)
     sub = re.compile(r"^\s*(import|from)\s+subprocess\b", re.M)
     for f in (Path(__file__).resolve().parent.parent / "extract").glob("*.py"):
         text = f.read_text(encoding="utf-8")
         assert not banned.search(text), f.name
-        if f.name != "loader.py":
+        if f.name not in ("loader.py", "source.py"):
             assert not sub.search(text), f.name
             assert "urllib" not in text, f.name

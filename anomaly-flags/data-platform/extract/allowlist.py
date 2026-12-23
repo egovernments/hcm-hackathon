@@ -13,19 +13,21 @@ ALLOWLIST_PATH = Path(__file__).resolve().parent.parent / "allowlist.yml"
 
 COLUMN_TYPES = {"text", "bigint", "integer", "double", "boolean"}
 JSON_KEY_TYPES = {"integer", "number", "boolean", "token", "date_like"}
-SCOPES = {"project_time", "via_task", "address_via_task", "project_ids", "by_project", "stock_project_ref"}
-TRANSFORMS = {"pseudonym_worker", "party_by_type"}
+SCOPES = {"project_time", "via_task", "project_ids", "by_project", "stock_project_ref"}
+TRANSFORMS = {"pseudonym_worker", "pseudonym_beneficiary", "party_by_type"}
 
 # Whole tables that must never be extracted (personal data or no value for detection).
 FORBIDDEN_TABLES = {
     "individual", "individual_identifier", "household", "household_member", "user_action", "user_location",
     "facility", "pgr_service", "users", "eg_user", "user",
+    "address",          # household addresses and their coordinates: excluded from the first snapshot (nothing needs them)
 }
 # Column names (matched on the source column name, case-insensitive) that indicate personal or free-text data.
 FORBIDDEN_COLUMN_RE = re.compile(
     r"(name|mobile|phone|email|photo|image|aadhaar|identifierid|identifiertype|dob|dateofbirth|gender|^age$|height|weight"
     r"|address(line)?[0-9]*$|doorno|landmark|street|building|pincode|city$|householdhead|father|husband|username"
-    r"|^tag$|reasonifnotdelivered|waybill|^roles?$|signature|remarks?|comment|description|additionaldetails|fieldid)",
+    r"|^tag$|reasonifnotdelivered|waybill|^roles?$|signature|remarks?|comment|description|additionaldetails|fieldid"
+    r"|^addressid$|latitude|longitude|^lat$|^lon$|^lng$)",
     re.I,
 )
 # Columns that are legitimately named like the above but are NOT personal (explicit, reviewed exceptions).
@@ -35,9 +37,12 @@ JSON_KEY_RE = re.compile(r"^[A-Za-z][A-Za-z0-9]{0,63}$")
 # JSON keys that must never be approved, whatever the type.
 FORBIDDEN_JSON_KEY_RE = re.compile(
     r"(name|mobile|phone|email|photo|age$|gender|height|weight|head|uniquebeneficiaryid|beneficiaryid|member|address"
-    r"|aadhaar|dob|birth|signature|remarks?|comment)",
+    r"|aadhaar|dob|birth|signature|remarks?|comment|latitude|longitude|^lat$|^lon$|^lng$)",
     re.I,
 )
+# Direct beneficiary identifiers: the ONLY acceptable form is the domain-separated beneficiary pseudonym. (`projectbeneficiaryid`
+# and `project_beneficiary.id` are registration record ids, not the person's identifier, and are deliberately not matched.)
+BENEFICIARY_ID_RE = re.compile(r"^(beneficiaryid|beneficiaryclientreferenceid|uniquebeneficiaryid|individualid)$", re.I)
 
 
 class AllowlistError(ValueError):
@@ -125,6 +130,10 @@ def parse(doc: dict) -> Allowlist:
                 raise AllowlistError(f"{tname}.{name}: transformed columns must be text")
             if tr is None and re.search(r"(createdby|staffid)", name):
                 raise AllowlistError(f"{tname}.{name}: worker identifiers must carry a pseudonym transform")
+            if BENEFICIARY_ID_RE.match(name) and tr != "pseudonym_beneficiary":
+                raise AllowlistError(f"{tname}.{name}: beneficiary identifiers must carry the pseudonym_beneficiary transform")
+            if tr == "pseudonym_beneficiary" and not BENEFICIARY_ID_RE.match(name):
+                raise AllowlistError(f"{tname}.{name}: pseudonym_beneficiary is only for beneficiary identifier columns")
             if target in seen or target.startswith("_"):
                 raise AllowlistError(f"{tname}: duplicate or reserved target column {target!r}")
             seen.add(target)

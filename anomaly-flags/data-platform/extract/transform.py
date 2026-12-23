@@ -1,10 +1,10 @@
-"""Apply the allow-list to ONE raw source row (in memory): pseudonymise workers, filter JSON, rename to target columns.
-Raw worker ids exist only in the dict passed in; the returned row contains no raw worker id."""
+"""Apply the allow-list to ONE raw source row (in memory): pseudonymise workers and beneficiaries, filter JSON, rename to target columns.
+Raw worker and beneficiary ids exist only in the dict passed in; the returned row contains neither."""
 from __future__ import annotations
 
 from .allowlist import Table
 from .jsonfilter import filter_details
-from .pseudonym import UnknownPartyType, pseudonymize_party, pseudonymize_worker
+from .pseudonym import UnknownPartyType, pseudonymize_beneficiary, pseudonymize_party, pseudonymize_worker
 
 
 class QuarantineRow(Exception):
@@ -23,6 +23,8 @@ def transform_row(table: Table, raw: dict, key: bytes) -> tuple[dict, list[str]]
         v = raw.get(c.name)
         if c.transform == "pseudonym_worker":
             v = pseudonymize_worker(v, key)
+        elif c.transform == "pseudonym_beneficiary":
+            v = pseudonymize_beneficiary(v, key)
         elif c.transform == "party_by_type":
             try:
                 v = pseudonymize_party(v, raw.get(c.type_column), key)

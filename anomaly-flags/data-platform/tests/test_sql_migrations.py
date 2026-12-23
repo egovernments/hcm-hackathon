@@ -126,9 +126,22 @@ def v002_tables():
     return out
 
 
-def test_v002_tables_match_the_allowlist_exactly():
-    a = al.load()
+def effective_tables():
+    """The src schema AFTER V004: V002 (immutable, already applied) plus the ADD/DROP statements of V004 that touch src tables."""
     t = v002_tables()
+    v4 = strip_comments(text(FILES[3]))
+    for tbl, col, ty in re.findall(r"ALTER TABLE src\.(\w+) ADD COLUMN IF NOT EXISTS (\w+)\s+(\w+)", v4):
+        t[tbl][col] = ty
+    for tbl, col in re.findall(r"ALTER TABLE src\.(\w+) DROP COLUMN IF EXISTS (\w+)", v4):
+        t[tbl].pop(col, None)
+    for tbl in re.findall(r"DROP TABLE IF EXISTS src\.(\w+)", v4):
+        t.pop(tbl, None)
+    return t
+
+
+def test_the_src_schema_after_v004_matches_the_allowlist_exactly():
+    a = al.load()
+    t = effective_tables()
     assert set(t) == set(a.tables) | {"import_batch"}
     for name, tbl in a.tables.items():
         cols = {k: v for k, v in t[name].items() if not k.startswith("_")}
@@ -138,8 +151,18 @@ def test_v002_tables_match_the_allowlist_exactly():
         assert f"PRIMARY KEY ({[c.target for c in tbl.columns if c.name == tbl.pk][0]})" in text(FILES[1])
 
 
+def test_the_src_schema_after_v004_has_no_raw_beneficiary_id_and_no_residential_location():
+    t = effective_tables()
+    assert "address" not in t
+    assert "beneficiary_pseudo" in t["project_beneficiary"]
+    forbidden = {"beneficiaryid", "beneficiaryclientreferenceid", "addressid", "latitude", "longitude", "locationaccuracy",
+                 "localitycode", "wardcode"}
+    for name, cols in t.items():
+        assert not (forbidden & set(cols)), (name, forbidden & set(cols))
+
+
 def test_v002_stores_no_raw_worker_ids_and_no_personal_columns():
-    for name, cols in v002_tables().items():
+    for name, cols in effective_tables().items():
         for c in cols:
             assert c not in {"createdby", "clientcreatedby", "staffid", "senderid", "receiverid"}, (name, c)
             if not c.startswith("_"):
@@ -163,11 +186,27 @@ def test_verify_grants_script_is_read_only_catalogue_checks_only():
     assert "\\set ON_ERROR_STOP on" in t
 
 
-def test_v004_only_adds_manifest_columns_and_a_loader_only_temp_right():
+def test_v004_adds_manifest_columns_and_a_loader_only_temp_right_and_removes_only_the_listed_privacy_objects():
     t = strip_comments(text(FILES[3]))
     assert "current_user <> 'anomaly_admin'" in t
     assert re.findall(r"ALTER TABLE (\S+) ADD COLUMN IF NOT EXISTS (\w+)\s+(\w+)", t) == [
-        ("src.import_batch", "manifest", "jsonb"), ("src.import_batch", "quarantine_counts", "jsonb")]
+        ("src.import_batch", "manifest", "jsonb"), ("src.import_batch", "quarantine_counts", "jsonb"),
+        ("src.project_beneficiary", "beneficiary_pseudo", "text")]
     grants = re.findall(r"GRANT\s+(.+?)\s+ON\s+DATABASE\s+%I\s+TO\s+(\w+)", t)
     assert grants == [("TEMPORARY", "anomaly_loader")]                   # nobody else, nothing else
-    assert not re.search(r"\bDROP\b|\bTRUNCATE\b|\bDELETE\b|\bPASSWORD\b", t, re.I)
+    # the ONLY destructive statements are the removal of the raw beneficiary ids and of the residential-location objects
+    assert re.findall(r"ALTER TABLE (\S+) DROP COLUMN IF EXISTS (\w+)", t) == [
+        ("src.project_beneficiary", "beneficiaryid"), ("src.project_beneficiary", "beneficiaryclientreferenceid"),
+        ("src.project_task", "addressid")]
+    assert re.findall(r"DROP TABLE IF EXISTS ([\w.]+)", t) == ["src.address"]
+    assert not re.search(r"\bTRUNCATE\b|\bDELETE\b|\bPASSWORD\b|\bCASCADE\b", t, re.I)
+
+
+def test_v004_refuses_to_drop_columns_from_tables_that_already_hold_rows():
+    raw = text(FILES[3])
+    assert raw.count("RAISE EXCEPTION 'V004 will not drop beneficiary/address objects that already hold rows'") == 3
+    for tbl in ("src.address", "src.project_beneficiary", "src.project_task"):
+        assert f"FROM {tbl} LIMIT 1" in raw                               # each affected table is checked for rows
+    assert raw.index("will not drop beneficiary/address objects") < raw.index("DROP COLUMN IF EXISTS beneficiaryid")   # guard runs first
+    # idempotent: every check applies only while the OLD object still exists
+    assert "to_regclass('src.address') IS NOT NULL" in raw and raw.count("information_schema.columns") == 2

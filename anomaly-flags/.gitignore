@@ -10,3 +10,6 @@ backups/
 *.key
 data-platform/data/
 data-platform/**/*.csv
+*.pem
+*.crt
+*.cer

@@ -13,7 +13,8 @@ only prints SQL. The Python engine in `../app/` does not use this database yet.
 | 5. persistent container, V001-V003, permission tests | **done** (disposable instance removed) |
 | 6. loader, manifest, orphan report (`extract/loader.py`, `sql/V004`) | done; tested on synthetic fixtures only; **V004 is NOT yet applied to the persistent database** |
 | backup/restore tooling (`backup/`) | done and drilled; the first backup of the persistent database (schema, ledger and grants only, no data rows) was taken and **restore-tested on a disposable instance** on 2026-12-22 |
-| 7+ real-data import, role passwords | **not started, needs separate approval** |
+| 7. extraction pipeline (`extract/source.py`, `pipeline.py`, `run_snapshot.py`, `snapshot.py`) | implemented and tested with **fabricated data, fake connections and a stand-in psql only**; never run against the HCM source or any PostgreSQL |
+| 8+ real-data import, role passwords, V004 on the persistent database | **not started, needs separate approval** |
 
 ## Rules that are enforced in code
 * Source schema is the constant `kb`; there is no schema option anywhere.
@@ -37,6 +38,25 @@ only prints SQL. The Python engine in `../app/` does not use this database yet.
 * **IDs received later from DIGIT APIs** (e.g. the signed-in user's uuid, a supervisor's staff list) must go through
   `pseudonymize_worker(id, key)` with the same key *before* being compared with `src` data or stored. The engine then joins on
   pseudonyms only. Display names for supervisors come from DIGIT at request time and are not persisted.
+
+## Beneficiary pseudonymisation and residential data (stage 2B)
+* **Beneficiary identifiers are pseudonymised separately from worker ids.** `project_beneficiary.beneficiaryid` becomes
+  `beneficiary_pseudo` = `b1_` + HMAC-SHA-256(key, `niramaya/beneficiary/v1\0` + lowercase-trimmed id). It uses its **own HMAC domain and its
+  own prefix**, so the same raw value never gives the same pseudonym as a worker (`p1_`). Only equality is preserved, which is what
+  `DUPLICATE_BENEFICIARY` needs: the same person registered twice has the same pseudonym, different people differ. A blank id
+  gives `NULL` and is never grouped. The raw id exists only in the in-memory stream; it is not stored anywhere.
+  `beneficiaryclientreferenceid` is **not extracted at all** (nothing needs it). The validator refuses an allow-list that lists a
+  beneficiary identifier without `pseudonym_beneficiary`, or uses the worker transform on one.
+* **Household coordinates and addresses are excluded from the first snapshot:** the `address` table (now a forbidden table), `project_task.addressid`,
+  and the `latitude`/`longitude`/`previousLatitude`/`previousLongitude` keys of `additionaldetails` (task GPS fixes are taken at the
+  household). The validator rejects any column or JSON key that looks like a coordinate or an address id. Consequence: no geofence
+  data is available from this snapshot; adding it back needs an explicit privacy decision.
+* Still extracted, deliberately: `project_beneficiary.id` and `project_task.projectbeneficiaryid` (registration record ids used to join
+  a task to its beneficiary pseudonym; they are not the person's identifier). Review whether that is acceptable for your data
+  sharing agreement.
+* **Schema:** V002 (already applied) is unchanged. `V004` adds `beneficiary_pseudo` and drops the raw beneficiary columns, `addressid` and
+  `src.address`; it **refuses to run** if any of those still hold rows, so it can never silently destroy data. V004 is still not applied
+  to the persistent database; take a fresh backup first.
 
 ## Roles and passwords
 | Role | Rights |
@@ -240,3 +260,86 @@ PASSED; the earlier fabricated backup, whose manifest records an administrator W
 `role_attributes_mismatch` (the check was not relaxed). Automated: `tests/test_restore_role_rehearsal.py` (same cluster; set
 `NIRAMAYA_RESTORE_ROLE_TEST_CONTAINER`, `RESTORE_ROLE_TEST_PG_PASSWORD`, `NIRAMAYA_DOCKER_CMD`). Not covered: the actual persistent
 database's attributes were never queried; they are taken from the migrations and the PostgreSQL bootstrap-superuser rule.
+
+## Extraction pipeline (source -> loader), stage 2
+**Status: written and unit-tested against fabricated rows, an in-process fake source and a stand-in `psql` executable. It has NEVER
+been run against the HCM source or against any PostgreSQL server.** The parts that only a real server can confirm are listed under
+"Not verified yet".
+
+**Flow** (`python -m extract.run_snapshot ...`; dry run unless `--execute`):
+1. Load the pseudonymisation key (`PSEUDONYM_KEY` / `PSEUDONYM_KEY_FILE`); absent or invalid = stop. The key is never generated here.
+2. `loader.preflight()`: refuse a key whose fingerprint differs from earlier batches, before the source is contacted.
+3. `SourceSession.start()`: one psql session, `BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY`, `statement_timeout` 120 s, TLS
+   `sslmode=require` (default, as documented by the organisers) or `verify-full`; plaintext and every other mode
+   (`disable`/`allow`/`prefer`/`verify-ca`) are refused, with no override and no silent downgrade. The session reports its state and the client checks
+   read-only = on, isolation = repeatable read, timeout = 120 s and `pg_stat_ssl` = true BEFORE any extraction query is sent; a
+   server-side `DO` block raises if the first two are wrong.
+4. `loader.load(session.tables(), scope, ...)`: the loader opens its ONE destination transaction and pulls the source stream table by
+   table (allow-list order), pseudonymises, validates, quarantines and upserts. Rows are never collected: one text line at a time from
+   psql (bounded queue), chunks of 400 to the destination.
+5. `session.close()` in `finally` (success, failure, cancellation): the psql child is ended or killed, pipes and threads released.
+
+**What is extracted.** Only what `allowlist.yml` lists (8 tables, reviewed columns), through the queries `build_queries` generates. Callers
+cannot pass SQL, table names or column names; each statement is re-validated against a closed vocabulary just before it is sent. Scope
+values travel as psql variables (`:'name'`), never as SQL text. Never extracted: `individual`, `individual_identifier`, household
+tables, the `address` table and any coordinates, address ids, names, phone numbers, e-mail addresses, dates of birth, photos,
+beneficiary names, the raw beneficiary identifier and the raw `additionaldetails` (only 9 approved keys). Source ids and timestamps are copied exactly.
+
+**Limits** (enforced in `Scope`, the session and the loader): <= 50 projects, <= 366 days, 1..2,000,000 rows per table (default
+200,000), each query ends `LIMIT max_rows + 1`; one extra row means truncation and the WHOLE batch is rejected and rolled back.
+`project_beneficiary` is project-scoped with no date filter. The stream itself is also capped, so a misbehaving source cannot flood
+the loader.
+
+**Privacy.** Raw worker and beneficiary ids exist only inside the rows streamed to the loader (memory). The loader pseudonymises with
+HMAC-SHA-256 (`p1_...` for workers, `b1_...` for beneficiaries, separate domains) before any byte is sent to the destination.
+Source credentials and TLS settings (`SRC_PG*`) reach only the source psql's environment, never argv, logs, exceptions, manifests or the
+destination psql; the destination URL and the key never reach the source psql. Errors are fixed codes or a 5-character SQLSTATE; quarantine and manifests are aggregate counts by fixed reason.
+
+**Batch and re-extraction semantics** (`extract/snapshot.py`). Each extraction is one batch with a unique id, stored on every row it
+touches. A failed or interrupted extraction rolls back completely and can leave only a `FAILED` audit row, never selected as active.
+Loading is additive: a record absent from a later extraction is NOT deleted or soft-deleted (`isdeleted` is only the source's own
+flag); it keeps its old batch id and is therefore stale. **Readers must select `_batch_id = <one explicit COMPLETE batch>`**
+(`snapshot.current_rows_sql`; `snapshot.active_batch_sql` finds the newest COMPLETE batch for one exact scope). No reconciliation
+policy exists; removing stale rows needs a separate, verified, audited decision.
+
+**Stock is OFF.** `--include-stock` is refused unless `--stock-scope-verified` is also given, and that flag is legitimate only after a
+person has checked all of `extract.source.STOCK_VERIFICATION_REQUIRED`: (1) `stock.referenceid`/`referenceidtype` really carry the
+project id for the rows needed (this scope was an assumption from aggregate shapes and was never tested on the source); (2) the v1
+issue/return side policy in `stock_policy.py` matches how HCM logs both ends of a transfer; (3) STAFF/WAREHOUSE are the only party
+types for the chosen projects; (4) stock quantities and `task_resource` quantities share a unit.
+
+**Environment for `--execute`** (never on the command line): `SRC_PGHOST`, `SRC_PGPORT` (optional), `SRC_PGDATABASE`, `SRC_PGUSER`,
+`SRC_PGPASSWORD`, `SRC_PGSSLMODE` (optional: `require`, the default, or `verify-full`), `SRC_PGSSLROOTCERT` (only for `verify-full`:
+absolute path to the source server's trusted CA certificate, PEM), `PSEUDONYM_KEY` or `PSEUDONYM_KEY_FILE`, `DEST_PGURL` (no password;
+`PGPASSWORD` for the destination), keep them outside the repository.
+
+**Source TLS.** Two modes are accepted, nothing else:
+* `require` (default; this is what the organisers' own connection instructions use): the connection is **encrypted, but the server is
+  not authenticated**, so it does not protect against someone impersonating the database. The manifest records
+  `tls_verification: encrypted_only`. `SRC_PGSSLROOTCERT`, if set, is ignored (not validated, not passed to psql), so a CA left in the
+  environment can never make a merely encrypted connection look verified.
+* `verify-full`: encryption, certificate chain **and** host name. It needs `SRC_PGSSLROOTCERT`, an absolute path to the source
+  server's trusted CA (PEM, at most 1 MiB, no private key), checked when the configuration is read and again immediately before psql
+  starts. Missing or invalid means a fixed refusal ("verified TLS cannot be established: ...") that never contains the path, host or
+  file content. The manifest records `tls_verification: verified`. Use it whenever the CA is available; no CA is generated or guessed.
+
+Plaintext (`disable`/`allow`/`prefer`) and `verify-ca` are refused. No certificate, key or credential belongs in this repository
+(`*.pem`, `*.crt`, `*.cer` are git-ignored). If the source sits behind a connection pooler, `pg_stat_ssl` and the `PGOPTIONS` startup
+options need checking on the real path, and libpq's `require` may behave like `verify-ca` if a default `root.crt` exists on the machine
+running psql (see "Not verified yet").
+
+**One active snapshot scope (current limitation).** `_batch_id` records the last batch that touched a row, not batch membership, so two
+COMPLETE batches with overlapping but different scopes could not both be read back correctly. The loader therefore **refuses** a new
+batch while a COMPLETE batch with a **different** scope (other project set or other date window) exists: error
+`snapshot_scope_conflict`, CLI exit 2 with nothing changed. The check runs in `Loader.preflight(scope)` (before the source is
+contacted), again at the start of `Loader.load()` (before any row is read) and a third time inside the load transaction after the
+advisory lock (so two concurrent loads cannot both pass). Re-running the **identical** scope (project order and `max_rows` are not part
+of the identity) is allowed; failed and still-running batches never count. Nothing is deleted, replaced or purged automatically, and
+there is deliberately no override. Supporting more than one scope needs a batch-membership table (a new migration) first; until then,
+changing scope means a deliberate, separately approved reset of `src`.
+
+**Not verified yet** (needs an approved disposable-PostgreSQL test, or the real source): the real `psql` interaction (output
+flushing, `COPY ... TO STDOUT` text, psql variable interpolation inside COPY, `pg_stat_ssl` visibility for the source account), the
+SQL of the source queries on the real schema, and an end-to-end load into PostgreSQL through this pipeline. Known trade-off: the 120 s
+statement timeout covers each table's whole COPY, including the time the loader takes to consume it, so a very large table loaded
+slowly fails closed (nothing imported) rather than risking a longer-lived source statement.

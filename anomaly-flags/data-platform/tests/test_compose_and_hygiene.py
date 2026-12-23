@@ -54,7 +54,7 @@ def test_env_example_has_names_only_and_covers_required_variables():
     lines = [l for l in (ROOT / ".env.example").read_text(encoding="utf-8").splitlines() if l and not l.startswith("#")]
     kv = dict(l.split("=", 1) for l in lines)
     for needed in ("ANOMALY_ADMIN_PASSWORD", "ANOMALY_LOADER_PASSWORD", "ANOMALY_ENGINE_PASSWORD", "PSEUDONYM_KEY",
-                   "SRC_PGHOST", "SRC_PGUSER", "SRC_PGPASSWORD", "BACKUP_DIR"):
+                   "SRC_PGHOST", "SRC_PGUSER", "SRC_PGPASSWORD", "SRC_PGSSLROOTCERT", "BACKUP_DIR"):
         assert needed in kv
     for k, v in kv.items():
         if k != "BACKUP_DIR":
@@ -64,7 +64,7 @@ def test_env_example_has_names_only_and_covers_required_variables():
 
 def test_gitignore_blocks_secrets_dumps_and_keys():
     gi = (REPO / ".gitignore").read_text(encoding="utf-8").splitlines()
-    for p in (".env", "*.env", "!.env.example", "*.dump", "*.key", "backups/"):
+    for p in (".env", "*.env", "!.env.example", "*.dump", "*.key", "*.pem", "*.crt", "*.cer", "backups/"):
         assert p in gi
 
 

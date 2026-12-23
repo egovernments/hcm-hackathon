@@ -18,7 +18,6 @@ class Relation:
 
 RELATIONS = (
     Relation("project_task.projectid->project", "project_task", "projectid", "project", "id"),
-    Relation("project_task.addressid->address", "project_task", "addressid", "address", "id"),
     Relation("project_task.projectbeneficiaryid->project_beneficiary", "project_task", "projectbeneficiaryid", "project_beneficiary", "id"),
     Relation("task_resource.taskid->project_task", "task_resource", "taskid", "project_task", "id"),
     Relation("project_address.projectid->project", "project_address", "projectid", "project", "id"),

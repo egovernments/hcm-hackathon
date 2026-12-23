@@ -5,6 +5,11 @@
 #   - forbidden tables/columns (personal data) are rejected at load time
 #   - worker identifiers (createdby, clientcreatedby, staffid, staff-type stock parties) leave the source as raw ids
 #     ONLY inside the in-memory stream and are replaced by HMAC-SHA-256 pseudonyms before anything is stored.
+#   - beneficiary identifiers (beneficiaryid) are pseudonymised the same way but with their OWN HMAC domain (pseudonym_beneficiary),
+#     so a worker and a beneficiary can never share a pseudonym. Only equality survives (needed by DUPLICATE_BENEFICIARY).
+#     beneficiaryclientreferenceid is not extracted at all (nothing needs it).
+#   - NO residential location leaves the source: the `address` table, project_task.addressid and every latitude/longitude key of
+#     additionaldetails are excluded, and the validator in extract/allowlist.py refuses to load a list that adds them back.
 version: 1
 source_schema: kb
 
@@ -18,7 +23,6 @@ tables:
       - {name: tenantid,             type: text}
       - {name: projectid,            type: text}
       - {name: projectbeneficiaryid, type: text}
-      - {name: addressid,            type: text}
       - {name: status,               type: text}
       - {name: createdby,            type: text, as: createdby_pseudo,       transform: pseudonym_worker}
       - {name: createdtime,          type: bigint}
@@ -38,10 +42,6 @@ tables:
           - {name: dateOfAdministration,  type: date_like}
           - {name: dateOfDelivery,        type: date_like}
           - {name: dateOfVerification,    type: date_like}
-          - {name: latitude,              type: number}
-          - {name: longitude,             type: number}
-          - {name: previousLatitude,      type: number}
-          - {name: previousLongitude,     type: number}
           - {name: reAdministered,        type: boolean}
 
   task_resource:
@@ -56,18 +56,6 @@ tables:
       - {name: createdtime,      type: bigint}
       - {name: lastmodifiedtime, type: bigint}
       - {name: isdeleted,        type: boolean}
-
-  address:
-    scope: address_via_task      # only addresses referenced by in-scope tasks; NO address-line columns
-    pk: id
-    columns:
-      - {name: id,               type: text}
-      - {name: latitude,         type: double}
-      - {name: longitude,        type: double}
-      - {name: locationaccuracy, type: integer}
-      - {name: type,             type: text}
-      - {name: localitycode,     type: text}
-      - {name: wardcode,         type: text}
 
   project:
     scope: project_ids
@@ -125,8 +113,7 @@ tables:
       - {name: id,                           type: text}
       - {name: tenantid,                     type: text}
       - {name: projectid,                    type: text}
-      - {name: beneficiaryid,                type: text}
-      - {name: beneficiaryclientreferenceid, type: text}
+      - {name: beneficiaryid,                type: text, as: beneficiary_pseudo, transform: pseudonym_beneficiary}
       - {name: dateofregistration,           type: bigint}
       - {name: createdby,                    type: text, as: createdby_pseudo, transform: pseudonym_worker}
       - {name: createdtime,                  type: bigint}
