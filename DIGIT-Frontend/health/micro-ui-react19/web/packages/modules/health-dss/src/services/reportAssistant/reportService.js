@@ -53,7 +53,11 @@ export const createReportClient = (baseUrl, session, fetcher = (...args) => fetc
   return {
     contexts: (tenantId) => post("/meta/context/_search", { criteria: { tenantId }, limit: 100 }),
     boundaries: (criteria) => post("/meta/boundaries/_search", { criteria, limit: 100 }),
-    templates: (tenantId, contextId) => post("/templates/_search", { criteria: { tenantId, contextId }, limit: 100 }),
+    /** Templates the service has switched off cannot run, so they are never offered. */
+    templates: async (tenantId, contextId) => {
+      const found = await post("/templates/_search", { criteria: { tenantId, contextId }, limit: 100 });
+      return { ...found, templates: (found.templates || []).filter((item) => item.enabled !== false) };
+    },
     template: (tenantId, code) => post("/templates/_get", { tenantId, code }),
     preview: (spec) => post("/reports/_preview", { spec }),
     create: (spec, idempotencyKey, acknowledgeLarge) => post("/reports/_create", { spec, idempotencyKey, acknowledgeLarge }),
@@ -64,6 +68,12 @@ export const createReportClient = (baseUrl, session, fetcher = (...args) => fetc
     schedules: (tenantId, contextId) => post("/schedules/_search", { criteria: { tenantId, contextId, status: ["ACTIVE"] }, limit: 50 }),
     schedule: (schedule, idempotencyKey) => post("/schedules/_create", { idempotencyKey, schedule }),
     cancelSchedule: (tenantId, id) => post("/schedules/_cancel", { tenantId, id }),
+    share: (tenantId, id, recipients) => post("/reports/_share", { tenantId, id, recipients, channels: ["IN_APP"] }),
+    alert: (alert, idempotencyKey) => post("/alerts/_create", { idempotencyKey, alert }),
+    openChat: (tenantId, contextId, locale, timezone, idempotencyKey) =>
+      post("/chat/sessions/_create", { idempotencyKey, tenantId, contextId, locale, timezone }),
+    /** `message` is `{ text }` or `{ reply }`, never both. */
+    say: (tenantId, sessionId, message, idempotencyKey) => post("/chat/messages/_create", { idempotencyKey, tenantId, sessionId, ...message }),
     notifications: (tenantId) => post("/notifications/_search", { criteria: { tenantId }, limit: 20 }),
     acknowledge: (tenantId, ids) => post("/notifications/_acknowledge", { tenantId, ids }),
     /** A file named by download(). Its path already holds the service's base path. */

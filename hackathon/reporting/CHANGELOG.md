@@ -5,6 +5,11 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 ## Unreleased
 
 ### Report Assistant in the HCM dashboard
+- The chat shows a report preview in a large window over the page, with its buttons and a box to ask for changes.
+- On screen: the summary of a finished report, the query behind a preview, sharing by employee code, a threshold alert, and a demo start time.
+- "What the data shows" lists only findings; a summary with no figure to report, or with untranslated codes, is left out.
+- The chat shows the area, dates, size, columns and made-up sample rows before **Create report**, and for a large report offers ways to narrow it down, or to create the full file on purpose.
+- Fixed: creating a large report from the chat was rejected.
 - Translation keys with English and French wording; messages from HCM's localisation service take priority.
 - Made-up data, a stand-in for the conversation API and sample Excel, CSV and PDF files, with tests. The real APIs will replace these.
 - Hooks for the report list and the conversation, the two places that will call the APIs.
@@ -13,6 +18,14 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - New page at dss/report-assistant with its breadcrumb.
 - A Report Assistant button on the campaign reports page, carrying the campaign over.
 - A note on the code layout, languages, how to run and test it, and what is not done: `docs/report-assistant-dashboard.md`.
+- Reports the service has switched off are no longer listed.
+- Report cards have their own icon, colour and a line on what each report holds.
+- The preview shows its made-up areas as words, not codes.
+- Areas without a readable name are no longer offered as choices.
+- The reports table is hidden when there is nothing to list.
+- The chat button talks to the report service's conversation API, with the report choices still on offer when it is unavailable.
+- Notifications have readable titles in English and French.
+- Reports that are variants of another, such as registration anomalies, run as themselves.
 - The Report Assistant opens with a campaign already selected and shows the tenant's localised name.
 - A preview shows as soon as a report is picked, with the usual choices filled in; tags change them, and chat answers say what they answer.
 - The chat button shrinks to its icon after a few seconds and opens up when pointed at.

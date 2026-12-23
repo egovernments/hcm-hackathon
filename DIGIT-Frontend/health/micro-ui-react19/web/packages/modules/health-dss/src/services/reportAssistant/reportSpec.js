@@ -6,6 +6,9 @@ export const ACTIVE_STATUSES = ["QUEUED", "RUNNING"];
  * The request for preview and create. Only what the user chose is sent; the service fills in
  * the rest. Columns are sent only when changed, and then for every sheet, in the template's order.
  */
+/** A saved template is run as the report it was made from; the service's own variants run under their own code. */
+export const runnable = (template) => (template.visibility === "SYSTEM" ? template : { ...template, code: template.extends || template.code });
+
 export const buildSpec = ({ tenantId, contextId, template, format, locale, areaCode, cycle, from, to, hidden = {} }) => {
   const filters = {
     ...(cycle && { cycle: { values: [Number(cycle)] } }),

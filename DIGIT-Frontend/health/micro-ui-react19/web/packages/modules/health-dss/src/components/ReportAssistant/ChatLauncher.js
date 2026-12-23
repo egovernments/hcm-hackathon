@@ -63,7 +63,7 @@ const HelloChat = ({ choices, ready, onPick, onClose }) => {
 const GREETING_MS = 5000;
 
 /** The floating chat button and the greeting window behind it. */
-const ChatLauncher = ({ choices, ready, hidden, onPick }) => {
+const ChatLauncher = ({ choices, ready, hidden, onPick, renderChat }) => {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [small, setSmall] = useState(false);
@@ -89,17 +89,13 @@ const ChatLauncher = ({ choices, ready, hidden, onPick }) => {
       </button>
     );
   }
-  return (
-    <HelloChat
-      choices={choices}
-      ready={ready}
-      onClose={() => setOpen(false)}
-      onPick={(choice) => {
-        setOpen(false);
-        onPick(choice);
-      }}
-    />
-  );
+  const pick = (choice) => {
+    setOpen(false);
+    onPick(choice);
+  };
+  // The service's chat takes the greeting window's place where there is one.
+  if (renderChat) return renderChat({ onClose: () => setOpen(false), onPick: pick });
+  return <HelloChat choices={choices} ready={ready} onClose={() => setOpen(false)} onPick={pick} />;
 };
 
 const choiceList = PropTypes.arrayOf(PropTypes.shape({ name: PropTypes.string, report: PropTypes.object }));
@@ -116,6 +112,7 @@ ChatLauncher.propTypes = {
   ready: PropTypes.bool.isRequired,
   hidden: PropTypes.bool.isRequired,
   onPick: PropTypes.func.isRequired,
+  renderChat: PropTypes.func,
 };
 
 export default ChatLauncher;

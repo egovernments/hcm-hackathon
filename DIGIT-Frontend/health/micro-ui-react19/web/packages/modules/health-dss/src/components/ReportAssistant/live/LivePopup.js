@@ -5,21 +5,23 @@ import { Button, CheckBox } from "@egovernments/digit-ui-components";
 import { RA } from "../../../configs/reportAssistant/keys";
 import useConversation from "../../../hooks/reportAssistant/useConversation";
 import useLoad from "../../../hooks/reportAssistant/useLoad";
-import { choosableAreas, withNames } from "../../../services/reportAssistant/areas";
+import { loadAreas, withNames } from "../../../services/reportAssistant/areas";
+import { now } from "../../../services/reportAssistant/clock";
 import { areaCodeOf, datesOf, previewRows, toReport } from "../../../services/reportAssistant/liveData";
-import { applyPatch, buildSpec, labelOf } from "../../../services/reportAssistant/reportSpec";
+import { applyPatch, buildSpec, labelOf, runnable } from "../../../services/reportAssistant/reportSpec";
 import ConversationPane from "../ConversationPane";
 import { isoDay } from "../format";
 import DeliveryPanel from "../DeliveryPanel";
 import HowCalculated from "../HowCalculated";
 import PreviewEditor from "../PreviewEditor";
 import ProgressSteps from "../ProgressSteps";
+import AlertForm from "./AlertForm";
 import ErrorNote from "./ErrorNote";
 
 export const newKey = () => `ui-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
 /** The conversation and the live preview of one template, as in the sample assistant. */
-const Workspace = ({ client, context, template, report, areas, choice, locale, onCreate, onSchedule }) => {
+const Workspace = ({ client, context, template, report, areas, choice, locale, onCreate, onSchedule, onAlert }) => {
   const { t } = useTranslation();
   const conversation = useConversation({ ...choice, report }, t);
   const { answers, columns, setColumns, needsDates, answerText } = conversation;
@@ -28,15 +30,14 @@ const Workspace = ({ client, context, template, report, areas, choice, locale, o
   const [accepted, setAccepted] = useState(false);
   const [failure, setFailure] = useState(null);
   const [busy, setBusy] = useState(false);
-  const { from, to } = datesOf(answers);
+  const { from, to } = datesOf(answers, now());
   const areaCode = areaCodeOf(answers, areas);
   const sheet = template.sheets[0].key;
   const formats = template.formats.filter((item) => context.formats.includes(item));
 
   const specFor = useCallback(
     (format, extra) => {
-      // A saved template is run as the report it was made from, with its columns.
-      const base = { ...template, code: template.extends || template.code };
+      const base = runnable(template);
       const spec = buildSpec({ tenantId: context.tenantId, contextId: context.contextId, template: base, format, locale, areaCode, from, to });
       return extra ? applyPatch(spec, extra) : spec;
     },
@@ -57,10 +58,13 @@ const Workspace = ({ client, context, template, report, areas, choice, locale, o
     ),
   );
   // The service accepts no schedule for a campaign that is over.
-  const canSchedule = context.features.includes("SCHEDULE") && context.campaignEndDate >= isoDay(new Date());
+  const canSchedule = context.features.includes("SCHEDULE") && context.campaignEndDate >= isoDay(now());
+  const canAlert = context.features.includes("ALERT") && context.campaignEndDate >= isoDay(now());
   const shown = preview.data?.preview;
   const rows = shown?.estimate?.rows || 0;
   const advisory = shown?.advisory;
+  // A threshold is offered on the first percentage the report shows.
+  const measure = shown?.columns.find(({ type }) => type === "percent");
   const blocked = Boolean(advisory) && (!advisory.continueAllowed || !accepted);
 
   const act = async (action) => {
@@ -97,6 +101,7 @@ const Workspace = ({ client, context, template, report, areas, choice, locale, o
               columnNames={columns.map(conversation.labelOf)}
               rows={rows}
               note={RA.SAMPLE_ROWS}
+              query={shown.query}
             />
             {advisory && (
               <div className="ra-notice">
@@ -123,6 +128,13 @@ const Workspace = ({ client, context, template, report, areas, choice, locale, o
               onDownload={(format) => act(() => onCreate(withColumns(specFor(format.toUpperCase(), patch)), accepted))}
               onSchedule={(when, format, form) => act(() => onSchedule(withColumns(specFor(format.toUpperCase(), patch)), form))}
             />
+            {canAlert && measure && (
+              <AlertForm
+                column={labelOf(t, measure.labelCode)}
+                disabled={busy}
+                onAlert={(value) => onAlert(specFor(formats[0], patch), measure.code, value)}
+              />
+            )}
           </div>
         )}
       </section>
@@ -131,7 +143,7 @@ const Workspace = ({ client, context, template, report, areas, choice, locale, o
 };
 
 /** The assistant's window for a template of the service. */
-const LivePopup = ({ client, context, choice, locale, onClose, onCreate, onSchedule }) => {
+const LivePopup = ({ client, context, choice, locale, onClose, onCreate, onSchedule, onAlert }) => {
   const { t } = useTranslation();
   const panel = useRef(null);
 
@@ -139,10 +151,7 @@ const LivePopup = ({ client, context, choice, locale, onClose, onCreate, onSched
   const loaded = useLoad(
     useCallback(async () => {
       const criteria = { tenantId: context.tenantId, contextId: context.contextId, locale };
-      const [{ template }, areas] = await Promise.all([client.template(context.tenantId, choice.code), choosableAreas(client, criteria)]);
-      // HCM's boundary names, for areas the service has none for.
-      const module = window.globalConfigs?.getConfig("REPORT_BOUNDARY_MODULE") || "hcm-boundary-admin";
-      await Digit.LocalizationService.getLocale({ modules: [module], locale, tenantId: context.tenantId }).catch(() => {});
+      const [{ template }, areas] = await Promise.all([client.template(context.tenantId, choice.code), loadAreas(client, criteria)]);
       return { template, areas };
     }, [client, context, choice.code, locale]),
   );
@@ -179,6 +188,7 @@ const LivePopup = ({ client, context, choice, locale, onClose, onCreate, onSched
             locale={locale}
             onCreate={onCreate}
             onSchedule={onSchedule}
+            onAlert={onAlert}
           />
         )}
       </div>
@@ -193,6 +203,7 @@ const shared = {
   locale: PropTypes.string.isRequired,
   onCreate: PropTypes.func.isRequired,
   onSchedule: PropTypes.func.isRequired,
+  onAlert: PropTypes.func.isRequired,
 };
 
 Workspace.propTypes = { ...shared, template: PropTypes.object.isRequired, report: PropTypes.object.isRequired, areas: PropTypes.array.isRequired };

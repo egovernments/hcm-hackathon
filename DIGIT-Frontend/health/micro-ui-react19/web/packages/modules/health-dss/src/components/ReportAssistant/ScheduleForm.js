@@ -5,6 +5,7 @@ import { Button } from "@egovernments/digit-ui-components";
 import { RA } from "../../configs/reportAssistant/keys";
 import Select from "./Select";
 import { isoDay } from "./format";
+import { now } from "../../services/reportAssistant/clock";
 
 const REPEATS = { once: RA.ONCE, day: RA.DAILY, week: RA.WEEKLY, month: RA.MONTHLY };
 const DAY_MS = 86400000;
@@ -12,14 +13,14 @@ const DAY_MS = 86400000;
 /** When the report should run: once, or repeatedly until a date. */
 const ScheduleForm = ({ onSchedule }) => {
   const { t } = useTranslation();
-  const tomorrow = isoDay(new Date(Date.now() + DAY_MS));
+  const tomorrow = isoDay(new Date(now().getTime() + DAY_MS));
   const [form, setForm] = useState({ repeat: "once", date: tomorrow, time: "08:00", until: tomorrow });
   const set = (key) => (event) => setForm({ ...form, [key]: event.target.value });
   const repeating = form.repeat !== "once";
 
   const problem = () => {
     if (!form.date || !form.time) return RA.NEED_DATE_TIME;
-    if (new Date(`${form.date}T${form.time}`) <= new Date()) return RA.NEED_FUTURE;
+    if (new Date(`${form.date}T${form.time}`) <= now()) return RA.NEED_FUTURE;
     if (repeating && form.until < form.date) return RA.BAD_END;
     return null;
   };
@@ -42,7 +43,7 @@ const ScheduleForm = ({ onSchedule }) => {
       />
       <label className="ra-field">
         {t(repeating ? RA.STARTING : RA.DATE)}
-        <input type="date" min={isoDay(new Date())} value={form.date} onChange={set("date")} />
+        <input type="date" min={isoDay(now())} value={form.date} onChange={set("date")} />
       </label>
       <label className="ra-field">
         {t(RA.TIME)}

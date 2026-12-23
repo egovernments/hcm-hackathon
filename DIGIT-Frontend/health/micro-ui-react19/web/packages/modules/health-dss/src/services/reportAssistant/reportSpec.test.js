@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { applyPatch, buildSpec, readable } from "./reportSpec";
+import { applyPatch, buildSpec, readable, runnable } from "./reportSpec";
 
 const template = { code: "COVERAGE", sheets: [{ key: "a", columns: ["x", "y", "z"] }] };
 const base = { tenantId: "demo", contextId: "c", template, format: "XLSX", locale: "en_IN" };
@@ -23,4 +23,9 @@ test("a suggestion merges objects and replaces lists", () => {
 test("a code without a message is made readable", () => {
   expect(readable("HCM_REPORT_COLUMN_COVERAGE_PCT")).toBe("Coverage pct");
   expect(readable("HCM_REPORT_STOCK_MOVEMENTS_TITLE")).toBe("Stock movements");
+});
+
+test("a saved template runs as its base, a variant of the service under its own code", () => {
+  expect(runnable({ code: "MINE", extends: "BASE", visibility: "USER" }).code).toBe("BASE");
+  expect(runnable({ code: "VARIANT", extends: "BASE", visibility: "SYSTEM" }).code).toBe("VARIANT");
 });

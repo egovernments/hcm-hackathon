@@ -190,6 +190,13 @@
   color: #fff;
   font-size: 1.15rem;
 }
+.ra-hello.ra-chat-live {
+  width: min(30rem, calc(100vw - 3rem));
+  height: min(38rem, calc(100vh - 3rem));
+}
+.ra-chat-live .ra-bubble {
+  white-space: pre-wrap;
+}
 @keyframes ra-bob {
   50% {
     transform: translateY(-6px);
@@ -402,50 +409,126 @@
   margin-top: 1rem;
 }
 .ra button.ra-tile {
+  --tone: #c84c0e;
+  --tint: #fbeee8;
+  position: relative;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 0.5rem;
+  gap: 0.625rem;
   text-align: left;
   font: inherit;
   color: #363636;
-  background: #fff;
-  border: 1px solid #d6d5d4;
-  border-radius: 0.5rem;
+  background: linear-gradient(160deg, var(--tint) -60%, #fff 45%);
+  border: 1px solid #e3e1df;
+  border-radius: 0.875rem;
   padding: 1.25rem;
+  box-shadow: 0 1px 3px rgb(11 12 12 / 8%);
   cursor: pointer;
   transition:
-    border-color 0.15s,
-    box-shadow 0.15s,
-    transform 0.15s;
+    border-color 0.2s,
+    box-shadow 0.2s,
+    transform 0.2s;
 }
 .ra button.ra-tile:hover,
 .ra button.ra-tile:focus-visible {
-  border-color: #c84c0e;
-  box-shadow: 0 6px 16px rgb(200 76 14 / 18%);
-  transform: translateY(-2px);
+  border-color: var(--tone);
+  box-shadow: 0 10px 24px rgb(11 12 12 / 12%);
+  transform: translateY(-3px);
 }
 .ra-badge {
   display: grid;
   place-items: center;
-  width: 2.5rem;
-  height: 2.5rem;
-  border-radius: 0.5rem;
-  background: #fbeee8;
-  color: #c84c0e;
-  font-weight: 700;
-  font-size: 1.1rem;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 0.75rem;
+  background: var(--tint);
+  color: var(--tone);
+  transition:
+    background-color 0.2s,
+    color 0.2s;
 }
-.ra-tile-template .ra-badge {
-  background: #e8f1f5;
-  color: #0b4b66;
+.ra-badge svg {
+  width: 1.625rem;
+  height: 1.625rem;
+}
+.ra-tile:hover .ra-badge,
+.ra-tile:focus-visible .ra-badge {
+  background: var(--tone);
+  color: #fff;
+}
+.ra-tile strong {
+  font-size: 1.05rem;
+  color: #0b0c0c;
+}
+.ra-tile .ra-note {
+  line-height: 1.45;
 }
 .ra-go {
   margin-top: auto;
   padding-top: 0.5rem;
-  color: #c84c0e;
+  color: var(--tone);
   font-weight: 700;
   font-size: 0.875rem;
+}
+.ra-arrow {
+  display: inline-block;
+  transition: transform 0.2s;
+}
+.ra-tile:hover .ra-arrow,
+.ra-tile:focus-visible .ra-arrow {
+  transform: translateX(4px);
+}
+.ra button.ra-tile-coverage {
+  --tone: #0b6e4f;
+  --tint: #e3f4ee;
+}
+.ra button.ra-tile-beneficiaries {
+  --tone: #c84c0e;
+  --tint: #fbeee8;
+}
+.ra button.ra-tile-cohort {
+  --tone: #6b3fa0;
+  --tint: #f1eaf9;
+}
+.ra button.ra-tile-household {
+  --tone: #0b4b66;
+  --tint: #e8f1f5;
+}
+.ra button.ra-tile-movements {
+  --tone: #9a5b00;
+  --tint: #fdf1dc;
+}
+.ra button.ra-tile-reconciliation {
+  --tone: #1d70b8;
+  --tint: #e6f0fa;
+}
+.ra button.ra-tile-performance {
+  --tone: #a8325a;
+  --tint: #fbe9ef;
+}
+.ra button.ra-tile-quality {
+  --tone: #b4351f;
+  --tint: #fcebe7;
+}
+.ra button.ra-tile-sync {
+  --tone: #00707a;
+  --tint: #e0f3f5;
+}
+.ra button.ra-tile-template {
+  --tone: #0b4b66;
+  --tint: #e8f1f5;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ra button.ra-tile,
+  .ra-arrow {
+    transition: none;
+  }
+  .ra button.ra-tile:hover,
+  .ra button.ra-tile:focus-visible {
+    transform: none;
+  }
 }
 .ra-table {
   width: 100%;
@@ -903,4 +986,73 @@
 }
 .ra-error p {
   margin: 0 0 0.25rem;
+}
+
+
+
+.ra-chat-preview dl div {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.ra-chat-preview dt {
+  font-weight: 700;
+}
+
+.ra-chat-preview .ra-scroll {
+  overflow-x: auto;
+}
+
+.ra-chat-preview td,
+.ra-chat-preview th {
+  white-space: nowrap;
+}
+
+.ra-query {
+  max-height: 12rem;
+  overflow: auto;
+  font-size: 0.75rem;
+  white-space: pre-wrap;
+}
+
+.ra-jobs .ra-how p {
+  max-width: 32rem;
+  white-space: normal;
+}
+
+.ra.ra-portal {
+  display: contents;
+}
+
+.ra-popup.ra-preview-popup {
+  width: min(64rem, calc(100vw - 2rem));
+  height: auto;
+  max-height: calc(100vh - 3rem);
+}
+
+.ra-preview-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 1rem;
+}
+
+.ra-preview-popup footer {
+  flex: none;
+  padding: 0.5rem 1rem 0;
+  border-top: 1px solid #d6d5d4;
+}
+
+.ra-preview-popup footer .ra-composer {
+  border-top: 0;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+@media (max-width: 40rem) {
+  .ra-popup.ra-preview-popup {
+    width: 100vw;
+    height: 100%;
+    max-height: 100%;
+    border-radius: 0;
+  }
 }

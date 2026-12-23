@@ -2,7 +2,7 @@ import React, { useCallback } from "react";
 import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
 import { HeaderComponent } from "@egovernments/digit-ui-components";
-import { RA } from "../../../configs/reportAssistant/keys";
+import { RA, TEMPLATE_DESCRIPTIONS } from "../../../configs/reportAssistant/keys";
 import useLoad from "../../../hooks/reportAssistant/useLoad";
 import { labelOf, templateName } from "../../../services/reportAssistant/reportSpec";
 import Tile from "../Tile";
@@ -15,6 +15,13 @@ const TemplateList = ({ client, context, onChoose }) => {
     useCallback(() => client.templates(context.tenantId, context.contextId), [client, context.tenantId, context.contextId]),
   );
   const templates = data?.templates || [];
+
+  /* HCM's message wins; until it has one, our own line says what the report holds. */
+  const describe = (template) => {
+    const code = template.extends || template.code;
+    if (template.descriptionCode && t(template.descriptionCode) !== template.descriptionCode) return t(template.descriptionCode);
+    return TEMPLATE_DESCRIPTIONS[code] ? t(TEMPLATE_DESCRIPTIONS[code]) : labelOf(t, template.descriptionCode || code);
+  };
 
   const groups = [
     { title: RA.DEFAULT_REPORTS, saved: false, items: templates.filter((template) => template.visibility === "SYSTEM") },
@@ -36,8 +43,9 @@ const TemplateList = ({ client, context, onChoose }) => {
                 <Tile
                   key={template.code}
                   template={group.saved}
+                  code={template.code}
                   name={templateName(t, template)}
-                  description={template.descriptionCode ? labelOf(t, template.descriptionCode) : labelOf(t, template.extends || template.code)}
+                  description={describe(template)}
                   onClick={() => onChoose(template.code)}
                 />
               ))}

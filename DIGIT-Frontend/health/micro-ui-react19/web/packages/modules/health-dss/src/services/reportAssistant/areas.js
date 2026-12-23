@@ -15,10 +15,21 @@ export const choosableAreas = async (client, criteria) => {
   return areas;
 };
 
-/** The service answers a code as the label when it has no name; HCM's localisation may have one. */
+/**
+ * The service answers a code as the label when it has no name; HCM's localisation may have one.
+ * An area neither can name is left out: nobody can choose between identifiers.
+ */
 export const withNames = (areas, t) =>
-  areas.map((area) => {
-    if (area.label && area.label !== area.code) return area;
+  areas.flatMap((area) => {
+    if (area.label && area.label !== area.code) return [area];
     const found = [area.code, `ADMIN_${area.code}`].find((key) => t(key) !== key);
-    return { ...area, label: found ? t(found) : area.code };
+    return found ? [{ ...area, label: t(found) }] : [];
   });
+
+/** The choosable areas, once HCM's boundary names are loaded for those the service has none for. */
+export const loadAreas = async (client, criteria) => {
+  const areas = await choosableAreas(client, criteria);
+  const module = window.globalConfigs?.getConfig("REPORT_BOUNDARY_MODULE") || "hcm-boundary-admin";
+  await window.Digit?.LocalizationService.getLocale({ modules: [module], locale: criteria.locale, tenantId: criteria.tenantId }).catch(() => {});
+  return areas;
+};

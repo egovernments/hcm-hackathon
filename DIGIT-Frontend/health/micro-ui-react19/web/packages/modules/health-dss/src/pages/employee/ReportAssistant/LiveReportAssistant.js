@@ -5,16 +5,20 @@ import { useTranslation } from "react-i18next";
 import { HeaderComponent, Tab } from "@egovernments/digit-ui-components";
 import ChatLauncher from "../../../components/ReportAssistant/ChatLauncher";
 import ErrorNote from "../../../components/ReportAssistant/live/ErrorNote";
+import LiveChat from "../../../components/ReportAssistant/live/LiveChat";
 import LivePopup, { newKey } from "../../../components/ReportAssistant/live/LivePopup";
+import ShareForm from "../../../components/ReportAssistant/live/ShareForm";
 import TemplateList from "../../../components/ReportAssistant/live/TemplateList";
 import NotificationBell from "../../../components/ReportAssistant/NotificationBell";
 import ReportsTable from "../../../components/ReportAssistant/ReportsTable";
 import Select from "../../../components/ReportAssistant/Select";
 import "../../../components/ReportAssistant/reportAssistant.css";
 import { RA } from "../../../configs/reportAssistant/keys";
+import useChat from "../../../hooks/reportAssistant/useChat";
 import useLoad from "../../../hooks/reportAssistant/useLoad";
 import usePolled from "../../../hooks/reportAssistant/usePolled";
 import { saveBlob } from "../../../services/reportAssistant/files";
+import { findUsers } from "../../../services/reportAssistant/people";
 import { runToJob, scheduleToJob, toSchedule } from "../../../services/reportAssistant/liveData";
 import { createReportClient } from "../../../services/reportAssistant/reportService";
 import { ACTIVE_STATUSES, labelOf, templateName } from "../../../services/reportAssistant/reportSpec";
@@ -36,6 +40,7 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
   const locale = i18n.language || "en_IN";
   const [tab, setTab] = useState("reports");
   const [choice, setChoice] = useState(null);
+  const [sharing, setSharing] = useState(null);
   const [notice, setNotice] = useState("");
   const [highlight, setHighlight] = useState("");
   const [failure, setFailure] = useState(null);
@@ -55,6 +60,8 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
     useCallback(() => client.notifications(tenantId), [client, tenantId]),
     notifyDelay,
   );
+
+  const chat = useChat(client, context, locale);
 
   const names = useMemo(
     () => Object.fromEntries((templates.data?.templates || []).map((item) => [item.code, templateName(t, item)])),
@@ -105,6 +112,16 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
     reports.reload();
   };
 
+  const share = async (run, codes) => {
+    const users = await findUsers(tenantId, codes);
+    await client.share(tenantId, run.id, users);
+    setSharing(null);
+    setNotice(t(RA.SHARED_NOTICE));
+    reloadInbox();
+  };
+
+  const alert = (spec, measure, value) => client.alert({ spec, measure, op: "LT", value, recipients: [session().user.uuid], channels: ["IN_APP"] }, newKey());
+
   const create = async (spec, acknowledgeLarge) => {
     const { run } = await client.create(spec, newKey(), acknowledgeLarge);
     awaited.current = run.id;
@@ -121,7 +138,8 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
     attempt(async () => {
       if (action === "download") await download(job.id);
       if (action === "cancel") await (job.schedule ? client.cancelSchedule(tenantId, job.id) : client.cancel(tenantId, job.id));
-      if (action === "rerun") await create(job.run.spec, true);
+      if (action === "share") setSharing(job);
+      else if (action === "rerun") await create(job.run.spec, true);
       else reports.reload();
     });
 
@@ -189,6 +207,7 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
       {tab === "reports" && (
         <>
           <ErrorNote error={reports.error} onRetry={reports.reload} />
+          {sharing && <ShareForm key={sharing.id} name={sharing.name} onShare={(codes) => share(sharing, codes)} onClose={() => setSharing(null)} />}
           <ReportsTable
             // A new report remounts the table, which clears any filter that would hide it.
             key={highlight}
@@ -202,7 +221,31 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
         </>
       )}
       {tab === "create" && <TemplateList client={client} context={context} onChoose={choose} />}
-      <ChatLauncher choices={chatChoices} ready={chatChoices.length > 0} hidden={Boolean(choice)} onPick={setChoice} />
+      <ChatLauncher
+        choices={chatChoices}
+        ready={chatChoices.length > 0}
+        hidden={Boolean(choice)}
+        onPick={setChoice}
+        renderChat={
+          context.features.includes("CHAT")
+            ? ({ onClose, onPick }) => (
+                <LiveChat
+                  client={client}
+                  chat={chat}
+                  choices={chatChoices}
+                  context={context}
+                  locale={locale}
+                  userId={session().user.uuid}
+                  onClose={onClose}
+                  onPick={onPick}
+                  onGenerate={create}
+                  onSave={(name, spec) => client.saveTemplate(name, spec, newKey())}
+                  onOpenReport={download}
+                />
+              )
+            : undefined
+        }
+      />
       {choice && (
         <LivePopup
           key={choice.code}
@@ -213,6 +256,7 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
           onClose={() => setChoice(null)}
           onCreate={create}
           onSchedule={schedule}
+          onAlert={alert}
         />
       )}
     </>
