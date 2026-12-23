@@ -524,6 +524,13 @@ holds no scheme:
 }
 ```
 
+**Choose the target level with the cell in mind.** Units are told apart by where their
+records are, so a target level whose units are smaller than a cell cannot be separated: the
+subject then spreads thinly and evenly over many of them, which says nothing about which
+unit it belongs to. Translate to a level whose units are larger than a cell. Before trusting
+a level, look at the split shares: a few units holding most of the subject is a usable
+answer, and many units with a small share each means the level is too fine for this cell size.
+
 `/compare` by records does not split. Its subjects are whatever the caller chose, not the
 units of one level of a tree, so there is no complete set to divide a cell among. Its
 pairwise shares are overlap figures, and the response says so in `sharesAre`.
