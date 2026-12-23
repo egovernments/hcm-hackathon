@@ -13,8 +13,9 @@ import 'fake_data_source.dart';
 
 void main() {
   const lists = 'test/integrated_campaign/lists';
-  IntegratedConfigParseResult load(String name) => IntegratedCampaignConfig.parse(
-      jsonDecode(File('$lists/$name').readAsStringSync()));
+  IntegratedConfigParseResult load(String name) =>
+      IntegratedCampaignConfig.parse(
+          jsonDecode(File('$lists/$name').readAsStringSync()));
 
   test('both lists are read without problems', () {
     for (final name in ['POLIO+Bednet.json', 'Bednet.json']) {
@@ -22,10 +23,13 @@ void main() {
       expect(result.problems, isEmpty);
       expect(VisitPlanner(result.config!).checkConditions(), isEmpty);
     }
-    final places = jsonDecode(
-        File('$lists/boundaries.json').readAsStringSync()) as Map;
+    final places =
+        jsonDecode(File('$lists/boundaries.json').readAsStringSync()) as Map;
     expect(places, hasLength(216));
-    expect(places.values.where((p) => p['list'] == 'POLIO+Bednet.json'),
+    expect(
+        places.values
+            .cast<Map>()
+            .where((p) => p['list'] == 'POLIO+Bednet.json'),
         hasLength(10));
   });
 

@@ -211,7 +211,8 @@ class Stage {
           const SizedBox(height: 16),
           Text(note.value.body, style: text(22)),
           const Spacer(),
-          Text('Campaigns in ${place.value}, ${formatDay(today.value.millisecondsSinceEpoch)}',
+          Text(
+              'Campaigns in ${place.value}, ${formatDay(today.value.millisecondsSinceEpoch)}',
               style: text(16, color: soft, weight: FontWeight.w500)),
           const SizedBox(height: 10),
           for (final i in config.value?.interventions ?? <Intervention>[])
@@ -236,10 +237,9 @@ class Stage {
         SizedBox(
             width: 110,
             child: Text(i.name,
-                style: text(19,
-                    color: colors[i.code]!, weight: FontWeight.w700))),
-        Expanded(
-            child: Text(numbers[i.code]!, style: text(16, color: soft))),
+                style:
+                    text(19, color: colors[i.code]!, weight: FontWeight.w700))),
+        Expanded(child: Text(numbers[i.code]!, style: text(16, color: soft))),
         Text(label, style: text(17, weight: FontWeight.w500)),
       ]),
     );
@@ -259,8 +259,8 @@ class Stage {
               padding: const EdgeInsets.symmetric(horizontal: 18),
               child: Row(children: [
                 Text(formatDay(today.value.millisecondsSinceEpoch),
-                    style: text(14,
-                        color: Colors.white, weight: FontWeight.w500)),
+                    style:
+                        text(14, color: Colors.white, weight: FontWeight.w500)),
                 const Spacer(),
                 Text('10:00', style: text(14, color: Colors.white)),
               ]),
@@ -310,8 +310,7 @@ Widget campaignCard(Intervention i, String who, String what, String where) {
       Text(numbers[i.code]!, style: text(18, color: soft)),
       row('For', who),
       row('Gives', what),
-      row('Dates',
-          '${formatDay(i.startDate!)} to ${formatDay(i.endDate!)}'),
+      row('Dates', '${formatDay(i.startDate!)} to ${formatDay(i.endDate!)}'),
       row('Where', where),
     ]),
   );
@@ -333,8 +332,8 @@ void main() {
       HttpOverrides.global = null;
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       server.listen((request) async {
-        final body = jsonDecode(await utf8.decoder.bind(request).join());
-        final id = body['Projects'][0]['id'];
+        final body = jsonDecode(await utf8.decoder.bind(request).join()) as Map;
+        final id = ((body['Projects'] as List).first as Map)['id'];
         final ward = [both, netsOnly].firstWhere((w) => w.projectId == id);
         request.response.headers.contentType = ContentType.json;
         request.response.write(jsonEncode({
@@ -371,13 +370,36 @@ void main() {
 
     final data = FakeIntegratedDataSource()
       ..addHousehold('HH-GOWDA', village: both.code, memberCount: 4, people: [
-        (id: 'G0', name: 'Basava Gowda', dob: '09/09/1988', gender: Gender.male),
-        (id: 'G1', name: 'Nila Gowda', dob: '18/07/2024', gender: Gender.female),
+        (
+          id: 'G0',
+          name: 'Basava Gowda',
+          dob: '09/09/1988',
+          gender: Gender.male
+        ),
+        (
+          id: 'G1',
+          name: 'Nila Gowda',
+          dob: '18/07/2024',
+          gender: Gender.female
+        ),
       ])
-      ..addHousehold('HH-NAIK', village: netsOnly.code, memberCount: 5, people: [
-        (id: 'N0', name: 'Shanta Naik', dob: '11/11/1993', gender: Gender.female),
-        (id: 'N1', name: 'Rohan Naik', dob: '05/12/2024', gender: Gender.male),
-      ]);
+      ..addHousehold('HH-NAIK',
+          village: netsOnly.code,
+          memberCount: 5,
+          people: [
+            (
+              id: 'N0',
+              name: 'Shanta Naik',
+              dob: '11/11/1993',
+              gender: Gender.female
+            ),
+            (
+              id: 'N1',
+              name: 'Rohan Naik',
+              dob: '05/12/2024',
+              gender: Gender.male
+            ),
+          ]);
 
     final s = Stage(tester);
     if (s.out.existsSync()) s.out.deleteSync(recursive: true);
@@ -406,8 +428,9 @@ void main() {
 
     List<String> uses(Ward w, Set<String> names) => [
           for (final i in configOf(w).interventions)
-            if (i.criteria.any((c) => ConditionEvaluator.variablesIn(c.condition)
-                .any(names.contains)))
+            if (i.criteria.any((c) =>
+                ConditionEvaluator.variablesIn(c.condition)
+                    .any(names.contains)))
               i.name,
         ];
 
@@ -437,17 +460,20 @@ void main() {
               ),
             );
             if (family == null) return;
-            data.addHousehold('HH-NEW', village: w.code,
-                memberCount: family.memberCount, people: [
-              for (final (n, p) in family.people.indexed)
-                (
-                  id: 'NEW$n',
-                  name: p.name,
-                  dob: p.dateOfBirth,
-                  gender: p.female == true ? Gender.female : Gender.male
-                ),
-            ]);
-            await service.ensureEnrolled((await service.loadHousehold('HH-NEW'))!);
+            data.addHousehold('HH-NEW',
+                village: w.code,
+                memberCount: family.memberCount,
+                people: [
+                  for (final (n, p) in family.people.indexed)
+                    (
+                      id: 'NEW$n',
+                      name: p.name,
+                      dob: p.dateOfBirth,
+                      gender: p.female == true ? Gender.female : Gender.male
+                    ),
+                ]);
+            await service
+                .ensureEnrolled((await service.loadHousehold('HH-NEW'))!);
           },
         ),
       );
@@ -506,8 +532,7 @@ void main() {
           padding: const EdgeInsets.all(26),
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(count,
-                style: text(30, color: navy, weight: FontWeight.w700)),
+            Text(count, style: text(30, color: navy, weight: FontWeight.w700)),
             Text('for example ${w.name} (${w.code})',
                 style: text(18, color: soft)),
             const SizedBox(height: 18),
@@ -566,7 +591,9 @@ void main() {
     await s.tap('integrated-household-HH-NEW');
     expect(find.byKey(const Key('integrated-deliver-all')), findsNothing);
     await s.say(
-        const Note('STEP 1 · REGISTER', 'Registered for both, nothing to give yet',
+        const Note(
+            'STEP 1 · REGISTER',
+            'Registered for both, nothing to give yet',
             'Every line shows its start date. There is no Deliver button before the campaign opens.'),
         5.5);
 
@@ -601,9 +628,12 @@ void main() {
 
     // ── Another ward ──
     await open(netsOnly, DateTime(2026, 12, 24, 10));
-    expect(find.byKey(const Key('integrated-intervention-POLIO')), findsNothing);
+    expect(
+        find.byKey(const Key('integrated-intervention-POLIO')), findsNothing);
     await s.say(
-        const Note('STEP 3 · ANOTHER WARD', 'Each ward shows only its own campaigns',
+        const Note(
+            'STEP 3 · ANOTHER WARD',
+            'Each ward shows only its own campaigns',
             'Same app, same day, in Dushinakoppa. This ward is only in the Bed nets campaign, so Polio does not appear.'),
         6);
     await s.tap('integrated-household-HH-NAIK');
@@ -687,7 +717,8 @@ void main() {
             field(t, 'interventionName'),
             subject(field(t, 'integratedSubjectId')),
             t.resources!
-                .map((r) => '${r.quantity} × ${productNames[r.productVariantId]}')
+                .map((r) =>
+                    '${r.quantity} × ${productNames[r.productVariantId]}')
                 .join(', '),
             formatDay(t.createdDate!),
           ], tint: colors[field(t, 'interventionCode')]),
