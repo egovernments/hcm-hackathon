@@ -1,26 +1,22 @@
 # App API contract: supervisor insights
 
-What the insights page in the field app needs from the backend. How it is built is up to whoever builds it: service, engine, tables, paths and error codes. Field names can change too; just tell the app side.
+What the field app sends and what it needs back. Bhaswat builds the APIs; how is up to him.
 
-## Rules
+Every body also carries `RequestInfo` with the login token (`authToken`); the app adds it. The supervisor is identified by that token.
 
-1. A supervisor accepts or rejects **once per rule per version**, in a campaign. It is final, and it applies to every card with that rule version.
-2. When a rule's version changes, the supervisor is asked again.
-3. A reject needs a reason.
-4. A suggestion can be sent any time after accepting or rejecting, more than once.
-5. A card can hold more than one rule. Each rule is decided separately.
-6. Cards keep coming after a decision.
-7. The supervisor is identified by the login token, and sees only their own boundaries.
-
-## 1. Get insights
+## 1. Get the list
 
 `POST /insights/v1/_search`
 
+**Body**
+
 ```json
-{ "campaignNumber": "CMP-SAMPLE", "boundaryCode": "CS1" }
+{ "RequestInfo": { "authToken": "..." }, "campaignNumber": "CMP-SAMPLE", "boundaryCode": "CS1" }
 ```
 
 `boundaryCode` is the boundary the supervisor selected in the app.
+
+**Response**
 
 ```json
 {
@@ -31,46 +27,78 @@ What the insights page in the field app needs from the backend. How it is built 
       "id": "card-1",
       "severity": "HIGH",
       "locality": "Carré 28",
-      "team": "Team 07",
+      "team": "team_07",
       "issue": "10 or more refusals today",
       "evidence": "18 refusals today (threshold 10)",
       "action": "Send the social mobiliser tomorrow morning",
       "daysFlagged": 2,
       "rules": [
-        { "insightId": "insight-1", "ruleId": "R03", "ruleVersion": 1, "decision": null },
-        { "insightId": "insight-2", "ruleId": "R04", "ruleVersion": 2, "decision": "REJECTED" }
+        { "insightId": "insight-1", "ruleId": "R03", "ruleVersion": 1, "evidence": "18 refusals today (threshold 10)", "action": "Send the social mobiliser tomorrow morning", "decision": null },
+        { "insightId": "insight-2", "ruleId": "R04", "ruleVersion": 2, "evidence": "54 refusals since day 1 (threshold 15)", "action": "Visit the refusing families with a local leader", "decision": "REJECTED" }
       ]
     }
   ]
 }
 ```
 
-- Most severe first.
-- `decision` is this supervisor's own. `null`: the app shows Accept / Reject. Otherwise it shows Suggest.
-- The app must be able to tell "no issues today" from "today's list is not ready yet".
+- `insights`: most severe first. `severity`: `CRITICAL`, `HIGH`, `MEDIUM` or `LOW`.
+- `team`: the team's login name, not its id. Only a label; empty when the problem is about a place.
+- `daysFlagged`: days in a row, including today. 1 = new today.
+- `rules`: a card can hold more than one rule, and each is answered separately. So each needs its own `evidence` and `action`.
+- `decision`: this supervisor's own answer: `null`, `ACCEPTED` or `REJECTED`. It applies to every card with that rule version. A new rule version starts at `null` again.
+- `campaignDay` is `null`: the list is not ready yet. `campaignDay` is set and `insights` is empty: no issues today.
 
 ## 2. Accept or reject
 
 `POST /insights/v1/decision/_create`
 
+**Body**
+
 ```json
-{ "insightId": "insight-1", "decision": "REJECTED", "reason": "The mobiliser already went yesterday" }
+{ "RequestInfo": { "authToken": "..." }, "insightId": "insight-1", "decision": "REJECTED", "reasonCode": "ALREADY_DONE", "reason": "The mobiliser already went yesterday" }
 ```
 
-`decision` is `ACCEPTED` or `REJECTED`. A second decision on the same rule version is refused.
+- `insightId`: the one inside `rules`, not the card's `id`.
+- `decision`: `ACCEPTED` or `REJECTED`. Final: once per supervisor, rule and rule version in a campaign.
+- `reasonCode` and `reason` (words) are only for a reject, which needs a reason. The app sends a code every time, and words for `OTHER`.
+- Codes: `UNSUITABLE_ACTION`, `NO_RESOURCES`, `WRONG_TIME`, `INACCURATE_EVIDENCE`, `ALREADY_DONE`, `DUPLICATE`, `OUTSIDE_RESPONSIBILITY`, `OTHER_PRIORITY`, `OTHER`.
 
-## 3. Suggest
+**Response**
+
+```json
+{ "decision": { "insightId": "insight-1", "ruleId": "R03", "ruleVersion": 1, "decision": "REJECTED", "reason": "The mobiliser already went yesterday", "decidedAt": 1797940800000 } }
+```
+
+## 3. Suggest something better
 
 `POST /insights/v1/suggestion/_create`
 
+**Body**
+
 ```json
-{ "insightId": "insight-1", "suggestion": "Send the religious leader with the team" }
+{ "RequestInfo": { "authToken": "..." }, "id": "suggestion-1", "insightId": "insight-1", "suggestion": "Send the religious leader with the team" }
 ```
 
-Refused if the supervisor has not decided on that rule version yet.
+- `id`: a UUID the app makes, so that sending twice saves it once.
+- Allowed any time after accepting or rejecting that rule, as often as wanted.
 
-## Good to know
+**Response**
 
-- The app adds `RequestInfo` with the login token to every body.
-- Rule 1 needs a version for each rule. Today `insights-engine` stores that; `recommendation-engine` stores one version for the whole ruleset.
-- Open: is the reject reason free text, a reason code, or both? The penalty calculation in `recommendation-engine` reads codes.
+```json
+{ "suggestion": { "id": "suggestion-1", "insightId": "insight-1", "ruleId": "R03", "ruleVersion": 1, "suggestion": "Send the religious leader with the team", "suggestedAt": 1797940800000 } }
+```
+
+## When a call fails
+
+```json
+{ "Errors": [{ "code": "ALREADY_DECIDED", "message": "you already answered this version of the rule" }] }
+```
+
+| Status | `code` |
+|---|---|
+| 400 | `INVALID_REQUEST`, `REASON_REQUIRED` |
+| 401 | `UNAUTHORIZED` |
+| 403 | `FORBIDDEN` (not a supervisor, or not their boundary) |
+| 404 | `BOUNDARY_NOT_FOUND`, `INSIGHT_NOT_FOUND` |
+| 409 | `ALREADY_DECIDED`, `DECISION_REQUIRED` (suggested before answering) |
+| 503 | `SERVICE_UNAVAILABLE` |

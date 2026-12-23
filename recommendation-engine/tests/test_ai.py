@@ -55,7 +55,7 @@ def go(results, monkeypatch, client, calls=5, facilities=(FAC,)):
 def test_ai_action_is_saved_with_names_and_reused(results, monkeypatch):
     c = Client(ANSWER)
     for _ in range(2):
-        assert go(results, monkeypatch, c) == [("aaaaaaaa", "Check Team aaaaaaaa.", "rule", "ai"), ("", "Go to Old Town.", "ai_suggestion", "ai")]
+        assert go(results, monkeypatch, c) == [("Team aaaaaaaa", "Check Team aaaaaaaa.", "rule", "ai"), ("", "Go to Old Town.", "ai_suggestion", "ai")]
     assert len(c.sent) == 1 and "aaaaaaaa" not in json.dumps(c.sent)
     assert results.pg.execute("SELECT summary, summary_by FROM nba.facility_list").fetchall() == [{"summary": "Check Team aaaaaaaa first.", "summary_by": "ai"}]
 

@@ -8,7 +8,7 @@ import psycopg
 from psycopg.rows import dict_row
 
 from .brief import limit
-from .evaluate import named
+from .evaluate import named, team_label
 
 NS = uuid.UUID("6f1d3c52-6f0e-4b57-9a53-2d2f3c0f7a10")
 LEVELS = ("level_two_code", "level_three_code", "level_four_code", "level_five_code")      # state, LGA, ward, health facility: same names as in the campaign data
@@ -102,6 +102,6 @@ def output_rows(run, rules, day_no, rows, names) -> list[dict]:
     say, version, params = lambda text: named(text, names), {r["ruleId"]: r["version"] for r in rules["rules"]}, {r["ruleId"]: r["params"] for r in rules["rules"]}
     return [{**{k: r[k] for k in keep}, "recommendation_id": rec_id(run["campaign_number"], run["day"], run["rules_hash"], r), "run_id": run["run_id"], "tenant_id": rules["tenantId"], **levels(r["facility"]),
              "campaign_number": run["campaign_number"], "campaign_type": run["campaign_type"], "day": run["day"], "campaign_day": day_no, "rule_id": r["rule"], "rule_version": version.get(r["rule"], 1), "rule_limit": limit(r["rule"], params.get(r["rule"])),
-             "area_names": [names.get(a, a) for a in r["areas"]], "issue": say(r["issue"]), "detail": say(r["detail"]), "evidence": json.dumps(r["evidence"]), "penalty": round(r["penalty"], 2),
+             "area_names": [names.get(a, a) for a in r["areas"]], "team_names": [say(team_label(w)) for w in r["workers"]], "issue": say(r["issue"]), "detail": say(r["detail"]), "evidence": json.dumps(r["evidence"]), "penalty": round(r["penalty"], 2),
              "score_parts": json.dumps({"size": r["size"], "group_priority": r["group_priority"], "plans": [{k: v for k, v in p.items() if k != "action"} for p in r["plans"]]} if r["plans"] else {}),
              "standard_action": say(r["action"]), "action": say(r["ai_action"] or r["action"]), "action_by": "ai" if r["ai_action"] else "rule", "ai_reason": say(r["ai_reason"])} for r in rows]

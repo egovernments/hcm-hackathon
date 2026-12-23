@@ -9,7 +9,7 @@ from engine import facts
 
 TABLES = {
     "project_entity": "project_id String, boundary_code String, tenant_id String, overall_target UInt32, target_type String, start_date Int64, project_type String, campaign_number String",
-    "project_task_entity": "task_id String, boundary_code String, last_modified_time Int64, created_by String, project_id String, administration_status String, delivery_comments String, "
+    "project_task_entity": "task_id String, boundary_code String, last_modified_time Int64, created_by String, user_name LowCardinality(String), project_id String, administration_status String, delivery_comments String, "
                            "project_beneficiary_client_reference_id String, created_time Int64, synced_time_stamp DateTime('UTC'), tenant_id String, task_dates Date, project_type String, campaign_number String",
     "project_beneficiary_entity": "client_reference_id String, beneficiary_client_reference_id String, project_id String, tenant_id String, is_deleted Bool, date_of_registration Int64, synced_time_stamp DateTime('UTC'), "
                                   "project_type String, campaign_number String",
@@ -19,6 +19,7 @@ TABLES = {
     "stock_reconciliation_entity": "project_id String, facility_id String, product_name String, physical_count Float64, calculated_count Float64, last_modified_time Int64, product_variant_id String, tenant_id String, "
                                    "task_dates Date, is_deleted Bool, synced_time_stamp DateTime('UTC'), project_type String, campaign_number String",
     "boundary_hierarchy_localization_dim": "code String, value String, tenant_id String, module String"}
+LOGIN = {"camp-1": "team_01", "camp-2": "6|aGVsbG8=", "camp-3": ""}      # readable, encrypted by the source, missing
 MS = lambda text: int(datetime.fromisoformat(text + "+05:30").timestamp() * 1000)
 
 
@@ -36,7 +37,7 @@ def source(server):
     for camp, kind, n in (("camp-1", "AZT", 3), ("camp-2", "AZT", 5), ("camp-3", "SMC", 7)):
         own = {"tenant_id": "kb", "project_type": kind, "campaign_number": camp, "project_id": "p-" + camp}
         server.insert("project_entity", [{**own, "boundary_code": FAC, "overall_target": n * 100, "target_type": "INDIVIDUAL", "start_date": MS("2026-02-12T00:00:00")}])
-        server.insert("project_task_entity", [{**own, "task_id": f"{camp}-{i}", "boundary_code": FAC + "_1", "last_modified_time": 1, "created_by": "w-" + camp, "administration_status": "ADMINISTRATION_SUCCESS",
+        server.insert("project_task_entity", [{**own, "task_id": f"{camp}-{i}", "boundary_code": FAC + "_1", "last_modified_time": 1, "created_by": "w-" + camp, "user_name": LOGIN[camp], "administration_status": "ADMINISTRATION_SUCCESS",
                                                "delivery_comments": "", "project_beneficiary_client_reference_id": f"{camp}-c{i}", "created_time": MS(DAY + "T10:00:00"), "synced_time_stamp": DAY + " 06:00:00", "task_dates": DAY}
                                               for i in range(n) for _ in range(2)])                                    # the source holds each task twice
         server.insert("project_beneficiary_entity", [{**own, "client_reference_id": f"{camp}-c{i}", "beneficiary_client_reference_id": f"{camp}-h{i}", "is_deleted": False, "date_of_registration": MS(DAY + "T09:00:00"),
@@ -62,6 +63,7 @@ def numbers(f):
 def test_each_campaign_sees_only_its_own_records(source, campaign, kind, n):
     f = facts.load(source, {**RULES, "campaignNumber": campaign, "campaignType": kind}, DAY)
     assert numbers(f) == {"projects": 1, "target": n * 100, "facility": n, "area": n, "total": n, "workers": 1, "registered": n + 2, "missed": 2, "stock": n, "counted": n}
+    assert f["teams"] == ([{"worker": "w-camp-1", "login": "team_01"}] if campaign == "camp-1" else [])
     assert f["places"] == [{"code": FAC, "name": "Old Town"}]
 
 

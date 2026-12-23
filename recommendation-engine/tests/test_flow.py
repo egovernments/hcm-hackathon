@@ -58,7 +58,7 @@ def test_app_and_superset_read_the_same_rows(go, app, pg):
     assert got["campaignDay"] == 3 and abs(got["generatedAt"] / 1000 - time.time()) < 60
     table = pg.execute('SELECT "Severity", "Issue", "Action for tomorrow" FROM nba.action_list ORDER BY rank').fetchall()
     assert [(r["severity"].lower(), r["issue"], r["action"]) for r in got["insights"]] == [tuple(r.values()) for r in table] and len(table) == 2
-    assert [tuple(r.values()) for r in pg.execute('SELECT severity_rank, "Team", "Locality" FROM nba.action_list ORDER BY rank').fetchall()] == [(2, "", "Old Town"), (3, "aaaaaaaa", FAC + "_1")]
+    assert [tuple(r.values()) for r in pg.execute('SELECT severity_rank, "Team", "Locality" FROM nba.action_list ORDER BY rank').fetchall()] == [(2, "", "Old Town"), (3, "Team aaaaaaaa", FAC + "_1")]
     assert tuple(pg.execute("SELECT target, given, coverage FROM nba.facility_list").fetchone().values()) == (400, 200, 50)
     assert app.get("/health").json() == {"status": "UP"}
 
