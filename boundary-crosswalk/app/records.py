@@ -295,7 +295,16 @@ def observed_from_tasks(
 
     Returns the observed footprint, the intended leaf codes with nothing shown, and the tasks
     per boundary code that were filed outside the boundary of the project they belong to
-    ("observed, not intended"), each count at or above the minimum."""
+    ("observed, not intended").
+
+    A caller chooses the projects and the dates, so two answers could be subtracted to show
+    a few tasks. Every count is therefore rounded down to a multiple of the minimum after
+    the minimum is applied: the difference of two answers is then zero or at least the
+    minimum, whatever was asked."""
+
+    def rounded(count: int) -> int:
+        return count - count % minimum
+
     places = intended.project_places or {}
     per_code: dict[tuple[str, float, float], int] = {}
     outside: dict[str, int] = {}
@@ -315,9 +324,9 @@ def observed_from_tasks(
     weights: dict[str, int] = {}
     for summary in summaries.values():
         for cell, records in summary.cells.items():
-            weights[cell] = weights.get(cell, 0) + records
+            weights[cell] = weights.get(cell, 0) + rounded(records)
     silent = frozenset(c for c in intended.atoms if c not in summaries or not summaries[c].cells)
-    outside = {code: n for code, n in outside.items() if n >= minimum}
+    outside = {code: rounded(n) for code, n in outside.items() if n >= minimum}
     notes = [
         ("intended, not observed", "boundary codes with no cell at the minimum count", len(silent)),
         (
@@ -333,7 +342,7 @@ def observed_from_tasks(
         (
             "records not located",
             "tasks with no usable coordinates, left out",
-            sum(summary.records_not_located for summary in summaries.values()),
+            sum(rounded(summary.records_not_located) for summary in summaries.values()),
         ),
     ]
     findings = [Finding(kind, text, n, intended.label) for kind, text, n in notes if n]

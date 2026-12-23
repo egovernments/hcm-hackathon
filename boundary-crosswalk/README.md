@@ -432,10 +432,11 @@ curl -s localhost:8080/footprint -H 'content-type: application/json' -d '{
 ```json
 {
   "source": "project tasks", "atomKind": "H3 cell", "weightedBy": "tasks",
+  "countsAre": "rounded down to a multiple of 5",
   "intended": {"source": "shared codes", "atomKind": "leaf code", "units": 9},
-  "observed": {"source": "project tasks", "atomKind": "H3 cell", "units": 5, "records": 40},
+  "observed": {"source": "project tasks", "atomKind": "H3 cell", "units": 5, "records": 30},
   "intendedNotObserved": {"atomKind": "leaf code", "units": 4},
-  "observedNotIntended": {"atomKind": "leaf code", "units": 1, "records": 6}
+  "observedNotIntended": {"atomKind": "leaf code", "units": 1, "records": 5}
 }
 ```
 
@@ -447,6 +448,11 @@ curl -s localhost:8080/footprint -H 'content-type: application/json' -d '{
 - `window` filters on the day the task was done, read from `TASK_DATE_COLUMN`. The default
   is the time the worker recorded the task (`clientcreatedtime`), because on the sandbox the
   actual start date was never filled in. Set `TASK_DATE_COLUMN=actualstartdate` where it is.
+- **Task counts are rounded down** to a multiple of the minimum, after the minimum is
+  applied, and the response says so in `countsAre`. A caller chooses the projects and the
+  dates, so without this two answers a day apart, or for two overlapping sets of projects,
+  could be subtracted to show a few tasks. With it the difference of any two answers is
+  zero or at least the minimum. Shares computed from task counts are slightly coarser for it.
 - **Observed, not intended** is answered by code: tasks whose boundary code is outside the
   boundary of the project they belong to, counted per code, with the minimum applied.
 - The same kind works in `/compare` (each project or campaign by its own tasks) and in
@@ -539,12 +545,11 @@ HCM's and the database's own error text is never passed on or logged.
   where the tenant has them, and get `comparable: false` otherwise.
 - "Observed, not intended" is answered only for `recordsKind` `tasks`. For the other kinds it
   is `null`: they are read only for the subject's own boundary codes.
-- The minimum count stops one household or person being shown alone in any one answer. It
-  does not stop someone with many requests from narrowing down by subtraction: the task
-  counts of two date windows that differ by a day, of two overlapping sets of projects, or
-  "all" records and "tasks" for the same code. The household and all-record counts are
-  protected against this; task counts are not. Closing it needs windows fixed to whole
-  weeks or counts rounded to a multiple of the minimum, which is not built.
+- Subtraction across requests is closed in two places and open in one. Household and
+  all-record counts are released together, and task counts are rounded, so neither can be
+  subtracted from an answer of its own kind to show a few records. An exact count of all
+  address records and a rounded task count for the same place can still be put side by
+  side; that shows a range of the other records there, not a count.
 - The task summary is not kept between requests, because it depends on the projects and
   the dates asked for.
 - An observed footprint shows where records were filed, not where the boundary is. An area

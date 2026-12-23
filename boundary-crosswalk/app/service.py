@@ -96,6 +96,11 @@ class Crosswalk:
             "recordsKind": request.recordsKind,
             "cellResolution": self.settings.records_cell_resolution,
             "minimumCount": self.settings.records_min_count,
+            "countsAre": (
+                f"rounded down to a multiple of {self.settings.records_min_count}"
+                if request.recordsKind == "tasks"
+                else "exact, where at or above the minimum"
+            ),
         }
 
     def _has_records(self, request: Signed) -> bool:
