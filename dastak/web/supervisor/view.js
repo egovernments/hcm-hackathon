@@ -13,10 +13,19 @@ export function workerLabel(workerId) {
 }
 export const LIVE = 'live';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** "23 Dec". */
+function shortDate(date) {
+    const [, month, dayOfMonth] = date.split('-').map(Number);
+    return `${dayOfMonth} ${MONTHS[month - 1]}`;
+}
 /** "Day 2 · 23 Dec". */
 export function dayLabel({ day, date }) {
-    const [, month, dayOfMonth] = date.split('-').map(Number);
-    return `Day ${day} · ${dayOfMonth} ${MONTHS[month - 1]}`;
+    return `Day ${day} · ${shortDate(date)}`;
+}
+/** What headings call the picked filter: "Live · 24 Dec", or the day button's words. */
+export function choiceLabel(choice, date, days) {
+    const day = days.find((d) => d.date === date);
+    return choice !== LIVE && day ? dayLabel(day) : `Live · ${shortDate(date)}`;
 }
 /** The buttons of the day row: Live first, then each day of the cycle. */
 export function dayOptions(days) {
@@ -58,11 +67,11 @@ export function childText(child) {
  * happened and what to do if it is not sorted today, ready to paste into a
  * message to the team.
  */
-export function revisitText(day, list) {
+export function revisitText(label, list) {
     const { items, missed } = list;
     if (items.length === 0 && missed.buildings.length === 0)
-        return `Revisit list for ${day}: nothing to revisit.`;
-    const lines = [`Revisit list for ${day}:`];
+        return `Revisit list for ${label}: nothing to revisit.`;
+    const lines = [`Revisit list for ${label}:`];
     items.forEach((item, i) => {
         lines.push('', `${i + 1}. ${item.title}${item.place ? ` · ${item.place}` : ''}`);
         for (const point of item.points) {
@@ -87,13 +96,13 @@ export function missedTooltip(wording) {
     return `Possibly missed. ${wording.words} ${wording.why} If not sorted today: ${wording.later}`;
 }
 /** The headline over the map: the count is exactly the buildings shaded. */
-export function mapSummary(answer, shown) {
+export function mapSummary(answer, label, shown) {
     const located = answer.doors.filter((d) => d.lat !== null && d.lng !== null);
     const doors = shown ? shownDoors(located, shown).length : located.length;
     const hidden = located.length - doors;
     const { missedBuildings: missed, routeWithinM, radiusM } = answer.map;
     const buildings = missed === 1 ? '1 possibly missed building' : `${missed} possibly missed buildings`;
-    return (`${doors === 1 ? '1 door' : `${doors} doors`} on ${answer.day}` +
+    return (`${doors === 1 ? '1 door' : `${doors} doors`} on ${label}` +
         (hidden ? ` (${hidden} hidden by filters)` : '') +
         ` · ${buildings}` +
         ` (no door within ${radiusM} m, but one within ${routeWithinM} m)`);

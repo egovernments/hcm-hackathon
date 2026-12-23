@@ -5,6 +5,7 @@ import {
   badgeText,
   buildingStyle,
   childText,
+  choiceLabel,
   dayLabel,
   dayOptions,
   dayQuery,
@@ -79,13 +80,13 @@ const revisit = {
 
 test('the revisit text gives each door what happened and what to do if not sorted today', () => {
   assert.equal(
-    revisitText('2026-12-23', { items: [], missed: { words: 'w', later: 'l', buildings: [], more: 0 } }),
-    'Revisit list for 2026-12-23: nothing to revisit.',
+    revisitText('Day 2 · 23 Dec', { items: [], missed: { words: 'w', later: 'l', buildings: [], more: 0 } }),
+    'Revisit list for Day 2 · 23 Dec: nothing to revisit.',
   );
   assert.equal(
-    revisitText('2026-12-23', revisit),
+    revisitText('Day 2 · 23 Dec', revisit),
     [
-      'Revisit list for 2026-12-23:',
+      'Revisit list for Day 2 · 23 Dec:',
       '',
       '1. 11:30 · Visit v-short- · 12.90000, 77.61910',
       '   What happened: The visit took 1 min.',
@@ -119,8 +120,8 @@ test('the map headline counts the doors placed and exactly the buildings shaded'
     map: { missedBuildings: 7, radiusM: 30, routeWithinM: 60 },
   };
   assert.equal(
-    mapSummary(answer),
-    '1 door on 2026-12-23 · 7 possibly missed buildings (no door within 30 m, but one within 60 m)',
+    mapSummary(answer, 'Day 2 · 23 Dec'),
+    '1 door on Day 2 · 23 Dec · 7 possibly missed buildings (no door within 30 m, but one within 60 m)',
   );
 });
 
@@ -197,4 +198,11 @@ test('fanned dots stay apart, however many there are', () => {
       assert.ok(Math.hypot(x, y) >= 43.9);
     });
   }
+});
+
+test('headings name the picked filter, never the raw date', () => {
+  const days = [{ day: 2, date: '2026-12-23' }, { day: 3, date: '2026-12-24' }];
+  assert.equal(choiceLabel('live', '2026-12-24', days), 'Live · 24 Dec');
+  assert.equal(choiceLabel('2026-12-23', '2026-12-23', days), 'Day 2 · 23 Dec');
+  assert.equal(choiceLabel('live', '2027-01-02', days), 'Live · 2 Jan', 'after the cycle');
 });

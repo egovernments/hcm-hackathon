@@ -13,6 +13,7 @@ import {
   badgeText,
   buildingStyle,
   childText,
+  choiceLabel,
   dayLabel,
   dayOptions,
   dayQuery,
@@ -359,7 +360,7 @@ function wireFilters(): void {
       button.setAttribute('aria-pressed', String(shown[status]));
       renderCards();
       if (mapAnswer) {
-        $('map-summary').textContent = mapSummary(mapAnswer, shown);
+        $('map-summary').textContent = mapSummary(mapAnswer, choiceLabel(choice, mapAnswer.day, days), shown);
         drawDoors();
       }
     });
@@ -402,7 +403,7 @@ async function refreshLive(): Promise<void> {
     liveAnswer = answer;
     renderDays(answer.days);
     renderCards();
-    $<HTMLTextAreaElement>('revisit').value = revisitText(answer.day, answer.revisit);
+    $<HTMLTextAreaElement>('revisit').value = revisitText(choiceLabel(choice, answer.day, answer.days), answer.revisit);
     $('revisit-count').textContent = revisitCount(answer.revisit);
     $('live-updated').textContent = `Updated ${new Date().toLocaleTimeString()}`;
   } catch (err) {
@@ -535,7 +536,7 @@ function drawDoors(): void {
 function renderMap(answer: MapAnswer): void {
   const { map: data } = answer;
   mapAnswer = answer;
-  $('map-summary').textContent = mapSummary(answer, shown);
+  $('map-summary').textContent = mapSummary(answer, choiceLabel(choice, answer.day, days), shown);
   $('map-source').textContent =
     data.buildingsSource === 'overpass'
       ? 'Buildings: OpenStreetMap, live'

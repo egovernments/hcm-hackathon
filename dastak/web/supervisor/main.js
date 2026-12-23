@@ -8,7 +8,7 @@
  * the map opens the same card. The day row and the colour filters above the
  * tabs' content apply to both. Doors at one spot share a dot that fans out.
  */
-import { badgeText, buildingStyle, childText, dayLabel, dayOptions, dayQuery, doorLabel, doorStyle, fanOffsets, groupDoors, groupLabel, LIVE, liveSummary, mapSummary, missedTooltip, pointBounds, revisitCount, revisitText, shownDoors, telHref, workerLabel, } from './view.js';
+import { badgeText, buildingStyle, childText, choiceLabel, dayLabel, dayOptions, dayQuery, doorLabel, doorStyle, fanOffsets, groupDoors, groupLabel, LIVE, liveSummary, mapSummary, missedTooltip, pointBounds, revisitCount, revisitText, shownDoors, telHref, workerLabel, } from './view.js';
 const KEY = 'dastak-supervisor-passcode';
 const HEADER = 'x-supervisor-passcode';
 const $ = (id) => document.getElementById(id);
@@ -278,7 +278,7 @@ function wireFilters() {
             button.setAttribute('aria-pressed', String(shown[status]));
             renderCards();
             if (mapAnswer) {
-                $('map-summary').textContent = mapSummary(mapAnswer, shown);
+                $('map-summary').textContent = mapSummary(mapAnswer, choiceLabel(choice, mapAnswer.day, days), shown);
                 drawDoors();
             }
         });
@@ -318,7 +318,7 @@ async function refreshLive() {
         liveAnswer = answer;
         renderDays(answer.days);
         renderCards();
-        $('revisit').value = revisitText(answer.day, answer.revisit);
+        $('revisit').value = revisitText(choiceLabel(choice, answer.day, answer.days), answer.revisit);
         $('revisit-count').textContent = revisitCount(answer.revisit);
         $('live-updated').textContent = `Updated ${new Date().toLocaleTimeString()}`;
     }
@@ -450,7 +450,7 @@ function drawDoors() {
 function renderMap(answer) {
     const { map: data } = answer;
     mapAnswer = answer;
-    $('map-summary').textContent = mapSummary(answer, shown);
+    $('map-summary').textContent = mapSummary(answer, choiceLabel(choice, answer.day, days), shown);
     $('map-source').textContent =
         data.buildingsSource === 'overpass'
             ? 'Buildings: OpenStreetMap, live'
