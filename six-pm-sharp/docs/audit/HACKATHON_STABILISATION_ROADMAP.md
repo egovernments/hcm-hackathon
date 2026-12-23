@@ -109,16 +109,20 @@ after each. Order is by what a judge sees in the demo.
 
 ## State of each unit
 
-Updated 23 December, 20:30 IST, commit `a45d649`. This table is the one place where state is kept.
+Updated 23 December, 21:00 IST, commit `a43c9b7`. This table is the one place where state is kept.
 
 | Unit | State | Commit |
 |---|---|---|
 | M-01 to M-03 | Done | `a33965e3` |
 | M-10, M-11 UI/UX audit | Done: `HACKATHON_UI_AUDIT.md`, 18 findings | `a63ecc6c` |
-| M-12 Design system | Proposed in `HACKATHON_DESIGN_SYSTEM.md`; **waits for Hari's approval** | `a63ecc6c` |
-| M-20 to M-22, M-30 to M-36 | Not started; they wait for M-12 | |
+| M-12 Design system | Done: approved by Hari on 23 December | `a63ecc6c` |
+| M-20 Shared stylesheet | Done: `mock/ui.css`, loaded by every page | `507c574f` |
+| M-21, M-22 Page frame, shared notice and empty state | Not started | |
+| M-30 Supervisor screen | Partly: the prototype around the screen is gone (U-01, U-02); the type scale is not moved yet | `35c9de90` |
+| M-32 Team plans, Morning meeting | Done (U-05, U-13) | `a43c9b77` |
+| M-31, M-33 to M-36 | Not started | |
 | M-40, M-41 | Done | `a7f9392f` |
-| M-42 Arrears in tomorrow's target | Done; the plan table starts from target today less done today | `4dd4f520`, `bae17728` |
+| M-42 Arrears in tomorrow's target | Done; the plan table starts from target today less done today; day figures say "of today's plan" and a team's card shows what it owes | `4dd4f520`, `bae17728`, `b3ee6ce5` |
 | M-43 Sign-in required | Approved; to be done with the freeze | |
 | M-44 Practice page removed | Done (B-13, B-21). The API stays as a testing tool behind its setting | `a45d649a` |
 | M-45 | Future days refused: done (B-23). Sign-in limit per login: not started (B-24) | `a45d649a` |
