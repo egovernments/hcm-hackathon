@@ -172,6 +172,11 @@
         "spoken": "Say Dastak confirm to save.",
         "draft": true,
         "_note": "Said by the phone at Dastak confirm, after reading up to two reminders never heard at this door. The visit is not saved until the next Dastak confirm."
+      },
+      "answerDuplicateFirst": {
+        "spoken": "Say Dastak revisit or Dastak new house first.",
+        "draft": true,
+        "_note": "Said by the phone on Dastak done or Dastak confirm while the revisit-or-new-house question waits for an answer. The question itself is never asked twice."
       }
     },
     "couldNotProcess": {

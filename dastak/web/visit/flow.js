@@ -7,7 +7,7 @@
 import { headNameFromReply, headNameIn, reasonIn } from './heard.js';
 /**
  * Every line the visit speaks. The closing lines (`saved`, `cancelled`,
- * `cancelledAfterFailedSave`) and `confirmToSave` are `lines.close` in
+ * `cancelledAfterFailedSave`), `confirmToSave` and `answerDuplicateFirst` are `lines.close` in
  * config/sops/smc.json; a test keeps them equal, as this page has no build
  * step to read the file.
  */
@@ -31,6 +31,7 @@ export const SAY = {
     cancelled: 'Visit cancelled. Nothing recorded. Say Dastak at the next door.',
     cancelledAfterFailedSave: 'Visit cancelled. Part of it may already be saved. Say Dastak at the next door.',
     confirmToSave: 'Say Dastak confirm to save.',
+    answerDuplicateFirst: 'Say Dastak revisit or Dastak new house first.',
     noGpsDone: 'No GPS fix. Step into the open, then say Dastak done again.',
     noGpsSkip: 'No GPS fix. Step into the open, then say Dastak skip again.',
 };
@@ -162,14 +163,16 @@ export class VisitFlow {
                 this.deps.voice.idle();
             return;
         }
-        // "Revisit or new house" is asked once (#314). A bare "Dastak", or done or
-        // confirm, while it waits for an answer is often the earphone's own words
-        // heard back, so nothing is said over it.
+        // "Revisit or new house" is asked once (#314). A bare "Dastak" while it
+        // waits for an answer is often the earphone's own words heard back, so
+        // nothing is said over it; done or confirm get one short line, not the question.
         if (state === 'duplicate' && command !== 'dastak_revisit' && command !== 'dastak_new_house') {
             if (command === 'dastak_cancel')
                 return this.cancel(visit);
             if (command === 'dastak_skip')
                 return this.skip(visit);
+            if (command === 'dastak_done' || command === 'dastak_confirm')
+                void this.say(SAY.answerDuplicateFirst);
             return;
         }
         if (command === 'dastak')

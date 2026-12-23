@@ -188,11 +188,17 @@ test('revisit, then skip: no second household is filed', async (t) => {
   assert.equal(s.calls.length, 1);
 });
 
-test('"revisit or new house" is asked once: done, confirm or a bare "Dastak" do not ask it again (#314)', async (t) => {
+test('"revisit or new house" is asked once: a bare "Dastak" says nothing, done and confirm ask for the answer (#314)', async (t) => {
   const s = await shift(t, { '/api/duplicate/check': [POSSIBLE] });
-  await s.run('dastak', 'dastak', 'dastak_done', 'dastak_confirm');
+  await s.run('dastak', 'dastak');
   assert.deepEqual(s.voice.spoken, [SAY.ready, MATCH]);
+  await s.run('dastak_done', 'dastak_confirm');
+  assert.deepEqual(s.voice.spoken, [SAY.ready, MATCH, SAY.answerDuplicateFirst, SAY.answerDuplicateFirst]);
   assert.equal(s.flow.screen.state, 'duplicate');
+  assert.deepEqual(s.calls, [DUPLICATE], 'no check, no save');
+  // The answer still works after the reminder.
+  await s.run('dastak_new_house');
+  assert.equal(s.flow.screen.state, 'visit');
 });
 
 test('answered early, the question never comes back, even when a second check matches (#314)', async (t) => {
@@ -950,7 +956,7 @@ test('revisit and new house start the visit, so its words are kept', async (t) =
 test('the closing lines are the ones in config/sops/smc.json', async () => {
   const { readFile } = await import('node:fs/promises');
   const smc = JSON.parse(await readFile(new URL('../../config/sops/smc.json', import.meta.url), 'utf8'));
-  for (const key of ['saved', 'cancelled', 'cancelledAfterFailedSave', 'confirmToSave']) {
+  for (const key of ['saved', 'cancelled', 'cancelledAfterFailedSave', 'confirmToSave', 'answerDuplicateFirst']) {
     assert.equal(SAY[key], smc.lines.close[key].spoken, key);
   }
 });

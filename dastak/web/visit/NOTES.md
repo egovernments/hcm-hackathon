@@ -33,8 +33,9 @@ Start ─► idle ──"Dastak"──► checking ──possible match──►
   "Dastak" in the same breath belong to the new visit; words before it do not.
 - While a visit is open, "Dastak" starts nothing. A visit closes only on
   confirm, skip or cancel. "Revisit or new house" is asked at most once a visit
-  and never after an answer (#314): a bare "Dastak", done or confirm while it
-  waits says nothing, as that is often the earphone's own words heard back.
+  and never after an answer (#314). While it waits, a bare "Dastak" says
+  nothing (often the earphone's own words heard back); done or confirm get
+  "Say Dastak revisit or Dastak new house first.", never the question again.
 - "Cancel" hushes the voice engine first: the line being said is cut off and
   nothing queued is said; only the cancel line is.
 - "Dastak confirm" with an open reminder never heard at this door reads up to
@@ -149,3 +150,5 @@ commit's.
 - `previous` is one result, so an advisory gap dropped in round 2 could be read
   again in round 3.
 - There is no login: `workerId` is sent empty.
+- A late duplicate match whose GPS fix arrives after "Dastak done" is dropped,
+  so that door is never asked "revisit or new house" (#314).

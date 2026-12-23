@@ -74,10 +74,12 @@ worker gives the fourth name)
   when it is found, whether it is read out now or waits its turn. It no longer
   fails a reminder that is read again in round 2.
 
-## Choices to review
+## Decisions (reviewed)
 
 - The count line still counts every must-fix ("Three things to fix." before
-  two lines). Drop it, or count only the lines read, if it confuses workers.
-- While "revisit or new house" waits for an answer, done and confirm say
-  nothing. If workers get stuck there, one short line could ask for the answer.
+  two lines). Kept.
+- While "revisit or new house" waits for an answer, done and confirm get one
+  short line, "Say Dastak revisit or Dastak new house first."
+  (`lines.close.answerDuplicateFirst`); a bare "Dastak" still says nothing.
 - A late match that arrives after "Dastak done" is still dropped, as before.
+  Listed under known issues in `web/visit/NOTES.md`.
