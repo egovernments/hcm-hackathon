@@ -120,6 +120,55 @@ console sign-in on itself (see Access) and the console image takes the API's add
 Settings come from environment variables, or from `integrated-delivery/.env` (copy `.env.example`; the file is
 git-ignored). The names match the variables the hackathon sandbox gives each deployed service.
 
+## The visit plan in the field worker app
+
+`field-app/` adds a "My visits" card to the HCM field worker app (Flutter). It shows the worker one list of
+planned visits across every programme, taken from this service, and lets them record each result.
+
+- **Works without a connection.** The plan (every planned day for the chosen worker) is kept on the phone
+  when it is loaded. A result recorded without a connection waits on the phone and is sent the next time
+  the screen can reach the service; the list shows it as "Waiting to send" until then.
+- **What is kept on the phone:** household ids, grid cells, member counts and the tasks. No coordinates.
+- **Sign-in:** the app sends the worker's HCM session in `X-Console-Token`, so the service must run with
+  `CONSOLE_SIGNIN=1`. The limits in [Access](#access) apply: any valid session of the tenant is accepted.
+- **Which worker:** the service does not link HCM users to its workers, so the screen has a worker picker,
+  as the web Worker screen does. The choice is remembered on the phone.
+- **A result already recorded** (for example the same one sent twice after a lost answer) is treated as
+  sent. A result for a task that no longer exists is dropped and the worker is told.
+
+The snapshot of the app is not changed. `field-app/` holds:
+
+| Path | What |
+|---|---|
+| `overlay/` | New files: `lib/integrated_delivery/` (plan logic, the copy on the phone, service calls, the screen), `lib/utils/local_flow_samples.dart`, and the tests |
+| `app.patch` | Changes to four existing files (below) |
+| `assemble.sh` | Copies the snapshot, the overlay and the patch into `field-app/build/` (git-ignored) |
+| `env.example` | The names the app reads from its `.env`; `IDEL_API_URL` is this service's address |
+
+What `app.patch` changes, and why:
+
+- `pages/home.dart`: the "My visits" card, shown only when `IDEL_API_URL` is set.
+- `utils/environment_config.dart`: reads `IDEL_API_URL`.
+- `blocs/project/project.dart`: lets the app open a project that was not made through the console.
+  Such a project has no flow configuration published for it, so the app falls back to the flows bundled
+  with it, picked by project type. If the project does not carry its project type, the type is read from
+  the project type master. A failed attendance fetch no longer stops project selection.
+- `blocs/localization/app_localization.dart`: where a per-project-type label is missing, the base label is
+  shown instead of the raw code.
+
+```bash
+./field-app/assemble.sh
+cd field-app/build/apps/health_campaign_field_worker_app
+# add .env (see ../../../env.example) and android/app/google-services.json
+flutter pub get
+flutter test test/integrated_delivery        # 14 tests of the plan logic
+flutter build apk --debug                    # Flutter 3.22.2, Java 17
+```
+
+Checked on an Android emulator against the sandbox service: the plan loads, a result recorded with the
+network off stays on the phone, and it is sent after reconnecting. Not checked: a physical phone, the
+release build, and the app's own registration and delivery flows for these projects.
+
 ## Try the flow
 
 ```bash
