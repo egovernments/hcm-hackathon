@@ -2,12 +2,12 @@
 // stays neutral ("worth checking", never an accusation) across screens.
 
 export const STATUS = {
-  NEW: { label: "Raised", hint: "by a rule" },
-  IN_REVIEW: { label: "In review", hint: "picked up" },
-  VALIDATED: { label: "Validated", hint: "data checked" },
-  ACTION: { label: "Action", hint: "check-in under way" },
-  CLOSED: { label: "Closed", hint: "resolved" },
-  DISMISSED: { label: "Dismissed", hint: "false alarm, with a reason" },
+  NEW: { label: "Raised" },
+  IN_REVIEW: { label: "In review" },
+  VALIDATED: { label: "Validated" },
+  ACTION: { label: "Action" },
+  CLOSED: { label: "Closed" },
+  DISMISSED: { label: "Dismissed" },
 };
 export const STATUS_ORDER = ["NEW", "IN_REVIEW", "VALIDATED", "ACTION", "CLOSED"];
 export const OPEN_STATUSES = ["NEW", "IN_REVIEW", "VALIDATED", "ACTION"];

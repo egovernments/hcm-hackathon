@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { AiTag, Button, Notice, SeverityTag, StatusTag, useToast } from "./ui.jsx";
-import { MeasureBar, noteText } from "./FlagParts.jsx";
+import { KeyNumbers, noteText } from "./FlagParts.jsx";
 import { TransitionDialog } from "./TransitionDialog.jsx";
 import { ACTIONS, ACTION_ORDER, CONTEXT_FIELDS, FINAL_STATUSES, LEVELS, RULE_INFO, STATUS_ORDER, STATUS } from "../utils/constants.js";
 import { areaShort, formatDateTime, formatHappened, timerFor } from "../utils/format.js";
@@ -28,7 +28,6 @@ export function StepTrack({ status }) {
             <span className="text">
               {STATUS[s].label}
               {done && <span className="fw-sr"> (done)</span>}
-              <small>{STATUS[s].hint}</small>
             </span>
           </li>
         );
@@ -36,10 +35,7 @@ export function StepTrack({ status }) {
       {dismissed && (
         <li className="stopped" aria-current="step">
           <span className="mark" aria-hidden="true">×</span>
-          <span className="text">
-            {STATUS.DISMISSED.label}
-            <small>{STATUS.DISMISSED.hint}</small>
-          </span>
+          <span className="text">{STATUS.DISMISSED.label}</span>
         </li>
       )}
     </ol>
@@ -135,7 +131,7 @@ export function NextStep({ flag, tz, now, autoStart = false }) {
     <div className="fw-next">
       <h2 ref={heading} tabIndex={-1}>{action ? ACTIONS[action].ask : final ? STATUS[flag.status].label : "Nothing for you to do yet"}</h2>
       {deadline && <p className={`due ${late ? "late" : ""}`}>{deadline}</p>}
-      {action && <p className="help">{ACTIONS[action].askHelp}</p>}
+      {action && <p className="help">{ACTIONS[action].askHelp}{action !== "DISMISS" && actions.includes("DISMISS") && " Dismiss it if there is an innocent reason."}</p>}
       {readOnly && <Notice tone="info" title="Read only">{readOnly}</Notice>}
       {!action && final && <p className="help">No further steps.</p>}
       {startError && <Notice tone="error">{startError}</Notice>}
@@ -154,21 +150,31 @@ export function NextStep({ flag, tz, now, autoStart = false }) {
   );
 }
 
-/** Why the flag was raised: the rule's words, the numbers, and one innocent reason. */
+/** The rule's sentence with the measured value and, after it, the limit marked. Unmarked when they are not in it as written. */
+function Explained({ text = "", measured, threshold }) {
+  const find = (value, from) => {
+    const at = new RegExp(`(?<![\\d.,])${String(value).replace(".", "\\.")}%?(?![\\d]|[.,]\\d)`, "g");
+    at.lastIndex = from;
+    const m = value == null ? null : at.exec(text);
+    return m && [m.index, m.index + m[0].length];
+  };
+  const value = find(measured, 0);
+  if (!value) return text;
+  const limit = find(threshold, value[1]);
+  return (
+    <>
+      {text.slice(0, value[0])}<b className="value">{text.slice(...value)}</b>
+      {limit ? <>{text.slice(value[1], limit[0])}<b className="limit">{text.slice(...limit)}</b>{text.slice(limit[1])}</> : text.slice(value[1])}
+    </>
+  );
+}
+
+/** Why the flag was raised: the rule's words, which give the value and the limit, the other key numbers, and one innocent reason. */
 export function FlagSummary({ flag }) {
-  // The engine's flag carries the rule id only; the unit comes from the rule list.
-  const unit = flag.unit || RULE_INFO[flag.ruleId]?.unit;
   return (
     <div className="fw-flagcard">
-      <p className="explain">{flag.explanation}</p>
-      <MeasureBar
-        measured={flag.measured}
-        threshold={flag.threshold}
-        unit={unit}
-        who={flag.workerRef ? "This worker" : "This area"}
-        usual={flag.evidence?.others_usual}
-        compared={flag.evidence?.others_compared}
-      />
+      <p className="explain"><Explained text={flag.explanation} measured={flag.measured} threshold={flag.threshold} /></p>
+      <KeyNumbers evidence={flag.evidence} unit={flag.unit || RULE_INFO[flag.ruleId]?.unit} />
       {flag.aiExplanation?.text && (
         <div className="ai-note" role="note" aria-label="AI Generated">
           <AiTag title="Made by AI from the flag's facts. The rule's sentence above raised the flag; you decide what to do." />
@@ -181,7 +187,8 @@ export function FlagSummary({ flag }) {
         </div>
       )}
       <p className="innocent">
-        <b>Possible innocent reason:</b> {flag.innocentReason}
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 21h6v-1.6H9zm3-19a7 7 0 0 0-4 12.7V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.3A7 7 0 0 0 12 2z" /></svg>
+        <span><b>Possible innocent reason:</b> {flag.innocentReason}</span>
       </p>
     </div>
   );

@@ -33,6 +33,29 @@ test("buttons come from allowedActions only", () => {
   expect(screen.queryByText("Read only")).toBeNull();
 });
 
+test("the card says when to dismiss, only beside another step", () => {
+  show({ status: "IN_REVIEW", allowedActions: ["CONFIRM", "DISMISS"] });
+  expect(screen.getByText(/Dismiss it if there is an innocent reason/)).toBeTruthy();
+  cleanup();
+  show({ status: "ACTION", allowedActions: ["CLOSE"] });
+  expect(screen.queryByText(/Dismiss it/)).toBeNull();
+});
+
+test("the sentence marks the measured value and the limit, and stays whole when they are not in it", () => {
+  const marked = (flag) => {
+    show(flag);
+    const p = document.querySelector(".explain");
+    const out = [p.textContent, [...p.querySelectorAll("b")].map((b) => b.textContent)];
+    cleanup();
+    return out;
+  };
+  const says = (text, measured, threshold) => marked({ explanation: text, measured, threshold });
+  expect(says("They gave 13.6% more. The limit is 5%.", 13.6, 5)).toEqual(["They gave 13.6% more. The limit is 5%.", ["13.6%", "5%"]]);
+  expect(says("120 in 20 minutes, 20. The limit is 2.", 20, 2)).toEqual(["120 in 20 minutes, 20. The limit is 2.", ["20", "2"]]);
+  expect(says("2 repeats in one day.", 2, 1)[1]).toEqual(["2"]);
+  expect(says("Nothing here.", 7, 1)).toEqual(["Nothing here.", []]);
+});
+
 test("a finished flag is finished, not read only", () => {
   show({ status: "CLOSED" });
   expect(screen.getByText("No further steps.")).toBeTruthy();
