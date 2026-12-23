@@ -1,0 +1,21 @@
+{
+  "name": "dastak-e2e",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Agent end-to-end tests of the deployed Dastak site. Hits live services: never run in CI.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "e2e": "node run.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test \"*.test.ts\""
+  },
+  "devDependencies": {
+    "@types/node": "^20.17.10",
+    "playwright": "^1.50.0",
+    "typescript": "^5.7.2"
+  }
+}
