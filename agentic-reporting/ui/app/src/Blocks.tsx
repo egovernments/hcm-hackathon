@@ -6,6 +6,7 @@ import { anomalySentence } from "../../../app/catalogue/anomalies.mjs";
 import { band, BANDS, blankWord, cap, dLabel, day, entityOf, filterWords, fmt, friendly, human, isCoverage, isOutOf, isQuality, isRatio, low, mLabel, outOf, ratioOf, recordsIn, silentLine, limitsOf, periodDates, periodWords, refreshData, usePack, written, type Sectional } from "./lib";
 import { campOf, periodsOf } from "./dates";
 import { readerUrl } from "./access";
+import { isHeading } from "./superset/plain";
 import type { Col, Data, Pack, Query, Section, Spec } from "./types";
 
 const MapFigure = lazy(() => import("./MapFigure"));
@@ -283,6 +284,7 @@ export const parseIssues = (t = ""): string[][] => t.split("\n").filter((l) => l
 export const writeIssues = (rows: string[][]) => [`| ${ISSUE_COLS.join(" | ")} |`, `|${ISSUE_COLS.map(() => "---").join("|")}|`, ...rows.map((r) => `| ${ISSUE_COLS.map((_, i) => (r[i] ?? "").replace(/[|\n]/g, " ")).join(" | ")} |`)].join("\n");
 export function Words({ section }: { section: Section }) {
   const mk = useMarks(section.id, written(section.text));
+  if (isHeading(section)) return null;
   if (section.needs && !section.text) return <div className="empty"><strong>Needs data.</strong> {section.needs}</div>;
   if (section.block === "issues" || /^\|/.test(section.text ?? "")) {
     const rows = parseIssues(section.text);

@@ -1,6 +1,7 @@
 /* A bridge draft as a report of ours, and the same dashboard again later without losing the
    person's own words. No screen code here, so tests run it as it is. */
 import type { Section, Spec, SuppliedData } from "../types";
+import { HEADING, onlyThere, plain, TAB } from "./plain.ts";
 
 export type Change = { part: string; words: string };
 export type Changes = { kept: Change[]; changed: Change[]; lost: Change[] };
@@ -39,7 +40,7 @@ export function fromModel(m: any, readBy: string): Spec & { sections: Part[] } {
     const brought = !absent && !!s.data?.columns?.length && (s.answerable === false || !s.query?.kind);
     const part: Part = { id: str(s.id), origin, title: str(s.title), note: str(s.note), show: s.show, query: brought ? {} : s.query ?? {}, ...(str(s.text).trim() ? { text: str(s.text) } : {}) };
     // A tab or heading with nothing under it: say what it is, so no reader takes it for something unfinished.
-    if (part.show === "text" && !part.text && !brought) part.text = /^tab_/.test(origin) ? "The parts below are from this tab of the dashboard." : "The parts below are under this heading on the dashboard.";
+    if (part.show === "text" && !part.text && !brought) part.text = /^tab_/.test(origin) ? TAB : HEADING;
     if (absent) { part.show = "text"; part.query = {}; part.text = `This chart is only on the Superset dashboard. It isn’t in this report${s.why ? `: ${str(s.why).replace(/\.$/, "")}` : ""}. Open the dashboard to see it.`; }
     if (s.kind === "conclusion") part.block = "conclusion";
     if (s.kind === "issues") part.block = "issues";
@@ -59,8 +60,10 @@ export function fromModel(m: any, readBy: string): Spec & { sections: Part[] } {
       const limits = (m.controls ?? []).filter((c: any) => c.default !== undefined && c.default !== null && (!c.appliesTo || c.appliesTo.includes("*") || c.appliesTo.includes(s.id))).map((c: any) => `${c.label}: ${wordsOf(c.default)}`);
       part.data = { columns: s.data.columns, rows: s.data.rows.slice(0, ROWS), asOf: str(s.data.asOf) || readAt, cut: !!s.data.cut || s.data.rows.length > ROWS, from: str(s.data.from) || "superset", measures, limits, readBy, dashboard: title };
     }
-    was[origin] = { title: part.title, note: part.note ?? "", text: part.text ?? "", show: part.show, query: structuredClone(part.query), brought };
-    sections.push(part);
+    if (onlyThere(part)) continue;
+    const p = plain(part);
+    was[origin] = { title: p.title, note: p.note ?? "", text: p.text ?? "", show: p.show, query: structuredClone(p.query), brought };
+    sections.push(p);
   }
   // The campaign in the header is also the report's own choice, so the page, the side panel and any part added later agree.
   const campaign = str(m.campaign), filters = m.filters ?? [], limited = filters.some((f: any) => f.dimension === "campaign");

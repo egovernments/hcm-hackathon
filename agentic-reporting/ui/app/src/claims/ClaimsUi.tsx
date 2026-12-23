@@ -4,11 +4,12 @@ import { Dialog } from "../Popover";
 import type { Section, Spec } from "../types";
 import { applyFix, check, type Checked, type Facts, type Issue } from "./claims.ts";
 import { factsOf } from "./figures";
+import { isHeading, toCheck } from "../superset/plain";
 
 export type Claims = { facts: Facts | null; failed: boolean; by: Map<string, Checked>; open: number; /** Sentences nobody could tie to a figure. */ loose: number; go: (part: string, measure?: string) => void; /** The answer once everything has been read. */ settled: () => Promise<number> };
 export const ClaimsCtx = createContext<Claims | null>(null);
 export const useClaims = () => useContext(ClaimsCtx);
-const isWords = (s: Section) => s.show === "text" && s.block !== "issues" && !/^\|/.test(s.text ?? "") && !!s.text?.trim();
+const isWords = (s: Section) => s.show === "text" && s.block !== "issues" && !/^\|/.test(s.text ?? "") && !!s.text?.trim() && !isHeading(s);
 
 /* Follows the page: read the figures it shows, check every written part against them. */
 export function useClaimCheck(spec: Spec, view: Spec | undefined, pending: boolean, go: Claims["go"]): Claims {
@@ -18,7 +19,7 @@ export function useClaimCheck(spec: Spec, view: Spec | undefined, pending: boole
   const [got, set] = useState<{ k: string; facts: Facts | null } | null>(null);
   useEffect(() => { if (!wanted || pending) return; let live = true; factsOf(pack, shown).then((facts) => live && set({ k, facts }), () => live && set({ k, facts: null })); return () => { live = false; }; }, [k, wanted, pending, pack]);
   const ready = !pending && got?.k === k, facts = ready ? got!.facts : null, tk = JSON.stringify(words.map((s) => [s.id, s.text]));
-  const by = useMemo(() => new Map(facts ? words.map((s) => [s.id, check(s.text!, facts)] as const) : []), [facts, tk]);
+  const by = useMemo(() => new Map(facts ? words.map((s) => [s.id, check(toCheck(s.text!, facts.lines), facts)] as const) : []), [facts, tk]);
   const now = useRef({ done: false, open: 0 }), open = [...by.values()].reduce((n, c) => n + c.issues.length, 0); now.current = { done: !words.length || ready, open };
   const loose = [...by.values()].reduce((n, c) => n + c.sentences.filter((v) => v.result === "unchecked").length, 0);
   return { facts, failed: ready && !facts, by, open, loose, go, settled: async () => { for (let i = 0; i < 50 && !now.current.done; i++) await new Promise((r) => setTimeout(r, 100)); return now.current.open; } };

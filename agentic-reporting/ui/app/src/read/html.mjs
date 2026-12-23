@@ -7,6 +7,7 @@ import { askHtml, headerHtml, lowHtml, whoHtml } from "../frame/frame.mjs";
 import { CODES, areaName } from "../frame/words.mjs";
 import { canDraw, mapFigure } from "./map.mjs";
 import { areasSvg } from "../frame/map.mjs";
+import { isHeading } from "../superset/plain.ts";
 
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 /** A place in a report has an address of its own: /r/<report>?place=State/District/Ward. */
@@ -46,13 +47,17 @@ const sets = (t) => t.replace(/^([\d,]+) rounds? to look at, of ([\d,]+) \(([^)]
 const big = (t) => t.replace(/\b(\d+) of (\d{4,})\b/g, (_m, a, b) => `${n(+a)} of ${n(+b)}`);
 const SAME = { Absent: REASONS.absent, "No stock": REASONS.no_stock, Ineligible: REASONS.ineligible, Referred: REASONS.referred, Migrated: REASONS.migrated, ...Object.fromEntries(Object.entries(CODES).map(([k, v]) => [k.toUpperCase(), v[0]])) };
 const PLACE = { lga: "District", state: "State", ward: "Ward", facility: "Health facility", community: "Community" };
+/** One paragraph of somebody's words. Lines that start with a dash or a dot are a list. */
+const words = (p) => { const l = p.split("\n"), dot = /^\s*[-*•]\s+/; return l.every((x) => dot.test(x)) ? `<ul class="rd-list">${l.map((x) => `<li>${esc(x.replace(dot, ""))}</li>`).join("")}</ul>` : `<p>${esc(p)}</p>`; };
+/** A list by two kinds of place is about the smaller one; the larger only says where that is. */
+const about = (q) => LEVELS.indexOf(q.by) > LEVELS.indexOf(q.dimension) && LEVELS.includes(q.dimension) ? q.by : q.dimension ?? "time";
 export function part(s, res, { labels, formats, partner, open, change }) {
   const to = (r) => s.opens && open && s.query.dimension === s.opens.filter && r.group ? open(s.opens, r.group) : undefined;
   const share = (v) => { const x = v * 100, r = Math.round(x); return x > 0 && x < 10 && r !== x ? x.toFixed(1).replace(/\.0$/, "") + "%" : (r === 100 && x < 100 ? x.toFixed(1) : r) + "%"; };
   const label = (k) => toLook(s.columnLabels?.[k] ?? PLACE[k] ?? REASONS[k] ?? labels.get(k) ?? k);
   const show = (v, f, own) => v === null || v === undefined || v === "" ? partner && !own ? HELD : "no records" : typeof v !== "number" ? esc(SAME[v] ?? big(String(v))) : f === "percent" ? (own === "target" ? pct(v) : share(v)) : f === "duration" ? v.toFixed(1).replace(/\.0$/, "") + " min" : partner && !own && v > 0 && v < 10 ? HELD : Number.isInteger(v) ? n(v) : v.toLocaleString("en-GB", { maximumFractionDigits: 1 });
   const body = () => {
-    if (s.show === "text") return s.text?.trim() && !/^\s*Written by the team(\.| from the tables above)/.test(s.text) ? s.text.trim().split(/\n{2,}/).map((p) => `<p>${esc(p)}</p>`).join("") : "";
+    if (s.show === "text") return s.text?.trim() && !/^\s*Written by the team(\.| from the tables above)/.test(s.text) ? s.text.trim().split(/\n{2,}/).map(words).join("") : "";
     if (s.data) return supplied(s.data);
     if (!s.query?.kind) return "";
     if (s.query.kind === "points" && (partner || !canDraw(s))) return `<p class="rd-quiet">${partner ? "This map is not open to partners." : `This page can't draw this map.${change ? " It opens with “Change”." : ""}`}</p>`;
@@ -69,14 +74,17 @@ export function part(s, res, { labels, formats, partner, open, change }) {
     if (q.kind === "series" && !q.by) { const has = rows.filter((r) => r.value !== null), hi = has.reduce((a, r) => r.value > a.value ? r : a, has[0]), lo = has.reduce((a, r) => r.value < a.value ? r : a, has[0]), when = (r) => /^\d{4}-\d\d-\d\d/.test(r.group) ? DAY(r.group, false) : r.group;
       if (!has.length) return `<p class="rd-quiet">No records.</p>`;
       return `<div class="rd-days" aria-hidden="true">${rows.map((r) => `<i style="height:${Math.max(1, (small(r) ? 0 : r.value ?? 0) / (hi.value || 1) * 100).toFixed(0)}%"></i>`).join("")}</div><p class="rd-ends"><span>${esc(when(rows[0]))}</span><span>${esc(when(rows.at(-1)))}</span></p><p>Highest on ${esc(when(hi))}: ${show(hi.value, f(q.measure))}. Lowest on ${esc(when(lo))}: ${show(lo.value, f(q.measure))}. Days with no records are not drawn.</p>`; }
-    return `<p class="rd-quiet">${esc(label(q.measure))}, by ${esc(label(q.dimension ?? "time").toLowerCase())}</p>` + (!more.length && !of(q.measure) && rows.length <= 10 && rows.every((r) => !r.series && !to(r) && String(r.group ?? "").length <= 22) ? lines(rows.map((r) => ({ name: SAME[r.group] ?? r.group ?? "Not recorded", x: small(r) ? 0 : r.value, gap: r.value === null || small(r), value: show(r.value, f(q.measure)) })), max) : some(rows, 8, (l) => bars(l.map((r) => ({ name: (SAME[r.group] ?? r.group ?? "Not recorded") + (q.by ? ": " + (r.series ?? "not recorded") : ""), href: to(r), value: got(r, q.measure, r.value), x: small(r) ? undefined : r.value ?? undefined, note: note(r) })), { max, target: !!of(q.measure) }))) + silentLine(s, d, partner) + (left ? `<p class="rd-quiet">${left} more figure${left === 1 ? "" : "s"} for each one ${change ? "open with “Change”" : `${left === 1 ? "is" : "are"} not shown here`}.</p>` : "");
+    return `<p class="rd-quiet">${esc(label(q.measure))}, by ${esc(label(about(q)).toLowerCase())}</p>` + (!more.length && !of(q.measure) && rows.length <= 10 && rows.every((r) => !r.series && !to(r) && String(r.group ?? "").length <= 22) ? lines(rows.map((r) => ({ name: SAME[r.group] ?? r.group ?? "Not recorded", x: small(r) ? 0 : r.value, gap: r.value === null || small(r), value: show(r.value, f(q.measure)) })), max) : some(rows, 8, (l) => bars(l.map((r) => ({ name: (SAME[r.group] ?? r.group ?? "Not recorded") + (q.by ? ": " + (r.series ?? "not recorded") : ""), href: to(r), value: got(r, q.measure, r.value), x: small(r) ? undefined : r.value ?? undefined, note: note(r) })), { max, target: !!of(q.measure) }))) + silentLine(s, d, partner) + (left ? `<p class="rd-quiet">${left} more figure${left === 1 ? "" : "s"} for each one ${change ? "open with “Change”" : `${left === 1 ? "is" : "are"} not shown here`}.</p>` : "");
   };
   const table = (records, cols) => !records.length ? `<p class="rd-quiet">${esc(s.emptyText || "Nothing found.")}</p>` : some(records, 6, (l) => `<ul class="rd-bars">${l.map((r) => `<li><div><span class="rd-name">${esc(r[cols[0]] ?? "Not recorded")}</span><span class="rd-note">${cols.slice(1).filter((k) => r[k] !== null && r[k] !== undefined).map((k) => `<span>${esc(label(k))}: <b>${show(r[k], formats.get(k))}</b></span>`).join("")}</span></div></li>`).join("")}</ul>`);
   const supplied = (d) => { const c = d.columns, dims = c.map((x, i) => i).filter((i) => c[i].kind !== "measure"), ms = c.map((x, i) => i).filter((i) => c[i].kind === "measure"), name = (r) => dims.map((i) => r[i] ?? "not recorded").join(", ") || "All", max = Math.max(...d.rows.map((r) => +r[ms[0]] || 0));
     const from = `<p class="rd-quiet">Figures brought from another tool${d.asOf ? `, read ${moment(d.asOf)}` : ""}. They do not update here.</p>`;
-    return !d.rows.length ? from : some(d.rows, 8, (l) => bars(l.map((r) => ({ name: name(r), value: ms.length ? show(r[ms[0]], c[ms[0]].format, true) : "", x: ms.length ? +r[ms[0]] || 0 : undefined, note: ms.slice(1).map((i) => `<span>${esc(c[i].label || c[i].key)}: <b>${show(r[i], c[i].format, true)}</b></span>`).join("") })), { max: c[ms[0]]?.format === "percent" ? 1 : max })) + from; };
+    const never = ms.length === 1 && c[ms[0]].key === "stock_out_days" ? d.rows.filter((r) => r[ms[0]] === 0).length : 0, shown = never ? d.rows.filter((r) => r[ms[0]] !== 0) : d.rows;
+    const none = never ? `<p>${shown.length ? `The other ${never === 1 ? "one" : never} shown on the dashboard had no such day: ${never === 1 ? "it" : "they"} never ran out.` : `None of the ${never} shown on the dashboard ever ran out.`}</p>` : "";
+    return !d.rows.length ? from : (shown.length ? some(shown, 8, (l) => bars(l.map((r) => ({ name: name(r), value: ms.length ? show(r[ms[0]], c[ms[0]].format, true) : "", x: ms.length ? +r[ms[0]] || 0 : undefined, note: ms.slice(1).map((i) => `<span>${esc(c[i].label || c[i].key)}: <b>${show(r[i], c[i].format, true)}</b></span>`).join("") })), { max: c[ms[0]]?.format === "percent" ? 1 : max })) : "") + none + from; };
+  if (isHeading(s)) return `<h2 class="rd-tab">${esc(toLook(s.title))}</h2>`;
   const b = body(); if (!b) return "";
-  return `<section><h2>${esc(toLook(s.title || "Part of this report"))}</h2>${s.note ? `<p>${esc(toLook(s.note))}</p>` : ""}${b}</section>`;
+  return `<section${s.block === "conclusion" ? ' class="rd-end"' : ""}><h2>${esc(toLook(s.title || "Part of this report"))}</h2>${s.note ? `<p>${esc(toLook(s.note))}</p>` : ""}${b}</section>`;
 }
 
 /** The records of some lists are one place on one day. They need these columns to say which. */
@@ -109,12 +117,13 @@ function noneLine(s, { silent, low } = {}, partner) {
 /** The first single figure of a report, for the top of a page that has no share of the target. */
 export const firstFigure = (sections, res, o) => { const i = sections.findIndex((s) => s.query?.kind === "value"), said = i < 0 || !sections[i].sentence || !res[i]?.ok ? null : part(sections[i], res[i], o).match(/<p class="rd-lead">[\s\S]*?<\/p>/)?.[0], f = i < 0 ? null : /<p class="rd-figure">([\s\S]*?)<\/p>/.exec(part(sections[i], res[i], o))?.[1]; return said ? said : f ? `<p class="rd-verdict"><b class="rd-figure">${f}</b><span>${esc(sections[i].title)}</span></p>` : ""; };
 /** All parts in order. Single figures that follow each other share one block. */
+const tab = (h) => h.startsWith('<h2 class="rd-tab">');
 export function partList(sections, res, o) {
   const out = [], run = []; let flat = "";
   const flush = () => { if (run.length > 1) out.push(`<section><h2>In figures</h2><dl class="rd-figures">${run.map(([t, v, note]) => `<div><dt>${esc(t)}</dt><dd>${v}</dd>${note ? `<dd class="rd-note">${esc(note)}</dd>` : ""}</div>`).join("")}</dl></section>`); else if (run.length) out.push(flat); run.length = 0; };
   sections.forEach((s, i) => { const html = part(s, res[i], o), one = s.query?.kind === "value" && !s.query.measures?.length && /<p class="rd-figure">([\s\S]*?)<\/p>/.exec(html)?.[1];
     if (one) { run.push([visited(s.title), one, visited(s.note)]); flat = html; } else { flush(); if (html) out.push(html); } });
-  flush(); return out;
+  flush(); return out.filter((h, i) => !tab(h) || (out[i + 1] && !tab(out[i + 1]))); // a heading with nothing under it says nothing
 }
 
 /** The Anomalies parts as one card: the sentence, where to look, and the note that it is no proof, once. */

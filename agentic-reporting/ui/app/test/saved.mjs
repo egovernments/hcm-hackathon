@@ -1,0 +1,15 @@
+// A saved report is not "unfinished". What was changed after saving is, and so is what was typed while it was being saved.
+import { APP, own, settled, start, TITLE, wipe } from "./kit.mjs";
+const { page, step, end } = await start("saved"), T = TITLE("saved"), p = await page("state"), home = APP.replace(/\/?$/, "/"), title = p.locator(".bar-title input"), carry = p.locator(".carry");
+const pressSave = async () => { await p.locator(".edbar").getByRole("button", { name: "Save", exact: true }).click(); await p.locator("dialog").getByRole("button", { name: /^Save/ }).last().click(); await p.locator("dialog[open]").waitFor({ state: "detached" }); }, list = async () => { await p.locator(".nav-top a", { hasText: "Reports" }).click(); await p.locator(".rl, .g-later, .shelf").first().waitFor(); await p.waitForTimeout(800); };
+const state = () => p.locator(".bar-title .state").innerText();
+try {
+  await step("changed and not saved: it is unfinished", async () => { await p.goto(home + "?template=t_lessons-by-area"); await settled(p); await title.fill(own(T)); await title.press("Tab"); await p.waitForTimeout(500); await list(); return (await carry.innerText()).includes(own(T)); }, p);
+  await step("saved: nothing is unfinished, also after a reload", async () => { await carry.getByRole("button", { name: "Carry on" }).click(); await settled(p); await pressSave(); await p.waitForURL(/#\/report\//); if (!/^Version 1 saved/.test(await state())) throw new Error(await state()); await list(); if (await carry.count()) throw new Error(await carry.innerText()); await p.reload(); await p.waitForTimeout(2500); return !(await carry.count()); }, p);
+  await step("changed again: said beside the title, and unfinished", async () => { await p.getByText(own(T), { exact: true }).first().click(); await settled(p); await title.fill(own(T) + " b"); await title.press("Tab"); await p.waitForTimeout(500); if (!/^Changed since version 1/.test(await state())) throw new Error(await state()); await list(); return (await carry.innerText()).includes(" b"); }, p);
+  await step("typed while it is being saved: still there and unfinished", async () => { await carry.getByRole("button", { name: "Carry on" }).click(); await settled(p); await p.route("**/share/reports**", async (r) => { if (r.request().method() !== "GET") await new Promise((k) => setTimeout(k, 2500)); await r.continue(); });
+    await p.locator(".edbar").getByRole("button", { name: "Save", exact: true }).click(); await p.locator("dialog").getByRole("button", { name: /^Save/ }).last().click(); await p.waitForTimeout(400);
+    await p.evaluate(() => { const i = document.querySelector(".copies button:nth-child(2)"); i?.click(); }); // the partner version, chosen meanwhile
+    await p.locator("dialog[open]").waitFor({ state: "detached" }); await p.waitForTimeout(800); if (!/^Changed since version \d/.test(await state())) throw new Error(await state()); await list(); return await carry.count() === 1; }, p);
+} finally { await wipe("state", "Journey test saved"); }
+await end();

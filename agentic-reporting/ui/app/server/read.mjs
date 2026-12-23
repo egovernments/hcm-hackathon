@@ -23,6 +23,7 @@ import { applyRange, isRange, rangeOf, withRange } from "../../../services/share
 import { mineOf } from "./mine.mjs";
 import { ours } from "./ours.mjs";
 import { fromModel, mayRead } from "../src/superset/draft.ts";
+import { onlyThere, plain } from "../src/superset/plain.ts";
 import { canDraw } from "../src/read/map.mjs";
 import { KINDS, REASONS, STATUS, WORD, makeFacts, n, pct } from "../src/read/facts.mjs";
 import { anomalyCard, DAILY, askBox, campaignPicture, campaignsPage, day, firstFigure, firstPlaces, allChecks, frame, messagePage, moment, partList, placeHref, placePage, reportPage, shortSpan, span, unread } from "../src/read/html.mjs";
@@ -340,7 +341,7 @@ async function find(id, r) {
   }
   else throw new Say(404, "There is no such report for you", "It may not exist, or your area had no part in it. Check the address, or open one of the completed campaigns.");
   const camp = campOf(spec); await labels(r); const about = aboutOf(spec, scoped.spec.sections, camp.name), figures = scoped.spec.sections.filter((s) => ["value", "breakdown", "series"].includes(s.query?.kind) && !s.data && s.show !== "text");
-  return { title: (id.startsWith("d_") ? "Draft: " : "") + titleOf(spec, camp.name), campaign: camp, area: areaOf(spec), spec, ...about, places: most(figures.map(placesOf)) ?? [], sections: scoped.spec.sections, notes: scoped.notes ?? [], edit, ...more };
+  return { title: (id.startsWith("d_") ? "Draft: " : "") + titleOf(spec, camp.name), campaign: camp, area: areaOf(spec), spec, ...about, places: most(figures.map(placesOf)) ?? [], sections: scoped.spec.sections.filter((s) => !onlyThere(s)).map(plain), notes: scoped.notes ?? [], edit, ...more };
 }
 /** The version that was the latest at that moment. */
 async function versionAt(id, at, r) { const { versions = [] } = await ask(r.who, `/reports/${id}/versions`).catch(() => ({})); return versions.filter((v) => v.at <= at).map((v) => v.version).sort((a, b) => b - a)[0] ?? null; }

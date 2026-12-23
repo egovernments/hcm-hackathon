@@ -5,6 +5,7 @@ import { Body, MAP_H, MAP_MIN, MapRoom, Paper, scopeLine, type Focus } from "./B
 import { areaOf, closedWords, day, extrasFor, filterWords, forAudience, limitsOf, low, periodWords, unwritten, usePack, useSection } from "./lib";
 import { type Covers, useApp } from "./store";
 import { Grip } from "./icons";
+import { DRAFTED, isDrafted } from "./superset/plain";
 import type { Query, Section, Spec } from "./types";
 
 export const GEO = { portrait: { w: 794, h: 1123 }, landscape: { w: 1123, h: 794 } };
@@ -163,7 +164,7 @@ function Sec({ waiting, section: s, shown, spec, mode, selected, going, splits, 
       </div>
       <Guard k={JSON.stringify([s.show, s.query])} of={data.result}>{s.hidden && s.hidden !== "wait" ? <div className="empty"><strong>{closedWords(s)[0]}</strong> {closedWords(s)[1]}</div> : <Body section={s} spec={spec} data={data} live={mode !== "thumb"} splits={splits} breaks={breaks}
         onFocus={mode === "thumb" || !on.onSelect ? undefined : (f) => on.onSelect?.(s.id, f)} onQuery={edit ? (q) => on.onQuery?.(shown.id, { ...shown.query, measure: q.measure, measures: q.measures, dimension: q.dimension }) : undefined} />}</Guard>
-      {s.note && <p className="sec-note">{s.note}</p>}
+      {s.note ? <p className="sec-note">{s.note}</p> : edit && isDrafted(s) && <p className="sec-note">{DRAFTED}</p>}
       {edit && s.off && <p className="sec-note warn">Taken off for the map: {[...s.off.filters.map((f) => filterWords(pack, f)), ...(s.off.time ? [low(periodWords(s.off.time))] : [])].join(", ")}. The figures are now about more records. <button type="button" className="link" onClick={(e) => { e.stopPropagation(); on.onPutBack?.(s.id); }}>Undo</button></p>}
       {limitsOf(data.notNarrowed).length > 0 && <p className="sec-note warn">Not limited to {limitsOf(data.notNarrowed).map((f) => filterWords(pack, f)).join(", ")}: these records don't carry that detail.</p>}
     </section>

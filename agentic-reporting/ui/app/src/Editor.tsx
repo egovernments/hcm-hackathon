@@ -33,7 +33,10 @@ export function Editor({ start, savedStart, fresh, send, onHome, onDraft, onKeep
   const geo = GEO[spec.orientation ?? "portrait"], scale = printing || phone ? 1 : zoom ?? fit;
   const say = app.toast, mine = saved?.right !== "view", [reach, setReach] = useState(false), seen = useRef(false), maySend = mayAny("share") && reach; // someone else's report: saving makes a copy
 
-  useEffect(() => { if (dirty && (h.canUndo || !fresh)) onDraft(spec); }, [spec]);
+  // What was just saved is no draft. What was typed while it was being saved still is.
+  const latest = useRef(spec), justSaved = useRef<string | null>(null); latest.current = spec;
+  useEffect(() => { const done = justSaved.current; justSaved.current = null; if (done !== null && done === JSON.stringify(spec)) { setClean(spec); return; } if (dirty && (h.canUndo || !fresh)) onDraft(spec); }, [spec]);
+  const kept = (s: Saved, given: Spec, p: Partial<Spec>) => { const same = latest.current === given; justSaved.current = same ? JSON.stringify({ ...given, ...p }) : null; h.amend(p); setSaved(s); setClean(same ? null : s.spec); if (same) onDraft(null); };
   useEffect(() => { onKeep(spec, saved); }, [spec, saved]);
   useEffect(() => { if (partnerRole && spec.audience !== "partner") h.change((s) => wholeFor(pack, { ...s, audience: "partner" })); }, [partnerRole]);
   useEffect(() => { const el = desk.current!; const o = new ResizeObserver(() => { setWide(el.clientWidth - 16); setFit(Math.max(.35, Math.min(1.2, (el.clientWidth - 56) / geo.w))); }); o.observe(el); return () => o.disconnect(); }, [geo.w]);
@@ -106,7 +109,7 @@ export function Editor({ start, savedStart, fresh, send, onHome, onDraft, onKeep
   const doSave = async (title: string, note: string, answers: string, template: boolean) => {
     const out = { ...spec, title, ...(template ? { subtitle: answers } : {}) };
     const s = await save(app, out, note, template ? { template } : { ...(mine ? { id: saved?.id, version: saved?.version, was: saved?.spec.audience } : {}), gone: partsGone.map((x) => x.id) });
-    if (!template) { h.amend({ title, id: s.id }); setSaved(s); setClean(null); setTimeout(() => setCleanNow.current = true); onDraft(null); history.replaceState(null, "", "#/report/" + s.id); }
+    if (!template) { kept(s, spec, { title, id: s.id }); history.replaceState(null, "", "#/report/" + s.id); }
     setDlg(""); say(template ? `Saved as a template: "${title}". Find it under Reports, where you can ask for approval` : s.where === "browser" ? `Saved in ${where.peek() === "account" ? "your account" : "this browser"}` : spec.audience === "partner" && partsGone.length ? "Saved: the partner version, without the parts partners don't get" : `Saved. Version ${s.version}`);
     return s;
   };
@@ -117,8 +120,7 @@ export function Editor({ start, savedStart, fresh, send, onHome, onDraft, onKeep
       add: (l, after) => { const made = l.map((s) => ({ ...clone(s), id: uid() }) as Section); h.change((x) => { const i = after ? x.sections.findIndex((s) => s.id === after) : -1, o = [...x.sections]; o.splice(i < 0 ? o.length : i + 1, 0, ...made); return { ...x, sections: o }; }); return made.map((s) => s.id); } };
   }, [spec, scoped, saved, sel, h]);
   useEffect(() => () => { openReport.value = null; }, []);
-  const setCleanNow = useRef(false);
-  useEffect(() => { if (setCleanNow.current || (saved && clean === null && saved.spec.title === spec.title && spec.id === saved.id)) { setCleanNow.current = false; setClean(spec); } }, [spec, saved]);
+  useEffect(() => { if (saved && clean === null && justSaved.current === null && saved.spec.title === spec.title && spec.id === saved.id) setClean(spec); }, [spec, saved]);
   // The reading page: the saved report when nothing changed since, else the draft, which that page finds where it is kept. The new tab opens at once, because a browser allows that only right after a tap.
   const asReader = async () => {
     if (saved?.where === "service" && !dirty) { open_(readerUrl(saved.id)); return; }
@@ -127,7 +129,7 @@ export function Editor({ start, savedStart, fresh, send, onHome, onDraft, onKeep
     if (tab) { tab.opener = null; tab.location.replace(readerUrl("draft")); } else location.href = readerUrl("draft");
   };
   const open_ = (u: string) => { if (!window.open(u, "_blank")) location.href = u; };
-  const ensureSaved = async (titles?: string[]) => { if (mine && saved && !dirty && saved.where === "service") return saved; const s = await save(app, spec, saved ? "Saved before sharing" : "First version", { id: mine && saved?.where === "service" ? saved.id : undefined, version: mine ? saved?.version : undefined, titles, was: saved?.spec.audience, gone: partsGone.map((x) => x.id) }); h.amend({ id: s.id }); setSaved(s); setClean(null); setCleanNow.current = true; onDraft(null); return s; };
+  const ensureSaved = async (titles?: string[]) => { if (mine && saved && !dirty && saved.where === "service") return saved; const s = await save(app, spec, saved ? "Saved before sharing" : "First version", { id: mine && saved?.where === "service" ? saved.id : undefined, version: mine ? saved?.version : undefined, titles, was: saved?.spec.audience, gone: partsGone.map((x) => x.id) }); kept(s, spec, { id: s.id }); return s; };
   const doExport = async (f: string, label: string) => { setMenu(null); setBusy(label); try { const r = await exportFile(app, spec, f); say(`${label} ready: ${r.name}`); } catch (e: any) { say(e.message); } setBusy(""); };
   const print = () => { setMenu(null); setSel(null); setPrinting(true); setTimeout(() => { window.print(); setPrinting(false); }, 350); };
   // Printing from the browser's own menu: the page has to be at its real size before the browser reads it.
