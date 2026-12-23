@@ -128,7 +128,7 @@ def test_rows_come_in_pages(client: TestClient, plan_id: str) -> None:
 @pytest.mark.parametrize(
     ("name", "data", "file_type", "reason"),
     [
-        ("photo_of_register.jpg", b"\xff\xd8\xff\xe0", None, "Only .csv and .xlsx are supported"),
+        ("photo_of_register.jpg", b"\xff\xd8\xff\xe0", None, "Only .csv, .tsv, .txt and .xlsx are supported"),
         ("renamed_photo.xlsx", b"\xff\xd8\xff\xe0", "xlsx", "damaged or password-protected"),
         ("nothing.csv", b"", "csv", "The file is empty"),
         ("blank.csv", b",,\n , \n", "csv", "The file is empty"),
@@ -281,6 +281,14 @@ def test_formula_without_result_raises_a_warning_until_replaced(client: TestClie
     [closed] = client.get(f"/microplans/{plan_id}/issues").json()
     assert (closed["status"], closed["decided_by"]) == ("accepted", "engine")
     assert closed["decision_note"] == "The file was replaced by fixed.xlsx"
+
+
+def test_unicode_text_from_excel_is_stored_like_a_csv(client: TestClient, plan_id: str) -> None:
+    data = "Village\tPopulation\r\nDembé\t600\r\n".encode("utf-16")
+    file = upload(client, plan_id, "plan.txt", data)
+    assert (file["status"], file["file_type"]) == ("opened", "csv")
+    rows = client.get(f"/microplans/{plan_id}/sheets/{file['sheets'][0]['id']}/rows").json()["rows"]
+    assert rows[1]["raw_cells"] == {"A": "Dembé", "B": "600"}
 
 
 # ---------------------------------------------------------------- nothing half-saved

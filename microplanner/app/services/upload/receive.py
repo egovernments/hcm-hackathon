@@ -28,7 +28,7 @@ from app.adapters.db.models import (
     UploadedFile,
 )
 from app.adapters.db.session import undo_on_failure
-from app.adapters.file_readers import RawSheet, ReadLimits, UnreadableFileError, is_supported, read_bytes
+from app.adapters.file_readers import RawSheet, ReadLimits, UnreadableFileError, file_type_of, read_bytes
 from app.adapters.storage import FileStore
 from app.core.config import Settings
 from app.core.errors import ConflictError, InvalidInputError, NotFoundError, TooLargeError
@@ -69,7 +69,8 @@ def receive_file(
     file_id = row_id("uf")
     name = _clean_name(original_name)
     sheets, error = _open(file_id, name, data, ReadLimits.from_settings(settings))
-    file_type = FileType(PurePath(name).suffix.lower().lstrip(".")) if is_supported(name) else None
+    supported = file_type_of(name)
+    file_type = FileType(supported) if supported else None
     sha256 = sha256_bytes(data)
     duplicate = first_file_with(session, microplan_id, sha256)
     file = UploadedFile(

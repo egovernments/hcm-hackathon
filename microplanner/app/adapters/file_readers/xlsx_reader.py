@@ -104,6 +104,7 @@ def _read_sheets(file_id: str, data: bytes, limits: ReadLimits) -> list[RawSheet
 
 
 class XlsxReader:
+    file_type: ClassVar[str] = "xlsx"
     extensions: ClassVar[tuple[str, ...]] = (".xlsx",)
 
     def read(self, file_id: str, name: str, data: bytes, limits: ReadLimits) -> list[RawSheet]:

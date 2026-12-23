@@ -92,6 +92,7 @@ class RowCollector:
 
 
 class FileReader(Protocol):
+    file_type: ClassVar[str]  # stored in uploaded_file.file_type
     extensions: ClassVar[tuple[str, ...]]
 
     def read(self, file_id: str, name: str, data: bytes, limits: ReadLimits) -> list[RawSheet]:

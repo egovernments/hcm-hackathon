@@ -27,7 +27,7 @@ def upload_file(
     user: CurrentUser,
     replaces_file_id: ReplacesFileId = None,
 ) -> FileOut:
-    """One file per request (.csv or .xlsx).
+    """One file per request (.csv, .tsv, .txt or .xlsx).
 
     A file that cannot be opened is recorded too: the answer is still 201, with ``status: "failed"`` and
     ``error_message``. Over the size limit: 413, and nothing is recorded.

@@ -1,11 +1,17 @@
-"""CSV -> one RawSheet named after the file.
+"""CSV and other text tables -> one RawSheet named after the file.
 
-Excel writes CSVs in two encodings ("CSV UTF-8" and the older Windows one) and, depending on the
-computer's region, with ``,`` or ``;`` between the cells. All four combinations are read.
+What Excel writes, and what is read here:
+
+* CSV in two encodings ("CSV UTF-8" and the older Windows one), with ``,`` or ``;`` between the cells,
+  depending on the computer's region
+* "Text (Tab delimited)" and "Unicode Text": ``.txt`` with tabs, the second one in UTF-16
+
+The extension says little about the content (a ``.csv`` can hold tabs), so all of them are read the same way.
 """
 
 from __future__ import annotations
 
+import codecs
 import csv
 import io
 from itertools import islice
@@ -15,19 +21,22 @@ from typing import ClassVar
 from app.adapters.file_readers.base import RawSheet, ReadLimits, RowCollector, UnreadableFileError
 
 ENCODINGS = ("utf-8-sig", "cp1252")  # utf-8-sig also accepts plain UTF-8
-DELIMITERS = (",", ";")
+UTF16_MARKS = (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)
+DELIMITERS = (",", ";", "\t")
 DELIMITER_SAMPLE_ROWS = 30
 
 
 def _decode(data: bytes) -> str:
-    # Text never contains NUL bytes; photos, zip files and UTF-16 text do.
-    if b"\0" not in data:
-        for encoding in ENCODINGS:
-            try:
-                return data.decode(encoding)
-            except UnicodeDecodeError:
-                continue
-    raise UnreadableFileError('This is not a readable CSV file. Save it from Excel as "CSV UTF-8" or .xlsx.')
+    for encoding in ("utf-16",) if data.startswith(UTF16_MARKS) else ENCODINGS:
+        try:
+            text = data.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+        if "\0" not in text:  # photos and zip files have NUL characters, text never does
+            return text
+    raise UnreadableFileError(
+        'This is not a readable CSV or text file. Save it from Excel as "CSV UTF-8" or .xlsx.'
+    )
 
 
 def _delimiter(text: str) -> str:
@@ -45,7 +54,8 @@ def _delimiter(text: str) -> str:
 
 
 class CsvReader:
-    extensions: ClassVar[tuple[str, ...]] = (".csv",)
+    file_type: ClassVar[str] = "csv"
+    extensions: ClassVar[tuple[str, ...]] = (".csv", ".tsv", ".txt")
 
     def read(self, file_id: str, name: str, data: bytes, limits: ReadLimits) -> list[RawSheet]:
         sheet = PurePath(name).stem
@@ -55,5 +65,5 @@ class CsvReader:
             for row in csv.reader(io.StringIO(text, newline=""), delimiter=_delimiter(text)):
                 collector.add(list(row))
         except csv.Error as exc:
-            raise UnreadableFileError("This CSV file is damaged. Save it again and upload the copy.") from exc
+            raise UnreadableFileError("This file is damaged. Save it again and upload the copy.") from exc
         return [RawSheet(file_id=file_id, sheet=sheet, rows=collector.rows)]

@@ -28,11 +28,31 @@ def test_story_file_has_11_rows_and_8_columns() -> None:
 
 # ---------------------------------------------------------------- csv
 @pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig", "cp1252"])
-@pytest.mark.parametrize("delimiter", [",", ";"])
+@pytest.mark.parametrize("delimiter", [",", ";", "\t"])
 def test_csv_as_excel_writes_it(encoding: str, delimiter: str) -> None:
     text = "Village,Population\r\nDembé,600\r\n".replace(",", delimiter)
     [sheet] = _read("a.csv", text.encode(encoding))
     assert sheet.rows == [["Village", "Population"], ["Dembé", "600"]]
+
+
+@pytest.mark.parametrize("name", ["plan.txt", "plan.tsv", "plan.csv"])
+@pytest.mark.parametrize("mark, encoding", [(b"\xff\xfe", "utf-16-le"), (b"\xfe\xff", "utf-16-be")])
+def test_unicode_text_as_excel_writes_it(name: str, mark: bytes, encoding: str) -> None:
+    text = 'Health Area\tVillage\tPopulation\r\nHA Alpha\tDembé\t"1,200"\r\n'
+    [sheet] = _read(name, mark + text.encode(encoding))
+    assert sheet.sheet == "plan"
+    assert sheet.rows == [["Health Area", "Village", "Population"], ["HA Alpha", "Dembé", "1,200"]]
+
+
+def test_commas_in_a_tab_file_stay_in_their_cells() -> None:
+    text = "Village\tKm\tRemarks\nKalgoa 1\t1,5\tflooded, use boat; call, first\nKalgoa 2\t2,5\t\n"
+    [sheet] = _read("a.txt", text.encode())
+    assert sheet.rows[1] == ["Kalgoa 1", "1,5", "flooded, use boat; call, first"]
+
+
+def test_a_tab_in_a_comma_file_stays_in_its_cell() -> None:
+    [sheet] = _read("a.csv", b"Village,Remarks\nKalgoa 1,flooded\tuse boat\n")
+    assert sheet.rows[1] == ["Kalgoa 1", "flooded\tuse boat"]
 
 
 def test_decimal_commas_do_not_hide_the_semicolons() -> None:
@@ -46,9 +66,10 @@ def test_comma_file_may_contain_semicolons() -> None:
     assert sheet.rows[1] == ["Kalgoa 1", "flooded; use boat; call first"]
 
 
-def test_binary_file_named_csv_is_refused() -> None:
-    with pytest.raises(UnreadableFileError, match="not a readable CSV"):
-        _read("photo.csv", b"\xff\xd8\xff\xe0\x00\x10JFIF")
+@pytest.mark.parametrize("data", [b"\xff\xd8\xff\xe0\x00\x10JFIF", b"\xff\xfe\x00\x00a", b"\xff\xfeabc"])
+def test_binary_file_with_a_text_extension_is_refused(data: bytes) -> None:
+    with pytest.raises(UnreadableFileError, match="not a readable CSV or text file"):
+        _read("photo.csv", data)
 
 
 # ---------------------------------------------------------------- xlsx
@@ -104,7 +125,7 @@ def test_damaged_xlsx_is_refused(data: bytes) -> None:
 
 @pytest.mark.parametrize("name", ["photo_of_register.jpg", "macros.xlsm", "old.xls", "no_extension"])
 def test_other_file_types_are_refused(name: str) -> None:
-    with pytest.raises(UnreadableFileError, match=r"^Only \.csv and \.xlsx are supported$"):
+    with pytest.raises(UnreadableFileError, match=r"^Only \.csv, \.tsv, \.txt and \.xlsx are supported$"):
         _read(name, b"anything")
 
 
