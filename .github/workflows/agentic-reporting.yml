@@ -68,6 +68,7 @@ jobs:
         include:            # what each part installs, so that each keeps its own cache
           - part: ci
           - part: data
+            npm: agentic-reporting/platform/access/package-lock.json
           - part: field
           - part: engine
             npm: |

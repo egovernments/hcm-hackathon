@@ -13,9 +13,11 @@ case "${1:-}" in
 ci)
   node --test ci/test/*.test.mjs ;;
 data)
+  npm ci --prefix platform/access                # the check of what partners see reads the access policy with it
   node --test app/catalogue/anomalies.test.mjs app/catalogue/place-state.test.mjs app/catalogue/compare-years.test.mjs \
     app/catalogue/not-for-partners.test.mjs \
-    app/catalogue/lib.test.mjs ;;
+    app/catalogue/lib.test.mjs \
+    app/scripts/make-visibility.test.mjs ;;
 field)
   node --test platform/field/test/*.test.mjs ;;
 engine)
