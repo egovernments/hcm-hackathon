@@ -1,0 +1,261 @@
+/**
+ * The supervisor page. Every number comes from `/api/supervisor/*`; the page
+ * holds nothing until the passcode is accepted, and keeps the passcode in
+ * session storage only, so closing the tab signs out.
+ */
+import { buildingStyle, liveSummary, MISSED_WORDS, pointLabel, pointStyle, revisitText, targetLabel, targetStatus, targetText, telHref, workerLabel, } from './view.js';
+const KEY = 'dastak-supervisor-passcode';
+const HEADER = 'x-supervisor-passcode';
+const $ = (id) => document.getElementById(id);
+function passcode() {
+    return sessionStorage.getItem(KEY) ?? '';
+}
+class SignedOut extends Error {
+}
+async function api(path) {
+    const response = await fetch(path, { headers: { [HEADER]: passcode() }, cache: 'no-store' });
+    if (response.status === 401)
+        throw new SignedOut();
+    if (!response.ok)
+        throw new Error(`HTTP ${response.status}`);
+    return (response.status === 204 ? null : await response.json());
+}
+function el(tag, text, className) {
+    const node = document.createElement(tag);
+    if (text !== undefined)
+        node.textContent = text;
+    if (className)
+        node.className = className;
+    return node;
+}
+// ---------------------------------------------------------------------------
+// Sign in
+// ---------------------------------------------------------------------------
+function showLogin(message = '') {
+    stopLive();
+    $('tabs').hidden = true;
+    for (const id of ['live', 'day', 'coverage'])
+        $(id).hidden = true;
+    $('login').hidden = false;
+    $('login-error').textContent = message;
+    $('passcode').focus();
+}
+async function signIn(event) {
+    event.preventDefault();
+    sessionStorage.setItem(KEY, $('passcode').value);
+    try {
+        await api('/api/supervisor/session');
+    }
+    catch (err) {
+        sessionStorage.removeItem(KEY);
+        return showLogin(err instanceof SignedOut ? 'Wrong passcode.' : 'Could not reach Dastak. Try again.');
+    }
+    $('passcode').value = '';
+    $('login').hidden = true;
+    $('tabs').hidden = false;
+    select('live');
+}
+function handle(err, status) {
+    if (err instanceof SignedOut) {
+        sessionStorage.removeItem(KEY);
+        showLogin('Signed out. Enter the passcode again.');
+    }
+    else {
+        status.textContent = 'Could not load. Will try again.';
+    }
+}
+// ---------------------------------------------------------------------------
+// Tabs
+// ---------------------------------------------------------------------------
+const TABS = [
+    { tab: 'tab-live', panel: 'live' },
+    { tab: 'tab-day', panel: 'day' },
+    { tab: 'tab-map', panel: 'coverage' },
+];
+function select(panel) {
+    for (const t of TABS) {
+        const on = t.panel === panel;
+        $(t.tab).setAttribute('aria-selected', String(on));
+        $(t.tab).tabIndex = on ? 0 : -1;
+        $(t.panel).hidden = !on;
+    }
+    if (panel === 'live')
+        startLive();
+    else
+        stopLive();
+    if (panel === 'day' || panel === 'coverage')
+        void loadDay();
+}
+function wireTabs() {
+    TABS.forEach((t, i) => {
+        $(t.tab).addEventListener('click', () => select(t.panel));
+        $(t.tab).addEventListener('keydown', (event) => {
+            const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+            if (!step)
+                return;
+            const next = TABS[(i + step + TABS.length) % TABS.length];
+            $(next.tab).focus();
+            select(next.panel);
+        });
+    });
+}
+// ---------------------------------------------------------------------------
+// Live
+// ---------------------------------------------------------------------------
+let liveTimer;
+function stopLive() {
+    if (liveTimer !== undefined)
+        window.clearTimeout(liveTimer);
+    liveTimer = undefined;
+}
+function startLive() {
+    stopLive();
+    void refreshLive();
+}
+function liveCard(item) {
+    const card = el('article', undefined, `card ${item.critical ? 'critical' : 'warning'}`);
+    const head = el('div', undefined, 'card-head');
+    head.append(el('strong', workerLabel(item.workerId)), el('span', item.time, 'meta'), el('span', `${item.kind === 'skip' ? 'Skip' : 'Visit'} ${item.shortId}`, 'meta'), el('span', item.critical ? 'Critical' : 'Check', `badge ${item.critical ? 'critical' : 'warning'}`));
+    const list = el('ul', undefined, 'flags');
+    for (const flag of item.flags)
+        list.append(el('li', flag.words, flag.severity));
+    const href = telHref(item.phone);
+    let call;
+    if (href) {
+        const link = el('a', 'Call worker', 'action');
+        link.href = href;
+        call = link;
+    }
+    else {
+        const button = el('button', 'Call worker', 'action');
+        button.type = 'button';
+        button.disabled = true;
+        button.title = 'No phone number for this worker in config';
+        call = el('span');
+        call.append(button, el('span', ' No phone number in config', 'meta'));
+    }
+    card.append(head, list, call);
+    return card;
+}
+async function refreshLive() {
+    let wait = 30;
+    try {
+        const answer = await api('/api/supervisor/live');
+        wait = answer.refreshSeconds;
+        $('live-summary').textContent = liveSummary(answer.items);
+        $('live-list').replaceChildren(...answer.items.map(liveCard));
+        $('live-updated').textContent = `Updated ${new Date().toLocaleTimeString()}`;
+    }
+    catch (err) {
+        handle(err, $('live-updated'));
+        if (err instanceof SignedOut)
+            return;
+    }
+    if (!$('live').hidden)
+        liveTimer = window.setTimeout(() => void refreshLive(), wait * 1000);
+}
+// ---------------------------------------------------------------------------
+// End of day and map
+// ---------------------------------------------------------------------------
+let map = null;
+let overlay = null;
+function renderDay(answer) {
+    $('targets').replaceChildren(...answer.targets.map((line) => {
+        const row = el('tr');
+        const status = targetStatus(line);
+        const cell = el('td');
+        if (status)
+            cell.append(el('span', status, `badge ${line.met ? 'ok' : 'critical'}`));
+        row.append(el('th', targetLabel(line.key)), el('td', String(line.value), 'num'), el('td', targetText(line)), cell);
+        row.firstElementChild.setAttribute('scope', 'row');
+        return row;
+    }));
+    const { counts } = answer;
+    const extra = [`${counts['flags'] ?? 0} flags in all.`];
+    if (counts['notFiled'])
+        extra.push(`${counts['notFiled']} visit(s) analysed but never filed.`);
+    $('day-extra').textContent = extra.join(' ');
+    $('revisit').value = revisitText(answer.day, answer.revisit);
+    renderMap(answer);
+}
+function renderMap(answer) {
+    const { map: data } = answer;
+    $('map-summary').textContent =
+        `${data.points.length} doors on ${answer.day} · ${data.missedBuildings} buildings with no door within ${data.radiusM} m`;
+    $('map-source').textContent =
+        data.buildingsSource === 'overpass'
+            ? 'Buildings: OpenStreetMap, live'
+            : data.buildingsSource === 'cached file'
+                ? 'Buildings: OpenStreetMap, cached copy'
+                : 'Buildings unavailable';
+    if (typeof L === 'undefined') {
+        $('map-source').textContent += ' · map library did not load';
+        return;
+    }
+    if (!map) {
+        map = L.map($('map')).setView(data.center, data.zoom);
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+        }).addTo(map);
+    }
+    if (overlay)
+        map.removeLayer(overlay);
+    overlay = L.layerGroup();
+    overlay.addLayer(L.geoJSON(data.buildings, {
+        style: (feature) => buildingStyle(Boolean(feature.properties.missed)),
+        onEachFeature: (feature, layer) => {
+            if (feature.properties.missed)
+                layer.bindTooltip(MISSED_WORDS);
+        },
+    }));
+    for (const point of data.points) {
+        overlay.addLayer(L.circleMarker([point.lat, point.lng], { ...pointStyle(point) }).bindTooltip(pointLabel(point)));
+    }
+    overlay.addTo(map);
+    if (!$('coverage').hidden)
+        window.setTimeout(() => map?.invalidateSize(), 0);
+}
+async function loadDay() {
+    const input = $('day-date');
+    $('day-status').textContent = 'Loading…';
+    try {
+        // No date yet: the server picks today in the campaign's own time zone.
+        const query = input.value ? `?date=${encodeURIComponent(input.value)}` : '';
+        const answer = await api(`/api/supervisor/day${query}`);
+        input.value = answer.day;
+        renderDay(answer);
+        $('day-status').textContent = '';
+    }
+    catch (err) {
+        handle(err, $('day-status'));
+    }
+}
+async function copyRevisit() {
+    const text = $('revisit').value;
+    try {
+        await navigator.clipboard.writeText(text);
+    }
+    catch {
+        // No clipboard API (plain http): select the text so a long-press copies it.
+        $('revisit').select();
+        document.execCommand('copy');
+    }
+    $('copy-status').textContent = 'Copied.';
+    window.setTimeout(() => ($('copy-status').textContent = ''), 3000);
+}
+// ---------------------------------------------------------------------------
+$('login').addEventListener('submit', (event) => void signIn(event));
+$('day-reload').addEventListener('click', () => void loadDay());
+$('day-date').addEventListener('change', () => void loadDay());
+$('copy').addEventListener('click', () => void copyRevisit());
+wireTabs();
+if (passcode()) {
+    void api('/api/supervisor/session').then(() => {
+        $('tabs').hidden = false;
+        select('live');
+    }, () => showLogin());
+}
+else {
+    showLogin();
+}

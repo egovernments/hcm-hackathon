@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-const WEB = ['camera', 'evidence', 'visit', 'voice'];
+const WEB = ['camera', 'evidence', 'visit', 'voice', 'supervisor'];
 
 /** Each module and the files that hold its tests, relative to dastak/. */
 const SUITES = {
@@ -20,6 +20,7 @@ const SUITES = {
   camera: ['web/camera/tests/*.test.js'],
   visit: ['web/visit/*.test.js'],
   evidence: ['web/evidence/tests/*.test.js'],
+  supervisor: ['web/supervisor/*.test.js'],
 };
 
 /**

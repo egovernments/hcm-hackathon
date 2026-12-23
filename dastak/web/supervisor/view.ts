@@ -1,0 +1,159 @@
+/**
+ * Pure helpers for the supervisor page: words, styles and links, with no DOM.
+ * The wire types mirror `server/supervisor/report.ts`.
+ */
+
+export interface Flag {
+  code: string;
+  severity: 'critical' | 'warning';
+  words: string;
+}
+
+export interface LiveItem {
+  visitId: string;
+  shortId: string;
+  kind: 'visit' | 'skip';
+  workerId: string;
+  time: string;
+  critical: boolean;
+  flags: Flag[];
+  phone: string | null;
+}
+
+export interface LiveAnswer {
+  day: string;
+  refreshSeconds: number;
+  items: LiveItem[];
+}
+
+export interface TargetLine {
+  key: string;
+  value: number;
+  min?: number;
+  max?: number;
+  met: boolean | null;
+}
+
+export interface MapPoint {
+  shortId: string;
+  kind: 'visit' | 'skip';
+  time: string;
+  lat: number;
+  lng: number;
+  flagged: boolean;
+  critical: boolean;
+}
+
+export interface BuildingFeature {
+  type: 'Feature';
+  properties: { id: string; missed?: boolean };
+  geometry: { type: 'Polygon'; coordinates: number[][][] };
+}
+
+export interface DayAnswer {
+  day: string;
+  counts: Record<string, number>;
+  targets: TargetLine[];
+  revisit: string[];
+  live: LiveItem[];
+  map: {
+    center: [number, number];
+    zoom: number;
+    points: MapPoint[];
+    buildings: { type: 'FeatureCollection'; features: BuildingFeature[] };
+    buildingsSource: string;
+    missedBuildings: number;
+    radiusM: number;
+  };
+}
+
+const LABELS: Record<string, string> = {
+  visits: 'Visits',
+  households: 'New households',
+  childrenDosed: 'Children dosed',
+  referrals: 'Referrals',
+  skips: 'Skips',
+  flaggedVisits: 'Flagged visits',
+};
+
+export function targetLabel(key: string): string {
+  return LABELS[key] ?? key;
+}
+
+/** "at least 25", "at most 3", "between 2 and 5", or "no target". */
+export function targetText(line: TargetLine): string {
+  if (line.min !== undefined && line.max !== undefined) return `between ${line.min} and ${line.max}`;
+  if (line.min !== undefined) return `at least ${line.min}`;
+  if (line.max !== undefined) return `at most ${line.max}`;
+  return 'no target';
+}
+
+export function targetStatus(line: TargetLine): 'On target' | 'Off target' | '' {
+  if (line.met === null) return '';
+  return line.met ? 'On target' : 'Off target';
+}
+
+/** A `tel:` link, or null when the number has nothing dialable in it. */
+export function telHref(phone: string | null): string | null {
+  const digits = (phone ?? '').replace(/[^\d+]/g, '');
+  return /\d{3,}/.test(digits) ? `tel:${digits}` : null;
+}
+
+/** "Worker w-12", or a plain statement when the phone sent no worker id. */
+export function workerLabel(workerId: string): string {
+  return workerId ? `Worker ${workerId}` : 'Worker not recorded';
+}
+
+/** The headline over the live list. */
+export function liveSummary(items: LiveItem[]): string {
+  if (items.length === 0) return 'No flagged visits today.';
+  const critical = items.filter((i) => i.critical).length;
+  const visits = items.length === 1 ? '1 flagged visit' : `${items.length} flagged visits`;
+  return critical ? `${visits}, ${critical} critical` : visits;
+}
+
+/** The text the Copy button puts on the clipboard. */
+export function revisitText(day: string, lines: string[]): string {
+  if (lines.length === 0) return `Revisit list for ${day}: nothing to revisit.`;
+  return [`Revisit list for ${day}:`, ...lines.map((line) => `- ${line}`)].join('\n');
+}
+
+export interface PointStyle {
+  radius: number;
+  color: string;
+  fillColor: string;
+  fillOpacity: number;
+  weight: number;
+}
+
+/** Visits green, skips blue; a flag adds a thick red (critical) or amber ring. */
+export function pointStyle(point: MapPoint): PointStyle {
+  const ring = point.critical ? '#b91c1c' : point.flagged ? '#b45309' : '#1e293b';
+  return {
+    radius: point.flagged ? 9 : 7,
+    color: ring,
+    fillColor: point.kind === 'skip' ? '#2563eb' : '#15803d',
+    fillOpacity: 0.9,
+    weight: point.flagged ? 4 : 1.5,
+  };
+}
+
+export function pointLabel(point: MapPoint): string {
+  const what = point.kind === 'skip' ? 'Skip' : 'Visit';
+  const flag = point.critical ? ' (critical flag)' : point.flagged ? ' (flagged)' : '';
+  return `${point.time} ${what} ${point.shortId}${flag}`;
+}
+
+export const MISSED_WORDS = 'Possibly missed: people may live here';
+
+export function buildingStyle(missed: boolean): {
+  color: string;
+  weight: number;
+  fillColor: string;
+  fillOpacity: number;
+  dashArray?: string;
+} {
+  return missed
+    ? { color: '#c2410c', weight: 2, fillColor: '#fb923c', fillOpacity: 0.45, dashArray: '4 3' }
+    : { color: '#64748b', weight: 1, fillColor: '#cbd5e1', fillOpacity: 0.35 };
+}

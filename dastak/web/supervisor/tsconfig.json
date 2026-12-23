@@ -1,0 +1,21 @@
+{
+  "//": "Emits this folder only. tsconfig.check.json does the real type check.",
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM"],
+    "types": [],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "rootDir": ".",
+    "outDir": ".",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": true,
+    "noResolve": true,
+    "noCheck": true
+  },
+  "include": ["*.ts"],
+  "exclude": []
+}
