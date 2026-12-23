@@ -14,6 +14,8 @@ import { fileURLToPath } from "node:url";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 import { NO_DEMO, passOn } from "./access.mjs";
 import { NoOne, callData, whoAsks } from "./lens.mjs";
+import { askJson, asksOf } from "./ask-report.mjs";
+import { NotThis, closerMark, lookCloser } from "./drill.mjs";
 import { untimed } from "../src/untimed.mjs";
 import { lowActivityOf, withRecords, withoutZeros } from "./missing.mjs";
 import { whereStarted } from "../src/read/started.mjs";
@@ -373,15 +375,16 @@ async function readPage(id, rest, r, u) {
   const stale = source.stale ? moment(source.at) : "", link = p === root ? base : placeHref(base, p);
   const { sent, was } = compare(report.sent, report.campaign, F, root, report.sections);
   const asking = { name: p.name || "All areas", dates: span(F.data.from, F.data.upTo), questions: F.questions(p), changed: p === root && sent?.kind === "changed" && sent.now !== sent.then ? `The share of the target was ${sent.then} when this was sent. Today it is ${sent.now}. Answers use today's figures.` : "" };
+  if (u.searchParams.has("drill")) return { json: await lookCloser({ F, p, root, report, scope, readAt: source.at, time: scope?.from ? timeOf(scope) : undefined, asked: u.searchParams.get("drill") || "places", questions: (q) => questions(q, LATER, r.key) }).catch((e) => { throw e instanceof NotThis ? new Say(e.status, "This can't be opened here", e.message) : e; }) };
   if (u.searchParams.has("ask")) return { json: askJson(report, r, p, root, asking, report.spec ? null : asSpec(report, F, p, F.partner, p === root ? await also : null)) };
   report.asks = asksOf(report, r, p === root ? base : placeHref(base, p), asking);
-  if (p !== root) return { title: `${p.name}, ${report.title}`, stale, link, ask: askBox(report), body: placePage({ F, p, root, base, here: link, order, report, source, was, cover: await coverOf(F, p, report.campaign, r), parts: await partsFor(p, report, r, source, F.partner) }) };
+  if (p !== root) return { title: `${p.name}, ${report.title}`, stale, link, ask: askBox(report), body: closerMark(F, p, base) + placePage({ F, p, root, base, here: link, order, report, source, was, cover: await coverOf(F, p, report.campaign, r), parts: await partsFor(p, report, r, source, F.partner) }) };
   // Before the data left places with no target out of its own share, a file could say another number than this page. Then the button says so.
   report.files = await may; const all = root.outside === undefined && root.target && report.sections.some((s) => [s.query?.measure, ...(s.query?.measures ?? [])].includes(F.K.share)) ? root.treated / root.target : null;
   if (report.spec && all !== null && pct(all) !== pct(F.counted(root).share)) report.fileNote = `It also counts places with no target, so its share is ${pct(all)}.`;
   const { seen, res, w } = await partsOf(report, r, root, source.data.upTo);
   const notes = report.notes.slice(0, 3).concat(seen.length < report.sections.length ? ["Some parts hold figures from outside your area, so they are left out."] : []);
-  return { title: [F.answer(p), report.title].join(" "), stale, link, ask: askBox(report), body: reportPage({ F, p, base, here: link, order, report, lead: leadOf(seen, res, F, p), parts: partList(seen, res, { ...w, partner: F.partner }), also: (await also)?.card, cover: await coverOf(F, p, report.campaign, r), notes, source, sent, was }) };
+  return { title: [F.answer(p), report.title].join(" "), stale, link, ask: askBox(report), body: closerMark(F, p, base) + reportPage({ F, p, base, here: link, order, report, lead: leadOf(seen, res, F, p), parts: partList(seen, res, { ...w, partner: F.partner }), also: (await also)?.card, cover: await coverOf(F, p, report.campaign, r), notes, source, sent, was }) };
 }
 /** Coverage of the whole target and coverage where the campaign has started, over the whole campaign and in the last cycle: only when some of it hasn't started.
     `word` goes beside the status, so a low share that comes from work not yet begun doesn't read as a judgement. */
@@ -396,22 +399,6 @@ async function coverOf(F, p, campaign, r) {
   } catch (e) { console.error("read: coverage where started:", e.message); return null; }
 }
 /** The parts of a saved report, cut to one place in it. Words and brought figures are about the whole report, and a part about another place stays out. */
-// ---- ask about this report. The chat is the app's own (src/read/ask.tsx), built with it; without that build the page has no button.
-const DIST = process.env.DIST ? path.resolve(process.env.DIST) : path.resolve(here, "../dist"); let built = { at: 0, script: "" };
-function askScript() {
-  const f = path.join(DIST, ".vite/manifest.json"); try { const at = statSync(f).mtimeMs; if (built.at !== at) { const e = JSON.parse(readFileSync(f, "utf8"))["src/read/ask.tsx"]; built = { at, script: e?.file ? "/" + e.file : "" }; } } catch { built = { at: 0, script: "" }; } return built.script;
-}
-const NOTE = "Answers use today's figures.";
-function asksOf(report, r, here, a) {
-  const script = askScript(); if (!script) return null; if (!r.known) return { signIn: "/auth/login?next=" + encodeURIComponent(here) };
-  return { script, url: here + (here.includes("?") ? "&" : "?") + "ask", questions: a.questions, note: report.sent || report.old ? NOTE : "" };
-}
-/** What the panel needs: the report as it is here, cut to the place on the page. The assistant applies the person's own limits again. */
-function askJson(report, r, p, root, a, made) {
-  const at = p === root && report.spec ? null : p.path.split("/").filter(Boolean).map((value, i) => ({ dimension: PLACES[i], op: "eq", value })), spec = report.spec ?? made;
-  const filters = (spec.filters ?? []).filter((f) => !at || !PLACES.includes(f.dimension)).concat(at ?? []), whole = [report.campaign.name, a.name, a.dates].filter(Boolean).join(" · ");
-  return { me: r.me.id, key: `${report.saved ?? report.campaign.id}${p === root ? "" : "/" + p.path}`, savedId: report.saved ?? null, spec: { ...spec, id: report.saved ?? "", campaign: spec.campaign || report.campaign.name, filters }, canEdit: !!report.saved && !report.old && p === root && ["own", "edit"].includes(report.right), label: whole, questions: a.questions, edit: report.edit, note: report.sent || report.old ? NOTE : "", changed: a.changed };
-}
 /** The parts of a saved report, cut to one place in it. Words and brought figures are about the whole report, and a part about another place stays out. */
 async function partsFor(p, report, r, source, partner) {
   if (!report.spec) return [];
@@ -522,13 +509,13 @@ const size = (b) => b < 1e6 ? Math.max(1, Math.round(b / 1000)) + " KB" : (b / 1
 let style = { at: 0, text: "" };
 /** Only the tokens the DIGIT look needs, put in the page itself. The three fonts come later and the page doesn't wait for them. */
 function css() {
-  const files = [path.join(shared, "tokens.css"), path.join(own, "../frame/frame.css"), path.join(own, "../frame/map.css"), path.join(own, "read.css"), path.join(own, "completed.css"), path.join(own, "page.js")], at = Math.max(...files.map((f) => statSync(f).mtimeMs));
+  const files = [path.join(shared, "tokens.css"), path.join(own, "../frame/frame.css"), path.join(own, "../frame/map.css"), path.join(own, "read.css"), path.join(own, "completed.css"), path.join(own, "page.js"), path.join(own, "drill-page.js")], at = Math.max(...files.map((f) => statSync(f).mtimeMs));
   if (style.at !== at) {
-    const [tokens, bar, map, mine, part, js] = files.map((f) => readFileSync(f, "utf8"));
+    const [tokens, bar, map, mine, part, ...js] = files.map((f) => readFileSync(f, "utf8"));
     const faces = (tokens.match(/@font-face\{[^}]*\}/g) ?? []).filter((f) => /roboto-(latin-(400|700)|condensed-latin-700)/.test(f)).map((f) => f.replace(/url\("fonts\//g, 'url("/shared/fonts/'));
     const root = /:root \{[\s\S]*?\n\}/.exec(tokens)?.[0] ?? "", digit = /\[data-theme="digit"\] \{[\s\S]*?\n\}\n@media[^\n]*/.exec(tokens)?.[0] ?? "", parts = tokens.slice(tokens.indexOf("/* ---- The few shared parts"));
     const small = (s) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s*\n\s*/g, "").replace(/;\s+/g, ";").replace(/: +/g, ":").replace(/ \{ ?/g, "{");
-    style = { at, text: faces.join("") + small(root + digit + parts) + small(bar + map + mine + part), js: js.replace(/^\s*\/\/.*$/gm, "").replace(/\n\s*/g, "\n") };
+    style = { at, text: faces.join("") + small(root + digit + parts) + small(bar + map + mine + part), js: js.join("\n").replace(/^\s*\/\/.*$/gm, "").replace(/\n\s*/g, "\n") };
   }
   return style;
 }
@@ -602,7 +589,7 @@ export async function read(req, res, rest, u) {
     if (!(e instanceof Say)) console.error("read:", e);
     const s = e instanceof Say ? e : new Say(500, "Something went wrong on our side", "Try again in a minute. Your reports are safe.");
     if (res.headersSent) return res.end();
-    if (rest === "campaigns.json" || quick || rest.startsWith("files/")) return send(req, res, s.status, JSON.stringify({ error: s.message }), "application/json");
+    if (rest === "campaigns.json" || quick || rest.startsWith("files/") || u.searchParams.has("drill")) return send(req, res, s.status, JSON.stringify({ error: s.message }), "application/json");
     page(req, res, s.status, u, r, { title: s.title, body: messagePage(s.title, s.message) });
   }
 }

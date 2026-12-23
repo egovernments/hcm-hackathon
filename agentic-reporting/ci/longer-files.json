@@ -3,7 +3,7 @@
  "services/export/exporter/model.py": 1434,
  "services/share/engine.mjs": 1188,
  "platform/writer/tests/test_writer.py": 999,
- "ui/app/server/read.mjs": 994,
+ "ui/app/server/read.mjs": 973,
  "services/share/test/schedule.test.mjs": 930,
  "platform/writer/claims/src/claims/claims.ts": 697,
  "ui/app/src/read/test.mjs": 693,
