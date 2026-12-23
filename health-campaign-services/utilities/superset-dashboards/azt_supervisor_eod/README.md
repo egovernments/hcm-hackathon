@@ -117,7 +117,7 @@ Unzip both into `bundle/`.
 
 | Rule | Value |
 |---|---|
-| Campaign days | days with 1,000+ treatments; a gap of 30+ days starts a new round. Campaign days for this campaign come from activity, not from the project dates (which cover round 1 only). |
+| Campaign days | a fixed set of 15 days: the 5 days with the most treatments in each round (15–19 Feb 2025, 5–9 Sep 2025, 12–16 Feb 2026). Campaign days for this campaign come from activity, not from the project dates (which cover round 1 only). |
 | Team | `Team ` + the first 8 characters of the distributor's user id, as in the next-best-action job's cards. |
 | Daily target | health facility project's INDIVIDUAL target ÷ the facility's teams ÷ 4 days, on days 1–4 |
 | Times | India Standard Time (tenant `kb` is Karnataka) |

@@ -87,7 +87,8 @@ SELECT d.round_label AS round_label, d.cycle_no AS cycle_no, d.day_label AS day_
        sum(w.missed) OVER r AS missed_to_date,
        sum(w.missed_not_reached) OVER r AS missed_not_reached_to_date,
        sum(s.stock_issued) OVER r AS stock_issued_to_date,
-       sum(s.stock_returned) OVER r AS stock_returned_to_date
+       sum(s.stock_returned) OVER r AS stock_returned_to_date,
+       d.campaign_number AS campaign_number
 FROM teams AS tm
 INNER JOIN days AS d ON d.cycle_no = tm.cycle_no
 LEFT JOIN hf_teams AS hn ON hn.cycle_no = tm.cycle_no AND hn.hf_code = tm.hf_code

@@ -20,7 +20,8 @@ SELECT t.id AS task_id,
        t.quantity AS quantity,
        d.cycle_no AS cycle_no,
        d.campaign_day AS campaign_day,
-       d.event_date AS event_date
+       d.event_date AS event_date,
+       d.campaign_number AS campaign_number
 FROM analytics.project_task_entity AS t FINAL
 INNER JOIN analytics.su_azt_days AS d ON d.event_date = t.task_dates
 WHERE t.project_name = 'AZT' AND t.user_name != '' AND t.level_five_code != ''
