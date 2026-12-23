@@ -25,7 +25,7 @@ Airflow takes about a minute to answer.
 
 `docker compose -p hcm-report stop` keeps the data. `docker compose -p hcm-report down -v` deletes it; ask first.
 
-`schedule_dispatcher` is left out: the operation it calls is not built yet.
+`schedule_dispatcher` asks the service for due schedules every 5 minutes; set `REPORT_DISPATCH_CRON` on the `airflow` service to change that.
 
 ## Test
 

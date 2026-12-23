@@ -1,6 +1,6 @@
 # Report service: build plan
 
-Status: approved plan. Phases 0 and 1 are done. In Phase 2, steps 2.1 to 2.7 and 2.13 are done, and so are the run part of 2.8 and the no-model part of 2.11. Next: schedules and `_dispatch` (rest of 2.8), then 2.9 to 2.12. The design is in [DESIGN.md](DESIGN.md).
+Status: approved plan. Phases 0 and 1 are done. In Phase 2, steps 2.1 to 2.8 and 2.13 are done, and so are the no-model part of 2.11 and the notification feed of 2.12. Next: 2.9, then 2.10 and the rest of 2.11 and 2.12. The design is in [DESIGN.md](DESIGN.md).
 This plan replaces the staged plan in `../plan.md` and `../plan/` where they differ.
 
 ## Goal and order
@@ -89,7 +89,7 @@ Folder: `report-service/` (Maven, Java 25, Spring Boot 4.2, own Dockerfile).
 | 2.5 | Postgres metadata and migrations | — | Done |
 | 2.6 | Reports: preview, output planner, advisory, streamed CSV, XLSX and PDF, zip parts, download check | `backend/app/export.py` | Done |
 | 2.7 | File store port: Postgres adapter (local default), S3-compatible adapter; `egov-filestore` adapter against a stub | — | Done |
-| 2.8 | Airflow DAGs `report_generate` and `schedule_dispatcher`; run state read back | `../airflow/` | Runs done; schedules open |
+| 2.8 | Airflow DAGs `report_generate` and `schedule_dispatcher`; run state read back | `../airflow/` | Done |
 | 2.9 | Chat: `LlmGateway`, task profiles, scoped tools, action items, audited turns | `backend/app/agent.py` | Open |
 | 2.10 | Insights: rule engine with three rules, first-open card | `dm_*` marts | Open |
 | 2.11 | Run summary: numbers by code, model wording, number check, template fallback | — | Numbers and template text done; model wording and number check open |

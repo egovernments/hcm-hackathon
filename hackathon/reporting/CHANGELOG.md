@@ -108,6 +108,8 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - `schedules/_search`: the caller's schedules, and those with the same scope key when the role's `historyVisibility` is `SCOPE`; without `contextId` it covers every campaign the caller can resolve. Paged.
 - `schedules/_cancel`: owner only. A schedule the caller cannot see is `NOT_FOUND`; one they can see but do not own is `FEATURE_NOT_ALLOWED`; a cancelled or ended schedule is returned unchanged. Audited as `SCHEDULE_CANCELLED`.
 - `internal/schedules/_dispatch`: each due schedule becomes one `QUEUED` run, unique per schedule and due time, in its own savepoint so one failure leaves the others alone. The owner's scope and the campaign end are read again: no scope gives `SUSPENDED` (audited as `SCOPE_REFUSED`), past the end gives `ENDED`, and a scope source outage leaves it due. Missed due times give one run for the latest. The owner's roles come from the user directory at each due time; an owner with no roles is suspended.
+- A schedule in a format its report does not offer is refused with `INVALID_SPEC` when it is created, instead of failing at every run.
+- `compose/`: the local stack now runs `schedule_dispatcher`, so schedules fire there.
 
 ### Contract and mock for the UI developer
 - `openapi/report-service.yaml`: the API contract, DIGIT style, with a named example on every request and response and a fixed error-code catalogue. `openapi/redocly.yaml` makes a wrong example a lint error.
