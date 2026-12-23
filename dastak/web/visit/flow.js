@@ -251,6 +251,7 @@ export class VisitFlow {
             saveFailed: false,
             doneFailed: false,
             duplicatePrompt: '',
+            duplicateCheck: 'not run',
             warnings: [],
             warned: new Set(),
             said: [],
@@ -273,20 +274,54 @@ export class VisitFlow {
         if (turn !== this.turn)
             return;
         // No fix, a failure or a slow answer all mean "clear": never stall a door.
-        if (visit.gps) {
-            const answer = await this.post('/api/duplicate/check', { ...visit.gps, ...(visit.doorwayFrame ? { doorwayFrame: visit.doorwayFrame } : {}) }, this.timings.duplicateMs);
+        const checked = visit.gps !== null;
+        if (checked) {
+            if (await this.checkDuplicate(visit, turn, false))
+                return;
             if (turn !== this.turn)
                 return;
-            const check = answer?.status === 200 ? answer.body : null;
-            if (check?.status === 'possible_match') {
-                visit.duplicatePrompt = check.spoken;
-                visit.matchedId = check.match?.householdId;
-                this.to('duplicate');
-                void this.say(check.spoken);
-                return;
-            }
         }
         await this.begin(visit, turn);
+        // GPS is off between doors, so a cold fix can miss the wait above. Then the
+        // check runs when the fix comes, rather than never (#300).
+        if (!checked && turn === this.turn)
+            void this.checkWhenFixed(visit, turn, fix);
+    }
+    /**
+     * Ask the server whether this door was already visited. On a possible match
+     * the worker is asked "revisit or new house" and this returns true.
+     *
+     * A late check only asks while the visit is still in its first listening
+     * turn: once "Dastak done" has been said, the answer is dropped.
+     */
+    async checkDuplicate(visit, turn, late) {
+        const answer = await this.post('/api/duplicate/check', { ...visit.gps, ...(visit.doorwayFrame ? { doorwayFrame: visit.doorwayFrame } : {}) }, this.timings.duplicateMs);
+        if (turn !== this.turn || this.visit !== visit)
+            return false;
+        const check = answer?.status === 200 ? answer.body : null;
+        const status = check?.status ?? 'no answer';
+        visit.duplicateCheck = late ? `late ${status}` : status;
+        if (check?.status !== 'possible_match')
+            return false;
+        if (late && this.state !== 'visit')
+            return false;
+        visit.duplicatePrompt = check.spoken;
+        visit.matchedId = check.match?.householdId;
+        this.to('duplicate');
+        void this.say(check.spoken);
+        return true;
+    }
+    async checkWhenFixed(visit, turn, fix) {
+        await fix;
+        if (turn !== this.turn || this.visit !== visit)
+            return;
+        if (!visit.gps) {
+            visit.duplicateCheck = 'no fix';
+            return;
+        }
+        if (this.state !== 'visit')
+            return;
+        await this.checkDuplicate(visit, turn, true);
     }
     async begin(visit, turn) {
         this.to('checking');
@@ -461,6 +496,7 @@ export class VisitFlow {
             startedAt: visit.startedAt,
             rounds: visit.answered,
             gps: visit.gps,
+            duplicateCheck: visit.duplicateCheck,
             transcript: this.deps.voice.transcript,
             doorwayFrame: visit.doorwayFrame,
             frames: visit.frames,
