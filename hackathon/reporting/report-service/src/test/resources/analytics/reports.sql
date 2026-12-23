@@ -317,3 +317,17 @@ INSERT INTO rpt_user_sync_status (tenant_id, campaign_number, user_id, user_name
     last_latitude, last_longitude, device_type) VALUES
     ('tenant.a', 'CTX-A', 'U-1', 'user-a1', 'Synthetic User A1', 'DISTRIBUTOR', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', '2026-03-02 10:00:00', '2026-03-02', 12, 1.5, 2.5, 'ANDROID'),
     ('tenant.a', 'CTX-A', 'U-2', 'user-a2', 'Synthetic User A2', 'DISTRIBUTOR', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A2', NULL, NULL, 0, NULL, NULL, 'ANDROID');
+
+INSERT INTO rpt_stock_holder_totals (tenant_id, campaign_number, holder_id, holder_type, holder_name, supplier_name,
+    product_name, level_one_code, level_two_code, level_three_code, level_four_code, received, issued, returned_in,
+    returned_out, lost, in_transit, records) VALUES
+    ('tenant.a', 'CTX-A', 'H-1', 'Health Facility', 'Synthetic Facility One', '', 'PRODUCT_X', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', 100, 60, 5, 10, 2, 3, 1),
+    ('tenant.a', 'CTX-A', 'H-2', 'STAFF', 'Synthetic Staff Two', 'Synthetic Facility One', 'PRODUCT_X', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_2', 50, 0, 0, 0, 1, 0, 1),
+    ('tenant.a', 'CTX-A', 'H-3', 'WAREHOUSE', 'Synthetic Depot', '', 'PRODUCT_X', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A2', 'BND_POST_A2_1', 10, 20, 0, 0, 0, 0, 1),
+    ('tenant.a', 'CTX-B', 'H-4', 'WAREHOUSE', 'Synthetic Depot', '', 'PRODUCT_X', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', 999, 0, 0, 0, 0, 0, 1),
+    ('tenant.b', 'CTX-A', 'H-5', 'WAREHOUSE', 'Synthetic Depot', '', 'PRODUCT_X', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', 777, 0, 0, 0, 0, 0, 1);
+
+INSERT INTO rpt_household_distribution (tenant_id, campaign_number, hierarchy_type, level_one_code, level_two_code,
+    level_three_code, level_four_code, task_row_id, household_ref, cycle_index, administration_status, is_delivered,
+    product_name, quantity, member_count, distribution_date, distributed_at, user_name, name_of_user, role) VALUES
+    ('tenant.a', 'CTX-B', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', 'T-5', 'HR-5', 1, 'ADMINISTRATION_SUCCESS', true, 'NET', 3, 3, '2026-03-05', '2026-03-05 09:00:00', 'dist-b1', 'Synthetic Distributor B1', 'DISTRIBUTOR');

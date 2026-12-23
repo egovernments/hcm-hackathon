@@ -281,6 +281,8 @@ Query building (`core.query.QueryBuilder`) turns one sheet of a `ResolvedSpec` i
 - Each output column carries its code, label code, type, format, repeat value and personal-data rule. A conditional rule (`{when, is}`) adds its condition column as a hidden output when it is not selected; when the dataset has no such column the rule becomes "always".
 - Date filters compare `toDate(<date field>, run timezone)` with the bound dates; timestamp columns are converted to the run timezone.
 - Order: the sheet sort, then every other output column, which makes the order total, so parts are stable. For a role without personal-data access, personal columns are left out of that tie-breaker and a hash of them comes last, so rows are never ordered by values the role sees masked.
+- Aggregate sheets group by the sheet's `groupBy` columns that are selected (the repeated `boundary` column groups at every level from the scope down to the sheet's boundary level) and by hidden condition columns. Other columns are totals: `sum` for integer, decimal and percent columns, `max` for the rest, kept as written when the catalog source is already `sum(...)`.
+- Measures: `sum` adds its operands, `diff` subtracts the second from the first, `ratio` divides the first by the second and multiplies by `scale`. A list operand is the sum of its columns. Division by zero gives an empty value. In aggregates the operands are totals first. Numbers are bound as parameters.
 - Parts: `rows(spec, sheet, Window(offset, limit))` adds `LIMIT {part_limit} OFFSET {part_offset}`. `count(spec, sheet)` counts the same rows for the estimate.
 
 ## Generator notes

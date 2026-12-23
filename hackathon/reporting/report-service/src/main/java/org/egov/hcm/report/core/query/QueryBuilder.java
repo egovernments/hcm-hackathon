@@ -16,6 +16,7 @@ import java.util.stream.Collectors;
 import org.egov.hcm.report.core.config.TemplateCatalog.ColumnSource;
 import org.egov.hcm.report.core.config.TemplateCatalog.ColumnType;
 import org.egov.hcm.report.core.config.TemplateCatalog.Dataset;
+import org.egov.hcm.report.core.config.TemplateCatalog.Layout;
 import org.egov.hcm.report.core.config.TemplateCatalog.Measure;
 import org.egov.hcm.report.core.config.TemplateCatalog.MeasureOp;
 import org.egov.hcm.report.core.config.TemplateCatalog.Operand;
@@ -44,6 +45,7 @@ public class QueryBuilder {
             "gender", "argMax(gender, row_version)",
             "mobileNumber", "argMax(mobile_number, row_version)",
             "age", "age('year', argMax(date_of_birth, row_version), today())");
+    private static final Set<ColumnType> NUMERIC = Set.of(ColumnType.INTEGER, ColumnType.DECIMAL, ColumnType.PERCENT);
     private static final PersonalData ALWAYS = new PersonalData(true, null, null);
 
     public record Window(long offset, long limit) {
@@ -99,11 +101,14 @@ public class QueryBuilder {
         final Map<String, String> lookupAliases = new LinkedHashMap<>();
         final Map<String, List<String>> lookupFields = new LinkedHashMap<>();
         final Set<String> conditions = new LinkedHashSet<>();
+        final List<String> grouped = new ArrayList<>();
+        final boolean aggregate;
 
         Build(ResolvedSpec spec, ResolvedSheet sheet) {
             this.spec = spec;
             this.sheet = sheet;
             this.dataset = spec.dataset();
+            this.aggregate = sheet.layout() == Layout.AGGREGATE;
             if (dataset.builder() != null) {
                 throw ReportException.invalidSpec("This dataset is not available yet.", Map.of("dataset", spec.datasetKey()));
             }
@@ -136,23 +141,45 @@ public class QueryBuilder {
                     for (int level = spec.scope().level(); level <= sheet.boundaryLevel(); level++) {
                         List<String> fields = column.boundaryFields();
                         String type = config.boundaryTypes().get(level - 1);
-                        add(fields != null && level <= fields.size() ? fields.get(level - 1) : "NULL",
+                        addValue(column, fields != null && level <= fields.size() ? fields.get(level - 1) : "NULL",
                                 output(column, type, type));
                     }
                 } else if (column.repeatPer() != null) {
                     throw unsupported(column.key(), "repeats and needs a pivot sheet");
                 } else {
-                    add(expression(column), output(column, column.definition().labelCode(), null));
+                    addValue(column, expression(column), output(column, column.definition().labelCode(), null));
                 }
             }
             Set<String> selected = sheet.columns().stream().map(SpecColumn::key).collect(Collectors.toSet());
             for (String condition : conditions) {
                 if (!selected.contains(condition)) {
                     var definition = config.column(condition).orElseThrow();
+                    if (aggregate) {
+                        grouped.add(alias());
+                    }
                     add(field(condition), new OutputColumn(alias(), condition, definition.labelCode(), definition.type(),
                             null, null, null, true));
                 }
             }
+        }
+
+        void addValue(SpecColumn column, String expression, OutputColumn output) {
+            if (!aggregate) {
+                add(expression, output);
+            } else if (sheet.groupBy().contains(column.key())) {
+                grouped.add(output.alias());
+                add(expression, output);
+            } else {
+                add(total(column, expression), output);
+            }
+        }
+
+        String total(SpecColumn column, String expression) {
+            if (column.measure() != null || "NULL".equals(expression)
+                    || column.source() != null && column.source().field() != null && column.source().field().startsWith("sum(")) {
+                return expression;
+            }
+            return NUMERIC.contains(column.definition().type()) ? "sum(" + expression + ")" : "max(" + expression + ")";
         }
 
         OutputColumn output(SpecColumn column, String labelCode, String repeatValue) {
@@ -180,7 +207,7 @@ public class QueryBuilder {
 
         String expression(SpecColumn column) {
             if (column.measure() != null) {
-                return measure(column.measure(), this::operand);
+                return measure(column.measure(), aggregate ? this::summed : this::operand);
             }
             ColumnSource source = column.source();
             if (source == null) {
@@ -189,7 +216,7 @@ public class QueryBuilder {
             if (source.lookup() != null) {
                 return lookup(column.key(), source);
             }
-            if (source.field().startsWith("sum(")) {
+            if (!aggregate && source.field().startsWith("sum(")) {
                 throw unsupported(column.key(), "is a total and needs an aggregate sheet");
             }
             return column.definition().type() == ColumnType.DATETIME
@@ -203,6 +230,11 @@ public class QueryBuilder {
                 throw unsupported(key, "is looked up and cannot be used in a measure");
             }
             return source == null ? "NULL" : source.field();
+        }
+
+        String summed(String key) {
+            String field = operand(key);
+            return "NULL".equals(field) || field.startsWith("sum(") ? field : "sum(" + field + ")";
         }
 
         String measure(Measure measure, Function<String, String> operand) {
@@ -244,7 +276,8 @@ public class QueryBuilder {
             for (int i = 0; i < outputs.size(); i++) {
                 selects.add(expressions.get(i) + " AS " + outputs.get(i).alias());
             }
-            return "SELECT " + String.join(",\n    ", selects) + "\n" + from() + "\nWHERE " + where();
+            String sql = "SELECT " + String.join(",\n    ", selects) + "\n" + from() + "\nWHERE " + where();
+            return aggregate && !grouped.isEmpty() ? sql + "\nGROUP BY " + String.join(", ", grouped) : sql;
         }
 
         String from() {
