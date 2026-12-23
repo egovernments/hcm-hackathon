@@ -6,6 +6,8 @@ node_modules/
 .flutter-plugins-dependencies
 target/
 *.class
+__pycache__/
+*.pyc
 
 .DS_Store
 *.log

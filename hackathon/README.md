@@ -78,6 +78,35 @@ Everyone shares one repository containing the whole HCM snapshot, so anything
 measured over the full tree would score the eGov codebase, identically, for
 every team.
 
+### Check your own branch before you push
+
+```bash
+python3 hackathon/tools/selfcheck.py            # your branch vs main
+python3 hackathon/tools/selfcheck.py --all      # every finding, not the first 12
+```
+
+It runs the leaderboard's rubric over your diff and prints the file and line
+number next to each finding, so you can see a flag coming instead of reading it
+off a wall display. It imports its patterns from `scripts/score_teams.py`
+rather than keeping a second copy, so it cannot drift from what the board does.
+
+This matters most for personal data. No off-the-shelf scanner looks for Aadhaar
+numbers or Indian mobile numbers; those patterns exist only in the scorer. Until
+now there was no way to check your branch against them.
+
+**It fixes nothing and changes nothing.** It reads your diff and reports. What
+you do about it is the part being scored.
+
+Two things it cannot see, because they live on GitHub rather than in your
+checkout: your CI runs (Builds, 15) and whether you have opened a pull request
+(3 of Hygiene). It also cannot tell whether your scanning workflow has gone
+green, so when you declare a scanner it reports the second half of Security as
+unknown rather than as a gap. Those show as `?` and are listed as "only visible
+to the board".
+
+`--strict` exits non-zero when it finds a credential or personal data, if you
+want to wire it into a hook of your own. Nobody will install one for you.
+
 | Area | Points | Measured |
 |---|---|---|
 | Code quality | 20 | tests alongside code. Assertion counts are published next to the file count so a suite's substance is visible, but are not scored — see below. The lint half is not scored until a linter actually runs and reports issues — a config file on its own is not code quality |
