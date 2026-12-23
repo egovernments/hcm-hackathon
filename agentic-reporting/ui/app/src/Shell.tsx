@@ -1,8 +1,8 @@
 import Chat from "./chat/index";
-import { MARK, tabsOf } from "./frame/frame.mjs";
+import { MARK, countInbox, inboxInner, tabsOf } from "./frame/frame.mjs";
 import { areaName } from "./frame/words.mjs";
 import type { FC, ReactNode } from "react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Choices, Pop } from "./Popover";
 import { Ask } from "./guide/places.tsx";
 import { Today, Waiting } from "./guide/home.tsx";
@@ -21,6 +21,13 @@ const FRONT = (import.meta.env.VITE_HOME_URL ?? "http://127.0.0.1:8500") + "/age
 const THEMES = [["digit", "DIGIT"], ["ministry", "Office"], ["field", "Bright light"], ["night", "Night room"]];
 const ROLE: Record<string, string> = { national: "National programme", state: "State programme", district: "District data officer", supervisor: "Field supervisor", partner: "Partner", analyst: "Data analyst" };
 
+/** The way to the emails sent to this person: a page of the server, the same entry as on the reading pages. The number is asked for again when they come back to this tab. */
+function Inbox({ who, label }: { who: string; label: string }) {
+  const a = useRef<HTMLAnchorElement>(null);
+  useEffect(() => { const ask = () => { if (a.current && !document.hidden) countInbox(a.current); }; ask(); document.addEventListener("visibilitychange", ask); return () => document.removeEventListener("visibilitychange", ask); }, [who]);
+  return <a ref={a} className="to-inbox" href="/r/inbox" aria-label={label} dangerouslySetInnerHTML={{ __html: inboxInner(label) }} />;
+}
+
 /** The bar every place shares: where you are, who you are viewing as, and how the screen looks. */
 export function Shell({ at, children }: { at: At | "edit"; children: ReactNode }) {
   const t = g.s.value, c = g.ctx.value, p = g.person.value, [who, setWho] = useState<HTMLElement | null>(null);
@@ -33,6 +40,7 @@ export function Shell({ at, children }: { at: At | "edit"; children: ReactNode }
     <header className="top"><a className="brand" href="#/home"><i dangerouslySetInnerHTML={{ __html: MARK }} /><span>{t.app}</span></a>
       {nav("nav-top")}
       <span className="demo-mark">{g.dataLabel.value}</span>
+      <Inbox key={p.id + lang} who={p.id} label={lang === "fr" ? "Messages reçus" : "Inbox"} />
       <button className="who-btn" onClick={(e) => setWho(who ? null : e.currentTarget)} aria-haspopup="dialog"><b><span className="long">{roleName}</span><span className="short">{t.today.short[p.role] ?? roleName}</span></b><small>{place}</small></button>
     </header>
     <Notices />

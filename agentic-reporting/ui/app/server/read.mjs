@@ -23,6 +23,7 @@ import { STATES, placeState } from "../../../app/catalogue/place-state.mjs";
 import { anomalySentence } from "../../../app/catalogue/anomalies.mjs";
 import { applyRange, isRange, rangeOf, withRange } from "../../../services/share/ranges.mjs"; // the same dates as the messages about a report
 import { mineOf } from "./mine.mjs";
+import { inbox, unreadCount } from "./inbox.mjs";
 import { ours } from "./ours.mjs";
 import { fromModel, mayRead } from "../src/superset/draft.ts";
 import { onlyThere, plain } from "../src/superset/plain.ts";
@@ -527,7 +528,7 @@ function send(req, res, status, body, type = "text/html; charset=utf-8", more = 
 }
 function page(req, res, status, u, r, { title, body, stale, link, ask }) {
   const s = css(), nonce = randomBytes(12).toString("base64");
-  send(req, res, status, frame({ title, body, css: s.text, js: s.js, nonce, me: r?.me, people: r?.list, here: link ?? u.pathname, stale, ask }), undefined, {
+  send(req, res, status, frame({ title, body, css: s.text, js: s.js, nonce, me: r?.me, people: r?.list, here: link ?? u.pathname, at: /^\/r\/inbox(\/|$)/.test(u.pathname) ? "inbox" : "reports", stale, ask }), undefined, {
     "content-security-policy": `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}' 'self'; font-src 'self'; img-src data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'self'`,
     ...(r?.cookie ? { "set-cookie": `cr_as=${r.cookie}; Path=/; Max-Age=31536000; SameSite=Lax` } : {}) });
 }
@@ -562,14 +563,15 @@ async function draft(req, res, u, r, id) {
 export async function read(req, res, rest, u) {
   let r = null; const quick = req.method === "POST" && req.headers.accept === "application/json";
   try {
-    if (!["GET", "HEAD", "POST"].includes(req.method) || (req.method === "POST" && rest !== "draft" && !u.searchParams.has("download"))) throw new Say(405, "This page can only be read", "Open it from its address.");
+    if (!["GET", "HEAD", "POST"].includes(req.method) || (req.method === "POST" && rest !== "draft" && !rest.startsWith("inbox/") && !u.searchParams.has("download"))) throw new Say(405, "This page can only be read", "Open it from its address.");
     if (rest === "completed.mjs" || rest === "completed.css") return send(req, res, 200, readFileSync(path.join(own, rest)), rest.endsWith("css") ? "text/css" : "text/javascript", { "cache-control": "no-cache" });
+    if (rest === "inbox/unread") return await unreadCount(req, res, passOn(req), json);
     const place = u.searchParams.get("place"); let parts; try { parts = [...rest.split("/").map(decodeURIComponent), ...(place ?? "").split("/")].filter(Boolean); } catch { throw new Say(404, "There is no such report", "Check the address."); }
     const [id = "campaigns", ...more] = parts;
     const ready = /^t_[\w-]+$/.test(id); if (ready && !PLACES.some((k) => u.searchParams.get(k))) return go(res, "/?" + new URLSearchParams({ template: id, ...Object.fromEntries(["campaign", "from", "to", "dates"].filter((x) => u.searchParams.get(x)).map((x) => [x, u.searchParams.get(x)])) }));
     // A link in a message names the version that was sent: ?v=2. From here on it is part of the address, so it goes along to every place and file.
     const v = u.searchParams.get("v"); if (req.method === "GET" && /^r_[\w-]{1,60}$/.test(id) && /^\d{1,6}$/.test(v ?? "")) { const q = new URLSearchParams(u.searchParams); q.delete("v"); return go(res, `/r/${id}@${v}${rest.slice(id.length)}${q.size ? "?" + q : ""}`); }
-    r = await reader(req, u); if (ready) return go(res, await aboutOne(id, r, u));
+    r = await reader(req, u); if (id === "inbox") return await inbox(req, res, more, u, r, { page, go, json, Say }); if (ready) return go(res, await aboutOne(id, r, u));
     if (id === "campaigns.json") return send(req, res, 200, JSON.stringify({ simulation: "Demo roles, made-up data.", area: r.me.area.label, campaigns: await completed(r) }), "application/json");
     if (id === "campaigns") return page(req, res, 200, u, r, { title: "Completed campaigns", body: campaignsPage(await completed(r, true), r.me.area.label) });
     if (id === "draft") return await draft(req, res, u, r, u.searchParams.get("from") ?? more[0]);

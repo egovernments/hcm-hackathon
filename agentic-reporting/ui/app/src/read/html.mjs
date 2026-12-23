@@ -4,7 +4,7 @@ import { named as visited } from "../names.mjs";
 import { anomalySentence } from "../../../../app/catalogue/anomalies.mjs";
 import { LEVEL, REASONS, STATUS, WORD, NEXT, band, n, pct } from "./facts.mjs";
 import { cards } from "./completed.mjs";
-import { askHtml, headerHtml, lowHtml, whoHtml } from "../frame/frame.mjs";
+import { askHtml, countInbox, headerHtml, lowHtml, whoHtml } from "../frame/frame.mjs";
 import { CODES, areaName } from "../frame/words.mjs";
 import { canDraw, mapFigure } from "./map.mjs";
 import { areasSvg } from "../frame/map.mjs";
@@ -300,9 +300,9 @@ function person(me, people, here) {
   return whoHtml({ role, short: shortRole(me), place: areaName(me.area?.code), inner: !people?.length ? "" : `<form class="rd-as" action="${esc(here.split("?")[0])}">${at}<label for="as">Demo only: anyone can pick any role.</label><select id="as" name="as">${people.map((x) => `<option value="${esc(x.id)}"${x.id === me.id ? " selected" : ""}>${esc(x.label)}</option>`).join("")}</select><button class="rd-button">Read as this person</button></form>` });
 }
 /** The page around it all: the top bar, who is reading, and the styles in the page itself so nothing else has to arrive first. */
-export function frame({ title, body, css, js, nonce, me, people, here, stale, ask = "" }) {
+export function frame({ title, body, css, js, nonce, me, people, here, stale, ask = "", at = "reports" }) {
   return `<!doctype html><html lang="en" data-theme="digit"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><link rel="icon" href="data:,"><style>${css}</style></head>
-<body><a class="rd-skip" href="#main">Skip to the report</a>${headerHtml({ at: "reports", label: "Made-up data", who: me ? person(me, people, here) : "", ask })}<p class="rd-printed">Made-up data. Campaign reports${me ? ", " + esc([String(me.label ?? "").split(", ")[0], areaName(me.area?.code)].join(", ")) : ""}</p>
+<body><a class="rd-skip" href="#main">Skip to the report</a>${headerHtml({ at, inbox: !!me, label: "Made-up data", who: me ? person(me, people, here) : "", ask })}<p class="rd-printed">Made-up data. Campaign reports${me ? ", " + esc([String(me.label ?? "").split(", ")[0], areaName(me.area?.code)].join(", ")) : ""}</p>
 ${stale ? `<p class="rd-stale" role="status">The data service is not answering. These are the figures as read ${stale}.</p>` : ""}
-<main id="main" tabindex="-1"><p class="rd-fr" lang="fr" role="note" data-fr hidden>${/^\/r\/campaigns/.test(here) ? "Cette page" : "Ce rapport"} existe seulement en anglais.</p>${body}</main><div class="rd-file" data-file hidden><p role="status"></p><progress aria-label="Making the file"></progress><div></div></div>${lowHtml({ at: "reports" })}<script nonce="${nonce}">const ME=${JSON.stringify(me?.id ?? null).replace(/</g, "\\u003c")};${js}</script></body></html>`;
+<main id="main" tabindex="-1"><p class="rd-fr" lang="fr" role="note" data-fr hidden>${/^\/r\/campaigns/.test(here) ? "Cette page" : "Ce rapport"} existe seulement en anglais.</p>${body}</main><div class="rd-file" data-file hidden><p role="status"></p><progress aria-label="Making the file"></progress><div></div></div>${lowHtml({ at })}<script nonce="${nonce}">const ME=${JSON.stringify(me?.id ?? null).replace(/</g, "\\u003c")};${me ? `(${countInbox})(document.querySelector("[data-inbox]"));` : ""}${js}</script></body></html>`;
 }

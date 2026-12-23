@@ -2,6 +2,7 @@
 //   /lens/*    -> data API (GET only; Studio never edits boards)
 //   /export/*  -> export service    /share/* -> roles, sharing, schedules
 //   /studio/*  -> helpers that call the data API: parsed rows, and "which choices are valid here"
+import { explained } from "./explained.mjs";
 import { named } from "../src/names.mjs";
 import http from "node:http";
 import { promises as fs } from "node:fs";
@@ -270,7 +271,7 @@ async function guide(req, res, what, u) {
   if (what === "model") { if (!m) return send(res, 503, { error: "starting" }); const who = await whoAsks(req), one = await slim(m, who), small = u.searchParams.has("home"), tag = `"${one.tag}${small ? "-home" : ""}"`; if (req.headers["if-none-match"] === tag) { res.writeHead(304, { etag: tag, "cache-control": "private, no-cache", vary: VARY }); return res.end(); } const b = await packBig(req, (small ? "home " : "model ") + who.key, one.tag, small ? one.home : one.text); res.writeHead(200, { "content-type": "application/json", "cache-control": "private, no-cache", etag: tag, ...b.h, vary: VARY }); return res.end(b.b); }
   if (what === "services") return send(res, 200, await serviceStatus());
   if (what === "things") return send(res, 200, things());
-  if (what === "explain") { const who = await whoAsks(req), r = await lens(who, `/explain?${new URLSearchParams({ q: u.searchParams.get("q") ?? "" })}`), x = await r.json().catch(() => ({})); if (!who.sql) delete x.sql; return send(res, r.status, x); }
+  if (what === "explain") { const who = await whoAsks(req), r = await lens(who, `/explain?${new URLSearchParams({ q: u.searchParams.get("q") ?? "" })}`), x = await r.json().catch(() => ({})); return send(res, r.status, explained(who, x)); }
   if (what === "q") {
     const text = u.searchParams.get("q") ?? ""; let q; try { q = JSON.parse(text); } catch { return send(res, 400, { error: "not a question" }); }
     if (asksHome(q)) return send(res, 422, NO_HOMES);
@@ -314,7 +315,7 @@ http.createServer(async (req, res) => {
         await Promise.all(queries.map((q, i) => getData(who, q, urgent).catch((e) => ({ ok: false, code: "DOWN", error: e.message })).then((v) => out.write(JSON.stringify([i, v]) + "\n"))));
         return out.end();
       }
-      if (what === "explain") { const { sql, ...x } = await explain(who, get("q")); return send(res, 200, who.sql ? { ...x, sql } : x); }
+      if (what === "explain") return send(res, 200, explained(who, await explain(who, get("q"))));
       if (what === "valid") return send(res, 200, await valid(who, get("q"), u.searchParams.get("slot")));
       if (what === "options") { const m = await getMeta(who); if (!m.keys.dimensions.has(u.searchParams.get("field"))) return send(res, 200, []); const r = await lens(who, `/${m.boards?.[0]?.id ?? "gaps"}/options?field=${encodeURIComponent(u.searchParams.get("field"))}`); return send(res, 200, r.ok ? await r.json() : []); }
       if (what === "catalogue") { try { return send(res, 200, await fs.readFile(path.join(root, "app/catalogue/catalogue.json"), "utf8")); } catch { return send(res, 200, "null"); } }

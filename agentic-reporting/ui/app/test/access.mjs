@@ -43,7 +43,7 @@ for (const [p, area] of Object.entries(WHO)) {
     ok(w > 0 && a.includes(String(w)) && b.includes(String(w)), `${p}: still gets their own figure (${w} treated)`);
     if (far) { const o = await get("/studio/data?" + qs({ q: { ...m, filters: [eq("state", "Tovunambo")] } }), p); ok(o.d.code === "OUT_OF_SCOPE", `${p}: another state is refused in words, not shown as nothing`); }
     if (area.length > 1) { const s = await get("/studio/data?" + qs({ q: { kind: "breakdown", dimension: "state", measure: "treated" } }), p); ok(s.d.rows.length === 1 && s.d.rows[0][0] === `Zemebodor, ${area.at(-1)} only`, `${p}: a split by state says it is only ${area.at(-1)}`); } }
-  const x = (await get("/guide/explain?" + qs({ q: whole }), p)).d; if (p === "partner") ok(!x.sql, "partner: never the SQL");
+  const x = (await get("/guide/explain?" + qs({ q: whole }), p)).d; if (p === "partner") ok(!x.sql && !x.native && !/\bselect\b/i.test(JSON.stringify(x)), "partner: never the SQL");
 }
 { // No position reaches a partner by any address, whatever shape it has. The same search has to find them for a state manager, or it proves nothing.
   const cat = async (p) => (await (await fetch(LENS + "/api/campaign", { headers: head(p) })).json()).catalogue, text = async (path, p, init) => { const r = await fetch(APP + path, { ...init, headers: { ...head(p), ...(init?.headers ?? {}) } }); return { s: r.status, t: await r.text() }; };

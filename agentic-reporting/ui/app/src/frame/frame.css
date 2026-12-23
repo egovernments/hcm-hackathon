@@ -11,6 +11,9 @@
 .nav-top a[aria-current] { font-weight: 700; border-color: var(--fill-in, var(--primary)); }
 .nav-low { display: none; }
 .demo-mark:empty { visibility: hidden; } .demo-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; min-height: 32px; margin-left: auto; padding: 0 var(--space-3); font-size: var(--text-sm); font-weight: 600; white-space: nowrap; color: #3b3000; background: var(--fill-in, var(--info-bg)); border-radius: var(--radius-pill, 99px); }
+.top .to-inbox { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-width: 44px; min-height: 44px; padding: 0 var(--space-2); font-size: var(--text-sm); font-weight: 600; color: inherit; border-radius: var(--radius-control); }
+.top .to-inbox:hover { background: var(--cover-dark, var(--selected)); } .top .to-inbox[aria-current] { border-radius: 0; box-shadow: inset 0 -4px 0 var(--fill-in, var(--primary)); }
+.to-inbox b { min-width: 1.25rem; padding: 0 .3rem; font-size: .75rem; line-height: 1.25rem; text-align: center; color: #fff; background: #b91900; border-radius: 99px; } .to-inbox b[hidden], .top .to-inbox[hidden] { display: none; }
 .who-btn { display: block; min-width: 0; min-height: 44px; padding: var(--space-1) var(--space-2); text-align: right; color: inherit; border-radius: var(--radius-control); }
 .who-btn b, .who-btn small { display: block; overflow: hidden; font-size: var(--text-sm); line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; } .who-btn b { font-weight: 600; } .who-btn small { color: var(--on-cover-dim, var(--text-2)); }
 .who-btn .short { display: none; } button.who-btn b::after, .who-btn.opens b::after { content: " ▾"; font-weight: 400; }
@@ -24,11 +27,12 @@
   & .nav-top a { color: var(--text-2); } & .nav-top a[aria-current] { color: var(--link); border-color: var(--primary); }
   & .demo-mark { color: var(--info-text); background: var(--info-bg); } & .top :focus-visible { box-shadow: var(--focus-ring); }
 }
+@media (max-width: 1280px) { .to-inbox span { display: none; } .to-inbox b { position: absolute; top: 2px; right: 0; } }
 @media (max-width: 1100px) { .top { gap: var(--space-2); } .brand { font-size: var(--text-base); } .nav-top { margin-left: 0; } .nav-top a { padding-inline: var(--space-3); } .who-btn { max-width: 8.5rem; } .who-btn .long { display: none; } .who-btn .short { display: inline; } .top .ch-launch { width: 44px; padding: 0; } .top .ch-launch span { display: none; } }
 @media (max-width: 760px) {
   :root { --bar-h: 5rem; }
   .top { padding-top: 24px; } .demo-mark { position: absolute; inset: 0 0 auto; min-height: 24px; padding: 0; border-radius: 0; }
-  .nav-top { display: none; } .who, button.who-btn, span.who-btn { margin-left: auto; } .who > .who-btn { margin-left: 0; } .who-btn { max-width: 11rem; }
+  .nav-top { display: none; } .top .to-inbox { margin-left: auto; } .who, button.who-btn, span.who-btn { margin-left: auto; } .to-inbox ~ .who, .to-inbox ~ .who-btn { margin-left: 0; } .who > .who-btn { margin-left: 0; } .who-btn { max-width: 11rem; }
   .nav-low { position: fixed; inset: auto 0 0; z-index: 20; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--surface); border-top: 1px solid var(--border-control); padding-bottom: env(safe-area-inset-bottom); }
   .nav-low a { display: grid; justify-items: center; align-content: center; gap: 2px; min-width: 0; min-height: var(--low-h); font-size: var(--text-sm); line-height: 1.2; color: var(--text-2); border-top: 3px solid transparent; }
   .nav-low a[aria-current] { font-weight: 700; color: var(--link); border-color: var(--primary); }
