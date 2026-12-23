@@ -1,0 +1,27 @@
+#!/bin/sh
+# Sourced by the nginx image's start-up before it fills in the config template.
+# HCM_URL (and PORT) are given to every service by the sandbox; the rest have defaults in defaults.env.
+
+if [ -z "${HCM_URL:-}" ]; then
+    echo "integrated-delivery console: HCM_URL is not set, so there is no HCM to forward to. Not starting." >&2
+    exit 1
+fi
+case "$HCM_URL" in
+    http://*|https://*) ;;
+    *) echo "integrated-delivery console: HCM_URL must start with http:// or https://. Not starting." >&2; exit 1 ;;
+esac
+
+# Values from defaults.env, for names the environment has not set.
+while IFS='=' read -r name value; do
+    case "$name" in ''|'#'*) continue ;; esac
+    eval "current=\${$name:-}"
+    [ -n "$current" ] || export "$name=$value"
+done < /etc/idel/defaults.env
+
+hcm_scheme=${HCM_URL%%://*}
+hcm_rest=${HCM_URL#*://}
+export HCM_HOSTPORT="${hcm_rest%%/*}"          # name and port, sent as the Host header
+export HCM_HOST="${HCM_HOSTPORT%%:*}"          # name only, checked against HCM's certificate
+export HCM_ORIGIN="$hcm_scheme://$HCM_HOSTPORT"
+export IDEL_UPSTREAM="${IDEL_UPSTREAM%/}"
+export PORT="${PORT:-8080}"

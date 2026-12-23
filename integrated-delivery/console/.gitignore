@@ -1,0 +1,2 @@
+# The assembled deploy folder: a copy of the console source with the module added. Made by assemble.sh.
+build/
