@@ -61,6 +61,8 @@ has moved, and both use the same `FlagService`, so they can be mixed. `/api`, `/
 | `/rule/v1/_create`, `/rule/v1/_preview`, `/rule/v1/_update` | Save a draft, try it on the loaded day, approve or pause it. Campaign manager only |
 | `/flag/v1/_stream` | Live updates |
 | `/metrics/v1/_search` | The scoreboard in total, per rule and per area |
+| `/advice/v1/_search` | What to look at before the day starts, for the user's areas |
+| `/suggestion/v1/_search`, `/suggestion/v1/_create`, `/suggestion/v1/_update` | Rules learned from a campaign: list, analyse, accept or reject. Campaign manager only |
 | `/insight/v1/_search`, `/insight/v1/_update`, `/insight/v1/_create` | List AI insights, accept or reject one, start an analysis (district supervisor and up) |
 
 Four checks protect every call: a valid token, the user's own state, a role from

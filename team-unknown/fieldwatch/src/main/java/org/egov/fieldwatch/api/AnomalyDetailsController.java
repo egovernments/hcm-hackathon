@@ -24,14 +24,17 @@ class AnomalyDetailsController {
     }
 
     @GetMapping
-    @Operation(summary = "List flags, most urgent first")
+    @Operation(summary = "List flags, most urgent first", description = "sort=suggested puts overdue flags first, then follows the AI "
+            + "agent's suggestion. It is ignored while suggested_order is false in the answer.")
     Dto.FlagPage list(@RequestParam(defaultValue = "") Set<String> status, @RequestParam(defaultValue = "") Set<String> severity,
                       @RequestParam(name = "rule_id", required = false) String ruleId, @RequestParam(required = false) String area,
                       @RequestParam(required = false) Boolean escalated, @RequestParam(required = false) LocalDate from,
-                      @RequestParam(required = false) LocalDate to, @RequestParam(defaultValue = "50") int limit,
+                      @RequestParam(required = false) LocalDate to, @RequestParam(defaultValue = "urgent") String sort,
+                      @RequestParam(defaultValue = "50") int limit,
                       @RequestParam(defaultValue = "0") long cursor, @Parameter(hidden = true) @RequestAttribute(Viewer.ATTRIBUTE) Viewer viewer) {
+        if (!Set.of("urgent", "suggested").contains(sort)) throw new ApiException(422, "INVALID", "Sort is urgent or suggested.", "sort");
         FlagFilter filter = new FlagFilter(Set.of(), ruleId == null ? Set.of() : Set.of(ruleId), status, severity, area, escalated, from, to, null);
-        return service.search(filter, limit, cursor, viewer);
+        return service.search(filter, sort.equals("suggested"), limit, cursor, viewer);
     }
 
     @GetMapping("/summary")

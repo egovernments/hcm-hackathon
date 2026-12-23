@@ -279,3 +279,15 @@ export const EVIDENCE_LABELS = {
   possible_double_registrations: "Possible double registrations",
   beneficiaries_affected: "Beneficiaries affected",
 };
+
+/** Why the AI agent suggests to look at a flag first or later. The engine has checked that each reason is true. */
+export const BECAUSE = {
+  FAR_ABOVE_LIMIT: "far above the limit",
+  JUST_ABOVE_LIMIT: "just above the limit",
+  OFTEN_CONFIRMED: "flags like this were often confirmed",
+  OFTEN_DISMISSED: "flags like this were often dismissed",
+  LITTLE_HISTORY: "few decisions about flags like this yet",
+  SEVERAL_RULES: "other rules flagged the same work",
+  MANY_NEARBY: "many flags of this kind in the area",
+  HIGH_SEVERITY: "high severity",
+};

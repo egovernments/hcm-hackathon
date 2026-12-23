@@ -33,14 +33,14 @@ public class FlagService {
         this.zone = properties.timezone();
     }
 
-    /** The most urgent flags first, inside the viewer's areas. */
-    public Dto.FlagPage search(FlagFilter filter, int limit, long offset, Viewer viewer) {
+    /** The most urgent flags first, inside the viewer's areas. suggested: in the order the AI agent suggests, when it is connected. */
+    public Dto.FlagPage search(FlagFilter filter, boolean suggested, int limit, long offset, Viewer viewer) {
         if (!STATUSES.containsAll(filter.status())) throw invalid("Unknown status.", "status");
         if (!SEVERITIES.containsAll(filter.severity())) throw invalid("Unknown severity.", "severity");
         if (filter.area() != null && !filter.area().endsWith("/")) throw invalid("An area ends with a slash.", "area");
         if (limit < 1 || limit > 200) throw invalid("Limit is 1 to 200.", "limit");
         if (offset < 0) throw invalid("Use the cursor from the last page.", "cursor");
-        return flags.search(filter, limit, offset, viewer);
+        return flags.search(filter, suggested, limit, offset, viewer);
     }
 
     public Dto.Summary summary(Viewer viewer) {

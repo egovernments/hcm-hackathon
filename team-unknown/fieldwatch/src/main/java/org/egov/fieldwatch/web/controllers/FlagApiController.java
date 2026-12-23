@@ -59,11 +59,11 @@ class FlagApiController {
         FlagSearch f = request.getFlag();
         FlagFilter filter = new FlagFilter(orEmpty(f.getId()), orEmpty(f.getRuleId()), orEmpty(f.getStatus()), orEmpty(f.getSeverity()), f.getAreaPath(),
                 f.getEscalated(), f.getFromDay(), f.getToDay(), url.getLastChangedSince() == null ? null : Instant.ofEpochMilli(url.getLastChangedSince()));
-        Dto.FlagPage page = service.search(filter, url.getLimit(), url.getOffset(), viewer);
+        Dto.FlagPage page = service.search(filter, f.getSortBy() == FlagSearch.Sort.SUGGESTED, url.getLimit(), url.getOffset(), viewer);
         List<Flag> flags = filter.ids().isEmpty() ? page.items().stream().map(FlagMapper::row).toList()
                 : page.items().stream().map(item -> FlagMapper.full(service.get(item.id(), viewer))).toList();
         return ResponseEntity.ok(FlagBulkResponse.builder().responseInfo(ResponseInfoFactory.createResponseInfo(request.getRequestInfo(), true))
-                .totalCount(page.total()).flags(flags).build());
+                .totalCount(page.total()).suggestedOrder(page.suggestedOrder()).flags(flags).build());
     }
 
     @PostMapping("/v1/_update")

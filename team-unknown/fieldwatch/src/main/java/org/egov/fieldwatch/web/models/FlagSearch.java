@@ -2,6 +2,7 @@ package org.egov.fieldwatch.web.models;
 
 import com.fasterxml.jackson.databind.PropertyNamingStrategies;
 import com.fasterxml.jackson.databind.annotation.JsonNaming;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.Set;
@@ -28,4 +29,8 @@ public class FlagSearch {
     private Boolean escalated;
     private LocalDate fromDay;
     private LocalDate toDay;
+    @Schema(description = "SUGGESTED: in the order the AI agent suggests. Only when suggestedOrder is true in the answer; otherwise the most urgent come first")
+    private Sort sortBy;
+
+    public enum Sort { URGENT, SUGGESTED }
 }

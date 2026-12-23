@@ -1,0 +1,4 @@
+.fw-learned-head { margin: 18px 0 10px; }
+.fw-learned select { max-width: 140px; }
+.fw-learned + .fw-card { margin-top: 14px; }
+.fw-learned-brief { max-height: 320px; overflow: auto; padding: 12px; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }

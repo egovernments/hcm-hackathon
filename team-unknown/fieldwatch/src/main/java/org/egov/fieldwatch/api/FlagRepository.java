@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.math.BigDecimal;
+import java.sql.Array;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -17,8 +18,10 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.egov.fieldwatch.ai.FlagOrder;
 import org.egov.fieldwatch.auth.Viewer;
 import org.egov.fieldwatch.config.FieldWatchProperties;
+import org.egov.fieldwatch.engine.CampaignDay;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -33,12 +36,16 @@ class FlagRepository {
             + " AND EXISTS (SELECT 1 FROM unnest(CAST(:areas AS text[])) AS a(path) WHERE starts_with(f.area_path, a.path))";
     private final JdbcClient db;
     private final ObjectMapper mapper;
+    private final FlagOrder order;
+    private final CampaignDay day;
     private final String tenant;
 
-    FlagRepository(JdbcClient db, ObjectMapper mapper, FieldWatchProperties properties) {
+    FlagRepository(JdbcClient db, ObjectMapper mapper, FieldWatchProperties properties, FlagOrder order, CampaignDay day) {
         this.db = db;
         this.mapper = mapper;
         this.tenant = properties.tenant();
+        this.order = order;
+        this.day = day;
     }
 
     /** For every query that uses IN_AREAS. */
@@ -46,22 +53,29 @@ class FlagRepository {
         return db.sql(sql).param("tenant", tenant).param("areas", viewer.areaArray());
     }
 
-    Dto.FlagPage search(FlagFilter filter, int limit, long offset, Viewer viewer) {
+    Dto.FlagPage search(FlagFilter filter, boolean suggested, int limit, long offset, Viewer viewer) {
         Map<String, Object> params = new HashMap<>();
         String where = where(filter, params) + IN_AREAS;
         long total = scoped("SELECT count(*) FROM flag f" + where, viewer).params(params).query(Long.class).single();
         params.put("limit", limit);
         params.put("offset", offset);
+        boolean shown = order.isShown();
+        params.put("shown", shown);
+        params.put("suggested", shown && suggested);
+        params.put("now", day.now().atOffset(ZoneOffset.UTC));
         List<Dto.FlagItem> items = scoped("""
-                SELECT f.*, r.body FROM flag f JOIN rule_version r ON r.rule_id = f.rule_id AND r.version = f.rule_version
+                SELECT f.*, r.body, o.priority, o.because FROM flag f JOIN rule_version r ON r.rule_id = f.rule_id AND r.version = f.rule_version
+                LEFT JOIN flag_order o ON o.flag_id = f.id AND f.status = 'NEW' AND :shown
                 """ + where + """
-                 ORDER BY array_position(ARRAY['high','medium','low'], f.severity), f.ack_due_at NULLS LAST, f.id
+                 ORDER BY CASE WHEN NOT :suggested THEN 0 WHEN f.ack_due_at <= :now THEN 0 WHEN o.priority = 'FIRST' THEN 1 WHEN o.priority = 'LATER' THEN 3 ELSE 2 END,
+                          array_position(ARRAY['high','medium','low'], f.severity), f.ack_due_at NULLS LAST, f.id
                 LIMIT :limit OFFSET :offset""", viewer).params(params).query((rs, n) -> new Dto.FlagItem(rs.getLong("id"),
                 read(rs, "body").path("title").asText(), rs.getString("severity"), rs.getString("status"), rs.getInt("level"),
                 rs.getString("tenant"), rs.getString("campaign"), rs.getString("worker_ref"), rs.getString("area_path"),
-                time(rs, "event_at"), time(rs, "ack_due_at"), rs.getString("rule_id"), rs.getInt("row_version"))).list();
+                time(rs, "event_at"), time(rs, "ack_due_at"),
+                rs.getString("rule_id"), rs.getInt("row_version"), rs.getString("priority"), texts(rs, "because"))).list();
         long next = offset + items.size();
-        return new Dto.FlagPage(items, total, next < total ? String.valueOf(next) : null);
+        return new Dto.FlagPage(items, total, next < total ? String.valueOf(next) : null, shown);
     }
 
     private static String where(FlagFilter f, Map<String, Object> params) {
@@ -173,6 +187,11 @@ class FlagRepository {
             text = text.replace("{" + condition.path("metric").asText() + "}", condition.path("limit").asText());
         }
         return text;
+    }
+
+    private static List<String> texts(ResultSet rs, String column) throws SQLException {
+        Array values = rs.getArray(column);
+        return values == null ? List.of() : List.of((String[]) values.getArray());
     }
 
     private JsonNode read(ResultSet rs, String column) throws SQLException {

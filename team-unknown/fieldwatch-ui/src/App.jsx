@@ -6,6 +6,7 @@ import SignIn from "./pages/employee/SignIn.jsx";
 import Home from "./pages/employee/Home.jsx";
 import FlagDetails from "./pages/employee/FlagDetails.jsx";
 import Rules from "./pages/employee/Rules.jsx";
+import LearnedRules from "./pages/employee/LearnedRules.jsx";
 import Scoreboard from "./pages/employee/Scoreboard.jsx";
 import CampaignReview from "./pages/employee/CampaignReview.jsx";
 
@@ -31,6 +32,7 @@ export default function App() {
         <Route index element={<Home />} />
         <Route path="flags/:id" element={<FlagDetails />} />
         <Route path="rules" element={<Rules />} />
+        <Route path="learned-rules" element={<LearnedRules />} />
         <Route path="scoreboard" element={<Scoreboard />} />
         <Route path="campaign-review" element={<CampaignReview />} />
         <Route path="*" element={<NotFound />} />

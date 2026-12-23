@@ -1,6 +1,7 @@
 package org.egov.fieldwatch.engine;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -33,8 +34,17 @@ public class DeliverySource {
     }
 
     public List<Delivery> loadDay() {
+        return load(Map.of());
+    }
+
+    /** Another day of the same campaign, with the records that arrived within the same time after it. */
+    public List<Delivery> loadDay(LocalDate date) {
+        return load(hcm.timesOf(date));
+    }
+
+    private List<Delivery> load(Map<String, Object> times) {
         Map<String, String> areas = hcm.areas();
-        return hcm.queryByAccount(SQL, HcmDatabase.ALL, (rs, n) -> {
+        return hcm.queryByAccount(SQL, HcmDatabase.ALL, times, (rs, n) -> {
             String area = areas.get(rs.getString("projectid"));
             return area == null ? null : new Delivery(rs.getString("worker"), area,
                     Instant.ofEpochMilli(rs.getLong("clientcreatedtime")), Instant.ofEpochMilli(rs.getLong("createdtime")));

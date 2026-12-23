@@ -6,6 +6,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { AiTag, Card } from "../../components/ui.jsx";
 import { FlagFilters, FlagList, toQuery } from "../../components/FlagList.jsx";
+import { DayAdvice } from "../../components/DayAdvice.jsx";
 import { AreaMap, AreaTable } from "../../components/AreaMap.jsx";
 import { FlagPanel } from "../../components/FlagCard.jsx";
 import { useSession } from "../../components/Shell.jsx";
@@ -13,7 +14,7 @@ import { isMissing, useAreas, useBrief, useCampaignNow, useFlagList, useRules, u
 import { RULE_OPTIONS } from "../../utils/constants.js";
 import { areaShort } from "../../utils/format.js";
 
-const DEFAULT_FILTERS = { view: "open", severity: "", ruleId: "", area: "", escalated: false };
+const DEFAULT_FILTERS = { view: "open", severity: "", ruleId: "", area: "", escalated: false, order: "suggested" };
 const EMPTY_BY_VIEW = { open: "No open flags in your areas.", closed: "No closed flags yet.", dismissed: "No dismissed flags.", all: "No flags in your areas yet." };
 const emptyText = (f) =>
   f.severity || f.ruleId || f.area || f.escalated ? "No flags match these filters." : EMPTY_BY_VIEW[f.view] || EMPTY_BY_VIEW.all;
@@ -185,6 +186,7 @@ export default function Home() {
           <p>Signals to check, most urgent first. Nothing here changes anything about a worker; every step is yours, and recorded.</p>
         </div>
       </div>
+      <DayAdvice areas={summary.data?.areas} onSelectArea={(area) => setFilters({ ...DEFAULT_FILTERS, order: filters.order, area })} />
       <Overview
         summary={summary.data}
         brief={isMissing(brief) || brief.error ? null : brief.data}
@@ -196,8 +198,9 @@ export default function Home() {
         <div className="fw-home">
           <div className="fw-col-list">
             <Card aria-label="Flag list">
-              <FlagFilters filters={filters} onChange={setFilters} onReset={() => setFilters(DEFAULT_FILTERS)} rules={ruleOptions} areas={areaOptions} />
-              <FlagList query={query} selectedId={selectedId} onSelect={choose} now={now} tz={tz} emptyText={emptyText(filters)} />
+              <FlagFilters filters={filters} onChange={setFilters} onReset={() => setFilters((f) => ({ ...DEFAULT_FILTERS, order: f.order }))} rules={ruleOptions} areas={areaOptions} />
+              <FlagList query={query} selectedId={selectedId} onSelect={choose} now={now} tz={tz} emptyText={emptyText(filters)}
+                order={filters.order} onOrder={(order) => setFilters((f) => ({ ...f, order }))} />
             </Card>
           </div>
           <div className="fw-col-card" ref={cardRef}>

@@ -89,6 +89,15 @@ test("a user with no assignments has no role or level", async () => {
   expect(await signIn()).toMatchObject({ role: null, level: null, areas: [] });
 });
 
+test("a decision on a learned rule names the state, and an error names the field", async () => {
+  answers["/fieldwatch/suggestion/v1/_update"] = () =>
+    reply(400, { Errors: [{ code: "BAD_LIMIT", message: "Choose another limit.", params: ["Suggestion.limit"] }] });
+  await signIn();
+  await expect(S.decideLearned({ id: 7, limit: 9, action: "ACCEPT" })).rejects.toMatchObject({ code: "BAD_LIMIT", fields: ["Suggestion.limit"] });
+  expect(sent.at(-1).url).toBe("/fieldwatch/suggestion/v1/_update?tenantId=st");
+  expect(bodyOf(sent.at(-1))).toMatchObject({ Suggestion: { id: 7, limit: 9 }, workflow: { action: "ACCEPT" } });
+});
+
 test("keeps the token out of browser storage", async () => {
   await signIn();
   expect(JSON.stringify({ ...sessionStorage, ...localStorage }) + document.cookie).not.toContain(TOKEN);

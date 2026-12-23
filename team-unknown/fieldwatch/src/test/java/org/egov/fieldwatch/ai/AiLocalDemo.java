@@ -23,7 +23,7 @@ public final class AiLocalDemo {
                 "--spring.datasource.url=" + postgres.getJdbcUrl("postgres", "postgres"),
                 "--spring.datasource.username=postgres", "--spring.datasource.password=postgres",
                 "--fieldwatch.database-url=", "--spring.kafka.bootstrap-servers=", "--fieldwatch.demo.enabled=false",
-                "--fieldwatch.day=" + MadeUpHistory.DAY, "--fieldwatch.replay-speed=0", "--fieldwatch.ai.send-notes=true",
+                "--fieldwatch.day=" + MadeUpHistory.DAY, "--fieldwatch.tenant=" + MadeUpHistory.TENANT, "--fieldwatch.replay-speed=0",
                 "--fieldwatch.auth.users=d:" + hash + ",s1:" + hash + ",s2:" + hash,
                 "--fieldwatch.ai.first-run-ms=86400000");
         MadeUpHistory.load(app.getBean(JdbcClient.class));

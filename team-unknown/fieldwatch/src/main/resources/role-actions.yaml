@@ -18,3 +18,8 @@
 /rule/v1/_create: &manager [CAMPAIGN_MANAGER]
 /rule/v1/_preview: *manager
 /rule/v1/_update: *manager
+/advice/v1/_search: *everyone
+# Rules suggested from a finished campaign, and the decision about them.
+/suggestion/v1/_search: *manager
+/suggestion/v1/_create: *manager
+/suggestion/v1/_update: *manager

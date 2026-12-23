@@ -5,7 +5,6 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -21,7 +20,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.egov.fieldwatch.auth.Viewer;
 import org.egov.fieldwatch.engine.CampaignDay;
 import org.springframework.core.NestedExceptionUtils;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -31,38 +29,36 @@ import org.springframework.stereotype.Service;
 public class Insights {
     private static final int DISTRICT_LEVEL = 2;
 
-    /** source is CLAUDE or STANDARD, so nobody mistakes plain counting for AI. aboutUser is a supervisor, never a field worker. */
+    /** source is AI or STANDARD, so nobody mistakes plain counting for AI. aboutUser is a supervisor, never a field worker. */
     public record Insight(long id, String type, int priority, String confidence, String title, String summary, String likelyCause,
                           String suggestedAction, String coaching, String areaPath, List<Long> flagIds, String aboutUser, String source,
                           String status, String reasonCode, String note, String decidedBy, Instant decidedAt, Instant createdAt) {}
 
-    /** problem says why Claude's answer was not used. */
+    /** problem says why the AI's answer was not used. */
     public record Run(String status, String source, String problem, Instant startedAt, Instant finishedAt) {}
 
     private final AiProperties properties;
     private final FactCollector collector;
-    private final InsightModel claude;
+    private final InsightModel ai;
     private final StandardAnalysis standard;
     private final InsightChecker checker;
     private final InsightStore store;
     private final CampaignDay day;
     private final ObjectMapper json;
-    private final String instructions;
     private final Set<String> running = ConcurrentHashMap.newKeySet();
-    // Its own thread: the checks and alerts share Spring's scheduler thread and must not wait for Claude.
+    // Its own thread: the checks and alerts share Spring's scheduler thread and must not wait for the AI.
     private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> new Thread(r, "ai-insights"));
 
-    Insights(AiProperties properties, FactCollector collector, InsightModel claude, StandardAnalysis standard, InsightChecker checker,
-             InsightStore store, CampaignDay day, ObjectMapper mapper) throws IOException {
+    Insights(AiProperties properties, FactCollector collector, InsightModel ai, StandardAnalysis standard, InsightChecker checker,
+             InsightStore store, CampaignDay day, ObjectMapper mapper) {
         this.properties = properties;
         this.collector = collector;
-        this.claude = claude;
+        this.ai = ai;
         this.standard = standard;
         this.checker = checker;
         this.store = store;
         this.day = day;
         this.json = mapper.copy().setSerializationInclusion(JsonInclude.Include.NON_NULL);
-        this.instructions = new ClassPathResource("ai/instructions.md").getContentAsString(StandardCharsets.UTF_8);
     }
 
     @PostConstruct
@@ -77,7 +73,7 @@ public class Insights {
 
     @Scheduled(initialDelayString = "${fieldwatch.ai.first-run-ms:60000}", fixedDelayString = "${fieldwatch.ai.every-ms:1800000}")
     void onSchedule() {
-        if (!properties.enabled()) return;
+        if (!usesAi()) return;
         try {
             collector.scopes().forEach(scope -> queue(scope, "schedule"));
         } catch (Exception e) {
@@ -85,8 +81,9 @@ public class Insights {
         }
     }
 
-    public boolean usesClaude() {
-        return properties.enabled();
+    /** Insights are asked from the AI: switched on, and an AI agent is connected. */
+    public boolean usesAi() {
+        return properties.enabled() && ai.isOn();
     }
 
     public List<Insight> list(Viewer viewer, String status) {
@@ -140,15 +137,15 @@ public class Insights {
         Facts facts = collector.collect(scope, day.now());
         if (facts.flags().isEmpty()) return;
         String text = write(facts);
-        String hash = hash(properties.model() + properties.effort() + instructions + text);
-        if (properties.enabled() && store.alreadyAnalysed(scope, hash)) return;
+        String hash = hash(text);
+        if (usesAi() && store.alreadyAnalysed(scope, hash)) return;
         long run = store.start(scope, requestedBy, hash, day.now());
         try {
             InsightModel.Answer answer = null;
             String problem = null;
-            if (properties.enabled()) {
+            if (usesAi()) {
                 try {
-                    answer = claude.analyse(instructions, text);
+                    answer = ai.analyse(text);
                 } catch (InsightModel.Unavailable e) {
                     problem = e.getMessage();
                     log.warn("Standard insights are used: {}", problem);
@@ -157,7 +154,7 @@ public class Insights {
             Reply reply = answer == null ? standard.analyse(facts) : answer.reply();
             List<InsightChecker.Checked> kept = checker.check(reply, facts);
             int dropped = reply.insights().size() - kept.size();
-            store.finish(run, scope, answer == null ? "STANDARD" : "CLAUDE", answer, kept, dropped, problem, day.now());
+            store.finish(run, scope, answer == null ? "STANDARD" : "AI", answer, kept, dropped, problem, day.now());
             log.info("AI run {}: {} insights kept, {} dropped", run, kept.size(), dropped);
         } catch (RuntimeException e) {
             store.fail(run, "The analysis failed", day.now());

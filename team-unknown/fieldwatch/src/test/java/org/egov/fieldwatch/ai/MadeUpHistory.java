@@ -10,6 +10,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * One district: s1 looks after d1/b1/, s2 after d1/b2/, d is their district supervisor.
  */
 public final class MadeUpHistory {
+    /** The tenant of the made-up flags. The engine must be started with it, because the AI reads only its own tenant\'s flags. */
+    public static final String TENANT = "aa";
     public static final LocalDate DAY = LocalDate.parse("2026-01-15");
     private static final String RATE = "R-RATE-01", HOURS = "R-HOURS-01", DUPLICATE = "R-DUP-01";
 
@@ -57,11 +59,11 @@ public final class MadeUpHistory {
         LocalDate day = DAY.plusDays(2).minusDays(daysAgo); // the engine's clock stands two days after the campaign day began
         OffsetDateTime raised = at(day, hour);
         long id = db.sql("""
-                INSERT INTO flag (fingerprint, rule_id, rule_version, severity, campaign, worker_ref, area_path, day, measured, threshold,
+                INSERT INTO flag (fingerprint, rule_id, rule_version, severity, tenant, campaign, worker_ref, area_path, day, measured, threshold,
                                   evidence, event_at, detected_at)
-                SELECT ?, rule_id, version, body->>'severity', 'made-up', ?, ?, ?, ?, ?, '{}', ?, ? FROM rule_version
+                SELECT ?, rule_id, version, body->>'severity', ?, 'made-up', ?, ?, ?, ?, ?, '{}', ?, ? FROM rule_version
                 WHERE rule_id = ? ORDER BY version DESC LIMIT 1 RETURNING id""")
-                .params("made-up-" + count++, worker, area, day, measured, limit, raised, raised, rule).query(Long.class).single();
+                .params("made-up-" + count++, TENANT, worker, area, day, measured, limit, raised, raised, rule).query(Long.class).single();
         event(id, "engine", "RAISED", null, "NEW", null, null, 0);
         return id;
     }

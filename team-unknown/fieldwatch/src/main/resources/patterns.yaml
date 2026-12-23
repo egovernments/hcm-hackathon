@@ -1,0 +1,52 @@
+# What the end-of-campaign analysis may turn into a new rule. To look for something new, add an entry: no code is needed.
+# Another file can be used without a new image: FIELDWATCH_LEARNING_PATTERNS_FILE=file:/config/patterns.yaml.
+#
+# An entry is a rule as in rules.yaml, without version, severity and limit. "signal" and "metric" say what is measured; every signal
+# and its metrics are listed by /fieldwatch/signal/v1/_search. Only the signals worker_day and worker_deliveries can be used here,
+# because they need nothing but the deliveries. "meaning" tells the campaign manager and the AI what the number is.
+# The limit is not set here. The engine finds it in the campaign, and a campaign manager decides.
+# Use a new id, and never use an id again for something else.
+- id: R-DAY-01
+  signal: worker_deliveries
+  metric: deliveries
+  title: Unusually many deliveries in one day
+  meaning: deliveries by one worker in one day
+  explanation: "{measured} deliveries were recorded in one day. The limit is {threshold}."
+  innocent_reason: It may have been a busy fixed point, or a colleague's visits were entered too.
+- id: R-EVEN-01
+  signal: worker_day
+  metric: even_gaps_pct
+  title: Records made at very even intervals
+  meaning: percent of records that follow the one before after exactly the same number of seconds
+  explanation: "{measured}% of the records came at exactly the same interval. The limit is {threshold}%."
+  innocent_reason: The visits may have been written on paper and entered together afterwards.
+- id: R-LAST-01
+  signal: worker_day
+  metric: last_window_pct
+  params: {window_minutes: 60}
+  title: Most of the day's records made in the last hour
+  meaning: percent of a worker's records made in the last hour of their day
+  explanation: "{measured}% of the day's records were made in the last {window_minutes} minutes. The limit is {threshold}%."
+  innocent_reason: The phone may have been unusable earlier, so the visits were entered later.
+- id: R-SPAN-01
+  signal: worker_day
+  metric: hours_worked
+  title: Very long working day
+  meaning: hours between a worker's first and last record of the day
+  explanation: "There were {measured} hours between the first and the last record. The limit is {threshold}."
+  innocent_reason: Two workers may have shared one phone, or extra hours were agreed.
+- id: R-AREAS-01
+  signal: worker_day
+  metric: areas
+  title: Worked in many areas on one day
+  meaning: areas in which one worker recorded deliveries on one day
+  explanation: "Deliveries were recorded in {measured} areas on one day. The limit is {threshold}."
+  innocent_reason: The worker may have been asked to help other teams.
+- id: R-MINUTE-01
+  signal: worker_deliveries
+  metric: deliveries_in_window
+  params: {window_minutes: 1}
+  title: Many deliveries in the same minute
+  meaning: most deliveries by one worker within any one minute
+  explanation: "{measured} deliveries were recorded within {window_minutes} minute. The limit is {threshold}."
+  innocent_reason: Records may have been entered together after the visits.

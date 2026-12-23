@@ -29,8 +29,8 @@ export const FieldWatchService = {
   health: session.health,
 
   // Flags. `filters` are Flag search criteria: id, ruleId, status, severity
-  // (lists), areaPath, escalated, fromDay, toDay. Resolves to { Flags,
-  // TotalCount, offset }.
+  // (lists), areaPath, escalated, fromDay, toDay, sortBy. Resolves to { Flags,
+  // TotalCount, suggestedOrder, offset }.
   flags: async (filters = {}, offset = 0) => ({
     ...(await digit("/flag/v1/_search", { Flag: filters }, { limit: PAGE_SIZE, offset })),
     offset,
@@ -63,6 +63,14 @@ export const FieldWatchService = {
   decideRule: async ({ id, version }, action, comments) =>
     (await digit("/rule/v1/_update", { Rule: { id, version }, workflow: { action, comments } })).Rule,
   draftRule: (text) => api("POST", "/api/rules/draft", { text }), // mock only
+
+  // Rules learned from a campaign, for the next one. Only a campaign manager.
+  learning: () => digit("/suggestion/v1/_search"),
+  learn: () => digit("/suggestion/v1/_create"),
+  decideLearned: ({ id, limit, action, comments }) => digit("/suggestion/v1/_update", { Suggestion: { id, limit }, workflow: { action, comments } }),
+
+  // Advice for the start of the day
+  dayAdvice: () => digit("/advice/v1/_search"),
 
   // Scoreboard
   metrics: async (criteria = {}) => (await digit("/metrics/v1/_search", { Metrics: criteria })).Metrics,

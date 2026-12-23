@@ -20,6 +20,10 @@ public class FlagBulkResponse {
     @JsonProperty("TotalCount")
     private Long totalCount;
 
+    /** Whether sortBy SUGGESTED can be asked for. */
+    @JsonProperty("suggestedOrder")
+    private boolean suggestedOrder;
+
     @JsonProperty("Flags")
     private List<Flag> flags;
 }

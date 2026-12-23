@@ -31,7 +31,7 @@ public class Insight {
     private List<Long> flagIds;
     @Schema(description = "A supervisor, never a field worker")
     private String aboutUser;
-    @Schema(description = "CLAUDE or STANDARD, so nobody mistakes plain counting for AI")
+    @Schema(description = "AI or STANDARD, so nobody mistakes plain counting for AI")
     private String source;
     private String status;
     private String reasonCode;

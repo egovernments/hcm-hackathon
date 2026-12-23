@@ -123,6 +123,12 @@ function Header({ me, live }) {
       <nav className="fw-nav" aria-label="Main">
         <NavLink to="/" end>Flags</NavLink>
         <NavLink to="/rules">Rules</NavLink>
+        {canReviewCampaign(me) && (
+          <NavLink to="/learned-rules" aria-label="Learned rules">
+            <span className="fw-nav-long">Learned rules</span>
+            <span className="fw-nav-short" aria-hidden="true">Learned</span>
+          </NavLink>
+        )}
         <NavLink to="/scoreboard">Scoreboard</NavLink>
         {canReviewCampaign(me) && (
           // "Review" where the header is tight; the link's name stays "Campaign review".

@@ -111,6 +111,16 @@ class DeliverySourceTest {
     }
 
     @Test
+    void readsAnotherDayOfTheCampaign() {
+        given("w", "the day itself", "2026-01-15T10:00", "2026-01-15T11:00");
+        given("w", "three days before", "2026-01-12T10:00", "2026-01-13T23:00");
+        given("w", "came too late", "2026-01-12T10:00", "2026-01-14T00:01");
+        DeliverySource source = new DeliverySource(hcm);
+        assertThat(source.loadDay(LocalDate.of(2026, 1, 12))).extracting(Delivery::occurredAt).containsExactly(at("2026-01-12T10:00"));
+        assertThat(source.loadDay(LocalDate.of(2026, 1, 15))).isEqualTo(source.loadDay()).hasSize(1);
+    }
+
+    @Test
     void countsAChildOncePerWorkerAtTheFirstPhoneTime() {
         given("w1", "child", "2026-01-15T11:00", "2026-01-15T12:00");
         given("w1", "child", "2026-01-15T10:00", "2026-01-15T13:00");

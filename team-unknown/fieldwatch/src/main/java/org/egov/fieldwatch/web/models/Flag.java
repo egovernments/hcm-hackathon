@@ -49,6 +49,9 @@ public class Flag {
     private Long eventAt;
     @JsonInclude
     private Long ackDueAt;
+    @Schema(description = Dto.PRIORITY_HELP)
+    private String priority;
+    private List<String> because;
 
     private LocalDate day;
     private Integer ruleVersion;

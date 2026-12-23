@@ -24,6 +24,7 @@ export const keys = {
   signals: ["signals"],
   metrics: ["metrics"],
   brief: ["brief"],
+  dayAdvice: ["day-advice"],
 };
 
 /**
@@ -271,6 +272,17 @@ export const useCreateRule = () => useRuleChange((rule) => S.createRule(rule));
 export const useDecideRule = () => useRuleChange(({ rule, action, comments }) => S.decideRule(rule, action, comments));
 export const usePreviewRule = () => useMutation({ mutationFn: (rule) => S.previewRule(rule) });
 export const useDraftRule = () => useMutation({ mutationFn: (text) => S.draftRule(text) });
+
+// -------------------------------------------------------- advice for the day
+
+/** Made in the background, so ask again each minute until it is there. */
+export const useDayAdvice = () =>
+  useQuery({
+    queryKey: keys.dayAdvice,
+    queryFn: optional(S.dayAdvice),
+    staleTime: (query) => (query.state.data === null || query.state.data?.forDay ? Infinity : 0),
+    refetchInterval: (query) => (query.state.data && !query.state.data.forDay ? 60_000 : false),
+  });
 
 // ------------------------------------------------------------- scoreboard
 

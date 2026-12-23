@@ -19,7 +19,7 @@ final class FlagMapper {
     static Flag row(Dto.FlagItem f) {
         return Flag.builder().id(f.id()).tenantId(f.tenant()).rowVersion(f.rowVersion()).campaignNumber(f.campaign()).ruleId(f.ruleId()).title(f.title())
                 .severity(f.severity()).status(f.status()).level(f.level()).workerRef(f.workerRef()).areaPath(f.areaPath())
-                .eventAt(ms(f.eventAt())).ackDueAt(ms(f.ackDueAt())).build();
+                .eventAt(ms(f.eventAt())).ackDueAt(ms(f.ackDueAt())).priority(f.priority()).because(f.because()).build();
     }
 
     static Flag full(Dto.Flag f) {

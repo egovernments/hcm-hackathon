@@ -5,6 +5,7 @@ import jakarta.annotation.PreDestroy;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -149,13 +150,19 @@ public class HcmDatabase {
         return query(sql, Map.of(), row);
     }
 
+    /** The values of :day_start, :day_end and :replay_end for a day of the campaign. */
+    Map<String, Object> timesOf(LocalDate date) {
+        Instant start = date.atStartOfDay(properties.timezone()).toInstant();
+        return Map.of("day_start", start.toEpochMilli(), "day_end", date.plusDays(1).atStartOfDay(properties.timezone()).toInstant().toEpochMilli(),
+                "replay_end", start.plus(Duration.between(day.start(), day.end())).toEpochMilli());
+    }
+
     private <T> List<T> query(String sql, Map<String, Object> more, RowMapper<T> row) {
         if (!properties.hasSource()) throw new IllegalStateException("Set DATABASE_URL, FIELDWATCH_TENANT, FIELDWATCH_CAMPAIGN and FIELDWATCH_DAY");
         if (properties.salt().length() < 16) throw new IllegalStateException("Set FIELDWATCH_SALT to 16 characters or more");
-        Map<String, Object> values = Map.of("salt", properties.salt(), "tenant", properties.tenant(),
-                "campaign", properties.campaign(), "day_start", day.start().toEpochMilli(),
-                "day_end", properties.day().plusDays(1).atStartOfDay(properties.timezone()).toInstant().toEpochMilli(),
-                "replay_end", day.end().toEpochMilli());
+        Map<String, Object> values = new HashMap<>(timesOf(properties.day()));
+        values.putAll(Map.of("salt", properties.salt(), "tenant", properties.tenant(), "campaign", properties.campaign()));
+        values.putAll(more);
         HikariDataSource source = pool();
         JdbcTemplate template = new JdbcTemplate(source);
         template.setFetchSize(tuning.fetchSize());
@@ -168,7 +175,7 @@ public class HcmDatabase {
             return readOnly.execute(tx -> {
                 db.sql("SELECT set_config('search_path', ?, true), set_config('statement_timeout', ?, true)")
                         .param(schema() + ", public").param(tuning.statementTimeout().toMillis() + "ms").query().singleRow();
-                return db.sql(sql).params(values).params(more).query(row).list();
+                return db.sql(sql).params(values).query(row).list();
             });
         } catch (DataAccessException | TransactionException e) {
             restUntil = Instant.now().plus(rest);

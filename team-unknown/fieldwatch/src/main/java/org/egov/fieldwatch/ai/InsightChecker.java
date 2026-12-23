@@ -25,7 +25,7 @@ class InsightChecker {
     private static final int MAX_TEXT = 700;
     private static final Pattern LABEL = Pattern.compile("\\b[FWAS]\\d+\\b");
     private static final Pattern NUMBER = Pattern.compile("(?<![\\w-])\\d+(?:\\.\\d+)?");
-    private static final Pattern UNFAIR = Pattern.compile("\\b(fraud\\w*|cheat\\w*|fak(e|ed|ing)|l(ie|ied|ying|iar)|steal\\w*|stole\\w*|theft"
+    static final Pattern UNFAIR = Pattern.compile("\\b(fraud\\w*|cheat\\w*|fak(e|ed|ing)|l(ie|ied|ying|iar)|steal\\w*|stole\\w*|theft"
             + "|lazy|guilty|dishonest\\w*|negligen\\w*|incompeten\\w*|punish\\w*|penal\\w*|suspend\\w*|dismiss (him|her|them)|misconduct)\\b",
             Pattern.CASE_INSENSITIVE);
 
@@ -131,7 +131,7 @@ class InsightChecker {
         }
     }
 
-    private static Set<BigDecimal> numbers(String text) {
+    static Set<BigDecimal> numbers(String text) {
         Set<BigDecimal> found = new TreeSet<>();
         for (Matcher m = NUMBER.matcher(text.replaceAll("(?<=\\d),(?=\\d{3})", "")); m.find(); ) found.add(new BigDecimal(m.group()));
         return found;
