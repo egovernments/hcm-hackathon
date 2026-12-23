@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import os
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
+
+import h3
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULTS_FILE = ROOT / "defaults.env"
@@ -41,6 +45,17 @@ class Settings:
     max_subjects: int
     max_campaign_project_ids: int
     max_atoms_returned: int
+    database_url: str
+    records_schemas: dict[str, str]
+    records_table: str
+    records_cell_resolution: int
+    records_bin_decimals: int
+    records_min_count: int
+    records_query_timeout_seconds: float
+    records_batch_codes: int
+    records_max_codes: int
+    records_cache_seconds: float
+    records_cache_max_codes: int
     log_level: str
 
     @property
@@ -59,10 +74,43 @@ def _positive(values: Mapping[str, str], key: str, kind: type = int):
     return number
 
 
+_IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+_METRES_PER_DEGREE = 111_320
+BIN_TO_CELL_RATIO = 3  # the rounding step must be at least this many times smaller
+
+
+def _schemas(values: Mapping[str, str]) -> dict[str, str]:
+    try:
+        schemas = json.loads(values["RECORDS_SCHEMAS"] or "{}")
+    except ValueError as error:
+        raise SettingsError("RECORDS_SCHEMAS must be a JSON object") from error
+    names = [values["RECORDS_TABLE"], *(schemas.values() if isinstance(schemas, dict) else [""])]
+    if not isinstance(schemas, dict) or not all(
+        isinstance(name, str) and _IDENTIFIER.fullmatch(name) for name in names
+    ):
+        raise SettingsError("RECORDS_SCHEMAS and RECORDS_TABLE must hold plain database names")
+    return schemas
+
+
+def _cell_grid(values: Mapping[str, str]) -> tuple[int, int]:
+    resolution = int(_positive(values, "RECORDS_CELL_RESOLUTION"))
+    decimals = int(_positive(values, "RECORDS_BIN_DECIMALS"))
+    if resolution > 15:
+        raise SettingsError("RECORDS_CELL_RESOLUTION must be 15 or less")
+    edge = h3.average_hexagon_edge_length(resolution, unit="m")
+    if _METRES_PER_DEGREE / 10**decimals * BIN_TO_CELL_RATIO > edge:
+        raise SettingsError(
+            "RECORDS_BIN_DECIMALS is too coarse for RECORDS_CELL_RESOLUTION: the rounding step "
+            f"must be at least {BIN_TO_CELL_RATIO} times smaller than a cell edge"
+        )
+    return resolution, decimals
+
+
 def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     values = read_defaults()
     values.update({k: v for k, v in (os.environ if env is None else env).items() if k in values})
     seed_dir = Path(values["SEED_DIR"])
+    resolution, decimals = _cell_grid(values)
     return Settings(
         hcm_url=values["HCM_URL"].rstrip("/"),
         hcm_timeout_seconds=_positive(values, "HCM_TIMEOUT_SECONDS", float),
@@ -77,5 +125,16 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         max_subjects=_positive(values, "MAX_SUBJECTS"),
         max_campaign_project_ids=_positive(values, "MAX_CAMPAIGN_PROJECT_IDS"),
         max_atoms_returned=_positive(values, "MAX_ATOMS_RETURNED"),
+        database_url=values["DATABASE_URL"],
+        records_schemas=_schemas(values),
+        records_table=values["RECORDS_TABLE"],
+        records_cell_resolution=resolution,
+        records_bin_decimals=decimals,
+        records_min_count=_positive(values, "RECORDS_MIN_COUNT"),
+        records_query_timeout_seconds=_positive(values, "RECORDS_QUERY_TIMEOUT_SECONDS", float),
+        records_batch_codes=_positive(values, "RECORDS_BATCH_CODES"),
+        records_max_codes=_positive(values, "RECORDS_MAX_CODES"),
+        records_cache_seconds=_positive(values, "RECORDS_CACHE_SECONDS", float),
+        records_cache_max_codes=_positive(values, "RECORDS_CACHE_MAX_CODES"),
         log_level=values["LOG_LEVEL"].upper(),
     )
