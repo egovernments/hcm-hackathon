@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  seed, liveServices, statusOf, unitUnder, requestJoin, decideJoin, joinImpact, withdraw,
+  seed, liveServices, statusOf, unitUnder, requestJoin, decideJoin, joinImpact, committedTo, withdraw,
   validatePlan, planFormulas, checkHousehold, saveHousehold, recordVisit,
   householdReach, coverageTarget, paymentRows, attentionItems, publishCampaign,
   recordTraining, isTrained, trainedFor, receiveStock, reconcile, closeCampaign, registerPop, stockWarning,
@@ -353,7 +353,7 @@ test('joinImpact: P1 bednets on C1 shows people, stock left, and no extra worker
   const im = joinImpact(S, 'P1');
   assert.equal(im.people, 2, 'Ruth and Ann in Village B');
   assert.equal(im.doses, 2);
-  assert.equal(im.stockLeft, 48, '50 bednets less 2 doses; the lead drug stock is separate');
+  assert.equal(im.stockLeft, 46, '50 bednets less 2 for C3 (bednets, Village B, overlapping) and 2 for the join');
   assert.equal(im.needAfter, 1);
   assert.equal(im.extraWorkers, 0);
   assert.equal(im.pay, 2 * 3 + 2 * 0.5);
@@ -388,4 +388,33 @@ test('joinPlan: refuses non-positive doses, bad coverage and an empty commodity'
   assert.match(requestJoin(S, 'C1', 'bednets', { vils: ['B'], dpp: 0 }, 'x').error, /doses/);
   assert.match(requestJoin(S, 'C1', 'bednets', { vils: ['B'], tcov: 150 }, 'x').error, /coverage/);
   assert.match(requestJoin(S, 'C1', 'bednets', { vils: ['B'], commodity: '  ' }, 'x').error, /commodity/);
+});
+
+test('joinImpact: one trained worker cannot cover two overlapping campaigns', () => {
+  const S = seed();
+  S.today = '2027-01-03';
+  S.training.push({ worker: S.workers[0].id, programme: 'bednets', start: '2026-12-01', end: '2027-01-02' });
+  S.campaigns.push({ id: 'CZ', programme: 'bednets', ctype: 'Vector control', createdBy: 'x', villages: ['B'], start: '2027-01-08', end: '2027-01-18', cutoff: '2027-01-06',
+    plan: { pop: { B: 2 }, total: 2, days: 11, strategy: 'x', ts: '2026-12-01', te: '2027-01-02', pppd: 2, ratio: 5, workers: 1, supervisors: 1, commodity: 'Bednet', dpp: 1, tcov: 100, doses: 2, ages: ['Under 5'] }, recruited: 1 });
+  const im = joinImpact(S, 'P1');
+  assert.ok(im.trainingGap >= 1, 'the only trained bednets worker is already needed by CZ');
+});
+
+test('joinImpact: stock is shared with other campaigns on the same commodity', () => {
+  const S = seed();
+  S.today = '2027-01-03';
+  S.campaigns.push({ id: 'CX', programme: 'bednets', ctype: 'Vector control', createdBy: 'x', villages: ['B'], start: '2027-01-08', end: '2027-01-18', cutoff: '2027-01-06',
+    plan: { pop: { B: 2 }, total: 2, days: 11, strategy: 'x', ts: '2026-12-01', te: '2027-01-02', pppd: 2, ratio: 5, workers: 1, supervisors: 1, commodity: 'Bednet', dpp: 1, tcov: 100, doses: 49, ages: ['Under 5'] }, recruited: 1 });
+  const im = joinImpact(S, 'P1');
+  assert.equal(im.canAccept, false);
+  assert.match(im.blocks[0], /Short by 3/, '50 on hand; 49 for CX, 2 for C3 and 2 for the join');
+});
+
+test('decideJoin: an accepted join keeps its workers and doses committed to overlapping campaigns', () => {
+  const S = seed();
+  S.today = '2027-01-06';
+  const acc = decideJoin(S, 'P1', true, 'cdu', { acknowledged: true }).state;
+  assert.deepEqual(acc.participations.find(p => p.id === 'P1').committed, { workers: 1, doses: 2 });
+  const c3 = acc.campaigns.find(c => c.id === 'C3');
+  assert.deepEqual(committedTo(acc, c3, 'bednets', 'Bednet'), { workers: 1, doses: 2 }, 'C3 now sees the accepted join');
 });

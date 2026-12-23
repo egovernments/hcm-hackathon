@@ -339,8 +339,8 @@ function impactCardHTML(p, canDo) {
     row('Workers recruited', fmt(im.recruited), fmt(im.needAfter), im.toRecruit ? `${plural(im.toRecruit, 'worker')} still to recruit` : 'Recruitment covers it'),
     row('Supervisors', fmt(im.plan.supervisors), fmt(im.supAfter), im.supAfter > im.plan.supervisors ? `${plural(im.supAfter - im.plan.supervisors, 'more supervisor')}` : 'No change'),
     row('Days to finish with recruited workers', im.dayNow ?? 'none yet', im.dayAfter ?? 'none yet', `Campaign has ${im.plan.days} days`),
-    row(`${esc(im.joiner)}-trained workers by ${im.start}`, fmt(im.trained), fmt(im.needAfter), im.trainingGap ? `${fmt(im.trainingGap)} short` : 'Enough trained workers'),
-    row(`${esc(im.commodity)} doses`, `${fmt(im.leadDoses)} for ${esc(im.lead)}`, fmt(im.leadDoses + im.doses), `${fmt(im.doses)} for ${esc(im.joiner)}`),
+    row(`${esc(im.joiner)}-trained workers free by ${im.start}`, fmt(im.available), fmt(im.needAfter), `${fmt(im.trained)} trained, ${fmt(im.committedWorkers)} already committed` + (im.trainingGap ? `; ${fmt(im.trainingGap)} short` : '')),
+    row(`${esc(im.commodity)} doses`, `${fmt(im.leadDoses + im.otherDoses)} committed`, fmt(im.leadDoses + im.otherDoses + im.doses), `${fmt(im.doses)} for ${esc(im.joiner)}`),
     row(`${esc(im.commodity)} on hand`, fmt(im.have), fmt(im.stockLeft), im.stockLeft < 0 ? `Short by ${fmt(-im.stockLeft)}` : 'Enough stock'),
     row(`Payments for the ${esc(im.joiner)} service`, '0', im.pay.toFixed(2), `${fmt(im.doses)} doses and ${fmt(im.people)} information tasks at placeholder rates`),
     row('People reached by the service', '0', fmt(Math.round(im.people * im.tcov / 100)), `${fmt(im.people)} target people at ${im.tcov}% coverage`)

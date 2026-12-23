@@ -278,6 +278,27 @@ export function requestJoin(S, cid, mp, form, actor) {
   return { state: next, id, lines: plan.lines };
 }
 
+const overlaps = (a, b) => a.start <= b.end && a.end >= b.start;
+const deliveredDoses = (S, cid) => S.doses.filter(d => d.campaign === cid && d.type === 'dose').length;
+
+// Workers and doses already promised to other campaigns on overlapping dates: lead plans and accepted joins.
+export function committedTo(S, c, prog, commodity) {
+  let workers = 0, doses = 0;
+  for (const x of S.campaigns) {
+    if (x.id === c.id || !x.plan || !overlaps(x, c)) continue;
+    if (x.programme === prog) workers += x.plan.workers;
+    if (x.plan.commodity === commodity) doses += Math.max(0, x.plan.doses - deliveredDoses(S, x.id));
+  }
+  for (const p of S.participations) {
+    if (p.status !== 'accepted' || p.campaign === c.id) continue;
+    const x = S.campaigns.find(y => y.id === p.campaign);
+    if (!x || !overlaps(x, c)) continue;
+    if (p.programme === prog) workers += (p.committed || {}).workers || 0;
+    if ((p.commodity || DEFAULT_COMMODITY[p.programme]) === commodity) doses += (p.committed || {}).doses || 0;
+  }
+  return { workers, doses };
+}
+
 // What accepting a join would do to the lead campaign: workers, supervisors, days, training, stock, payments, people.
 // Blocks stop an accept; warnings are shown and must be acknowledged.
 export function joinImpact(S, pid) {
@@ -307,15 +328,16 @@ export function joinImpact(S, pid) {
   const dayAfter = recruited ? Math.ceil((leadMin + extraMin) / (WORK_MINUTES * recruited)) : null;
   // Training: workers who will deliver the joined service need training for that programme ending before the campaign starts.
   const trained = S.workers.filter(w => S.training.some(t => t.worker === w.id && t.programme === p.programme && t.end <= c.start)).length;
-  const trainingGap = Math.max(0, needAfter - trained);
+  const cm = committedTo(S, c, p.programme, commodity);
+  const available = Math.max(0, trained - cm.workers);
+  const trainingGap = Math.max(0, needAfter - available);
   const daysToStart = dn(c.start) - dn(S.today);
   // Stock: the lead's undelivered doses and the joiner's doses come from the same stock when the commodity matches.
-  const delivered = S.doses.filter(d => d.campaign === c.id && d.type === 'dose').length;
-  const leadDoses = plan.commodity === commodity ? Math.max(0, plan.doses - delivered) : 0;
+  const leadDoses = plan.commodity === commodity ? Math.max(0, plan.doses - deliveredDoses(S, c.id)) : 0;
   const doses = Math.ceil(people * tcov / 100 * dpp);
   const st = S.stock.find(x => x.commodity === commodity);
   const have = st ? st.qty : 0;
-  const stockLeft = have - leadDoses - doses;
+  const stockLeft = have - leadDoses - cm.doses - doses;
   const rate = RATES[p.programme] || { dose: 0, info: 0 };
   const pay = doses * rate.dose + people * rate.info;
   // Consequences and warnings.
@@ -333,8 +355,8 @@ export function joinImpact(S, pid) {
     ...base, people, tcov, dpp, addMin, trainDays, commodity,
     plan: { workers: plan.workers, supervisors: plan.supervisors, days },
     recruited, needAfter, extraWorkers, toRecruit, supAfter, dayNow, dayAfter,
-    trained, trainingGap, daysToStart,
-    leadDoses, doses, have, stockLeft, pay, canAccept: blocks.length === 0
+    trained, available, committedWorkers: cm.workers, trainingGap, daysToStart,
+    leadDoses, otherDoses: cm.doses, doses, have, stockLeft, pay, canAccept: blocks.length === 0
   };
 }
 
@@ -345,14 +367,17 @@ export function decideJoin(S, pid, ok, actor, { acknowledged = false } = {}) {
   if (!p) return { error: 'No such join.' };
   const c = S.campaigns.find(x => x.id === p.campaign);
   if (ok && S.today > c.cutoff) return { error: `The opt-in cut-off was ${c.cutoff}. The CDU cannot accept new participants now.` };
+  let im = null;
   if (ok) {
-    const im = joinImpact(S, pid);
+    im = joinImpact(S, pid);
     if (im.blocks && im.blocks.length) return { error: im.blocks[0], impact: im };
     if (!acknowledged) return { error: 'Read the consequences and tick that you accept them before accepting.', impact: im };
   }
   const next = structuredClone(S);
   if (ok) {
-    next.participations.find(x => x.id === pid).status = 'accepted';
+    const acc = next.participations.find(x => x.id === pid);
+    acc.status = 'accepted';
+    acc.committed = { workers: im.needAfter, doses: im.doses };
     addLog(next, actor, `accepted ${S.programmes[p.programme]} into ${c.id}`);
   } else {
     next.participations = next.participations.filter(x => x.id !== pid);
