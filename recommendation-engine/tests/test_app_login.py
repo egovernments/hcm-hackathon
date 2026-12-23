@@ -15,6 +15,7 @@ class Hcm:
     def __init__(self):
         self.down, self.logins, self.asked = False, 0, []
         self.roles, self.projects = ["HEALTH_FACILITY_SUPERVISOR", "DISTRIBUTOR"], [("camp-1", "F")]      # projects of this supervisor: (campaign, boundary)
+        self.campaigns, self.kind = {"camp-1"}, "AZT"                       # campaign numbers that HCM knows, and the type of the projects
 
     def __call__(self, url, body, headers=None):
         fail = lambda code: HTTPError(url, code, "", None, None)
@@ -27,8 +28,10 @@ class Hcm:
             raise fail(401)
         if "/project/staff/" in url:
             return {"ProjectStaff": [{"projectId": str(i)} for i, _ in enumerate(self.projects) if body["ProjectStaff"]["staffId"] == ["u-1"]]}
+        if "/project/v1/" in url and "referenceID" in body["Projects"][0]:
+            return {"Project": [{"referenceID": p["referenceID"]} for p in body["Projects"] if p["referenceID"] in self.campaigns]}
         if "/project/v1/" in url:
-            return {"Project": [{"referenceID": self.projects[int(p["id"])][0], "address": {"boundary": self.projects[int(p["id"])][1]}} for p in body["Projects"]]}
+            return {"Project": [{"referenceID": self.projects[int(p["id"])][0], "projectType": self.kind, "address": {"boundary": self.projects[int(p["id"])][1]}} for p in body["Projects"]]}
         self.asked.append(url)
         if "access_token=good&" not in url:
             raise fail(400)
@@ -56,12 +59,16 @@ def ask(app, phone="good", path="_search", headers=None, **k):
     return r.status_code, (r.json().get("Errors") or [{"code": "ok"}])[0]["code"]
 
 
-@pytest.fixture
-def card(pg):
+def add_card(pg, facility):
     rid = str(uuid.uuid4())
     pg.execute("INSERT INTO nba.recommendation (recommendation_id, tenant_id, campaign_number, campaign_type, day, campaign_day, facility, rule_id, rule_version, severity, rank, areas, area_names, workers, children, issue, detail, evidence, "
-               "action, standard_action, score_parts, action_by, source, plan_id, penalty, days_in_a_row, run_id) VALUES (%s, 'kb', 'camp-1', 'AZT', '2026-02-14', 3, 'F', 'R', 1, 'high', 1, '{F_1}', '{}', '{}', 0, 'i', 'd', '{}', 'a', 'a', '{}', 'rule', 'rule', 'p', 0, 1, %s)", (rid, rid))
+               "action, standard_action, score_parts, action_by, source, plan_id, penalty, days_in_a_row, run_id) VALUES (%s, 'kb', 'camp-1', 'AZT', '2026-02-14', 3, %s, 'R', 1, 'high', 1, %s, '{}', '{}', 0, 'i', 'd', '{}', 'a', 'a', '{}', 'rule', 'rule', 'p', 0, 1, %s)", (rid, facility, [facility + "_1"], rid))
     return rid
+
+
+@pytest.fixture
+def card(pg):
+    return add_card(pg, "F")
 
 
 @pytest.mark.parametrize("token", [None, "", "wrong", "x&access_token=good&"])
@@ -85,6 +92,28 @@ def test_wrong_role_campaign_or_facility(app, hcm, pg, card, change):
 def test_a_project_of_one_community_opens_only_its_cards(app, hcm, card):
     hcm.projects = [("camp-1", "F_1")]
     assert ask(app, path="decision/_create", insightId=card, decision="ACCEPTED") == (200, "ok") and ask(app) == (403, "FORBIDDEN") and ask(app, campaignNumber="camp-1", boundaryCode="F_1") == (200, "ok")
+
+
+@pytest.mark.parametrize("change, status", [({}, 200), ({"campaigns": {"camp-1"}}, 403), ({"kind": "POLIO"}, 403), ({"kind": None}, 403), ({"projects": [("own number", "G")]}, 403)])
+def test_an_older_project_has_a_number_of_its_own(app, hcm, card, change, status):
+    vars(hcm).update({"projects": [("own number", "F")], "campaigns": set(), **change})
+    assert ask(app, path="decision/_create", insightId=card, decision="ACCEPTED")[0] == status
+
+
+def test_the_search_gives_a_supervisor_only_the_own_facility(app, hcm, pg, monkeypatch):
+    run, cards = str(uuid.uuid4()), {f: add_card(pg, f) for f in ("F", "G")}
+    pg.execute("INSERT INTO nba.run (run_id, campaign_number, campaign_type, day, as_of, rules_hash, rule_version, rules_source, rules, status, facilities, actions, ai_actions, feedback_rows, error, started_at) "
+               "VALUES (%s, 'camp-1', 'AZT', '2026-02-14', '18:00', 'h', 1, 'mdms', '{\"startDate\": \"2026-02-12\"}', 'done', 2, 2, 0, 0, '', now())", (run,))
+    for f in cards:
+        pg.execute("INSERT INTO nba.facility_day (tenant_id, campaign_number, day, facility, facility_name, summary, summary_by, facts, sheet, sheet_hash, run_id) VALUES ('kb', 'camp-1', '2026-02-14', %s, %s, 's', 'rule', '{}', '{}', 'h', %s)", (f, f, run))
+    monkeypatch.setenv("NBA_SKIP_BOUNDARY_CHECK", "1")                      # a setting that was removed: no effect
+    seen = lambda code: app.post("/insights/v1/_search", json={"RequestInfo": {"authToken": "good"}, "campaignNumber": "camp-1", "boundaryCode": code})
+    for own, other in (("F", "G"), ("G", "F")):
+        hcm.projects, hcm.campaigns = [("camp-1", own)], {"camp-1"}
+        assert [[c["id"] for c in seen(code).json()["insights"]] for code in (own, own + "_1")] == [[cards[own]]] * 2
+        hcm.projects, hcm.campaigns = [("own number", own)], set()          # an older campaign
+        assert [c["id"] for c in seen(own).json()["insights"]] == [cards[own]]
+        assert [seen(code).status_code for code in (other, other + "_1")] == [403, 403] and cards[other] not in seen(other).text
 
 
 def test_the_service_renews_its_own_login_and_says_when_hcm_is_down(app, hcm):

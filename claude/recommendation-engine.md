@@ -57,7 +57,7 @@ MDMS schema only requires `code`, `additionalProperties: true`; the real contrac
 - `POST /insights/v1/_search`: `campaignNumber`, `boundaryCode` (facility or one community); the newest day's cards. A card can hold more than one rule; `rules[].decision` is this supervisor's own answer. `campaignDay` null: list not ready.
 - `POST /insights/v1/decision/_create`: `insightId`, `ACCEPTED|REJECTED`, `reason` and/or `reasonCode`. Once per supervisor, rule and rule version; the same answer again is 200, another one 409.
 - `POST /insights/v1/suggestion/_create`: `insightId`, `suggestion`, optional `id`; only after the answer.
-- Access: role with `SUPERVISOR`, and the boundary must be in a project of this campaign assigned to the login. The service asks HCM with its own login (`HCM_USERNAME`), because a supervisor may not call `/user/_details` or the staff search (401). `NBA_SKIP_BOUNDARY_CHECK=1` switches the boundary check off.
+- Access: role with `SUPERVISOR`, and the boundary must be in a project of this campaign assigned to the login. The service asks HCM with its own login (`HCM_USERNAME`), because a supervisor may not call `/user/_details` or the staff search (401). If HCM has no project with this campaign number (older projects have a number each), the project's campaign type is compared instead. No setting switches this off for a DIGIT login; only laptop mode (`NBA_LOCAL=1` and no `HCM_BASE_URL`) has no check.
 - No caller elsewhere in the repo (grep for `insights/v1`, schema code): no app or web UI yet.
 
 ## AI step (`ai.py`)

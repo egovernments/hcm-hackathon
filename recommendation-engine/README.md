@@ -129,7 +129,7 @@ Three calls, as written in the team's contract (`health-campaign-services/insigh
 - The contract leaves the reason open (words, a code, or both). We take both, and one is needed to reject. **The penalty counts only codes**; words reach only the AI. Codes: `UNSUITABLE_ACTION`, `NO_RESOURCES`, `WRONG_TIME`, `INACCURATE_EVIDENCE`, `ALREADY_DONE`, `DUPLICATE`, `OUTSIDE_RESPONSIBILITY`, `OTHER_PRIORITY`, `OTHER` (needs words too).
 - Also ours: `evidence` for each rule of a card, and an optional `id` (UUID) for a suggestion. If the phone makes the `id`, sending twice saves it once.
 - Errors: `{"Errors": [{"code": "...", "message": "..."}]}` with `INVALID_REQUEST` or `REASON_REQUIRED` (400), `UNAUTHORIZED` (401), `FORBIDDEN` (403), `BOUNDARY_NOT_FOUND` or `INSIGHT_NOT_FOUND` (404), `ALREADY_DECIDED` or `DECISION_REQUIRED` (409), `SERVICE_UNAVAILABLE` (503). The same decision sent again is not an error.
-- A supervisor sees only boundaries of projects assigned to them in that campaign. The service asks HCM for this with its own login. `NBA_SKIP_BOUNDARY_CHECK=1` switches the check off, only for a demo login without a project.
+- A supervisor sees only boundaries of projects assigned to them in that campaign. The service asks HCM for this with its own login, and no setting switches it off. A demo login needs a project of the campaign too. If HCM has no project with the campaign's number (older projects have a number each), the campaign type must be the same instead.
 
 ## Known limits
 

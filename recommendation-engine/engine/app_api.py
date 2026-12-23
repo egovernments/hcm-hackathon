@@ -84,14 +84,18 @@ def user(token, local_user) -> dict:
     return {"id": u["uuid"], "tenant": u["tenantId"], "roles": ",".join(roles)}
 
 
-def check_boundary(who, campaign, *boundaries):
-    """A supervisor sees and answers only what lies in a project of this campaign that is assigned to them."""
-    if who["roles"] == "LOCAL" or os.environ.get("NBA_SKIP_BOUNDARY_CHECK") == "1":
+def check_boundary(who, campaign, kind, *boundaries):
+    """A supervisor sees and answers only what lies in a project of this campaign that is assigned to them.
+    Older projects have a number of their own, so there only the campaign type can tell, as in facts.campaign_filter."""
+    if who["roles"] == "LOCAL":      # laptop mode only; no setting switches this off for a DIGIT login
         return
     q = f"?tenantId={quote(who['tenant'])}&limit=100&offset=0"
     ids = {s["projectId"] for s in hcm("/project/staff/v1/_search" + q, ProjectStaff={"staffId": [who["id"]]}).get("ProjectStaff") or []}
-    projects = hcm("/project/v1/_search" + q, Projects=[{"id": i, "tenantId": who["tenant"]} for i in sorted(ids)]).get("Project") or [] if ids else []
-    if not {(p.get("address") or {}).get("boundary") for p in projects if p.get("referenceID") == campaign} & set(boundaries):
+    find = lambda *asked: hcm("/project/v1/_search" + q, Projects=[{"tenantId": who["tenant"], **a} for a in asked]).get("Project") or []
+    here = [p for p in (find(*({"id": i} for i in sorted(ids))) if ids else []) if (p.get("address") or {}).get("boundary") in boundaries]
+    if any(p.get("referenceID") == campaign for p in here):
+        return
+    if not (kind and any(p.get("projectType") == kind for p in here)) or find({"referenceID": campaign}):
         raise ApiError(*FORBIDDEN)
 
 
@@ -137,10 +141,10 @@ def search(q: Search, x_user_id: str = Header("")):
     who, parent = q.who(x_user_id), q.boundaryCode.rsplit("_", 1)[0]
     with connect() as pg:
         day = pg.execute("SELECT max(day) AS day FROM nba.facility_day WHERE tenant_id = %s AND campaign_number = %s", (who["tenant"], q.campaignNumber)).fetchone()["day"]
-        head = pg.execute("""SELECT f.facility, f.facility_name, f.day, f.saved_at, f.day - (u.rules ->> 'startDate')::date + 1 AS campaign_day
+        head = pg.execute("""SELECT f.facility, f.facility_name, u.campaign_type, f.day, f.saved_at, f.day - (u.rules ->> 'startDate')::date + 1 AS campaign_day
             FROM nba.facility_day f JOIN nba.run u USING (run_id) WHERE f.tenant_id = %s AND f.campaign_number = %s AND f.day = %s AND f.facility IN (%s, %s)
             ORDER BY f.facility = %s DESC LIMIT 1""", (who["tenant"], q.campaignNumber, day, q.boundaryCode, parent, q.boundaryCode)).fetchone()
-        check_boundary(who, q.campaignNumber, q.boundaryCode, *([head["facility"]] if head else []))
+        check_boundary(who, q.campaignNumber, head and head["campaign_type"], q.boundaryCode, *([head["facility"]] if head else []))
         if day and not head:
             raise ApiError(404, "BOUNDARY_NOT_FOUND", "this boundary is not in the list of this campaign")
         rows = pg.execute("""SELECT r.*, d.decision FROM nba.recommendation r LEFT JOIN nba.decision d ON d.campaign_number = r.campaign_number AND d.question = r.question AND d.decided_by = %s
@@ -153,7 +157,7 @@ def insight(pg, who, insight_id) -> dict:
     r = pg.execute("SELECT * FROM nba.recommendation WHERE recommendation_id = %s AND tenant_id = %s", (insight_id, who["tenant"])).fetchone()
     if not r:
         raise ApiError(404, "INSIGHT_NOT_FOUND", "this insight is not known")
-    check_boundary(who, r["campaign_number"], r["facility"], *r["areas"])
+    check_boundary(who, r["campaign_number"], r["campaign_type"], r["facility"], *r["areas"])
     return r
 
 
