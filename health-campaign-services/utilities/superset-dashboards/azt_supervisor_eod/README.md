@@ -33,6 +33,20 @@ AZT Supervisor End of Day Report  (slug azt-supervisor-eod)
 | `deploy_marts.py` | Creates the `su_azt_*` tables and views in ClickHouse. `--write` regenerates [`95_supervisor_azt.sql`](../../airflow-dags/hcm_analytics_deploy/ddl/95_supervisor_azt.sql), which the pipeline applies when ClickHouse starts empty. |
 | `build_dashboard.py` | Builds or updates everything in Superset through the REST API: datasets, charts, dashboard, roles, RLS rule, users and the login → facility mapping. It is the source of truth; `bundle/` is exported from what it builds. |
 | `check_dashboard.py` | Runs every chart's query as a given user and prints row counts and facility counts (no row data). Use it to check RLS. |
+| `nba_sql/*.sql` | Superset virtual datasets on the next-best-action cards, which DAG `nba_to_bronze` copies from the team's Postgres (`nba.recommendation`, `nba.decision`) into ClickHouse. See [Next-best-action tables](#next-best-action-tables). |
+
+## Next-best-action tables
+
+Three tables read the supervisor next-best-action job's results. They were added in Superset by hand, on the
+pipeline's ClickHouse database `dailydozen_workspace`; `build_dashboard.py` does not build them yet.
+
+| Dataset (`nba_sql/`) | Chart | Dashboards | What it shows |
+|---|---|---|---|
+| `nba_actions.sql` | Actions for tonight's review meeting (Teams today) | both | Current cards. The Team filter keeps a card when any of its `team_names` is selected, so its column is `teams`, not `team`. |
+| `nba_repeats.sql` | Repeated recommendations by team (Teams today) | both | Per team, health facility and rule: on how many campaign days the same recommendation was made, first and last day. A card naming several teams counts for each. |
+| `nba_rule_feedback.sql` | Rule feedback: approved and disapproved (own tab **Rule feedback**) | campaign manager only | Per rule: cards made, times approved (`ACCEPTED`) and disapproved (`REJECTED`) by supervisors, and the last time of each. |
+
+`nba_actions` and `nba_repeats` are in the supervisors' RLS rule (own health facility, by `hf_code`).
 
 ## Prerequisites
 

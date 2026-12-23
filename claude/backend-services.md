@@ -216,7 +216,7 @@ Gotchas:
 | Silver entity logic | Upstream `airflow-godeep` (`sql_based_dags/`), fetched by `hcm_analytics_deploy/build.sh` at a pinned commit; our changes only in `hcm_analytics_deploy/hcm_analytics.patch` |
 | ClickHouse tables (empty-ClickHouse rebuild) | Upstream DDL pinned in `hcm_analytics_deploy/build.sh`; ours in `hcm_analytics_deploy/ddl/` |
 | Tests | `utilities/airflow-dags/tests/test_pg_to_bronze_*.py`, `test_nba_to_bronze.py` (run by team CI), `superset-dashboards/azt_supervisor_eod/tests/` |
-| AZT supervisor dashboard metric or chart | `utilities/superset-dashboards/azt_supervisor_eod/sql/` (+ `deploy_marts.py --write`), `build_dashboard.py` |
+| AZT supervisor dashboard metric or chart | `utilities/superset-dashboards/azt_supervisor_eod/sql/` (+ `deploy_marts.py --write`), `build_dashboard.py`; next-best-action tables: `nba_sql/` (Superset virtual datasets, added by hand) |
 
 ## 10. Risks to keep in mind
 | Risk | Where |
