@@ -5,7 +5,8 @@
   "maxHouseholds": 15,
   "workersPerProgramme": 2,
   "stockScale": 1.0,
-  "hcm": {"note": "Where deliveries are saved: one project per programme in the live sandbox HCM, which uses its own boundary and product codes.",
+  "hcm": {
+    "tenant": "kb","note": "Where deliveries are saved: one project per programme in the live sandbox HCM, which uses its own boundary and product codes.",
           "boundaryCode": "IN_KA_001_010_001_0001"},
   "programmes": [
     {"id": "SMC", "name": "Seasonal malaria chemoprevention", "projectType": "MR-DN", "primary": true,

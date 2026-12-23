@@ -11,8 +11,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
-from . import grid, planner, sources
+from . import console_auth, grid, planner, sources
 from .config import load_settings
 from .domain import ASSIGNED, DELIVERED_STATUSES, DONE, HCM_STATUSES, REASONS
 from .hcm import HcmClient, HcmError
@@ -23,19 +24,42 @@ app = FastAPI(title="Integrated delivery", version="0.1.0")
 # The web interface is served from this same address, so no other origin is allowed unless one is listed.
 if settings.allowed_origins:
     app.add_middleware(CORSMiddleware, allow_origins=list(settings.allowed_origins),
-                       allow_methods=["GET", "POST", "PUT"], allow_headers=["Content-Type", "X-Programme-Id", "X-Access-Key"])
+                       allow_methods=["GET", "POST", "PUT"],
+                       allow_headers=["Content-Type", "X-Programme-Id", "X-Access-Key", "X-Console-Token"])
 
 _API_ROOTS = {"programmes", "area", "possible-same-household", "requests", "plan", "tasks", "workers", "facilities",
               "coverage", "events", "telemetry", "reset", "docs", "redoc", "openapi.json"}
 
 
+_sessions = None
+
+
+def console_sessions():
+    """One checker for the running settings; made again when the settings change (tests swap them)."""
+    global _sessions
+    if _sessions is None or _sessions[0] is not settings:
+        _sessions = (settings, console_auth.ConsoleSessions(settings))
+    return _sessions[1]
+
+
 @app.middleware("http")
 async def access_key(request: Request, call_next):
-    """When ACCESS_KEY is set, every API call must carry it. The pages themselves and /health stay open."""
+    """When ACCESS_KEY is set, every API call must carry it, or, with CONSOLE_SIGNIN=1, the token of a
+    signed-in HCM console user. The pages themselves and /health stay open."""
     root = request.scope["path"].strip("/").split("/")[0]      # the path the router uses, not one rebuilt from the Host header
     if settings.access_key and root in _API_ROOTS and request.method != "OPTIONS":
         if not hmac.compare_digest(request.headers.get("x-access-key", ""), settings.access_key):
-            return JSONResponse({"detail": "Access key needed"}, status_code=401)
+            token = request.headers.get("x-console-token", "")
+            if not (settings.console_signin and token):
+                return JSONResponse({"detail": "Access key needed"}, status_code=401)
+            verdict = await run_in_threadpool(console_sessions().check, token)
+            if verdict == console_auth.UNAVAILABLE:
+                return JSONResponse({"detail": "The console sign-in could not be confirmed with HCM. Try again in a moment."},
+                                    status_code=503)
+            if verdict != console_auth.OK:
+                return JSONResponse({"detail": "Console session not accepted"}, status_code=401)
+            if root == "reset":      # clearing everything needs the access key, whoever is signed in
+                return JSONResponse({"detail": "Clearing all requests needs the access key"}, status_code=403)
     return await call_next(request)
 
 
@@ -105,7 +129,10 @@ def _task_out(t) -> dict:
 def health():
     return {"ok": True, "data_source": settings.data_source, "note": state.source_note,
             "hcm_write": settings.hcm_write, "households": len(state.households),
-            "access_key_needed": bool(settings.access_key), "reset_allowed": _reset_allowed()}
+            "access_key_needed": bool(settings.access_key), "reset_allowed": _reset_allowed(),
+            "console_signin": settings.console_signin,
+            "console_signin_note": ("HCM_URL or the HCM tenant is not set, so console sign-ins cannot be confirmed."
+                                    if settings.console_signin and not (settings.hcm_url and settings.hcm_tenant) else "")}
 
 
 def _reset_allowed() -> bool:

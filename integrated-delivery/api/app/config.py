@@ -1,4 +1,5 @@
 """Settings, read from environment variables (and a local .env when present)."""
+import json
 import os
 import secrets
 from dataclasses import dataclass
@@ -16,6 +17,15 @@ def _load_dotenv() -> None:
             return
 
 
+def _area_file_tenant() -> str:
+    """The HCM tenant named in the area config file, used when HCM_TENANT is not set."""
+    path = Path(__file__).resolve().parents[1] / "sandbox_area.json"
+    try:
+        return str((json.loads(path.read_text()).get("hcm") or {}).get("tenant") or "")
+    except (OSError, ValueError):
+        return ""
+
+
 @dataclass(frozen=True)
 class Settings:
     data_source: str
@@ -26,6 +36,7 @@ class Settings:
     hcm_password: str
     hcm_write: bool
     access_key: str
+    console_signin: bool
     allow_reset: bool
     allowed_origins: tuple
     team: str
@@ -46,11 +57,12 @@ def load_settings() -> Settings:
         data_source=data_source,
         database_url=env("DATABASE_URL", ""),
         hcm_url=env("HCM_URL", "").rstrip("/"),
-        hcm_tenant=env("HCM_TENANT", "kb"),
+        hcm_tenant=env("HCM_TENANT") or _area_file_tenant(),
         hcm_username=env("HCM_USERNAME", ""),
         hcm_password=env("HCM_PASSWORD", ""),
         hcm_write=env("HCM_WRITE", "0") == "1",
         access_key=access_key,
+        console_signin=env("CONSOLE_SIGNIN", "0") == "1",
         allow_reset=env("ALLOW_RESET", "0") == "1",
         allowed_origins=tuple(o.strip() for o in env("ALLOWED_ORIGINS", "").split(",") if o.strip()),
         team=env("TEAM", ""),
