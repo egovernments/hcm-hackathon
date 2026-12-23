@@ -47,6 +47,7 @@ counts the visits) or `GA_MEASUREMENT_ID` (Google Analytics directly). When one 
 | `shcc-following` | localStorage | The names of the places followed from a campaign's Follow, so it reads "Following". Never the email address. | When the person presses Following, or clears the site's data. |
 | `shcc-prev` | sessionStorage | The address of the page visited before this one, so Back can return there. | When the tab closes. |
 | `shcc-google-sign-in` | sessionStorage | While the person is on Google's sign-in page: two random values (state and nonce) that prove Google's answer is for this request, and the page to open afterwards. | As soon as the person comes back from Google, or when the tab closes. |
+| `shcc-add-draft` | sessionStorage | The campaign someone has started to add (dates, disease, type and any other details they typed), so it is still there after signing in. | When the campaign is on the calendar, or when the tab closes. |
 | `shcc-profile-<partner id>` | localStorage | What a partner chose at sign-up that the service does not keep: the name to call them by, language, country, and when they last chose "Mark All as Read". | When the person clears the site's data. |
 | `shcc-language` | localStorage | The language chosen for the site (en, fr, pt or sw). | When the person clears the site's data. |
 

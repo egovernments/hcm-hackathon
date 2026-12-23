@@ -1,5 +1,6 @@
 import { act, fireEvent, screen } from "@testing-library/react";
 import AddCampaignPage from "./AddCampaignPage";
+import { loadDraft, saveDraft } from "./draftStore";
 import { ME, renderAt } from "../../../tests/features/console/helpers";
 
 jest.mock("./ManualForm", () => ({
@@ -62,6 +63,14 @@ describe("AddCampaignPage", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
       "SHCC_AC_TITLE_START",
     );
+  });
+
+  it("opens a campaign started before signing in, and forgets it on the way back to the choices", () => {
+    saveDraft({ start: "2099-03-01" });
+    open();
+    expect(screen.getByText(`manual for ${ME.organisation}`)).toBeInTheDocument();
+    click("back from manual");
+    expect(loadDraft()).toBeNull();
   });
 
   it("opens the platform flow", () => {

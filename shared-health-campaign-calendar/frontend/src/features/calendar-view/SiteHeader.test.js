@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { setToken, signOut } from "../console/session";
 import SiteHeader from "./SiteHeader";
 
 // The DIGIT Button as the tests' stand-in draws it, watched so a test can read its size.
@@ -11,17 +12,22 @@ const { Button } = require("@egovernments/digit-ui-components");
 const addButtonSize = () => Button.mock.calls.at(-1)[0].size;
 const addButtonLabel = () => Button.mock.calls.at(-1)[0].label;
 
-const SignInSpy = () => <p>signing in, then {useLocation().state?.from}</p>;
-
 describe("SiteHeader", () => {
   beforeEach(() => Button.mockClear());
 
-  it("links home and has one button, which signs the partner in to add a campaign", () => {
+  it("links a signed-in partner to their own Home", () => {
+    setToken("tok");
+    render(<MemoryRouter><SiteHeader /></MemoryRouter>);
+    expect(screen.getByRole("link", { name: "SHCC_CS_LOGO_HOME" })).toHaveAttribute("href", "/my");
+    signOut();
+  });
+
+  it("links home and has one button, which starts adding a campaign without signing in", () => {
     render(
       <MemoryRouter>
         <SiteHeader />
         <Routes>
-          <Route path="/sign-in" element={<SignInSpy />} />
+          <Route path="/add" element={<p>first questions</p>} />
           <Route path="*" element={null} />
         </Routes>
       </MemoryRouter>
@@ -29,7 +35,7 @@ describe("SiteHeader", () => {
     expect(screen.getByRole("link", { name: "SHCC_HOME_LINK" })).toHaveAttribute("href", "/");
     expect(screen.getAllByRole("button")).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "SHCC_ADD_CAMPAIGN" }));
-    expect(screen.getByText("signing in, then /my/add")).toBeInTheDocument();
+    expect(screen.getByText("first questions")).toBeInTheDocument();
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
   });
 

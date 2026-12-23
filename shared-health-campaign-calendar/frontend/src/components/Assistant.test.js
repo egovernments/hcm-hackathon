@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
-import Assistant from "./Assistant";
+import Assistant, { AssistantPlace } from "./Assistant";
 
 const ADDRESS = "https://assistant.example.org/assistant";
 const setAddress = (value) => {
@@ -10,7 +10,8 @@ const Where = () => <output>{useLocation().pathname}</output>;
 
 const show = (props) => (
   <MemoryRouter>
-    <Assistant {...props} />
+    <AssistantPlace {...props} />
+    <Assistant />
     <Where />
   </MemoryRouter>
 );

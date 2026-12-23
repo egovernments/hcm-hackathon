@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { Button } from "@egovernments/digit-ui-components";
-import Assistant from "../../components/Assistant";
+import { AssistantPlace } from "../../components/Assistant";
 import { previousPage } from "../../components/previousPage";
 import { countryPath, ROUTES } from "../../config/routes";
 import { getToken } from "../console/session";
@@ -106,7 +106,7 @@ const CalendarPage = () => {
         // page (My Campaigns' "See It on the Calendar").
         openId={campaignId || location.state?.openId || null}
       />
-      <Assistant place={keys.length === 1 ? name : null} />
+      <AssistantPlace place={keys.length === 1 ? name : null} />
     </div>
   );
 };

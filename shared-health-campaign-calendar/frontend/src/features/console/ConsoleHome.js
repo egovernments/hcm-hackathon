@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Link, useLocation, useNavigate, useOutletContext } from "react-router-dom";
 import { Button, Dropdown, Loader } from "@egovernments/digit-ui-components";
-import Assistant from "../../components/Assistant";
+import { AssistantPlace } from "../../components/Assistant";
 import { masterData } from "../../config/masterData";
 import { countryPath, ROUTES } from "../../config/routes";
 import { fmtRange, todayDay } from "../calendar-view/dates";
@@ -271,6 +271,7 @@ const ConsoleHome = () => {
                 <CampaignCard
                   c={c}
                   to={countryPath(c.countryKey)}
+                  state={{ openId: c.id }}
                   where={countryName(c.countryKey)}
                   sub={c.organisation || t("SHCC_CS_AN_ORGANISATION")}
                   today={today}
@@ -285,7 +286,7 @@ const ConsoleHome = () => {
         )}
       </section>
 
-      <Assistant place={where || null} />
+      <AssistantPlace place={where || null} />
     </div>
   );
 };

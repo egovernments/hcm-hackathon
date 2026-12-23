@@ -62,6 +62,12 @@ describe("ConsoleShell", () => {
     expect(screen.getByTestId("where")).toHaveTextContent("/sign-in");
   });
 
+  it("starts adding a campaign without signing in", () => {
+    signOut();
+    open("/my/add");
+    expect(screen.getByTestId("where")).toHaveTextContent(/^\/add$/);
+  });
+
   it("frames the page with the partner's organisation and the navigation", async () => {
     setToken("tok");
     calendarApi.getMe.mockResolvedValue({ User: ME });
@@ -70,7 +76,7 @@ describe("ConsoleShell", () => {
     expect(screen.getByTestId("page")).toHaveTextContent("Amina Okafor");
     expect(screen.getByText("HH")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "SHCC_CS_PROFILE_OF" })).toHaveAttribute("href", "/my/profile");
-    expect(screen.getByRole("link", { name: "SHCC_CS_LOGO_LINK" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "SHCC_CS_LOGO_HOME" })).toHaveAttribute("href", "/my");
     expect(navLink("SHCC_CS_NAV_MY_CAMPAIGNS")).toHaveAttribute("aria-current", "page");
     expect(navLink("SHCC_CS_NAV_HOME")).not.toHaveAttribute("aria-current");
     // The prototype's shell has no Add button or sign-out in the frame: they are on the pages.
@@ -165,7 +171,7 @@ describe("ConsoleShell", () => {
           <BrowserRouter>
             <Routes>
               <Route path="/my" element={<ConsoleShell />}>
-                <Route index element={<Link to="/my/campaigns">mine</Link>} />
+                <Route index element={<><Link to="/my/campaigns">mine</Link><Link to="/all">calendar</Link></>} />
                 <Route path="campaigns" element={<Page />} />
               </Route>
               <Route path="*" element={<Where />} />
@@ -212,9 +218,9 @@ describe("ConsoleShell", () => {
       calendarApi.getMe.mockResolvedValue({ User: ME });
       await openInBrowser();
       act(() => {
-        screen.getByRole("link", { name: "SHCC_CS_LOGO_LINK" }).click();
+        screen.getByRole("link", { name: "calendar" }).click();
       });
-      expect(screen.getByTestId("where")).toHaveTextContent("/");
+      expect(screen.getByTestId("where")).toHaveTextContent("/all");
     });
   });
 });

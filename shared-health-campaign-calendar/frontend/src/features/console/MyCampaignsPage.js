@@ -1,16 +1,17 @@
 /**
- * The campaigns the partner put on the calendar (design prototype "My Campaigns"): as a list (the default) or as
- * cards. Each row can be deleted, changed (a reason first, then the form) or opened in the Change Log.
+ * The campaigns the partner put on the calendar (design prototype "My Campaigns"): as cards (the default) or
+ * as a list. A campaign opens on the calendar with its details; it can also be deleted, changed (a reason first, then
+ * the form) or opened in the Change Log.
  * Campaigns come from search with mine: true; changes go to the calendar service with the partner's token.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useLocation, useNavigate, useOutletContext } from "react-router-dom";
+import { Link, useLocation, useNavigate, useOutletContext } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import Assistant from "../../components/Assistant";
+import { AssistantPlace } from "../../components/Assistant";
 import { useTranslation } from "react-i18next";
 import { AlertCard, Button, Loader, Toast, Toggle } from "@egovernments/digit-ui-components";
 import { getConfig } from "../../config/appConfig";
-import { changesPath, countryPath, ROUTES } from "../../config/routes";
+import { campaignPath, changesPath, countryPath, ROUTES } from "../../config/routes";
 import { calendarApi } from "../../services/calendarApi";
 import { fmtRange, todayDay, toLocale } from "../calendar-view/dates";
 import { diseaseOf, sourceOf, span, statusOf, STATUS_LABEL } from "../calendar-view/model";
@@ -51,6 +52,10 @@ export const PlatformMark = ({ c, size = 24 }) => {
     </span>
   );
 };
+
+/** A campaign on the calendar: its country's calendar (every country's when it has none), with its details open. */
+const onCalendar = (c) =>
+  c.countryKey ? { to: countryPath(c.countryKey), state: { openId: c.id } } : { to: campaignPath(c.id) };
 
 const Pill = ({ status, t }) => (
   <span className={`my-pill is-${status}`}>
@@ -127,7 +132,7 @@ const MyCampaignsPage = () => {
   // Kalenda answers about the country chosen at first sign-in, when there is one.
   const myCountry = masterData.Countries.find((c) => c.code === profile?.country);
   const countryName = (key) => (key ? resolve(key).name : t("SHCC_MY_NO_COUNTRY"));
-  const [layout, setLayout] = useState("list");
+  const [layout, setLayout] = useState("cards");
   const [added, setAdded] = useState(location.state?.added || "");
   // The campaign just added, to open it on the calendar.
   const addedId = location.state?.addedId || "";
@@ -256,8 +261,8 @@ const MyCampaignsPage = () => {
             <Toggle
               name="my-layout"
               options={[
-                { code: "list", name: t("SHCC_MY_AS_LIST") },
                 { code: "cards", name: t("SHCC_MY_AS_CARDS") },
+                { code: "list", name: t("SHCC_MY_AS_LIST") },
               ]}
               optionsKey="name"
               selectedOption={layout}
@@ -294,7 +299,10 @@ const MyCampaignsPage = () => {
                     <Pill status={st} t={t} />
                   </span>
                   <span className="my-card-body">
-                    <strong className="my-card-name">{c.name}</strong>
+                    {/* The link covers the whole card; the buttons below sit on top of it. */}
+                    <Link className="my-card-name" {...onCalendar(c)}>
+                      {c.name}
+                    </Link>
                     <span className="my-card-line">
                       {countryName(c.countryKey)} · {fmtRange(s, e, locale)}
                     </span>
@@ -333,7 +341,9 @@ const MyCampaignsPage = () => {
                 return (
                   <tr key={c.id}>
                     <th scope="row">
-                      <span className="my-t-name">{c.name}</span>
+                      <Link className="my-t-name" {...onCalendar(c)}>
+                        {c.name}
+                      </Link>
                       <span className="my-t-dz" style={{ "--c": d.colour, "--t": d.tint }}>
                         {t(d.short)}
                       </span>
@@ -394,8 +404,8 @@ const MyCampaignsPage = () => {
         />
       )}
       {toast && <Toast type="success" label={toast} onClose={hideToast} />}
-      {/* Kalenda, as on Home (design prototype: on Home and My Campaigns). */}
-      <Assistant place={myCountry?.name || null} />
+      {/* Kalenda, the chat, answers about the partner's country first. */}
+      <AssistantPlace place={myCountry?.name || null} />
     </div>
   );
 };

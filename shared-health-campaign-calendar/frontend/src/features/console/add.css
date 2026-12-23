@@ -3,7 +3,7 @@
    className. Wrappers around components set only their width, gap or margin. */
 
 /* The page sits on grey, edge to edge, inside the console's (white) content area. */
-.cs-main:has(.ac-page) { background: #f5f5f5; }
+.cs-main:has(.ac-page) { background: #f5f5f5; padding-bottom: 48px; }
 .ac-page { display: flex; flex-direction: column; margin-top: -8px; }
 .ac-top { margin: 0 0 16px; }
 
@@ -136,6 +136,43 @@
 .ac-levels { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px 24px; max-width: 680px; }
 .ac-ms { min-width: 0; }
 
+/* Answers as cards: diseases, campaign types, lengths */
+.ac-cards > .ac-err { margin: 6px 0 0; }
+.ac-cards-in { display: grid; gap: 16px; margin-top: 12px; }
+.is-disease > .ac-cards-in { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.is-type > .ac-cards-in { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.is-length > .ac-cards-in { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin-top: 0; }
+.ac-pick { position: relative; box-sizing: border-box; display: flex; align-items: center; gap: 12px; padding: 16px; border: 1px solid #d6d5d4; border-radius: 10px; background: #fff; cursor: pointer; }
+.ac-pick:hover { border-color: #c84c0e; }
+.ac-pick.is-on { border-color: #c84c0e; box-shadow: inset 0 0 0 1px #c84c0e; background: #fff8f5; }
+.ac-pick input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.ac-pick.is-off { border-color: #d6d5d4; background: #f0f0f0; cursor: not-allowed; }
+.ac-pick.is-off .ac-pick-name { color: #6b6b6b; }
+.ac-pick:has(input:focus-visible) { outline: 3px solid #0b4b66; outline-offset: 2px; }
+.ac-pick-name { font: 700 16px/1.3 Roboto, sans-serif; color: #0b4b66; min-width: 0; overflow-wrap: break-word; }
+.ac-pick-hint { display: block; margin-top: 2px; font-size: 14px; font-weight: 400; line-height: 1.4; color: #505a5f; }
+.ac-pick-tick { flex: 0 0 auto; width: 20px; height: 20px; margin-left: auto; box-sizing: border-box; border: 2px solid #787878; border-radius: 50%; display: grid; place-items: center; color: #fff; }
+.ac-pick.is-on .ac-pick-tick { border-color: #c84c0e; background: #c84c0e; }
+.is-disease .ac-pick { flex-direction: column; justify-content: center; text-align: center; min-height: 148px; padding: 24px 12px 20px; }
+.is-disease .ac-pick-tick { position: absolute; top: 12px; right: 12px; margin: 0; }
+.ac-pick-ic { width: 60px; height: 60px; border-radius: 50%; display: grid; place-items: center; color: var(--dz); background: var(--dz-tint); }
+.is-length .ac-pick { justify-content: center; text-align: center; padding: 18px 8px; }
+.is-length .ac-pick-tick { display: none; }
+.ac-length { max-width: 560px; }
+.ac-ends { margin: 0; min-height: 24px; font-size: 16px; font-weight: 500; color: #00703c; }
+
+/* Before signing in: no side nav, and what comes next */
+.cs.is-guest .cs-main { min-height: calc(100vh - 60px); }
+.cs.is-guest .ac-page { width: 100%; max-width: 1280px; margin-inline: auto; }
+.ac-next { margin: 0; font-size: 16px; line-height: 1.5; color: #505a5f; }
+
+/* The parts of the last screen */
+.ac-part { display: flex; flex-direction: column; gap: 16px; padding-top: 24px; border-top: 1px solid #e5e5e5; }
+.ac-part:first-child { padding-top: 0; border-top: 0; }
+.ac-part > h2:not(.digit-button-label) { margin: 0; font: 700 20px/1.3 Roboto, sans-serif; color: #0b4b66; }
+.ac-part > .ac-desc { margin-top: -10px; font-size: 16px; line-height: 1.5; max-width: 760px; }
+.ac-part > .ac-field { max-width: 720px; }
+
 /* Stage tiles */
 .ac-stages { display: flex; flex-wrap: wrap; gap: 20px; }
 .ac-stages > .ac-err { flex: 1 0 100%; }
@@ -170,9 +207,11 @@
 @keyframes ac-side-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .ac-side li { animation: none; } }
 
-/* The bar at the bottom: Back on the left, Continue or Publish on the right (prototype .cg-bar). Pinned to the
-   bottom of the screen across the content area, beside the console's side nav (248px wide). */
-.ac-bar { position: fixed; left: 248px; right: 0; bottom: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; padding: 16px clamp(24px, 4vw, 56px); background: #fff; border-top: 1px solid #d6d5d4; box-shadow: 0 -4px 16px rgb(16 24 40 / 0.06); }
+/* The card's own buttons: Back on the left, Continue or Publish on the right. On a card taller than the screen they
+   stay in view at the bottom while it scrolls. The negative margins let the white reach the card's edges. */
+.ac-bar { position: sticky; bottom: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 32px -44px -36px; padding: 20px 44px; border-top: 1px solid #e5e5e5; border-radius: 0 0 20px 20px; background: #fff; }
+/* Kalenda's button sits above the card's buttons, so it never covers Continue or Publish. */
+body:has(.ac-bar) { --ca-lift: 72px; }
 .ac-bar-end { display: flex; flex-wrap: wrap; gap: 12px; }
 
 /* Overlap popup: the content inside DIGIT's PopUp */
@@ -222,11 +261,9 @@
   .ac-side { position: static; }
   .ac-stepper-wrap { margin: -24px -18px 0; padding: 20px 18px 12px; }
 }
-@media (max-width: 900px) {
-  .ac-bar { left: 0; }
-}
 @media (max-width: 720px) {
   .ac-card { padding: 24px 18px; }
+  .ac-bar { margin: 24px -18px -24px; padding: 16px 18px; }
   .ac-grid, .ac-plats { grid-template-columns: 1fr; }
   .ac-way { flex-direction: column; align-items: flex-start; }
   .ac-stage { flex-basis: 100%; }
@@ -263,4 +300,10 @@
   .ma-cmp th, .ma-cmp td { padding: 8px 4px; font-size: 12px; }
   .ma-cmp thead th:nth-child(n) { width: 25%; }
   .ma-cmp td:last-child * { padding-inline: 2px; font-size: 12px; }
+}
+/* The answer cards on smaller screens */
+@media (max-width: 1100px) { .is-length > .ac-cards-in { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 640px) {
+  .is-disease > .ac-cards-in { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .is-type > .ac-cards-in { grid-template-columns: minmax(0, 1fr); }
 }

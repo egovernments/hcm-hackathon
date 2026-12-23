@@ -12,6 +12,7 @@ import { REMOTES } from "./addCampaign";
 import AddLayout, { ErrMsg, focusFirstError } from "./AddLayout";
 import { AddIcon, PlatformMark } from "./addIcons";
 import ConnectPlatform from "./ConnectPlatform";
+import { clearDraft, loadDraft } from "./draftStore";
 import ManualForm from "./ManualForm";
 import { useConsoleText } from "./useConsole";
 
@@ -25,14 +26,18 @@ const AddCampaignPage = () => {
   const navigate = useNavigate();
   const { me } = useOutletContext() || {};
   const [way, setWay] = useState("");
-  const [mode, setMode] = useState(""); // "" (choosing) | connect | manual
+  // "" (choosing) | connect | manual. A campaign started before signing in opens again where it was.
+  const [mode, setMode] = useState(() => (loadDraft() ? "manual" : ""));
   const [error, setError] = useState(null);
 
   useEffect(() => {
     document.title = `${t("SHCC_AC_CRUMB_ADD")} · ${t("SHCC_APP_TITLE")}`;
   }, [t]);
 
-  const back = () => setMode("");
+  const back = () => {
+    clearDraft();
+    setMode("");
+  };
 
   if (mode === "manual")
     return <ManualForm organisation={me?.organisation || ""} onBack={back} />;

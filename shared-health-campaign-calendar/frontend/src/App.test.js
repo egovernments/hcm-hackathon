@@ -20,6 +20,7 @@ const page = (name) => {
 jest.mock("./features/calendar-view/HomePage", () => page("HOME"));
 jest.mock("./features/calendar-view/CalendarPage", () => page("CALENDAR"));
 jest.mock("./features/console/SignInPage", () => page("SIGN_IN"));
+jest.mock("./features/console/StartCampaignPage", () => page("ADD"));
 jest.mock("./features/console/ConsoleHome", () => page("MY_HOME"));
 jest.mock("./features/console/MyCampaignsPage", () => page("MY_CAMPAIGNS"));
 jest.mock("./features/console/AddCampaignPage", () => page("MY_ADD"));
@@ -46,6 +47,7 @@ describe("App routing", () => {
     ["/campaigns/CMP-1", "CALENDAR:CMP-1"],
     ["/privacy", "SHCC_PRIVACY_TITLE"],
     ["/sign-in", "SIGN_IN"],
+    ["/add", "ADD"],
     ["/my", "MY_HOME"],
     ["/my/campaigns", "MY_CAMPAIGNS"],
     ["/my/add", "MY_ADD"],

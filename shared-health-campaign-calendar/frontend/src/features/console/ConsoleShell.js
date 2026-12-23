@@ -1,10 +1,10 @@
 /**
- * The signed-in console's frame (design prototype AppShell): a top bar with the DIGIT logo (to the public calendar),
+ * The signed-in console's frame (design prototype AppShell): a top bar with the DIGIT logo (to their Home),
  * a bell for recent changes to the partner's campaigns and their organisation (to My Profile); a side nav with Home,
  * My Campaigns and My Profile. Pages render in <Outlet/> and get the signed-in partner as the outlet context.
  * Anyone not signed in goes to the sign-in page; a partner who has not finished first sign-in goes to set-up.
  * Signed in, the browser's Back (or Forward) cannot leave these pages for the public globe or the sign-in pages:
- * links to the public calendar (the logo, the country finder, View, See All Campaigns) are the way out.
+ * links to the public calendar (the country finder, View, See All Campaigns) are the way out.
  */
 import { useEffect } from "react";
 import { Link, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -124,6 +124,8 @@ const ConsoleShell = () => {
     if (!location.hash) window.scrollTo?.(0, 0);
   }, [location.pathname, location.hash]);
 
+  // Adding starts with the campaign, not with signing in.
+  if (!signedIn && location.pathname === ROUTES.MY_ADD) return <Navigate to={ROUTES.ADD} replace />;
   if (!signedIn) return <Navigate to={ROUTES.SIGN_IN} replace state={{ from: location.pathname }} />;
   if (needsSetup(me)) return <Navigate to={ROUTES.MY_SETUP} replace />;
 
@@ -138,7 +140,7 @@ const ConsoleShell = () => {
         {t("SHCC_CS_SKIP")}
       </a>
       <header className="cs-top">
-        <Link to={ROUTES.HOME} className="cs-brand" aria-label={t("SHCC_CS_LOGO_LINK")}>
+        <Link to={ROUTES.MY_HOME} className="cs-brand" aria-label={t("SHCC_CS_LOGO_HOME")}>
           <img src={`${BASENAME}/digit-logo.png`} alt="" />
         </Link>
         <div className="cs-top-end">

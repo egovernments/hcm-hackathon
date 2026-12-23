@@ -2,7 +2,7 @@
 const enMy = {
   // My Campaigns
   SHCC_MY_TITLE: "My Campaigns",
-  SHCC_MY_LEAD: "Every campaign you have put on the calendar. Change or delete a campaign from its row.",
+  SHCC_MY_LEAD: "Every campaign you have put on the calendar. Click a campaign to see it on the calendar, or change or delete it here.",
   SHCC_MY_ADD: "Add Campaign",
   SHCC_MY_LIVE_TITLE: "Your campaign is on the calendar",
   SHCC_MY_LIVE_TEXT: "People can now see {{name}} on the calendar and follow it for updates.",

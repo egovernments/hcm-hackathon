@@ -16,7 +16,7 @@ jest.mock("../../services/calendarApi", () => ({
 jest.mock("../../components/Assistant", () => ({
   __esModule: true,
   // Shows the place Kalenda is told about: the partner's country, or everywhere.
-  default: ({ place }) => <p data-testid="kalenda">{place || "everywhere"}</p>,
+  AssistantPlace: ({ place }) => <p data-testid="kalenda">{place || "everywhere"}</p>,
 }));
 jest.mock("../calendar-view/useCalendarData", () => ({
   useCampaigns: jest.fn(() => ({ campaigns: [], isLoading: false, isError: false })),
@@ -50,10 +50,13 @@ const stored = {
   areas: ["mozambique", "mozambique/maputo"],
 };
 
-const open = ({ my = [one, two], state, profile = {}, ...rest } = {}) => {
+/** The page, as a table unless told otherwise: most checks read its rows. */
+const open = ({ my = [one, two], state, profile = {}, layout = "list", ...rest } = {}) => {
   const refetch = jest.fn();
   useMyCampaigns.mockReturnValue({ mine: my, isLoading: false, isError: false, refetch, ...rest });
   const utils = renderAt(<MyCampaignsPage />, { path: "/my/campaigns", state, context: { profile } });
+  const asList = screen.queryByRole("radio", { name: /SHCC_MY_AS_LIST/ });
+  if (asList && layout === "list") fireEvent.click(asList);
   return { refetch, ...utils };
 };
 
@@ -74,7 +77,7 @@ describe("MyCampaignsPage", () => {
     calendarApi.listAreas.mockResolvedValue({ Areas: [] });
   });
 
-  it("lists the partner's campaigns in a table by default", () => {
+  it("lists the partner's campaigns in a table", () => {
     open();
     expect(document.title).toBe("SHCC_MY_TITLE · SHCC_APP_TITLE");
     expect(screen.getByRole("heading", { level: 1, name: "SHCC_MY_TITLE" })).toHaveFocus();
@@ -100,9 +103,9 @@ describe("MyCampaignsPage", () => {
     expect(within(second).getByRole("button", { name: "SHCC_MY_EDIT_FOR" })).toBeInTheDocument();
   });
 
-  it("shows them as cards", () => {
-    open();
-    fireEvent.click(screen.getByRole("radio", { name: /SHCC_MY_AS_CARDS/ }));
+  it("shows them as cards by default", () => {
+    open({ layout: "cards" });
+    expect(screen.getByRole("radio", { name: /SHCC_MY_AS_CARDS/ })).toBeChecked();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     const cards = screen.getAllByRole("listitem");
     expect(cards).toHaveLength(2);
@@ -111,6 +114,16 @@ describe("MyCampaignsPage", () => {
     expect(cards[1]).toHaveTextContent("SHCC_MY_FROM_PLATFORM");
     fireEvent.click(screen.getByRole("radio", { name: /SHCC_MY_AS_LIST/ }));
     expect(screen.getByRole("table")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["cards", "My round", "/country/mozambique"],
+    ["cards", "Second", "/campaigns/m%202"],
+    ["list", "My round", "/country/mozambique"],
+  ])("opens a campaign's details on the calendar from the %s: %s", (layout, name, where) => {
+    open({ layout });
+    fireEvent.click(screen.getByRole("link", { name }));
+    expect(screen.getByTestId("where")).toHaveTextContent(where);
   });
 
   it("opens a campaign's Change Log", () => {

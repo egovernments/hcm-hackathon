@@ -10,6 +10,7 @@ const enConsole = {
   // Sign in
   SHCC_CS_SIGN_IN_TITLE: "Sign up with Google",
   SHCC_CS_SIGN_IN_LEAD: "Choose an account to continue to DIGIT Campaign Calendar.",
+  SHCC_CS_SIGN_IN_LEAD_DRAFT: "We kept your campaign's dates and disease. Sign in to add the last details and publish it.",
   SHCC_CS_SIGN_IN_NOTE: "You choose your account on Google's own page. The calendar never sees your Google password.",
   SHCC_CS_SIGN_IN_OFF_TITLE: "Not available yet",
   SHCC_CS_CONTINUE_WITH_GOOGLE: "Continue with Google",
@@ -100,6 +101,7 @@ const enConsole = {
 
   // Shell, Home and My Profile (prototype AppShell, CalHome, ProfilePage)
   SHCC_CS_LOGO_LINK: "DIGIT: open the public calendar",
+  SHCC_CS_LOGO_HOME: "DIGIT: go to your Home",
   SHCC_CS_BELL_NEW_ONE: "{{count}} new update on your campaigns",
   SHCC_CS_BELL_NEW_MANY: "{{count}} new updates on your campaigns",
   SHCC_CS_BELL_NONE: "Updates on your campaigns",

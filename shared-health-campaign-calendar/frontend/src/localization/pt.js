@@ -247,6 +247,7 @@ const pt = {
   // Sign in
   SHCC_CS_SIGN_IN_TITLE: "Registe-se com o Google",
   SHCC_CS_SIGN_IN_LEAD: "Escolha uma conta para continuar para o Calendário de Campanhas DIGIT.",
+  SHCC_CS_SIGN_IN_LEAD_DRAFT: "Guardámos as datas e a doença da sua campanha. Inicie sessão para adicionar os últimos detalhes e publicá-la.",
   SHCC_CS_SIGN_IN_NOTE: "Escolhe a sua conta na própria página do Google. O calendário nunca vê a sua palavra-passe do Google.",
   SHCC_CS_SIGN_IN_OFF_TITLE: "Ainda não disponível",
   SHCC_CS_CONTINUE_WITH_GOOGLE: "Continuar com o Google",
@@ -337,6 +338,7 @@ const pt = {
 
   // Shell, Home and My Profile (prototype AppShell, CalHome, ProfilePage)
   SHCC_CS_LOGO_LINK: "DIGIT: abrir o calendário público",
+  SHCC_CS_LOGO_HOME: "DIGIT: ir para o seu início",
   SHCC_CS_BELL_NEW_ONE: "{{count}} nova actualização sobre as suas campanhas",
   SHCC_CS_BELL_NEW_MANY: "{{count}} novas actualizações sobre as suas campanhas",
   SHCC_CS_BELL_NONE: "Actualizações sobre as suas campanhas",
@@ -453,37 +455,52 @@ const pt = {
     "DHIS2, CommCare ou Reveal. Inicie sessão e escolha as suas campanhas.",
   SHCC_AC_WAY_MANUAL: "Adicionar os dados manualmente",
   SHCC_AC_WAY_MANUAL_HINT:
-    "Responda a algumas perguntas sobre a sua campanha: tipo, datas, áreas administrativas e fase.",
+    "Responda a algumas perguntas: quando começa, a doença, quanto tempo dura a campanha e mais alguns detalhes.",
   SHCC_AC_ERR_WAY: "Escolha como pretende adicionar a sua campanha",
 
   // Manual: steps
-  SHCC_AC_STEP_TYPE: "Tipo",
-  SHCC_AC_STEP_WHEN: "Quando",
-  SHCC_AC_STEP_WHERE: "Onde",
-  SHCC_AC_STEP_STAGE: "Fase",
+  SHCC_AC_STEP_TYPE: "Campanha",
 
   // Manual: type
-  SHCC_AC_TITLE_TYPE: "Que tipo de campanha é?",
+  SHCC_AC_TITLE_TYPE: "A que doença se destina a sua campanha?",
   SHCC_AC_LEAD_TYPE:
-    "Quem consulta o calendário procura as campanhas por tipo, por isso escolha o que melhor se aplica.",
+    "Escolha a doença e depois o tipo de campanha.",
   SHCC_AC_DISEASE: "Doença",
-  SHCC_AC_CHOOSE_DISEASE: "Escolha uma doença",
   SHCC_AC_CAMPAIGN_TYPE: "Tipo de campanha",
   SHCC_AC_CHOOSE_TYPE: "Escolha um tipo de campanha",
-  SHCC_AC_CHOOSE_DISEASE_FIRST: "Escolha primeiro a doença",
   SHCC_AC_ERR_DISEASE: "Escolha a doença",
   SHCC_AC_ERR_TYPE: "Escolha o tipo de campanha",
   SHCC_AC_CAMPAIGN_NAME: "Nome da campanha",
   SHCC_AC_CAMPAIGN_NAME_HINT: "O nome que a sua equipa usa, por exemplo Pólio ronda 1. Se o deixar vazio, a campanha fica com o nome do seu tipo.",
 
-  // Manual: when
-  SHCC_AC_TITLE_WHEN: "Quando decorre a sua campanha?",
-  SHCC_AC_LEAD_WHEN:
-    "Indique o primeiro e o último dia da campanha. As pessoas vêem estas datas no calendário.",
+  // Manual: go live, length, more details
+  SHCC_AC_STEP_START: "Data",
+  SHCC_AC_STEP_LENGTH: "Duração",
+  SHCC_AC_STEP_MORE: "Detalhes",
+  SHCC_AC_TITLE_GO_LIVE: "Adicionar uma campanha nova ou em curso",
+  SHCC_AC_LEAD_GO_LIVE: "Escolha uma opção e depois a data de início.",
+  SHCC_AC_GO_LIVE: "Quando pretende iniciá-la?",
+  SHCC_AC_UPCOMING: "Adicionar nova campanha",
+  SHCC_AC_UPCOMING_HINT: "Começa hoje ou mais tarde",
+  SHCC_AC_RUNNING: "Adicionar campanha em curso",
+  SHCC_AC_RUNNING_HINT: "Já começou",
+  SHCC_AC_STARTED_ON: "Quando começou?",
+  SHCC_AC_ERR_START_BEFORE: "Uma nova campanha começa hoje ou mais tarde. Se a sua já começou, escolha Adicionar campanha em curso.",
+  SHCC_AC_ERR_START_AFTER: "Uma campanha em curso começou hoje ou antes. Se a sua ainda não começou, escolha Adicionar nova campanha.",
+  SHCC_AC_TITLE_LENGTH: "Quanto tempo vai durar a sua campanha?",
+  SHCC_AC_LEAD_LENGTH: "Escolha o número de dias e nós calculamos a data de fim. Também pode escolher a data de fim.",
+  SHCC_AC_DAYS: "Número de dias",
+  SHCC_AC_RUNS: "Datas da sua campanha: {{dates}}",
+  SHCC_AC_GUEST_CONNECT: "A sua campanha está no DHIS2, CommCare ou Reveal? Ligue a plataforma",
+  SHCC_AC_GUEST_NEXT: "A seguir, inicie sessão com o Google para adicionar mais alguns detalhes e publicar. As suas respostas ficam guardadas.",
+  SHCC_AC_TITLE_MORE: "Mais alguns detalhes",
+  SHCC_AC_LEAD_MORE: "Indique onde decorre a sua campanha e em que ponto estão os seus planos. O nome e os eventos são opcionais.",
+  SHCC_AC_SUM_STARTS: "Início: {{date}}",
   SHCC_AC_START: "Data de início",
   SHCC_AC_END: "Data de fim",
-  SHCC_AC_ERR_START: "Escolha uma data de início",
-  SHCC_AC_ERR_END: "Escolha uma data de fim",
+  SHCC_AC_ERR_START: "Escolha o primeiro dia da sua campanha",
+  SHCC_AC_ERR_END: "Escolha quantos dias dura a sua campanha ou a data de fim",
+  SHCC_AC_ERR_END_PAST: "Uma campanha em curso termina hoje ou mais tarde. Escolha uma duração maior ou uma data de fim posterior",
   SHCC_AC_ERR_END_BEFORE: "A data de fim tem de ser igual ou posterior à data de início",
   SHCC_AC_ADD_EVENTS: "Adicionar eventos da campanha",
   SHCC_AC_EVENTS: "Eventos da campanha",
@@ -730,7 +747,7 @@ const pt = {
   // en.my.js: My Campaigns (edit, delete) and the Change Log
   // My Campaigns
   SHCC_MY_TITLE: "As minhas campanhas",
-  SHCC_MY_LEAD: "Todas as campanhas que colocou no calendário. Altere ou elimine uma campanha na respectiva linha.",
+  SHCC_MY_LEAD: "Todas as campanhas que colocou no calendário. Clique numa campanha para a ver no calendário, ou altere-a ou elimine-a aqui.",
   SHCC_MY_ADD: "Adicionar campanha",
   SHCC_MY_LIVE_TITLE: "A sua campanha está no calendário",
   SHCC_MY_LIVE_TEXT: "As pessoas já podem ver {{name}} no calendário e segui-la para receber actualizações.",
