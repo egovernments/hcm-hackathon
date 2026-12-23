@@ -69,7 +69,7 @@ test("two areas that share villages: the sentence says how many of each", () => 
   const sentence = logic.compareSentence(comparison(), ["Birch health facility", "Hub 1"], "Village");
   assert.equal(
     sentence,
-    "Birch health facility and Hub 1 share 1 village: 1 of Birch health facility's 3 and 1 of Hub 1's 4.",
+    "Birch health facility (3 villages) and Hub 1 (4 villages) share 1 village.",
   );
 });
 
@@ -77,10 +77,10 @@ test("two areas that share nothing say so, in the units of the answer", () => {
   const apart = comparison({ zones: [{ subjects: ["Hub 1"], units: 4 }, { subjects: ["Birch health facility"], units: 3 }] });
   assert.equal(
     logic.compareSentence(apart, ["Birch health facility", "Hub 1"], "Village"),
-    "Birch health facility and Hub 1 share no villages.",
+    "Birch health facility (3 villages) and Hub 1 (4 villages) share no villages.",
   );
   const cells = comparison({ atomKind: "H3 cell", zones: apart.zones });
-  assert.equal(logic.compareSentence(cells, ["A", "B"]), "A and B share no cells.");
+  assert.equal(logic.compareSentence(cells, ["A", "B"]), "A (3 cells) and B (4 cells) share no cells.");
 });
 
 test("three areas: the sentence is about what all of them cover", () => {

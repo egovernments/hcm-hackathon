@@ -105,11 +105,10 @@ export function compareSentence(result, labels, leafNoun) {
   const shared = everywhere ? everywhere.units : 0;
   if (count === 2) {
     const [first, second] = result.subjects;
-    if (!shared) return `${labels[0]} and ${labels[1]} share no ${words.many}.`;
-    return (
-      `${labels[0]} and ${labels[1]} share ${plural(shared, words.one, words.many)}: ` +
-      `${shared} of ${labels[0]}'s ${first.units} and ${shared} of ${labels[1]}'s ${second.units}.`
-    );
+    const sized = (label, subject) => `${label} (${plural(subject.units, words.one, words.many)})`;
+    const pair = `${sized(labels[0], first)} and ${sized(labels[1], second)}`;
+    if (!shared) return `${pair} share no ${words.many}.`;
+    return `${pair} share ${plural(shared, words.one, words.many)}.`;
   }
   if (!shared) return `No ${words.one} is covered by all ${COUNT_WORDS[count] || count} areas.`;
   return `${allOfThem(count)} areas cover ${plural(shared, words.one, words.many)} together.`;
