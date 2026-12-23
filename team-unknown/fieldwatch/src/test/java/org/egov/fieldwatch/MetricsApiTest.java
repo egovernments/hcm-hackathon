@@ -114,7 +114,7 @@ class MetricsApiTest {
                 .andExpect(jsonPath("$.current.median_flag_to_close_min").value(180.0))
                 .andExpect(jsonPath("$.by_rule.length()").value(1))
                 .andExpect(jsonPath("$.by_rule[0].rule_id").value(RATE))
-                .andExpect(jsonPath("$.by_rule[0].title").value("Unusually many deliveries in a short time"))
+                .andExpect(jsonPath("$.by_rule[0].title").value("Visits recorded faster than a person can make them"))
                 .andExpect(jsonPath("$.by_rule[0].severity").value("high"))
                 .andExpect(jsonPath("$.by_rule[0].flags").value(10))
                 .andExpect(jsonPath("$.by_rule[0].dismissed").value(3))
