@@ -340,6 +340,17 @@ Package `org.egov.hcm.report.core.export`. Library code only: no controller, no 
 | `report.export.max-sheets-per-workbook` | `REPORT_EXPORT_MAX_SHEETS_PER_WORKBOOK` | `100` |
 | `report.export.temp-dir` | `REPORT_EXPORT_TEMP_DIR` | `<java.io.tmpdir>/report-service` |
 
+## Report runs
+
+Package `org.egov.hcm.report.core.run` connects the query engine, the writers, the run store and the workflow.
+
+`reports/_preview` (`PreviewService`, `ReportPlanner`):
+
+- Resolves scope through `ScopeService` (a refused area is audited), resolves the spec, then reads the store once per sheet for the row count, plus once per split or pivot for its values. No row is read.
+- Sample rows are made up from the column types; every column that is, or may be, masked for the caller shows the configured mask. The count is `previewSampleRows`, at most 20 (contract).
+- A row count above `warnRows`, or a PDF above its row limit, adds the `LARGE_REPORT` advisory. Suggestions, best first: another format (PDF only), the later half of the date range, one boundary level up (aggregates), split by child boundary, drop the masked columns. Each `specPatch` can be merged and previewed again. A row count above `hardMaxRows` answers `HARD_LIMIT_EXCEEDED`.
+- A format the template does not offer answers `INVALID_SPEC`.
+
 ## Generator notes
 
 | Contract shape | Generated as | Fix in `pom.xml` |

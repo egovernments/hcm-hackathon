@@ -1,0 +1,9 @@
+[
+  {
+    "warnRows": 4,
+    "hardMaxRows": 1000,
+    "previewSampleRows": 5,
+    "downloadLinkLifetime": "PT15M",
+    "runExecutorThreads": 2
+  }
+]

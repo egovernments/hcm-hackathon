@@ -58,6 +58,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - `compose/`: the local stack (service, its Postgres, Airflow) as project `hcm-report`, on loopback ports, with settings from a file outside the repository.
 - `compose/check_e2e.py`: end-to-end check of the running stack, from the campaign list to the downloaded files and the refusals; totals are compared with Postgres.
 - File store: a `db` adapter keeps report files in the service's own Postgres in chunks, bound to the tenant and chosen with `report.filestore.adapter=db`.
+- `reports/_preview` answers with the resolved spec, the columns, made-up sample rows, the row count, the file plan and, for a large report, ranked suggestions.
 
 ### Contract and mock for the UI developer
 - `openapi/report-service.yaml`: the API contract, DIGIT style, with a named example on every request and response and a fixed error-code catalogue. `openapi/redocly.yaml` makes a wrong example a lint error.

@@ -44,9 +44,9 @@ class ReportServiceApplicationTests {
 
     @Test
     void unimplementedOperationAnswers501() throws Exception {
-        mvc.perform(post("/report-service/v1/reports/_preview")
+        mvc.perform(post("/report-service/v1/reports/_share")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(json.writeValueAsString(requestExample("/reports/_preview", "coverageByDistrict"))))
+                        .content(json.writeValueAsString(requestExample("/reports/_share", null))))
                 .andExpect(status().isNotImplemented());
     }
 
