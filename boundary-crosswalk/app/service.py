@@ -30,6 +30,7 @@ from app.locate import locate_code, translate
 from app.records import Observer, observed_footprint, observed_from_tasks, restate
 from app.schemas import (
     BoundarySubject,
+    BrowseRequest,
     CampaignSubject,
     CompareRequest,
     FootprintRequest,
@@ -386,6 +387,55 @@ class Crosswalk:
         if together([window]) is None:
             raise invalid("window.from is after window.to")
         return window
+
+    def browse(self, request: BrowseRequest) -> dict:
+        """One step of walking a tree: its hierarchy types, or one page of one node's
+        children. Never a whole tree: a page is at most BROWSE_PAGE_MAX rows, and the tree
+        behind it passes the same access check as for every other call."""
+        if request.hierarchyType is None:
+            return {"tenantId": request.tenantId, "hierarchyTypes": self._hierarchy_types(request)}
+        tree = self._open(request).tree(request.hierarchyType)
+        if request.parent is None:
+            parent, codes = None, [c for c, node in tree.nodes.items() if node.parent is None]
+        elif request.parent in tree.nodes:
+            node = tree.nodes[request.parent]
+            parent = {
+                "code": node.code,
+                "boundaryType": node.boundary_type,
+                "path": [
+                    {"code": c, "boundaryType": tree.nodes[c].boundary_type} for c in node.path
+                ],
+            }
+            codes = list(tree.children.get(request.parent, ()))
+        else:
+            raise not_found(
+                f"boundary {request.parent} is not in hierarchy type {request.hierarchyType}"
+            )
+        if request.prefix:
+            wanted = request.prefix.casefold()
+            codes = [code for code in codes if code.casefold().startswith(wanted)]
+        codes.sort()
+        limit = min(request.limit, self.settings.browse_page_max)
+        page = codes[request.offset : request.offset + limit]
+        return {
+            "tenantId": request.tenantId,
+            "hierarchyType": request.hierarchyType,
+            "levels": list(tree.levels),
+            "parent": parent,
+            "total": len(codes),
+            "offset": request.offset,
+            "limit": limit,
+            "more": request.offset + len(page) < len(codes),
+            "children": [
+                {
+                    "code": code,
+                    "boundaryType": tree.nodes[code].boundary_type,
+                    "hasChildren": bool(tree.children.get(code)),
+                    "leafUnits": len(tree.leaves_of(code)),
+                }
+                for code in page
+            ],
+        }
 
     def locate(self, request: LocateRequest) -> dict:
         call = self._open(request)

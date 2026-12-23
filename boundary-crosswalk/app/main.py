@@ -15,6 +15,7 @@ from app.hcm import HcmSource
 from app.records import Observer, RoutedRecords, SeedRecords
 from app.records_db import PostgresRecords
 from app.schemas import (
+    BrowseRequest,
     CompareRequest,
     FootprintRequest,
     LocateRequest,
@@ -99,6 +100,10 @@ def create_app(settings: Settings | None = None, source: BoundarySource | None =
     @app.post("/compare")
     def compare(request: CompareRequest) -> dict:
         return marked(request, service.compare(request))
+
+    @app.post("/browse")
+    def browse(request: BrowseRequest) -> dict:
+        return marked(request, service.browse(request))
 
     @app.post("/locate")
     def locate(request: LocateRequest) -> dict:

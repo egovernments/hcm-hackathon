@@ -59,6 +59,7 @@ class Settings:
     max_campaign_project_ids: int
     max_campaign_projects: int
     max_atoms_returned: int
+    browse_page_max: int
     records_enabled: bool
     household_search_path: str
     database_url: str
@@ -218,6 +219,7 @@ def load_settings(
         max_campaign_project_ids=_positive(values, "MAX_CAMPAIGN_PROJECT_IDS"),
         max_campaign_projects=_positive(values, "MAX_CAMPAIGN_PROJECTS"),
         max_atoms_returned=_positive(values, "MAX_ATOMS_RETURNED"),
+        browse_page_max=_positive(values, "BROWSE_PAGE_MAX"),
         records_enabled=_switch(values, "RECORDS_ENABLED"),
         household_search_path=values["HOUSEHOLD_SEARCH_PATH"],
         database_url=values["DATABASE_URL"],

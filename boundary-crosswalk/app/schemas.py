@@ -111,6 +111,17 @@ class LocateRequest(Signed):
         return self
 
 
+class BrowseRequest(Signed):
+    """Without a hierarchy type: the tenant's hierarchy types. With one: a page of the
+    children of `parent`, or of the top of the tree when no parent is given."""
+
+    hierarchyType: str | None = Field(default=None, min_length=1, max_length=128)
+    parent: str | None = Field(default=None, min_length=1, max_length=128)
+    prefix: str | None = Field(default=None, min_length=1, max_length=64)
+    offset: int = Field(default=0, ge=0)
+    limit: int = Field(default=50, ge=1)
+
+
 class Target(BaseModel):
     hierarchyType: str = Name
     boundaryType: str = Name
