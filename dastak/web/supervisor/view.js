@@ -11,13 +11,32 @@ export function telHref(phone) {
 export function workerLabel(workerId) {
     return workerId ? `Worker ${workerId}` : 'Worker not recorded';
 }
-/** The headline over the live list. */
-export function liveSummary(items) {
+export const LIVE = 'live';
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** "Day 2 · 23 Dec". */
+export function dayLabel({ day, date }) {
+    const [, month, dayOfMonth] = date.split('-').map(Number);
+    return `Day ${day} · ${dayOfMonth} ${MONTHS[month - 1]}`;
+}
+/** The buttons of the day row: Live first, then each day of the cycle. */
+export function dayOptions(days) {
+    return [{ value: LIVE, label: 'Live' }, ...days.map((d) => ({ value: d.date, label: dayLabel(d) }))];
+}
+/** The query for a choice. Live sends no date: the server picks today in the campaign's zone. */
+export function dayQuery(choice) {
+    return choice === LIVE ? '' : `?date=${encodeURIComponent(choice)}`;
+}
+export function shownDoors(cards, shown) {
+    return cards.filter((card) => shown[card.status]);
+}
+/** The headline over the live list. `hidden` counts the cards the filters hold back. */
+export function liveSummary(items, when = 'today', hidden = 0) {
+    const held = hidden ? ` (${hidden} hidden by filters)` : '';
     if (items.length === 0)
-        return 'No flagged visits today.';
+        return hidden ? `No cards shown${held}.` : `No flagged visits ${when}.`;
     const critical = items.filter((i) => i.status === 'critical').length;
     const visits = items.length === 1 ? '1 flagged visit' : `${items.length} flagged visits`;
-    return critical ? `${visits}, ${critical} critical` : visits;
+    return (critical ? `${visits}, ${critical} critical` : visits) + held;
 }
 const BADGES = { critical: 'Critical', flagged: 'Check', clean: 'Passed' };
 export function badgeText(status) {
@@ -68,11 +87,15 @@ export function missedTooltip(wording) {
     return `Possibly missed. ${wording.words} ${wording.why} If not sorted today: ${wording.later}`;
 }
 /** The headline over the map: the count is exactly the buildings shaded. */
-export function mapSummary(answer) {
-    const doors = answer.doors.filter((d) => d.lat !== null && d.lng !== null).length;
+export function mapSummary(answer, shown) {
+    const located = answer.doors.filter((d) => d.lat !== null && d.lng !== null);
+    const doors = shown ? shownDoors(located, shown).length : located.length;
+    const hidden = located.length - doors;
     const { missedBuildings: missed, routeWithinM, radiusM } = answer.map;
     const buildings = missed === 1 ? '1 possibly missed building' : `${missed} possibly missed buildings`;
-    return (`${doors === 1 ? '1 door' : `${doors} doors`} on ${answer.day} · ${buildings}` +
+    return (`${doors === 1 ? '1 door' : `${doors} doors`} on ${answer.day}` +
+        (hidden ? ` (${hidden} hidden by filters)` : '') +
+        ` · ${buildings}` +
         ` (no door within ${radiusM} m, but one within ${routeWithinM} m)`);
 }
 /**
@@ -115,4 +138,55 @@ export function buildingStyle(missed) {
     return missed
         ? { color: '#c2410c', weight: 2, fillColor: '#fb923c', fillOpacity: 0.45, dashArray: '4 3' }
         : { color: '#94a3b8', weight: 1, fillColor: '#e2e8f0', fillOpacity: 0.3 };
+}
+// ---------------------------------------------------------------------------
+// Doors at the same spot
+// ---------------------------------------------------------------------------
+const SEVERITY = { critical: 2, flagged: 1, clean: 0 };
+/** Metres between two nearby points; flat-earth is plenty at this scale. */
+function metresBetween(a, b) {
+    const perDegree = 111_320;
+    const east = (a.lng - b.lng) * perDegree * Math.cos((a.lat * Math.PI) / 180);
+    return Math.hypot((a.lat - b.lat) * perDegree, east);
+}
+/**
+ * Group doors within `withinM` of a group's first door, which is its worst
+ * one and where the dot sits. Distance is from that door only, so a row of
+ * houses cannot chain into one dot. Doors with no location are left out.
+ */
+export function groupDoors(doors, withinM) {
+    const located = doors
+        .filter((d) => d.lat !== null && d.lng !== null)
+        .sort((a, b) => SEVERITY[b.status] - SEVERITY[a.status]);
+    const groups = [];
+    for (const door of located) {
+        const near = groups.find((g) => metresBetween(g, door) <= withinM);
+        if (near)
+            near.doors.push(door);
+        else
+            groups.push({ lat: door.lat, lng: door.lng, status: door.status, doors: [door] });
+    }
+    return groups;
+}
+export function groupLabel(group) {
+    const count = (status) => group.doors.filter((d) => d.status === status).length;
+    const parts = [
+        [count('critical'), 'critical'],
+        [count('flagged'), 'flagged'],
+        [count('clean'), 'passed'],
+    ]
+        .filter(([n]) => n)
+        .map(([n, word]) => `${n} ${word}`);
+    return `${group.doors.length} doors here: ${parts.join(', ')}. Tap to spread them out.`;
+}
+/**
+ * Where each fanned-out door sits, in screen pixels from the spot: a circle
+ * starting at the top, wide enough that neighbouring dots stay a finger apart.
+ */
+export function fanOffsets(count) {
+    const radius = Math.max(44, (count * 34) / (2 * Math.PI));
+    return Array.from({ length: count }, (_, i) => {
+        const angle = (2 * Math.PI * i) / count - Math.PI / 2;
+        return [Math.cos(angle) * radius, Math.sin(angle) * radius];
+    });
 }

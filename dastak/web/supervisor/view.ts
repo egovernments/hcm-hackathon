@@ -58,8 +58,15 @@ export interface RevisitList {
   missed: { words: string; later: string; buildings: Array<{ id: string; place: string }>; more: number };
 }
 
+/** One day of the campaign cycle. */
+export interface CampaignDay {
+  day: number;
+  date: string;
+}
+
 export interface LiveAnswer {
   day: string;
+  days: CampaignDay[];
   refreshSeconds: number;
   items: DoorCard[];
   revisit: RevisitList;
@@ -88,6 +95,7 @@ export interface MapAnswer {
     missedBuildings: number;
     radiusM: number;
     routeWithinM: number;
+    groupWithinM: number;
     tiles: { url: string; maxZoom: number; attribution: string; referrerPolicy: string };
     missedWording: MissedWording;
   };
@@ -104,12 +112,42 @@ export function workerLabel(workerId: string): string {
   return workerId ? `Worker ${workerId}` : 'Worker not recorded';
 }
 
-/** The headline over the live list. */
-export function liveSummary(items: DoorCard[]): string {
-  if (items.length === 0) return 'No flagged visits today.';
+/** The day row: 'live' for today, else a date. */
+export type DayChoice = string;
+export const LIVE: DayChoice = 'live';
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** "Day 2 · 23 Dec". */
+export function dayLabel({ day, date }: CampaignDay): string {
+  const [, month, dayOfMonth] = date.split('-').map(Number);
+  return `Day ${day} · ${dayOfMonth} ${MONTHS[month! - 1]}`;
+}
+
+/** The buttons of the day row: Live first, then each day of the cycle. */
+export function dayOptions(days: CampaignDay[]): Array<{ value: DayChoice; label: string }> {
+  return [{ value: LIVE, label: 'Live' }, ...days.map((d) => ({ value: d.date, label: dayLabel(d) }))];
+}
+
+/** The query for a choice. Live sends no date: the server picks today in the campaign's zone. */
+export function dayQuery(choice: DayChoice): string {
+  return choice === LIVE ? '' : `?date=${encodeURIComponent(choice)}`;
+}
+
+/** Which door colours the legend filters let through. */
+export type Shown = Record<DoorStatus, boolean>;
+
+export function shownDoors<T extends { status: DoorStatus }>(cards: T[], shown: Shown): T[] {
+  return cards.filter((card) => shown[card.status]);
+}
+
+/** The headline over the live list. `hidden` counts the cards the filters hold back. */
+export function liveSummary(items: DoorCard[], when = 'today', hidden = 0): string {
+  const held = hidden ? ` (${hidden} hidden by filters)` : '';
+  if (items.length === 0) return hidden ? `No cards shown${held}.` : `No flagged visits ${when}.`;
   const critical = items.filter((i) => i.status === 'critical').length;
   const visits = items.length === 1 ? '1 flagged visit' : `${items.length} flagged visits`;
-  return critical ? `${visits}, ${critical} critical` : visits;
+  return (critical ? `${visits}, ${critical} critical` : visits) + held;
 }
 
 const BADGES: Record<DoorStatus, string> = { critical: 'Critical', flagged: 'Check', clean: 'Passed' };
@@ -172,12 +210,16 @@ export function missedTooltip(wording: MissedWording): string {
 }
 
 /** The headline over the map: the count is exactly the buildings shaded. */
-export function mapSummary(answer: MapAnswer): string {
-  const doors = answer.doors.filter((d) => d.lat !== null && d.lng !== null).length;
+export function mapSummary(answer: MapAnswer, shown?: Shown): string {
+  const located = answer.doors.filter((d) => d.lat !== null && d.lng !== null);
+  const doors = shown ? shownDoors(located, shown).length : located.length;
+  const hidden = located.length - doors;
   const { missedBuildings: missed, routeWithinM, radiusM } = answer.map;
   const buildings = missed === 1 ? '1 possibly missed building' : `${missed} possibly missed buildings`;
   return (
-    `${doors === 1 ? '1 door' : `${doors} doors`} on ${answer.day} · ${buildings}` +
+    `${doors === 1 ? '1 door' : `${doors} doors`} on ${answer.day}` +
+    (hidden ? ` (${hidden} hidden by filters)` : '') +
+    ` · ${buildings}` +
     ` (no door within ${radiusM} m, but one within ${routeWithinM} m)`
   );
 }
@@ -242,4 +284,71 @@ export function buildingStyle(missed: boolean): {
   return missed
     ? { color: '#c2410c', weight: 2, fillColor: '#fb923c', fillOpacity: 0.45, dashArray: '4 3' }
     : { color: '#94a3b8', weight: 1, fillColor: '#e2e8f0', fillOpacity: 0.3 };
+}
+
+// ---------------------------------------------------------------------------
+// Doors at the same spot
+// ---------------------------------------------------------------------------
+
+const SEVERITY: Record<DoorStatus, number> = { critical: 2, flagged: 1, clean: 0 };
+
+export type LocatedDoor = DoorCard & { lat: number; lng: number };
+
+/** One dot on the map: a single door, or several too close to tap apart. */
+export interface DoorGroup {
+  lat: number;
+  lng: number;
+  /** The worst door's status: the dot's colour. */
+  status: DoorStatus;
+  /** Worst first. */
+  doors: LocatedDoor[];
+}
+
+/** Metres between two nearby points; flat-earth is plenty at this scale. */
+function metresBetween(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+  const perDegree = 111_320;
+  const east = (a.lng - b.lng) * perDegree * Math.cos((a.lat * Math.PI) / 180);
+  return Math.hypot((a.lat - b.lat) * perDegree, east);
+}
+
+/**
+ * Group doors within `withinM` of a group's first door, which is its worst
+ * one and where the dot sits. Distance is from that door only, so a row of
+ * houses cannot chain into one dot. Doors with no location are left out.
+ */
+export function groupDoors(doors: DoorCard[], withinM: number): DoorGroup[] {
+  const located = doors
+    .filter((d): d is LocatedDoor => d.lat !== null && d.lng !== null)
+    .sort((a, b) => SEVERITY[b.status] - SEVERITY[a.status]);
+  const groups: DoorGroup[] = [];
+  for (const door of located) {
+    const near = groups.find((g) => metresBetween(g, door) <= withinM);
+    if (near) near.doors.push(door);
+    else groups.push({ lat: door.lat, lng: door.lng, status: door.status, doors: [door] });
+  }
+  return groups;
+}
+
+export function groupLabel(group: DoorGroup): string {
+  const count = (status: DoorStatus) => group.doors.filter((d) => d.status === status).length;
+  const parts = [
+    [count('critical'), 'critical'],
+    [count('flagged'), 'flagged'],
+    [count('clean'), 'passed'],
+  ]
+    .filter(([n]) => n)
+    .map(([n, word]) => `${n} ${word}`);
+  return `${group.doors.length} doors here: ${parts.join(', ')}. Tap to spread them out.`;
+}
+
+/**
+ * Where each fanned-out door sits, in screen pixels from the spot: a circle
+ * starting at the top, wide enough that neighbouring dots stay a finger apart.
+ */
+export function fanOffsets(count: number): Array<[number, number]> {
+  const radius = Math.max(44, (count * 34) / (2 * Math.PI));
+  return Array.from({ length: count }, (_, i) => {
+    const angle = (2 * Math.PI * i) / count - Math.PI / 2;
+    return [Math.cos(angle) * radius, Math.sin(angle) * radius];
+  });
 }

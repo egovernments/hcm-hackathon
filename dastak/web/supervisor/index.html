@@ -313,9 +313,75 @@
         width: 100%;
         margin-bottom: 0.75rem;
       }
-      input[type="date"] {
-        width: auto;
-        margin: 0;
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+        margin-bottom: 0.6rem;
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        min-height: 2.5rem;
+        padding: 0.3rem 0.8rem;
+        border: 2px solid #64748b;
+        border-radius: 999px;
+        background: var(--card);
+        color: var(--ink);
+        font: inherit;
+        font-size: 0.875rem;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      #days .chip[aria-pressed="true"] {
+        background: var(--ink);
+        border-color: var(--ink);
+        color: #fff;
+      }
+      /* A filter that is off: dashed, struck through, hollow dot and the word "off". */
+      #toggles .chip[aria-pressed="false"] {
+        border-style: dashed;
+        background: transparent;
+        color: var(--muted);
+        text-decoration: line-through;
+      }
+      #toggles .chip[aria-pressed="false"] .swatch {
+        background: transparent !important;
+      }
+      #toggles .chip[aria-pressed="false"]::after {
+        content: "off";
+        display: inline-block;
+        margin-left: 0.4rem;
+        font-size: 0.7rem;
+        text-transform: uppercase;
+      }
+      .group-dot {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: 2px solid #0f172a;
+        border-radius: 50%;
+      }
+      .group-dot.critical {
+        background: #b91c1c;
+      }
+      .group-dot.flagged {
+        background: #ea580c;
+      }
+      .group-dot.clean {
+        background: #15803d;
+      }
+      .group-dot.skip {
+        border-style: dashed;
+      }
+      .group-dot span {
+        width: 1.3rem;
+        height: 1.3rem;
+        border-radius: 50%;
+        background: #fff;
+        color: var(--ink);
+        font: 700 0.8rem/1.3rem system-ui, sans-serif;
+        text-align: center;
       }
       .error {
         color: var(--critical);
@@ -341,12 +407,21 @@
         <p id="login-error" class="error" role="alert"></p>
       </form>
 
+      <div id="filters" hidden>
+        <div class="chips" id="days" role="group" aria-label="Day"></div>
+        <div class="chips" id="toggles" role="group" aria-label="Show doors">
+          <button class="chip" type="button" data-status="critical" aria-pressed="true"><span class="swatch" style="background: #b91c1c"></span>Critical</button>
+          <button class="chip" type="button" data-status="flagged" aria-pressed="true"><span class="swatch" style="background: #ea580c"></span>Flagged</button>
+          <button class="chip" type="button" data-status="clean" aria-pressed="true"><span class="swatch" style="background: #15803d"></span>Passed</button>
+        </div>
+      </div>
+
       <section id="live" role="tabpanel" aria-labelledby="tab-live" hidden>
         <div class="bar">
           <h2 id="live-summary" aria-live="polite" style="margin: 0">Loading…</h2>
           <span class="meta" id="live-updated"></span>
         </div>
-        <p class="meta">Today's flagged visits, critical first. Refreshes on its own. Tap a card to see the door on the map.</p>
+        <p class="meta">Flagged visits, critical first. Live refreshes on its own. Tap a card to see the door on the map.</p>
         <div id="live-list"></div>
 
         <div class="bar" style="margin-top: 1.5rem">
@@ -355,7 +430,7 @@
           <span class="meta" id="copy-status" aria-live="polite"></span>
         </div>
         <p class="meta">
-          Flagged visits, skips and buildings near today's route that no one visited, each with what happened
+          Flagged visits, skips and buildings near the day's route that no one visited, each with what happened
           and what to do if it is not sorted today. <span id="revisit-count"></span>
         </p>
         <label for="revisit" class="meta" style="font-weight: 400">Revisit list text</label>
@@ -364,9 +439,7 @@
 
       <section id="coverage" role="tabpanel" aria-labelledby="tab-map" hidden>
         <div class="bar">
-          <label for="day-date" style="margin: 0">Day</label>
-          <input id="day-date" type="date" />
-          <button class="action secondary" type="button" id="day-reload">Reload</button>
+          <button class="action secondary small" type="button" id="day-reload">Reload map</button>
           <span class="meta" id="day-status" aria-live="polite"></span>
         </div>
         <div class="bar">
@@ -374,14 +447,11 @@
           <span class="meta" id="map-source"></span>
         </div>
         <div class="legend" aria-label="Map legend">
-          <span><span class="swatch" style="background: #b91c1c"></span>Critical</span>
-          <span><span class="swatch" style="background: #ea580c"></span>Flagged</span>
-          <span><span class="swatch" style="background: #15803d"></span>Passed</span>
           <span><span class="swatch" style="background: #fff; border-style: dashed"></span>Dashed ring: a skip</span>
           <span><span class="swatch square" style="background: #fb923c; border: 2px dashed #c2410c"></span>Possibly missed: people may live here</span>
           <span><span class="swatch square" style="background: #e2e8f0; border-color: #94a3b8"></span>Other building</span>
         </div>
-        <p class="meta">Tap a door for its card.</p>
+        <p class="meta">Tap a door for its card. A dot with a number is several doors at one spot: tap it to spread them out.</p>
         <div id="map" role="region" aria-label="Coverage map"></div>
       </section>
     </main>

@@ -5,14 +5,21 @@ import {
   badgeText,
   buildingStyle,
   childText,
+  dayLabel,
+  dayOptions,
+  dayQuery,
   doorLabel,
   doorStyle,
+  fanOffsets,
+  groupDoors,
+  groupLabel,
   liveSummary,
   mapSummary,
   missedTooltip,
   pointBounds,
   revisitCount,
   revisitText,
+  shownDoors,
   STATUS_COLOURS,
   telHref,
   workerLabel,
@@ -142,4 +149,52 @@ test('doors: red critical, orange flagged, green clean; a skip has a dashed ring
   assert.equal(doorLabel(door('clean', { kind: 'skip', shortId: 's-1' })), '10:00 Skip s-1, passed. Tap for its card.');
   assert.equal(buildingStyle(true).dashArray, '4 3');
   assert.equal(buildingStyle(false).dashArray, undefined);
+});
+
+test('the day row is Live, then each cycle day with its date', () => {
+  const days = [{ day: 1, date: '2026-12-22' }, { day: 2, date: '2026-12-23' }];
+  assert.equal(dayLabel(days[1]), 'Day 2 · 23 Dec');
+  assert.deepEqual(dayOptions(days).map((o) => o.label), ['Live', 'Day 1 · 22 Dec', 'Day 2 · 23 Dec']);
+  assert.equal(dayQuery('live'), '');
+  assert.equal(dayQuery('2026-12-23'), '?date=2026-12-23');
+});
+
+test('legend filters hide their colour and the headline says so', () => {
+  const cards = [door('critical'), door('flagged'), door('clean')];
+  const shown = { critical: true, flagged: false, clean: true };
+  assert.deepEqual(shownDoors(cards, shown).map((c) => c.status), ['critical', 'clean']);
+  assert.equal(liveSummary([cards[0]], 'on Day 2 · 23 Dec', 1), '1 flagged visit, 1 critical (1 hidden by filters)');
+  assert.equal(liveSummary([], 'today', 2), 'No cards shown (2 hidden by filters).');
+  assert.equal(liveSummary([], 'on Day 2 · 23 Dec'), 'No flagged visits on Day 2 · 23 Dec.');
+});
+
+// 0.00001 degrees of latitude is about 1.1 m.
+const at = (status, metresNorth, visitId) => door(status, { visitId, lat: 12.93 + metresNorth / 111_320 });
+
+test('doors within a few metres share one dot, coloured by the worst', () => {
+  const groups = groupDoors([at('clean', 0, 'a'), at('critical', 3, 'b'), at('flagged', 5, 'c'), at('clean', 40, 'd')], 6);
+  assert.deepEqual(groups.map((g) => [g.status, g.doors.map((d) => d.visitId)]), [
+    ['critical', ['b', 'c', 'a']],
+    ['clean', ['d']],
+  ]);
+  assert.equal(groups[0].lat, 12.93 + 3 / 111_320, 'the dot sits on the worst door');
+  assert.equal(groupLabel(groups[0]), '3 doors here: 1 critical, 1 flagged, 1 passed. Tap to spread them out.');
+});
+
+test('a row of houses does not chain into one dot, and a door with no location is left out', () => {
+  const row = [0, 5, 10, 15].map((m) => at('clean', m, `h${m}`));
+  assert.deepEqual(groupDoors(row, 6).map((g) => g.doors.length), [2, 2]);
+  assert.deepEqual(groupDoors([door('clean', { lat: null, lng: null })], 6), []);
+});
+
+test('fanned dots stay apart, however many there are', () => {
+  for (const count of [2, 3, 8, 30]) {
+    const spots = fanOffsets(count);
+    assert.equal(spots.length, count);
+    spots.forEach(([x, y], i) => {
+      const [nx, ny] = spots[(i + 1) % count];
+      assert.ok(Math.hypot(x - nx, y - ny) > 30, `${count} dots`);
+      assert.ok(Math.hypot(x, y) >= 43.9);
+    });
+  }
 });
