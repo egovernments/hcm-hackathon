@@ -29,11 +29,11 @@ class MatchEngineTest {
     }
 
     private static Side a(String type, String first, String last) {
-        return side("Campaign A", "org:a", type, first, last, Stage.PLANNED, SourceKind.HCM);
+        return side("Campaign A", "org:a", type, first, last, Stage.CONFIRMED, SourceKind.HCM);
     }
 
     private static Side b(String type, String first, String last) {
-        return side("Campaign B", "org:b", type, first, last, Stage.PLANNED, SourceKind.HCM);
+        return side("Campaign B", "org:b", type, first, last, Stage.CONFIRMED, SourceKind.HCM);
     }
 
     @Test
@@ -115,26 +115,24 @@ class MatchEngineTest {
 
     @Test
     void roundsOfOneCampaignAreNotCompared_butOnlyForTheSameOwner() {
-        Side r1 = new Side("SMC round 1", "org:nmep", "smc-2027", SourceKind.HCM, Stage.PLANNED,
+        Side r1 = new Side("SMC round 1", "org:nmep", "smc-2027", SourceKind.HCM, Stage.CONFIRMED,
                 LocalDate.parse("2027-03-10"), LocalDate.parse("2027-03-14"), "SMC", "SMC");
-        Side r2 = new Side("SMC round 2", "org:nmep", "smc-2027", SourceKind.HCM, Stage.PLANNED,
+        Side r2 = new Side("SMC round 2", "org:nmep", "smc-2027", SourceKind.HCM, Stage.CONFIRMED,
                 LocalDate.parse("2027-03-20"), LocalDate.parse("2027-03-24"), "SMC", "SMC");
         assertThat(MatchEngine.evaluate(r1, r2, SAME_AREA, DEFAULT, TODAY)).isNull();
         Side otherOwnerSameSeries = new Side("SMC partner", "org:partner", "smc-2027", SourceKind.OTHER_PLATFORM,
-                Stage.PLANNED, LocalDate.parse("2027-03-20"), LocalDate.parse("2027-03-24"), "SMC", "SMC");
+                Stage.CONFIRMED, LocalDate.parse("2027-03-20"), LocalDate.parse("2027-03-24"), "SMC", "SMC");
         assertThat(MatchEngine.evaluate(r1, otherOwnerSameSeries, SAME_AREA, DEFAULT, TODAY)).isNotNull();
-        Side sameOwnerSameName = new Side("SMC round 1", "org:nmep", null, SourceKind.HCM, Stage.PLANNED,
+        Side sameOwnerSameName = new Side("SMC round 1", "org:nmep", null, SourceKind.HCM, Stage.CONFIRMED,
                 LocalDate.parse("2027-03-12"), LocalDate.parse("2027-03-14"), "SMC", "SMC");
         assertThat(MatchEngine.evaluate(r1, sameOwnerSameName, SAME_AREA, DEFAULT, TODAY)).isNull();
     }
 
     @Test
-    void bothSettledWithNoSharedDayRaiseNothing_completedIsNotChecked() {
+    void notStartedCampaignsDaysApartAreStillFlagged_completedIsNotChecked() {
         Side a = side("A", "org:a", "SMC", "2027-03-10", "2027-03-14", Stage.CONFIRMED, SourceKind.HCM);
         Side b = side("B", "org:b", "SMC", "2027-03-16", "2027-03-20", Stage.CONFIRMED, SourceKind.HCM);
-        assertThat(MatchEngine.evaluate(a, b, SAME_AREA, DEFAULT, TODAY)).isNull();
-        Side planned = side("B", "org:b", "SMC", "2027-03-16", "2027-03-20", Stage.PLANNED, SourceKind.HCM);
-        assertThat(MatchEngine.evaluate(a, planned, SAME_AREA, DEFAULT, TODAY)).isNotNull();
+        assertThat(MatchEngine.evaluate(a, b, SAME_AREA, DEFAULT, TODAY)).isNotNull();
         assertThat(MatchEngine.evaluate(a("SMC", "2026-12-01", "2026-12-05"), b("SMC", "2026-12-01", "2026-12-05"),
                 SAME_AREA, DEFAULT, TODAY)).isNull();
     }
@@ -146,7 +144,7 @@ class MatchEngineTest {
                 "These two campaigns are in the same area on the same days (3 days: 12 Mar to 14 Mar 2027).",
                 "Both campaigns are the same campaign type (SMC).",
                 "You may like to ask the other team how you can work together. You could share visits on those days, or run one after the other.",
-                "Both campaigns are still being planned (they start on 10 Mar 2027 and 12 Mar 2027), so either team can change. "
+                "Neither campaign has started yet (they start on 10 Mar 2027 and 12 Mar 2027), so either team can change. "
                         + "You may like to agree on dates and areas together. You can do this in HCM.",
                 "Both campaigns are in HCM. HCM Console may have a template to set them up as one.");
         assertThat(m.messageFor(m.shareA())).containsExactly("Strong match (83%)", "60% of your campaign's days overlap",
@@ -157,7 +155,7 @@ class MatchEngineTest {
     void roomLines_confirmedHasMoreRoomThanOngoing_andTheOngoingOneKeepsItsDates() {
         LocalDate today = LocalDate.of(2027, 3, 12);
         Side confirmed = side("Bednet A", "org:a", "BEDNET", "2027-03-15", "2027-03-20", Stage.CONFIRMED, SourceKind.OTHER_PLATFORM);
-        Side ongoing = side("Bednet B", "org:b", "BEDNET", "2027-03-10", "2027-03-16", Stage.PLANNED, SourceKind.PAPER);
+        Side ongoing = side("Bednet B", "org:b", "BEDNET", "2027-03-10", "2027-03-16", Stage.CONFIRMED, SourceKind.PAPER);
         var m = MatchEngine.evaluate(confirmed, ongoing, SAME_AREA, DEFAULT, today);
         assertThat(m.stageB()).isEqualTo(Stage.ONGOING);
         assertThat(m.suggestion()).contains(

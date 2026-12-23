@@ -96,7 +96,7 @@ already has. Unknown fields are ignored.
 | `startDate`, `endDate` | yes | epoch milliseconds; exact days are required (a month alone is not accepted) |
 | `boundaries[]` `{code, type}` **or** `areas[]` `{path}` | yes | HCM sends codes; partners send names, for example `{"path": ["Nigeria", "Plateau", "Jos North"]}`. Codes are looked up in the area list for `hierarchyType`. |
 | `hierarchyType` | with codes | for example `NIGERIA` or `ADMIN`; codes of the same place differ between hierarchies and clusters, names do not |
-| `stage` | no | `PLANNED` (dates may still change, default) or `CONFIRMED` (dates settled). Ongoing and completed are worked out from the dates. |
+| `stage` | no | Not needed: every campaign is `CONFIRMED` until it starts, then ongoing and completed from the dates. `PLANNED` is still accepted and counts as `CONFIRMED`. |
 | `seriesId` | no | rounds of one campaign share it and are never compared with each other (same owner only) |
 | `deliveryRules` (and their `cycles`) | no | accepted as HCM sends them and **ignored**. Only the campaign's start and end dates count. |
 | `id`, `sourceSystem` | on edit | leave the campaign itself out of the check; `sourceSystem` default `HCM` |
@@ -229,7 +229,7 @@ Both return:
 - `closedClashIds`: the flags this change closed.
 - `ClashCheck`: as `_check`; each result also carries a `clashId` and a `status`.
 
-`Campaign` includes `campaignType` and `campaignTypeName`, `stage` (PLANNED, CONFIRMED, ONGOING or COMPLETED on today's date),
+`Campaign` includes `campaignType` and `campaignTypeName`, `stage` (CONFIRMED before it starts, then ONGOING and COMPLETED, from today's date),
 `seriesId`, `country` (from the area list), `sourceKind` (`HCM`, `OTHER_PLATFORM`, `PAPER`) and `selfReported`.
 
 How HCM's status is read. **The action decides first**, because HCM Console's final Create sends
