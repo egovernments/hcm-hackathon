@@ -15,9 +15,12 @@ http://127.0.0.1:8100/ is unchanged.
 3. **My reports:** scheduled, in-progress and past reports, with filters, search, pause, cancel,
    download and run again.
 4. **Create a report:** default reports and saved templates. The floating chat button offers the same list.
-5. **Assistant:** asks for dates, area and report-specific filters. A template asks only for what it
-   does not already know. An answer can be changed.
-6. **Preview:** rename the report, show, hide and reorder columns, or save it as a template.
+5. **Assistant:** chat on the left, preview on the right. It asks only for what it does not already
+   know. In the floating chat a whole request can be typed, such as "stock issued last week in
+   Province A"; what was understood shows as tags that can be changed.
+6. **Preview:** appears after visible progress steps. Rename the report, show, hide and reorder
+   columns, save it as a template, or ask in the chat ("only Province B", "remove ward").
+   "How this was calculated" lists what is counted, the filters, columns and size.
 7. **Finish:** download as Excel, CSV or PDF (PDF up to 500 rows), or schedule once, daily, weekly or
    monthly until a date.
 
@@ -34,6 +37,8 @@ list, the reports table, the report cards and the chat are our own, in DIGIT col
 | `AssistantApp.jsx` | The page: sign-in, tenant and campaign, tabs |
 | `ReportsTable.jsx`, `Catalogue.jsx` | The two tabs |
 | `ChatPopup.jsx`, `HelloChat.jsx` | The assistant and the floating chat's greeting |
+| `mockConversation.js` | Phrase matching in place of the conversation API. The real API replaces this |
+| `ProgressSteps.jsx`, `HowCalculated.jsx` | Progress while preparing; the logic in plain words |
 | `PreviewEditor.jsx`, `DeliveryPanel.jsx` | Preview changes; download or schedule |
 | `files.js` | Sample Excel, CSV and PDF files |
 | `useJobs.js`, `Select.jsx`, `LoginScreen.jsx` | Report list state, drop-down, demo sign-in |
@@ -54,14 +59,13 @@ The screens will also need loading and error states when real calls replace the 
 ## Not done yet
 
 - No real data, sign-in or permissions. Scheduled reports never run.
-- Typed answers must match one of the choices; no AI is called.
+- No AI is called. Only simple phrases are understood, and the progress steps and explanation are simulated.
 - English and light theme only. The phone layout is only partly checked.
 
 ## Proposed next steps
 
-1. Ask in one sentence, and show what was understood as editable tags.
-2. Chat and preview side by side.
-3. Refine the preview by chatting.
-4. "How this was calculated" in plain words.
-5. Visible progress steps while the report is prepared.
-6. Later: short summaries from totals only, helpful refusals, suggestions, safer scheduling, full-screen chat on phones.
+1. Connect the conversation API in place of `mockConversation.js`.
+2. Short summaries from totals only.
+3. Refusals that say why and offer the closest report that can be made.
+4. Suggestions on opening, such as "Same as last time".
+5. Safer scheduling: next run date, confirm before cancelling, undo.
