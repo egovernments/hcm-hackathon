@@ -219,5 +219,21 @@
   "HCM_NOTIFY_REPORT_FAILED_TITLE": "Report failed",
   "HCM_NOTIFY_SCHEDULE_SUSPENDED_TITLE": "Schedule paused",
   "HCM_NOTIFY_REPORT_SHARED_TITLE": "Report shared with you",
-  "HCM_NOTIFY_ALERT_FIRED_TITLE": "Alert: below your level"
+  "HCM_NOTIFY_ALERT_FIRED_TITLE": "Alert: below your level",
+  "HCM_RA_INSIGHTS": "Needs attention",
+  "HCM_RA_INSIGHTS_BACK": "Back",
+  "HCM_RA_INSIGHTS_NONE": "Nothing stands out here.",
+  "HCM_RA_INSIGHTS_WORST": "Furthest behind",
+  "HCM_RA_INSIGHTS_AS_OF": "As of",
+  "HCM_RA_INSIGHTS_LOOK": "Look inside {area}",
+  "HCM_RA_INSIGHTS_REPORT": "Open report",
+  "HCM_RA_INSIGHTS_GOT_IT": "Dismiss",
+  "HCM_INSIGHT_BOUNDARIES_BEHIND_TARGET_TITLE": "Areas falling behind",
+  "HCM_INSIGHT_FORECAST_TO_TARGET_TITLE": "Where this is heading",
+  "HCM_INSIGHT_STOCK_RISK_TITLE": "Stock to watch",
+  "HCM_RA_INSIGHTS_GAP": "{points} points below",
+  "HCM_RA_INSIGHTS_CAPTION_BEHIND": "areas behind",
+  "HCM_RA_INSIGHTS_CAPTION_FORECAST": "expected",
+  "HCM_RA_INSIGHTS_BEHIND": "{area}: {behindCount} of {areaCount} areas are below {expectedPct}% coverage",
+  "HCM_RA_INSIGHTS_FORECAST": "{area}: coverage is {coveragePct}% and heading for {forecastPct}%, with {daysLeft} days left"
 }

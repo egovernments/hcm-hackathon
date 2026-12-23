@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { HeaderComponent, Tab } from "@egovernments/digit-ui-components";
 import ChatLauncher from "../../../components/ReportAssistant/ChatLauncher";
 import ErrorNote from "../../../components/ReportAssistant/live/ErrorNote";
+import InsightsPanel from "../../../components/ReportAssistant/live/InsightsPanel";
 import LiveChat from "../../../components/ReportAssistant/live/LiveChat";
 import LivePopup, { newKey } from "../../../components/ReportAssistant/live/LivePopup";
 import ShareForm from "../../../components/ReportAssistant/live/ShareForm";
@@ -25,6 +26,7 @@ import { ACTIVE_STATUSES, labelOf, templateName } from "../../../services/report
 
 const RUN_POLL_MS = 3000;
 const NOTIFY_POLL_MS = 60000;
+const COVERAGE = "COVERAGE_BY_BOUNDARY";
 const runDelay = ({ runs }) => (runs.some((run) => ACTIVE_STATUSES.includes(run.status)) ? RUN_POLL_MS : 0);
 const notifyDelay = () => NOTIFY_POLL_MS;
 
@@ -193,6 +195,12 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
         </p>
       )}
       <ErrorNote error={failure} />
+      <InsightsPanel
+        client={client}
+        context={context}
+        locale={locale}
+        onReport={(area) => setChoice({ code: COVERAGE, name: names[COVERAGE] || COVERAGE, answers: { area } })}
+      />
       <Tab
         showNav
         configNavItems={[

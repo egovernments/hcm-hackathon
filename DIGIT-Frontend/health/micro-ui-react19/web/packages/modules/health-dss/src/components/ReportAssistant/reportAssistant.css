@@ -1056,3 +1056,145 @@
     border-radius: 0;
   }
 }
+
+.ra-insights {
+  margin-bottom: 1rem;
+  background: #fff;
+  border-radius: 0.5rem;
+  border-left: 4px solid #c84c0e;
+  box-shadow: 0 1px 4px rgba(11, 12, 12, 0.12);
+  padding: 0.75rem 1rem;
+}
+
+.ra-insights header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 1rem;
+}
+
+.ra-insights h2 {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #c84c0e;
+}
+
+.ra-insights nav {
+  display: flex;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+}
+
+.ra-insight-back,
+.ra-insight-dismiss {
+  background: none;
+  border: 0;
+  cursor: pointer;
+  color: #505a5f;
+}
+
+.ra-insight-back {
+  padding: 0;
+  text-decoration: underline;
+}
+
+.ra-insights ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ra-insight {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  padding: 0.75rem 0;
+}
+
+.ra-insight + .ra-insight {
+  border-top: 1px solid #eee;
+}
+
+.ra-insight-figure {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 6.5rem;
+  font-size: 0.75rem;
+  color: #505a5f;
+}
+
+.ra-insight-figure strong {
+  font-size: 1.75rem;
+  line-height: 1.1;
+  color: #c84c0e;
+}
+
+.ra-insight-bar {
+  width: 100%;
+  height: 0.3rem;
+  margin-top: 0.35rem;
+  overflow: hidden;
+  border-radius: 1rem;
+  background: #eee;
+}
+
+.ra-insight-bar > span {
+  display: block;
+  height: 100%;
+  background: #c84c0e;
+}
+
+.ra-insight-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.ra-insight-text h3 {
+  margin: 0 0 0.25rem;
+  font-size: 1rem;
+  color: #0b4b66;
+}
+
+.ra-insight-text p {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.ra-insight-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.ra-insight-dismiss {
+  align-self: flex-start;
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+@media (max-width: 40rem) {
+  .ra-insight {
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+
+  .ra-insight-figure {
+    width: 5rem;
+  }
+
+  .ra-insight-text {
+    flex-basis: 10rem;
+  }
+
+  .ra-insight-actions {
+    order: 1;
+    width: 100%;
+    justify-content: flex-start;
+  }
+}

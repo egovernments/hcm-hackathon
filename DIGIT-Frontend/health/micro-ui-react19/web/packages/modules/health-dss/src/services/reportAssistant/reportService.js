@@ -74,6 +74,8 @@ export const createReportClient = (baseUrl, session, fetcher = (...args) => fetc
       post("/chat/sessions/_create", { idempotencyKey, tenantId, contextId, locale, timezone }),
     /** `message` is `{ text }` or `{ reply }`, never both. */
     say: (tenantId, sessionId, message, idempotencyKey) => post("/chat/messages/_create", { idempotencyKey, tenantId, sessionId, ...message }),
+    insights: (criteria) => post("/insights/_search", { criteria, limit: 10 }),
+    acknowledgeInsights: (tenantId, ids) => post("/insights/_acknowledge", { tenantId, ids }),
     notifications: (tenantId) => post("/notifications/_search", { criteria: { tenantId }, limit: 20 }),
     acknowledge: (tenantId, ids) => post("/notifications/_acknowledge", { tenantId, ids }),
     /** A file named by download(). Its path already holds the service's base path. */

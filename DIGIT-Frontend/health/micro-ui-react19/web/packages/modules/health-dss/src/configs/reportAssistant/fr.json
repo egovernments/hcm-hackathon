@@ -219,5 +219,21 @@
   "HCM_NOTIFY_REPORT_FAILED_TITLE": "Échec du rapport",
   "HCM_NOTIFY_SCHEDULE_SUSPENDED_TITLE": "Planification suspendue",
   "HCM_NOTIFY_REPORT_SHARED_TITLE": "Rapport partagé avec vous",
-  "HCM_NOTIFY_ALERT_FIRED_TITLE": "Alerte : sous votre seuil"
+  "HCM_NOTIFY_ALERT_FIRED_TITLE": "Alerte : sous votre seuil",
+  "HCM_RA_INSIGHTS": "À surveiller",
+  "HCM_RA_INSIGHTS_BACK": "Retour",
+  "HCM_RA_INSIGHTS_NONE": "Rien à signaler ici.",
+  "HCM_RA_INSIGHTS_WORST": "Le plus en retard",
+  "HCM_RA_INSIGHTS_AS_OF": "Au",
+  "HCM_RA_INSIGHTS_LOOK": "Explorer {area}",
+  "HCM_RA_INSIGHTS_REPORT": "Ouvrir le rapport",
+  "HCM_RA_INSIGHTS_GOT_IT": "Ignorer",
+  "HCM_INSIGHT_BOUNDARIES_BEHIND_TARGET_TITLE": "Zones en retard",
+  "HCM_INSIGHT_FORECAST_TO_TARGET_TITLE": "La tendance",
+  "HCM_INSIGHT_STOCK_RISK_TITLE": "Stocks à surveiller",
+  "HCM_RA_INSIGHTS_GAP": "{points} points en dessous",
+  "HCM_RA_INSIGHTS_CAPTION_BEHIND": "zones en retard",
+  "HCM_RA_INSIGHTS_CAPTION_FORECAST": "prévu",
+  "HCM_RA_INSIGHTS_BEHIND": "{area} : {behindCount} zones sur {areaCount} sont sous {expectedPct} % de couverture",
+  "HCM_RA_INSIGHTS_FORECAST": "{area} : couverture de {coveragePct} %, vers {forecastPct} %, {daysLeft} jours restants"
 }
