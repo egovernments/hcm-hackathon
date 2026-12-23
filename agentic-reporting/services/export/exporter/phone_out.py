@@ -180,7 +180,7 @@ def render(doc):
                 for l in wrap(s["message"] or plain(s["text"]) or s.get("takeaway") or "See the full report.", "NS", 11, w - 2 * M, 5):
                     y -= 15; T(M, y, l, 11)
                 y -= 10
-        foot = [f"Filters: {'; '.join(doc['filters']) or 'none'}", f"{'Partner' if doc['audience']=='partner' else 'Internal'} version · {doc['role'].capitalize()} role{doc['how']}", f"Generated {doc['generated']}"]
+        foot = [f"Filters: {'; '.join(doc['filters']) or 'none'}", f"{'Partner' if doc['audience']=='partner' else 'Internal'} version · {doc['reader'].capitalize()} role{doc['how']}", f"Generated {doc['generated']}"]
         fl = [l for f in foot for l in wrap(f, "NS", 9, w - 2 * M, 2)]
         fh = 13 * len(fl) + 14
         R(0, y - fh, w, fh, PALE)

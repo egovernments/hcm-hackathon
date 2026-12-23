@@ -129,11 +129,15 @@ def bucket(v, grain="day", short=False):
     return s if short else f"{s} {d.year}"
 
 
+# The same names as in the app (ui/app/src/frame/words.mjs), for codes that are one word.
+CODES = {"FEVER": "Fever", "SICK": "Sick child", "MALNOURISHED": "Malnourished", "VOMITING": "Vomiting", "DIARRHOEA": "Diarrhoea", "DROWSINESS": "Drowsiness"}
+
+
 def label_value(v):
     """ADMINISTRATION_SUCCESS reads as "Administration success"; codes such as NG_ST_LGA1 stay as they are."""
     if v is None or v in ("", "(none)"):
         return "(not recorded)"
-    s = str(v)
+    s = CODES.get(str(v), str(v))
     if re.fullmatch(r"[A-Z]{3,}(_[A-Z]{2,})+", s):
         return s.replace("_", " ").capitalize()
     return s

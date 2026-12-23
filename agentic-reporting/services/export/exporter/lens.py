@@ -237,7 +237,7 @@ class Lens:
         except (urllib.error.URLError, TimeoutError, OSError, ValueError, KeyError) as e:
             raise Unavailable(f"the data service did not answer ({type(e).__name__})") from e
         if not r.get("ok"):
-            if r.get("kind") == "refused":
+            if r.get("kind") == "refused" or r.get("code") == "ONE_VISIT":  # an answer, not a failure: asking again would change nothing
                 raise Refused(r.get("error") or "the data service refused this question")
             raise Unavailable(r.get("error") or "the data service did not answer")
         self.store(key, r, len(raw))

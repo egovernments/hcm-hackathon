@@ -25,7 +25,7 @@ def parts(doc):
     if a:
         L += ["", "Summary: " + flat(a["line"]) + "."] + ([flat(a["detail"])] if a["detail"] else [])
         L += [f"{i}. {flat(p['name'])}: *{p['value']}*, {', '.join(verdict(p)[1:])}" for i, p in enumerate(a["places"], 1) if p["status"]]
-    return L + ["", f"{flat(doc['campaign'])}. {'Partner' if doc['audience']=='partner' else 'Internal'} version, made for the {doc['role']} role, {doc['generated']}"]
+    return L + ["", f"{flat(doc['campaign'])}. {'Partner' if doc['audience']=='partner' else 'Internal'} version, made for the {doc['reader']} role, {doc['generated']}"]
 
 
 def render(doc):
@@ -53,5 +53,5 @@ def render(doc):
     L += ["", flat(doc["title"]) if a else "", f"{flat(doc['campaign'])}. {flat('. '.join(doc['under']))}."]
     if doc["filters"] and not doc["limits"]:
         L.append("Only: " + flat("; ".join(doc["filters"])))
-    L.append(f"{'Partner' if doc['audience']=='partner' else 'Internal'} version, made for the {doc['role']} role, {doc['generated']}")
+    L.append(f"{'Partner' if doc['audience']=='partner' else 'Internal'} version, made for the {doc['reader']} role, {doc['generated']}")
     return "\n".join(x for i, x in enumerate(L) if x or (i and L[i - 1])).encode(), "txt"

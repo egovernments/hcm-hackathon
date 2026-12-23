@@ -122,3 +122,7 @@ Superset runs in its own container.
 4. Import with `overwrite=true` only for bundles that hold just your own objects.
 5. Keep bundles of what you make: `docker compose down` or a rebuild removes everything.
 6. Partner bundles are fixed copies on purpose. Never turn them into live charts on this database: it holds every row, so counts under 10 would show.
+
+## Temporary files
+
+While a file is being drawn, its content lies in `state/tmp-<port>` (or the folder named in `EXPORT_TMP`). Only the account that runs the service can open it. It is removed when the file is done, and the whole folder is emptied at each start, so a stop in the middle of a drawing leaves nothing behind after the next start. Give the service a folder of its own: everything in it is deleted. If the service stops at the start with Python 3.12 and "AF_UNIX path too long", its own folder lies too deep: name a folder with a short path in `EXPORT_TMP`.

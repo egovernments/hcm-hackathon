@@ -1,5 +1,5 @@
 """POST /render and GET /formats (docs/REPORT-SPEC.md). Standard library only: the document code runs in worker processes."""
-import base64, contextlib, hmac, json, os, re, shutil, sys, tempfile, threading, time, unicodedata
+import base64, contextlib, hmac, json, os, re, shutil, stat, sys, tempfile, threading, time, unicodedata
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote, urlsplit
@@ -15,8 +15,22 @@ _key = Path(os.environ.get("EXPORT_WRITER_KEY_FILE", Path(__file__).resolve().pa
 WRITER_KEY = _key.read_text().strip().encode() if _key.is_file() else b""
 # The made-up role headers, for the demonstration without sign-in. EXPORT_DEMO_HEADERS=off: only a sign-in token or a scheduled run's ticket counts.
 DEMO_HEADERS = os.environ.get("EXPORT_DEMO_HEADERS", "on") != "off"
+# Files being drawn lie here, readable by this account only. Emptied at each start: a stop in the middle of a drawing leaves nothing behind for long.
+TMP = Path(os.environ.get("EXPORT_TMP") or policy.ROOT / "state" / f"tmp-{PORT}")
 running, waiting = threading.BoundedSemaphore(LIM["concurrent"]), threading.BoundedSemaphore(LIM["concurrent"] + LIM["queue"])
 MIME = {"pdf": "application/pdf", "csv": "text/csv; charset=utf-8", "zip": "application/zip", "png": "image/png", "txt": "text/plain; charset=utf-8", **{f: FORMATS[f][3] for f in ("xlsx", "docx", "pptx")}}
+
+
+def own_folder(folder):
+    """Makes the folder ours alone and empty, and has everything in this process and its workers use it for temporary files."""
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    at = os.lstat(folder)
+    if not stat.S_ISDIR(at.st_mode) or at.st_uid != os.getuid():
+        raise SystemExit(f"{folder} is not a folder of this account")
+    folder.chmod(0o700)
+    for x in folder.iterdir():
+        shutil.rmtree(x) if x.is_dir() and not x.is_symlink() else x.unlink()
+    os.environ["TMPDIR"] = tempfile.tempdir = str(folder)
 
 
 class Problem(Exception):
@@ -216,6 +230,8 @@ class H(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     ThreadingHTTPServer.daemon_threads, ThreadingHTTPServer.request_queue_size = True, 32
+    service = ThreadingHTTPServer((HOST, PORT), H)  # first the port: a second copy started by mistake stops here and empties nothing
+    own_folder(TMP)
     worker.warm()
     print(f"hack-export on http://{HOST}:{PORT}", flush=True)
-    ThreadingHTTPServer((HOST, PORT), H).serve_forever()
+    service.serve_forever()

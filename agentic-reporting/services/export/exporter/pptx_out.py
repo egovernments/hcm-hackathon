@@ -76,7 +76,7 @@ def render(doc):
     t.text_frame.text = doc["title"]; t.text_frame.word_wrap = True; t.text_frame.vertical_anchor = MSO_ANCHOR.MIDDLE; t.text_frame.margin_left = 0
     p = t.text_frame.paragraphs[0]; p.alignment = PP_ALIGN.LEFT; f = p.runs[0].font; f.size, f.bold, f.name, f.color.rgb = Pt(40 if len(doc["title"]) < 48 else 28), True, "Calibri", RGB("#FFFFFF")
     box(sl, 1.25, 3.7, 11, 0.5, doc["subtitle"], 18, "#FFFFFF")
-    box(sl, 1.25, 5.0, 11, 1.4, "  ·  ".join(doc["under"]) + f"\nGenerated {doc['generated']}  ·  {'Partner' if doc['audience']=='partner' else 'Internal'} version  ·  {doc['role'].capitalize()} role{doc['how']}\nFilters: {'; '.join(doc['filters']) or 'none'}", 14, "#D3E6EE")
+    box(sl, 1.25, 5.0, 11, 1.4, "  ·  ".join(doc["under"]) + f"\nGenerated {doc['generated']}  ·  {'Partner' if doc['audience']=='partner' else 'Internal'} version  ·  {doc['reader'].capitalize()} role{doc['how']}\nFilters: {'; '.join(doc['filters']) or 'none'}", 14, "#D3E6EE")
     if doc["synthetic"]:
         r = rect(sl, 0, 6.85, 13.333, 0.65, "#FFF9F0")
         box(sl, 1.25, 7.02, 11, 0.35, doc["synthetic"], 14, "#9E5F00", True)

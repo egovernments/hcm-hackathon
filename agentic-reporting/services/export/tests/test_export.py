@@ -12,7 +12,7 @@ from PIL import Image
 from pptx import Presentation
 
 from exporter import charts as chart
-from exporter import fmt, model, policy, ranges, small
+from exporter import fmt, model, policy, ranges, small, superset_out
 from exporter.lens import Lens, Person
 
 SERVICE, LENS = os.environ.get("EXPORT_URL", "http://127.0.0.1:8514"), policy.LENS
@@ -62,9 +62,20 @@ def api(spec):
             q = json.loads(json.dumps(q))
             q["filters"] = (q.get("filters") or []) + [f for f in spec.get("filters") or [] if f not in (q.get("filters") or [])]
             qs[s["id"]] = q
-    _, _, b = post(f"{LENS}/api/campaign/query", {"now": NOW, "queries": qs})
+    # The data service takes eleven more measures in one question, so a wider table is asked in two halves and put together by its rows.
+    wide = {k: q for k, q in qs.items() if len(q.get("measures") or []) > 11}
+    ask = {**{k: q for k, q in qs.items() if k not in wide}, **{f"{k}|{i}": {**q, "measures": q["measures"][i * 11:(i + 1) * 11]} for k, q in wide.items() for i in range(2)}}
+    _, _, b = post(f"{LENS}/api/campaign/query", {"now": NOW, "queries": ask})
+    got_ = json.loads(b)["results"]
+    for k in wide:
+        first, second = got_.pop(f"{k}|0"), got_.pop(f"{k}|1")
+        name = lambda r: json.dumps([r.get("group"), r.get("by")])
+        more = {name(r): r["values"] for r in second["data"]["rows"]}
+        for r in first["data"]["rows"]:
+            r["values"] = {**r["values"], **more[name(r)]}
+        got_[k] = first
     out = {}
-    for k, r in json.loads(b)["results"].items():
+    for k, r in got_.items():
         if not r["ok"]:
             continue
         q, got = qs[k], collections.defaultdict(list)
@@ -382,6 +393,36 @@ class Maps(unittest.TestCase):
 
 
 class Answer(unittest.TestCase):
+    def test_treated_beside_coverage_is_the_treated_it_is_worked_out_from(self):
+        """In the two sample reports, coverage stands beside the treated it is worked out from, and the others stand on their own."""
+        for name in ("daily-smc", "cumulative-smc"):
+            spec = json.loads((ROOT / "samples" / f"{name}.json").read_text())
+            for s in spec["sections"]:
+                q = s.get("query") or {}; ms = [q.get("measure"), *(q.get("measures") or [])]
+                self.assertFalse("treated" in ms and "target_achievement" in ms, (name, s["id"]))
+            d = model.build(copy.deepcopy(spec), "national", Lens("national", time.monotonic() + 90), "superset"); seen = 0
+            for s in d["sections"]:
+                ks = [c["key"] for c in s["columns"]]
+                if s["status"] != "ok" or not {"target_achievement", "treated_in_coverage", "target"} <= set(ks):
+                    continue
+                for r in s["rows"]:
+                    a, t, g = (r[ks.index(k)] for k in ("target_achievement", "treated_in_coverage", "target"))
+                    if all(isinstance(x, (int, float)) for x in (a, t, g)) and g:
+                        self.assertAlmostEqual(a, t / g, places=6, msg=(name, s["id"])); seen += 1
+            self.assertGreater(seen, 3, name)
+            self.assertIn("only in facilities with a target", next(x["formula"] for x in d["definitions"] if x["key"] == "target_achievement"))
+            z = zipfile.ZipFile(io.BytesIO(superset_out.render(d)[0])); words = " ".join(z.read(n).decode() for n in z.namelist())
+            self.assertIn("Treated, with a target", words); self.assertIn("Treated, no target set", words)
+            p = model.build({**copy.deepcopy(spec), "audience": "partner"}, "national", Lens("national", time.monotonic() + 90), "xlsx")
+            self.assertNotIn("treated_without_target", [c["key"] for s in p["sections"] for c in s["columns"]]); self.assertNotIn("no target set", json.dumps(p).lower())
+
+    def test_a_headline_without_coverage_names_its_place(self):
+        """The first figure of a report without a coverage figure still says which place it is about."""
+        camp, at = {"dimension": "campaign", "op": "eq", "value": "SMC 2026"}, lambda d, v: {"dimension": d, "op": "eq", "value": v}
+        for who, more, want in (("national", [], "SMC 2026: "), ("national", [at("state", "Zemebodor")], "SMC 2026, Zemebodor: "), ("state", [at("state", "Zemebodor"), at("lga", "Kelodor")], "SMC 2026, Kelodor: "), ("district", [], "SMC 2026, Belepim: ")):
+            d = model.build({"title": "t", "campaign": "SMC 2026", "filters": [camp, *more], "sections": [{"id": "a", "title": "Areas that need a look", "show": "kpi", "query": {"kind": "value", "measure": "areas_flagged"}}]}, who, Lens(who, time.monotonic() + 60), "xlsx")
+            self.assertTrue(d["answer"]["line"].startswith(want + "areas that need a look "), (who, d["answer"]["line"]))
+
     """What a reader sees first, and the words around the numbers."""
 
     def build(self, spec, role="national", fmt="pdf"):
@@ -679,6 +720,27 @@ def possible(rows, tot, g, i):
 
 
 class Safety(unittest.TestCase):
+    def test_a_stop_while_drawing_leaves_nothing(self):
+        """Its own folder, closed to other accounts, and emptied at the next start. Another file beside it stays."""
+        import shutil, signal, socket, stat, subprocess, tempfile
+        top = Path(tempfile.mkdtemp()); own = top / "own"; own.mkdir(mode=0o755); (own / "hack-export-old").mkdir(); (own / "hack-export-old" / "doc.json").write_text("{}"); (top / "beside").write_text("x")
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]
+        env = {**os.environ, "EXPORT_HOST": "127.0.0.1", "EXPORT_PORT": str(port), "EXPORT_TMP": str(own)}
+        def start():
+            p = subprocess.Popen([sys.executable, "-B", "server.py"], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            self.assertIn("hack-export on", p.stdout.readline()); return p
+        p = start()
+        try:
+            self.assertEqual(list(own.glob("hack-export-*")), []); self.assertEqual(stat.S_IMODE(own.stat().st_mode), 0o700); self.assertTrue((top / "beside").exists())
+            (own / "hack-export-now").mkdir(); (own / "hack-export-now" / "doc.json").write_text("{}")  # as if it were drawing
+            second = subprocess.run([sys.executable, "-B", "server.py"], cwd=ROOT, env=env, capture_output=True, text=True, timeout=60)
+            self.assertNotEqual(second.returncode, 0); self.assertTrue((own / "hack-export-now" / "doc.json").exists())  # the port is taken, so it emptied nothing
+            p.send_signal(signal.SIGKILL); p.communicate(timeout=20)
+            p = start(); self.assertEqual(list(own.glob("hack-export-*")), [])
+        finally:
+            p.kill(); p.communicate(); shutil.rmtree(top, ignore_errors=True)
+
     BAD = {"title": "=HYPERLINK(\"http://x.invalid\",\"click\")", "subtitle": "<script>alert(1)</script> & <b>bold</b>", "campaign": "+1+cmd|' /C calc'!A0",
            "filters": [{"dimension": "campaign", "op": "eq", "value": "SMC 2026"}],
            "sections": [{"id": "a", "title": "@SUM(1+1)*cmd", "note": "</w:t><w:p/> {{ 7*7 }} {% raw %}", "show": "bar", "query": {"kind": "breakdown", "dimension": "lga", "measure": "treated"}},
@@ -1095,6 +1157,10 @@ class NoRecords(unittest.TestCase):
             self.assertEqual([[r[0], r[ks.index("target_achievement")]] for r in s["rows"]], [r[:2] for r in rows])
             self.assertEqual([r[ks.index("_status")] for r in s["rows"]], ["NOT REPORTED", "NOT REPORTED", "LOW ACTIVITY", "MODERATE"] if "records" in ms else ["LOW", None, "LOW", "MODERATE"])  # it has a target of 300, so not "No target"
             self.assertNotIn("NO RECORDS", s["band"]["words"]); self.assertEqual(model.below(s), "")
+        # The bridge's limit counts the groups of the first column, here 2 states; the sentence counts the rows people see.
+        rows = [[f"State {i % 2}", i / 10, 50, 600] for i in range(4)]
+        s = model.build(self.spec(("Given", "bar", {"kind": "breakdown", "dimension": "facility", "measures": ["records", "target"], "sort": "asc", "limit": 2, "_given": "s0"})), "national", made, "xlsx")["sections"][0]
+        self.assertEqual(len(s["rows"]), 4); self.assertIn("Showing the lowest 4; there may be more.", s["message"])
 
     def test_rankings_and_short_lists(self):
         for later in self.both():
@@ -1187,6 +1253,28 @@ class NoRecords(unittest.TestCase):
 
 
 class DateRanges(unittest.TestCase):
+    def test_hours_that_were_taken_out_are_not_midnight(self):
+        """An hourly answer with midnight in every row has no hours in it, so only the day is named."""
+        from types import SimpleNamespace as N
+        from exporter.lens import Refused, Unavailable
+        def said(hourly, own=Refused("not known here")):
+            def ask(q, now):
+                if q["kind"] == "data_up_to":
+                    if isinstance(own, Exception):
+                        raise own
+                    return {"data": own}
+                return {"data": {"rows": [{"group": g} for g in (hourly if q["grain"] == "hour" else ["2026-08-30T00:00", "2026-08-31T00:00"])]}}
+            return model.last_data(N(ask=ask), {"campaign": "SMC 2026"}, N(measures={"m": {}}), {"last_measure": "m", "campaign_field": "campaign"}, "", "Africa/Lagos")
+        self.assertRegex(said(["2026-08-31T00:00+00:00", "2026-08-31T16:00+00:00"]), "^31 August 2026, 5 to 6 pm$")
+        self.assertEqual(said(["2026-08-30T00:00+00:00", "2026-08-31T00:00+00:00"]), "31 August 2026")
+        self.assertEqual(said([]), "31 August 2026")
+        # The data service's own answer comes first: with an hour, with the day only, and with no visits at all.
+        early = ["2026-08-30T10:00+00:00"]
+        self.assertEqual(said(early, {"day": "2026-08-31", "hour": "16:00", "from": "2026-08-31T16:00", "to": "2026-08-31T17:00"}), "31 August 2026, 5 to 6 pm")
+        self.assertEqual(said(early, {"day": "2026-08-31", "hour": None, "from": None, "to": None}), "31 August 2026")
+        self.assertEqual(said(early, {"day": None, "hour": None, "from": None, "to": None}), "")
+        self.assertEqual(said(early, Unavailable("down")), "30 August 2026, 11 am to 12 pm")
+
     """Chosen dates: the summary says what the parts say, for the same dates, by the shared rules in app/catalogue/ranges.mjs."""
     A, B = "2026-07-03", "2026-07-05"
     C = [{"dimension": "campaign", "op": "eq", "value": "SMC 2026"}]
@@ -1455,7 +1543,7 @@ class BuiltAndEmpty(unittest.TestCase):
         class Fake(http.server.BaseHTTPRequestHandler):
             def log_message(self, *_): pass
             def go(self, body=None):
-                if body is not None and bad["word"] in body or body is None and bad["word"] == b"pack":
+                if body is not None and any(x in body for x in bad["word"].split(b"|")) or body is None and bad["word"] == b"pack":
                     self.send_response(bad["code"]); self.send_header("Content-Length", "0"); self.end_headers(); return
                 q = urllib.request.Request(LENS + self.path, body, {k: v for k, v in self.headers.items() if k.startswith("X-") or k == "Content-Type"})
                 try: r = urllib.request.urlopen(q, timeout=40); c, b = r.status, r.read()
@@ -1467,7 +1555,7 @@ class BuiltAndEmpty(unittest.TestCase):
         os.environ["EXPORT_MADE_UP_DATA"] = f"http://127.0.0.1:{srv.server_port}"  # it passes on the made-up data
         self.addCleanup(os.environ.pop, "EXPORT_MADE_UP_DATA", None)
         try:
-            for who, word in (("district", b"population_coverage"), ("district", b'"facility"'), ("partner", b"target_achievement"), ("partner", b"pack"), ("district", b"tasks")):
+            for who, word in (("district", b"population_coverage"), ("district", b'"facility"'), ("partner", b"target_achievement"), ("partner", b"pack"), ("district", b"tasks|data_up_to")):  # the last: both ways to the last data
                 with self.subTest(who=who, word=word):
                     bad["word"] = word
                     s = self.spec(area=False, time=False, dates=False, audience="partner" if who == "partner" else "internal")
@@ -1867,6 +1955,14 @@ class PartnersOwnShare(unittest.TestCase):
                 v, m = want[r[0] if d else 0]; same = v is not None and m["target"] is not None and m["target"] >= 10 and (v * m["target"] >= 10 if m["treated"] is None else abs(v * m["target"] - m["treated"]) < .01 and m["treated"] >= 10)
                 self.assertEqual(r[i], v if same else r[i] if v is None else small.FEW, r)
             self.assertTrue(any(isinstance(r[i], float) for r in s["rows"]))
+
+
+class CodeNames(unittest.TestCase):
+    def test_codes_read_as_in_the_app(self):
+        from exporter.fmt import label_value
+        for code, name in (("FEVER", "Fever"), ("SICK", "Sick child"), ("MALNOURISHED", "Malnourished"), ("VOMITING", "Vomiting"), ("DIARRHOEA", "Diarrhoea"), ("DROWSINESS", "Drowsiness"),
+                           ("SKIN_RASH", "Skin rash"), ("SIDE_EFFECT", "Side effect"), ("NG_ST_LGA1", "NG_ST_LGA1"), ("LLIN", "LLIN"), ("Belepim", "Belepim"), ("", "(not recorded)")):
+            self.assertEqual(label_value(code), name)
 
 
 if __name__ == "__main__":

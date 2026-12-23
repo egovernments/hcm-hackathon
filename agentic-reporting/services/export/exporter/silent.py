@@ -20,6 +20,10 @@ LOST = {"dropoff_1_to_2": (1, 2), "dropoff_2_to_3": (2, 3), "dropoff_1_to_3": (1
 COMPARED, FEW = {"cycles_compared": "records", "children_cycles_compared": "children_enrolled"}, "Low activity in a cycle"
 
 
+# The two halves of Treated. The data service adds them up to 0 where a place sent nothing, while Treated itself is empty there.
+HALVES = re.compile(r"_(in_coverage|without_target)(_cycle_\d+)?$")
+
+
 def is_count(k):
     return k in COUNTS or k.startswith((SEEN, "records_cycle_"))
 
@@ -97,6 +101,8 @@ def mark(q, added, need, data, held=False):
                 new[k] = SILENT
             elif any(x is None for x in got) and at(k) == 0:
                 new[k] = None  # nobody can say whether it is a real 0%
+        if any(v == SILENT for k, v in new.items() if k not in LOST and k != CHANGE and not CYCLE.match(k)):
+            new.update({k: None for k in of(q) if HALVES.search(k) and k not in new and at(k) == 0})  # nothing arrived, so not "0 treated"
         for k, v in new.items():
             if k == main:
                 r["value"] = v

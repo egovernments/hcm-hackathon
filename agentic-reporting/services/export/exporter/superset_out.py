@@ -9,11 +9,15 @@ from . import policy
 from .fmt import cell, parse_time, resolve_time, rich, verdict
 from .charts import TONE_FILL
 from .model import below, chartable, low, meta, table_of, tone
-from .silent import SILENT, is_count, needs
+from .silent import HALVES, SILENT, is_count, needs
 
 NS = uuid.UUID("5b0c1f0e-3f0a-4d4e-9c60-6f2f6a1d7e10")
 GRAIN = {"hour": "PT1H", "day": "P1D", "week": "P1W", "month": "P1M", "quarter": "P3M", "year": "P1Y"}
 OPS = {"eq": "==", "neq": "!=", "in": "IN", "not_in": "NOT IN", "gte": ">=", "lte": "<="}
+
+
+# A Superset table cuts long column names, so the two halves of Treated have the short names the other dashboards there use.
+SHORT = {"treated_in_coverage": "Treated, with a target", "treated_without_target": "Treated, no target set"}
 
 
 class NotLive(Exception):
@@ -166,7 +170,10 @@ class Dataset:
 
     def metric(self, key, w):
         if key not in self.metrics:
-            self.metrics[key] = self.agg(key)
+            x = self.agg(key)
+            if HALVES.search(key) and (self.p.measures.get("records") or {}).get("entity") == self.entity:  # as in the files: nothing arrived is not "0 treated"
+                x = f"CASE WHEN COALESCE({self.agg('records')}, 0) <> 0 THEN {x} END"
+            self.metrics[key] = x
         return key
 
     def sql(self):
@@ -409,7 +416,7 @@ def render(doc):
         files[f"charts/{i:02d}_{file_name(name)}.yaml"] = dump({"slice_name": name[:250], "description": desc[:3000], "certified_by": None, "certification_details": None, "viz_type": viz, "params": params, "query_context": json.dumps(ctx), "cache_timeout": None, "uuid": cid, "version": "1.0.0", "dataset_uuid": dsid})
     if doc["audience"] == "partner":
         notes.append(f"Partner version: every chart is a fixed copy of the figures, {low(doc['upto'])}, after small numbers were taken out. Nothing here reads the campaign's tables.")
-    labels = {d["key"]: d for d in doc["definitions"]}
+    labels = {d["key"]: {**d, "label": SHORT.get(d["key"], d["label"])} for d in doc["definitions"]}
     dbname = "Campaign reporting data" + (" (synthetic)" if doc["synthetic"] else "")
     for ent, ds in sets.items():
         base = {"main_dttm_col": None, "default_endpoint": None, "offset": 0, "cache_timeout": None, "schema": None, "params": None, "template_params": None, "filter_select_enabled": True, "fetch_values_predicate": None, "extra": None, "normalize_columns": False, "always_filter_main_dttm": False}

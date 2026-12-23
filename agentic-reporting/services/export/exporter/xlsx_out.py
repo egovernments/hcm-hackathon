@@ -40,7 +40,7 @@ class Names:
 def render(doc):
     b = io.BytesIO()
     wb = xlsxwriter.Workbook(b, {"in_memory": True, "strings_to_formulas": False, "strings_to_urls": False, "strings_to_numbers": False, "nan_inf_to_errors": True})
-    wb.set_properties({"title": doc["title"], "subject": footline(doc), "author": "Campaign reporting (export service)", "comments": f"{doc['synthetic'] or ''} Generated {doc['generated']}. Role: {doc['role']}. Filters: {'; '.join(doc['filters']) or 'none'}"[:250]})
+    wb.set_properties({"title": doc["title"], "subject": footline(doc), "author": "Campaign reporting (export service)", "comments": f"{doc['synthetic'] or ''} Generated {doc['generated']}. Role: {doc['reader']}. Filters: {'; '.join(doc['filters']) or 'none'}"[:250]})
     cache = {}
 
     def F(**k):

@@ -128,7 +128,10 @@ def write(doc, p, value, places, w, partner):
         return None
     if one:
         i = next(i for i, c in enumerate(one["columns"]) if c["kind"] == "measure")
-        line = f"{', '.join(x for x in (doc['campaign_name'], doc.get('place'), one.get('days')) if x and x not in one['title'])}: {low(one['title'])} {cell(one['rows'][0][i], one['columns'][i])}"
+        # The place the report or this figure is filtered to; the smallest one is enough, as its name is unique within the larger.
+        at = {f["dimension"]: f["value"] for f in one["query"].get("filters") or [] if f.get("op", "eq") == "eq" and isinstance(f.get("value"), str)}
+        place = doc.get("place") or next((one_line(at[d], 60) for d in reversed(["state", *policy.config()["place_order"]]) if d in at), None)
+        line = f"{', '.join(x for x in (doc['campaign_name'], place, one.get('days')) if x and x not in one['title'])}: {low(one['title'])} {cell(one['rows'][0][i], one['columns'][i])}"
     else:
         line = finds.pop(0)["takeaway"]
     return {"line": line, "status": None, "detail": "", "title": "Worth a look" if finds else "", "next": "",

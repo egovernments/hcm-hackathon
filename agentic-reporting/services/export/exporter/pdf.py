@@ -318,6 +318,7 @@ class Doc(BaseDocTemplate):
 
     def afterPage(self):
         self.last = self.page
+        self.empty = (self.frame._y - self.frame._y1p) / self.frame._height  # how much of this page is left free, 0 to 1
 
     def _allSatisfied(self):
         ok = super()._allSatisfied() and self.total == self.last
@@ -352,7 +353,7 @@ def top(doc, st, W):
     return [KeepTogether(out), Spacer(1, 14)]
 
 
-def story(doc, W, HW, contents=False):
+def story(doc, W, HW, contents=False, tight=0):
     st = styles()
     after = doc.get("parts_first")
     body, n, side = [Cover(doc, W), Spacer(1, 12), *([] if after else top(doc, st, W))], 0, "tall"
@@ -440,26 +441,31 @@ def story(doc, W, HW, contents=False):
     body += turn("tall")
     if after and doc.get("answer"):
         body += [CondPageBreak(200), Heading("Summary", st["h1"], "Summary", "summary"), Spacer(1, 6), *top(doc, st, W)]
-    body += appendix(doc, st, W)
+    body += appendix(doc, st, W, tight)
     return body
 
 
-def appendix(doc, st, W):
-    out = [CondPageBreak(260), Heading("How the numbers were worked out", st["h1"], "How the numbers were worked out", "how"),
-           Paragraph(f"Every figure was read from {esc(doc['source_words'])}. Nothing was typed in by hand or written by AI.", st["body"]), Spacer(1, 8)]
+MOSTLY_EMPTY = 0.6  # of the last page
+
+
+def appendix(doc, st, W, tight=0):
+    """The notes. tight=1 and 2 set them closer, for when their last lines would stand alone on a page."""
+    size, lead, gap, pad = ((8.5, 12, 4, 5), (8.5, 11, 2, 3), (8, 10, 1, 2))[tight]
+    out = [CondPageBreak((260, 110, 70)[tight]), Heading("How the numbers were worked out", st["h1"], "How the numbers were worked out", "how"),
+           Paragraph(f"Every figure was read from {esc(doc['source_words'])}. Nothing was typed in by hand or written by AI.", st["body"]), Spacer(1, 2 * gap)]
     if doc["definitions"]:
         rows = [[Paragraph(x, st["ch"]) for x in ("Measure", "What it means", "How it is worked out")]]
         for d in doc["definitions"]:
             rows.append([Paragraph(esc(d["label"], "NSB"), st["b"]), Paragraph(esc(d["plain"] or "No description yet"), st["c"]), Paragraph(esc(d["formula"] or "Not written down yet"), st["c"])])
         t = Table(rows, colWidths=[W * .26, W * .4, W * .34], repeatRows=1)
-        t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), HexColor(BLUE)), ("VALIGN", (0, 0), (-1, -1), "TOP"), ("ROWBACKGROUNDS", (0, 1), (-1, -1), [white, HexColor(PALE)]), ("LINEBELOW", (0, 0), (-1, -1), 0.4, HexColor("#D6D5D4")), ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 5)]))
-        out += [t, Spacer(1, 10)]
+        t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), HexColor(BLUE)), ("VALIGN", (0, 0), (-1, -1), "TOP"), ("ROWBACKGROUNDS", (0, 1), (-1, -1), [white, HexColor(PALE)]), ("LINEBELOW", (0, 0), (-1, -1), 0.4, HexColor("#D6D5D4")), ("TOPPADDING", (0, 0), (-1, -1), pad - 1), ("BOTTOMPADDING", (0, 0), (-1, -1), pad)]))
+        out += [t, Spacer(1, 2 * pad)]
     for k, v in doc["notes"]:
-        out += [Paragraph(f'<b>{esc(k, "NSB")}.</b> {esc(v)}', P("n", fontSize=8.5, leading=12, spaceAfter=4))]
+        out += [Paragraph(f'<b>{esc(k, "NSB")}.</b> {esc(v)}', P("n", fontSize=size, leading=lead, spaceAfter=gap))]
     if asked(doc):
-        out += [Spacer(1, 6), Paragraph("What each section asked", P("h2", fontName="NSB", fontSize=10.5, leading=15, textColor=HexColor(NAVY)))]
+        out += [Spacer(1, gap + 2), Paragraph("What each section asked", P("h2", fontName="NSB", fontSize=10.5, leading=15, textColor=HexColor(NAVY)))]
         for k, v, sql in asked(doc):
-            out.append(Paragraph(f'<b>{esc(k, "NSB")}:</b> {esc(v)}', P("q", fontSize=8.5, leading=12, spaceAfter=3)))
+            out.append(Paragraph(f'<b>{esc(k, "NSB")}:</b> {esc(v)}', P("q", fontSize=size, leading=lead, spaceAfter=max(1, gap - 1))))
             if sql:
                 out.append(Paragraph(esc(sql, "DV"), st["sql"])); out.append(Spacer(1, 5))
     return out
@@ -468,10 +474,20 @@ def appendix(doc, st, W):
 def render(doc):
     charts.fonts()
     W, H = A4
-    for contents in (False, True):  # a contents list only helps when there are pages to find
+    def draw(contents, tight=0):
         b = io.BytesIO()
         d = Doc(b, doc)
-        d.multiBuild(story(doc, W - 2 * M, H - 2 * M, contents), maxPasses=6)
-        if d.total < 6:
-            break
+        d.multiBuild(story(doc, W - 2 * M, H - 2 * M, contents, tight), maxPasses=6)
+        return d, b
+    contents = False
+    d, b = draw(contents)
+    if d.total >= 6:  # a contents list only helps when there are pages to find
+        contents = True
+        d, b = draw(contents)
+    if d.total > 1 and d.empty > MOSTLY_EMPTY:  # a few last notes alone on a page: set closer, if that saves the page
+        for tight in (1, 2):
+            d2, b2 = draw(contents, tight)
+            if d2.total < d.total:
+                b = b2
+                break
     return b.getvalue(), "pdf"

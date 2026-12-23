@@ -449,6 +449,12 @@ def zeros(doc, w):
     return (names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]) + (" is" if len(names) == 1 else " are") + " 0 everywhere in this report, so no table shows " + ("it." if len(names) == 1 else "them.")
 
 
+def only_with_target(k, formula, defs, cfg):
+    """A coverage counts only facilities that have a target, above and below the line. The formula says so, or the numbers beside it seem not to add up."""
+    d = cfg["definitions"].get(k) or (defs.get(k) or {}).get("derived")
+    return f"{formula}, only in facilities with a target" if formula and isinstance(d, str) and "_in_coverage" in d and " / " in d and "facilit" not in formula else formula
+
+
 def asked(doc):
     """What each section asked: (title, words, query). The dates most of them share are said once at the top."""
     rows = [(s["title"], s["words"], s.get("sql")) for s in doc["sections"] if s.get("words")]
@@ -665,14 +671,22 @@ def last_data(lens, spec, w, cfg, now_s, zone):
     """When the newest record was made: (words, True) or None when there is none. The data service gives clock times by the hour."""
     m = cfg["last_measure"]
     fs = {"filters": [{"dimension": cfg["campaign_field"], "op": "eq", "value": spec["campaign"]}]} if spec.get("campaign") else {}
+    def words(at):
+        a = parse_time(at).astimezone(ZoneInfo(zone)); b = a + timedelta(hours=1)
+        t = lambda x: f"{x.hour % 12 or 12} {'am' if x.hour < 12 else 'pm'}"
+        return f"{ranges.days(a.date().isoformat(), a.date().isoformat())}, {t(a) if t(a)[-2:] != t(b)[-2:] else t(a)[:-3]} to {t(b)}"
+    try:  # the data service's own answer: the last day also counts when its visits may not show their hour
+        got = lens.ask({"kind": "data_up_to", **fs}, now_s)["data"]
+        return "" if not got["day"] else words(got["from"]) if got.get("from") else ranges.days(got["day"], got["day"])
+    except (Refused, Unavailable, KeyError, TypeError):
+        pass  # it doesn't know this question, or not for this person: worked out from the counts by hour, as before
     if m not in w.measures:
         return None
     try:
         rows = lens.ask({"kind": "series", "measure": m, "grain": "hour", "time": {"last": "14d"}, **fs}, now_s)["data"]["rows"]
-        if rows:
-            a = parse_time(rows[-1]["group"]).astimezone(ZoneInfo(zone)); b = a + timedelta(hours=1)
-            t = lambda x: f"{x.hour % 12 or 12} {'am' if x.hour < 12 else 'pm'}"
-            return f"{ranges.days(a.date().isoformat(), a.date().isoformat())}, {t(a) if t(a)[-2:] != t(b)[-2:] else t(a)[:-3]} to {t(b)}"
+        # Midnight in every row means the hours were taken out, not that everything came at night: then only the day is named.
+        if any(r["group"][11:16] != "00:00" for r in rows):
+            return words(rows[-1]["group"])
         rows = lens.ask({"kind": "series", "measure": m, "grain": "day", **fs}, now_s)["data"]["rows"]
         return ranges.days(rows[-1]["group"][:10], rows[-1]["group"][:10]) if rows else ""
     except Refused:
@@ -793,7 +807,8 @@ def write_out(spec, role, lens, fmt, now=None):
     max_rows = lim["sheet_rows"] if fmt in ("xlsx", "csv") else lim["doc_rows"]
     filters = [{"dimension": f["dimension"], "op": f.get("op", "eq"), "value": f["value"]} for f in spec.get("filters") or []]
     doc = {
-        "title": partner_title(spec, policy.catalogue()) if partner else one_line(spec.get("title"), 160) or "Untitled report", "subtitle": "" if partner else one_line(spec.get("subtitle"), 240), "zone": zone, "how": "" if signed_in else " (simulated)",
+        "title": partner_title(spec, policy.catalogue()) if partner else one_line(spec.get("title"), 160) or "Untitled report", "subtitle": "" if partner else one_line(spec.get("subtitle"), 240), "zone": zone, "how": "" if signed_in else " (simulated)", "reader": "partner" if partner else role,  # a partner version is passed on, so it doesn't name the role of who made it
+       
         "campaign": one_line(spec.get("campaign"), 160) or "All campaigns in the data", "audience": "partner" if partner else "internal", "role": role,
         "upto": upto(data_time), "data_time": when(data_time), "data_day": day(data_time), "now": now_s, "generated": when(datetime.now(timezone.utc)),
         "filters": [filter_words(f, w) for f in filters], "synthetic": cfg["synthetic_words"] if cfg.get("synthetic") else None,
@@ -971,7 +986,8 @@ def write_out(spec, role, lens, fmt, now=None):
                 sec["message"] = f"Showing the first {cut:,}; there are more." if q["kind"] == "rows" else f"Showing the first {cut:,} of {sec['total']:,} rows."
             if q["kind"] == "breakdown" and len({r[0] for r in rows}) == int(q.get("limit", 12)):
                 sec["maybe_more"] = True
-                sec["message"] = f"Showing {'the lowest' if q.get('sort') == 'asc' else 'the top'} {q.get('limit', 12)}; there may be more." if q.get("sortBy", "value") in ("value", "measure") else f"Showing {len(rows)}; there may be more."
+                many = len(rows) if "_given" in q else q.get("limit", 12)  # finished rows: their question's limit counts only groups of the first column
+                sec["message"] = f"Showing {'the lowest' if q.get('sort') == 'asc' else 'the top'} {many}; there may be more." if q.get("sortBy", "value") in ("value", "measure") else f"Showing {len(rows)}; there may be more."
             if said:
                 sec["message"] = " ".join([sec["message"], *(x[:1].upper() + x[1:].rstrip(".") + "." for x in said)]).strip()
             if q["kind"] == "points" and not maps.place_of(q, cfg):
@@ -1175,7 +1191,7 @@ def write_out(spec, role, lens, fmt, now=None):
                 col["nature"] = w.measures[col["key"]].get("nature") if not col.get("computed") else None
     for m, where in used.items():
         x = w.measures[m]
-        doc["definitions"].append({"key": m, "label": w.label(m), "plain": one_line(x.get("plain") or x.get("hint") or "", 400), "formula": one_line(x.get("formula") or "", 400), "used": sorted(set(where))})
+        doc["definitions"].append({"key": m, "label": w.label(m), "plain": one_line(x.get("plain") or x.get("hint") or "", 400), "formula": only_with_target(m, one_line(x.get("formula") or "", 400), defs, cfg), "used": sorted(set(where))})
     doc["definitions"] += brought
     doc["answer"] = answer.write(doc, head, aside.get("value"), aside.get("places"), w, partner)
     if fmt in PAGES and not doc["parts_first"] and (gone := zeros(doc, w)):
@@ -1212,7 +1228,7 @@ def write_out(spec, role, lens, fmt, now=None):
     if partner:
         if undated:
             doc["notes"].append(("Dates", ranges.PARTNER_DATES))
-        doc["notes"].append(("Partner version", "Parts kept for internal use, such as data quality, notes and written conclusions, are left out of this version. Partners get fewer parts than our own staff." if dropped or kept_back else "This is the partner version. It had no internal parts to leave out."))
+        doc["notes"].append(("Partner version", "Parts kept for internal use, such as data quality, notes and written conclusions, are left out of this version. Partners get fewer parts than our own staff." if dropped or kept_back else "This is the partner version. The internal report can have more parts."))
         doc["notes"].append(("Small numbers", ("Counts of people, visits and events from 1 to 9 are shown as “Under 10”, and rates based on them, or on fewer than 10, as “Too few to show”. "
             "“Not shown” marks a larger number that would give a small one away, and totals are left out where they would. A count of 0 is shown as 0. Targets and stock are not affected.")
             + ("" if few else " Nothing in this file was that small.")))
@@ -1230,7 +1246,7 @@ def write_out(spec, role, lens, fmt, now=None):
         doc["notes"].append(("Times", f"Clock times are in the campaign's time zone ({zone.split('/')[-1].replace('_', ' ')} time)."))
     if not doc["filters"]:
         doc["notes"].append(("Filters", (f"No report-wide filter was set, so figures cover {area[1]}, the only area this person may see" if area else "No report-wide filter was set, so figures cover every area in the data") + ", unless a section says otherwise."))
-    doc["notes"].append(("Role", f"Made for the “{role}” role. The data service gave only what this person may see. " + (("A schedule made it, with the rights they have now." if lens.who.scheduled else "They were signed in.") if signed_in else "The sign-in is simulated in this demonstration: anyone could choose this person.")))
+    doc["notes"].append(("Role", f"Made for the “{doc['reader']}” role. The data service gave only what {'partners' if partner else 'this person'} may see. " + (("A schedule made it, with the rights they have now." if lens.who.scheduled else "They were signed in.") if signed_in else "The sign-in is simulated in this demonstration: anyone could choose this person.")))
     if not doc["sections"]:
         doc["sections"].append({"id": "none", "title": "No parts for partners" if partner else "No parts to show", "note": "", "show": "text", "text": "Every part of this report is for internal use, so its partner version is empty. Its author can mark parts for partners." if partner else "No part of this report applies here. The notes say why.",
                                 "status": "text", "message": "", "columns": [], "rows": [], "query": {}, "total": 0})
@@ -1264,7 +1280,7 @@ def totals(sec):
 
 def meta(doc):
     m = [("Campaign", doc["campaign"]), ("Data", doc["upto"][5].upper() + doc["upto"][6:]), ("Generated", doc["generated"]),
-         ("Filters", "; ".join(doc["filters"]) or "None"), ("Version", "Partner" if doc["audience"] == "partner" else "Internal"), ("Role", f"{doc['role'].capitalize()}{doc['how']}")]
+         ("Filters", "; ".join(doc["filters"]) or "None"), ("Version", "Partner" if doc["audience"] == "partner" else "Internal"), ("Role", f"{doc['reader'].capitalize()}{doc['how']}")]
     more = [("Last data", doc["fresh"][11:])] * bool(doc.get("fresh") and doc["fresh"] != doc["upto"]) + [("Area", doc["area"])] * bool(doc.get("area"))
     return m[:2] + more + m[2:]
 

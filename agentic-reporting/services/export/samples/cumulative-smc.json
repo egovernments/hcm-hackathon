@@ -68,7 +68,8 @@
     "measures": [
      "target",
      "records",
-     "treated"
+     "treated_in_coverage",
+     "treated_without_target"
     ],
     "sortBy": "group",
     "sort": "asc"
@@ -107,7 +108,8 @@
     "measures": [
      "target",
      "records",
-     "treated",
+     "treated_in_coverage",
+     "treated_without_target",
      "not_treated",
      "spaq1",
      "spaq2",
