@@ -134,6 +134,7 @@ select{font:500 14px/1 inherit;font-family:inherit;padding:9px 10px;border:1px s
   const shown = t => t.share ? Math.round(t.value * 1000) / 10 : t.value;
 
   function draw() {
+    const RO = cfg.can_edit === false; // the health facility supervisor reads the rules and the alerts, and changes nothing
     $('ctype').textContent = cfg.campaign_type_name + ' (' + cfg.campaign_type + ')';
     $('count').textContent = cfg.on + ' on · ' + cfg.off + ' off';
     const setName = cfg.campaign_type === 'DEFAULT' ? 'default set' : cfg.campaign_type + ' set';
@@ -147,13 +148,13 @@ select{font:500 14px/1 inherit;font-family:inherit;padding:9px 10px;border:1px s
       : r.thresholds.filter(t => t.value !== t.default).map(t => `<div class="chg"><b>${esc(r.name)}</b>: ${esc(label(t.name).toLowerCase())} is ${shown(t)}${t.share ? '%' : ''}, the ${esc(setName)} says ${t.share ? Math.round(t.default * 1000) / 10 + '%' : t.default}.${when(r)}</div>`).join('')).join('');
     $('rules').innerHTML = cfg.rules.map(r => `
       <div class="rule ${r.enabled ? '' : 'is-off'}">
-        <div><label class="sw" title="${r.enabled ? 'On' : 'Off'}"><input type="checkbox" data-on="${r.id}" ${r.enabled ? 'checked' : ''} aria-label="${esc(r.name)}: on or off"><span></span></label></div>
+        <div>${RO ? `<span class="pill ${r.enabled ? 'ok' : 'off'}">${r.enabled ? 'On' : 'Off'}</span>` : `<label class="sw" title="${r.enabled ? 'On' : 'Off'}"><input type="checkbox" data-on="${r.id}" ${r.enabled ? 'checked' : ''} aria-label="${esc(r.name)}: on or off"><span></span></label>`}</div>
         <div class="body">
           <div class="row"><h3>${esc(r.name)}</h3>
             <span class="pill ${r.severity}">${esc(r.severity)}</span>
             <span class="pill ${r.check === 'hourly' ? 'hourly' : ''}">${r.check === 'hourly' ? 'Every hour, and at the daily run' : 'At the daily run'}</span>
             ${r.enabled ? '' : '<span class="pill off">Off for this campaign</span>'}
-            ${r.changed ? `<button class="link small" data-reset="${r.id}">Reset to the type's set</button>` : ''}
+            ${r.changed && !RO ? `<button class="link small" data-reset="${r.id}">Reset to the type's set</button>` : ''}
           </div>
           <p>${esc(r.when)}</p>
           <p class="small muted">If nothing is done: ${esc(r.risk)}</p>
@@ -162,12 +163,18 @@ select{font:500 14px/1 inherit;font-family:inherit;padding:9px 10px;border:1px s
         <div class="th">${r.thresholds.map(t => `
           <label>${esc(label(t.name))}<span class="row" style="gap:4px;flex-wrap:nowrap">
             <input type="number" min="0" ${t.share ? 'max="100" step="0.5"' : 'step="any"'} class="${t.value !== t.default ? 'diff' : ''}" value="${shown(t)}" data-rule="${r.id}" data-th="${t.name}" data-share="${t.share ? 1 : 0}"
-              aria-label="${esc(r.name)}: ${esc(label(t.name))}${t.share ? ', percent' : ''}" ${r.enabled ? '' : 'disabled'}>
+              aria-label="${esc(r.name)}: ${esc(label(t.name))}${t.share ? ', percent' : ''}" ${r.enabled && !RO ? '' : 'disabled'}>
             <span class="unit">${t.share ? '%' : ''}</span></span></label>
           <span class="small muted" style="text-align:right">${t.value !== t.default ? esc(setName) + ' ' + (t.share ? Math.round(t.default * 1000) / 10 + '%' : t.default) : 'from the ' + esc(setName)}</span>`).join('')}
         </div>
       </div>`).join('');
     $('check').disabled = !cfg.hourly_check;
+    for (const id of ['runnow', 'resetall', 'check', 'hour']) $(id).hidden = RO;
+    if (RO) {
+      $('intro').innerHTML = '<strong>' + esc(cfg.campaign) + '</strong> uses the rule set for ' + esc(cfg.campaign_type_name) + ' campaigns: ' + cfg.rules.length + ' rules. ' +
+        '<strong>You can read the rules. The district supervisor sets them.</strong>';
+      document.querySelectorAll('a[href^="campaigns.html"]').forEach(a => { a.replaceWith(document.createTextNode('Campaigns')); });
+    }
     if (!cfg.hourly_check) $('alerts').innerHTML = '<p class="small muted">The hourly check is not available on this data source.</p>';
   }
 

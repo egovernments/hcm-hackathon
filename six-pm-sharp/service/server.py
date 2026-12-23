@@ -115,7 +115,8 @@ def make_handler(settings: Settings, rules: dict, days: Days = None, sessions: S
             state = dict(required=settings.require_login, available=bool(settings.hcm_url), hcm_console=settings.hcm_console_url)
             if method == "GET":
                 user = sessions.user(self._token())
-                return self._json(dict(state, signed_in=bool(user), planner_roles=list(settings.planner_roles),
+                self.user = user
+                return self._json(dict(state, signed_in=bool(user), planner_roles=list(settings.planner_roles), role=self._role(),
                                            **({"name": user["name"], "roles": user["roles"]} if user else {})))
             if method == "DELETE":
                 sessions.sign_out(self._token())
@@ -130,7 +131,8 @@ def make_handler(settings: Settings, rules: dict, days: Days = None, sessions: S
                     token, user = sessions.sign_in(settings.hcm_url, settings.login_tenant, body.get("username"), body.get("password"), self.client_address[0])
             except SignInFailed as e:
                 raise Refused(str(e), 401) from None
-            return self._json(dict(state, signed_in=True, name=user["name"], roles=user["roles"]), cookie=token)
+            self.user = user
+            return self._json(dict(state, signed_in=True, name=user["name"], roles=user["roles"], role=self._role()), cookie=token)
 
         def _api(self, method, raw):
             url = urlsplit(raw)
@@ -170,9 +172,16 @@ def make_handler(settings: Settings, rules: dict, days: Days = None, sessions: S
                 raise Refused("The district supervisor prepares the plan. You see it here once it is confirmed.", 403)
             return (self.user or {}).get("id", "")
 
+        def _wide(self):
+            """The campaigns list, another campaign, the rule sets by type and the practice campaign are not for the one who
+            only sees the confirmed plan (the health facility supervisor). A system administrator still gets them."""
+            if self._role() == "viewer" and not (settings.admin_roles and self._may_set_types()):
+                raise Refused("This page is for the district supervisor. You see your own campaign's confirmed plan.", 403)
+
         def _types(self, method, rest):
             if types is None:
                 raise Refused("not found", 404)
+            self._wide()
             if method == "GET" and not rest:
                 return dict(types.view(), can_edit=self._may_set_types(), admin_roles=list(settings.admin_roles))
             if not self._may_set_types():
@@ -195,6 +204,7 @@ def make_handler(settings: Settings, rules: dict, days: Days = None, sessions: S
             """The practice campaign: pick the situations before Day 1 and for a day, start the next day, start again."""
             if practice is None:
                 raise Refused("The practice campaign is not switched on.", 404)
+            self._wide()
             if method == "GET" and not rest:
                 return dict(practice.view(), role=self._role())
             if method != "POST":
@@ -217,9 +227,12 @@ def make_handler(settings: Settings, rules: dict, days: Days = None, sessions: S
                 days, path = (campaigns.get(one.group(1)) if campaigns else None), "/api" + one.group(2)
                 if days is None:
                     raise Refused("There is no campaign with this key.", 404)
+                if days is not main_days:
+                    self._wide()
             elif (method, path.rstrip("/")) == ("GET", "/api/campaigns"):
                 if campaigns is None:
                     raise Refused("not found", 404)
+                self._wide()
                 return dict(campaigns=campaigns.listing(with_figures=query.get("figures", ["1"])[0] != "0"))
             elif path.rstrip("/") == "/api/practice" or path.startswith("/api/practice/"):
                 return self._practice(method, path.rstrip("/")[len("/api/practice"):].lstrip("/"))
@@ -240,7 +253,8 @@ def make_handler(settings: Settings, rules: dict, days: Days = None, sessions: S
             if days is not None and path.rstrip("/").startswith("/api/rules/config"):
                 rest = path.rstrip("/")[len("/api/rules/config"):].lstrip("/")
                 if (method, rest) == ("GET", ""):
-                    return days.rules_config()
+                    return dict(days.rules_config(), can_edit=self._role() == "planner")
+                self._planner()  # the health facility supervisor reads the rules and does not change them
                 if (method, rest) == ("POST", "reset"):
                     return days.reset_rules(self._body().get("rule"))
                 if method == "PUT" and RULE.match(rest):
@@ -258,7 +272,7 @@ def make_handler(settings: Settings, rules: dict, days: Days = None, sessions: S
                 return days.notices(day, (query.get("to") or [""])[0])
             if (method, rest) == ("POST", "/notices/seen"):
                 return days.notices_seen(day, body.get("to") or "facility")
-            if method != "GET" and rest in ("/reset", "/runs", "/decisions", "/own", "/plan", "/plan/confirm"):
+            if method != "GET" and rest in ("/reset", "/runs", "/decisions", "/own", "/plan", "/plan/confirm", "/check"):
                 self._planner()
             if (method, rest) == ("GET", "/live"):
                 return days.live(day)

@@ -12,6 +12,7 @@ from pathlib import Path
 
 from service import rules, settings
 from service.days import Days, Refused
+from service.registry import Campaigns
 from service.server import make_handler
 from service.store import Store
 
@@ -210,7 +211,10 @@ class RolesHttpTest(unittest.TestCase):
         d = tempfile.TemporaryDirectory()
         self.addCleanup(d.cleanup)
         s = replace(settings.load(env), host="127.0.0.1", port=0)
-        server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(s, RULES, Days(Store(Path(d.name) / "s.sqlite"), RULES), sessions=Who()))
+        main, camps = Days(Store(Path(d.name) / "s.sqlite"), RULES), Campaigns()
+        camps.add("main", main)
+        camps.add("other", Days(Store(Path(d.name) / "o.sqlite"), RULES))
+        server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(s, RULES, main, sessions=Who(), campaigns=camps))
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)  # runs first: stop serving, then close
@@ -260,6 +264,27 @@ class RolesHttpTest(unittest.TestCase):
         self.assertEqual(self.call(base, "POST", "/api/campaign/extension", dict(days=99))[0], 400)
         self.assertEqual(self.call(base, "DELETE", "/api/campaign/extension")[1]["total_days"], 5)
         self.assertEqual(self.call(base, "DELETE", "/api/campaign/extension")[0], 404)
+
+    def test_the_facility_supervisor_reads_the_rules_and_does_not_get_the_other_pages(self):
+        base = self.serve(PLANNER_ROLES="DISTRICT_SUPERVISOR", ADMIN_ROLES="SYSTEM_ADMINISTRATOR")
+        ds, hf = "DISTRICT_SUPERVISOR", "HEALTH_FACILITY_SUPERVISOR"
+        self.assertEqual(self.call(base, "GET", "/api/session", role=hf)[1]["role"], "viewer")
+        self.assertEqual(self.call(base, "GET", "/api/session", role=ds)[1]["role"], "planner")
+        status, cfg = self.call(base, "GET", "/api/rules/config", role=hf)
+        self.assertEqual((status, cfg["can_edit"]), (200, False))
+        self.assertTrue(self.call(base, "GET", "/api/rules/config", role=ds)[1]["can_edit"])
+        rule = cfg["rules"][0]["id"]
+        for method, path, body in (("PUT", "/api/rules/config/" + rule, dict(enabled=False)), ("POST", "/api/rules/config/reset", {}),
+                                   ("POST", "/api/days/2/check", dict(hour=12))):
+            self.assertEqual(self.call(base, method, path, body, role=hf)[0], 403, path)
+        self.assertEqual(self.call(base, "GET", "/api/days/2/alerts", role=hf)[0], 200)
+        self.assertEqual(self.call(base, "PUT", "/api/rules/config/" + rule, dict(enabled=False), role=ds)[0], 200)
+        self.assertFalse(self.call(base, "GET", "/api/rules/config", role=hf)[1]["rules"][0]["enabled"])
+        for path in ("/api/campaigns?figures=0", "/api/c/other/days/2", "/api/c/other/plan"):
+            self.assertEqual(self.call(base, "GET", path, role=hf)[0], 403, path)
+            self.assertEqual(self.call(base, "GET", path, role=ds)[0], 200, path)
+        self.assertEqual(self.call(base, "GET", "/api/campaigns?figures=0", role="SYSTEM_ADMINISTRATOR")[0], 200)
+        self.assertEqual(self.call(base, "GET", "/api/c/main/days/2", role=hf)[0], 200)
 
 
 if __name__ == "__main__":

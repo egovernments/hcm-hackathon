@@ -19,10 +19,15 @@
       a.href = href;
       a.textContent = label;
       if (on) a.setAttribute('aria-current', 'page');
+      a.dataset.page = file;
       a.style.cssText = 'padding:8px 12px;border-radius:8px;text-decoration:none;color:' + (on ? '#fff' : '#1A2550') + ';background:' + (on ? '#1A2550' : 'transparent');
       nav.append(a);
     }
     document.body.prepend(nav);
+    // The one who only sees the confirmed plan (the health facility supervisor) gets their own campaign, not the other pages.
+    fetch(dir + 'api/session').then((r) => r.json()).then((who) => {
+      if (who.role === 'viewer' && !(who.roles || []).includes('SYSTEM_ADMINISTRATOR')) nav.querySelectorAll('a').forEach((a) => { if (['campaigns.html', 'rule-sets.html', 'practice.html'].includes(a.dataset.page)) a.remove(); });
+    }).catch(() => {});
   });
   // any other link to one of these pages stays framed too
   document.addEventListener('click', (e) => {
