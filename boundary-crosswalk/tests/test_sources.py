@@ -79,3 +79,15 @@ def test_a_fourth_tree_shares_no_code_with_the_others(seed):
     water = set(leaf_codes(seed.relationships(TENANT, "WATER", {})))
     health = set(leaf_codes(seed.relationships(TENANT, "HEALTH", {})))
     assert water == {"W01", "W02", "W03"} and not water & health
+
+
+def test_seed_boundaries_come_in_the_boundary_services_shape(seed):
+    found = {
+        b["code"]: b for b in seed.boundaries(TENANT, ["V01", "V05", "V10", "V90", "NOPE"], {})
+    }
+    assert set(found) == {"V01", "V05", "V10", "V90"}  # an unknown code is simply left out
+    assert set(found["V01"]) == {"id", "tenantId", "code", "geometry", "additionalDetails"}
+    assert found["V01"]["geometry"]["type"] == "Polygon"
+    assert isinstance(found["V05"]["geometry"], str)  # some services store geometry as text
+    assert found["V10"]["geometry"]["type"] == "Point" and found["V90"]["geometry"] is None
+    assert seed.boundaries("nowhere", ["V01"], {}) == []

@@ -88,3 +88,12 @@ def test_the_task_date_column_is_one_of_a_fixed_few():
     assert load_settings({"TASK_DATE_COLUMN": "actualstartdate"}).task_date_column
     with pytest.raises(SettingsError, match="TASK_DATE_COLUMN"):
         load_settings({"TASK_DATE_COLUMN": "id; drop table x"})
+
+
+def test_geometry_settings_default_to_the_records_cell_size_and_are_checked():
+    settings = load_settings({})
+    assert settings.geometry_cell_resolution == settings.records_cell_resolution
+    assert settings.geometry_min_coverage == 0.5
+    for env in ({"GEOMETRY_MIN_COVERAGE": "1.5"}, {"GEOMETRY_CELL_RESOLUTION": "16"}):
+        with pytest.raises(SettingsError, match="GEOMETRY_"):
+            load_settings(env)

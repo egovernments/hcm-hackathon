@@ -113,3 +113,9 @@ def test_the_service_serves_copied_and_hcm_tenants_side_by_side():
             )
         )
     assert error.value.status == 403
+
+
+def test_a_copied_tenant_has_no_geometry():
+    source, _, _, seen = copied()
+    assert source.boundaries("t1", ["TOWN_A"], {"authToken": "administrator"}) == []
+    assert "query" not in seen

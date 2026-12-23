@@ -69,6 +69,10 @@ class DatabaseTrees:
     def confirm_records_access(self, tenant: str, request_info: RequestInfo) -> None:
         self._gate(request_info)
 
+    def boundaries(self, tenant: str, codes: list[str], request_info: RequestInfo) -> list[dict]:
+        """The copy holds the tree only, not the boundary entities: no geometry is known."""
+        return []
+
     def projects(
         self, tenant: str, ids: list[str], with_descendants: bool, request_info: RequestInfo
     ) -> list[dict]:
@@ -102,6 +106,9 @@ class RoutedSource:
 
     def confirm_records_access(self, tenant: str, request_info: RequestInfo) -> None:
         self._for(tenant).confirm_records_access(tenant, request_info)
+
+    def boundaries(self, tenant: str, codes: list[str], request_info: RequestInfo) -> list[dict]:
+        return self._for(tenant).boundaries(tenant, codes, request_info)
 
     def projects(
         self, tenant: str, ids: list[str], with_descendants: bool, request_info: RequestInfo

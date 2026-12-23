@@ -38,6 +38,14 @@ class Settings:
     definitions_path: str
     relationships_path: str
     definitions_limit: int
+    boundary_search_path: str
+    geometry_batch_codes: int
+    geometry_cell_resolution: int
+    geometry_min_coverage: float
+    geometry_max_leaves: int
+    geometry_max_cells: int
+    geometry_max_vertices: int
+    geometry_cache_max_codes: int
     project_search_path: str
     project_search_limit: int
     tree_cache_seconds: float
@@ -86,6 +94,23 @@ def _positive(values: Mapping[str, str], key: str, kind: type = int):
     if number <= 0:
         raise SettingsError(f"{key} must be greater than zero")
     return number
+
+
+def _resolution(values: Mapping[str, str], key: str) -> int:
+    resolution = int(_positive(values, key))
+    if resolution > 15:
+        raise SettingsError(f"{key} must be 15 or less")
+    return resolution
+
+
+def _share(values: Mapping[str, str], key: str) -> float:
+    try:
+        share = float(values[key])
+    except ValueError as error:
+        raise SettingsError(f"{key} must be a number") from error
+    if not 0 <= share <= 1:
+        raise SettingsError(f"{key} must be between 0 and 1")
+    return share
 
 
 def _switch(values: Mapping[str, str], key: str) -> bool:
@@ -137,10 +162,8 @@ def _schemas(values: Mapping[str, str]) -> dict[str, str]:
 
 
 def _cell_grid(values: Mapping[str, str]) -> tuple[int, int]:
-    resolution = int(_positive(values, "RECORDS_CELL_RESOLUTION"))
+    resolution = _resolution(values, "RECORDS_CELL_RESOLUTION")
     decimals = int(_positive(values, "RECORDS_BIN_DECIMALS"))
-    if resolution > 15:
-        raise SettingsError("RECORDS_CELL_RESOLUTION must be 15 or less")
     edge = h3.average_hexagon_edge_length(resolution, unit="m")
     if _METRES_PER_DEGREE / 10**decimals * BIN_TO_CELL_RATIO > edge:
         raise SettingsError(
@@ -162,6 +185,14 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         definitions_path=values["BOUNDARY_DEFINITIONS_PATH"],
         relationships_path=values["BOUNDARY_RELATIONSHIPS_PATH"],
         definitions_limit=_positive(values, "BOUNDARY_DEFINITIONS_LIMIT"),
+        boundary_search_path=values["BOUNDARY_SEARCH_PATH"],
+        geometry_batch_codes=_positive(values, "GEOMETRY_BATCH_CODES"),
+        geometry_cell_resolution=_resolution(values, "GEOMETRY_CELL_RESOLUTION"),
+        geometry_min_coverage=_share(values, "GEOMETRY_MIN_COVERAGE"),
+        geometry_max_leaves=_positive(values, "GEOMETRY_MAX_LEAVES"),
+        geometry_max_cells=_positive(values, "GEOMETRY_MAX_CELLS"),
+        geometry_max_vertices=_positive(values, "GEOMETRY_MAX_VERTICES"),
+        geometry_cache_max_codes=_positive(values, "GEOMETRY_CACHE_MAX_CODES"),
         project_search_path=values["PROJECT_SEARCH_PATH"],
         project_search_limit=_positive(values, "PROJECT_SEARCH_LIMIT"),
         tree_cache_seconds=_positive(values, "TREE_CACHE_SECONDS", float),

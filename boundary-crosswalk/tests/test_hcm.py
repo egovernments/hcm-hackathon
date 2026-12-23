@@ -158,3 +158,23 @@ def test_records_access_is_a_household_search_of_one_with_the_callers_sign_in():
     with pytest.raises(CrosswalkError) as error:
         hcm.confirm_records_access("demo", {})
     assert error.value.status == 401
+
+
+def test_boundary_entities_are_asked_for_by_code_in_batches():
+    calls = []
+
+    def handler(request):
+        calls.append(dict(request.url.params))
+        codes = request.url.params["codes"].split(",")
+        return httpx.Response(
+            200, json={"Boundary": [{"code": c, "geometry": None} for c in codes]}
+        )
+
+    settings = load_settings({"HCM_URL": "https://<hcm-host>", "GEOMETRY_BATCH_CODES": "2"})
+    client = httpx.Client(base_url=settings.hcm_url, transport=httpx.MockTransport(handler))
+    found = HcmSource(settings, client).boundaries("demo", ["a", "b", "c"], SIGN_IN)
+    assert [b["code"] for b in found] == ["a", "b", "c"]
+    assert calls == [
+        {"tenantId": "demo", "codes": "a,b", "limit": "2", "offset": "0"},
+        {"tenantId": "demo", "codes": "c", "limit": "1", "offset": "0"},
+    ]

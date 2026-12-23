@@ -112,6 +112,23 @@ class HcmSource:
                 ) from None
             raise
 
+    def boundaries(self, tenant: str, codes: list[str], request_info: RequestInfo) -> list[dict]:
+        """The boundary entities, in batches. The boundary service answers this call for any
+        caller, so it is made only for codes of a tree this caller was just allowed to read."""
+        found: list[dict] = []
+        size = self._settings.geometry_batch_codes
+        for start in range(0, len(codes), size):
+            batch = codes[start : start + size]
+            params = {
+                "tenantId": tenant,
+                "codes": ",".join(batch),
+                "limit": len(batch),
+                "offset": 0,
+            }
+            answer = self._post(self._settings.boundary_search_path, params, {}, request_info)
+            found.extend(answer.get("Boundary") or [])
+        return found
+
 
 def _roots(body: dict) -> list:
     return [n for entry in body.get("TenantBoundary") or [] for n in entry.get("boundary") or []]

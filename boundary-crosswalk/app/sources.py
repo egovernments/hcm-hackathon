@@ -35,6 +35,10 @@ class BoundarySource(Protocol):
     def confirm_records_access(self, tenant: str, request_info: RequestInfo) -> None:
         """Raise unless this caller may see where records are. Asked before every records read."""
 
+    def boundaries(self, tenant: str, codes: list[str], request_info: RequestInfo) -> list[dict]:
+        """Boundary[] with geometry for these codes; unknown codes are left out. An answer
+        from this call proves nothing about the caller: the tree's own check comes first."""
+
 
 def all_projects(found: list[dict]) -> list[dict]:
     """Every project in a search answer once, descendants included, flat or nested."""
@@ -104,3 +108,8 @@ class SeedSource:
 
     def confirm_records_access(self, tenant: str, request_info: RequestInfo) -> None:
         """The seed records are made up and open to every caller."""
+
+    def boundaries(self, tenant: str, codes: list[str], request_info: RequestInfo) -> list[dict]:
+        body = self._read(tenant, "boundaries.json")
+        wanted = set(codes)
+        return [b for b in (body or {}).get("Boundary", []) if b["code"] in wanted]
