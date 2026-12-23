@@ -10,14 +10,14 @@ import { forFile } from "../engine.mjs";
 
 const cataloguePath = join(mkdtempSync(join(tmpdir(), "share-pf-")), "catalogue.json");
 writeFileSync(cataloguePath, JSON.stringify({ measures: ["target", "treated", "records", "target_achievement"].map((key) => ({ key, label: key, partnerSafe: true })), entities: [], reports: [] }));
-// Partners' totals at their own address: the count is kept back, the share is not.
+// Partners' totals at their own address: a count can be missing while the share is there.
 function data(answer) {
   const asked = [], reply = (b, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
-  const measures = ["target", "treated", "records", "target_achievement"].map((key) => ({ key, label: key, format: key === "target_achievement" ? "percent" : "number", entity: "totals" })).concat([{ key: "records_left_out", label: "x", format: "number", entity: "totals" }]);
+  const measures = ["target", "treated", "records", "target_achievement"].map((key) => ({ key, label: key, format: key === "target_achievement" ? "percent" : "number", entity: "totals" }));
   return { asked, fetch: async (url, init) => {
     const pack = new URL(url).pathname.split("/")[2]; asked.push(pack); if (pack === "campaign_partner" && answer === 404) return reply({ error: "no such pack" }, 404);
     if (url.includes("/explain")) return reply({ ok: true });
-    if (!init?.body) return reply({ catalogue: { measures, dimensions: [] } });
+    if (!init?.body) return reply({ pack: pack === "campaign_partner" || /partner/.test(init?.headers?.["x-demo-role"] ?? "") ? "campaign_partner" : "campaign", catalogue: { measures, dimensions: [] } });
     return reply({ results: Object.fromEntries(Object.entries(JSON.parse(init.body).queries).map(([k, q]) => [k, { ok: true, data: { rows: [{ group: q.measure, value: answer[q.measure], values: Object.fromEntries((q.measures ?? []).map((m) => [m, answer[m]])), count: answer.rows ?? 12 }] } }])) });
   } };
 }
@@ -35,13 +35,25 @@ test("a partner version asks at the partners' address for national and state onl
 });
 test("kept back is neither 0 nor 'no records', and a missing target is still said", async () => {
   const read = async (v) => { const d = data(v), lens = makeLens({ fetch: d.fetch, cataloguePath }); return facts(lens.as(P.person("national"), { partner: true }), ["target_achievement", "treated", "records"]); };
-  const kept = await read({ target: 59025, treated: null, records: null, target_achievement: .877 });
-  assert.deepEqual(kept.map((f) => f.shown), ["87.7%", "Not shown to partners", "Not shown to partners"]);
-  assert.equal(M.finding({ facts: kept, area: "Tovunambo", campaign: "SMC 2026" }), "87.7% of the target reached in Tovunambo.");
+  const kept = await read({ target: 1000, treated: null, records: null, target_achievement: .8 });
+  assert.deepEqual(kept.map((f) => f.shown), ["80%", "Not shown to partners", "Not shown to partners"]);
+  assert.equal(M.finding({ facts: kept, area: "Tovunambo", campaign: "SMC 2026" }), "80% of the target reached in Tovunambo.");
   const all = await read({ target: null, treated: null, records: null, target_achievement: null }), line = M.finding({ facts: all, area: "Tovunambo", campaign: "SMC 2026" });
-  assert.match(line, /not shown to partners/); assert.doesNotMatch(line, /Nothing recorded|No target|No records|\b0\b/);
+  assert.match(line, /Not shown to partners/); assert.doesNotMatch(line, /Nothing recorded|No target|No records|\b0\b/);
+  const one = M.finding({ facts: all.filter((f) => f.measure === "treated"), area: "Tovunambo", campaign: "SMC 2026" });
+  assert.equal(one, "Treated in Tovunambo: Not shown to partners."); assert.equal(line, "Target_achievement in Tovunambo: Not shown to partners.");
   assert.equal((await read({ target: 0, treated: 40, records: 50, target_achievement: null }))[0].shown, "No target set");
   assert.equal((await read({ target: null, treated: null, records: null, target_achievement: null, rows: 0 }))[1].shown, "No records");
+});
+test("whoever reads as a partner is told 'Not shown to partners' when in doubt, whatever the list is called", async () => {
+  const v = { target: 1000, treated: null, records: null, target_achievement: .8 };
+  for (const [name, spoil] of Object.entries({ renamed: (j) => { if (j.pack) j.pack = "something_else"; }, "no name": (j) => { delete j.pack; }, "called ours": (j) => { if (j.pack) j.pack = "campaign"; }, "no count": (j) => { for (const r of j.results?.run?.data.rows ?? []) delete r.count; } }))
+    for (const [who, partner] of [["partner", false], ["national", true]]) {
+      const d = data(v), lens = makeLens({ cataloguePath, fetch: async (u, i) => { const r = await d.fetch(u, i), j = await r.json(); spoil(j); return new Response(JSON.stringify(j), { status: r.status }); } });
+      assert.deepEqual((await facts(lens.as(P.person(who), { partner }), ["treated", "records"])).map((f) => f.shown), ["Not shown to partners", "Not shown to partners"], `${who}, ${name}`);
+    }
+  const nothing = data({ target: null, treated: null, records: null, target_achievement: null, rows: 0 }), own = makeLens({ cataloguePath, fetch: nothing.fetch });
+  assert.deepEqual((await M.readFacts(own.as(P.person("state")), parts(["treated", "records"]), { partner: false, tenant: "demo" })).map((f) => f.shown), ["No records", "No records"]);
 });
 test("a file from a partner version is internal for one of our own people, and a partner's for national, state and partners", () => {
   const s = { spec: { audience: "partner", subtitle: "", sections: [] }, limits: [], forPartner: true };

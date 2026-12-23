@@ -41,7 +41,7 @@ export function makeLens({ base = process.env.SHARE_DATA_URL ?? process.env.DATA
     const how = howFor(who); if (how === null) throw new Refusal(403, "AWAY", "Their figures are only read when they sign in themselves.");
     const from = partner && who.role !== "partner" ? `${pack}_partner` : pack, key = JSON.stringify([from, how, who.id, who.role, who.area, who.campaigns ?? null]);
     let x = kept.get(key); kept.delete(key);
-    if (!x) { const d = door({ base, pack: from, headers: () => headersFor(d.who), acting: how === "ticket" }); x = d; }
+    if (!x) { const d = door({ base, pack: from, headers: () => headersFor(d.who), acting: how === "ticket", forPartner: who.role === "partner" }); x = d; }
     x.who = who; kept.set(key, x); if (kept.size > 200) kept.delete(kept.keys().next().value);
     return x.lens;
   }
@@ -50,7 +50,7 @@ export function makeLens({ base = process.env.SHARE_DATA_URL ?? process.env.DATA
   const asked = () => { const m = Math.floor(Date.now() / 60000), sum = (from) => [...minutes].filter(([k]) => k > m - from).reduce((a, [, x]) => ({ requests: a.requests + x.requests, questions: a.questions + x.questions }), { requests: 0, questions: 0 }); return { last10Minutes: sum(10), lastHour: sum(60) }; };
   return { as, asPartner, catalogue, now, conditionSections, asked };
 
-  function door({ base, pack, headers, acting }) {
+  function door({ base, pack, headers, acting, forPartner = false }) {
   const self = {};
   async function call(path, init = {}) {
     for (let i = 0; ; i++) {
@@ -91,7 +91,7 @@ export function makeLens({ base = process.env.SHARE_DATA_URL ?? process.env.DATA
     const j = await r.json(), plain = new Map(cat.measures.map((m) => [m.key, m]));
     const measures = new Map(j.catalogue.measures.map((m) => [m.key, { ...m, label: plain.get(m.key)?.label ?? m.label, plain: plain.get(m.key)?.plain ?? m.hint ?? "", good: plain.get(m.key)?.goodDirection ?? "none" }]));
     const now_ = JSON.stringify(j.catalogue); if (now_ !== offered) { fitCache.clear(); offered = now_; } // what can be asked changes only with what is offered
-    info = { measures, dimensions: new Map(j.catalogue.dimensions.map((d) => [d.key, d])), catalogue: cat };
+    info = { measures, dimensions: new Map(j.catalogue.dimensions.map((d) => [d.key, d])), catalogue: cat, forPartners: forPartner || [pack, j.pack, j.catalogue.pack].some((n) => /_partners?$/.test(n ?? "")) };
     infoAt = Date.now(); setOfferedLabels(info.measures, info.dimensions);
     return info;
   }
@@ -125,13 +125,15 @@ export function makeLens({ base = process.env.SHARE_DATA_URL ?? process.env.DATA
   }
   const inArea = (q, path) => withFilter(q, [areaFilters(path)]);
 
+  /** Only a plain 0 as the last figure of a row says that nothing is there. Without it we don't know, and a partner is told "Not shown to partners". */
+  const noneThere = (r) => r.length > 1 && r.at(-1) !== "" && Number(r.at(-1)) === 0;
   /** One number for a whole population, with the records behind it. */
   async function value(query) {
     const q = await withRecords({ kind: "value", measure: query.measure, ...(query.time && { time: query.time }), ...(query.filters && { filters: query.filters }) });
     const r = (await run(q)).rows[0] ?? [];
     const records = recordsIn(q, r); // no records is "nothing recorded", never a reassuring 0
-    // Partners' totals: an empty figure over places that do have rows is kept back, because it would show one facility's result. That is not "no records".
-    if (partnerPack(q) && Number(r.at(-1)) > 0 && (r[0] === "" || (q.measures && r.at(-2) === ""))) return { value: r[0] === "" ? null : Number(r[0]), records: q.measures && r.at(-2) === "" ? null : records, ...(r[0] === "" && { keptBack: true }) };
+    // Partners' totals: an empty figure over places that do have rows is not shown to partners. That is not "no records".
+    if (partnerPack() && !noneThere(r) && ((r[0] ?? "") === "" || (q.measures && r.at(-2) === ""))) return { value: (r[0] ?? "") === "" ? null : Number(r[0]), records: q.measures && (r.at(-2) ?? "") === "" ? null : records, ...((r[0] ?? "") === "" && { keptBack: true }) };
     return { value: !records || r[0] === undefined || r[0] === "" ? null : Number(r[0]), records };
   }
   // On the plan-and-result table a row is a place and a day, so ask for its visit records to know how many visits a rate rests on.
@@ -139,10 +141,10 @@ export function makeLens({ base = process.env.SHARE_DATA_URL ?? process.env.DATA
     const { measures } = await meta(), mine = measures.get(q.measure), rec = measures.get("records");
     return rec && mine && q.measure !== "records" && mine.entity === rec.entity ? { ...q, measures: ["records"] } : q;
   }
-  const partnerPack = (q) => info?.measures.has(`${q.measure}_left_out`) || (info?.measures.has("records_left_out") ?? false);
+  const partnerPack = () => info?.forPartners ?? forPartner; // a partner's sign-in or the partners' own address is enough: an unknown or renamed list never makes their answers ours
   const recordsIn = (q, row) => Number((q.measures ? row.at(-2) : row.at(-1)) || 0);
 
-  /** Refusals, referrals and deaths in this query with any count from 1 to 9. The whole column goes, so a hidden count cannot be worked out from a total. */
+  /** Refusals, referrals and deaths in this query with any count from 1 to 9. The whole column goes. */
   async function smallCounts(q, tenant, limit) {
     const asked = [...new Set([q.measure, ...(q.measures ?? []), ...(q.compute?.steps ?? []).map((s) => s.to)].filter((m) => typeof m === "string"))];
     const keys = asked.filter((m) => isSensitive(m, tenant));
@@ -230,7 +232,7 @@ export function makeLens({ base = process.env.SHARE_DATA_URL ?? process.env.DATA
     if (dimension === "community") return []; // too many to list
     const { r } = await ask({ r: inDates(dimension ? { kind: "breakdown", dimension, ...base, limit: 500 } : { kind: "value", ...base }, range, campaign) });
     if (!r?.ok) return [];
-    return r.data.rows.filter((x) => x.value > 0 && !x.values?.records && !(x.values?.records === null && partnerPack(base)) && (!dimension || (x.group && x.group !== "(none)"))).map((x) => dimension ? { key: x.group, label: dimension === "ward" ? `${x.group} ward` : x.group } : { key: "all", label: placeLabel(reach) });
+    return r.data.rows.filter((x) => x.value > 0 && !x.values?.records && !(x.values?.records === null && partnerPack()) && (!dimension || (x.group && x.group !== "(none)"))).map((x) => dimension ? { key: x.group, label: dimension === "ward" ? `${x.group} ward` : x.group } : { key: "all", label: placeLabel(reach) });
   }
   const MIN_RECORDS = 30;
   /** One campaign, or a list of the only ones someone may see. */

@@ -265,7 +265,7 @@ const NOT_FIGURES = [ // dates and cycle numbers. Months need their capital, or 
   /\b20\d\d-[01]\d-[0-3]\d\b/g, new RegExp(`\\b${DAY}(?:\\s+${MONTH})?(?:\\s*(?:to|and|-|–)\\s*${DAY})?\\s+${MONTH}(?:,?\\s+${YEAR})?`, "g"), new RegExp(`\\b${MONTH}\\s+${DAY}(?![\\d%]|[.,]\\d|\\s*%)(?=,?\\s+${YEAR}|\\s*(?:$|[:;,.)–-]))(?:,?\\s+${YEAR})?`, "g"),
   /\bcycles\s+[1-9]\s*(?:to|and|-|–)\s*[1-9](?=\s*(?:$|[:;,.)](?!\d)))/gi, /\bcycle\s+[1-9](?![\d%]|[.,]\d|\s*%)/gi, new RegExp(`\\b${YEAR}`, "g"),
 ];
-/** Does a typed part title hold a figure? It could be a count the under-10 rule hides, and nobody can check words against that rule. */
+/** Does a typed part title hold a figure? Nobody can check words against the partner rules. */
 export const holdsFigure = (t) => /\p{N}/u.test(NOT_FIGURES.reduce((x, r) => x.replace(r, " "), line(t)));
 const NO_FIGURES = "It has a number in it, which could show a count that is hidden from partners. Dates and cycle numbers are fine.";
 /** A part's title as a partner sees it: the author's only if the part is marked for partners, it is the catalogue's own, or they said yes to that title; and

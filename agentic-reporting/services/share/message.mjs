@@ -66,7 +66,7 @@ export function finding({ facts, area, campaign, hits, none, condition, measure 
   if (f.households_missed) return `${plural(f.households_missed.value, "enrolled household")} still to visit${where}${f.missed_rate ? `, ${f.missed_rate.shown} of those enrolled` : ""}.`;
   if (f.tasks) return `${plural(f.tasks.value, "visit")} so far${where}${f.success_rate ? `, ${f.success_rate.shown} of them successful` : ""}.`;
   const [a, b] = facts.filter((x) => x.value !== null);
-  if (!a && facts.some((x) => x.keptBack)) return `The main figure${where} is not shown to partners: it would give away the result of a single place.`;
+  const kept = !a && facts.find((x) => x.keptBack); if (kept) return `${cap(kept.label)}${where}: Not shown to partners.`;
   if (!a) return `Nothing recorded yet${where}${campaign ? ` for ${campaign}` : ""}.`;
   return `${cap(a.label)}${where}: ${a.shown}${b ? `. ${cap(b.label)}: ${b.shown}` : ""}.`;
 }
