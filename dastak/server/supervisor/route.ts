@@ -121,12 +121,12 @@ function dayHandler(req: Request, res: Response): void {
 
 /** Mount the page and the API. Call before the static handler, so a disabled page is a 404. */
 export function mountSupervisor(app: express.Express): void {
-  // Read once: the page holds no data, and serving it from memory means a
-  // request can never cost a disk read.
-  let page: string | null = null;
+  // Read at mount: the page holds no data, and serving it from memory means
+  // a request can never cost a disk read.
+  const pageFile = path.join(WEB_ROOT, 'supervisor', 'index.html');
+  const page = fs.existsSync(pageFile) ? fs.readFileSync(pageFile, 'utf8') : null;
   app.get(['/supervisor', '/supervisor/', '/supervisor/index.html'], (_req, res) => {
-    if (!supervisorPasscode()) return disabled(res);
-    page ??= fs.readFileSync(path.join(WEB_ROOT, 'supervisor', 'index.html'), 'utf8');
+    if (!supervisorPasscode() || !page) return disabled(res);
     res.set('cache-control', 'no-store').type('html').send(page);
   });
   // The page's scripts: also hidden while the page is disabled.
