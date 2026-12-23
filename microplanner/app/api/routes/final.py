@@ -8,6 +8,7 @@ from fastapi import APIRouter, Path, Response
 
 from app.adapters.db.models import OutputFormat
 from app.api.deps import CurrentUser, Db, Files, TenantPlan
+from app.api.downloads import JSON, XLSX, attachment
 from app.api.schemas import (
     CODE_MAX,
     CODE_PATTERN,
@@ -24,10 +25,7 @@ from app.services.microplans.finalise import finalise_plan, last_checks, reopen_
 router = APIRouter(prefix="/microplans/{microplan_id}", tags=["final"])
 
 OutputId = Annotated[str, Path(max_length=CODE_MAX, pattern=CODE_PATTERN)]
-MEDIA_TYPES = {
-    OutputFormat.PACKAGE_JSON: "application/json",
-    OutputFormat.XLSX: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-}
+MEDIA_TYPES = {OutputFormat.PACKAGE_JSON: JSON, OutputFormat.XLSX: XLSX}
 
 
 @router.post("/finalise", response_model=FinaliseOut)
@@ -57,11 +55,7 @@ def outputs(plan: TenantPlan, db: Db) -> list[OutputOut]:
 def output_file(plan: TenantPlan, output_id: OutputId, db: Db, files: Files) -> Response:
     """Download one file. 409 if its bytes are not the ones that were made then."""
     file = read_output(db, files, plan.id, output_id)
-    headers = {
-        "Content-Disposition": f'attachment; filename="{file.name}"',
-        "X-Content-Type-Options": "nosniff",
-    }
-    return Response(file.data, media_type=MEDIA_TYPES[file.format], headers=headers)
+    return attachment(file.name, file.data, MEDIA_TYPES[file.format])
 
 
 @router.post("/reopen-review", response_model=MicroplanOut)

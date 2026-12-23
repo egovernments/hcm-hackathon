@@ -643,7 +643,7 @@ class IntegrityCheck(Base):
 class OutputFormat(StrEnum):
     PACKAGE_JSON = "package_json"
     XLSX = "xlsx"
-    HCM_EXPORT = "hcm_export"  # L8
+    HCM_EXPORT = "hcm_export"  # not used: HCM's file has personal data and is never stored (Ch 13.3)
 
 
 class MicroplanOutput(Base):

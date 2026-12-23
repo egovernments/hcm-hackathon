@@ -18,7 +18,7 @@ from app.adapters.file_readers import ReadLimits
 from app.adapters.geo import PopulationGrid
 from app.adapters.hcm.boundary import BoundarySource
 from app.core.config import Settings
-from app.core.errors import ConflictError, InvalidInputError, NotFoundError, TooLargeError
+from app.core.errors import ConflictError, InvalidInputError, NotFoundError
 from app.domain.actor import Actor
 from app.services.boundary_matching.area import Area
 from app.services.history.change_log import record
@@ -30,6 +30,7 @@ from app.services.planning.fields import PlanFields
 from app.services.planning.issues import check_numbers
 from app.services.planning.rates import RateBook
 from app.services.planning.store import as_table
+from app.services.upload.limits import check_size
 from app.utils.ids import row_id, sha256_bytes
 
 OLDEST_YEAR, NEWEST_YEAR = 2000, 2100
@@ -69,8 +70,7 @@ def load_golden_set(
         raise InvalidInputError("say in a few words what this data is")
     if not OLDEST_YEAR <= data_year <= NEWEST_YEAR:
         raise InvalidInputError(f"the year must be between {OLDEST_YEAR} and {NEWEST_YEAR}")
-    if len(data) > settings.max_upload_bytes:
-        raise TooLargeError(f"the file is larger than {settings.max_upload_bytes // (1024 * 1024)} MB")
+    check_size(data, settings)
     seen = get_microplan(session, microplan_id)
     nodes = boundaries.descendants(seen.boundary_code)  # HCM can be slow, so not while the plan is locked
     limits = ReadLimits(

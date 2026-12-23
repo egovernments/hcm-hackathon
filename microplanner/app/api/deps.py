@@ -52,7 +52,7 @@ def current_user(user_id: Annotated[str, UserIdHeader]) -> Actor:
     """The HCM user id of the caller (D8: an id, never a name).
 
     Not authentication: the header is trusted as sent (see SECURITY.md). The pattern keeps it an id
-    token, so names or e-mail addresses are refused. TODO(L8): take it from the HCM auth token.
+    token, so names or e-mail addresses are refused. TODO(HCM login): take it from the HCM auth token.
     """
     return Actor.user(user_id)
 

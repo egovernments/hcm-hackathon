@@ -29,13 +29,14 @@ from app.adapters.db.session import undo_on_failure
 from app.adapters.file_readers import RawSheet, ReadLimits, UnreadableFileError, file_type_of, read_bytes
 from app.adapters.storage import FileStore
 from app.core.config import Settings
-from app.core.errors import ConflictError, InvalidInputError, NotFoundError, TooLargeError
+from app.core.errors import ConflictError, InvalidInputError, NotFoundError
 from app.domain.actor import Actor
 from app.services.history.change_log import record
 from app.services.issues.commands import NewIssue, raise_issue, sync_issues
 from app.services.mapping.issues import close_sheet_issues
 from app.services.mapping.sheets import plan_profile, refresh_plan
 from app.services.microplans.commands import change_status, get_microplan, lock_microplan
+from app.services.upload.limits import check_size
 from app.services.upload.queries import first_file_with, replacement_of
 from app.utils.ids import row_id, sha256_bytes
 
@@ -58,8 +59,7 @@ def receive_file(
     actor: Actor,
     replaces_file_id: str | None = None,
 ) -> UploadedFile:
-    if len(data) > settings.max_upload_bytes:
-        raise TooLargeError(f"the file is larger than {settings.max_upload_bytes // (1024 * 1024)} MB")
+    check_size(data, settings)
     plan = lock_microplan(session, microplan_id)
     if plan.status not in ACCEPTS_FILES:
         raise ConflictError(f"files cannot be added while the plan is {plan.status.value}")

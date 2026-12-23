@@ -227,3 +227,21 @@ class Plan:
 
     def log(self) -> list[Json]:
         return list(self._ok(self.client.get(f"{self.url}/change-log")))
+
+
+def final_story(client: TestClient, plan_id: str, session_factory: sessionmaker[Session]) -> Plan:
+    """The story, final: Kalgoa 1 counted again, and the missing village added by a decision."""
+    story = Plan(client, plan_id).story()
+    story.build()
+    story.override("Kalgoa 1", "population", 1040, "Golden set is more recent")
+    fix = {
+        "command": "add_settlement",
+        "name": "Tikem Sud",
+        "health_area_id": story.place("HA Beta")["id"],
+        "served_by_id": story.place("Site Beta 1")["id"],
+        "population": 470,
+        "boundary_code": "TST_B_V3",
+    }
+    story.decide(story.suggest(session_factory, "missing_from_file", fix, IssueSeverity.BLOCKING), "accepted")
+    assert story.failed() == []
+    return story
