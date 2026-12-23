@@ -368,15 +368,20 @@ function render(){
   // lockfiles, so this counts work rather than a dependency import.
   const loc = ((scores && scores.teams) || [])
     .reduce((s,t) => s + ((t.stats && t.stats.added) || 0), 0);
+  // Teams whose own CI has run at all -- builds is the single largest pool of
+  // points nobody has claimed, so it belongs on the wall rather than in a
+  // tooltip. An area with max 0 is one the scorer could not measure.
+  const judged = ((scores && scores.teams) || []).filter(t => t.ranked);
+  const green = judged.filter(t => (t.areas.builds || {}).max).length;
 
   document.getElementById("sub").textContent =
     `${teams.length - n.quiet} of ${teams.length} teams pushed in the last 12 hours.`;
 
   document.getElementById("tiles").innerHTML = `
     <div class="tile c1"><div class="v">${n.live}</div>
-      <div class="k">CODING RIGHT NOW</div></div>
-    <div class="tile c2"><div class="v">${n.live + n.recent}</div>
-      <div class="k">PUSHED IN LAST 2 HOURS</div></div>
+      <div class="k">PUSHED IN LAST 30 MIN</div></div>
+    <div class="tile c2"><div class="v">${judged.length ? green + "/" + judged.length : "&mdash;"}</div>
+      <div class="k">TEAMS WITH GREEN CI</div></div>
     <div class="tile c3"><div class="v">${total}</div>
       <div class="k">COMMITS THIS HACKATHON</div></div>
     <div class="tile c4"><div class="v">${loc.toLocaleString()}</div>
