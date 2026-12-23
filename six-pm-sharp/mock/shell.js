@@ -43,8 +43,9 @@
     const pick = el('select', {id: 'sps-pick'});
     list.forEach((c) => pick.append(el('option', {value: key(c), textContent: 'Area ' + String(c.area || '').split('_').slice(-2).join('_'), selected: key(c) === CAMP})));
     pick.onchange = () => { const p = new URLSearchParams(); if (EMBED) p.set('embed', '1'); if (pick.value) p.set('c', pick.value); const t = p.toString(); location.href = (screen ? './' : here) + (t ? '?' + t : ''); };
-    camp.textContent = root(mine);
-    camp.after(el('label', {id: 'sps-picklabel', htmlFor: 'sps-pick', textContent: 'Health facility area'}), pick);
+    const bar = screen && document.querySelector('.topbar .crumb');
+    if (bar) { bar.after(el('label', {id: 'sps-picklabel', htmlFor: 'sps-pick', textContent: 'Health facility area'}), pick); bar.classList.remove('grow'); pick.after(el('span', {className: 'grow'})); }
+    else { camp.textContent = root(mine); camp.after(el('label', {id: 'sps-picklabel', htmlFor: 'sps-pick', textContent: 'Health facility area'}), pick); }
   }).catch(() => {});
   const teamsLink = el('a', {id: 'sps-teams', href: href('team-plans.html'), textContent: 'Team plans', className: here === 'team-plans.html' && !q.has('day') ? 'on' : ''});
   more.append(teamsLink);
@@ -121,7 +122,7 @@
     teamsLink.textContent = 'Team plans for Day ' + (TODAY + 1);
     const crumb = document.querySelector('.crumb');
     const name = crumb ? crumb.textContent.split('›').map((x) => x.trim()).filter(Boolean).slice(1, -1).join(' › ') : '';
-    if (name && !end) camp.textContent = document.getElementById('sps-pick') ? name.split(' \u00b7 ')[0] : name; // the area is in the list below
+    if (name && !end && !(RX && RX.viewer && camp.querySelector('span'))) camp.textContent = name; // on the screen the name is shown on top, not here
     if (RX && RX.viewer && !camp.querySelector('span')) camp.append(el('span', {textContent: 'View only'}));
   }
 
@@ -223,14 +224,57 @@
     if (S.view === 'close' && target && before !== null) {
       const sofar = before + tot, left = Math.max(0, target - sofar), days = DAYS - S.day, due = Math.round(S.day / DAYS * 100);
       const row = (big, text) => '<div><b>' + big + '</b><span>' + text + '</span></div>';
+      const owed = RX.arrears ? T.reduce((a, t) => a + RX.arrears(t), 0) : 0;
       html = '<div class="ph"><h3 class="grow">Where the campaign stands</h3></div><div id="sps-stats">' +
         row(fmt(tot), 'reached on Day ' + S.day + ', ' + Math.round(tot / plan * 100) + '% of the ' + fmt(plan) + ' planned') +
         row(Math.round(sofar / target * 100) + '%', 'of the campaign: ' + fmt(sofar) + ' of ' + fmt(target) + '. The plan expected ' + due + '% by now.') +
+        (owed ? row(fmt(owed), 'in arrears: planned on the days before Day ' + S.day + ' and not reached') : '') +
         row(fmt(sofar / S.day), 'a day so far.' + (days > 0 ? ' Finishing on Day ' + DAYS + ' needs ' + fmt(left / days) + ' a day.' : ' ' + fmt(left) + ' are still to reach.')) + '</div>';
     }
     if (stand.dataset.html !== html) { stand.dataset.html = html; stand.innerHTML = html; }
     stand.hidden = !html;
   }
+
+  // ---- notices: each can be closed, the ones that only inform leave after your next action, and all stay behind the bell ----
+  const top = document.querySelector('.topbar'), bell = el('button', {id: 'sps-bell', className: 'btn', type: 'button'}), inbox = el('div', {id: 'sps-inbox', hidden: true});
+  bell.setAttribute('aria-expanded', 'false');
+  if (top) { (document.getElementById('refresh') || top.lastElementChild).before(bell); top.after(inbox); }
+  const NKEY = 'sps-notes:' + (CAMP || 'main');
+  let put = {}; try { put = JSON.parse(sessionStorage.getItem(NKEY) || '{}'); } catch (e) { put = {}; }
+  const keep = () => { try { sessionStorage.setItem(NKEY, JSON.stringify(put)); } catch (e) { /* private mode: the notices just come back */ } };
+  const noteKey = (x) => S.day + ':' + (x.querySelector('b') || x).textContent.trim().slice(0, 70);
+  const notes = () => [...document.querySelectorAll('#sps-flow > div, #sps-flag, #daynote')].filter((x) => !x.hidden && x.textContent.trim());
+  function tidy() {
+    const list = S.view === 'end' ? [] : notes();
+    list.forEach((x) => {
+      const k = noteKey(x);
+      if (!x.querySelector('.sps-x')) { const b = el('button', {className: 'sps-x', type: 'button', textContent: '\u00d7', title: 'Close. It stays in the notices list on top.'}); b.setAttribute('aria-label', 'Close this notice'); x.append(b); }
+      x.dataset.note = k;
+      x.classList.toggle('sps-away', !!put[k]);
+    });
+    const away = list.filter((x) => put[noteKey(x)]).length;
+    const label = 'Notices' + (list.length ? ' \u00b7 ' + list.length : '');
+    const html = '<svg class="ic" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 1112 0v5l2 2H4zM10 21h4"/></svg><span>' + label + '</span>' + (away ? '<i>' + away + '</i>' : '');
+    if (bell.dataset.html !== html) { bell.dataset.html = html; bell.innerHTML = html; bell.title = away ? away + ' put away. Open to read them again.' : 'All notices for this day'; }
+    if (!inbox.hidden) {
+      const rows = list.map((x) => { const k = noteKey(x), c = x.cloneNode(true); c.querySelectorAll('button, form, table').forEach((b) => b.remove());
+        return '<div class="row"><span class="grow">' + c.innerHTML + '</span><span class="st">' + (put[k] === 'closed' ? 'Closed by you' : put[k] ? 'Put away after your action' : 'Showing') + '</span>' +
+          (put[k] ? '<button class="btn" data-show="' + esc(k) + '">Show again</button>' : '') + '</div>'; }).join('');
+      const h = '<div class="ph"><h3 class="grow">Notices for Day ' + S.day + '</h3><button class="btn" data-shut="1">Close</button></div>' + (rows || '<p class="small" style="padding:12px 16px">Nothing to read for this day.</p>');
+      if (inbox.dataset.html !== h) { inbox.dataset.html = h; inbox.innerHTML = h; }
+    }
+  }
+  bell.onclick = () => { inbox.hidden = !inbox.hidden; bell.setAttribute('aria-expanded', String(!inbox.hidden)); tidy(); };
+  inbox.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.shut) inbox.hidden = true; if (b.dataset.show) { put[b.dataset.show] = 0; delete put[b.dataset.show]; put['pin:' + b.dataset.show] = 1; keep(); } tidy(); };
+  sheet.addEventListener('click', (e) => {
+    const x = e.target.closest('.sps-x');
+    if (x) { put[x.parentElement.dataset.note] = 'closed'; keep(); tidy(); e.stopPropagation(); return; }
+    if (!e.target.closest('button, a') || e.target.closest('#sps-inbox')) return;
+    // an action was taken: what only informed has been read. A notice that asks for something (it has its own button) stays until it is closed.
+    notes().forEach((n) => { const k = n.dataset.note; if (k && !put[k] && !put['pin:' + k] && !n.querySelector('button:not(.sps-x), form')) put[k] = 'done'; });
+    keep(); setTimeout(tidy, 60);
+  }, true);
+  setInterval(tidy, 900); // the service writes its notices after the screen is drawn
 
   function highlight() { // mark what appeared or changed since the last draw of the same view
     const now = {}, same = sig === [S.view, S.day, S.step].join();
@@ -245,7 +289,7 @@
     sig = [S.view, S.day, S.step].join();
   }
 
-  function after() { try { menu(); headline(); received(); standing(); news(); highlight(); } catch (e) { console.warn('frame:', e.message); } }
+  function after() { try { menu(); headline(); received(); standing(); news(); highlight(); tidy(); } catch (e) { console.warn('frame:', e.message); } }
   const plain = window.draw;
   window.draw = function () { plain.apply(this, arguments); after(); };
   window.spsFrame = after;
