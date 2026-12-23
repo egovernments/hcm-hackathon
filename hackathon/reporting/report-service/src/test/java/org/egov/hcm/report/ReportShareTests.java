@@ -180,4 +180,13 @@ class ReportShareTests extends ReportFixture {
             call("_get", national, NATIONAL, Map.of("tenantId", "tenant.a", "id", id)).andExpect(status().isOk());
         }
     }
+
+    @Test
+    void onlyTheOwnerCanShareAPrivateReport() throws Exception {
+        String id = body(call("_create", OWNER, DISTRICT, Map.of("spec", withoutNames(), "idempotencyKey", "key-" + UUID.randomUUID(),
+                "acknowledgeLarge", true, "private", true)).andExpect(status().isOk())).at("/run/id").asString();
+        execute(id);
+        assertThat(share(OWNER, DISTRICT, id, List.of(national), 200).at("/share/recipients/0/status").asString()).isEqualTo("SENT");
+        assertThat(share(national, NATIONAL, id, List.of(OWNER), 403).at("/Errors/0/code").asString()).isEqualTo("FEATURE_NOT_ALLOWED");
+    }
 }

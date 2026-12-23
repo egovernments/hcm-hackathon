@@ -64,6 +64,10 @@ public class Shares {
                     "Sharing is not enabled for your role.", Map.of("feature", Feature.SHARE.getValue()));
         }
         UUID caller = UUID.fromString(identity.uuid());
+        if (run.isPrivate() && !run.owner().equals(caller)) {
+            throw new ReportException(ErrorCode.FEATURE_NOT_ALLOWED, "You cannot share this report.",
+                    "Only the owner can share a private report.", Map.of());
+        }
         if (!run.scopeKey().equals(scope.scopeKey()) && !access.covers(run.tenantId(), caller, run)) {
             throw new ReportException(ErrorCode.OUT_OF_SCOPE, "This report was made with access you no longer have.",
                     "Generate the report again for your current areas.", Map.of("contextId", run.contextId()));
