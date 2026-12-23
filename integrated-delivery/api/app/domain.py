@@ -1,7 +1,6 @@
 """Records the service works with. Programme, household, worker and facility data come from HCM-shaped
 sources; requests, tasks, visits and events are created here."""
 from dataclasses import dataclass, field
-from typing import Optional
 
 OPEN, ASSIGNED, UNASSIGNED, DONE = "OPEN", "ASSIGNED", "UNASSIGNED", "DONE"
 
@@ -36,8 +35,8 @@ class Programme:
     needs_cold_chain: bool
     carry_units: float           # load of one delivered unit, in the worker's carry units
     boundaries: dict             # boundary code -> set of H3 cells (working resolution)
-    hcm_project_id: Optional[str] = None   # project in the live HCM that deliveries are saved against
-    hcm_boundary_code: Optional[str] = None                 # boundary code the live HCM knows, for saved records
+    hcm_project_id: str | None = None   # project in the live HCM that deliveries are saved against
+    hcm_boundary_code: str | None = None                 # boundary code the live HCM knows, for saved records
     hcm_variants: dict = field(default_factory=dict)        # product name -> product variant id in the live HCM
 
     @property
@@ -51,8 +50,8 @@ class Programme:
 @dataclass
 class Member:
     id: str
-    age_months: Optional[int]
-    gender: Optional[str] = None
+    age_months: int | None
+    gender: str | None = None
 
 
 @dataclass
@@ -64,7 +63,7 @@ class Household:
     members: list
     cell: str = ""
     match_cell: str = ""
-    source_programme: Optional[str] = None   # programme whose registration this record came from
+    source_programme: str | None = None   # programme whose registration this record came from
     planned: bool = True                     # False: shown as a possible duplicate only, never given tasks
 
 
@@ -102,7 +101,7 @@ class Request:
     created_at: float
     note: str = ""
     status: str = "OPEN"         # OPEN or CANCELLED
-    assigned_at: Optional[float] = None
+    assigned_at: float | None = None
 
 
 @dataclass
@@ -112,21 +111,21 @@ class Task:
     programme_id: str
     intervention: str
     household_id: str
-    member_id: Optional[str]
+    member_id: str | None
     product: str
-    product_variant_id: Optional[str]
+    product_variant_id: str | None
     quantity: float
     needs_cold_chain: bool
     carry_units: float
     state: str = OPEN
-    reason: Optional[str] = None
-    visit_id: Optional[str] = None
-    worker_id: Optional[str] = None
-    date: Optional[str] = None
-    hcm_status: Optional[str] = None
-    completed_on: Optional[str] = None
-    hcm_task_id: Optional[str] = None
-    hcm_stored: Optional[bool] = None
+    reason: str | None = None
+    visit_id: str | None = None
+    worker_id: str | None = None
+    date: str | None = None
+    hcm_status: str | None = None
+    completed_on: str | None = None
+    hcm_task_id: str | None = None
+    hcm_stored: bool | None = None
 
 
 @dataclass

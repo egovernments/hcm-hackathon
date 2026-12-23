@@ -19,8 +19,8 @@ class StandIn:
     def __call__(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path
         if path == "/user/oauth/token":
-            return httpx.Response(200, json={"access_token": "tok-123", "UserRequest": {"id": 1, "uuid": "u", "userName": "x",
-                                                                                 "type": "EMPLOYEE", "tenantId": "kb", "roles": []}})
+            user = {"id": 1, "uuid": "u", "userName": "x", "type": "EMPLOYEE", "tenantId": "kb", "roles": []}
+            return httpx.Response(200, json={"access_token": "tok-123", "UserRequest": user})
         body = json.loads(request.content)
         self.calls.append((path, body))
         if self.fail and path == self.fail:
@@ -49,7 +49,8 @@ def live(monkeypatch):
     polio = main.state.programmes["PRG-POLIO"]
     polio.hcm_project_id, polio.hcm_boundary_code, polio.hcm_variants = "PROJ-POLIO", "KB_CODE_1", {"bOPV": "PVAR-KB-BOPV"}
     api = TestClient(main.app)
-    api.post("/requests", json={"programme_id": "PRG-POLIO", "start_date": "2026-12-23", "days": 3}, headers={"X-Programme-Id": "PRG-POLIO"})
+    api.post("/requests", json={"programme_id": "PRG-POLIO", "start_date": "2026-12-23", "days": 3},
+             headers={"X-Programme-Id": "PRG-POLIO"})
     return api, hcm
 
 
@@ -64,12 +65,14 @@ def test_a_delivery_is_saved_against_the_programmes_project_with_the_live_codes(
     assert done["hcm_stored"] is True and done["hcm_task_id"] == "HCM-Task"
     creates = {path: body for path, body in hcm.calls if path.endswith("_create")}
     assert list(creates) == ["/individual/v1/_create", "/project/beneficiary/v1/_create", "/project/task/v1/_create"]
-    person, registration, saved = creates["/individual/v1/_create"]["Individual"], creates["/project/beneficiary/v1/_create"]["ProjectBeneficiary"], creates["/project/task/v1/_create"]["Task"]
+    person = creates["/individual/v1/_create"]["Individual"]
+    registration = creates["/project/beneficiary/v1/_create"]["ProjectBeneficiary"]
+    saved = creates["/project/task/v1/_create"]["Task"]
     assert registration["projectId"] == saved["projectId"] == "PROJ-POLIO"
     assert registration["beneficiaryClientReferenceId"] == person["clientReferenceId"]
     assert saved["projectBeneficiaryClientReferenceId"] == registration["clientReferenceId"]
     assert saved["status"] == "ADMINISTRATION_SUCCESS" and saved["address"]["locality"]["code"] == "KB_CODE_1"
-    assert saved["address"]["clientReferenceId"] != person["address"][0]["clientReferenceId"]     # each record has its own address
+    assert saved["address"]["clientReferenceId"] != person["address"][0]["clientReferenceId"]   # each record has its own address
     assert saved["resources"][0]["productVariantId"] == "PVAR-KB-BOPV" and saved["resources"][0]["isDelivered"] is True
     assert person["name"]["givenName"] == "Beneficiary" and "mobileNumber" not in person          # nothing personal is sent
     assert all(b["RequestInfo"]["authToken"] == "tok-123" for _, b in hcm.calls)
@@ -110,7 +113,8 @@ def test_a_programme_without_a_project_and_a_household_delivery_are_not_sent(liv
     assert done["hcm_stored"] is None and len(hcm.calls) == sent
     nets = main.state.programmes["PRG-ITN"]
     nets.hcm_project_id, nets.hcm_variants = "PROJ-ITN", {"ITN": "PVAR-KB-ITN"}
-    api.post("/requests", json={"programme_id": "PRG-ITN", "start_date": "2026-12-23", "days": 3}, headers={"X-Programme-Id": "PRG-ITN"})
+    api.post("/requests", json={"programme_id": "PRG-ITN", "start_date": "2026-12-23", "days": 3},
+             headers={"X-Programme-Id": "PRG-ITN"})
     net = next(t for t in api.get("/tasks").json() if t["programme_id"] == "PRG-ITN" and t["state"] == "ASSIGNED")
     done = api.post(f"/tasks/{net['id']}/outcome", json={"status": "DELIVERED"}).json()
-    assert done["state"] == "DONE" and done["hcm_stored"] is False and len(hcm.calls) == sent     # per-household saving is not built
+    assert done["state"] == "DONE" and done["hcm_stored"] is False and len(hcm.calls) == sent  # per-household saving is not built

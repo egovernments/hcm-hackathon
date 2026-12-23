@@ -1,13 +1,12 @@
 """HTTP API of the integrated-delivery service."""
+import hmac
 import time
 from collections import defaultdict
-import hmac
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Optional
 
 import httpx
-from fastapi import Request, FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -50,26 +49,26 @@ class RequestIn(BaseModel):
     programme_id: str
     start_date: str = Field(description="First day of the delivery window, YYYY-MM-DD")
     days: int = Field(default=3, ge=1, le=31)
-    boundary_codes: Optional[list] = Field(default=None, description="The programme's own boundary codes; default: all of them")
-    cells: Optional[list] = Field(default=None, description="H3 cells at the working resolution, instead of boundary codes")
+    boundary_codes: list | None = Field(default=None, description="The programme's own boundary codes; default: all of them")
+    cells: list | None = Field(default=None, description="H3 cells at the working resolution, instead of boundary codes")
     note: str = ""
 
 
 class RequestEdit(BaseModel):
-    start_date: Optional[str] = None
-    days: Optional[int] = Field(default=None, ge=1, le=31)
-    note: Optional[str] = None
-    status: Optional[str] = Field(default=None, pattern="^(OPEN|CANCELLED)$")
+    start_date: str | None = None
+    days: int | None = Field(default=None, ge=1, le=31)
+    note: str | None = None
+    status: str | None = Field(default=None, pattern="^(OPEN|CANCELLED)$")
 
 
 class PlanIn(BaseModel):
-    start_date: Optional[str] = None
-    days: Optional[int] = Field(default=None, ge=1, le=31)
+    start_date: str | None = None
+    days: int | None = Field(default=None, ge=1, le=31)
 
 
 class OutcomeIn(BaseModel):
     status: str
-    date: Optional[str] = None
+    date: str | None = None
 
 
 class ViewIn(BaseModel):
@@ -84,7 +83,7 @@ def _programme(programme_id: str):
     return state.programmes[programme_id]
 
 
-def _own(req, caller: Optional[str]):
+def _own(req, caller: str | None):
     if caller != req.programme_id:
         raise HTTPException(403, "A programme can change only its own requests. Send its id in X-Programme-Id.")
 
@@ -119,7 +118,7 @@ def _window(start_date: str, days: int) -> None:
         first = date.fromisoformat(start_date)
         first + timedelta(days=days)
     except (ValueError, OverflowError, TypeError):
-        raise HTTPException(400, "start_date must be YYYY-MM-DD")
+        raise HTTPException(400, "start_date must be YYYY-MM-DD") from None
     if abs((first - date.today()).days) > 366:
         raise HTTPException(400, "start_date must be within a year of today")
 
@@ -142,7 +141,7 @@ def programmes():
 
 
 @app.get("/area")
-def area(res: int = grid.WORK_RES, programme_id: Optional[str] = None):
+def area(res: int = grid.WORK_RES, programme_id: str | None = None):
     """The common grid: for each cell, which programmes cover it and how many households it holds. No points."""
     if res not in (grid.OVERVIEW_RES, grid.WORK_RES):
         raise HTTPException(400, f"res must be {grid.OVERVIEW_RES} or {grid.WORK_RES}")
@@ -186,7 +185,7 @@ def list_requests():
 
 
 @app.post("/requests", status_code=201)
-def create_request(body: RequestIn, x_programme_id: Optional[str] = Header(default=None)):
+def create_request(body: RequestIn, x_programme_id: str | None = Header(default=None)):
     programme = _programme(body.programme_id)
     if x_programme_id != programme.id:
         raise HTTPException(403, "A programme can post only its own requests. Send its id in X-Programme-Id.")
@@ -205,7 +204,7 @@ def create_request(body: RequestIn, x_programme_id: Optional[str] = Header(defau
 
 
 @app.put("/requests/{request_id}")
-def edit_request(request_id: str, body: RequestEdit, x_programme_id: Optional[str] = Header(default=None)):
+def edit_request(request_id: str, body: RequestEdit, x_programme_id: str | None = Header(default=None)):
     if request_id not in state.requests:
         raise HTTPException(404, f"No request '{request_id}'")
     req = state.requests[request_id]
@@ -228,15 +227,16 @@ def request_feasibility(request_id: str):
 
 
 @app.post("/plan")
-def run_plan(body: PlanIn = PlanIn()):
+def run_plan(body: PlanIn | None = None):
+    body = body or PlanIn()
     try:
         return planner.plan(state, body.start_date, body.days)
     except ValueError:
-        raise HTTPException(400, "start_date must be YYYY-MM-DD")
+        raise HTTPException(400, "start_date must be YYYY-MM-DD") from None
 
 
 @app.get("/tasks")
-def list_tasks(programme_id: Optional[str] = None, state_is: Optional[str] = None):
+def list_tasks(programme_id: str | None = None, state_is: str | None = None):
     return [_task_out(t) for t in state.tasks.values()
             if (not programme_id or t.programme_id == programme_id) and (not state_is or t.state == state_is)]
 
@@ -253,7 +253,7 @@ def workers():
 
 
 @app.get("/workers/{worker_id}/tasks")
-def worker_tasks(worker_id: str, on: Optional[str] = None):
+def worker_tasks(worker_id: str, on: str | None = None):
     """One task list for the worker, across every programme, in visiting order."""
     if worker_id not in state.workers:
         raise HTTPException(404, f"No worker '{worker_id}'")
@@ -296,7 +296,7 @@ def task_outcome(task_id: str, body: OutcomeIn):
     try:
         date.fromisoformat(on)
     except ValueError:
-        raise HTTPException(400, "date must be YYYY-MM-DD")
+        raise HTTPException(400, "date must be YYYY-MM-DD") from None
     planner.record_outcome(state, task_id, body.status, on)
     programme = state.programmes[task.programme_id]
     if settings.hcm_write and programme.hcm_project_id:

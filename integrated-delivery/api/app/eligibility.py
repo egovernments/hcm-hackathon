@@ -20,7 +20,7 @@ _OPS = {
 }
 _ALIASES = {"maxCount": "memberCount"}
 _VARIABLES = ("age", "memberCount", "maxCount")
-_AND = re.compile(r"\s+and\s+|(?<=[0-9A-Za-z])and(?=(?:%s|[0-9]))" % "|".join(_VARIABLES), re.IGNORECASE)
+_AND = re.compile(r"\s+and\s+|(?<=[0-9A-Za-z])and(?=(?:{}|[0-9]))".format("|".join(_VARIABLES)), re.IGNORECASE)
 
 
 class ConditionError(ValueError):
@@ -95,9 +95,9 @@ def quantity(formula: str, facts: dict) -> float:
     try:
         return float(walk(ast.parse(formula.strip(), mode="eval")))
     except SyntaxError:
-        raise ConditionError(f"cannot read formula '{formula}'")
+        raise ConditionError(f"cannot read formula '{formula}'") from None
     except ZeroDivisionError:
-        raise ConditionError(f"division by zero in '{formula}'")
+        raise ConditionError(f"division by zero in '{formula}'") from None
 
 
 def first_match(rules: list, facts: dict):

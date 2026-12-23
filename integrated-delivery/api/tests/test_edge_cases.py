@@ -5,11 +5,14 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import main, planner
-from app.domain import ASSIGNED, DONE, UNASSIGNED
+from app.domain import ASSIGNED, UNASSIGNED
 from app.sources import load_sample
 
 START = "2026-12-23"
-HEAD = lambda pid: {"X-Programme-Id": pid}
+
+
+def HEAD(pid):
+    return {"X-Programme-Id": pid}
 
 
 def ask(state, programme_id, start=START, days=3):
@@ -97,7 +100,8 @@ def test_every_eligible_person_gets_exactly_one_task_and_nobody_else_does():
     for h in state.households.values():
         for m in h.members:
             assert (m.id in polio) == (m.age_months is not None and 0 <= m.age_months < 59)
-            wanted = None if m.age_months is None else "SPAQ 1" if 3 <= m.age_months < 11 else "SPAQ 2" if 12 <= m.age_months < 59 else None
+            age = m.age_months
+            wanted = None if age is None else "SPAQ 1" if 3 <= age < 11 else "SPAQ 2" if 12 <= age < 59 else None
             if h.cell in in_smc_area:
                 assert smc.get(m.id) == wanted
     assert len(polio) == sum(t.programme_id == "PRG-POLIO" for t in state.tasks.values())
@@ -126,7 +130,8 @@ def test_a_household_marked_not_planned_gets_no_tasks():
 def test_a_late_delivery_counts_as_delivered_but_not_on_the_planned_day(api):
     post(api, "PRG-POLIO")
     task = next(t for t in api.get("/tasks").json() if t["state"] == "ASSIGNED" and t["date"] == START)
-    assert api.post(f"/tasks/{task['id']}/outcome", json={"status": "ADMINISTRATION_SUCCESS", "date": "2026-12-25"}).status_code == 200
+    done = {"status": "ADMINISTRATION_SUCCESS", "date": "2026-12-25"}
+    assert api.post(f"/tasks/{task['id']}/outcome", json=done).status_code == 200
     assert api.get("/telemetry").json()["tasks"] == {"completed": 1, "on_planned_date": 0, "reassigned": 0}
     assert api.get("/coverage").json()["combined"]["needs_met"]["delivered"] == 1
 
@@ -164,7 +169,7 @@ def test_outcome_refusals(api):
     assert api.post(f"/tasks/{stuck['id']}/outcome", json={"status": "DELIVERED"}).status_code == 409
     assert api.post("/tasks/TSK-NOPE/outcome", json={"status": "DELIVERED"}).status_code == 404
     assert api.post(f"/tasks/{ready['id']}/outcome", json={"status": "DELIVERED", "date": "23-12-2026"}).status_code == 400
-    assert api.get(f"/tasks").json() == tasks                                   # nothing changed by the refusals
+    assert api.get("/tasks").json() == tasks                                   # nothing changed by the refusals
 
 
 # ---------------------------------------------------------------- re-planning
@@ -179,7 +184,8 @@ def test_finished_work_stays_put_when_another_programme_joins(api):
     now = {t["id"]: t for t in api.get("/tasks").json()}
     for t in first:
         kept = now[t["id"]]
-        assert (kept["state"], kept["worker_id"], kept["date"], kept["visit_id"]) == ("DONE", t["worker_id"], t["date"], t["visit_id"])
+        assert kept["state"] == "DONE"
+        assert (kept["worker_id"], kept["date"], kept["visit_id"]) == (t["worker_id"], t["date"], t["visit_id"])
     workers = {w["id"]: w for w in api.get("/workers").json()}
     assert all(n <= w["max_visits_per_day"] for w in workers.values() for n in w["visits_by_day"].values())
     for f in api.get("/facilities").json():
@@ -203,13 +209,15 @@ def test_reassignments_are_counted_when_a_plan_really_changes():
     ask(state, "PRG-SMC")
     was = {t.id: (t.worker_id, t.date) for t in state.tasks.values() if t.state == ASSIGNED}
     ask(state, "PRG-POLIO")
-    moved = sum(1 for i, slot in was.items() if state.tasks[i].state == ASSIGNED and (state.tasks[i].worker_id, state.tasks[i].date) != slot)
+    now = state.tasks
+    moved = sum(1 for i, slot in was.items() if now[i].state == ASSIGNED and (now[i].worker_id, now[i].date) != slot)
     assert planner.telemetry(state)["tasks"]["reassigned"] == moved
 
 
 def test_moving_a_request_moves_its_tasks_and_frees_the_old_days(api):
     made = post(api, "PRG-POLIO").json()
-    assert api.put(f"/requests/{made['id']}", json={"start_date": "2026-12-27", "days": 3}, headers=HEAD("PRG-POLIO")).status_code == 200
+    later = {"start_date": "2026-12-27", "days": 3}
+    assert api.put(f"/requests/{made['id']}", json=later, headers=HEAD("PRG-POLIO")).status_code == 200
     dates = {t["date"] for t in api.get("/tasks").json() if t["date"]}
     assert dates and dates <= {"2026-12-27", "2026-12-28", "2026-12-29"}
     for w in api.get("/workers").json():
@@ -221,9 +229,10 @@ def test_programmes_with_windows_that_do_not_overlap_are_each_planned_in_their_o
     post(api, "PRG-SMC", start="2026-12-26", days=2)
     for t in api.get("/tasks").json():
         if t["date"]:
-            assert t["date"] in ({"2026-12-23", "2026-12-24"} if t["programme_id"] == "PRG-POLIO" else {"2026-12-26", "2026-12-27"})
+            polio = t["programme_id"] == "PRG-POLIO"
+            assert t["date"] in ({"2026-12-23", "2026-12-24"} if polio else {"2026-12-26", "2026-12-27"})
     visits = [v for w in api.get("/workers").json() for v in api.get(f"/workers/{w['id']}/tasks").json()["visits"]]
-    assert visits and all(len({t["programme_id"] for t in v["tasks"]}) == 1 for v in visits)     # no shared day, so no shared visit
+    assert visits and all(len({t["programme_id"] for t in v["tasks"]}) == 1 for v in visits)   # no shared day: no shared visit
 
 
 # ---------------------------------------------------------------- requests: scope and bad input

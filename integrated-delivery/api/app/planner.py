@@ -5,8 +5,7 @@ from datetime import date, timedelta
 from itertools import combinations
 
 from . import grid
-from .domain import (ASSIGNED, DELIVERED_STATUSES, DONE, OPEN, REASON_ORDER, REASONS, UNASSIGNED, Request, State,
-                     Task, Visit)
+from .domain import ASSIGNED, DELIVERED_STATUSES, DONE, OPEN, REASON_ORDER, REASONS, UNASSIGNED, Request, State, Task, Visit
 from .eligibility import first_match
 
 

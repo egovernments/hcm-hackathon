@@ -25,7 +25,8 @@ SMC_TYPE = {"beneficiaryType": "INDIVIDUAL", "cycles": [{"deliveries": [{"doseCr
     {"condition": "3<=ageandage<=11", "ProductVariants": [{"name": "SPAQ 1", "quantity": 1, "productVariantId": "PV1"}]},
     {"condition": "12<=ageandage<=59", "ProductVariants": [{"name": "SPAQ 2", "quantity": 1, "productVariantId": "PV2"}]}]}]}]}
 ITN_TYPE = {"beneficiaryType": "HOUSEHOLD", "cycles": [{"deliveries": [{"doseCriteria": [
-    {"condition": "MIN(CEIL(memberCount/2), 4)", "ProductVariants": [{"name": "Net", "quantity": 1, "productVariantId": "PV3"}]}]}]}]}
+    {"condition": "MIN(CEIL(memberCount/2), 4)",
+     "ProductVariants": [{"name": "Net", "quantity": 1, "productVariantId": "PV3"}]}]}]}]}
 ROWS = {
     "households": [("h1", 3, LAT, LON, "A_1_1"), ("h2", 5, LAT, LON, "A_1_1"), ("h3", 2, LAT, LON, "A_1_1"),
                    ("n1", 4, LAT, LON, "I_9_9"), ("far", 4, LAT + 1, LON, "I_9_9")],

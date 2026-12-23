@@ -45,10 +45,16 @@ def _rules(project_type: dict) -> list:
 def fetch(database_url: str, cfg: dict) -> dict:
     """Run the read-only queries and return plain rows."""
     import psycopg  # imported here so the sample data source needs no database driver
+    from psycopg import sql
 
     schema = cfg["schema"]
     if not re.fullmatch(r"[a-z_][a-z0-9_]*", schema):
         raise ValueError("schema in sandbox_area.json must be a plain lower-case name")
+
+    def q(text: str):
+        """The query with the schema name put in as a quoted identifier."""
+        return sql.SQL(text).format(s=sql.Identifier(schema))
+
     real = [p for p in cfg["programmes"] if not p.get("added")]
     localities = sorted({code for p in real for code in p["localities"]})
     staff_boundaries = sorted({code for p in real for code in p["staffBoundaries"]})
@@ -56,39 +62,39 @@ def fetch(database_url: str, cfg: dict) -> dict:
     rows = {}
     with psycopg.connect(database_url, options="-c default_transaction_read_only=on", connect_timeout=20) as conn:
         cur = conn.cursor()
-        cur.execute(f"""select h.clientreferenceid, h.numberofmembers, a.latitude, a.longitude, a.localitycode
-                        from {schema}.address a join {schema}.household h on h.addressid = a.id
+        cur.execute(q("""select h.clientreferenceid, h.numberofmembers, a.latitude, a.longitude, a.localitycode
+                        from {s}.address a join {s}.household h on h.addressid = a.id
                         where a.localitycode = any(%s) and not h.isdeleted
-                          and a.latitude is not null and a.latitude <> 0""", (localities,))
+                          and a.latitude is not null and a.latitude <> 0"""), (localities,))
         rows["households"] = cur.fetchall()
-        cur.execute(f"""select p.id, p.projecttype, pa.boundary, p.additionaldetails->'projectType',
+        cur.execute(q("""select p.id, p.projecttype, pa.boundary, p.additionaldetails->'projectType',
                                p.additionaldetails->>'hierarchyType'
-                        from {schema}.project_address pa join {schema}.project p on p.id = pa.projectid
-                        where pa.boundary = any(%s) and p.projecttype = any(%s) and not p.isdeleted""",
+                        from {s}.project_address pa join {s}.project p on p.id = pa.projectid
+                        where pa.boundary = any(%s) and p.projecttype = any(%s) and not p.isdeleted"""),
                     (staff_boundaries, types))
         rows["projects"] = cur.fetchall()
         project_ids = [r[0] for r in rows["projects"]]
-        cur.execute(f"""select ps.projectid, ps.staffid, array_remove(array_agg(distinct sk.type), null)
-                        from {schema}.project_staff ps
-                        left join {schema}.individual i on i.useruuid = ps.staffid
-                        left join {schema}.individual_skill sk on sk.individualid = i.id and not sk.isdeleted
-                        where ps.projectid = any(%s) and not ps.isdeleted group by 1, 2""", (project_ids,))
+        cur.execute(q("""select ps.projectid, ps.staffid, array_remove(array_agg(distinct sk.type), null)
+                        from {s}.project_staff ps
+                        left join {s}.individual i on i.useruuid = ps.staffid
+                        left join {s}.individual_skill sk on sk.individualid = i.id and not sk.isdeleted
+                        where ps.projectid = any(%s) and not ps.isdeleted group by 1, 2"""), (project_ids,))
         rows["staff"] = cur.fetchall()
-        cur.execute(f"""select pf.projectid, f.id, f.usage from {schema}.project_facility pf
-                        join {schema}.facility f on f.id = pf.facilityid
-                        where pf.projectid = any(%s) and not pf.isdeleted""", (project_ids,))
+        cur.execute(q("""select pf.projectid, f.id, f.usage from {s}.project_facility pf
+                        join {s}.facility f on f.id = pf.facilityid
+                        where pf.projectid = any(%s) and not pf.isdeleted"""), (project_ids,))
         rows["facilities"] = cur.fetchall()
         facility_ids = sorted({r[1] for r in rows["facilities"]})
-        cur.execute(f"""select s.receiverid, s.productvariantid, pv.sku, s.transactiontype, sum(s.quantity)
-                        from {schema}.stock s left join {schema}.product_variant pv on pv.id = s.productvariantid
-                        where s.receiverid = any(%s) and not s.isdeleted group by 1, 2, 3, 4""", (facility_ids,))
+        cur.execute(q("""select s.receiverid, s.productvariantid, pv.sku, s.transactiontype, sum(s.quantity)
+                        from {s}.stock s left join {s}.product_variant pv on pv.id = s.productvariantid
+                        where s.receiverid = any(%s) and not s.isdeleted group by 1, 2, 3, 4"""), (facility_ids,))
         rows["stock"] = cur.fetchall()
 
         def members(household_refs):
-            cur.execute(f"""select hm.householdclientreferenceid, i.clientreferenceid, i.dateofbirth, i.gender
-                            from {schema}.household_member hm
-                            join {schema}.individual i on i.clientreferenceid = hm.individualclientreferenceid
-                            where hm.householdclientreferenceid = any(%s) and not hm.isdeleted and not i.isdeleted""",
+            cur.execute(q("""select hm.householdclientreferenceid, i.clientreferenceid, i.dateofbirth, i.gender
+                            from {s}.household_member hm
+                            join {s}.individual i on i.clientreferenceid = hm.individualclientreferenceid
+                            where hm.householdclientreferenceid = any(%s) and not hm.isdeleted and not i.isdeleted"""),
                         (household_refs,))
             return cur.fetchall()
 
@@ -109,11 +115,10 @@ def select_households(cfg: dict, household_rows: list) -> list:
 
 def assemble(cfg: dict, rows: dict, today: date) -> State:
     """Turn the rows into the service's records. Pure: no database access."""
-    state = State(source_note="Hackathon sandbox, schema %s, %d cell(s). Anonymised copy of real campaign data; "
-                              "held in memory only." % (cfg["schema"], len(cfg["cells"])))
-    by_id = {p["id"]: p for p in cfg["programmes"]}
+    state = State(source_note=f"Hackathon sandbox, schema {cfg['schema']}, {len(cfg['cells'])} cell(s). "
+                              "Anonymised copy of real campaign data; held in memory only.")
     cells_by_locality, points_by_locality = defaultdict(set), defaultdict(list)
-    for ref, size, lat, lon, locality in rows["households"]:
+    for _ref, _size, lat, lon, locality in rows["households"]:
         cells_by_locality[locality].add(grid.cell(lat, lon))
         points_by_locality[locality].append((lat, lon))
 
@@ -197,7 +202,10 @@ def assemble(cfg: dict, rows: dict, today: date) -> State:
         staff[staff_id]["roles"] |= set(roles or [])
         staff[staff_id]["programmes"].add(programme_of_project[project_id])
     chosen = defaultdict(int)
-    for staff_id in sorted(staff, key=lambda s: (not any("alsoQualifiedFor" in by_role.get(r, {}) for r in staff[s]["roles"]), s)):
+    def multi_skilled_first(s):
+        return (not any("alsoQualifiedFor" in by_role.get(r, {}) for r in staff[s]["roles"]), s)
+
+    for staff_id in sorted(staff, key=multi_skilled_first):
         role = next((r for r in by_role if r in staff[staff_id]["roles"]), None)
         if role is None:
             continue                                   # supervisors, warehouse managers and others do not deliver

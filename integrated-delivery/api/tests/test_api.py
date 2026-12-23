@@ -40,7 +40,7 @@ def test_plan_deliver_and_report(api):
 
     figures = api.get("/coverage").json()
     assert figures["combined"]["needs_met"]["delivered"] == 1
-    assert api.post(f"/tasks/{task['id']}/outcome", json={"status": "ADMINISTRATION_SUCCESS"}).status_code == 409   # one result per task
+    assert api.post(f"/tasks/{task['id']}/outcome", json={"status": "ADMINISTRATION_SUCCESS"}).status_code == 409  # one per task
     told = api.get("/telemetry").json()["tasks"]
     assert (told["completed"], told["on_planned_date"]) == (1, 1)
     assert all("latitude" not in v for v in day)
@@ -75,6 +75,7 @@ def test_web_pages_are_served_and_worker_list_has_no_coordinates(api):
 
 def test_access_key_guards_the_api_when_set(api, monkeypatch):
     from dataclasses import replace
+
     from app import main
     monkeypatch.setattr(main, "settings", replace(main.settings, access_key="k-test"))
     assert api.get("/health").status_code == 200
@@ -89,13 +90,15 @@ def test_bad_windows_are_refused_and_reset_is_off_by_default(api):
         assert bad.status_code == 400
     assert post(api, "PRG-SMC").status_code == 201          # planning still works afterwards
     rid = api.get("/requests").json()[0]["id"]
-    assert api.put(f"/requests/{rid}", json={"start_date": "9999-12-30"}, headers={"X-Programme-Id": "PRG-SMC"}).status_code == 400
+    smc = {"X-Programme-Id": "PRG-SMC"}
+    assert api.put(f"/requests/{rid}", json={"start_date": "9999-12-30"}, headers=smc).status_code == 400
     assert api.get("/requests").json()[0]["start_date"] == "2026-12-23"
     assert api.post("/reset").status_code == 403
 
 
 def test_access_key_check_ignores_the_host_header(api, monkeypatch):
     from dataclasses import replace
+
     from app import main
     monkeypatch.setattr(main, "settings", replace(main.settings, access_key="k-test"))
     assert api.get("/tasks", headers={"Host": "x/?"}).status_code in (400, 401)

@@ -32,7 +32,7 @@ def test_the_whole_story(api):
     assert len(programmes) == 3
     assert len({p["hierarchy_type"] for p in programmes.values()}) >= 2
     assert all(p["rules"] and p["boundaries"] for p in programmes.values())
-    smc, itn, polio = programmes["PRG-SMC"], programmes["PRG-ITN"], programmes["PRG-POLIO"]
+    smc, itn = programmes["PRG-SMC"], programmes["PRG-ITN"]
     assert not set(smc["boundaries"]) & set(itn["boundaries"])              # no boundary code in common
 
     # -- 6. Different maps line up: the same cell is known to two programmes under different codes
@@ -95,7 +95,8 @@ def test_the_whole_story(api):
         assert answer["tasks"] == len(mine) and answer["placed"] == sum(t["state"] == "ASSIGNED" for t in mine)
         assert answer["verdict"] == ("DELIVERABLE" if answer["not_placed"] == 0 else "PARTLY_DELIVERABLE")
         assert sum(r["tasks"] for r in answer["reasons"]) == answer["not_placed"]
-        assert Counter(t["reason"] for t in mine if t["state"] == "UNASSIGNED") == {r["reason"]: r["tasks"] for r in answer["reasons"]}
+        unassigned = Counter(t["reason"] for t in mine if t["state"] == "UNASSIGNED")
+        assert unassigned == {r["reason"]: r["tasks"] for r in answer["reasons"]}
     for w in workers.values():
         assert all(n <= w["max_visits_per_day"] for n in w["visits_by_day"].values())
 

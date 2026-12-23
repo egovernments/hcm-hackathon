@@ -1,5 +1,24 @@
+# Logins and local settings
 .env
+.env.*
+!.env.example
+
+# Python
 .venv/
 __pycache__/
 .pytest_cache/
-*.pyc
+.ruff_cache/
+
+# Node and build output
+node_modules/
+dist/
+build/
+coverage/
+
+# Editors, browser-test output and screenshots
+.idea/
+.vscode/
+.playwright-mcp/
+*.png
+*.jpg
+*.gif
