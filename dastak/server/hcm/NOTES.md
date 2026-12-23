@@ -97,7 +97,7 @@ Offline checks run first and need no credentials: database TLS options, the
 it has to be added to `dastak/.env`.
 
 Then live. Phase A is auth, health, the tenant inventory and M5. Phase B is the
-campaign's own configuration and the traps. Phase C writes four of S4's
+campaign's own configuration and the traps. Phase C writes five of S4's
 scripted households and a skip, finds each one again with its per-child
 statuses, and checks the duplicate answer at a door Dastak wrote.
 
@@ -108,14 +108,21 @@ not. It never updates or deletes anything.
 
 ## Status
 
-**An absent child (`BENEFICIARY_ABSENT`) has not been written to the sandbox
-by this check yet.** H10 was added to Phase C on 23 Dec after a phone visit
-with an absent child failed to save four times; the laptop it was added on
-had no HCM credentials, so the live part did not run. Run `npm run test:hcm`
-where `HCM_URL`, `HCM_USERNAME` and `HCM_PASSWORD` are set and read the three
-`h10_child_absent` lines.
+**71 passed, 0 failed** against the sandbox on 23 Dec, with the absent
+household (H10) in Phase C.
 
-**63 passed, 0 failed** against the sandbox on 22 Dec. Writes there can time
+**An absent child is filed as `NOT_ADMINISTERED`, not `BENEFICIARY_ABSENT`.**
+The sandbox names `BENEFICIARY_ABSENT` in its no-resource list, but its task
+model cannot read it: the status arrives as null and the task is refused with
+"status must not be null". That is why a phone visit with an absent child
+failed to save four times on 23 Dec. Check e. (6) asks the sandbox which
+statuses it can read, without writing: `BENEFICIARY_REFUSED`,
+`NOT_ADMINISTERED`, `ADMINISTRATION_FAILED` and `CLOSED_HOUSEHOLD` yes;
+`BENEFICIARY_ABSENT`, `BENEFICIARY_DIED` and `BENEFICIARY_MIGRATED` no. Every
+task now carries `outcome` in its additional fields (delivered, refused,
+absent), which is how an absent child is told apart in HCM.
+
+Earlier: **63 passed, 0 failed** against the sandbox on 22 Dec. Writes there can time
 out; an earlier run that day failed for that reason and passed on a rerun.
 
 The database is used by `/api/health` alone and connects with TLS, certificate
@@ -134,7 +141,7 @@ individuals  →  household  →  members  →  per child under five:
 |---|---|---|---|
 | `delivered` | yes | task `ADMINISTRATION_SUCCESS` | 1 × the band's SPAQ variant |
 | `refused` | yes | task `BENEFICIARY_REFUSED` | **none** |
-| `absent` | yes | task `BENEFICIARY_ABSENT` | **none** |
+| `absent` | yes | task `NOT_ADMINISTERED`, `outcome: absent` in the additional fields | **none** |
 | `referred` | yes | `HFReferral` — **no task at all** | n/a |
 | `not_due` | **no** | nothing. Registered as a member and owes no dose. | n/a |
 

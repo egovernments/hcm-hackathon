@@ -18,8 +18,9 @@ the worst case was 9.0 s in one run and 9.9 s in the other (the four-child
 household both times), against the 8 s target. The prompt grew by about 500
 tokens, all of it cached.
 
-**Not done: the HCM question.** Whether saving an absent child fails against
-the sandbox is still open. See "Dastak confirm failed four times" below.
+**The failed "Dastak confirm" is explained and fixed.** The sandbox cannot
+read the task status `BENEFICIARY_ABSENT`; an absent child is now filed as
+`NOT_ADMINISTERED`. See "Dastak confirm failed four times" below.
 
 **PR #158 is not merged.** The request said it was; GitHub shows it open. The
 brain fixes need the compact answer schema, so this branch merges
@@ -76,27 +77,36 @@ All spoken lines are fixed templates in `config/sops/smc.json`. `contracts/`,
 
 ## "Dastak confirm" failed four times at 15:25
 
-**Not answered.** `npm run test:hcm` now writes and reads back an absent child
-(H10 added to phase C, commit 1a27532), but its live part did not run: this
-laptop's `.env` has no `HCM_URL`, `HCM_USERNAME` or `HCM_PASSWORD`. The offline
-part passes.
+**Cause:** saving a child as `BENEFICIARY_ABSENT` fails against the live
+sandbox, every time. HCM answers HTTP 400, "task.status must not be null".
+The sandbox lists that status in its own no-resource rule, but its task model
+cannot read it, so the status arrives as null.
 
-What can be said from the code:
+**How it was found:** `npm run test:hcm` with the absent household (H10) added
+to phase C reproduced it. A new check, e. (6), then asked the sandbox which
+no-resource statuses it can read, without writing anything:
 
-- An absent child is written exactly like a refused one (beneficiary, then a
-  task with no resources); only the status differs, `BENEFICIARY_ABSENT`. The
-  refused path passes live.
-- `BENEFICIARY_ABSENT` has never been written to the sandbox by this check.
-  The notes say the sandbox itself named it as a valid no-resource status.
-- The server log has the answer: on each failed save it logs the step, HTTP
-  status and code ("visit ... could not be filed to HCM: ...").
+| Readable | Not readable |
+| --- | --- |
+| `BENEFICIARY_REFUSED`, `NOT_ADMINISTERED`, `ADMINISTRATION_FAILED`, `CLOSED_HOUSEHOLD` | `BENEFICIARY_ABSENT`, `BENEFICIARY_DIED`, `BENEFICIARY_MIGRATED` |
 
-To settle it: run `npm run test:hcm` where the HCM credentials are set and
-read the three `h10_child_absent` lines, or read the sandbox log for the
-15:25 visit. No change was made in `server/hcm` beyond the check.
+**Fix** (inside `server/hcm`, own commit with a test): an absent child is
+filed as a `NOT_ADMINISTERED` task with no resources. Every task now also
+carries `outcome` (delivered, refused, absent) in its additional fields, so an
+absent child can be told apart in HCM. Dastak's own record still says absent.
 
-With these fixes that visit would not reach HCM at all: it is blocked until
-the fever answer and an outcome are said.
+**After the fix:** `npm run test:hcm` passes 71 of 71. H10 writes, is found
+again with a `NOT_ADMINISTERED` task and no resources, and a second send
+creates nothing new.
+
+`NOT_ADMINISTERED` was my choice among the four readable statuses: it says a
+dose was not given without saying the family refused or the house was closed.
+If the campaign's reports need absent children under another status, it is
+one line in `TASK_STATUS_BY_LINE` (`server/hcm/write.ts`).
+
+The four failed saves at 15:25 will have left that visit's household, members
+and beneficiary in the sandbox without a task. I did not look for or change
+them.
 
 ## Changes you did not ask for
 
@@ -123,5 +133,6 @@ the fever answer and an outcome are said.
 
 ## Checks
 
-`npm run lint`, `npm run typecheck`, `npm test` pass (241 passed, 2 skipped).
+`npm run lint`, `npm run typecheck`, `npm test` pass (242 passed, 2 skipped).
+`npm run test:hcm` against the sandbox: 71 passed, 0 failed.
 `npm run eval:brain` twice: 15/15, round 2 7/7.
