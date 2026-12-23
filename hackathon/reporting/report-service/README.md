@@ -87,6 +87,10 @@ Assignments (`ScopePort`, implemented by `StaffTableScope` on the analytics stor
 | `report.scope.project-table` | `REPORT_SCOPE_PROJECT_TABLE` | `project_entity` |
 | `report.scope.hierarchy-table` | `REPORT_SCOPE_HIERARCHY_TABLE` | `dm_campaign_hierarchy` |
 | `report.scope.assignment-fixture-file` | `REPORT_SCOPE_ASSIGNMENT_FIXTURE_FILE` | none (no fixture) |
+| `report.scope.retry-after` | `REPORT_SCOPE_RETRY_AFTER` | `PT30S`, sent as `retryAfterSeconds` with `SCOPE_SOURCE_UNAVAILABLE` |
+| `report.scope.cache.refresh-after` | `REPORT_SCOPE_CACHE_REFRESH_AFTER` | `PT5M` |
+| `report.scope.cache.lifetime` | `REPORT_SCOPE_CACHE_LIFETIME` | `PT1H`, longest an entry is served while the source is down |
+| `report.scope.cache.max-entries` | `REPORT_SCOPE_CACHE_MAX_ENTRIES` | `10000` per cache |
 | `report.scope.allow-roleless-assignments` | `REPORT_SCOPE_ALLOW_ROLELESS_ASSIGNMENTS` | `false`; `true` lets a staff row with an empty or unmapped role give its own boundary to a token role of exactly that level |
 
 - Table and column names must be plain identifiers; anything else stops the service.
@@ -106,6 +110,7 @@ Resolution (`ScopeResolver`, DESIGN section 6):
 - The role's level is the scope level; its boundary type names the store column for the later query builder.
 - Narrowing: every requested boundary code must lie on a path whose code at the scope level is one of the scope codes (checked by a scoped query, then again in Java). Any code outside, or unknown, answers `OUT_OF_SCOPE` with `boundaryCode`, `contextId` and `boundaryCount` in `params`. Inside, the scope becomes the requested codes at their own level. Codes at different levels answer `INVALID_REQUEST`.
 - The caller of `narrow` writes the `SCOPE_REFUSED` audit row from those params and its identity. That write is added when the audit repository is merged.
+- Cache: assignments per (tenant, user, campaign) and campaign lists per (tenant, user) are kept in memory. An entry younger than `refresh-after` is served without asking the source. Otherwise the source is asked; if it is down (`ANALYTICS_UNAVAILABLE`), an entry younger than `lifetime` is served, and without one the answer is `SCOPE_SOURCE_UNAVAILABLE` (503) with `params.retryAfterSeconds` from `report.scope.retry-after`. Empty results (no assignment, no campaign) are never cached, so requests for unknown campaigns cannot evict real entries; they are denied each time. The least recently used entry is dropped above `max-entries`. Narrowing is not cached; with the source down it answers `SCOPE_SOURCE_UNAVAILABLE`.
 - `ResolvedScope` can only be built by `ScopeResolver` (package-private constructor). It is the object the analytics client binds tenant, campaign and scope codes from.
 
 ## Analytics store

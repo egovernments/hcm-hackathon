@@ -34,3 +34,8 @@ report:
     hierarchy-table: ${REPORT_SCOPE_HIERARCHY_TABLE:dm_campaign_hierarchy}
     assignment-fixture-file: ${REPORT_SCOPE_ASSIGNMENT_FIXTURE_FILE:}
     allow-roleless-assignments: ${REPORT_SCOPE_ALLOW_ROLELESS_ASSIGNMENTS:false}
+    retry-after: ${REPORT_SCOPE_RETRY_AFTER:PT30S}
+    cache:
+      refresh-after: ${REPORT_SCOPE_CACHE_REFRESH_AFTER:PT5M}
+      lifetime: ${REPORT_SCOPE_CACHE_LIFETIME:PT1H}
+      max-entries: ${REPORT_SCOPE_CACHE_MAX_ENTRIES:10000}

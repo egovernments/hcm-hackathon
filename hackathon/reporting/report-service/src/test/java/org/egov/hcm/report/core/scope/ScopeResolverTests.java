@@ -42,8 +42,8 @@ class ScopeResolverTests {
     static final ClickHouseAnalyticsStore STORE = AnalyticsTestStore.store(Duration.ofSeconds(10), 1000);
     static final StaffTableScope STAFF = new StaffTableScope(STORE, CONFIG, "project_staff_entity", "user_id", "project_entity",
             "dm_campaign_hierarchy", "src/test/resources/fixtures/assignment-fixture.json");
-    static final ScopeResolver RESOLVER = new ScopeResolver(STAFF, CONFIG, false);
-    static final ScopeResolver ROLELESS = new ScopeResolver(STAFF, CONFIG, true);
+    static final ScopeResolver RESOLVER = new ScopeResolver(STAFF, CONFIG, false, Duration.ZERO, Duration.ZERO, 100, Duration.ofSeconds(30));
+    static final ScopeResolver ROLELESS = new ScopeResolver(STAFF, CONFIG, true, Duration.ZERO, Duration.ZERO, 100, Duration.ofSeconds(30));
 
     static String user(int n) {
         return "00000000-0000-4000-8000-%012d".formatted(n);
