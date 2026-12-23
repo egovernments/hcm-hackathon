@@ -24,14 +24,14 @@ var globalConfigs = (function () {
     HCM_CONSOLE_URL: "/console",
     // Partners sign in with Google. A client id is public, not a secret; the calendar service must accept the same one.
     GOOGLE_CLIENT_ID: "209993281405-kg29dk40kea3g8vgpmep5fvm81kbh4l4.apps.googleusercontent.com",
-    // The chat (assistant/). Empty: no chat on the page.
-    ASSISTANT_URL: "https://assistant-exceptionhandlers.hack.digit.org/assistant",
+    // The chat, Kalenda (assistant/). The console's nginx sends /kalenda/ to it. Empty: no chat on the page.
+    ASSISTANT_URL: "/kalenda",
 
     // --- Telemetry: no Google Analytics on the sandbox ---
     GA_MEASUREMENT_ID: "",
     TELEMETRY_REQUIRE_CONSENT: true,
     // Website counts for the usage page (assistant/): no cookie, no visitor id.
-    TELEMETRY_BACKEND_URL: "https://assistant-exceptionhandlers.hack.digit.org/usage/v1/website",
+    TELEMETRY_BACKEND_URL: "/kalenda/dashboard/v1/website",
     TELEMETRY_DEBUG: false,
   };
 

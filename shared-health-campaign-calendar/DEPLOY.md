@@ -6,7 +6,7 @@ Each service's public address is `https://<service>-exceptionhandlers.hack.digit
 
 | Service | Folder | Path on its public address | From other services |
 |---|---|---|---|
-| `console` | `console/` | `/console/`, and the shared calendar view at `/shared-calendar/` | `http://console:8080` |
+| `console` | `console/` | `/console/`, the shared calendar view at `/shared-calendar/`, Kalenda (the chat) at `/kalenda/` and its usage dashboard at `/kalenda/dashboard/` | `http://console:8080` |
 | `calendar` | `Backend/campaign-calendar-service/` | `/campaign-calendar/` (health: `/campaign-calendar/actuator/health`) | `http://calendar:8080` |
 | `assistant` | `assistant/` | `/assistant/` (health: `/assistant/v1/health`) and the usage page `/usage/` | `http://assistant:8080` |
 | `calendar-db` | stock image `postgres:15-alpine` | none (database only) | `calendar-db:5432` |
@@ -25,7 +25,7 @@ ssh hcm-sandbox 'hack-deploy calendar-db --image postgres:15-alpine --port 5432 
 - The database has no permanent disk: a restart of `calendar-db` empties it, and the next start of `calendar` creates the tables and demo data again (Flyway). After restarting `calendar-db`, redeploy `calendar`.
 - Deploy `calendar-db` before `calendar`.
 
-**Assistant** (`assistant`: the chat on the calendar page, and the usage page):
+**Assistant** (`assistant`, Shivam's service: Kalenda, the chat on the calendar page, and its usage dashboard). People reach it through the console's address, at `/kalenda/` and `/kalenda/dashboard/`:
 
 ```bash
 ./deploy.sh secrets assistant assistant     # once: sends assistant/.env.sandbox (below)
@@ -45,7 +45,10 @@ USAGE_KEY=<an access code for the usage page>
 ANTHROPIC_API_KEY=<the Claude key; without it only plain English questions are answered>
 ```
 
-- The website finds it through `ASSISTANT_URL` in `console/shared-calendar/globalConfigs.js`. The browser calls it directly, so nginx has no route for it and the console starts and works without it: the chat button then does not appear. Empty `ASSISTANT_URL` switches the chat off.
+- On the sandbox its settings were made on the server in `~/secrets/assistant.env` (the `USAGE_KEY` access code was generated there: read it with `./deploy.sh ssh`, never copy it into git or chat). Its `ANTHROPIC_API_KEY` is the team's Claude key (it was copied there from a laptop's `.env` without being shown), so Claude answers the chat; after `ASSISTANT_DAILY_CENTS` (100, one dollar) in a day it answers without AI. Without the key it answers only short English questions. It also sets `CALENDAR_URL`, `CALENDAR_ADD_URL` and `HCM_CONSOLE_URL` (the buttons under answers), and no `REACH_OUT_EMAIL`, so "Reach out to us" is not shown.
+- **The sandbox always sets `HCM_URL`** and does not let a service change it, and the assistant refuses to start when `HCM_URL` and `CALENDAR_SERVICE_URL` are both set. `assistant.env` therefore has `NODE_OPTIONS=--import=data:text/javascript;base64,ZGVsZXRlIHByb2Nlc3MuZW52LkhDTV9VUkw7` (decoded: `delete process.env.HCM_URL;`), which removes it before the app reads its settings.
+- The console's nginx sends `/kalenda/` to the assistant's `/assistant/`, and `/kalenda/dashboard/` to its `/usage/` (rewriting the dashboard's `/assistant/...` file addresses to `/kalenda/...`). `ASSISTANT_URL` in `console/shared-calendar/globalConfigs.js` is `/kalenda`, and `TELEMETRY_BACKEND_URL` is `/kalenda/dashboard/v1/website`, so the browser stays on the console's address. Empty `ASSISTANT_URL` switches the chat off.
+- nginx looks up `assistant` once, at start-up, like `calendar`: deploy `assistant` before `console`, or the console does not start.
 - It only reads the calendar. Its own file (questions with personal details removed, ratings, usage counts) is lost on a redeploy.
 - The first `console` deploy with the chat needs `./console/build-shared-calendar.sh` again.
 

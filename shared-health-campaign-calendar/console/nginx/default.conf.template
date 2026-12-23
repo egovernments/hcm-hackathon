@@ -1,4 +1,4 @@
-# The calendar service must exist when this starts: nginx looks up its name once, at start-up.
+# The calendar and assistant services must exist when this starts: nginx looks up their names once, at start-up.
 server {
     listen ${PORT};
     server_name _;
@@ -68,6 +68,33 @@ server {
         add_header X-Frame-Options "SAMEORIGIN" always;
         add_header X-Content-Type-Options "nosniff" always;
         try_files $uri $uri/ /shared-calendar/index.html;
+    }
+
+    # Kalenda, the calendar's helper (assistant/, the chat service): /kalenda/x -> ${ASSISTANT_SERVICE_URL}/assistant/x.
+    # Its own page is /kalenda/, and the shared calendar view loads the chat from here
+    # (ASSISTANT_URL "/kalenda" in console/shared-calendar/globalConfigs.js), so the browser stays on this host.
+    location = /kalenda { return 301 /kalenda/; }
+    location /kalenda/ {
+        proxy_pass ${ASSISTANT_SERVICE_URL}/assistant/;
+        proxy_redirect /assistant/ /kalenda/;
+        proxy_buffering off;              # answers come line by line while they are written
+        proxy_read_timeout 60s;
+    }
+
+    # Kalenda's usage dashboard: /kalenda/dashboard/x -> ${ASSISTANT_SERVICE_URL}/usage/x (access code needed).
+    # Its page loads shared files from /assistant/... and ../assistant/...; they are rewritten to /kalenda/...
+    # so they come through the route above.
+    location = /kalenda/dashboard { return 301 /kalenda/dashboard/; }
+    location /kalenda/dashboard/ {
+        proxy_pass ${ASSISTANT_SERVICE_URL}/usage/;
+        proxy_redirect /usage/ /kalenda/dashboard/;
+        proxy_set_header Accept-Encoding "";   # the rewrite needs uncompressed answers
+        sub_filter_types text/css application/javascript text/javascript;
+        sub_filter_once off;
+        sub_filter '../assistant/' '/kalenda/';
+        sub_filter "'/assistant/" "'/kalenda/";
+        sub_filter '"/assistant/' '"/kalenda/';
+        proxy_read_timeout 60s;
     }
 
     # The calendar backend (campaign-calendar-service). Its own context path is /campaign-calendar,
