@@ -599,6 +599,14 @@ class DatasetOut(_FromRow):
     loaded_at: datetime
 
 
+class WithoutPastDataOut(_FromRow):
+    location_id: str
+    name: str
+    health_area: str
+    boundary_code: str | None  # empty: HCM does not have this village
+    population: float | None
+
+
 class ComparisonOut(_FromRow):
     source: str
     data_year: int

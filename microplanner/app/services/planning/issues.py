@@ -19,9 +19,11 @@ from app.adapters.db.models import (
 )
 from app.domain.profile import RateCheck
 from app.services.buildings.checks import check_buildings
+from app.services.calculation.numbers import NO_CODE
 from app.services.issues.commands import NOT_CALCULATED, NewIssue, raise_issue, sync_issues
 from app.services.issues.wording import finding_key, some
 from app.services.outside_data.checks import check_sources
+from app.services.outside_data.file_positions import check_file_positions
 from app.services.planning.fields import LEVELS_WITH_NUMBERS, PlanFields
 from app.services.planning.last_places import close_answered
 from app.services.planning.positions import follow_villages
@@ -36,13 +38,14 @@ BAD_POINT = "point_unusable"
 NOT_POSITIVE = "population_not_positive"
 FILE_RATE = "file_rate_differs"
 TRANSPORT = "transport_suggestion"
+ASSUMED = "default_value_used"
 EMPTY_SITE = "site_without_villages"
 OLD_DISTANCE = "distance_to_old_site"
 # Raised once by a rebuild; only the user closes them.
 LOST = "user_numbers_lost"
 LOST_CHANGES = "user_changes_lost"
 TREE_RULES = (DUPLICATE, SITE_VALUES, BAD_POINT)
-NUMBER_RULES = (NOT_POSITIVE, NOT_CALCULATED, FILE_RATE, TRANSPORT, EMPTY_SITE, OLD_DISTANCE)
+NUMBER_RULES = (NOT_POSITIVE, NOT_CALCULATED, FILE_RATE, TRANSPORT, ASSUMED, EMPTY_SITE, OLD_DISTANCE)
 
 DISTANCE = "distance_to_site_km"
 KEPT_IN_EVIDENCE = 100
@@ -188,11 +191,13 @@ def check_numbers(session: Session, microplan_id: str, fields: PlanFields, rates
         *_not_positive(session, microplan_id),
         *_not_calculated(session, microplan_id, fields),
         *(i for check in fields.profile.rate_checks for i in _file_rate(session, microplan_id, check, rates)),
+        *_assumed(session, microplan_id, fields),
         *_transport(session, microplan_id, fields, rates),
         *_empty_sites(session, microplan_id),
         *_old_distances(session, microplan_id),
     ]
     sync_issues(session, microplan_id, found, rules=NUMBER_RULES)
+    check_file_positions(session, microplan_id)
     check_sources(session, microplan_id)
     follow_villages(session, microplan_id)
     close_answered(session, microplan_id)
@@ -371,6 +376,52 @@ def _file_rate(session: Session, microplan_id: str, check: RateCheck, rates: Rat
             suggested_fix={"command": "set_assumption", "key": check.rate, "value": fits},
         )
     ]
+
+
+def _assumed(session: Session, microplan_id: str, fields: PlanFields) -> list[NewIssue]:
+    """The file says nothing the plan can calculate with, so the template's default counts: say so."""
+    found = []
+    for field, column in fields.from_file(LocationLevel.SITE).items():
+        if column.default is None:
+            continue
+        stmt = (
+            select(Location.id, Location.name, LocationValue.file_value, LocationValue.flags)
+            .join(LocationValue, and_(LocationValue.location_id == Location.id, LocationValue.field == field))
+            .where(
+                Location.microplan_id == microplan_id,
+                Location.level == LocationLevel.SITE,
+                Location.added_by.is_(None),
+                LocationValue.updated_by.is_(None),
+                _has_villages(),
+            )
+            .order_by(Location.name, Location.id)
+        )
+        sites = session.execute(stmt).all()
+        assumed = [(id_, name, text) for id_, name, text, flags in sites if text is None or NO_CODE in flags]
+        if not assumed:
+            continue
+        label = field.replace("_", " ")
+        names = [f'{name} ("{text}")' if text else name for _, name, text in assumed]
+        found.append(
+            NewIssue(
+                # No file has it for any site: that is how this campaign plans, not a hole in the data.
+                type=IssueType.INFO if len(assumed) == len(sites) else IssueType.PROBLEM,
+                severity=IssueSeverity.INFO if len(assumed) == len(sites) else IssueSeverity.WARNING,
+                rule=ASSUMED,
+                message=(
+                    f"{len(assumed)} site(s) have no {label} that the plan knows, so {column.default} is "
+                    f"assumed: {some(names)}. Set the right one for each."
+                ),
+                dedupe_key=finding_key(ASSUMED, (f"{field}:{id_}" for id_, *_ in assumed)),
+                field=field,
+                evidence={
+                    "site_count": len(assumed),
+                    "assumed": column.default,
+                    "location_ids": [id_ for id_, *_ in assumed][:KEPT_IN_EVIDENCE],
+                },
+            )
+        )
+    return found
 
 
 def _transport(session: Session, microplan_id: str, fields: PlanFields, rates: RateBook) -> list[NewIssue]:

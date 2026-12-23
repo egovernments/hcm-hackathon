@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import hashlib
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from functools import cached_property
 from itertools import product
@@ -19,6 +19,7 @@ from typing import Any, Protocol
 
 import numpy as np
 import rasterio
+import rasterio.features
 from numpy.typing import NDArray
 from rasterio.errors import RasterioError
 from rasterio.windows import Window
@@ -30,6 +31,7 @@ METRES_PER_DEGREE = 111_320  # of latitude, and of longitude at the equator
 WGS84 = 4326
 
 Point = tuple[float, float]  # latitude, longitude
+Outline = Mapping[str, Any]  # a GeoJSON geometry
 Floats = NDArray[np.float64]
 
 
@@ -48,8 +50,14 @@ class PopulationGrid(Protocol):
     def sha256(self) -> str:
         """Fingerprint of the file, to say later which data a plan was compared with."""
 
-    def people_near(self, points: Sequence[Point], radius_km: float) -> list[Near]:
-        """One answer per point. A square counts once: for the nearest point within the radius."""
+    def people_near(
+        self, points: Sequence[Point], radius_km: float, outlines: Sequence[Outline] = ()
+    ) -> list[Near]:
+        """One answer per point, then one per outline (GeoJSON geometry).
+
+        A square counts once: for the outline that covers it (the last one, if there are several), else for
+        the nearest point within the radius.
+        """
 
 
 class RasterGrid:
@@ -64,8 +72,11 @@ class RasterGrid:
         with self._path.open("rb") as file:
             return hashlib.file_digest(file, "sha256").hexdigest()
 
-    def people_near(self, points: Sequence[Point], radius_km: float) -> list[Near]:
-        people, squares = np.zeros(len(points)), np.zeros(len(points), dtype=np.int64)
+    def people_near(
+        self, points: Sequence[Point], radius_km: float, outlines: Sequence[Outline] = ()
+    ) -> list[Near]:
+        answers = len(points) + len(outlines)
+        people, squares = np.zeros(answers), np.zeros(answers, dtype=np.int64)
         # Opened for each call: a rasterio dataset can't be shared by threads.
         with rasterio.open(self._path) as grid:
             areas = [_Surroundings.of(point, radius_km * 1000, grid) for point in points]
@@ -73,15 +84,27 @@ class RasterGrid:
             for index, area in enumerate(areas):
                 for tile in area.tiles():
                     by_tile[tile].append(index)
-            for (tile_row, tile_col), inside in by_tile.items():
+            shapes_by_tile: dict[tuple[int, int], list[int]] = defaultdict(list)
+            for index, outline in enumerate(outlines):
+                for tile in _tiles_of(outline, grid):
+                    shapes_by_tile[tile].append(index)
+            for tile_row, tile_col in sorted(by_tile.keys() | shapes_by_tile.keys()):
+                inside, shapes = by_tile[tile_row, tile_col], shapes_by_tile[tile_row, tile_col]
                 top, left = tile_row * TILE, tile_col * TILE
                 window = Window(left, top, min(TILE, grid.width - left), min(TILE, grid.height - top))
                 values = _people(grid.read(1, window=window, masked=True))
                 nearest = _nearest(values.shape, top, left, [(i, areas[i]) for i in inside])
+                if shapes:
+                    covering = _covering(
+                        values.shape,
+                        grid.window_transform(window),
+                        [(outlines[i], len(points) + i) for i in shapes],
+                    )
+                    nearest = np.where(covering >= 0, covering, nearest)
                 counted = (nearest >= 0) & (values > 0)  # some grids mark water with a negative number
                 owners = nearest[counted]
-                people += np.bincount(owners, weights=values[counted], minlength=len(points))
-                squares += np.bincount(owners, minlength=len(points))
+                people += np.bincount(owners, weights=values[counted], minlength=answers)
+                squares += np.bincount(owners, minlength=answers)
         return [Near(float(p), int(n)) for p, n in zip(people, squares, strict=True)]
 
 
@@ -116,6 +139,29 @@ class _Surroundings:
         rows = range(self.first_row // TILE, (self.first_row + len(self.north) - 1) // TILE + 1)
         cols = range(self.first_col // TILE, (self.first_col + len(self.east) - 1) // TILE + 1)
         return list(product(rows, cols)) if len(self.north) and len(self.east) else []
+
+
+def _tiles_of(outline: Outline, grid: Any) -> list[tuple[int, int]]:
+    """The tiles its box touches, as far as the grid has them."""
+    west, south, east, north = rasterio.features.bounds(outline)
+    top, left = grid.index(west, north)
+    bottom, right = grid.index(east, south)
+    if bottom < 0 or right < 0 or top >= grid.height or left >= grid.width:
+        return []
+    rows = range(max(top, 0) // TILE, min(bottom, grid.height - 1) // TILE + 1)
+    cols = range(max(left, 0) // TILE, min(right, grid.width - 1) // TILE + 1)
+    return list(product(rows, cols))
+
+
+def _covering(
+    shape: tuple[int, ...], transform: Any, outlines: list[tuple[Outline, int]]
+) -> NDArray[np.int64]:
+    """For each square of the tile the outline it touches, or -1. An outline follows the houses closely, so a
+    square is rarely inside with its middle."""
+    covering: NDArray[np.int64] = rasterio.features.rasterize(
+        outlines, out_shape=shape, transform=transform, fill=-1, all_touched=True, dtype="int32"
+    ).astype(np.int64)
+    return covering
 
 
 def _around(middle: float, reach: float, size: int) -> range:

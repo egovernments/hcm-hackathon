@@ -109,6 +109,10 @@ def _run(
             add_site(session, plan_id, actor, NewSite(**values), reason=reason, issue_id=issue.id)
         case "set_position":
             set_positions(session, plan_id, actor, [_placement(fix, reason, issue.id)])
+        case "set_positions":
+            set_positions(
+                session, plan_id, actor, [_placement(p, reason, issue.id) for p in values["positions"]]
+            )
         case "move_settlement":
             move_settlement(session, plan_id, actor, **values, reason=reason, issue_id=issue.id)
         case _:

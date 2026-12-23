@@ -14,6 +14,7 @@ from sqlalchemy import bindparam, func, select, update
 from sqlalchemy.orm import Session, aliased
 
 from app.adapters.db.models import (
+    BoundaryMatchStatus,
     IssueSeverity,
     IssueType,
     Location,
@@ -24,9 +25,12 @@ from app.adapters.db.models import (
     ReferenceSource,
     ReferenceValue,
 )
+from app.adapters.hcm.boundary import BoundaryNode
 from app.core.config import get_settings
+from app.services.boundary_matching.names import SETTLEMENT, Pool, match_name
 from app.services.issues.commands import NewIssue, sync_issues
 from app.services.issues.wording import SHOWN, some
+from app.services.mapping.issues import uncounted_villages
 from app.services.outside_data.compare import POPULATION
 from app.services.planning.store import as_number
 
@@ -94,7 +98,7 @@ def check_sources(session: Session, microplan_id: str) -> None:
     if said:
         place_villages(session, microplan_id)
         ours = _ours(session, microplan_id)
-        found = _issues(said, ours)
+        found = _issues(said, ours, _in_file_uncounted(session, microplan_id, said, ours))
         _save_gaps(session, said, ours)
     sync_issues(session, microplan_id, found, rules=RULES)
 
@@ -221,7 +225,24 @@ def _save_gaps(session: Session, said: list[_Said], ours: dict[str, _Place]) -> 
 
 
 # ---------------------------------------------------------------- issues
-def _issues(said: list[_Said], ours: dict[str, _Place]) -> list[NewIssue]:
+def _in_file_uncounted(
+    session: Session, microplan_id: str, said: list[_Said], ours: dict[str, _Place]
+) -> dict[str, int]:
+    """HCM code -> row of the file, for villages the file has without a number of people."""
+    missing = [s for s in said if s.source is ReferenceSource.GOLDEN_SET and s.code not in ours]
+    if not missing:
+        return {}
+    pool = Pool((BoundaryNode(code=s.code, name=s.name, level=SETTLEMENT) for s in missing), SETTLEMENT)
+    auto = get_settings().boundary_auto_match
+    rows = {}
+    for name, row in uncounted_villages(session, microplan_id).items():
+        match = match_name(name, pool, auto=auto, suggest=auto)
+        if match.status is BoundaryMatchStatus.MATCHED:
+            rows[match.candidates[0].node.code] = row
+    return rows
+
+
+def _issues(said: list[_Said], ours: dict[str, _Place], uncounted: dict[str, int]) -> list[NewIssue]:
     limit = get_settings().source_gap_percent
     golden = [s for s in said if s.source is ReferenceSource.GOLDEN_SET]
     missing: dict[str | None, list[_Said]] = defaultdict(list)  # by health area
@@ -237,7 +258,7 @@ def _issues(said: list[_Said], ours: dict[str, _Place]) -> list[NewIssue]:
         if area is None:
             found.append(_area_missing(villages))
         else:
-            found += [_village_missing(s, area) for s in villages]
+            found += [_village_missing(s, area, uncounted.get(s.code)) for s in villages]
     for s in said:
         area = ours.get(s.code)
         if s.source is ReferenceSource.WORLDPOP and area and abs(_gap(s, area) or 0) > limit:
@@ -276,14 +297,22 @@ def _village_gap(s: _Said, place: _Place, limit: float) -> NewIssue:
     )
 
 
-def _village_missing(s: _Said, area: _Place) -> NewIssue:
+def _village_missing(s: _Said, area: _Place, row: int | None) -> NewIssue:
+    """``row``: where the file has it, without a number of people."""
     site_id, site_name = _site_for(s, area)
-    message = (
-        f"{s.name} ({s.detail['health_area']}): {_count(s.value)} people registered in {s.year}, but the "
-        f"plan does not have it. Accept to add it, served by {site_name}."
-    )
+    where, registered = f"{s.name} ({s.detail['health_area']})", f"{_count(s.value)} people registered"
+    if row is not None:
+        message = (
+            f"{where}: row {row} of the file has no population for it. {registered} in {s.year}. "
+            f"Accept to add it with this number, served by {site_name}."
+        )
+    else:
+        message = (
+            f"{where}: {registered} in {s.year}, but the plan does not have it. "
+            f"Accept to add it, served by {site_name}."
+        )
     unknown = [v.name for v in area.villages if v.code is None]
-    if unknown:
+    if unknown and row is None:
         # The same village under another name would be counted twice.
         message += f" First make sure that it is not one of these, which HCM does not know: {some(unknown)}."
     return NewIssue(
@@ -294,7 +323,8 @@ def _village_missing(s: _Said, area: _Place) -> NewIssue:
         dedupe_key=f"{MISSING}:{s.code}",
         location_id=area.location_id,
         field=POPULATION,
-        evidence=_evidence(s, None, None, None) | {"boundary_code": s.code, "not_in_hcm": unknown},
+        evidence=_evidence(s, None, None, None)
+        | {"boundary_code": s.code, "not_in_hcm": unknown, "row_in_file": row},
         suggested_fix={
             "command": "add_settlement",
             "name": s.name,
