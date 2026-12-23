@@ -1,7 +1,7 @@
 # hcm_analytics_deploy: single-container Airflow for the HCM analytics DAGs
 
 This folder runs [`../dags/hcm_analytics`](../dags/hcm_analytics) in one container:
-- Airflow 3.0.6, LocalExecutor, SQLite metadata.
+- Airflow 3.0.6, LocalExecutor (3 tasks at a time, one per DAG), SQLite metadata.
 - No persistent volume.
 
 It was built for the HCM hackathon sandbox, but nothing in it is specific to that sandbox except the
@@ -20,7 +20,8 @@ deploy command on the last line of `build.sh`.
 
 | | Taken from |
 |---|---|
-| `stage/dags` | `egovernments/health-campaign-services`, branch `airflow-godeep`, pinned commit (`UPSTREAM_DAGS_SHA`), with `hcm_analytics.patch` applied; plus `../dags/hcm_analytics` without its tests |
+| `stage/dags` | `egovernments/health-campaign-services`, branch `airflow-godeep`, pinned commit (`UPSTREAM_DAGS_SHA`), with `hcm_analytics.patch` applied; plus `../dags/hcm_analytics` without its tests, and the supervisor next-best-action DAG `../dags/supervisor_next_best_action*` |
+| `stage/insights-engine` | `../../../insights-engine` (the engine that DAG runs), without tests and docs |
 | `stage/ddl` | `prerna-egov/Kafka-Postgres-Health-Analytics` `ClickHouse_ddl`, branch `itn-KPIs-new`, pinned commit (`UPSTREAM_DDL_SHA`); plus `./ddl` |
 
 Upstream files are fetched by commit, so every build gets the same content. To move to a newer upstream,
@@ -57,8 +58,16 @@ are git-ignored.
 
 ```
 cd utilities/airflow-dags/hcm_analytics_deploy
-bash build.sh
+AIRFLOW_ENV_FILE=<path> bash build.sh     # AIRFLOW_ENV_FILE optional: runtime settings, never committed
 ```
+
+`AIRFLOW_ENV_FILE` holds the settings of `supervisor_next_best_action_daily`
+(see `../dags/supervisor_next_best_action/.env.example`). Without them that DAG's tasks fail with
+"setting X is missing"; the pipeline DAGs do not need them.
+
+To resize ClickHouse on a stack without a persistent volume, pause the pipeline DAGs, run DAG
+`clickhouse_dump` (copies every table, view, user and row policy into this container, each file checked by
+parsing it back), redeploy ClickHouse, then run `clickhouse_restore`. A redeploy of Airflow deletes the dump.
 
 After a redeploy, the first manual trigger can fail in `ensure_schema` without a log, because the
 executor is still starting. Trigger it again.
