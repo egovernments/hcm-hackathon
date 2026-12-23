@@ -276,6 +276,7 @@ fieldset.fw-field { border: 0; padding: 0; margin: 0 0 14px; }
 .fw-notice.warn { background: var(--fw-warn-bg); border-color: var(--fw-warn-line); color: var(--fw-warn-ink); }
 .fw-notice.error { background: var(--fw-error-bg); border-color: var(--fw-error); color: var(--fw-error); }
 .fw-notice.success { background: var(--fw-success-bg); border-color: var(--fw-success); color: var(--fw-success); }
+.fw-flush > .fw-notice { margin: 12px 16px 16px; } /* a flush card has no padding of its own */
 .fw-notice b { display: block; }
 .fw-notice p:last-child { margin-bottom: 0; }
 .fw-empty { text-align: center; color: var(--fw-ink-2); padding: 28px 12px; }
