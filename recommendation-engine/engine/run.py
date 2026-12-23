@@ -1,6 +1,7 @@
 """python -m engine.run --from 2026-02-12 --to 2026-02-14 [--rules file.json] [--as-of-time 18:00]
-       [--ai-model claude-opus-5-6 --ai-facility CODE --ai-facility CODE --max-calls 3]
+       [--ai-model claude-opus-5-6 --ai-facility CODE --ai-facility CODE --max-calls 3] [--learn-model claude-opus-5-6]
 Without --rules the rules come from MDMS. Without --ai-model no AI call is made and every row has the standard action.
+With --learn-model the AI first changes this campaign's rules in MDMS from the feedback of the days before (engine/learn.py); then the list is made with the new rules.
 Settings: CH_* (campaign data, read-only), NBA_PG (our tables), MDMS_URL or HCM_* (rules), ANTHROPIC_API_KEY."""
 import argparse
 import hashlib
@@ -16,7 +17,8 @@ from zoneinfo import ZoneInfo
 
 import psycopg
 
-from . import ai, evaluate, facts, feedback, ruleset, store
+from . import ai, evaluate, facts, feedback, learn, ruleset, store
+from .mdms import Mdms
 
 
 def run_day(source, results, rules, rules_source, day, as_of=None, model=None, ai_facilities=(), budget=None, client=None) -> dict:
@@ -67,15 +69,23 @@ def main():
     a.add_argument("--campaign", default=os.environ.get("NBA_CAMPAIGN"))
     a.add_argument("--as-of-time", help="HH:MM local: use only records that had arrived by then on each day")
     a.add_argument("--ai-model", choices=list(ai.PRICE)); a.add_argument("--ai-facility", action="append", default=[])
-    a.add_argument("--max-calls", type=int, default=3)
+    a.add_argument("--max-calls", type=int, default=3); a.add_argument("--learn-model", choices=list(ai.PRICE))
     a = a.parse_args()
     if not a.rules and not a.campaign:
         sys.exit("--campaign (or NBA_CAMPAIGN) is needed")
+    if a.learn_model and a.rules:
+        sys.exit("--learn-model needs the rules in MDMS")
     rules = ruleset.from_file(a.rules) if a.rules else ruleset.from_mdms(a.campaign)
     d, budget = date.fromisoformat(a.start), [a.max_calls]
     with store.connect() as pg:
         store.setup(pg)
         while d <= date.fromisoformat(a.to):
+            if a.learn_model:
+                try:
+                    print("rules:", json.dumps(learn.learn(Mdms(), pg, a.campaign, d.isoformat(), a.learn_model, ai.client), ensure_ascii=False), flush=True)
+                except Exception as e:              # the evening list comes first: go on with the rules as they are, and say it
+                    print("rules NOT changed:", type(e).__name__, e, file=sys.stderr, flush=True)
+                rules = ruleset.from_mdms(a.campaign)
             print(run_day(facts.ClickHouse(), store.Results(pg), rules, "file" if a.rules else "mdms", d.isoformat(), f"{d} {a.as_of_time}:00" if a.as_of_time else None,
                           a.ai_model, set(a.ai_facility), budget, ai.client), flush=True)
             d += timedelta(days=1)

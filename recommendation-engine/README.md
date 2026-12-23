@@ -3,9 +3,11 @@
 Every evening it reads the campaign data, applies the campaign's rules, lets the AI improve the plan, and gives each health facility supervisor a short ranked list for tomorrow.
 
 ```
-ClickHouse (campaign data) -> rules from MDMS -> penalty from earlier feedback -> AI -> our ClickHouse -> Superset
-                                                                                              -> Kafka -> app service -> APK
-supervisor's feedback and reason -> app service -> Postgres -> penalty and AI of the next day
+17:00 job: rules of the campaign (MDMS) -> queries on ClickHouse -> penalty and AI -> Postgres -> Superset
+                                                                                               -> app service -> APK
+supervisor accepts, changes or rejects -> app service -> Postgres -> penalty of the next day
+                                                                  -> AI changes the campaign's own rules in MDMS
+                                                                  -> AI suggests changes to the default rules -> dashboard -> campaign manager
 ```
 
 | Step | File |
@@ -16,7 +18,10 @@ supervisor's feedback and reason -> app service -> Postgres -> penalty and AI of
 | Priority of each problem, penalty and score of each plan | `engine/score.py`, `engine/feedback.py` |
 | Find the cause, choose the plan, set severity and order | `engine/evaluate.py` |
 | AI: one call per facility. Code checks every number, place and team in the answer; if the check fails, the plan from the rules stays | `engine/ai.py` |
-| Save, send to Kafka, serve the app | `engine/store.py`, `engine/publish.py`, `engine/app_api.py` |
+| Save in Postgres, serve the app | `engine/store.py`, `engine/postgres_tables.sql`, `engine/app_api.py` |
+| Learn from the feedback: change the campaign's rules, suggest changes to the default rules | `engine/learn.py` |
+
+Postgres is the only place where our results are kept. Nothing is copied to ClickHouse or Kafka, so the dashboard, the app and the penalty always read the same rows. ClickHouse holds the campaign data and is only read.
 
 ## Priority and penalty
 
@@ -37,11 +42,25 @@ penalty of a plan     = 10 x (1 - suitability) + shown again (0, 2 or 5) + wrong
 - The plan with the best score is used. Problems of one severity are sorted by score. Without feedback every plan has the same suitability (0.8), so the rules decide.
 - Only the reason `UNSUITABLE_ACTION` counts against a plan. `NO_RESOURCES` leaves the plan out for one day, `WRONG_TIME` costs points for one day. The points for "shown again" and "wrong time" are not used for critical problems. The AI sees all reasons.
 - A plan is left out when its own facility just rejected it as unsuitable, or when suitability falls below 0.5. If no other plan fits, it stays with a warning for the AI, so a problem is never hidden.
-- Feedback never changes the rules, the severity, the priority or that day's list. A plan with a new text in MDMS starts without a penalty.
+- Feedback never changes that day's list, and a supervisor cannot change a rule. A plan with a new text in MDMS starts without a penalty.
 - `effect` and `teamHours` are first guesses. The campaign experts must approve them.
 - Not used from the specification: the choice between phone and dashboard (nothing records who viewed what), sharing extra teams between facilities (the data has staff and attendance, but we have not found which team is free), and its waiting time of 20 answers in 5 days with at most 0.05 change a day (a campaign here is only 4 days).
 
 The AI gets no names, logins or GPS points. Workers are "Team A", "Team B". Phone numbers and mail addresses are removed from the supervisors' texts.
+
+## How the rules learn
+
+With `--learn-model` the job first reads what supervisors said about the lists of the days before, and one AI call per campaign proposes changes. The code decides what is allowed:
+
+- A rule needs at least 5 answers from 3 facilities since its last change. At most 3 changes a day, and only once a day.
+- The AI changes only the severity and the action. It never changes a limit and never switches a rule off, so an alert can become less important, but supervisors cannot make it disappear by rejecting it.
+- Severity moves one step at a time and stays at most one step from the default of the campaign type. Only people give or take away `critical`.
+- A new plan text has no new numbers, no new placeholders, no phone numbers or links, and says nothing new about medicine.
+- What the campaign manager set after an AI change is never changed again. If the manager edits the rules at the same moment, the AI change is dropped.
+
+Each change is used at once: it is a new version of the campaign's record in MDMS, with the reason in `changeNote`. The console shows the new severity and action already filled in, and the campaign manager can change them. Postgres (`nba.rule_change`) keeps the old value, the new value and the number of answers.
+
+The default rules of a campaign type are never changed by the AI. AI changes that are in force in a campaign become suggestions (`nba.rule_suggestion`). When the campaign manager takes one over into the default rules, it disappears from the list.
 
 ## Run
 
@@ -50,8 +69,10 @@ pip install -r requirements.txt
 python mdms/load_rules.py                                   # local MDMS only (MDMS_URL)
 python -m engine.autofill                                   # waits for new campaigns
 python -m engine.app_api                                    # http://127.0.0.1:8095/docs
-python -m engine.run --campaign NUMBER --from 2026-02-14 --to 2026-02-14 [--ai-model claude-opus-5-6 --ai-facility CODE --max-calls 3]
-python -m pytest tests                                      # needs NBA_PG; also KAFKA_BOOTSTRAP for the Kafka test
+python -m engine.run --campaign NUMBER --from 2026-02-14 --to 2026-02-14 [--ai-model claude-opus-5-6 --ai-facility CODE --max-calls 3] [--learn-model claude-opus-5-6]
+python -m engine.learn --campaign NUMBER --day 2026-02-15 --dry-run      # show the rule changes, save nothing
+python -m pytest tests                                      # needs NBA_PG
+python -m ruff check .                                      # style and security checks
 ```
 
 Settings come from the environment, never from a file in this repo:
@@ -59,12 +80,25 @@ Settings come from the environment, never from a file in this repo:
 | Setting | Use |
 |---|---|
 | `CH_HOST, CH_PORT, CH_DATABASE, CH_USER, CH_PASSWORD, CH_SCHEME` | campaign data, read only |
-| `OUT_CH_...` (same names) | our ClickHouse for the results |
 | `MDMS_URL`, or `HCM_BASE_URL, HCM_USERNAME, HCM_PASSWORD`; and `HCM_TENANT_ID` | rules |
-| `KAFKA_BOOTSTRAP`, `NBA_TOPIC` | list for the app (topic `nba-recommendations`) |
-| `NBA_PG` | copy of the recommendations for the app, and the supervisors' feedback |
+| `KAFKA_BOOTSTRAP` | only `engine.autofill`: news about new campaigns |
+| `NBA_PG` | our Postgres: recommendations, the supervisors' feedback, rule changes and suggestions |
 | `USER_URL` | DIGIT user service, checks the login of the app user (`NBA_LOCAL=1` on a laptop) |
-| `ANTHROPIC_API_KEY` | only when `--ai-model` is used |
+| `ANTHROPIC_API_KEY` | only when `--ai-model` or `--learn-model` is used |
+
+## Superset
+
+Superset reads Postgres directly and needs the package `psycopg2-binary`. Give it its own login that can only read what the dashboard shows:
+
+```sql
+CREATE ROLE superset_read LOGIN;      -- set the password with \password, not in a file
+GRANT USAGE ON SCHEMA nba TO superset_read;
+GRANT SELECT ON nba.action_list, nba.facility_list, nba.rule_change, nba.rule_suggestion TO superset_read;
+```
+
+- `nba.action_list`: the meeting table (Severity, Team, Locality, Issue, Detail, Action for tomorrow) and filters
+- `nba.facility_list`: opening lines and main numbers of each facility, also of those without a problem
+- `nba.rule_suggestion`: suggested changes to the default rules of a campaign type; `nba.rule_change`: what the AI changed in a campaign
 
 ## App calls
 
@@ -73,6 +107,8 @@ Settings come from the environment, never from a file in this repo:
 
 ## Known limits
 
+- Campaigns of one type that run in one tenant on the same days are kept apart by their campaign number. Older projects have a number per project; there only the campaign type tells them apart.
+- The code writes rules only to a local MDMS (`MDMS_URL`). In a shared environment the learning step stops with an error and the list is made with the rules as they are.
 - Only the AZT default rules are tuned with data. Another campaign type needs its own default record.
 - In the evening many records are still on the phones (on one past day only 37% had arrived at 18:00). So a live run judges coverage, unreached communities and missed children up to yesterday, and only where at least 75% of the teams have synced today (`TEAMS_NOT_SYNCED`, limit in MDMS). Other facilities are first told which teams must sync. Run it several times in the evening, for example every 30 minutes, so the list gets complete as teams sync.
 - At 18:00 most lists are therefore only partly complete. What they show agreed with the complete data in about 6 to 9 of 10 cases on two past days.

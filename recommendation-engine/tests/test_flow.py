@@ -163,6 +163,27 @@ def test_live_run_knows_that_the_day_is_not_complete(results, monkeypatch):
     assert [bool(a) for _, a in seen] == [True, True, False]
 
 
+def test_the_job_learns_first_and_a_failed_learning_never_stops_the_list(pg, monkeypatch, capsys):
+    now = {"rules": RULES}
+    new = {**copy.deepcopy(RULES), "version": 77}
+
+    def learned(*a):
+        now["rules"] = new
+        return {"changed": 1}
+    monkeypatch.setattr(run.ruleset, "from_mdms", lambda campaign: now["rules"])
+    monkeypatch.setattr(run, "Mdms", lambda: None)
+    monkeypatch.setattr(facts, "ClickHouse", lambda **k: None)
+    monkeypatch.setattr(facts, "load", lambda *a: copy.deepcopy(HARD))
+    monkeypatch.setattr("sys.argv", ["run", "--campaign", "camp-1", "--from", DAY, "--to", DAY, "--learn-model", "claude-opus-5-6"])
+    versions = lambda: {r["rule_version"] for r in pg.execute("SELECT rule_version FROM nba.action_list").fetchall()}
+    monkeypatch.setattr(run.learn, "learn", lambda *a: (_ for _ in ()).throw(PermissionError("read only")))
+    run.main()
+    assert versions() == {RULES["version"]} and "rules NOT changed: PermissionError" in capsys.readouterr().err
+    monkeypatch.setattr(run.learn, "learn", learned)
+    run.main()
+    assert versions() == {77}
+
+
 def test_solved_is_only_said_when_the_rule_was_checked_again(go, pg):
     """A problem that is not on the next list is solved only if that list covers a newer day."""
     solved = lambda: {r["rule_id"]: r["solved_next_day"] for r in pg.execute("SELECT rule_id, solved_next_day FROM nba.penalty_input WHERE day = '2026-02-13'").fetchall()}

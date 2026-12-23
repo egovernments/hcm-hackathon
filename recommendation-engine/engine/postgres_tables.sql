@@ -66,6 +66,15 @@ LEFT JOIN LATERAL (SELECT * FROM nba.decision x WHERE x.recommendation_id = r.re
 LEFT JOIN LATERAL (SELECT f.day FROM nba.facility_day f WHERE f.campaign_number = r.campaign_number AND f.facility = r.facility AND f.day BETWEEN r.day + 1 AND r.day + 2
   AND (f.checked ->> r.rule_id)::date > r.day ORDER BY f.day LIMIT 1) later ON true
 WHERE r.is_current OR d.decision IS NOT NULL;
+-- What the AI changed in a campaign's own rules in MDMS, and why.
+CREATE TABLE IF NOT EXISTS nba.rule_change (
+  change_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, tenant_id text NOT NULL, campaign_number text NOT NULL, campaign_type text NOT NULL, day date NOT NULL, from_version int NOT NULL, to_version int NOT NULL,
+  rule_id text NOT NULL, field text NOT NULL, old_value text NOT NULL, new_value text NOT NULL, why text NOT NULL, answers int NOT NULL, facilities int NOT NULL, ai_model text NOT NULL, prompt_version text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (campaign_number, day, rule_id, field));
+-- Suggested changes to the default rules of a campaign type. Only the campaign manager changes those.
+CREATE TABLE IF NOT EXISTS nba.rule_suggestion (
+  campaign_type text NOT NULL, rule_id text NOT NULL, field text NOT NULL, default_value text NOT NULL, suggested_value text NOT NULL, why text NOT NULL, answers int NOT NULL, facilities int NOT NULL, campaigns int NOT NULL,
+  made_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (campaign_type, rule_id, field));
 -- What Superset reads: the six columns of the meeting table, plus filters. The app service reads the same rows.
 CREATE OR REPLACE VIEW nba.action_list AS
 SELECT r.tenant_id, r.recommendation_id, r.run_id, r.campaign_number, r.campaign_type, r.day, r.campaign_day, r.facility, f.facility_name, r.level_two_code, r.level_three_code, r.level_four_code, r.level_five_code,
