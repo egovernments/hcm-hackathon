@@ -112,6 +112,7 @@ const en = {
   SHCC_SOURCE_NAME_COMMCARE: "CommCare",
   SHCC_SOURCE_NAME_REVEAL: "Reveal",
   SHCC_SOURCE_NAME_OTHER: "Other platform",
+  SHCC_SOURCE_NAME_SPREADSHEET: "Spreadsheet",
   SHCC_SOURCE_NAME_PAPER: "Non-digital campaign",
   SHCC_SOURCE_SHORT_PAPER: "Non-digital",
   SHCC_SOURCE_PREFIX: "Source: {{source}}",

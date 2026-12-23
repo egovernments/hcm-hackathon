@@ -81,7 +81,7 @@ describe("the website reads master-data", () => {
   });
 
   it("takes platforms and their source systems from Platforms", () => {
-    expect(SOURCES.map((s) => s.key)).toEqual(["hcm", "dhis2", "commcare", "reveal", "other", "paper"]);
+    expect(SOURCES.map((s) => s.key)).toEqual(["hcm", "dhis2", "commcare", "reveal", "other", "spreadsheet", "paper"]);
     expect(sourceFor("")).toBe("hcm");
     expect(sourceFor("self_reported")).toBe("paper");
     expect(sourceFor("ODK")).toBe("other");

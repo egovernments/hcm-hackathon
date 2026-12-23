@@ -13,7 +13,7 @@ import { BASENAME } from "../../config/appConfig";
 import { ROUTES } from "../../config/routes";
 import { jumpTo, unreadOf } from "./homeData";
 import { Icon } from "./icons";
-import { needsSetup, useLocalProfile } from "./profileStore";
+import { logoSrc, needsSetup, useLocalProfile } from "./profileStore";
 import { getToken, SIGNED_OUT } from "./session";
 import { useConsoleText, useHistories, useMe, useMyCampaigns } from "./useConsole";
 import "./console.css";
@@ -144,8 +144,8 @@ const ConsoleShell = () => {
           {me && <Bell seenAt={profile.seenAt} />}
           <span className="cs-top-rule" aria-hidden="true" />
           <Link className="cs-org" to={ROUTES.MY_PROFILE} aria-label={t("SHCC_CS_PROFILE_OF", { org })}>
-            {profile.logo ? (
-              <img className="cs-org-logo" src={profile.logo} alt="" />
+            {logoSrc(me, profile) ? (
+              <img className="cs-org-logo" src={logoSrc(me, profile)} alt="" />
             ) : (
               <span className="cs-org-mark" aria-hidden="true">
                 {initials(org)}

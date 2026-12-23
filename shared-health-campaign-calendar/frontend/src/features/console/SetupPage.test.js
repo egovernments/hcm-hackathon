@@ -113,9 +113,10 @@ describe("SetupPage", () => {
     expect(screen.getByText("SHCC_SU_LOGO_REPLACE")).toBeInTheDocument();
     await act(async () => press("SHCC_SU_FINISH"));
 
-    // The service keeps the organisation and its type; this browser keeps the name, language, country and logo.
+    // The service keeps the organisation, its type and its logo; this browser keeps the name, language and country.
     expect(calendarApi.updateMe).toHaveBeenCalledWith("tok", { organisation: "Helping Hands", organisationType: "NGO" });
-    expect(loadProfile("u1")).toEqual({ name: "Mina", language: "en", country: "KEN", logo: expect.stringMatching(/^data:image\/png/) });
+    expect(loadProfile("u1")).toEqual({ name: "Mina", language: "en", country: "KEN", logo: "" });
+    expect(calendarApi.updateMe).toHaveBeenCalledWith("tok", { logo: expect.stringMatching(/^data:image\/png/) });
     expect(queryClient.getQueryData(ME_KEY)).toMatchObject({ organisation: "Helping Hands" });
     expect(screen.getByTestId("where")).toHaveTextContent("/my/add");
   });

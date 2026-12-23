@@ -37,6 +37,14 @@ describe("HistoryList", () => {
     expect(screen.getByRole("link", { name: "SHCC_CS_VIEW Round 1" })).toHaveAttribute("href", "/country/kenya");
   });
 
+  it("calls the fields what people know them by, once each, and leaves out codes", () => {
+    const t = jest.spyOn(require("react-i18next"), "useTranslation").mockReturnValue({ t: (k, v) => (v?.fields ? `Changed: ${v.fields}` : k) });
+    const changes = { campaignType: {}, projectType: {}, endDate: {}, reason: "x", seriesId: {} };
+    show(<HistoryList items={[{ kind: "CAMPAIGN", action: "UPDATED", changes }]} />);
+    expect(screen.getByText("Changed: SHCC_MY_FIELD_TYPE, SHCC_MY_FIELD_END")).toBeInTheDocument();
+    t.mockRestore();
+  });
+
   it("leaves out the campaign unless asked", () => {
     show(<HistoryList items={[{ kind: "CAMPAIGN", action: "CREATED", campaign: { name: "Round 1" } }]} />);
     expect(screen.queryByText("Round 1")).toBeNull();

@@ -63,7 +63,8 @@ export const calendarApi = {
   // { User: { id, email, name, organisation, organisationType, uses } }
   getMe: (token) => request("/v1/auth/me", { token }),
   setOrganisation: (token, organisation) => request("/v1/auth/me", { method: "POST", body: { organisation }, token }),
-  // Any of { organisation, organisationType (OrganisationTypes code), uses: [PartnerUses codes] }; a field left out is kept.
+  // Any of { organisation, organisationType (OrganisationTypes code), uses: [PartnerUses codes], logo (a data URL, at
+  // most 512 KB; "" removes it) }; a field left out is kept.
   updateMe: (token, profile) => request("/v1/auth/me", { method: "POST", body: profile, token }),
   // A campaign's changes and its flags' steps, newest first: { History: [...], totalCount }.
   getCampaignHistory: (id, limit = 20) => request(`/v1/campaign/${encodeURIComponent(id)}/history?limit=${limit}`),

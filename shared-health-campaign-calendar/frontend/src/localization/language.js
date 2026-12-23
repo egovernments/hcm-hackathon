@@ -13,7 +13,7 @@ const NS = "translations";
 // ("en_IN" by default); Portuguese follows Mozambique's conventions.
 const TAGS = { fr: "fr", pt: "pt_MZ", sw: "sw" };
 
-const load = (code) => import(/* webpackChunkName: "lang-[request]", webpackInclude: /\/(fr|pt|sw)\.js$/ */ `./${code}.js`);
+const load = (code) => import(/* webpackChunkName: "lang-[request]", webpackInclude: /[\\/](fr|pt|sw)\.js$/ */ `./${code}.js`);
 
 /** The languages people can choose: master-data's active ones that the site has messages for. */
 export const siteLanguages = () => masterData.Languages.filter((l) => l.active && (l.code === "en" || TAGS[l.code]));

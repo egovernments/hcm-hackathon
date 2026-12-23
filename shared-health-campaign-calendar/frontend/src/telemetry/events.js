@@ -6,7 +6,7 @@
  * - Each event lists the parameters it may carry. Anything else is dropped before
  *   sending (see sanitize.js), so a careless call can never leak an email, a name or
  *   a location to Google Analytics.
- * - `source` is where a campaign is run: hcm | dhis2 | commcare | reveal | other | paper.
+ * - `source` is where a campaign is run: hcm | dhis2 | commcare | reveal | other | spreadsheet | paper.
  *
  * Adding an event: add it here, add its parameters, then register any custom
  * parameter as a custom dimension in the GA4 property so it shows in reports.

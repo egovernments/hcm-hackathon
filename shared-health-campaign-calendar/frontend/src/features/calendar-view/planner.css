@@ -141,6 +141,8 @@
 
 /* DIGIT Toggle (Day / Week / Month / Year) in its own look, at the right of the date row */
 .hcal--embedded .hcal-viewtoggle{ margin-left: auto; }
+/* The views not chosen: DIGIT's pale grey is too light to read (1.7 to 1). */
+.hcal-viewtoggle .digit-toggle-input:not(:checked) + .digit-toggle-label{ color: #505a5f; }
 
 /* month header row: orange tint; the picked date outlined in month and week */
 .hcal--embedded .hcal-mg-head{ background: #fbeee8; border-bottom-color: #f1c4ac; }

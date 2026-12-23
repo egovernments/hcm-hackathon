@@ -18,6 +18,19 @@ const CAMPAIGN_ACTIONS = {
   OWNER_EMAILS_STOPPED: "SHCC_CS_HISTORY_EMAILS_STOPPED",
 };
 
+/** What each recorded field is called; fields people never see (codes, ids) are left out. */
+const FIELD_NAMES = {
+  name: "SHCC_MY_FIELD_NAME",
+  campaignType: "SHCC_MY_FIELD_TYPE",
+  projectType: "SHCC_MY_FIELD_TYPE",
+  startDate: "SHCC_MY_FIELD_START",
+  endDate: "SHCC_MY_FIELD_END",
+  countryKey: "SHCC_MY_FIELD_COUNTRY",
+  areas: "SHCC_MY_FIELD_PLACES",
+  organisationName: "SHCC_CS_FIELD_ORG_NAME",
+};
+const fieldKeys = (changes) => [...new Set(Object.keys(changes || {}).map((f) => FIELD_NAMES[f]).filter(Boolean))];
+
 /** The message key of one history step. */
 export const historyKey = (item) => {
   if (item.kind === "FLAG") return item.toStatus === "RESOLVED" || item.toStatus === "ENDED" ? "SHCC_CS_HISTORY_FLAG_CLOSED" : "SHCC_CS_HISTORY_FLAG";
@@ -32,10 +45,10 @@ const HistoryList = ({ items, withCampaign = false, empty, isNew = () => false }
     <ul className="cs-list cs-updates">
       {items.map((item, i) => {
         const day = item.time ? toDay(item.time) : null;
-        const fields = item.kind !== "FLAG" && item.action === "UPDATED" ? Object.keys(item.changes || {}) : [];
+        const fields = item.kind !== "FLAG" && item.action === "UPDATED" ? fieldKeys(item.changes) : [];
         const fresh = isNew(item);
         const c = withCampaign ? item.campaign : null;
-        const text = [c ? titleOf(c) : "", fields.length ? t("SHCC_CS_HISTORY_FIELDS", { fields: fields.join(", ") }) : ""].filter(Boolean);
+        const text = [c ? titleOf(c) : "", fields.length ? t("SHCC_CS_HISTORY_FIELDS", { fields: fields.map((k) => t(k)).join(", ") }) : ""].filter(Boolean);
         const classes = [fresh ? "is-unread" : "", item.kind === "FLAG" ? "is-flag" : ""].filter(Boolean).join(" ");
         return (
           <li key={`${item.time}-${i}`} className={classes || undefined}>

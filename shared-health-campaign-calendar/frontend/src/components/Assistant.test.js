@@ -59,4 +59,17 @@ describe("Assistant", () => {
     fireEvent(chat(), new CustomEvent("campaign-assistant:open", { detail: { id: "a b" } }));
     expect(screen.getByRole("status")).toHaveTextContent("/campaigns/a%20b");
   });
+
+  it("opens this site's own pages in the same tab, and leaves other addresses alone", () => {
+    render(show());
+    const go = (url) => {
+      const e = new CustomEvent("campaign-assistant:go", { detail: { url }, cancelable: true });
+      fireEvent(chat(), e);
+      return e.defaultPrevented;
+    };
+    expect(go(`${window.location.origin}/my/add`)).toBe(true);
+    expect(screen.getByRole("status")).toHaveTextContent("/my/add");
+    expect(go("https://elsewhere.example.org/my/add")).toBe(false);
+    expect(screen.getByRole("status")).toHaveTextContent("/my/add");
+  });
 });
