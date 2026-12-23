@@ -24,7 +24,8 @@ For contract 1.1. The exact forms behind sections 9 and 12 of `CONTRACT.md`; whe
 
 ## Demo
 
-- `/api/status` has `sending: { simulated: true }` when nothing leaves the engine. Only then the pages say "Messages are simulated. Nobody receives anything.", at the top and beside a yes.
+- `/api/status` has `sending: { simulated: true }` when nothing leaves the engine. Only then the pages say "Messages are simulated. Nobody receives anything.", at the top and beside a yes. With `{ simulated: false, nobody_real: true, channels: { email: "test_inbox", whatsapp: "preview", … } }` they say "SMS, WhatsApp and phone calls are only shown here. Emails go to our test inbox. No real person gets anything." In every other case they say nothing. A message whose channel is `preview` is called a preview. `data.also: [{ connector: "email", result: "done" | "failed" | "unsure", reason? }]` on `action.done`, `action.failed` or `action.unsure` stands under the message, a failure with its reason.
+- `/api/status` has `answers`: `"prepared"` (fixed answers of the stand-in), `"model"` or `"off"`. Only for `"prepared"` the pages say, at the top and on "Agents and rules": "The agents' answers are prepared for this demo. No AI model reads the messages here."
 - `/api/status` has `demo_rules: [{ rule, after_answer_minutes }]` only with the demo's rules. "Agents and rules" marks them as "shorter for the demo".
 - A second report while a request is waiting: `rule.skipped` in its own story with `reason` and `joined: { chain, request, waiting: true }`. The page shows the reason with a link to `joined.chain`. `/api/chain` of that story also holds the new report, with its own `chain`, and the page shows it as "Reported again" with its words.
 

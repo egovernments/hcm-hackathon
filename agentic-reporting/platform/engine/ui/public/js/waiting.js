@@ -2,7 +2,8 @@
 import { h, set, say, card, quote, alertBox, state, icon } from "./dom.js";
 import { facts, way } from "./facts.js";
 import { get, post } from "./api.js";
-import { who, Who, verb, HEALTH, UNCONFIRMED, nobodyGets, deed, missing, amount, step, RESULTS } from "./words.js";
+import { who, Who, verb, HEALTH, UNCONFIRMED, deed, missing, amount, step, RESULTS } from "./words.js";
+import { nobodyGets } from "./sending.js";
 import { left, moment, own, freshness } from "./time.js";
 
 const PAGE = 5;

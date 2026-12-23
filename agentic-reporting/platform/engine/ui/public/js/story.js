@@ -3,6 +3,7 @@ import { h, set, say, card, quote, alertBox, state, icon, newKey } from "./dom.j
 import { get, post } from "./api.js";
 import { steps, story as summary, place, longPlace, who, startedBy, busy, decided, inVain, unanswered, HEALTH, cameIn, minor, LEVELS, DECIDED } from "./words.js";
 import { facts } from "./facts.js";
+import { ways } from "./sending.js";
 import { caring } from "./care.js";
 import { moment, clock, day, range } from "./time.js";
 
@@ -73,7 +74,7 @@ export function story(root, { feed, me, draft }, chain) {
     if (isNew) lastDay = today;
     return h("li", { "data-id": e.id, class: s.foreign ? "foreign" : null }, isNew && h("p", { class: "step-day" }, today),
       h("div", { class: "step" }, h("span", { class: "meta step-time" }, e.at ? clock(e.at) : ""), h("div", { class: "stack" },
-        h("p", { class: "step-text" }, e.id === chain && s.quote ? "What was reported" : e.id === e.chain && e.chain !== chain && s.quote ? "Reported again" : s.text), s.quote && quote(s.quote, d), s.note && h("p", { class: "caution" }, icon("warning"), s.note), s.why && h("p", { class: "why" }, s.why), s.link && s.link.chain !== chain && h("p", null, h("a", { class: "dg-link", href: "#/story/" + encodeURIComponent(s.link.chain) }, s.link.words)), s.facts?.length > 0 && facts(s.facts),
+        h("p", { class: "step-text" }, e.id === chain && s.quote ? "What was reported" : e.id === e.chain && e.chain !== chain && s.quote ? "Reported again" : s.text), s.quote && quote(s.quote, d), s.note && h("p", { class: "caution" }, icon("warning"), s.note), s.why && h("p", { class: "why" }, s.why), ways(e).map((w) => h("p", { class: w.bad ? "caution" : "meta" }, w.bad && icon("warning"), w.text)), s.link && s.link.chain !== chain && h("p", null, h("a", { class: "dg-link", href: "#/story/" + encodeURIComponent(s.link.chain) }, s.link.words)), s.facts?.length > 0 && facts(s.facts),
         e.type === "action.done" && d.collected && heldBack(d.action_id, same(d.to)),
         ["action.done", "action.alerted"].includes(e.type) && replies.has(d.action_id) && d.to && reply(d.action_id, d.to))));
   }
@@ -89,7 +90,7 @@ export function story(root, { feed, me, draft }, chain) {
     say(title, s.title); document.title = `${s.title} | Campaign live`;
     set(stand, state(s.state), s.duty && h("span", { class: "meta" }, `With ${who(s.duty)}`));
     const sign = JSON.stringify([s.healthOpen, s.care, s.mine]); if (sign !== careWords) { careWords = sign; set(careBox, caring(s, me, load)); }
-    set(glance, code("Where", s.place ? longPlace(s.place) : "Not known"), code("When", range(s.from, s.to)), s.again > 0 && code("Reported again", s.again === 1 ? "Once" : `${s.again} times`), code("Starts from", cameIn(events)), events.some((e) => e.data?.demo_example) && code("Example", "Added for the demo"), events.some((e) => e.type === "action.done" && e.stand_in) && code("Messages", "Simulated. They stand here and reach nobody."));
+    set(glance, code("Where", s.place ? longPlace(s.place) : "Not known"), code("When", range(s.from, s.to)), s.again > 0 && code("Reported again", s.again === 1 ? "Once" : `${s.again} times`), code("Starts from", cameIn(events)), events.some((e) => e.data?.demo_example) && code("Example", "Added for the demo"), events.some((e) => e.type === "action.done" && e.stand_in && !ways(e).length) && code("Messages", "Simulated. They stand here and reach nobody."));
     // Keep what is there; only a line that no longer belongs goes, and only at the end.
     lastDay = null; sync(line, fold(list, events));
     for (const li of line.children) li.classList.toggle("open-ask", list.find((x) => x.event.id === li.dataset.id)?.open === true);

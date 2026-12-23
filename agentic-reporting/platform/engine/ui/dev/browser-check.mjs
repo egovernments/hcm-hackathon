@@ -177,4 +177,12 @@ for (const scene of ["day", "empty", "unknown", "crowd", "stopped", "parked"]) f
     assert.deepEqual(bad, [], page); assert.doesNotMatch(await p.locator("body").innerText(), /undefined|NaN|\[object|\bnull\b|\bev_|[a-z]+\.[a-z]+_[a-z]+/, page);
   }
 });
+for (const width of [1366, 390]) await check(`emails to the test inbox: previews are called previews, a failed email stands in the story (${width})`, { scene: "mail", width }, async ({ p, go, dev, base }) => {
+  await go("live"); await p.locator(".strip", { hasText: "No real person gets anything" }).waitFor(); assert.equal(await p.getByText("Nobody receives anything").count(), 0);
+  const says = "The agents' answers are prepared for this demo. No AI model reads the messages here."; await p.locator(".strip", { hasText: says }).waitFor(); await go("agents"); await p.locator("main .page-head", { hasText: says }).waitFor(); if (process.env.PICS) await p.screenshot({ path: `${process.env.PICS}/agents-${width}.png` }); await go("live");
+  for (let i = 0; i < 2; i++) await dev("side");
+  await p.reload(); await p.locator(".rows .row").first().waitFor(); const links = await p.locator('.rows a[href*="#/story/"], .urgent a[href*="#/story/"]').evaluateAll((all) => [...new Set(all.map((x) => x.getAttribute("href")))]); let words = "";
+  for (const x of links.slice(0, 6)) { await p.goto(base + "/" + x); await p.locator(".step-text").first().waitFor(); await p.waitForTimeout(300); const here = await p.locator("main").innerText(); words += here; if (/The email wasn't sent/.test(here) && process.env.PICS) await p.screenshot({ path: `${process.env.PICS}/mail-${width}.png`, fullPage: true }); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); }
+  assert.match(words, /Preview only: it is shown here and wasn't sent this way\./); assert.match(words, /The email wasn't sent: The test inbox didn't answer\./); assert.match(words, /Also sent by email, to our test inbox\./); assert.doesNotMatch(words, /got a message by WhatsApp|reach nobody/);
+});
 await browser.close(); console.log(failed ? `${failed} failed` : "all well"); process.exit(failed ? 1 : 0);

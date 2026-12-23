@@ -155,12 +155,11 @@ test("a link to the newest shortage: only shortages, only that place, the answer
 });
 
 test("a report while a request waits points to it; simulated and demo limits are only said when the engine says so", async () => {
-  const { nobodyGets, joins } = await import("../public/js/words.js"), { howOften } = await import("../public/js/agents.js"), { pick } = await import("../public/js/latest.js"), { Book } = await import("../public/js/feed.js");
+  const { joins } = await import("../public/js/words.js"), { howOften } = await import("../public/js/agents.js"), { pick } = await import("../public/js/latest.js"), { Book } = await import("../public/js/feed.js");
   const report = { id: "n", chain: "n", type: "stock.reported_out", place: "A/B/Belozu", recorded_at: "2026-12-23T10:00:00Z", data: { text: "Still empty" } }, skip = { id: "s", chain: "n", type: "rule.skipped", place: "A/B/Belozu", data: { reason: "A request for Belozu is already waiting.", joined: { chain: "o", request: "r", waiting: true } } };
   const s = steps([report, skip]).at(-1); assert.equal(s.text, "A request for Belozu is already waiting."); assert.equal(s.link.chain, "o"); assert.equal(joins([report, skip]), "o"); assert.equal(standing([report, skip]).word, "Joined an open request");
   assert.deepEqual(pick([["n", [report, skip]]], { place: "Belozu", answered: false }, { now: 0 }), { chain: "o" });
   assert.equal(steps([report, { ...skip, data: { reason: "x" } }]).at(-1).text, "Not followed up");
-  assert.match(nobodyGets({ sending: { simulated: true } }), /Nobody receives/); for (const x of [null, {}, { sending: {} }, { sending: { simulated: false } }, { sending: { simulated: "yes" } }]) assert.equal(nobodyGets(x), "");
   const rule = { id: "a", once_per: { hours: 12, place: true } }; assert.equal(howOften(rule, {}), "Once in 12 hours for each place"); assert.match(howOften(rule, { demo_rules: [{ rule: "a", after_answer_minutes: 2 }] }), /again after 2 minutes \(shorter for the demo\)$/); assert.equal(howOften(rule, { demo_rules: [{ rule: "b", after_answer_minutes: 2 }] }), "Once in 12 hours for each place"); assert.equal(howOften({ id: "c" }, {}), "");
   const book = new Book(); book.whole("o", [{ id: "o", chain: "o", type: "stock.reported_out" }, report]); assert.equal(book.take(report), true, "it still arrives in its own story"); assert.equal(book.stories.get("o").length, 2);
 });

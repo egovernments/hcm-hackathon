@@ -1,5 +1,5 @@
 // A stand-in for the engine, only for the pages: node ui/dev/mock.mjs [scene]. Answers as described in API.md, all in memory.
-// Scenes: day (default), empty, unknown, crowd, stopped, parked. The address /dev/… plays with it: /dev/quiet cuts the streams, /dev/loud brings them back,
+// Scenes: day (default), empty, unknown, crowd, stopped, parked, mail (emails go to the test inbox). The address /dev/… plays with it: /dev/quiet cuts the streams, /dev/loud brings them back,
 // /dev/expire ends every sign-in (/dev/forget without ending the streams), /dev/next?person=p_state says who signs in next, /dev/door?open=no shuts the account service (only with SIGN_IN=token),
 // /dev/arrive?n=3 lets things happen, /dev/run begins a new run. Not part of the product.
 import { createServer } from "node:http";

@@ -9,6 +9,12 @@ import { SMALL } from "./visible.mjs";
 const LATE = 60_000; // two heartbeats
 const WAITS = 10_000; // an event the rules haven't looked at for this long: many reports at once, or a busy machine
 
+/** What really goes out. `simulated` null: the gate doesn't say, so nobody may claim it. `nobody_real`: nothing reaches a real person, though email may arrive in the test inbox. */
+export const sendingOf = (gate) => ({ simulated: gate?.simulated ?? null, ...(gate?.nobody_real !== undefined && { nobody_real: gate.nobody_real, channels: gate.channels }) });
+
+/** Who answers when an agent reads a message, from the same settings the agents start with: "model", "prepared" (fixed answers of a stand-in) or "off". A model that gives no answer is told in the story itself. */
+export const answersOf = (env = process.env) => (env.ENGINE_REAL_MODEL ? "model" : env.ENGINE_THINK === "off" ? "off" : "prepared");
+
 /** parts: { gate, agents, feeder }, whatever there is. `modeOf` and `partsOf` are shared by everybody; the rest is per area. */
 export function makeStatus(core, parts, { seal } = {}) {
   let tally = null;
@@ -74,7 +80,8 @@ export function makeStatus(core, parts, { seal } = {}) {
       real_time: new Date().toISOString(),
       run: seal ? seal.seal("run", String(now.run)) : String(now.run),
       mode: modeOf(),
-      sending: { simulated: gateStatus()?.simulated ?? null }, // null: the gate doesn't say, so nobody may claim it
+      sending: sendingOf(gateStatus()),
+      answers: answersOf(),
       ...(gateStatus()?.demo_rules?.length && { demo_rules: gateStatus().demo_rules }),
       today: {
         from: toInstant(day, "00:00", zone).toISOString(), to: now.at,

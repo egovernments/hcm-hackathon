@@ -13,7 +13,7 @@ npm ci --prefix platform/access && npm ci --prefix platform/engine
 cd platform/engine && node index.mjs        # http://127.0.0.1:8580
 ```
 
-It starts with a small invented campaign and a stand-in for the language model. No key is needed and nothing costs money. Choose a made-up person on the page; there is no password, so keep it on your own machine. The first start only logs. "Mode" on the page lets it act.
+It starts with a small invented campaign. **The agents' answers are prepared:** a stand-in with fixed answers takes the place of a language model, and the pages say so at the top. No key is needed and nothing costs money. A real model answers only if you set `ENGINE_REAL_MODEL`, `ENGINE_SPEND_FILE` for its cost limit, and `ANTHROPIC_API_KEY`. Choose a made-up person on the page; there is no password, so keep it on your own machine. The first start only logs. "Mode" on the page lets it act.
 
 `ENGINE_RULES=gate/rules-demo` starts it with rules for showing: the same place may ask for medicine again after two minutes.
 

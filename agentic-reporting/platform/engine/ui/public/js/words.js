@@ -1,5 +1,6 @@
 // Events in plain words. The only file that knows event types; no other page shows a type, a code or an id.
 import { moment, day, clock } from "./time.js";
+import { isPreview } from "./sending.js";
 
 /** Counts belong in "Today so far", not in the list of what is happening. */
 export const COUNTS = new Set(["delivery.recorded_batch", "visit.recorded_batch", "stock.received", "stock.level", "sync.up", "sync.down", "login",
@@ -27,8 +28,6 @@ export const MODES = {
   ask_first: ["Asks first", "It asks a person before every action."],
   normal: ["Acts within the rules", "It acts by itself where the rules allow it, and asks for the rest."],
 };
-/** Only when the engine itself says that nothing leaves it; otherwise no page claims it. */
-export const nobodyGets = (status) => (status?.sending?.simulated === true ? "Messages are simulated. Nobody receives anything." : "");
 export const PARTS = { feeder: "New data", rules: "Rules", agents: "Agents", connectors: "Sending", approvals: "Requests" };
 export const LEVELS = { act: "By itself", ask: "After a yes", alert: "Only suggests it", log: "Only writes it down", never: "Never" };
 export const DECIDED = { action_list: "the list of actions", agent: "the agent's own limit", rule: "the rule", access: "the access rules", mode: "how far the engine may go", caller: "the part that proposed it", untrusted: "a message nobody has checked", limit: "a limit on how much goes out" };
@@ -123,7 +122,7 @@ const STEPS = {
   "action.expired": (d) => ({ text: "Nobody answered in time, so nothing was done", why: d.reason }),
   "action.escalated": (d) => ({ text: `No answer yet. Now ${who(d.waits_for)} ${verb(d.waits_for, "is", "are")} asked.` }),
   "action.started": (d) => ({ text: `In progress: ${doing(d)}`, quiet: true }),
-  "action.done": (d) => ({ text: OWN[d.action] ?? (d.to && CHANNEL[d.connector] ? `${Who(d.to)} got ${d.connector === "call" ? "a phone call" : `a message by ${CHANNEL[d.connector]}`}` : `Done: ${doing(d)}`), quote: d.text }),
+  "action.done": (d) => ({ text: OWN[d.action] ?? (d.to && isPreview(d) && CHANNEL[d.connector] ? `${d.connector === "call" ? "Phone call" : `${CHANNEL[d.connector]} message`} to ${who(d.to)}` : d.to && CHANNEL[d.connector] ? `${Who(d.to)} got ${d.connector === "call" ? "a phone call" : `a message by ${CHANNEL[d.connector]}`}` : `Done: ${doing(d)}`), quote: d.text }),
   "action.failed": (d) => ({ text: `Didn't work: ${doing(d)}`, why: d.reason }),
   "action.unsure": (d) => ({ text: `Not sure whether this arrived: ${doing(d)}`, why: d.reason }),
   "action.settled": (d) => ({ text: `${RESULTS[d.result] ?? "Settled"}, ${verb(d.by, "says", "as")} ${who(d.by)}${verb(d.by, "", " say")}` }),
@@ -252,7 +251,8 @@ export function standing(events) {
   // A message that went out solves nothing; "Solved" stands only where a person or the records said so.
   const done = [...last.values()].filter((e) => e.type === "action.done").map((e) => e.data);
   if (done.some((d) => d.action === "stock.request")) return S("plain", "Warehouse asked");
-  if (done.some((d) => d.connector === "call")) return S("plain", "Phone call made");
+  if (done.some((d) => d.to) && done.filter((d) => d.to).every((d) => isPreview(d) && !d.also?.some((a) => a.result === "done"))) return S("plain", "Message shown here");
+  if (done.some((d) => d.connector === "call" && !isPreview(d))) return S("plain", "Phone call made");
   if (done.some((d) => d.to)) return S("plain", "Message sent");
   if (any("done")) return S("plain", "On the to-do list");
   if (any("settled")) return S("good", "It arrived");
