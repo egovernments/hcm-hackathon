@@ -9,16 +9,22 @@ Every evening a field supervisor has to close the day and set up tomorrow for fi
 | [docs/plan.md](docs/plan.md) | How: the changes in waves, each with its proof, the order of work, and where each success criterion is proven |
 | [RECOMMENDATIONS.md](RECOMMENDATIONS.md) | How a recommendation is produced, the rules, follow-up and the plan check |
 | [service/](service/) | The service: starts on port 8080, serves the screen, `/health` and the rules. See [service/README.md](service/README.md) |
-| [mock/index.html](mock/index.html) | The frozen design: a clickable web console and twelve phone screens. Open it in a browser |
+| [mock/index.html](mock/index.html) | The supervisor screen the service serves, with twelve phone screens as a mock |
 | [mock/screens/](mock/screens/) | Screenshots of the main screens |
 
-## Status on 22 December
+## Status on 23 December
 
-- **Done:** problem and plan, the recommendation design, and the frozen mock.
-- **Started:** the service skeleton and the rules file, with tests.
-- **Not done:** the daily run, the store and the decisions API. No rule runs against real data yet.
+Deployed, on real campaign data (counts only), and opened from inside the HCM Console.
 
-The mock uses sample figures only. It contains no campaign data and no credentials.
+- **Before Day 1:** a Plan tab shows what is not ready (people, capacity, stock), what to do about it and a suggested day plan ([docs/plan-before-day-1.md](docs/plan-before-day-1.md)).
+- **During the day:** Today so far, from the records received before 14:00, and an hourly check.
+- **Evening:** risks ranked by what is at stake, each with a suggested action; the supervisor decides, adds their own recommendations, changes and confirms tomorrow's plan. The plan is checked before it can be confirmed.
+- **Handover:** the district supervisor prepares; the health facility supervisor sees the confirmed plan; a notice is stored for that supervisor and for each team ([docs/extension-and-handover.md](docs/extension-and-handover.md)).
+- **Extension:** days can be added; the target stays and what is left is spread over the days left. Each day's target and result are kept together.
+- **Rules:** a standard set, a set for each campaign type changed only by a system administrator, and changes for one campaign ([docs/rules-catalogue.md](docs/rules-catalogue.md)).
+- **Not done:** notices are stored and shown, not sent by SMS or push. Nothing is written back to HCM. The phone screens are still a mock.
+
+The supervisor decides on penalties, payment exclusions and reassignment; the service only suggests. No credentials and no campaign data are in the repo.
 
 ## Team
 

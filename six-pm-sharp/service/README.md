@@ -38,6 +38,12 @@ docker run -p 8080:8080 six-pm-sharp
 | `GET /api/rules/config`, `PUT /api/rules/config/{rule}`, `POST /api/rules/config/reset` | The rule set of the campaign's type; switch a rule off or change a threshold for this campaign; back to the default |
 | `POST /api/days/{day}/check`, `GET /api/days/{day}/alerts` | The hourly check as of an hour, and the alerts it raised for the supervisor |
 | `POST /api/days/{day}/reset` | Start the day again, for repeating a demo. Always allowed on sample data; on real data only with `DEMO_RESET=1` |
+| `/plan.html`, `GET /api/plan` | The plan before Day 1: each team's people, capacity and stock, the open points with what to do, a suggested day plan and the planned schedule ([../docs/plan-before-day-1.md](../docs/plan-before-day-1.md)) |
+| `POST`, `DELETE /api/campaign/extension` | Add days to the campaign (`{"days", "reason"}`) or take the last extension back. The target stays; what is left is spread over the days left ([../docs/extension-and-handover.md](../docs/extension-and-handover.md)) |
+| `GET /api/days/{day}/notices?to=`, `POST /api/days/{day}/notices/seen` | The notices written when a plan is confirmed: one for the health facility supervisor and one for each team |
+| `DELETE /api/days/{day}/own?key=` | Remove one of the supervisor's own recommendations |
+| `/campaigns.html`, `GET /api/campaigns`, `/api/c/{campaign}/...` | The campaigns the service knows, and every route above for one of them |
+| `/rule-sets.html`, `GET /api/rules/types`, `PUT /api/rules/types/{type}` | The rule set of each campaign type. Only a user with one of `ADMIN_ROLES` can change one |
 | `GET /api/days/{day}/summary` | What went well, what went badly, what was decided and what is still open |
 | `GET /api/campaign/summary` | Reach per day, each team's total, risks raised and decided, the projected finish day. Days and teams are as of each day's own run; the campaign total also counts records that arrived after a day's run (`arrived_later`) |
 
@@ -71,6 +77,8 @@ Read from environment variables. None are needed to start.
 | `HOURLY_CHECK` | Set to `1` to run the hourly check for today in the background, on the hour. Without it the check runs only when the rules page asks for it |
 | `DEMO_RESET` | Set to `1` to let `POST /api/days/{day}/reset` (the screen's `/?reset=1`) clear today on real data, for rehearsing the demo. Sample data can always be reset |
 | `HCM_URL`, `HCM_LOGIN_TENANT`, `REQUIRE_LOGIN`, `LOGIN_ROLES`, `HCM_CONSOLE_URL` | Sign-in with an HCM account and the link back to the HCM Console: see [hcm-integration.md](../docs/hcm-integration.md). Without `HCM_URL` there is no sign-in |
+| `ADMIN_ROLES` | HCM roles that may change the rule set of a campaign type. Empty: nobody can | not set |
+| `PLANNER_ROLES` | HCM roles that prepare and confirm the plan. Another signed-in user sees only the confirmed plan. Empty: every signed-in user prepares | not set |
 | `TODAY` | The campaign day treated as today when reading the shared database | `2` |
 | `HCM_TENANT`, `HCM_CAMPAIGN`, `HCM_SUPERVISOR_AREA` | Which campaign and which supervisor's area to read. All three must be set, with the login, to leave sample data | not set |
 | `HCM_CYCLE_START`, `HCM_CYCLE_DAYS`, `HCM_TODAY` | First day of the cycle, its length, and which day is today | none, `4`, `2` |
