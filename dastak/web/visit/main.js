@@ -26,7 +26,11 @@ function render(screen) {
     byId('state').textContent =
         screen.state === 'visit' && screen.allClear ? 'Ready to confirm' : LABELS[screen.state];
     byId('heard').textContent = screen.heard || '—';
-    byId('said').textContent = screen.said || '—';
+    // The backup for the earphone: a line the phone could not say is marked, after its tone.
+    const said = byId('said');
+    said.textContent = screen.said || '—';
+    said.classList.toggle('unheard', screen.saidHeard === false);
+    byId('said-note').hidden = screen.saidHeard !== false;
     byId('round').textContent = screen.round ? String(screen.round) : '—';
     byId('saved').textContent = screen.lastSave || '—';
 }
@@ -77,10 +81,16 @@ const flow = new VisitFlow({
     log: testLog(),
 });
 // The camera holds the screen on during a visit; the mic needs it between doors too.
+// A locked screen stops speech on some phones, and Android can release the lock
+// without hiding the page (battery saver), so it is asked for again when released.
+let screenLock;
 async function keepScreenOn() {
     if (document.visibilityState !== 'visible' || flow.screen.state === 'off')
         return;
-    await navigator.wakeLock?.request('screen').catch(() => { });
+    if (screenLock && !screenLock.released)
+        return;
+    screenLock = await navigator.wakeLock?.request('screen').catch(() => undefined);
+    screenLock?.addEventListener('release', () => setTimeout(() => void keepScreenOn(), 1000));
 }
 document.addEventListener('visibilitychange', () => void keepScreenOn());
 const button = byId('start');

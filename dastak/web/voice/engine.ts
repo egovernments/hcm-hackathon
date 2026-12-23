@@ -8,7 +8,15 @@ export type Command =
   | 'dastak_confirm'
   | 'dastak_cancel';
 
-export type ToneKind = 'start' | 'briefing_done' | 'saved';
+/** `unheard`: a line could not be spoken; it is on the screen. Played by the engine itself. */
+export type ToneKind = 'start' | 'briefing_done' | 'saved' | 'unheard';
+
+/** One message, once the phone has tried to say it. */
+export interface SaidLine {
+  text: string;
+  /** False when the phone could not speak it, even after a retry. */
+  heard: boolean;
+}
 
 export type VoiceStatus = 'connecting' | 'listening' | 'reconnecting' | 'stopped';
 
@@ -23,6 +31,8 @@ export interface VoiceEvents {
   /** A committed segment exactly as recognised, command words included. For testing. */
   heard: string;
   status: VoiceStatus;
+  /** After each message passed to speak(), unless stop() dropped it. */
+  said: SaidLine;
 }
 
 type Listener<K extends keyof VoiceEvents> = (value: VoiceEvents[K]) => void;

@@ -91,6 +91,8 @@ export interface Screen {
   round: number;
   heard: string;
   said: string;
+  /** Whether the earphone said `said`: null while it is being said. */
+  saidHeard: boolean | null;
   lastSave: string;
 }
 
@@ -105,6 +107,8 @@ export interface VisitLog {
   doorwayFrame: string;
   frames: string[];
   said: string[];
+  /** Lines the phone could not speak, even after retrying: only on the screen. */
+  unheard: string[];
   result?: VisitResult;
   /** The server's answer to the save. */
   receipt: unknown;
@@ -169,6 +173,7 @@ interface Visit {
   warned: Set<string>;
   /** Every line spoken during this visit. */
   said: string[];
+  unheard: string[];
 }
 
 interface Answer {
@@ -206,6 +211,7 @@ export class VisitFlow {
   private voiceStatus: VoiceStatus = 'stopped';
   private heard = '';
   private said = '';
+  private saidHeard: boolean | null = null;
   private lastSave = '';
   private readonly timings: Timings;
 
@@ -222,6 +228,12 @@ export class VisitFlow {
       this.changed();
     });
     voice.on('error', (sentence) => void this.say(sentence));
+    voice.on('said', ({ text, heard }) => {
+      if (!heard) this.visit?.unheard.push(text);
+      if (text !== this.said) return;
+      this.saidHeard = heard;
+      this.changed();
+    });
     voice.on('status', (status) => (this.voiceStatus = status));
     camera.onError(({ spoken }) => this.cameraProblem(spoken));
   }
@@ -233,6 +245,7 @@ export class VisitFlow {
       round: this.visit?.round ?? 0,
       heard: this.heard,
       said: this.said,
+      saidHeard: this.saidHeard,
       lastSave: this.lastSave,
     };
   }
@@ -352,6 +365,7 @@ export class VisitFlow {
       warnings: [],
       warned: new Set(),
       said: [],
+      unheard: [],
     };
     this.visit = visit;
     voice.clearTranscript();
@@ -551,6 +565,7 @@ export class VisitFlow {
       doorwayFrame: visit.doorwayFrame,
       frames: visit.frames,
       said: visit.said,
+      unheard: visit.unheard,
       result: visit.confirmable?.result ?? visit.previous,
       receipt: answer.body,
     });
@@ -712,6 +727,7 @@ export class VisitFlow {
 
   private say(text: string): Promise<void> {
     this.said = text;
+    this.saidHeard = null;
     this.visit?.said.push(text);
     this.changed();
     return this.deps.voice.speak(text);

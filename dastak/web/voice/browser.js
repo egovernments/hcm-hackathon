@@ -1,4 +1,5 @@
 import { SAMPLE_RATE } from './scribe.js';
+import { sayWatched } from './speaker.js';
 export const DEFAULT_AUDIO = {
     noiseSuppression: true,
     echoCancellation: true,
@@ -33,6 +34,8 @@ const TONES = {
     start: [[660, 0.12], [990, 0.12]],
     briefing_done: [[520, 0.3]],
     saved: [[660, 0.09], [880, 0.09], [1320, 0.2]],
+    // Falling and low: a line was not spoken; read it on the screen.
+    unheard: [[440, 0.15], [330, 0.25]],
 };
 /** Ten seconds of silence. Chrome only gives media keys to a page playing audio. */
 function silentWav() {
@@ -90,8 +93,7 @@ export function browserEnv(audio = DEFAULT_AUDIO) {
     let context;
     let worklet;
     let keeper;
-    // Written, never read: holding the utterance keeps it alive until `end` fires.
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    // Holding the utterance keeps it alive until `end` fires.
     let speaking;
     let hushes = 0;
     const audioContext = () => (context ??= new AudioContext({ sampleRate: SAMPLE_RATE }));
@@ -171,43 +173,56 @@ export function browserEnv(audio = DEFAULT_AUDIO) {
             close,
         };
     }
-    function sayOne(sentence) {
-        return new Promise((resolve) => {
+    /**
+     * Chrome on Android can leave speech stuck (`speaking` for ever) or paused
+     * after another app or stream takes audio focus; cancel() alone does not
+     * undo a pause. See speaker.ts for the watchdog that uses this.
+     */
+    const synth = {
+        reset() {
+            speechSynthesis.cancel();
+            speechSynthesis.resume();
+        },
+        utter(sentence, attempt, events) {
             const utterance = new SpeechSynthesisUtterance(sentence);
             utterance.lang = 'en-IN';
-            const voice = pickVoice(speechSynthesis.getVoices());
+            // A retry uses the default voice: a voice object can go stale when Android restarts its speech engine.
+            const voice = attempt === 1 ? pickVoice(speechSynthesis.getVoices()) : undefined;
             if (voice)
                 utterance.voice = voice;
-            // Chrome sometimes never fires `end`; the mic must not stay muted for ever.
-            const giveUp = setTimeout(() => {
-                speechSynthesis.cancel();
-                done();
-            }, 4000 + sentence.length * 120);
-            const done = () => {
-                clearTimeout(giveUp);
-                resolve();
-            };
-            utterance.onend = utterance.onerror = done;
+            utterance.onstart = () => events.start();
+            utterance.onend = () => events.end();
+            utterance.onerror = (event) => events.error(event.error);
             // Held so it is not garbage collected before `end` fires.
             speaking = utterance;
             speechSynthesis.speak(utterance);
-        });
-    }
+        },
+        detach() {
+            if (speaking)
+                speaking.onstart = speaking.onend = speaking.onerror = null;
+            speaking = undefined;
+        },
+    };
     return {
         fetchToken,
         openSocket,
         openMic,
         async say(text) {
             const before = hushes;
+            const hushed = () => hushes !== before;
             for (const sentence of sentences(text)) {
-                if (hushes !== before)
-                    return;
-                await sayOne(sentence);
+                const { spoken, problems } = await sayWatched(synth, sentence, hushed);
+                // Codes only: the sentence may carry a name.
+                if (problems.length)
+                    console.warn('speech:', spoken, problems.join(' '));
+                if (spoken !== 'spoken')
+                    return spoken;
             }
+            return hushed() ? 'hushed' : 'spoken';
         },
         hush() {
             hushes++;
-            speaking = undefined;
+            synth.detach();
             speechSynthesis.cancel();
         },
         tone(kind) {

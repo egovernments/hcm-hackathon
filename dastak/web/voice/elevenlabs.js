@@ -68,6 +68,13 @@ export class ElevenLabsVoiceEngine extends VoiceEngine {
             this.speaking = busy;
             if (!busy)
                 this.mutedUntil = Date.now() + ECHO_TAIL_MS;
+        }, (text, spoken) => {
+            if (spoken === 'hushed')
+                return;
+            // Played while the mic is still muted, so the tone is not sent as speech.
+            if (spoken === 'failed')
+                env.tone('unheard');
+            this.emit('said', { text, heard: spoken === 'spoken' });
         });
     }
     get micDescription() {
