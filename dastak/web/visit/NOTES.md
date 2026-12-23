@@ -41,8 +41,11 @@ Start ─► idle ──"Dastak"──► checking ──possible match──►
   result.
 - Opened as `/?log` or `/?log=D1`, the page uploads each saved or skipped visit to
   the test log (see `web/evidence/NOTES.md`).
-- The duplicate check never stalls a door: no GPS fix within 5 s, or no answer
-  within 3 s, counts as clear.
+- The duplicate check never stalls a door: no answer within 3 s counts as
+  clear. With no GPS fix within 5 s the visit starts anyway, and the check runs
+  when the fix comes (#300); a match then asks "revisit or new house" if the
+  worker has not yet said "Dastak done", and is dropped if they have. The test
+  log records what the check answered (`duplicateCheck`).
 - `analyse` gets the whole transcript, up to 15 frames from all rounds, the
   latest result that named anyone as `previous`, and `remindersHeard`: every
   reminder line any result of this visit said was read, so none is read twice.

@@ -33,6 +33,54 @@ Two deliberate choices in that sentence:
 | `index.ts` | `checkDuplicate`, the radius widening, the budget. |
 | `hints.ts` | The boundary cache that makes it fast. Read this one first. |
 | `route.ts` | `POST /api/duplicate/check`. |
+| `../db/visits.ts` | `recentDoorsNear`, the second source: Dastak's own record. |
+
+## Where it looks (#300)
+
+Two sources, asked in parallel inside the one budget:
+
+| Source | Sees | Why |
+|---|---|---|
+| HCM household `_search` (the live service at `HCM_URL`) | every household, filed by anyone | The source of truth. A household Dastak saved is found **52–54 ms after the save** (sandbox, 23 Dec, three runs): it does not lag. |
+| Dastak's own record (`visits` table, team database or laptop SQLite) | doors Dastak filed in the last `duplicateRecordHours` (24 for `kb`) | The answer when HCM's search fails or runs out of budget, and for a household filed under a boundary not yet learned for the area. |
+
+`DATABASE_URL`, the read-only HCM copy, is **not** read: it may be a static
+snapshot. A door either source finds is a `possible_match`; HCM's household
+id is used when both found it. With nothing found, "clear" needs HCM's
+answer: the record knows only Dastak's doors.
+
+Every check logs one line, status and counts only:
+
+```
+duplicate check: status=possible_match_record_only hcm=0 record=1 ms=317
+```
+
+`status` is `clear`, `could_not_check`, `possible_match` or
+`possible_match_record_only`; `hcm` and `record` are how many households each
+found, or `failed`. No position, no id, no name.
+
+## Why a door was sometimes missed (#300)
+
+Found on 23 Dec from Sanjana's report of several visits at one spot:
+
+1. **The phone skipped the check when the GPS fix was slow.** GPS is off
+   between doors (#248), so each "Dastak" starts it cold. If no fix came within
+   5 s the phone went straight to the visit with no check, then saved the visit
+   with the fix that came later. Fixed in `web/visit/flow.ts`: the check runs
+   when the fix comes.
+2. **Any HCM failure or slow answer was a silent "clear".** The phone speaks
+   only a match, so "couldn't check" was never heard. Dastak's own record now
+   answers too.
+
+Ruled out by measurement: HCM lag (52–54 ms) and a background scan slowing
+the scoped search (52–64 ms during a 5.3 s scan). The radius is not the
+cause at her 11–14 m accuracy: the search is 30 m plus the reported accuracy,
+41–44 m. Two fixes of the same door that are further apart than that will
+still be missed.
+
+Nothing recorded which path each of her visits took, so this is the likely
+cause rather than a proven one. The server log line above and `duplicateCheck`
+in the phone's test log now record it.
 
 ## Metres in, kilometres out
 
@@ -77,8 +125,9 @@ nothing was found, the worker hears "couldn't check".
 
 What that costs:
 
-- **A household filed under another boundary is invisible to the first check in
-  its cell.** It reads "clear"; later checks find it.
+- **A household filed under another boundary is invisible to HCM's search on
+  the first check in its cell.** If Dastak filed it, the record finds it;
+  otherwise it reads "clear", and later checks find it.
 - **A household filed under no boundary is never found.** That includes any
   filed through the app before this fix.
 
@@ -104,7 +153,10 @@ first check, and `clear` 100 m south, both under 2 s.
 
 ## Status
 
-**Passing against the sandbox** on 22 Dec: `possible_match` in 55 ms at a
+**73 of 73 live checks pass** on 23 Dec with both sources. The offline duplicate
+checks in `test:hcm` hold the record empty, because they test HCM's path alone.
+
+Earlier, **passing against the sandbox** on 22 Dec: `possible_match` in 55 ms at a
 household written with no boundary, `clear` 100 m south in 48 ms. Not yet
 tested on the deployed app.
 
