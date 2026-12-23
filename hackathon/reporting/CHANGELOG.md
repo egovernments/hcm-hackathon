@@ -57,6 +57,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Airflow DAGs: `report_generate` sends the tenant and reads the run id as the contract's `internal/runs/_execute` defines them.
 - `compose/`: the local stack (service, its Postgres, Airflow) as project `hcm-report`, on loopback ports, with settings from a file outside the repository.
 - `compose/`: Airflow has a health check, and the report service starts only once Airflow answers.
+- `compose/`: passes the download link secret to the service.
 - `compose/check_e2e.py`: end-to-end check of the running stack, from the campaign list to the downloaded files and the refusals; totals are compared with Postgres.
 - File store: a `db` adapter keeps report files in the service's own Postgres in chunks, bound to the tenant and chosen with `report.filestore.adapter=db`.
 - `reports/_preview` answers with the resolved spec, the columns, made-up sample rows, the row count, the file plan and, for a large report, ranked suggestions.

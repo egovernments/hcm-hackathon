@@ -12,7 +12,7 @@ There is no gateway here: a caller fills `RequestInfo.userInfo` itself, so the p
 
 ## Start
 
-1. Copy the names in `.env.example` to `~/.config/hcm-report/local.env` and fill them in. `REPORT_INTERNAL_CREDENTIAL` needs at least 32 letters or digits.
+1. Copy the names in `.env.example` to `~/.config/hcm-report/local.env` and fill them in. `REPORT_INTERNAL_CREDENTIAL` and `REPORT_DOWNLOAD_LINK_SECRET` each need at least 32 letters or digits.
 2. From `hackathon/reporting`:
 
 ```
