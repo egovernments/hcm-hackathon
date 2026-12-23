@@ -9,6 +9,7 @@ from pathlib import Path
 
 from service import rules, ruleset, settings, typesets
 from service.days import Days, Refused
+from service.registry import Campaigns
 from service.server import build
 from service.store import Store
 
@@ -106,6 +107,37 @@ class TypeSetTest(unittest.TestCase):
         self.types.save("DEFAULT", dict(rules={"refusals": dict(included=False)}))
         self.assertNotIn("refusals", ids(odd.run(2)))
         self.assertIn("refusals", ids(self.smc.run(2)))
+
+
+class CampaignsTest(unittest.TestCase):
+    def test_a_campaign_that_cannot_be_read_is_still_listed_and_keys_are_checked(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        ok = Days(Store(Path(d.name) / "a.sqlite"), RULES)
+
+        def broken(day, include_late=False):
+            raise OSError("the database is away")
+
+        bad = Days(Store(Path(d.name) / "b.sqlite"), RULES, facts_for=broken, campaign=dict(key="c-bad", name="Unreadable", type="AZT"))
+        campaigns = Campaigns()
+        campaigns.add("main", ok, state="Sample")
+        campaigns.add("other-one", bad, state="Elsewhere")
+        listed = campaigns.listing()
+        self.assertEqual([(c["slug"], c["main"], c["figures"] is not None) for c in listed], [("main", True, True), ("other-one", False, False)])
+        self.assertEqual(listed[1]["error"], "OSError")
+        self.assertEqual(listed[1]["type"], "AZT")
+        for slug in ("main", "Bad Key", "../x", ""):
+            with self.assertRaises(ValueError):
+                campaigns.add(slug, ok)
+        self.assertIsNone(campaigns.get("nope"))
+
+    def test_every_campaign_file_beside_the_main_one_is_valid(self):
+        from service import campaign
+        folder = settings.load({}).campaigns_dir
+        for path in sorted(folder.glob("*.json")):
+            c = campaign.load(path)
+            self.assertRegex(path.stem, r"^[a-z0-9][a-z0-9-]{0,39}$")
+            self.assertGreaterEqual(len(c["teams"]), 2, path.name)
 
 
 class TypeSetHttpTest(unittest.TestCase):

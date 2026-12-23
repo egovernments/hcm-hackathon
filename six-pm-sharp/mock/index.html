@@ -736,7 +736,7 @@ function drawLive(){
       <li>${S.day===1?'There are no earlier days, so the campaign estimate uses today only. Treat it as a first estimate.':RX?'Campaign pace is the average of the earlier days and today at this pace.':'Campaign pace is the average of Day 1 and today at this pace.'}</li>
       ${L.off.length?`<li>${L.off.map(i=>TO[i]).join(', ')} has sent nothing today. It counts as 0 until it syncs; the real figure could be up to ${fmt(offMax)}.</li>`:''}
       ${RX?`<li>Only records that had reached the server by ${at} are counted. Teams that sync later are undercounted here, so the evening run can show a better day and an earlier finish.</li>`:''}
-      <li>A team can do about ${CAP} a day (assumed).</li>
+      <li>A team can do about ${fmt(Math.max(...T.map(cp0)))} a day (assumed).</li>
     </ul>
     <span class="label">Risk if nothing changes</span>
     <div class="riskbox">

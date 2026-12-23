@@ -4,6 +4,7 @@
  "tenant": "go",
  "campaign_id": "91b8ffa1-5218-4b51-bed7-9490dda663ad",
  "campaign_name": "Punjab-AZM-Camapign-2026",
+ "state_name": "Punjab",
  "project_type": "AZT",
  "supervisor": {
   "boundary_type": "Ward",

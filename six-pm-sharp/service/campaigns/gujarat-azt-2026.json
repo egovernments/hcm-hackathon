@@ -1,0 +1,85 @@
+{
+ "version": 1,
+ "note": "One more campaign offered beside the main one. Ids and boundary codes only: no person, login or household is named here. Figures not hand-checked.",
+ "tenant": "kd",
+ "campaign_id": "a23e198d-a08e-470a-81f7-c5970d1ac259",
+ "campaign_name": "Gujarat_AZT_June_2026",
+ "project_type": "AZT",
+ "state_name": "Gujarat",
+ "supervisor": {
+  "boundary_type": "Ward",
+  "boundary_code": "IN_GJ_030_010"
+ },
+ "days": [
+  {
+   "day": 1,
+   "date": "2026-03-06"
+  },
+  {
+   "day": 2,
+   "date": "2026-03-07"
+  },
+  {
+   "day": 3,
+   "date": "2026-03-08"
+  },
+  {
+   "day": 4,
+   "date": "2026-03-09"
+  }
+ ],
+ "team": {
+  "is_a": "Health Facility project",
+  "workers": "the logins that record tasks under the team's project_id"
+ },
+ "teams": [
+  {
+   "id": "T1",
+   "name": "Team 1",
+   "boundary_code": "IN_GJ_030_010_001",
+   "project_id": "dd3a17ba-74f4-42a3-9fd7-72ce63d9474d",
+   "target": 1637,
+   "staff": 5
+  },
+  {
+   "id": "T2",
+   "name": "Team 2",
+   "boundary_code": "IN_GJ_030_010_002",
+   "project_id": "b596f85e-a38c-48c1-a82d-58f687d1fecd",
+   "target": 5696,
+   "staff": 18
+  },
+  {
+   "id": "T3",
+   "name": "Team 3",
+   "boundary_code": "IN_GJ_030_010_003",
+   "project_id": "b3b544a4-9595-47a2-a90b-25292a459726",
+   "target": 2500,
+   "staff": 7
+  },
+  {
+   "id": "T4",
+   "name": "Team 4",
+   "boundary_code": "IN_GJ_030_010_004",
+   "project_id": "22783451-6501-45a5-995a-2c3f28e74386",
+   "target": 844,
+   "staff": 3
+  },
+  {
+   "id": "T5",
+   "name": "Team 5",
+   "boundary_code": "IN_GJ_030_010_005",
+   "project_id": "a8293261-2fbd-46ca-9312-5fd1b816c94d",
+   "target": 1102,
+   "staff": 4
+  },
+  {
+   "id": "T6",
+   "name": "Team 6",
+   "boundary_code": "IN_GJ_030_010_006",
+   "project_id": "2e99e7b1-3cba-4832-82e3-a41e41876a48",
+   "target": 1365,
+   "staff": 4
+  }
+ ]
+}
