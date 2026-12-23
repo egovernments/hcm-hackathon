@@ -115,3 +115,18 @@ test('the day view puts filed doors on the map and marks missed buildings', () =
   assert.equal(view.map.buildingsSource, 'cached file');
   assert.equal(view.live.length, 2);
 });
+
+test('the revisit list keeps the nearest missed buildings and points to the map for the rest', () => {
+  const capped = structuredClone(config) as SupervisorConfig;
+  capped.map.maxMissedOnRevisit = 1;
+  const many: Buildings = {
+    type: 'FeatureCollection',
+    features: [building('way/far', 12.9369, 77.6191), building('way/near', 12.93675, 77.6191)],
+  };
+  const doors = [evidence({ visitId: 'only' })];
+  const lines = revisitList(doors, [], buildingStatus(many, doors, 30), capped);
+  assert.deepEqual(lines, [
+    'Building way/near · possibly missed: people may live here · 12.93685, 77.61920',
+    '…and 1 more possibly missed buildings near the route: see the map',
+  ]);
+});

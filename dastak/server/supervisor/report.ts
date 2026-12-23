@@ -170,12 +170,16 @@ export function revisitList(
       `${time(evidence)} · Skip ${shortId(evidence.visitId)} · door ${evidence.skipReason ?? 'skipped'}${place(evidence)}`,
     );
   }
-  for (const building of buildings) {
-    if (!building.missed || building.nearestM === null || building.nearestM > config.map.revisitWithinM) continue;
+  const near = buildings
+    .filter((b) => b.missed && b.nearestM !== null && b.nearestM <= config.map.revisitWithinM)
+    .sort((a, b) => a.nearestM! - b.nearestM!);
+  for (const building of near.slice(0, config.map.maxMissedOnRevisit)) {
     lines.push(
       `Building ${building.feature.properties.id} · possibly missed: people may live here · ${at(building.centre)}`,
     );
   }
+  const more = near.length - config.map.maxMissedOnRevisit;
+  if (more > 0) lines.push(`…and ${more} more possibly missed buildings near the route: see the map`);
   return lines;
 }
 

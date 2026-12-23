@@ -68,10 +68,11 @@
     "zoom": 17,
     "bbox": { "south": 12.9345, "west": 77.6185, "north": 12.94, "east": 77.6255 },
     "overpassUrl": "https://overpass-api.de/api/interpreter",
-    "overpassTimeoutMs": 8000,
+    "overpassTimeoutMs": 20000,
     "cacheMinutes": 360,
     "missedRadiusM": 30,
-    "revisitWithinM": 100,
+    "revisitWithinM": 60,
+    "maxMissedOnRevisit": 20,
     "fallbackGeoJson": "supervisor-buildings.geojson"
   }
 }

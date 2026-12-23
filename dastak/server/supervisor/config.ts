@@ -68,6 +68,8 @@ export interface MapConfig {
    * one of the day's doors: the street the worker walked, not the whole map.
    */
   revisitWithinM: number;
+  /** At most this many missed buildings on the revisit list, nearest first; the map shows all. */
+  maxMissedOnRevisit: number;
   /** File name inside `config/`. */
   fallbackGeoJson: string;
 }
@@ -141,7 +143,7 @@ export function validateSupervisorConfig(raw: unknown): SupervisorConfig {
   }
   if (bbox.south >= bbox.north || bbox.west >= bbox.east) fail('map.bbox is inside out');
   if (!Array.isArray(map.center) || !map.center.every(isNum)) fail('map.center must be [lat, lng]');
-  for (const key of ['zoom', 'overpassTimeoutMs', 'cacheMinutes', 'missedRadiusM', 'revisitWithinM'] as const) {
+  for (const key of ['zoom', 'overpassTimeoutMs', 'cacheMinutes', 'missedRadiusM', 'revisitWithinM', 'maxMissedOnRevisit'] as const) {
     if (!isNum(map[key])) fail(`map.${key} must be a number`);
   }
   if (!/^https:\/\//.test(map.overpassUrl)) fail('map.overpassUrl must be an https URL');
