@@ -130,7 +130,8 @@ def _sums_by_area(
     return sums
 
 
-def _places(microplan_id: str) -> Select[Location, str, str, Any, Any]:
+def places_query(microplan_id: str) -> Select[Location, str, str, Any, Any]:
+    """From the top of the plan down: place, parent name, site name, latitude, longitude."""
     parent, site = aliased(Location), aliased(Location)
     return (
         select(Location, parent.name, site.name, func.ST_Y(Location.point), func.ST_X(Location.point))
@@ -158,7 +159,7 @@ def list_places(
     limit: int,
 ) -> list[PlaceRow]:
     """From the top of the plan down, with the numbers of each place."""
-    stmt = _places(microplan_id).offset(offset).limit(limit)
+    stmt = places_query(microplan_id).offset(offset).limit(limit)
     if level is not None:
         stmt = stmt.where(Location.level == level)
     if parent_id is not None:
@@ -170,7 +171,7 @@ def list_places(
 
 def place_detail(session: Session, microplan_id: str, location_id: str) -> PlaceDetail:
     rows = _with_values(
-        session, session.execute(_places(microplan_id).where(Location.id == location_id)).all()
+        session, session.execute(places_query(microplan_id).where(Location.id == location_id)).all()
     )
     if not rows:
         raise NotFoundError(f"location {location_id!r} not found in this plan")

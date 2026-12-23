@@ -78,8 +78,9 @@ def test_story_first_blocked_then_final(plan: Plan, session_factory: sessionmake
     assert numbers["coverage"][1] == {"villages": 7, "matched_to_hcm": 6, "on_the_map": 0}
     assert plan.finals("Site Alpha 1", "population", "bales") == [2471, 25]
     assert plan.finals("Site Beta 1", "population", "bales") == [2420, 25]
-    assert [(e["command"], e["after"]) for e in plan.log()[-2:]] == [
+    assert [(e["command"], e["after"]) for e in plan.log()[-3:]] == [
         ("finalise", "run 2: passed"),
+        ("export", "version 1"),
         ("change_status", "final"),
     ]
     with session_factory() as db:

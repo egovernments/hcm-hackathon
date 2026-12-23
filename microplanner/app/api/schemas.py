@@ -527,9 +527,22 @@ class CheckOut(_FromRow):
     ran_at: datetime
 
 
+class OutputOut(_FromRow):
+    id: str
+    version: int
+    format: str
+    integrity_run: int
+    change_log_seq: int  # the last change that is in the file
+    quality_score: float  # 1: no open warning names a village or site
+    sha256: str
+    created_by: str
+    created_at: datetime
+
+
 class FinaliseOut(BaseModel):
     status: str  # "final", or still "issue_review"
     checks: list[CheckOut]
+    outputs: list[OutputOut]  # of every version, the newest first
 
 
 class ReopenReview(BaseModel):

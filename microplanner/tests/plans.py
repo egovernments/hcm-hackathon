@@ -141,6 +141,14 @@ class Plan:
         assert result["status"] == ("issue_review" if failed else "final")
         return failed
 
+    def download(self, format_: str, version: int = 1) -> Any:
+        outputs = self._ok(self.client.get(f"{self.url}/outputs"))
+        [found] = [o for o in outputs if (o["format"], o["version"]) == (format_, version)]
+        return self.client.get(f"{self.url}/outputs/{found['id']}/file")
+
+    def package(self, version: int = 1) -> Json:
+        return dict(self._ok(self.download("package_json", version)))
+
     def reopen_review(self, reason: str = "test") -> Any:
         return self.client.post(f"{self.url}/reopen-review", json={"reason": reason}, headers=ME)
 

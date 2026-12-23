@@ -6,15 +6,20 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.adapters.db.models import IntegrityCheck, MicroplanStatus
+from app.adapters.storage import FileStore
 from app.core.errors import ConflictError, InvalidInputError
 from app.domain.actor import Actor
+from app.services.export.outputs import save_outputs
 from app.services.history.change_log import record
 from app.services.integrity.checks import CHECK_ORDER, CheckRun, run_checks
 from app.services.microplans.commands import change_status, lock_microplan
 
 
-def finalise_plan(session: Session, microplan_id: str, actor: Actor) -> CheckRun:
-    """Not an error if a check fails: the run is kept, and the plan stays in review."""
+def finalise_plan(session: Session, store: FileStore, microplan_id: str, actor: Actor) -> CheckRun:
+    """Final plans always have their files: both come with the same commit.
+
+    Not an error if a check fails: the run is kept, and the plan stays in review.
+    """
     plan = lock_microplan(session, microplan_id)
     if plan.status is not MicroplanStatus.ISSUE_REVIEW:
         raise ConflictError(f"only a plan in issue_review can be made final; it is {plan.status.value}")
@@ -29,12 +34,13 @@ def finalise_plan(session: Session, microplan_id: str, actor: Actor) -> CheckRun
         payload={"run": run.number, "failed": run.failed},
     )
     if not run.failed:
+        save_outputs(session, store, plan, run, actor)
         change_status(session, plan.id, MicroplanStatus.FINAL, actor)
     return run
 
 
 def reopen_review(session: Session, microplan_id: str, actor: Actor, *, reason: str) -> None:
-    """Change a plan that was handed out already."""
+    """Change a plan that was handed out already. Its files stay; the next ones are a new version."""
     reason = " ".join(reason.split())
     if not reason:
         raise InvalidInputError("say in a few words why")
