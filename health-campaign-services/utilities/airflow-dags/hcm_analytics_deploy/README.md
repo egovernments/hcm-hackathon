@@ -13,6 +13,7 @@ deploy command on the last line of `build.sh`.
 | `build.sh` | Assembles `./stage` (below), fills the template from `secrets.env` into `Dockerfile` (mode 600), then deploys. `--stage-only` assembles without deploying. |
 | `hcm_analytics.patch` | Our changes to the upstream silver DAGs: the `'ADMIN'` hierarchy default, the ClickHouse boundary-levels hook, lint |
 | `start.sh` | Container entry point: `db migrate`, scheduler and dag-processor in the background, api-server in front. |
+| `freeze_history.py` | One-off: keeps the gold rows of finished campaigns, so the hourly refresh only recomputes new ones (below). |
 | `ddl/*.sql` | Our ClickHouse DDL. With the upstream DDL it is applied in file-name order by `pg_to_bronze.ensure_schema` when the `analytics` database is empty. |
 
 `build.sh` assembles the git-ignored `stage/` folder that the image is built from:
@@ -61,3 +62,26 @@ bash build.sh
 
 After a redeploy, the first manual trigger can fail in `ensure_schema` without a log, because the
 executor is still starting. Trigger it again.
+
+## Frozen history (`freeze_history.py`)
+
+The gold views rebuild each mart from all of silver on every refresh. With a long, finished history in
+silver (the one-off AZT load) some of them need more memory than the sandbox ClickHouse has. Run once,
+after a complete mart refresh, from a machine that reaches ClickHouse (`CH_URL`, `CH_USER`, `CH_PASSWORD`):
+
+```
+python freeze_history.py            # plan: campaigns to freeze, marts, tables that get a row policy
+python freeze_history.py --apply    # freeze; safe to re-run
+python freeze_history.py --undo     # back to one table per mart
+```
+
+| Object | Holds |
+|---|---|
+| `analytics_hist.frozen_campaigns` | Campaigns whose tasks all synced before `--cutoff` (default 2026-12-22) |
+| `analytics_hist.dm_<x>` | Those campaigns' mart rows, copied once |
+| `analytics_live.dm_<x>` | Every other campaign; the view `analytics.mv_dm_<x>` now writes here, running as user `mart_live` |
+| `analytics.dm_<x>` | A view: history `UNION ALL` live. Readers see the same name and the same rows |
+
+Row policies hide the frozen campaigns from `mart_live` in silver, and hide `analytics_hist` from it; every
+other user still sees all rows. The upstream view SQL is unchanged. A new task in a frozen campaign does not
+reach the marts. A ClickHouse that restarts empty needs nothing: it gets the plain upstream marts again.

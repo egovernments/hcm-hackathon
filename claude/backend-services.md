@@ -238,6 +238,9 @@ team's own sandbox stack, not through `health-campaign-devops`. Each folder has 
 | `utilities/airflow-dags/hcm_analytics_deploy/` | One Airflow 3.0.6 container. `build.sh` fetches upstream DAGs + DDL at pinned commits, applies `hcm_analytics.patch`, adds our files into git-ignored `stage/`, fills `Dockerfile.template` from a git-ignored `secrets.env` |
 | `utilities/superset-dashboards/azt_supervisor_eod/` | Superset export `bundle/`; `deploy_marts.py` + `sql/` for the `su_azt_*` marts; `build_dashboard.py` builds dashboard, roles, RLS and users; `check_dashboard.py` checks RLS |
 
+- Frozen history: `hcm_analytics_deploy/freeze_history.py` (run once, by hand) keeps the gold rows of finished
+  campaigns in `analytics_hist`, so the hourly gold views (now writing to `analytics_live`, as user `mart_live`
+  with row policies) only recompute new campaigns. `analytics.dm_*` became views: history `UNION ALL` live.
 - Load rules: every project of the tenant; other tables through their parent. A table is re-read only when its
   `pg_stat_user_tables` counters change. New campaigns bring activity only from `pg_reload_from` on.
 - Dashboard personas: role `AZT Campaign Manager` (all facilities), `AZT HF Supervisor` (own facility via
