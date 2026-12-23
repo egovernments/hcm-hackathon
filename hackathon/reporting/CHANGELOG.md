@@ -18,6 +18,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - The chat button shrinks to its icon after a few seconds and opens up when pointed at.
 - My reports has a New report button, and suggests reports when the list is empty.
 - A report just asked for is highlighted in the table, with a moving bar while it is made.
+- The new report's highlight now shows, and the chat button stays small after a report is closed.
 
 ### Report Assistant prototype (for UI and UX review)
 - The assistant now shows chat and preview side by side, takes a whole request in one sentence, shows what it understood as tags, changes the preview by chatting, shows progress steps and "How this was calculated", and fills the screen on a phone.

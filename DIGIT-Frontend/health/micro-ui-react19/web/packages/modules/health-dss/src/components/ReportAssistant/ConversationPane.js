@@ -34,7 +34,7 @@ const DateRange = ({ start, end, onUse }) => {
 /** The chat side of the assistant: what is understood so far, the thread and the text box. */
 const ConversationPane = ({ report, conversation, campaign }) => {
   const { t } = useTranslation();
-  const { answers, log, prompt, needsDates, answerText, answer, change, send } = conversation;
+  const { log, prompt, needsDates, answerText, answer, change, send } = conversation;
   const [typed, setTyped] = useState("");
   const end = useRef(null);
 

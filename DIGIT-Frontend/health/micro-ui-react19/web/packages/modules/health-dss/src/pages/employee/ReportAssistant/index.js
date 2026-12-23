@@ -149,7 +149,7 @@ const ReportAssistant = () => {
           </>
         )}
       </div>
-      {!choice && <ChatLauncher choices={chatChoices} ready={Boolean(campaign)} onPick={setChoice} />}
+      <ChatLauncher choices={chatChoices} ready={Boolean(campaign)} hidden={Boolean(choice)} onPick={setChoice} />
       {choice && campaign && (
         <AssistantPopup
           key={choice.name}

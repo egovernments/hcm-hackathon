@@ -797,8 +797,10 @@
   padding-bottom: 1.5rem;
 }
 /* The report just asked for, and a moving bar while it is being made. */
-.ra .ra-jobs tbody tr.ra-row-new {
+.ra .ra-jobs tbody tr.ra-row-new td {
   background: #fbeee8;
+}
+.ra .ra-jobs tbody tr.ra-row-new td:first-child {
   box-shadow: inset 4px 0 0 #c84c0e;
 }
 .ra-progress {

@@ -63,7 +63,7 @@ const HelloChat = ({ choices, ready, onPick, onClose }) => {
 const GREETING_MS = 5000;
 
 /** The floating chat button and the greeting window behind it. */
-const ChatLauncher = ({ choices, ready, onPick }) => {
+const ChatLauncher = ({ choices, ready, hidden, onPick }) => {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [small, setSmall] = useState(false);
@@ -72,6 +72,9 @@ const ChatLauncher = ({ choices, ready, onPick }) => {
     const timer = setTimeout(() => setSmall(true), GREETING_MS);
     return () => clearTimeout(timer);
   }, []);
+
+  // Hidden, not removed, while a report is open: the greeting is then not repeated afterwards.
+  if (hidden) return null;
 
   if (!open) {
     return (
@@ -111,6 +114,7 @@ HelloChat.propTypes = {
 ChatLauncher.propTypes = {
   choices: choiceList.isRequired,
   ready: PropTypes.bool.isRequired,
+  hidden: PropTypes.bool.isRequired,
   onPick: PropTypes.func.isRequired,
 };
 
