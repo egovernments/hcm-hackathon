@@ -63,7 +63,15 @@ def check(doc):
             if "valueSet" in item and item["valueSet"] not in value_sets:
                 errors.append(f"{kind} {key}: unknown valueSet {item['valueSet']}")
 
+    for key, column in columns.items():
+        personal = column.get("personalData")
+        if isinstance(personal, dict) and personal["when"] not in columns:
+            errors.append(f"column {key}: personalData depends on unknown column {personal['when']}")
+
     for name, dataset in datasets.items():
+        join = dataset.get("join")
+        if join and dataset["tenantColumn"].split(".")[-1] not in join["on"]:
+            errors.append(f"dataset {name}: join does not include the tenant column")
         for key in list(dataset["columns"]) + list(dataset["boundaryColumns"]):
             if key not in columns:
                 errors.append(f"dataset {name}: unknown column {key}")

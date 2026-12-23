@@ -86,7 +86,17 @@
         "properties": {
           "labelCode": {"$ref": "#/$defs/code"},
           "type": {"enum": ["string", "integer", "decimal", "percent", "boolean", "date", "datetime", "enum", "list"]},
-          "personalData": {"type": "boolean"},
+          "personalData": {
+            "oneOf": [
+              {"type": "boolean"},
+              {
+                "type": "object",
+                "required": ["when", "is"],
+                "additionalProperties": false,
+                "properties": {"when": {"$ref": "#/$defs/key"}, "is": {"type": "string"}}
+              }
+            ]
+          },
           "valueSet": {"$ref": "#/$defs/key"},
           "valuesFrom": {"$ref": "#/$defs/key"},
           "repeat": {
