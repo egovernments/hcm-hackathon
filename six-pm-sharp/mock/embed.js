@@ -1,0 +1,36 @@
+// Inside the HCM Console the pages are shown in a frame (?embed=1). There the page's own side menu is hidden, so this
+// puts one navigation bar on top of every page and keeps each link between the pages in the framed form.
+(() => {
+  const q = new URLSearchParams(location.search);
+  if (!q.has('embed')) return;
+  document.documentElement.classList.add('embed');
+  const dir = location.pathname.replace(/[^/]*$/, ''), camp = (q.get('c') || '').replace(/[^a-z0-9-]/g, '');
+  const here = location.pathname.slice(dir.length) || 'index.html';
+  const withCamp = (page) => page + '?embed=1' + (camp ? '&c=' + camp : '');
+  const items = [['index.html', 'Supervisor screen', withCamp('./')], ['campaigns.html', 'Campaigns', 'campaigns.html?embed=1'],
+    ['rule-sets.html', 'Rule sets by campaign type', 'rule-sets.html?embed=1'], ['rules.html', 'Rules for this campaign', withCamp('rules.html')]];
+  document.addEventListener('DOMContentLoaded', () => {
+    const nav = document.createElement('nav');
+    nav.id = 'sps-nav';
+    nav.setAttribute('aria-label', 'Supervisor Next Best Action pages');
+    nav.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;padding:8px 10px;margin:0 0 12px;background:#fff;border:1px solid #d9deee;border-radius:12px;font:500 13.5px/1.2 "DM Sans",system-ui,sans-serif';
+    for (const [file, label, href] of items) {
+      const a = document.createElement('a'), on = file === here;
+      a.href = href;
+      a.textContent = label;
+      if (on) a.setAttribute('aria-current', 'page');
+      a.style.cssText = 'padding:8px 12px;border-radius:8px;text-decoration:none;color:' + (on ? '#fff' : '#1A2550') + ';background:' + (on ? '#1A2550' : 'transparent');
+      nav.append(a);
+    }
+    document.body.prepend(nav);
+  });
+  // any other link to one of these pages stays framed too
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest && e.target.closest('a[href]');
+    if (!a || a.target === '_blank') return;
+    const u = new URL(a.getAttribute('href'), location.href);
+    if (u.origin !== location.origin || !u.pathname.startsWith(dir) || u.pathname.slice(dir.length).includes('/') || u.searchParams.has('embed')) return;
+    u.searchParams.set('embed', '1');
+    a.href = u.toString();
+  }, true);
+})();
