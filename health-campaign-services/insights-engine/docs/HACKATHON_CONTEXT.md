@@ -65,7 +65,7 @@ After the daily run, the CS supervisor gets the insights **in the field app** an
 - **Suggest a recommendation** is a separate option. It is hidden while accept / reject is showing, and available any time after the supervisor has decided.
 - A decision is final: the Undo button goes.
 - On a card with more than one rule (such as R03 and R04), **each rule has its own Accept / Reject buttons**.
-- Three APIs for the app: fetch insights, accept or reject, suggest. Contract: `APP_API_CONTRACT.md` in this folder. Its "Assumptions to confirm" are not agreed yet.
+- Three APIs for the app: fetch insights, accept or reject, suggest. Contract: `APP_API_CONTRACT.md` in this folder.
 - Effect: we no longer record a decision on each card each day, so "yesterday's decision vs today's result" can't be shown per card.
 
 ### Why the app (two purposes)
@@ -113,7 +113,9 @@ The newer official brief lists "a penalty model" as baseline deliverable 3, with
 
 ---
 
-## 1d. We build the whole product (2026-12-22)
+## 1d. Our team builds the whole product (2026-12-22, updated 2026-12-23)
+
+**Teammates are building in parallel.** Whoever builds a part decides how. Before starting a part, check whether a teammate already has it, and agree only on what the parts exchange.
 
 **There is no backend team, technical team or other team to hand work to.** Our six members design, build, deploy and test every part. "The technical team" anywhere in our notes means us. Organisers can give us access, data and answers, but they build nothing for us, and no part of the build should wait for them if a labelled stand-in will do.
 
@@ -365,7 +367,8 @@ Sources, checked against the user's own messages on 2026-12-23: **BRIEF** = the 
 | 2026-12-23 | No Undo after accept / reject. On a grouped card, each rule has its own buttons. | USER |
 | 2026-12-23 | The app sends the boundary the supervisor selected. | USER |
 | 2026-12-23 | Bhaswat builds the three app APIs from a contract file in the repo, `APP_API_CONTRACT.md`. | USER |
-| 2026-12-23 | Contract details: the server checks the selected boundary against the login's projects; APIs read the `insights-engine` tables; reject reason is free text; any `SUPERVISOR` role may call; no offline queue; the newest finished run is shown; retries are safe. | CLAUDE: to confirm |
+| 2026-12-23 | The API contract stays short and flexible: it says what the app needs, and whoever builds the APIs chooses how (engine, tables, service, error codes). | USER |
+| 2026-12-23 | The whole team is building, each member on their own parts. Replaces "we are the only ones building" where it was read as one person doing everything. | USER |
 
 ### Where we differ from the brief, or may (found 2026-12-23, not decided)
 
