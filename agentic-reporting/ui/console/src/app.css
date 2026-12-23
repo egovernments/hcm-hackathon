@@ -145,6 +145,12 @@ fieldset { min-width: 0; padding: 0; border: 0; } fieldset > legend.dg-h3 { padd
 .switch[aria-checked="true"] i { background: var(--primary); border-color: var(--primary); } .switch[aria-checked="true"] i::after { left: auto; right: 2px; background: #fff; } .switch:disabled { cursor: default; color: var(--disabled-text); }
 .types td:last-child:has(.switch), .types td[data-l="Active"] { text-align: left; }
 @media (max-width: 760px) { .types td[data-l="Active"] { display: grid; } .types td[data-l="Active"]::before { content: attr(data-l); align-self: center; } }
+/* The report without figures, for somebody who sets it up but may not see one. */
+.paper { padding: var(--space-6); display: grid; gap: var(--space-6); } .paper > header { border-bottom: 2px solid var(--border); padding-bottom: var(--space-4); } .paper header small { font-size: .875rem; color: var(--text-muted, inherit); } .paper header h2 { margin: var(--space-1) 0; }
+.paper section { position: relative; min-width: 0; } .paper h3 { margin: 0 0 var(--space-2); font-size: 1.125rem; display: flex; align-items: center; gap: var(--space-2); } .paper h3 .mk { position: static; cursor: pointer; flex: none; } .paper .big { font-size: 2rem; }
+.paper .wide-ok { overflow-x: auto; } .paper table { border-collapse: collapse; width: 100%; font-size: .875rem; } .paper th, .paper td { text-align: left; padding: var(--space-2); border-bottom: 1px solid var(--border); }
+.paper .shape { border: 1px dashed var(--border); padding: var(--space-4); min-height: 6rem; display: grid; place-content: center; text-align: center; gap: var(--space-1); } .paper .shape[data-kind="text"] { min-height: 3rem; } .paper .shape p { margin: 0; }
+@media (max-width: 760px) { .paper { padding: var(--space-4); } }
 .behind { border: 1px solid var(--border); border-radius: var(--radius-control, 4px); min-width: 0; } .ended .behind { visibility: hidden; }
 @media (min-width: 1151px) { .desk > .why:has(.behind) { max-height: max(34rem, calc(100vh - 11rem)); overflow: auto; overscroll-behavior: contain; } }
 .mark { flex: none; display: inline-flex; } .b-back { fill: #f3b89c; } .b-front { fill: var(--surface); } .b-back, .b-front { stroke: var(--heading); stroke-width: 1.4; } .b-ink { fill: none; stroke: var(--text); stroke-width: 2.6; }

@@ -11,7 +11,7 @@ export type Can = { may: boolean; others: boolean; partners: boolean; files: Rec
 export type Type = { id: string; title: string; answers: string; by: string | null; for: string[]; when: string; waiting: string[]; sends: Send[] };
 export type Channel = { key: string; label: string; notice: string; connected: boolean; formats: string[] };
 export type Setup = { type: { id: string; real: string; title: string; answers: string; waiting: string[]; own: boolean; version: number; offered: boolean; usual: number; cycle: boolean }; me: Me; can: Can; campaign: string; campaigns: { id: string; label: string }[]; timezone: string; lastDays: string[]; lastDay: string | null; rounds: { name: string; from: string; to: string }[]; yes: string[]; madeUpDays: { name: string; from: string; to: string }[];
-  spec: Spec; title: string; saved: Saved | null; sends: Send[]; partnerSends: Send[]; groups: { key: string; label: string; people: number }[]; names: { key: string; label: string; person?: boolean }[]; channels: Channel[]; sending: { together?: string[]; once?: boolean; drafts?: boolean } | null; asOf: string; testInbox: string | null };
+  spec: Spec; title: string; saved: Saved | null; sends: Send[]; partnerSends: Send[]; groups: { key: string; label: string; people: number | null }[]; names: { key: string; label: string; person?: boolean }[]; channels: Channel[]; sending: { together?: string[]; once?: boolean; drafts?: boolean } | null; asOf: string; testInbox: string | null; quiet?: boolean; closed?: boolean };
 export type Saved = { id: string; version: number };
 
 export class Refused extends Error { constructor(m: string, public code: string, public saved?: Saved) { super(m); } }

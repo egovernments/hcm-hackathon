@@ -13,7 +13,7 @@ addEventListener("beforeunload", (e) => { if (unsaved.current) e.preventDefault(
 let here = location.hash;
 addEventListener("hashchange", (e) => { if (location.hash === here) return e.stopImmediatePropagation(); if (!mayLeave()) { e.stopImmediatePropagation(); location.hash = here; return; } unsaved.current = false; here = location.hash; });
 
-const ROLES: Record<string, string> = { national: "National programme manager", state: "State programme manager", district: "District data officer", supervisor: "Field supervisor", partner: "Partner", analyst: "Data analyst" };
+const ROLES: Record<string, string> = { national: "National programme manager", state: "State programme manager", district: "District data officer", supervisor: "Field supervisor", partner: "Partner", analyst: "Data analyst", admin: "Access administrator" };
 const NAV = [["#/campaigns", "table", "My campaigns"], ["#/reports", "report", "Report setup"], ["#/integrations", "link", "Integrations"]] as const;
 const signInAt = (hash: string) => `/auth/login?next=${encodeURIComponent("/" + hash)}`;
 function SignIn({ hash }: { hash: string }) {
@@ -30,7 +30,8 @@ function App() {
   useEffect(() => { const f = () => { setHash(location.hash || "#/reports"); scrollTo(0, 0); }; addEventListener("hashchange", f); return () => removeEventListener("hashchange", f); }, []);
   useEffect(() => { document.body.classList.toggle("dg-focused", !!m); if (!hash.includes("reports/")) document.querySelector("h1")?.focus(); }, [hash]);
   useEffect(() => { document.body.classList.toggle("ended", ended.value || away.value); }, [ended.value, away.value]);
-  const on = NAV.find(([h]) => hash.startsWith(h))?.[0] ?? "#/reports", key = me?.id;
+  const nav = me?.role === "admin" ? NAV.filter(([h]) => h === "#/reports") : NAV; // the others show figures, or need them
+  const on = nav.find(([h]) => hash.startsWith(h))?.[0] ?? "#/reports", key = me?.id;
   return <>
     <a class="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById("main")?.focus(); }}>Skip to the page</a>
     <header class="dg-top"><i class="mark" dangerouslySetInnerHTML={{ __html: MARK }} /><a class="dg-top-name" href="#/reports"><span class="dg-wide-only">Health campaign console</span><span class="phone">Console<small>Made-up data</small></span></a>
@@ -43,7 +44,7 @@ function App() {
     {ended.value && <div class="dg-alert over" data-kind="warning" role="alert"><strong>Your sign-in has ended</strong><p>What you typed is still here. Sign in in a new tab, then come back to this one. Until then the figures are hidden.</p><a class="dg-btn dg-btn-small" href="/auth/login?next=%2F" target="_blank" rel="noopener">Sign In in a New Tab</a></div>}
     {away.value && signedIn.value && !ended.value && <div class="dg-alert over" data-kind="warning" role="alert"><strong>{AWAY}</strong><p>Try again shortly. What you typed is still here. Until then the figures are hidden.</p><button class="dg-btn dg-btn-small" type="button" onClick={() => void whoNow()}>Try Again</button></div>}
     {closed && away.value ? <Away /> : closed ? <SignIn hash={hash} /> : <div class={m ? "one" : "dg-frame"}>
-      {!m && <nav class="dg-nav" aria-label="Main"><ul>{NAV.map(([h, i, t]) => <li><a href={h} aria-current={h === on ? "page" : undefined}><span class="dg-i" data-i={i} />{t}</a></li>)}</ul></nav>}
+      {!m && <nav class="dg-nav" aria-label="Main"><ul>{nav.map(([h, i, t]) => <li><a href={h} aria-current={h === on ? "page" : undefined}><span class="dg-i" data-i={i} />{t}</a></li>)}</ul></nav>}
       {m ? <SetUp key={key + m[1] + (m[3] ?? "")} id={m[1]} look={!!m[2]} start={m[3] ? decodeURIComponent(m[3]) : ""} /> : on === "#/campaigns" ? <Campaigns key={key} /> : on === "#/integrations" ? <Channels key={key} /> : <List key={key} />}
     </div>}
   </>;

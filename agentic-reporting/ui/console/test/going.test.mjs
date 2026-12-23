@@ -1,4 +1,7 @@
 // A sending that is still being tried is not a failure: the page once said "The test did not arrive. Try again." while the email was on its way.
-import assert from "node:assert/strict"; import { readFileSync } from "node:fs"; import test from "node:test"; import { going } from "../src/going.ts";
+import assert from "node:assert/strict"; import { readFileSync } from "node:fs"; import test from "node:test"; import { going, upNext } from "../src/going.ts";
 test("still being sent", () => { assert.match(going("Still being sent."), /^Still being sent\. It is tried again by itself/); assert.match(going("Still being sent.", 1, 3), /^Sent to 1 of 3 so far\./); assert.equal(going(null, 1, 3), null); });
 test("the page asks for it before it calls anything a failure, for a test and for sending now", () => { const s = readFileSync(new URL("../src/setup.tsx", import.meta.url), "utf8"); for (const no of ["The test did not arrive", "Nobody got it."]) { const i = s.indexOf(no); assert.ok(i > 0); assert.ok(s.slice(i - 1200, i).includes("going(r.wait"), no); } });
+test("a plan that is switched on says when it goes next, not that it is being sent", () => { const day = (d) => d.slice(0, 10), on = { active: true, status: "planned", next: "2026-12-28T06:00:00.000Z" };
+  assert.equal(upNext([on], day), " Next: 2026-12-28."); assert.equal(upNext([on, { ...on, next: "2026-12-24T06:00:00.000Z" }], day), " Next: 2026-12-24."); assert.equal(upNext([{ ...on, status: "sending" }], day), " Being sent now.");
+  assert.equal(upNext([{ ...on, active: false }], day), ""); assert.equal(upNext([{ active: true, status: null, next: null }], day), ""); });

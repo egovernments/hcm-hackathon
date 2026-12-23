@@ -24,6 +24,7 @@ import { loadPolicy, roleRules } from "../../platform/access/lib/policy.mjs";
 import { lastDays as endingOn, withRange } from "../../services/share/ranges.mjs";
 import { chat } from "../app/server/chat.mjs";
 import { explain, marks, question } from "./explain.mjs";
+import { isOpen, quiet, quietRights } from "./quiet.mjs"; // setting up without seeing figures
 import { asPrinted, below } from "./places.mjs";
 import { NotThis, basis, placeOf, rowsBehind } from "./rows.mjs";
 
@@ -362,6 +363,17 @@ const API = {
     return { me: small(me), can: rights(me), area: c.area, app: outside(req) ? APP_OUTSIDE : APP, organisation: outside(req) ? req.person?.tenant ?? null : null, campaigns: c.campaigns.map((x) => ({ ...x, sends: sends.filter((s) => s.campaign === x.name && s.active) })) }; },
   "GET /api/channels": async (req) => { const [{ me }, o] = await Promise.all([share(req, "/me"), share(req, "/options")]); return { me: small(me), channels: o.channels, testInbox: outside(req) ? null : o.testInbox }; },
 };
+// ---- the access administrator: a short list of their own, everything else is closed before anything is asked
+const DEMO_TENANT = () => { try { const T = loadPolicy().data.tenants; return Object.keys(T).find((t) => T[t].rows === DATA_TENANT); } catch { return null; } };
+const ONLY_SETUP = quiet({ No, catalogue, store: {
+  options: (req) => share(req, "/setup/options").catch(notThere), list: async (req) => (await share(req, "/setup/schedules").catch(notThere))?.schedules ?? null,
+  put: async (req, id, body) => (await share(req, `/setup/schedules${id ? `/${encodeURIComponent(id)}` : ""}`, { method: id ? "PATCH" : "POST", body })).schedule } });
+function notThere(e) { if ([403, 404].includes(e.status)) return null; throw e; } // a sharing service without this part yet
+async function quietly(req, r, p, u) {
+  if (!isOpen(p)) throw new No(403, "NO_FIGURES", "You set reports up without seeing figures, so this is closed to you.");
+  const page = req.headers["x-page-person"]; if (page && req.person && page !== `${req.person.tenant}:${req.person.sub}`) throw new No(409, "OTHER_PERSON", "Somebody else has signed in since this page was opened. Nothing was saved.");
+  const f = ONLY_SETUP[`${req.method} ${p}`]; if (!f) throw new No(404, "NOT_FOUND", "There is nothing here."); return f(req, r, req.method === "POST" ? await body(req) : null, u.searchParams);
+}
 createServer(async (req, res) => {
   const u = new URL(req.url, PUBLIC), p = u.pathname;
   try {
@@ -370,6 +382,7 @@ createServer(async (req, res) => {
     if (ONLY && p === "/api/people" && req.method === "GET") return json(res, 200, { people: [], canSignIn: true, mustSignIn: true, outside: outside(req) }); // asked before anyone is signed in
     logged(req, res, p);
     if (await door(req, res)) return;
+    const q = /^\/(api|chat)\//.test(p) && p !== "/api/people" ? quietRights(req, { tenant: DEMO_TENANT(), demo: !ONLY }) : null; if (q) return json(res, 200, await quietly(req, q, p, u));
     if (p.startsWith("/chat/")) return await chat(req, res, p.slice(6));
     if (p.startsWith("/api/")) {
       // The page says for whom it was opened. Somebody else may have signed in since, in another tab: nothing typed by one person is saved as another.
