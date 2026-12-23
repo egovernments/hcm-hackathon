@@ -274,7 +274,16 @@ details .log{padding:0 16px 12px}
 .embed .scroll{overflow:visible}
 .embed .browser{border:0;border-radius:0;box-shadow:none;min-width:0;background:transparent}
 .embed .shell{display:block}
+/* At the service's own address only the working screen is shown too. ?prototype=1 brings back the design prototype
+   around it: the phone screens with sample figures and the notes on the redesign. */
+.app .head,.app .wrap>.sec>h2,.app .wrap>.sec>.lede,.app .wrap>.sec~*,.app .chrome,.app .rail,.app .avatar{display:none}
+.app body{background:var(--sunk)}
+.app .wrap{max-width:1420px}
+.app .scroll{overflow:visible}
+.app .browser{min-width:0}
+.app .shell{display:block}
 </style>
+<script>if(!/[?&](prototype|embed)=?/.test(location.search))document.documentElement.classList.add('app');</script>
 <link rel="stylesheet" href="shell.css">
 <script src="embed.js"></script>
 </head>
