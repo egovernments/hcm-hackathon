@@ -72,7 +72,7 @@ Not built here: the UI, the gateway, authentication, rate limits, localization s
 | Config | Role access, limits, formats, templates, catalog | MDMS v2 | Files with the same JSON shape |
 | Localization | Label code to text | `egov-localization` | Stub; falls back to the code |
 | FileStore | Store and serve generated files | `egov-filestore` | S3-compatible store |
-| Notifier | Email, SMS | DIGIT notification topics | Message logged on a local topic |
+| Notifier | Email, SMS, in-app and desktop | DIGIT notification topics; in-app feed in our own store | Message logged on a local topic |
 | Workflow | Trigger, read and cancel runs | Airflow 3 REST | Same; stub in tests |
 | AnalyticsStore | Run scoped queries, stream rows | ClickHouse | Same; container with synthetic data in tests |
 | LlmGateway | Chat and wording tasks | Any provider through Spring AI | Stub provider in tests |
@@ -104,6 +104,7 @@ The contract is `hackathon/reporting/openapi/report-service.yaml`.
 | Schedules | `_create`, `_search`, `_cancel` |
 | Chat | `sessions/_create`, `messages/_create`, `sessions/_get` |
 | Insights | `_search`, `_acknowledge` |
+| Notifications | `_search`, `_acknowledge` |
 | Meta | `datasets/_search`, `context/_search`, `audit/_search` |
 | Internal | Run execution, schedule dispatch, insight refresh; service credential only, never routed through the gateway |
 
@@ -165,6 +166,28 @@ Schedule types are a table of "next run" functions: `NOW`, `ONCE`, `DAILY`, `WEE
 2. Service returns the top insight cards for the caller's scope and suggested questions.
 3. No model call is needed to compute the cards.
 
+### Notifications
+
+Events that notify: report ready, report failed, schedule suspended, report shared with me, new high-rank insight.
+
+| Channel | How it is delivered | Status |
+|---|---|---|
+| In-app | A row in our store, returned by `notifications/_search` | Demo |
+| Desktop | The UI raises a browser notification for each new in-app row while the page is open | Demo |
+| Email, SMS | DIGIT notification topics | Demo as a logged message; live at integration |
+| Desktop when the page is closed | Web push through a service worker, or the platform's push service | Design only |
+| WhatsApp | No standard send channel | Design only |
+
+1. The service writes one in-app row per recipient, then fans out to the other channels the user or schedule chose.
+2. The UI polls `notifications/_search` for unread rows at a configured interval; server-sent events can replace polling later.
+3. The UI asks for browser permission once and shows the desktop notification; clicking it opens the report.
+4. `notifications/_acknowledge` marks rows as read.
+
+- Channels are a registry, like formats: a new channel is one entry.
+- A notification carries a title code, a short text and an object reference. It never carries figures or personal data.
+- Recipients are resolved on the server; a user only ever reads their own rows.
+- Which channels a role may use, and the defaults, are configuration.
+
 ## 6. Access control
 
 The model is never the enforcement point. It can only propose a spec.
@@ -208,6 +231,7 @@ DIGIT has no standard master that maps a role to a boundary level, so this mappi
 | `chat_turn` | Append-only: input, tool calls, spec, outcome, refusal reason, model, latency |
 | `audit_event` | Append-only: actor, action, object, scope key, recipients, time |
 | `insight` | Scope key, rule, values, rank, computed at, acknowledged by |
+| `notification` | Recipient, event type, title code, text, object reference, channels and their send status, read at |
 
 - `scope_key` = tenant, campaign, role and boundary code. It drives shared history.
 - Airflow holds no business data. Live run state is read from it; the final state is copied to the run.
