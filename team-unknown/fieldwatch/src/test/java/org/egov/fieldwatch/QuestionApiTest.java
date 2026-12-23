@@ -171,7 +171,8 @@ class QuestionApiTest {
     void whatIsNotAboutFlagsIsRefusedPlainly() throws Exception {
         aiChooses(Show.NOTHING, State.ANY, 0);
         ask("d", "What is the capital of a country?")
-                .andExpect(jsonPath("$.Answer.text").value(startsWith("I only have information about this campaign's flags. I don't have any other context.")))
+                .andExpect(jsonPath("$.Answer.text").value(startsWith(
+                        "I only have information about this campaign: its flags, and how many visits were recorded. I don't have any other context.")))
                 .andExpect(jsonPath("$.Answer.total").value(0)).andExpect(jsonPath("$.Answer.understood").isEmpty()).andExpect(jsonPath("$.Answer.next").isEmpty());
     }
 
@@ -257,7 +258,7 @@ class QuestionApiTest {
     void theOfferedQuestionsFollowTheUsersOwnFlags() throws Exception {
         assertThat(offered("d")).contains("SUPERVISORS", "WORKER:W-made-up-2", "AREA:d1/b2/", "SUBAREAS", "DAYS", "REASONS").doesNotContain("OVERDUE");
         assertThat(offered("s2")).contains("WORKER:W-made-up-4").doesNotContain("SUPERVISORS", "REASONS").noneMatch(id -> id.contains("b1"));
-        assertThat(offered("other")).containsExactly("FIRST", "SUPERVISORS");
+        assertThat(offered("other")).containsExactly("FIRST", "VISITS", "SUPERVISORS");
         db.sql("UPDATE flag SET status = 'CLOSED' WHERE worker_ref = 'W-made-up-2'").update();
         db.sql("UPDATE flag SET ack_due_at = timestamptz '2020-01-01 10:00Z' WHERE status = 'NEW'").update();
         assertThat(offered("d")).contains("OVERDUE").doesNotContain("WORKER:W-made-up-2");

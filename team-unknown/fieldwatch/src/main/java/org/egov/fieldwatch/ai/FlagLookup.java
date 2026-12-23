@@ -41,9 +41,9 @@ class FlagLookup {
     /** Past the time to start or to finish. */
     private static final String OVERDUE = "LEAST(f.ack_due_at, f.close_due_at) <= :now";
     /** The areas that the question names, as p. */
-    private static final String ASKED = "FROM unnest(CAST(:places AS text[])) AS p(place) WHERE strpos('/' || lower(f.area_path), '/' || p.place || '/') > 0";
+    static final String ASKED = "FROM unnest(CAST(:places AS text[])) AS p(place) WHERE strpos('/' || lower(f.area_path), '/' || p.place || '/') > 0";
     /** The area of a flag one level below the area that was asked about. Without one: the user's own area, or one level below when it is the only one. */
-    private static final String ONE_DOWN = "SELECT left(f.area_path, b.base) || CASE WHEN length(f.area_path) > b.base"
+    static final String ONE_DOWN = "SELECT left(f.area_path, b.base) || CASE WHEN length(f.area_path) > b.base"
             + " AND (cardinality(CAST(:areas AS text[])) = 1 OR cardinality(CAST(:places AS text[])) > 0)"
             + " THEN split_part(substr(f.area_path, b.base + 1), '/', 1) || '/' ELSE '' END AS name"
             + " FROM (SELECT coalesce((SELECT max(strpos('/' || lower(f.area_path), '/' || p.place || '/') + length(p.place)) " + ASKED + "),"
@@ -175,7 +175,7 @@ class FlagLookup {
         return scope.query(columns + where + order + " LIMIT :limit", viewer).params(params);
     }
 
-    private static List<String> lower(List<String> values) {
+    static List<String> lower(List<String> values) {
         return values.stream().map(v -> v.toLowerCase(Locale.ROOT)).toList();
     }
 }

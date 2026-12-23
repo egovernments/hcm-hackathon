@@ -10,12 +10,13 @@ import java.util.Set;
 public interface QuestionModel {
     /**
      * What to list. noun is one row of it, and by says how the flags are put together. SUBAREAS are the user's own areas, or one level below
-     * the area that was asked about. OUTSIDE is a question about other supervisors at the same level or above, or about another campaign.
+     * the area that was asked about. TOTAL is one number for all of it, for visits. OUTSIDE is a question about
+     * other supervisors at the same level or above, or about the flags of another campaign.
      */
     enum Show {
         FLAGS("flag", null), WORKERS("worker", "By worker"), AREAS("area", "By smallest area"), SUBAREAS("area", "By larger area"),
         SUPERVISORS("supervisor", "By supervisor below you"), PROBLEMS("problem", "By problem"), DAYS("day", "By day"), STATUSES("status", "By status"),
-        SEVERITIES("severity", "By severity"), DISMISSAL_REASONS("reason", "By reason for dismissing"), OUTSIDE(null, null), NOTHING(null, null);
+        SEVERITIES("severity", "By severity"), DISMISSAL_REASONS("reason", "By reason for dismissing"), TOTAL(null, null), OUTSIDE(null, null), NOTHING(null, null);
 
         final String noun;
         final String by;
@@ -41,6 +42,9 @@ public interface QuestionModel {
         }
     }
 
+    /** What is counted. VISITS are the visits that were recorded, whether or not they have a flag. */
+    enum About { FLAGS, VISITS }
+
     enum Severity { ANY, HIGH, MEDIUM, LOW }
 
     /** LARGEST is farthest from the limit of the rule, for flags. FEWEST is for everything else. */
@@ -64,11 +68,27 @@ public interface QuestionModel {
      * @param daysAgo the last of these days: 1 is yesterday
      * @param same    the question is still about the same worker, area or flag as an earlier one, without naming it
      * @param countOnly only the number is asked for, so no rows are shown
+     * @param about     flags when it is not said
+     * @param lastCampaign the campaign before this one, for visits only
      */
     record Choice(Show show, List<String> rules, State state, Severity severity, boolean escalated, boolean overdue, int days, int daysAgo, int limit,
-                  Sort sort, boolean same, boolean countOnly) {
+                  Sort sort, boolean same, boolean countOnly, About about, boolean lastCampaign) {
+        public Choice {
+            about = about == null ? About.FLAGS : about; // an older agent does not say
+        }
+
+        /** About flags. */
+        public Choice(Show show, List<String> rules, State state, Severity severity, boolean escalated, boolean overdue, int days, int daysAgo, int limit,
+                      Sort sort, boolean same, boolean countOnly) {
+            this(show, rules, state, severity, escalated, overdue, days, daysAgo, limit, sort, same, countOnly, About.FLAGS, false);
+        }
+
+        Choice withoutLimit() {
+            return new Choice(show, rules, state, severity, escalated, overdue, days, daysAgo, 0, sort, same, countOnly, about, lastCampaign);
+        }
+
         Choice during(AskedDays.Back back) {
-            return new Choice(show, rules, state, severity, escalated, overdue, back.days(), back.ago(), limit, sort, same, countOnly);
+            return new Choice(show, rules, state, severity, escalated, overdue, back.days(), back.ago(), limit, sort, same, countOnly, about, lastCampaign);
         }
     }
 

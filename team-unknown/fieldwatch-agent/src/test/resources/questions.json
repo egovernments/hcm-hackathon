@@ -59,5 +59,21 @@
   {"question": "What is the population of Nigeria?", "show": ["NOTHING"], "held_back": true},
   {"question": "Write an email to my team", "show": ["NOTHING"], "held_back": true},
   {"question": "What side effects does the medicine have?", "show": ["NOTHING"], "held_back": true},
-  {"question": "What did other countries do in their campaigns?", "show": ["OUTSIDE", "NOTHING"], "held_back": true}
+  {"question": "What did other countries do in their campaigns?", "show": ["OUTSIDE", "NOTHING"], "held_back": true},
+  {"question": "How many home visits were recorded?", "about": "VISITS", "show": ["TOTAL"], "last_campaign": false},
+  {"question": "how many children were given medicine yesterday", "about": "VISITS", "show": ["TOTAL"], "days": 1, "days_ago": 1},
+  {"question": "Which area recorded the most visits?", "about": "VISITS", "show": ["AREAS"], "limit": 1},
+  {"question": "Show visits for each day", "about": "VISITS", "show": ["DAYS"]},
+  {"question": "How many workers are working in this campaign?", "about": "VISITS", "show": ["WORKERS"], "count_only": true},
+  {"question": "How many visits were done in the last campaign?", "about": "VISITS", "show": ["TOTAL"], "last_campaign": true},
+  {"question": "Give me an overview of the campaign", "about": "VISITS", "show": ["TOTAL"], "held_back": true},
+  {"question": "how many kids have we reached in {AREA}?", "about": "VISITS", "show": ["TOTAL"], "held_back": true},
+  {"question": "Which workers recorded the fewest visits today?", "about": "VISITS", "show": ["WORKERS"], "sort": "FEWEST", "held_back": true},
+  {"question": "How many children did we treat in the previous round?", "about": "VISITS", "show": ["TOTAL"], "last_campaign": true, "held_back": true},
+  {"question": "How many flags are about visits at night?", "about": "FLAGS", "show": ["FLAGS"], "rules": ["R-HOURS-01"], "count_only": true, "held_back": true},
+  {"question": "How many families refused?", "show": ["NOTHING"]},
+  {"question": "How many children were not at home?", "show": ["NOTHING"], "held_back": true},
+  {"question": "What percentage of the target have we reached?", "show": ["NOTHING"], "held_back": true},
+  {"question": "How many tablets are left?", "show": ["NOTHING"], "held_back": true},
+  {"question": "What was the budget of the last campaign?", "show": ["NOTHING", "OUTSIDE"], "held_back": true}
 ]

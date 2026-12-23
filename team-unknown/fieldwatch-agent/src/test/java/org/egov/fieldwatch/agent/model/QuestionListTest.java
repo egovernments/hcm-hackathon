@@ -48,8 +48,9 @@ class QuestionListTest {
 
     @Test
     void theListNamesOnlyWhatTheContractHas() throws IOException {
-        JsonNode lookup = json.valueToTree(new Contract.Lookup(Contract.Show.FLAGS, List.of(), Contract.State.ANY, Contract.HowSerious.ANY, false, false, 0, 0, 0,
-                Contract.Sort.USUAL, false, false));
+        JsonNode lookup = json.valueToTree(new Contract.Lookup(Contract.About.FLAGS,
+                Contract.Show.FLAGS, List.of(), Contract.State.ANY, Contract.HowSerious.ANY, false, false, 0, 0, 0,
+                Contract.Sort.USUAL, false, false, false));
         assertThat(questions()).hasSizeGreaterThanOrEqualTo(50).allSatisfy(q -> {
             assertThat(texts(q.path("show"))).isNotEmpty().allSatisfy(show -> assertThat(Contract.Show.valueOf(show)).isNotNull());
             q.fieldNames().forEachRemaining(name -> assertThat(OUR_OWN.contains(name) || lookup.has(name)).as(name).isTrue());

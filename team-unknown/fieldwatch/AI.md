@@ -134,12 +134,20 @@ The answer says which words were not used. "About this answer" opens how the que
 A new rule can be asked about at once, without a change in the code.
 
 **Only what was asked.** "How many ..." gets one sentence, such as "3 high open flags.", and "Which worker has the most?" gets the name.
-A list shows each flag or name with its count. Measured values and the possible innocent reason are shown only for a single flag. Other answers start with three rows (`FIELDWATCH_ASK_FIRST_ROWS`), and a click shows the rest, up to ten.
+A list shows each flag or name with its count. Measured values and the possible innocent reason are shown only for a single flag.
+Other answers start with three rows (`FIELDWATCH_ASK_FIRST_ROWS`), and a click shows the rest, up to ten.
 Days, statuses and severities are shown whole.
 
+**Numbers of the campaign.** Questions such as "How many home visits were recorded?", "Which area recorded the most?" and "How was the last campaign?" are
+answered from `visit_count`: one number for each area and day, and nothing about a worker or child. The engine saves it while the day runs, and the
+end-of-campaign analysis adds the earlier days. A campaign can be compared with the one before it only when both ran on the same FieldWatch database.
+One visit is one child who was given medicine, counted once per worker and day. What single workers recorded is known for the loaded day only, and stays in memory.
+There are no numbers of refusals, absent children, households, stock or targets, and the engine says so.
+
 **Nothing but this campaign.** A model knows a lot from its own training, and that cannot be cleared. It is never used: the agent can only name a lookup, and
-keeps nothing between calls. When no lookup fits, the engine says "I only have information about this campaign's flags. I don't have any other context."
-`fieldwatch-agent/src/test/resources/questions.json` holds 61 made-up questions with the right lookup for each, 32 of them on other subjects. Run them after each
+keeps nothing between calls. When no lookup fits, the engine says "I only have information about this campaign: its flags, and how many
+visits were recorded. I don't have any other context."
+`fieldwatch-agent/src/test/resources/questions.json` holds 77 made-up questions with the right lookup for each, 37 of them on other subjects. Run them after each
 change of the instructions or the model.
 
 **Only downwards.** `FlagScope` adds the state, the campaign and the user's own areas to every query, whatever the question or the AI says:
@@ -148,7 +156,8 @@ change of the instructions or the model.
 |---|---|
 | Their own areas, and the areas and workers below | Yes |
 | Supervisors below them, for district supervisors and campaign managers | Yes: the next level, or everyone below in an area that the question names |
-| Supervisors at their own level or above, other areas, other campaigns | No, and the answer says so. A code that is not in their areas stops before the AI is asked |
+| How many visits the last campaign had, in their own areas | Yes |
+| Supervisors at their own level or above, other areas, flags of other campaigns | No, and the answer says so. A code that is not in their areas stops before the AI is asked |
 
 **The ready-made questions change with the flags.** They name the worker, problem and area with the most open flags in the user's own areas, and
 offer overdue flags, supervisors or days only when there is something to see. Each answer brings up to three `next` questions that look closer.

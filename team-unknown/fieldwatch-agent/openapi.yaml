@@ -171,7 +171,7 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Lookup"}
-              example: {show: FLAGS, rules: [R-HOURS-01], state: ANY, severity: HIGH, escalated: false, overdue: false, days: 7, days_ago: 0, limit: 0, sort: USUAL, same: true, count_only: false}
+              example: {about: FLAGS, show: FLAGS, rules: [R-HOURS-01], state: ANY, severity: HIGH, escalated: false, overdue: false, days: 7, days_ago: 0, limit: 0, sort: USUAL, same: true, count_only: false, last_campaign: false}
         default: {$ref: "#/components/responses/Error"}
   /health:
     get:
@@ -420,11 +420,12 @@ components:
               title: {type: string, maxLength: 200}
     Lookup:
       type: object
-      required: [show, rules, state, severity, escalated, overdue, days, days_ago, limit, sort, same, count_only]
+      required: [about, show, rules, state, severity, escalated, overdue, days, days_ago, limit, sort, same, count_only, last_campaign]
       properties:
+        about: {type: string, enum: [FLAGS, VISITS], description: "What is counted. VISITS are the recorded visits, with or without a flag"}
         show:
           type: string
-          enum: [FLAGS, WORKERS, AREAS, SUBAREAS, SUPERVISORS, PROBLEMS, DAYS, STATUSES, SEVERITIES, DISMISSAL_REASONS, OUTSIDE, NOTHING]
+          enum: [FLAGS, WORKERS, AREAS, SUBAREAS, SUPERVISORS, PROBLEMS, DAYS, STATUSES, SEVERITIES, DISMISSAL_REASONS, TOTAL, OUTSIDE, NOTHING]
           description: |
             What to list. SUBAREAS are the user's own areas, or those inside the area asked about, SUPERVISORS those who report to the user. OUTSIDE is about supervisors at
             the same level or above, or another campaign: the engine shows nothing of them, whatever the agent chooses.
@@ -439,12 +440,13 @@ components:
         sort: {type: string, enum: [USUAL, NEWEST, OLDEST, LARGEST, FEWEST], description: LARGEST is farthest from the limit}
         same: {type: boolean, description: "Still about the same worker, area or flag as an earlier question, which only the engine knows"}
         count_only: {type: boolean, description: "Only the number is asked for, such as with how many. The engine then shows no rows"}
+        last_campaign: {type: boolean, description: "The campaign before this one, for visits only"}
     Health:
       type: object
       required: [status, contract, provider]
       properties:
         status: {type: string, enum: [ready, not_ready]}
-        contract: {type: string, example: "1.3"}
+        contract: {type: string, example: "1.4"}
         provider: {type: string, enum: [OWN, CLAUDE]}
     InsightRequest:
       type: object

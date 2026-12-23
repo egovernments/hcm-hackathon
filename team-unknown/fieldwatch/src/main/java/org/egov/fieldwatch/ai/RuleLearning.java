@@ -72,13 +72,14 @@ public class RuleLearning {
     private final CampaignHistory history;
     private final ObjectMapper mapper;
     private final UsualDays usualDays;
+    private final VisitCounts visits;
     // Its own thread: the checks and alerts must never wait for an analysis.
     private final AtomicBoolean checkedAtStart = new AtomicBoolean();
     private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> new Thread(r, "rule-learning"));
 
     RuleLearning(LearningProperties settings, FieldWatchProperties properties, LearningModel model, RuleSuggestions store, RuleMemory memory,
                  RuleBook book, WorkerPatterns patterns, RuleService rules, RuleValidator validator, CampaignDay day, CampaignHistory history,
-                 UsualDays usualDays, ObjectMapper mapper) {
+                 UsualDays usualDays, VisitCounts visits, ObjectMapper mapper) {
         this.settings = settings;
         this.properties = properties;
         this.model = model;
@@ -92,6 +93,7 @@ public class RuleLearning {
         this.history = history;
         this.mapper = mapper;
         this.usualDays = usualDays;
+        this.visits = visits;
     }
 
     @PostConstruct
@@ -236,6 +238,7 @@ public class RuleLearning {
             }
             if (deliveries.isEmpty()) continue; // a rest day
             counts.add(deliveries, properties.campaign(), date);
+            visits.save(date, deliveries);
             store.counted(run, ++days, counts.workerDays());
         }
         return counts;

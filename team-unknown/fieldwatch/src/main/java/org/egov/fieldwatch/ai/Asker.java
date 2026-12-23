@@ -12,8 +12,10 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.egov.fieldwatch.ai.AskedDays.Period;
+import org.egov.fieldwatch.ai.QuestionModel.About;
 import org.egov.fieldwatch.ai.QuestionModel.Choice;
 import org.egov.fieldwatch.ai.QuestionModel.RuleName;
 import org.egov.fieldwatch.ai.QuestionModel.Severity;
@@ -48,13 +50,14 @@ public class Asker {
     /**
      * @param sentToAi   the questions exactly as the AI read them, or null when it was not asked. Beside them it reads only the names of our rules.
      * @param hidden     words that were not sent and could not be used in the lookup
+     * @param about      what the numbers of the groups count: flags or visits
      * @param understood the lookup in plain words, so a wrong choice is easy to see
      * @param total      how many rows match, also those not listed
      * @param first      how many rows to show at first, 0 when the text says it all. The others wait for a click
      * @param next       questions that look closer at this answer. They need no AI
      */
     @JsonNaming(PropertyNamingStrategies.LowerCamelCaseStrategy.class)
-    public record Answer(String sentToAi, List<String> hidden, Show show, List<String> understood, String text, long total, int first,
+    public record Answer(String sentToAi, List<String> hidden, Show show, About about, List<String> understood, String text, long total, int first,
                          List<FlagRow> flags, List<GroupRow> groups, List<Suggestion> next) {}
 
     /** A ready-made question. It needs no AI. */
@@ -78,12 +81,15 @@ public class Asker {
     private static final Set<Show> NAMED = Set.of(Show.WORKERS, Show.AREAS, Show.SUBAREAS, Show.PROBLEMS);
     private static final Map<Sort, String> FIRST = Map.of(Sort.USUAL, "most urgent", Sort.NEWEST, "newest", Sort.OLDEST, "oldest",
             Sort.LARGEST, "farthest from its limit", Sort.FEWEST, "most urgent");
+    /** "Which workers have the most?" asks for more than one, although a small model often reads it as one. */
     private static final Pattern MORE_THAN_ONE = Pattern.compile("(?i)\\b(which|what) (workers|areas|teams|supervisors|problems|days|flags)\\b");
     private static final String DOWNWARD = "You can ask about this campaign in your own areas, and about the areas, workers and supervisors below you. "
             + "Supervisors at your level or above, other areas and other campaigns are not shown.";
 
     private final QuestionModel model;
     private final FlagLookup lookup;
+    private final CampaignFigures figures;
+    private final VisitCounts visits;
 
     /** Whether users may type a question of their own. The ready-made ones always work. */
     public boolean isOn() {
@@ -92,7 +98,7 @@ public class Asker {
 
     /** The questions that fit what is in the user's areas now. */
     public List<Suggestion> suggestions(Viewer viewer) {
-        return ReadyMade.offer(lookup.now(viewer), viewer.hasSupervisorsBelow(), lookup.rules());
+        return ReadyMade.offer(lookup.now(viewer), figures.hasVisits(viewer), viewer.hasSupervisorsBelow(), lookup.rules());
     }
 
     /** Empty when there is no such suggestion. */
@@ -106,7 +112,8 @@ public class Asker {
      */
     public Answer ask(String question, List<String> earlier, Viewer viewer) {
         List<RuleName> rules = lookup.rules();
-        QuestionMask mask = new QuestionMask(lookup.places(viewer), lookup.workerNames(viewer), rules.stream().map(RuleName::title).toList());
+        List<String> places = Stream.concat(lookup.places(viewer).stream(), visits.places(viewer).stream()).distinct().toList();
+        QuestionMask mask = new QuestionMask(places, lookup.workerNames(viewer), rules.stream().map(RuleName::title).toList());
         QuestionMask.Masked now = mask.mask(question);
         if (!now.hasSubject() && !now.unknownCodes().isEmpty()) {
             return said(new QuestionMask.Masked(null, List.of(), List.of(), List.of(), List.of(), List.of()), Show.OUTSIDE,
@@ -114,18 +121,27 @@ public class Asker {
         }
         List<QuestionMask.Masked> before = earlier.stream().map(mask::mask).toList();
         Choice chosen = model.choose(now.text(), before.stream().map(QuestionMask.Masked::text).toList(), rules);
-        Choice choice = AskedDays.back(now.text()).map(chosen::during).orElse(chosen);
+        // Only the question now is read here, never the ones before it.
+        Choice inTime = AskedDays.back(now.text()).map(chosen::during).orElse(chosen);
+        Choice choice = inTime.limit() == 1 && MORE_THAN_ONE.matcher(now.text()).find() ? inTime.withoutLimit() : inTime;
         String sent = before.isEmpty() ? now.text() : "Earlier questions:\n"
                 + before.stream().map(q -> "- " + q.text() + "\n").collect(Collectors.joining()) + "Question now: " + now.text();
         // The engine remembers who or where the talk is about. The AI only says that it is the same.
         QuestionMask.Masked subject = choice.same() && !now.hasSubject() ? before.stream().reduce((a, b) -> b.hasSubject() ? b : a).orElse(now) : now;
-        return run(choice, rules, new QuestionMask.Masked(sent, subject.workers(), subject.flags(), subject.areas(), now.hidden(), now.days()), viewer);
+        QuestionMask.Masked asked = new QuestionMask.Masked(sent, subject.workers(), subject.flags(), subject.areas(), now.hidden(), now.days());
+        return choice.about() == About.VISITS && CampaignFigures.isNotCounted(now.text()) ? CampaignFigures.notCounted(asked) : run(choice, rules, asked, viewer);
     }
 
     private Answer run(Choice c, List<RuleName> known, QuestionMask.Masked masked, Viewer viewer) {
+        boolean refused = c.show() == null || c.show() == Show.NOTHING || c.show() == Show.OUTSIDE;
+        if (c.about() == About.VISITS && !refused && masked.flags().isEmpty()) return figures.answer(c, masked, viewer);
+        return flags(c, known, masked, viewer);
+    }
+
+    private Answer flags(Choice c, List<RuleName> known, QuestionMask.Masked masked, Viewer viewer) {
         // A flag number is precise, so the flag is shown whatever the AI chose.
         boolean oneFlag = !masked.flags().isEmpty();
-        Show show = oneFlag ? Show.FLAGS : c.show();
+        Show show = oneFlag || c.show() == Show.TOTAL ? Show.FLAGS : c.show();
         if (show == null || show == Show.NOTHING) return notUnderstood(masked);
         if (show == Show.OUTSIDE || show == Show.SUPERVISORS && !viewer.hasSupervisorsBelow()) return said(masked, Show.OUTSIDE, DOWNWARD);
         State state = oneFlag ? State.ANY : show == Show.DISMISSAL_REASONS ? State.DISMISSED : c.state() == null ? State.ANY : c.state();
@@ -134,18 +150,18 @@ public class Asker {
         if (!oneFlag && c.rules() != null && !c.rules().isEmpty() && rules.isEmpty()) return notUnderstood(masked);
         if (rules.size() > 1 && rules.size() == known.size()) rules = List.of(); // every rule is no choice
         Limits.Ai limits = Limits.current().ai();
-        int asked = askedRows(c, masked);
+        int asked = c.limit();
         // When one is asked for, the others can still be opened.
         int rows = asked <= 1 ? limits.askRows() : Math.min(asked, limits.askMaxRows());
         Search search = new Search(show, rules, state, oneFlag || c.severity() == null ? Severity.ANY : c.severity(), !oneFlag && c.escalated(),
-                !oneFlag && c.overdue(), oneFlag ? Period.ALWAYS : period(c, masked, viewer), rows,
+                !oneFlag && c.overdue(), oneFlag ? Period.ALWAYS : period(c, masked, lookup.newestDay(viewer).orElse(LocalDate.EPOCH)), rows,
                 sort(c, show), masked.workers(), masked.flags(), masked.areas());
         Found found = show == Show.FLAGS ? lookup.flags(search, viewer) : lookup.groups(search, viewer);
         // A flag that is named is shown, also when only a number was asked for.
         if (c.countOnly() && !oneFlag) {
-            return new Answer(masked.text(), masked.hidden(), show, understood(search), number(search, found), found.total(), 0, List.of(), List.of(), List.of());
+            return new Answer(masked.text(), masked.hidden(), show, About.FLAGS, understood(search), number(search, found), found.total(), 0, List.of(), List.of(), List.of());
         }
-        return new Answer(masked.text(), masked.hidden(), show, understood(search), text(search, found, asked), found.total(),
+        return new Answer(masked.text(), masked.hidden(), show, About.FLAGS, understood(search), text(search, found, asked), found.total(),
                 firstRows(asked, search, found), found.flags(), found.groups(),
                 ReadyMade.next(show, !masked.workers().isEmpty(), viewer.hasSupervisorsBelow(), found, known));
     }
@@ -155,33 +171,26 @@ public class Asker {
         return c.sort() == null || c.sort() == (show == Show.FLAGS ? Sort.FEWEST : Sort.LARGEST) ? Sort.USUAL : c.sort();
     }
 
-    /** "Which workers have the most?" asks for more than one, although a small model often reads it as one. */
-    private static int askedRows(Choice c, QuestionMask.Masked masked) {
-        return c.limit() == 1 && MORE_THAN_ONE.matcher(masked.text()).find() ? 0 : c.limit();
-    }
-
     private static int firstRows(int asked, Search search, Found found) {
         if (isOneName(search, found, asked)) return 0; // the sentence says it all
         if (asked == 1 && search.show() == Show.FLAGS) return 1;
         return asked > 1 || WHOLE.contains(search.show()) ? search.limit() : Limits.current().ai().askFirstRows();
     }
 
-    /** Today is the newest day with flags. */
-    private Period period(Choice c, QuestionMask.Masked masked, Viewer viewer) {
+    /** @param today the newest day with flags, or with visits. In a replay the clock can stand later */
+    static Period period(Choice c, QuestionMask.Masked masked, LocalDate today) {
         if (masked.days().isEmpty() && c.days() < 1 && c.daysAgo() < 1) return Period.ALWAYS;
-        LocalDate today = lookup.newestDay(viewer).orElse(LocalDate.EPOCH);
         if (!masked.days().isEmpty()) return AskedDays.period(masked.days(), today);
         LocalDate last = today.minusDays(Math.max(0, Math.min(c.daysAgo(), Limits.current().ai().askMaxDays())));
         return new Period(last.minusDays(Math.max(1, Math.min(c.days(), Limits.current().ai().askMaxDays())) - 1L), last);
     }
 
     private static Answer notUnderstood(QuestionMask.Masked masked) {
-        return said(masked, Show.NOTHING, "I only have information about this campaign's flags. I don't have any other context. "
-                + "You can ask about flags by worker, area, supervisor, problem, day or status.");
+        return said(masked, Show.NOTHING, "I only have information about this campaign: its flags, and how many visits were recorded. I don't have any other context.");
     }
 
     private static Answer said(QuestionMask.Masked masked, Show show, String text) {
-        return new Answer(masked.text(), masked.hidden(), show, List.of(), text, 0, 0, List.of(), List.of(), List.of());
+        return new Answer(masked.text(), masked.hidden(), show, About.FLAGS, List.of(), text, 0, 0, List.of(), List.of(), List.of());
     }
 
     private static List<String> understood(Search s) {
@@ -232,8 +241,8 @@ public class Asker {
         };
     }
 
-    private static String count(long n, String what) {
+    static String count(long n, String what) {
         String many = what.endsWith("ity") ? what.replaceFirst("y$", "ies") : what + (what.endsWith("s") ? "es" : "s");
-        return n + " " + (n == 1 ? what : many);
+        return String.format(Locale.ENGLISH, "%,d ", n) + (n == 1 ? what : many);
     }
 }

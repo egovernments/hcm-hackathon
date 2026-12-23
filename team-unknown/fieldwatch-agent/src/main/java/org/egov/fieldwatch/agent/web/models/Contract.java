@@ -52,7 +52,9 @@ public final class Contract {
 
     public enum Confidence { LOW, MEDIUM, HIGH }
 
-    public enum Show { FLAGS, WORKERS, AREAS, SUBAREAS, SUPERVISORS, PROBLEMS, DAYS, STATUSES, SEVERITIES, DISMISSAL_REASONS, OUTSIDE, NOTHING }
+    public enum Show { FLAGS, WORKERS, AREAS, SUBAREAS, SUPERVISORS, PROBLEMS, DAYS, STATUSES, SEVERITIES, DISMISSAL_REASONS, TOTAL, OUTSIDE, NOTHING }
+
+    public enum About { FLAGS, VISITS }
 
     public enum Sort { USUAL, NEWEST, OLDEST, LARGEST, FEWEST }
 
@@ -188,7 +190,8 @@ public final class Contract {
 
     /** Every field is always there, because a fixed answer format has no optional ones: ANY, 0 and [] mean that the question did not say. */
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record Lookup(@JsonPropertyDescription("What to list. NOTHING when the lookups cannot answer the question") @NotNull Show show,
+    public record Lookup(@JsonPropertyDescription("What is counted. VISITS for how much work was recorded, FLAGS for everything else") @NotNull About about,
+                         @JsonPropertyDescription("What to list. NOTHING when the lookups cannot answer the question") @NotNull Show show,
                          @JsonPropertyDescription("Codes of the rules it is about. Empty for all") @NotNull @Size(max = 200) List<@NotNull @Pattern(regexp = RULE) String> rules,
                          @NotNull State state, @NotNull HowSerious severity, @NotNull Boolean escalated,
                          @JsonPropertyDescription("Only flags past their deadline") @NotNull Boolean overdue,
@@ -197,7 +200,8 @@ public final class Contract {
                          @JsonPropertyDescription("How many rows. 0 when the question does not say") @NotNull @PositiveOrZero Integer limit,
                          @NotNull Sort sort,
                          @JsonPropertyDescription("Still about the same worker, area or flag as before, without naming it") @NotNull Boolean same,
-                         @JsonPropertyDescription("Only the number is asked for, such as with how many. The engine then shows no rows") @NotNull Boolean countOnly) {}
+                         @JsonPropertyDescription("Only the number is asked for, such as with how many. The engine then shows no rows") @NotNull Boolean countOnly,
+                         @JsonPropertyDescription("The campaign before this one. Only for VISITS") @NotNull Boolean lastCampaign) {}
 
     // ---- Errors ----
 

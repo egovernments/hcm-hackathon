@@ -29,7 +29,7 @@ class LearningAtStartTest {
     RuleLearning learning(boolean runAtStart) {
         return new RuleLearning(new LearningProperties(30, 30, 5, 3, 80, runAtStart), mock(FieldWatchProperties.class), mock(LearningModel.class),
                 store, mock(RuleMemory.class), mock(RuleBook.class), mock(WorkerPatterns.class), mock(RuleService.class), mock(RuleValidator.class),
-                day, mock(CampaignHistory.class), mock(UsualDays.class), new ObjectMapper());
+                day, mock(CampaignHistory.class), mock(UsualDays.class), mock(VisitCounts.class), new ObjectMapper());
     }
 
     @Test
