@@ -117,18 +117,20 @@ def _too_many(what: str, max_cells: int) -> None:
     raise invalid(f"{what} would cover more than {max_cells} cells; ask about a smaller area")
 
 
-def _polygon_cells(outer: Ring, holes: tuple[Ring, ...], resolution: int, max_cells: int) -> set:
-    # A rough count from the bounding box first, so a country-sized polygon is refused
-    # before it is filled rather than after it has used the memory.
+def box_cells(outer: Ring, resolution: int) -> float:
+    """About how many cells the box around a ring holds, never fewer than the ring itself
+    can. The box is measured where it is widest: at the latitude in its range nearest the
+    equator, or at the equator if the range spans it. Where the corners of the ring sit
+    inside the box cannot make this smaller."""
     latitudes, longitudes = [p[0] for p in outer], [p[1] for p in outer]
-    height = (max(latitudes) - min(latitudes)) * 111.32
-    width = (
-        (max(longitudes) - min(longitudes))
-        * 111.32
-        * math.cos(math.radians(sum(latitudes) / len(latitudes)))
-    )
-    if height * width / h3.average_hexagon_area(resolution, unit="km^2") > 2 * max_cells:
-        _too_many("a boundary polygon", max_cells)
+    south, north = min(latitudes), max(latitudes)
+    widest = 0.0 if south <= 0 <= north else min(abs(south), abs(north))
+    height = (north - south) * 111.32
+    width = (max(longitudes) - min(longitudes)) * 111.32 * math.cos(math.radians(widest))
+    return height * width / h3.average_hexagon_area(resolution, unit="km^2")
+
+
+def _fill(outer: Ring, holes: tuple[Ring, ...], resolution: int) -> set:
     return set(
         h3.polygon_to_cells(h3.LatLngPoly(list(outer), *(list(h) for h in holes)), resolution)
     )
@@ -155,9 +157,17 @@ def cells_of(
         if len(near) > max_cells:
             _too_many("a point with this radius", max_cells)
         return Placed(frozenset(near | {home}), POINT_RADIUS)
+    # An estimate from each part's box is checked before the part is filled, and the
+    # estimates are added up, so neither one country-sized polygon nor many parts that are
+    # each within the allowance can use the memory before being refused. A box can hold up
+    # to twice the cells of a shape that is still within the allowance, hence the factor.
     cells: set[str] = set()
+    estimated = 0.0
     for outer, holes in shape.polygons:
-        cells |= _polygon_cells(outer, holes, resolution, max_cells)
+        estimated += box_cells(outer, resolution)
+        if estimated > 2 * max_cells:
+            _too_many("a boundary polygon", max_cells)
+        cells |= _fill(outer, holes, resolution)
         if len(cells) > max_cells:
             _too_many("a boundary polygon", max_cells)
     if cells:
