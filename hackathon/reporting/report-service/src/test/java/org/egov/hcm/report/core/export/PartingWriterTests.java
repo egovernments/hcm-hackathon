@@ -29,6 +29,8 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.openpdf.text.pdf.PdfReader;
+import org.openpdf.text.pdf.parser.PdfTextExtractor;
 
 class PartingWriterTests {
 
@@ -41,12 +43,12 @@ class PartingWriterTests {
     Path dir;
 
     private final OutputPlanner planner = new OutputPlanner(new ExportSettings(Map.of("default", 10.0), MAX_SHEETS, Path.of("tmp")),
-            new ReportWriters(List.of(new CsvWriter(), new XlsxWriter())));
+            new ReportWriters(List.of(new CsvWriter(), new XlsxWriter(), new PdfWriter())));
 
     static Stream<Arguments> cases() {
         List<Long> sizes = List.of(0L, 1L, LIMIT - 1L, (long) LIMIT, LIMIT + 1L, 3L * LIMIT + 7);
         List<Arguments> all = new ArrayList<>();
-        for (String format : List.of("CSV", "XLSX")) {
+        for (String format : List.of("CSV", "XLSX", "PDF")) {
             for (RowScope per : RowScope.values()) {
                 for (long n : sizes) {
                     all.add(Arguments.of(format, per, List.of(n)));
@@ -59,7 +61,11 @@ class PartingWriterTests {
     }
 
     private ReportWriter writerFor(String format) {
-        return format.equals("CSV") ? new CsvWriter() : new XlsxWriter();
+        return switch (format) {
+            case "CSV" -> new CsvWriter();
+            case "PDF" -> new PdfWriter();
+            default -> new XlsxWriter();
+        };
     }
 
     private RowLimit limitFor(RowScope per) {
@@ -110,6 +116,18 @@ class PartingWriterTests {
                 assertThat(lines.size() - 1).isLessThanOrEqualTo(LIMIT).isEqualTo((int) f.facts().rows());
                 for (String line : lines.subList(1, lines.size())) {
                     assertThat(Long.parseLong(line)).isEqualTo(++ids);
+                }
+                sheets += 1;
+            } else if (format.equals("PDF")) {
+                assertThat(f.facts().sheets()).isEqualTo(1);
+                assertThat(f.fileName()).endsWith(".pdf");
+                try (PdfReader pdf = new PdfReader(f.file().toString())) {
+                    List<String> words = List.of(new PdfTextExtractor(pdf).getTextFromPage(1).trim().split("\\s+"));
+                    List<String> expected = new ArrayList<>(List.of("ID"));
+                    for (long i = 0; i < f.facts().rows(); i++) {
+                        expected.add(String.valueOf(++ids));
+                    }
+                    assertThat(words).containsSubsequence(expected);
                 }
                 sheets += 1;
             } else {

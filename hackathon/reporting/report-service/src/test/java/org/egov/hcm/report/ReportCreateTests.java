@@ -17,10 +17,15 @@ import java.util.Map;
 import java.util.UUID;
 import org.egov.hcm.report.error.ReportException;
 import org.egov.hcm.report.model.ErrorCode;
+import org.egov.hcm.report.port.AnalyticsStorePort;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.ResultActions;
 
 class ReportCreateTests extends ReportFixture {
+
+    @MockitoSpyBean
+    AnalyticsStorePort store;
 
     ResultActions create(String role, String key, Map<String, Object> spec, Object... more) throws Exception {
         Map<String, Object> body = new HashMap<>(Map.of("spec", spec, "idempotencyKey", key));
@@ -101,11 +106,33 @@ class ReportCreateTests extends ReportFixture {
         verify(workflow, times(2)).trigger("report-generate", "report__" + id, Map.of("runId", id, "tenantId", "tenant.a"));
     }
 
-    @Test
-    void aFormatWithoutAWriterIsRefused() throws Exception {
+    static Map<String, Object> pdf() {
         Map<String, Object> pdf = spec("templateCode", "STOCK_RECONCILIATION", "format", "PDF");
         pdf.remove("sheets");
-        create(DISTRICT, key(), pdf).andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.Errors[0].code").value("INVALID_REQUEST"));
+        return pdf;
+    }
+
+    @Test
+    void aPdfWithinItsLimitIsPreviewedAndCreated() throws Exception {
+        call("_preview", OWNER, DISTRICT, Map.of("spec", pdf())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.preview.filePlan.format").value("PDF"))
+                .andExpect(jsonPath("$.preview.filePlan.parts").value(1))
+                .andExpect(jsonPath("$.preview.filePlan.sheets").value(0))
+                .andExpect(jsonPath("$.preview.advisory").doesNotExist());
+        create(DISTRICT, key(), pdf()).andExpect(status().isOk())
+                .andExpect(jsonPath("$.run.status").value("QUEUED"))
+                .andExpect(jsonPath("$.run.format").value("PDF"));
+    }
+
+    @Test
+    void aPdfAboveItsLimitIsRefusedAlsoWhenAcknowledged() throws Exception {
+        doReturn(List.of(Map.of("n", 1001L))).when(store).list(any(), any(), any());
+        call("_preview", OWNER, DISTRICT, Map.of("spec", pdf())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.preview.advisory.continueAllowed").value(false))
+                .andExpect(jsonPath("$.preview.advisory.suggestions[0].kind").value("SWITCH_FORMAT"));
+        create(DISTRICT, key(), pdf(), "acknowledgeLarge", true).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.Errors[0].code").value("FORMAT_LIMIT_EXCEEDED"))
+                .andExpect(jsonPath("$.Errors[0].params.limit").value("1000"));
+        verify(workflow, never()).trigger(any(), any(), any());
     }
 }
