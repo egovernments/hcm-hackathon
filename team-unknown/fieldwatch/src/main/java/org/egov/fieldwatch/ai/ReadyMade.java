@@ -33,7 +33,8 @@ enum ReadyMade {
     REASONS("Why are flags dismissed?", Show.DISMISSAL_REASONS, State.DISMISSED),
     WORKERS("Which workers have the most open flags?", Show.WORKERS, State.OPEN),
     AREAS("Which areas have the most open flags?", Show.AREAS, State.OPEN),
-    PROBLEMS("Which problems come up most?", Show.PROBLEMS, State.ANY);
+    PROBLEMS("Which problems come up most?", Show.PROBLEMS, State.ANY),
+    VISITS("How many visits were recorded?", Show.TOTAL, State.ANY);
 
     /** What there is to ask about: the worker, rule and area with the most open flags, and how much of the rest there is. */
     record Now(long overdue, long dismissed, long areas, long days, String worker, String rule, String area) {}
@@ -42,7 +43,7 @@ enum ReadyMade {
     record Asked(ReadyMade question, String about) {
         Choice choice() {
             return new Choice(question.show, question == PROBLEM ? List.of(about) : List.of(), question.state, Severity.ANY, false, question == OVERDUE,
-                    0, 0, 0, Sort.USUAL, false);
+                    0, 0, 0, Sort.USUAL, false, question == VISITS, question == VISITS ? Figures.VISITS : "", false);
         }
 
         QuestionMask.Masked subject() {
@@ -68,9 +69,10 @@ enum ReadyMade {
         return Arrays.stream(values()).filter(q -> q.name().equals(parts[0]) && q.text.contains("%s") == (about != null)).findFirst().map(q -> new Asked(q, about));
     }
 
-    static List<Suggestion> offer(Now now, boolean hasSupervisors, List<RuleName> rules) {
+    static List<Suggestion> offer(Now now, boolean hasVisits, boolean hasSupervisors, List<RuleName> rules) {
         List<Suggestion> offer = new ArrayList<>(List.of(FIRST.plain()));
         if (now.overdue > 0) offer.add(OVERDUE.plain());
+        if (hasVisits) offer.add(VISITS.plain());
         if (hasSupervisors) offer.add(SUPERVISORS.plain());
         if (now.worker != null) offer.add(WORKER.about(now.worker, now.worker));
         rules.stream().filter(r -> r.rule().equals(now.rule)).forEach(r -> offer.add(PROBLEM.about(r.rule(), r.title())));

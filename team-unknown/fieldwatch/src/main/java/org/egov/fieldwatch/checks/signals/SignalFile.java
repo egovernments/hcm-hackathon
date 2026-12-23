@@ -58,6 +58,13 @@ public record SignalFile(String code, String description, Subject subject, Integ
         return names;
     }
 
+    /** What is wrong with one SELECT that may use only these values. Empty when it can run. */
+    public static List<String> problemsOf(String sql, Set<String> values) {
+        List<String> problems = new ArrayList<>();
+        sql(problems, "sql", sql, values, Set.of());
+        return problems;
+    }
+
     /** What is wrong with the file. Empty when it can run. */
     List<String> problems() {
         List<String> problems = new ArrayList<>();

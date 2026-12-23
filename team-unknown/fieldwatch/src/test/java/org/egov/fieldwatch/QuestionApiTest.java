@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.startsWith;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
@@ -85,7 +86,7 @@ class QuestionApiTest {
     }
 
     void aiChooses(Show show, State state, int days, String... rules) {
-        when(model.choose(any(), any(), any())).thenReturn(new Choice(show, List.of(rules), state, Severity.ANY, false, false, days, 0, 0, Sort.USUAL, false));
+        when(model.choose(any(), any(), any(), any())).thenReturn(new Choice(show, List.of(rules), state, Severity.ANY, false, false, days, 0, 0, Sort.USUAL, false, false));
     }
 
     int count(String where) {
@@ -99,7 +100,7 @@ class QuestionApiTest {
         ArgumentCaptor<String> question = ArgumentCaptor.captor();
         ArgumentCaptor<List<String>> earlier = ArgumentCaptor.captor();
         ArgumentCaptor<List<RuleName>> rules = ArgumentCaptor.captor();
-        verify(model, times(1)).choose(question.capture(), earlier.capture(), rules.capture());
+        verify(model, times(1)).choose(question.capture(), earlier.capture(), rules.capture(), any());
         assertThat(question.getValue()).isEqualTo("What did {WORKER} do in {AREA}, and is {HIDDEN} right about {FLAG}?").isEqualTo(answer.path("sentToAi").asText());
         assertThat(earlier.getValue()).isEmpty();
         List<String> data = db.sql("SELECT worker_ref FROM flag UNION SELECT area_path FROM flag").query(String.class).list();
@@ -127,22 +128,72 @@ class QuestionApiTest {
     }
 
     @Test
+    void howManyGetsANumberAndOtherQuestionsStartWithThreeRows() throws Exception {
+        when(model.choose(any(), any(), any(), any())).thenReturn(new Choice(Show.FLAGS, List.of(), State.ANY, Severity.HIGH, false, false, 0, 0, 0, Sort.USUAL, false, true));
+        int high = count("severity = 'high'");
+        ask("d", "How many high flags are there?").andExpect(jsonPath("$.Answer.text").value(high + " high flags.")).andExpect(jsonPath("$.Answer.total").value(high))
+                .andExpect(jsonPath("$.Answer.flags").isEmpty()).andExpect(jsonPath("$.Answer.next").isEmpty());
+        long one = db.sql("SELECT min(id) FROM flag").query(Long.class).single();
+        ask("d", "How many times was flag " + one + " looked at?").andExpect(jsonPath("$.Answer.flags.length()").value(1)); // one flag is always shown
+        when(model.choose(any(), any(), any(), any())).thenReturn(new Choice(Show.WORKERS, List.of(), State.ANY, Severity.ANY, false, false, 0, 0, 0, Sort.USUAL, false, true));
+        ask("d", "How many workers have flags?").andExpect(jsonPath("$.Answer.text").value(
+                db.sql("SELECT count(DISTINCT worker_ref) FROM flag").query(Integer.class).single() + " workers."))
+                .andExpect(jsonPath("$.Answer.groups").isEmpty());
+        ask("other", "How many workers have flags?").andExpect(jsonPath("$.Answer.text").value("None in your areas."));
+
+        aiChooses(Show.FLAGS, State.ANY, 0);
+        ask("d", "flags").andExpect(jsonPath("$.Answer.first").value(3)).andExpect(jsonPath("$.Answer.flags.length()").value(10));
+        aiChooses(Show.DAYS, State.ANY, 0);
+        ask("d", "is it getting better?").andExpect(jsonPath("$.Answer.first").value(10));
+        when(model.choose(any(), any(), any(), any())).thenReturn(new Choice(Show.FLAGS, List.of(), State.ANY, Severity.ANY, false, false, 0, 0, 5, Sort.NEWEST, false, false));
+        ask("d", "the 5 newest flags").andExpect(jsonPath("$.Answer.first").value(5)).andExpect(jsonPath("$.Answer.flags.length()").value(5));
+        when(model.choose(any(), any(), any(), any())).thenReturn(new Choice(Show.WORKERS, List.of(), State.ANY, Severity.ANY, false, false, 0, 0, 1, Sort.USUAL, false, false));
+        JsonNode most = answer("d", "Which worker has the most flags?"); // a name, and the others can be opened
+        assertThat(most.path("first").asInt()).isZero();
+        assertThat(most.path("groups").size()).isGreaterThan(1);
+        assertThat(most.path("text").asText()).isEqualTo(most.at("/groups/0/name").asText() + ", with " + most.at("/groups/0/flags").asText() + " flags.");
+        ask("d", "Which workers have the most flags?").andExpect(jsonPath("$.Answer.first").value(3)); // also when the model chose one
+        when(model.choose(any(), any(), any(), any())).thenReturn(new Choice(Show.FLAGS, List.of(), State.OPEN, Severity.ANY, false, false, 0, 0, 1, Sort.NEWEST, false, false));
+        ask("d", "the newest open flag").andExpect(jsonPath("$.Answer.first").value(1))
+                .andExpect(jsonPath("$.Answer.text").value("The newest of " + count("status NOT IN ('DISMISSED', 'CLOSED')") + " open flags."));
+    }
+
+    /** The engine puts right what a small model often gets wrong. */
+    @Test
+    void yesterdayIsYesterdayAndEveryRuleIsNoChoice() throws Exception {
+        aiChooses(Show.FLAGS, State.ANY, 1, rules().stream().map(RuleName::rule).toArray(String[]::new)); // one day, counted from today
+        JsonNode understood = answer("d", "All flags from yesterday").path("understood");
+        assertThat(understood).extracting(JsonNode::asText).containsExactly("All flags", "Only 2026-01-16");
+        when(model.choose(any(), any(), any(), any())).thenReturn(new Choice(Show.WORKERS, List.of(), State.ANY, Severity.ANY, false, false, 0, 0, 0, Sort.LARGEST, false, false));
+        assertThat(answer("d", "Who has the most?").path("understood")).extracting(JsonNode::asText).containsExactly("All flags", "By worker");
+    }
+
+    @Test
+    void whatIsNotAboutFlagsIsRefusedPlainly() throws Exception {
+        aiChooses(Show.NOTHING, State.ANY, 0);
+        ask("d", "What is the capital of a country?")
+                .andExpect(jsonPath("$.Answer.text").value(startsWith(
+                        "I only have information about this campaign: its flags and its numbers, such as how many visits were recorded. I don't have any other context.")))
+                .andExpect(jsonPath("$.Answer.total").value(0)).andExpect(jsonPath("$.Answer.understood").isEmpty()).andExpect(jsonPath("$.Answer.next").isEmpty());
+    }
+
+    @Test
     void anImpossibleChoiceIsNeverRunAsSomethingElse() throws Exception {
         aiChooses(Show.FLAGS, State.ANY, 0, "R-MADE-UP");
         ask("d", "made-up problem").andExpect(jsonPath("$.Answer.show").value("NOTHING")).andExpect(jsonPath("$.Answer.total").value(0));
-        when(model.choose(any(), any(), any())).thenReturn(new Choice(Show.FLAGS, null, null, null, false, false, 999_999, 0, 999_999, null, true));
+        when(model.choose(any(), any(), any(), any())).thenReturn(new Choice(Show.FLAGS, null, null, null, false, false, 999_999, 0, 999_999, null, true, false));
         assertThat(answer("d", "everything").path("total").asInt()).isEqualTo(count("true"));
     }
 
     @Test
     void aFollowUpKeepsTheSubjectButSendsOnlyMaskedQuestions() throws Exception {
         for (boolean same : new boolean[] {true, false}) {
-            when(model.choose(any(), any(), any())).thenReturn(new Choice(Show.FLAGS, List.of(), State.ANY, Severity.ANY, false, false, 0, 0, 0, Sort.USUAL, same));
+            when(model.choose(any(), any(), any(), any())).thenReturn(new Choice(Show.FLAGS, List.of(), State.ANY, Severity.ANY, false, false, 0, 0, 0, Sort.USUAL, same, false));
             send("d", Map.of("text", "and the open ones?", "earlier", List.of("flags of W-made-up-3", "only the high ones, Asha")))
                     .andExpect(jsonPath("$.Answer.total").value(same ? 5 : count("true")))
                     .andExpect(jsonPath("$.Answer.sentToAi").value("Earlier questions:\n- flags of {WORKER}\n- only the high ones, {HIDDEN}\nQuestion now: and the open ones?"));
         }
-        verify(model, times(2)).choose("and the open ones?", List.of("flags of {WORKER}", "only the high ones, {HIDDEN}"), rules());
+        verify(model, times(2)).choose(eq("and the open ones?"), eq(List.of("flags of {WORKER}", "only the high ones, {HIDDEN}")), eq(rules()), any());
     }
 
     /** What the engine offers: every rule that runs, by its newest title. A rule from configuration needs no code here. */
@@ -193,7 +244,7 @@ class QuestionApiTest {
         send("d", Map.of("readyMade", "REASONS")).andExpect(jsonPath("$.Answer.groups[0].name").value("BULK_ENTRY")).andExpect(jsonPath("$.Answer.groups[0].flags").value(5));
         send("d", Map.of("readyMade", "nope")).andExpect(status().isBadRequest()).andExpect(jsonPath("$.Errors[0].params[0]").value("Question.readyMade"));
         ask("d", "flags").andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.Errors[0].code").value("AI_OFF"));
-        verify(model, never()).choose(any(), any(), any());
+        verify(model, never()).choose(any(), any(), any(), any());
     }
 
     private List<String> offered(String user) throws Exception {
@@ -208,7 +259,7 @@ class QuestionApiTest {
     void theOfferedQuestionsFollowTheUsersOwnFlags() throws Exception {
         assertThat(offered("d")).contains("SUPERVISORS", "WORKER:W-made-up-2", "AREA:d1/b2/", "SUBAREAS", "DAYS", "REASONS").doesNotContain("OVERDUE");
         assertThat(offered("s2")).contains("WORKER:W-made-up-4").doesNotContain("SUPERVISORS", "REASONS").noneMatch(id -> id.contains("b1"));
-        assertThat(offered("other")).containsExactly("FIRST", "SUPERVISORS");
+        assertThat(offered("other")).containsExactly("FIRST", "VISITS", "SUPERVISORS");
         db.sql("UPDATE flag SET status = 'CLOSED' WHERE worker_ref = 'W-made-up-2'").update();
         db.sql("UPDATE flag SET ack_due_at = timestamptz '2020-01-01 10:00Z' WHERE status = 'NEW'").update();
         assertThat(offered("d")).contains("OVERDUE").doesNotContain("WORKER:W-made-up-2");
@@ -232,7 +283,7 @@ class QuestionApiTest {
         when(model.isOn()).thenReturn(true);
         ask("s1", "What is going on in b2?").andExpect(jsonPath("$.Answer.show").value("OUTSIDE"))
                 .andExpect(jsonPath("$.Answer.text").value(startsWith("b2 is not in your areas")));
-        verify(model, never()).choose(any(), any(), any());
+        verify(model, never()).choose(any(), any(), any(), any());
     }
 
     @Test
@@ -253,7 +304,7 @@ class QuestionApiTest {
         aiChooses(Show.DAYS, State.ANY, 0);
         assertThat(names("d", Map.of("text", "flags since 15 January"))).containsExactly("2026-01-17", "2026-01-16", "2026-01-15");
         assertThat(names("d", Map.of("text", "flags of 13 to 14 January"))).containsExactly("2026-01-14", "2026-01-13");
-        when(model.choose(any(), any(), any())).thenReturn(new Choice(Show.DAYS, List.of(), State.ANY, Severity.ANY, false, false, 0, 1, 0, Sort.USUAL, false));
+        when(model.choose(any(), any(), any(), any())).thenReturn(new Choice(Show.DAYS, List.of(), State.ANY, Severity.ANY, false, false, 0, 1, 0, Sort.USUAL, false, false));
         assertThat(names("d", Map.of("text", "and yesterday?"))).containsExactly("2026-01-16");
     }
 
@@ -266,8 +317,8 @@ class QuestionApiTest {
             for (Sort sort : Sort.values()) {
                 for (State state : State.values()) {
                     boolean odd = state.ordinal() % 2 == 1;
-                    when(model.choose(any(), any(), any())).thenReturn(
-                            new Choice(show, odd ? List.of() : List.of("R-RATE-01"), state, Severity.ANY, false, odd, 0, 0, 0, sort, false));
+                    when(model.choose(any(), any(), any(), any())).thenReturn(
+                            new Choice(show, odd ? List.of() : List.of("R-RATE-01"), state, Severity.ANY, false, odd, 0, 0, 0, sort, false, false));
                     String text = asker.ask("anything", List.of(), s1).toString();
                     assertThat(text).as("%s %s %s", show, sort, state).doesNotContain("b2", "W-made-up-3", "s2");
                 }
@@ -287,7 +338,7 @@ class QuestionApiTest {
 
     @Test
     void aMissingAnswerOrQuestionIsSaidPlainly() throws Exception {
-        when(model.choose(any(), any(), any())).thenThrow(new InsightModel.Unavailable("away", null));
+        when(model.choose(any(), any(), any(), any())).thenThrow(new InsightModel.Unavailable("away", null));
         ask("d", "flags").andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.Errors[0].code").value("AI_AWAY"));
         ask("d", " ").andExpect(status().isBadRequest()).andExpect(jsonPath("$.Errors[0].params[0]").value("Question.text"));
         ask("d", "x".repeat(301)).andExpect(status().isBadRequest()).andExpect(jsonPath("$.Errors[0].params[0]").value("Question.text"));

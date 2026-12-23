@@ -54,7 +54,10 @@
 .fw-ask-talk .dots i:nth-child(3) { animation-delay: 0.3s; }
 @keyframes fw-ask-dot { 0%, 60%, 100% { opacity: 0.25; } 30% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .fw-ask-talk .dots i { animation: none; } }
-.fw-ask-sent { font-size: 14px; color: var(--fw-ink-2); }
+.fw-ask-about { font-size: 14px; color: var(--fw-ink-2); }
+.fw-ask-about summary { font-weight: 400; color: var(--fw-ink-2); }
+.fw-ask-about p { margin: 8px 0 0; }
+.fw-ask-about .next { margin-top: 12px; }
 
 .fw-ask-flags { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .fw-ask-flags li { padding: 12px; border: 1px solid var(--fw-line); border-radius: 8px; background: var(--fw-surface); }
@@ -63,7 +66,6 @@
 .fw-ask-flags .tags { margin: 6px 0; }
 .fw-ask .fw-table-wrap { border: 1px solid var(--fw-line); border-radius: 8px; background: var(--fw-surface); }
 .fw-ask .fw-table th, .fw-ask .fw-table td { padding: 8px; }
-.fw-ask .fw-table .open { display: flex; flex-wrap: wrap; gap: 2px 8px; font-weight: 400; color: var(--fw-ink-2); }
 .fw-ask .fw-table th[scope="row"] { background: none; white-space: normal; font-weight: 500; border-bottom: 1px solid var(--fw-line-2); border-top: 0; color: var(--fw-ink); vertical-align: top; }
 
 .fw-ask > footer { padding: 12px 16px; border-top: 1px solid var(--fw-line); }

@@ -9,6 +9,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -31,6 +32,29 @@ record AskedDays(MonthDay first, MonthDay last) {
     /** A month counts only beside a number, because April, May and June are also names. */
     static final String PATTERN = "(?:(?<since>since|from|after)\\s+|(?<until>until|till|before|by)\\s+)?(?:(?:(?<day0>" + DAY + "\\s*(?:to|until|till|and|-)\\s*)?(?<day1>"
             + DAY + "\\s+(?:of\\s+)?(?<month1>" + MONTH + "|(?<month2>" + MONTH + "\\s+(?<day2>" + DAY + ")";
+
+    private static final Pattern NEAR = Pattern.compile("\\b(yesterday|this week|last week|(?:last|past) (\\d{1,3}) days)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern WITH_TODAY = Pattern.compile("\\b(today|now|since|than|this week)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern EARLIER = Pattern.compile("\\b(until|till|before|by)\\b", Pattern.CASE_INSENSITIVE);
+
+    /** Days counted back: ago 1 and days 1 is yesterday. */
+    record Back(int days, int ago) {}
+
+    /**
+     * Plain words such as "yesterday" and "last week", which a small model mixes up. Empty when there are none, or when the question is not
+     * that plain: then the AI's reading counts. "Today" is left to it too, because "what should I do today" is not about today's flags.
+     */
+    static Optional<Back> back(String question) {
+        Matcher m = NEAR.matcher(question);
+        if (EARLIER.matcher(question).find() || !m.find()) return Optional.empty();
+        boolean withToday = WITH_TODAY.matcher(question).find();
+        if (m.group(2) != null) return Optional.of(new Back(Math.max(1, Integer.parseInt(m.group(2))), 0));
+        return Optional.of(switch (m.group(1).toLowerCase(Locale.ROOT)) {
+            case "yesterday" -> withToday ? new Back(2, 0) : new Back(1, 1);
+            case "last week" -> withToday ? new Back(14, 0) : new Back(7, 7);
+            default -> question.toLowerCase(Locale.ROOT).contains("last week") ? new Back(14, 0) : new Back(7, 0);
+        });
+    }
 
     /** Empty for a day that does not exist, such as 31 June. */
     static Optional<AskedDays> read(Matcher m) {

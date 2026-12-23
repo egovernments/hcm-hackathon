@@ -1,0 +1,82 @@
+# How the visits of a day ended. Each child counts once for each worker and day: with medicine given if there is such a record, else with the
+# latest result. HCM keeps one record for each child, so a home with three children is three visits.
+# "figures" says what can be asked. The AI reads only code and title. All other fields stay in the engine:
+#   one, many   how the answer calls it, after the number
+#   heading     the column in a list
+#   words       a question with one of these words can only be about this figure (a regular expression)
+#   by_worker   the figure that is also known for each worker of the loaded day. Only "given" is, from the records that the checks use too
+#   including   another figure that the answer adds, and how it calls it
+figures:
+  - code: visits
+    title: Home visits recorded, whatever the result. Also how much work was done and how the campaign is going overall
+    one: visit recorded
+    many: visits recorded
+    heading: Visits
+    meaning: One visit is one child on one day, whatever the result
+    by_worker: given
+    including: {given: with medicine given}
+  - code: given
+    title: Visits where medicine was given, so children reached or treated
+    one: visit where medicine was given
+    many: visits where medicine was given
+    heading: Medicine given
+    meaning: One visit is one child who was given medicine
+    by_worker: given
+  - code: not_given
+    title: Visits without medicine, for any reason
+    one: visit without medicine
+    many: visits without medicine
+    heading: Without medicine
+    meaning: The family refused, or the child was absent, referred or not eligible
+    words: without (any )?(medicine|treatment)|no medicine|not (given|treated|get|receive)
+  - code: refused
+    title: Visits where the family refused
+    one: visit where the family refused
+    many: visits where the family refused
+    heading: Refused
+    meaning: One visit is one child, so a family with two children can count twice
+    words: refus|declin|sa(y|id) no\b
+  - code: absent
+    title: Visits where the child was absent or not at home
+    one: visit where the child was absent
+    many: visits where the child was absent
+    heading: Absent
+    meaning: One visit is one child who was not there
+    words: absent|not (at )?home|not there|away
+  - code: referred
+    title: Visits where the child was referred to a health facility
+    one: visit where the child was referred
+    many: visits where the child was referred
+    heading: Referred
+    meaning: One visit is one child who was sent to a health facility
+    words: referr|sent to (a |the )?(clinic|hospital|health|facility)
+  - code: not_eligible
+    title: Visits where the child was not eligible for the medicine
+    one: visit where the child was not eligible
+    many: visits where the child was not eligible
+    heading: Not eligible
+    meaning: One visit is one child who may not get the medicine, such as a child of the wrong age
+    words: (in)?eligible|too (young|old)
+
+sql: |
+  SELECT result.figure, area.path AS area, count(*) AS amount
+  FROM (SELECT DISTINCT ON (t.clientcreatedby, t.projectbeneficiaryclientreferenceid) t.projectid,
+               CASE t.status WHEN 'ADMINISTRATION_SUCCESS' THEN 'given' WHEN 'BENEFICIARY_REFUSED' THEN 'refused'
+                             WHEN 'BENEFICIARY_ABSENT' THEN 'absent' WHEN 'BENEFICIARY_REFERRED' THEN 'referred' ELSE 'not_eligible' END AS outcome
+        FROM unnest(:accounts) AS account(id) CROSS JOIN LATERAL (
+            SELECT clientcreatedby, projectbeneficiaryclientreferenceid, projectid, status, clientcreatedtime, createdtime
+            FROM project_task
+            WHERE tenantid = :tenant AND createdby = account.id
+              AND createdtime >= :day_start AND createdtime <= :read_until -- server time, the indexed column
+              AND status IN ('ADMINISTRATION_SUCCESS', 'BENEFICIARY_REFUSED', 'BENEFICIARY_ABSENT', 'BENEFICIARY_REFERRED',
+                             'INELIGIBLE', 'BENEFICIARY_INELIGIBLE')
+              AND clientcreatedby <> '' AND projectid <> ''
+              AND clientcreatedtime >= :day_start AND clientcreatedtime < :day_end
+              AND createdtime >= clientcreatedtime
+            OFFSET 0) AS t
+        ORDER BY t.clientcreatedby, t.projectbeneficiaryclientreferenceid, t.status = 'ADMINISTRATION_SUCCESS' DESC,
+                 CASE WHEN t.status = 'ADMINISTRATION_SUCCESS' THEN t.clientcreatedtime END, t.clientcreatedtime DESC, t.createdtime DESC) AS visit
+  JOIN unnest(:projects, :area_paths) AS area(projectid, path) USING (projectid)
+  CROSS JOIN LATERAL (VALUES ('visits'), (visit.outcome), (CASE WHEN visit.outcome <> 'given' THEN 'not_given' END)) AS result(figure)
+  WHERE result.figure IS NOT NULL
+  GROUP BY 1, 2
