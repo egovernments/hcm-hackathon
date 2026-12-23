@@ -1,18 +1,23 @@
 # Local run: PostgreSQL + the service with demo data.
+#   cp .env.example .env        then fill in the empty secrets in .env, e.g. with: openssl rand -hex 24
 #   docker compose up --build
 #   API: http://localhost:8080/campaign-calendar
 #   Emails the service sends: http://localhost:8025 (Mailpit catches them; nothing leaves your machine)
+#
+# Every key and password comes from .env, which docker compose reads by itself from this folder.
+# .env is in .gitignore and .dockerignore: it is never committed or copied into the image.
+# The sandbox does not use this file: its settings are in ~/secrets/calendar.env on the server.
 services:
   db:
     image: postgres:15
     environment:
       POSTGRES_DB: campaign_calendar
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env (copy .env.example to .env)}
     ports:
       - "${DB_HOST_PORT:-5433}:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d campaign_calendar"]
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d campaign_calendar"]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -30,19 +35,29 @@ services:
       mailpit:
         condition: service_started
     environment:
-      SPRING_PROFILES_ACTIVE: demo
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-demo}
       DB_URL: jdbc:postgresql://db:5432/campaign_calendar
-      DB_USER: postgres
-      DB_PASSWORD: postgres
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env (copy .env.example to .env)}
+      CALENDAR_TIMEZONE: ${CALENDAR_TIMEZONE:-UTC}
+      CALENDAR_CORS_ORIGINS: ${CALENDAR_CORS_ORIGINS:-*}
+      # admin calls (area list upload, settings, campaign types)
+      CALENDAR_ADMIN_KEY: ${CALENDAR_ADMIN_KEY:?set CALENDAR_ADMIN_KEY in .env (copy .env.example to .env)}
       CALENDAR_AI_ENABLED: ${CALENDAR_AI_ENABLED:-false}
-      # demo only: change it for any shared environment
-      CALENDAR_ADMIN_KEY: ${CALENDAR_ADMIN_KEY:-demo-admin-key}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       # email over SMTP, to the local Mailpit; point MAIL_* at a real server to send for real
       CALENDAR_MAIL_ENABLED: ${CALENDAR_MAIL_ENABLED:-true}
       CALENDAR_PUBLIC_BASE_URL: ${CALENDAR_PUBLIC_BASE_URL:-http://localhost:8080/campaign-calendar}
-      CALENDAR_MAIL_TOKEN_SECRET: ${CALENDAR_MAIL_TOKEN_SECRET:-demo-token-secret}
+      CALENDAR_MAIL_TOKEN_SECRET: ${CALENDAR_MAIL_TOKEN_SECRET:?set CALENDAR_MAIL_TOKEN_SECRET in .env (copy .env.example to .env)}
+      CALENDAR_MAIL_FROM: ${CALENDAR_MAIL_FROM:-calendar@localhost}
       MAIL_HOST: ${MAIL_HOST:-mailpit}
       MAIL_PORT: ${MAIL_PORT:-1025}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_SMTP_AUTH: ${MAIL_SMTP_AUTH:-false}
+      MAIL_STARTTLS: ${MAIL_STARTTLS:-false}
+      # partner sign-in with Google (off while GOOGLE_CLIENT_IDS is empty)
+      GOOGLE_CLIENT_IDS: ${GOOGLE_CLIENT_IDS:-}
+      CALENDAR_AUTH_TOKEN_SECRET: ${CALENDAR_AUTH_TOKEN_SECRET:-}
     ports:
       - "${APP_HOST_PORT:-8080}:8080"
