@@ -252,6 +252,6 @@ employee login with roles mapped to the three levels.
 
 ## Grouped flags
 
-The Home page shows open flags in groups when the engine has `/case/v1/_search`; the switch above the list goes back to single flags. The
+The Home page lists single flags first. When the engine has `/case/v1/_search`, the switch above the list shows the open flags in groups. The
 in-browser mock has groups too (`src/mock/groups.js`, with the engine's rules and limits), made from the sample flags in
 `src/mock/groupFlags.js`. With `VITE_MOCK_PROFILE=engine` it has none, and the list shows single flags.

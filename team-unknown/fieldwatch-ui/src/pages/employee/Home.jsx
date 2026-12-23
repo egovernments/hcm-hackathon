@@ -2,6 +2,7 @@
 // filters and one row per flag; the button opens the flag's own page.
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { AiTag, Card } from "../../components/ui.jsx";
 import { FlagFilters, FlagList, toQuery } from "../../components/FlagList.jsx";
 import { FlagGroups } from "../../components/FlagGroups.jsx";
@@ -154,6 +155,21 @@ function usePage(userId, criteria) {
   return [page.of === of ? page.offset : 0, show];
 }
 
+/** Who last chose the groups, so coming back from a flag shows them again. */
+let groupsFor = null;
+
+/** All flags come first. The groups show once chosen, or when the address names an open group. */
+function useWantsGroups(userId) {
+  const [params, setParams] = useSearchParams();
+  const [wants, setWants] = useState(() => groupsFor === userId || params.has("group"));
+  const choose = (next) => {
+    groupsFor = next ? userId : null;
+    setWants(next);
+    if (!next) setParams((p) => { p.delete("group"); return p; }, { replace: true });
+  };
+  return [wants, choose];
+}
+
 export default function Home() {
   const { me, tz } = useSession();
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
@@ -177,7 +193,7 @@ export default function Home() {
   const rules = useRules();
   const brief = useBrief();
   const now = useCampaignNow();
-  const [wantsGroups, setWantsGroups] = useState(true);
+  const [wantsGroups, setWantsGroups] = useWantsGroups(me.userId);
   // Groups hold open flags of any severity and rule, so another card or filter shows single flags.
   const canGroup = activeCard(filters) === "open" && !filters.severity && !filters.ruleId;
   const groups = useGroups(filters.area, canGroup);
@@ -214,8 +230,8 @@ export default function Home() {
             {canGroup && groups.data && (
               <div className="fw-group-switch">
                 <div className="fw-segment" role="group" aria-label="Show flags as">
-                  <button type="button" aria-pressed={grouped} onClick={() => setWantsGroups(true)}>Grouped</button>
                   <button type="button" aria-pressed={!grouped} onClick={() => setWantsGroups(false)}>All flags</button>
+                  <button type="button" aria-pressed={grouped} onClick={() => setWantsGroups(true)}>Grouped</button>
                 </div>
               </div>
             )}

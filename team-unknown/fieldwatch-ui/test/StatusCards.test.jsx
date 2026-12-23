@@ -25,7 +25,7 @@ test("each card's count is the list it opens, and one card is always on", async 
     fireEvent.click(button);
     expect(buttons.filter((b) => b.getAttribute("aria-pressed") === "true")).toEqual([button]);
     const count = Number(button.querySelector("b").textContent);
-    await waitFor(() => expect(document.querySelector(".fw-queue-bar").textContent).toMatch(new RegExp(`^${count} (open )?flag`))); // "open" when they are grouped
+    await waitFor(() => expect(document.querySelector(".fw-queue-bar").textContent).toMatch(new RegExp(`^${count} flag`)));
   }
   expect(within(screen.getByRole("group", { name: "Filter flags" })).queryByText("Status")).toBeNull();
 
@@ -34,4 +34,23 @@ test("each card's count is the list it opens, and one card is always on", async 
   fireEvent.click(screen.getByRole("button", { name: "Clear" }));
   expect(buttons[5].getAttribute("aria-pressed")).toBe("true");
   expect(screen.getByLabelText("Severity").value).toBe("");
+});
+
+test("the list opens on all flags; the groups come second and stay chosen after a look at a flag", async () => {
+  sessionStorage.clear();
+  const show = () => render(
+    <QueryClientProvider client={new QueryClient()}><MemoryRouter><ToastProvider><App /></ToastProvider></MemoryRouter></QueryClientProvider>,
+  );
+  const views = async () => within(await screen.findByRole("group", { name: "Show flags as" })).getAllByRole("button");
+  const chosen = async () => (await views()).map((b) => [b.textContent, b.getAttribute("aria-pressed")]);
+  show();
+  fireEvent.click(await screen.findByRole("button", { name: /Aisha Bello/ }));
+  expect(await chosen()).toEqual([["All flags", "true"], ["Grouped", "false"]]);
+  fireEvent.click((await views())[1]);
+  expect(await screen.findByText("Quick check")).toBeTruthy();
+  cleanup();
+  show();
+  expect(await chosen()).toEqual([["All flags", "false"], ["Grouped", "true"]]);
+  fireEvent.click((await views())[0]);
+  expect(screen.queryByText("Quick check")).toBeNull();
 });
