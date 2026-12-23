@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { finishJobs, updateJob } from "../../services/reportAssistant/jobs";
 import { SAMPLE_JOBS } from "../../services/reportAssistant/mockData";
 
 const RUN_MS = 4000;
@@ -18,17 +19,17 @@ const useReportJobs = () => {
   useEffect(() => {
     if (!running) return undefined;
     const ids = running.split(",");
-    const finish = (job) => (ids.includes(job.id) && job.state === "running" ? { ...job, state: "done", when: now() } : job);
-    const timer = setTimeout(() => setJobs((all) => all.map(finish)), RUN_MS);
+    const timer = setTimeout(() => setJobs((all) => finishJobs(all, ids, now())), RUN_MS);
     return () => clearTimeout(timer);
   }, [running]);
 
   const add = useCallback((job) => {
     const id = `new-${nextId.current++}`;
     setJobs((all) => [{ id, ...job }, ...all]);
+    return id;
   }, []);
 
-  const update = useCallback((id, changes) => setJobs((all) => all.map((job) => (job.id === id ? { ...job, ...changes } : job))), []);
+  const update = useCallback((id, changes) => setJobs((all) => updateJob(all, id, changes)), []);
   const remove = useCallback((id) => setJobs((all) => all.filter((job) => job.id !== id)), []);
 
   return { jobs, add, update, remove };

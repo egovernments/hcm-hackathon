@@ -796,3 +796,22 @@
   gap: 0.75rem;
   padding-bottom: 1.5rem;
 }
+/* The report just asked for, and a moving bar while it is being made. */
+.ra .ra-jobs tbody tr.ra-row-new {
+  background: #fbeee8;
+  box-shadow: inset 4px 0 0 #c84c0e;
+}
+.ra-progress {
+  display: block;
+  width: 7rem;
+  height: 0.25rem;
+  margin-top: 0.4rem;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #fbeee8 25%, #c84c0e 50%, #fbeee8 75%) 0 0 / 200% 100%;
+  animation: ra-slide 1.2s linear infinite;
+}
+@keyframes ra-slide {
+  from {
+    background-position: 200% 0;
+  }
+}

@@ -36,6 +36,8 @@ const ReportAssistant = () => {
   const [choice, setChoice] = useState(null);
   const [templates, setTemplates] = useState(SAMPLE_TEMPLATES);
   const [notice, setNotice] = useState("");
+  // The report just asked for, so that it can be pointed out in the table.
+  const [highlight, setHighlight] = useState("");
   const { jobs, add, update, remove } = useReportJobs();
 
   const campaigns = campaignList(query.get("campaignNumber"), query.get("campaignName"));
@@ -49,7 +51,8 @@ const ReportAssistant = () => {
     saveReport(format, name, table);
   };
 
-  const finish = (message) => {
+  const finish = (message, id) => {
+    setHighlight(id);
     setChoice(null);
     setTab("reports");
     setNotice(message);
@@ -57,13 +60,13 @@ const ReportAssistant = () => {
 
   const onDownload = ({ report, name, columns, format, rows }) => {
     download(report, name, columns, format);
-    add({ name, campaign: campaignNumber, state: "running", whenKey: RA.STARTED_NOW, reportId: report.id, columns, rows });
-    finish(`${t(RA.DOWNLOADING_NOTICE)} ${name}`);
+    const id = add({ name, campaign: campaignNumber, state: "running", whenKey: RA.STARTED_NOW, reportId: report.id, columns, rows });
+    finish(`${t(RA.DOWNLOADING_NOTICE)} ${name}`, id);
   };
 
   const onSchedule = ({ name, when, reportId, columns, rows }) => {
-    add({ name, campaign: campaignNumber, state: "scheduled", when, reportId, columns, rows });
-    finish(`${t(RA.SCHEDULED_NOTICE)} ${name} · ${when}`);
+    const id = add({ name, campaign: campaignNumber, state: "scheduled", when, reportId, columns, rows });
+    finish(`${t(RA.SCHEDULED_NOTICE)} ${name} · ${when}`, id);
   };
 
   const onAction = (action, job, format) => {
@@ -129,6 +132,9 @@ const ReportAssistant = () => {
             />
             {tab === "reports" && (
               <ReportsTable
+                // A new report remounts the table, which clears any filter that would hide it.
+                key={highlight}
+                highlight={highlight}
                 jobs={jobs.filter((job) => !job.campaign || job.campaign === campaignNumber)}
                 onAction={onAction}
                 onCreate={() => {

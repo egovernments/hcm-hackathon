@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useCallback, useState } from "react";
 import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
 import { Button, TextInput } from "@egovernments/digit-ui-components";
@@ -74,7 +74,8 @@ const RowActions = ({ job, choosing, onChoosing, onAction }) => {
 };
 
 /** The user's scheduled, running and past reports, with a status filter and a search box. */
-const ReportsTable = ({ jobs, onAction, onCreate, suggestions, onPick }) => {
+const ReportsTable = ({ jobs, onAction, onCreate, suggestions, onPick, highlight }) => {
+  const reveal = useCallback((row) => row?.scrollIntoView({ block: "nearest" }), []);
   const { t } = useTranslation();
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
@@ -116,12 +117,13 @@ const ReportsTable = ({ jobs, onAction, onCreate, suggestions, onPick }) => {
         </thead>
         <tbody>
           {shown.map((job) => (
-            <tr key={job.id}>
+            <tr key={job.id} ref={job.id === highlight ? reveal : undefined} className={job.id === highlight ? "ra-row-new" : undefined}>
               <td>
                 <strong>{nameOf(job, t)}</strong>
               </td>
               <td>
                 <span className={`ra-status ra-status-${job.state}`}>{t(STATES[job.state])}</span>
+                {job.state === "running" && <span className="ra-progress" aria-hidden="true" />}
               </td>
               <td>{job.whenKey ? t(job.whenKey) : job.when}</td>
               <td>
@@ -172,6 +174,7 @@ ReportsTable.propTypes = {
   onCreate: PropTypes.func.isRequired,
   suggestions: PropTypes.arrayOf(PropTypes.shape({ name: PropTypes.string })).isRequired,
   onPick: PropTypes.func.isRequired,
+  highlight: PropTypes.string,
 };
 
 export default ReportsTable;
