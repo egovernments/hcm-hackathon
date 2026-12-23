@@ -28,7 +28,8 @@ most. Each item says what the web app does today.
    issues are open) and `GET /microplans/{id}/package` from the DB tables. _Web app today:_ the Output step shows the
    plan in words and the history; export is a "not yet" card.
 
-5. **Pick the area before a plan exists.** `/boundaries/search` needs a plan id. Suggest:
+5. **Pick the area before a plan exists.** _Done on `microplan` (`GET /boundaries/search`); the setup screen uses
+   it._ Was: `/boundaries/search` needs a plan id. Suggest:
    `GET /boundaries/search?q=&level=` at the top of the tree for the setup screen. _Web app today:_ the area code is
    typed in.
 
