@@ -57,7 +57,9 @@ Checks: `npm run typecheck` and `npm run build`.
 
 ## Notes
 
-- The API has no CORS headers, so the dev server proxies `/api`. A deployed build needs the same proxy (or CORS in the API).
+- The API has no CORS headers, so the dev server proxies `/api`. The Docker image does the same with nginx
+  (`nginx.conf.template`): `API_URL` says where the API runs, `PORT` where the web app listens (8080). How to deploy it:
+  `microplanner/docs/deploy.md` on the `microplan` branch.
 - `X-User-Id` comes from `VITE_USER_ID` (an HCM id token). It is not authentication; neither is the API's header.
 - Raw rows are only shown once a sheet has been mapped: before that the API still returns personal-data cells.
 - `dev/run_api.py` only wires the sample boundary tree, WorldPop grid and buildings into `create_app`; it changes nothing in the
