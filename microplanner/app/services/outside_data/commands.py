@@ -27,6 +27,7 @@ from app.services.mapping.sheets import plan_profile
 from app.services.microplans.commands import get_microplan, lock_microplan
 from app.services.outside_data.compare import Outside, find_dataset, refresh_values
 from app.services.outside_data.households import Households, read_households
+from app.services.planning.area_types import update_area_types
 from app.services.planning.fields import PlanFields
 from app.services.planning.issues import check_numbers
 from app.services.planning.rates import RateBook
@@ -237,12 +238,18 @@ def _compare_again(session: Session, plan: Microplan, outside: Outside) -> None:
     if plan.status is not MicroplanStatus.ISSUE_REVIEW:
         return
     refresh_values(session, plan, outside)
-    look_at_buildings_again(session, plan, outside.roofs)
+    look_at_buildings_again(session, plan, outside.roofs, outside.grid)
 
 
-def look_at_buildings_again(session: Session, plan: Microplan, roofs: RoofSource | None) -> None:
-    """The area or the outlines changed. During the review only; a build does it anyway."""
+def look_at_buildings_again(
+    session: Session, plan: Microplan, roofs: RoofSource | None, grid: PopulationGrid | None = None
+) -> None:
+    """The area or the outlines changed. During the review only; a build does it anyway.
+
+    The area types follow the buildings (``grid``: WorldPop, for villages without buildings).
+    """
     if plan.status is MicroplanStatus.ISSUE_REVIEW:
         refresh_buildings(session, plan, roofs)
         fields = PlanFields(plan_profile(session, plan))
+        update_area_types(session, plan, fields, grid=grid)
         check_numbers(session, plan.id, fields, RateBook.load(session, plan.id))

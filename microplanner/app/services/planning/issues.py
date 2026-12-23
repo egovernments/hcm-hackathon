@@ -24,6 +24,7 @@ from app.services.issues.commands import NOT_CALCULATED, NewIssue, raise_issue, 
 from app.services.issues.wording import finding_key, some
 from app.services.outside_data.checks import check_sources
 from app.services.outside_data.file_positions import check_file_positions
+from app.services.planning import area_types
 from app.services.planning.fields import LEVELS_WITH_NUMBERS, PlanFields
 from app.services.planning.last_places import close_answered
 from app.services.planning.positions import follow_villages
@@ -45,7 +46,16 @@ OLD_DISTANCE = "distance_to_old_site"
 LOST = "user_numbers_lost"
 LOST_CHANGES = "user_changes_lost"
 TREE_RULES = (DUPLICATE, SITE_VALUES, BAD_POINT)
-NUMBER_RULES = (NOT_POSITIVE, NOT_CALCULATED, FILE_RATE, TRANSPORT, ASSUMED, EMPTY_SITE, OLD_DISTANCE)
+NUMBER_RULES = (
+    NOT_POSITIVE,
+    NOT_CALCULATED,
+    FILE_RATE,
+    TRANSPORT,
+    ASSUMED,
+    EMPTY_SITE,
+    OLD_DISTANCE,
+    *area_types.RULES,
+)
 
 DISTANCE = "distance_to_site_km"
 KEPT_IN_EVIDENCE = 100
@@ -192,6 +202,7 @@ def check_numbers(session: Session, microplan_id: str, fields: PlanFields, rates
         *_not_calculated(session, microplan_id, fields),
         *(i for check in fields.profile.rate_checks for i in _file_rate(session, microplan_id, check, rates)),
         *_assumed(session, microplan_id, fields),
+        *area_types.area_type_issues(session, microplan_id, fields),
         *_transport(session, microplan_id, fields, rates),
         *_empty_sites(session, microplan_id),
         *_old_distances(session, microplan_id),

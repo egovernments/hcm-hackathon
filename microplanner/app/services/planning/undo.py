@@ -24,6 +24,7 @@ from app.services.planning.commands import (
     WAS,
     get_location,
     lock_for_review,
+    restore_choices,
     restore_number,
     restore_rate,
 )
@@ -48,6 +49,8 @@ def undo_decision(session: Session, microplan_id: str, issue_id: str, actor: Act
             check_buildings(session, microplan_id, RateBook.load(session, microplan_id))
     elif made[0].command == "set_override":
         restore_number(session, microplan_id, actor, made[0], reason=REASON)
+    elif made[0].command == "choose_value":
+        restore_choices(session, microplan_id, actor, made, reason=REASON)
     elif made[0].command == "set_assumption":
         restore_rate(session, microplan_id, actor, made[0], reason=REASON)
     else:
