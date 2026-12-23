@@ -249,3 +249,15 @@ hooks move as they are (React Query is already used there), pages become the
 module's routes, `ui.jsx` components are replaced by
 `@egovernments/digit-ui-components`, and sign-in moves to the console's
 employee login with roles mapped to the three levels.
+
+## Grouped flags
+
+The Home page shows open flags in groups when the engine has `/case/v1/_search`; the switch above the list goes back to single flags. The
+in-browser mock has no groups. To try them with made-up data, on this computer only:
+
+```sh
+cd ../fieldwatch && mvn spring-boot:test-run -Dspring-boot.run.main-class=org.egov.fieldwatch.ai.GroupedDemo   # port 8097
+VITE_USE_MOCK=false VITE_API_PROXY=http://127.0.0.1:8097 npm run dev                                           # in this folder
+```
+
+Sign in as `s1` or `d` with the password `demo`.

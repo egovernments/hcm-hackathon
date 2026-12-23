@@ -4,10 +4,11 @@
 import { useId, useMemo, useState } from "react";
 import { AiTag, Card } from "../../components/ui.jsx";
 import { FlagFilters, FlagList, toQuery } from "../../components/FlagList.jsx";
+import { FlagGroups } from "../../components/FlagGroups.jsx";
 import { DayAdvice } from "../../components/DayAdvice.jsx";
 import { AreaMap, AreaTable } from "../../components/AreaMap.jsx";
 import { useSession } from "../../components/Shell.jsx";
-import { isMissing, useAreas, useBrief, useCampaignNow, useFlagCount, useFlagList, useRules, useSummary } from "../../hooks/fieldwatch/index.js";
+import { isMissing, useAreas, useBrief, useCampaignNow, useFlagCount, useFlagList, useGroups, useRules, useSummary } from "../../hooks/fieldwatch/index.js";
 import { RULE_OPTIONS } from "../../utils/constants.js";
 import { areaShort } from "../../utils/format.js";
 
@@ -148,6 +149,11 @@ export default function Home() {
   const rules = useRules();
   const brief = useBrief();
   const now = useCampaignNow();
+  const [wantsGroups, setWantsGroups] = useState(true);
+  // Groups hold open flags of any severity and rule, so another card or filter shows single flags.
+  const canGroup = activeCard(filters) === "open" && !filters.severity && !filters.ruleId;
+  const groups = useGroups(filters.area, canGroup);
+  const grouped = wantsGroups && canGroup && !isMissing(groups);
 
   const areaOptions = useMemo(() => summary.data?.areas || [], [summary.data]);
   const setArea = (area) => setFilters((f) => ({ ...f, area }));
@@ -176,8 +182,18 @@ export default function Home() {
         <AreasStrip me={me} areas={areas} counts={summary.data?.areas} selectedArea={filters.area} onSelectArea={setArea} />
         <FlagFilters filters={filters} onChange={setFilters} onReset={() => setFilters((f) => ({ ...f, severity: "", ruleId: "", area: "" }))} rules={ruleOptions} areas={areaOptions} />
         <Card className="fw-flush" aria-label="Flag queue">
-          <FlagList query={query} now={now} tz={tz} empty={emptyKind(filters)}
-            order={filters.order} onOrder={(order) => setFilters((f) => ({ ...f, order }))} />
+          {canGroup && groups.data && (
+            <div className="fw-group-switch">
+              <div className="fw-segment" role="group" aria-label="Show flags as">
+                <button type="button" aria-pressed={grouped} onClick={() => setWantsGroups(true)}>Grouped</button>
+                <button type="button" aria-pressed={!grouped} onClick={() => setWantsGroups(false)}>All flags</button>
+              </div>
+            </div>
+          )}
+          {grouped ? <FlagGroups query={groups} now={now} tz={tz} empty={emptyKind(filters)} /> : (
+            <FlagList query={query} now={now} tz={tz} empty={emptyKind(filters)}
+              order={filters.order} onOrder={(order) => setFilters((f) => ({ ...f, order }))} />
+          )}
         </Card>
         {/* A report on the last campaign day, so it comes after today's flags. */}
         <DayAdvice areas={summary.data?.areas} onSelectArea={showArea} />

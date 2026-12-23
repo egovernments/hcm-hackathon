@@ -32,7 +32,7 @@ import { VERDICT_LABELS, checkComments, remember } from "../services/commentChec
 // `ctx` fields go in Flag.context (their keys stay snake_case); the others
 // in workflow: reasonCode and comments. Only a dismissal has a note: the other
 // steps already ask for what was found, done or changed.
-const FORMS = {
+export const FORMS = {
   CONFIRM: [
     { name: "finding", ctx: true, kind: "textarea", label: "What you found", required: true, hint: "Up to 500 characters. Facts only; this is not a verdict on the worker." },
     { name: "contact_made", ctx: true, kind: "select", label: "Contact made", options: CONTACT },

@@ -14,6 +14,8 @@ export const keys = {
   demoUsers: ["demo-users"],
   flags: (filters) => ["flags", filters],
   flagCount: (status) => ["flags", "count", status], // under "flags", so a flag change refreshes it
+  groups: (area) => ["flags", "groups", area], // under "flags" too
+  group: (id) => ["flags", "group", id],
   flag: (id) => ["flag", String(id)],
   activity: (id) => ["activity", String(id)],
   summary: ["summary"],
@@ -133,6 +135,22 @@ export const useFlag = (id) => useQuery({ queryKey: keys.flag(id), queryFn: () =
 export const useActivity = (id) => useQuery({ queryKey: keys.activity(id), queryFn: () => S.activity(id), enabled: id != null });
 /** Flags with this status, closed ones too: the engine's summary counts only open flags. */
 export const useFlagCount = (status) => useQuery({ queryKey: keys.flagCount(status), queryFn: () => S.countFlags({ status: [status] }) });
+/** Open flags in groups. null when the engine has no grouping. */
+export const useGroups = (area, enabled) =>
+  useQuery({ queryKey: keys.groups(area), queryFn: optional(() => S.groups(area)), enabled, ...missingStays });
+export const useGroup = (id) => useQuery({ queryKey: keys.group(id), queryFn: () => S.group(id) });
+
+/** One decision for a group: mutate({ group, flags, takeOut, sampleChecked, context, workflow }). */
+export function useGroupDecision() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: S.decideGroup,
+    onSettled: () => {
+      invalidateFlagViews(qc);
+      qc.invalidateQueries({ queryKey: ["flag"] });
+    },
+  });
+}
 export const useSummary = () => useQuery({ queryKey: keys.summary, queryFn: S.summary });
 export const useAreas = () => useQuery({ queryKey: keys.areas, queryFn: optional(S.areas), staleTime: Infinity });
 
