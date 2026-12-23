@@ -271,6 +271,8 @@ File: `../hcm_report_templates.json` (version 2.0), schema `../hcm_report_templa
 - Product, role, facility type and stock leg values come from the campaign at run time (`valuesFrom`).
 - Derived figures are structured `measures` (`ratio`, `sum`, `diff`), so the logic can be shown and checked.
 - A template is disabled while its dataset has no source.
+- A column's `personalData` is `true`, or `{when, is}` to mask only rows where another column has that value (a holder that is a person). The engine reads that column even when it is not selected, and masks every row when the dataset does not have it.
+- A dataset join must include the tenant column; the query binds the tenant on both sides.
 - A saved user or team template is a preset stored in Postgres with `access.visibility` `USER` or `TEAM`.
 - The role mapping in section 6 decides which templates a role may run; `access.roles` on a template can only narrow that.
 - The file has one version. A saved template gets its own version in `report_template`.
