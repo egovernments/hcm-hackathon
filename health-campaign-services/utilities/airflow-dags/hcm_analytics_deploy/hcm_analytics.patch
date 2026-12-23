@@ -1,0 +1,301 @@
+diff -u a/egov_api_utils.py b/egov_api_utils.py
+--- a/egov_api_utils.py
++++ b/egov_api_utils.py
+@@ -36,3 +36,3 @@
+ # directly on the worker container by the Helm chart; for local dev, fill in
+-# airflow_dags/.env (see README.md) 
++# airflow_dags/.env (see README.md)
+ BOUNDARY_SERVICE_BASE_URL = os.getenv("EGOV_BOUNDARY_SERVICE_BASE_URL")
+diff -u a/sql_based_dags/attendance_log_transformation.py b/sql_based_dags/attendance_log_transformation.py
+--- a/sql_based_dags/attendance_log_transformation.py
++++ b/sql_based_dags/attendance_log_transformation.py
+@@ -141,3 +141,3 @@
+         register.register_number            AS register_number,
+-        JSONExtractString(created_by_project.additional_details, 'hierarchyType') AS hierarchy_type,
++        coalesce(nullIf(JSONExtractString(created_by_project.additional_details, 'hierarchyType'), ''), 'ADMIN') AS hierarchy_type,
+         {LOOKUP_BOUNDARY_CODE_SQL}          AS lookup_boundary_code,
+@@ -159,3 +159,3 @@
+         log.tenant_id                                                             AS tenant_id,
+-        JSONExtractString(created_by_project.additional_details, 'hierarchyType') AS hierarchy_type,
++        coalesce(nullIf(JSONExtractString(created_by_project.additional_details, 'hierarchyType'), ''), 'ADMIN') AS hierarchy_type,
+         {LOOKUP_BOUNDARY_CODE_SQL}                                                AS boundary_code
+diff -u a/sql_based_dags/attendance_register_transformation.py b/sql_based_dags/attendance_register_transformation.py
+--- a/sql_based_dags/attendance_register_transformation.py
++++ b/sql_based_dags/attendance_register_transformation.py
+@@ -178,3 +178,3 @@
+         project.name                    AS project_name,
+-        JSONExtractString(project.additional_details, 'hierarchyType') AS hierarchy_type,
++        coalesce(nullIf(JSONExtractString(project.additional_details, 'hierarchyType'), ''), 'ADMIN') AS hierarchy_type,
+         {LOOKUP_BOUNDARY_CODE_SQL}      AS lookup_boundary_code,
+@@ -194,3 +194,3 @@
+         register.tenant_id                                             AS tenant_id,
+-        JSONExtractString(project.additional_details, 'hierarchyType') AS hierarchy_type,
++        coalesce(nullIf(JSONExtractString(project.additional_details, 'hierarchyType'), ''), 'ADMIN') AS hierarchy_type,
+         {LOOKUP_BOUNDARY_CODE_SQL}                                     AS boundary_code
+diff -u a/sql_based_dags/attendance_staff_transformation.py b/sql_based_dags/attendance_staff_transformation.py
+--- a/sql_based_dags/attendance_staff_transformation.py
++++ b/sql_based_dags/attendance_staff_transformation.py
+@@ -123,3 +123,3 @@
+         project.reference_id              AS campaign_number,
+-        JSONExtractString(project.additional_details, 'hierarchyType') AS hierarchy_type,
++        coalesce(nullIf(JSONExtractString(project.additional_details, 'hierarchyType'), ''), 'ADMIN') AS hierarchy_type,
+         project_address.latest_boundary   AS boundary_code
+@@ -136,3 +136,3 @@
+         staff_row.tenant_id                                            AS tenant_id,
+-        JSONExtractString(project.additional_details, 'hierarchyType') AS hierarchy_type,
++        coalesce(nullIf(JSONExtractString(project.additional_details, 'hierarchyType'), ''), 'ADMIN') AS hierarchy_type,
+         project_address.latest_boundary                                AS boundary_code
+diff -u a/sql_based_dags/attendee_transformation.py b/sql_based_dags/attendee_transformation.py
+--- a/sql_based_dags/attendee_transformation.py
++++ b/sql_based_dags/attendee_transformation.py
+@@ -134,3 +134,3 @@
+         project.reference_id              AS campaign_number,
+-        JSONExtractString(project.additional_details, 'hierarchyType') AS hierarchy_type,
++        coalesce(nullIf(JSONExtractString(project.additional_details, 'hierarchyType'), ''), 'ADMIN') AS hierarchy_type,
+         {LOOKUP_BOUNDARY_CODE_SQL}        AS lookup_boundary_code
+@@ -147,3 +147,3 @@
+         attendee.tenant_id                                             AS tenant_id,
+-        JSONExtractString(project.additional_details, 'hierarchyType') AS hierarchy_type,
++        coalesce(nullIf(JSONExtractString(project.additional_details, 'hierarchyType'), ''), 'ADMIN') AS hierarchy_type,
+         {LOOKUP_BOUNDARY_CODE_SQL}                                     AS boundary_code
+diff -u a/sql_based_dags/bill_detail_transformation.py b/sql_based_dags/bill_detail_transformation.py
+--- a/sql_based_dags/bill_detail_transformation.py
++++ b/sql_based_dags/bill_detail_transformation.py
+@@ -208,3 +208,3 @@
+         project.reference_id          AS campaign_number,
+-        JSONExtractString(project.additional_details, 'hierarchyType') AS hierarchy_type
++        coalesce(nullIf(JSONExtractString(project.additional_details, 'hierarchyType'), ''), 'ADMIN') AS hierarchy_type
+     FROM {table('stg_expense_billdetail')} AS detail FINAL{_joins(f)}
+@@ -220,3 +220,3 @@
+         detail.tenant_id                                               AS tenant_id,
+-        JSONExtractString(project.additional_details, 'hierarchyType') AS hierarchy_type,
++        coalesce(nullIf(JSONExtractString(project.additional_details, 'hierarchyType'), ''), 'ADMIN') AS hierarchy_type,
+         bill.locality_code                                             AS boundary_code
+diff -u a/sql_based_dags/bill_transformation.py b/sql_based_dags/bill_transformation.py
+--- a/sql_based_dags/bill_transformation.py
++++ b/sql_based_dags/bill_transformation.py
+@@ -37,4 +37,2 @@
+     json_string_sql,
+-    one_row_per_key_sql,
+-    project_address_join_sql,
+     project_join_sql,
+@@ -174,3 +172,3 @@
+         project.reference_id          AS campaign_number,
+-        JSONExtractString(project.additional_details, 'hierarchyType') AS hierarchy_type
++        coalesce(nullIf(JSONExtractString(project.additional_details, 'hierarchyType'), ''), 'ADMIN') AS hierarchy_type
+     FROM {table('stg_expense_bill')} AS bill FINAL{_joins(f)}
+@@ -186,3 +184,3 @@
+         bill.tenant_id                                                 AS tenant_id,
+-        JSONExtractString(project.additional_details, 'hierarchyType') AS hierarchy_type,
++        coalesce(nullIf(JSONExtractString(project.additional_details, 'hierarchyType'), ''), 'ADMIN') AS hierarchy_type,
+         bill.locality_code                                             AS boundary_code
+diff -u a/sql_based_dags/device_token_transformation.py b/sql_based_dags/device_token_transformation.py
+--- a/sql_based_dags/device_token_transformation.py
++++ b/sql_based_dags/device_token_transformation.py
+@@ -96,3 +96,3 @@
+         project.reference_id            AS campaign_number,
+-        JSONExtractString(project.additional_details, 'hierarchyType') AS hierarchy_type,
++        coalesce(nullIf(JSONExtractString(project.additional_details, 'hierarchyType'), ''), 'ADMIN') AS hierarchy_type,
+         project_address.latest_boundary AS boundary_code
+@@ -109,3 +109,3 @@
+         token.tenant_id                                                AS tenant_id,
+-        JSONExtractString(project.additional_details, 'hierarchyType') AS hierarchy_type,
++        coalesce(nullIf(JSONExtractString(project.additional_details, 'hierarchyType'), ''), 'ADMIN') AS hierarchy_type,
+         project_address.latest_boundary                                AS boundary_code
+diff -u a/sql_based_dags/hf_referral_transformation.py b/sql_based_dags/hf_referral_transformation.py
+--- a/sql_based_dags/hf_referral_transformation.py
++++ b/sql_based_dags/hf_referral_transformation.py
+@@ -116,3 +116,3 @@
+         project.additional_details            AS project_additional_details,
+-        JSONExtractString(project.additional_details, 'hierarchyType') AS hierarchy_type,
++        coalesce(nullIf(JSONExtractString(project.additional_details, 'hierarchyType'), ''), 'ADMIN') AS hierarchy_type,
+         {ADDITIONAL_FIELDS_BOUNDARY_CODE_SQL} AS additional_fields_boundary_code,
+@@ -130,3 +130,3 @@
+         hf_referral.tenant_id                                          AS tenant_id,
+-        JSONExtractString(project.additional_details, 'hierarchyType') AS hierarchy_type,
++        coalesce(nullIf(JSONExtractString(project.additional_details, 'hierarchyType'), ''), 'ADMIN') AS hierarchy_type,
+         {ADDITIONAL_FIELDS_BOUNDARY_CODE_SQL} AS additional_fields_boundary_code,
+diff -u a/sql_based_dags/household_member_transformation.py b/sql_based_dags/household_member_transformation.py
+--- a/sql_based_dags/household_member_transformation.py
++++ b/sql_based_dags/household_member_transformation.py
+@@ -174,3 +174,3 @@
+         project.reference_id                    AS campaign_number,
+-        JSONExtractString(project.additional_details, 'hierarchyType') AS hierarchy_type
++        coalesce(nullIf(JSONExtractString(project.additional_details, 'hierarchyType'), ''), 'ADMIN') AS hierarchy_type
+     FROM {table('stg_household_member')} AS member FINAL{_joins(f)}
+@@ -187,3 +187,3 @@
+         member.tenant_id                                                AS tenant_id,
+-        JSONExtractString(project.additional_details, 'hierarchyType')  AS hierarchy_type,
++        coalesce(nullIf(JSONExtractString(project.additional_details, 'hierarchyType'), ''), 'ADMIN')  AS hierarchy_type,
+         address.locality_code                                           AS boundary_code
+diff -u a/sql_based_dags/household_transformation.py b/sql_based_dags/household_transformation.py
+--- a/sql_based_dags/household_transformation.py
++++ b/sql_based_dags/household_transformation.py
+@@ -126,3 +126,3 @@
+         project.reference_id                  AS campaign_number,
+-        JSONExtractString(project.additional_details, 'hierarchyType') AS hierarchy_type
++        coalesce(nullIf(JSONExtractString(project.additional_details, 'hierarchyType'), ''), 'ADMIN') AS hierarchy_type
+     FROM {table('stg_household')} AS household FINAL{_joins(f)}
+@@ -142,3 +142,3 @@
+         household.tenant_id                                             AS tenant_id,
+-        JSONExtractString(project.additional_details, 'hierarchyType')  AS hierarchy_type,
++        coalesce(nullIf(JSONExtractString(project.additional_details, 'hierarchyType'), ''), 'ADMIN')  AS hierarchy_type,
+         address.locality_code                                           AS boundary_code
+diff -u a/sql_based_dags/muster_roll_transformation.py b/sql_based_dags/muster_roll_transformation.py
+--- a/sql_based_dags/muster_roll_transformation.py
++++ b/sql_based_dags/muster_roll_transformation.py
+@@ -141,3 +141,3 @@
+         summary.latest_actual_total_attendance  AS actual_total_attendance,
+-        JSONExtractString(created_by_project.additional_details, 'hierarchyType') AS hierarchy_type,
++        coalesce(nullIf(JSONExtractString(created_by_project.additional_details, 'hierarchyType'), ''), 'ADMIN') AS hierarchy_type,
+         created_by_address.latest_boundary      AS boundary_code,
+@@ -160,3 +160,3 @@
+         muster_roll.tenant_id                                                     AS tenant_id,
+-        JSONExtractString(created_by_project.additional_details, 'hierarchyType') AS hierarchy_type,
++        coalesce(nullIf(JSONExtractString(created_by_project.additional_details, 'hierarchyType'), ''), 'ADMIN') AS hierarchy_type,
+         created_by_address.latest_boundary                                        AS boundary_code
+diff -u a/sql_based_dags/project_beneficiary_transformation.py b/sql_based_dags/project_beneficiary_transformation.py
+--- a/sql_based_dags/project_beneficiary_transformation.py
++++ b/sql_based_dags/project_beneficiary_transformation.py
+@@ -130,3 +130,3 @@
+         project.reference_id                         AS campaign_number,
+-        JSONExtractString(project.additional_details, 'hierarchyType') AS hierarchy_type,
++        coalesce(nullIf(JSONExtractString(project.additional_details, 'hierarchyType'), ''), 'ADMIN') AS hierarchy_type,
+         {LOOKUP_BOUNDARY_CODE_SQL}                   AS lookup_boundary_code,
+@@ -147,3 +147,3 @@
+         beneficiary.tenant_id                                          AS tenant_id,
+-        JSONExtractString(project.additional_details, 'hierarchyType') AS hierarchy_type,
++        coalesce(nullIf(JSONExtractString(project.additional_details, 'hierarchyType'), ''), 'ADMIN') AS hierarchy_type,
+         {LOOKUP_BOUNDARY_CODE_SQL}                                     AS boundary_code
+diff -u a/sql_based_dags/project_staff_transformation.py b/sql_based_dags/project_staff_transformation.py
+--- a/sql_based_dags/project_staff_transformation.py
++++ b/sql_based_dags/project_staff_transformation.py
+@@ -91,3 +91,3 @@
+         project.end_date                AS project_end_date,
+-        JSONExtractString(project.additional_details, 'hierarchyType') AS hierarchy_type,
++        coalesce(nullIf(JSONExtractString(project.additional_details, 'hierarchyType'), ''), 'ADMIN') AS hierarchy_type,
+         project_address.latest_boundary AS boundary_code
+@@ -104,3 +104,3 @@
+         staff_row.tenant_id                                            AS tenant_id,
+-        JSONExtractString(project.additional_details, 'hierarchyType') AS hierarchy_type,
++        coalesce(nullIf(JSONExtractString(project.additional_details, 'hierarchyType'), ''), 'ADMIN') AS hierarchy_type,
+         project_address.latest_boundary                                AS boundary_code
+diff -u a/sql_based_dags/project_task_transformation.py b/sql_based_dags/project_task_transformation.py
+--- a/sql_based_dags/project_task_transformation.py
++++ b/sql_based_dags/project_task_transformation.py
+@@ -235,3 +235,3 @@
+         project.reference_id                          AS campaign_number,
+-        JSONExtractString(project.additional_details, 'hierarchyType')                  AS hierarchy_type,
++        coalesce(nullIf(JSONExtractString(project.additional_details, 'hierarchyType'), ''), 'ADMIN')                  AS hierarchy_type,
+         JSONExtractString(project.additional_details, 'projectType', 'beneficiaryType') AS beneficiary_type,
+@@ -259,3 +259,3 @@
+         task.tenant_id                                                 AS tenant_id,
+-        JSONExtractString(project.additional_details, 'hierarchyType') AS hierarchy_type,
++        coalesce(nullIf(JSONExtractString(project.additional_details, 'hierarchyType'), ''), 'ADMIN') AS hierarchy_type,
+         {LOOKUP_BOUNDARY_CODE_SQL}                                     AS boundary_code
+diff -u a/sql_based_dags/project_transformation.py b/sql_based_dags/project_transformation.py
+--- a/sql_based_dags/project_transformation.py
++++ b/sql_based_dags/project_transformation.py
+@@ -124,3 +124,3 @@
+         project.name                 AS name,
+-        JSONExtractString(project.additional_details, 'hierarchyType') AS hierarchy_type,
++        coalesce(nullIf(JSONExtractString(project.additional_details, 'hierarchyType'), ''), 'ADMIN') AS hierarchy_type,
+         address.latest_boundary          AS address_boundary,
+@@ -156,3 +156,3 @@
+         project.tenant_id                                               AS tenant_id,
+-        JSONExtractString(project.additional_details, 'hierarchyType') AS hierarchy_type,
++        coalesce(nullIf(JSONExtractString(project.additional_details, 'hierarchyType'), ''), 'ADMIN') AS hierarchy_type,
+         address.latest_boundary                                         AS boundary_code
+diff -u a/sql_based_dags/referral_transformation.py b/sql_based_dags/referral_transformation.py
+--- a/sql_based_dags/referral_transformation.py
++++ b/sql_based_dags/referral_transformation.py
+@@ -259,3 +259,3 @@
+         project.additional_details                        AS project_additional_details,
+-        JSONExtractString(project.additional_details, 'hierarchyType') AS hierarchy_type,
++        coalesce(nullIf(JSONExtractString(project.additional_details, 'hierarchyType'), ''), 'ADMIN') AS hierarchy_type,
+         {BOUNDARY_CODE_SQL}                               AS boundary_code,
+@@ -276,3 +276,3 @@
+         referral.tenant_id                                             AS tenant_id,
+-        JSONExtractString(project.additional_details, 'hierarchyType') AS hierarchy_type,
++        coalesce(nullIf(JSONExtractString(project.additional_details, 'hierarchyType'), ''), 'ADMIN') AS hierarchy_type,
+         {BOUNDARY_CODE_SQL}                                            AS boundary_code
+diff -u a/sql_based_dags/service_task_transformation.py b/sql_based_dags/service_task_transformation.py
+--- a/sql_based_dags/service_task_transformation.py
++++ b/sql_based_dags/service_task_transformation.py
+@@ -42,3 +42,2 @@
+     project_join_sql,
+-    python_float_text_sql,
+     table,
+@@ -138,3 +137,3 @@
+         {project_column('additional_details')}  AS project_additional_details,
+-        JSONExtractString({project_column('additional_details')}, 'hierarchyType') AS hierarchy_type,
++        coalesce(nullIf(JSONExtractString({project_column('additional_details')}, 'hierarchyType'), ''), 'ADMIN') AS hierarchy_type,
+         {parse_boundary_code_sql('service.additional_details')} AS boundary_code
+diff -u a/sql_based_dags/side_effect_transformation.py b/sql_based_dags/side_effect_transformation.py
+--- a/sql_based_dags/side_effect_transformation.py
++++ b/sql_based_dags/side_effect_transformation.py
+@@ -205,3 +205,3 @@
+         task.latest_additional_details                       AS task_additional_details,
+-        JSONExtractString(task_project.additional_details, 'hierarchyType') AS hierarchy_type,
++        coalesce(nullIf(JSONExtractString(task_project.additional_details, 'hierarchyType'), ''), 'ADMIN') AS hierarchy_type,
+         {BOUNDARY_CODE_SQL}                                  AS boundary_code,
+@@ -228,3 +228,3 @@
+         side_effect.tenant_id                                               AS tenant_id,
+-        JSONExtractString(task_project.additional_details, 'hierarchyType') AS hierarchy_type,
++        coalesce(nullIf(JSONExtractString(task_project.additional_details, 'hierarchyType'), ''), 'ADMIN') AS hierarchy_type,
+         {BOUNDARY_CODE_SQL}                                                 AS boundary_code
+diff -u a/sql_based_dags/sql_flatten_common.py b/sql_based_dags/sql_flatten_common.py
+--- a/sql_based_dags/sql_flatten_common.py
++++ b/sql_based_dags/sql_flatten_common.py
+@@ -53,3 +53,3 @@
+ import time
+-from dataclasses import dataclass, field
++from dataclasses import dataclass
+ from typing import Callable
+@@ -1364 +1364,10 @@
+     return sql_dag()
++
++
++# --- optional: boundary levels from ClickHouse instead of the boundary-service ------------------
++# Set BOUNDARY_LEVELS_FROM_CLICKHOUSE=1 where the boundary-service is not reachable (it needs a login).
++# lkp_boundary_levels, which pg_to_bronze builds from Postgres public.boundary_relationship, gives the
++# same levels. _resolve_boundary_rows looks resolve_boundary_levels up at call time, so rebinding the
++# module-level name is enough.
++if os.getenv("BOUNDARY_LEVELS_FROM_CLICKHOUSE"):
++    from boundary_levels_from_clickhouse import resolve_boundary_levels  # noqa: E402,F811
+diff -u a/sql_based_dags/stock_reconciliation_transformation.py b/sql_based_dags/stock_reconciliation_transformation.py
+--- a/sql_based_dags/stock_reconciliation_transformation.py
++++ b/sql_based_dags/stock_reconciliation_transformation.py
+@@ -160,3 +160,3 @@
+         project.reference_id                       AS campaign_number,
+-        JSONExtractString(project.additional_details, 'hierarchyType') AS hierarchy_type,
++        coalesce(nullIf(JSONExtractString(project.additional_details, 'hierarchyType'), ''), 'ADMIN') AS hierarchy_type,
+         {BOUNDARY_CODE_SQL}                        AS boundary_code
+@@ -175,3 +175,3 @@
+         reconciliation.tenant_id                                       AS tenant_id,
+-        JSONExtractString(project.additional_details, 'hierarchyType') AS hierarchy_type,
++        coalesce(nullIf(JSONExtractString(project.additional_details, 'hierarchyType'), ''), 'ADMIN') AS hierarchy_type,
+         {BOUNDARY_CODE_SQL}                                            AS boundary_code
+diff -u a/sql_based_dags/stock_transformation.py b/sql_based_dags/stock_transformation.py
+--- a/sql_based_dags/stock_transformation.py
++++ b/sql_based_dags/stock_transformation.py
+@@ -143,4 +143,4 @@
+ HIERARCHY_TYPE_SQL = (
+-    f"if({IS_STAFF_SQL}, JSONExtractString(staff_project.additional_details, 'hierarchyType'), "
+-    "JSONExtractString(project.additional_details, 'hierarchyType'))"
++    f"if({IS_STAFF_SQL}, coalesce(nullIf(JSONExtractString(staff_project.additional_details, 'hierarchyType'), ''), 'ADMIN'), "
++    "coalesce(nullIf(JSONExtractString(project.additional_details, 'hierarchyType'), ''), 'ADMIN'))"
+ )
+diff -u a/sql_based_dags/user_action_transformation.py b/sql_based_dags/user_action_transformation.py
+--- a/sql_based_dags/user_action_transformation.py
++++ b/sql_based_dags/user_action_transformation.py
+@@ -88,3 +88,3 @@
+         project.reference_id                  AS campaign_number,
+-        JSONExtractString(project.additional_details, 'hierarchyType') AS hierarchy_type
++        coalesce(nullIf(JSONExtractString(project.additional_details, 'hierarchyType'), ''), 'ADMIN') AS hierarchy_type
+     FROM {table('stg_user_action')} AS user_action FINAL{project_join_sql(f.projects(), 'user_action.project_id', 'user_action.tenant_id')}
+@@ -102,3 +102,3 @@
+         user_action.tenant_id                                          AS tenant_id,
+-        JSONExtractString(project.additional_details, 'hierarchyType') AS hierarchy_type,
++        coalesce(nullIf(JSONExtractString(project.additional_details, 'hierarchyType'), ''), 'ADMIN') AS hierarchy_type,
+         user_action.boundary_code                                      AS boundary_code

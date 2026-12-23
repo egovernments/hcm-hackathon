@@ -1,0 +1,125 @@
+// The campaign's ruleset in MDMS, read by recommendation-engine (engine/ruleset.py checks it, mdms/rules holds the defaults).
+// Default rules belong to a campaign type: <type>.DEFAULT. A campaign has its own copy: <type>.<campaign number>.
+export const SCHEMA_CODE = "HCM.NBA_RULES";
+export const DEFAULT = "DEFAULT";
+export const SEVERITIES = ["critical", "high", "medium", "low"];
+
+const PERCENT = { type: "number", min: 0, max: 100, step: "any", scale: 100 };
+const COUNT = { type: "number", min: 1, step: 1, scale: 1 };
+// The limits a rule can have. The key is also the name of the label's text key.
+export const LIMITS = {
+  min_synced_share: PERCENT,
+  pace_factor: PERCENT,
+  min_rate: PERCENT,
+  max_rate: PERCENT,
+  from_day: COUNT,
+  min_target: COUNT,
+  min_expected: COUNT,
+  min_hf_deliveries: COUNT,
+  min_count: COUNT,
+  min_records: COUNT,
+  min_abs: COUNT,
+  min_qty: COUNT,
+  entries_in_a_minute: COUNT,
+  min_burst_minutes: COUNT,
+  max_p50_lag_s: { type: "number", min: 0, step: "any", scale: 1 / 3600 }, // seconds, shown in hours
+  latest_start: { type: "time" },
+};
+
+// A limit this screen does not know is not shown and stays as it is.
+export const limitsOf = (rule) => Object.keys(rule.params).filter((name) => LIMITS[name]);
+
+// The standard action, then the ones used when a cause is known.
+export const plansOf = (rule) => [{ id: "standard", plan: rule }, ...(rule.plansByCause || []).map((plan) => ({ id: plan.id, plan }))];
+
+const round = (number) => Number(number.toFixed(6));
+const shown = (name, value) => (LIMITS[name].scale ? String(round(value * LIMITS[name].scale)) : value);
+
+const formOf = (rule) => ({
+  enabled: rule.enabled !== false,
+  severity: rule.severity,
+  limits: Object.fromEntries(limitsOf(rule).map((name) => [name, shown(name, rule.params[name])])),
+  actions: Object.fromEntries(plansOf(rule).map(({ id, plan }) => [id, plan.planOfAction])),
+});
+
+export const toForm = (rules) => Object.fromEntries(rules.map((rule) => [rule.ruleId, formOf(rule)]));
+
+const isValid = (name, value) => {
+  const { type, min, max = Infinity, step } = LIMITS[name];
+  if (type === "time") return /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+  const number = Number(value);
+  return value.trim() !== "" && Number.isFinite(number) && number >= min && number <= max && (step !== 1 || Number.isInteger(number));
+};
+
+const placeholders = (text) => text.match(/\{\w+\}/g) || [];
+
+// The text key of what is wrong with one rule, or null. The engine stops on a ruleset with any of these mistakes.
+export const errorOf = (rule, form) => {
+  if (limitsOf(rule).some((name) => !isValid(name, form.limits[name]))) return "INVALID_VALUE";
+  for (const { id, plan } of plansOf(rule)) {
+    const text = form.actions[id];
+    if (!text.trim()) return "ACTION_REQUIRED";
+    // Which placeholders a text may use depends on the rule and its cause, so only those already in this text are safe.
+    const known = placeholders(plan.planOfAction);
+    if (placeholders(text).some((p) => !known.includes(p)) || /[{}]/.test(text.replace(/\{\w+\}/g, ""))) return "UNKNOWN_PLACEHOLDER";
+  }
+  return null;
+};
+
+// The ruleset with the form's values, or the same object if nothing changed. A changed rule gets the next version:
+// supervisors answer each version of a rule once, so without it they are not asked again.
+export const applyForm = (data, form) => {
+  const rules = data.rules.map((rule) => {
+    const before = formOf(rule);
+    const { enabled, severity, limits, actions } = form[rule.ruleId];
+    if (JSON.stringify(before) === JSON.stringify({ enabled, severity, limits, actions })) return rule;
+    const params = { ...rule.params };
+    limitsOf(rule).forEach((name) => {
+      const { scale } = LIMITS[name];
+      if (limits[name] !== before.limits[name]) params[name] = scale ? round(Number(limits[name]) / scale) : limits[name];
+    });
+    return {
+      ...rule,
+      enabled,
+      severity,
+      params,
+      planOfAction: actions.standard,
+      ...(rule.plansByCause && { plansByCause: rule.plansByCause.map((plan) => ({ ...plan, planOfAction: actions[plan.id] })) }),
+      // An engine from before rules had versions refuses a rule with one.
+      ...("version" in rule && { version: rule.version + 1 }),
+    };
+  });
+  return rules.every((rule, i) => rule === data.rules[i]) ? data : { ...data, rules };
+};
+
+const DAY = 24 * 60 * 60 * 1000;
+const dayIn = (timeZone) => (time) => new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(time);
+const addDays = (day, days) => new Date(Date.parse(day) + days * DAY).toISOString().slice(0, 10);
+
+// The campaign's own ruleset made from the default one. The same as fill() in recommendation-engine/engine/autofill.py,
+// which does this when a campaign is announced; the screen does it when that has not happened. Keep the two alike.
+export const copyForCampaign = (base, campaign, records) => {
+  const { campaignNumber, projectType } = campaign;
+  const day = dayIn(base.timezone);
+  const startDate = day(campaign.startDate);
+  const plannedDays = Math.round((Date.parse(day(campaign.endDate)) - Date.parse(startDate)) / DAY) + 1;
+  const previousRounds = records
+    .filter((r) => ![DEFAULT, campaignNumber].includes(r.campaignNumber) && r.campaignDates?.live !== false)
+    .map((r) => [r.startDate, addDays(r.startDate, r.plannedDays - 1)])
+    .filter(([, last]) => last < startDate)
+    .map(([first, last]) => [first, [addDays(last, 7), addDays(startDate, -1)].sort()[0]])
+    .sort()
+    .reverse()
+    .slice(0, 2);
+  return {
+    ...base,
+    code: `${projectType}.${campaignNumber}`,
+    campaignNumber,
+    startDate,
+    plannedDays,
+    campaignDates: { startDate, plannedDays, live: campaign.status === "created" },
+    previousRounds,
+    version: 1,
+    copiedFromVersion: base.version,
+  };
+};

@@ -1,4 +1,6 @@
 -- Postgres tables written by the engine.
+-- Written through Kafka and egov-persister (airflow-dags/persister/supervisor-nba-insights-persister.yml):
+-- every row is inserted once and never changed. A run's rows are shown only after its insights_run_finish row exists.
 
 -- One row per run: the readiness log.
 CREATE TABLE IF NOT EXISTS insights_run (
@@ -39,6 +41,15 @@ CREATE TABLE IF NOT EXISTS insights (
   boundary_code text NOT NULL,
   locality text NOT NULL,
   facility_code text NOT NULL,
+  level_one_code text,              -- the carré's place in the boundary hierarchy, level one (country) to nine, from the
+  level_two_code text,              -- campaign file's boundaries[].levelCodes; Superset and the app filter and roll up by them.
+  level_three_code text,            -- Empty where the campaign has fewer levels. If not given, level four = the CS
+  level_four_code text,             -- (facilityCode) and level five = the carré itself.
+  level_five_code text,
+  level_six_code text,
+  level_seven_code text,
+  level_eight_code text,
+  level_nine_code text,
   subject_key text NOT NULL,        -- team login for TEAM rules, else ''
   team text NOT NULL,
   triggered boolean NOT NULL,
@@ -52,7 +63,16 @@ CREATE TABLE IF NOT EXISTS insights (
   evidence_context text NOT NULL,
   action text NOT NULL,
   generated_at timestamptz NOT NULL,
-  UNIQUE (tenant_id, campaign_number, campaign_day, rule_id, boundary_code, subject_key, rule_version)
+  UNIQUE (tenant_id, campaign_number, campaign_day, rule_id, boundary_code, subject_key, rule_version, run_id)
+);
+
+-- The end of a run, written last: after every rule of the run is saved. Its status is final (SUCCESS, PARTIAL, FAILED).
+CREATE TABLE IF NOT EXISTS insights_run_finish (
+  run_id uuid PRIMARY KEY,
+  finished_at timestamptz NOT NULL,
+  status text NOT NULL,
+  error text,
+  placement text
 );
 
 -- For each rule and day, the rows from the last run in which that rule worked. Older versions stay in insights.
@@ -61,6 +81,7 @@ WITH latest AS (
   SELECT DISTINCT ON (r.tenant_id, r.campaign_number, r.campaign_day, rr.rule_id)
     rr.run_id, rr.rule_id, rr.status
   FROM insights_run_rule rr JOIN insights_run r USING (run_id)
+  JOIN insights_run_finish f USING (run_id)        -- a run still being saved is not shown
   WHERE rr.status IN ('OK', 'DISABLED')
   ORDER BY r.tenant_id, r.campaign_number, r.campaign_day, rr.rule_id, r.started_at DESC
 )
@@ -91,3 +112,4 @@ WINDOW same_card AS (
   ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
 )
 ORDER BY tenant_id, campaign_number, campaign_day, boundary_code, subject_key, card, severity_rank, rule_id;
+

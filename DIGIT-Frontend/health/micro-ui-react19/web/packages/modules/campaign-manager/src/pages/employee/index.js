@@ -409,7 +409,7 @@ const CampaignBreadCrumb = ({ location, defaultPath }) => {
     },
     {
       internalLink: "",
-      content: "Severity rulesets",
+      content: t(I18N_KEYS.SEVERITY_RULESETS.HEADING, "Severity rulesets"),
       show: pathVar.includes("severity-rulesets") ? true : false,
     },
   ];
