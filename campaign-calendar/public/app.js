@@ -1,10 +1,11 @@
-import { addDays, addMonths, busyStretches, inRange, layoutWeek, monthWeeks, nestParts, startOfWeek } from "./layout.js";
+import { addDays, addMonths, busyStretches, inRange, layoutWeek, monthWeeks, nestParts, equalWeeks, startOfWeek } from "./layout.js";
 import { LEVELS, fitOf } from "./fit.js";
 import { enableDrag, isDragging } from "./drag.js";
+import { createImport } from "./import.js";
 import { actions, daysIn, el, empty, icon, notice, pageHead, section, sourceMark, stat, statusTag, tag, timeline, typeOf, typeTile } from "./parts.js";
 
 const TABS = [["calendar", "Calendar", "calendar"], ["district", "My district", "pin"], ["overlaps", "Overlaps", "overlap"], ["load", "District load", "heat"]];
-const PAGES = [...TABS.map(([id, label]) => [id, label]), ["impact", "Calendar report"]]; // the last one opens from the coordinator's name
+const PAGES = [...TABS.map(([id, label]) => [id, label]), ["import", "Import campaigns"], ["impact", "Calendar report"]]; // Import opens from the top, the report from the coordinator's name
 const FILTERS = ["district", "category", "org", "source", "status", "from", "to"];
 const SOON_DAYS = 14; // in a meeting, settle these first
 const MAX_LANES = 6, MIN_LANES = 1; // on a phone: campaigns shown in each week, and the room an empty week keeps
@@ -34,8 +35,8 @@ const api = async (method, path, body) => {
 let toastTimer;
 const toastNode = $("toast");
 /** A short message. It sits inside an open pop-up, because everything behind that is dimmed. */
-/** `action` is [label, what it does], for example Undo. */
-const toast = (message, action = null) => { ($("dialog").open ? $("dialog") : document.body).append(toastNode); toastNode.replaceChildren(message, ...(action ? [el("button", { type: "button", onclick: async () => { toastNode.textContent = ""; try { await action[1](); } catch (e) { toast(e.message); } } }, action[0])] : [])); clearTimeout(toastTimer); toastTimer = setTimeout(() => { toastNode.textContent = ""; }, action ? 12000 : 6000); };
+/** `action` is [label, what it does], for example Undo. `seconds` is how long it stays; it waits while the mouse is on it. */
+const toast = (message, action = null, seconds = action ? 12 : 6) => { ($("dialog").open ? $("dialog") : document.body).append(toastNode); toastNode.replaceChildren(message, ...(action ? [el("button", { type: "button", onclick: async () => { toastNode.textContent = ""; try { await action[1](); } catch (e) { toast(e.message); } } }, action[0])] : [])); const leave = (ms) => { clearTimeout(toastTimer); toastTimer = setTimeout(() => { toastNode.textContent = ""; }, ms); }; toastNode.onpointerenter = () => clearTimeout(toastTimer); toastNode.onpointerleave = () => leave(2000); leave(seconds * 1000); };
 const fmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const fmtShort = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 const date = (day) => fmt.format(new Date(day));
@@ -149,11 +150,9 @@ let touched = false;
 let fromChat = false;
 /** Set once someone was asked whether to throw away what they typed. The next try closes the pop-up. */
 let warned = false;
-/** True where closing loses nothing, because what was typed is kept. */
-let keeps = false;
 let closeWarning = "";
 const mayClose = () => {
-  if (!touched || warned || keeps) return true;
+  if (!touched || warned) return true;
   warned = true;
   const d = $("dialog"), y = d.scrollTop, at = document.activeElement;
   const ask = notice("warn leaving", el("strong", {}, closeWarning), el("div", { class: "row" }, el("button", { type: "button", onclick: () => { ask.remove(); warned = false; at?.focus?.({ preventScroll: true }); d.scrollTop = y; } }, "Keep editing"), el("button", { type: "button", class: "quiet", onclick: () => d.close() }, "Close without saving")));
@@ -167,7 +166,7 @@ const tryClose = () => { if (mayClose()) $("dialog").close(); };
 /** Every pop-up: head, content, and where there is one, a foot that stays in sight. `title` is text, or {title, size: "small" | "large", category}. */
 const openDialog = (title, ...content) => {
   const d = $("dialog"), options = typeof title === "string" ? { title } : title;
-  touched = Boolean(options.warn); warned = false; keeps = Boolean(options.keeps);
+  touched = Boolean(options.warn); warned = false;
   closeWarning = options.warn || "Close without saving? Your changes will be lost.";
   hidePeek();
   if (d.contains(toastNode)) document.body.append(toastNode);
@@ -214,7 +213,7 @@ const whenText = (start, end = start) => { const n = daysIn(boot.today, start) -
 /** Only what is near gets a colour. */
 const whenTag = (start, end) => { const text = whenText(start, end); return text && tag(start <= addDays(boot.today, 7) ? "when" : "later", text, "clock"); };
 /** What needs a look: the same marks in the list, the cards and the preview. */
-const flags = (c) => [c.answer?.state === "change" && tag("proposed", "Change asked", "alert"), hasClash(c) && typeTag("clash"), isJoint(c) && tag("joint", "Merged", "link")];
+const flags = (c) => [c.request?.state === "asked" && tag("proposed", "Change asked", "alert"), c.request?.state === "kept" && tag("", "Keeping its dates", "calendar"), hasClash(c) && typeTag("clash"), isJoint(c) && tag("joint", "Merged", "link")];
 const campaignCard = (c, { first = false } = {}) => el(first ? "div" : "li", { class: `card opens t-${typeOf(c.category)} ${c.status}${first ? " next-up" : ""}` },
   campaignLine(c, { extra: el("span", {}, c.category) }),
   el("div", { class: "tags" }, flags(c), c.status !== "cancelled" && whenTag(c.start, c.end), statusTag(c.status)),
@@ -227,68 +226,102 @@ const pairLine = (a, b, type) => {
   const from = a.start > b.start ? a.start : b.start, to = a.end < b.end ? a.end : b.end, shared = from <= to;
   return timeline([a, b].map((c) => ({ start: c.start, end: c.end, status: c.status, kind: c.mine ? "mine" : `t-${typeOf(c.category)}` })), shared && type, [el("span", {}, shortDay(a.start < b.start ? a.start : b.start)), el("strong", {}, shared ? `${plural(daysIn(from, to), "day")} shared` : `${plural(daysIn(to, from) - 1, "day")} apart`), el("span", {}, shortDay(a.end > b.end ? a.end : b.end))]);
 };
+/** A password box with a button that shows what was typed, so that it is asked only once. */
+const passwordField = (label, name, { fresh = false, hint = null } = {}) => {
+  const id = `pw-${name}`, input = el("input", { id, name, type: "password", required: true, autocomplete: fresh ? "new-password" : "current-password", minlength: fresh ? 8 : null, maxlength: 200, autocapitalize: "none", spellcheck: "false" });
+  const eye = el("button", { type: "button", class: "square quiet", "aria-label": "Show password", "aria-pressed": "false", onclick: () => { const show = input.type === "password"; input.type = show ? "text" : "password"; eye.setAttribute("aria-pressed", String(show)); } }, icon("eye"));
+  return el("div", { class: "field" }, el("label", { for: id }, label), hint && el("small", { class: "muted" }, hint), el("div", { class: "secret" }, input, eye));
+};
+const emailField = (label, hint = null, value = null) => field(label, el("input", { name: "email", type: "email", required: true, maxlength: 254, autocomplete: "email", value }), hint);
+/** After signing in or joining: back to what the person was doing. */
+const enter = async (then, message, seconds) => { await refresh(); render(); if (then) then(); else $("dialog").close(); toast(typeof message === "function" ? message() : message, null, seconds); };
 /** `loses` is what closing would throw away, for example a campaign that is filled in but not saved. */
 const signInDialog = (then, loses = null) => {
-  const done = async (message) => { await refresh(); render(); if (then) then(); else $("dialog").close(); toast(message); };
-  openDialog({ title: "Sign in or join", size: "large", warn: loses },
-    el("p", {}, "Viewing needs no account. To add campaigns, your organisation needs an access code."),
-    el("div", { class: "two panels" },
-      form([el("h3", {}, icon("user"), "Sign in"), el("p", { class: "muted" }, "Your organisation already has a code."), field("Organisation", el("input", { name: "name", required: true, autocomplete: "organization" })), field("Access code", el("input", { name: "code", type: "password", required: true, autocomplete: "current-password" }))], "Sign in", async (f) => {
-        await api("POST", "/api/login", { name: f.name.value, code: f.code.value });
-        await done("Signed in");
-      }),
-      form([el("h3", {}, icon("plus"), "New here? Join in one step"), el("p", { class: "muted" }, "You get an access code straight away."), field("Organisation name", el("input", { name: "name", required: true, minlength: 2, maxlength: 80 }))], "Get an access code", async (f) => {
-        const { code, org } = await api("POST", "/api/join", { name: f.name.value });
-        await refresh(); render();
-        // Shown only once, so a stray click must not lose it
-        openDialog({ title: `Welcome, ${org.name}`, size: "small", warn: "Close without saving the code? It is shown only once." }, el("p", {}, "Save this access code. It is shown only once, and your colleagues need it to sign in."), copyBox(code),
-          el("div", { class: "foot" }, el("button", { class: "primary", onclick: () => (boot.emailEnabled ? contactDialog(then) : then ? then() : $("dialog").close()) }, "I have saved it")));
-      })));
+  const account = form([field("Email or organisation name", el("input", { name: "email", required: true, maxlength: 254, autocomplete: "username", autocapitalize: "none", spellcheck: "false" })), passwordField("Password", "password")], "Sign in", async (f) => {
+    await api("POST", "/api/login", { email: f.email.value, password: f.password.value });
+    await enter(then, "Signed in");
+  });
+  account.append(el("p", { class: "beside" }, el("button", { type: "button", class: "link", onclick: () => forgotDialog(then, account.email.value.includes("@") ? account.email.value.trim() : null) }, "Forgot password?")));
+  openDialog({ title: "Sign in", size: "small", warn: loses },
+    el("p", {}, "Viewing needs no account. Sign in to add campaigns or answer plans."),
+    account,
+    el("div", { class: "newcomer" }, el("div", {}, el("strong", {}, "New partner?"), el("div", { class: "muted" }, "Join with your organisation's name, an email and a password.")), el("button", { type: "button", onclick: () => joinDialog(then, loses) }, icon("plus"), "Join")));
 };
+const joinDialog = (then, loses = null) => openDialog({ title: "Join the calendar", size: "small", warn: loses },
+  form([field("Organisation name", el("input", { name: "name", required: true, minlength: 2, maxlength: 80, autocomplete: "organization" }), "Everyone sees this name next to your campaigns."),
+    emailField("Email", boot.emailEnabled ? "To sign in, reset your password and hear when a campaign overlaps yours. Other organisations do not see it." : "To sign in. Other organisations do not see it."),
+    passwordField("Password", "password", { fresh: true, hint: "At least 8 characters. Your colleagues use the same one." })], "Join", async (f) => {
+    const email = f.email.value.trim();
+    await api("POST", "/api/join", { name: f.name.value, email, password: f.password.value });
+    await enter(then, () => boot.emailEnabled ? `You're in. To also get emails about clashes with your campaigns, open the link we sent to ${email}.` : `Welcome, ${boot.org.name}`, 8);
+  }),
+  el("p", { class: "beside" }, "Already joined? ", el("button", { type: "button", class: "link", onclick: () => signInDialog(then, loses) }, "Sign in")));
+const forgotDialog = (then, typed = null) => openDialog({ title: "Forgot password", size: "small" },
+  boot.emailEnabled ? form([emailField("Email of your organisation", "We send a link to choose a new password.", typed)], "Send the link", async (f) => {
+    const email = f.email.value.trim();
+    await api("POST", "/api/forgot", { email });
+    openDialog({ title: "Check your email", size: "small" }, el("p", {}, `If you have an account, we sent an email to ${email}. Open the link in it to choose a new password.`), el("p", { class: "muted" }, "The link works for one hour. No email? Check your spam folder, or ask your state coordinator for a new password."), el("div", { class: "foot" }, el("button", { class: "primary", type: "button", onclick: () => signInDialog(then) }, "Back to sign in")));
+  }) : el("p", {}, "Ask your state coordinator. They can give your organisation a new password."),
+  el("p", { class: "beside" }, el("button", { type: "button", class: "link", onclick: () => signInDialog(then) }, "Back to sign in")));
+/** The organisation's own address and password. */
+const accountDialog = () => {
+  const { email, confirmed } = boot.org;
+  openDialog({ title: "Email and password", size: "small" },
+    email && !confirmed && boot.emailEnabled && notice("info", `${email} is not confirmed yet. `, resendButton()),
+    form([emailField("Email", boot.emailEnabled ? "To sign in and reset your password. Other organisations do not see it." : "To sign in. Other organisations do not see it.", email),
+      el("div", { class: "optional" }, passwordField("New password", "next", { fresh: true, hint: "Leave empty to keep the one you have." })), passwordField("Current password", "password")], "Save", async (f) => {
+      const address = f.email.value.trim(), moved = address.toLowerCase() !== email;
+      await api("POST", "/api/account", { email: address, next: f.next.value, password: f.password.value });
+      await enter(profileDialog, () => moved && boot.emailEnabled && !boot.org.confirmed ? `Saved. We sent a link to ${address} to confirm it.` : "Saved");
+    }));
+  $("dialog").querySelector("[name=next]").required = false;
+};
+const resendButton = () => el("button", { type: "button", class: "link", onclick: async (e) => { e.target.disabled = true; try { await api("POST", "/api/account/confirm", {}); toast(`We sent the link to ${boot.org.email} again.`); } catch (x) { e.target.disabled = false; toast(x.message); } } }, "Send the link again");
+/** For coordinators: who has joined, and help for whoever cannot sign in. */
+const partnersDialog = async () => {
+  let list;
+  try { list = (await api("GET", "/api/partners")).partners; } catch (e) { return toast(e.message); }
+  const row = (p) => {
+    const act = (action, done) => async (e) => { e.target.disabled = true; try { done(await api("POST", "/api/partners", { id: p.id, action })); } catch (x) { e.target.disabled = false; toast(x.message); } };
+    const reset = el("button", { type: "button", onclick: () => actions.replaceChildren(el("span", { class: "muted" }, "Their old password stops working."), el("button", { type: "button", class: "primary", onclick: act("reset", ({ password }) => {
+      actions.replaceChildren(el("div", {}, el("p", {}, "Give them this password. It is shown only once, and they can change it after signing in."), copyBox(password)));
+    }) }, "Make a new password"), el("button", { type: "button", onclick: () => actions.replaceChildren(...first) }, "Cancel")) }, "Reset password");
+    const first = [reset, p.email && !p.confirmed && el("button", { type: "button", onclick: act("free", () => { toast(`Removed. ${p.name} signs in with its name until it adds an email.`); partnersDialog(); }) }, "Remove this email")].filter(Boolean);
+    const actions = el("div", { class: "row" }, first);
+    return el("li", { class: "card" }, el("div", { class: "line" }, avatar(p.name), el("div", {}, el("strong", {}, p.name), el("div", { class: "muted" }, `${p.email || "No email"} · ${plural(p.campaigns, "campaign")}`))), p.email && !p.confirmed && boot.emailEnabled && el("div", { class: "tags" }, tag("proposed", "Email not confirmed", "alert")), actions);
+  };
+  openDialog({ title: "Partner organisations" }, el("p", { class: "muted" }, "Everyone who has joined. If someone forgot the password and cannot reset it by email, make a new one here. First check that the person really belongs to the organisation."),
+    list.length ? cards(list.map(row)) : el("p", {}, "No organisation has joined yet."));
+};
+/** Alerts wait until this address is confirmed. A dot on the name says so, and the profile has the details. */
+const alertsWait = () => Boolean(boot.emailEnabled && boot.org?.contact && !boot.org.contact.confirmed);
 /** Where an organisation hears that its campaigns overlap another, without having to look. */
 const contactDialog = (then) => {
   const { contact, name } = boot.org;
   const finish = () => (then ? then() : $("dialog").close());
-  const save = async (email) => { await api("POST", "/api/contact", { email }); await refresh(); render(); };
+  const save = async (email, shared) => { await api("POST", "/api/contact", { email, shared }); await refresh(); render(); };
   openDialog({ title: then ? "Get told about overlaps" : `Alert email for ${name}`, size: "small" },
     el("p", {}, "We email this address when one of your campaigns overlaps another, or when someone records a decision about it."),
     contact && notice(contact.confirmed ? "good" : "info", contact.confirmed ? `Alerts go to ${contact.email}.` : `Waiting for ${contact.email} to confirm. Check that inbox.`),
-    boot.emailEnabled ? form([field("Contact email", el("input", { name: "email", type: "email", required: true, autocomplete: "email", value: contact?.email }), "Organisations whose campaigns overlap yours see this address in their alert, so they can contact you.")], contact ? "Change address" : "Send me alerts", async (f) => {
-      await save(f.email.value);
+    boot.emailEnabled ? form([field("Contact email", el("input", { name: "email", type: "email", required: true, autocomplete: "email", value: contact?.email ?? boot.org.email })), el("label", { class: "tick" }, el("input", { type: "checkbox", name: "shared", checked: Boolean(contact?.shared) }), "Show this address to organisations whose campaigns overlap ours, so they can contact us")], contact ? "Save" : "Send me alerts", async (f) => {
+      await save(f.email.value, f.shared.checked);
       finish();
-      toast("Check that inbox and confirm. Alerts start after that.");
+      toast(boot.org.contact?.confirmed ? "Saved" : "Check that inbox and confirm. Alerts start after that.");
     }) : el("p", { class: "muted" }, "Email is not set up on this server."),
     el("div", { class: "row" }, contact && el("button", { onclick: async () => { try { await save(""); finish(); toast("Address removed"); } catch (e) { toast(e.message); } } }, "Remove address"), then && el("button", { onclick: finish }, "Skip for now")));
 };
 /** Initials stand in for a logo, for example CT for Child Health Trust. */
 const avatar = (name) => { const words = name.split(/\s+/).filter((w) => /^[\p{L}\p{N}]/u.test(w)); return el("i", { class: "avatar", "aria-hidden": "true" }, [words[0], words.length > 1 && words.at(-1)].filter(Boolean).map((w) => [...w][0].toUpperCase()).join("") || "?"); };
+const importPage = () => { if ($("dialog").open) $("dialog").close(); importing.open(); visit({ tab: "import" }); };
 /** A partner's own sheet. The calendar reads it every day, so nothing is entered twice. */
 const sheetSetting = () => {
   const { sheet } = boot.org;
   const act = (action, message) => async (e) => { e.target.disabled = true; try { await api("POST", "/api/sheet", { action }); await refresh(); render(); profileDialog(); toast(message()); } catch (x) { e.target.disabled = false; toast(x.message); } };
-  if (!sheet) return el("div", { class: "setting" }, el("div", {}, el("strong", {}, "Your sheet"), el("div", { class: "muted" }, "Keep planning in your own sheet. We read it every day.")), el("button", { type: "button", onclick: sheetDialog }, "Link a sheet"));
+  if (!sheet) return el("div", { class: "setting" }, el("div", {}, el("strong", {}, "Your sheet"), el("div", { class: "muted" }, "Keep planning in your own sheet. We read it every day.")), el("button", { type: "button", onclick: importPage }, "Link a sheet"));
   return el("div", { class: "setting tall" }, el("div", {}, el("strong", {}, "Your sheet"), el("div", { class: "muted" }, "Read every day. Last read ", new Date(sheet.checked).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }), ". ", el("a", { href: sheet.url, target: "_blank", rel: "noopener noreferrer" }, "Open the sheet")), notice(sheet.state === "ok" ? "good" : "warn", sheet.note)),
-    el("div", { class: "row" }, sheet.state === "held" && el("button", { type: "button", class: "primary", onclick: act("publish", () => boot.org.sheet?.note || "Published") }, "Publish the changes"), el("button", { type: "button", onclick: act("read", () => boot.org.sheet?.note || "Read") }, "Read it now"), el("button", { type: "button", onclick: sheetDialog }, "Change the link"), el("button", { type: "button", class: "quiet", onclick: act("remove", () => "Unlinked. Your campaigns stay in the calendar.") }, "Unlink")));
+    el("div", { class: "row" }, sheet.state === "held" && el("button", { type: "button", class: "primary", onclick: act("publish", () => boot.org.sheet?.note || "Published") }, "Publish the changes"), el("button", { type: "button", onclick: act("read", () => boot.org.sheet?.note || "Read") }, "Read it now"), el("button", { type: "button", onclick: importPage }, "Change the link"), el("button", { type: "button", class: "quiet", onclick: act("remove", () => "Unlinked. Your campaigns stay in the calendar.") }, "Unlink")));
 };
-const sheetDialog = () => {
-  const found = el("div", { "aria-live": "polite" });
-  const input = el("input", { name: "url", type: "url", required: true, maxlength: 1000, placeholder: "https://docs.google.com/spreadsheets/…", value: boot.org.sheet?.url, oninput: () => found.replaceChildren() });
-  openDialog("Link your own sheet",
-    el("p", {}, "Keep planning in your sheet. We read it every day and publish what changed, so you enter nothing twice."),
-    el("ul", {}, el("li", {}, "Use the columns of our template: name, category, districts, start date and end date. ", el("a", { href: "/api/template.csv" }, "Download the template")), el("li", {}, "Anyone with the link must be able to view the sheet, so keep only the plan in it. Nobody else sees the link here."), el("li", {}, "If many campaigns change at once, we ask you before publishing.")),
-    form([field("Link to the sheet", input, "Google Sheets, or a link to an Excel or CSV file")], "Look at the sheet", async (f) => {
-      const url = f.url.value, r = await api("POST", "/api/sheet", { url }), good = r.rows.filter((x) => !x.errors.length), count = (type) => good.filter((x) => x.overlaps.some((o) => o.type === type)).length;
-      const publish = el("button", { type: "button", class: "primary", disabled: !good.length, onclick: async () => {
-        publish.disabled = true;
-        try { await api("POST", "/api/sheet", { action: "link", url }); await refresh(); $("dialog").close(); render(); toast(`${boot.org.sheet?.note || "Published."} We read the sheet again every day.`); } catch (x) { publish.disabled = false; toast(x.message); }
-      } }, `Publish ${plural(good.length, "campaign")} and read it daily`);
-      found.replaceChildren(section("In your sheet"), el("div", { class: "stats" }, stat({ n: r.rows.length, label: r.rows.length === 1 ? "campaign" : "campaigns", name: "calendar" }), ...[["clash", "with a clash", "alert"], ["combine", "could be combined", "link"]].filter(([type]) => count(type)).map(([type, label, name]) => stat({ n: count(type), label, name, kind: type })), ...(good.length < r.rows.length ? [stat({ n: r.rows.length - good.length, label: "cannot be read", name: "alert", kind: "act" })] : [])),
-        cards(r.rows.map((x) => el("li", { class: `card${x.over ? " off" : ""}` }, el("div", { class: "line" }, typeTile(x.entry.category, "small"), el("div", {}, el("strong", {}, x.entry.name || "No name"), el("div", { class: "muted" }, [x.entry.start && x.entry.end && range(x.entry.start, x.entry.end), x.entry.districts.length && places(x.entry.districts), x.over && "already over"].filter(Boolean).join(" · ")))),
-          x.errors.map((m) => notice("bad", `Row ${x.line}: ${m}`)), x.overlaps.slice(0, 3).map((o) => el("p", {}, typeTag(o.type), ` ${o.other.name} (${o.other.org}), ${range(o.other.start, o.other.end)}`))))),
-        el("div", { class: "row" }, publish));
-      found.scrollIntoView({ block: "start" });
-    }), found);
-};
+const resendAlerts = () => el("button", { type: "button", class: "link", onclick: async (e) => { const { email, shared } = boot.org.contact; e.target.disabled = true; try { await api("POST", "/api/contact", { email, shared: Boolean(shared) }); toast(`We sent the link to ${email} again.`); } catch (x) { e.target.disabled = false; toast(x.message); } } }, "Send the link again");
 /** What the organisation has here, what waits for it, and its settings. */
 const profileDialog = () => {
   const { org } = boot, coordinator = org.role === "coordinator";
@@ -297,19 +330,21 @@ const profileDialog = () => {
   const toAnswer = rounds.filter((r) => isActive(r) && r.members.some((m) => m.answer !== "no" && (m.answer === "waiting" || m.look) && actsFor(byId(m.campaign)))).length;
   const none = Object.fromEntries(FILTERS.map((k) => [k, ""]));
   const tile = (n, label, view, look, at) => stat({ n, label, ...look, onclick: () => { $("dialog").close(); visit({ ...none, kind: "", meet: false, ...view }); if (at) $(at)?.scrollIntoView({ block: "start" }); } });
-  const plans = campaigns.filter((c) => (coordinator ? c.answer?.state === "waiting" && c.orgId !== org.id : c.answer?.state === "change" && c.orgId === org.id)).length;
+  const plans = campaigns.filter((c) => (coordinator ? c.request : c.request?.state === "asked")).length;
   const { contact } = org;
   openDialog("Your organisation",
     el("div", { class: "profile" }, avatar(org.name), el("div", {}, el("h3", {}, org.name), el("span", { class: "muted" }, coordinator ? "Coordinator: can decide any overlap and answers for HCM campaigns" : "Partner organisation"))),
     el("div", { class: "stats" }, tile(own, own === 1 ? "campaign" : "campaigns", { tab: "calendar", org: org.name }, { name: "calendar" }), tile(toDecide, `${toDecide === 1 ? "overlap" : "overlaps"} to decide`, { tab: "overlaps", org: coordinator ? "" : org.name }, { name: "overlap", kind: toDecide ? "act" : "" }), tile(toAnswer, `joint ${toAnswer === 1 ? "round" : "rounds"} to answer`, { tab: "overlaps", org: coordinator ? "" : org.name }, { name: "link", kind: toAnswer ? "act" : "" }, "pending"),
-      (coordinator || plans > 0) && tile(plans, coordinator ? `${plans === 1 ? "plan" : "plans"} to answer` : `${plans === 1 ? "plan" : "plans"} to change`, { tab: "overlaps", org: coordinator ? "" : org.name }, { name: "calendar", kind: plans ? "act" : "" }, "plans")),
+      plans > 0 && tile(plans, coordinator ? `${plans === 1 ? "change" : "changes"} you asked for` : `${plans === 1 ? "request" : "requests"} to answer`, { tab: "overlaps", org: coordinator ? "" : org.name }, { name: "calendar", kind: plans ? "act" : "" }, "plans")),
+    coordinator && el("div", { class: "setting" }, el("div", {}, el("strong", {}, "Partner organisations"), el("div", { class: "muted" }, "Who has joined. Give a new password to someone who forgot theirs.")), el("button", { type: "button", onclick: partnersDialog }, "Open")),
     coordinator && el("div", { class: "setting" }, el("div", {}, el("strong", {}, "Calendar report"), el("div", { class: "muted" }, "Partners taking part, plans kept up to date and overlaps settled in time.")), el("button", { type: "button", onclick: () => { $("dialog").close(); visit({ tab: "impact" }); } }, "Open")),
     !coordinator && sheetSetting(),
     !coordinator && el("div", { class: "setting" }, el("div", {}, el("strong", {}, "In your own calendar"), el("div", { class: "muted" }, "Your campaigns, and the ones near them.")), el("button", { type: "button", onclick: () => shareDialog(org.name) }, "Follow")),
-    el("div", { class: "setting" }, el("div", {}, el("strong", {}, "Alert email"), el("div", { class: "muted" }, contact ? (contact.confirmed ? contact.email : `${contact.email}, waiting to be confirmed`) : boot.emailEnabled ? "Not set. Add one to hear about overlaps." : "Email is not set up on this server.")),
+    el("div", { class: "setting" }, el("div", {}, el("strong", {}, "Email and password"), el("div", { class: "muted" }, org.email ? `${org.email}${org.confirmed || !boot.emailEnabled || contact?.email === org.email ? "" : ", not confirmed yet"}` : "No email yet. Add one to reset a forgotten password.")), el("button", { type: "button", onclick: accountDialog }, org.email ? "Change" : "Add email")),
+    el("div", { class: "setting" }, el("div", {}, el("strong", {}, "Alert email", alertsWait() && el("i", { class: "dot" })), el("div", { class: "muted" }, contact ? (contact.confirmed ? contact.email : alertsWait() ? [`Off until you confirm ${contact.email}. `, resendAlerts()] : contact.email) : boot.emailEnabled ? "Not set. Add one to hear about overlaps." : "Email is not set up on this server.")),
       (boot.emailEnabled || contact) && el("button", { type: "button", onclick: () => contactDialog() }, contact ? "Change" : "Add email")),
-    el("div", { class: "setting" }, el("div", {}, el("strong", {}, "Sign out"), el("div", { class: "muted" }, "You need your access code to sign in again.")),
-      el("button", { type: "button", onclick: async () => { try { await api("POST", "/api/logout", {}); await refresh(); $("dialog").close(); render(); toast("Signed out"); } catch (e) { toast(e.message); } } }, "Sign out")));
+    el("div", { class: "setting" }, el("div", {}, el("strong", {}, "Sign out"), el("div", { class: "muted" }, "You need your password to sign in again.")),
+      el("button", { type: "button", onclick: async () => { try { await api("POST", "/api/logout", {}); importing.forget(); await refresh(); $("dialog").close(); render(); toast("Signed out"); } catch (e) { toast(e.message); } } }, "Sign out")));
 };
 const needOrg = (action) => (boot.org ? action() : signInDialog(action));
 
@@ -404,153 +439,7 @@ const campaignDialog = (existing = null, preset = {}) => {
   // A new campaign starts with its name. On a touch screen the keyboard would cover the form
   if (!existing && canHover.matches) node.name.focus();
 };
-/* ---------- import: a pasted plan, any file, or our template ---------- */
-/** The plan being checked. It outlives the pop-up, so signing in or closing it by mistake loses nothing. */
-let plan = null;
-const fileText = (file) => new Promise((done, fail) => { const r = new FileReader(); r.onload = () => done(String(r.result).split(",")[1] ?? ""); r.onerror = () => fail(new Error("This file could not be opened")); r.readAsDataURL(file); });
-const MAX_FILE_MB = 4;
-const importDialog = () => {
-  if (plan) return reviewDialog();
-  const kinds = boot.planEnabled ? ".xlsx,.docx,.pdf,.csv,.txt" : ".xlsx,.csv";
-  const area = el("textarea", { name: "text", rows: 6, maxlength: 60000, placeholder: "For example: Vitamin A in Bellary 11-15 March, deworming the week after." });
-  const status = el("div", { "aria-live": "polite" });
-  let file = null, busy = false;
-  const read = el("button", { class: "primary", onclick: async () => {
-    if (busy) return;
-    if (!file && !area.value.trim()) { status.replaceChildren(notice("bad", boot.planEnabled ? "Paste your plan, or choose a file." : "Choose a file.")); return; }
-    busy = true; read.disabled = true; keeps = true;
-    status.replaceChildren(notice("info", el("span", { class: "reading" }, "Reading your plan…")));
-    const mine = status;
-    try {
-      const r = await api("POST", "/api/import/read", file ? { file: await fileText(file) } : { text: area.value });
-      if (!r.rows.length) throw new Error("No campaigns were found. Check that the plan names places and dates.");
-      plan = { by: r.by, more: r.more, rows: r.rows.map((x) => ({ ...x, on: !x.over })) };
-      if (mine.isConnected && $("dialog").open) reviewDialog();
-      else toast("Your plan is ready to check. Open Import.");
-    } catch (e) { if (mine.isConnected) keeps = false; status.replaceChildren(notice("bad", e.message)); } finally { busy = false; read.disabled = false; }
-  } }, "Read my plan");
-  const chosen = el("span", { class: "muted" }, "or drop it here");
-  const clear = el("button", { type: "button", class: "link", hidden: true, onclick: () => take(null) }, "Remove");
-  const input = el("input", { type: "file", accept: kinds, onchange: () => input.files[0] && take(input.files[0]) });
-  const take = (f) => {
-    status.replaceChildren();
-    if (f && f.size > MAX_FILE_MB * 1024 * 1024) { status.replaceChildren(notice("bad", `Choose a file under ${MAX_FILE_MB} MB.`)); f = null; }
-    file = f; input.value = "";
-    chosen.textContent = f ? f.name : "or drop it here"; clear.hidden = !f; area.disabled = Boolean(f);
-    touched = Boolean(f) || Boolean(area.value);
-    if (f) read.focus();
-  };
-  const drop = el("div", { class: "drop" }, icon("file"), el("label", { class: "button" }, input, "Choose a file"), chosen, clear);
-  const box = el("div", { class: "plan" }, boot.planEnabled && field("Your plan", area), drop);
-  ["dragover", "dragleave", "drop"].forEach((type) => box.addEventListener(type, (e) => {
-    if (!e.dataTransfer?.types.includes("Files")) return;
-    e.preventDefault();
-    box.classList.toggle("over", type === "dragover");
-    if (type === "drop" && e.dataTransfer.files[0]) take(e.dataTransfer.files[0]);
-  }));
-  openDialog("Add your campaigns from a plan",
-    el("p", {}, boot.planEnabled ? "Paste an email or a plan, or choose a file: Excel, Word, PDF or CSV. You check every campaign before it is published." : "Choose an Excel or CSV file made from our template. You check every campaign before it is published."),
-    box, el("p", { class: "muted" }, "Is your plan a sheet that you keep up to date? ", el("button", { type: "button", class: "link", onclick: () => needOrg(sheetDialog) }, "Link it once"), ", and we read it every day."), status, el("div", { class: "foot" }, read, el("a", { class: "button quiet", href: "/api/template.csv" }, icon("download"), "Download our template")));
-};
-
-const fieldLabel = { start: "start date", end: "end date", districts: "districts" };
-/** Every campaign found, to correct and publish. Rows keep their own controls, so checking again never interrupts typing. */
-const reviewDialog = () => {
-  const mine = plan, head = el("div", { "aria-live": "polite" }), problem = el("p", { class: "error", role: "alert" });
-  const publish = el("button", { class: "primary" });
-  let number = 0, timer;
-  const send = () => mine.rows.map((r) => ({ ...r.entry, line: r.line, districts: [...r.entry.districts, ...r.unknown], asNew: r.asNew, skip: !r.on, quote: r.quote, organiser: r.organiser, worked: r.worked }));
-  const check = async () => {
-    const turn = ++number;
-    publish.disabled = true;
-    try {
-      const r = await api("POST", "/api/import", { rows: send() });
-      if (turn !== number) return;
-      r.rows.forEach((x, i) => Object.assign(mine.rows[i], { errors: x.errors, over: x.over, action: x.action, was: x.was, overlaps: x.overlaps }));
-      problem.textContent = "";
-    } catch (e) { if (turn === number) problem.textContent = e.message; }
-    if (turn === number) draw();
-  };
-  const later = () => { clearTimeout(timer); publish.disabled = true; timer = setTimeout(check, 300); };
-  const ready = () => mine.rows.filter((r) => r.on && !r.errors.length);
-
-  const found = mine.rows.map((r) => {
-    const e = r.entry, state = el("div", { class: "cards", "aria-live": "polite" }), title = el("strong", {}), line = el("div", { class: "muted" }), tile = el("span", {});
-    const set = (key) => (ev) => { e[key] = ev.target.value; r.worked = r.worked.filter((w) => w !== key); paint(); later(); };
-    const chips = el("div", { class: "chips" });
-    const drawChips = () => chips.replaceChildren(
-      ...e.districts.map((d) => el("span", { class: "chip" }, districtName(d), el("button", { type: "button", "aria-label": `Remove ${districtName(d)}`, onclick: () => { e.districts = e.districts.filter((x) => x !== d); changed(); } }, icon("close")))),
-      ...r.unknown.map((d) => el("span", { class: "chip bad" }, `${d}?`, el("button", { type: "button", "aria-label": `Remove ${d}`, onclick: () => { r.unknown = r.unknown.filter((x) => x !== d); changed(); } }, icon("close")))));
-    const changed = () => { r.worked = r.worked.filter((w) => w !== "districts"); drawChips(); paint(); later(); };
-    const add = select([["", "Add a district"], ...boot.districts.map((d) => [d.code, d.name])], "", { "aria-label": "Add a district", onchange: () => { if (add.value && !e.districts.includes(add.value)) { e.districts = [...e.districts, add.value]; r.unknown = r.unknown.slice(1); changed(); } add.value = ""; } });
-    const tick = el("input", { type: "checkbox", checked: r.on, "aria-label": `Include ${e.name}`, onchange: () => { r.on = tick.checked; paint(); later(); } });
-    const edit = el("details", { open: r.errors.length > 0 && r.on }, el("summary", {}, "Edit"),
-      field("Campaign name", el("input", { value: e.name, maxlength: 120, oninput: set("name") })),
-      field("Category", el("input", { value: e.category, maxlength: 80, list: "plan-categories", oninput: set("category") })),
-      el("div", { class: "two" }, field("Start date", el("input", { type: "date", value: e.start, oninput: set("start") })), field("End date", el("input", { type: "date", value: e.end, oninput: set("end") }))),
-      el("div", { class: "field" }, el("span", {}, "Districts"), chips, add),
-      field("Status", select(boot.statuses.map((s) => [s, capital(s)]), e.status, { onchange: set("status") })));
-    const paint = () => {
-      title.textContent = e.name || "No name yet";
-      tile.replaceChildren(typeTile(e.category, "small"));
-      line.textContent = [e.category || "type?", e.start && e.end ? range(e.start, e.end) : e.start ? `from ${date(e.start)}, end date?` : "dates?", e.districts.length || r.unknown.length ? [e.districts.length && places(e.districts), ...r.unknown.map((d) => `${d}?`)].filter(Boolean).join(", ") : "district?"].join(" · ");
-      card.classList.toggle("off", !r.on);
-      const worked = r.worked.filter((w) => fieldLabel[w]);
-      const moved = r.was && (r.was.start !== e.start || r.was.end !== e.end);
-      state.replaceChildren(...[
-        r.on && r.errors.map((x) => notice("bad", x)),
-        r.over && el("p", { class: "muted" }, "Already over."),
-        r.on && r.organiser && r.organiser.toLowerCase() !== boot.org?.name.toLowerCase() && el("p", { class: "muted" }, `The plan says ${r.organiser} runs this. Untick it if it is not yours.`),
-        r.on && worked.length > 0 && notice("warn", `Please check the ${new Intl.ListFormat("en").format(worked.map((w) => fieldLabel[w]))}: worked out from the plan.`),
-        r.on && r.action === "update" && notice("info", moved ? `Updates your campaign. It was ${range(r.was.start, r.was.end)}. ` : "Updates your campaign. ", !e.reference && el("button", { type: "button", class: "link", onclick: () => { r.asNew = true; check(); } }, "It is a new one instead")),
-        r.on && r.asNew && notice("info", "Will be added as a new campaign. ", el("button", { type: "button", class: "link", onclick: () => { r.asNew = false; check(); } }, "Undo")),
-        r.on && r.action === "same" && el("p", { class: "muted" }, "Already in the calendar. Publishing says it is still correct."),
-        r.on && r.overlaps.slice(0, 3).map((o) => el("p", {}, typeTag(o.type), ` ${o.other.name} (${o.other.org}), ${range(o.other.start, o.other.end)}. ${o.reason}`)),
-        r.on && r.overlaps.length > 3 && el("p", { class: "muted" }, `And ${r.overlaps.length - 3} more.`),
-        r.on && !r.errors.length && !r.over && !r.overlaps.length && e.status !== "cancelled" && !["same", "hcm"].includes(r.action) && notice("good", "No overlap on these dates"),
-      ].flat().filter(Boolean));
-    };
-    const card = el("li", { class: "card" }, el("label", { class: "tick" }, tick, tile, title), line, state, r.quote && el("p", { class: "quote" }, `“${r.quote}”`), edit);
-    drawChips();
-    return { card, paint };
-  });
-
-  const draw = () => {
-    found.forEach((c) => c.paint());
-    const on = mine.rows.filter((r) => r.on), count = (test) => on.filter(test).length;
-    const clash = count((r) => r.overlaps.some((o) => o.type === "clash")), combine = count((r) => r.overlaps.some((o) => o.type === "combine")), ask = count((r) => r.errors.length);
-    head.replaceChildren(el("div", { class: "stats" }, stat({ n: mine.rows.length, label: `${mine.rows.length === 1 ? "campaign" : "campaigns"} found`, name: "calendar" }), clash > 0 && stat({ n: clash, label: clash === 1 ? "clashes with another campaign" : "clash with another campaign", name: "alert", kind: "clash" }), combine > 0 && stat({ n: combine, label: "could be combined", name: "link", kind: "combine" }), ask > 0 && stat({ n: ask, label: `${ask === 1 ? "needs" : "need"} your answer`, name: "chat", kind: "act" })),
-      mine.more ? notice("warn", "The plan has more campaigns than can be read at once. Publish these, then send the rest.") : "");
-    const n = ready().length;
-    publish.textContent = n ? `Publish ${plural(n, "campaign")}` : "Nothing to publish yet";
-    publish.disabled = !n;
-  };
-  const save = async () => {
-    publish.disabled = true;
-    const chosen = ready();
-    try {
-      const r = await api("POST", "/api/import", { rows: send().filter((_, i) => chosen.includes(mine.rows[i])), save: true });
-      const left = mine.rows.filter((x) => x.on && !chosen.includes(x));
-      plan = left.length ? { ...mine, rows: left, more: false } : null;
-      const before = new Map(campaigns.map((c) => [c.id, c.updated]));
-      await refresh();
-      if (r.created || r.updated) showLanded((c) => before.get(c.id) !== c.updated);
-      const first = chosen.map((x) => x.entry.start).sort().find((d) => d >= boot.today) || chosen[0].entry.start;
-      $("dialog").close();
-      go({ month: first.slice(0, 7) });
-      showNew();
-      toast([r.created && `${r.created} added`, r.updated && `${r.updated} updated`, r.unchanged && `${r.unchanged} unchanged`].filter(Boolean).join(", ") + (left.length ? `. ${left.length} still ${left.length === 1 ? "needs" : "need"} your answer: open Import.` : ". Everyone can see your plan now."));
-    } catch (e) { problem.textContent = e.message; publish.disabled = false; }
-  };
-  // After signing in, some rows may turn out to be campaigns the organisation already has, so they are shown once more
-  publish.addEventListener("click", () => (boot.org ? save() : signInDialog(reviewDialog)));
-  openDialog({ title: "Check your campaigns", keeps: true }, head, el("datalist", { id: "plan-categories" }, boot.categories.map((x) => el("option", { value: x }))), cards(found.map((c) => c.card)),
-    el("div", { class: "foot" }, problem, publish, el("button", { onclick: () => { plan = null; importDialog(); } }, "Start again"), !boot.org && el("span", { class: "muted" }, "You sign in or join when you publish. It takes one step.")));
-  touched = true;
-  draw();
-  check();
-};
-
+/* ---------- follow ---------- */
 const feedUrl = (org) => { const p = new URLSearchParams(); if (org) p.set("org", org); else if (state.district) p.set("district", state.district); if (state.category && !org) p.set("category", state.category); return `${boot.publicUrl}/calendar.ics${p.size ? `?${p}` : ""}`; };
 /** With `org`, that organisation's campaigns and those near them. */
 const shareDialog = (org = null) => {
@@ -577,30 +466,38 @@ const shareDialog = (org = null) => {
       touched = false;
     }) : el("p", { class: "muted" }, "Email alerts are not set up on this server.")));
 };
-/** Whether anything about a campaign is still undecided, for whoever answers about it. */
+/** Whether anything about a campaign is still undecided, for whoever asked to change it. */
 const openNote = (c) => {
   const undecided = overlapsOf(c).filter((o) => (o.open || o.waiting) && o.end >= boot.today).length;
-  return notice(undecided ? "warn" : "good", undecided ? `${plural(undecided, "overlap")} still open. Settle ${undecided === 1 ? "it" : "them"} first if the dates may change.` : "No overlap is still open.");
+  return notice(undecided ? "warn" : "good", undecided ? `${plural(undecided, "overlap")} of this campaign still open.` : "No overlap is still open.");
 };
 /** The same two ways to answer everywhere: one button for yes, and a no that needs a reason. */
 const sayNoForm = (label, placeholder, act, send = "Send") => { const reason = el("input", { name: "reason", required: true, maxlength: 300, "aria-label": placeholder, placeholder }); return el("details", {}, el("summary", {}, label), form([reason], send, () => act(reason.value))); };
-const answerPlan = async (c, answer, reason = "") => {
-  await api("POST", `/api/campaigns/${c.id}/answer`, { answer, reason, start: c.start, end: c.end });
-  await refresh(); $("dialog").close(); render(); toast(answer === "accepted" ? `${c.name} is accepted. ${c.org} can see it.` : `Sent. ${c.org} can see what to change.`);
+const onRequest = async (c, act, body, message) => {
+  await api("POST", `/api/campaigns/${c.id}/request${act}`, body);
+  await refresh(); if ($("dialog").open) $("dialog").close(); render(); toast(message);
 };
-/** A partner's plan, for a coordinator to accept or send back. */
-const planCard = (c) => el("li", { class: "card partner" },
-  el("div", { class: "card-head" }, tag("when", c.answer.again ? "Changed since the last answer" : c.answer.state === "waiting" ? "Waiting for an answer" : "Answered", "clock"), whenTag(c.start, c.end)),
-  campaignLine(c, { extra: el("span", {}, `${c.category} · ${places(c.districts)}`) }), openNote(c),
-  actions(el("button", { class: "primary", onclick: async (e) => { e.target.disabled = true; try { await answerPlan(c, "accepted"); } catch (x) { e.target.disabled = false; toast(x.message); } } }, icon("check"), "Accept this plan")),
-  sayNoForm("Ask for a change", "What should change, and why", (reason) => answerPlan(c, "change", reason)));
-/** What a coordinator said about a plan. Everyone sees that it was accepted. */
-const answerPanel = (c) => {
-  if (!c.answer) return null;
-  const { state: answer, by, at, reason } = c.answer, own = boot.org?.id === c.orgId, day = at && date(new Date(at).toISOString().slice(0, 10));
-  const said = answer === "accepted" ? notice("good", `Accepted by ${by}, ${day}.`) : answer === "change" ? notice("warn", el("strong", {}, `${by} asks for a change`), el("p", {}, `“${reason}”`), own && el("p", {}, "Use Edit to change the plan. It then goes back for an answer.")) : own && notice("info", c.answer.again ? "You changed this plan since the last answer. A coordinator will look at it again." : "Waiting for a coordinator to answer this plan.");
-  return [said, boot.org?.role === "coordinator" && !own && (answer === "waiting" ? [section("Your answer"), cards([planCard(c)])] : el("details", {}, el("summary", {}, "Change the answer"), cards([planCard(c)])))];
+const askForm = (c, label = "Ask for a change") => sayNoForm(label, "What should change, and why", (reason) => onRequest(c, "", { reason, start: c.start, end: c.end }, `Sent. ${c.org} can change the dates or say why they stay.`));
+const REQUEST_TAGS = { asked: ["when", "No reply yet", "clock"], kept: ["proposed", "Keeping its dates", "calendar"], changed: ["joint", "Changed", "check"] };
+/** What a coordinator asked, what the owner said, and what each of them can do next. */
+const requestBody = (c) => {
+  const { state: now, by, at, reason, reply } = c.request, own = boot.org?.id === c.orgId, day = date(new Date(at).toISOString().slice(0, 10));
+  const failed = (e) => toast(e.message);
+  const keep = (label) => sayNoForm(label, "Why the dates stay", (why) => onRequest(c, "/reply", { reason: why, at }, `Sent. ${by} can see why.`));
+  return [
+    el("p", {}, el("strong", {}, own ? `${by} asks you for a change: ` : "Asked for: "), `“${reason}”`), el("p", { class: "muted" }, own ? day : `By ${by}, ${day}`),
+    now === "kept" && notice("info", el("strong", {}, own ? "You keep your dates: " : `${c.org} keeps its dates: `), `“${reply}”`),
+    now === "changed" && notice("good", own ? `You changed this campaign after that. ${by} can see it.` : `${c.org} changed this campaign after that. Dates now: ${range(c.start, c.end)}.`),
+    own && now !== "changed" && el("div", { class: "decide" }, el("div", { class: "row" }, el("button", { class: now === "asked" ? "primary" : "", onclick: () => campaignDialog(c) }, "Change the dates")), keep(now === "asked" ? "Keep my dates" : "Change the reason")),
+    !own && openNote(c),
+    !own && el("div", { class: "decide" }, el("div", { class: "row" }, el("button", { onclick: () => onRequest(c, "/close", {}, "Request closed").catch(failed) }, now === "asked" ? "Take the request back" : "Close the request")), c.canAsk && now !== "asked" && askForm(c, "Ask again")),
+  ];
 };
+/** One request, in the list on Overlaps. */
+const requestCard = (c) => el("li", { class: "card partner" }, el("div", { class: "card-head" }, tag(...REQUEST_TAGS[c.request.state]), whenTag(c.start, c.end)),
+  campaignLine(c, { extra: el("span", {}, `${c.category} · ${places(c.districts)}`) }), requestBody(c));
+/** On a campaign: the request if there is one, or for a coordinator the choice to make one. */
+const requestPanel = (c) => (c.request ? [section(boot.org.id === c.orgId ? "A request for you" : "Your request"), cards([el("li", { class: "card partner" }, boot.org.id !== c.orgId && el("div", { class: "card-head" }, tag(...REQUEST_TAGS[c.request.state])), requestBody(c))])] : c.canAsk ? el("div", { class: "decide" }, askForm(c)) : null);
 
 const detailsDialog = (c) => {
   const related = overlapsOf(c);
@@ -611,13 +508,13 @@ const detailsDialog = (c) => {
   openDialog({ title: c.name, category: c.category },
     el("div", { class: "row tags" }, statusTag(c.status), c.status !== "cancelled" && whenTag(c.start, c.end), flags(c)),
     el("dl", { class: "facts-grid" },
-      fact("Dates", `${range(c.start, c.end)}, ${plural(daysIn(c.start, c.end), "day")}`), fact("Organisation", el("span", { class: "source" }, marks(c), c.org)), fact("Category", c.category),
+      fact("Dates", `${range(c.start, c.end)}, ${plural(daysIn(c.start, c.end), "day")}`), fact("Organisation", el("span", { class: "source" }, marks(c), c.org, c.unconfirmed && tag("proposed", "Email not confirmed", "alert"))), fact("Category", c.category),
       fact("Districts", c.districts.length > 4 ? c.districts.map(districtName).join(", ") : c.districts.length ? places(c.districts) : "Not set yet, so overlaps cannot be checked.", c.districts.length > 4 || !c.districts.length),
       fact("To reach", c.targets && reachText(reachIn(c, Object.keys(c.targets)))),
       fact("Different dates", c.districtDates && Object.entries(c.districtDates).map(([d, [s, e]]) => `${districtName(d)}: ${range(s, e)}`).join("; "), true),
       fact("Planned in", c.source), fact("Microplan", c.microplan && el("a", { href: c.microplan, target: "_blank", rel: "noopener noreferrer" }, "Open the microplan")),
       fact("Last changed or checked", date(new Date(c.updated).toISOString().slice(0, 10)))),
-    answerPanel(c),
+    requestPanel(c),
     c.progress && notice(isLate(c) ? "warn" : "info", c.progress.map(progressText).join("; "), ". Phones that have not sent their data yet are not counted."),
     c.tell && toldText(c.tell) && notice(c.tell.outdated ? "warn" : "good", toldText(c.tell)),
     repliesOf(c).length > 0 && [section("From the districts"), cards(repliesOf(c).map((r) => replyCard(r)))],
@@ -1134,20 +1031,13 @@ const listView = () => {
 /** Draws the weeks of the month on screen, to fit the window. Null on other views. */
 let drawMonth = null;
 let lastMonth = null; // so that the month slides in when it changes, and not when the page refreshes itself
-const LANE = 1.375, LEAST_LANES = 2, MOST_LANES = 5; // a busy month may grow past the window, up to five campaigns a week
-/** Height of each week, and how many campaigns it shows, when the month fills the rest of the window. Busy weeks get the room that quiet ones do not need. */
-const roomForWeeks = (grid, needs) => {
-  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), row = LANE * rem + 2, dates = 1.6 * rem + 5, n = needs.length;
-  const top = grid.getBoundingClientRect().top + scrollY + grid.firstChild.offsetHeight + 2;
-  const all = Math.max(innerHeight - top - 1.25 * rem, needs.reduce((sum, need) => sum + dates + Math.min(Math.max(need, LEAST_LANES), MOST_LANES) * row, 0)), lanes = needs.map(() => LEAST_LANES);
-  let left = Math.floor((all - n * dates) / row) - n * LEAST_LANES;
-  while (left > 0) {
-    const short = needs.map((need, i) => i).filter((i) => needs[i] > lanes[i]).sort((a, b) => lanes[a] - lanes[b])[0];
-    if (short === undefined) break;
-    lanes[short] += 1; left -= 1;
-  }
-  const spare = (all - n * dates - lanes.reduce((a, b) => a + b, 0) * row) / n;
-  return lanes.map((count) => ({ lanes: count, height: Math.floor(dates + count * row + spare) }));
+const LANE = 1.375, LEAST_LANE = 1.15, GAP = 2; // the height of a bar in rem, and the pixels between two
+/** Height of every week, how many campaigns it shows and how high their bars are, so that the month and the footer end where the window ends: the page never scrolls to show a week. */
+const roomForWeeks = (grid, weeks) => {
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), box = grid.getBoundingClientRect();
+  const top = box.top + scrollY + grid.firstChild.offsetHeight + 2, below = document.querySelector(".powered").getBoundingClientRect().bottom - box.bottom;
+  const { bar, ...room } = equalWeeks(weeks, Math.floor(innerHeight - top - below) - 2, 1.6 * rem + 5, LEAST_LANE * rem + GAP, LANE * rem + GAP);
+  return { ...room, bar: bar - GAP };
 };
 
 /**
@@ -1213,8 +1103,10 @@ const nested = (item, first, last) => {
     const covered = hidden.filter((q) => q.depth < p.depth && q.from <= p.from && q.from + q.span >= p.from + p.span);
     return [...covered, p].map((q) => (covered.length ? q.campaign.category : q.campaign.name)).join(" + ");
   };
-  return [el("i", { class: "join" }), parts.map((p) => inset(el("i", { class: `part t-${typeOf(p.campaign.category)} ${p.campaign.status}${p.depth ? " inner" : ""}${p.depth && parts.some((q) => q !== p && typeOf(q.campaign.category) === typeOf(p.campaign.category)) ? " alike" : ""}${p.campaign.start < first ? " before" : ""}${p.campaign.end > last ? " after" : ""}` }), p)),
-    parts.filter((p) => p.label).map((p) => at(el("span", { class: `part-name t-${typeOf(p.campaign.category)} ${p.campaign.status}${p.inset > 18 ? " slim" : ""}${p.label.from + p.label.span === days ? " last" : ""}${p.label.span === 1 ? " tight" : ""}` }, icon(typeOf(p.campaign.category)), el("b", {}, name(p))), p.label.from, p.label.span))];
+  // Inside a campaign of the same type, a bar is a darker shade, so that both can be seen
+  const alike = (p) => (p.depth && parts.some((q) => q !== p && typeOf(q.campaign.category) === typeOf(p.campaign.category)) ? " alike" : "");
+  return [el("i", { class: "join" }), parts.map((p) => inset(el("i", { class: `part t-${typeOf(p.campaign.category)} ${p.campaign.status}${p.depth ? " inner" : ""}${alike(p)}${p.campaign.start < first ? " before" : ""}${p.campaign.end > last ? " after" : ""}` }), p)),
+    parts.filter((p) => p.label).map((p) => at(el("span", { class: `part-name t-${typeOf(p.campaign.category)} ${p.campaign.status}${p.inset > 18 ? " slim" : ""}${alike(p)}${p.label.from + p.label.span === days ? " last" : ""}${p.label.span === 1 ? " tight" : ""}` }, icon(typeOf(p.campaign.category)), el("b", {}, name(p))), p.label.from, p.label.span))];
 };
 
 const views = {
@@ -1238,18 +1130,15 @@ const views = {
     });
     drawMonth = () => {
       const rowsOfWeek = (bars) => new Map(bars.map((b) => [b.campaign.id, b.lane]));
+      const room = narrow.matches ? null : roomForWeeks(grid, weeks.length);
       let above = new Map();
-      const needs = weeks.map((week) => { const { bars } = layoutWeek(shown, week, Infinity, anyClash, above); above = rowsOfWeek(bars); return Math.max(0, ...bars.map((b) => b.lane + 1)); });
-      const rooms = narrow.matches ? null : roomForWeeks(grid, needs);
-      above = new Map();
-      grid.replaceChildren(grid.firstChild, ...weeks.map((week, w) => {
-        const room = rooms?.[w];
+      grid.replaceChildren(grid.firstChild, ...weeks.map((week) => {
         const { bars, hidden } = layoutWeek(shown, week, room ? room.lanes : MAX_LANES, anyClash, above);
         above = rowsOfWeek(bars);
         const row = el("div", { class: "week" });
         // On a phone a week is as tall as its campaigns need. Elsewhere all weeks share the window.
         const more = hidden.some(Boolean), lanes = room ? room.lanes : more ? MAX_LANES : Math.max(MIN_LANES, ...bars.map((b) => b.lane + 1));
-        row.style.gridTemplateRows = room ? `1.6rem repeat(${lanes}, ${LANE}rem) 1fr` : `1.9rem repeat(${lanes + (more ? 1 : 0)}, 2rem) .3rem`;
+        row.style.gridTemplateRows = room ? `1.6rem repeat(${lanes}, ${room.bar}px) 1fr` : `1.9rem repeat(${lanes + (more ? 1 : 0)}, 2rem) .3rem`;
         if (room) row.style.height = `${room.height}px`;
         week.forEach((day, i) => {
           const n = inRange(list, day, day).length;
@@ -1369,7 +1258,7 @@ const views = {
     const agreed = together.filter((r) => r.status === "agreed" && !pending.includes(r));
     const soon = open.filter((o) => o.start <= addDays(boot.today, SOON_DAYS)), later = open.filter((o) => o.start > addDays(boot.today, SOON_DAYS));
     const told = replies.filter((r) => !r.answer && shownIds.has(r.campaign) && (!state.district || r.district === state.district));
-    const plans = visible().filter((c) => (boot.org?.role === "coordinator" ? c.answer?.state === "waiting" && c.orgId !== boot.org.id : c.answer?.state === "change" && c.orgId === boot.org?.id)).sort((x, y) => x.start.localeCompare(y.start));
+    const ORDER = ["kept", "asked", "changed"], plans = visible().filter((c) => (boot.org?.role === "coordinator" ? c.request : c.request?.state === "asked")).sort((x, y) => ORDER.indexOf(x.request.state) - ORDER.indexOf(y.request.state) || x.start.localeCompare(y.start));
     let step = 0;
     const heading = (title, count, lead, id) => section(title, { n: meet ? ++step : null, count, lead, id });
     const unchecked = visible().filter((c) => !c.districts.length && c.end >= boot.today);
@@ -1398,7 +1287,7 @@ const views = {
       startsWithMine() && !state.org && el("p", { class: "muted" }, "Showing only what concerns your campaigns. ", el("button", { class: "link", onclick: () => go({ org: "*" }) }, "Show everyone's")),
       meet && el("p", { class: "muted" }, `As of ${date(boot.today)}. ${filters.length ? `Showing: ${filters.join(", ")}.` : "All districts and organisations."} ${plural(ahead, "campaign")} running or ahead.`),
       !meet && el("div", { class: "stats" }, toggle("clash", clash, clash === 1 ? "open clash" : "open clashes", "alert"), toggle("combine", combine, combine === 1 ? "open chance to combine" : "open chances to combine", "link"),
-        !only && jump(plans.length, boot.org?.role === "coordinator" ? "plan to answer" : "plan to change", boot.org?.role === "coordinator" ? "plans to answer" : "plans to change", "plans", "calendar"), !only && jump(pending.length, "merge to approve", "merges to approve", "pending", "people")),
+        !only && jump(plans.length, boot.org?.role === "coordinator" ? "change you asked for" : "request to answer", boot.org?.role === "coordinator" ? "changes you asked for" : "requests to answer", "plans", "calendar"), !only && jump(pending.length, "merge to approve", "merges to approve", "pending", "people")),
       !meet && overlapGuide(), !meet && !boot.org && el("p", { class: "muted" }, "Sign in to record a decision on your own campaigns."),
       meet && el("div", { class: "stats" }, stat({ n: soon.length, label: "to decide now", name: "alert", kind: soon.length ? "clash" : "", onclick: to("now") }), stat({ n: later.length, label: "to decide next", name: "clock", kind: "act", onclick: to("next") }), moving.length > 0 && stat({ n: moving.length, label: moving.length === 1 ? "date to change" : "dates to change", name: "calendar", onclick: to("moving") }), stat({ n: pending.length, label: pending.length === 1 ? "merge to approve" : "merges to approve", name: "link", onclick: to("pending") }), stat({ n: settled, label: "settled", name: "check", kind: "good", onclick: to("settled") })),
       ...(none ? [noneMatch("No overlaps match these filters.")] : [
@@ -1406,7 +1295,7 @@ const views = {
       heading("Decide now", soon.length, `These campaigns meet within ${SOON_DAYS} days, or already do.${order}`, "now"), soon.length ? undecided(soon) : nothing(isFiltered() ? "Nothing urgent matches the filters." : "Nothing urgent."),
       heading("Decide next", later.length, `These meet more than ${SOON_DAYS} days from now, so there is still time to move dates.${order}`, "next"), later.length ? undecided(later) : nothing("Nothing else is waiting."),
       ...(moving.length ? [heading("Dates still to change", moving.length, "It was agreed that one of them moves, but they still meet. Each closes by itself when the dates change.", "moving"), table(moving, "Agreed", said)] : []),
-      ...(plans.length && !only ? [boot.org.role === "coordinator" ? heading("Plans waiting for your answer", plans.length, "A partner planned these. Accept the plan, or say what should change. The partner is told.", "plans") : heading("Your plans to change", plans.length, "A coordinator asked for a change. Open the campaign to see why, and edit it.", "plans"), cards(plans.map((c) => (boot.org.role === "coordinator" ? planCard(c) : campaignCard(c))), true)] : []),
+      ...(plans.length && !only ? [boot.org.role === "coordinator" ? heading("Changes you asked for", plans.length, "The owner decides. If the dates stay, ask the other campaign to move, merge the two, or accept the overlap.", "plans") : heading("Requests for you", plans.length, "A coordinator asked for a change. Change the dates, or say why they stay.", "plans"), cards(plans.map(requestCard), true)] : []),
       ...(told.length && !only ? [heading("Dates that will not work in a district", told.length, "People in the district said so. The owner changes the dates, or says why they stay."), cards(told.map((r) => replyCard(r, true)), true)] : []),
       ...(only || (!meet && !pending.length) ? [] : [heading("Merges waiting for approval", pending.length, "Someone still has to agree. Late answers come first.", "pending"), pending.length ? cards(pending.map(roundCard), true) : nothing("None waiting.")]),
       heading("Already settled", only ? decided.length : settled, "Check that what was agreed is happening.", "settled"), agreed.length > 0 && !only && cards(agreed.map(roundCard), true), decided.length ? table(decided, "Decision", said, "Meets on") : (only || !agreed.length) && el("p", { class: "muted" }, "Nothing settled yet."),
@@ -1414,6 +1303,7 @@ const views = {
       ]),
     ];
   },
+  import: () => importing.page(),
   impact: () => {
     const box = el("div", { class: "metrics", "aria-live": "polite" });
     const lead = (kind, n, share, label, why) => { const bar = el("i", {}); bar.style.width = `${Math.min(100, share)}%`; return el("div", { class: kind }, el("dt", {}, label), el("dd", { class: "n" }, n), el("dd", { class: "meter", "aria-hidden": "true" }, bar), el("dd", { class: "why" }, why)); };
@@ -1434,12 +1324,17 @@ const views = {
   },
 };
 
+const importing = createImport({
+  api, capital, date, districtName, field, form, go, plural, range, refresh, select, showLanded, showNew, toast, typeTag, render: () => render(), boot: () => boot, campaigns: () => campaigns,
+  signIn: (then) => signInDialog(then), closeDialog: () => $("dialog").close(), addOne: () => campaignDialog(), askAI: () => askDialog(),
+});
+
 /* ---------- page ---------- */
 /** The buttons at the top. A phone keeps the main one and puts the rest in a menu, so that the calendar starts higher. */
 const accountButtons = () => {
   const add = el("button", { class: "primary", "aria-label": "Add campaign", onclick: () => campaignDialog() }, icon("plus"), narrow.matches ? "Add" : "Add campaign");
-  const who = boot.org && el("button", { class: "who", title: "Your organisation", "aria-label": narrow.matches ? boot.org.name : null, onclick: profileDialog }, avatar(boot.org.name), !narrow.matches && el("span", {}, boot.org.name));
-  const others = [!boot.org && ["Sign in or join", () => signInDialog(), "user"], ["Import", () => importDialog(), "upload"], ["Follow", () => shareDialog(), "bell"]].filter(Boolean);
+  const who = boot.org && el("button", { class: "who", title: "Your organisation", "aria-label": alertsWait() ? `${boot.org.name}, alert email not confirmed` : narrow.matches ? boot.org.name : null, onclick: profileDialog }, avatar(boot.org.name), alertsWait() && el("i", { class: "dot" }), !narrow.matches && el("span", {}, boot.org.name));
+  const others = [!boot.org && ["Sign in", () => signInDialog(), "user"], ["Import", importPage, "upload"], ["Follow", () => shareDialog(), "bell"]].filter(Boolean);
   if (!narrow.matches) return [who, ...others.map(([label, onclick, name]) => el("button", { onclick, "aria-label": label }, icon(name), el("span", {}, label))), add];
   const menu = el("div", { id: "menu", popover: "auto" }, others.map(([label, act, name]) => el("button", { onclick: () => { menu.hidePopover(); act(); } }, icon(name), label)));
   const open = el("button", { class: "dots square", "aria-label": "More actions", popovertarget: "menu" }, icon("dots"));
@@ -1494,7 +1389,7 @@ const render = () => {
   drawTabs();
   const pick = (key, label, options) => field(label, select([["", "All"], ...options], filterValue(key), { onchange: (e) => go({ [key]: e.target.value || (key === "org" && startsWithMine() ? "*" : "") }) }));
   const day = (key, label) => field(label, el("input", { type: "date", value: state[key], onchange: (e) => go({ [key]: e.target.value, ...(key === "from" && e.target.value ? { month: e.target.value.slice(0, 7) } : {}) }) }));
-  const none = state.tab === "impact" || (state.tab === "district" && !state.district);
+  const none = ["impact", "import"].includes(state.tab) || (state.tab === "district" && !state.district);
   filtersNode.hidden = none || (panelCloses() && !filtersOpen);
   const shown = filtersHere();
   const controls = {
@@ -1541,7 +1436,7 @@ try {
   const outside = (e) => { const r = $("dialog").getBoundingClientRect(); return e.target === $("dialog") && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom); };
   let pressedOutside = false; // selecting text and letting go outside is not a click outside
   $("dialog").addEventListener("pointerdown", (e) => { pressedOutside = outside(e); });
-  $("dialog").addEventListener("click", (e) => { if (!pressedOutside || !outside(e)) return; if (!touched) $("dialog").close(); else if (!warned && !keeps) mayClose(); });
+  $("dialog").addEventListener("click", (e) => { if (!pressedOutside || !outside(e)) return; if (!touched) $("dialog").close(); else if (!warned) mayClose(); });
   $("dialog").addEventListener("cancel", (e) => { if (e.target === $("dialog") && !mayClose()) e.preventDefault(); });
   $("dialog").addEventListener("input", () => { touched = true; if (warned) { warned = false; $("dialog").querySelector(".leaving")?.remove(); } });
   $("dialog").addEventListener("close", () => { fromChat = false; document.body.append(toastNode); if (document.activeElement === document.body) $("view").focus({ preventScroll: true }); });
@@ -1553,7 +1448,7 @@ try {
     readHash(); render();
     if (y !== undefined) scrollTo(0, y);
   });
-  addEventListener("beforeunload", (e) => { if ($("dialog").open && touched && !keeps) e.preventDefault(); });
+  addEventListener("beforeunload", (e) => { if ($("dialog").open && touched) e.preventDefault(); });
   $("tabs").addEventListener("focusin", (e) => { if (e.target.matches(":focus-visible")) e.target.scrollIntoView({ block: "nearest", inline: "center" }); });
   // Others add campaigns while this page is open. Do not redraw under someone who is typing.
   setInterval(async () => { if (document.hidden || isDragging() || peeking || $("dialog").open || [...document.querySelectorAll("#view .card details[open], #view .card input")].some((x) => (x.matches("input") ? x.value : true)) || $("menu")?.matches(":popover-open") || /INPUT|SELECT/.test(document.activeElement?.tagName)) return; try { await refresh(); render(); } catch { /* next time */ } }, 60000);
