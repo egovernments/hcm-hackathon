@@ -8,7 +8,7 @@ import ScheduleForm from "./ScheduleForm";
 import { formatNumber } from "./format";
 
 /** Pick a file type, then download now or set when the report should run. */
-const DeliveryPanel = ({ disabled, rows, onDownload, onSchedule }) => {
+const DeliveryPanel = ({ disabled, rows, formats = Object.keys(FORMATS), downloadLabel = RA.DOWNLOAD_NOW, onDownload, onSchedule }) => {
   const { t, i18n } = useTranslation();
   const [format, setFormat] = useState("xlsx");
   const [scheduling, setScheduling] = useState(false);
@@ -22,26 +22,28 @@ const DeliveryPanel = ({ disabled, rows, onDownload, onSchedule }) => {
         <legend>
           {t(RA.FILE_TYPE)} · {t(RA.ABOUT_ROWS)} {formatNumber(rows, i18n.language)}
         </legend>
-        {Object.entries(FORMATS).map(([value, label]) => (
-          <label key={value} className="ra-choice">
-            <input
-              type="radio"
-              name="format"
-              value={value}
-              checked={chosen === value}
-              disabled={value === "pdf" && tooLong}
-              onChange={() => setFormat(value)}
-            />
-            {label}
-          </label>
-        ))}
+        {Object.entries(FORMATS)
+          .filter(([value]) => formats.includes(value))
+          .map(([value, label]) => (
+            <label key={value} className="ra-choice">
+              <input
+                type="radio"
+                name="format"
+                value={value}
+                checked={chosen === value}
+                disabled={value === "pdf" && tooLong}
+                onChange={() => setFormat(value)}
+              />
+              {label}
+            </label>
+          ))}
         {tooLong && <span className="ra-note">{t(RA.PDF_LIMIT)}</span>}
       </fieldset>
       <div className="ra-row">
-        <Button variation="primary" label={t(RA.DOWNLOAD_NOW)} isDisabled={disabled} onClick={() => onDownload(chosen)} />
+        <Button variation="primary" label={t(downloadLabel)} isDisabled={disabled} onClick={() => onDownload(chosen)} />
         <Button variation="secondary" label={t(RA.SCHEDULE)} isDisabled={disabled} onClick={() => setScheduling(!scheduling)} />
       </div>
-      {scheduling && !disabled && <ScheduleForm onSchedule={(when) => onSchedule(`${when} (${FORMATS[chosen]})`, chosen)} />}
+      {scheduling && !disabled && <ScheduleForm onSchedule={(when, form) => onSchedule(`${when} (${FORMATS[chosen]})`, chosen, form)} />}
     </div>
   );
 };
@@ -49,6 +51,8 @@ const DeliveryPanel = ({ disabled, rows, onDownload, onSchedule }) => {
 DeliveryPanel.propTypes = {
   disabled: PropTypes.bool,
   rows: PropTypes.number.isRequired,
+  formats: PropTypes.arrayOf(PropTypes.string),
+  downloadLabel: PropTypes.string,
   onDownload: PropTypes.func.isRequired,
   onSchedule: PropTypes.func.isRequired,
 };

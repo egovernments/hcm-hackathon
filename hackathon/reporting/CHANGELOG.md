@@ -28,6 +28,8 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - A client for the report service: one place for calls, the caller's identity and error codes.
 - With REPORT_SERVICE_URL set, the screen uses the service for campaigns, areas, templates, preview, creation, history, cancel and download.
 - The connected screen lists reports under the same headings and tiles as the sample screen.
+- On the report service the screen uses the sample assistant's components: chat, preview beside it, reports table, schedules and notifications.
+- The area question skips single-area levels and shows names.
 
 ### Report service on Java
 - `report-service/`: the new service, Java 25 and Spring Boot 4.2. Models and API interfaces are generated from the contract at build time; an operation that is not built yet answers 501. Public and internal operations have separate base paths, both from configuration.

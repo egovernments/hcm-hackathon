@@ -1,0 +1,92 @@
+/** Turns the report service's answers into what the assistant's components show, and back. */
+import { RA } from "../../configs/reportAssistant/keys";
+import { isoDay } from "../../components/ReportAssistant/format";
+import { ACTIVE_STATUSES, labelOf, templateName } from "./reportSpec";
+
+const DAY_MS = 86400000;
+const PERIODS = [RA.OPT_CAMPAIGN, RA.OPT_TODAY, RA.OPT_WEEK, RA.OPT_CUSTOM];
+const MAX_AREAS = 40;
+
+/** A template as the conversation and the preview know a report: its questions and columns. */
+export const toReport = (t, template, areas) => ({
+  id: template.code,
+  name: templateName(t, template),
+  description: template.explainCode ? labelOf(t, template.explainCode) : templateName(t, template),
+  prompts: [
+    template.filters.includes("date_range") && { id: "period", label: RA.A_PERIOD, text: RA.Q_PERIOD, options: PERIODS },
+    areas.length > 0 && {
+      id: "area",
+      label: RA.A_AREA,
+      text: RA.Q_AREA,
+      options: [RA.OPT_CAMPAIGN, ...areas.slice(0, MAX_AREAS).map((area) => area.label || area.code)],
+    },
+  ].filter(Boolean),
+  columns: template.sheets[0].columns.map((key) => ({ key, label: labelOf(t, `HCM_REPORT_COLUMN_${key.toUpperCase()}`) })),
+});
+
+/** The dates a period answer stands for; none means the whole campaign. */
+export const datesOf = ({ period, range }, now = new Date()) => {
+  if (range) {
+    const [from, to] = range.split(" → ");
+    return { from, to };
+  }
+  if (period === RA.OPT_TODAY) return { from: isoDay(now), to: isoDay(now) };
+  if (period === RA.OPT_WEEK) return { from: isoDay(new Date(now.getTime() - 6 * DAY_MS)), to: isoDay(now) };
+  return {};
+};
+
+export const areaCodeOf = (answers, areas) => areas.find((area) => (area.label || area.code) === answers.area)?.code;
+
+/** The preview's rows by column code. A column repeated per area level is joined into one. */
+export const previewRows = (preview) =>
+  preview.sampleRows.map((row) =>
+    preview.columns.reduce((found, { code }, index) => {
+      const value = String(row[index] ?? "");
+      return { ...found, [code]: found[code] === undefined ? value : `${found[code]} / ${value}` };
+    }, {}),
+  );
+
+const STATES = { COMPLETED: "done", FAILED: "failed", CANCELLED: "cancelled" };
+const when = (value, language) => (value ? new Date(value).toLocaleString((language || "en_IN").replace("_", "-")) : "");
+
+/** A run as a row of the reports table. */
+export const runToJob = (run, names, language) => ({
+  id: run.id,
+  run,
+  name: names[run.templateCode] || run.templateCode,
+  state: ACTIVE_STATUSES.includes(run.status) ? "running" : STATES[run.status],
+  format: run.format,
+  when: when(run.createdAt, language),
+});
+
+export const scheduleToJob = (schedule, names, language) => ({
+  id: schedule.id,
+  schedule,
+  name: names[schedule.templateCode] || schedule.templateCode,
+  state: "scheduled",
+  actions: ["cancel"],
+  when: [schedule.type, when(schedule.nextRunAt, language)].filter(Boolean).join(" · "),
+});
+
+const TYPES = { once: "ONCE", day: "DAILY", week: "WEEKLY", month: "MONTHLY" };
+const WEEKDAYS = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"];
+
+/** The schedule form as the service takes it. The user is the only recipient. */
+export const toSchedule = ({ repeat, date, time, until }, spec, userUuid, timezone) => {
+  const start = new Date(`${date}T${time}`);
+  const parameters = {
+    once: { runAt: start.toISOString() },
+    day: { timeOfDay: time },
+    week: { timeOfDay: time, weekday: WEEKDAYS[start.getDay()] },
+    month: { timeOfDay: time, dayOfMonth: start.getDate() },
+  }[repeat];
+  return {
+    type: TYPES[repeat],
+    parameters,
+    timezone,
+    recipients: [userUuid],
+    channels: ["IN_APP"],
+    spec: { ...spec, timezone },
+    ...(repeat !== "once" && { endDate: until }),
+  };
+};

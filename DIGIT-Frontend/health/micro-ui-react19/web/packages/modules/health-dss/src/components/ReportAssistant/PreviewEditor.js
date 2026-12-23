@@ -6,7 +6,7 @@ import { RA } from "../../configs/reportAssistant/keys";
 import { sampleRows } from "../../services/reportAssistant/mockData";
 
 /** A preview with made-up rows: rename, show or hide columns, reorder them, or save as a template. */
-const PreviewEditor = ({ report, title, columns, onTitle, onColumns, onSaveTemplate }) => {
+const PreviewEditor = ({ report, title, columns, rows, onTitle, onColumns, onSaveTemplate }) => {
   const { t } = useTranslation();
   const [saved, setSaved] = useState(false);
   const labelOf = (key) => t(report.columns.find((column) => column.key === key).label);
@@ -46,7 +46,7 @@ const PreviewEditor = ({ report, title, columns, onTitle, onColumns, onSaveTempl
             </tr>
           </thead>
           <tbody>
-            {sampleRows(report, 4).map((row, index) => (
+            {(rows || sampleRows(report, 4)).map((row, index) => (
               // The sample rows never change order, so their position identifies them.
               <tr key={index}>
                 {columns.map((key) => (
@@ -75,6 +75,7 @@ PreviewEditor.propTypes = {
   report: PropTypes.shape({ columns: PropTypes.array }).isRequired,
   title: PropTypes.string.isRequired,
   columns: PropTypes.arrayOf(PropTypes.string).isRequired,
+  rows: PropTypes.arrayOf(PropTypes.object),
   onTitle: PropTypes.func.isRequired,
   onColumns: PropTypes.func.isRequired,
   onSaveTemplate: PropTypes.func.isRequired,
