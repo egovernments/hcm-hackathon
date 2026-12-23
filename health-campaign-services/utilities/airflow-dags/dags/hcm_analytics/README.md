@@ -111,6 +111,8 @@ docstrings.
 
 ## Checks
 
+- Tests: `python -m pytest utilities/airflow-dags/tests` (the team CI runs them on every push).
+  They replace Airflow, pendulum and ClickHouse with stand-ins (`tests/hcm_analytics_fakes.py`).
 - `ruff check --select E,F,W,B --line-length 120` reports only long lines (SQL text).
 - The refactored `pg_to_bronze.py` was compared with the deployed version using a recording fake
   ClickHouse client. It generates the same statements for a first load, an incremental run and a
