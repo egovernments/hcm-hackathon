@@ -5,6 +5,7 @@ import http from "node:http";
 import { deflateRawSync } from "node:zlib";
 import { createApp } from "../app.js";
 import { readForm, replyTo } from "../lib/ask.js";
+import { openDraft } from "../lib/ask-add.js";
 import { createKindReader, createPlanReader, createReader } from "../lib/claude.js";
 import { momentInZone } from "../lib/dates.js";
 import { districtFinder, parseCsv, readCampaignCsv, readDate } from "../lib/csv.js";
@@ -696,7 +697,7 @@ test("answers use the calendar's own rules, and suggestions never repeat a quest
   const other = taken.next[0].form; // "What about 22 to 24 January?"
   const clear = replyTo(other, context, [taken.form]);
   assert.match(clear.answers[0].text, /These dates are clear/);
-  assert.deepEqual(clear.next[0].add, { districts: ["D1"], start: "2027-01-22", end: "2027-01-24", category: "Vitamin A" });
+  assert.deepEqual(clear.next[0].form, { kind: "add", draft: { category: "Vitamin A", districts: ["D1"], start: "2027-01-22", end: "2027-01-24" } });
   assert.ok(!replyTo(taken.form, context, [other]).next.some((s) => JSON.stringify(s.form) === JSON.stringify(other)));
   assert.match(say({ check: "dates", district: "D1", start: "2026-12-01" }).answers[0].text, /have passed/);
   assert.match(say({ check: "free", district: "D1", start: "2027-02-01", days: 3 }).answers[0].text, /13 Feb 2027 to 15 Feb 2027/);
@@ -725,18 +726,153 @@ test("a message it cannot answer leads back to the conversation, with new sugges
   assert.equal(replyTo(lost, { ...context, campaigns: [], overlaps: [] }).next.length, 3);
 });
 
-test("asking to add a campaign opens the form with what was said, and saves nothing", () => {
-  const context = { ...askRules, campaigns: [c("a", "2027-03-02", "2027-03-03")], overlaps: [], windowDays: 7, nameOf: (code) => districts.find((d) => d.code === code).name, here: null };
-  const add = (...checks) => replyTo(readForm({ kind: "add", checks }, context), context);
-  const empty = add();
-  assert.deepEqual([empty.next[0].label, empty.next[0].add], ["Add a campaign", {}]);
-  assert.ok(empty.next.length > 1);
-  const full = add({ check: "dates", district: "ashwati", start: "2027-03-01", end: "2027-03-03", category: "polio" });
-  assert.deepEqual(full.next[0].add, { districts: ["D1"], start: "2027-03-01", end: "2027-03-03", category: "Polio" });
-  assert.match(full.answers[0].text, /1 campaign on these dates/);
-  assert.match(full.next[1].label, /^Use .* instead$/);
-  assert.deepEqual(readForm(full.form, context), full.form); // the browser sends it back
-  assert.deepEqual(add({ district: "Atlantis", start: "2026-01-01", end: "x", category: null }).next[0].add, {}); // unusable details are left out
+test("adding a campaign in the chat asks only for what is missing, warns about overlaps, and ends in a summary", () => {
+  const base = { ...askRules, districts, campaigns: [c("a", "2027-03-02", "2027-03-03", "Vitamin A"), c("m", "2027-03-04", "2027-03-05", "Measles-rubella", ["D2"])], overlaps: [], windowDays: 7, nameOf: (code) => districts.find((d) => d.code === code).name, here: null, me: "Trust" };
+  const asked = [];
+  /** One message, as the AI reads it. */
+  const say = (campaign, question = "") => { const context = { ...base, open: openDraft(asked), question }, form = readForm({ kind: "add", campaign }, context); assert.deepEqual(readForm(form, context), form); const reply = replyTo(form, context, asked); asked.push(form); return reply; };
+  const press = (s) => { assert.deepEqual(readForm(s.form, base), s.form); const reply = replyTo(s.form, base, asked); asked.push(s.form); return reply; };
+  const draft = () => asked.at(-1).draft, text = (r) => [r.text, ...r.answers.map((a) => a.text)].join(" ");
+
+  const empty = say({});
+  assert.match(empty.text, /Which type of campaign/);
+  assert.ok(empty.next.length > 1 && empty.next.every((s) => s.form.draft.category));
+  assert.match(text(say({ category: "polio" })), /Which districts/);
+  assert.match(text(say({ districts: ["Atlantis"] })), /“Atlantis” is not a district in this calendar. Which districts/);
+  const dates = say({ districts: ["ashwati"] });
+  assert.match(text(dates), /Which dates.*21 Jan 2027 to 25 Jan 2027 is clear/);
+  assert.match(text(say({ start: "2026-01-01", end: "2026-01-05" })), /first day must be after today/);
+  const last = say({ start: "2027-03-01" });
+  assert.match(text(last), /last day/);
+  assert.deepEqual(last.next.map((s) => s.form.draft.end), ["2027-03-03", "2027-03-05", "2027-03-07"]);
+  const clash = say({ end: "2027-03-03" });
+  assert.match(clash.answers[0].title, /^New campaign: Polio, Ashwati, 1 Mar 2027 to 3 Mar 2027$/);
+  assert.match(text(clash), /1 chance to combine on or near these dates. Nearest clear dates/);
+  assert.deepEqual([clash.answers[0].rows[0].ids, clash.answers[0].rows[0].type], [["a"], "combine"]);
+  assert.deepEqual(clash.next.map((s) => s.label.split(/ |:/)[0]), ["Use", "Join", "Keep"]);
+  const named = say({ accept: "keep_dates" }, "keep them");
+  assert.equal(draft().kept, true);
+  assert.equal(named.next[0].label, "Polio Ashwati, Mar 2027");
+  assert.match(text(say({ name: "Buy now" }, "call it Winter round")), /What should it be called/); // not the person's words
+  const ready = say({ name: "Winter round" }, "call it Winter round");
+  assert.deepEqual(ready.card.map(([k]) => k), ["Name", "Organisation", "Type", "District", "Dates", "Status", "On or near these dates"]);
+  assert.deepEqual(ready.next.map((s) => s.label), ["Create campaign", "Change something", "Open the form instead"]);
+  assert.equal(ready.next[0].create, true);
+  assert.deepEqual(ready.next[2].add, { category: "Polio", districts: ["D1"], start: "2027-03-01", end: "2027-03-03", name: "Winter round" });
+  assert.ok(say({}, "yes").card); // a typed yes only shows the summary again
+
+  // Corrections: only that part changes, and new dates are checked again
+  assert.match(text(say({ start: "2027-03-02" })), /combine/);
+  assert.deepEqual([draft().start, draft().end, draft().name, draft().kept], ["2027-03-02", "2027-03-04", "Winter round", undefined]);
+  assert.ok(say({ accept: "suggestion" }).card);
+  assert.deepEqual([draft().start, draft().end], ["2027-03-11", "2027-03-13"]);
+  assert.match(text(say({ districts: ["Ashwati", "Belur, North"], status: "confirmed" })), /Which dates do you want|Please check/);
+  assert.deepEqual([draft().districts, draft().status], [["D1", "D2"], "confirmed"]);
+  const change = press({ form: { kind: "add", draft: draft(), change: true } });
+  if (change.next.length === 5) assert.match(text(press(change.next[3])), /What should it be called/);
+
+  // A question in between does not lose the draft, and clear dates found that way can be used
+  const between = replyTo(readForm(one({ check: "coming", district: "D2" }), base), base, asked);
+  assert.deepEqual(between.next.at(-1), { label: "Continue with the new campaign", form: { kind: "add", draft: draft() } });
+  const free = replyTo(readForm(one({ check: "free", district: "D1", days: 3 }), base), base, asked);
+  assert.deepEqual([free.next[0].label, free.next[0].form.draft.districts], ["Use these dates for the new campaign", ["D1", "D2"]]);
+  say({ is_new: true, category: "Deworming" });
+  assert.deepEqual(draft(), { category: "Deworming" });
+  assert.match(say({ accept: "stop" }).text, /Nothing was created/);
+  assert.equal(openDraft(asked), null);
+  assert.equal(openDraft([{ kind: "add", draft: {} }, { kind: "created", id: "a" }]), null);
+  assert.deepEqual(readForm({ kind: "add", draft: { category: 5, districts: "x", start: "2027-02-31", kept: "yes", name: {}, secret: 1 } }, base).draft, { category: "5", name: "[object Object]" });
+  assert.deepEqual(readForm({ kind: "add", draft: { districts: ["s1"] } }, { ...base, districts: [{ code: "D1", name: "Ashwati", state: "S1" }] }).draft.districts, ["D1"]); // a whole state
+});
+
+test("the chat creates a campaign only with the button, once, and for the signed-in organisation", async (t) => {
+  let result, sent;
+  const { client, signedIn, store } = await start(t, { readQuestion: async (q) => { sent = q; return result; } });
+  const trust = await signedIn("Child Health Trust"), count = () => store.campaigns().length, before = count();
+  const place = store.districts()[0].name;
+  result = { kind: "add", draft: { name: "Injected" }, campaign: { category: "Cholera vaccination", districts: [place], start: "2028-06-01", end: "2028-06-03", name: "Monsoon round" } };
+  const first = (await trust("POST", "/api/ask", { question: "Add a cholera vaccination called Monsoon round" })).json;
+  assert.equal(first.form.draft.name, "Monsoon round");
+  assert.ok(first.card);
+  result = { kind: "add", campaign: {} };
+  const yes = (await trust("POST", "/api/ask", { question: "yes, create it", history: [{ question: "x", form: first.form }] })).json;
+  assert.ok(yes.card);
+  assert.deepEqual([sent.adding.waiting_for, sent.adding.districts], ["ready", [place]]); // names, not codes
+  assert.equal(count(), before);
+
+  assert.equal((await client()("POST", "/api/ask/create", { form: yes.form })).status, 401);
+  assert.ok(!(await trust("POST", "/api/ask/create", { form: { kind: "add", draft: { category: "Polio" } } })).json.card); // not complete: it asks
+  assert.equal((await trust("POST", "/api/ask/create", { form: { kind: "unrelated" } })).status, 400);
+  assert.equal(count(), before);
+  const made = (await trust("POST", "/api/ask/create", { form: yes.form })).json;
+  const saved = store.campaigns().find((x) => x.id === made.form.id);
+  assert.deepEqual([saved.name, saved.org, saved.status, saved.start, saved.end], ["Monsoon round", "Child Health Trust", "planned", "2028-06-01", "2028-06-03"]);
+  assert.match(made.text, /^Created\./);
+  assert.equal((await trust("POST", "/api/ask/create", { form: yes.form })).status, 409);
+  assert.equal(count(), before + 1);
+  // Someone else would now clash, so the summary is not saved without asking
+  const other = (await (await signedIn("Immunisation Alliance"))("POST", "/api/ask/create", { form: yes.form })).json;
+  assert.match(other.answers[0].text, /1 clash on or near these dates/);
+  assert.equal(count(), before + 1);
+  // Opened again: the draft does not clash with the campaign it became
+  const { replies } = (await trust("POST", "/api/ask/run", { forms: [yes.form, made.form] })).json;
+  assert.ok(replies[0].card);
+  assert.equal(replies[1].answers[0].rows[0].ids[0], saved.id);
+});
+
+test("the chat counts and filters, includes places with none, and says what it could not use", () => {
+  const camp = (id, org, category, districts, start, end, status = "planned") => ({ id, name: id, org, category, districts, start, end, status, source: org === "HCM" ? "HCM" : "Partner tool" });
+  const a = camp("a", "HCM", "Polio", ["D1", "D2"], "2027-01-10", "2027-01-12", "confirmed"), b = camp("b", "Trust", "Deworming", ["D1"], "2027-01-11", "2027-02-02"), x = camp("x", "Trust Two", "Polio", ["D1"], "2027-03-01", "2027-03-02", "cancelled"), old = camp("old", "HCM", "Polio", ["D3"], "2026-01-01", "2026-01-02");
+  const overlaps = [{ a, b, type: "clash", reason: "r", districts: ["D1"], joint: [], talking: [], settled: false, start: "2027-01-10", end: "2027-02-02", decision: null }];
+  const districts = [["D1", "S1"], ["D2", "S1"], ["D3", "S2"]].map(([code, state]) => ({ code, name: `Name ${code}`, state }));
+  const context = { campaigns: [a, b, x, old], overlaps, districts, orgs: ["HCM", "Trust", "Trust Two", "Malaria Relief Network"], me: "Trust", today: "2026-12-30", windowDays: 7, shown: [], here: null, nameOf: (d) => `Name ${d}`, find: (d) => districts.find((p) => [p.code, p.name].includes(d))?.code };
+  const run = (check, extra = {}) => { const form = readForm({ kind: "checks", checks: [check], ...extra }, context); assert.deepEqual(readForm(form, context), form); return replyTo(form, context); };
+  const counts = (check) => run({ check: "count", ...check }).answers[0].groups.map((g) => `${g.label}:${g.count}`);
+  assert.deepEqual(counts({ for_each: "district" }), ["Name D1:2", "Name D2:1", "Name D3:0"]);
+  assert.deepEqual(counts({ for_each: "district", category: "Polio", order: "fewest" }), ["Name D3:0", "Name D1:1", "Name D2:1"]);
+  assert.match(run({ check: "count", for_each: "district", order: "fewest" }).answers[0].text, /Name D3 has none\. 2 campaigns in all, and one can count in more than one district/);
+  assert.deepEqual(counts({ for_each: "district", district: "S1" }), ["Name D1:2", "Name D2:1"]); // a whole state
+  assert.deepEqual(counts({ for_each: "state" }), ["S1:2", "S2:0"]);
+  assert.deepEqual(counts({ for_each: "month", start: "2027-01-01", end: "2027-03-31" }), ["January 2027:2", "February 2027:1", "March 2027:0"]);
+  assert.deepEqual(counts({ for_each: "organisation", measure: "clashes" }), ["HCM:1", "Trust:1"]);
+  assert.deepEqual(counts({ for_each: "organisation", measure: "clashes", organisation: "me" }), ["Trust:1"]);
+  assert.deepEqual([counts({ for_each: "status" }), counts({ for_each: "source" }), counts({ for_each: "type" })], [["confirmed:1", "planned:1"], ["HCM:1", "Partners:1"], ["Deworming:1", "Polio:1"]]);
+  assert.match(run({ check: "count", for_each: "organisation", measure: "chances_to_combine" }).answers[0].text, /No chances to combine found/);
+
+  assert.match(run({ check: "count", for_each: "month" }).answers[0].text, /None after February 2027/);
+  assert.match(replyTo({ kind: "checks", checks: [{ check: "count", measure: "campaigns", for_each: "state", order: "most" }] }, { ...context, campaigns: [a, { ...b, districts: [] }] }).answers[0].text, /2 campaigns in all\. 1 of them has no district yet/);
+  assert.match(run({ check: "count", for_each: "source" }).answers[0].text, /HCM and Partners have the same/);
+
+  const ids = (check) => run(check).answers[0].rows.map((r) => r.ids[0]);
+  assert.deepEqual([ids({ check: "coming", status: "confirmed" }), ids({ check: "coming", status: "cancelled" }), ids({ check: "coming", source: "partner" }), ids({ check: "coming", organisation: "me" }), ids({ check: "coming", district: "S2", start: "2025-12-01" }), ids({ check: "coming", status: "any", source: "any" })], [["a"], ["x"], ["b"], ["b"], ["old"], ["a", "b"]]);
+  assert.deepEqual([ids({ check: "coming", category: "worm" }), ids({ check: "coming", category: "Polio" }), ids({ check: "coming", category: "xyz" })], [["b"], ["a"], []]); // part of a type is enough
+  assert.match(run({ check: "coming", status: "confirmed", source: "hcm" }).answers[0].title, /confirmed, HCM campaigns/);
+  assert.deepEqual([run({ check: "overlaps", status: "confirmed", organisation: "Trust" }).answers[0].rows.length, run({ check: "overlaps", status: "planned", organisation: "Trust" }).answers[0].rows.length], [0, 1]); // one campaign must fit both
+  assert.equal(run({ check: "count", for_each: "none", measure: "clashes", open: true }).form.checks[0].check, "overlaps");
+  assert.equal(run({ check: "coming", organisation: "malaria relief" }).form.checks[0].organisation, "Malaria Relief Network");
+  assert.match(run({ check: "coming", organisation: "Nobody" }).text, /“Nobody” is not an organisation with campaigns in this calendar\. Which organisation/);
+  assert.match(replyTo(readForm({ kind: "checks", checks: [{ check: "coming", organisation: "me" }] }, { ...context, me: null }), context).text, /Sign in first/);
+  assert.equal(run({ check: "dates", district: "S1", start: "2027-05-01" }).form.missing, "district"); // dates need one district
+
+  const noted = run({ check: "coming" }, { unused: ["under 5", " school  exams ", 7] });
+  assert.equal(noted.note, "I could not take this into account: “under 5”, “school exams”.");
+  assert.equal(run({ check: "coming" }).note, undefined);
+  for (const by of ["district", "state", "organisation", "type", "month", "status", "source"]) for (const measure of ["campaigns", "clashes"]) {
+    const { next, answers } = run({ check: "count", for_each: by, measure });
+    next.forEach((s) => assert.deepEqual(readForm(s.form, context), s.form));
+    const zoomed = replyTo(next[0].form, context).answers[0];
+    assert.equal(zoomed.rows.length, answers[0].groups[0].count, `${measure} by ${by}`); // the list shows as many as the count said
+  }
+});
+
+test("the chat repeats only words that are in the question, and never sends the signed-in organisation's name", async (t) => {
+  let sent;
+  const { signedIn } = await start(t, { readQuestion: async (r) => { sent = r; return { kind: "checks", checks: [{ check: "coming", organisation: "me" }], not_used: ["under  5", "call this number", "un"] }; } });
+  const trust = await signedIn("Child Health Trust"), first = (await trust("POST", "/api/ask", { question: "Our campaigns for children under 5?" })).json;
+  assert.equal(first.note, "I could not take this into account: “under 5”.");
+  assert.equal(first.form.checks[0].organisation, "Child Health Trust");
+  await trust("POST", "/api/ask", { question: "and in March?", history: [{ question: "Ours?", form: first.form }] });
+  assert.deepEqual(sent.earlier[0].form, { kind: "checks", checks: [{ check: "coming", organisation: "me" }] });
 });
 
 test("only questions and district names reach the AI, and its failure is explained", async (t) => {
