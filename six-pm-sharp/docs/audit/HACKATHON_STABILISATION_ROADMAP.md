@@ -109,7 +109,7 @@ after each. Order is by what a judge sees in the demo.
 
 ## State of each unit
 
-Updated 23 December, 23:00 IST, commit `1889b89c`. This table is the one place where state is kept.
+Updated 23 December, 23:00 IST, commit `a6043a08`. This table is the one place where state is kept.
 
 | Unit | State | Commit |
 |---|---|---|
@@ -126,19 +126,19 @@ Updated 23 December, 23:00 IST, commit `1889b89c`. This table is the one place w
 | M-34 Rules | Done: actions as chips, the set named once per rule (U-10) | `8f4239b5` |
 | M-35 Rule sets, Campaigns | Done: both fit a 390 px screen (B-15, U-11), plain labels (U-15) | `8a459bbf`, `636ade16` |
 | M-36 Pages inside the console | Checked: frame, navigation and read-only checks pass inside the console | `7aa357a0` |
-| From the team's notes of 23 December | A suggestion of your own can be sent during the day; no Decide button for the read-only login | `7aa357a0` |
+| From the team's notes of 23 December | A suggestion of your own can be sent during the day and reaches the team and the health facility supervisor as a notice at once; no Decide button for the read-only login | `7aa357a0`, `8b85cb4a` |
 | M-40, M-41 | Done | `a7f9392f` |
 | M-42 Arrears in tomorrow's target | Done; the plan table starts from target today less done today; day figures say "of today's plan" and a team's card shows what it owes | `4dd4f520`, `bae17728`, `b3ee6ce5` |
 | M-43 Sign-in required | Approved; to be done with the freeze | |
 | M-44 Practice page removed | Done (B-13, B-21). The API stays as a testing tool behind its setting | `a45d649a` |
 | M-45 | Future days refused: done (B-23). Sign-in limit per login: not started (B-24) | `a45d649a` |
 | M-46, M-47 | Left out unless time is over | |
-| M-48 Documents | Not started | |
+| M-48 Documents | Partly: README, service README and spec name the screens as they are. The demo script and SUBMISSION.md are Pradeep's and still say Close the day and Today so far | `a6043a08` |
 | M-49 | Waits for the organisers | |
 | M-50 | Done | `5466109e` |
 | M-51 Screenshot baseline | Done: `tests/browser/shots.js`, 27 pictures, two runs equal within 0.31% | `a63ecc6c` |
 | M-52 | Runs with each page of phase 6 | |
-| M-53 Checks on sample data | Not started | |
+| M-53 Checks on sample data | Looked at, no fault: on sample data the screen shows the frozen mock's figures by design, so the checks that compare the screen with the API (frame, next, rank, campaign flow, joins) only hold on real data. Plan and standard-set checks run on sample data in CI | |
 | M-54, M-60 to M-64 | Not started | |
 
 ## What depends on what
