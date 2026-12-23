@@ -45,11 +45,44 @@ export function liveSummary(items) {
     const visits = items.length === 1 ? '1 flagged visit' : `${items.length} flagged visits`;
     return critical ? `${visits}, ${critical} critical` : visits;
 }
-/** The text the Copy button puts on the clipboard. */
-export function revisitText(day, lines) {
-    if (lines.length === 0)
+/**
+ * The text the Copy button puts on the clipboard: each door with what
+ * happened and what to do if it is not sorted today, ready to paste into a
+ * message to the team.
+ */
+export function revisitText(day, list) {
+    if (list.items.length === 0)
         return `Revisit list for ${day}: nothing to revisit.`;
-    return [`Revisit list for ${day}:`, ...lines.map((line) => `- ${line}`)].join('\n');
+    const lines = [`Revisit list for ${day}:`];
+    list.items.forEach((item, i) => {
+        lines.push('', `${i + 1}. ${item.title}${item.place ? ` · ${item.place}` : ''}`);
+        for (const point of item.points) {
+            lines.push(`   What happened: ${point.words}`, `   If not sorted today: ${point.later}`);
+        }
+    });
+    if (list.moreMissed > 0) {
+        const buildings = list.moreMissed === 1 ? 'building' : 'buildings';
+        lines.push('', `…and ${list.moreMissed} more possibly missed ${buildings} near the route: see the map.`);
+    }
+    return lines.join('\n');
+}
+/** The hover text on a possibly missed building. */
+export function missedTooltip(wording) {
+    return `Possibly missed. ${wording.words} ${wording.why} If not sorted today: ${wording.later}`;
+}
+/**
+ * South-west and north-east corners around the day's doors, so the map opens
+ * on the route rather than a fixed centre. Null with no doors.
+ */
+export function pointBounds(points) {
+    if (points.length === 0)
+        return null;
+    const lats = points.map((p) => p.lat);
+    const lngs = points.map((p) => p.lng);
+    return [
+        [Math.min(...lats), Math.min(...lngs)],
+        [Math.max(...lats), Math.max(...lngs)],
+    ];
 }
 /** Visits green, skips blue; a flag adds a thick red (critical) or amber ring. */
 export function pointStyle(point) {
@@ -67,7 +100,6 @@ export function pointLabel(point) {
     const flag = point.critical ? ' (critical flag)' : point.flagged ? ' (flagged)' : '';
     return `${point.time} ${what} ${point.shortId}${flag}`;
 }
-export const MISSED_WORDS = 'Possibly missed: people may live here';
 export function buildingStyle(missed) {
     return missed
         ? { color: '#c2410c', weight: 2, fillColor: '#fb923c', fillOpacity: 0.45, dashArray: '4 3' }

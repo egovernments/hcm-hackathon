@@ -3,7 +3,7 @@
  * holds nothing until the passcode is accepted, and keeps the passcode in
  * session storage only, so closing the tab signs out.
  */
-import { buildingStyle, liveSummary, MISSED_WORDS, pointLabel, pointStyle, revisitText, targetLabel, targetStatus, targetText, telHref, workerLabel, } from './view.js';
+import { buildingStyle, liveSummary, missedTooltip, pointBounds, pointLabel, pointStyle, revisitText, targetLabel, targetStatus, targetText, telHref, workerLabel, } from './view.js';
 const KEY = 'dastak-supervisor-passcode';
 const HEADER = 'x-supervisor-passcode';
 const $ = (id) => document.getElementById(id);
@@ -112,13 +112,23 @@ function startLive() {
     stopLive();
     void refreshLive();
 }
+/** What happened, why it matters and what to do now: enough for someone who never saw the system. */
+function flagItem(flag) {
+    const li = el('li', undefined, flag.severity);
+    const why = el('p', undefined, 'why');
+    why.append(el('span', 'Why it matters: ', 'part'), flag.why);
+    const now = el('p', undefined, 'now');
+    now.append(el('span', 'Do now: ', 'part'), flag.now);
+    li.append(el('p', flag.words, 'what'), why, now);
+    return li;
+}
 function liveCard(item) {
     const card = el('article', undefined, `card ${item.critical ? 'critical' : 'warning'}`);
     const head = el('div', undefined, 'card-head');
     head.append(el('strong', workerLabel(item.workerId)), el('span', item.time, 'meta'), el('span', `${item.kind === 'skip' ? 'Skip' : 'Visit'} ${item.shortId}`, 'meta'), el('span', item.critical ? 'Critical' : 'Check', `badge ${item.critical ? 'critical' : 'warning'}`));
     const list = el('ul', undefined, 'flags');
     for (const flag of item.flags)
-        list.append(el('li', flag.words, flag.severity));
+        list.append(flagItem(flag));
     const href = telHref(item.phone);
     let call;
     if (href) {
@@ -176,6 +186,8 @@ function renderDay(answer) {
         extra.push(`${counts['notFiled']} visit(s) analysed but never filed.`);
     $('day-extra').textContent = extra.join(' ');
     $('revisit').value = revisitText(answer.day, answer.revisit);
+    $('revisit-count').textContent =
+        answer.revisit.items.length === 1 ? '1 place to go back to.' : `${answer.revisit.items.length} places to go back to.`;
     renderMap(answer);
 }
 function renderMap(answer) {
@@ -206,15 +218,31 @@ function renderMap(answer) {
         style: (feature) => buildingStyle(Boolean(feature.properties.missed)),
         onEachFeature: (feature, layer) => {
             if (feature.properties.missed)
-                layer.bindTooltip(MISSED_WORDS);
+                layer.bindTooltip(missedTooltip(data.missedWording));
         },
     }));
     for (const point of data.points) {
         overlay.addLayer(L.circleMarker([point.lat, point.lng], { ...pointStyle(point) }).bindTooltip(pointLabel(point)));
     }
     overlay.addTo(map);
+    // Placed only while visible: a hidden map has no size to fit into.
     if (!$('coverage').hidden)
-        window.setTimeout(() => map?.invalidateSize(), 0);
+        window.setTimeout(() => placeMap(answer), 0);
+}
+/**
+ * Open on the day's doors, with room around them, so the missed buildings
+ * near the route are what the supervisor sees first. No doors: the
+ * configured centre.
+ */
+function placeMap(answer) {
+    if (!map)
+        return;
+    map.invalidateSize();
+    const bounds = pointBounds(answer.map.points);
+    if (bounds)
+        map.fitBounds(bounds, { padding: [48, 48], maxZoom: 18 });
+    else
+        map.setView(answer.map.center, answer.map.zoom);
 }
 async function loadDay() {
     const input = $('day-date');

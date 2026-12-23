@@ -169,9 +169,24 @@
         margin: 0.5rem 0 0.75rem;
         padding-left: 1.2rem;
       }
-      ul.flags li.critical {
-        color: var(--critical);
+      ul.flags li {
+        margin-bottom: 0.6rem;
+      }
+      ul.flags p {
+        margin: 0.15rem 0;
+      }
+      ul.flags p.what {
         font-weight: 600;
+      }
+      ul.flags li.critical p.what {
+        color: var(--critical);
+      }
+      ul.flags .part {
+        font-weight: 600;
+        color: var(--muted);
+      }
+      ul.flags p.now {
+        font-weight: 500;
       }
       table {
         width: 100%;
@@ -207,7 +222,7 @@
       }
       textarea {
         width: 100%;
-        min-height: 12rem;
+        min-height: 24rem;
         font: 0.875rem/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
         padding: 0.75rem;
         border: 1px solid var(--line);
@@ -320,7 +335,10 @@
           <button class="action" type="button" id="copy">Copy</button>
           <span class="meta" id="copy-status" aria-live="polite"></span>
         </div>
-        <p class="meta">Flagged visits, skips and buildings near the day's route that no one visited.</p>
+        <p class="meta">
+          Flagged visits, skips and buildings near the day's route that no one visited, each with what happened
+          and what to do if it is not sorted today. <span id="revisit-count"></span>
+        </p>
         <label for="revisit" class="meta" style="font-weight: 400">Revisit list text</label>
         <textarea id="revisit" readonly></textarea>
       </section>

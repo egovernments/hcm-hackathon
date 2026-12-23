@@ -4,6 +4,8 @@ import { test } from 'node:test';
 import {
   buildingStyle,
   liveSummary,
+  missedTooltip,
+  pointBounds,
   pointLabel,
   pointStyle,
   revisitText,
@@ -52,9 +54,54 @@ test('worker and live summary words', () => {
   assert.equal(liveSummary([item(true), item(false)]), '2 flagged visits, 1 critical');
 });
 
-test('the revisit text is one line per door, ready to paste', () => {
-  assert.equal(revisitText('2026-12-23', []), 'Revisit list for 2026-12-23: nothing to revisit.');
-  assert.equal(revisitText('2026-12-23', ['a', 'b']), 'Revisit list for 2026-12-23:\n- a\n- b');
+test('the revisit text gives each door what happened and what to do if not sorted today', () => {
+  assert.equal(
+    revisitText('2026-12-23', { items: [], moreMissed: 0 }),
+    'Revisit list for 2026-12-23: nothing to revisit.',
+  );
+  const list = {
+    items: [
+      {
+        title: '11:30 · Visit v-short-',
+        place: '12.90000, 77.61910',
+        points: [{ words: 'The visit took 1 min.', later: 'Revisit.' }],
+      },
+      { title: '10:35 · Skip s-1', place: null, points: [{ words: 'Closed.', later: 'Tomorrow.' }] },
+    ],
+    moreMissed: 3,
+  };
+  assert.equal(
+    revisitText('2026-12-23', list),
+    [
+      'Revisit list for 2026-12-23:',
+      '',
+      '1. 11:30 · Visit v-short- · 12.90000, 77.61910',
+      '   What happened: The visit took 1 min.',
+      '   If not sorted today: Revisit.',
+      '',
+      '2. 10:35 · Skip s-1',
+      '   What happened: Closed.',
+      '   If not sorted today: Tomorrow.',
+      '',
+      '…and 3 more possibly missed buildings near the route: see the map.',
+    ].join('\n'),
+  );
+});
+
+test('a missed building says what, why and what to do', () => {
+  assert.equal(
+    missedTooltip({ words: 'No door within 30 m.', why: 'People may live here.', later: 'Check it.' }),
+    'Possibly missed. No door within 30 m. People may live here. If not sorted today: Check it.',
+  );
+});
+
+test('the map fits the day\'s doors, and has nothing to fit with none', () => {
+  const at = (lat, lng) => ({ shortId: 's', kind: 'visit', time: '10:00', lat, lng, flagged: false, critical: false });
+  assert.equal(pointBounds([]), null);
+  assert.deepEqual(pointBounds([at(12.93, 77.62), at(12.94, 77.61), at(12.935, 77.615)]), [
+    [12.93, 77.61],
+    [12.94, 77.62],
+  ]);
 });
 
 test('map styles: flagged points stand out, missed buildings are dashed orange', () => {

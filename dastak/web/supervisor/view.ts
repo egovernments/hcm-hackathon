@@ -3,10 +3,18 @@
  * The wire types mirror `server/supervisor/report.ts`.
  */
 
+/** One problem, in four plain parts. */
 export interface Flag {
   code: string;
   severity: 'critical' | 'warning';
+  /** What happened. */
   words: string;
+  /** Why it matters. */
+  why: string;
+  /** What to do during the day. */
+  now: string;
+  /** What to do if it is not sorted today. */
+  later: string;
 }
 
 export interface LiveItem {
@@ -50,11 +58,28 @@ export interface BuildingFeature {
   geometry: { type: 'Polygon'; coordinates: number[][][] };
 }
 
+export interface RevisitItem {
+  title: string;
+  place: string | null;
+  points: Array<{ words: string; later: string }>;
+}
+
+export interface RevisitList {
+  items: RevisitItem[];
+  moreMissed: number;
+}
+
+export interface MissedWording {
+  words: string;
+  why: string;
+  later: string;
+}
+
 export interface DayAnswer {
   day: string;
   counts: Record<string, number>;
   targets: TargetLine[];
-  revisit: string[];
+  revisit: RevisitList;
   live: LiveItem[];
   map: {
     center: [number, number];
@@ -64,6 +89,7 @@ export interface DayAnswer {
     buildingsSource: string;
     missedBuildings: number;
     radiusM: number;
+    missedWording: MissedWording;
   };
 }
 
@@ -112,10 +138,44 @@ export function liveSummary(items: LiveItem[]): string {
   return critical ? `${visits}, ${critical} critical` : visits;
 }
 
-/** The text the Copy button puts on the clipboard. */
-export function revisitText(day: string, lines: string[]): string {
-  if (lines.length === 0) return `Revisit list for ${day}: nothing to revisit.`;
-  return [`Revisit list for ${day}:`, ...lines.map((line) => `- ${line}`)].join('\n');
+/**
+ * The text the Copy button puts on the clipboard: each door with what
+ * happened and what to do if it is not sorted today, ready to paste into a
+ * message to the team.
+ */
+export function revisitText(day: string, list: RevisitList): string {
+  if (list.items.length === 0) return `Revisit list for ${day}: nothing to revisit.`;
+  const lines = [`Revisit list for ${day}:`];
+  list.items.forEach((item, i) => {
+    lines.push('', `${i + 1}. ${item.title}${item.place ? ` · ${item.place}` : ''}`);
+    for (const point of item.points) {
+      lines.push(`   What happened: ${point.words}`, `   If not sorted today: ${point.later}`);
+    }
+  });
+  if (list.moreMissed > 0) {
+    const buildings = list.moreMissed === 1 ? 'building' : 'buildings';
+    lines.push('', `…and ${list.moreMissed} more possibly missed ${buildings} near the route: see the map.`);
+  }
+  return lines.join('\n');
+}
+
+/** The hover text on a possibly missed building. */
+export function missedTooltip(wording: MissedWording): string {
+  return `Possibly missed. ${wording.words} ${wording.why} If not sorted today: ${wording.later}`;
+}
+
+/**
+ * South-west and north-east corners around the day's doors, so the map opens
+ * on the route rather than a fixed centre. Null with no doors.
+ */
+export function pointBounds(points: MapPoint[]): [[number, number], [number, number]] | null {
+  if (points.length === 0) return null;
+  const lats = points.map((p) => p.lat);
+  const lngs = points.map((p) => p.lng);
+  return [
+    [Math.min(...lats), Math.min(...lngs)],
+    [Math.max(...lats), Math.max(...lngs)],
+  ];
 }
 
 export interface PointStyle {
@@ -143,8 +203,6 @@ export function pointLabel(point: MapPoint): string {
   const flag = point.critical ? ' (critical flag)' : point.flagged ? ' (flagged)' : '';
   return `${point.time} ${what} ${point.shortId}${flag}`;
 }
-
-export const MISSED_WORDS = 'Possibly missed: people may live here';
 
 export function buildingStyle(missed: boolean): {
   color: string;

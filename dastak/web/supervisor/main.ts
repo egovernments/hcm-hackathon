@@ -7,7 +7,8 @@
 import {
   buildingStyle,
   liveSummary,
-  MISSED_WORDS,
+  missedTooltip,
+  pointBounds,
   pointLabel,
   pointStyle,
   revisitText,
@@ -17,6 +18,7 @@ import {
   telHref,
   workerLabel,
   type DayAnswer,
+  type Flag,
   type LiveAnswer,
   type LiveItem,
 } from './view.js';
@@ -29,6 +31,7 @@ interface LeafletLayer {
 }
 interface LeafletMap {
   setView(center: [number, number], zoom: number): LeafletMap;
+  fitBounds(bounds: [[number, number], [number, number]], options: Record<string, unknown>): LeafletMap;
   invalidateSize(): void;
   removeLayer(layer: LeafletLayer): void;
 }
@@ -159,6 +162,17 @@ function startLive(): void {
   void refreshLive();
 }
 
+/** What happened, why it matters and what to do now: enough for someone who never saw the system. */
+function flagItem(flag: Flag): HTMLElement {
+  const li = el('li', undefined, flag.severity);
+  const why = el('p', undefined, 'why');
+  why.append(el('span', 'Why it matters: ', 'part'), flag.why);
+  const now = el('p', undefined, 'now');
+  now.append(el('span', 'Do now: ', 'part'), flag.now);
+  li.append(el('p', flag.words, 'what'), why, now);
+  return li;
+}
+
 function liveCard(item: LiveItem): HTMLElement {
   const card = el('article', undefined, `card ${item.critical ? 'critical' : 'warning'}`);
   const head = el('div', undefined, 'card-head');
@@ -169,7 +183,7 @@ function liveCard(item: LiveItem): HTMLElement {
     el('span', item.critical ? 'Critical' : 'Check', `badge ${item.critical ? 'critical' : 'warning'}`),
   );
   const list = el('ul', undefined, 'flags');
-  for (const flag of item.flags) list.append(el('li', flag.words, flag.severity));
+  for (const flag of item.flags) list.append(flagItem(flag));
 
   const href = telHref(item.phone);
   let call: HTMLElement;
@@ -228,6 +242,8 @@ function renderDay(answer: DayAnswer): void {
   if (counts['notFiled']) extra.push(`${counts['notFiled']} visit(s) analysed but never filed.`);
   $('day-extra').textContent = extra.join(' ');
   $<HTMLTextAreaElement>('revisit').value = revisitText(answer.day, answer.revisit);
+  $('revisit-count').textContent =
+    answer.revisit.items.length === 1 ? '1 place to go back to.' : `${answer.revisit.items.length} places to go back to.`;
   renderMap(answer);
 }
 
@@ -258,7 +274,7 @@ function renderMap(answer: DayAnswer): void {
     L.geoJSON(data.buildings, {
       style: (feature: { properties: { missed?: boolean } }) => buildingStyle(Boolean(feature.properties.missed)),
       onEachFeature: (feature: { properties: { missed?: boolean } }, layer: LeafletLayer) => {
-        if (feature.properties.missed) layer.bindTooltip(MISSED_WORDS);
+        if (feature.properties.missed) layer.bindTooltip(missedTooltip(data.missedWording));
       },
     }),
   );
@@ -266,7 +282,21 @@ function renderMap(answer: DayAnswer): void {
     overlay.addLayer(L.circleMarker([point.lat, point.lng], { ...pointStyle(point) }).bindTooltip(pointLabel(point)));
   }
   overlay.addTo(map);
-  if (!$('coverage').hidden) window.setTimeout(() => map?.invalidateSize(), 0);
+  // Placed only while visible: a hidden map has no size to fit into.
+  if (!$('coverage').hidden) window.setTimeout(() => placeMap(answer), 0);
+}
+
+/**
+ * Open on the day's doors, with room around them, so the missed buildings
+ * near the route are what the supervisor sees first. No doors: the
+ * configured centre.
+ */
+function placeMap(answer: DayAnswer): void {
+  if (!map) return;
+  map.invalidateSize();
+  const bounds = pointBounds(answer.map.points);
+  if (bounds) map.fitBounds(bounds, { padding: [48, 48], maxZoom: 18 });
+  else map.setView(answer.map.center, answer.map.zoom);
 }
 
 async function loadDay(): Promise<void> {
