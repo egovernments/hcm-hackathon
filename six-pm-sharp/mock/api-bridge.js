@@ -70,7 +70,7 @@
     const dec = {}, rm = {};
     v.recommendations.forEach((r) => { if (r.decision && r.rule_id !== 'own') { dec[r.key] = r.decision.action; if (r.decision.note) rm[r.key] = r.decision.note; } });
     const n = v.plan.versions.length;
-    return {own: [], ownTo: 'up1', ownText: '', step: v.editable ? 0 : 1, open: null, dec, rm, refreshed: v.run.include_late, notified: [],
+    return {own: [], ownTo: 'up1', ownText: '', step: v.editable ? 0 : v.role === 'viewer' && v.day === v.today && !v.plan.waiting ? 3 : 1, open: null, dec, rm, refreshed: v.run.include_late, notified: [],
       confirmed: v.plan.confirmed, adj: v.plan.changes.adjust, mv: v.plan.changes.moves, ver: n + (v.plan.confirmed ? 0 : 1), tried: {},
       log: [[clock(v.run.at), 'Daily run ' + v.run.number + ' · ' + recs.length + ' risks generated · rules v' + v.run.rules_version]]};
   }
@@ -124,6 +124,12 @@
     TODAY = DAY;
     DAYS = v.total_days || health.days.length;
     RX = {
+      viewer: v.role === 'viewer', // the health facility supervisor: sees the confirmed plan, changes nothing
+      target() { return views[S.day].campaign_target || 0; }, // after an extension the target stays what it was; only the days grow
+      spread(t) { // after an extension the service gives each team its share of what is left
+        const sp = ((views[S.day].plan || {}).spread || {})[t.id];
+        return sp ? {target: sp.target, part: fmt(sp.pending) + ' left over ' + sp.days + (sp.days === 1 ? ' day' : ' days')} : null;
+      },
       get runinfo() { const w = views[S.day]; return 'Run ' + w.run.number + ' · ' + clock(w.run.at) + ' · Rules v' + w.run.rules_version; },
       versus(pct) { // today's share of the target against the day before
         const w = views[S.day - 1];
@@ -133,7 +139,7 @@
       },
       finish(tot) { // the same sum as the service's will-not-finish rule
         const pace = ((views[S.day].done_before || 0) + tot) / S.day;
-        return pace > 0 ? Math.ceil(T.reduce((a, t) => a + t.plan, 0) * DAYS / pace) : '?';
+        return pace > 0 ? Math.ceil((views[S.day].campaign_target || T.reduce((a, t) => a + t.plan, 0) * DAYS) / pace) : '?';
       },
       liveStrip(L, day, camp) {
         const n = T.reduce((a, t) => a + (L.people[t.id] || []).length, 0), head = fmt(camp) + ' children · ' + DAYS + ' days · ' + T.length + ' teams · ' + n + ' people seen so far';
@@ -175,6 +181,11 @@
           '<div><span class="label">Still to reach</span><span class="big">' + fmt(c.left) + '</span><span class="small">' + left + (left === 1 ? ' day' : ' days') + ' left after today</span></div>' +
           '<div><span class="label">Finish at this pace</span><span class="big">' + (c.finish_day ? 'Day ' + c.finish_day : '?') + '</span><span class="small">Planned end: Day ' + c.total_days + '</span></div>' +
           '<div><span class="label">Risks decided</span><span class="big">' + decided + ' of ' + risks + '</span><span class="small">' + (risks - decided) + ' still open</span></div></div></div></div>' +
+          '<div class="panel"><div class="ph"><h3 class="grow">Target and achieved, day by day</h3><span class="small">' + (c.extension ? 'Extended by ' + c.extension.extra_days + (c.extension.extra_days === 1 ? ' day' : ' days') + ' on Day ' + c.extension.day + ': the days to come share what is left' : 'Saved together at each run') + '</span></div>' +
+          '<table><thead><tr><th>Day</th><th>State</th><th class="c">Target</th><th class="c">Achieved</th><th class="c">Share</th><th>Where the target comes from</th></tr></thead><tbody>' + (c.schedule || []).map((d) =>
+            '<tr><td class="strong">Day ' + d.day + '</td><td>' + ({closed: 'Closed', today: 'Today', added: 'Added by the extension'}[d.state] || 'To come') + '</td><td class="c num">' + fmt(d.target) + '</td><td class="c num">' +
+            (d.achieved === null ? '–' : fmt(d.achieved)) + '</td><td class="c num">' + (d.achieved === null ? '–' : pct(d.achieved, d.target) + '%') + '</td><td class="small">' + esc(d.teams[0] ? d.teams[0].basis : '') + '</td></tr>').join('') +
+          '</tbody></table></div>' +
           '<div class="sumgrid"><div class="panel"><div class="ph"><h3 class="grow">Children reached each day</h3><span class="small">Dashed line: the day\'s plan, ' + fmt(dayPlan) + '</span></div><div class="pb">' +
           '<div><div class="colc"><div class="tl" style="bottom:' + (dayPlan / mx * 100) + '%"></div>' + all.map((d) => (d.done === undefined
             ? '<div class="c1" title="Day ' + d.day + ': not started"><b class="small">not started</b><i style="height:0"></i></div>'
@@ -188,7 +199,7 @@
           }).join('') + '</div></div></div>' +
           '<div class="gb">' + gbl('g', 'What went well', well.length ? well : [['Nothing to list yet.', '']]) + gbl('b', 'What went badly', badly) + '</div>';
         return {runinfo: 'Campaign so far · Day ' + c.today + ' of ' + c.total_days, html,
-          status: '<span class="pill p-info">Day ' + c.today + ' of ' + c.total_days + '</span>' + (left ? '<span class="pill p-med">' + left + (left === 1 ? ' day' : ' days') + ' not started</span>' : '')};
+          status: '<span class="pill p-info">Day ' + c.today + ' of ' + c.total_days + '</span>' + (c.extension ? '<span class="pill p-ok">Extended from ' + c.planned_days + ' days</span>' : '') + (left ? '<span class="pill p-med">' + left + (left === 1 ? ' day' : ' days') + ' not started</span>' : '')};
       },
       next(t, g) { // what the team does tomorrow, from the service's plan; a plain line while a change is still being saved
         const pt = ((views[S.day].plan || {}).teams || []).find((x) => x.id === t.id);
@@ -217,8 +228,75 @@
     if (crumb) crumb.innerHTML = 'HCM Console › ' + esc(v.campaign || 'Campaign') + ' › <b id="crumbday"></b>';
     last = snap();
     connected = true;
+    const plain = window.draw;
+    window.draw = () => { plain(); veil(); };
     draw();
+    flow();
     say('Connected to the service · ' + v.source + ' data · Day ' + DAY + ' · run ' + v.run.number + resetNote);
+  }
+
+  // ---- who prepares the plan, the extension of the campaign, and the notices sent when the plan is confirmed ----
+  const mk = (tag, props, ...kids) => { const x = Object.assign(document.createElement(tag), props); kids.forEach((k) => x.append(k)); return x; };
+  function veil() { // the health facility supervisor sees no plan before the district supervisor has confirmed it
+    const v = views[S.day];
+    if (!v || v.role !== 'viewer' || S.day !== DAY || !v.plan.waiting) return;
+    const msg = '<div class="pb"><div class="warn"><span>The district supervisor has not confirmed the plan for Day ' + (DAY + 1) + ' yet. It appears here when it is confirmed.</span></div></div>';
+    const plan = document.getElementById('plan'), stage = document.getElementById('stage'), state = document.getElementById('planstate');
+    if (plan) plan.innerHTML = msg;
+    if (stage && S.step === 3) stage.innerHTML = '<div class="ph"><h3 class="grow">Step 4 · Plan for tomorrow (Day ' + (DAY + 1) + ')</h3></div>' + msg;
+    if (state) { state.textContent = 'Not confirmed yet'; state.className = 'pill p-low'; }
+  }
+  const extend = (method, body) => call(method, '/api/campaign/extension', body).then(() => location.reload(), (e) => say('Not changed: ' + e.message, true));
+  async function flow() {
+    const at = document.getElementById('daynote'), v = views[DAY];
+    if (!at || !v) return;
+    let box = document.getElementById('sps-flow');
+    if (!box) { box = mk('div', {id: 'sps-flow'}); box.style.cssText = 'display:grid;gap:8px;margin-bottom:12px'; at.before(box); }
+    const got = await call('GET', base + '/notices').catch(() => ({notices: []}));
+    const p = v.plan, viewer = v.role === 'viewer', pub = p.published, x = v.extension, next = DAY + 1;
+    const row = (kind, bold, text, ...kids) => { const r = mk('div', {className: kind}, mk('span', {className: 'grow'}, mk('b', {textContent: bold + ' '}), text), ...kids); r.style.cssText = 'display:flex;gap:10px;align-items:center;flex-wrap:wrap'; return r; };
+    const rows = [];
+    if (x) {
+      rows.push(row('strip', 'Campaign extended by ' + x.extra_days + (x.extra_days === 1 ? ' day.' : ' days.'), 'It now ends on Day ' + x.total_days + ', not Day ' + x.planned_days +
+        '. The target is the same. What is left is spread over the days left, so the targets for Day ' + next + ' changed.' + (x.reason ? ' Reason: ' + x.reason : ''),
+        ...(!viewer && x.day === DAY ? [mk('button', {className: 'btn', id: 'sps-unextend', textContent: 'Take back the extension', onclick: () => extend('DELETE')})] : [])));
+    }
+    if (!viewer && v.editable) {
+      const n = mk('input', {type: 'number', min: 1, max: 14, value: 1, id: 'sps-extdays'}), why = mk('input', {type: 'text', maxLength: 300, placeholder: 'Reason (optional)', id: 'sps-extwhy'});
+      n.style.cssText = 'width:64px;padding:6px 8px;border:1px solid #c9cfe3;border-radius:8px'; why.style.cssText = 'min-width:180px;padding:6px 8px;border:1px solid #c9cfe3;border-radius:8px';
+      n.setAttribute('aria-label', 'Days to add'); why.setAttribute('aria-label', 'Reason for the extension');
+      const form = mk('form', {id: 'sps-extform', hidden: true}, mk('span', {className: 'small', textContent: 'Days to add'}), n, why, mk('button', {className: 'btn pri', type: 'submit', textContent: 'Extend and recalculate'}));
+      form.style.cssText = 'gap:8px;align-items:center;flex-wrap:wrap';
+      form.onsubmit = (e) => { e.preventDefault(); extend('POST', {days: Number(n.value), reason: why.value}); };
+      const open = mk('button', {className: 'btn', id: 'sps-extend', textContent: x ? 'Add more days' : 'Extend the campaign', onclick: () => { form.hidden = false; form.style.display = 'flex'; open.hidden = true; n.focus(); }});
+      rows.push(row('strip', 'The campaign ends on Day ' + v.total_days + '.', 'If the work does not fit into the days left, more days can be added. The targets are then worked out again from what is left.', open, form));
+    }
+    if (viewer) {
+      rows.push(p.waiting
+        ? row('warn', 'Plan for Day ' + next + ': not confirmed yet.', (p.outdated ? 'The earlier version was made before the campaign was extended. ' : '') + 'The district supervisor is preparing it. You get a notice here when it is confirmed.')
+        : row('strip', 'Plan for Day ' + next + ': version ' + pub.version + ', confirmed at ' + clock(pub.at) + '.', 'Prepared by the district supervisor. You can view it; you cannot change it.'));
+    } else if (p.outdated) {
+      rows.push(row('warn', 'Version ' + pub.version + ' was confirmed before the extension.', 'Its targets no longer hold. Check the new targets and confirm the plan again.'));
+    } else if (p.confirmed && pub) {
+      rows.push(row('strip', 'Version ' + pub.version + ' confirmed at ' + clock(pub.at) + '.', 'The health facility supervisor now sees it. Notices kept: ' + p.sent.facility + ' to the health facility supervisor, ' + p.sent.teams + ' to the teams, ' + p.sent.read + ' read.'));
+    } else {
+      rows.push(row('strip', 'You prepare the plan for Day ' + next + '.', 'The health facility supervisor sees it once you confirm it. A notice then goes to that supervisor and to every team.'));
+    }
+    const latest = pub ? got.notices.filter((m) => m.version === pub.version) : [];
+    const mine = latest.filter((m) => m.to_kind === 'facility'), teams = latest.filter((m) => m.to_kind === 'team').sort((a, b) => a.to_id.localeCompare(b.to_id));
+    const card = (m) => mk('div', {className: 'tell'}, mk('span', {}, mk('b', {textContent: m.title + (m.seen ? '' : ' · new')}), mk('br', {}), m.lines.join(' ')));
+    if (viewer && mine.length) {
+      const list = mk('div', {id: 'sps-notices'}, mk('span', {className: 'label', textContent: 'Notices for you (' + mine.filter((m) => !m.seen).length + ' new)'}), ...mine.map(card));
+      list.style.cssText = 'display:grid;gap:6px';
+      if (mine.some((m) => !m.seen)) list.append(mk('button', {className: 'btn', id: 'sps-read', textContent: 'Mark as read', onclick: () => call('POST', base + '/notices/seen', {to: 'facility'}).then(flow)}));
+      rows.push(list);
+    }
+    if (teams.length) {
+      const d = mk('details', {id: 'sps-teamnotices'}, mk('summary', {textContent: 'What each team was told (' + teams.length + ' notices, version ' + pub.version + ')'}), ...teams.map(card));
+      d.style.cssText = 'display:grid;gap:6px;font-size:13px';
+      rows.push(d);
+    }
+    box.replaceChildren(...rows);
   }
 
   async function push(prev, cur) {
@@ -256,6 +334,7 @@
       views[DAY].plan = (await call('GET', base)).plan; // the service's plan after this change, for the "next" lines
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '');
       if (!typing && before !== JSON.stringify(views[DAY].plan.teams.map((t) => t.next))) draw();
+      flow();
     }
     return text;
   }

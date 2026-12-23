@@ -572,7 +572,7 @@ const R=[
 ];
 let S={adj:{},mv:[],ver:2,tried:{},view:'live',day:2,exp:{T4:true},own:[],ownTo:'up1',ownText:'',step:2,open:null,dec:{},rm:{},refreshed:false,notified:[],confirmed:false,log:[['18:00','Daily run 1 · 9 risks generated · rules v3'],['11:20','Team 4 target changed · plan v1 kept']]};
 // ---- each day has its own figures, risks and state; days before today are view only ----
-let TODAY=2;const RO=()=>S.day<TODAY,DK=['own','ownTo','ownText','step','open','dec','rm','refreshed','notified','confirmed','log','adj','mv','ver','tried'];
+let TODAY=2;const RO=()=>S.day<TODAY||!!(RX&&RX.viewer),DK=['own','ownTo','ownText','step','open','dec','rm','refreshed','notified','confirmed','log','adj','mv','ver','tried'];
 const TD={2:T.slice(),1:[
  {id:'T1',n:'Team 1',done:262,sync:'ok',last:'17:40'},{id:'T2',n:'Team 2',done:248,sync:'ok',last:'17:46'},{id:'T3',n:'Team 3',done:236,sync:'ok',last:'17:38'},
  {id:'T4',n:'Team 4',done:198,sync:'ok',last:'17:29'},{id:'T5',n:'Team 5',done:215,sync:'ok',last:'17:51'},{id:'T6',n:'Team 6',done:202,sync:'ok',last:'16:10'}]};
@@ -605,7 +605,9 @@ const cap=t=>cp0(t)+R.reduce((s,r)=>{const a=r.acts[S.dec[r.id]];return s+((a&&a
 const extraDay=()=>R.some(r=>{const a=r.acts[S.dec[r.id]];return a&&a.extra});
 function target(t){ // tomorrow = planned + carried gap (outside buffer) − work done ahead + decisions
   const parts=[]; let v=pl(t); const d=done(t), gap=pl(t)-d;
-  if(syncOf(t)==='none'){parts.push('no data, kept as planned');}
+  const sp=RX&&RX.spread&&RX.spread(t); // the campaign was extended: what is left, spread over the days left
+  if(sp){v=sp.target;parts.push(sp.part);}
+  else if(syncOf(t)==='none'){parts.push('no data, kept as planned');}
   else if(gap>bf(t)){v+=gap;parts.push('+'+gap+' carried');}
   else if(gap<0){v+=gap;parts.push('−'+(-gap)+' ahead');}
   R.forEach(r=>{const a=r.acts[S.dec[r.id]];if(a&&a.fx&&a.fx[t.id]){v+=a.fx[t.id];parts.push((a.fx[t.id]>0?'+':'−')+Math.abs(a.fx[t.id])+' '+r.place);}});
@@ -694,7 +696,7 @@ function people(t,L){const i=T.indexOf(t),W=[.23,.21,.2,.19,.17];
   const f=u.find(x=>!x.off);if(f)f.so+=left;return u;}
 const lst=(so,exp,off)=>off?['p-low','No data','var(--muted)']:so>=exp?['p-ok','Ahead','var(--ok)']:so>=exp*.95?['p-ok','On track','var(--ok)']:so<exp*.6?['p-high','Far behind','var(--high)']:['p-med','Behind','var(--med)'];
 function drawLive(){
-  const L=LIVE[S.day],left=DAYS-S.day,lf=left||1,off=t=>L.off.includes(t.id),day=PT(),camp=RX?day*DAYS:CAMP,now=L.share??NOW,hn=L.hp??HN,hl=L.hl??HL,at=L.at||'14:00',per=RX?1:NT;
+  const L=LIVE[S.day],left=DAYS-S.day,lf=left||1,off=t=>L.off.includes(t.id),day=PT(),camp=RX?(RX.target&&RX.target())||day*DAYS:CAMP,now=L.share??NOW,hn=L.hp??HN,hl=L.hl??HL,at=L.at||'14:00',per=RX?1:NT;
   const offMax=L.off.reduce((a,i)=>a+pl(T.find(t=>t.id===i)),0),ppl=t=>L.people?L.people[t.id]:people(t,L);
   const so=T.reduce((a,t)=>a+L.so[t.id],0),expNow=Math.round(day*now);
   const pj=v=>Math.round(v/now),proj=T.reduce((a,t)=>a+pj(L.so[t.id]),0);
@@ -834,6 +836,7 @@ function drawView(){
   $('vsub').textContent={live:'Where every team and person stands now, where the day is heading, and how to finish.',close:'Review today, choose the next actions, and set up tomorrow.',sum:'What went well, what went badly, and what was done about it today.',end:RX&&RX.campaign?'How the campaign is going so far, day by day and team by team.':'How the whole campaign went, day by day and team by team.'}[S.view];
   const n=$('daynote');n.hidden=!RO()||S.view==='end';
   n.innerHTML=ic('info')+'<span><b>Day '+S.day+' is closed: view only.</b> It shows what was recorded and decided that day. Switch to Day '+TODAY+' to work on today.</span>';
+  if(RX&&RX.viewer&&S.day===TODAY)n.innerHTML=ic('info')+'<span><b>View only.</b> The district supervisor prepares and confirms the plan. You see it here once it is confirmed.</span>';
   if(sm)drawSum();
   if(lv){const L=LIVE[S.day],at=L.at||'14:00';drawLive();$('runinfo').textContent='Live · '+at+' · records received so far';
     $('statusline').innerHTML=`<span class="pill p-info">As of ${at}</span><span class="pill ${L.off.length?'p-high':'p-ok'}">${L.off.length?L.off.length+' team not synced':'All teams sending'}</span>${L.offU.length?'<span class="pill p-med">'+(RX?L.offU.length+(L.offU.length>1?' people':' person')+' silent today':'1 person silent for 3 days')+'</span>':''}`;}
