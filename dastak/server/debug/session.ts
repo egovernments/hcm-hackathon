@@ -11,7 +11,7 @@
  * `/api/debug/*` route answers 404, as if it did not exist.
  */
 
-import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 
 export const SESSION_COOKIE = 'dastak_check';
@@ -27,11 +27,19 @@ function sign(expiresAt: string, password: string): string {
   return createHmac('sha256', password).update(`dastak-check:${expiresAt}`).digest('hex');
 }
 
-function safeEqual(a: string, b: string): boolean {
-  // Hash first so the comparison is constant-time whatever the lengths.
-  const ha = createHash('sha256').update(a).digest();
-  const hb = createHash('sha256').update(b).digest();
-  return timingSafeEqual(ha, hb);
+/**
+ * Compare two strings by their UTF-8 bytes. Constant-time for equal lengths; a
+ * different length still does one comparison, so only the length can leak,
+ * never a character. Used for the password and for the cookie signature.
+ */
+export function safeEqual(given: string, expected: string): boolean {
+  const a = Buffer.from(given, 'utf8');
+  const b = Buffer.from(expected, 'utf8');
+  if (a.length !== b.length) {
+    timingSafeEqual(b, b);
+    return false;
+  }
+  return timingSafeEqual(a, b);
 }
 
 function cookieValue(req: Request, name: string): string | undefined {

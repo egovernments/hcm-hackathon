@@ -8,7 +8,7 @@ import type { CheckedVisit } from './check';
 import type { RawPage } from './raw';
 import { createApp } from '../index';
 import type { HcmSearcher } from './hcm-search';
-import { resetLoginThrottle } from './session';
+import { resetLoginThrottle, safeEqual } from './session';
 
 const PASSWORD = 'test-only-password';
 const SECRET_BODY = 'SECRET-HCM-ERROR-BODY authToken=abc123';
@@ -109,6 +109,19 @@ test('wrong password is 401 with no cookie; right password sets an httpOnly cook
   assert.match(good.setCookie, /HttpOnly/);
   assert.match(good.setCookie, /SameSite=Strict/);
   assert.equal((await get('/api/debug/hcm-check', good.cookie)).status, 200);
+});
+
+test('safeEqual accepts only the exact password, of any length', async () => {
+  assert.equal(safeEqual(PASSWORD, PASSWORD), true);
+  assert.equal(safeEqual('x'.repeat(PASSWORD.length), PASSWORD), false, 'same length, wrong');
+  assert.equal(safeEqual(PASSWORD + 'x', PASSWORD), false, 'longer');
+  assert.equal(safeEqual(PASSWORD.slice(0, -1), PASSWORD), false, 'shorter');
+  assert.equal(safeEqual('', PASSWORD), false, 'empty');
+
+  // And through the login route.
+  assert.equal((await login('x'.repeat(PASSWORD.length))).status, 401);
+  assert.equal((await login(PASSWORD + 'x')).status, 401);
+  assert.equal((await login(PASSWORD)).status, 204);
 });
 
 test('with CHECK_PASSWORD unset nothing can be opened', async () => {
