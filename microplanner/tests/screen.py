@@ -50,12 +50,12 @@ class Screen:
     def map_again(self, sheet: str, header_row: int | None = None) -> Screen:
         return self._done(self.post(sheet, "mapping", {"header_row_number": header_row}))
 
-    def patch_column(self, sheet: str, letter: str, field: str) -> Any:
+    def patch_column(self, sheet: str, letter: str, field: str, label: str | None = None) -> Any:
         url = f"{self.url}/sheets/{self.sheet(sheet)['id']}/columns/{letter}"
-        return self.client.patch(url, json={"field": field}, headers=ME)
+        return self.client.patch(url, json={"field": field, "label": label}, headers=ME)
 
-    def set_column(self, sheet: str, letter: str, field: str) -> Screen:
-        return self._done(self.patch_column(sheet, letter, field))
+    def set_column(self, sheet: str, letter: str, field: str, label: str | None = None) -> Screen:
+        return self._done(self.patch_column(sheet, letter, field, label))
 
     def patch_value(self, raw: str, code: str | None) -> Any:
         url = f"{self.url}/values/{self.values()[raw]['id']}"

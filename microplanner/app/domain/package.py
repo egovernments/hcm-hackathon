@@ -11,7 +11,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-PACKAGE_VERSION = "2.2"  # 2.1: quality.outside_data. 2.2: where a site stands and if it is a camp
+# 2.1: quality.outside_data. 2.2: where a site stands and if it is a camp. 2.3: settlements.extras
+PACKAGE_VERSION = "2.3"
 
 Origin = Literal["file", "computed", "user"]
 
@@ -114,6 +115,7 @@ class Settlement(Place):
     served_by_id: str
     moved_by: str | None  # HCM user id; empty: the file says who serves it
     attributes: dict[str, Value]
+    extras: dict[str, Any]  # columns of the files the user keeps, by name; nothing is calculated from them
 
 
 class Geography(_Part):

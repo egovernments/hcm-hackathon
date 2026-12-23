@@ -22,6 +22,7 @@ CODE_PATTERN = r"^[A-Za-z0-9_.:-]+$"
 CODE_MAX = 64
 NAME_MAX = 200
 NOTE_MAX = 1000
+LABEL_MAX = 60
 Id = Annotated[str, Field(max_length=CODE_MAX, pattern=CODE_PATTERN)]
 Name = Annotated[str, Field(min_length=1, max_length=NAME_MAX)]
 Reason = Annotated[str, Field(min_length=1, max_length=NOTE_MAX)]
@@ -200,8 +201,10 @@ class MapSheet(BaseModel):
 
 class SetColumn(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    # A template field, "not_needed", "unmapped" or "personal_data". The current one again = tick it.
+    # A template field, "not_needed", "unmapped", "personal_data" or "extra_info". The same again: tick it.
     field: str = Field(max_length=CODE_MAX, pattern=CODE_PATTERN, examples=["population"])
+    # Only with "extra_info": the name to keep the column under. Empty: its header.
+    label: str | None = Field(default=None, max_length=LABEL_MAX, examples=["Storage"])
 
 
 class SetValue(BaseModel):
@@ -219,6 +222,7 @@ class ColumnMappingOut(_FromRow):
     column_letter: str
     header_text: str | None
     field: str
+    extra_label: str | None  # only with "extra_info"
     ai_field: str | None
     ai_confidence: float | None
     ai_reason: str | None
@@ -478,6 +482,7 @@ class LocationOut(_FromRow):
     located_in_id: str | None  # a site: the village it stands in
     is_temporary: bool  # a site: a camp for this campaign, not a health centre
     numbers: dict[str, NumberOut] = {}
+    extras: dict[str, Any] = {}  # columns of the files the user keeps; the plan does not use them
 
     @staticmethod
     def _joined(row: PlaceRow) -> dict[str, Any]:
@@ -486,6 +491,7 @@ class LocationOut(_FromRow):
             "site_name": row.site_name,
             "latitude": row.latitude,
             "longitude": row.longitude,
+            "extras": row.extras,
         }
 
     @classmethod

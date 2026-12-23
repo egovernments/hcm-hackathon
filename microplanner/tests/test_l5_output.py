@@ -45,7 +45,7 @@ def test_package_of_the_story(plan: Plan) -> None:
     MicroplanPackage.model_validate(package)  # the file can be read again
     header = package["header"]
     assert (header["package_version"], header["plan_version"], header["finalised_by"]) == (
-        "2.2",
+        "2.3",
         1,
         USER,
     )

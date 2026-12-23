@@ -24,6 +24,7 @@ from app.adapters.db.models import (
 )
 from app.core.errors import NotFoundError
 from app.services.mapping.sheets import plan_profile
+from app.services.planning.extras import Extras, extras_of
 from app.services.planning.rates import rate_rows
 from app.services.planning.store import as_number
 
@@ -73,6 +74,7 @@ class PlaceRow:
     latitude: float | None
     longitude: float | None
     values: list[LocationValue]
+    extras: Extras  # columns of the files the user keeps (Ch 4.3)
 
 
 @dataclass(frozen=True)
@@ -227,15 +229,13 @@ def place_detail(session: Session, microplan_id: str, location_id: str) -> Place
 
 def _with_values(session: Session, rows: Sequence[Row[Location, str, str, Any, Any]]) -> list[PlaceRow]:
     values: dict[str, list[LocationValue]] = defaultdict(list)
-    stmt = (
-        select(LocationValue)
-        .where(LocationValue.location_id.in_([row[0].id for row in rows]))
-        .order_by(LocationValue.field)
-    )
+    values_of = [row[0].id for row in rows]
+    stmt = select(LocationValue).where(LocationValue.location_id.in_(values_of)).order_by(LocationValue.field)
     for value in session.scalars(stmt, execution_options={"populate_existing": True}):
         values[value.location_id].append(value)
+    extras = extras_of(session, rows[0][0].microplan_id, values_of) if rows else {}
     return [
-        PlaceRow(place, parent, site, latitude, longitude, values[place.id])
+        PlaceRow(place, parent, site, latitude, longitude, values[place.id], extras.get(place.id, {}))
         for place, parent, site, latitude, longitude in rows
     ]
 

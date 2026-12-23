@@ -111,9 +111,10 @@ class _Pages:
     def villages(self) -> Rows:
         villages = self._p.geography.settlements
         measures, extra = self._measures(v.id for v in villages), _attributes(villages)
+        kept = list(dict.fromkeys(label for v in villages for label in v.extras))  # in the order of the files
         fixed = ["Health area", "Site", "Village", "HCM code", "Latitude", "Longitude"]
         return [
-            [*fixed, *_titles(measures), *map(_title, extra), "Notes"],
+            [*fixed, *_titles(measures), *map(_title, extra), *kept, "Notes"],
             *(
                 [
                     self._name(v.parent_id),
@@ -124,6 +125,7 @@ class _Pages:
                     v.longitude,
                     *self._numbers(v.id, measures),
                     *(v.attributes[f].value if f in v.attributes else None for f in extra),
+                    *(v.extras.get(label) for label in kept),
                     self._notes(v, moved=v.moved_by is not None),
                 ]
                 for v in villages

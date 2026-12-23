@@ -224,7 +224,8 @@ class MappingMethod(StrEnum):
 NOT_NEEDED = "not_needed"  # the user knows what it is and does not want it
 UNMAPPED = "unmapped"  # nothing fits
 PERSONAL_DATA = "personal_data"  # details of people: its cells are removed (D8)
-NOT_A_FIELD = (NOT_NEEDED, UNMAPPED, PERSONAL_DATA)
+EXTRA_INFO = "extra_info"  # not used by the plan, but kept under a name of the user
+NOT_A_FIELD = (NOT_NEEDED, UNMAPPED, PERSONAL_DATA, EXTRA_INFO)
 
 _USER_DECISION_CHECKS = (
     ("method <> 'user' OR confirmed_by IS NOT NULL", "user_is_known"),
@@ -244,8 +245,9 @@ class ColumnMapping(Base):
             "file_sheet_id",
             "field",
             unique=True,
-            postgresql_where=text("field NOT IN ('not_needed', 'unmapped', 'personal_data')"),
+            postgresql_where=text("field NOT IN ('not_needed', 'unmapped', 'personal_data', 'extra_info')"),
         ),
+        CheckConstraint("(field = 'extra_info') = (extra_label IS NOT NULL)", name="extra_info_has_label"),
         *(CheckConstraint(rule, name=name) for rule, name in _USER_DECISION_CHECKS),
     )
 
@@ -255,6 +257,7 @@ class ColumnMapping(Base):
     column_letter: Mapped[str] = mapped_column(Text)
     header_text: Mapped[str | None] = mapped_column(Text)  # empty: the column has cells but no header
     field: Mapped[str] = mapped_column(Text)  # the decision: a template field or one of NOT_A_FIELD
+    extra_label: Mapped[str | None] = mapped_column(Text)  # only with "extra_info": its name in the plan
     ai_field: Mapped[str | None] = mapped_column(Text)  # empty: the AI did not answer
     ai_confidence: Mapped[float | None] = mapped_column(Numeric(4, 3, asdecimal=False))  # 0-1
     ai_reason: Mapped[str | None] = mapped_column(Text)

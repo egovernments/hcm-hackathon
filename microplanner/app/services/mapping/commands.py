@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from sqlalchemy.orm import Session
 
 from app.adapters.db.models import (
+    EXTRA_INFO,
     NOT_A_FIELD,
     PERSONAL_DATA,
     UNMAPPED,
@@ -25,7 +26,7 @@ from app.core.errors import ConflictError, InvalidInputError, NotFoundError
 from app.domain.actor import Actor
 from app.domain.profile import Profile
 from app.services.history.change_log import record
-from app.services.mapping.matching import misfit
+from app.services.mapping.matching import looks_personal, misfit
 from app.services.mapping.personal_data import remove_cells, restore_cells
 from app.services.mapping.sheets import (
     columns_by_sheet,
@@ -63,6 +64,7 @@ def set_column(
     *,
     letter: str,
     field: str,
+    label: str | None = None,
     actor: Actor,
 ) -> None:
     """Tick a column (same ``field``) or give it another meaning.
@@ -70,6 +72,8 @@ def set_column(
     A field belongs to one column: the column that had it before becomes ``unmapped``. A change takes a
     confirmed sheet out of use until it is confirmed again. The caller then proposes codes for values that
     are new (:func:`app.services.mapping.propose.propose_values`).
+
+    ``label``: the name of a column that is only kept (``extra_info``). Empty: its name so far, or its header.
     """
     plan = lock_for_mapping(session, microplan_id)
     profile = plan_profile(session, plan)
@@ -79,6 +83,7 @@ def set_column(
     if column is None:
         raise NotFoundError(f"column {letter} of sheet {sheet_id!r} not found")
     _check_field(field, profile)
+    label = _extra_label(column, field, label, auto_accept=settings.column_auto_accept)
 
     before = column.field
     changed = field != before
@@ -100,9 +105,9 @@ def set_column(
             released.field = UNMAPPED
             _tick(released, actor, changed=True)
             session.flush()  # first free the field, then take it: one column per field
-        column.field = field
-        if field == PERSONAL_DATA:
-            remove_cells(session, sheet, [letter])
+    column.field, column.extra_label = field, label
+    if changed and field == PERSONAL_DATA:
+        remove_cells(session, sheet, [letter])
     _tick(column, actor, changed=changed)
     session.flush()
     if changed and sheet.status is not SheetStatus.PENDING:
@@ -121,8 +126,24 @@ def set_column(
         payload={
             "header_text": column.header_text,
             "released_column": released.column_letter if released else None,
+            "extra_label": label,
         },
     )
+
+
+def _extra_label(column: ColumnMapping, field: str, label: str | None, *, auto_accept: float) -> str | None:
+    """Details of people are never kept, whatever the user calls them (D8)."""
+    if field != EXTRA_INFO:
+        if label is not None:
+            raise InvalidInputError(f"only a column that is {EXTRA_INFO!r} has a label")
+        return None
+    sure = column.rule_field == PERSONAL_DATA and (column.rule_score or 0) >= auto_accept
+    name = " ".join((label or column.extra_label or column.header_text or "").split())
+    if sure or looks_personal(name):
+        raise InvalidInputError("this column looks like details of people, so it cannot be kept in the plan")
+    if not name:
+        raise InvalidInputError("give this column a name")
+    return name
 
 
 def _check_field(field: str, profile: Profile) -> None:

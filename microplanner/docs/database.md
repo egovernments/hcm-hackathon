@@ -622,7 +622,8 @@ The rows of `S1` are stored (Ch 3, moment A). Now the engine works out **what th
 | `file_sheet_id` | → `file_sheet.id` | S1 | |
 | `column_letter` | text | C | Matches the keys in `sheet_row.raw_cells` |
 | `header_text` | text | Village | As typed in the header row |
-| `field` | text | `settlement` | **The decision**: a template field, `personal_data`, `not_needed`, or `unmapped`. A field belongs to one column per sheet |
+| `field` | text | `settlement` | **The decision**: a template field, `extra_info`, `personal_data`, `not_needed`, or `unmapped`. A template field belongs to one column per sheet |
+| `extra_label` | text | *(empty)* | Only with `extra_info`: the name it is kept under, e.g. "Storage" |
 | `ai_field` | text | settlement | What the AI said (empty if the AI was not available) |
 | `ai_confidence` | numeric 0–1 | 0.97 | The AI's own confidence |
 | `ai_reason` | text | "Village is a settlement name" | Short reason, shown on the screen |
@@ -639,6 +640,7 @@ The possible values of `field`:
 | Value | Meaning | Example |
 |---|---|---|
 | a template field | This column feeds that field | Village → `settlement` |
+| `extra_info` | The plan has no use for it, but the user wants to keep it, under a name they choose (4.8b) | Net store |
 | `personal_data` | Names or phone numbers of people. The cells are removed (3.1) | Contact Person |
 | `not_needed` | Recognised, but deliberately not used. Chosen by the user | Cost |
 | `unmapped` | Nothing fits; the column is ignored | "Remarks" |
@@ -710,6 +712,16 @@ This is **not stored**: it's always worked out from `column_mapping` and the tem
 1. The row is updated: `field` = the new choice, `method = user`, `confirmed_by`, `confirmed_at`. If another column had that field, it becomes `unmapped`.
 2. If the sheet was already confirmed, it goes back to `pending`: its clean rows are cleared and its issues closed. The user confirms it again.
 3. The change is written to `change_log` (Ch 12).
+
+A new name for an `extra_info` column changes no number, so step 2 is left out.
+
+### 4.8b Extra information: columns the plan does not use
+
+A file often says more than a plan needs, e.g. where a village stores its nets. The user can keep such a column with `field = extra_info` and a name (`extra_label`, at most 60 characters; without a name its header is used). Several columns of a sheet can be kept.
+
+- It is **shown** with the village on the plan screen, in the package and on the Excel tab "Villages". It is **used nowhere**: no number, issue or check reads it.
+- It is not stored a second time. It is read from `sheet_row.raw_cells` when somebody looks at the plan.
+- **No data about people** (D8): a column that looks like names or phone numbers can't be kept, and a cell that holds a phone number or an e-mail address is left out.
 4. On confirm, Ch 3 moment B runs again on the stored rows. No need to re-read the file.
 
 Mapping a whole sheet again (e.g. with another header row) replaces all earlier choices for its columns. When a file is replaced by a newer one (Ch 2), its sheets leave the plan and their issues are closed.
@@ -2490,13 +2502,13 @@ Result: **passed** → `microplan.status = final`.
 
 #### What's inside the package (`format = package_json`)
 
-The structure is the same for every campaign (`app/domain/package.py`, version 2.2; new: a site has `located_in_id` and `is_temporary`). Campaign words appear only as codes, which `dictionary` explains.
+The structure is the same for every campaign (`app/domain/package.py`, version 2.3; new: a settlement has `extras`, the columns the user keeps (4.8b)). Campaign words appear only as codes, which `dictionary` explains.
 
 | Section | Holds | From |
 |---|---|---|
 | `header` | Plan id and name, version, tenant, template + version, area, who made it final, the last change in it, the headline totals | Ch 1, 13 |
 | `dictionary` | Every measure, field, unit and code used | template |
-| `geography` | Areas, sites (with the villages each serves), settlements with HCM codes, points, who added or moved them, and what isn't a measure (terrain, vehicle) | Ch 7, 8 |
+| `geography` | Areas, sites (with the villages each serves), settlements with HCM codes, points, who added or moved them, the extra information of a village (4.8b), and what isn't a measure (terrain, vehicle) | Ch 7, 8 |
 | `strategy` | Rates and formulas | Ch 9 + template |
 | `results` | Every number per place by section (targets, commodities, workforce, logistics), with `origin` (file / computed / user), the reason, and the file's own value if another one won | Ch 8 |
 | `quality` | Score, coverage, the integrity run, all issues and their decisions, and the outside sources with year and licence (`outside_data`, new in 2.1) | Ch 10, 11, 13 |
@@ -2506,7 +2518,7 @@ The structure is the same for every campaign (`app/domain/package.py`, version 2
 - **`score`** is the share of villages and sites that no open warning names. A warning about the whole plan (e.g. `file_rate_differs`) doesn't lower it; the Excel summary also shows the number of open warnings.
 - **No data about people:** only cells of columns that feed the plan are copied, and users are ids (D8).
 
-The **Excel file** is made from the package, so the two can't differ. Tabs: Summary, Sites, Villages (with a note where a user changed something), Rates, Issues, Checks, Outside data.
+The **Excel file** is made from the package, so the two can't differ. Tabs: Summary, Sites, Villages (with the extra information, and a note where a user changed something), Rates, Issues, Checks, Outside data.
 
 #### Columns
 
