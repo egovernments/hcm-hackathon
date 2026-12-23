@@ -2,7 +2,7 @@
 // Only the last job sees anything about campaigns in the calendar, and never their names or whose they are.
 //   createReader      reads a question. lib/ask.js checks the form, and our own rules write the answer.
 //   createQueryWriter writes a query for a question that no step can answer. lib/search.js runs it, and Claude never sees what it finds.
-//   createPlanReader  reads a plan that a partner pastes or uploads. A person checks every row before it is published.
+//   createPlanReader  reads a plan that a partner uploads as Word or PDF. A person checks every row before it is published.
 //   createKindReader  works out the kind of work for a campaign type that lib/workers.js does not know. A coordinator checks who is listed, and Claude never sees a worker.
 //   createAdviser     writes the suggestion about merging two campaigns, from facts that lib/advice.js lists and then checks.
 import Anthropic from "@anthropic-ai/sdk";
@@ -237,7 +237,7 @@ ${[...states].map(([state, list]) => `${state}: ${list.map((d) => (count(d.name)
 
 /** Takes {text} or {pdf}. Returns {campaigns, more} as Claude filled it in, for the app to check. */
 export const createPlanReader = ({ key = process.env.ANTHROPIC_API_KEY, client = connect(key) } = {}) => async ({ text, pdf, today, districts }) => {
-  if (pdf && isOpenRouter(key)) throw new PlanTooLong("PDF files cannot be read on this server. Paste the text of your plan instead.");
+  if (pdf && isOpenRouter(key)) throw new PlanTooLong("PDF files cannot be read on this server. Save your plan as Word, Excel or CSV instead.");
   const weekday = new Intl.DateTimeFormat("en-GB", { weekday: "long", timeZone: "UTC" }).format(new Date(today));
   const request = {
     model: "claude-opus-5-6",
@@ -248,7 +248,7 @@ export const createPlanReader = ({ key = process.env.ANTHROPIC_API_KEY, client =
     ] }],
   };
   // The size of a PDF says little about its length, and length is what costs
-  if (pdf && (await client.beta.messages.countTokens(request)).input_tokens > MAX_PLAN_TOKENS) throw new PlanTooLong("This PDF is too long. Send only the pages that list your campaigns, or paste that part.");
+  if (pdf && (await client.beta.messages.countTokens(request)).input_tokens > MAX_PLAN_TOKENS) throw new PlanTooLong("This PDF is too long. Send only the pages that list your campaigns.");
   const response = await client.beta.messages.create({
     ...request,
     ...(isOpenRouter(key) ? { max_tokens: 4000 } : { max_tokens: 16000, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" }),
