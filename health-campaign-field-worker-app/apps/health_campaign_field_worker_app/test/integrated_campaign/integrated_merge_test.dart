@@ -291,6 +291,82 @@ void main() {
     });
   });
 
+  group('when the head is removed from a family in merged campaigns', () {
+    late FakeIntegratedDataSource data;
+    late IntegratedVisitService service;
+
+    setUp(() {
+      data = FakeIntegratedDataSource()
+        ..addHousehold(
+          'HH-1',
+          village: 'RAMPUR',
+          memberCount: 4,
+          people: [
+            (
+              id: 'IND-MOTHER',
+              name: 'Sunita',
+              dob: '01/05/1996',
+              gender: Gender.female
+            ),
+            (
+              id: 'IND-CHILD',
+              name: 'Ravi',
+              dob: '30/11/2024',
+              gender: Gender.male
+            ),
+          ],
+        );
+      // Nutrition first, so Bed nets belong to the second campaign read.
+      service = IntegratedVisitService(
+        config: IntegratedMerge.merge([nutrition, malaria], lists()).config,
+        data: data,
+        context: const IntegratedContext(
+          projectId: 'P-NUTRITION',
+          tenantId: 'mz',
+          userUuid: 'USER-ASHA',
+          beneficiaryType: BeneficiaryType.individual,
+          boundaryCode: 'RAMPUR',
+        ),
+        clock: () => DateTime(2027, 2, 1, 10),
+      );
+    });
+
+    test('nets given under the second campaign are not offered again',
+        () async {
+      await service.ensureEnrolled((await service.loadHousehold('HH-1'))!);
+      final before = (await service.loadHousehold('HH-1'))!;
+      final nets =
+          before.lines.firstWhere((l) => l.intervention.code == 'BEDNET');
+      await service.recordDelivery(
+        before,
+        nets,
+        DeliveryEntry(quantities: {
+          for (final p in nets.products) p.productVariantId: p.quantity,
+        }),
+      );
+      expect(data.taskRecords.single.projectId, 'P-MALARIA');
+
+      // The mother leaves the family: her membership and both enrolments go.
+      final member = data.members
+          .indexWhere((m) => m.individualClientReferenceId == 'IND-MOTHER');
+      data.members[member] = data.members[member].copyWith(isDeleted: true);
+      for (var i = 0; i < data.enrolmentRecords.length; i++) {
+        final enrolment = data.enrolmentRecords[i];
+        if (enrolment.beneficiaryClientReferenceId == 'IND-MOTHER') {
+          data.enrolmentRecords[i] = enrolment.copyWith(isDeleted: true);
+        }
+      }
+
+      final after = (await service.loadHousehold('HH-1'))!;
+      expect(after.planned.members.map((m) => m.id),
+          isNot(contains('IND-MOTHER')));
+      expect(
+        after.lines.firstWhere((l) => l.intervention.code == 'BEDNET').status,
+        VisitLineStatus.done,
+      );
+    });
+  });
+
   group('what the project list offers', () {
     test('campaigns of the same locality are offered merged', () {
       final groups = IntegratedMerge.groups([malaria, elsewhere, nutrition]);
