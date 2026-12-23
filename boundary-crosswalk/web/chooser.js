@@ -1,17 +1,30 @@
 // Choosing areas: pick a map, drill down level by level, search within a level.
-// Each chosen area is a chip with its own colour and pattern.
+// Each chosen area is a chip with its own colour and pattern. The question being asked
+// decides how many areas are needed and what the button does.
 
 import { call } from "./api.js";
 import { byId, clear, el, swatch } from "./dom.js";
 import { areaName, levelName, plural, treeName } from "./logic.js";
-import { choose, isChosen, onChange, state, unchoose } from "./state.js";
+import { choose, isChosen, leafLevel, onChange, setTool, state, unchoose } from "./state.js";
 
 let tree = null;
 let parent = null; // { code, path } or null at the top of the map
 let page = null;
 
+const ASK = {
+  compare: { button: "Compare these areas", needs: 2, help: (max) => `Choose two or more areas, up to ${max}. They can come from different maps.` },
+  translate: { button: "Restate this area", needs: 1, help: () => "Choose one area, then the map and level to restate it in. The first area chosen is used." },
+  footprint: { button: "Show where it worked", needs: 1, help: () => "Choose one campaign from the Campaigns tab. The first one chosen is used." },
+  locate: { button: "Find this place", needs: 1, help: () => "Choose one area. The first area chosen is looked up in every map." },
+};
+
 function meta(hierarchyType, level) {
   return `${treeName(state.names, hierarchyType)} · ${levelName(state.names, level)}`;
+}
+
+function sizeOf(child) {
+  const noun = levelName(state.names, leafLevel(tree)).toLowerCase() || "unit";
+  return plural(child.leafUnits, noun);
 }
 
 function areaRow(child) {
@@ -19,21 +32,20 @@ function areaRow(child) {
   const name = areaName(state.names, child.code);
   const level = levelName(state.names, child.boundaryType);
   const taken = isChosen(subject);
-  const add = el("button", {
-    className: "small",
-    text: taken ? "Chosen" : "Choose",
-    attributes: { type: "button", "aria-label": `${taken ? "Already chosen" : "Choose"}: ${name}` },
-  });
+  const add = el("button", { className: "small", text: taken ? "Chosen" : "Choose", attributes: { type: "button", "aria-label": `${taken ? "Already chosen" : "Choose"}: ${name}` } });
   add.disabled = taken || state.chosen.length >= state.maxSubjects;
   add.addEventListener("click", () => choose(subject, name, meta(tree, child.boundaryType)));
-  const parts = [el("span", { className: "row-name", text: name }), el("span", { className: "row-meta", text: `${level} · ${plural(child.leafUnits, "unit")}` })];
+  const detail = child.hasChildren ? `${level} · ${sizeOf(child)}` : level;
   const actions = [add];
   if (child.hasChildren) {
     const open = el("button", { className: "small quiet", text: "Open", attributes: { type: "button", "aria-label": `Open ${name} to see what is inside` } });
     open.addEventListener("click", () => show(child.code));
     actions.push(open);
   }
-  return el("li", { className: "row" }, [el("div", { className: "row-text" }, parts), el("div", { className: "row-actions" }, actions)]);
+  return el("li", { className: "row" }, [
+    el("div", { className: "row-text" }, [el("span", { className: "row-name", text: name }), el("span", { className: "row-meta", text: detail })]),
+    el("div", { className: "row-actions" }, actions),
+  ]);
 }
 
 function drawRows() {
@@ -77,9 +89,16 @@ async function show(code) {
     return;
   }
   parent = page.parent;
-  state.leafLevel[tree] = page.levels[page.levels.length - 1];
+  state.levels[tree] = page.levels;
   drawCrumbs();
   drawRows();
+}
+
+function simpleRow(name, detail, button) {
+  return el("li", { className: "row" }, [
+    el("div", { className: "row-text" }, [el("span", { className: "row-name", text: name }), el("span", { className: "row-meta", text: detail })]),
+    el("div", { className: "row-actions" }, [button]),
+  ]);
 }
 
 function drawChips() {
@@ -91,21 +110,22 @@ function drawChips() {
       el("li", { className: "chip" }, [swatch(position), el("span", { className: "chip-text" }, [el("span", { className: "chip-name", text: item.name }), el("span", { className: "chip-meta", text: item.meta })]), remove]),
     );
   });
+  const ask = ASK[state.tool];
   const count = state.chosen.length;
-  byId("chooser-help").textContent =
-    count === 0
-      ? `Choose two or more areas, up to ${state.maxSubjects}. They can come from different maps.`
-      : count === 1
-        ? "Choose at least one more area to compare it with."
-        : `${count} areas chosen. You can add up to ${state.maxSubjects}.`;
-  byId("compare").disabled = count < 2;
+  let help = ask.help(state.maxSubjects);
+  if (state.tool === "compare" && count === 1) help = "Choose at least one more area to compare it with.";
+  if (state.tool === "compare" && count > 1) help = `${count} areas chosen. You can add up to ${state.maxSubjects}.`;
+  byId("chooser-help").textContent = help;
+  byId("compare").textContent = ask.button;
+  byId("compare").disabled = count < ask.needs;
+  byId("target").hidden = state.tool !== "translate";
   const recent = state.recent.filter((item) => !state.chosen.some((chosen) => chosen.key === item.key));
   byId("recent").hidden = recent.length === 0;
   const list = clear(byId("recent-rows"));
   recent.forEach((item) => {
     const again = el("button", { className: "small", text: "Choose again", attributes: { type: "button", "aria-label": `Choose again: ${item.name}` } });
     again.addEventListener("click", () => choose(item.subject, item.name, item.meta));
-    list.append(el("li", { className: "row" }, [el("div", { className: "row-text" }, [el("span", { className: "row-name", text: item.name }), el("span", { className: "row-meta", text: item.meta })]), el("div", { className: "row-actions" }, [again])]));
+    list.append(simpleRow(item.name, item.meta, again));
   });
 }
 
@@ -120,38 +140,75 @@ function drawCampaigns() {
     const add = el("button", { className: "small", text: taken ? "Chosen" : "Choose", attributes: { type: "button", "aria-label": `${taken ? "Already chosen" : "Choose"}: ${projects[id]}` } });
     add.disabled = taken || state.chosen.length >= state.maxSubjects;
     add.addEventListener("click", () => choose(subject, projects[id], "Campaign"));
-    list.append(el("li", { className: "row" }, [el("div", { className: "row-text" }, [el("span", { className: "row-name", text: projects[id] }), el("span", { className: "row-meta", text: "Campaign, with its dates" })]), el("div", { className: "row-actions" }, [add])]));
+    list.append(simpleRow(projects[id], "Campaign, with its dates", add));
   });
 }
 
 function tabs() {
   const pairs = [["tab-map", "panel-map"], ["tab-campaigns", "panel-campaigns"]];
-  function select(index) {
+  function select(index, focus) {
     pairs.forEach(([tab, panel], position) => {
       const on = position === index;
       byId(tab).setAttribute("aria-selected", String(on));
       byId(tab).tabIndex = on ? 0 : -1;
       byId(panel).hidden = !on;
     });
-    byId(pairs[index][0]).focus();
+    if (focus) byId(pairs[index][0]).focus();
   }
   pairs.forEach(([tab], index) => {
-    byId(tab).addEventListener("click", () => select(index));
+    byId(tab).addEventListener("click", () => select(index, false));
     byId(tab).addEventListener("keydown", (event) => {
-      if (event.key === "ArrowRight" || event.key === "ArrowLeft") select((index + 1) % pairs.length);
+      if (event.key === "ArrowRight" || event.key === "ArrowLeft") select((index + 1) % pairs.length, true);
     });
   });
+  return select;
+}
+
+// The levels of the map an area is restated in, lowest levels left out when they are the leaves.
+export async function fillTargetLevels(wanted) {
+  const target = byId("target-tree").value;
+  if (!state.levels[target]) {
+    try {
+      state.levels[target] = (await call("/browse", { tenantId: state.tenant.id, hierarchyType: target, limit: 1 })).levels;
+    } catch {
+      state.levels[target] = [];
+    }
+  }
+  const levels = state.levels[target].slice(1);
+  const select = clear(byId("target-level"));
+  levels.forEach((level) => select.append(el("option", { text: levelName(state.names, level), attributes: { value: level } })));
+  const fallback = levels[Math.max(0, levels.length - 2)];
+  select.value = levels.includes(wanted) ? wanted : fallback || "";
+}
+
+export function selectTool(tool) {
+  const radio = document.querySelector(`#ask input[value="${tool}"]`);
+  if (radio) radio.checked = true;
+  setTool(tool);
 }
 
 export async function startChooser(trees) {
+  state.trees = trees;
   const select = clear(byId("tree"));
-  trees.forEach((name) => select.append(el("option", { text: treeName(state.names, name), attributes: { value: name } })));
+  const target = clear(byId("target-tree"));
+  trees.forEach((name) => {
+    select.append(el("option", { text: treeName(state.names, name), attributes: { value: name } }));
+    target.append(el("option", { text: treeName(state.names, name), attributes: { value: name } }));
+  });
+  if (trees[1]) target.value = trees[1];
   select.addEventListener("change", () => {
     tree = select.value;
     show(null);
   });
+  target.addEventListener("change", () => fillTargetLevels());
   byId("search").addEventListener("input", drawRows);
-  tabs();
+  const selectTab = tabs();
+  document.querySelectorAll('#ask input[name="ask"]').forEach((radio) => {
+    radio.addEventListener("change", () => {
+      setTool(radio.value);
+      if (radio.value === "footprint" && !byId("tab-campaigns").hidden) selectTab(1, false);
+    });
+  });
   onChange(() => {
     drawChips();
     if (page) drawRows();
@@ -160,5 +217,5 @@ export async function startChooser(trees) {
   drawChips();
   drawCampaigns();
   tree = trees[0];
-  await show(null);
+  await Promise.all([show(null), fillTargetLevels()]);
 }

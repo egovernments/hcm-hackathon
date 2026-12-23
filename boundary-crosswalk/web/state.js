@@ -3,7 +3,10 @@
 export const state = {
   tenant: null, // { id, kind, ... }
   names: null, // display names for a seed tenant; null where only codes are known
-  leafLevel: {}, // hierarchy type -> its lowest level
+  levels: {}, // hierarchy type -> its levels, top to bottom
+  trees: [], // the tenant's hierarchy types
+  campaignTrees: {}, // campaign id -> the map it was planned in
+  tool: "compare", // which question is being asked
   maxSubjects: 12,
   chosen: [], // { key, subject, name, meta }
   recent: [],
@@ -51,4 +54,15 @@ export function setChosen(items) {
 
 export function positionOf(key) {
   return state.chosen.findIndex((item) => item.key === key);
+}
+
+// The name of a map's smallest unit, as the level is called: "Village", or "unit" when unknown.
+export function leafLevel(hierarchyType) {
+  const levels = state.levels[hierarchyType] || [];
+  return levels[levels.length - 1] || "";
+}
+
+export function setTool(tool) {
+  state.tool = tool;
+  changed();
 }
