@@ -616,3 +616,6 @@ main {
 .site-place {
   max-width: 520px;
 }
+.rows-note {
+  padding: 12px;
+}

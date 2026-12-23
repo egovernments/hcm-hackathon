@@ -44,11 +44,10 @@ export function RowsPreview({ planId, sheetId }: { planId: string; sheetId: stri
           ))}
         </tbody>
       </table>
-      {rows.data.next_after !== null && (
-        <p className="muted small" style={{ padding: 12 }}>
-          First {rows.data.rows.length} of {rows.data.total_rows} rows.
-        </p>
-      )}
+      <p className="muted small flush rows-note">
+        {rows.data.next_after !== null && `First ${rows.data.rows.length} of ${rows.data.total_rows} rows. `}
+        Cells that look like names, phone numbers or e-mail addresses are not shown: they are never kept with the plan.
+      </p>
     </div>
   );
 }

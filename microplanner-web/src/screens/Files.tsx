@@ -17,6 +17,18 @@ export function Files({ plan, onChange }: { plan: Microplan; onChange: () => Pro
   const [preview, setPreview] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
 
+  /** A new version of a file already here: the old one stays in the history, its sheets are read again. */
+  const replace = async (old: UploadedFile, file: File) => {
+    const done = await upload.run(async () => {
+      setProgress(`Replacing ${old.original_name} with ${file.name}…`);
+      return api.upload(plan.id, file, old.id);
+    });
+    setProgress(null);
+    if (done) setPreview(null);
+    await files.reload();
+    await onChange();
+  };
+
   const send = async (list: FileList | null) => {
     if (!list?.length) return;
     await upload.run(async () => {
@@ -78,7 +90,15 @@ export function Files({ plan, onChange }: { plan: Microplan; onChange: () => Pro
           <div className="stack" style={{ marginTop: 24 }}>
             <h2>{plural(current.length, "file")}</h2>
             {current.map((f) => (
-              <FileCard key={f.id} file={f} onPreview={setPreview} previewId={preview} plan={plan} />
+              <FileCard
+                key={f.id}
+                file={f}
+                onPreview={setPreview}
+                previewId={preview}
+                plan={plan}
+                busy={upload.busy}
+                onReplace={(file) => replace(f, file)}
+              />
             ))}
           </div>
         )}
@@ -112,13 +132,18 @@ function FileCard({
   plan,
   previewId,
   onPreview,
+  busy,
+  onReplace,
 }: {
   file: UploadedFile;
   plan: Microplan;
   previewId: string | null;
   onPreview: (id: string | null) => void;
+  busy: boolean;
+  onReplace: (file: File) => Promise<void>;
 }) {
   const failed = file.status === "failed";
+  const picker = useRef<HTMLInputElement>(null);
   return (
     <div className="c pad">
       <div className="row">
@@ -126,6 +151,21 @@ function FileCard({
         {failed ? <Chip tone="red">Could not open</Chip> : <Chip tone="green">Opened</Chip>}
         {file.duplicate_of_file_id && <Chip tone="amber">Same as a file already here</Chip>}
         <span className="muted small">{(file.size_bytes / 1024).toFixed(1)} KB</span>
+        <input
+          ref={picker}
+          type="file"
+          accept={ACCEPT}
+          hidden
+          aria-label={`New version of ${file.original_name}`}
+          onChange={(e) => {
+            const next = e.target.files?.[0];
+            e.target.value = ""; // the same file can be chosen again
+            if (next) void onReplace(next);
+          }}
+        />
+        <button className="q small" disabled={busy} onClick={() => picker.current?.click()}>
+          Replace this file
+        </button>
       </div>
       {failed && <p className="note err gap-above">{file.error_message}</p>}
       {file.sheets.map((s) => (
@@ -136,14 +176,10 @@ function FileCard({
             </span>
             {s.status === "ignored" && <Chip>Left out{s.ignore_reason ? `: ${s.ignore_reason}` : ""}</Chip>}
             {s.status === "used" && <Chip tone="green">In use</Chip>}
-            {/* Raw rows still hold personal-data cells until the sheet is mapped (they are removed then). */}
-            {s.header_row_number !== null ? (
-              <button className="q" onClick={() => onPreview(previewId === s.id ? null : s.id)}>
-                {previewId === s.id ? "Hide rows" : "See rows"}
-              </button>
-            ) : (
-              <span className="muted small">Rows can be seen once the file is read</span>
-            )}
+            {/* The API leaves out cells that look like personal data, also before the sheet is mapped. */}
+            <button className="q" onClick={() => onPreview(previewId === s.id ? null : s.id)}>
+              {previewId === s.id ? "Hide rows" : "See rows"}
+            </button>
           </div>
           {previewId === s.id && <RowsPreview planId={plan.id} sheetId={s.id} />}
         </div>
