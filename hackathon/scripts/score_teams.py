@@ -19,10 +19,17 @@ HACK, DOCS = ROOT / "hackathon", ROOT / "docs"
 REPO = os.environ.get("PULSE_REPO", "egovernments/hcm-hackathon")
 BASE = "main"
 # Agreed rubric, 22 Dec 2026.
-AREAS = [("code_quality", 20, "code quality"), ("builds", 15, "builds"),
-         ("security", 20, "security & privacy"), ("reusability", 15, "reusability"),
-         ("commit_quality", 10, "commit quality"), ("hygiene", 10, "hygiene"),
-         ("progress", 10, "steady progress")]
+# The fourth field is the bar caption on the leaderboard. It ships inside
+# scores.json so the dashboard never keeps its own copy of these keys — an
+# earlier version did, and six of the seven bars silently rendered empty
+# after the rubric changed under it.
+AREAS = [("code_quality", 20, "code quality", "quality"),
+         ("builds", 15, "builds", "ci"),
+         ("security", 20, "security & privacy", "security"),
+         ("reusability", 15, "reusability", "reuse"),
+         ("commit_quality", 10, "commit quality", "commits"),
+         ("hygiene", 10, "hygiene", "hygiene"),
+         ("progress", 10, "steady progress", "pace")]
 MIN_COMMITS = 5          # agreed bar: "5 commits + 1 build"
 # Kickoff, 10:00 IST on 22 Dec. Steady progress is measured against this.
 START = datetime(2026, 12, 22, 4, 30, tzinfo=timezone.utc)
@@ -282,8 +289,6 @@ def score_team(slug, name, usecase):
     # Unearnable points are simply not earned. Nothing is deducted, so
     # adopting CI is purely additive and can still only help.
     total = sum(a["score"] for a in areas.values())
-    attainable = sum(w for k, w, _ in AREAS
-                     if areas.get(k, {}).get("max") or k == "builds")
     attainable = sum(a["max"] for a in areas.values())
     counted = sum(1 for a in areas.values() if a["max"])
 
@@ -294,7 +299,7 @@ def score_team(slug, name, usecase):
         "ranked": ranked, "total": total if ranked else None,
         "areas": areas, "flags": flags,
         "counted_areas": counted, "total_areas": len(AREAS),
-        "attainable": attainable, "rubric_max": sum(w for _, w, _ in AREAS),
+        "attainable": attainable, "rubric_max": sum(w for _, w, _, _ in AREAS),
         "next": [{"do": d, "worth": w}
                  for d, w in sorted(tips, key=lambda x: -x[1])[:3] if w > 0],
         "stats": {"commits": len(commits), "files": len(authored), "added": adds},
@@ -320,6 +325,7 @@ def main():
     (DOCS / "scores.json").write_text(json.dumps({
         "generated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "repo": REPO, "base": BASE, "min_commits": MIN_COMMITS,
+        "rubric": [{"key": k, "label": short, "max": w} for k, w, _, short in AREAS],
         "teams": out,
     }, separators=(",", ":")))
     print(f"  wrote docs/scores.json — {len(ranked)} ranked, {len(out)-len(ranked)} unranked")

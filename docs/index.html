@@ -77,12 +77,12 @@ ul,ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:
 .lb .tot{font-family:var(--mono);font-weight:850;font-size:20px;
  font-variant-numeric:tabular-nums}
 .lb .tot small{font-size:.5em;opacity:.55;font-weight:700}
-.bars{display:flex;gap:8px;flex:none;margin-right:14px}
-.bars div{width:50px}
+.bars{display:flex;gap:6px;flex:none;margin-right:12px}
+.bars div{width:42px}
 .bars span{display:block;height:7px;background:currentColor;border-radius:2px;opacity:.28}
 .bars i{display:block;height:7px;background:currentColor;border-radius:2px;margin-top:-7px}
-.bars em{display:block;font-size:8.5px;font-style:normal;opacity:.7;margin-top:3px;
- text-align:center;text-transform:uppercase;letter-spacing:.04em}
+.bars em{display:block;font-size:8px;font-style:normal;opacity:.7;margin-top:3px;
+ text-align:center;text-transform:uppercase;letter-spacing:.01em}
 .lb .flag{font-size:11px;font-weight:800;color:var(--hot);white-space:nowrap}
 .unranked{border-style:dashed;opacity:.7;font-size:12.5px}
 .lb.shared{background:transparent;border-style:dashed;font-size:12.5px;opacity:.85}
@@ -168,11 +168,11 @@ body.tv .lb .nm{font-size:calc(1.75*var(--u))}
 body.tv .lb .next{font-size:calc(1.05*var(--u))}
 body.tv .lb .tot{font-size:calc(2.4*var(--u))}
 body.tv .lb .logo{width:calc(2.6*var(--u));height:calc(2.6*var(--u))}
-body.tv .bars{gap:calc(.5*var(--u));margin-right:calc(.9*var(--u))}
-body.tv .bars div{width:calc(4.2*var(--u))}
+body.tv .bars{gap:calc(.4*var(--u));margin-right:calc(.9*var(--u))}
+body.tv .bars div{width:calc(3.4*var(--u))}
 body.tv .bars span,body.tv .bars i{height:calc(.5*var(--u))}
 body.tv .bars i{margin-top:calc(-.5*var(--u))}
-body.tv .bars em{font-size:calc(.62*var(--u))}
+body.tv .bars em{font-size:calc(.56*var(--u))}
 body.tv .unranked{font-size:calc(1.1*var(--u))}
 body.tv.show-board #list,body.tv.show-board #h-teams{display:none}
 body.tv:not(.show-board) #board,body.tv:not(.show-board) #h-board{display:none}
@@ -274,8 +274,12 @@ function tier(iso){
 const LABEL = {live:"coding now", recent:"just pushed", earlier:"earlier today", quiet:"quiet"};
 
 let data = null, scores = null, fetchedAt = 0;
-const AREAS = [["hygiene","hygiene"],["craft","craft"],["platform","platform"],
-               ["delivery","ci bonus"]];
+// The rubric travels with the scores, so the bars always match whatever
+// score_teams.py measured. The fallback keeps a team's own area keys showing
+// if an older scores.json is still cached.
+const rubricOf = s => s.rubric ||
+  Object.keys(((s.teams || []).find(t => t.areas) || {}).areas || {})
+        .map(k => ({key:k, label:k.replace(/_/g, " ")}));
 
 // Runs every second. Only rewrites the clock, progress bar and status —
 // rebuilding the team rows at 1Hz would flicker and drop hover tooltips.
@@ -383,7 +387,7 @@ function render(){
      only commits from listed members are counted.
      How scoring works:
      <a href="${repoUrl}/blob/main/hackathon/README.md#quality-leaderboard">the rubric</a>.<br>
-     Each bar is ${data.bucket_hours} hours across the 3 days. All branches scanned
+     Each bar is ${data.bucket_hours} hour${data.bucket_hours === 1 ? "" : "s"} across the 3 days. All branches scanned
      (${data.branches_scanned}). Bot commits ignored. Page refreshes every minute ·
      <a href="${repoUrl}">${esc(data.repo)}</a>
      · data built ${esc(ago(data.generated))}`;
@@ -409,9 +413,10 @@ function renderBoard(){
                        .filter(([,c]) => ranked.length > 1 && c === ranked.length)
                        .map(([d]) => d);
   const sharedSet = new Set(shared);
+  const rubric = rubricOf(scores);
 
   const rows = ranked.map(t => {
-    const bars = AREAS.map(([k,label]) => {
+    const bars = rubric.map(({key:k, label}) => {
       const a = t.areas[k] || {score:0,max:0};
       const pct = a.max ? Math.round(100*a.score/a.max) : 0;
       const title = a.max ? `${label}: ${a.score}/${a.max} — ${a.note||""}`
