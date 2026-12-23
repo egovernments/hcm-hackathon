@@ -44,7 +44,7 @@ A token lasts 10 minutes (the access policy's limit). A sign-in lasts up to 10 h
 | Tool | Client | Comes back to | Its token also works at |
 |---|---|---|---|
 | Superset | `superset` | `8517/oauth-authorized/<TENANT>` | bridge, storage |
-| App and trial screens | `app` | `/auth/callback` on 8510 to 8513, 8518, 8540 | share, bridge, storage, writer |
+| Reports app and report setup | `app` | `/auth/callback` on 8518 and 8540 | share, bridge, storage, writer |
 | Share | `share` | `8515/auth/callback` | bridge, storage, writer |
 | Bridge | `bridge` | `8521/auth/callback` | storage |
 | Storage | `storage` | `/auth/callback` on 8523 and 8528 | - |

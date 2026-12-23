@@ -26,7 +26,7 @@ Ask for a campaign report in plain words, check how each number was counted, cha
 
 **Try it in nine steps:** [SUBMISSION.md](SUBMISSION.md). **What happens to data:** [PRIVACY.md](PRIVACY.md).
 
-How the parts fit: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The agentic AI layer: [docs/AGENTIC-LAYER.md](docs/AGENTIC-LAYER.md). What our three earlier prototypes taught us: [docs/product/PROTOTYPES.md](docs/product/PROTOTYPES.md); their code is not here.
+How the parts fit: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The agentic AI layer: [docs/AGENTIC-LAYER.md](docs/AGENTIC-LAYER.md).
 
 ## What you can run
 
