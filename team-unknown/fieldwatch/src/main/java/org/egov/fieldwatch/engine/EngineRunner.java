@@ -16,6 +16,7 @@ import org.egov.fieldwatch.checks.RunContext;
 import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.egov.fieldwatch.config.TuningProperties;
 import org.egov.fieldwatch.store.CaseStore;
+import org.egov.fieldwatch.store.DemoTeam;
 import org.egov.fieldwatch.store.FindingStore;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -33,6 +34,7 @@ public class EngineRunner {
     private final FindingStore store;
     private final CaseStore cases;
     private final DemoSupervisors demo;
+    private final DemoTeam team;
     /** Rest after a failed read, because all teams share that database. */
     Duration pause;
     /** A check that failed goes last in the next run, so one slow read cannot keep the others waiting. */
@@ -43,7 +45,7 @@ public class EngineRunner {
     private volatile String state = "not_configured";
 
     EngineRunner(FieldWatchProperties properties, DeliverySource source, HcmDatabase hcm, CampaignDay day, RuleBook rules,
-                 FindingStore store, CaseStore cases, DemoSupervisors demo, TuningProperties tuning) {
+                 FindingStore store, CaseStore cases, DemoSupervisors demo, DemoTeam team, TuningProperties tuning) {
         this.properties = properties;
         this.pause = tuning.engine().retryAfterFailure();
         this.source = source;
@@ -53,6 +55,7 @@ public class EngineRunner {
         this.store = store;
         this.cases = cases;
         this.demo = demo;
+        this.team = team;
     }
 
     public String state() {
@@ -95,7 +98,7 @@ public class EngineRunner {
         List<Rule> order = active.stream().sorted(Comparator.comparing(r -> failedAt.getOrDefault(r.id(), Instant.MIN))).toList();
         for (Rule rule : order) {
             try {
-                List<Finding> findings = rules.run(rule, context);
+                List<Finding> findings = team.only(rules.run(rule, context));
                 long created = findings.stream().filter(f -> store.save(f, now)).count();
                 failedAt.remove(rule.id());
                 log.info("{} at {}: {} findings, {} new flags", rule.id(), now, findings.size(), created);

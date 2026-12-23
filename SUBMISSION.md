@@ -24,8 +24,8 @@ A field supervisor who looks after many health workers in one area. Today unusua
 
 | Item | Value |
 |---|---|
-| Address | Dashboard: `https://fieldwatch-ui-unknown.hack.digit.org`, sign in with the test login below. Engine API: host `fieldwatch-engine-unknown.hack.digit.org`, open it over HTTPS. Every call is listed at `/docs`; `/health` shows `"data":"ready"` once the day has loaded |
-| Test login | User `tester`, password `fw-demo-a83a52db`. A demo field supervisor for one block: sign in with `POST /api/login`, or in `/docs` with Authorize after signing in. A demo user, not a real person: the flags come from a real, anonymised campaign day, and worker ids are hashed. This public login is never locked; every other one is |
+| Address | Dashboard: `https://fieldwatch-ui-unknown.hack.digit.org`, sign in with the test login below. Engine API: host `fieldwatch-unknown.hack.digit.org`, open it over HTTPS. Every call is listed at `/docs`; `/health` shows `"data":"ready"` once the day has loaded |
+| Test login | User `tester`, password `fw-demo-a83a52db`. A demo supervisor of one health facility: sign in with `POST /api/login`, or in `/docs` with Authorize after signing in. A demo user, not a real person: the flags come from a real, anonymised campaign day, and worker ids are hashed. This public login is never locked; every other one is |
 | Walk the journey | In `/docs`: `POST /api/login` with `{"user_id": "tester", "password": "..."}`, then choose Authorize and paste the `token` from the answer (outside `/docs`, send it as `Authorization: Bearer <token>`). Next `GET /api/flags?status=NEW`, `GET /api/flags/{id}`, and `POST /api/flags/{id}/transition` four times with the actions `START_REVIEW`, `CONFIRM`, `RECORD_ACTION` and `CLOSE`. `/docs` has a ready example for each step. Send the flag's current `row_version` each time: 1 for a new flag, then one higher after each step. `CONFIRM` also needs `context.finding`, `RECORD_ACTION` needs `context.action_type` such as `CALL`, and `CLOSE` needs `context.outcome` |
 | Code | Engine `team-unknown/fieldwatch`, dashboard `team-unknown/fieldwatch-ui` |
 | Run locally | See `team-unknown/fieldwatch/README.md` |
@@ -33,7 +33,7 @@ A field supervisor who looks after many health workers in one area. Today unusua
 Check that it is up:
 
 ```sh
-HOST=fieldwatch-engine-unknown.hack.digit.org
+HOST=fieldwatch-unknown.hack.digit.org
 curl -s "https://$HOST/health"      # {"data":"ready","status":"UP"}
 curl -sL -o /dev/null -w "%{http_code}\n" "https://$HOST/docs"      # 200, the page with every call
 curl -s "https://fieldwatch-ui-unknown.hack.digit.org/health"      # the same answer, through the dashboard
@@ -59,19 +59,19 @@ curl -s "https://fieldwatch-ui-unknown.hack.digit.org/health"      # the same an
 | Many homes recorded without moving: over 20 homes at one point on the map, more than half of the worker's day. Left out: blocks where most workers do this, because medicine is given at fixed points such as schools; homes that other workers registered right there, which are real neighbours; and a phone that repeated one position while the homes came at a normal pace. Homes the same worker registered at that place are no excuse | Works on a real campaign day: 90 of 2,971 workers flagged. GPS points are compared inside HCM's database |
 | Ages changed just before the medicine was given: a worker changed the age of over 4 children at most 10 minutes before their dose. The app offers only the medicine for the age it has, so a changed age makes it offer the other one. HCM keeps no old birth date, so the child's dose of an earlier round shows the age before, with a month to spare. Putting an age back to what it was does not count | Works on a real campaign day: 48 of 2,971 workers flagged. In 46 of the 48 every change goes the same way, all younger or all older, and most of these workers gave none of the other medicine any more that day. Not yet on the sandbox |
 | Sign-in and access by area | Works on the sandbox. Each user sees only their areas; a district supervisor can act on a flag only once it is escalated to them |
-| Demo supervisors | Works on the sandbox: one per block and district, and a campaign manager, made from the areas in the campaign's plan. With the next deploy areas nobody visited get one too, so every flag has a supervisor |
+| Demo team | Works on the sandbox: one national and one provincial supervisor, two district supervisors, six health facility supervisors and 24 distributors. The engine raises flags only about them, 61 on our campaign day. The supervisors are made up, the flags are not. Without the team the engine makes one supervisor per ward and district, and raises every flag |
 | Metrics: counts, dismissal rate and median times, per rule and per area, for the user's own areas | Works on the sandbox. Waiting times stay empty there, because the campaign clock stands at the end of the day |
 | Live updates: `GET /api/stream` tells an open dashboard which flags changed, for the user's own areas only | Works on a laptop, on a real campaign day with the clock running. The dashboard still refreshes on a timer |
 | Email alerts and escalation | Works on a laptop through HCM's own `egov-notification-mail` and a test inbox, with the campaign clock running. No real mail server is connected yet, and nothing escalates on the sandbox while its clock stands still |
-| Daily summary email at 07:00 and 19:00: new flags since the last one, what was handled, what is open and what is due, for each supervisor's own areas. Counts only | Tested on made-up flags. Not yet sent through a real mail server |
+| Daily summary email at 07:00 and 19:00: new flags since the last one, what was handled, what is open and what is due, for each supervisor's own areas. Counts only, signed with the name HCM shows for the state | Tested on made-up flags. Not yet sent through a real mail server |
 | React dashboard | Works on the sandbox at `https://fieldwatch-ui-unknown.hack.digit.org`, on the live engine: sign-in, flag list, flag card and every move. The map, rules, replay and scoreboard screens wait for engine calls |
-| AI insights: patterns across flags, with a supervisor accepting or rejecting each one | Built and tested on made-up flags, switched off until the organisers approve sending flag data to an AI service. The dashboard has no screen for it yet |
-| Suggested limits and new rules after a campaign: the engine counts, an AI agent chooses from masked counts, and the campaign manager accepts or rejects. An accepted one is saved as a rule draft and starts with the next campaign | Works on a laptop, on made-up campaigns with Claude (`claude-opus-5-5`). Not deployed yet |
-| AI agent: a separate service (`team-unknown/fieldwatch-agent`) that reads only masked data. It also writes advice for the start of the day and suggests which flags to look at first. Without it the engine uses its own texts and the usual order | Works on a laptop, on made-up campaigns. The suggested order is saved but hidden until `FIELDWATCH_AGENT_SHOW_FLAG_ORDER=true` |
+| AI insights: patterns across flags, with a supervisor accepting or rejecting each one | Works on the sandbox with Claude (`claude-opus-5-5`), which sees only masked flags. The dashboard has no screen for it yet |
+| Suggested limits and new rules after a campaign: the engine counts, an AI agent chooses from masked counts, and the campaign manager accepts or rejects. An accepted one is saved as a rule draft and starts with the next campaign | Works on a laptop, on made-up campaigns with Claude (`claude-opus-5-5`). The agent and the engine that do this are on the sandbox, but no campaign has ended there yet |
+| AI agent: a separate service (`team-unknown/fieldwatch-agent`) that reads only masked data. It also writes advice for the start of the day and suggests which flags to look at first. Without it the engine uses its own texts and the usual order | Works on the sandbox with Claude (`claude-opus-5-5`): the engine sent it the masked flags of the demo team and stored its answer. The suggested order is saved but hidden until `FIELDWATCH_AGENT_SHOW_FLAG_ORDER=true` |
 | Ask FieldWatch: a supervisor types a question about flags. The AI reads only the masked question and picks a lookup; the engine finds the answer in the supervisor's own areas. Ready-made questions work without AI | Works on a laptop, on made-up flags |
 | Grouped flags: the engine puts flags that belong together into one group with fixed rules, and one decision is recorded on every flag in it. No AI. The dashboard does not show the groups yet | Engine only, tested on made-up flags |
 | Automatic build | GitHub builds, tests and scans the part that changed, engine or dashboard, on every pull request and again after the merge |
-| Sandbox deployment | Works: the engine reads HCM's Postgres. The dashboard runs next to it. Flags are kept in a small Postgres container for now. Our own schema in the hackathon database is ready, and the next deploy moves them there so they survive a redeploy |
+| Sandbox deployment | Works: the engine reads HCM's Postgres. The dashboard runs next to it. Flags are kept in our own schema in the hackathon database, so they survive a redeploy |
 
 ## Data
 
@@ -93,7 +93,7 @@ curl -s "https://fieldwatch-ui-unknown.hack.digit.org/health"      # the same an
 
 ## Tests
 
-Run `mvn verify` in the engine folder. It runs the tests, a linter and a code analysis with security rules. All of them pass, 399 today. They cover the check's limits, the full flag cycle, refused moves, conflicting edits, filters, browser access from the dashboard, an audit trail that cannot be changed, sign-in and lockout, access by area, acting only once escalated, and demo supervisors.
+Run `mvn verify` in the engine folder. It runs the tests, a linter and a code analysis with security rules. All of them pass, 522 today. They cover the check's limits, the full flag cycle, refused moves, conflicting edits, filters, browser access from the dashboard, an audit trail that cannot be changed, sign-in and lockout, access by area, acting only once escalated, and demo supervisors.
 
 Ten of them cover alert timing, digests, retries, escalation and the exact message the HCM mail service reads. We also replayed the real campaign day at high speed for one area, with the released `egov-notification-mail` image and a test inbox: all 69 alerts arrived once.
 
@@ -127,5 +127,5 @@ Run `npm test` in the `fieldwatch-ui` folder. The 19 tests cover sign-in, read-o
 
 1. Finish one full journey from a real flag to a closed one on the sandbox dashboard.
 2. Add the outside the area check, and connect a real mail server.
-3. Switch on the AI insights once approved, and suggest limits from dismissal reasons.
+3. Show the AI insights in the dashboard, and suggest limits from dismissal reasons.
 4. After the hackathon: read HCM's live events instead of replaying a day.

@@ -94,10 +94,26 @@ other user, it changes nothing.
 - Ids are numbered, so no real area code is written to Git or a log. `GET /api/me` shows a user's areas.
 - Their alerts go to `FIELDWATCH_DEMO_MAIL_TO`, or to an address that cannot receive mail when it is empty.
 - To start again, empty the `assignment` table and restart.
+
+**One small team instead.** [`db/demo-team.sql`](src/main/resources/db/demo-team.sql) replaces them with one team from the country down to
+the distributors, and keeps only the flags about that team. The engine then raises no flag about anybody else. Run it once, see
+[`DEPLOY.md`](../docs/DEPLOY.md).
+
+| User | Level | Area | Below them |
+|---|---|---|---|
+| `national_1` | 4, campaign manager | Country | `provincial_1` |
+| `provincial_1` | 3, campaign manager | State | 2 district supervisors |
+| `district_1`, `district_2` | 2, district supervisor | One LGA each | 3 health facility supervisors each |
+| `facility_1` ... `facility_6` | 1, field supervisor | One health facility each | 4 distributors each |
+| `tester` | 1 | The same health facility as `facility_1` | |
+| `distributor_01` ... `distributor_24` | No sign-in | Table `team_worker`, by pseudonym | |
+
+A flag is escalated up to level 3. `national_1` sees every flag of the team but never has to act on one.
+
 - Optional: `FIELDWATCH_DEMO_LEVELS=four,three` names the boundary levels of field and district supervisors (from
   `FIELDWATCH_AREA_LEVELS`), for a state whose hierarchy differs. Unset, the rules in the table above apply.
 - Login and `GET /api/me` also return `assignments`: area, level and the HCM role code (`FIELD_SUPERVISOR`,
-  `DISTRICT_SUPERVISOR`, `CAMPAIGN_MANAGER`, changeable with `FIELDWATCH_ROLES`). Access still uses the level.
+  `DISTRICT_SUPERVISOR`, `CAMPAIGN_MANAGER` for levels 3 and 4, changeable with `FIELDWATCH_ROLES`). Access still uses the level.
 
 ## Test it
 

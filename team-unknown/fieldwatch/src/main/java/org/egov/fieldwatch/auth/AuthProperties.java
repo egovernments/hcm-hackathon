@@ -12,7 +12,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param sessionTtl   how long a sign-in lasts
  * @param maxFailures  wrong passwords in a row before the user is locked out
  * @param lockout      how long a lockout lasts
- * @param roles        HCM role code for levels 1, 2 and 3, in that order. Shown to the dashboard only; access uses the level
+ * @param roles        HCM role code for levels 1 to 4, in that order: health facility or ward, district, state, country
  */
 @ConfigurationProperties("fieldwatch.auth")
 public record AuthProperties(
@@ -20,7 +20,7 @@ public record AuthProperties(
         @DefaultValue("12h") Duration sessionTtl,
         @DefaultValue("5") int maxFailures,
         @DefaultValue("30m") Duration lockout,
-        @DefaultValue({"FIELD_SUPERVISOR", "DISTRICT_SUPERVISOR", "CAMPAIGN_MANAGER"}) List<String> roles) {
+        @DefaultValue({"FIELD_SUPERVISOR", "DISTRICT_SUPERVISOR", "CAMPAIGN_MANAGER", "CAMPAIGN_MANAGER"}) List<String> roles) {
 
     /** The HCM role code for a level, or "LEVEL_n" when no name is set for it. */
     public String roleOf(int level) {

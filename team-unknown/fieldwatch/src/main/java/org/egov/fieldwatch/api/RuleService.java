@@ -17,6 +17,7 @@ import org.egov.fieldwatch.checks.RuleVersion.Status;
 import org.egov.fieldwatch.checks.RunContext;
 import org.egov.fieldwatch.engine.CampaignDay;
 import org.egov.fieldwatch.engine.HcmDatabase;
+import org.egov.fieldwatch.store.DemoTeam;
 import org.egov.fieldwatch.store.RuleStore;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataAccessException;
@@ -48,6 +49,7 @@ public class RuleService {
     private final RuleRunner runner;
     private final RuleValidator validator;
     private final CampaignDay day;
+    private final DemoTeam team;
     private final JdbcClient db;
     /** A preview may read HCM's database, which all teams share. */
     private final ReentrantLock onePreview = new ReentrantLock();
@@ -131,7 +133,7 @@ public class RuleService {
     }
 
     private Set<String> fingerprints(Rule rule, RunContext context) {
-        return runner.run(rule, context).stream().map(Finding::fingerprint).collect(Collectors.toSet());
+        return team.only(runner.run(rule, context)).stream().map(Finding::fingerprint).collect(Collectors.toSet());
     }
 
     private void validate(Rule rule) {
