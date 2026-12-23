@@ -7,6 +7,7 @@ import "leaflet/dist/leaflet.css";
 import { useEffect, useMemo, useRef } from "react";
 import type { Location, MapPoints, Outline } from "../../api/types";
 import type { Spot } from "../../lib/questions";
+import type { Position } from "../../lib/parse";
 import { config } from "../../config";
 import { plural } from "../../labels";
 
@@ -26,7 +27,7 @@ export const STATUS_WORDS: Record<string, string> = {
   site_unknown: "Its site's place is not known",
   not_in_plan: "In an HCM village the plan does not have",
   outside_plan: "Outside this plan",
-  gap: "Nobody's: a possible missed settlement",
+  gap: "Nobody's: maybe a missed village",
   owner_unknown: "Nobody's, but too few villages are on the map to call it a gap",
 };
 
@@ -99,6 +100,19 @@ function siteIcon(camp: boolean): L.DivIcon {
   });
 }
 
+const PIN = L.divIcon({
+  className: "",
+  html: `<svg width="30" height="40" viewBox="0 0 30 40"><path d="M15 39C6 27 2 21 2 14a13 13 0 0 1 26 0c0 7-4 13-13 25z" fill="#C0392B" stroke="#fff" stroke-width="2"/><circle cx="15" cy="14" r="5" fill="#fff"/></svg>`,
+  iconSize: [30, 40],
+  iconAnchor: [15, 39],
+});
+
+/** About 10 cm: more digits than that say nothing. */
+const rounded = (at: L.LatLng): Position => {
+  const { lat, lng } = at.wrap();
+  return { latitude: Number(lat.toFixed(6)), longitude: Number(lng.toFixed(6)) };
+};
+
 export interface PlanMapProps {
   places: Location[];
   outlines: Outline[];
@@ -112,6 +126,11 @@ export interface PlanMapProps {
   height?: number;
   /** A question about one spot: mark it, and zoom to it and these places instead of the whole plan. */
   spot?: Spot | null;
+  /** What the ring around the spot marks. */
+  spotLabel?: string;
+  /** Choosing a place: where the pin is now, and what to do when the user clicks the map or pulls the pin. */
+  pin?: Position | null;
+  onPin?: (at: Position) => void;
   /** What was changed at a place, and why: in its popup, with a ring around the place. */
   notes?: ReadonlyMap<string, string[]>;
 }
@@ -125,6 +144,9 @@ export function PlanMap({
   onPickVillage,
   height = HEIGHT,
   spot = null,
+  spotLabel = "The place of this question",
+  pin = null,
+  onPin,
   notes = NO_NOTES,
 }: PlanMapProps) {
   const box = useRef<HTMLDivElement>(null);
@@ -136,6 +158,11 @@ export function PlanMap({
   useEffect(() => {
     pick.current = onPickVillage;
   }, [onPickVillage]);
+  const picking = onPin !== undefined;
+  const onPinNow = useRef(onPin);
+  useEffect(() => {
+    onPinNow.current = onPin;
+  }, [onPin]);
   const drawn = useMemo(() => drawnPlaces(places, outlines), [places, outlines]);
 
   // The map itself: once.
@@ -150,6 +177,7 @@ export function PlanMap({
     streets.addTo(m);
     L.control.layers({ Map: streets, Satellite: satellite }, undefined, { position: "topright" }).addTo(m);
     L.control.scale({ imperial: false }).addTo(m);
+    m.on("click", (e) => onPinNow.current?.(rounded(e.latlng)));
     m.on("focus", () => m.scrollWheelZoom.enable());
     m.on("blur", () => m.scrollWheelZoom.disable());
     m.setView([0, 0], 2);
@@ -180,8 +208,11 @@ export function PlanMap({
     g.clearLayers();
     const bounds = L.latLngBounds([]);
 
+    // While the user chooses a place, a click on a village is a click on the map.
+    const interactive = !picking;
     for (const o of outlines) {
       const shape = L.geoJSON(o.shape as GeoJSON.MultiPolygon, {
+        interactive,
         style: {
           color: o.in_plan ? (o.is_village ? "#6F8FD6" : "#2350B5") : "#9AA3AF",
           weight: o.is_village ? 1.5 : 2.5,
@@ -241,7 +272,11 @@ export function PlanMap({
       const people = p.numbers.population?.final_value;
       const peopleText = typeof people === "number" ? `<br>${people.toLocaleString("en-US")} people` : "";
       if (p.level === "site") {
-        L.marker([p.latitude, p.longitude], { icon: siteIcon(p.is_temporary), zIndexOffset: 1000 })
+        L.marker([p.latitude, p.longitude], {
+          icon: siteIcon(p.is_temporary),
+          zIndexOffset: 1000,
+          interactive,
+        })
           .bindTooltip(`<strong>${esc(p.name)}</strong>`, {
             permanent: true,
             direction: "bottom",
@@ -252,6 +287,7 @@ export function PlanMap({
           .addTo(g);
       } else {
         L.circleMarker([p.latitude, p.longitude], {
+          interactive,
           radius: 6,
           color: "#fff",
           weight: 2,
@@ -278,10 +314,26 @@ export function PlanMap({
     const target = spotBounds.isValid() ? spotBounds : focus && pointBounds.isValid() ? pointBounds : bounds;
     const key = spot ? JSON.stringify(spot) : (focus ?? "plan");
     if (target.isValid() && fitted.current !== key) {
-      m.fitBounds(target, { padding: [40, 40], animate: false, maxZoom: 15 });
+      m.fitBounds(target, { padding: spot ? [70, 70] : [30, 30], animate: false, maxZoom: 15 });
       fitted.current = key;
     }
-  }, [outlines, points, drawn, focus, spot, notes]);
+  }, [outlines, points, drawn, focus, spot, notes, picking]);
+
+  // The pin, on its own: moving it must not draw everything again.
+  const [latitude, longitude] = [pin?.latitude, pin?.longitude];
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !picking) return;
+    m.getContainer().style.cursor = "crosshair";
+    if (latitude === undefined || longitude === undefined) return;
+    const marker = L.marker([latitude, longitude], { icon: PIN, draggable: true, zIndexOffset: 2000 });
+    marker.on("dragend", () => onPinNow.current?.(rounded(marker.getLatLng())));
+    marker.addTo(m);
+    if (!m.getBounds().contains([latitude, longitude])) m.setView([latitude, longitude], 13, { animate: false });
+    return () => {
+      marker.remove();
+    };
+  }, [picking, latitude, longitude]);
 
   // The licence of the buildings asks for credit wherever they are shown.
   useEffect(() => {
@@ -301,7 +353,9 @@ export function PlanMap({
     <div>
       {empty && (
         <p className="muted small" style={{ margin: "0 0 8px" }}>
-          Nothing to draw yet. Load outlines, switch on buildings, or say where sites and villages are.
+          {picking
+            ? "No village or site of this plan is on the map yet. Zoom in to find the place."
+            : "Nothing to draw yet. Load outlines, switch on buildings, or say where sites and villages are."}
         </p>
       )}
       {/* isolate: Leaflet's own layers (z-index 400–1000) stay under the sticky header and the drawer */}
@@ -322,12 +376,12 @@ export function PlanMap({
         </span>
         {spot?.at && (
           <span>
-            <Swatch colour="#C0392B" /> The place of this question
+            <Swatch colour="#C0392B" ring /> {spotLabel}
           </span>
         )}
         {notes.size > 0 && (
           <span>
-            <Swatch colour="#1C7A4D" /> Changed by you: click it to see why
+            <Swatch colour="#1C7A4D" ring /> Changed by you: click it to see why
           </span>
         )}
         {shown.map((s) => (
@@ -342,21 +396,23 @@ export function PlanMap({
         )}
       </div>
       <p className="muted small" style={{ margin: "4px 0 0" }}>
-        Click the map to zoom with the mouse wheel. Click a place for its numbers.
+        Click the map to zoom with the mouse wheel.{picking ? "" : " Click a place for its numbers."}
       </p>
     </div>
   );
 }
 
-export function Swatch({ colour, square = false }: { colour: string; square?: boolean }) {
+export function Swatch({ colour, square = false, ring = false }: { colour: string; square?: boolean; ring?: boolean }) {
   return (
     <span
       style={{
         display: "inline-block",
         width: 10,
         height: 10,
-        borderRadius: square ? 2 : 5,
-        background: colour,
+        borderRadius: square ? 2 : 7,
+        background: ring ? undefined : colour,
+        border: ring ? `3px solid ${colour}` : undefined,
+        boxSizing: "border-box",
         marginRight: 4,
         verticalAlign: "middle",
       }}

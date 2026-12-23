@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import type { EditFix, Location } from "../../api/types";
-import { PositionFields } from "../../components/PositionFields";
+import { PositionFields } from "../plan/PositionFields";
 import { ReasonForm } from "../../components/ReasonForm";
 import { buildEdit, fixForm, fixKind, type Fix, type FixForm } from "../../lib/issues";
+import type { Spot } from "../../lib/questions";
 import { codeLabel, rateLabel } from "../../labels";
 
 export function EditFixForm({
@@ -13,6 +14,8 @@ export function EditFixForm({
   villages,
   vehicles,
   busy,
+  near = null,
+  nearLabel,
   onCancel,
   onSave,
 }: {
@@ -21,6 +24,9 @@ export function EditFixForm({
   villages: Location[];
   vehicles: string[];
   busy: boolean;
+  /** Where the question is about, to start the map there. */
+  near?: Spot | null;
+  nearLabel?: string;
   onCancel: () => void;
   onSave: (edit: EditFix, note: string) => Promise<void>;
 }) {
@@ -96,7 +102,15 @@ export function EditFixForm({
           <input className="i" inputMode="decimal" value={form.value} onChange={set("value")} />
         </label>
       )}
-      {showPosition && <PositionFields value={form} onChange={({ lat, lon }) => setForm({ ...form, lat, lon })} />}
+      {showPosition && (
+        <PositionFields
+          mapOpen
+          near={near}
+          nearLabel={nearLabel}
+          value={form}
+          onChange={({ lat, lon }) => setForm({ ...form, lat, lon })}
+        />
+      )}
     </ReasonForm>
   );
 }

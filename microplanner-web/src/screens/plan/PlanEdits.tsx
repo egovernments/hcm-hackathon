@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { api } from "../../api/client";
 import type { EarlierPlace, Location } from "../../api/types";
-import { PositionFields, type PositionText } from "../../components/PositionFields";
+import { PositionFields, type PositionText } from "./PositionFields";
 import { ReasonForm } from "../../components/ReasonForm";
 import { ErrorNote, Spinner, useAction, useLoad } from "../../components/ui";
 import { earlierPlaceTarget, sortForSite } from "../../lib/earlier";
@@ -199,7 +199,7 @@ function AddPlaceForm({
             <CampBox checked={camp} onChange={setCamp} />
           </>
         )}
-        {!(isSite && standsIn) && <PositionFields optional value={position} onChange={setPosition} />}
+        {!(isSite && standsIn) && <PositionFields optional mapOpen value={position} onChange={setPosition} />}
       </ReasonForm>
     </div>
   );
@@ -319,7 +319,7 @@ export function VillageActions({
             ))}
           </select>
         )}
-        {mode === "place" && <PositionFields value={position} onChange={setPosition} />}
+        {mode === "place" && <PositionFields mapOpen value={position} onChange={setPosition} />}
       </ReasonForm>
     </div>
   );
@@ -456,7 +456,7 @@ export function SitePlace({
           onChange={setStandsIn}
           empty="Not in a village of the plan: give its position"
         />
-        {!standsIn && <PositionFields value={position} onChange={setPosition} />}
+        {!standsIn && <PositionFields mapOpen value={position} onChange={setPosition} />}
         <CampBox checked={camp} onChange={setCamp} />
       </ReasonForm>
     </div>
