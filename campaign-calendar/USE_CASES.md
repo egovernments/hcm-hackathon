@@ -41,7 +41,7 @@ No real partner has tested these stories yet.
 | 28 | Partner planner | Hear that a campaign before mine may run late | Built |
 | 29 | Partner planner | Confirm or change my dates from the reminder email | Built |
 | 30 | District officer | Say that dates will not work here | Built |
-| 31 | Coordinator | Get the fewest date changes that settle a month's clashes | Built |
+| 31 | Coordinator | Get a small set of date changes that settles a month's clashes | Built |
 | 32 | District officer | See when a district gets no time to recover | Built |
 | 33 | Anyone | Share an overlap on WhatsApp | Built |
 | 34 | Coordinator | Tell the right workers in the area | Partly built |
