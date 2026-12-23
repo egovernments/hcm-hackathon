@@ -13,7 +13,8 @@ case "${1:-}" in
 ci)
   node --test ci/test/*.test.mjs ;;
 data)
-  node --test app/catalogue/anomalies.test.mjs app/catalogue/place-state.test.mjs app/catalogue/compare-years.test.mjs ;;
+  node --test app/catalogue/anomalies.test.mjs app/catalogue/place-state.test.mjs app/catalogue/compare-years.test.mjs \
+    app/catalogue/not-for-partners.test.mjs ;;
 field)
   node --test platform/field/test/*.test.mjs ;;
 engine)

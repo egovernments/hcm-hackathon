@@ -50,14 +50,18 @@ for (const r of reportsSrc) {
 const highLine = /High (\d+)%/.exec(pack.dimensions.get("performance_status")?.hint ?? "")?.[1];
 const failures = [];
 
-// Partner-safe: partner reports leave out data quality, sync and anything per staff member. The pack owner's file wins.
+// Partner-safe: only what the access policy opens, read from the pack's visibility.json. Without a decision a key stays closed, and without the file
+// nothing is built. Our own list opens nothing: it only says where it differs.
 const visFile = `${here}../packs/campaign/visibility.json`;
 const vis = existsSync(visFile) ? JSON.parse(readFileSync(visFile, "utf8")) : null;
+for (const kind of ["measures", "dimensions"]) if (!Object.values(vis?.[kind] ?? {}).some((x) => typeof x === "boolean")) {
+  console.error(`packs/campaign/visibility.json is missing or decides no ${kind}, so nothing is built. Run: node scripts/make-visibility.mjs packs/campaign`); process.exit(1);
+}
 const hiddenSet = new Set([...hidden.flat(), ...more.measures.map((m) => m.key), ...[...checks.measures, ...anomalies.measures].filter((m) => /never proof/.test(m.note ?? "")).map((m) => m.key)]);
-const disagree = [];
+const disagree = [], undecided = [];
 const partnerSafe = (kind, key, ours) => {
-  const theirs = vis?.[kind]?.[key]?.partnerSafe ?? vis?.[kind]?.[key];
-  if (typeof theirs !== "boolean") return ours;
+  const theirs = Object.hasOwn(vis[kind], key) ? vis[kind][key] : undefined;
+  if (typeof theirs !== "boolean") { undecided.push(key); return false; }
   if (theirs !== ours) disagree.push(`${key}: pack ${theirs}, ours ${ours}`);
   return theirs;
 };
@@ -72,7 +76,7 @@ const entities = await pool(entitiesSrc, async (e) => {
   const live = pack.entities.has(e.key);
   const ok = live ? await pool(liveDims, async (k) => (await explain({ kind: "rows", entity: e.key, columns: [k] })).ok) : [];
   const own = liveDims.filter((_, i) => ok[i]);
-  const extra = e.fields.filter((f) => !own.includes(f.key)).map((f) => ({ ...f, partnerSafe: !f.sensitive && !hiddenSet.has(e.key), availability: LATER }));
+  const extra = e.fields.filter((f) => !own.includes(f.key)).map((f) => ({ ...f, partnerSafe: Object.hasOwn(vis.dimensions, f.key) && vis.dimensions[f.key] === true && !f.sensitive && !hiddenSet.has(e.key), availability: LATER }));
   return { ...e, fields: [...own.map((k) => dims.get(k)), ...extra], availability: live ? "now" : (e.availability ?? LATER), ...(live ? {} : { availabilityNote: "Not connected yet." }) };
 });
 
@@ -132,7 +136,8 @@ const n = (a) => `${a.filter((x) => x.availability === "now").length}/${a.length
 console.log(`pack at ${base}: ${pack.entities.size} entities, ${pack.dimensions.size} dimensions, ${pack.measures.size} measures`);
 console.log(`now: entities ${n(entities)}, measures ${n(measures)}, reports ${n(reports)}, sections ${n(reports.flatMap((r) => r.sections))}`);
 if (failures.length) console.log(`written but not running, so not marked now:\n  ${failures.join("\n  ")}`);
-console.log(vis ? `partner-safe: ${disagree.length} differences from the pack's visibility.json, theirs used${disagree.map((d) => `\n  ${d}`).join("")}` : "partner-safe: our rules only, the pack has no visibility.json yet");
+console.log(`partner-safe: ${disagree.length} differences from the pack's visibility.json, theirs used${disagree.map((d) => `\n  ${d}`).join("")}`);
+if (undecided.length) console.log(`no decision in visibility.json, so closed for partners: ${undecided.join(", ")}`);
 const gap = (what, live, ours) => { const g = [...live].filter((k) => !ours.has(k)); if (g.length) console.log(`in the pack, not in the catalogue: ${what} ${g.join(", ")}`); };
 gap("entities", pack.entities.keys(), new Set(entitiesSrc.map((e) => e.key)));
 gap("dimensions", pack.dimensions.keys(), dims);
