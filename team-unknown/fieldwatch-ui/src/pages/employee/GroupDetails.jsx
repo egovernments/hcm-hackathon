@@ -11,7 +11,7 @@ import { lastView, range, who } from "../../components/FlagGroups.jsx";
 import { GroupDialog } from "../../components/GroupDialog.jsx";
 import { useSession } from "../../components/Shell.jsx";
 import { useAreaName, useCampaignNow, useGroup, useGroupDecision, useGroups } from "../../hooks/fieldwatch/index.js";
-import { ACTIONS, ACTION_ORDER, FINAL_STATUSES, RULE_INFO } from "../../utils/constants.js";
+import { ACTIONS, ACTION_FROM, ACTION_ORDER, FINAL_STATUSES, RULE_INFO } from "../../utils/constants.js";
 import { formatDate, formatDateTime, plural, timerFor } from "../../utils/format.js";
 import "../../styles/groups.css";
 
@@ -96,6 +96,7 @@ function Group({ group, tz, now }) {
   const sample = finished ? flags : flags.filter((f) => group.sample?.includes(f.id));
   const partly = sample.length < flags.length;
   const kept = open.filter((f) => f.canAct && !out.has(f.id));
+  const ready = (step) => kept.filter((f) => ACTION_FROM[step].includes(f.status)); // the flags a step can be saved for
   const locked = open.filter((f) => !f.canAct).length;
   const takeOut = open.filter((f) => out.has(f.id)).map((f) => f.id);
   const actions = ACTION_ORDER.filter((a) => group.allowedActions.includes(a));
@@ -111,7 +112,7 @@ function Group({ group, tz, now }) {
   };
 
   const decide = async (step) => {
-    const result = await decision.mutateAsync({ group, flags: kept, takeOut, ...step });
+    const result = await decision.mutateAsync({ group, flags: ready(step.workflow.action), takeOut, ...step });
     const parts = [`${DONE[step.workflow.action]} ${plural(result.Decided.length, "flag")}.`];
     if (result.TakenOut.length) parts.push(`${plural(result.TakenOut.length, "flag")} taken out and still open.`);
     toast(parts.join(" "), "success");
@@ -180,8 +181,8 @@ function Group({ group, tz, now }) {
               {actions.length > 0 && (
                 <div className="fw-next-foot">
                   {actions.map((a, i) => (
-                    <Button key={a} variation={i === 0 ? "primary" : "secondary"} disabled={!kept.length || decision.isPending}
-                      label={`${ACTIONS[a].label} (${kept.length})`} onClick={a === "START_REVIEW" ? start : () => setAction(a)} />
+                    <Button key={a} variation={i === 0 ? "primary" : "secondary"} disabled={!ready(a).length || decision.isPending}
+                      label={`${ACTIONS[a].label} (${ready(a).length})`} onClick={a === "START_REVIEW" ? start : () => setAction(a)} />
                   ))}
                 </div>
               )}
@@ -192,7 +193,7 @@ function Group({ group, tz, now }) {
         </div>
       </div>
       {action && createPortal(
-        <GroupDialog tz={tz} action={action} count={kept.length} sampleSize={sample.length} needsSample={action === "DISMISS" && kept.length >= group.sampleFrom}
+        <GroupDialog tz={tz} action={action} count={ready(action).length} sampleSize={sample.length} needsSample={action === "DISMISS" && ready(action).length >= group.sampleFrom}
           onSave={decide} onClose={() => setAction(null)} />, document.body)}
     </>
   );
