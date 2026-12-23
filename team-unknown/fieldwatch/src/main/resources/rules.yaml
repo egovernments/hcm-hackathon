@@ -110,9 +110,9 @@
 # Even one repeat gives a flag: one for each worker, at the end of the day, with the day's total.
 # On the real campaign day that is 1,228 of 2,971 workers. Off until the team agrees.
 - id: R-DUP-01
-  version: 2
+  version: 3
   check: duplicate_beneficiary
-  title: Same beneficiary recorded more than once
+  title: Child given the medicine twice in the same round
   severity: low
   params: {max_repeats: 0}
   explanation: "{measured} repeat(s) in one day: records for children who already had one. No repeat is allowed."
