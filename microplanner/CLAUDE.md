@@ -7,7 +7,7 @@ Follow the engineering standard below for every change in this folder.
 ## Project specifics
 
 - Spec: `docs/database.md` (table and column names in code match it exactly). Plan: `TEAM_PLAN.md`.
-- One layer per branch (`microplan-L<n>-<name>`) and one PR into `microplan`.
+- All work goes to the `microplan` branch, no PRs. Commit titles: `<type>(<scope>): <description> [L<n>]`, where n is the layer.
 - Checks (CI runs the same, `.github/workflows/microplanner.yml`):
   `uv run ruff format --check . && uv run ruff check . && uv run mypy app tests migrations scripts && uv run pytest && uv run alembic check`
 - Never print or commit `.env`. Synthetic data only (`tests/fixtures/`); users are stored as HCM ids, never names.

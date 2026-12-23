@@ -4,23 +4,32 @@
 at a time; each layer ends with something that runs and can be checked against
 [docs/database.md](docs/database.md), the story of our database.
 
-## Branches
+## Branch and commits
 
 ```
 main
- └── niramaya                      team branch, stays stable
-      └── microplan                integration branch for this work
-           ├── microplan-L0-foundation   one branch + one PR per layer, into microplan
-           ├── microplan-L1-upload
-           └── ...
+ └── niramaya        team branch, stays stable
+      └── microplan  all microplan work, one layer after another
 ```
 
-(Git can't have both `microplan` and `microplan/L0-...`, so layer branches use a dash.)
+* All layer work is committed straight to `microplan`. There are no per-layer branches and no PRs.
+* Every commit title ends with its layer, in the format of [agent_quality.md](agent_quality.md) §7,
+  e.g. `feat(upload): store uploaded files and their sheets [L1]`.
+  (L0's commits predate this rule; they are the first commits on `microplan`.)
+* CI runs on every push to `microplan` (`.github/workflows/microplanner.yml`).
 
-1. Vansh opens `microplan-L<n>-<name>` from `microplan`, builds the layer, opens a PR into `microplan`.
-2. Krishnadev reviews, runs the checklist below and leaves PR comments. Vansh fixes; Krishnadev approves.
-3. Merge. The next layer starts from the updated `microplan`.
-4. When the core layers (L0–L5) are merged, `microplan` goes into `niramaya`.
+1. Vansh builds a layer in small commits tagged `[L<n>]` and pushes `microplan`.
+2. Krishnadev pulls `microplan`, runs the checklist below and reports what he found. Vansh fixes it in
+   new commits with the same tag (history is never rewritten).
+3. When Krishnadev is happy, the next layer starts.
+4. When the core layers (L0–L5) are done, `microplan` goes into `niramaya`.
+
+Seeing one layer:
+
+```bash
+git log --oneline --grep "\[L1\]" microplan     # its commits
+git show <commit>                               # one commit's change
+```
 
 ## The layers
 
@@ -36,22 +45,22 @@ main
 | L7 Buildings (stretch) | The buildings switch and smart suggestions | same as L6 | Suggestions show on the map |
 | L8 HCM export (later) | Census and plan-service mapping, HCM auth | — | — |
 
-## What every layer PR contains
+## What every layer contains
 
 * One Alembic migration with that layer's tables, and nothing beyond them.
 * Code in the agreed folders (`services` / `adapters` / `utils` / `core` / `pipeline`).
 * Tests whose expected values come from the story (the story is the test spec).
 * `scripts/demo_L<n>.py`: runs the layer and prints what Krishnadev compares with the story.
-* A PR description: what was built, how to test it, what is deliberately left for later.
+* A short note to Krishnadev: what was built, how to test it, what is deliberately left for later.
 
-## Krishnadev's checklist for every PR
+## Krishnadev's checklist for every layer
 
-1. CI is green: format, lint, types, migrations up/down, `alembic check`, tests, build, demos, secret scan, dependency audit.
+1. CI is green on the latest `microplan` push: format, lint, types, migrations up/down, `alembic check`, tests, build, demos, secret scan, dependency audit.
 2. Locally on a clean database: `uv run alembic upgrade head`, then `uv run alembic downgrade -1`, then up again.
 3. Run `uv run python scripts/demo_L<n>.py` and compare the output with the chapter's sample tables.
 4. Try the edge cases the chapter lists (unknown boundary, deciding an issue twice, a missing column...).
 5. Read the code against the chapter (names exactly as in the story) and against [agent_quality.md](agent_quality.md); new security gaps go into [SECURITY.md](SECURITY.md).
-6. Comment on the PR; approve when everything passes.
+6. Report findings (commit and file); the layer is done when everything passes.
 
 ## Two things that change in the existing code, gradually
 
