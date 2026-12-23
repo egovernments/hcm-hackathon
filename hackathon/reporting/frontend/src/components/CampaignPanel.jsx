@@ -78,8 +78,8 @@ const CampaignPanel = ({ campaign, choices, status, error, loading, onSelect, on
               placeholder="Pick from the list or type the number"
               value={shownEntry}
               onChange={(event) => setEntry(event.target.value)}
-              // Clear on focus so the list shows every campaign, not only the one typed.
-              onFocus={() => setEntry("")}
+              // Clear the campaign in use on focus, so the list shows them all. A half-typed number stays.
+              onFocus={() => entry === campaign?.campaign && setEntry("")}
               onBlur={() => entry === "" && setEntry(campaign?.tenant === tenant ? campaign.campaign : "")}
             />
           </label>

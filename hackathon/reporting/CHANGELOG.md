@@ -9,6 +9,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - One API client and hooks for the campaign and the conversation, with tests.
 - Reusable table (50 rows a page), column picker, progress bar, calculation panel and download buttons.
 - Animations for new messages, suggestions, table rows, typing and report generation; off when reduced motion is asked for.
+- On phones the column tick boxes sit two to a row, and a half-typed campaign number is no longer cleared.
 - The backend serves the built screen; the old test page is removed. Docker builds both, and `./run.sh test` also lints and tests the screen.
 - New chat screen: campaign summary, suggested questions, preview and report cards, and a fixed question box.
 
