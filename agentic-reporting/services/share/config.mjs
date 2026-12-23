@@ -9,6 +9,7 @@ export const SETTINGS = {
   chatKey: new URL("./state/keys/chat.key", import.meta.url), // the AI chat's own key, for what it refused
   bridgeKey: new URL("./state/keys/bridge.key", import.meta.url), // what the bridge to Superset shows when it writes in the activity list
   engineKey: new URL("./state/keys/engine.key", import.meta.url), // the event engine's own key, for emails to our people (fromengine.mjs). Without the file nobody gets in
+  liveTexts: process.env.SHARE_LIVE_TEXTS === "on", // sentences with live figures that somebody rewrote. Off until the report page and the files can show them too
   connected: ["email"], // email goes to our test inbox. WhatsApp and SMS have no service behind them: they can be previewed, not sent or scheduled
   // Copies to real addresses. Off; the file, mode 600, holds the provider's key and the whole list of who may get one (outgoing.mjs).
   outgoing: { on: process.env.SHARE_OUTGOING === "on", file: new URL("./state/keys/outgoing.json", import.meta.url) },

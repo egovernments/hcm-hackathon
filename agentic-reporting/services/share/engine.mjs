@@ -11,6 +11,7 @@ import * as M from "./message.mjs";
 import { mustKnowCampaign } from "./lens.mjs";
 import { mustAllow } from "./mail.mjs";
 import { sheetRows } from "./sheets.mjs";
+import { forFiles } from "./wording.mjs";
 
 const { Refusal } = P;
 const MIN = 60000;
@@ -30,7 +31,7 @@ export function forFile(scoped, reach, who) {
   const sections = scoped.forPartner ? scoped.spec.sections.map((s) => s.data ? { ...s, internalOnly: true } : s.query?.kind ? { ...s, internalOnly: false } : s) : scoped.spec.sections;
   // Only those who may share with partners make files for them (the access policy says who). One of our own people who got a partner version has an internal file, with their own figures.
   const audience = scoped.spec.audience === "partner" && who && who.role !== "partner" && !P.can(who, "share.partner") ? "internal" : scoped.spec.audience;
-  return { ...scoped.spec, audience, sections, filters: [...scoped.limits, ...shared], subtitle: lines.reduce((a, x) => a ? `${a}${/[?!]$/.test(a) ? "" : "."} ${x}` : x, "") };
+  return forFiles({ ...scoped.spec, audience, sections, filters: [...scoped.limits, ...shared], subtitle: lines.reduce((a, x) => a ? `${a}${/[?!]$/.test(a) ? "" : "."} ${x}` : x, "") }, reach, Boolean(scoped.forPartner));
 }
 const CHANNELS = ["email", "sms", "whatsapp"];
 /** What each channel can carry. "link" is an email without a file: the link asks who is reading and shows only what they may see. */
@@ -40,7 +41,7 @@ export const WAYS = { email: [...Object.keys(FORMATS), "link"], whatsapp: ["mess
 const CALLED = { email: "Email", whatsapp: "WhatsApp", sms: "SMS" };
 const transient = (message) => Object.assign(new Error(message), { transient: true });
 
-export function makeEngine({ db, store, lens, mailer, render, signIn, clock = () => new Date(), link, log = console.log, retryFileAfter: cfgRetryFile = 1500, tickets = null, connected = ["email"], together = TOGETHER }) {
+export function makeEngine({ db, store, lens, mailer, render, words = null, signIn, clock = () => new Date(), link, log = console.log, retryFileAfter: cfgRetryFile = 1500, tickets = null, connected = ["email"], together = TOGETHER }) {
   const now = () => clock().toISOString();
   const campaigns = () => db.all("SELECT * FROM campaigns ORDER BY id").map((c) => {
     const cycles = JSON.parse(c.cycles), endsOn = cycles.map((x) => x.to).sort().at(-1) ?? null;
@@ -216,7 +217,13 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
     const look = worst ? (worst.key === "all" ? "" : `Look first at ${worst.label}.`) : (itsOwn && page ? "" : page?.look) ?? facts.find((f) => f.caution && !f.hidden)?.caution ?? "";
     if (came && !came.records && !hits?.length && !none?.length) // on demand it still goes, and says so
       return { report, reach, area, scoped, facts: [], campaign, look: "", dates, covers: scoped.covers, early: "", empty: true, figures: null, place: about === root ? null : about, finding: noRecords(area, range, onTheClock(came.lastAt, camp0?.timezone)), dataUpTo: came.lastAt, zone: camp0?.timezone };
-    return { report, reach, area, scoped, early: reading.earlyLine(came?.early, partner), facts, campaign, look, dates, covers: scoped.covers, ...(page?.started && line === page.answer && { started: page.started }), figures: page ? { ...page.figures, asOf: page.figures.asOf ?? upTo, version: report.version } : null, place: about === root ? null : about, finding: itsOwn && dates && !hits?.length && !none?.length ? line.replace(/\.$/, `, ${dates}.`) : line, dataUpTo: came?.lastAt ?? upTo, zone: camp0?.timezone };
+    const own1 = hits?.length || none?.length || partner ? null : await ownLine(scoped, reach, reader), full = itsOwn && dates && !hits?.length && !none?.length ? line.replace(/\.$/, `, ${dates}.`) : line;
+    return { report, reach, area, scoped, early: reading.earlyLine(came?.early, partner), facts, campaign, look: own1 ? [full, look].filter(Boolean).join(" ") : look, dates, covers: scoped.covers, ...(page?.started && !own1 && line === page.answer && { started: page.started }), figures: page ? { ...page.figures, asOf: page.figures.asOf ?? upTo, version: report.version } : null, place: about === root ? null : about, finding: own1 ?? full, dataUpTo: came?.lastAt ?? upTo, zone: camp0?.timezone };
+  }
+  /** The summary line somebody rewrote, with this reader's figures in it. null: ours stands, also when the export service can't be asked. */
+  async function ownLine(scoped, reach, reader) {
+    if (!words || !scoped.spec.said || !scoped.spec.sections.length) return null; const spec = forFile(scoped, reach, reader); if (!spec.said) return null;
+    try { const { said } = await words({ spec, who: reader, wait: 10000 }); return said ? `${said.replace(/[.!?\s]+$/, "")}.` : null; } catch (e) { log(`words: ${e.message}`); return null; }
   }
   async function attach(scoped, format, who, reach) {
     const type = FORMATS[format][1];

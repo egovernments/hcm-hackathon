@@ -2,6 +2,8 @@
 //
 // What a role may do comes from the access policy (rules.mjs). Who is asking comes from signin.mjs: a verified Keycloak token, or
 // the X-Demo-Role header, which is a SIMULATION, NOT SECURITY. Simulated people and signed-in people never see each other's things.
+import { NOT_FIGURES, holdsFigure, line, partnersRead } from "./said.mjs";
+export { holdsFigure };
 import { PARTNER_AREA, SETTINGS } from "./config.mjs";
 import { DEMO, roleKeys, rulesOf, setting } from "./rules.mjs";
 import { holdsLink } from "./said.mjs";
@@ -237,7 +239,6 @@ const measureOk = (m, dims, tenant) => { const how = partnerRules(tenant)?.measu
 const dimensionOk = (d, tenant) => safeDimensions.has(d) && partnerRules(tenant)?.splits[same(d)] === "shown";
 let ownTitles = new Map(), partTitles = new Set(), labels = new Map();
 const offeredLabels = new Map();
-const line = (t) => String(t ?? "").replace(/\s+/g, " ").trim();
 /** The title a partner sees anywhere. A typed one can quote a figure, so without its author's yes it is the template's own: the rule of the export service. */
 export function partnerTitle(spec) {
   if (datedSpec(spec) && namesDays(spec.title)) spec = { ...spec, title: "" }; // it names days that partners' figures don't have
@@ -261,20 +262,13 @@ export function neutralTitle(q) {
   if (q.kind === "points") return `${name(q.label || q.color || "place")} on the map`;
   return m || "List";
 }
-const MONTH = "(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)\\b\\.?", DAY = "(?:0?[1-9]|[12]\\d|3[01])(?:st|nd|rd|th)?", YEAR = "20\\d\\d(?![\\d%]|[.,]\\d|\\s*%)";
-const NOT_FIGURES = [ // dates and cycle numbers. Months need their capital, or "3 may have died" would pass as a date
-  /\b20\d\d-[01]\d-[0-3]\d\b/g, new RegExp(`\\b${DAY}(?:\\s+${MONTH})?(?:\\s*(?:to|and|-|–)\\s*${DAY})?\\s+${MONTH}(?:,?\\s+${YEAR})?`, "g"), new RegExp(`\\b${MONTH}\\s+${DAY}(?![\\d%]|[.,]\\d|\\s*%)(?=,?\\s+${YEAR}|\\s*(?:$|[:;,.)–-]))(?:,?\\s+${YEAR})?`, "g"),
-  /\bcycles\s+[1-9]\s*(?:to|and|-|–)\s*[1-9](?=\s*(?:$|[:;,.)](?!\d)))/gi, /\bcycle\s+[1-9](?![\d%]|[.,]\d|\s*%)/gi, new RegExp(`\\b${YEAR}`, "g"),
-];
-/** Does a typed part title hold a figure? Nobody can check words against the partner rules. */
-export const holdsFigure = (t) => /\p{N}/u.test(NOT_FIGURES.reduce((x, r) => x.replace(r, " "), line(t)));
 let ours = new Set(), ownValues = new Set(); // ownValues: what the catalogue's own filters look for, such as "3 Health facility"
 /** Word for word from the catalogue: a sentence such as "Under 10 records, or none." holds nobody's figure. */
 export const isOurs = (t) => ours.has(line(t));
 /** What partners read of a text somebody typed: nothing, if it holds a figure. Saving refuses it too (mustBeClear); this covers what was saved before, or another way. */
 const cleared = (t) => (holdsFigure(t) && !isOurs(t) ? "" : t ?? "");
 /** The texts of a report that partners read as they are: [[its place, the text]]. Report titles and the headings of figures get a neutral name instead. */
-const forPartners = (spec) => { const open = (x) => x.internalOnly === false; return [...(open(spec) ? [["subtitle", spec.subtitle]] : []), ...(spec.sections ?? []).filter(open).flatMap((s) => ["note", "text", "emptyText", ...(s.show === "text" ? ["title"] : [])].map((f) => [`${s.id}.${f}`, s[f]]))]; };
+const forPartners = (spec) => { return [...(partnersRead(spec) ? [["subtitle", spec.subtitle]] : []), ...(spec.sections ?? []).filter(partnersRead).flatMap((s) => ["note", "text", "emptyText", ...(s.show === "text" ? ["title"] : [])].map((f) => [`${s.id}.${f}`, s[f]]))]; };
 /** Before saving: a typed figure in such a text is refused. One that was there before may stay; `cleared` keeps it from them. Made into a partner version, all of them count as new. */
 export function mustBeClear(spec, saved = null) {
   const old = new Map(saved?.audience === spec.audience ? forPartners(saved) : []), bad = forPartners(spec).find(([at, t]) => line(t) && !cleared(t) && line(t) !== line(old.get(at)));

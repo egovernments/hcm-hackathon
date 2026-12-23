@@ -11,6 +11,7 @@ import { makeMailbox } from "./mailbox.mjs";
 import { makeFromEngine } from "./fromengine.mjs";
 import { FORMATS, TOGETHER, WAYS, fileName, forFile, makeEngine } from "./engine.mjs";
 import * as P from "./policy.mjs";
+import { learnPlaces, reworded, stamp } from "./wording.mjs";
 import { makeSignIn } from "./signin.mjs";
 import { SETTINGS } from "./config.mjs";
 import { DEMO, current } from "./rules.mjs";
@@ -32,15 +33,25 @@ const CONDITIONS = [
 ];
 
 export function makeRender(base) {
-  return async ({ spec, format, who }) => {
+  return async ({ spec, format, who, texts }) => {
     const role = who.role, person = P.headersFor(who);
     if (!person) throw new Error("this person is not signed in right now, so the file can't be made for them yet");
-    const r = await fetch(`${base}/render`, { method: "POST", headers: { "content-type": "application/json", ...person }, body: JSON.stringify({ spec, format, role }), signal: AbortSignal.timeout(60000) });
+    const r = await fetch(`${base}/render`, { method: "POST", headers: { "content-type": "application/json", ...person }, body: JSON.stringify({ spec, format, role, ...(texts && { texts }) }), signal: AbortSignal.timeout(60000) });
     const type = r.headers.get("content-type") ?? "";
+    if (r.ok && texts && type.includes("application/json")) { const t = await r.json(); return { bytes: Buffer.from(t.file, "base64"), type: "application/pdf", texts: t }; }
     if (!r.ok || type.includes("application/json")) throw Object.assign(new Error(`the export service answered ${r.status}: ${(await r.text()).slice(0, 300)}`), { status: r.status });
     const bytes = Buffer.from(await r.arrayBuffer());
     if (!bytes.length) throw new Error("the export service sent an empty file");
     return { bytes, type: type.split(";")[0] };
+  };
+}
+
+/** The rewritten sentences and texts with live figures, as this reader gets them: { said, parts }. */
+export function makeWords(base) {
+  return async ({ spec, who, wait = 60000 }) => {
+    const person = P.headersFor(who); if (!person) throw new Error("this person is not signed in right now");
+    const r = await fetch(`${base}/words`, { method: "POST", headers: { "content-type": "application/json", ...person }, body: JSON.stringify({ spec, role: who.role }), signal: AbortSignal.timeout(wait) });
+    if (!r.ok) throw Object.assign(new Error(`the export service answered ${r.status}`), { status: r.status }); return r.json();
   };
 }
 
@@ -59,11 +70,25 @@ export async function makeApp(cfg = {}) {
   const lens = cfg.lens ?? makeLens({ base: cfg.lensUrl, now: cfg.dataNow, cataloguePath });
   const mailer = cfg.mailer ?? makeMailer({ port: cfg.smtpPort, copy: loadOutgoing({ ...SETTINGS.outgoing, log }) });
   const render = cfg.render ?? makeRender(cfg.exportUrl ?? process.env.EXPORT_URL ?? "http://127.0.0.1:8514");
-  engine = makeEngine({ db, store, lens, mailer, render, signIn, clock, link, log, retryFileAfter: cfg.retryFileAfter, connected: cfg.connected ?? SETTINGS.connected, together: cfg.together, tickets: cfg.tickets === undefined ? loadTickets(SETTINGS.tickets) : cfg.tickets });
+  const words = cfg.words ?? makeWords(cfg.exportUrl ?? process.env.EXPORT_URL ?? "http://127.0.0.1:8514");
+  engine = makeEngine({ db, store, lens, mailer, render, words, signIn, clock, link, log, retryFileAfter: cfg.retryFileAfter, connected: cfg.connected ?? SETTINGS.connected, together: cfg.together, tickets: cfg.tickets === undefined ? loadTickets(SETTINGS.tickets) : cfg.tickets });
 
   const scopeFor = (me, spec) => lens.as(me, { partner: lens.asPartner(me, spec) }).scope(spec, { reach: me.area, campaigns: engine.campaignsFor(me), who: me });
   /** A report that isn't saved: this person already holds its fixed figures. */
-  const unsaved = (me, spec) => stampFixed(me, cleanSpec(spec, { checkAudience: false }));
+  const unsaved = (me, spec, saved = null) => { const s = cleanSpec(spec, { checkAudience: false }); return stamp(me, stampFixed(me, s), saved, new Date(clock()).toISOString()); };
+  /** Before a rewritten sentence is kept: which names are places? Then it isn't shown to readers elsewhere. */
+  const knowPlaces = async (me, spec) => { if (!SETTINGS.liveTexts || (!spec?.said && !spec?.sections?.some?.((s) => s?.said))) return; learnPlaces(P.everyone(me.tenant).map((p) => ({ code: p.area }))); if (P.hasData(me)) learnPlaces(await lens.as(me).areas().catch(() => []), me.area === "*"); };
+  /** What a refusal of the export service means to the person. */
+  const noFile = (me, e, what) => { if (e.status === 401 && me.signedIn) return new Refusal(401, "SIGN_IN_AGAIN", `Your sign-in has run out, so ${what}. Sign in again, then try once more.`);
+    return e.status === 503 ? new Refusal(503, "DATA_UNAVAILABLE", `The data can't be reached right now, so ${what}. Your report is safe; try again in a minute.`) : new Refusal(502, "EXPORT_DOWN", "The texts could not be filled in. Your report is safe; try again in a minute.", { detail: e.message }); };
+  /** The words of a report as this person gets them. Same limits and same record as a file. */
+  async function wordsFor(me, spec, item) {
+    P.mustHaveData(me); if (!reworded(spec)) return { said: null, parts: {} };
+    const s = await scopeFor(me, spec), file = s.spec.sections.length ? forFile(s, me.area, me) : null, detail = { item, format: "words", title: spec.title, name: item ? undefined : spec.title };
+    if (!file || !reworded(file)) return { said: null, parts: {} };
+    let w; try { w = await words({ spec: file, who: me }); } catch (e) { store.audit(me, "report.export", { ...detail, outcome: "failed", reason: e.message }); throw noFile(me, e, "the texts could not be filled in"); }
+    store.audit(me, "report.export", detail); return w;
+  }
 
   /** `quiet` is ours alone, never from a request: no line in the activity list. */
   async function useTemplate(me, id, { values = {}, title, save = false } = {}, { quiet = false } = {}) {
@@ -87,17 +112,18 @@ export async function makeApp(cfg = {}) {
     return { spec, notes, missing, report };
   }
 
-  async function exportFile(me, spec, format, item) {
+  async function exportFile(me, spec, format, item, texts = false) {
     if (!Object.hasOwn(FORMATS, format)) throw new Refusal(422, "FORMAT", "That file type does not exist.");
     P.mustFile(me, format);
     const s = await scopeFor(me, spec), detail = { item, format, title: spec.title, name: item ? undefined : spec.title };
     if (!s.spec.sections.length) throw new Refusal(422, "NOTHING_LEFT", "No part of this report is open to your role.", { notes: s.notes });
     let f;
-    try { f = await render({ spec: forFile(s, me.area, me), format, who: me }); }
+    try { f = await render({ spec: forFile(s, me.area, me), format, who: me, ...(texts && format === "pdf" && { texts }) }); }
     catch (e) { store.audit(me, "report.export", { ...detail, outcome: "failed", reason: e.message }); if (e.status === 401 && me.signedIn) throw new Refusal(401, "SIGN_IN_AGAIN", "Your sign-in has run out, so no file was made. Sign in again, then download it.");
       if (e.status === 503) throw new Refusal(503, "DATA_UNAVAILABLE", "The data can't be reached right now, so no file was made. Your report is safe; try again in a minute.");
       throw new Refusal(502, "EXPORT_DOWN", "The file could not be made. Your report is safe; try again in a minute.", { detail: e.message }); }
     store.audit(me, "report.export", { ...detail, bytes: f.bytes.length, leftOut: s.notes.length });
+    if (f.texts) return f.texts; // for the page where texts are changed: the file, and where each text stands in it
     const name = fileName(me.role === "partner" || s.spec.audience === "partner" ? P.partnerTitle(spec) : spec.title, format, f.type); // a partner version is made to be passed on
     return { file: f.bytes, type: f.type || FORMATS[format][1], name, notes: s.notes };
   }
@@ -123,7 +149,7 @@ export async function makeApp(cfg = {}) {
     return {
       campaigns: engine.campaignsFor(me).filter((c) => !c.notYours).map((c) => ({ id: c.id, label: c.label, type: c.type, timezone: c.timezone, cycles: c.cycles, endsOn: c.endsOn, ended: c.ended })), calendarNote: "Rounds marked madeUp are invented, so schedules have days to run on. The data itself stops on 31 August 2026.",
       areas: listed.areas.filter((a) => a.level !== P.LEVEL_NAMES[4]), areasNote: [listed.note, "Communities: GET /areas?under=<code>"].filter(Boolean).join(" "), ...(listed.note && { areasCut: listed.note }), periods: PERIODS.map(([key, label]) => ({ key, label })),
-      sending: { together: TOGETHER.formats.filter((f) => f === "link" || formats.includes(f)), maxMegabytes: (cfg.together ?? TOGETHER).bytes / 2 ** 20, excelRows: (cfg.together ?? TOGETHER).excelRows, once: true, drafts: true }, // what a page may offer; an older version doesn't say this
+      sending: { together: TOGETHER.formats.filter((f) => f === "link" || formats.includes(f)), maxMegabytes: (cfg.together ?? TOGETHER).bytes / 2 ** 20, excelRows: (cfg.together ?? TOGETHER).excelRows, once: true, drafts: true }, texts: { notes: true, live: SETTINGS.liveTexts }, // what a page may offer; an older version doesn't say this
       formats, exportReady, channels: [["email", "Email"], ["whatsapp", "WhatsApp"], ["sms", "SMS"]].map(([key, label]) => { const on = (cfg.connected ?? SETTINGS.connected).includes(key); return { key, label, connected: on, simulated: key !== "email", formats: WAYS[key].filter((f) => key !== "email" || f === "link" || formats.includes(f)), notice: key === "email" ? "Test only: this goes to the test inbox, not to real people." : on ? "Simulated, not sent" : `${label} is not connected. You can preview the message, not send it.` }; }),
       conditions, people: P.everyone(me.tenant).filter((p) => store.knows(me, p)).map((p) => ({ id: p.id, ...(lines.get(p.id) ?? { name: null, line: p.label }), role: p.role, label: p.label, area: P.placeLabel(p.area), areaCode: p.area })), ...(!P.peopleKnown(me.tenant) && { peopleNote: "The list of people can't be read from the sign-in service right now. Share with a role instead." }), testInbox: mailer.inbox, dataAsOf: lens.now,
     };
@@ -153,13 +179,13 @@ export async function makeApp(cfg = {}) {
   for (const kind of ["report", "template"]) {
     const base = `/${kind}s`, one = (v) => ({ [kind]: v });
     on("GET", base, (me, _, __, q) => ({ [`${kind}s`]: store.list(me, kind, { q: q.get("q") ?? "", mine: flag(q.get("mine")), official: flag(q.get("official")) }) }));
-    on("POST", base, (me, _, b) => ({ status: 201, ...one(store.create(me, kind, b)) }));
+    on("POST", base, async (me, _, b) => { await knowPlaces(me, b.spec); return { status: 201, ...one(store.create(me, kind, b)) }; });
     on("GET", `${base}/:id`, async (me, { id }, _, q) => {
       const v = store.view(me, store.open(me, id, kind), { full: true, version: q.get("version") }); store.opened(me, store.row(id), v.version);
       if (!flag(q.get("scoped"))) return one(v);
       const { spec, notes, covers } = await scopeFor(me, v.spec); return { ...one(v), scoped: { spec, notes, covers } };
     });
-    on("PUT", `${base}/:id`, (me, { id }, b) => one(store.save(me, kind, id, b)));
+    on("PUT", `${base}/:id`, async (me, { id }, b) => { await knowPlaces(me, b.spec); return one(store.save(me, kind, id, b)); });
     on("DELETE", `${base}/:id`, (me, { id }) => { store.remove(me, kind, id); return { deleted: true }; });
     on("GET", `${base}/:id/versions`, (me, { id }) => ({ versions: store.versions(me, kind, id) }));
     on("GET", `${base}/:id/versions/:n`, (me, { id, n }) => { const v = store.version(me, kind, id, n); store.opened(me, store.row(id), v.version); return { version: v }; });
@@ -170,10 +196,11 @@ export async function makeApp(cfg = {}) {
   on("GET", "/reports/:id/history", (me, { id }) => store.history(me, id));
   on("POST", "/reports/:id/checked", (me, { id }) => ({ checked: store.markChecked(me, id) }));
   on("POST", "/reports/:id/export", (me, { id }, b) => { const r = store.open(me, id, "report"); return exportFile(me, store.view(me, r, { full: true, version: b.version }).spec, b.format ?? "pdf", r); });
-  on("POST", "/export", (me, _, b) => {
+  on("POST", "/export", async (me, _, b) => { await knowPlaces(me, b.spec);
     let saved; if (typeof b.spec?.id === "string") try { saved = store.view(me, store.open(me, b.spec.id, "report"), { full: true }).spec; } catch { /* not theirs, or gone: no earlier answer to go by */ }
-    return exportFile(me, markTitle(unsaved(me, b.spec), b, saved), b.format ?? "pdf", null);
+    return exportFile(me, markTitle(unsaved(me, b.spec, saved), b, saved), b.format ?? "pdf", null, b.texts === true);
   });
+  on("POST", "/words", (me, _, b) => { if (b.report === undefined) return wordsFor(me, unsaved(me, b.spec), null); const r = store.open(me, b.report, "report"); return wordsFor(me, store.view(me, r, { full: true, version: b.version }).spec, r); });
   on("POST", "/scope", async (me, _, b) => { const { spec, notes, covers } = await scopeFor(me, unsaved(me, b.spec)); return { spec, notes, covers }; });
   on("POST", "/templates/:id/use", async (me, { id }, b) => { const r = await useTemplate(me, id, b); return { status: r.report ? 201 : 200, ...r }; });
   on("POST", "/templates/:id/submit", (me, { id }) => ({ template: store.submit(me, id) }));

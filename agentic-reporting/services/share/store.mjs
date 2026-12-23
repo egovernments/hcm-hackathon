@@ -1,6 +1,7 @@
 // Reports, templates, access, metric proposals and the audit trail. Every function takes the person asking.
 import { newId, asking } from "./db.mjs";
 import * as P from "./policy.mjs";
+import * as W from "./wording.mjs";
 import { newAddress } from "./said.mjs";
 import { historyOf } from "./history.mjs";
 
@@ -63,7 +64,7 @@ export function cleanSpec(input, { checkAudience = true, tenant } = {}) {
     ids.add(s.id);
   });
   if (checkAudience) P.mustSuitAudience(spec, tenant);
-  return spec;
+  return W.checkWording(spec);
 }
 const figures = (s) => JSON.stringify([s.data?.columns, s.data?.rows]);
 /** Marks fixed figures with who saved them. Unchanged ones keep their mark, and ones hidden from this person are put back from the version before. */
@@ -192,13 +193,15 @@ export function makeStore(db, { clock = () => new Date(), link = (id) => id, not
     return P.partnerTitle(basedOn(r, JSON.parse(versionRow(r.id, r.version).spec)));
   }
   /** `version`: a number, or "latest". Without it, people who can only read get the version that was sent to them. */
+  /** One version as saved; from an older one, what its writer's area keeps to itself is left out: { spec, left }. */
+  const older = (p, r, v) => { const spec = JSON.parse(v.spec); return v.version === r.version || r.owner === p.id ? { spec, left: [] } : W.olderFor(spec, JSON.parse(versionRow(r.id, r.version).spec), p.area); };
   function view(p, r, { full = false, version: asked } = {}) {
     const gs = grants(r.id), right = P.rightOn(p, r, gs);
     if (asked !== undefined && asked !== null && r.kind !== "report") asked = null;
     if (asked && asked !== "latest" && !Number.isInteger(Number(asked))) throw new Refusal(422, "VERSION", "A version is a number, or latest.");
     const v = versionRow(r.id, !asked ? visibleVersion(p, r, right) : asked === "latest" ? r.version : Number(asked));
     if (!v || (p.role === "partner" && JSON.parse(v.spec).audience !== "partner")) throw new Refusal(404, "NO_VERSION", "That version does not exist.");
-    const spec = { ...guard(p, basedOn(r, JSON.parse(v.spec)), r.owner === p.id), id: r.id, createdBy: r.owner, createdAt: r.created_at };
+    const spec = { ...W.forReader(guard(p, basedOn(r, older(p, r, v).spec), r.owner === p.id), p.area, { edits: right === "own" || right === "edit" }), id: r.id, createdBy: r.owner, createdAt: r.created_at };
     const out = {
       id: r.id, title: spec.title, subtitle: spec.subtitle, campaign: spec.campaign, audience: spec.audience, owner: who(r.owner), right,
       ...(r.kind === "report" && right !== "own" && { sharedBy: sharedBy(p, r, gs) }),
@@ -220,7 +223,7 @@ export function makeStore(db, { clock = () => new Date(), link = (id) => id, not
         out.sent = { people: new Set(got.map((x) => x.to_key)).size, versions: [...new Set(got.map((x) => x.version))].sort((a, b) => a - b) };
       }
     }
-    if (full) out.spec = spec;
+    if (spec.wording?.title && right === "own") out.titleWas = spec.wording.title.was; if (full) out.spec = spec; if (full && spec.wording) out.changedTexts = W.changes(spec, (id) => ({ ...who(id), ...named(id, P.linesOf(p, [id])) }));
     if (full && r.kind === "report" && spec.audience === "partner" && (right === "own" || right === "edit") && p.role !== "partner") out.titlesToConfirm = P.titlesToConfirm(spec);
     return out;
   }
@@ -242,7 +245,8 @@ export function makeStore(db, { clock = () => new Date(), link = (id) => id, not
 
   function create(p, kind, body, { fromTemplate = null, base = null, meta = {}, action = `${kind}.create`, detail = {} } = {}) {
     P.must(p, kind === "template" ? "template.create" : "report.create");
-    const spec = noAddress(P.mustBeClear(markTitle(stampFixed(p, cleanSpec(body.spec, { tenant: p.tenant })), body), base), base ?? (fromTemplate ? body.spec : null)), blanks = kind === "template" ? cleanBlanks(body.blanks) : null;
+    const typed = noAddress(P.mustBeClear(markTitle(stampFixed(p, cleanSpec(body.spec, { tenant: p.tenant })), body), base), base ?? (fromTemplate ? body.spec : null));
+    const spec = W.stamp(p, typed, fromTemplate && detail.from === undefined ? body.spec : null, now(), { template: kind === "template" }), blanks = kind === "template" ? cleanBlanks(body.blanks) : null;
     if (p.role === "partner" && spec.audience !== "partner") throw new Refusal(422, "PARTNER_VERSIONS_ONLY", "Partners can only build partner versions.");
     const needs = body.requiresApproval !== false;
     return db.tx(() => {
@@ -269,7 +273,7 @@ export function makeStore(db, { clock = () => new Date(), link = (id) => id, not
       // Turning a report everyone can open into a partner version would hand it to partners.
       if (spec.audience === "partner" && r.audience !== "partner" && grants(id).some((g) => g.who_kind === "everyone")) P.must(p, "share.partner");
       const saved = before ?? JSON.parse(versionRow(id, r.version).spec);
-      stampFixed(p, spec, saved); markTitle(spec, body, saved); noAddress(P.mustBeClear(spec, saved), saved);
+      stampFixed(p, spec, saved); markTitle(spec, body, saved); noAddress(P.mustBeClear(spec, saved), saved); W.stamp(p, spec, saved, now(), { template: kind === "template" });
       const n = r.version + 1;
       const blanks = kind === "template" ? cleanBlanks(body.blanks ?? JSON.parse(versionRow(id, r.version).blanks ?? "[]")) : null;
       addVersion(r, n, spec, blanks, p.id, body.note);
@@ -306,14 +310,15 @@ export function makeStore(db, { clock = () => new Date(), link = (id) => id, not
     if (!versions(p, kind, id).some((v) => v.version === Number(n))) throw new Refusal(404, "NO_VERSION", "That version does not exist.");
     const v = versionRow(id, Number(n));
     // An old internal version stays hidden from partners even after the report became a partner version.
-    const spec = JSON.parse(v.spec);
+    const { spec, left } = older(p, r, v);
     if (p.role === "partner" && spec.audience !== "partner") throw new Refusal(404, "NO_VERSION", "That version does not exist.");
-    return { version: v.version, by: who(v.by), at: v.at, note: noteFor(p, r, v), spec: guard(p, spec, r.owner === p.id), blanks: v.blanks ? JSON.parse(v.blanks) : undefined };
+    return { version: v.version, by: who(v.by), at: v.at, note: noteFor(p, r, v), spec: W.forReader(guard(p, spec, r.owner === p.id), p.area, { edits: ["own", "edit"].includes(P.rightOn(p, r, grants(id))) }), blanks: v.blanks ? JSON.parse(v.blanks) : undefined, ...(left.length && { textsLeftOut: left }) };
   }
   function restore(p, kind, id, n) {
     const r = open(p, id, kind); P.mustEdit(p, r, grants(id));
-    const old = version(p, kind, id, n);
-    return save(p, kind, id, { spec: old.spec, blanks: old.blanks, baseVersion: r.version, note: `Version ${n} brought back` }, `${kind}.restore`, JSON.parse(versionRow(r.id, Number(n)).spec));
+    const old = version(p, kind, id, n), now1 = JSON.parse(versionRow(r.id, r.version).spec), had = JSON.parse(versionRow(r.id, Number(n)).spec);
+    if (old.textsLeftOut) W.keepNow(old.spec, now1, old.textsLeftOut); // they can't bring back words they may not read
+    return save(p, kind, id, { spec: old.spec, blanks: old.blanks, baseVersion: r.version, note: `Version ${n} brought back` }, `${kind}.restore`, old.textsLeftOut ? W.keepNow(had, now1, old.textsLeftOut) : had);
   }
   function copy(p, kind, id, body = {}) {
     const src = view(p, open(p, id, kind), { full: true });

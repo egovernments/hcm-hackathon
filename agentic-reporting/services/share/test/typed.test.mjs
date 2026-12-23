@@ -59,6 +59,12 @@ test("the sender's own message: no number for partners, no address for anybody",
   assert.equal((await s.call("state", "POST", "/shares", { ...mail, note: "All of cycle 3 is in.", noteForPartners: true })).status, 201); assert.match(s.sent.at(-1).text, /All of cycle 3 is in/);
   const old = await s.call("state", "POST", "/schedules", { ...plan, note: "Fine", noteForPartners: true }); s.app.db.run("UPDATE schedules SET rule = json_set(rule, '$.note', ?) WHERE id = ?", N, old.body.schedule.id); s.sent.length = 0; await s.goto("2026-12-22T06:00:05Z"); await s.goto("2026-12-23T06:00:05Z"); assert.ok(s.sent.length); assert.doesNotMatch(JSON.stringify(s.sent), /4,812/, "a plan from before");
 });
+test("a number between curly brackets is a typed number too", async () => {
+  const { changeText, holdsFigure } = await import("../said.mjs");
+  for (const x of ["{{81 left|a}}", "{{81|a}}", "{{s1|n81}}", "See {{81 of 90|value}}"]) assert.ok(holdsFigure(x), x);
+  const spec = { title: "T", audience: "internal", sections: [{ id: "a", show: "text", text: "Hello", internalOnly: false }] };
+  assert.match(changeText(spec, "a.text", "{{81 left|a}}").why, /Partners read this part/); assert.throws(() => P.mustBeClear({ ...spec, sections: [{ ...spec.sections[0], text: "{{81 left|a}}" }] }), (e) => e.status === 422);
+});
 test("a campaign name with a typed number isn't in a partner's message either", async (t) => {
   const s = await setup(); t.after(s.stop); const r = await s.make("state", { audience: "partner" }), row = s.app.db.get("SELECT spec FROM versions WHERE item_id = ?", r.id);
   s.app.db.run("UPDATE versions SET spec = ? WHERE item_id = ?", JSON.stringify({ ...JSON.parse(row.spec), campaign: "ZQMARK 4,812" }), r.id);
