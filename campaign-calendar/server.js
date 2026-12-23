@@ -1,6 +1,6 @@
 import nodemailer from "nodemailer";
 import { createApp } from "./app.js";
-import { createPlanReader, createReader } from "./lib/claude.js";
+import { createKindReader, createPlanReader, createReader } from "./lib/claude.js";
 import { config, hcmConfigured } from "./lib/config.js";
 import { dayInZone } from "./lib/dates.js";
 import { fetchFacts } from "./lib/facts.js";
@@ -58,6 +58,6 @@ if (live) {
 // Campaigns come into the "starting soon" window as days pass, even when nothing is edited
 setInterval(() => notifier.run().catch((e) => console.error("Alerts failed:", e.message)), 3600000);
 
-createApp({ store, notifier, config, sync: live ? sync : null, syncState, readQuestion: config.askEnabled ? createReader() : null, readPlan: config.askEnabled ? createPlanReader() : null, createDraft: live ? (campaign) => createHcmDraft(campaign, config.timeZone) : null }).listen(config.port, config.host, () => {
+createApp({ store, notifier, config, sync: live ? sync : null, syncState, readQuestion: config.askEnabled ? createReader() : null, readPlan: config.askEnabled ? createPlanReader() : null, readKind: config.askEnabled ? createKindReader() : null, createDraft: live ? (campaign) => createHcmDraft(campaign, config.timeZone) : null }).listen(config.port, config.host, () => {
   console.log(`Campaign calendar on ${config.publicUrl}  HCM: ${live ? "live" : "not connected"}  Email: ${mailer ? "on" : "off"}  Questions: ${config.askEnabled ? "on" : "off"}`);
 });

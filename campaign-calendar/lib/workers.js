@@ -10,8 +10,8 @@ const KIND_OF = {
 const plain = (type) => type.trim().toLowerCase();
 /** "Other" says nothing about the work, so what is chosen for one such campaign must not count for the next. */
 export const typeKey = (c) => (plain(c.category) === "other" ? `campaign:${c.id}` : plain(c.category));
-export const knownKind = (type) => (Object.hasOwn(KIND_OF, plain(type)) ? KIND_OF[plain(type)] : null);
-/** `chosen` holds what a coordinator chose for types that are not on our list. */
+const knownKind = (type) => (Object.hasOwn(KIND_OF, plain(type)) ? KIND_OF[plain(type)] : null);
+/** `chosen` holds what the AI worked out for types that are not on our list. The list always wins, so adding a type here corrects it. */
 export const kindOf = (c, chosen = new Map()) => knownKind(c.category) || chosen.get(typeKey(c)) || null;
 
 export const WITHIN = [50, 100, 200], NEARBY = 100; // km, in a straight line. Roads are longer

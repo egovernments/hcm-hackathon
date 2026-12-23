@@ -39,7 +39,7 @@ export const openStore = (path) => {
     CREATE TABLE IF NOT EXISTS replies (id TEXT PRIMARY KEY, campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE, district TEXT NOT NULL, who TEXT NOT NULL, by TEXT, reason TEXT NOT NULL, note TEXT NOT NULL, start TEXT NOT NULL, end TEXT NOT NULL, at INTEGER NOT NULL, answer TEXT, answered_by TEXT, answered_at INTEGER, UNIQUE (campaign_id, district, who));
     CREATE TABLE IF NOT EXISTS workers (id TEXT PRIMARY KEY, name TEXT NOT NULL, district TEXT NOT NULL, email TEXT);
     CREATE TABLE IF NOT EXISTS worker_campaigns (worker_id TEXT NOT NULL REFERENCES workers(id) ON DELETE CASCADE, name TEXT NOT NULL, category TEXT NOT NULL, role TEXT NOT NULL, start TEXT NOT NULL, end TEXT NOT NULL, PRIMARY KEY (worker_id, name, start));
-    CREATE TABLE IF NOT EXISTS work_kinds (type TEXT PRIMARY KEY, kind TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS work_kinds (type TEXT PRIMARY KEY, kind TEXT);
     CREATE TABLE IF NOT EXISTS worker_messages (campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE, worker_id TEXT NOT NULL REFERENCES workers(id) ON DELETE CASCADE, message TEXT NOT NULL, start TEXT NOT NULL, end TEXT NOT NULL, by TEXT NOT NULL, at INTEGER NOT NULL, emailed INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (campaign_id, worker_id));
     CREATE TABLE IF NOT EXISTS events (at INTEGER NOT NULL, type TEXT NOT NULL, org_id TEXT, detail TEXT NOT NULL DEFAULT '{}');
   `);
@@ -197,8 +197,9 @@ export const openStore = (path) => {
       if (!run("INSERT INTO workers (id, name, district, email) VALUES (?,?,?,?) ON CONFLICT(id) DO NOTHING", w.id, w.name, w.district, w.email ?? null).changes) return;
       w.work.forEach((x) => run("INSERT INTO worker_campaigns VALUES (?,?,?,?,?,?)", w.id, x.name, x.category, x.role, x.start, x.end));
     })),
-    /** The kind of work a coordinator chose for a campaign type that the calendar does not know. */
-    workKinds: () => new Map(all("SELECT * FROM work_kinds").map((x) => [x.type, x.kind])),
+    /** The kind of work the AI worked out for campaign types that are not on our list. `kind` is null when none fits, so that it is asked once. */
+    workKinds: () => new Map(all("SELECT * FROM work_kinds WHERE kind IS NOT NULL").map((x) => [x.type, x.kind])),
+    hasSuggestion: (type) => Boolean(one("SELECT 1 FROM work_kinds WHERE type = ?", type)),
     saveWorkKind: (type, kind) => run("INSERT OR REPLACE INTO work_kinds VALUES (?,?)", type, kind),
     /** Kept with the dates it was about, so a later change of dates shows who has old news. */
     saveMessage: (campaign, workerIds, message, by) => transaction(() => workerIds.forEach((id) => run("INSERT OR REPLACE INTO worker_messages (campaign_id, worker_id, message, start, end, by, at) VALUES (?,?,?,?,?,?,?)", campaign.id, id, message, campaign.start, campaign.end, by, Date.now()))),

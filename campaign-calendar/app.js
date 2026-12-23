@@ -15,7 +15,7 @@ import { REASONS } from "./lib/replies.js";
 import { tangledMonths, untangle } from "./lib/untangle.js";
 import { SHARED, activeRoundOf, actsFor, termsOf, withRounds } from "./lib/rounds.js";
 import { findOverlaps, overlapsWith, suggestClearDates } from "./lib/overlaps.js";
-import { KINDS, NEARBY, WITHIN, findWorkers, kindOf, knownKind, typeKey } from "./lib/workers.js";
+import { KINDS, NEARBY, WITHIN, findWorkers, kindOf, typeKey } from "./lib/workers.js";
 
 const FILES = { "/": ["index.html", "text/html"], "/app.js": ["app.js", "text/javascript"], "/layout.js": ["layout.js", "text/javascript"], "/style.css": ["style.css", "text/css"], "/icon.svg": ["icon.svg", "image/svg+xml"] };
 const MAX_BODY = 1024 * 1024, MAX_FILE = 4 * 1024 * 1024;
@@ -56,7 +56,7 @@ const createLimiter = (limit, windowMs, message = "Too many attempts. Try again 
   };
 };
 
-export const createApp = ({ store, notifier, config, sync = null, syncState = {}, readQuestion = null, readPlan = null, createDraft = null, now = () => Date.now() }) => {
+export const createApp = ({ store, notifier, config, sync = null, syncState = {}, readQuestion = null, readPlan = null, readKind = null, createDraft = null, now = () => Date.now() }) => {
   const today = () => dayInZone(now(), config.timeZone);
   const limitSignIn = createLimiter(10, 600000), limitMail = createLimiter(5, 600000), limitJoin = createLimiter(5, 600000);
   // Each question costs money: a limit for one person, and one for everybody together
@@ -306,15 +306,23 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
     const chosen = store.workKinds(), kind = kindOf(c, chosen), within = WITHIN.includes(body.within) ? body.within : NEARBY, places = store.districts();
     // An address never leaves the server
     const open = ({ email, ...w }) => { const m = told.get(w.id); return { ...w, told: m ? { at: m.at, emailed: Boolean(m.emailed), outdated: m.start !== c.start || m.end !== c.end } : null }; };
-    return { kind, known: Boolean(knownKind(c.category)), within, ranges: places.some((d) => d.lat !== null) ? WITHIN : [], ...Object.fromEntries(Object.entries(findWorkers(store.workers(), { campaign: c, kind, chosen, places, within })).map(([k, list]) => [k, list.map(open)])) };
+    return { kind, canSuggest: !kind && !store.hasSuggestion(typeKey(c)) && maySuggest(c), within, ranges: places.some((d) => d.lat !== null) ? WITHIN : [], ...Object.fromEntries(Object.entries(findWorkers(store.workers(), { campaign: c, kind, chosen, places, within })).map(([k, list]) => [k, list.map(open)])) };
   };
-  /** Asked once for each campaign type that is not on our list, for example a new medicine. */
-  const chooseKind = (org, body) => {
-    const c = campaignToTell(org, body.campaign);
-    if (knownKind(c.category)) throw new HttpError(400, "The kind of work is already set for this campaign type");
-    if (typeof body.kind !== "string" || !Object.hasOwn(KINDS, body.kind)) throw new HttpError(400, "Choose a kind of work from the list");
-    store.saveWorkKind(typeKey(c), body.kind);
-    store.log("work_kind_chosen", org.id, { kind: body.kind });
+  /** "Other" says nothing that the AI could go by. */
+  const maySuggest = (c) => Boolean(readKind) && !typeKey(c).startsWith("campaign:");
+  /** The AI works out the kind of work for a new campaign type. It is sent the type and nothing else, once for each type. */
+  const suggestKind = async (org, body, ip) => {
+    const c = campaignToTell(org, body.campaign), type = typeKey(c);
+    if (kindOf(c) || store.hasSuggestion(type) || !maySuggest(c)) return { ok: true };
+    limitAsk(ip); limitAskAll("all");
+    let raw;
+    try { raw = await readKind(c.category); } catch (e) {
+      console.error("Kind of work could not be suggested:", e.status || e.name, e.type || "");
+      throw new HttpError(502, "The kind of work could not be worked out just now");
+    }
+    const kind = typeof raw?.kind === "string" && Object.hasOwn(KINDS, raw.kind) ? raw.kind : null;
+    store.saveWorkKind(type, kind);
+    store.log("work_kind_suggested", org.id, { kind });
     return { ok: true };
   };
   /** Everyone chosen is recorded. Those with an email address get the message too. */
@@ -424,7 +432,7 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
   const routes = {
     "GET /api/bootstrap": ({ org }) => ({
       org: org && { ...org, contact: store.one("SELECT email, confirmed FROM subscribers WHERE district = ? ORDER BY confirmed DESC", orgTopic(org.id)) ?? null }, today: today(), windowDays: config.windowDays, reasons: REASONS, categories: CATEGORIES, statuses: STATUSES, districts: store.districts(),
-      emailEnabled: notifier.enabled, askEnabled: Boolean(readQuestion), kinds: KINDS, planEnabled: Boolean(readPlan), publicUrl: config.publicUrl, hcm: { live: Boolean(sync), lastSync: syncState.at || null, error: syncState.error || null, hidden: syncState.hidden || 0 },
+      emailEnabled: notifier.enabled, askEnabled: Boolean(readQuestion), planEnabled: Boolean(readPlan), publicUrl: config.publicUrl, hcm: { live: Boolean(sync), lastSync: syncState.at || null, error: syncState.error || null, hidden: syncState.hidden || 0 },
     }),
     /** The microplan link goes only to its owner, coordinators, and the sides of a joint round that accepted. */
     "GET /api/campaigns": ({ org }) => {
@@ -465,7 +473,7 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
       return { ok: true };
     },
     "POST /api/workers/find": ({ org, body }) => workersFor(requireOrg(org), body),
-    "POST /api/workers/kind": ({ org, body }) => chooseKind(requireOrg(org), body),
+    "POST /api/workers/suggest": ({ org, body, ip }) => suggestKind(requireOrg(org), body, ip),
     "POST /api/workers/tell": ({ org, body }) => tellWorkers(requireOrg(org), body),
     "POST /api/replies/answer": ({ org, body }) => answerReply(requireOrg(org), body),
     "POST /api/replies/remove": ({ org, body }) => { store.dropReply(String(body.id), orgTopic(requireOrg(org).id)); return { ok: true }; },
