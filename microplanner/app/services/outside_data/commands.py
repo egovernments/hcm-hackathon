@@ -1,0 +1,196 @@
+"""Load outside data into a plan, and take it out again (docs/database.md, Ch 10.2)."""
+
+from __future__ import annotations
+
+from sqlalchemy import Double, Integer, Text, func, insert, literal, select, update
+from sqlalchemy.orm import Session
+
+from app.adapters.db.models import (
+    Location,
+    Microplan,
+    MicroplanStatus,
+    PointSource,
+    ReferenceDataset,
+    ReferencePoint,
+    ReferenceSource,
+)
+from app.adapters.file_readers import ReadLimits
+from app.adapters.geo import PopulationGrid
+from app.adapters.hcm.boundary import BoundarySource
+from app.core.config import Settings
+from app.core.errors import ConflictError, InvalidInputError, NotFoundError, TooLargeError
+from app.domain.actor import Actor
+from app.services.boundary_matching.area import Area
+from app.services.history.change_log import record
+from app.services.mapping.sheets import plan_profile
+from app.services.microplans.commands import get_microplan, lock_microplan
+from app.services.outside_data.compare import Outside, find_dataset, refresh_values
+from app.services.outside_data.households import Households, read_households
+from app.services.planning.fields import PlanFields
+from app.services.planning.issues import check_numbers
+from app.services.planning.rates import RateBook
+from app.services.planning.store import as_table
+from app.utils.ids import row_id, sha256_bytes
+
+OLDEST_YEAR, NEWEST_YEAR = 2000, 2100
+
+
+def collect(
+    session: Session, microplan_id: str, boundaries: BoundarySource, grid: PopulationGrid | None
+) -> Outside:
+    """What a build compares the plan with. Call it before the plan is locked: HCM can be slow."""
+    if find_dataset(session, microplan_id, ReferenceSource.GOLDEN_SET) is None:
+        return Outside(None, grid)
+    plan = get_microplan(session, microplan_id)
+    if plan.level_map is None:  # the places are not matched yet, so the build will refuse anyway
+        return Outside(None, grid)
+    return Outside(Area(boundaries.descendants(plan.boundary_code), plan.level_map), grid)
+
+
+def load_golden_set(
+    session: Session,
+    settings: Settings,
+    microplan_id: str,
+    actor: Actor,
+    *,
+    file_name: str,
+    data: bytes,
+    label: str,
+    data_year: int,
+    boundaries: BoundarySource,
+    grid: PopulationGrid | None = None,
+) -> ReferenceDataset:
+    """The households of the last campaign. Replaces the ones loaded before.
+
+    During the review the plan is compared at once, otherwise with the next build.
+    """
+    label = " ".join(label.split())
+    if not label:
+        raise InvalidInputError("say in a few words what this data is")
+    if not OLDEST_YEAR <= data_year <= NEWEST_YEAR:
+        raise InvalidInputError(f"the year must be between {OLDEST_YEAR} and {NEWEST_YEAR}")
+    if len(data) > settings.max_upload_bytes:
+        raise TooLargeError(f"the file is larger than {settings.max_upload_bytes // (1024 * 1024)} MB")
+    seen = get_microplan(session, microplan_id)
+    nodes = boundaries.descendants(seen.boundary_code)  # HCM can be slow, so not while the plan is locked
+    limits = ReadLimits(
+        max_unzipped_bytes=settings.max_unzipped_bytes,
+        max_sheets=1,
+        max_rows=settings.max_household_rows + 1,  # and the header
+        max_columns=settings.max_sheet_columns,
+    )
+    households = read_households(file_name, data, {n.code for n in nodes}, limits)
+
+    plan = _lock(session, microplan_id)
+    old = find_dataset(session, plan.id, ReferenceSource.GOLDEN_SET)
+    if old is not None:
+        _remove(session, old)
+    dataset = _save(
+        session, plan, households, label=label, year=data_year, sha256=sha256_bytes(data), by=actor
+    )
+    record(
+        session,
+        plan.id,
+        actor,
+        "load_reference_data",
+        target_table="reference_dataset",
+        target_id=dataset.id,
+        before=old.label if old else None,
+        after=label,
+        payload={
+            "source": dataset.source.value,
+            "data_year": data_year,
+            "households": dataset.record_count,
+            "skipped": households.skipped,
+            "sha256": dataset.sha256,
+        },
+    )
+    _compare_again(session, plan, Outside(Area(nodes, plan.level_map) if plan.level_map else None, grid))
+    return dataset
+
+
+def remove_golden_set(
+    session: Session, microplan_id: str, actor: Actor, *, grid: PopulationGrid | None = None
+) -> None:
+    """The issues it raised close by themselves; what a user accepted stays."""
+    plan = _lock(session, microplan_id)
+    old = find_dataset(session, plan.id, ReferenceSource.GOLDEN_SET)
+    if old is None:
+        raise NotFoundError("no golden set is loaded for this plan")
+    _remove(session, old)
+    record(
+        session,
+        plan.id,
+        actor,
+        "remove_reference_data",
+        target_table="reference_dataset",
+        target_id=old.id,
+        before=old.label,
+    )
+    _compare_again(session, plan, Outside(None, grid))
+
+
+def _lock(session: Session, microplan_id: str) -> Microplan:
+    plan = lock_microplan(session, microplan_id)
+    if plan.status in (MicroplanStatus.ENGINE_RUNNING, MicroplanStatus.FINAL):
+        raise ConflictError(f"outside data can't be changed while the plan is {plan.status.value}")
+    return plan
+
+
+def _save(
+    session: Session,
+    plan: Microplan,
+    households: Households,
+    *,
+    label: str,
+    year: int,
+    sha256: str,
+    by: Actor,
+) -> ReferenceDataset:
+    dataset = ReferenceDataset(
+        id=row_id("ds"),
+        microplan_id=plan.id,
+        source=ReferenceSource.GOLDEN_SET,
+        label=label,
+        data_year=year,
+        record_count=len(households.used),
+        skipped=households.skipped,
+        sha256=sha256,
+        loaded_by=by.id,
+    )
+    session.add(dataset)
+    session.flush()
+    used = households.used
+    rows = as_table(
+        code=(Text(), [h.boundary_code for h in used]),
+        people=(Integer(), [h.people for h in used]),
+        latitude=(Double(), [h.point and h.point[0] for h in used]),
+        longitude=(Double(), [h.point and h.point[1] for h in used]),
+    )
+    point = func.ST_SetSRID(func.ST_MakePoint(rows.c.longitude, rows.c.latitude), 4326)  # empty stays empty
+    session.execute(
+        insert(ReferencePoint).from_select(
+            ["reference_dataset_id", "boundary_code", "people", "point"],
+            select(literal(dataset.id), rows.c.code, rows.c.people, point),
+        )
+    )
+    return dataset
+
+
+def _remove(session: Session, dataset: ReferenceDataset) -> None:
+    """With its households, its values and the positions that villages have from it."""
+    session.delete(dataset)
+    session.flush()
+    stmt = (
+        update(Location)
+        .where(Location.microplan_id == dataset.microplan_id, Location.point_source == PointSource.GOLDEN_SET)
+        .values(point=None, point_source=None)
+    )
+    session.execute(stmt.execution_options(synchronize_session=False))
+
+
+def _compare_again(session: Session, plan: Microplan, outside: Outside) -> None:
+    if plan.status is not MicroplanStatus.ISSUE_REVIEW:
+        return
+    refresh_values(session, plan, outside)
+    check_numbers(session, plan.id, PlanFields(plan_profile(session, plan)), RateBook.load(session, plan.id))

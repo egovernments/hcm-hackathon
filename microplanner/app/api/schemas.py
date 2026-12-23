@@ -515,6 +515,33 @@ class RateOut(_FromRow):
 
 
 # ---------------------------------------------------------------- the final check (Ch 13)
+class DatasetOut(_FromRow):
+    id: str
+    source: str
+    label: str
+    data_year: int
+    record_count: int
+    skipped: dict[str, int]  # rows of the file that were not used, by reason
+    licence: str | None
+    sha256: str
+    loaded_by: str
+    loaded_at: datetime
+
+
+class ComparisonOut(_FromRow):
+    source: str
+    data_year: int
+    boundary_code: str
+    boundary_name: str
+    location_id: str | None  # empty: the plan does not have this place
+    location_name: str | None
+    field: str
+    value: float
+    gap_percent: float | None  # of our number; empty: the two can't be compared
+    method: str
+    detail: dict[str, Any]
+
+
 class CheckOut(_FromRow):
     run: int
     check_name: str

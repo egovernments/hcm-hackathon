@@ -7,7 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, Path, Query, status
 
 from app.adapters.db.models import LocationLevel
-from app.api.deps import Boundaries, CurrentUser, Db, TenantPlan
+from app.api.deps import Boundaries, CurrentUser, Db, Grid, TenantPlan
 from app.api.schemas import (
     CODE_MAX,
     CODE_PATTERN,
@@ -22,6 +22,7 @@ from app.api.schemas import (
     RateOut,
     SetRate,
 )
+from app.services.outside_data.commands import collect
 from app.services.planning.build import build_plan
 from app.services.planning.commands import choose_value, reopen_plan, set_assumption, set_override
 from app.services.planning.places import (
@@ -48,12 +49,12 @@ def plan_summary(plan: TenantPlan, db: Db) -> PlanOut:
 
 
 @router.post("/plan", response_model=PlanOut)
-def build(plan: TenantPlan, db: Db, user: CurrentUser) -> PlanOut:
+def build(plan: TenantPlan, db: Db, user: CurrentUser, boundaries: Boundaries, grid: Grid) -> PlanOut:
     """Build the plan from the confirmed files. What the user set in an earlier build stays.
 
     409 until every sheet is confirmed and every place decided, and during the review (reopen first).
     """
-    build_plan(db, plan.id, user)
+    build_plan(db, plan.id, user, outside=collect(db, plan.id, boundaries, grid))
     return PlanOut.model_validate(plan_view(db, plan))
 
 

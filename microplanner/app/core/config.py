@@ -74,6 +74,10 @@ class Settings(BaseSettings):
     # WorldPop's GeoTIFF of the country, on this server. Unset: plans are not compared with WorldPop.
     worldpop_file: Path | None = None
     worldpop_year: int | None = Field(default=None, ge=2000, le=2100)
+    worldpop_radius_km: float = Field(default=2, gt=0, le=20)  # people further from every village don't count
+    # An area is compared with WorldPop only if this share of its people lives in villages with a position.
+    min_share_on_map: float = Field(default=0.7, ge=0, le=1)
+    source_gap_percent: float = Field(default=15, gt=0)  # a larger difference becomes an issue
     max_household_rows: int = Field(default=500_000, gt=0)
 
     # --- Paths to bundled data ---

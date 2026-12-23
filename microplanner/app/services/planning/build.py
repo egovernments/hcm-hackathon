@@ -11,7 +11,7 @@ from collections.abc import Mapping
 from copy import copy
 from typing import Any
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import case, delete, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -37,6 +37,7 @@ from app.services.integrity.source import load_source
 from app.services.integrity.subtotals import report_subtotals
 from app.services.mapping.sheets import active_sheets, columns_by_sheet, fields_by_letter, plan_profile
 from app.services.microplans.commands import change_status, lock_microplan
+from app.services.outside_data.compare import Outside, refresh_values
 from app.services.planning.fields import PlanFields
 from app.services.planning.issues import check_numbers, check_tree, report_lost_changes, report_lost_numbers
 from app.services.planning.rates import RateBook, add_missing_rates, rate_rows
@@ -44,7 +45,8 @@ from app.services.planning.store import Numbers, load_values, one_of, save_chang
 from app.services.planning.tree import FileCell, FileRow, Match, MatchKey, Place, Tree, build_tree
 
 
-def build_plan(session: Session, microplan_id: str, actor: Actor) -> None:
+def build_plan(session: Session, microplan_id: str, actor: Actor, *, outside: Outside | None = None) -> None:
+    """``outside``: what to compare the plan with, from :func:`.outside_data.commands.collect`."""
     plan = lock_microplan(session, microplan_id)
     if plan.status is MicroplanStatus.ISSUE_REVIEW:
         raise ConflictError("the plan is built; reopen it to build it again")
@@ -92,6 +94,7 @@ def build_plan(session: Session, microplan_id: str, actor: Actor) -> None:
     )
     check_tree(session, plan.id, tree)
     report_subtotals(session, plan.id, load_source(session, plan.id))
+    refresh_values(session, plan, outside or Outside())
     check_numbers(session, plan.id, fields, rates)
     report_lost_numbers(session, plan.id, lost)
     report_lost_changes(session, plan.id, _lost_changes(tree, known, before))
@@ -99,6 +102,9 @@ def build_plan(session: Session, microplan_id: str, actor: Actor) -> None:
 
 
 # ---------------------------------------------------------------- read
+_AXES = (func.ST_Y, func.ST_X)  # latitude, longitude
+
+
 def _root(plan: Microplan) -> tuple[LocationLevel, str, str]:
     """A plan can be about one health area only; then that is the top of the tree."""
     is_area = (plan.level_map or {}).get(HEALTH_AREA) == plan.boundary_type
@@ -144,8 +150,11 @@ def _known_places(session: Session, microplan_id: str) -> list[Place]:
             Location.sheet_row_id,
             Location.added_by,
             Location.moved_by,
-            func.ST_Y(Location.point),
-            func.ST_X(Location.point),
+            # A position from the golden set is not of the file or the user: it is looked up again.
+            *(
+                case((Location.point_source != PointSource.GOLDEN_SET, axis(Location.point)))
+                for axis in _AXES
+            ),
         )
         .outerjoin(SheetRow, Location.sheet_row_id == SheetRow.id)
         .where(Location.microplan_id == microplan_id)

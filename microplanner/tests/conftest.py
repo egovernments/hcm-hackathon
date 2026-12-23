@@ -3,8 +3,10 @@ from __future__ import annotations
 import os
 from collections.abc import Iterator
 from pathlib import Path
+from typing import cast
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.engine import make_url
@@ -13,6 +15,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.adapters.db.migrate import recreate_database, upgrade
 from app.adapters.db.models import CampaignTemplate
+from app.adapters.geo import RasterGrid
 from app.adapters.hcm.boundary import StaticBoundarySource
 from app.adapters.llm.fake import FakeLLM
 from app.adapters.storage import LocalFileStore
@@ -105,8 +108,18 @@ def client(
     fake_llm: FakeLLM,
 ) -> Iterator[TestClient]:
     """The AI is "unavailable" until a test gives ``fake_llm`` its answers."""
-    with TestClient(create_app(session_factory, boundaries, file_store, fake_llm)) as test_client:
+    app = create_app(session_factory, boundaries, file_store, fake_llm)
+    with TestClient(app) as test_client:
+        app.state.population_grid = None  # whatever the .env of this computer says
         yield test_client
+
+
+@pytest.fixture
+def worldpop(client: TestClient) -> RasterGrid:
+    """This server has a WorldPop file: the invented one of the story."""
+    grid = RasterGrid(FIXTURES / "worldpop.asc", 2025)
+    cast(FastAPI, client.app).state.population_grid = grid
+    return grid
 
 
 @pytest.fixture
