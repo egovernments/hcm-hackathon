@@ -6,12 +6,13 @@ import { api } from "../../api/client";
 import type { Dashboard, EditFix, Issue, Location, Microplan, PlanSummary, Rate, Total } from "../../api/types";
 import { ErrorNote, NotYet, Spinner, useAction } from "../../components/ui";
 import { filterIssues, filterSites, type IssueFilter, type SiteFilter } from "../../lib/filters";
-import { DECISION_WORD, type Decision } from "../../lib/issues";
+import { DECISION_WORD, groupByRule, type Decision } from "../../lib/issues";
 import { formatNumber, plural } from "../../labels";
 import { go } from "../../route";
 import { BuildingsPanel, MapCard } from "./Buildings";
 import { IssueFilters, ShowMore, SiteSearch, useShown } from "./Filters";
-import { DecidedList, IssueCard } from "./IssueCard";
+import { DecidedList } from "./IssueCard";
+import { IssueGroups } from "./IssueGroups";
 import { NumberDrawer } from "./NumberDrawer";
 import { OutsideData } from "./OutsideData";
 import { AddPlace } from "./PlanEdits";
@@ -63,7 +64,6 @@ export function Plan({ plan, area, onChange }: { plan: Microplan; area?: string;
   }, [area, loaded]);
   const [issueFilter, setIssueFilter] = useState<IssueFilter>({ query: "", severity: "all", rule: "" });
   const [sitesShown, moreSites] = useShown(30, JSON.stringify(siteFilter));
-  const [issuesShown, moreIssues] = useShown(25, JSON.stringify(issueFilter));
   const load = useAction();
   const action = useAction();
 
@@ -177,6 +177,7 @@ export function Plan({ plan, area, onChange }: { plan: Microplan; area?: string;
               allVillages={villages}
               villages={shownVillages}
               expand={byVillage}
+              areaCode={areas.find((a) => a.id === site.parent_id)?.boundary_code ?? null}
               editable={editable}
               onNumber={(locationId, field) => setDrawer({ locationId, field })}
               onChanged={changed}
@@ -212,18 +213,17 @@ export function Plan({ plan, area, onChange }: { plan: Microplan; area?: string;
               {openShown.length ? `${plural(openShown.length, "thing")} of ${open.length}` : "Nothing matches."}
             </p>
           )}
-          {openShown.slice(0, issuesShown).map((issue) => (
-            <IssueCard
-              key={issue.id}
-              issue={issue}
-              sites={sites}
-              villages={villages}
-              vehicles={vehicles}
-              busy={action.busy || !editable}
-              onDecide={(decision, note, edit) => decide(issue, decision, note, edit)}
-            />
-          ))}
-          <ShowMore shown={issuesShown} total={openShown.length} onMore={moreIssues} noun="thing" />
+          <IssueGroups
+            planId={plan.id}
+            groups={groupByRule(openShown)}
+            sites={sites}
+            villages={villages}
+            vehicles={vehicles}
+            editable={editable}
+            busy={action.busy}
+            onDecide={decide}
+            onChanged={changed}
+          />
           {decided.length > 0 && <DecidedList issues={decided} />}
           <RatesPanel planId={plan.id} rates={rates} areas={areas} editable={editable} onChanged={changed} />
           <OutsideData

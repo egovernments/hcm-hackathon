@@ -18,6 +18,7 @@ import {
   readEvidence,
   readFix,
   ruleLabel,
+  whatToDo,
   severityTone,
   type Decision,
   type Fix,
@@ -77,6 +78,18 @@ export function IssueCard({ issue, sites, villages, vehicles, busy, onDecide }: 
         </div>
       )}
 
+      {evidence.approximate && (
+        <p className="muted small spaced-small">Only the village is known, not the exact spot of the earlier site.</p>
+      )}
+      {evidence.rowInFile !== undefined && (
+        <p className="muted small spaced-small">
+          Row {evidence.rowInFile} of the file has this village, without a population.
+        </p>
+      )}
+      {fix?.places !== undefined && (
+        <p className="muted small spaced-small">Accepting puts {plural(fix.places, "village")} where they belong.</p>
+      )}
+      {whatToDo(issue.rule) && <p className="muted small spaced-small">{whatToDo(issue.rule)}</p>}
       {selfClosing ? (
         <p className="muted small flush">{selfClosing}</p>
       ) : mode === "edit" && fix ? (

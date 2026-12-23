@@ -45,6 +45,11 @@ const RULE_LABEL: Record<string, string> = {
   buildings_not_read: "Buildings not read",
   boundary_overlap: "Outlines overlap",
   shape_outside_plan: "Outline outside the plan",
+  last_site_place: "Same place as last time",
+  coordinates_swapped: "Latitude and longitude swapped",
+  coordinates_far_away: "Coordinates far away",
+  default_value_used: "Value assumed",
+  village_without_population: "No population in the file",
 };
 
 /** A plain name for the rule; a rule this app does not know yet falls back to its code in words. */
@@ -57,6 +62,7 @@ const CLOSES_BY_ITSELF: Record<string, string> = {
   boundary_unmatched: "Closes when each of its places is decided.",
   calculation_failed: "Closes when the missing value or rate is set.",
   totals_mismatch: "Closes when the mapping is fixed and the plan is built again.",
+  default_value_used: "Closes when each site it names has its own vehicle: click the vehicle on the site to set it.",
 };
 
 export function closesByItself(rule: string): string | null {
@@ -98,6 +104,8 @@ export interface Fix {
   healthAreaId?: string;
   population?: number | null; // null: nobody has counted the people yet
   position?: Position;
+  /** A fix of many places at once (`set_positions`): how many. */
+  places?: number;
 }
 
 export function readFix(issue: Issue): Fix | null {
@@ -119,6 +127,7 @@ export function readFix(issue: Issue): Fix | null {
     healthAreaId: str(f.health_area_id),
     population: f.population === null ? null : num(f.population),
     position: latitude !== undefined && longitude !== undefined ? { latitude, longitude } : undefined,
+    places: Array.isArray(f.positions) ? f.positions.length : undefined,
   };
 }
 
@@ -204,9 +213,69 @@ export function buildEdit(fix: Fix, form: FixForm): EditFix | null {
 }
 
 /** The facts behind an issue that the card shows as a small comparison. */
+/** What to do about an issue without a fix, where the card alone does not say it. */
+const WHAT_TO_DO: Record<string, string> = {
+  coordinates_far_away: "Mark it as handled, or put the village on the map (Place, in its site's list).",
+  village_without_population: "Correct the file and upload it as a replacement (Your files, Replace this file).",
+};
+
+export function whatToDo(rule: string): string | null {
+  return WHAT_TO_DO[rule] ?? null;
+}
+
+// ---------------------------------------------------------------- one answer for a whole kind
+
+/** Each of these changes the totals of the plan: ask before deciding all of them at once. */
+const CHANGES_TOTALS = new Set(["missing_from_file", "source_gap_golden", "add_booth"]);
+
+export interface IssueGroup {
+  rule: string;
+  issues: Issue[];
+}
+
+/** The open issues by kind, the kinds with something to decide first, then the largest. */
+export function groupByRule(issues: Issue[]): IssueGroup[] {
+  const groups = new Map<string, Issue[]>();
+  for (const issue of issues) groups.set(issue.rule, [...(groups.get(issue.rule) ?? []), issue]);
+  const blocking = (g: Issue[]) => g.some((i) => i.severity === "blocking");
+  return [...groups.entries()]
+    .map(([rule, list]) => ({ rule, issues: list }))
+    .sort(
+      (a, b) =>
+        Number(blocking(b.issues)) - Number(blocking(a.issues)) ||
+        b.issues.length - a.issues.length ||
+        a.rule.localeCompare(b.rule),
+    );
+}
+
+/**
+ * "Accept all" runs every fix of the kind: only when each issue has one that needs nothing more from the user
+ * (a missed settlement needs its people first), and not for kinds that close by themselves.
+ */
+export function canAcceptAll(group: IssueGroup): boolean {
+  if (closesByItself(group.rule) || group.rule === "missed_settlement") return false;
+  return group.issues.every((i) => {
+    const fix = readFix(i);
+    return fix !== null && !needsPeople(fix);
+  });
+}
+
+/** "Reject all": any kind a user may decide. */
+export function canRejectAll(group: IssueGroup): boolean {
+  return closesByItself(group.rule) === null;
+}
+
+export function changesTotals(rule: string): boolean {
+  return CHANGES_TOTALS.has(rule);
+}
+
 export interface Evidence {
   transport?: { from: { vehicle: string; trips: number }; to: { vehicle: string; trips: number } };
   outside?: { ours: number | null; source: string; year: number | undefined; value: number; gapPercent: number | null };
+  /** Only the village of the earlier place is known, not the exact spot. */
+  approximate?: boolean;
+  /** The row of the file that has the village without a population. */
+  rowInFile?: number;
 }
 
 function trip(v: unknown): { vehicle: string; trips: number } | undefined {
@@ -234,5 +303,8 @@ export function readEvidence(issue: Issue): Evidence {
       };
     }
   }
+  if (e.approximate === true) out.approximate = true;
+  const row = num(e.row_in_file);
+  if (row !== undefined) out.rowInFile = row;
   return out;
 }
