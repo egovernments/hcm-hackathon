@@ -10,7 +10,7 @@
 :root{
  --ground:#FFD400;--surface:#FFE45C;--ink:#111111;--muted:#5C4408;--faint:#6B5F33;
  --line:#111111;--line-soft:rgba(17,17,17,.22);
- --live:#111111;--live-on:#FFD400;
+ --live:#111111;--live-on:#FFD400;--podium:#D69700;
  --recent:#0F5C3A;--earlier:#5C4408;--quiet:#6B5F33;
  --hot:#8A3214;
  --sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
@@ -18,13 +18,13 @@
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
  --ground:#111111;--surface:#1C1C1A;--ink:#F7F3E8;--muted:#C9BE93;--faint:#8A8370;
  --line:#FFD400;--line-soft:rgba(255,212,0,.28);
- --live:#FFD400;--live-on:#111111;
+ --live:#FFD400;--live-on:#111111;--podium:#5C4A10;
  --recent:#5FD39B;--earlier:#E0B44A;--quiet:#8A8370;
  --hot:#F08A63}}
 :root[data-theme="dark"]{
  --ground:#111111;--surface:#1C1C1A;--ink:#F7F3E8;--muted:#C9BE93;--faint:#8A8370;
  --line:#FFD400;--line-soft:rgba(255,212,0,.28);
- --live:#FFD400;--live-on:#111111;
+ --live:#FFD400;--live-on:#111111;--podium:#5C4A10;
  --recent:#5FD39B;--earlier:#E0B44A;--quiet:#8A8370;
  --hot:#F08A63}
 body{margin:0;background:var(--ground);color:var(--ink);font-family:var(--sans);
@@ -68,6 +68,10 @@ ul,ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:
 .lb{background:var(--surface);border:2.5px solid var(--line);border-radius:10px;
  padding:11px 15px;display:flex;align-items:center;gap:12px}
 .lb.lead{background:var(--live);color:var(--live-on);border-color:var(--live)}
+/* Rank is ordinal, so the podium is one hue in monotone steps -- lead, podium,
+   plain -- not a hue per position. Colour by position would repaint rows on
+   every scoring run and say nothing a reader could learn. */
+.lb.podium{background:var(--podium);border-width:3px}
 .lb .rk{font-weight:850;font-size:20px;min-width:1.6em;font-variant-numeric:tabular-nums}
 .lb .nmwrap{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
 .lb .nm{font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -168,6 +172,7 @@ body.tv .lb .nm{font-size:calc(1.5*var(--u));line-height:1.1}
 body.tv .lb .next{font-size:calc(.95*var(--u));line-height:1.15}
 body.tv .lb .tot{font-size:calc(2.4*var(--u))}
 body.tv .lb .logo{width:calc(2.6*var(--u));height:calc(2.6*var(--u))}
+body.tv .lb.podium{border-width:calc(.3*var(--u))}
 /* The rubric footnotes are reference text, not scoreboard. On a projector
    they only competed with the nine team rows for a fixed height and every
    row lost its next-step line to the clip. They stay in the browser view. */
@@ -441,7 +446,7 @@ function renderBoard(){
     const flag = t.flags && t.flags.length
       ? `<span class="flag" title="${esc(t.flags.map(f=>f.what+" in "+f.file).join("; "))}">
            ⚑ ${t.flags.length} to review</span>` : "";
-    return `<li class="lb${t.rank===1?" lead":""}">
+    return `<li class="lb${t.rank===1?" lead":t.rank<=3?" podium":""}">
       <span class="rk">${t.rank}</span>${logoOf(t.slug)}
       <span class="nmwrap"><span class="nm">${esc(t.name)}</span>${
         (() => {
