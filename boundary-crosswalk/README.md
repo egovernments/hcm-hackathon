@@ -16,7 +16,8 @@ Typical questions:
 |---|---|
 | Boundary subjects, shared-code mode, `/footprint`, `/compare`, `/locate`, `/translate` | Done |
 | Projects and campaigns as subjects, date overlap, date window | Done |
-| Records mode: observed footprint from the read-only database, intended against observed | Done; "observed, not intended" waits for geometry |
+| Records mode: observed footprint from the read-only database, intended against observed | Done |
+| A project's or campaign's own tasks as its observed footprint; "observed, not intended" by code | Done |
 | Geometry mode (polygons and points to H3 cells), locate by latitude and longitude | Not built yet |
 
 ## Approach
@@ -171,7 +172,9 @@ This is a stand-in for a real check, not an equal of one: it asks "may this pers
 households in the home tenant", not "may they see this copy". Name a tenant in
 `DATABASE_TENANTS` only if everyone who passes that check may see it. The service does not
 start with copied tenants unless `HCM_URL`, `DATABASE_URL` and `ACCESS_HOME_TENANT` are all
-set. Projects of a copied tenant cannot be read, because HCM does not serve them.
+set. Projects of a copied tenant are read from its project tables, behind the same check, so
+naming a tenant in `DATABASE_TENANTS` shows its trees, its projects and its record counts to
+everyone who passes that check.
 
 ### Sign-in and access
 
@@ -230,7 +233,8 @@ All settings come from the environment; `defaults.env` holds the non-secret defa
 | `RECORDS_ENABLED`, `HOUSEHOLD_SEARCH_PATH` | Switch for records mode (off by default), and the household search used to check the caller. |
 | `DATABASE_URL` | Read-only database connection. Environment only. |
 | `DATABASE_TENANTS`, `ACCESS_HOME_TENANT` | Tenants that are an imported copy, as JSON from tenant to schema, and the tenant HCM serves that callers are checked against. |
-| `BOUNDARY_SCHEMA`, `BOUNDARY_TABLE`, `RECORDS_TABLE`, `HOUSEHOLD_TABLE` | The tables read. |
+| `BOUNDARY_SCHEMA`, `BOUNDARY_TABLE`, `RECORDS_TABLE`, `HOUSEHOLD_TABLE`, `PROJECT_TABLE`, `PROJECT_ADDRESS_TABLE`, `TASK_TABLE` | The tables read. |
+| `TASK_DATE_COLUMN` | The task column that says when a task was done: `clientcreatedtime` (the default), `actualstartdate`, `createdtime` or `plannedstartdate`. |
 | `RECORDS_CELL_RESOLUTION`, `RECORDS_BIN_DECIMALS` | H3 resolution of the working cell, and the decimals coordinates are rounded to in SQL. The rounding step must be at least three times smaller than a cell edge, or the service does not start. |
 | `RECORDS_MIN_COUNT` | A code's count in a cell is dropped below this. |
 | `RECORDS_QUERY_TIMEOUT_SECONDS`, `RECORDS_TOTAL_TIMEOUT_SECONDS` | Time limit of one query, and of all the queries of one read or one look-through together. The second is the real guard on the size of a request. |
@@ -409,6 +413,46 @@ data:
 }
 ```
 
+#### By a campaign's own tasks
+
+`"recordsKind": "tasks"` places a project or campaign by its own delivery tasks instead of by
+everything filed under its boundary codes. A task record is one visit a field worker
+recorded against a project (a delivery to a household or person), with the address it was
+done at. So this is **one campaign's own work**, and it can be limited to dates.
+
+```bash
+curl -s localhost:8080/footprint -H 'content-type: application/json' -d '{
+  "tenantId": "demo",
+  "subject": {"kind": "campaign", "rootProjectId": "bn-root", "hierarchyType": "HEALTH"},
+  "mode": "records", "recordsKind": "tasks",
+  "window": {"from": "2026-03-01", "to": "2026-03-31"}
+}'
+```
+
+```json
+{
+  "source": "project tasks", "atomKind": "H3 cell", "weightedBy": "tasks",
+  "intended": {"source": "shared codes", "atomKind": "leaf code", "units": 9},
+  "observed": {"source": "project tasks", "atomKind": "H3 cell", "units": 5, "records": 40},
+  "intendedNotObserved": {"atomKind": "leaf code", "units": 4},
+  "observedNotIntended": {"atomKind": "leaf code", "units": 1, "records": 6}
+}
+```
+
+- Tasks are read for **every project of the subject**, not only the childless ones. On the
+  sandbox, tasks were filed on the projects one level above the lowest (health facility and
+  distribution hub); the lowest projects had none.
+- The task's address is joined on its id; deleted tasks are skipped; the summary has the same
+  shape, the same minimum count and the same gate as the other record kinds.
+- `window` filters on the day the task was done, read from `TASK_DATE_COLUMN`. The default
+  is the time the worker recorded the task (`clientcreatedtime`), because on the sandbox the
+  actual start date was never filled in. Set `TASK_DATE_COLUMN=actualstartdate` where it is.
+- **Observed, not intended** is answered by code: tasks whose boundary code is outside the
+  boundary of the project they belong to, counted per code, with the minimum applied.
+- The same kind works in `/compare` (each project or campaign by its own tasks) and in
+  `/translate` (the subject by its tasks, the target tree's units by their address records).
+  A boundary subject has no tasks and is refused with 422.
+
 ### `POST /locate`
 
 ```bash
@@ -493,9 +537,16 @@ HCM's and the database's own error text is never passed on or logged.
 
 - Geometry mode is not built. Two trees with no leaf code in common are compared by records
   where the tenant has them, and get `comparable: false` otherwise.
-- "Observed, not intended" is always `null`. Records are read only for the subject's own
-  boundary codes, so nothing observed can fall outside what was intended until boundaries
-  have geometry to compare the cells against.
+- "Observed, not intended" is answered only for `recordsKind` `tasks`. For the other kinds it
+  is `null`: they are read only for the subject's own boundary codes.
+- The minimum count stops one household or person being shown alone in any one answer. It
+  does not stop someone with many requests from narrowing down by subtraction: the task
+  counts of two date windows that differ by a day, of two overlapping sets of projects, or
+  "all" records and "tasks" for the same code. The household and all-record counts are
+  protected against this; task counts are not. Closing it needs windows fixed to whole
+  weeks or counts rounded to a multiple of the minimum, which is not built.
+- The task summary is not kept between requests, because it depends on the projects and
+  the dates asked for.
 - An observed footprint shows where records were filed, not where the boundary is. An area
   nobody has registered in yet has no cells, and two subjects overlap only where both have
   records.
