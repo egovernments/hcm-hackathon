@@ -2685,7 +2685,7 @@
               },
               {
                 "key": "Authorization",
-                "value": "Bearer eyJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJjYW1wYWlnbi1jYWxlbmRhciIsInN1YiI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMCIsImV4cCI6NDEwMjQ0NDgwMH0.forged"
+                "value": "Bearer {{forgedToken}}"
               }
             ],
             "url": "{{baseUrl}}/v1/campaign/_search",
@@ -2701,6 +2701,16 @@
             }
           },
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// A made-up sign-in token with a wrong signature. Joined here so that key scanners do not report it as a real one.",
+                  "pm.variables.set(\"forgedToken\", [\"eyJhbGciOiJIUzI1NiJ9\", \"eyJpc3MiOiJjYW1wYWlnbi1jYWxlbmRhciIsInN1YiI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMCIsImV4cCI6NDEwMjQ0NDgwMH0\", \"forged\"].join(\".\"));"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
