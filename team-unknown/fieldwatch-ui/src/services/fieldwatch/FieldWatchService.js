@@ -33,6 +33,15 @@ export const FieldWatchService = {
     ...(await digit("/flag/v1/_search", { Flag: filters }, { limit: PAGE_SIZE, offset })),
     offset,
   }),
+  /** Every flag that matches, for the search box: the engine cannot search by text. It gives at most 200 at a time. */
+  allFlags: async (filters) => {
+    const some = (offset) => digit("/flag/v1/_search", { Flag: filters }, { limit: 200, offset });
+    const first = await some(0);
+    const rest = await Promise.all(Array.from({ length: Math.max(0, Math.ceil(first.TotalCount / 200) - 1) }, (_, i) => some((i + 1) * 200)));
+    // A flag raised in between moves the others along, so one can come twice.
+    const byId = new Map([first, ...rest].flatMap((page) => page.Flags || []).map((f) => [f.id, f]));
+    return { ...first, Flags: [...byId.values()] };
+  },
   /** How many flags match: the search's own total, without the rows. */
   countFlags: async (filters) => (await digit("/flag/v1/_search", { Flag: filters }, { limit: 1, offset: 0 })).TotalCount,
   flag: oneFlag,

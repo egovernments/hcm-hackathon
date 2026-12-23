@@ -3,21 +3,21 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { AiTag, Card } from "../../components/ui.jsx";
-import { FlagFilters, FlagList, toQuery } from "../../components/FlagList.jsx";
+import { FlagFilters, FlagList, searchFor, searchText, toQuery } from "../../components/FlagList.jsx";
 import { FlagGroups, lastView } from "../../components/FlagGroups.jsx";
 import { DayAdvice } from "../../components/DayAdvice.jsx";
 import { AreaMap, AreaTable } from "../../components/AreaMap.jsx";
 import { useSession } from "../../components/Shell.jsx";
-import { isMissing, useAreaName, useAreas, useBrief, useCampaignNow, useFlagCount, useFlagList, useGroups, useRules, useSummary } from "../../hooks/fieldwatch/index.js";
+import { isMissing, useAreaName, useAreaNames, useAreas, useBrief, useCampaignNow, useFlagCount, useFlagList, useGroups, useRules, useSummary } from "../../hooks/fieldwatch/index.js";
 import { PAGE_SIZE, RULE_OPTIONS } from "../../utils/constants.js";
 import { areaShort } from "../../utils/format.js";
 
-const DEFAULT_FILTERS = { view: "open", severity: "", ruleId: "", area: "", escalated: false };
+const DEFAULT_FILTERS = { search: "", view: "open", severity: "", ruleId: "", area: "", escalated: false };
 /** The one card that is on. Open is split further: high severity and escalated flags have their own. */
 const activeCard = (f) => (f.view !== "open" ? f.view : f.escalated ? "escalated" : f.severity === "high" ? "high" : "open");
 
 /** Why the list may be empty: the card has no flags, or the filter bar narrows it further. */
-const emptyKind = (f) => (f.ruleId || f.area || (f.severity && activeCard(f) !== "high") ? "filtered" : activeCard(f));
+const emptyKind = (f) => (searchText(f.search) ? "searched" : f.ruleId || f.area || (f.severity && activeCard(f) !== "high") ? "filtered" : activeCard(f));
 
 /** Every status with its count, in one place. A click shows those flags in the list. */
 function Overview({ summary, brief, filters, onFilter }) {
@@ -189,9 +189,11 @@ export default function Home() {
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [wanted, setView] = useListView(me.userId);
   const criteria = toQuery({ ...filters, order: wanted });
-  const [offset, showOffset] = usePage("flags", me.userId, criteria);
+  const [offset, showOffset] = usePage("flags", me.userId, [criteria, searchText(filters.search)]);
   const [groupOffset, showGroupOffset] = usePage("groups", me.userId, { area: filters.area });
-  const query = useFlagList(criteria, offset);
+  const names = useAreaNames();
+  const matches = useMemo(() => searchFor(filters.search, (path) => names[path] || areaShort(path)), [filters.search, names]);
+  const query = useFlagList(criteria, offset, matches);
   const list = useRef(null);
   const toListTop = () => list.current?.scrollIntoView({ block: "start" });
   const showPage = (to) => {
@@ -209,8 +211,8 @@ export default function Home() {
   const rules = useRules();
   const brief = useBrief();
   const now = useCampaignNow();
-  // Groups hold open flags of any severity and rule, so another card or filter shows single flags.
-  const canGroup = activeCard(filters) === "open" && !filters.severity && !filters.ruleId;
+  // Groups hold open flags of any severity and rule, so another card, filter or a search shows single flags.
+  const canGroup = activeCard(filters) === "open" && !filters.severity && !filters.ruleId && !matches;
   const groups = useGroups(filters.area, canGroup);
   const grouped = wanted === "grouped" && canGroup && !isMissing(groups);
   // Whether the engine's AI can order the flags. The last answer counts while the next list loads.
@@ -243,12 +245,12 @@ export default function Home() {
       />
       <div className="fw-home-stack">
         <AreasStrip me={me} areas={areas} counts={summary.data?.areas} selectedArea={filters.area} onSelectArea={setArea} />
-        <FlagFilters filters={filters} onChange={setFilters} onReset={() => setFilters((f) => ({ ...f, severity: "", ruleId: "", area: "" }))} rules={ruleOptions} areas={areaOptions} />
+        <FlagFilters filters={filters} onChange={setFilters} onReset={() => setFilters((f) => ({ ...f, search: "", severity: "", ruleId: "", area: "" }))} rules={ruleOptions} areas={areaOptions} />
         <div ref={list} className="fw-queue-top">
           <Card className="fw-flush" aria-label="Flag queue">
             <ViewSwitch view={view} onView={setView}
               noSuggested={!canSuggest.current && "The AI suggests no order now"}
-              noGroups={!canGroup ? "Only for the Open card, without a rule or severity" : isMissing(groups) && "The engine does not group flags yet"} />
+              noGroups={!canGroup ? "Only for the Open card, without a search, rule or severity" : isMissing(groups) && "The engine does not group flags yet"} />
             {grouped ? (
               <FlagGroups query={groups} now={now} tz={tz} empty={emptyKind(filters)} offset={groupOffset} onPage={(to) => { showGroupOffset(to); toListTop(); }} />
             ) : (

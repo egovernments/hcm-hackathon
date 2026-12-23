@@ -35,6 +35,34 @@ test("each card's count is the list it opens, and one card is always on", async 
   fireEvent.click(screen.getByRole("button", { name: "Clear" }));
   expect(buttons[5].getAttribute("aria-pressed")).toBe("true");
   expect(screen.getByLabelText("Severity").value).toBe("");
+}, 15_000);
+
+test("the search box finds flags by number, words and status, and says when nothing fits", async () => {
+  sessionStorage.setItem("fw_mock_session", "sup-aisha");
+  render(
+    <QueryClientProvider client={new QueryClient()}><MemoryRouter><ToastProvider><App /></ToastProvider></MemoryRouter></QueryClientProvider>,
+  );
+  const box = await screen.findByLabelText("Search");
+  const rows = () => [...document.querySelectorAll(".fw-queue tbody tr")];
+  await waitFor(() => expect(rows().length).toBeGreaterThan(1));
+  const type = (value) => fireEvent.change(box, { target: { value } });
+
+  const before = rows().length;
+  type(" zz "); // two letters: no search yet, and it says so
+  expect(screen.getByText("Type at least 3 characters")).toBeTruthy();
+  expect(rows().length).toBe(before);
+  type("#1003");
+  expect(screen.queryByText("Type at least 3 characters")).toBeNull();
+  await waitFor(() => expect(rows().map((r) => r.querySelector("b").textContent)).toEqual(["#1003"]));
+  expect(screen.getByRole("button", { name: "Grouped" }).disabled).toBe(true); // a search shows single flags
+  type("VISITS high");
+  await waitFor(() => expect(rows().length).toBeGreaterThan(0));
+  await waitFor(() => rows().forEach((r) => expect(r.textContent).toMatch(/visits[^]*high/i)));
+  type("no such flag");
+  expect(await screen.findByText("No flags match your search")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+  expect(box.value).toBe("");
+  await waitFor(() => expect(rows().length).toBeGreaterThan(1));
 });
 
 test("the list opens on all flags; the groups come second and stay chosen after a look at a flag", async () => {

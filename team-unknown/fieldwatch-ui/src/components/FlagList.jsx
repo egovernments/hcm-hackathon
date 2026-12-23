@@ -2,8 +2,8 @@ import { Link, useHref, useNavigate } from "react-router-dom";
 import { SeverityTag, StatusTag, Loader, ErrorState } from "./ui.jsx";
 import { EmptyFlags } from "./EmptyFlags.jsx";
 import { Pager } from "./Pager.jsx";
-import { areaShort, formatHappened, plural, timerFor } from "../utils/format.js";
-import { BECAUSE, LEVELS, OPEN_STATUSES, RULE_INFO, rowLabel } from "../utils/constants.js";
+import { areaShort, formatDateTime, formatHappened, plural, timerFor } from "../utils/format.js";
+import { BECAUSE, LEVELS, OPEN_STATUSES, RULE_INFO, SEVERITY, STATUS, rowLabel } from "../utils/constants.js";
 import "../styles/agent.css";
 
 /** The statuses behind each card above the list. */
@@ -34,12 +34,39 @@ export function toQuery(filters) {
   return Object.fromEntries(Object.entries(criteria).filter(([, v]) => v !== undefined && !(Array.isArray(v) && !v.length)));
 }
 
-const isFiltered = (f) => f.severity || f.ruleId || f.area;
+const MIN_SEARCH = 3;
+
+/** What to search for: empty until enough is typed. */
+export const searchText = (typed) => (typed.trim().length >= MIN_SEARCH ? typed.trim() : "");
+
+/** Does a flag have every typed word, in anything its row shows? Null when too little is typed. */
+export function searchFor(text, nameOf = areaShort) {
+  const words = searchText(text).toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return null;
+  return (f) => {
+    const row = [`#${f.id}`, f.title, f.workerName, f.workerRef || "whole area", f.areaName || nameOf(f.areaPath), SEVERITY[f.severity]?.label, STATUS[f.status]?.label]
+      .filter(Boolean).join("\n").toLowerCase();
+    return words.every((w) => row.includes(w));
+  };
+}
+
+const isFiltered = (f) => f.search || f.severity || f.ruleId || f.area;
 
 export function FlagFilters({ filters, onChange, onReset, rules = [], areas = [] }) {
   const set = (patch) => onChange({ ...filters, ...patch });
   return (
     <div className="fw-card fw-filters" role="group" aria-label="Filter flags">
+      <div className="fw-filter search">
+        <div className="head">
+          <label htmlFor="f-search">Search</label>
+          <span id="f-search-hint" role="status">{filters.search.trim() && !searchText(filters.search) ? `Type at least ${MIN_SEARCH} characters` : ""}</span>
+        </div>
+        <div className="box">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.5 15.5 21 21" /></svg>
+          <input id="f-search" type="search" className="fw-input" placeholder="Flag number, description, worker or area" maxLength={100} autoComplete="off" spellCheck={false} aria-describedby="f-search-hint"
+            value={filters.search} onChange={(e) => set({ search: e.target.value })} />
+        </div>
+      </div>
       <div className="fw-filter">
         <label htmlFor="f-rule">Rule</label>
         <select id="f-rule" className="fw-select" value={filters.ruleId} onChange={(e) => set({ ruleId: e.target.value })}>

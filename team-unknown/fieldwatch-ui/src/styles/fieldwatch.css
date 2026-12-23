@@ -352,8 +352,14 @@ button.fw-counter[aria-pressed="true"] { background: var(--fw-info-bg); box-shad
 .fw-home-stack > .fw-card { margin-top: 0; }
 
 .fw-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; }
-.fw-filter { display: flex; flex-direction: column; gap: 4px; flex: 1 1 170px; min-width: 0; }
+.fw-filter { display: flex; flex-direction: column; gap: 4px; flex: 1 1 130px; min-width: 0; }
 .fw-filter label, .fw-filter .label { font-size: 13px; line-height: 18px; font-weight: 500; }
+.fw-filter.search { flex: 2 1 230px; }
+.fw-filter.search .head { display: flex; justify-content: space-between; gap: 8px; }
+.fw-filter.search .head span { font-size: 13px; line-height: 18px; color: var(--fw-ink-2); }
+.fw-filter.search .box { position: relative; }
+.fw-filter.search svg { position: absolute; left: 10px; top: 50%; width: 20px; height: 20px; margin-top: -10px; fill: none; stroke: var(--fw-ink-2); stroke-width: 2; stroke-linecap: round; pointer-events: none; }
+.fw-filter.search .fw-input { width: 100%; padding-left: 38px; }
 .fw-filters .fw-segment { min-height: 40px; border-radius: 0; }
 .fw-filters .fw-btn.link { min-height: 40px; }
 .fw-segment { display: inline-flex; border: 1px solid var(--fw-ink-2); border-radius: var(--fw-radius); overflow: hidden; }

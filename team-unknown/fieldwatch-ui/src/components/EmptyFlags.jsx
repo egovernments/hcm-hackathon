@@ -58,6 +58,7 @@ const EMPTY = {
   closed: { Picture: BlankRecord, title: "No closed flags yet", text: "Flags appear here once they are dealt with and closed." },
   dismissed: { Picture: EmptyTray, title: "No dismissed flags", text: "Flags that needed no action appear here, with the reason." },
   all: { Picture: QuietMap, title: "No flags yet", text: "No flag has been raised in your areas." },
+  searched: { Picture: NoMatch, title: "No flags match your search", text: "Check the spelling or use fewer words. To search every status, choose All flags above." },
   filtered: { Picture: NoMatch, title: "No flags match these filters", text: "Try another rule, severity or area, or clear the filters." },
 };
 

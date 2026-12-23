@@ -33,6 +33,14 @@ test("the flag list sends its criteria in the body, and page and size in the add
   expect(body.RequestInfo).toMatchObject({ apiId: "fieldwatch", ver: "1.0" });
 });
 
+test("the search box reads every flag, 200 at a time, and keeps one that comes twice once", async () => {
+  const pages = { 0: [{ id: 1 }, { id: 2 }], 200: [{ id: 2 }, { id: 3 }], 400: [{ id: 4 }] };
+  answers["/fieldwatch/flag/v1/_search"] = () => reply(200, { TotalCount: 401, Flags: pages[new URL(sent.at(-1).url, "http://x").searchParams.get("offset")] });
+  const { Flags } = await S.allFlags({ status: ["NEW"] });
+  expect(Flags.map((f) => f.id)).toEqual([1, 2, 3, 4]);
+  expect(sent.map((r) => r.url.split("?")[1])).toEqual(["limit=200&offset=0", "limit=200&offset=200", "limit=200&offset=400"]);
+});
+
 test("one flag is a search by id; no match is NON_EXISTENT_ENTITY", async () => {
   answers["/fieldwatch/flag/v1/_search"] = () => reply(200, { TotalCount: 0, Flags: [] });
   await expect(S.flag("9")).rejects.toMatchObject({ code: "NON_EXISTENT_ENTITY" });

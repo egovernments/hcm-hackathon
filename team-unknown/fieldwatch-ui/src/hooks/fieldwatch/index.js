@@ -8,6 +8,7 @@ import { openStream } from "../../services/fieldwatch/stream.js";
 import { CHANGED_CODES, isCode, isStatus, notBuilt } from "../../services/errors.js";
 import { USE_MOCK, apiBase } from "../../services/http.js";
 import { areaShort, isoDay } from "../../utils/format.js";
+import { PAGE_SIZE } from "../../utils/constants.js";
 
 export const keys = {
   me: ["me"],
@@ -127,13 +128,22 @@ export const useFlagsInFull = (flags) => useQuery({
 /**
  * One page of the list. `filters` are Flag search criteria (see FieldWatchService.flags).
  * While another page loads the old one stays; the rows of another filter never do.
+ * With `matches` (the search box) every flag of the filters is read once and searched here.
  */
-export function useFlagList(filters, offset = 0) {
-  const list = useQuery({
+export function useFlagList(filters, offset = 0, matches = null) {
+  const paged = useQuery({
     queryKey: [...keys.flags(filters), offset],
     queryFn: () => S.flags(filters, offset),
+    enabled: !matches,
     placeholderData: (old, oldQuery) => (hashKey(oldQuery?.queryKey.slice(0, -1) ?? []) === hashKey(keys.flags(filters)) ? old : undefined),
   });
+  const all = useQuery({ queryKey: [...keys.flags(filters), "all"], queryFn: () => S.allFlags(filters), enabled: !!matches });
+  const found = useMemo(() => {
+    if (!matches || !all.data) return undefined;
+    const hits = all.data.Flags.filter(matches);
+    return { ...all.data, Flags: hits.slice(offset, offset + PAGE_SIZE), TotalCount: hits.length, offset };
+  }, [all.data, matches, offset]);
+  const list = matches ? { ...all, data: found } : paged;
   // The engine's list has no numbers and no closing deadline. A search by id has them, so ask once for the page.
   const bare = (list.data?.Flags || []).filter((f) => f.measured == null);
   const full = useFlagsInFull(bare);
