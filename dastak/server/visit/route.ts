@@ -22,14 +22,7 @@
 import type { Request, Response } from 'express';
 
 import type { SkipRecord, VisitCapture, VisitResult } from '../../contracts';
-import {
-  analyseLogDetail,
-  analyseVisit,
-  checkBeforeFiling,
-  filingBlockers,
-  forgetVerification,
-  spokenLines,
-} from '../brain';
+import { analyseLogDetail, analyseVisit, filingBlockers, spokenLines } from '../brain';
 import { fill } from '../brain/wording';
 import { saveVisit, skipRecord, visitRecord } from '../db/visits';
 import { getHcmClient, HcmError } from '../hcm';
@@ -354,23 +347,6 @@ export async function confirmVisitHandler(req: Request, res: Response): Promise<
     return;
   }
 
-  // With two engines, the thorough check has the last word before anything is
-  // written: a blocking gap the fast answer missed refuses the confirm like
-  // any other, and the phone reads the line out.
-  const check = await checkBeforeFiling(capture.visitId, result);
-  if (check.status === 'refused') {
-    console.log(
-      `visit ${capture.visitId} not filed: thorough check found ${check.lines.length} more blocking gap(s)`,
-    );
-    res.status(422).json({
-      visitId: capture.visitId,
-      error: 'visit not filed: the thorough check found a blocking gap',
-      spoken: check.lines[0],
-      blockers: check.lines,
-    });
-    return;
-  }
-
   let receipt: VisitReceipt;
   try {
     receipt = await getHcmClient().writeVisit(capture, result);
@@ -383,14 +359,9 @@ export async function confirmVisitHandler(req: Request, res: Response): Promise<
   }
 
   const refs = refsFromVisit(receipt);
-  const verification = check.status === 'off' ? null : check.status;
-  const stored = saveVisit(visitRecord(capture, result, refs, verification));
-  forgetVerification(capture.visitId);
+  const stored = saveVisit(visitRecord(capture, result, refs));
 
-  console.log(
-    `visit ${capture.visitId} filed: ${summarise(receipt)}` +
-      (verification ? `, ${verification}` : ''),
-  );
+  console.log(`visit ${capture.visitId} filed: ${summarise(receipt)}`);
 
   res.status(200).json({
     visitId: capture.visitId,
@@ -405,8 +376,6 @@ export async function confirmVisitHandler(req: Request, res: Response): Promise<
      * only signal that Dastak's own record is unavailable.
      */
     dastakRecordSaved: stored,
-    /** "verified" or "unverified" with two engines, null with one. */
-    verification,
   });
 }
 

@@ -1,14 +1,5 @@
 /**
- * npm run eval:brain - runs the fixtures against the real API and scores them.
- *
- *   npm run eval:brain              the mode the tenant config sets (brain.verify)
- *   npm run eval:brain -- --single  one thorough call per round
- *   npm run eval:brain -- --verify  fast and thorough together: the fast answer
- *                                   is scored and timed (it is what the worker
- *                                   hears), and every round where the thorough
- *                                   one disagrees on blocking gaps is listed
- *
- * Scores:
+ * npm run eval:brain - runs fixtures H1-H11 against the real API and scores:
  *
  *   scenario correct        target 11/11
  *   mandatory fields        target 100% (head name + member count)
@@ -25,12 +16,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { VisitCapture, VisitResult } from '../../contracts';
-import { analyseRound, callClaude } from './analyse';
-import { loadBrainConfig } from './config';
-import { anthropicApiKey, engineFor } from './env';
-import { safeFallbackResult } from './rules';
+import { analyseVisit } from './index';
+import { anthropicApiKey, brainModel } from './env';
 import { setTimingSink, type RoundTiming } from './timing';
-import { missedBlockers, startBothEngines } from './verify';
 
 interface ExpectedMiss {
   keywords: string[];
@@ -218,213 +206,100 @@ function splitTotals(label: string, rounds: RoundTiming[]): void {
   );
 }
 
-/** Everything the eval counts for one engine's answers. */
-class Score {
-  fixtures = 0;
-  failed = 0;
-  scenarioOk = 0;
-  outcomeOk = 0;
-  mandatoryOk = 0;
-  mandatoryTotal = 0;
-  namesOk = 0;
-  namesTotal = 0;
-  missesCaught = 0;
-  missesTotal = 0;
-  lineChecksFailed = 0;
-  optionalViolations = 0;
-  round2Ok = 0;
-  round2Total = 0;
-
-  /** Round 1 of a fixture. Returns the failure lines. */
-  round1(fixture: Fixture, result: VisitResult): string[] {
-    const e = fixture.expected;
-    const lines: string[] = [];
-    this.fixtures += 1;
-
-    if (result.scenario.id === e.scenarioId) this.scenarioOk += 1;
-    else lines.push(`scenario: got ${result.scenario.id}, want ${e.scenarioId}`);
-
-    if (result.hcmOutcome === e.hcmOutcome) this.outcomeOk += 1;
-    else lines.push(`hcmOutcome: got ${result.hcmOutcome}, want ${e.hcmOutcome}`);
-
-    this.mandatoryTotal += 2;
-    if (norm(result.household.headName).includes(norm(e.headName))) this.mandatoryOk += 1;
-    else lines.push(`headName: got "${result.household.headName}", want ~"${e.headName}"`);
-    if (result.household.memberCount === e.memberCount) this.mandatoryOk += 1;
-    else lines.push(`memberCount: got ${result.household.memberCount}, want ${e.memberCount}`);
-
-    for (const name of e.names) {
-      this.namesTotal += 1;
-      if (nameMatches(name, result)) this.namesOk += 1;
-      else lines.push(`name missing: ${name}`);
-    }
-
-    for (const miss of e.misses) {
-      this.missesTotal += 1;
-      const hit = result.gaps.find((g) => miss.keywords.some((k) => norm(g.spoken).includes(norm(k))));
-      if (hit && hit.blocking === miss.blocking) this.missesCaught += 1;
-      else if (hit) lines.push(`miss caught but blocking=${hit.blocking}, want ${miss.blocking}: [${miss.keywords[0]}]`);
-      else lines.push(`miss NOT caught: [${miss.keywords.join(', ')}]`);
-    }
-
-    const shared = checkExpectations(e, result);
-    this.lineChecksFailed += shared.length;
-    lines.push(...shared);
-
-    const optional = result.gaps.filter((g) => OPTIONAL_FIELD_WORDS.test(g.spoken));
-    this.optionalViolations += optional.length;
-    for (const g of optional) lines.push(`optional-field gap: "${g.spoken}"`);
-
-    if (lines.length) this.failed += 1;
-    return lines;
-  }
-
-  round2(fixture: Fixture, first: VisitResult, second: VisitResult): string[] {
-    this.round2Total += 1;
-    const lines = checkExpectations(fixture.round2!.expected, second);
-    const reminded = first.gaps.some((g) => g.spoken === 'Reminders:');
-    if (reminded && second.gaps.some((g) => g.spoken === 'Reminders:')) {
-      lines.push('reminders spoken again in round 2');
-    }
-    if (lines.length === 0) this.round2Ok += 1;
-    return lines;
-  }
-
-  print(label: string): void {
-    const pct = (a: number, b: number) => (b === 0 ? '100' : ((100 * a) / b).toFixed(0));
-    const n = this.fixtures;
-    console.log(`\n--- totals: ${label} ---`);
-    console.log(`fixtures all correct  ${n - this.failed}/${n}   (target ${n}/${n})`);
-    console.log(`scenario correct      ${this.scenarioOk}/${n}   (target ${n}/${n})`);
-    console.log(`hcmOutcome correct    ${this.outcomeOk}/${n}`);
-    console.log(`mandatory fields      ${pct(this.mandatoryOk, this.mandatoryTotal)}%   (target 100%)`);
-    console.log(`names                 ${pct(this.namesOk, this.namesTotal)}%   (target 90%+)`);
-    console.log(`SOP misses caught     ${this.missesCaught}/${this.missesTotal}   (target ${Math.max(this.missesTotal - 1, 0)}/${this.missesTotal})`);
-    console.log(`per-child line fails  ${this.lineChecksFailed}   (target 0)`);
-    console.log(`optional-field gaps   ${this.optionalViolations}   (target 0)`);
-    if (this.round2Total) console.log(`round 2 correct       ${this.round2Ok}/${this.round2Total}`);
-  }
-}
-
 async function main(): Promise<void> {
   if (!anthropicApiKey()) {
     console.error('eval not run: ANTHROPIC_API_KEY is not set (environment or dastak/.env).');
     process.exit(2);
   }
 
-  const config = loadBrainConfig();
-  const verify = process.argv.includes('--verify')
-    ? true
-    : process.argv.includes('--single')
-      ? false
-      : config.brain.verify;
-  const thoroughEngine = engineFor('thorough', config);
-  const fastEngine = engineFor('fast', config);
-  const describe = (e: typeof thoroughEngine) => `${e.model} (thinking ${e.thinking})`;
-
   const fixturesDir = path.join(__dirname, 'fixtures');
   const srcFixturesDir = path.resolve(__dirname, '..', '..', '..', 'server', 'brain', 'fixtures');
   const dir = fs.existsSync(fixturesDir) ? fixturesDir : srcFixturesDir;
   const fixtures = loadFixtures(dir);
 
-  console.log(
-    verify
-      ? `brain eval - two engines: fast ${describe(fastEngine)}, thorough ${describe(thoroughEngine)}, ${fixtures.length} fixtures\n`
-      : `brain eval - one engine: ${describe(thoroughEngine)}, ${fixtures.length} fixtures\n`,
-  );
+  console.log(`brain eval - model ${brainModel()}, ${fixtures.length} fixtures\n`);
 
-  /** The engine whose answer the worker hears, and so the one that is scored. */
-  const heard = verify ? 'fast' : 'thorough';
-  const score = new Score();
-  const shadowScore = new Score();
+  let scenarioOk = 0;
+  let outcomeOk = 0;
+  let mandatoryOk = 0;
+  let mandatoryTotal = 0;
+  let namesOk = 0;
+  let namesTotal = 0;
+  let missesCaught = 0;
+  let missesTotal = 0;
+  let lineChecksFailed = 0;
+  let optionalViolations = 0;
+  let round2Ok = 0;
+  let round2Total = 0;
   const times: number[] = [];
   const times2: number[] = [];
-  const splits = new Map<string, RoundTiming[]>();
-  const latest = new Map<string, RoundTiming>();
+  const split1: RoundTiming[] = [];
+  const split2: RoundTiming[] = [];
+  let lastTiming: RoundTiming | undefined;
   setTimingSink((t) => {
-    latest.set(t.engine, t);
-    const key = `${t.engine} round ${t.round > 1 ? '2' : '1'}`;
-    splits.set(key, [...(splits.get(key) ?? []), t]);
+    lastTiming = t;
   });
-
-  let rounds = 0;
-  let bothUsable = 0;
-  const disagreements: string[] = [];
-  let wouldRefuse = 0;
-  let thoroughFailed = 0;
-
-  interface Ran {
-    result: VisitResult;
-    ms: number;
-    /** The thorough answer, in two-engine mode. */
-    thorough?: VisitResult;
-  }
-
-  /** One round as the server would run it; in two-engine mode both answers. */
-  async function runRound(
-    capture: VisitCapture,
-    previous?: VisitResult,
-    thoroughPrevious?: VisitResult,
-  ): Promise<Ran> {
-    const t0 = Date.now();
-    if (!verify) {
-      const outcome = await analyseRound(capture, previous, callClaude, thoroughEngine);
-      const ms = Date.now() - t0;
-      return { result: outcome.usable ? outcome.result : safeFallbackResult(capture, config), ms };
-    }
-    const both = startBothEngines(capture, previous, config, callClaude, thoroughPrevious ?? previous);
-    const fast = await both.fast;
-    const ms = Date.now() - t0;
-    const thorough = await both.thorough;
-    return {
-      result: fast.usable ? fast.result : safeFallbackResult(capture, config),
-      ms,
-      ...(thorough.usable ? { thorough: thorough.result } : {}),
-    };
-  }
-
-  /** Where the two engines differ on what blocks filing. */
-  function compare(label: string, ran: Ran): void {
-    if (!verify) return;
-    rounds += 1;
-    if (!ran.thorough) {
-      thoroughFailed += 1;
-      return;
-    }
-    bothUsable += 1;
-    const onlyThorough = missedBlockers(ran.result, ran.thorough, config);
-    const onlyFast = missedBlockers(ran.thorough, ran.result, config);
-    if (!onlyThorough.length && !onlyFast.length) return;
-    const refuses = ran.result.allClear && onlyThorough.length > 0;
-    if (refuses) wouldRefuse += 1;
-    disagreements.push(
-      `${label}: thorough only ${JSON.stringify(onlyThorough)}, fast only ${JSON.stringify(onlyFast)}` +
-        (refuses ? '  -> confirm would be refused' : ''),
-    );
-  }
 
   for (const fixture of fixtures) {
     attachFrames(fixture, dir);
-    let first: Ran;
+    const t0 = Date.now();
+    lastTiming = undefined;
+    let result: VisitResult;
     try {
-      first = await runRound(fixture.capture);
+      result = await analyseVisit(fixture.capture);
     } catch (err) {
       console.log(`✗ ${fixture.name}: call failed - ${err instanceof Error ? err.message : err}`);
       continue;
     }
-    times.push(first.ms);
+    const ms = Date.now() - t0;
+    times.push(ms);
+    const timing1 = lastTiming as RoundTiming | undefined;
+    if (timing1) split1.push(timing1);
 
-    const lines = score.round1(fixture, first.result);
-    console.log(`${lines.length === 0 ? '✓' : '✗'} ${fixture.name} (${first.ms} ms)`);
-    for (const l of lines) console.log(`    ${l}`);
-    console.log(splitLine(latest.get(heard)));
-    if (first.thorough) {
-      const shadow = shadowScore.round1(fixture, first.thorough);
-      for (const l of shadow) console.log(`    thorough: ${l}`);
+    const e = fixture.expected;
+    const lines: string[] = [];
+
+    const sOk = result.scenario.id === e.scenarioId;
+    scenarioOk += sOk ? 1 : 0;
+    if (!sOk) lines.push(`scenario: got ${result.scenario.id}, want ${e.scenarioId}`);
+
+    if (result.hcmOutcome === e.hcmOutcome) outcomeOk += 1;
+    else lines.push(`hcmOutcome: got ${result.hcmOutcome}, want ${e.hcmOutcome}`);
+
+    mandatoryTotal += 2;
+    if (norm(result.household.headName).includes(norm(e.headName))) mandatoryOk += 1;
+    else lines.push(`headName: got "${result.household.headName}", want ~"${e.headName}"`);
+    if (result.household.memberCount === e.memberCount) mandatoryOk += 1;
+    else lines.push(`memberCount: got ${result.household.memberCount}, want ${e.memberCount}`);
+
+    for (const name of e.names) {
+      namesTotal += 1;
+      if (nameMatches(name, result)) namesOk += 1;
+      else lines.push(`name missing: ${name}`);
     }
-    compare(fixture.name, first);
+
+    for (const miss of e.misses) {
+      missesTotal += 1;
+      const hit = result.gaps.find((g) => miss.keywords.some((k) => norm(g.spoken).includes(norm(k))));
+      if (hit && hit.blocking === miss.blocking) missesCaught += 1;
+      else if (hit) lines.push(`miss caught but blocking=${hit.blocking}, want ${miss.blocking}: [${miss.keywords[0]}]`);
+      else lines.push(`miss NOT caught: [${miss.keywords.join(', ')}]`);
+    }
+
+    const shared = checkExpectations(e, result);
+    lineChecksFailed += shared.length;
+    lines.push(...shared);
+
+    const optional = result.gaps.filter((g) => OPTIONAL_FIELD_WORDS.test(g.spoken));
+    optionalViolations += optional.length;
+    for (const g of optional) lines.push(`optional-field gap: "${g.spoken}"`);
+
+    console.log(`${lines.length === 0 ? '✓' : '✗'} ${fixture.name} (${ms} ms)`);
+    for (const l of lines) console.log(`    ${l}`);
+    console.log(splitLine(timing1));
 
     if (fixture.round2) {
+      round2Total += 1;
       const capture2: VisitCapture = {
         ...fixture.capture,
         visitId: `${fixture.capture.visitId}-r2`,
@@ -433,40 +308,46 @@ async function main(): Promise<void> {
         transcript: `${fixture.capture.transcript} ${fixture.round2.transcript}`,
         frames: [],
       };
-      const second = await runRound(capture2, first.result, first.thorough);
-      times2.push(second.ms);
-      const l2 = score.round2(fixture, first.result, second.result);
-      console.log(`${l2.length === 0 ? '✓' : '✗'} ${fixture.name} round 2 (${second.ms} ms)`);
-      for (const l of l2) console.log(`    ${l}`);
-      console.log(splitLine(latest.get(heard)));
-      if (first.thorough && second.thorough) {
-        const shadow = shadowScore.round2(fixture, first.thorough, second.thorough);
-        for (const l of shadow) console.log(`    thorough: ${l}`);
+      const t1 = Date.now();
+      lastTiming = undefined;
+      const result2 = await analyseVisit(capture2, result);
+      const ms2 = Date.now() - t1;
+      times2.push(ms2);
+      const timing2 = lastTiming as RoundTiming | undefined;
+      if (timing2) split2.push(timing2);
+      const l2 = checkExpectations(fixture.round2.expected, result2);
+      const reminded = result.gaps.some((g) => g.spoken === 'Reminders:');
+      if (reminded && result2.gaps.some((g) => g.spoken === 'Reminders:')) {
+        l2.push('reminders spoken again in round 2');
       }
-      compare(`${fixture.name} round 2`, second);
+      if (l2.length === 0) round2Ok += 1;
+      console.log(`${l2.length === 0 ? '✓' : '✗'} ${fixture.name} round 2 (${ms2} ms)`);
+      for (const l of l2) console.log(`    ${l}`);
+      console.log(splitLine(timing2));
     }
   }
 
-  score.print(verify ? `fast engine (what the worker hears), ${fastEngine.model}` : thoroughEngine.model);
-  console.log(
-    `response time         avg ${avgOf(times)} ms, max ${times.length ? Math.max(...times) : 0} ms   (target < ${verify ? 3000 : 8000} ms)`,
-  );
+  const avg = times.length ? Math.round(times.reduce((a, b) => a + b, 0) / times.length) : 0;
+  const max = times.length ? Math.max(...times) : 0;
+  const pct = (a: number, b: number) => (b === 0 ? '100' : ((100 * a) / b).toFixed(0));
+
+  console.log('\n--- totals ---');
+  console.log(`scenario correct      ${scenarioOk}/${fixtures.length}   (target ${fixtures.length}/${fixtures.length})`);
+  console.log(`hcmOutcome correct    ${outcomeOk}/${fixtures.length}`);
+  console.log(`mandatory fields      ${pct(mandatoryOk, mandatoryTotal)}%   (target 100%)`);
+  console.log(`names                 ${pct(namesOk, namesTotal)}%   (target 90%+)`);
+  console.log(`SOP misses caught     ${missesCaught}/${missesTotal}   (target ${Math.max(missesTotal - 1, 0)}/${missesTotal})`);
+  console.log(`per-child line fails  ${lineChecksFailed}   (target 0)`);
+  console.log(`optional-field gaps   ${optionalViolations}   (target 0)`);
+  if (round2Total) console.log(`round 2 correct       ${round2Ok}/${round2Total}`);
+  console.log(`response time         avg ${avg} ms, max ${max} ms   (target < 8000 ms)`);
   if (times2.length) {
     console.log(`round 2 response time avg ${avgOf(times2)} ms, max ${Math.max(...times2)} ms`);
   }
 
-  if (verify) {
-    shadowScore.print(`thorough engine, same run, ${thoroughEngine.model}`);
-    console.log('\n--- fast against thorough ---');
-    console.log(`rounds                          ${rounds}`);
-    console.log(`thorough failed                 ${thoroughFailed}   (these visits would be filed unverified)`);
-    console.log(`disagree on blocking gaps       ${disagreements.length}/${bothUsable}`);
-    console.log(`confirm would be refused        ${wouldRefuse}/${bothUsable}`);
-    for (const line of disagreements) console.log(`  ${line}`);
-  }
-
   console.log('\n--- where the time goes ---');
-  for (const key of [...splits.keys()].sort()) splitTotals(key, splits.get(key)!);
+  splitTotals('round 1', split1);
+  splitTotals('round 2', split2);
 }
 
 main().catch((err) => {

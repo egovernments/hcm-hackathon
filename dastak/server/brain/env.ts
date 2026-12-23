@@ -9,8 +9,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import type { BrainTenantConfig, EngineConfig } from './config';
-
 function readDotEnvKey(name: string): string | undefined {
   // __dirname is server/brain in source and dist/server/brain when compiled;
   // the .env sits at the app root either way (two or three levels up).
@@ -36,23 +34,7 @@ export function anthropicApiKey(): string | undefined {
   return process.env.ANTHROPIC_API_KEY ?? readDotEnvKey('ANTHROPIC_API_KEY');
 }
 
-/** One call's settings, with the name the timing and the eval know it by. */
-export interface Engine extends EngineConfig {
-  name: 'thorough' | 'fast';
-}
-
-/**
- * The engine for a role, from the tenant config (`brain.thorough`,
- * `brain.fast`). BRAIN_MODEL and BRAIN_THINKING override the thorough engine
- * only, for trying another model on the eval without editing the config.
- */
-export function engineFor(name: Engine['name'], config: BrainTenantConfig): Engine {
-  const engine = config.brain[name];
-  if (name === 'fast') return { name, ...engine };
-  const thinking = process.env.BRAIN_THINKING;
-  return {
-    name,
-    model: process.env.BRAIN_MODEL ?? engine.model,
-    thinking: thinking === 'off' || thinking === 'adaptive' ? thinking : engine.thinking,
-  };
+/** Model the brain calls. The build plan pins claude-sonnet-5-6; overridable. */
+export function brainModel(): string {
+  return process.env.BRAIN_MODEL ?? 'claude-sonnet-5-6';
 }

@@ -27,11 +27,6 @@ Four things, and HCM configures a field for none of them:
 A fifth, `sop_breaches_json`, lists SOP breaches for the supervisor (today only
 "sick child dosed").
 
-`verification` is set when the brain runs two engines: `verified` when the
-thorough check agreed before filing, `unverified` when it failed or timed out
-and the visit was filed on the fast answer alone. A supervisor should look at
-unverified visits first. Null with one engine.
-
 The full `VisitResult` is kept alongside them, because the four above are only
 meaningful next to the door they came from.
 

@@ -142,10 +142,6 @@
       "analyseFailed": {
         "spoken": "Couldn't check the visit. Say Dastak done again.",
         "draft": true
-      },
-      "oneMore": {
-        "spoken": "One more thing to fix: {line}",
-        "draft": true
       }
     },
     "couldNotProcess": {

@@ -55,16 +55,6 @@ depends on it. The body is `{visitId, error, spoken, blockers[]}`; the phone
 should read `spoken` out and wait for another "Dastak done". The log line
 carries a count only.
 
-With two engines on (`brain.verify` in the tenant config, see
-`server/brain/NOTES.md`), `confirm` then waits for the thorough engine, at most
-`brain.verifyWaitMs`. A blocking gap only it saw is one more **`422`**: `spoken`
-is the fixed line `lines.visit.oneMore` ("One more thing to fix: ...") around
-that gap's fixed line. The phone treats it like any other refused confirm: it
-reads the line, and the worker fixes it and says "Dastak done" again. If the
-thorough engine failed or did not answer in time, the visit is filed on the
-fast result and marked `unverified` in Dastak's record; the response carries
-`verification` (`verified`, `unverified`, or null with one engine).
-
 What is *not* rejected: a missing GPS fix, an empty worker id, no frames. A
 phone that cannot get a fix must still be able to file a door.
 

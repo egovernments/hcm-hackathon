@@ -1,21 +1,20 @@
 /**
- * One engine's Claude call for a round, with one retry on unusable output.
+ * The one Claude call per round, with one retry on unusable output.
  *
  * Deliberately minimal: no agents, no chains, no tool loop. One request with
  * structured output (output_config.format pins the JSON schema), a hand
- * validation on top, one retry that quotes the parse error, and "not usable"
- * when even the retry fails - the caller answers with the safe fallback.
- * Which model and whether it thinks first is the engine's (env.ts).
+ * validation on top, one retry that quotes the parse error, and a safe
+ * fallback result when even the retry is unusable.
  */
 
 import Anthropic from '@anthropic-ai/sdk';
 import type { VisitCapture, VisitResult } from '../../contracts';
-import { anthropicApiKey, engineFor, type Engine } from './env';
+import { anthropicApiKey, brainModel } from './env';
 import { loadBrainConfig, type BrainTenantConfig } from './config';
 import { buildSystemPrompt, buildUserContent, cachedSystem } from './prompt';
 import { buildCompactSchema, parseCompactOutput } from './compact';
 import { ParseError, type RawModelResult } from './schema';
-import { safeFallbackResult, toVisitResult, type BrainResult } from './rules';
+import { safeFallbackResult, toVisitResult } from './rules';
 import { analyseLogDetail } from './log';
 import { reportTiming, type CallMeter } from './timing';
 
@@ -32,29 +31,19 @@ function getClient(): Anthropic {
   return client;
 }
 
-/** Throws when the key is missing: misconfiguration is for the operator. */
-export function requireApiKey(): void {
-  getClient();
-}
-
 /** Test seam: the real call is one function the tests can swap out. */
 export type ModelCall = (
   system: string,
   content: Anthropic.ContentBlockParam[],
-  retryNote: string | undefined,
-  meter: CallMeter,
-  engine: Engine,
+  retryNote?: string,
+  meter?: CallMeter,
 ) => Promise<string>;
 
-/** What one engine made of a round; not usable after two failed attempts. */
-export type RoundOutcome = { usable: true; result: BrainResult } | { usable: false };
-
-export async function callClaude(
+async function callClaude(
   system: string,
   content: Anthropic.ContentBlockParam[],
-  retryNote: string | undefined,
-  meter: CallMeter,
-  engine: Engine,
+  retryNote?: string,
+  meter: CallMeter = {},
 ): Promise<string> {
   const messages: Anthropic.MessageParam[] = [{ role: 'user', content }];
   if (retryNote) {
@@ -64,13 +53,13 @@ export async function callClaude(
     });
   }
 
+  const model = brainModel();
   const sent = Date.now();
   // Streamed only so the first token can be timed; the reply is still read
   // whole, once, from the final message.
   const stream = getClient().messages.stream({
-    model: engine.model,
+    model,
     max_tokens: 4096,
-    ...(engine.thinking === 'off' ? { thinking: { type: 'disabled' as const } } : {}),
     // The readback must land while the worker is still walking; low effort
     // keeps the single call inside the latency budget.
     output_config: {
@@ -89,7 +78,7 @@ export async function callClaude(
     }
   }
   const response = await stream.finalMessage();
-  meter.model = engine.model;
+  meter.model = model;
   meter.inputTokens = response.usage.input_tokens;
   meter.cacheReadTokens = response.usage.cache_read_input_tokens ?? 0;
   meter.cacheWriteTokens = response.usage.cache_creation_input_tokens ?? 0;
@@ -117,13 +106,11 @@ export function validateRaw(text: string, config: BrainTenantConfig): RawModelRe
   return raw;
 }
 
-/** One round on one engine. Never throws for a model problem. */
-export async function analyseRound(
+export async function analyseVisitWithModel(
   capture: VisitCapture,
   previous: VisitResult | undefined,
-  call: ModelCall,
-  engine: Engine,
-): Promise<RoundOutcome> {
+  call: ModelCall = callClaude,
+): Promise<VisitResult> {
   const started = Date.now();
   const config = loadBrainConfig();
   const system = buildSystemPrompt(config);
@@ -137,7 +124,6 @@ export async function analyseRound(
   let meter: CallMeter = {};
   const report = (): void =>
     reportTiming({
-      engine: engine.name,
       round: capture.round,
       frames,
       imagePrepMs,
@@ -148,6 +134,10 @@ export async function analyseRound(
       call: meter,
     });
 
+  // A missing key is operator misconfiguration, not a model failure: throw
+  // before the retry loop rather than quietly answering with the fallback.
+  if (call === callClaude) getClient();
+
   let lastError = '';
   for (let attempt = 0; attempt < 2; attempt++) {
     let text: string;
@@ -155,16 +145,16 @@ export async function analyseRound(
     meter = {};
     const callStarted = Date.now();
     try {
-      text = await call(system, content, attempt === 0 ? undefined : lastError, meter, engine);
+      text = await call(system, content, attempt === 0 ? undefined : lastError, meter);
       callMs += Date.now() - callStarted;
     } catch (err) {
       callMs += Date.now() - callStarted;
       // Network / API failure: a retry with the same inputs is still worth
-      // one shot. The error may name the model or the endpoint but never
-      // carries the key - the SDK does not echo it.
+      // one shot, then the safe result. The error may name the model or the
+      // endpoint but never carries the key - the SDK does not echo it.
       lastError = err instanceof Error ? err.message : 'request failed';
       console.error(
-        `visit ${capture.visitId} AI call failed, engine=${engine.name} attempt ${attempt + 1} of 2:`,
+        `visit ${capture.visitId} AI call failed, attempt ${attempt + 1} of 2:`,
         analyseLogDetail(err),
       );
       continue;
@@ -175,29 +165,17 @@ export async function analyseRound(
       const result = toVisitResult(raw, capture, config, previous);
       rulesMs += Date.now() - rulesStarted;
       report();
-      return { usable: true, result };
+      return result;
     } catch (err) {
       rulesMs += Date.now() - rulesStarted;
       lastError = err instanceof Error ? err.message : 'invalid output';
       const code = err instanceof ParseError ? err.code : 'INTERNAL';
       console.error(
-        `visit ${capture.visitId} AI reply rejected: step=validate engine=${engine.name} attempt=${attempt + 1} code=${code}`,
+        `visit ${capture.visitId} AI reply rejected: step=validate attempt=${attempt + 1} code=${code}`,
       );
     }
   }
 
   report();
-  return { usable: false };
-}
-
-/** One thorough round, with the safe "say Dastak done again" result as fallback. */
-export async function analyseVisitWithModel(
-  capture: VisitCapture,
-  previous: VisitResult | undefined,
-  call: ModelCall = callClaude,
-): Promise<VisitResult> {
-  const config = loadBrainConfig();
-  if (call === callClaude) requireApiKey();
-  const outcome = await analyseRound(capture, previous, call, engineFor('thorough', config));
-  return outcome.usable ? outcome.result : safeFallbackResult(capture, config);
+  return safeFallbackResult(capture, config);
 }
