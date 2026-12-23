@@ -21,7 +21,7 @@ Run from the repository root.
 
 - Keep the base URL in one setting in the UI, so only that value changes later.
 - Without the `auth-token` header the mock answers 401.
-- A body that does not match the contract gets a 400 with the normal error shape.
+- A body that does not match the contract gets a 400 with the normal error shape. The code in it is a fixed example.
 
 ## Sample calls
 

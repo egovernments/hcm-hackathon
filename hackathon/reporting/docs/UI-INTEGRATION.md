@@ -20,34 +20,36 @@ The contract is the source of truth. If this guide and the contract differ, the 
 | Base URL | One setting. Mock: `http://localhost:4010`. Real: gateway address + `/report-service/v1` |
 | Header | `auth-token`. The mock accepts any value |
 | Identity | Never send a user, role or scope as your own field. The server takes them from the gateway |
-| Scope | `contextId` and `boundaryCode` in a request can only narrow what the user may see |
+| Scope | `contextId` and `boundaryCodes` in a request can only narrow what the user may see |
 | Labels | The API returns codes (`titleCode`, `labelCode`). Resolve them with the localization service; show the code if no label exists |
 | Times | ISO 8601. A value ending in `Z` is UTC. Dates are in the run's or schedule's timezone |
 | Lists | Every `_search` takes `limit` and `offset` and returns `totalCount` |
 | `_create` | Send a new `idempotencyKey` per user action. Reuse the same key when you retry the same action |
 | Internal | Ignore every path under `/internal/`. They are for the workflow engine |
+| Not visible | Something the user may not see answers `NOT_FOUND`, the same as something that does not exist |
 
 ## 3. Screen to call map
 
 | Screen or moment | Call | Use from the response |
 |---|---|---|
 | Page opens | `meta/context/_search` | Campaigns, role, boundary roots, `features`, `formats`, `channels`, `scheduleTypes`, `limits`, `campaignEndDate` |
-| Hide what a role may not use | same | `features`: `SCHEDULE`, `SHARE`, `CHAT`, `AUDIT` |
+| Hide what a role may not use | same | `features`: `SCHEDULE`, `SHARE`, `CHAT`, `AUDIT`, `ALERT` |
 | My reports: list | `reports/_search` | `runs`; filter with `status`, `mine`, `templateCode`, dates |
 | My reports: scheduled tab | `schedules/_search` | `schedules`, `nextRunAt`, `effectiveEndDate`, `status` |
 | Create a report: catalogue | `templates/_search` | System, team and own templates the role may run |
 | Template chosen | `templates/_get` | Its filters, sheets, columns, formats |
 | Column picker | `templates/_get`, `meta/datasets/_search` | Columns of the dataset; `masked` shows what this user will see hidden |
-| Preview table | `reports/_preview` | `columns`, `sampleRows`, `estimate`, `filePlan`, `advisory` |
-| "How this was calculated" | `templates/_get` | `explainCode`, filters and columns in use |
+| Preview table | `reports/_preview` | `preview`: `spec`, `columns`, `sampleRows`, `estimate`, `filePlan`, `advisory` |
+| "How this was calculated" | `reports/_preview` | `preview.explainCode`; filters and columns from `preview.spec` |
 | Generate | `reports/_create` | `run.id` |
 | Progress | `reports/_get` (poll) | `status`, `stage`, `rowCounts` |
-| Download | `reports/_download` | One short-lived link per part |
+| Download | `reports/_download` | One `downloadPath` per part; fetch it with `GET` and the user's token |
 | Cancel a run | `reports/_cancel` | `cancelRequested` |
 | Share | `reports/_share` | Status per recipient and channel |
 | Save as template | `templates/_create` | `template.code` |
 | Schedule | `schedules/_create` | `schedule.id`, `nextRunAt`, `effectiveEndDate` |
 | Cancel a schedule | `schedules/_cancel` | `status` |
+| Alert me when a figure crosses a value | `alerts/_create`, `alerts/_search`, `alerts/_cancel` | `alert.id`, `status`, `lastFiredAt` |
 | Chat opens | `chat/sessions/_create` | `session.id`, `insights`, `suggestedQuestions` |
 | Chat reopens after reload | `chat/sessions/_get` | `messages` |
 | User sends text or answers an action | `chat/messages/_create` | `message` |
@@ -59,6 +61,8 @@ The contract is the source of truth. If this guide and the contract differ, the 
 
 - Send `spec` with `templateCode` and, per sheet, an ordered `columns` list.
 - The order you send is the order of the file. Leave `columns` out to get the template's default.
+- Everything in the response is under `preview`.
+- `preview.spec` is the resolved spec: defaults filled in. Fill the editor from it and send it back, edited, to preview again.
 - `columns` in the response is the final list, in order, with `labelCode`, `type` and `masked`.
 - `sampleRows` is an array of rows; each row is an array of values in the same order as `columns`.
 - Sample rows are made up (`synthetic: true`). Show a "Sample data" label. They are never real records.
@@ -94,7 +98,8 @@ QUEUED ──> RUNNING ──> COMPLETED
 | `summary` | Short text when `COMPLETED`; plain text only |
 
 - Poll `reports/_get` while the status is `QUEUED` or `RUNNING`. Stop on the other three.
-- Download links expire. On `FILE_EXPIRED`, call `reports/_download` again.
+- A download link works only for the user who asked, until `expiresAt`. If it is past, call `reports/_download` again.
+- `FILE_EXPIRED` means the files were removed for good: offer "Generate again" from `run.spec`.
 
 ## 7. Schedules
 
@@ -106,6 +111,7 @@ QUEUED ──> RUNNING ──> COMPLETED
 | What to show | `effectiveEndDate` and `endReason` (`CAMPAIGN_END` or `USER`) |
 | Campaign extended | The server picks it up; `effectiveEndDate` moves by itself |
 | Recipients | User ids, never emails or phone numbers |
+| Failed share | A recipient with status `FAILED` has no channel detail; offer "send again" |
 | Status | `ACTIVE`, `SUSPENDED` (with `suspendedReason`), `CANCELLED`, `ENDED` |
 
 ## 8. Chat
@@ -140,16 +146,17 @@ Form field kinds: `date_range`, `select`, `timezone`, `locale`, `format`, `recip
 - An unknown `kind` or `action` must be ignored, not guessed.
 - Show `text` as plain text. Never render it as HTML or Markdown.
 - A message is either free `text` or a `reply` to an action.
+- A `preview` message carries `preview.spec`. If the user edits the preview by hand, send the edited `spec` with the next message so the chat continues from it.
 - `ASSISTANT_UNAVAILABLE` (503): show "assistant unavailable" and keep the catalogue usable.
 
 ## 9. Notifications
 
 1. Poll `notifications/_search` with `unreadOnly: true` and `since` every `limits.notificationPollSeconds`.
 2. Ask for browser permission once. Raise one desktop notification per new row.
-3. Title: the label for `titleCode`. Body: `text`. Click: open `objectRef` (`REPORT_RUN`, `SCHEDULE` or `INSIGHT`).
+3. Title: the label for `titleCode`. Body: `text`. Click: open `objectRef` (`REPORT_RUN`, `SCHEDULE`, `INSIGHT` or `ALERT`).
 4. Call `notifications/_acknowledge` when the user opens or dismisses it.
 
-- Events: `REPORT_READY`, `REPORT_FAILED`, `SCHEDULE_SUSPENDED`, `REPORT_SHARED`, `INSIGHT`.
+- Events: `REPORT_READY`, `REPORT_FAILED`, `SCHEDULE_SUSPENDED`, `REPORT_SHARED`, `INSIGHT`, `ALERT_FIRED`.
 - A notification never carries figures or personal data. Do not add any on the client.
 
 ## 10. Errors
@@ -171,7 +178,7 @@ Shape, on every error: `{ResponseInfo, Errors: [{code, message, description, par
 | `IDEMPOTENCY_KEY_CONFLICT` | 409 | No | Use a new key; a UI bug if seen by a user |
 | `RUN_NOT_READY` | 409 | No | Keep polling |
 | `RUN_NOT_CANCELLABLE` | 409 | No | Refresh the run |
-| `FILE_EXPIRED` | 410 | No | Ask for new links |
+| `FILE_EXPIRED` | 410 | No | Files are gone: offer "Generate again" |
 | `ANALYTICS_UNAVAILABLE` | 503 | Yes | "Try again" |
 | `WORKFLOW_UNAVAILABLE` | 503 | Yes | "Try again" |
 | `FILESTORE_UNAVAILABLE` | 503 | Yes | "Try again" |
@@ -191,7 +198,7 @@ Shape, on every error: `{ResponseInfo, Errors: [{code, message, description, par
 | The normal answer | Call the mock with no extra header |
 | Another state (running, failed, large, refusal) | `Prefer: example=<name>`; names are in the contract |
 | An error | `Prefer: code=403` (or another status the call lists) |
-| Your request is valid | The mock answers 400 `INVALID_REQUEST` when the body does not match the contract |
+| Your request is valid | The mock answers 400 with the error shape when the body does not match the contract. The code shown is a fixed example, not a diagnosis |
 
 Useful example names:
 
