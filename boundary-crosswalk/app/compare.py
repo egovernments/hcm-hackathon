@@ -30,7 +30,7 @@ def tree_overlap(trees: list[Tree]) -> list[dict]:
                 {
                     "hierarchyType": other.hierarchy_type,
                     "sharedLeaves": shared,
-                    "shareOfLeaves": _share(shared, len(tree.all_leaves)),
+                    "shareOfLeaves": share(shared, len(tree.all_leaves)),
                 }
             )
         report.append(
@@ -81,8 +81,8 @@ def pair_matrix(footprints: list[Footprint], zones: list[Zone]) -> list[dict]:
                 "a": footprints[a].label,
                 "b": footprints[b].label,
                 "sharedUnits": shared,
-                "shareOfAInB": _share(shared, size_a),
-                "shareOfBInA": _share(shared, size_b),
+                "shareOfAInB": share(shared, size_a),
+                "shareOfBInA": share(shared, size_b),
                 "onlyInA": size_a - shared,
                 "onlyInB": size_b - shared,
             }
@@ -90,5 +90,5 @@ def pair_matrix(footprints: list[Footprint], zones: list[Zone]) -> list[dict]:
     return rows
 
 
-def _share(part: int, whole: int) -> float | None:
+def share(part: int, whole: int) -> float | None:
     return round(part / whole, 4) if whole else None
