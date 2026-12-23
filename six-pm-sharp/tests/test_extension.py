@@ -170,6 +170,28 @@ class HandoverTest(Base):
         self.assertEqual(len(self.days.notices(2)["notices"]), 14)
         self.assertIn("replaces version 1", self.days.notices(2, "facility")["notices"][0]["lines"][0])
 
+    def test_a_recommendation_the_district_supervisor_adds_reaches_the_team_and_the_facility_supervisor_on_confirmation(self):
+        v = self.days.add_own(2, "Start at the market before 08:00", team="T4", by="ds-1")
+        self.days.add_own(2, "Two more vaccine carriers are needed", up="campaign_manager")
+        key = next(r["key"] for r in v["recommendations"] if r["rule_id"] == "own")
+        self.assertIn("Start at the market before 08:00", team(v, "T4")["next"])
+        seen = self.days.view(2, published=True)
+        self.assertFalse(any(r["decision"] for r in seen["recommendations"] if r["rule_id"] == "own"))  # still being prepared
+        self.days.confirm(2)
+        seen = self.days.view(2, published=True)
+        self.assertEqual(sum(1 for r in seen["recommendations"] if r["rule_id"] == "own" and r["decision"]), 2)
+        self.assertIn("Start at the market before 08:00", self.days.notices(2, "team:T4")["notices"][0]["lines"])
+        lines = self.days.notices(2, "facility")["notices"][0]["lines"]
+        self.assertIn("Added by the district supervisor, for T4: Start at the market before 08:00", lines)
+        self.assertIn("Added by the district supervisor, for Campaign manager: Two more vaccine carriers are needed", lines)
+        self.assertEqual(sum(1 for r in self.days.remove_own(2, key)["recommendations"] if r["rule_id"] == "own"), 1)
+        self.assertEqual(self.days.add_own(2, "Another one")["recommendations"][-1]["key"], "own:3")  # numbers are not reused
+        for bad in (dict(up="someone"), dict(up="campaign_manager", team="T1")):
+            with self.assertRaises(Refused):
+                self.days.add_own(2, "x", **bad)
+        with self.assertRaises(Refused):
+            self.days.remove_own(2, "own:99")
+
     def test_a_plan_confirmed_before_an_extension_is_no_longer_shown_as_current(self):
         self.days.confirm(2)
         self.days.extend(1)
@@ -213,7 +235,8 @@ class RolesHttpTest(unittest.TestCase):
         for method, path, body in (("POST", "/api/days/2/decisions", dict(key=key, action=0)), ("PUT", "/api/days/2/plan", dict(adjust={}, moves=[])),
                                    ("POST", "/api/days/2/plan/confirm", {}), ("POST", "/api/days/2/runs", {}), ("POST", "/api/days/2/reset", {}),
                                    ("POST", "/api/campaign/extension", dict(days=1)), ("DELETE", "/api/campaign/extension", None),
-                                   ("DELETE", "/api/days/2/decisions?key=" + key, None)):
+                                   ("DELETE", "/api/days/2/decisions?key=" + key, None),
+                                   ("POST", "/api/days/2/own", dict(what="x")), ("DELETE", "/api/days/2/own?key=own:1", None)):
             status, answer = self.call(base, method, path, body, role=hf)
             self.assertEqual(status, 403, path)
             self.assertIn("district supervisor", answer["error"])

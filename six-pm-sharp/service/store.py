@@ -110,10 +110,17 @@ class Store:
 
     # own recommendations
     def add_own(self, day, rec):
-        n = self._rows("SELECT COUNT(*) FROM own_recommendation WHERE day = ?", (day,))[0][0] + 1
+        used = [int(x["key"].split(":")[1]) for x in self._rows("SELECT key FROM own_recommendation WHERE day = ?", (day,))]
+        n = max(used, default=0) + 1  # a removed one does not free its number
         rec = dict(rec, key=f"own:{n}")
         self._write("INSERT INTO own_recommendation (day, key, at, body) VALUES (?,?,?,?)", (day, rec["key"], _now(), json.dumps(rec)))
         return rec
+
+    def remove_own(self, day, key):
+        with closing(self._open()) as c, c:
+            found = c.execute("DELETE FROM own_recommendation WHERE day = ? AND key = ?", (day, key)).rowcount
+            c.execute("DELETE FROM decision WHERE day = ? AND key = ?", (day, key))
+        return found == 1
 
     def own(self, day):
         return [json.loads(x["body"]) for x in self._rows("SELECT body FROM own_recommendation WHERE day = ? ORDER BY rowid", (day,))]

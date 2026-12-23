@@ -7,6 +7,7 @@ from . import live as live_mod
 from . import plan as plan_mod
 from . import ruleset, sample
 
+UPWARD = dict(district_supervisor="District supervisor", campaign_manager="Campaign manager")
 MAX_EXTRA_DAYS = 14  # the most days one campaign can be extended by (assumed)
 
 
@@ -385,8 +386,9 @@ class Days:
         self.store.undo(day, key)
         return self.view(day)
 
-    def add_own(self, day, what, team=None, children=0):
-        """The supervisor's own recommendation. It can add children to one team's target for tomorrow."""
+    def add_own(self, day, what, team=None, children=0, up=None, by=""):
+        """The supervisor's own recommendation: to a team, or upward (`up`). It can add children to one team's target
+        for tomorrow. One addressed to a team is part of what that team is told when the plan is confirmed."""
         self._editable(day)
         run, _, _, _ = self._state(day)
         what = str(what or "").strip()[:300]
@@ -397,12 +399,24 @@ class Days:
             raise Refused("No such team.", 400)
         if not isinstance(children, int) or isinstance(children, bool) or not 0 <= children <= 2000:
             raise Refused("Children must be a whole number from 0 to 2000.", 400)
+        if up is not None and (up not in UPWARD or team is not None):
+            raise Refused("An upward recommendation goes to the district supervisor or the campaign manager, not to a team.", 400)
         action = dict(label="Add to tomorrow's plan")
+        if team:
+            action.update(team=team, tell_team=what)
         if team and children:
-            action.update(fx={team: children}, team=team)
+            action.update(fx={team: children})
+        if up:
+            action.update(up=up)
         rec = self.store.add_own(day, dict(rule_id="own", rule_version=0, name="Added by the supervisor", severity="medium",
-                                            place=team or "All teams", what=what, evidence=[], risk="", actions=[action]))
-        self.store.decide(day, rec["key"], 0)
+                                            place=team or (UPWARD[up] if up else "All teams"), what=what, evidence=[], risk="", actions=[action]))
+        self.store.decide(day, rec["key"], 0, by=by)
+        return self.view(day)
+
+    def remove_own(self, day, key):
+        self._editable(day)
+        if not self.store.remove_own(day, str(key or "")):
+            raise Refused("No such recommendation of your own for this day.", 404)
         return self.view(day)
 
     # the plan
@@ -456,7 +470,8 @@ class Days:
         notices = [dict(to_kind="facility", to_id="", body=dict(
             title=f"The plan for Day {day + 1} is confirmed (version {version})",
             lines=[f"{len(teams)} teams, {check['total']} children in all. Prepared by the district supervisor.{again}",
-                   f"{len(decisions)} of {len(recs)} risks have a decision."]))]
+                   f"{len(decisions)} of {len(recs)} risks have a decision.",
+                   *[f"Added by the district supervisor, for {r['place']}: {r['what']}" for r in recs if r["rule_id"] == "own"]]))]
         notices += [dict(to_kind="team", to_id=t["id"], body=dict(
             title=f"{t['name']}: your plan for Day {day + 1} (version {version})", lines=t["next"], target=t["target"])) for t in teams]
         self.store.add_notices(day, version, notices)

@@ -34,7 +34,7 @@
     if (!r.ok) throw new Error(data.error || ('The service answered ' + r.status));
     return data;
   }
-  const snap = () => JSON.parse(JSON.stringify({dec: S.dec, rm: S.rm, adj: S.adj, mv: S.mv, refreshed: !!S.refreshed, confirmed: !!S.confirmed}));
+  const snap = () => JSON.parse(JSON.stringify({own: S.own, dec: S.dec, rm: S.rm, adj: S.adj, mv: S.mv, refreshed: !!S.refreshed, confirmed: !!S.confirmed}));
   const planOf = (s) => JSON.stringify([s.adj, s.mv]);
   const clock = (iso) => new Date(iso).toTimeString().slice(0, 5);
 
@@ -70,7 +70,9 @@
     const dec = {}, rm = {};
     v.recommendations.forEach((r) => { if (r.decision && r.rule_id !== 'own') { dec[r.key] = r.decision.action; if (r.decision.note) rm[r.key] = r.decision.note; } });
     const n = v.plan.versions.length;
-    return {own: [], ownTo: 'up1', ownText: '', step: v.editable ? 0 : v.role === 'viewer' && v.day === v.today && !v.plan.waiting ? 3 : 1, open: null, dec, rm, refreshed: v.run.include_late, notified: [],
+    // the supervisor's own recommendations, as the service keeps them; a viewer sees them once the plan is confirmed
+    const own = v.recommendations.filter((r) => r.rule_id === 'own' && r.decision).map((r) => { const a = r.actions[0] || {}; return {to: a.team || (a.up === 'campaign_manager' ? 'up2' : 'up1'), text: r.what, key: r.key}; });
+    return {own, ownTo: 'up1', ownText: '', step: v.editable ? 0 : v.role === 'viewer' && v.day === v.today && !v.plan.waiting ? 3 : 1, open: null, dec, rm, refreshed: v.run.include_late, notified: [],
       confirmed: v.plan.confirmed, adj: v.plan.changes.adjust, mv: v.plan.changes.moves, ver: n + (v.plan.confirmed ? 0 : 1), tried: {},
       log: [[clock(v.run.at), 'Daily run ' + v.run.number + ' · ' + recs.length + ' risks generated · rules v' + v.run.rules_version]]};
   }
@@ -318,6 +320,17 @@
       if (a === b && (cur.rm[id] || '') === (prev.rm[id] || '')) continue;
       if (a === undefined) { if (b !== undefined) await call('DELETE', base + '/decisions?key=' + encodeURIComponent(KEY[id])); }
       else await call('POST', base + '/decisions', {key: KEY[id], action: a, note: cur.rm[id] || '', confirmed: SENSITIVE[id] === a});
+    }
+    if (real) { // the supervisor's own recommendations: stored by the service, so the team and the facility supervisor get them
+      const sig = (o) => o.to + '|' + o.text;
+      for (const o of cur.own) {
+        if (o.key || prev.own.some((x) => sig(x) === sig(o))) continue;
+        const up = {up1: 'district_supervisor', up2: 'campaign_manager'}[o.to];
+        const d = await call('POST', base + '/own', up ? {what: o.text, up} : {what: o.text, team: o.to});
+        const key = d.recommendations.filter((r) => r.rule_id === 'own').pop().key;
+        [S.own, last.own].forEach((list) => { const m = list.find((x) => !x.key && sig(x) === sig(o)); if (m) m.key = key; });
+      }
+      for (const o of prev.own) if (o.key && !cur.own.some((x) => x.key === o.key)) await call('DELETE', base + '/own?key=' + encodeURIComponent(o.key));
     }
     if (planOf(cur) !== planOf(prev)) {
       const adjust = Object.fromEntries(Object.entries(cur.adj).filter(([, n]) => n));

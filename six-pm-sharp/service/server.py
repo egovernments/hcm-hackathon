@@ -255,7 +255,9 @@ def make_handler(settings: Settings, rules: dict, days: Days = None, sessions: S
             if (method, rest) == ("DELETE", "/decisions"):
                 return days.undo(day, (query.get("key") or [""])[0])
             if (method, rest) == ("POST", "/own"):
-                return days.add_own(day, body.get("what"), body.get("team"), body.get("children", 0))
+                return days.add_own(day, body.get("what"), body.get("team"), body.get("children", 0), body.get("up"), by=(self.user or {}).get("id", ""))
+            if (method, rest) == ("DELETE", "/own"):
+                return days.remove_own(day, (query.get("key") or [""])[0])
             if (method, rest) == ("PUT", "/plan"):
                 return days.set_plan(day, body)
             if (method, rest) == ("POST", "/plan/validate"):
