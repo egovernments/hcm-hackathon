@@ -26,6 +26,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Contract: an internal call with a missing or wrong service credential answers `NOT_FOUND`; the two internal paths that did not list 404 now do.
 - A request for a boundary outside the caller's scope writes a `SCOPE_REFUSED` audit row with the same correlation id as the response.
 - `meta/audit/_search` answers for roles with the `AUDIT` feature, with events of the caller's own scope key only.
+- Internal endpoints require the service credential (`report.internal.credential`, no default); a missing or wrong one answers `NOT_FOUND`.
 
 ### Contract and mock for the UI developer
 - `openapi/report-service.yaml`: the API contract, DIGIT style, with a named example on every request and response and a fixed error-code catalogue. `openapi/redocly.yaml` makes a wrong example a lint error.

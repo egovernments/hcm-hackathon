@@ -18,6 +18,8 @@ report:
   api:
     base-path: ${REPORT_API_BASE_PATH:/report-service/v1}
     internal-base-path: ${REPORT_API_INTERNAL_BASE_PATH:/report-service-internal/v1}
+  internal:
+    credential: ${REPORT_INTERNAL_CREDENTIAL}
   config:
     templates-file: ${REPORT_CONFIG_TEMPLATES_FILE}
     role-mapping-file: ${REPORT_CONFIG_ROLE_MAPPING_FILE}

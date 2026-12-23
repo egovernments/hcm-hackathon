@@ -7,6 +7,8 @@ Java service behind the report API. The contract `../openapi/report-service.yaml
 - API interfaces and models are generated from the contract at build time into `target/generated-sources`. Nothing generated is committed.
 - One controller per contract tag in `org.egov.hcm.report.api`. An operation that is not built yet answers `501`.
 - Operations tagged `Internal` are served under their own base path, never under the public one.
+- Every internal operation needs `Authorization: Bearer <service credential>` (`InternalCredential`, an MVC interceptor on the handlers of `InternalApi`). It is checked before the body is read and compared in constant time. A missing, malformed or wrong credential answers `NOT_FOUND` (404) with the same body as a path with no operation, so the answer never tells whether a credential was missing, wrong or close. It does not hide which internal operations exist: they are public in the contract, and a wrong method or `Content-Type` fails during handler lookup and answers `INVALID_REQUEST` (400) before the check runs. The credential is never logged; the public base path ignores it.
+- Internal calls have no end user. `RequestInfo.userInfo` sent to an internal operation is dropped when the body is read. An internal operation acting for a user (run execution, schedule dispatch) takes the owner's uuid and tenant from the stored run or schedule and resolves that owner's scope again (S-9).
 - One error handler turns every failure into the contract error shape: `ResponseInfo` + `Errors[{code, message, description, params}]`.
 - HTTP status and retryability of each error code are read from the contract's `x-error-catalogue` at start-up.
 
@@ -42,6 +44,7 @@ All settings live in `src/main/resources/application.yml` and can be overridden 
 | HTTP port | `SERVER_PORT` | `8080` |
 | Public base path | `REPORT_API_BASE_PATH` | `/report-service/v1` |
 | Internal base path | `REPORT_API_INTERNAL_BASE_PATH` | `/report-service-internal/v1` |
+| Service credential for internal operations (`report.internal.credential`) | `REPORT_INTERNAL_CREDENTIAL` | none; leading and trailing whitespace is removed, then the service does not start when it is shorter than 32 characters |
 | Notification poll interval sent to the UI, seconds | `REPORT_NOTIFICATIONS_POLL_SECONDS` | `60` |
 | Database URL (`spring.datasource.url`) | `REPORT_DB_URL` | none; the service does not start without it |
 | Database user (`spring.datasource.username`) | `REPORT_DB_USER` | none |

@@ -16,6 +16,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
@@ -38,6 +39,9 @@ class ReportServiceApplicationTests {
     @Autowired
     JsonMapper json;
 
+    @Value("${report.internal.credential}")
+    String credential;
+
     @Test
     void unimplementedOperationAnswers501() throws Exception {
         mvc.perform(post("/report-service/v1/reports/_preview")
@@ -49,10 +53,10 @@ class ReportServiceApplicationTests {
     @Test
     void internalOperationsAreServedOnlyUnderTheInternalBasePath() throws Exception {
         String body = json.writeValueAsString(requestExample("/internal/runs/_execute", null));
-        mvc.perform(post("/report-service-internal/v1/internal/runs/_execute")
+        mvc.perform(post("/report-service-internal/v1/internal/runs/_execute").header("Authorization", "Bearer " + credential)
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isNotImplemented());
-        mvc.perform(post("/report-service/v1/internal/runs/_execute")
+        mvc.perform(post("/report-service/v1/internal/runs/_execute").header("Authorization", "Bearer " + credential)
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isNotFound());
     }

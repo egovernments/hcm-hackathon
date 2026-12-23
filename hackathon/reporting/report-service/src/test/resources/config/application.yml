@@ -1,4 +1,6 @@
 report:
+  internal:
+    credential: test-only-internal-credential-not-a-secret
   config:
     templates-file: ../../hcm_report_templates.json
     role-mapping-file: config/role-mapping.json

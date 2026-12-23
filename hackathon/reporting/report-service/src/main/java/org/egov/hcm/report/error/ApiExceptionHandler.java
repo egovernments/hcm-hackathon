@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import org.egov.hcm.report.api.InternalApi;
 import org.egov.hcm.report.model.Error;
 import org.egov.hcm.report.model.ErrorCode;
 import org.egov.hcm.report.model.ErrorResponse;
@@ -52,6 +53,10 @@ public class ApiExceptionHandler extends RequestBodyAdviceAdapter {
             Type targetType, Class<? extends HttpMessageConverter<?>> converterType) {
         RequestInfo info = requestInfoOf(body);
         if (info != null) {
+            // An internal call has no end user; a run owner comes from the stored run, never from this field.
+            if (InternalApi.class.isAssignableFrom(parameter.getContainingClass())) {
+                info.setUserInfo(null);
+            }
             RequestContextHolder.currentRequestAttributes().setAttribute(REQUEST_INFO, info, RequestAttributes.SCOPE_REQUEST);
         }
         return body;
