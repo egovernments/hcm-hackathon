@@ -2,8 +2,12 @@
  * The supervisor page. Every number comes from `/api/supervisor/*`; the page
  * holds nothing until the passcode is accepted, and keeps the passcode in
  * session storage only, so closing the tab signs out.
+ *
+ * Two tabs: Live (flagged doors and the revisit list) and Map (every door,
+ * red, orange or green). A Live card jumps to its door on the map; a door on
+ * the map opens the same card.
  */
-import { buildingStyle, liveSummary, missedTooltip, pointBounds, pointLabel, pointStyle, revisitText, targetLabel, targetStatus, targetText, telHref, workerLabel, } from './view.js';
+import { badgeText, buildingStyle, childText, doorLabel, doorStyle, liveSummary, mapSummary, missedTooltip, pointBounds, revisitCount, revisitText, telHref, workerLabel, } from './view.js';
 const KEY = 'dastak-supervisor-passcode';
 const HEADER = 'x-supervisor-passcode';
 const $ = (id) => document.getElementById(id);
@@ -28,13 +32,25 @@ function el(tag, text, className) {
         node.className = className;
     return node;
 }
+async function copyText(text, field, status) {
+    try {
+        await navigator.clipboard.writeText(text);
+    }
+    catch {
+        // No clipboard API (plain http): select the text so a long-press copies it.
+        field?.select();
+        document.execCommand('copy');
+    }
+    status.textContent = 'Copied.';
+    window.setTimeout(() => (status.textContent = ''), 3000);
+}
 // ---------------------------------------------------------------------------
 // Sign in
 // ---------------------------------------------------------------------------
 function showLogin(message = '') {
     stopLive();
     $('tabs').hidden = true;
-    for (const id of ['live', 'day', 'coverage'])
+    for (const id of ['live', 'coverage'])
         $(id).hidden = true;
     $('login').hidden = false;
     $('login-error').textContent = message;
@@ -69,7 +85,6 @@ function handle(err, status) {
 // ---------------------------------------------------------------------------
 const TABS = [
     { tab: 'tab-live', panel: 'live' },
-    { tab: 'tab-day', panel: 'day' },
     { tab: 'tab-map', panel: 'coverage' },
 ];
 function select(panel) {
@@ -83,8 +98,8 @@ function select(panel) {
         startLive();
     else
         stopLive();
-    if (panel === 'day' || panel === 'coverage')
-        void loadDay();
+    if (panel === 'coverage')
+        void loadMap();
 }
 function wireTabs() {
     TABS.forEach((t, i) => {
@@ -100,18 +115,8 @@ function wireTabs() {
     });
 }
 // ---------------------------------------------------------------------------
-// Live
+// A door's card: the same on Live and in the map popup
 // ---------------------------------------------------------------------------
-let liveTimer;
-function stopLive() {
-    if (liveTimer !== undefined)
-        window.clearTimeout(liveTimer);
-    liveTimer = undefined;
-}
-function startLive() {
-    stopLive();
-    void refreshLive();
-}
 /** What happened, why it matters and what to do now: enough for someone who never saw the system. */
 function flagItem(flag) {
     const li = el('li', undefined, flag.severity);
@@ -122,38 +127,110 @@ function flagItem(flag) {
     li.append(el('p', flag.words, 'what'), why, now);
     return li;
 }
-function liveCard(item) {
-    const card = el('article', undefined, `card ${item.critical ? 'critical' : 'warning'}`);
+function householdLine(card) {
+    const line = el('p', undefined, 'hcm');
+    line.append(el('span', 'HCM household: ', 'part'));
+    if (!card.hcmHouseholdId) {
+        line.append(el('span', 'not recorded', 'meta'));
+        return line;
+    }
+    const field = el('input');
+    field.readOnly = true;
+    field.value = card.hcmHouseholdId;
+    field.size = Math.min(40, card.hcmHouseholdId.length + 1);
+    field.setAttribute('aria-label', `HCM household id for ${card.kind} ${card.shortId}`);
+    const status = el('span', '', 'meta');
+    status.setAttribute('aria-live', 'polite');
+    const copy = el('button', 'Copy', 'action secondary small');
+    copy.type = 'button';
+    copy.addEventListener('click', (event) => {
+        event.stopPropagation();
+        void copyText(card.hcmHouseholdId, field, status);
+    });
+    line.append(field, copy, status);
+    return line;
+}
+function doorCard(card, where) {
+    const box = el('article', undefined, `card ${card.status}`);
     const head = el('div', undefined, 'card-head');
-    head.append(el('strong', workerLabel(item.workerId)), el('span', item.time, 'meta'), el('span', `${item.kind === 'skip' ? 'Skip' : 'Visit'} ${item.shortId}`, 'meta'), el('span', item.critical ? 'Critical' : 'Check', `badge ${item.critical ? 'critical' : 'warning'}`));
-    const list = el('ul', undefined, 'flags');
-    for (const flag of item.flags)
-        list.append(flagItem(flag));
-    const href = telHref(item.phone);
-    let call;
+    head.append(el('strong', workerLabel(card.workerId)), el('span', card.time, 'meta'), el('span', `${card.kind === 'skip' ? 'Skip' : 'Visit'} ${card.shortId}`, 'meta'), el('span', badgeText(card.status), `badge ${card.status}`));
+    box.append(head, householdLine(card));
+    if (card.children.length) {
+        const kids = el('ul', undefined, 'children');
+        for (const child of card.children)
+            kids.append(el('li', childText(child)));
+        box.append(kids);
+    }
+    if (card.flags.length) {
+        const list = el('ul', undefined, 'flags');
+        for (const flag of card.flags)
+            list.append(flagItem(flag));
+        box.append(list);
+    }
+    else if (card.passed.length) {
+        box.append(el('p', 'Why it passed', 'passed-head'));
+        const list = el('ul', undefined, 'passed');
+        for (const line of card.passed)
+            list.append(el('li', line));
+        box.append(list);
+    }
+    const actions = el('div', undefined, 'card-actions');
+    // No phone in config: no button at all, rather than one that cannot work.
+    const href = telHref(card.phone);
     if (href) {
-        const link = el('a', 'Call worker', 'action');
-        link.href = href;
-        call = link;
+        const call = el('a', 'Call worker', 'action');
+        call.href = href;
+        call.addEventListener('click', (event) => event.stopPropagation());
+        actions.append(call);
     }
-    else {
-        const button = el('button', 'Call worker', 'action');
-        button.type = 'button';
-        button.disabled = true;
-        button.title = 'No phone number for this worker in config';
-        call = el('span');
-        call.append(button, el('span', ' No phone number in config', 'meta'));
+    if (where === 'live') {
+        const located = card.lat !== null && card.lng !== null;
+        const show = el('button', located ? 'Show on map' : 'No location', 'action secondary');
+        show.type = 'button';
+        show.disabled = !located;
+        show.addEventListener('click', (event) => {
+            event.stopPropagation();
+            showOnMap(card.visitId);
+        });
+        actions.append(show);
+        if (located) {
+            // The whole card is a target too, for a quick tap; the button is the keyboard way in.
+            box.classList.add('tappable');
+            box.addEventListener('click', (event) => {
+                if (event.target.closest('a, button, input'))
+                    return;
+                showOnMap(card.visitId);
+            });
+        }
     }
-    card.append(head, list, call);
-    return card;
+    if (actions.childElementCount)
+        box.append(actions);
+    return box;
+}
+// ---------------------------------------------------------------------------
+// Live
+// ---------------------------------------------------------------------------
+let liveTimer;
+let liveDay = '';
+function stopLive() {
+    if (liveTimer !== undefined)
+        window.clearTimeout(liveTimer);
+    liveTimer = undefined;
+}
+function startLive() {
+    stopLive();
+    void refreshLive();
 }
 async function refreshLive() {
     let wait = 30;
     try {
         const answer = await api('/api/supervisor/live');
         wait = answer.refreshSeconds;
+        liveDay = answer.day;
         $('live-summary').textContent = liveSummary(answer.items);
-        $('live-list').replaceChildren(...answer.items.map(liveCard));
+        $('live-list').replaceChildren(...answer.items.map((card) => doorCard(card, 'live')));
+        $('revisit').value = revisitText(answer.day, answer.revisit);
+        $('revisit-count').textContent = revisitCount(answer.revisit);
         $('live-updated').textContent = `Updated ${new Date().toLocaleTimeString()}`;
     }
     catch (err) {
@@ -165,37 +242,22 @@ async function refreshLive() {
         liveTimer = window.setTimeout(() => void refreshLive(), wait * 1000);
 }
 // ---------------------------------------------------------------------------
-// End of day and map
+// Map
 // ---------------------------------------------------------------------------
 let map = null;
 let overlay = null;
-function renderDay(answer) {
-    $('targets').replaceChildren(...answer.targets.map((line) => {
-        const row = el('tr');
-        const status = targetStatus(line);
-        const cell = el('td');
-        if (status)
-            cell.append(el('span', status, `badge ${line.met ? 'ok' : 'critical'}`));
-        row.append(el('th', targetLabel(line.key)), el('td', String(line.value), 'num'), el('td', targetText(line)), cell);
-        row.firstElementChild.setAttribute('scope', 'row');
-        return row;
-    }));
-    const { counts } = answer;
-    const extra = [`${counts['flags'] ?? 0} flags in all.`];
-    if (counts['notFiled'])
-        extra.push(`${counts['notFiled']} visit(s) analysed but never filed.`);
-    $('day-extra').textContent = extra.join(' ');
-    $('revisit').value = revisitText(answer.day, answer.revisit);
-    const doors = answer.revisit.items.length;
-    const near = answer.revisit.missed.buildings.length + answer.revisit.missed.more;
-    $('revisit-count').textContent =
-        `${doors === 1 ? '1 door' : `${doors} doors`} and ${near === 1 ? '1 building' : `${near} buildings`} near the route.`;
-    renderMap(answer);
+const markers = new Map();
+/** A door a Live card asked to see: opened once the map has drawn. */
+let focusVisit = null;
+function showOnMap(visitId) {
+    focusVisit = visitId;
+    // Live is always today: show today's map, whatever day was picked before.
+    $('day-date').value = liveDay;
+    select('coverage');
 }
 function renderMap(answer) {
     const { map: data } = answer;
-    $('map-summary').textContent =
-        `${data.points.length} doors on ${answer.day} · ${data.missedBuildings} buildings with no door within ${data.radiusM} m`;
+    $('map-summary').textContent = mapSummary(answer);
     $('map-source').textContent =
         data.buildingsSource === 'overpass'
             ? 'Buildings: OpenStreetMap, live'
@@ -216,15 +278,27 @@ function renderMap(answer) {
     if (overlay)
         map.removeLayer(overlay);
     overlay = L.layerGroup();
+    const tooltip = missedTooltip(data.missedWording);
     overlay.addLayer(L.geoJSON(data.buildings, {
         style: (feature) => buildingStyle(Boolean(feature.properties.missed)),
         onEachFeature: (feature, layer) => {
             if (feature.properties.missed)
-                layer.bindTooltip(missedTooltip(data.missedWording));
+                layer.bindTooltip(tooltip);
         },
     }));
-    for (const point of data.points) {
-        overlay.addLayer(L.circleMarker([point.lat, point.lng], { ...pointStyle(point) }).bindTooltip(pointLabel(point)));
+    markers.clear();
+    // Green first, red last, so a problem is drawn on top of a clean door next to it.
+    const order = { clean: 0, flagged: 1, critical: 2 };
+    const doors = answer.doors
+        .filter((d) => d.lat !== null && d.lng !== null)
+        .sort((a, b) => order[a.status] - order[b.status]);
+    for (const door of doors) {
+        const at = [door.lat, door.lng];
+        const layer = L.circleMarker(at, { ...doorStyle(door) })
+            .bindTooltip(doorLabel(door))
+            .bindPopup(doorCard(door, 'map'), { maxWidth: 380, minWidth: 260 });
+        overlay.addLayer(layer);
+        markers.set(door.visitId, { layer, at });
     }
     overlay.addTo(map);
     // Placed only while visible: a hidden map has no size to fit into.
@@ -232,21 +306,28 @@ function renderMap(answer) {
         window.setTimeout(() => placeMap(answer), 0);
 }
 /**
- * Open on the day's doors, with room around them, so the missed buildings
- * near the route are what the supervisor sees first. No doors: the
- * configured centre.
+ * Open on the door a Live card asked for, or else on all the day's doors with
+ * room around them, so missed buildings near the route are what the
+ * supervisor sees first. No doors: the configured centre.
  */
 function placeMap(answer) {
     if (!map)
         return;
     map.invalidateSize();
-    const bounds = pointBounds(answer.map.points);
+    const focus = focusVisit ? markers.get(focusVisit) : undefined;
+    focusVisit = null;
+    if (focus) {
+        map.setView(focus.at, 19);
+        focus.layer.openPopup();
+        return;
+    }
+    const bounds = pointBounds(answer.doors);
     if (bounds)
         map.fitBounds(bounds, { padding: [48, 48], maxZoom: 18 });
     else
         map.setView(answer.map.center, answer.map.zoom);
 }
-async function loadDay() {
+async function loadMap() {
     const input = $('day-date');
     $('day-status').textContent = 'Loading…';
     try {
@@ -254,31 +335,21 @@ async function loadDay() {
         const query = input.value ? `?date=${encodeURIComponent(input.value)}` : '';
         const answer = await api(`/api/supervisor/day${query}`);
         input.value = answer.day;
-        renderDay(answer);
+        renderMap(answer);
         $('day-status').textContent = '';
     }
     catch (err) {
         handle(err, $('day-status'));
     }
 }
-async function copyRevisit() {
-    const text = $('revisit').value;
-    try {
-        await navigator.clipboard.writeText(text);
-    }
-    catch {
-        // No clipboard API (plain http): select the text so a long-press copies it.
-        $('revisit').select();
-        document.execCommand('copy');
-    }
-    $('copy-status').textContent = 'Copied.';
-    window.setTimeout(() => ($('copy-status').textContent = ''), 3000);
-}
 // ---------------------------------------------------------------------------
 $('login').addEventListener('submit', (event) => void signIn(event));
-$('day-reload').addEventListener('click', () => void loadDay());
-$('day-date').addEventListener('change', () => void loadDay());
-$('copy').addEventListener('click', () => void copyRevisit());
+$('day-reload').addEventListener('click', () => void loadMap());
+$('day-date').addEventListener('change', () => void loadMap());
+$('copy').addEventListener('click', () => {
+    const field = $('revisit');
+    void copyText(field.value, field, $('copy-status'));
+});
 wireTabs();
 if (passcode()) {
     void api('/api/supervisor/session').then(() => {

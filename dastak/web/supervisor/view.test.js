@@ -2,41 +2,37 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
+  badgeText,
   buildingStyle,
+  childText,
+  doorLabel,
+  doorStyle,
   liveSummary,
+  mapSummary,
   missedTooltip,
   pointBounds,
-  pointLabel,
-  pointStyle,
+  revisitCount,
   revisitText,
-  targetLabel,
-  targetStatus,
-  targetText,
+  STATUS_COLOURS,
   telHref,
   workerLabel,
 } from './view.js';
 
-const item = (critical) => ({
+const door = (status, over = {}) => ({
   visitId: 'v',
   shortId: 'v',
   kind: 'visit',
   workerId: 'w',
   time: '10:00',
-  critical,
+  status,
   flags: [],
+  passed: [],
+  hcmHouseholdId: null,
+  children: [],
+  lat: 12.93,
+  lng: 77.62,
   phone: null,
-});
-
-test('target words', () => {
-  assert.equal(targetLabel('childrenDosed'), 'Children dosed');
-  assert.equal(targetLabel('unknown'), 'unknown');
-  assert.equal(targetText({ key: 'visits', value: 1, min: 25, met: false }), 'at least 25');
-  assert.equal(targetText({ key: 'skips', value: 1, max: 5, met: true }), 'at most 5');
-  assert.equal(targetText({ key: 'skips', value: 1, min: 1, max: 5, met: true }), 'between 1 and 5');
-  assert.equal(targetText({ key: 'skips', value: 1, met: null }), 'no target');
-  assert.equal(targetStatus({ key: 'v', value: 1, met: true }), 'On target');
-  assert.equal(targetStatus({ key: 'v', value: 1, met: false }), 'Off target');
-  assert.equal(targetStatus({ key: 'v', value: 1, met: null }), '');
+  ...over,
 });
 
 test('tel links keep only what can be dialled', () => {
@@ -46,37 +42,41 @@ test('tel links keep only what can be dialled', () => {
   assert.equal(telHref('javascript:alert(1)'), null);
 });
 
-test('worker and live summary words', () => {
+test('worker, live summary, badge and child words', () => {
   assert.equal(workerLabel('w-12'), 'Worker w-12');
   assert.equal(workerLabel(''), 'Worker not recorded');
   assert.equal(liveSummary([]), 'No flagged visits today.');
-  assert.equal(liveSummary([item(false)]), '1 flagged visit');
-  assert.equal(liveSummary([item(true), item(false)]), '2 flagged visits, 1 critical');
+  assert.equal(liveSummary([door('flagged')]), '1 flagged visit');
+  assert.equal(liveSummary([door('critical'), door('flagged')]), '2 flagged visits, 1 critical');
+  assert.deepEqual(['critical', 'flagged', 'clean'].map(badgeText), ['Critical', 'Check', 'Passed']);
+  assert.equal(childText({ number: 2, age: '12-59 months', status: 'delivered' }), 'Child 2 (12-59 months): dosed');
+  assert.equal(childText({ number: 3, age: 'age not recorded', status: 'not_due' }), 'Child 3 (age not recorded): no dose due');
 });
+
+const revisit = {
+  items: [
+    {
+      title: '11:30 · Visit v-short-',
+      place: '12.90000, 77.61910',
+      points: [{ words: 'The visit took 1 min.', later: 'Revisit.' }],
+    },
+    { title: '10:35 · Skip s-1', place: null, points: [{ words: 'Closed.', later: 'Tomorrow.' }] },
+  ],
+  missed: {
+    words: 'No door within 30 m.',
+    later: 'Check it.',
+    buildings: [{ id: 'way/1', place: '12.93700, 77.61920' }],
+    more: 3,
+  },
+};
 
 test('the revisit text gives each door what happened and what to do if not sorted today', () => {
   assert.equal(
     revisitText('2026-12-23', { items: [], missed: { words: 'w', later: 'l', buildings: [], more: 0 } }),
     'Revisit list for 2026-12-23: nothing to revisit.',
   );
-  const list = {
-    items: [
-      {
-        title: '11:30 · Visit v-short-',
-        place: '12.90000, 77.61910',
-        points: [{ words: 'The visit took 1 min.', later: 'Revisit.' }],
-      },
-      { title: '10:35 · Skip s-1', place: null, points: [{ words: 'Closed.', later: 'Tomorrow.' }] },
-    ],
-    missed: {
-      words: 'No door within 30 m.',
-      later: 'Check it.',
-      buildings: [{ id: 'way/1', place: '12.93700, 77.61920' }],
-      more: 3,
-    },
-  };
   assert.equal(
-    revisitText('2026-12-23', list),
+    revisitText('2026-12-23', revisit),
     [
       'Revisit list for 2026-12-23:',
       '',
@@ -95,6 +95,7 @@ test('the revisit text gives each door what happened and what to do if not sorte
       '   …and 3 more: see the map.',
     ].join('\n'),
   );
+  assert.equal(revisitCount(revisit), '2 doors and 4 buildings to go back to.');
 });
 
 test('a missed building says what, why and what to do', () => {
@@ -104,21 +105,41 @@ test('a missed building says what, why and what to do', () => {
   );
 });
 
-test('the map fits the day\'s doors, and has nothing to fit with none', () => {
-  const at = (lat, lng) => ({ shortId: 's', kind: 'visit', time: '10:00', lat, lng, flagged: false, critical: false });
-  assert.equal(pointBounds([]), null);
-  assert.deepEqual(pointBounds([at(12.93, 77.62), at(12.94, 77.61), at(12.935, 77.615)]), [
-    [12.93, 77.61],
-    [12.94, 77.62],
-  ]);
+test('the map headline counts the doors placed and exactly the buildings shaded', () => {
+  const answer = {
+    day: '2026-12-23',
+    doors: [door('clean'), door('critical', { lat: null, lng: null })],
+    map: { missedBuildings: 7, radiusM: 30, routeWithinM: 60 },
+  };
+  assert.equal(
+    mapSummary(answer),
+    '1 door on 2026-12-23 · 7 possibly missed buildings (no door within 30 m, but one within 60 m)',
+  );
 });
 
-test('map styles: flagged points stand out, missed buildings are dashed orange', () => {
-  const point = { shortId: 's', kind: 'skip', time: '10:00', lat: 0, lng: 0, flagged: true, critical: true };
-  assert.equal(pointStyle(point).color, '#b91c1c');
-  assert.equal(pointStyle(point).fillColor, '#2563eb');
-  assert.equal(pointStyle({ ...point, flagged: false, critical: false }).weight, 1.5);
-  assert.equal(pointLabel(point), '10:00 Skip s (critical flag)');
+test('the map fits the located doors, and has nothing to fit with none', () => {
+  assert.equal(pointBounds([]), null);
+  assert.equal(pointBounds([door('clean', { lat: null, lng: null })]), null);
+  assert.deepEqual(
+    pointBounds([
+      door('clean', { lat: 12.93, lng: 77.62 }),
+      door('clean', { lat: 12.94, lng: 77.61 }),
+      door('clean', { lat: null, lng: null }),
+    ]),
+    [
+      [12.93, 77.61],
+      [12.94, 77.62],
+    ],
+  );
+});
+
+test('doors: red critical, orange flagged, green clean; a skip has a dashed ring', () => {
+  assert.equal(doorStyle(door('critical')).fillColor, STATUS_COLOURS.critical);
+  assert.equal(doorStyle(door('flagged')).fillColor, '#ea580c');
+  assert.equal(doorStyle(door('clean')).fillColor, '#15803d');
+  assert.equal(doorStyle(door('clean')).dashArray, undefined);
+  assert.equal(doorStyle(door('clean', { kind: 'skip' })).dashArray, '3 3');
+  assert.equal(doorLabel(door('clean', { kind: 'skip', shortId: 's-1' })), '10:00 Skip s-1, passed. Tap for its card.');
   assert.equal(buildingStyle(true).dashArray, '4 3');
   assert.equal(buildingStyle(false).dashArray, undefined);
 });

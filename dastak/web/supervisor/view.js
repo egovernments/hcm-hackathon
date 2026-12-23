@@ -2,32 +2,6 @@
  * Pure helpers for the supervisor page: words, styles and links, with no DOM.
  * The wire types mirror `server/supervisor/report.ts`.
  */
-const LABELS = {
-    visits: 'Visits',
-    households: 'New households',
-    childrenDosed: 'Children dosed',
-    referrals: 'Referrals',
-    skips: 'Skips',
-    flaggedVisits: 'Flagged visits',
-};
-export function targetLabel(key) {
-    return LABELS[key] ?? key;
-}
-/** "at least 25", "at most 3", "between 2 and 5", or "no target". */
-export function targetText(line) {
-    if (line.min !== undefined && line.max !== undefined)
-        return `between ${line.min} and ${line.max}`;
-    if (line.min !== undefined)
-        return `at least ${line.min}`;
-    if (line.max !== undefined)
-        return `at most ${line.max}`;
-    return 'no target';
-}
-export function targetStatus(line) {
-    if (line.met === null)
-        return '';
-    return line.met ? 'On target' : 'Off target';
-}
 /** A `tel:` link, or null when the number has nothing dialable in it. */
 export function telHref(phone) {
     const digits = (phone ?? '').replace(/[^\d+]/g, '');
@@ -41,9 +15,24 @@ export function workerLabel(workerId) {
 export function liveSummary(items) {
     if (items.length === 0)
         return 'No flagged visits today.';
-    const critical = items.filter((i) => i.critical).length;
+    const critical = items.filter((i) => i.status === 'critical').length;
     const visits = items.length === 1 ? '1 flagged visit' : `${items.length} flagged visits`;
     return critical ? `${visits}, ${critical} critical` : visits;
+}
+const BADGES = { critical: 'Critical', flagged: 'Check', clean: 'Passed' };
+export function badgeText(status) {
+    return BADGES[status];
+}
+const CHILD_STATUS = {
+    delivered: 'dosed',
+    refused: 'refused',
+    absent: 'absent',
+    referred: 'referred',
+    not_due: 'no dose due',
+};
+/** "Child 2 (12-59 months): dosed". */
+export function childText(child) {
+    return `Child ${child.number} (${child.age}): ${CHILD_STATUS[child.status] ?? child.status}`;
 }
 /**
  * The text the Copy button puts on the clipboard: each door with what
@@ -68,42 +57,62 @@ export function revisitText(day, list) {
     }
     return lines.join('\n');
 }
+/** "9 doors and 173 buildings near the route." */
+export function revisitCount(list) {
+    const doors = list.items.length;
+    const near = list.missed.buildings.length + list.missed.more;
+    return `${doors === 1 ? '1 door' : `${doors} doors`} and ${near === 1 ? '1 building' : `${near} buildings`} to go back to.`;
+}
 /** The hover text on a possibly missed building. */
 export function missedTooltip(wording) {
     return `Possibly missed. ${wording.words} ${wording.why} If not sorted today: ${wording.later}`;
 }
+/** The headline over the map: the count is exactly the buildings shaded. */
+export function mapSummary(answer) {
+    const doors = answer.doors.filter((d) => d.lat !== null && d.lng !== null).length;
+    const { missedBuildings: missed, routeWithinM, radiusM } = answer.map;
+    const buildings = missed === 1 ? '1 possibly missed building' : `${missed} possibly missed buildings`;
+    return (`${doors === 1 ? '1 door' : `${doors} doors`} on ${answer.day} · ${buildings}` +
+        ` (no door within ${radiusM} m, but one within ${routeWithinM} m)`);
+}
 /**
  * South-west and north-east corners around the day's doors, so the map opens
- * on the route rather than a fixed centre. Null with no doors.
+ * on the route rather than a fixed centre. Null with no located doors.
  */
-export function pointBounds(points) {
-    if (points.length === 0)
+export function pointBounds(doors) {
+    const located = doors.filter((d) => d.lat !== null && d.lng !== null);
+    if (located.length === 0)
         return null;
-    const lats = points.map((p) => p.lat);
-    const lngs = points.map((p) => p.lng);
+    const lats = located.map((p) => p.lat);
+    const lngs = located.map((p) => p.lng);
     return [
         [Math.min(...lats), Math.min(...lngs)],
         [Math.max(...lats), Math.max(...lngs)],
     ];
 }
-/** Visits green, skips blue; a flag adds a thick red (critical) or amber ring. */
-export function pointStyle(point) {
-    const ring = point.critical ? '#b91c1c' : point.flagged ? '#b45309' : '#1e293b';
+export const STATUS_COLOURS = {
+    critical: '#b91c1c',
+    flagged: '#ea580c',
+    clean: '#15803d',
+};
+/** Red critical, orange flagged, green clean. A skip has a dashed ring. */
+export function doorStyle(door) {
     return {
-        radius: point.flagged ? 9 : 7,
-        color: ring,
-        fillColor: point.kind === 'skip' ? '#2563eb' : '#15803d',
-        fillOpacity: 0.9,
-        weight: point.flagged ? 4 : 1.5,
+        radius: door.status === 'clean' ? 8 : 10,
+        color: '#0f172a',
+        fillColor: STATUS_COLOURS[door.status],
+        fillOpacity: 0.95,
+        weight: 2,
+        ...(door.kind === 'skip' ? { dashArray: '3 3' } : {}),
     };
 }
-export function pointLabel(point) {
-    const what = point.kind === 'skip' ? 'Skip' : 'Visit';
-    const flag = point.critical ? ' (critical flag)' : point.flagged ? ' (flagged)' : '';
-    return `${point.time} ${what} ${point.shortId}${flag}`;
+export function doorLabel(door) {
+    const what = door.kind === 'skip' ? 'Skip' : 'Visit';
+    const status = door.status === 'critical' ? 'critical' : door.status === 'flagged' ? 'flagged' : 'passed';
+    return `${door.time} ${what} ${door.shortId}, ${status}. Tap for its card.`;
 }
 export function buildingStyle(missed) {
     return missed
         ? { color: '#c2410c', weight: 2, fillColor: '#fb923c', fillOpacity: 0.45, dashArray: '4 3' }
-        : { color: '#64748b', weight: 1, fillColor: '#cbd5e1', fillOpacity: 0.35 };
+        : { color: '#94a3b8', weight: 1, fillColor: '#e2e8f0', fillOpacity: 0.3 };
 }

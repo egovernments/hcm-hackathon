@@ -132,8 +132,76 @@
       .card.critical {
         border-left: 6px solid var(--critical);
       }
-      .card.warning {
-        border-left: 6px solid #d97706;
+      .card.flagged {
+        border-left: 6px solid #ea580c;
+      }
+      .card.clean {
+        border-left: 6px solid #15803d;
+      }
+      .card.tappable {
+        cursor: pointer;
+      }
+      .card.tappable:hover {
+        border-color: #94a3b8;
+      }
+      .card p.hcm {
+        margin: 0.4rem 0 0;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+        align-items: center;
+      }
+      .card p.hcm input {
+        width: auto;
+        margin: 0;
+        padding: 0.2rem 0.4rem;
+        font: 0.85rem ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+      .card .part {
+        font-weight: 600;
+        color: var(--muted);
+      }
+      ul.children {
+        margin: 0.4rem 0 0;
+        padding-left: 1.2rem;
+        color: var(--muted);
+      }
+      p.passed-head {
+        margin: 0.6rem 0 0.1rem;
+        font-weight: 600;
+        color: var(--ok);
+      }
+      ul.passed {
+        margin: 0 0 0.5rem;
+        padding-left: 1.2rem;
+      }
+      .card-actions {
+        display: flex;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+      }
+      button.small {
+        min-height: 2rem;
+        padding: 0.2rem 0.6rem;
+        font-size: 0.85rem;
+      }
+      .leaflet-popup-content .card {
+        border: 0;
+        border-left: 6px solid;
+        margin: 0;
+        padding: 0.2rem 0.6rem;
+      }
+      .leaflet-popup-content .card.critical {
+        border-left-color: var(--critical);
+      }
+      .leaflet-popup-content .card.flagged {
+        border-left-color: #ea580c;
+      }
+      .leaflet-popup-content .card.clean {
+        border-left-color: #15803d;
+      }
+      .leaflet-popup-content {
+        font: 0.9rem/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
       }
       .card-head {
         display: flex;
@@ -157,9 +225,13 @@
         background: var(--critical-bg);
         color: var(--critical);
       }
-      .badge.warning {
-        background: var(--warning-bg);
-        color: var(--warning);
+      .badge.flagged {
+        background: #fff7ed;
+        color: #9a3412;
+      }
+      .badge.clean {
+        background: var(--ok-bg);
+        color: var(--ok);
       }
       .badge.ok {
         background: var(--ok-bg);
@@ -187,38 +259,6 @@
       }
       ul.flags p.now {
         font-weight: 500;
-      }
-      table {
-        width: 100%;
-        border-collapse: collapse;
-        background: var(--card);
-        border: 1px solid var(--line);
-        border-radius: 0.75rem;
-        overflow: hidden;
-      }
-      th,
-      td {
-        text-align: left;
-        padding: 0.6rem 0.8rem;
-        border-bottom: 1px solid var(--line);
-      }
-      th {
-        font-size: 0.8rem;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        color: var(--muted);
-      }
-      tbody th {
-        text-transform: none;
-        letter-spacing: 0;
-        font-size: 1rem;
-        font-weight: 600;
-        color: var(--ink);
-      }
-      td.num {
-        font-variant-numeric: tabular-nums;
-        font-weight: 700;
-        font-size: 1.1rem;
       }
       textarea {
         width: 100%;
@@ -287,7 +327,6 @@
       <h1>Dastak supervisor</h1>
       <div role="tablist" aria-label="Views" id="tabs" hidden>
         <button role="tab" id="tab-live" aria-controls="live" aria-selected="true">Live</button>
-        <button role="tab" id="tab-day" aria-controls="day" aria-selected="false" tabindex="-1">End of day</button>
         <button role="tab" id="tab-map" aria-controls="coverage" aria-selected="false" tabindex="-1">Map</button>
       </div>
     </header>
@@ -306,37 +345,16 @@
           <h2 id="live-summary" aria-live="polite" style="margin: 0">Loading…</h2>
           <span class="meta" id="live-updated"></span>
         </div>
-        <p class="meta">Flagged visits only, critical first. Refreshes on its own.</p>
+        <p class="meta">Today's flagged visits, critical first. Refreshes on its own. Tap a card to see the door on the map.</p>
         <div id="live-list"></div>
-      </section>
 
-      <section id="day" role="tabpanel" aria-labelledby="tab-day" hidden>
-        <div class="bar">
-          <label for="day-date" style="margin: 0">Day</label>
-          <input id="day-date" type="date" />
-          <button class="action secondary" type="button" id="day-reload">Reload</button>
-          <span class="meta" id="day-status" aria-live="polite"></span>
-        </div>
-        <h2>Against the daily targets</h2>
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Measure</th>
-              <th scope="col">Count</th>
-              <th scope="col">Target</th>
-              <th scope="col">Status</th>
-            </tr>
-          </thead>
-          <tbody id="targets"></tbody>
-        </table>
-        <p class="meta" id="day-extra"></p>
-        <div class="bar" style="margin-top: 1.25rem">
+        <div class="bar" style="margin-top: 1.5rem">
           <h2 style="margin: 0">Revisit list</h2>
           <button class="action" type="button" id="copy">Copy</button>
           <span class="meta" id="copy-status" aria-live="polite"></span>
         </div>
         <p class="meta">
-          Flagged visits, skips and buildings near the day's route that no one visited, each with what happened
+          Flagged visits, skips and buildings near today's route that no one visited, each with what happened
           and what to do if it is not sorted today. <span id="revisit-count"></span>
         </p>
         <label for="revisit" class="meta" style="font-weight: 400">Revisit list text</label>
@@ -345,17 +363,24 @@
 
       <section id="coverage" role="tabpanel" aria-labelledby="tab-map" hidden>
         <div class="bar">
+          <label for="day-date" style="margin: 0">Day</label>
+          <input id="day-date" type="date" />
+          <button class="action secondary" type="button" id="day-reload">Reload</button>
+          <span class="meta" id="day-status" aria-live="polite"></span>
+        </div>
+        <div class="bar">
           <h2 style="margin: 0" id="map-summary">Coverage</h2>
           <span class="meta" id="map-source"></span>
         </div>
         <div class="legend" aria-label="Map legend">
-          <span><span class="swatch" style="background: #15803d"></span>Visit</span>
-          <span><span class="swatch" style="background: #2563eb"></span>Skip</span>
-          <span><span class="swatch" style="background: #fff; border: 4px solid #b91c1c"></span>Critical flag</span>
-          <span><span class="swatch" style="background: #fff; border: 4px solid #b45309"></span>Flag</span>
+          <span><span class="swatch" style="background: #b91c1c"></span>Critical</span>
+          <span><span class="swatch" style="background: #ea580c"></span>Flagged</span>
+          <span><span class="swatch" style="background: #15803d"></span>Passed</span>
+          <span><span class="swatch" style="background: #fff; border-style: dashed"></span>Dashed ring: a skip</span>
           <span><span class="swatch square" style="background: #fb923c; border: 2px dashed #c2410c"></span>Possibly missed: people may live here</span>
-          <span><span class="swatch square" style="background: #cbd5e1; border-color: #64748b"></span>Building with a visit nearby</span>
+          <span><span class="swatch square" style="background: #e2e8f0; border-color: #94a3b8"></span>Other building</span>
         </div>
+        <p class="meta">Tap a door for its card.</p>
         <div id="map" role="region" aria-label="Coverage map"></div>
       </section>
     </main>
