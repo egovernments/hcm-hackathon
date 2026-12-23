@@ -6,7 +6,8 @@ import logging
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.cache import TreeCache
 from app.db import ReadOnlyDatabase
@@ -27,10 +28,23 @@ from app.schemas import (
     describe_rejection,
 )
 from app.service import Crosswalk
-from app.settings import DEPLOY_FILE, Settings, load_settings
+from app.settings import DEPLOY_FILE, ROOT, Settings, load_settings
 from app.sources import BoundarySource, RoutedSource, SeedSource, seed_tenants
 from app.tree_db import DatabaseTrees
 
+WEB = ROOT / "web"
+# The page holds a sign-in token in memory, so it may run only its own scripts and styles,
+# load nothing from another host, and may not be put inside another site's frame.
+PAGE_HEADERS = {
+    "Content-Security-Policy": (
+        "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+        "connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; "
+        "frame-ancestors 'none'"
+    ),
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Cache-Control": "no-cache",
+}
 MADE_UP = "made up: seed data for demonstration, no real place, project, person or count"
 
 
@@ -79,6 +93,19 @@ def create_app(settings: Settings | None = None, source: BoundarySource | None =
             }
         }
         return JSONResponse(status_code=422, content=content)
+
+    @app.middleware("http")
+    async def page_headers(request: Request, call_next):
+        response = await call_next(request)
+        if request.url.path == "/" or request.url.path.startswith("/web/"):
+            response.headers.update(PAGE_HEADERS)
+        return response
+
+    @app.get("/", include_in_schema=False)
+    def page() -> FileResponse:
+        return FileResponse(WEB / "index.html", media_type="text/html")
+
+    app.mount("/web", StaticFiles(directory=WEB), name="web")
 
     @app.get("/health")
     def health() -> dict:
