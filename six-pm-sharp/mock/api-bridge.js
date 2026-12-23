@@ -108,6 +108,10 @@
   }
 
   async function loadReal(health) {
+    if (CAMP) { // another campaign than the main one has its own "today"
+      const first = await call('GET', '/api/days/' + health.days[0]);
+      health = Object.assign({}, health, {today: first.today});
+    }
     DAY = health.today;
     base = '/api/days/' + DAY;
     const days = health.days.filter((d) => d <= DAY);
