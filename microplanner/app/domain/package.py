@@ -11,7 +11,9 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-PACKAGE_VERSION = "2.2"  # 2.1: quality.outside_data. 2.2: where a site stands and if it is a camp
+# 2.1: quality.outside_data. 2.2: where a site stands and if it is a camp. 2.3: settlements.extras
+# 2.4: issues say their step, and if the field team is still checking them
+PACKAGE_VERSION = "2.4"
 
 Origin = Literal["file", "computed", "user"]
 
@@ -114,6 +116,7 @@ class Settlement(Place):
     served_by_id: str
     moved_by: str | None  # HCM user id; empty: the file says who serves it
     attributes: dict[str, Value]
+    extras: dict[str, Any]  # columns of the files the user keeps, by name; nothing is calculated from them
 
 
 class Geography(_Part):
@@ -174,6 +177,8 @@ class PlanIssue(_Part):
     decision_note: str | None
     decided_by: str | None
     decided_at: datetime | None
+    step: str  # "decision": answered at the desk; "suggestion": to check on the ground
+    asked_team_at: datetime | None  # the field team is still checking it
 
 
 class OutsideData(_Part):

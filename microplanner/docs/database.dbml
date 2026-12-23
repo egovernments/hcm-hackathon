@@ -100,7 +100,8 @@ Table column_mapping {
   file_sheet_id text [not null, ref: > file_sheet.id]
   column_letter text [not null]
   header_text text
-  field text [not null, note: 'THE DECISION: a template field | personal_data | not_needed | unmapped. One column per field and sheet']
+  field text [not null, note: 'THE DECISION: a template field | extra_info | personal_data | not_needed | unmapped. One column per template field and sheet']
+  extra_label text [note: 'only with extra_info: the name it is kept under']
   ai_field text
   ai_confidence numeric [note: '0-1']
   ai_reason text
@@ -305,6 +306,8 @@ Table issue {
   decision_note text
   decided_by text
   decided_at timestamptz
+  asked_team_by text [note: 'who asked the field team to check it']
+  asked_team_at timestamptz [note: 'set together with asked_team_by']
   dedupe_key text [not null]
   created_at timestamptz [not null, default: `now()`]
   indexes { (microplan_id, dedupe_key) [unique] }

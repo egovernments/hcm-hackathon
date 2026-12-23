@@ -90,6 +90,7 @@ def change_column(
             sheet_id,
             letter=column_letter,
             field=body.field,
+            label=body.label,
             actor=user,
         )
     propose_values(tools, plan_id)  # the column may bring category values nobody has seen yet

@@ -196,6 +196,9 @@ class Plan:
     def comparison(self, **params: Any) -> list[Json]:
         return list(self._ok(self.client.get(f"{self.url}/comparison", params=params)))
 
+    def dashboard(self) -> Json:
+        return dict(self._ok(self.client.get(f"{self.url}/dashboard")))
+
     def gaps(self, source: str) -> dict[str, tuple[float, float | None]]:
         """HCM's name of the place -> the number of the source, and how far ours is off."""
         rows = self.comparison(source=source, limit=500)
@@ -252,6 +255,21 @@ class Plan:
         url = f"{self.url}/issues/{issue['id']}/decision"
         body = {"decision": decision, "note": note} | ({"edit": edit} if edit else {})
         return self.client.post(url, json=body, headers=ME)
+
+    def preview(self, issue: Json, decision: str = "accepted", **edit: Any) -> Any:
+        body = {"decision": decision} | ({"edit": edit} if edit else {})
+        return self.client.post(f"{self.url}/issues/{issue['id']}/preview", json=body, headers=ME)
+
+    def ask_team(self, *issues: Json) -> Any:
+        body = {"issue_ids": [i["id"] for i in issues]}
+        return self.client.post(f"{self.url}/issues/ask-team", json=body, headers=ME)
+
+    def team_is_done(self, issue: Json, **query: str) -> Any:
+        url = f"{self.url}/issues/{issue['id']}/ask-team"
+        return self.client.delete(url, params=query, headers=ME)
+
+    def undo(self, issue: Json) -> Any:
+        return self.client.post(f"{self.url}/issues/{issue['id']}/undo", headers=ME)
 
     def decide_all(self, rule: str, decision: str) -> Any:
         body = {"rule": rule, "decision": decision}

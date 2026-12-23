@@ -150,6 +150,21 @@ def test_a_refused_place_is_not_suggested_again(plan: Plan) -> None:
     assert "add_booth" not in plan.open_issues()
 
 
+def test_take_a_camp_back(plan: Plan) -> None:
+    """Accepted or refused: the question comes back, not the next best one."""
+    plan.put("Site A", village="Kalgoa 1")
+    issue = suggested(plan, "add_booth")
+    trips = {t["field"]: (t["before"], t["after"]) for t in plan.preview(issue).json()["totals"]}["trips"]
+    before = plan.places(limit=500)
+    for decision in ("accepted", "rejected"):
+        assert plan.decide(issue, decision).status_code == 200
+        assert plan.undo(issue).status_code == 200
+        assert suggested(plan, "add_booth")["id"] == issue["id"]
+        assert plan.places(limit=500) == before
+    assert plan.colours() == {"covered": 10, "too_far": 20, "site_unknown": 10}
+    assert sum(plan.finals(s, "trips")[0] for s in ("Site A", "Site B")) == trips[0]
+
+
 def test_the_user_puts_the_camp_elsewhere(plan: Plan) -> None:
     plan.put("Site A", village="Kalgoa 1")
     issue = suggested(plan, "add_booth")

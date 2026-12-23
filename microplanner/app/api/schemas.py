@@ -5,13 +5,23 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt, StrictStr, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictFloat,
+    StrictInt,
+    StrictStr,
+    computed_field,
+    model_validator,
+)
 
 from app.adapters.db.models import Slot
 from app.services.boundary_matching.queries import PlacesView, PlaceView
 from app.services.export.hcm_export import HcmExport
 from app.services.export.hcm_targets import PlanVillage
 from app.services.issues.commands import Decision
+from app.services.issues.guide import Step, find_out, step_of
 from app.services.mapping.queries import MappingView, SheetMappingView
 from app.services.planning.last_places import EarlierPlace
 from app.services.planning.queries import PlaceDetail, PlaceRow, RateRow
@@ -22,6 +32,8 @@ CODE_PATTERN = r"^[A-Za-z0-9_.:-]+$"
 CODE_MAX = 64
 NAME_MAX = 200
 NOTE_MAX = 1000
+LABEL_MAX = 60
+MAX_ASKED = 500
 Id = Annotated[str, Field(max_length=CODE_MAX, pattern=CODE_PATTERN)]
 Name = Annotated[str, Field(min_length=1, max_length=NAME_MAX)]
 Reason = Annotated[str, Field(min_length=1, max_length=NOTE_MAX)]
@@ -95,8 +107,20 @@ class IssueOut(_FromRow):
     decision_note: str | None
     decided_by: str | None
     decided_at: datetime | None
+    asked_team_by: str | None
+    asked_team_at: datetime | None
     dedupe_key: str
     created_at: datetime
+
+    @computed_field
+    def step(self) -> Step:
+        """Where the user answers it: at the desk, or after a look on the ground."""
+        return step_of(self.rule)
+
+    @computed_field
+    def find_out(self) -> str:
+        """The question for the field team."""
+        return find_out(self.rule)
 
 
 class EditFix(BaseModel):
@@ -117,6 +141,7 @@ class DecideIssue(BaseModel):
     decision: Decision
     note: str | None = Field(default=None, max_length=NOTE_MAX)
     edit: EditFix | None = Field(default=None, examples=[{"value": 1000}])
+    ask_team: bool = False  # this is the answer for now: the field team checks it
 
     def own_values(self) -> dict[str, Any]:
         return self.edit.model_dump(exclude_none=True) if self.edit else {}
@@ -131,6 +156,15 @@ class DecideAll(BaseModel):
 
 class DecidedOut(BaseModel):
     decided: int
+
+
+class AskTeam(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    issue_ids: list[Id] = Field(min_length=1, max_length=MAX_ASKED)
+
+
+class AskedOut(BaseModel):
+    asked: int  # not counting the ones the team had already
 
 
 class SheetOut(_FromRow):
@@ -200,8 +234,10 @@ class MapSheet(BaseModel):
 
 class SetColumn(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    # A template field, "not_needed", "unmapped" or "personal_data". The current one again = tick it.
+    # A template field, "not_needed", "unmapped", "personal_data" or "extra_info". The same again: tick it.
     field: str = Field(max_length=CODE_MAX, pattern=CODE_PATTERN, examples=["population"])
+    # Only with "extra_info": the name to keep the column under. Empty: its header.
+    label: str | None = Field(default=None, max_length=LABEL_MAX, examples=["Storage"])
 
 
 class SetValue(BaseModel):
@@ -219,6 +255,7 @@ class ColumnMappingOut(_FromRow):
     column_letter: str
     header_text: str | None
     field: str
+    extra_label: str | None  # only with "extra_info"
     ai_field: str | None
     ai_confidence: float | None
     ai_reason: str | None
@@ -389,12 +426,67 @@ class AreaTotalsOut(_FromRow):
     values: dict[str, float]
 
 
+class FirstPlanOut(_FromRow):
+    places: dict[str, int]
+    totals: dict[str, float]  # by field
+
+
 class PlanOut(_FromRow):
     status: str
     is_current: bool
     places: dict[str, int]  # by level
     totals: list[TotalOut]
     areas: list[AreaTotalsOut]
+    first: FirstPlanOut | None  # as the files gave it, before anybody changed it
+
+
+class ActionOut(_FromRow):
+    command: str
+    location_id: str | None  # empty: a rate of the whole plan
+    place: str | None
+    field: str | None
+    before: Any  # for a village that moved: the names of the two sites
+    after: Any
+
+
+class NumberChangeOut(_FromRow):
+    location_id: str
+    place: str
+    level: str
+    field: str
+    before: Any
+    after: Any
+
+
+class StoryEntryOut(_FromRow):
+    """A decision about an issue, or a change by hand (``issue_id`` empty), and what came of it."""
+
+    seq: int
+    at: datetime
+    issue_id: str | None
+    rule: str | None
+    question: str | None
+    decision: str | None
+    reason: str | None
+    actions: list[ActionOut]  # empty: nothing was changed
+    numbers: list[NumberChangeOut]  # the first of them, only what the plan shows
+    numbers_changed: int
+    can_undo: bool
+
+
+class TotalChangeOut(_FromRow):
+    field: str
+    label: str
+    unit: str | None
+    before: float
+    after: float
+
+
+class PreviewOut(_FromRow):
+    totals: list[TotalChangeOut]
+    entry: StoryEntryOut
+    closes: list[str]  # ids of other issues that this answers too
+    opens: list[str]  # what the plan would ask next, in words
 
 
 class NumberOut(_FromRow):
@@ -423,6 +515,7 @@ class LocationOut(_FromRow):
     located_in_id: str | None  # a site: the village it stands in
     is_temporary: bool  # a site: a camp for this campaign, not a health centre
     numbers: dict[str, NumberOut] = {}
+    extras: dict[str, Any] = {}  # columns of the files the user keeps; the plan does not use them
 
     @staticmethod
     def _joined(row: PlaceRow) -> dict[str, Any]:
@@ -431,6 +524,7 @@ class LocationOut(_FromRow):
             "site_name": row.site_name,
             "latitude": row.latitude,
             "longitude": row.longitude,
+            "extras": row.extras,
         }
 
     @classmethod
@@ -615,10 +709,46 @@ class ComparisonOut(_FromRow):
     location_id: str | None  # empty: the plan does not have this place
     location_name: str | None
     field: str
+    plan_value: float | None  # what the plan has now; empty: it does not have this place
     value: float
     gap_percent: float | None  # of our number; empty: the two can't be compared
     method: str
     detail: dict[str, Any]
+
+
+class SourceOut(_FromRow):
+    value: float
+    gap_percent: float | None  # of the plan's number; empty: the plan has no people there
+
+
+class AreaFiguresOut(_FromRow):
+    """One health area of the districts overview, or the whole plan (``location_id`` empty)."""
+
+    location_id: str | None
+    name: str
+    boundary_code: str | None
+    villages: int
+    sites: int
+    people: float  # the plan's
+    registered: SourceOut | None  # last campaign's households; empty: none loaded
+    villages_missing: int  # last campaign reached them, the plan does not have them
+    people_missing: float
+    worldpop: SourceOut | None  # empty: no WorldPop on this server, or too few villages on the map
+    buildings: int | None  # in villages of the plan; empty: buildings are switched off
+    building_people: SourceOut | None  # buildings x people per building
+    in_reach: float | None  # share of those buildings whose site is in reach
+    buildings_by_status: dict[str, int]
+    open_issues: dict[str, int]  # by severity
+    attention: str  # act, check or fine
+    reasons: list[str]  # why, in words
+
+
+class DashboardOut(_FromRow):
+    is_built: bool
+    sources: list[str]  # what was loaded
+    gap_limit_percent: float  # MP_SOURCE_GAP_PERCENT: a larger difference needs a look
+    total: AreaFiguresOut
+    areas: list[AreaFiguresOut]  # those that need someone first, then by name
 
 
 class BuildingsOut(_FromRow):

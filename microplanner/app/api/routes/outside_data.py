@@ -8,7 +8,7 @@ from fastapi import APIRouter, Form, Query, UploadFile, status
 
 from app.adapters.db.models import ReferenceSource
 from app.api.deps import Boundaries, CurrentUser, Db, Grid, Roofs, TenantPlan
-from app.api.schemas import NAME_MAX, ComparisonOut, DatasetOut, WithoutPastDataOut
+from app.api.schemas import NAME_MAX, ComparisonOut, DashboardOut, DatasetOut, WithoutPastDataOut
 from app.core.config import get_settings
 from app.services.buildings.shapes import load_shapes, remove_shapes
 from app.services.outside_data.commands import (
@@ -17,6 +17,7 @@ from app.services.outside_data.commands import (
     load_golden_set,
     remove_golden_set,
 )
+from app.services.outside_data.dashboard import dashboard_view
 from app.services.outside_data.queries import list_comparisons, list_datasets, list_without_past_data
 
 router = APIRouter(prefix="/microplans/{microplan_id}", tags=["outside data"])
@@ -127,3 +128,12 @@ def comparison(
 def without_past_data(plan: TenantPlan, db: Db) -> list[WithoutPastDataOut]:
     """Villages the last campaign says nothing about: show "no past data", not "no difference"."""
     return [WithoutPastDataOut.model_validate(v) for v in list_without_past_data(db, plan.id)]
+
+
+@router.get("/dashboard", response_model=DashboardOut)
+def dashboard(plan: TenantPlan, db: Db) -> DashboardOut:
+    """The districts overview: per health area, the plan next to every source, and what needs a look first.
+
+    Reads only. A source that was not loaded is empty, never zero.
+    """
+    return DashboardOut.model_validate(dashboard_view(db, plan))

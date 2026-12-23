@@ -32,6 +32,7 @@ from app.domain.actor import Actor
 from app.services.boundary_matching.names import HEALTH_AREA
 from app.services.boundary_matching.queries import matches_in_use, places_view
 from app.services.buildings.load import refresh_buildings
+from app.services.buildings.switch import switch_on_by_itself
 from app.services.calculation.numbers import Values, new_value
 from app.services.history.change_log import record
 from app.services.integrity.source import load_source
@@ -41,6 +42,7 @@ from app.services.microplans.commands import change_status, lock_microplan
 from app.services.outside_data.compare import Outside, refresh_values
 from app.services.planning.fields import PlanFields
 from app.services.planning.issues import check_numbers, check_tree, report_lost_changes, report_lost_numbers
+from app.services.planning.queries import BUILD, plan_view
 from app.services.planning.rates import RateBook, add_missing_rates, rate_rows
 from app.services.planning.store import Numbers, as_table, load_values, one_of, save_changes, write_rows
 from app.services.planning.tree import FileCell, FileRow, Match, MatchKey, Place, Tree, build_tree
@@ -59,6 +61,8 @@ def build_plan(session: Session, microplan_id: str, actor: Actor, *, outside: Ou
 
     fields = PlanFields(plan_profile(session, plan))
     add_missing_rates(session, plan.id, fields.profile)
+    outside = outside or Outside()
+    switch_on_by_itself(session, plan, outside.roofs)  # before the rates are read: it brings its own
     known, before = _known_places(session, plan.id), load_values(session, plan.id)
     tree = build_tree(
         _file_rows(session, plan.id),
@@ -82,11 +86,12 @@ def build_plan(session: Session, microplan_id: str, actor: Actor, *, outside: Ou
         session,
         plan.id,
         Actor.system(),
-        "create_plan_from_ingest",
+        BUILD,
         target_table="location",
         after=f"{len(tree.places)} places, {sum(len(v) for v in numbers.values.values())} values",
         payload={
             "places": dict(Counter(p.level.value for p in tree.places.values())),
+            "totals": {total.field: total.value for total in plan_view(session, plan).totals},
             "places_removed": len(gone),
             "user_numbers_lost": len(lost),
             "user_changes_lost": len(tree.lost_places) + len(tree.lost_moves),
@@ -95,7 +100,6 @@ def build_plan(session: Session, microplan_id: str, actor: Actor, *, outside: Ou
     )
     check_tree(session, plan.id, tree)
     report_subtotals(session, plan.id, load_source(session, plan.id))
-    outside = outside or Outside()
     refresh_values(session, plan, outside)
     refresh_buildings(session, plan, outside.roofs)
     check_numbers(session, plan.id, fields, rates)

@@ -16,6 +16,7 @@ from sqlalchemy import select, union
 from sqlalchemy.orm import Session
 
 from app.adapters.db.models import (
+    ChangeLog,
     Location,
     LocationLevel,
     Microplan,
@@ -36,8 +37,10 @@ from app.services.planning.issues import check_numbers
 from app.services.planning.rates import RateBook, find_rate, template_rates
 from app.services.planning.store import Change, load_numbers, save_changes
 
+WAS = "was"  # in the payload of a history row: what :mod:`.undo` needs to take the change back
 LOGGED = 100  # a history row lists this many changed numbers and counts the rest
 SMALLEST_RATE = 0.001
+CHANGED_SINCE = "this was changed again after the decision; change it back by hand"
 
 
 def reopen_plan(session: Session, microplan_id: str, actor: Actor) -> None:
@@ -113,6 +116,30 @@ def choose_value(
     )
 
 
+def restore_number(
+    session: Session, microplan_id: str, actor: Actor, made: ChangeLog, *, reason: str
+) -> None:
+    """Take back what this history row of ``set_override`` says: the choice before it counts again."""
+    location_id, _, field = (made.target_id or "").rpartition(":")
+
+    def change(_: Location, __: PlanFields, number: PlanValue) -> None:
+        if number.user_value != made.after or number.chosen is not Slot.USER:
+            raise ConflictError(CHANGED_SINCE)
+        number.restore(made.payload[WAS])
+
+    _change_number(
+        session,
+        microplan_id,
+        actor,
+        change,
+        location_id=location_id,
+        field=field,
+        command="restore_value",
+        reason=reason,
+        issue_id=made.issue_id,
+    )
+
+
 def need_reason(reason: str) -> str:
     """Whoever reviews the plan must be able to see why a number is not the calculated one."""
     text = " ".join(reason.split())
@@ -141,8 +168,10 @@ def _change_number(
     numbers = load_numbers(session, plan.id, [place.served_by_id or place.id])
     before = numbers.snapshot()
     number = new_value(numbers.values[place.id], field, fields.unit(field))
-    old = number.final_value
+    old, was = number.final_value, number.choice()
     change(place, fields, number)
+    if number.is_empty:  # it only existed because of the user
+        del numbers.values[place.id][field]
     rates = RateBook.load(session, plan.id)
     numbers.calculate(fields, rates)
     changes = save_changes(session, plan.id, before, numbers.values)
@@ -158,7 +187,7 @@ def _change_number(
         after=number.final_value,
         reason=reason,
         issue_id=issue_id,
-        payload={"chosen": number.chosen},
+        payload={"chosen": number.chosen, WAS: was},
     )
     others = [c for c in changes if (c.location_id, c.field) != (place.id, field)]
     log_recalculated(session, plan.id, others, logged.seq)
@@ -190,6 +219,7 @@ def set_assumption(
     if value is not None:
         _check_rate(key, value)
     profile = plan_profile(session, plan)
+    was = _rate_state(of_plan if location_id is None else find_rate(session, plan.id, key, location_id))
     if location_id is None:
         before, after = _set_plan_rate(of_plan, value, actor, note or _template_note(profile, key))
     else:
@@ -210,17 +240,67 @@ def set_assumption(
         after=after,
         reason=note,
         issue_id=issue_id,
-        payload={"location": location_id} if location_id else {},
+        payload=({"location": location_id} if location_id else {}) | {WAS: was},
     )
     if plan.status is MicroplanStatus.ISSUE_REVIEW and before != after:
-        fields, rates = PlanFields(profile), RateBook.load(session, plan.id)
-        sites = None if location_id is None else _sites_of_area(session, location_id)
-        numbers = load_numbers(session, plan.id, sites)
-        old = numbers.snapshot()
-        numbers.calculate(fields, rates)
-        changes = save_changes(session, plan.id, old, numbers.values)
-        log_recalculated(session, plan.id, changes, logged.seq)
-        check_numbers(session, plan.id, fields, rates)
+        _recalculate(session, plan, profile, location_id, logged.seq)
+
+
+def restore_rate(session: Session, microplan_id: str, actor: Actor, made: ChangeLog, *, reason: str) -> None:
+    """Take back what this history row of ``set_assumption`` says."""
+    plan = lock_for_review(session, microplan_id)
+    location_id, was = made.payload.get("location"), made.payload[WAS]
+    rate = find_rate(session, plan.id, made.field or "", location_id)
+    if rate is None or rate.value != made.after:
+        raise ConflictError(CHANGED_SINCE)
+    if was is None:  # the health area had no rate of its own
+        session.delete(rate)
+    else:
+        for name, value in was.items():
+            setattr(rate, name, value)
+        rate.changed_at = datetime.fromisoformat(was["changed_at"]) if was["changed_at"] else None
+    session.flush()
+    logged = record(
+        session,
+        plan.id,
+        actor,
+        "restore_rate",
+        target_table="plan_assumption",
+        target_id=made.target_id,
+        field=made.field,
+        before=made.after,
+        after=made.before,
+        reason=reason,
+        issue_id=made.issue_id,
+        payload={"location": location_id} if location_id else {},
+    )
+    _recalculate(session, plan, plan_profile(session, plan), location_id, logged.seq)
+
+
+def _rate_state(rate: PlanAssumption | None) -> dict[str, Any] | None:
+    if rate is None:
+        return None
+    return {
+        "value": rate.value,
+        "source": rate.source,
+        "is_confirmed": rate.is_confirmed,
+        "note": rate.note,
+        "changed_by": rate.changed_by,
+        "changed_at": rate.changed_at.isoformat() if rate.changed_at else None,
+    }
+
+
+def _recalculate(
+    session: Session, plan: Microplan, profile: Profile, area_id: str | None, after_seq: int
+) -> None:
+    """A rate changed: for this health area, or for the whole plan."""
+    fields, rates = PlanFields(profile), RateBook.load(session, plan.id)
+    numbers = load_numbers(session, plan.id, None if area_id is None else _sites_of_area(session, area_id))
+    old = numbers.snapshot()
+    numbers.calculate(fields, rates)
+    changes = save_changes(session, plan.id, old, numbers.values)
+    log_recalculated(session, plan.id, changes, after_seq)
+    check_numbers(session, plan.id, fields, rates)
 
 
 def _check_rate(key: str, value: float) -> None:

@@ -1,16 +1,22 @@
-"""Check a plan against buildings, or stop doing so (docs/database.md, Ch 10.9)."""
+"""Check a plan against buildings, or stop doing so (docs/database.md, Ch 10.9).
+
+A server with a file of buildings checks every plan with it. A user can stop that for one plan.
+"""
 
 from __future__ import annotations
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.adapters.db.models import Microplan, ReferenceSource
+from app.adapters.db.models import ChangeLog, Microplan, ReferenceSource
 from app.adapters.geo import RoofSource
 from app.core.errors import ConflictError
 from app.domain.actor import Actor
 from app.services.buildings.load import add_building_rates, is_switched_on
 from app.services.history.change_log import record
 from app.services.outside_data.commands import lock_for_data, look_at_buildings_again
+
+SWITCH = "set_reference_sources"  # the command in the history
 
 
 def switch_on(session: Session, microplan_id: str, actor: Actor, roofs: RoofSource | None) -> None:
@@ -33,6 +39,16 @@ def switch_off(session: Session, microplan_id: str, actor: Actor) -> None:
     look_at_buildings_again(session, plan, None)
 
 
+def switch_on_by_itself(session: Session, plan: Microplan, roofs: RoofSource | None) -> None:
+    """With a build, unless somebody already decided about it. The plan is locked."""
+    if roofs is None or is_switched_on(plan):
+        return
+    decided = select(ChangeLog.id).where(ChangeLog.microplan_id == plan.id, ChangeLog.command == SWITCH)
+    if session.scalar(decided.limit(1)) is None:
+        _set(session, plan, Actor.system(), [*plan.reference_sources, ReferenceSource.BUILDINGS.value])
+        add_building_rates(session, plan.id)
+
+
 def _set(session: Session, plan: Microplan, actor: Actor, sources: list[str]) -> None:
     before = list(plan.reference_sources)
     plan.reference_sources = sources
@@ -41,7 +57,7 @@ def _set(session: Session, plan: Microplan, actor: Actor, sources: list[str]) ->
         session,
         plan.id,
         actor,
-        "set_reference_sources",
+        SWITCH,
         target_table="microplan",
         target_id=plan.id,
         field="reference_sources",

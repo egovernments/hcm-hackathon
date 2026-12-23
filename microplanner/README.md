@@ -14,6 +14,19 @@ Turns messy microplanning spreadsheets into a clean, explained, reviewable micro
 Needs Docker (for Postgres + PostGIS) and [uv](https://docs.astral.sh/uv/). On a minimal Linux image (`-slim`), also
 `apt-get install libexpat1`: the library that reads WorldPop's grid needs it.
 
+**With all demo data, in one step.** Ask the team for `kimpangu_seed.zip` (real villages, buildings and population
+of a health zone in DR Congo, invented households and files; it stays out of Git), and start Docker Desktop:
+
+```bash
+cd microplanner
+uv run python scripts/seed.py <path to kimpangu_seed.zip>
+```
+
+It starts the database, creates the tables, loads the data, writes the settings into `.env`, and ends with the
+commands that start the backend and the screens. It is safe to run again: your microplans stay.
+
+**By hand, with the small invented district of the tests:**
+
 ```bash
 cd microplanner
 uv sync
@@ -58,7 +71,7 @@ curl -X PATCH -H "X-User-Id: u_91c2" -H "Content-Type: application/json" \
 ```
 
 When every place is decided, build the plan. Change a number or a rate and the rest is recalculated; accepting an
-issue runs its suggested fix.
+issue runs its suggested fix, and can be looked at first and taken back later.
 
 ```bash
 curl -X POST -H "X-User-Id: u_91c2" $API/plan                   # build; answers with the totals
@@ -68,6 +81,14 @@ curl -X PATCH -H "X-User-Id: u_91c2" -H "Content-Type: application/json" \
     -d '{"value": 1040, "reason": "Counted again"}' $API/plan/locations/<location id>/values/population
 curl -X PATCH -H "X-User-Id: u_91c2" -H "Content-Type: application/json" \
     -d '{"value": 40}' $API/rates/nets_per_bale
+curl -X POST -H "X-User-Id: u_91c2" -H "Content-Type: application/json" \
+    -d '{"decision": "accepted"}' $API/issues/<issue id>/preview  # what the answer would change
+curl -X POST -H "X-User-Id: u_91c2" $API/issues/<issue id>/undo # take a decision back
+curl -X POST -H "X-User-Id: u_91c2" -H "Content-Type: application/json" $API/issues/ask-team \
+    -d '{"issue_ids": ["<issue id>"]}'                          # the field team checks it; the plan stays as it is
+curl -X DELETE -H "X-User-Id: u_91c2" $API/issues/<issue id>/ask-team   # the team is done
+curl -OJ $API/field-checks                                      # Excel list of what to check on the ground
+curl $API/story                                                 # what people changed and what came of it
 curl -X POST -H "X-User-Id: u_91c2" $API/plan/reopen            # back to the mapping; build again after it
 ```
 
@@ -92,11 +113,12 @@ curl $API/comparison/without-past-data                          # villages HCM h
 # HCM does not have them? Upload a CSV; it then counts instead of HCM's:
 curl -H "X-User-Id: u_91c2" -F "file=@tests/fixtures/golden_set.csv" -F "label=LLIN 2025 (synthetic)" \
     -F "data_year=2025" $API/reference-datasets/golden-set
+curl $API/dashboard                                             # per health area: the plan, every source, what needs a look
 ```
 
 `scripts/demo_L6_score.py` plants errors in an invented district and counts how many the comparison finds.
 
-Check the plan against buildings: villages the plan missed, and where a camp reaches more people. It needs a file
+Every plan is checked against buildings too: villages the plan missed, and where a camp reaches more people. It needs a file
 of [Google Open Buildings](https://sites.research.google/open-buildings/) on the server: cut out your district with
 `scripts/cut_buildings.py` and set `MP_BUILDINGS_FILE` and `MP_BUILDINGS_YEAR`. Other makers' buildings can be added
 to the same file; leave `confidence` empty if they give none (Microsoft). Outlines make it more exact: they come from
@@ -105,7 +127,7 @@ HCM, or from a GeoJSON file with HCM codes, which then counts instead.
 ```bash
 curl -H "X-User-Id: u_91c2" -F "file=@tests/fixtures/shapes.geojson" -F "label=Outlines (synthetic)" \
     -F "data_year=2026" $API/reference-datasets/boundary-shapes
-curl -X POST -H "X-User-Id: u_91c2" $API/buildings              # on; the answer counts them by status
+curl -X POST -H "X-User-Id: u_91c2" $API/buildings              # on again after DELETE; counts them by status
 curl -X PATCH -H "X-User-Id: u_91c2" -H "Content-Type: application/json" \
     -d '{"located_in_id": "<village id>", "reason": "Said by the health area"}' $API/plan/locations/<site id>/position
 curl $API/plan/earlier-places                                   # HCM's facilities, to choose a place from

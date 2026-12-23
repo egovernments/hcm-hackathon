@@ -310,6 +310,21 @@ def test_switch(plan: Plan, client: TestClient, db: Session) -> None:
     assert db.scalar(select(func.count()).select_from(Building)) == 0 and plan.datasets() == {}
 
 
+def test_on_by_itself_until_somebody_stops_it(plan: Plan, client: TestClient) -> None:
+    """A build checks every plan with the buildings of the server."""
+    use_roofs(client, cluster(KALGOA, 5))
+    plan.reopen()
+    plan.build()
+    assert plan.buildings()["is_on"] and len(plan.points().json()["points"]) == 5
+    [switch] = [e for e in plan.log() if e["command"] == "set_reference_sources"]
+    assert switch["actor_type"] == "system"
+
+    assert client.delete(f"{plan.url}/buildings", headers=ME).status_code == 200
+    plan.reopen()
+    plan.build()
+    assert plan.buildings()["is_on"] is False
+
+
 def test_not_when_the_plan_is_final(
     plan: Plan, client: TestClient, session_factory: sessionmaker[Session]
 ) -> None:

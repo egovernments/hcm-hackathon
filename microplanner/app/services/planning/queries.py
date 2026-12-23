@@ -11,6 +11,7 @@ from sqlalchemy import Row, Select, case, func, select
 from sqlalchemy.orm import Session, aliased
 
 from app.adapters.db.models import (
+    ChangeLog,
     FileSheet,
     Location,
     LocationLevel,
@@ -23,9 +24,11 @@ from app.adapters.db.models import (
 )
 from app.core.errors import NotFoundError
 from app.services.mapping.sheets import plan_profile
+from app.services.planning.extras import Extras, extras_of
 from app.services.planning.rates import rate_rows
 from app.services.planning.store import as_number
 
+BUILD = "create_plan_from_ingest"  # the command in the history
 BUILT = (MicroplanStatus.ISSUE_REVIEW, MicroplanStatus.FINAL)
 
 
@@ -46,12 +49,21 @@ class AreaTotals:
 
 
 @dataclass(frozen=True)
+class FirstPlan:
+    """The plan as the files gave it, before anybody changed it."""
+
+    places: dict[str, int]
+    totals: dict[str, float]  # by field
+
+
+@dataclass(frozen=True)
 class PlanView:
     status: MicroplanStatus
     is_current: bool  # False: never built, or the mapping was opened again after the last build
     places: dict[str, int]  # by level
     totals: list[Total]
     areas: list[AreaTotals]
+    first: FirstPlan | None  # empty: not built yet, or by a version that did not write it down
 
 
 @dataclass(frozen=True)
@@ -62,6 +74,7 @@ class PlaceRow:
     latitude: float | None
     longitude: float | None
     values: list[LocationValue]
+    extras: Extras  # columns of the files the user keeps (Ch 4.3)
 
 
 @dataclass(frozen=True)
@@ -108,7 +121,23 @@ def plan_view(session: Session, plan: Microplan) -> PlanView:
             for m in measures
         ],
         areas=[AreaTotals(id_, name, code, by_area[id_]) for id_, name, code in areas],
+        first=_first_plan(session, plan.id),
     )
+
+
+def _first_plan(session: Session, microplan_id: str) -> FirstPlan | None:
+    stmt = (
+        select(ChangeLog.payload)
+        .where(
+            ChangeLog.microplan_id == microplan_id,
+            ChangeLog.command == BUILD,
+            ChangeLog.payload.has_key("totals"),
+        )
+        .order_by(ChangeLog.seq)
+        .limit(1)
+    )
+    payload = session.scalar(stmt)
+    return FirstPlan(payload["places"], payload["totals"]) if payload else None
 
 
 def _sums_by_area(
@@ -200,15 +229,13 @@ def place_detail(session: Session, microplan_id: str, location_id: str) -> Place
 
 def _with_values(session: Session, rows: Sequence[Row[Location, str, str, Any, Any]]) -> list[PlaceRow]:
     values: dict[str, list[LocationValue]] = defaultdict(list)
-    stmt = (
-        select(LocationValue)
-        .where(LocationValue.location_id.in_([row[0].id for row in rows]))
-        .order_by(LocationValue.field)
-    )
+    values_of = [row[0].id for row in rows]
+    stmt = select(LocationValue).where(LocationValue.location_id.in_(values_of)).order_by(LocationValue.field)
     for value in session.scalars(stmt, execution_options={"populate_existing": True}):
         values[value.location_id].append(value)
+    extras = extras_of(session, rows[0][0].microplan_id, values_of) if rows else {}
     return [
-        PlaceRow(place, parent, site, latitude, longitude, values[place.id])
+        PlaceRow(place, parent, site, latitude, longitude, values[place.id], extras.get(place.id, {}))
         for place, parent, site, latitude, longitude in rows
     ]
 

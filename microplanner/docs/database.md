@@ -221,7 +221,7 @@ Every later table hangs off this one. All the rows, numbers and issues of later 
 | `boundary_name` | text | Test District | A copy for display only. HCM stays the owner; the code is what counts |
 | `status` | enum | `draft` | See below |
 | `level_map` | jsonb | `{"district":"District","health_area":"HealthArea","settlement":"Village"}` | Our level → the tenant's HCM boundary type (Ch 6) |
-| `reference_sources` | text[] | `{hcm_golden_set, worldpop}` | Which outside sources to use (Ch 10). Add `google_open_buildings` to switch on building suggestions |
+| `reference_sources` | text[] | `{hcm_golden_set, worldpop}` | Which outside sources to use (Ch 10). The first build adds `google_open_buildings` if the server has a file of buildings |
 | `created_by` | text | `u_91c2` | HCM user id. **An id, never a name** (D8) |
 | `created_at` / `updated_at` | timestamp | 2026-12-22 10:02 | |
 
@@ -622,7 +622,8 @@ The rows of `S1` are stored (Ch 3, moment A). Now the engine works out **what th
 | `file_sheet_id` | → `file_sheet.id` | S1 | |
 | `column_letter` | text | C | Matches the keys in `sheet_row.raw_cells` |
 | `header_text` | text | Village | As typed in the header row |
-| `field` | text | `settlement` | **The decision**: a template field, `personal_data`, `not_needed`, or `unmapped`. A field belongs to one column per sheet |
+| `field` | text | `settlement` | **The decision**: a template field, `extra_info`, `personal_data`, `not_needed`, or `unmapped`. A template field belongs to one column per sheet |
+| `extra_label` | text | *(empty)* | Only with `extra_info`: the name it is kept under, e.g. "Storage" |
 | `ai_field` | text | settlement | What the AI said (empty if the AI was not available) |
 | `ai_confidence` | numeric 0–1 | 0.97 | The AI's own confidence |
 | `ai_reason` | text | "Village is a settlement name" | Short reason, shown on the screen |
@@ -639,6 +640,7 @@ The possible values of `field`:
 | Value | Meaning | Example |
 |---|---|---|
 | a template field | This column feeds that field | Village → `settlement` |
+| `extra_info` | The plan has no use for it, but the user wants to keep it, under a name they choose (4.8b) | Net store |
 | `personal_data` | Names or phone numbers of people. The cells are removed (3.1) | Contact Person |
 | `not_needed` | Recognised, but deliberately not used. Chosen by the user | Cost |
 | `unmapped` | Nothing fits; the column is ignored | "Remarks" |
@@ -710,6 +712,16 @@ This is **not stored**: it's always worked out from `column_mapping` and the tem
 1. The row is updated: `field` = the new choice, `method = user`, `confirmed_by`, `confirmed_at`. If another column had that field, it becomes `unmapped`.
 2. If the sheet was already confirmed, it goes back to `pending`: its clean rows are cleared and its issues closed. The user confirms it again.
 3. The change is written to `change_log` (Ch 12).
+
+A new name for an `extra_info` column changes no number, so step 2 is left out.
+
+### 4.8b Extra information: columns the plan does not use
+
+A file often says more than a plan needs, e.g. where a village stores its nets. The user can keep such a column with `field = extra_info` and a name (`extra_label`, at most 60 characters; without a name its header is used). Several columns of a sheet can be kept.
+
+- It is **shown** with the village on the plan screen, in the package and on the Excel tab "Villages". It is **used nowhere**: no number, issue or check reads it.
+- It is not stored a second time. It is read from `sheet_row.raw_cells` when somebody looks at the plan.
+- **No data about people** (D8): a column that looks like names or phone numbers can't be kept, and a cell that holds a phone number or an e-mail address is left out.
 4. On confirm, Ch 3 moment B runs again on the stored rows. No need to re-read the file.
 
 Mapping a whole sheet again (e.g. with another header row) replaces all earlier choices for its columns. When a file is replaced by a newer one (Ch 2), its sheets leave the plan and their issues are closed.
@@ -1025,8 +1037,8 @@ Each match searches **only under the match above it**. That's the top-down rule,
 | `status` | enum | `matched` | `matched` / `suggested` / `unmatched` / `user_matched` / `new_settlement` |
 | `boundary_code` | text | `TST_A_V3` | The HCM code. Empty unless matched |
 | `boundary_name` | text | Dembé | HCM's spelling, for display |
-| `score` | numeric 0–100 | 100 | Best candidate's score, also after the user picked another one |
-| `candidates` | jsonb | `[{"code":"TST_A_V3","name":"Dembé","score":100,"under":"HA Alpha"}, …]` | Top 3, shown to the user. `under`: the place above it in HCM. `differs`: why it is not matched automatically (6.1) |
+| `score` | numeric 0–100 | 100 | Best candidate's score, also after the user picked another one. Empty if there is no candidate |
+| `candidates` | jsonb | `[{"code":"TST_A_V3","name":"Dembé","score":100,"under":"HA Alpha"}, …]` | Top 3 with a score of at least 70, shown to the user. `under`: the place above it in HCM. `differs`: why it is not matched automatically (6.1) |
 | `decided_by` / `decided_at` | text / timestamp | | Set when a person decided. Empty = the engine |
 | `row_count` | int | 1 | Kept rows with this place. 0 = no longer in the files; the row stays, so the decision isn't lost |
 | `created_at` | timestamp | | |
@@ -1037,28 +1049,28 @@ Each match searches **only under the match above it**. That's the top-down rule,
 
 | id | level | name_in_file | parent | status | boundary_code | boundary_name | score | 2nd candidate |
 |---|---|---|---|---|---|---|---|---|
-| bm_01 | health_area | HA Alpha | | matched | TST_HA_A | HA Alpha | 100 | HA Beta (22.2) |
+| bm_01 | health_area | HA Alpha | | matched | TST_HA_A | HA Alpha | 100 | — |
 | **bm_02** | settlement | **Kalgoa 1** | bm_01 | **matched** | **TST_A_V1** | Kalgoa 1 | 100 | Kalgoa 2 (87.5) |
 | bm_03 | settlement | Kalgoa 2 | bm_01 | matched | TST_A_V2 | Kalgoa 2 | 100 | Kalgoa 1 (87.5) |
 | bm_04 | settlement | Dembe | bm_01 | matched | TST_A_V3 | Dembé | 100 | — |
-| bm_05 | health_area | HA Beta | | matched | TST_HA_B | HA Beta | 100 | HA Alpha (22.2) |
-| bm_06 | settlement | Mouroum | bm_05 | matched | TST_B_V1 | Mouroum | 100 | Tikem-Nord (35.3) |
+| bm_05 | health_area | HA Beta | | matched | TST_HA_B | HA Beta | 100 | — |
+| bm_06 | settlement | Mouroum | bm_05 | matched | TST_B_V1 | Mouroum | 100 | — |
 | bm_07 | settlement | Tikem Nord | bm_05 | matched | TST_B_V2 | Tikem-Nord | 100 | Tikem Sud (73.7) |
-| **bm_08** | settlement | **New Settlement** | bm_05 | **unmatched** | | | **39.6** | Tikem-Nord (39.6) |
+| **bm_08** | settlement | **New Settlement** | bm_05 | **unmatched** | | | | — |
 
 Points worth noticing:
 - **bm_02**: Kalgoa 1's second-best candidate is Kalgoa 2 at 87.5. That's high, which is why only ≥ 92 is automatic.
 - **bm_04 / bm_07**: different spellings, but a perfect score after normalising.
-- **bm_08**: nothing comes close. The user is asked (6.5).
+- **bm_08**: nothing comes close. The nearest name, Tikem-Nord, scores 39.6. Names below 70 are not shown: next to "it is a new village" a wild guess looks like advice. The user is asked (6.5).
 - **HCM's `TST_B_V3` "Tikem Sud"** matched nothing in the file. That could mean a village is missing from the file. Chapter 13's coverage check and Chapter 10's outside data look at this.
 
 ### 6.5 What the user does with `New Settlement`
 
-The screen shows *"New Settlement (HA Beta) – no HCM boundary found. Best guess: Tikem-Nord (39.6)"*, with three choices:
+The screen shows *"New Settlement (HA Beta) – no HCM boundary found"*, with three choices:
 
 | Choice | Row becomes | Effect later |
 |---|---|---|
-| Pick a candidate, or search the tree | `user_matched`, with that `boundary_code` | Treated like any matched village |
+| Search the tree, or pick a candidate if there is one | `user_matched`, with that `boundary_code` | Treated like any matched village |
 | **Mark as not in HCM** (also possible for a health area) | `new_settlement`, no code | Still planned (nets, bales). Kept under HA Beta. Flagged in the export as *"not in HCM yet"* (Ch 11, 13) |
 | Leave it | stays `unmatched` | An open issue blocks `final` (Ch 11) |
 
@@ -1072,7 +1084,7 @@ For our example, the user picks **new settlement**:
 
 | id | level | name_in_file | status | score | candidates | → after the user | decided_by |
 |---|---|---|---|---|---|---|---|
-| bm_31 | settlement | Tikem | suggested | 85.7 | Tikem-Nord (85.7), Tikem Sud (80.0), Mouroum (20.0) | **user_matched → TST_B_V3** (Tikem Sud) | u_91c2 |
+| bm_31 | settlement | Tikem | suggested | 85.7 | Tikem-Nord (85.7), Tikem Sud (80.0) | **user_matched → TST_B_V3** (Tikem Sud) | u_91c2 |
 
 The best score pointed to Tikem-Nord, but the user knew better. Their choice wins, and later it can become an alias for next time.
 
@@ -1678,10 +1690,10 @@ WHERE microplan_id = 'mp_7f3a' AND value <> default_value;
 |---|---|---|---|---|
 | **HCM golden set** | Last campaign's registered households: people, GPS point, HCM boundary code | **Check village numbers.** The only source that may suggest a corrected population, because it counted real people | Village | ✅ With every build, from HCM's tables |
 | **WorldPop** | Estimated people per ~100 m grid square (a model built from the census) | **Check totals**: is a health area's sum plausible? Too rough for one small village | Health area, district | ✅ When its file is on the server (`MP_WORLDPOP_FILE`) |
-| **Google Open Buildings** (L7) | Every rooftop seen in satellite images. No people, no names | **Smart suggestions**: inhabited places the plan misses, sites that reach few people, where to add a booth | Every roof | ⚙ **Switch**: only when the user turns it on and its file is on the server (`MP_BUILDINGS_FILE`) |
+| **Google Open Buildings** (L7) | Every rooftop seen in satellite images. No people, no names | **Smart suggestions**: inhabited places the plan misses, sites that reach few people, where to add a booth | Every roof | ✅ When its file is on the server (`MP_BUILDINGS_FILE`). The user can switch it off for a plan |
 | **Outlines of boundaries** (L7) | Polygons with HCM codes, from HCM's table `boundary` or a file of the user | Say where a village ends, so a building has the right owner (10.9) | Any boundary | ✅ With every build, if HCM has them |
 
-The switch: `microplan.reference_sources` (Ch 1). The default is `{hcm_golden_set, worldpop}`. `POST /buildings` adds `google_open_buildings`, `DELETE /buildings` takes it out again.
+The switch: `microplan.reference_sources` (Ch 1). The default is `{hcm_golden_set, worldpop}`. The first build adds `google_open_buildings` if the server has a file of buildings. `DELETE /buildings` takes it out and `POST /buildings` adds it again. Once a user has decided, the build no longer changes it.
 
 ### 10.2 What happens
 
@@ -1814,7 +1826,7 @@ HA Beta's gap fits with what 10.7 found: Tikem Sud (470) is missing. 1 950 + 470
 
 ### 10.9 Buildings: every roof has one owner (L7)
 
-Only when the user switches it on (`POST /buildings`), and only if the server has the file. Google's file for the area is cut out once with `scripts/cut_buildings.py` and named in `MP_BUILDINGS_FILE`, like WorldPop's. The buildings are read again by every build, and when positions or outlines are loaded.
+Only if the server has the file, and unless the user switched it off for this plan (`DELETE /buildings`). Google's file for the area is cut out once with `scripts/cut_buildings.py` and named in `MP_BUILDINGS_FILE`, like WorldPop's. The buildings are read again by every build, and when positions or outlines are loaded.
 
 #### First: where are the sites?
 
@@ -1941,7 +1953,48 @@ JOIN reference_dataset d ON d.id = v.reference_dataset_id
 WHERE v.microplan_id = 'mp_7f3a' AND d.source = 'hcm_golden_set' AND v.location_id IS NULL;
 ```
 
-### 10.12 Not here (on purpose)
+### 10.12 The districts overview: which areas need someone first
+
+No new table. `GET /microplans/{id}/dashboard` adds up what Chapters 8, 10 and 11 already hold, one row per
+health area and one for the whole plan, so a supervisor sees at a glance where the plan and the outside world
+disagree. It reads only.
+
+| Column | From | Per health area |
+|---|---|---|
+| People in the plan | Ch 8, the sums of the plan screen | the area's villages |
+| Registered last campaign | `reference_value` of the golden set | every HCM village with households, by its `parent_code`, also those the plan does not have |
+| Villages missing | the same rows with `location_id` empty | how many, and their people |
+| WorldPop | `reference_value` of WorldPop | the stored value and `gap_percent` of the area (10.8), so it agrees with the issue. A plan made for one health area shows it in both rows |
+| Buildings | `building` with `status` covered, too far or site unknown | by the health area of the building's village |
+| People in the buildings | buildings × `people_per_building` (Ch 9, the area's own rate if it has one) | |
+| In reach | covered / (covered + too far) | |
+| Open issues | Ch 11, by severity | an issue about a village or site counts for its health area |
+
+A source that was not loaded stays empty, never 0. Buildings of nobody, of villages the plan does not have, or
+outside the plan count only for the whole plan: they belong to no health area of the plan.
+
+**What needs someone first.** The limits are the ones the issues use, so the overview and the issues never
+disagree:
+
+- *act*: an open blocking issue, or villages of the last campaign that the plan does not have;
+- *check*: a source that differs by more than `MP_SOURCE_GAP_PERCENT` (15%), less than `MP_MIN_SITE_COVERAGE` (80%)
+  of the buildings in reach of their site, or open warnings;
+- *fine*: none of these. Each row says why, in words. Rows that need someone come first.
+
+**Worked example (synthetic):** the story with the golden set (10.7), WorldPop (10.8), the outlines and the
+buildings (10.9), after the user said where the two sites stand (Site Alpha 1 in Kalgoa 1, Site Beta 1 in
+Mouroum).
+
+| Area | People | Registered | Missing | WorldPop | Buildings → people | In reach | Needs |
+|---|---:|---:|---|---:|---:|---:|---|
+| HA Beta | 1 950 | 2 140 (+9.7%) | Tikem Sud, 470 | 2 380 (+22.1%) | 417 → 1 668 (−14.5%) | 81% | *act*: 1 to decide, 1 village missing, WorldPop +22.1%, 1 warning |
+| HA Alpha | 2 331 | 2 475 (+6.2%) | | 2 610 (+12.0%) | 618 → 2 472 (+6.0%) | 70% | *check*: 70% in reach, 1 warning |
+| **Test District** | **4 281** | **4 615 (+7.8%)** | **1, 470** | **4 990 (+16.6%)** | **1 035 → 4 140 (−3.3%)** | **74%** | ***act*** |
+
+HA Beta comes first. Accepting Tikem Sud (10.7) takes it to *check*: the village is no longer missing, and
+WorldPop's gap falls to −1.7% (10.8).
+
+### 10.13 Not here (on purpose)
 
 | Not here | Where it goes |
 |---|---|
@@ -1953,7 +2006,7 @@ WHERE v.microplan_id = 'mp_7f3a' AND d.source = 'hcm_golden_set' AND v.location_
 | Which sources are switched on | `microplan.reference_sources` (Ch 1) |
 | Site positions | `location.point` and `located_in_id` (Ch 7) |
 
-### 10.13 The database so far
+### 10.14 The database so far
 
 ```
  FILE SIDE                                  PLAN SIDE                         OUTSIDE DATA (Ch 10)
@@ -2060,6 +2113,7 @@ Every check in every chapter writes into this **one table**, so the user has one
 | `status` | enum | `accepted` | `open` / `accepted` / `edited` / `rejected` |
 | `decision_note` | text | "Golden set is more recent" | The user's reason |
 | `decided_by` / `decided_at` | text / timestamp | u_91c2 | |
+| `asked_team_by` / `asked_team_at` | text / timestamp | u_91c2 | Who asked the field team to check it, and when (11.10). Both or none; empty again when the team is done |
 | `dedupe_key` | text | `source_gap_golden:loc_kal1:population:1040` | Same key = same finding. **Unique per plan**. With the source's number: newer data that says something else is a new finding |
 | `created_at` | timestamp | | |
 
@@ -2103,11 +2157,17 @@ What a `suggested_fix` holds:
 {"command": "set_position", "location_id": "loc_site_a1", "located_in_id": "loc_kal2"}
 ```
 
+**Look first.** `POST /issues/{id}/preview` takes the same body as the decision and answers with what it would do: the totals before and after, the numbers that change, the questions it would close, and what the plan would ask next. The engine really decides, reads the result and takes the whole transaction back, so the preview can't differ from the decision.
+
+**The user does not know.** With `ask_team: true` the answer counts for now, and the field team checks it (11.10).
+
+**Take it back.** `POST /issues/{id}/undo` opens the issue again and puts back what its fix changed (12.6).
+
 **Many at once.** `POST /issues/decide-all` accepts or rejects every open issue of one rule, for example all `last_site_place`, in one transaction. Each issue keeps its own decision.
 
 After any command: recalculate (Ch 8), log it (Ch 12), and run the checks again. Because of `dedupe_key`, a decided issue isn't raised again. (After a rejected suggestion for a site, the next best place is suggested.) A **new** finding with a new key still appears.
 
-When a problem is gone (the user picks another code, or ignores the sheet), the engine closes the open issue itself, with `decided_by = engine`. If the problem comes back, the engine opens that same issue again. It never reopens what a **user** decided.
+When a problem is gone (the user picks another code, or ignores the sheet), the engine closes the open issue itself, with `decided_by = engine`. If the problem comes back, the engine opens that same issue again. It never reopens what a **user** decided; only the user can, with Undo.
 
 `boundary_unmatched`, `calculation_failed` and `totals_mismatch` have no buttons: a click would hide the problem, not solve it. They close when the places are decided (Ch 6), the missing value is set, or the final check passes.
 
@@ -2158,7 +2218,46 @@ SELECT rule, message, decision_note FROM issue
 WHERE microplan_id = 'mp_7f3a' AND status = 'rejected';
 ```
 
-### 11.10 Not here (on purpose)
+### 11.10 Decisions, suggestions and the field team
+
+The user meets an issue at one of two steps. The line between them: **can the planner answer it at the desk, without calling or visiting anyone?**
+
+| | Decision | Suggestion |
+|---|---|---|
+| **What it is** | A question about the files, or about data we have | Something that rests on an estimate, or on what a place is really like |
+| **Rules** | All others | `missed_settlement`, `village_not_in_plan`, `add_booth`, `move_site`, `closer_site`, `low_site_coverage`, `transport_suggestion`, `area_gap_worldpop`, `distance_to_old_site` |
+| **Who** | The planner | The supervisor and the field team |
+| **Can it stop the plan?** | Yes, when it is `blocking` | Never |
+
+The step is not a column: it follows from the rule (`app/services/issues/guide.py`), next to the question for the team. The API returns both with each issue, as `step` and `find_out`.
+
+**Ask the team.** `POST /issues/ask-team` with a list of issues marks them (`asked_team_by`, `asked_team_at`). Nothing in the plan changes. A decision can be marked too: the user answers "for now", and the mark stays on the answered issue.
+
+**What the user sees** is read from the status and the mark:
+
+| | `status` | `asked_team_at` |
+|---|---|---|
+| New | `open` | empty |
+| With the team | any | set |
+| Confirmed | `accepted` / `edited` | empty |
+| Not needed | `rejected` | empty |
+
+**The team is done.** The user enters what the team found, as an answer to the issue: that also takes the mark away. If the answer for now was right, `DELETE /issues/{id}/ask-team` takes only the mark away. Undo takes it away too, and so does the engine when the problem is gone.
+
+**The list to take along.** `GET /field-checks` is an Excel file of everything still to check: open suggestions and everything with the team. It has the place, its point, what we found and what to find out, and empty columns for the answers. The user enters the answers on the screen; the file is not read back in.
+
+**On a final plan** nothing can be marked. The package keeps the open ones (`step`, `asked_team_at`), so the reader sees what is still to check on the ground. When the team comes back, the user opens the review again and the next final plan is version 2 (13.3).
+
+```sql
+-- Still to check on the ground
+SELECT message, asked_team_at FROM issue
+WHERE microplan_id = 'mp_7f3a'
+  AND (asked_team_at IS NOT NULL
+       OR status = 'open' AND rule IN ('missed_settlement', 'village_not_in_plan', 'add_booth', 'move_site', 'closer_site',
+                                       'low_site_coverage', 'transport_suggestion', 'area_gap_worldpop', 'distance_to_old_site'));
+```
+
+### 11.11 Not here (on purpose)
 
 | Not here | Where it goes |
 |---|---|
@@ -2166,7 +2265,7 @@ WHERE microplan_id = 'mp_7f3a' AND status = 'rejected';
 | Who changed what, step by step | Ch 12 `change_log` |
 | The raw comparison numbers | Ch 10 `reference_value` (the issue points to them in `evidence`) |
 
-### 11.11 The database so far
+### 11.12 The database so far
 
 ```
  FILE SIDE                                  PLAN SIDE                         OUTSIDE DATA
@@ -2198,7 +2297,7 @@ Every command writes its row in the same transaction as its change (`app/service
 |---|---|
 | *"Why does Site Alpha 1 now need 25 bales? Yesterday it was 24."* | Find the change to Kalgoa 1's population: who, when, 900 → 1 040, and which issue |
 | Trust: the AI's choices are visible, not hidden | AI decisions are logged with `actor_type = agent` |
-| Undo | Undo **adds** a new row that sets the old value back. History is never rewritten |
+| Undo | Undo **adds** new rows that set the old values back. History is never rewritten |
 | A reviewer, or HCM, wants the story of the plan | Read the log in order |
 | Rebuild or debug a plan | Replaying the commands in order gives the same plan |
 
@@ -2243,7 +2342,10 @@ The other tables hold the plan **as it is now**. `change_log` holds **how it got
 | `add_settlement` / `move_settlement` / `add_site` / `set_position` / `remove_place` | user | `location` (Ch 7) |
 | `set_reference_sources` | user | `microplan.reference_sources`: buildings on or off (Ch 10.9) |
 | `read_buildings` | system | `building` (Ch 10.9) |
-| `decide_issue` | user | `issue` (Ch 11) |
+| `decide_issue` | user, or system when the problem is gone | `issue` (Ch 11) |
+| `undo_decision` | user | `issue` (Ch 11): it is open again |
+| `ask_team` / `team_is_done` | user | `issue.asked_team_by`, `asked_team_at` (Ch 11.10) |
+| `restore_value` / `restore_rate` / `restore_position` | user | `location_value`, `plan_assumption`, `location`: what an undone decision had changed (12.6) |
 | `recalculate` | system | `location_value.computed_value` (Ch 8) |
 | `finalise` | user | `integrity_check` (Ch 13), also when the run is blocked |
 | `export` | user | `microplan_output` (Ch 13) |
@@ -2280,14 +2382,23 @@ A `recalculate` row summarises what it changed rather than adding one row per nu
 
 ### 12.6 Undo
 
-The user regrets seq 10. **Undo adds rows; it never deletes them:**
+The user regrets the decision about `iss_02` (seq 9 and 10). **Undo adds rows; it never deletes them:**
 
-| seq | actor | command | field | before → after | reason |
-|---|---|---|---|---|---|
-| 16 | user u_91c2 | set_override | population (Kalgoa 1) | 1040 → 900 | "Undo seq 10" |
-| 17 | system engine | recalculate | | bales 25 → 24 … | after seq 16 |
+| seq | actor | command | field | before → after | issue | reason |
+|---|---|---|---|---|---|---|
+| 16 | user u_91c2 | undo_decision | status | accepted → open | iss_02 | |
+| 17 | user u_91c2 | restore_value | population (Kalgoa 1) | 1040 → 900 | iss_02 | "The decision was taken back" |
+| 18 | system engine | recalculate | | bales 25 → 24 … | | after seq 17 |
 
-Both the change and its undo stay visible.
+Both the decision and its undo stay visible, and the question can be answered again.
+
+- **What is put back:** everything the last decision about the issue changed. A number and a rate get their old value, a village its old site, a place its old point. A village or site that the decision added is removed again.
+- **When it can't:** if somebody changed the same thing after the decision, the undo is refused and nothing changes. The same for a decision from before there was an Undo, whose rows don't say what was there; the user then changes the plan by hand.
+- **Only decisions about issues.** A change by hand has no Undo button: it is changed by hand again.
+
+**The story.** `GET /microplans/{id}/story` reads the log as the user knows it: one entry per decision and per change by hand, newest first, with what was done and which numbers changed. A decision that was taken back is not in it.
+
+**The first plan.** The payload of the first `create_plan_from_ingest` holds the totals as the files gave them. `GET /plan` returns them as `first`, so the screens can show the first plan next to the plan of now.
 
 ### 12.7 What you can now answer
 
@@ -2434,13 +2545,13 @@ Result: **passed** → `microplan.status = final`.
 
 #### What's inside the package (`format = package_json`)
 
-The structure is the same for every campaign (`app/domain/package.py`, version 2.2; new: a site has `located_in_id` and `is_temporary`). Campaign words appear only as codes, which `dictionary` explains.
+The structure is the same for every campaign (`app/domain/package.py`, version 2.4; new: an issue has `step` and `asked_team_at` (11.10)). Campaign words appear only as codes, which `dictionary` explains.
 
 | Section | Holds | From |
 |---|---|---|
 | `header` | Plan id and name, version, tenant, template + version, area, who made it final, the last change in it, the headline totals | Ch 1, 13 |
 | `dictionary` | Every measure, field, unit and code used | template |
-| `geography` | Areas, sites (with the villages each serves), settlements with HCM codes, points, who added or moved them, and what isn't a measure (terrain, vehicle) | Ch 7, 8 |
+| `geography` | Areas, sites (with the villages each serves), settlements with HCM codes, points, who added or moved them, the extra information of a village (4.8b), and what isn't a measure (terrain, vehicle) | Ch 7, 8 |
 | `strategy` | Rates and formulas | Ch 9 + template |
 | `results` | Every number per place by section (targets, commodities, workforce, logistics), with `origin` (file / computed / user), the reason, and the file's own value if another one won | Ch 8 |
 | `quality` | Score, coverage, the integrity run, all issues and their decisions, and the outside sources with year and licence (`outside_data`, new in 2.1) | Ch 10, 11, 13 |
@@ -2450,7 +2561,7 @@ The structure is the same for every campaign (`app/domain/package.py`, version 2
 - **`score`** is the share of villages and sites that no open warning names. A warning about the whole plan (e.g. `file_rate_differs`) doesn't lower it; the Excel summary also shows the number of open warnings.
 - **No data about people:** only cells of columns that feed the plan are copied, and users are ids (D8).
 
-The **Excel file** is made from the package, so the two can't differ. Tabs: Summary, Sites, Villages (with a note where a user changed something), Rates, Issues, Checks, Outside data.
+The **Excel file** is made from the package, so the two can't differ. Tabs: Summary, Sites, Villages (with the extra information, and a note where a user changed something), Rates, Issues, Checks, Outside data.
 
 #### Columns
 

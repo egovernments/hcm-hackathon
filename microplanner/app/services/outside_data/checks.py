@@ -154,6 +154,11 @@ def place_villages(session: Session, microplan_id: str) -> None:
     session.execute(stmt.execution_options(synchronize_session=False))
 
 
+def people_in_plan(session: Session, microplan_id: str) -> dict[str, float]:
+    """The plan's own number for each HCM code: villages, health areas and the plan itself."""
+    return {code: place.people for code, place in _ours(session, microplan_id).items()}
+
+
 def _ours(session: Session, microplan_id: str) -> dict[str, _Place]:
     """By HCM code: the villages, the health areas and the plan itself."""
     site = aliased(Location)

@@ -29,8 +29,10 @@ from app.domain.profile import PlaceKind, Profile
 from app.services.calculation.numbers import PlanValue, Values
 from app.services.integrity.checks import CheckRun
 from app.services.integrity.source import load_source
+from app.services.issues.guide import step_of
 from app.services.mapping.sheets import plan_profile
 from app.services.outside_data.queries import list_datasets
+from app.services.planning.extras import extras_of
 from app.services.planning.fields import LEVELS_WITH_NUMBERS, PlanFields
 from app.services.planning.queries import PlanView, places_query, plan_view
 from app.services.planning.rates import rate_rows
@@ -126,6 +128,7 @@ def _geography(
 ) -> p.Geography:
     """Also what is known about a place and is not a measure, such as the vehicle of a site."""
     geography = p.Geography(areas=[], sites=[], settlements=[])
+    extras = extras_of(session, microplan_id)
     for place, _, _, latitude, longitude in session.execute(places_query(microplan_id)):
         common: dict[str, Any] = {
             "id": place.id,
@@ -150,7 +153,12 @@ def _geography(
             )
             geography.sites.append(site)
         else:
-            village = p.Settlement(**common, served_by_id=place.served_by_id, moved_by=place.moved_by)
+            village = p.Settlement(
+                **common,
+                served_by_id=place.served_by_id,
+                moved_by=place.moved_by,
+                extras=extras.get(place.id, {}),
+            )
             geography.settlements.append(village)
     sites = {s.id: s for s in geography.sites}
     for village in geography.settlements:
@@ -248,6 +256,8 @@ def _quality(session: Session, microplan_id: str, run: CheckRun, geography: p.Ge
                 decision_note=i.decision_note,
                 decided_by=i.decided_by,
                 decided_at=i.decided_at,
+                step=step_of(i.rule),
+                asked_team_at=i.asked_team_at,
             )
             for i in issues
         ],

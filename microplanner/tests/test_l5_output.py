@@ -45,7 +45,7 @@ def test_package_of_the_story(plan: Plan) -> None:
     MicroplanPackage.model_validate(package)  # the file can be read again
     header = package["header"]
     assert (header["package_version"], header["plan_version"], header["finalised_by"]) == (
-        "2.2",
+        "2.4",
         1,
         USER,
     )
@@ -103,6 +103,7 @@ def test_package_quality(plan: Plan) -> None:
     assert quality["coverage"]["villages"] == 7
     assert len(quality["checks"]) == 9
     [missing] = [i for i in quality["issues"] if i["rule"] == "missing_from_file"]
+    assert (missing["step"], missing["asked_team_at"]) == ("decision", None)
     assert (missing["status"], missing["decided_by"]) == ("accepted", USER)
     assert quality["score"] == 1
 

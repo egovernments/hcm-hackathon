@@ -26,15 +26,24 @@ Rows = Sequence[Sequence[Any]]
 
 
 def build_workbook(package: MicroplanPackage) -> bytes:
-    book = Workbook(write_only=True)
+    book = write_only_book()
     pages = _Pages(package)
-    _write(book, "Summary", pages.summary(), pages.areas())
-    _write(book, "Sites", pages.sites())
-    _write(book, "Villages", pages.villages())
-    _write(book, "Rates", pages.rates())
-    _write(book, "Issues", pages.issues())
-    _write(book, "Checks", pages.checks())
-    _write(book, "Outside data", pages.outside_data())
+    write_sheet(book, "Summary", pages.summary(), pages.areas())
+    write_sheet(book, "Sites", pages.sites())
+    write_sheet(book, "Villages", pages.villages())
+    write_sheet(book, "Rates", pages.rates())
+    write_sheet(book, "Issues", pages.issues())
+    write_sheet(book, "Checks", pages.checks())
+    write_sheet(book, "Outside data", pages.outside_data())
+    return to_bytes(book)
+
+
+def write_only_book() -> Any:
+    """Fill it with :func:`write_sheet`."""
+    return Workbook(write_only=True)
+
+
+def to_bytes(book: Any) -> bytes:
     out = io.BytesIO()
     book.save(out)
     return out.getvalue()
@@ -111,9 +120,10 @@ class _Pages:
     def villages(self) -> Rows:
         villages = self._p.geography.settlements
         measures, extra = self._measures(v.id for v in villages), _attributes(villages)
+        kept = list(dict.fromkeys(label for v in villages for label in v.extras))  # in the order of the files
         fixed = ["Health area", "Site", "Village", "HCM code", "Latitude", "Longitude"]
         return [
-            [*fixed, *_titles(measures), *map(_title, extra), "Notes"],
+            [*fixed, *_titles(measures), *map(_title, extra), *kept, "Notes"],
             *(
                 [
                     self._name(v.parent_id),
@@ -124,6 +134,7 @@ class _Pages:
                     v.longitude,
                     *self._numbers(v.id, measures),
                     *(v.attributes[f].value if f in v.attributes else None for f in extra),
+                    *(v.extras.get(label) for label in kept),
                     self._notes(v, moved=v.moved_by is not None),
                 ]
                 for v in villages
@@ -228,7 +239,7 @@ def _plain(value: Any) -> Any:
     return value
 
 
-def _write(book: Any, title: str, *tables: Rows) -> None:
+def write_sheet(book: Any, title: str, *tables: Rows) -> None:
     """The first row of the last table is the header that stays in view."""
     sheet = book.create_sheet(title)
     columns = zip_longest(*(row for table in tables for row in table[:WIDTH_SAMPLE]))

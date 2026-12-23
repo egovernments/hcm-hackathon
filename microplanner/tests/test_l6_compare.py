@@ -116,6 +116,25 @@ def test_story_areas(plan: Plan, worldpop: RasterGrid) -> None:
     )  # fmt: skip
 
 
+def test_our_own_number_stands_next_to_theirs(plan: Plan, worldpop: RasterGrid) -> None:
+    plan.golden()
+    ours = {(r["boundary_name"], r["source"]): r["plan_value"] for r in plan.comparison(limit=500)}
+    assert ours["Kalgoa 1", "hcm_golden_set"] == 900
+    assert ours["Tikem Sud", "hcm_golden_set"] is None  # the plan does not have it
+    assert (ours[B, "worldpop"], ours["Test District", "worldpop"]) == (1950, 4281)
+    plan.override("Kalgoa 1", "population", 1000)
+    ours = {(r["boundary_name"], r["source"]): r["plan_value"] for r in plan.comparison(limit=500)}
+    assert (ours["Kalgoa 1", "hcm_golden_set"], ours["Test District", "worldpop"]) == (1000, 4381)
+
+
+def test_what_a_decision_also_answers(plan: Plan, worldpop: RasterGrid) -> None:
+    plan.golden()
+    area = next(i for i in plan.issues(AREA_GAP) if "HA Beta" in i["message"])
+    seen = plan.preview(plan.issues(MISSING)[0]).json()
+    assert area["id"] in seen["closes"] and seen["opens"] == []
+    assert area["id"] in {i["id"] for i in open_ones(plan, AREA_GAP)}  # only a preview
+
+
 def test_story_decisions(plan: Plan, worldpop: RasterGrid) -> None:
     """Accept both: the sums fit WorldPop now, so its notes close without anyone touching them."""
     plan.golden()
