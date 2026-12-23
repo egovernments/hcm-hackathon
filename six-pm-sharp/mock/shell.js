@@ -34,6 +34,17 @@
   }
   const camp = el('p', {id: 'sps-camp', textContent: 'Campaign'}), tree = el('div', {id: 'sps-tree'}), more = el('div', {id: 'sps-more'});
   rail.append(camp, tree, more);
+  // More than one campaign: the name on top becomes the place to switch. The one who only reads the plan has one campaign and no list.
+  if (location.protocol.startsWith('http')) fetch(ROOT + 'api/campaigns').then((r) => r.ok ? r.json() : null).then((d) => {
+    const list = (d && d.campaigns) || [];
+    if (list.length < 2) return;
+    const pick = el('select', {id: 'sps-pick'});
+    pick.setAttribute('aria-label', 'Campaign');
+    list.forEach((c) => pick.append(el('option', {value: c.main ? '' : c.slug, textContent: c.name + ' \u00b7 Day ' + c.today + ' of ' + c.days, selected: (c.main ? '' : c.slug) === CAMP})));
+    pick.onchange = () => { const p = new URLSearchParams(); if (EMBED) p.set('embed', '1'); if (pick.value) p.set('c', pick.value); const t = p.toString(); location.href = (screen ? './' : here) + (t ? '?' + t : ''); };
+    camp.before(el('label', {id: 'sps-picklabel', htmlFor: 'sps-pick', textContent: 'Campaign'}), pick);
+    rail.classList.add('has-pick');
+  }).catch(() => {});
   const teamsLink = el('a', {id: 'sps-teams', href: href('team-plans.html'), textContent: 'Team plans', className: here === 'team-plans.html' && !q.has('day') ? 'on' : ''});
   more.append(teamsLink);
   if (!EMBED) more.append(el('a', {href: href('campaigns.html'), textContent: 'Campaigns', className: 'wide'}), el('a', {href: href('rule-sets.html'), textContent: 'Rule sets by campaign type', className: 'wide'}),

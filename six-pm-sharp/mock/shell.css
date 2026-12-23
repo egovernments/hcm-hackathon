@@ -151,3 +151,9 @@
 #sps-sheet.sps-whatif[data-view="live"] #lmain .kp{display:grid}
 #sps-whatif{align-self:flex-start;margin-top:4px}
 #sps-whatif[hidden]{display:none}
+
+/* Campaign switch on top of the menu */
+#sps-picklabel{display:block;font-size:12.5px;color:var(--muted,#4A5578);margin:0 14px 4px 0}
+#sps-pick{width:calc(100% - 14px);margin:0 14px 14px 0;padding:8px 10px;border:1px solid var(--line,#D3DAE6);border-radius:8px;background:var(--surface,#fff);color:var(--ink,#1A2550);font:600 13.5px/1.3 "DM Sans","Segoe UI",system-ui,sans-serif}
+#sps-rail.has-pick #sps-camp{font-size:0;margin:0}
+#sps-rail.has-pick #sps-camp span{font-size:12.5px;margin-bottom:12px}
