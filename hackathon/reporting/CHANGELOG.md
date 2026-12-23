@@ -96,6 +96,22 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - At startup, run directories and `db` store files left behind by an instance that died are deleted once they are older than `report.run.leftover-age`.
 - Each claim of a run writes an attempt id that every later change needs, so a worker that lost its claim can no longer change or finish the run.
 - Fix: datasets on the marts filter on the campaign number, which is the root project's reference id, not on `contextId`; the server binds both ids from the resolved scope.
+- `templates/_create` saves a report setup as a user or team template; `_search` and `_get` return the caller's own and team templates while the caller may still run the base template. The idempotency hash and conflict answer are shared by both create calls.
+- Every completed run carries a short summary: row count, overall value, rows past the alert threshold, lowest and highest area, and the trend between cycles. All figures are computed from the rows of the file; no model is used yet.
+- A run's summary is shown only to callers whose present scope is the one the report was made in, the same rule as for downloads.
+- Reports can be downloaded as PDF (OpenPDF): a landscape table with the header and page number on every page, one file per sheet or split value, within the template's PDF row limit.
+- Fix: a filter sent back at its template default is treated as the default, not as the user's choice, so reports such as `USER_PERFORMANCE` no longer fail with `INVALID_SPEC` when their stored spec runs or a previewed spec is sent back. A test does this for every enabled template.
+- `notification`: one row per recipient and event, with each channel's send status; reads and acknowledgements are bound to the tenant and the recipient (migration V7).
+- `notifications/_search` returns only the caller's own rows in their tenant, newest first, filtered by `unreadOnly`, `since` and `eventTypes`, paged, with `totalCount` and an `unreadCount` that ignores the filters.
+- `notifications/_acknowledge` marks only the caller's own rows in their tenant as read and keeps the first read time; other users' ids, other tenants' ids and unknown ids are ignored.
+- `NotificationService.notify`: checks a send before writing, stores one row per recipient and event so a repeated event is not sent again, and sends through a channel registry with `IN_APP` always first; channels, recipient limit and retries come from configuration.
+- Notification channels: `EMAIL` logs one line with ids and codes; each channel is retried on its own, and a channel that still fails is recorded as `FAILED` with `NOTIFICATION_FAILED` while the others still go out.
+- `schedules/_create`: checks scope, spec, the `SCHEDULE` feature, the template's schedule types and channels, and the timing, then stores the first run time and the effective end. The same key and body return the first schedule; another body is `IDEMPOTENCY_KEY_CONFLICT`; a key older than `report.idempotency.window` is released (V8) and starts a new one. Audited as `SCHEDULE_CREATED`.
+- `schedules/_search`: the caller's schedules, and those with the same scope key when the role's `historyVisibility` is `SCOPE`; without `contextId` it covers every campaign the caller can resolve. Paged.
+- `schedules/_cancel`: owner only. A schedule the caller cannot see is `NOT_FOUND`; one they can see but do not own is `FEATURE_NOT_ALLOWED`; a cancelled or ended schedule is returned unchanged. Audited as `SCHEDULE_CANCELLED`.
+- `internal/schedules/_dispatch`: each due schedule becomes one `QUEUED` run, unique per schedule and due time, in its own savepoint so one failure leaves the others alone. The owner's scope and the campaign end are read again: no scope gives `SUSPENDED` (audited as `SCOPE_REFUSED`), past the end gives `ENDED`, and a scope source outage leaves it due. Missed due times give one run for the latest. The owner's roles come from the user directory at each due time; an owner with no roles is suspended.
+- A schedule in a format its report does not offer is refused with `INVALID_SPEC` when it is created, instead of failing at every run.
+- `compose/`: the local stack now runs `schedule_dispatcher`, so schedules fire there.
 
 ### Contract and mock for the UI developer
 - `openapi/report-service.yaml`: the API contract, DIGIT style, with a named example on every request and response and a fixed error-code catalogue. `openapi/redocly.yaml` makes a wrong example a lint error.
@@ -108,6 +124,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Threshold alerts: `alerts/_create`, `_search`, `_cancel` and the `ALERT_FIRED` notification.
 - Checks: lint rejects unknown fields in examples; `check_mock.py` compares every named example of every status and reads the operations from the contract.
 - Review outcomes recorded: open items in `docs/PLAN.md`, new threats and open items in `docs/SECURITY.md`.
+- Schedules: each dispatched item carries `tenantId`; only the owner may cancel a schedule (a caller who can see it but does not own it gets `FEATURE_NOT_ALLOWED`); dispatch makes one run for the latest missed due time, and `NOW` and `ONCE` schedules end with their run.
 
 ### Shared documents for the report service
 - `docs/RULEBOOK.md`: rules for security, data, API, configuration, LLM, mocks, tests, git and scoring, with the assumptions register.
@@ -122,6 +139,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - `../airflow/FLOW.md`: the flows (generate now, scheduled, cancel), what each run status and failure leads to, and what the service must provide.
 - Tests with a stand-in for the service: the client and rules, and both DAGs end to end in the Airflow image. Also run in `airflow standalone` with the REST calls the service will make.
 - Replaces an earlier, uncommitted Airflow draft that queried ClickHouse and wrote Excel itself, which did not follow the design.
+- `../airflow/dags/report_service.py`, `schedule_dispatcher.py`: dispatch sends `dueBefore` (the current time) and reads the contract's `dispatched`, `ended` and `suspended` lists; each dispatched run is triggered with its `runId` and `tenantId`. The docs no longer promise that dispatch lists stranded `QUEUED` runs again.
 
 ### Generic report templates
 - `../hcm_report_templates.json` is now version 2.0: 10 generic base templates and the 19 known reports as presets that extend them, with shared libraries for columns, filters, value sets and datasets.

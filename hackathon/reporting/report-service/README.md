@@ -49,6 +49,12 @@ All settings live in `src/main/resources/application.yml` and can be overridden 
 | Service credential for internal operations (`report.internal.credential`) | `REPORT_INTERNAL_CREDENTIAL` | none; leading and trailing whitespace is removed, then the service does not start when it is shorter than 32 characters |
 | Secret that signs download links (`report.download.link-secret`) | `REPORT_DOWNLOAD_LINK_SECRET` | none; same length rule as the service credential, and the same value on every instance. Changing it ends all open links |
 | Notification poll interval sent to the UI, seconds | `REPORT_NOTIFICATIONS_POLL_SECONDS` | `60` |
+| How long an `idempotencyKey` is kept per user (`report.idempotency.window`) | `REPORT_IDEMPOTENCY_WINDOW` | `PT24H`; an older key is released and starts a new schedule |
+| Notification channels that may be used; must include `IN_APP`, and each needs a registered channel, else the service does not start | `REPORT_NOTIFICATIONS_CHANNELS` | `IN_APP,EMAIL` |
+| Most recipients of one notification send | `REPORT_NOTIFICATIONS_MAX_RECIPIENTS` | `500` |
+| Attempts per notification channel | `REPORT_NOTIFICATIONS_RETRY_ATTEMPTS` | `2` |
+| Delay before the first channel retry | `REPORT_NOTIFICATIONS_RETRY_INITIAL_DELAY` | `200ms` |
+| Channel retry backoff multiplier | `REPORT_NOTIFICATIONS_RETRY_MULTIPLIER` | `2.0` |
 | Database URL (`spring.datasource.url`) | `REPORT_DB_URL` | none; the service does not start without it |
 | Database user (`spring.datasource.username`) | `REPORT_DB_USER` | none |
 | Database password (`spring.datasource.password`) | `REPORT_DB_PASSWORD` | none |
@@ -138,7 +144,17 @@ Resolution (`ScopeResolver`, DESIGN section 6):
 - An allowed template whose dataset has no source is returned with `enabled` false.
 - `_search` returns the short form; `_get` adds filters, sheets, formats, schedule types and channels. A system template has version `1` only.
 - A template the caller may not run answers `NOT_FOUND`, the same as an unknown code.
-- Saved templates are not listed yet: `templates/_create` answers `501`, so none can exist.
+- Saved templates follow the system templates, newest first; paging and `totalCount` run across both. The caller sees their own and the `TEAM` templates of the same scope key, only in a campaign they still have access to and only while they may still run the base template there. Anything else is left out of `_search` and answers `NOT_FOUND` in `_get`.
+- A saved template has no tags of its own: `tagCodes` matches and returns those of its base. `enabled` is that of the base.
+- `_get` of a saved template adds `scopeKey`, `createdAt`, the stored `spec` and the sheets with the chosen columns. To run it, send that `spec` to `reports/_create`, with a `format` when it has none.
+
+`templates/_create`:
+
+- Saves a spec that names an enabled system template the caller may run. The spec passes the same checks as a report; `format` may be left out, and one the base does not offer answers `INVALID_SPEC`. `specRef` is refused.
+- `TEAM` needs the role feature `SHARE`, else `FEATURE_NOT_ALLOWED` with `params.feature`. `USER` needs none.
+- A boundary outside the caller's scope answers `OUT_OF_SCOPE`, audited as `SCOPE_REFUSED` with object type `TEMPLATE`.
+- The server makes the code (`UT-` and a random uuid) and takes tenant, campaign, owner, scope key, base and dataset from the resolved values. The name must hold a visible character and no control characters.
+- Idempotent per user by `idempotencyKey` over name, visibility and spec. Access and the spec are checked before the key, so a replay by a user who lost access is refused. A new template writes one `TEMPLATE_CREATED` audit row with its code; the name is not in it.
 
 `reports/_download` and `GET <public base path>/files/<link>`:
 
@@ -269,6 +285,20 @@ The service starts, reads and stops asynchronous runs through `WorkflowPort`. `A
 - `checkUserEndDate` refuses a user `endDate` after the campaign end (`INVALID_REQUEST`, `field` and `campaignEndDate` in `params`); it is for create time.
 - `pastEnd(run, end, zone)` is true when the run's date in the schedule's timezone is after the end date. The end date is inclusive: a run on the end date, in that timezone, is allowed. The end applies to repeating schedules only; the caller decides which.
 
+## Schedules
+
+`core.run`: `ScheduleCreation`, `ScheduleSearch`, `ScheduleCancellation` (behind `schedules/_create`, `_search`, `_cancel`) and `ScheduleDispatcher` (behind `internal/schedules/_dispatch`).
+
+- Create resolves the caller's scope and spec, needs the `SCHEDULE` feature, checks the template's schedule types and channels, validates the timing and stores the first run time. Same key and body returns the first schedule; same key and another body is `IDEMPOTENCY_KEY_CONFLICT`. Audited as `SCHEDULE_CREATED`.
+- Search returns the caller's schedules, and those with the same scope key when the role's `historyVisibility` is `SCOPE`. Without `contextId` it covers every campaign the caller can resolve.
+- Cancel is for the owner only. A schedule the caller cannot see is `NOT_FOUND`; one they can see but do not own is `FEATURE_NOT_ALLOWED`. Audited as `SCHEDULE_CANCELLED`.
+- Dispatch takes due schedules with `FOR UPDATE SKIP LOCKED` and handles each in its own savepoint, so one failure leaves the others alone. For each it resolves the owner's scope again (S-9) and re-reads the campaign end:
+  - no scope, or the role lost the feature or the report: `SUSPENDED`, audited as `SCOPE_REFUSED` with the owner as actor;
+  - scope source down: left as it is for the next call;
+  - past the effective end: `ENDED`, logged only;
+  - otherwise one `QUEUED` run, unique per schedule and due time. Missed due times give one run for the latest, then the schedule moves to its first due time after `dueBefore`. `NOW` and `ONCE` become `ENDED` with their run.
+- The owner's roles come from the user directory (`UserDirectoryPort.roles`) at each due time, as for run execution; an owner with no roles is `SUSPENDED` with `SCOPE_DENIED`.
+
 ## Metadata store
 
 Postgres holds the user-owned state. Flyway applies `src/main/resources/db/migration` at start-up. Repositories live in `org.egov.hcm.report.store` and use `JdbcClient` with bound parameters only.
@@ -279,9 +309,20 @@ Postgres holds the user-owned state. Flyway applies `src/main/resources/db/migra
 - Every read takes tenant, context id and the caller's visibility. A run is visible to its owner, or to the same scope key when the role's history visibility is `SCOPE` and the run is not private.
 - `audit_event`: append-only. A database trigger rejects `UPDATE`, `DELETE` and `TRUNCATE`; a deploy should also give the app role no such grant. `detail` holds codes, ids and counts only, never labels or row values. Search is always bound to tenant, context id and the caller's scope key.
 - `report_template`: templates users save (`USER` or `TEAM`); system templates stay in the templates file. Code is unique per tenant, and a template is looked up by tenant and code; the row carries its context id so the service can resolve the caller's scope for that context. Also unique on (`tenant_id`, `owner_uuid`, `idempotency_key`). Version starts at 1. Visible to the owner, or for `TEAM` to the same scope key. The user's `name` is free text; everything else is codes.
-- `report_schedule`: unique on (`tenant_id`, `owner_uuid`, `idempotency_key`). `next_run_at` is UTC. `findDue` must run inside a transaction (it is `MANDATORY`) and uses `FOR UPDATE SKIP LOCKED`, so two dispatchers never take the same schedule; `advance` applies only while `next_run_at` still holds the expected value. `cancel`, `end` and `suspend` apply only from the states that allow them.
+- `report_schedule`: unique on (`tenant_id`, `owner_uuid`, `idempotency_key`); a key older than the idempotency window is released (set to null, V8) before a create with the same key. `next_run_at` is UTC. `findDue` must run inside a transaction (it is `MANDATORY`) and uses `FOR UPDATE SKIP LOCKED`, so two dispatchers never take the same schedule; `advance` applies only while `next_run_at` still holds the expected value. `cancel`, `end` and `suspend` apply only from the states that allow them.
+- `notification`: one row per recipient and event, unique on (`tenant_id`, `recipient_uuid`, `event_type`, `object_type`, `object_id`), so a repeated event inserts nothing new. The row is the in-app entry; `channels` holds each channel's send status. Every read and acknowledgement is bound to the tenant and the recipient; acknowledging keeps the first `read_at`. Codes, ids and a short text only, never figures or personal data.
 - File store references live only in the run's `files` column and are never part of a response.
 - Tests start one PostgreSQL container per test JVM (`TestContainersConfig`), so they need Docker.
+
+## Notifications
+
+- Other features call `NotificationService.notify(tenantId, recipients, eventType, titleCode, text, objectRef, channels)`. Everything is checked before anything is written: tenant, recipients (at most `max-recipients`, duplicates removed), event and object types from the contract, title code, a text of at most 200 characters, and channels that are enabled and registered. A failed check is `INVALID_REQUEST`.
+- One row per recipient and event. A repeated event writes no second row and sends nothing again; its delivery says `created: false` with the stored channel statuses.
+- Channels are a registry (`NotificationChannels`): a new channel is one `NotificationChannel` bean and one entry in `report.notifications.channels`. `IN_APP` is always sent and always first, because the row is the in-app entry. `EMAIL` only logs one line with ids and codes (`LOGGED`); it is sent through the platform at integration.
+- Each channel is tried up to `retry.attempts` times with backoff. A channel that still fails is recorded as `FAILED` with code `NOTIFICATION_FAILED` and a warning with ids, channel and code; the other channels still go out. The statuses are stored on the row after delivery.
+- Logs carry ids and codes only, never the text, recipient details or figures.
+- `notifications/_search` and `notifications/_acknowledge` read and mark only the caller's own rows in the caller's tenant; a request without `userInfo` is `SCOPE_DENIED`. Channel statuses are stored, not returned.
+
 ## Query engine
 
 | Property | Environment variable | Default |
@@ -349,12 +390,15 @@ Package `org.egov.hcm.report.core.export`. Library code only: no controller, no 
 - XLSX cells: numbers are numbers; dates and times are real Excel dates (the wall clock in the run's zone); every string is an inline string and never a formula, so `=1+1` opens as text. Characters XML cannot hold are removed and a string is cut at 32,767 characters.
 - XLSX number format: a column's `format` is used as the Excel number format; with none, decimals use `0.00`, percents `0.00"%"` (percent values are already in percent units), dates `yyyy-mm-dd` and date-times `yyyy-mm-dd hh:mm:ss`.
 - XLSX sheet names: the characters `[ ] : * ? / \` and control characters become `_`, quotes at the ends go, an empty name becomes `Sheet`, the name is cut to the maximum length, and a repeat (case-insensitive) gets ` (2)`, ` (3)` inside that length.
-- Output planner (`OutputPlanner.plan(format, sheets, rowLimit, zipParts)`): from per-sheet row estimates and the template's row limit for the format it answers the contract's `FilePlan` (`parts`, `sheets`, `zipped`, `approxSizeMb`). It answers for any format, also one with no writer (PDF today); `ReportWriters.has(format)` tells whether a file can be written, and the caller decides whether an estimate above the limit is `FORMAT_LIMIT_EXCEEDED`.
-- Limits: a limit with `per: FILE` makes every sheet (and every `splitBy` value) its own file, and a sheet over `rows` continues in further files. A limit with `per: SHEET` keeps all sheets in one file, and a sheet over `rows` continues on further sheets of the same file, named `name (2)`, `name (3)`. A file holds at most `report.export.max-sheets-per-workbook` sheets; the next sheet then starts another file. The header repeats on every file and every continuation sheet. Zero rows still give one valid file with the header. A writer can bound this further (`maxSheets`, `maxRowsPerSheet`): CSV holds one sheet per file, so a `per: SHEET` limit acts as `per: FILE` for it, and XLSX never puts more than 1,048,575 rows on a sheet, whatever the configured limit.
+- PDF (OpenPDF, streamed): one sheet per file, the sheet name as title, a landscape table with the header row and a page number on every page. Rows are flushed every 100 rows. Numbers are right-aligned. Values are formatted as in CSV, without the formula guard, so `-5` and `=1+1` print unchanged.
+- PDF layout: column widths come from the header and the first 100 rows, and longer text wraps. The page is A4; a table too wide for it gets a smaller font (7 instead of 9 points) and, when still needed, a wider page.
+- PDF characters: Liberation Sans, which comes with OpenPDF, is embedded. It covers Latin (English, French, Portuguese and other accented Latin), Greek and Cyrillic. A character it cannot print, such as Arabic, Hebrew, Devanagari, Ethiopic or Chinese, shows as `□`; use XLSX or CSV for those scripts. The file information holds only the sheet name, the OpenPDF version and the creation time.
+- Output planner (`OutputPlanner.plan(format, sheets, rowLimit, zipParts)`): from per-sheet row estimates and the template's row limit for the format it answers the contract's `FilePlan` (`parts`, `sheets`, `zipped`, `approxSizeMb`). It answers for any format, also one with no writer; `ReportWriters.has(format)` tells whether a file can be written, and the caller decides whether an estimate above the limit is `FORMAT_LIMIT_EXCEEDED`.
+- Limits: a limit with `per: FILE` makes every sheet (and every `splitBy` value) its own file, and a sheet over `rows` continues in further files. A limit with `per: SHEET` keeps all sheets in one file, and a sheet over `rows` continues on further sheets of the same file, named `name (2)`, `name (3)`. A file holds at most `report.export.max-sheets-per-workbook` sheets; the next sheet then starts another file. The header repeats on every file and every continuation sheet. Zero rows still give one valid file with the header. A writer can bound this further (`maxSheets`, `maxRowsPerSheet`): CSV and PDF hold one sheet per file, so a `per: SHEET` limit acts as `per: FILE` for them, and XLSX never puts more than 1,048,575 rows on a sheet, whatever the configured limit.
 - `sheets` in the plan counts sheets only when the limit is per sheet (XLSX); it is `0` for CSV and PDF. `zipped` is true when there is more than one file and the template's `zipParts` is true.
 - `PartingWriter` applies the same rules while streaming. The caller pushes sheets and rows without knowing the limits; a new file or sheet starts when the next row arrives after the limit, so a sheet with exactly `rows` rows makes no empty extra one. Each finished file is handed to a callback (`Finished`: part number, temp file, file name, content type, facts) so it can be uploaded and deleted at once. The last file is handed over on `close()`. `abort()` closes the open file and hands nothing over; the caller removes the temp files.
 - File names: the template's `fileNamePattern` with `{templateCode}`, `{campaign}`, `{boundary}`, `{dateFrom}`, `{dateTo}` filled from values the caller gives (dates already in the run's zone). Each value is reduced to letters, digits, `.`, `_` and `-` (anything else becomes `_`, no leading or trailing separator, 60 characters at most) and the whole name to 150. A missing value leaves no gap; an empty name is `report`. With more than one file the part number is added (`_part2`, also on part 1); when each sheet is its own file the sheet key comes first. The extension comes from the writer.
-- Zip (`ZipPackager.pack(entries, target, compress)`): streams each part file into one zip, never loading a part into memory, in the order given (part order). An entry name is cut to its last path component, reduced to the safe file-name characters and made unique (`name_2.ext`), so `../x` or `/etc/passwd` cannot escape. `compress` comes from the writer (`ReportWriter.compressible()`): `false` for XLSX, which is already compressed, writes the entries uncompressed (deflate level 0). The zip is named `FileNames.zipName()`; its content type is `ZipPackager.CONTENT_TYPE`. It removes nothing: the caller owns cleanup.
+- Zip (`ZipPackager.pack(entries, target, compress)`): streams each part file into one zip, never loading a part into memory, in the order given (part order). An entry name is cut to its last path component, reduced to the safe file-name characters and made unique (`name_2.ext`), so `../x` or `/etc/passwd` cannot escape. `compress` comes from the writer (`ReportWriter.compressible()`): `false` for XLSX and PDF, which are already compressed, writes the entries uncompressed (deflate level 0). The zip is named `FileNames.zipName()`; its content type is `ZipPackager.CONTENT_TYPE`. It removes nothing: the caller owns cleanup.
 - Temp directory: `ExportTemp.create()` makes a private `<root>/<random id>` directory for a run; `delete(dir)` removes a run directory with its content. Only a run directory directly under the root can be deleted: it refuses the root itself, anything deeper, anything outside the root (also through `..` or a link in the path) and a link as the directory. A link inside a run directory is removed, never followed. `report.export.temp-dir` is the root (default `<java.io.tmpdir>/report-service`).
 
 | Setting | Environment variable | Default |
@@ -402,6 +446,19 @@ Package `org.egov.hcm.report.core.run` connects the query engine, the writers, t
 | `report.run.retry-multiplier` | `REPORT_RUN_RETRY_MULTIPLIER` | Growth of the wait between tries (2.0) |
 | `report.run.queued-check-after` | `REPORT_RUN_QUEUED_CHECK_AFTER` | Age at which a queued run is checked against the workflow, and the time between checks (PT1M) |
 | `report.run.leftover-age` | `REPORT_RUN_LEFTOVER_AGE` | Age at which files of an unfinished run are deleted at startup. Must be longer than the longest run (PT24H) |
+
+Run summary (`RunSummarizer`, `summary` of a completed run, `source` always `TEMPLATE`):
+
+- Figures are collected from the same rows that go to the file, in memory bounded by the number of cycles (at most `report.query.max-slices`). No extra analytics query is made. A new try starts with new figures.
+- Every summary gives the row count, or says that no data matched. The other sentences need the measure of the template's first `insights` entry as a column of an aggregate or pivot sheet; the first such sheet is used.
+- Overall value: for a `ratio`, the sum of the numerators over the sum of the denominators, only when both component columns are in the sheet. It is left out when a row has components but no value (for example a target of 0). For a `sum`, the column total. A `diff` has no overall value, because its rows may mix products.
+- Rows past the threshold use the template's alert on the same measure. The lowest and highest place are named only when each row is one area, the value is not shared and the area has a label.
+- With a `cycle` column, cycles are never added together: the figures are for the last cycle, followed by the first and last cycle's overall values.
+- Personal-data columns are never read, for any role. Columns a dataset builder lists in `notAdditive()` make their measure unusable here.
+- Numbers use the column's `format`, or else the workbook defaults. The text has at most 1200 characters; a sentence that does not fit is left out.
+- Sentences are labels in the run's locale, with English defaults in `RunSummarizer.PATTERNS`: `HCM_REPORT_SUMMARY_` plus `EMPTY`, `ROWS`, `CYCLE`, `OVERALL`, `THRESHOLD`, `LOWEST`, `HIGHEST`, `TREND`, and the comparisons `LT`, `LE`, `GT`, `GE`, `EQ`. A translation keeps the `{placeholders}` of the default.
+- A failure is logged with the run id and cause class, and the run completes without a summary.
+- The summary is returned only while the run's scope key equals the caller's present one for that campaign, the same rule as for downloads. `_get` and `_search` with `contextId` check it; an owner whose scope changed still sees the run, without its summary. `_search` without `contextId` resolves no scope, so it never returns summaries; neither do `_create`, `_cancel` and `internal/runs/_execute`.
 
 `reports/_search`, `_get`, `_cancel`:
 

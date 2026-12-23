@@ -4,6 +4,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,9 +44,21 @@ public class ScheduleRepository {
     public record Inserted(Schedule schedule, boolean created, boolean sameBody) {
     }
 
+    public record Area(String contextId, String scopeKey, HistoryVisibility historyVisibility) {
+    }
+
     public record Query(
-            String tenantId, String contextId, UUID caller, String scopeKey, HistoryVisibility historyVisibility,
-            List<UUID> ids, List<String> statuses, boolean mine, int limit, int offset) {
+            String tenantId, UUID caller, List<Area> areas, List<UUID> ids, List<String> statuses, boolean mine,
+            int limit, int offset) {
+
+        public Query {
+            areas = List.copyOf(areas);
+        }
+
+        public Query(String tenantId, String contextId, UUID caller, String scopeKey, HistoryVisibility historyVisibility,
+                List<UUID> ids, List<String> statuses, boolean mine, int limit, int offset) {
+            this(tenantId, caller, List.of(new Area(contextId, scopeKey, historyVisibility)), ids, statuses, mine, limit, offset);
+        }
     }
 
     private final JdbcClient jdbc;
@@ -81,6 +94,25 @@ public class ScheduleRepository {
         return new Inserted(s, inserted == 1, inserted == 1 || n.requestHash().equals(s.requestHash()));
     }
 
+    public int releaseKey(String tenant, UUID owner, String idempotencyKey, Instant createdBefore) {
+        return jdbc.sql("UPDATE report_schedule SET idempotency_key = NULL, request_hash = NULL, " + BUMP
+                        + " WHERE tenant_id = :tenant AND owner_uuid = :owner AND idempotency_key = :key AND created_at < :before")
+                .param("tenant", tenant).param("owner", owner).param("key", idempotencyKey).param("before", Db.ts(createdBefore))
+                .update();
+    }
+
+    public Optional<Schedule> findByKey(String tenant, UUID owner, String idempotencyKey, Instant createdSince) {
+        return jdbc.sql("SELECT * FROM report_schedule WHERE tenant_id = :tenant AND owner_uuid = :owner AND idempotency_key = :key"
+                        + " AND created_at >= :since")
+                .param("tenant", tenant).param("owner", owner).param("key", idempotencyKey).param("since", Db.ts(createdSince))
+                .query(this::map).optional();
+    }
+
+    public Optional<Schedule> find(UUID id, String tenant) {
+        return jdbc.sql("SELECT * FROM report_schedule WHERE id = :id AND tenant_id = :tenant")
+                .param("id", id).param("tenant", tenant).query(this::map).optional();
+    }
+
     public Optional<Schedule> findVisible(UUID id, String tenant, String contextId, UUID caller, String scopeKey, HistoryVisibility visibility) {
         return jdbc.sql("SELECT * FROM report_schedule WHERE id = :id AND " + VISIBLE)
                 .param("id", id).param("tenant", tenant).param("context", contextId).param("caller", caller)
@@ -89,13 +121,21 @@ public class ScheduleRepository {
     }
 
     public Page<Schedule> search(Query q) {
-        StringBuilder where = new StringBuilder(VISIBLE);
+        if (q.areas().isEmpty()) {
+            return new Page<>(List.of(), 0);
+        }
         Map<String, Object> params = new HashMap<>();
         params.put("tenant", q.tenantId());
-        params.put("context", q.contextId());
         params.put("caller", q.caller());
-        params.put("shared", q.historyVisibility() == HistoryVisibility.SCOPE);
-        params.put("scopeKey", q.scopeKey());
+        List<String> areas = new ArrayList<>();
+        for (int i = 0; i < q.areas().size(); i++) {
+            Area area = q.areas().get(i);
+            areas.add("(context_id = :context" + i + " AND (owner_uuid = :caller OR (:shared" + i + " AND scope_key = :scopeKey" + i + ")))");
+            params.put("context" + i, area.contextId());
+            params.put("shared" + i, area.historyVisibility() == HistoryVisibility.SCOPE);
+            params.put("scopeKey" + i, area.scopeKey());
+        }
+        StringBuilder where = new StringBuilder("tenant_id = :tenant AND (" + String.join(" OR ", areas) + ")");
         if (q.ids() != null && !q.ids().isEmpty()) {
             where.append(" AND id IN (:ids)");
             params.put("ids", q.ids());

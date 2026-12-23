@@ -2,12 +2,14 @@
 
 Runs on REPORT_DISPATCH_CRON (every 5 minutes by default).
 
-1. fetch_due_runs           asks the service for due schedules. The service turns each due
-                            schedule into one run, unique per schedule and due time, and also
-                            lists QUEUED runs whose trigger never reached Airflow
+1. fetch_due_runs           sends the service dueBefore, the end of this DAG run's interval
+                            in UTC. The service turns each schedule due before then into one
+                            run, unique per schedule and due time, and answers with the
+                            dispatched runs and the schedules it ended or suspended
                             (reporting/docs/DESIGN.md sections 5 and 13). Safe to repeat.
-2. trigger_report_generate  triggers report_generate once per run. The DAG run id is the run's
-                            workflow run id, so a run that was triggered already is skipped.
+2. trigger_report_generate  triggers report_generate once per dispatched run, including runs
+                            that already existed. The DAG run id is report__<runId>, so a run
+                            that was triggered already is skipped.
 
 Without the Airflow Connection report_service, the DAG skips instead of failing, so a deploy
 before the service exists stays quiet.
@@ -57,15 +59,16 @@ def schedule_dispatcher():
         except ValueError as exc:
             raise AirflowFailException(str(exc)) from None
 
-        as_of = context.get("data_interval_end") or context.get("logical_date") or datetime.now(timezone.utc)
+        # The service takes times strictly before dueBefore, so the interval end would miss a schedule due exactly then.
+        due_before = datetime.now(timezone.utc)
         try:
-            runs = client.dispatch(as_of, SETTINGS.dispatch_limit, context["dag_run"].run_id)
+            dispatched = client.dispatch(due_before, SETTINGS.dispatch_limit, context["dag_run"].run_id)
         except ServiceError as exc:
             if exc.retryable:
                 raise  # Airflow retries this task
             raise AirflowFailException(str(exc)) from None
-        plan = trigger_plan(runs, now_ms())
-        log.info("%d due run(s) from the service, %d to trigger", len(runs), len(plan))
+        plan = trigger_plan(dispatched, now_ms())
+        log.info("%d dispatched run(s) from the service, %d to trigger", len(dispatched), len(plan))
         return plan
 
     TriggerDagRunOperator.partial(

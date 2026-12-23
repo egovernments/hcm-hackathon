@@ -1,7 +1,13 @@
 package org.egov.hcm.report.api;
 
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import org.egov.hcm.report.core.run.RunExecutor;
 import org.egov.hcm.report.core.run.RunMapper;
+import org.egov.hcm.report.core.run.ScheduleDispatcher;
+import org.egov.hcm.report.model.DispatchRequest;
+import org.egov.hcm.report.model.DispatchResponse;
+import org.egov.hcm.report.model.DispatchResponseDispatchedInner;
 import org.egov.hcm.report.model.ExecuteRunRequest;
 import org.egov.hcm.report.model.RunResponse;
 import org.springframework.http.ResponseEntity;
@@ -12,15 +18,26 @@ public class InternalController implements InternalApi {
 
     private final RunExecutor executor;
     private final RunMapper mapper;
+    private final ScheduleDispatcher dispatcher;
 
-    public InternalController(RunExecutor executor, RunMapper mapper) {
+    public InternalController(RunExecutor executor, RunMapper mapper, ScheduleDispatcher dispatcher) {
         this.executor = executor;
         this.mapper = mapper;
+        this.dispatcher = dispatcher;
     }
 
     @Override
     public ResponseEntity<RunResponse> executeRun(ExecuteRunRequest request) {
         return ResponseEntity.ok(new RunResponse(Responses.ok(request.getRequestInfo()),
                 mapper.run(executor.execute(request.getTenantId(), request.getRunId(), request.getWorkflowRunId()))));
+    }
+
+    @Override
+    public ResponseEntity<DispatchResponse> dispatchSchedules(DispatchRequest request) {
+        ScheduleDispatcher.Result result = dispatcher.dispatch(request.getDueBefore().toInstant(), request.getLimit());
+        return ResponseEntity.ok(new DispatchResponse(Responses.ok(request.getRequestInfo()),
+                result.dispatched().stream().map(d -> new DispatchResponseDispatchedInner(d.scheduleId(),
+                        OffsetDateTime.ofInstant(d.dueAt(), ZoneOffset.UTC), d.runId(), d.tenantId(), d.created())).toList(),
+                result.ended(), result.suspended()));
     }
 }

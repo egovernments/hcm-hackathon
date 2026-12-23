@@ -20,6 +20,8 @@ report:
     internal-base-path: ${REPORT_API_INTERNAL_BASE_PATH:/report-service-internal/v1}
   internal:
     credential: ${REPORT_INTERNAL_CREDENTIAL}
+  idempotency:
+    window: ${REPORT_IDEMPOTENCY_WINDOW:PT24H}
   download:
     link-secret: ${REPORT_DOWNLOAD_LINK_SECRET}
   config:
@@ -68,6 +70,12 @@ report:
       max-entries: ${REPORT_SCOPE_CACHE_MAX_ENTRIES:10000}
   notifications:
     poll-seconds: ${REPORT_NOTIFICATIONS_POLL_SECONDS:60}
+    channels: ${REPORT_NOTIFICATIONS_CHANNELS:IN_APP,EMAIL}
+    max-recipients: ${REPORT_NOTIFICATIONS_MAX_RECIPIENTS:500}
+    retry:
+      attempts: ${REPORT_NOTIFICATIONS_RETRY_ATTEMPTS:2}
+      initial-delay: ${REPORT_NOTIFICATIONS_RETRY_INITIAL_DELAY:200ms}
+      multiplier: ${REPORT_NOTIFICATIONS_RETRY_MULTIPLIER:2.0}
   workflow:
     base-url: ${REPORT_WORKFLOW_BASE_URL}
     username: ${REPORT_WORKFLOW_USERNAME}

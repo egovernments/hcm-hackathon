@@ -161,7 +161,7 @@ public class SpecResolver {
         if (template != null) {
             template.params().forEach((key, value) -> filters.put(key, fixed(key, value, refByKey, dataset)));
         }
-        filters.putAll(requested(request.filters(), refByKey, dataset));
+        filters.putAll(requested(request.filters(), refByKey, filters, dataset));
 
         List<ResolvedSheet> sheets = template != null
                 ? templateSheets(template, request.sheets(), dataset, filters, refByKey, narrowed, scope)
@@ -216,7 +216,7 @@ public class SpecResolver {
     }
 
     private Map<String, FilterSetting> requested(Map<String, FilterValue> requested, Map<String, FilterRef> refs,
-            Dataset dataset) {
+            Map<String, FilterSetting> presets, Dataset dataset) {
         Map<String, FilterSetting> settings = new LinkedHashMap<>();
         if (requested == null) {
             return settings;
@@ -224,6 +224,10 @@ public class SpecResolver {
         requested.forEach((key, value) -> {
             if (key == null || !KEY.matcher(key).matches()) {
                 throw invalid("The spec names an unknown filter.", "filters");
+            }
+            // A stored or previewed spec carries the presets, so an unchanged one is not the user's choice.
+            if (value != null && presets.containsKey(key) && unchanged(presets.get(key), value)) {
+                return;
             }
             String field = "filters." + key;
             if (CAMPAIGN.equals(key) || BOUNDARY.equals(key)) {
@@ -239,6 +243,12 @@ public class SpecResolver {
             settings.put(key, setting(key, ref, value, true, field, dataset));
         });
         return settings;
+    }
+
+    private static boolean unchanged(FilterSetting preset, FilterValue value) {
+        return value.getFrom() == null && value.getTo() == null && value.getValues() != null
+                && value.getValues().stream().map(String::valueOf).toList()
+                        .equals(preset.values().stream().map(String::valueOf).toList());
     }
 
     private FilterSetting fixed(String key, Object value, Map<String, FilterRef> refs, Dataset dataset) {

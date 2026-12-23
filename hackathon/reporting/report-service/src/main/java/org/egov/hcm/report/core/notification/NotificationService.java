@@ -1,0 +1,173 @@
+package org.egov.hcm.report.core.notification;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
+import org.egov.hcm.report.adapter.Retries;
+import org.egov.hcm.report.error.ReportException;
+import org.egov.hcm.report.model.ErrorCode;
+import org.egov.hcm.report.model.NotificationEventType;
+import org.egov.hcm.report.model.NotificationObjectRef;
+import org.egov.hcm.report.store.NotificationRepository;
+import org.egov.hcm.report.store.NotificationRepository.ChannelStatus;
+import org.egov.hcm.report.store.NotificationRepository.Inserted;
+import org.egov.hcm.report.store.NotificationRepository.NewNotification;
+import org.egov.hcm.report.store.NotificationRepository.Notification;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.stereotype.Service;
+import org.springframework.validation.annotation.Validated;
+
+@Service
+@EnableConfigurationProperties(NotificationService.Settings.class)
+public class NotificationService {
+
+    private static final Logger log = LoggerFactory.getLogger(NotificationService.class);
+    private static final int TEXT_MAX_LENGTH = 200;
+
+    @Validated
+    @ConfigurationProperties("report.notifications")
+    public record Settings(@NotEmpty List<@NotBlank String> channels,
+                           @Min(value = 1, message = "report.notifications.max-recipients must be at least 1") int maxRecipients,
+                           @Valid @NotNull Retry retry) {
+
+        public record Retry(@Min(value = 1, message = "report.notifications.retry.attempts must be at least 1") int attempts,
+                            @NotNull Duration initialDelay,
+                            @DecimalMin(value = "1.0", message = "report.notifications.retry.multiplier must be at least 1.0") double multiplier) {
+
+            @AssertTrue(message = "report.notifications.retry.initial-delay must be a positive duration")
+            public boolean isInitialDelayPositive() {
+                return Retries.positive(initialDelay);
+            }
+        }
+    }
+
+    public record ObjectRef(String type, UUID id) {
+    }
+
+    public record Delivery(UUID recipient, UUID notificationId, boolean created, List<ChannelStatus> channels) {
+    }
+
+    private final NotificationRepository repository;
+    private final NotificationChannels channels;
+    private final Settings settings;
+    private final Retries.Runner retry;
+
+    public NotificationService(NotificationRepository repository, NotificationChannels channels, Settings settings) {
+        this.repository = repository;
+        this.channels = channels;
+        this.settings = settings;
+        this.retry = Retries.runner(settings.retry().attempts(), settings.retry().initialDelay(), settings.retry().multiplier(),
+                failure -> true, () -> new ReportException(ErrorCode.NOTIFICATION_FAILED, "Notification not sent",
+                        "The channel did not take the notification", Map.of()));
+    }
+
+    public List<Delivery> notify(String tenantId, Collection<UUID> recipients, String eventType, String titleCode,
+            String text, ObjectRef objectRef, List<String> channels) {
+        if (tenantId == null || tenantId.isBlank()) {
+            throw invalid("tenantId", "MISSING", "Name the tenant of the recipients");
+        }
+        Set<UUID> to = recipients(recipients);
+        if (!known(eventType, NotificationEventType::fromValue)) {
+            throw invalid("eventType", String.valueOf(eventType), "Use an event type from the contract");
+        }
+        if (titleCode == null || titleCode.isBlank()) {
+            throw invalid("titleCode", "MISSING", "Name the title code");
+        }
+        if (text == null || text.isBlank()) {
+            throw invalid("text", "MISSING", "Give a short text");
+        }
+        if (text.length() > TEXT_MAX_LENGTH) {
+            throw invalid("text", "TOO_LONG", "Shorten the text to the length the contract allows");
+        }
+        if (objectRef == null || !known(objectRef.type(), NotificationObjectRef.TypeEnum::fromValue)) {
+            throw invalid("objectRef.type", objectRef == null ? "MISSING" : String.valueOf(objectRef.type()),
+                    "Use an object type from the contract");
+        }
+        if (objectRef.id() == null) {
+            throw invalid("objectRef.id", "MISSING", "Name the object the notification points to");
+        }
+        List<NotificationChannel> sendOn = channels(channels);
+        List<ChannelStatus> pending = sendOn.stream().map(c -> new ChannelStatus(c.code(), "PENDING", null)).toList();
+
+        List<Delivery> deliveries = new ArrayList<>();
+        for (UUID recipient : to) {
+            Inserted in = repository.insertIfAbsent(new NewNotification(tenantId, recipient, eventType, titleCode, text,
+                    objectRef.type(), objectRef.id(), pending, Instant.now()));
+            Notification n = in.notification();
+            if (!in.created()) {
+                deliveries.add(new Delivery(recipient, n.id(), false, n.channels()));
+                continue;
+            }
+            List<ChannelStatus> sent = deliver(n, sendOn);
+            repository.recordChannels(n.id(), tenantId, sent);
+            deliveries.add(new Delivery(recipient, n.id(), true, sent));
+        }
+        return deliveries;
+    }
+
+    private List<ChannelStatus> deliver(Notification n, List<NotificationChannel> sendOn) {
+        List<ChannelStatus> statuses = new ArrayList<>();
+        for (NotificationChannel channel : sendOn) {
+            try {
+                statuses.add(new ChannelStatus(channel.code(), retry.run(() -> channel.send(n)), null));
+            } catch (RuntimeException failure) {
+                String code = ErrorCode.NOTIFICATION_FAILED.getValue();
+                log.warn("notification channel failed notificationId={} tenant={} channel={} code={}",
+                        n.id(), n.tenantId(), channel.code(), code);
+                statuses.add(new ChannelStatus(channel.code(), "FAILED", code));
+            }
+        }
+        return statuses;
+    }
+
+    private Set<UUID> recipients(Collection<UUID> recipients) {
+        if (recipients == null || recipients.isEmpty() || recipients.stream().anyMatch(Objects::isNull)) {
+            throw invalid("recipients", "MISSING", "Name at least one recipient by uuid");
+        }
+        Set<UUID> distinct = new LinkedHashSet<>(recipients);
+        if (distinct.size() > settings.maxRecipients()) {
+            throw invalid("recipients", "TOO_MANY", "Send to fewer recipients at a time; see report.notifications.max-recipients");
+        }
+        return distinct;
+    }
+
+    private List<NotificationChannel> channels(List<String> requested) {
+        Set<String> codes = new LinkedHashSet<>();
+        codes.add(InAppChannel.CODE);
+        if (requested != null) {
+            codes.addAll(requested);
+        }
+        return codes.stream().map(channels::get).toList();
+    }
+
+    private static boolean known(String value, Function<String, ?> fromValue) {
+        try {
+            fromValue.apply(value);
+            return true;
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    private static ReportException invalid(String field, String value, String description) {
+        return new ReportException(ErrorCode.INVALID_REQUEST, "The notification is not valid", description, Map.of(field, value));
+    }
+}

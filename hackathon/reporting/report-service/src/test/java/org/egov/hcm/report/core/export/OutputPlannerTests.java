@@ -60,6 +60,15 @@ class OutputPlannerTests {
     }
 
     @Test
+    void pdfWithAPerSheetLimitStillMakesOneFilePerSheet() {
+        OutputPlanner withPdf = new OutputPlanner(new ExportSettings(Map.of("default", 10.0), 2, Path.of("tmp")),
+                new ReportWriters(List.of(new PdfWriter())));
+        FilePlan plan = withPdf.plan("PDF", List.of(new SheetEstimate(3, 1), new SheetEstimate(3, 1)), new RowLimit(10, RowScope.SHEET), true);
+        assertThat(plan.getParts()).isEqualTo(2);
+        assertThat(plan.getSheets()).isZero();
+    }
+
+    @Test
     void xlsxNeverPlansMoreRowsPerSheetThanTheFormatHolds() {
         FilePlan plan = planner.plan("XLSX", List.of(new SheetEstimate(2_000_000, 1)), new RowLimit(2_000_000, RowScope.SHEET), true);
         assertThat(plan.getSheets()).isEqualTo(2);

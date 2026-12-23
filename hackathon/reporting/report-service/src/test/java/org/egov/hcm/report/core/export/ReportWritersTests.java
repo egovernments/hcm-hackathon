@@ -13,12 +13,13 @@ class ReportWritersTests {
     @Test
     void writersAreFoundByFormatName() {
         CsvWriter csv = new CsvWriter();
-        ReportWriters writers = new ReportWriters(List.of(csv));
+        ReportWriters writers = new ReportWriters(List.of(csv, new XlsxWriter(), new PdfWriter()));
         assertThat(writers.get("CSV")).isSameAs(csv);
         assertThat(writers.get("csv")).isSameAs(csv);
         assertThat(writers.has("CSV")).isTrue();
         assertThat(csv.contentType()).isEqualTo("text/csv; charset=utf-8");
         assertThat(csv.extension()).isEqualTo("csv");
+        assertThat(writers.get("pdf")).isInstanceOf(PdfWriter.class);
     }
 
     @Test

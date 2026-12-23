@@ -51,6 +51,7 @@ class InternalCredentialTests {
 
     static final String INTERNAL = "/report-service-internal/v1";
     static final String EXECUTE = "/internal/runs/_execute";
+    static final String DISPATCH = "/internal/schedules/_dispatch";
 
     @Autowired
     MockMvc mvc;
@@ -85,10 +86,11 @@ class InternalCredentialTests {
 
     @Test
     void rightCredentialReachesEveryInternalOperation() throws Exception {
-        for (String path : List.of("/internal/schedules/_dispatch", "/internal/insights/_refresh")) {
-            call(INTERNAL + path, "Bearer " + credential, ReportServiceApplicationTests.requestExample(path, null))
-                    .andExpect(status().isNotImplemented());
-        }
+        call(INTERNAL + "/internal/insights/_refresh", "Bearer " + credential,
+                ReportServiceApplicationTests.requestExample("/internal/insights/_refresh", null))
+                .andExpect(status().isNotImplemented());
+        call(INTERNAL + DISPATCH, "Bearer " + credential, ReportServiceApplicationTests.requestExample(DISPATCH, null))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.dispatched").isArray());
         execute("bearer " + credential).andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.Errors[0].params.id").isNotEmpty());
     }
@@ -110,6 +112,14 @@ class InternalCredentialTests {
                     .andReturn().getResponse().getContentAsString();
             assertThat(withoutVolatile(json.readTree(body))).isEqualTo(withoutVolatile(json.readTree(unknown)));
             assertThat(body).doesNotContain(credential);
+        }
+    }
+
+    @Test
+    void wrongCredentialNeverDispatches() throws Exception {
+        for (String authorization : Arrays.asList(null, "Bearer " + UUID.randomUUID(), credential)) {
+            call(INTERNAL + DISPATCH, authorization, ReportServiceApplicationTests.requestExample(DISPATCH, null))
+                    .andExpect(status().isNotFound()).andExpect(jsonPath("$.Errors[0].code").value("NOT_FOUND"));
         }
     }
 
@@ -137,7 +147,7 @@ class InternalCredentialTests {
     @Test
     void configuredCredentialIsTrimmed() throws Exception {
         InternalCredential guard = new InternalCredential("  " + credential + "\n");
-        HandlerMethod internal = new HandlerMethod(new InternalController(null, null),
+        HandlerMethod internal = new HandlerMethod(new InternalController(null, null, null),
                 InternalApi.class.getMethod("executeRun", ExecuteRunRequest.class));
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("Authorization", "Bearer " + credential);
