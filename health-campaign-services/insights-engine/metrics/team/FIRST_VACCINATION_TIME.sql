@@ -1,12 +1,9 @@
 -- Local time as HH:MM, so it compares correctly with a threshold like 09:00.
+-- A record made on an earlier day and edited today is not a vaccination of today.
 SELECT
   user_name AS team_login,
   {assignments:Map(String, String)}[user_name] AS boundary_code,
-  formatDateTime(min(created_time), '%H:%i', {timeZone:String}) AS value
-FROM project_task_entity
-WHERE tenant_id = {tenant:String}
-    AND campaign_number = {campaign:String}
-    AND administration_status IN ('ADMINISTRATION_SUCCESS', 'VISITED')
-    AND delivered_to = 'INDIVIDUAL'
-    AND task_dates = {day:Date}
+  formatDateTime(min(recorded_at), '%H:%i', {timeZone:String}) AS value
+FROM task_records
+WHERE vaccinated AND toDate(recorded_at, {timeZone:String}) = {day:Date}
 GROUP BY user_name

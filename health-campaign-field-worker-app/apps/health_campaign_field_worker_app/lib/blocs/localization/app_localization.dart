@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../data/local_store/no_sql/schema/app_configuration.dart';
 import '../../data/local_store/no_sql/schema/localization.dart';
 import '../../data/repositories/local/localization.dart';
+import '../../utils/insights_english_fallbacks.dart';
 import 'app_localizations_delegate.dart';
 
 class AppLocalizations {
@@ -108,7 +109,15 @@ class AppLocalizations {
         .replaceAll(RegExp(r'[^A-Z0-9]+'), '_')
         .replaceAll(RegExp(r'^_+|_+$'), '');
     if (normalized == null || normalized.isEmpty) return translate(code);
-    return translate('${code}_$normalized');
+    final suffixed = '${code}_$normalized';
+    // Insights codes have one label for every project type until they are
+    // upserted, so they fall back to the unsuffixed code. Other codes keep
+    // the no-fallback behaviour described above.
+    if (!_messagesByCode.containsKey(suffixed) &&
+        insightsEnglishFallbacks.containsKey(code)) {
+      return translate(code);
+    }
+    return translate(suffixed);
   }
 
   String translate(String localizedValues) {
@@ -116,6 +125,8 @@ class AppLocalizations {
     if (loaded != null) return loaded;
     final fallback = _preLoginEnglishFallbacks[localizedValues];
     if (fallback != null) return fallback;
+    final insightsFallback = insightsEnglishFallbacks[localizedValues];
+    if (insightsFallback != null) return insightsFallback;
     return localizedValues;
   }
 }

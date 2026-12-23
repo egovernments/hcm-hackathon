@@ -69,9 +69,11 @@ The app saves the carré the worker selected, even if they are standing in anoth
 |---|---|
 | Inside a carré's outline | That carré, whatever was selected |
 | On an edge shared with the selected carré | The selected carré |
-| Missing, 0,0, or outside every outline | The selected carré, as a fallback |
+| Missing, 0,0, a poor reading, or outside every outline | The selected carré, as a fallback |
 
-Outlines go in the campaign file as each boundary's `geometry`: a GeoJSON Polygon or MultiPolygon, longitude first. Holes are ignored. `insights_run.placement` records how many records were placed by GPS, how many of those moved, how many used the fallback, and how many carrés have no outline.
+A reading is poor when its `location_accuracy` is worse than `maxGpsAccuracyMetres` (see Campaign settings). The default is 50 m, the limit the HCM analytics tables use for invalid GPS. An accuracy of 0 means the app didn't report one; those points are kept.
+
+Outlines go in the campaign file as each boundary's `geometry`: a GeoJSON Polygon or MultiPolygon, longitude first. Holes are ignored. `insights_run_finish.placement` records how many records were placed by GPS, how many of those moved, how many used the fallback, how many of those had a poor reading, and how many carrés have no outline.
 
 TEAM metrics count by login, so they don't use this.
 
@@ -104,8 +106,8 @@ Add `--ruleset file.json` to use a file instead of MDMS. A step in the daily cro
 | Every check saved, not only those that fired | Yes |
 | Re-runs add no duplicates; old rule versions kept | Yes |
 | Changed rule without a new version | Rejected and logged |
-| Readiness log | Yes: `insights_run`, and `insights_run_rule` with the exact rule used |
-| R02 and R07 (zones, blocks) | **Blocked:** draft queries exist and work on invented shapes, but the `microplan_zones` and `microplan_blocks` tables are assumed. When the data arrives, correct the queries and remove both metrics from `BLOCKED` in `sqlgen.py` |
+| Readiness log | Yes: `insights_run` (start), `insights_run_finish` (end and status), and `insights_run_rule` with the exact rule used |
+| R02 and R07 (zones, blocks) | **Blocked:** draft queries exist and work on invented shapes, but the pipeline has no table with planned zones or blocks, so `microplan_zones` and `microplan_blocks` are assumed. When the data arrives, correct the queries and remove both metrics from `BLOCKED` in `sqlgen.py` |
 | Records counted where they happened | Yes, by GPS, see below. **Needs real carré outlines** in the campaign file; tested on made-up ones |
 | R08 by GPS | **No:** its table is already totalled per carré, so records can't be moved |
 | Campaign, facility and team assignments from HCM | **Not built:** read from a JSON file, see `examples/campaign.json` |
@@ -117,20 +119,46 @@ Add `--ruleset file.json` to use a file instead of MDMS. A step in the daily cro
 
 Everything marked "not built" is ours to build; no other team is involved.
 
+## How records are cleaned
+
+Every query on `project_task_entity` goes through `metrics/task_records.sql`, so all rules count the same way:
+
+| In the data | What we do |
+|---|---|
+| An edited record is stored twice until ClickHouse merges it | Only the newest version counts |
+| One visit has a row per product | Count visits (`task_id`), not rows |
+| `individual_id` is empty when the person wasn't found | Use the beneficiary, then the task |
+| A refusal is `BENEFICIARY_REFUSED`, or `ADMINISTRATION_FAILED` with the reason `REFUSED` | Count both |
+| Earlier rounds under the same campaign number | Only records from `startDate` on count |
+
+## Campaign settings
+
+Optional keys in the campaign file. A wrong value stops the run with a clear error.
+
+| Key | Default | What it does |
+|---|---|---|
+| `carreLevel` | 5 | The boundary level of a carré, 1 to 9. In the AZT data level 5 is the health facility and level 6 the community |
+| `vaccinatedStatuses` | `ADMINISTRATION_SUCCESS`, `VISITED` | The statuses that mean vaccinated. The app saves `VISITED` only from its redose form, with a product and a quantity, so the child was given a dose. The AZT dashboard counts it as **not** treated; check a few AZT records before following it |
+| `maxGpsAccuracyMetres` | 50 | A GPS reading worse than this counts as no GPS |
+
 ## Assumptions to check on real data
 
-- Table and column names come from the mock, not from the real database. Run `check` first.
-- Guessed, with no source at all: the boundary and date columns in `dm_targets_base` and `dm_missed_children_daily_by_node`, and in `dm_stock_transactions` the date column and the `event_type` and `reason` values.
-- `project_task_entity` has `latitude` and `longitude` columns. The backend's task record has both but no GPS accuracy, so poor readings can't be filtered out.
-- Delivery records carry the household's saved GPS, not a new reading at vaccination.
-- `created_time` and `synced_hour` are date-times, not epoch numbers.
-- `created_time` is when the record was made on the device. If it is when the record synced, R10 and R12 are wrong.
+Table and column names match the pipeline's definitions, and the queries were run on tables filled by the pipeline's own views from made-up records. Not yet run on the real database.
+
+- One unit of stock is one vial of `dosesPerVial` doses. No unit is stored with stock, so check the product. In the bednet and SMC flows, one unit delivered takes one unit off the stock, so `dosesPerVial` should be 1 there.
+- R06 reads stock records. The app's polio flow saves vials issued and returned as user actions (`POLIO_STOCK_ISSUED`, `POLIO_STOCK_RETURNED`), not as stock, so R06 finds nothing for teams that use it.
+- Targets exist at the carré's level. If they exist only for the facility, R05 returns nothing, and R01 covers only carrés that already have a record.
+- `task_dates` is the UTC day of a record's last edit, as in the dashboards. A record edited on a later day moves to that day.
+- The summary tables are refreshed by the pipeline before the run. R01, R05, R06, R08 and R09 read them.
+- `synced_hour` is a whole hour, so R09 is exact to the hour only.
+- If most `location_accuracy` values are 0, the GPS accuracy filter does little.
+- Delivery records carry the household's saved GPS, not a new reading at vaccination. That is fine for house-to-house delivery.
 - Planned coverage is a straight line: campaign day divided by total days.
 - R10 counts entries from `project_task_entity`, not `dm_suspected_fraud` as in the brief, so that `entriesPerMinute` takes effect.
 
 ## Tests
 
-They drop and recreate tables. Use throwaway databases only.
+They drop and recreate tables. Use throwaway databases only. `tests/tables.sql` holds the pipeline's real table definitions, so a wrong column or type fails a test.
 
 ```bash
 docker run -d --rm --name nba-ch -p 127.0.0.1:18123:8123 -e CLICKHOUSE_PASSWORD=test clickhouse/clickhouse-server:latest-alpine

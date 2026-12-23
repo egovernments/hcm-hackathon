@@ -6,6 +6,9 @@
   "totalDays": 5,
   "timeZone": "Africa/Ndjamena",
   "meetingTime": "18:00",
+  "maxGpsAccuracyMetres": 50,
+  "carreLevel": 5,
+  "vaccinatedStatuses": ["ADMINISTRATION_SUCCESS", "VISITED"],
   "boundaries": [
     { "code": "C28", "name": "Carré 28", "facilityCode": "CS1", "facilityName": "CS Démo",
       "geometry": { "type": "Polygon", "coordinates": [[[15.0, 12.0], [15.01, 12.0], [15.01, 12.01], [15.0, 12.01], [15.0, 12.0]]] } },

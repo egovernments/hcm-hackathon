@@ -4,7 +4,7 @@ WITH
   assigned != '' AND assigned != boundary_code AS visiting
 SELECT
   boundary_code,
-  countIf(visiting) AS value,
+  uniqExactIf(task_id, visiting) AS value,
   arrayStringConcat(arraySort(groupUniqArrayIf(user_name, visiting)), ', ') AS visitingTeam
 FROM placed_records
 WHERE task_dates = {day:Date}

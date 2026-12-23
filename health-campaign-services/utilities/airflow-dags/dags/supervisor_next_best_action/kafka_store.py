@@ -35,12 +35,15 @@ LEVELS = ("level_one_code", "level_two_code", "level_three_code", "level_four_co
 
 def levels(c, boundary_code: str) -> dict:
     """The carré's level codes from the campaign file (boundaries[].levelCodes). The engine does not need them;
-    they are saved so Superset and the app can filter and roll up by region, district, CS and carré."""
+    they are saved so Superset and the app can filter and roll up by region, district, CS and carré.
+    If not given, the carré goes in at the campaign's carreLevel (default 5) and its CS one level above."""
     b = c.boundaries.get(boundary_code, {})
     given = b.get("levelCodes") or {}
     out = {k: given.get(k) for k in LEVELS}
-    out["level_four_code"] = out["level_four_code"] or b.get("facilityCode")
-    out["level_five_code"] = out["level_five_code"] or boundary_code
+    carre = c.settings["carreLevel"] - 1         # place in LEVELS
+    if carre > 0:
+        out[LEVELS[carre - 1]] = out[LEVELS[carre - 1]] or b.get("facilityCode")
+    out[LEVELS[carre]] = out[LEVELS[carre]] or boundary_code
     return out
 
 

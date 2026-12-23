@@ -6,9 +6,6 @@ from pathlib import Path
 import psycopg
 from psycopg.rows import dict_row
 
-KEY = ["tenant_id", "campaign_number", "campaign_day", "rule_id",
-       "boundary_code", "subject_key", "rule_version"]
-
 
 def now():
     return datetime.now(timezone.utc)
@@ -29,8 +26,9 @@ class Store:
         return run_id
 
     def finish(self, run_id, status, error=None, placement=None):
-        self.db.execute("UPDATE insights_run SET finished_at=%s, status=%s, error=%s, placement=%s WHERE run_id=%s",
-                        (now(), status, error, placement, run_id))
+        """Written last: the views show a run only once this row exists. Nothing is updated."""
+        self.db.execute("INSERT INTO insights_run_finish VALUES (%s,%s,%s,%s,%s)",
+                        (run_id, now(), status, error, placement))
 
     def yesterday(self, c, rule_id):
         rows = self.db.execute(
@@ -60,12 +58,9 @@ class Store:
                 row = {"id": uuid.uuid4(), "run_id": run_id, "tenant_id": c.tenant,
                        "campaign_number": c.number, "campaign_day": c.campaign_day,
                        "generated_at": now(), **item}
-                update = [k for k in row if k not in KEY + ["id"]]
                 self.db.execute(
                     f"""INSERT INTO insights ({','.join(row)})
-                        VALUES ({','.join('%(' + k + ')s' for k in row)})
-                        ON CONFLICT ({','.join(KEY)}) DO UPDATE SET
-                        {','.join(f'{k}=EXCLUDED.{k}' for k in update)}""", row)
+                        VALUES ({','.join('%(' + k + ')s' for k in row)})""", row)
 
     def cards(self, c, facility):
         return self.db.execute(

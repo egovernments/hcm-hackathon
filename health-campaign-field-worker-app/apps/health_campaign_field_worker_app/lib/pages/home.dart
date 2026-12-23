@@ -101,6 +101,7 @@ import '../widgets/showcase/showcase_button.dart';
 import '../widgets/stock_balance/stock_balance_card.dart';
 import '../widgets/stock_reconciliation/stock_reconciliation_card.dart';
 import '../widgets/task_functions.dart';
+import 'insights/insights_brief.dart';
 
 @RoutePage()
 class HomePage extends LocalizedStatefulWidget {
@@ -2201,8 +2202,21 @@ class _HomePageState extends LocalizedState<HomePage> {
 
     final isPolio = isPolioStyleCampaign(context.selectedProject.projectType);
 
+    // Hackathon (use case 03): the insights brief is for supervisors. Gated
+    // on role here until an INSIGHTS action is added to the role-action
+    // config, which is how every other tile is gated.
+    final isSupervisor = state.userModel.roles
+        .any((role) => role.code.toUpperCase().contains('SUPERVISOR'));
+
     final Map<String, Widget> homeItemsMap = {
       // INFO : Need to add home items of package Here
+      i18.home.insightsLabel: HomeItemCard(
+        icon: Icons.insights,
+        label: i18.home.insightsLabel,
+        onPressed: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const InsightsBriefPage()),
+        ),
+      ),
       i18.home.fileComplaint:
           homeShowcaseData.distributorFileComplaint.buildWith(
         child: HomeItemCard(
@@ -3174,6 +3188,7 @@ class _HomePageState extends LocalizedState<HomePage> {
 
     final homeItemsLabel = <String>[
       // INFO: Need to add items label of package Here
+      i18.home.insightsLabel,
       i18.home.beneficiaryLabel,
       i18.home.outsideHouseholdVaccinationLabel,
       i18.home.transitPostLabel,
@@ -3211,7 +3226,8 @@ class _HomePageState extends LocalizedState<HomePage> {
                 .map((e) => e.displayName)
                 .toList()
                 .contains(element) ||
-            element == i18.home.db)
+            element == i18.home.db ||
+            (element == i18.home.insightsLabel && isSupervisor))
         .where(
             (element) => !(isPolio && element == i18.home.stockSyncDataLabel))
         .where((element) {

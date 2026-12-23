@@ -2,7 +2,7 @@
 
 The rules, submission requirements and official brief we work to. Design and scope decisions live in `HACKATHON_CONTEXT.md`.
 
-- **Last checked:** 22 Dec 2026, about 15:00 IST, against #hackathon-health-campaign and the documents linked in it.
+- **Last checked:** 23 Dec 2026, against #hackathon-health-campaign, the participant guidelines, the briefing deck and the scoring rules on `main`. Other linked documents: 22 Dec, about 15:00 IST.
 - **Not read:** the deploy guide (needs the team login) and the credentials sheet (holds every team's logins).
 - **This repo is public.** Never put keys, passwords, server addresses or data rows in this file or any other.
 
@@ -53,7 +53,27 @@ Record the video and take screenshots before access ends on 24 Dec.
 
 ## 4. How we're assessed
 
-Judges decide the winners. The bot's scores (1–4 per criterion) are feedback only, but they show what is valued.
+Judges decide the winners. Two automatic scores feed in: the leaderboard and the nightly review bot.
+
+### Leaderboard (100 points)
+
+Announced on 22 Dec, live since 23 Dec: [board](https://egovernments.github.io/hcm-hackathon/?view=board). It scores only our own work, the diff between `main` and `the-daily-dozen`, and updates about a minute after a push. Scores can go down. "This is an input, not a verdict." The rules can change; the current ones are in `hackathon/README.md` and `hackathon/scripts/score_teams.py` on `main`.
+
+| Area | Points | What earns them |
+|---|---|---|
+| Code quality | 20 | Tests next to the code (10). The linter half (10) is not scored yet, so nobody can earn it. |
+| Builds | 15 | Share of our own CI runs that pass |
+| Security and privacy | 20 | No credentials or personal data, synthetic data only (10); a secret or package scan in CI, or a written privacy note (10) |
+| Reusability | 15 | Calls a real HCM/DIGIT service (6), settings kept in config (5), no fixed environment addresses (4) |
+| Commit quality | 10 | Clear messages, 400 added lines or fewer per commit on average, issue numbers |
+| Hygiene | 10 | No build output (4), no very large files (3), work goes through a pull request (3) |
+| Steady progress | 10 | Share of three-hour blocks since our first commit that contain a commit |
+
+What we do before each push is in `CLAUDE.md`, "Limits".
+
+### Nightly review bot
+
+The bot's scores (1–4 per criterion) are feedback only, but they show what is valued.
 
 | Criterion | Strong | Weak | For us |
 |---|---|---|---|
@@ -232,6 +252,7 @@ These are requests for access, data and answers. We build the whole product ours
 
 ## 11. Sources
 
+- Leaderboard rules: `hackathon/README.md` on `main`, and the 22 Dec 19:44 message in #hackathon-health-campaign
 - [Participant guidelines](https://docs.google.com/document/d/1m6smDwBYbcBAOV29KBVSPZYsCP81gMHW3RR2Quisnsg/edit)
 - [Briefing deck](https://docs.google.com/presentation/d/1jKL33_LCq8coPInw0ZeiOVg6ZzQufdgiXZZb0GuSWp4/edit)
 - [Detailed use cases](https://docs.google.com/document/d/16kShwc8FoPdYb_DBjCjXfdsAumJ8z4Jh_Z0iFGNp4nE/edit)

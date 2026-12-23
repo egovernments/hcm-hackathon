@@ -224,6 +224,7 @@ const complaintsInboxShowcase = ComplaintsInboxShowcase();
 const nonMobileUser = NonMobileUser();
 const faceAuth = FaceAuth();
 const databaseError = DatabaseError();
+const insights = Insights();
 
 class Common {
   const Common();
@@ -927,6 +928,8 @@ class Home {
   String get deleteAllLabel => 'HOME_DELETE_ALL_LABEL';
 
   String get db => 'HOME_DB_LABEL';
+
+  String get insightsLabel => 'HOME_INSIGHTS_LABEL';
 
   String get dataShare => 'HOME_DATA_SHARE_LABEL';
 
@@ -1772,4 +1775,78 @@ class NewSettlement {
   String get addAction => 'MISSED_PLACE_ADD_ACTION';
 
   String get savedToast => 'MISSED_PLACE_SAVED_TOAST';
+}
+
+/// Supervisor insights brief (use case 03, Supervisor Next Best Action).
+/// English text: lib/utils/insights_english_fallbacks.dart.
+class Insights {
+  const Insights();
+
+  String get title => 'INSIGHTS_BRIEF_TITLE';
+
+  String get day => 'INSIGHTS_BRIEF_DAY';
+
+  String get meetingAt => 'INSIGHTS_BRIEF_MEETING_AT';
+
+  String get sampleData => 'INSIGHTS_SAMPLE_DATA_TAG';
+
+  String get tabToReview => 'INSIGHTS_TAB_TO_REVIEW';
+
+  String get tabDone => 'INSIGHTS_TAB_DONE';
+
+  String get severityCritical => 'INSIGHTS_SEVERITY_CRITICAL';
+
+  String get severityHigh => 'INSIGHTS_SEVERITY_HIGH';
+
+  String get severityMedium => 'INSIGHTS_SEVERITY_MEDIUM';
+
+  String get severityLow => 'INSIGHTS_SEVERITY_LOW';
+
+  String get recurring => 'INSIGHTS_RECURRING';
+
+  String get whyLabel => 'INSIGHTS_WHY_LABEL';
+
+  String get ruleLabel => 'INSIGHTS_RULE_LABEL';
+
+  String get generatedAt => 'INSIGHTS_GENERATED_AT';
+
+  String get accept => 'INSIGHTS_ACCEPT';
+
+  String get reject => 'INSIGHTS_REJECT';
+
+  String get undo => 'INSIGHTS_UNDO';
+
+  String get acceptedAt => 'INSIGHTS_ACCEPTED_AT';
+
+  String get rejectedAt => 'INSIGHTS_REJECTED_AT';
+
+  String get yourPlan => 'INSIGHTS_YOUR_PLAN';
+
+  String get reason => 'INSIGHTS_REASON';
+
+  String get rejectTitle => 'INSIGHTS_REJECT_TITLE';
+
+  String get rejectAlternativeLabel => 'INSIGHTS_REJECT_ALTERNATIVE_LABEL';
+
+  String get rejectReasonLabel => 'INSIGHTS_REJECT_REASON_LABEL';
+
+  String get submit => 'INSIGHTS_SUBMIT';
+
+  String get cancel => 'INSIGHTS_CANCEL';
+
+  String get acceptedToast => 'INSIGHTS_ACCEPTED_TOAST';
+
+  String get rejectedToast => 'INSIGHTS_REJECTED_TOAST';
+
+  String get allReviewedTitle => 'INSIGHTS_ALL_REVIEWED_TITLE';
+
+  String get allReviewedDescription => 'INSIGHTS_ALL_REVIEWED_DESCRIPTION';
+
+  String get noneDone => 'INSIGHTS_NONE_DONE';
+
+  String get emptyTitle => 'INSIGHTS_EMPTY_TITLE';
+
+  String get emptyDescription => 'INSIGHTS_EMPTY_DESCRIPTION';
+
+  String get loadFailed => 'INSIGHTS_LOAD_FAILED';
 }

@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS insights (
   level_one_code text,              -- the carré's place in the boundary hierarchy, level one (country) to nine, from the
   level_two_code text,              -- campaign file's boundaries[].levelCodes; Superset and the app filter and roll up by them.
   level_three_code text,            -- Empty where the campaign has fewer levels. If not given, level four = the CS
-  level_four_code text,             -- (facilityCode) and level five = the carré itself.
+  level_four_code text,             -- (facilityCode) and level five = the carré itself; both move with carreLevel.
   level_five_code text,
   level_six_code text,
   level_seven_code text,
