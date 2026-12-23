@@ -126,7 +126,7 @@ describe("OutsideData", () => {
     renderPanel();
     expect(await screen.findByText("From HCM, loaded automatically")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.queryByText(/have no past data/)).toBeNull();
+    expect(screen.queryByText(/no past data/)).toBeNull();
   });
 
   it("shows any other error", async () => {

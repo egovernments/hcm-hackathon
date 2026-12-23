@@ -208,7 +208,9 @@ function NoPastData({ villages }: { villages: WithoutPastData[] }) {
   return (
     <div className="note gap-above">
       <div className="row tight">
-        <strong className="grow">{plural(villages.length, "village")} have no past data</strong>
+        <strong className="grow">
+          {plural(villages.length, "village")} {villages.length === 1 ? "has" : "have"} no past data
+        </strong>
         <button className="q small" onClick={() => setOpen(!open)}>
           {open ? "Hide" : "Show them"}
         </button>
