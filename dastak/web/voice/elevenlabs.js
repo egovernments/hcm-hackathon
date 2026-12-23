@@ -107,6 +107,9 @@ export class ElevenLabsVoiceEngine extends VoiceEngine {
     speak(text) {
         return this.speaker.speak(text);
     }
+    hush() {
+        this.speaker.clear();
+    }
     playTone(kind) {
         this.env.tone(kind);
     }

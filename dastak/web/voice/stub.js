@@ -20,6 +20,10 @@ export class StubVoiceEngine extends VoiceEngine {
     next = 0;
     speaking = Promise.resolve();
     busy = 0;
+    /** Bumped by hush(), so the lines queued before it are dropped. */
+    generation = 0;
+    /** How many times hush() was called, for assertions. */
+    hushes = 0;
     constructor(options = {}) {
         super();
         this.options = options;
@@ -41,13 +45,24 @@ export class StubVoiceEngine extends VoiceEngine {
         this.emit('status', 'stopped');
     }
     speak(text) {
+        const generation = this.generation;
+        const ms = this.options.speakMs ?? 0;
         this.busy++;
-        this.speaking = this.speaking.then(() => {
-            this.spoken.push(text);
+        this.speaking = this.speaking.then(async () => {
+            if (ms && generation === this.generation)
+                await new Promise((resolve) => setTimeout(resolve, ms));
             this.busy--;
+            // Cut off or dropped by hush(): never said.
+            if (generation !== this.generation)
+                return;
+            this.spoken.push(text);
             this.emit('said', { text, heard: true });
         });
         return this.speaking;
+    }
+    hush() {
+        this.generation++;
+        this.hushes++;
     }
     playTone(kind) {
         this.tones.push(kind);

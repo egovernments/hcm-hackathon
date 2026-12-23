@@ -487,6 +487,8 @@ export class VisitFlow {
 
   private cancel(visit: Visit): void {
     this.turn++;
+    // Whatever was queued for this visit stops now: only the cancel line is said.
+    this.deps.voice.hush();
     this.deps.log?.dropped();
     this.end(visit.saveFailed ? SAY.cancelledAfterFailedSave : SAY.cancelled);
   }

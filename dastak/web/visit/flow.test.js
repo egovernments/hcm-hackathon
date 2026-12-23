@@ -27,8 +27,8 @@ const result = ({ gaps = [], summary = 'All good. Say Dastak confirm.', people =
 });
 
 class Voice extends StubVoiceEngine {
-  constructor() {
-    super({ script: [], everyMs: 60_000 });
+  constructor(speakMs = 0) {
+    super({ script: [], everyMs: 60_000, speakMs });
   }
   command(command) {
     this.emit('command', command);
@@ -63,8 +63,8 @@ const pause = () => new Promise((resolve) => setTimeout(resolve, 60));
 const say = (text) => ({ say: text });
 
 /** `replies` maps a path to the answers it gives, in order. */
-async function shift(t, replies = {}, timings = {}, now = () => new Date(NOW)) {
-  const voice = new Voice();
+async function shift(t, replies = {}, timings = {}, now = () => new Date(NOW), speakMs = 0) {
+  const voice = new Voice(speakMs);
   const camera = new Camera();
   const calls = [];
   const fetch = async (url, init) => {
@@ -503,6 +503,29 @@ test('cancel while the visit is being checked ignores the late answer', async (t
 
   assert.deepEqual(s.calls, [DUPLICATE, analyse()]);
   assert.deepEqual(s.voice.spoken, [SAY.ready, SAY.checking, SAY.cancelled]);
+  assert.equal(s.flow.screen.state, 'idle');
+});
+
+test('"Dastak cancel" silences the lines still to come: only the cancel line is said', async (t) => {
+  const lines = ['Three things to fix.', 'Must fix: say the age.', 'Must fix: say the third name.'];
+  const s = await shift(
+    t,
+    { '/api/duplicate/check': [CLEAR], '/api/visit/analyse': [[200, result({ gaps: lines })]] },
+    {},
+    undefined,
+    30,
+  );
+  await s.run('dastak', say(TALK));
+  s.voice.command('dastak_done');
+  // Cancel while "Checking" or the first line is still being said.
+  await new Promise((resolve) => setTimeout(resolve, 45));
+  const before = s.voice.spoken.length;
+  s.voice.command('dastak_cancel');
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  assert.equal(s.voice.hushes, 1);
+  // The line cut off is never finished, and nothing queued after it is said.
+  assert.deepEqual(s.voice.spoken.slice(before), [SAY.cancelled]);
+  for (const line of lines.slice(1)) assert.ok(!s.voice.spoken.includes(line), line);
   assert.equal(s.flow.screen.state, 'idle');
 });
 
