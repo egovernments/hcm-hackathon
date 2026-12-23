@@ -1,0 +1,153 @@
+{
+  "version": "2.0",
+  "config": {
+    "localization": {"service": "localization", "module": "test-reports"},
+    "personalData": {"maskUnlessAllowed": true, "mask": "****"},
+    "defaults": {
+      "access": {"visibility": "SYSTEM", "roles": ["*"], "minBoundaryLevel": null},
+      "output": {
+        "formats": ["XLSX", "CSV", "PDF"],
+        "rowLimits": {"PDF": {"rows": 10, "per": "file"}, "XLSX": {"rows": 100, "per": "sheet"}, "CSV": {"rows": 100, "per": "file"}},
+        "zipParts": true,
+        "fileNamePattern": "{templateCode}",
+        "timezone": "USER",
+        "locale": "USER"
+      },
+      "schedule": {"types": ["NOW", "DAILY"]},
+      "delivery": {"channels": ["IN_APP"]}
+    }
+  },
+  "campaignTypes": [{"code": "TYPE_A", "labelCode": "TEST_CAMPAIGN_TYPE_A"}],
+  "valueSets": {"yes_no": [{"value": "YES", "labelCode": "TEST_YES"}, {"value": "NO", "labelCode": "TEST_NO"}]},
+  "filters": {
+    "campaign": {"labelCode": "TEST_FILTER_CAMPAIGN", "type": "campaign", "required": true},
+    "boundary": {"labelCode": "TEST_FILTER_BOUNDARY", "type": "boundary"},
+    "visited": {"labelCode": "TEST_FILTER_VISITED", "type": "enum", "valueSet": "yes_no", "default": "YES"}
+  },
+  "columns": {
+    "boundary": {"labelCode": "TEST_COLUMN_BOUNDARY", "type": "string", "repeat": {"per": "boundary_level"}},
+    "holder_type": {"labelCode": "TEST_COLUMN_HOLDER_TYPE", "type": "string"},
+    "holder_name": {"labelCode": "TEST_COLUMN_HOLDER_NAME", "type": "string", "personalData": {"when": "holder_type", "is": "STAFF"}},
+    "person_name": {"labelCode": "TEST_COLUMN_PERSON_NAME", "type": "string", "personalData": true},
+    "visited": {"labelCode": "TEST_COLUMN_VISITED", "type": "enum", "valueSet": "yes_no"},
+    "target": {"labelCode": "TEST_COLUMN_TARGET", "type": "integer"},
+    "reached": {"labelCode": "TEST_COLUMN_REACHED", "type": "integer"},
+    "extra": {"labelCode": "TEST_COLUMN_EXTRA", "type": "integer"},
+    "share": {"labelCode": "TEST_COLUMN_SHARE", "type": "percent"}
+  },
+  "datasets": {
+    "visits": {
+      "labelCode": "TEST_DATASET_VISITS",
+      "store": "clickhouse",
+      "source": "test_db.visits",
+      "alias": "v",
+      "join": {"source": "test_db.people", "alias": "p", "on": ["tenant_id", "person_ref"]},
+      "tenantColumn": "v.tenant_id",
+      "campaignColumn": "v.campaign_id",
+      "boundaryColumns": {"boundary": ["v.level_one_code", "v.level_two_code"]},
+      "dateFields": {"visit": "v.visit_date"},
+      "cycleField": "v.cycle",
+      "defaultSort": [{"key": "target", "dir": "desc"}],
+      "columns": {
+        "holder_type": "v.holder_type",
+        "holder_name": {"lookup": "person.name", "ref": "v.holder_ref"},
+        "person_name": null,
+        "visited": "has(v.statuses, 'VISITED')",
+        "target": "v.target",
+        "reached": "sum(v.reached)",
+        "extra": "concat(toString(v.lat), ',', toString(v.lon))"
+      }
+    },
+    "computed": {
+      "labelCode": "TEST_DATASET_COMPUTED",
+      "store": "clickhouse",
+      "source": null,
+      "builder": "computed",
+      "tenantColumn": "tenant_id",
+      "campaignColumn": "campaign_id",
+      "boundaryColumns": {"boundary": null},
+      "dateFields": {},
+      "columns": {"target": "target"}
+    },
+    "pending": {
+      "labelCode": "TEST_DATASET_PENDING",
+      "store": "postgres",
+      "source": null,
+      "tenantColumn": "tenant_id",
+      "campaignColumn": "campaign_id",
+      "boundaryColumns": {"boundary": null},
+      "dateFields": {},
+      "columns": {"target": null}
+    }
+  },
+  "templates": [
+    {
+      "code": "VISITS_BASE",
+      "kind": "base",
+      "enabled": true,
+      "titleCode": "TEST_VISITS_BASE",
+      "descriptionCode": "TEST_VISITS_BASE_DESC",
+      "categoryCode": "TEST_CATEGORY",
+      "tagCodes": ["TEST_TAG"],
+      "campaignTypes": ["*"],
+      "dataset": "visits",
+      "filters": ["campaign", "boundary", {"key": "visited", "required": true}],
+      "sheets": [
+        {
+          "key": "summary",
+          "nameCode": "TEST_SHEET_SUMMARY",
+          "layout": "aggregate",
+          "groupBy": ["boundary"],
+          "columns": ["boundary", "target", "reached", "extra", "share"],
+          "measures": [{"key": "share", "op": "ratio", "of": [["reached", "extra"], "target"], "scale": 100}],
+          "sort": [{"key": "share", "dir": "asc"}]
+        }
+      ],
+      "logic": {"explainCode": "TEST_VISITS_LOGIC"},
+      "output": {"formats": ["XLSX", "CSV"]},
+      "alerts": [{"measure": "share", "op": "<", "value": 80}],
+      "insights": [{"measure": "share", "rules": ["trend"]}]
+    },
+    {
+      "code": "VISITS_PEOPLE",
+      "kind": "preset",
+      "extends": "VISITS_BASE",
+      "enabled": true,
+      "titleCode": "TEST_VISITS_PEOPLE",
+      "descriptionCode": "TEST_VISITS_PEOPLE_DESC",
+      "params": {"visited": "YES"},
+      "sheets": [
+        {"key": "people", "nameCode": "TEST_SHEET_PEOPLE", "layout": "list", "columns": ["boundary", {"key": "holder_type", "visible": false}, "holder_name", "person_name"]}
+      ],
+      "output": {"formats": ["CSV"], "zipParts": false},
+      "access": {"roles": ["ROLE_A"]},
+      "alerts": [],
+      "insights": []
+    },
+    {
+      "code": "VISITS_COMPUTED",
+      "kind": "preset",
+      "extends": "VISITS_BASE",
+      "enabled": true,
+      "titleCode": "TEST_VISITS_COMPUTED",
+      "descriptionCode": "TEST_VISITS_COMPUTED_DESC",
+      "dataset": "computed",
+      "sheets": [{"key": "data", "nameCode": "TEST_SHEET_DATA", "layout": "list", "columns": ["target"]}],
+      "alerts": [],
+      "insights": []
+    },
+    {
+      "code": "PENDING_BASE",
+      "kind": "base",
+      "enabled": false,
+      "titleCode": "TEST_PENDING_BASE",
+      "descriptionCode": "TEST_PENDING_BASE_DESC",
+      "categoryCode": "TEST_CATEGORY",
+      "campaignTypes": ["TYPE_A"],
+      "dataset": "pending",
+      "filters": ["campaign"],
+      "sheets": [{"key": "data", "nameCode": "TEST_SHEET_DATA", "layout": "pivot", "pivotBy": "cycle", "columns": ["target"]}],
+      "logic": {"explainCode": "TEST_PENDING_LOGIC"}
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+name: hcm-report-mock
+
+services:
+  prism:
+    image: stoplight/prism:5.14.2
+    command: ["mock", "-h", "0.0.0.0", "-p", "4010", "--errors", "--multiprocess=false", "/spec/report-service.yaml"]
+    volumes:
+      - ${SPEC_DIR:-../openapi}:/spec:ro
+    ports:
+      - "127.0.0.1:4010:4010"

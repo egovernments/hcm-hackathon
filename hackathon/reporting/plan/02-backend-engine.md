@@ -1,5 +1,7 @@
 # Backend 1: report engine
 
+> Superseded where they differ by `docs/DESIGN.md` and `docs/PLAN.md`: the audit log is in Postgres, not SQLite, and background jobs run in Airflow.
+
 Read `00-shared-context.md` first. You turn a report spec into permitted, correct results.
 
 | Stage | Do | Output | Done when | Needs |

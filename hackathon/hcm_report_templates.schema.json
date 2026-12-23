@@ -1,0 +1,364 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "hcm_report_templates.schema.json",
+  "title": "HCM report templates",
+  "type": "object",
+  "required": ["version", "config", "campaignTypes", "valueSets", "filters", "columns", "datasets", "templates"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {"const": "2.0"},
+    "config": {
+      "type": "object",
+      "required": ["localization", "personalData", "defaults"],
+      "properties": {
+        "localization": {"type": "object", "required": ["service", "module"]},
+        "personalData": {
+          "type": "object",
+          "required": ["maskUnlessAllowed", "mask"],
+          "properties": {"maskUnlessAllowed": {"type": "boolean"}, "mask": {"type": "string"}}
+        },
+        "excel": {"type": "object"},
+        "boundary": {"type": "object"},
+        "inheritance": {"type": "object"},
+        "defaults": {
+          "type": "object",
+          "required": ["access", "output", "schedule", "delivery"],
+          "additionalProperties": false,
+          "properties": {
+            "access": {"$ref": "#/$defs/access"},
+            "output": {"$ref": "#/$defs/output"},
+            "schedule": {"$ref": "#/$defs/schedule"},
+            "delivery": {"$ref": "#/$defs/delivery"}
+          }
+        }
+      }
+    },
+    "campaignTypes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["code", "labelCode"],
+        "additionalProperties": false,
+        "properties": {"code": {"$ref": "#/$defs/code"}, "labelCode": {"$ref": "#/$defs/code"}}
+      }
+    },
+    "valueSets": {
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/key"},
+      "additionalProperties": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "required": ["value", "labelCode"],
+          "additionalProperties": false,
+          "properties": {"value": {"type": "string"}, "labelCode": {"$ref": "#/$defs/code"}}
+        }
+      }
+    },
+    "filters": {
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/key"},
+      "additionalProperties": {
+        "type": "object",
+        "required": ["labelCode", "type"],
+        "additionalProperties": false,
+        "properties": {
+          "labelCode": {"$ref": "#/$defs/code"},
+          "type": {
+            "enum": ["campaign", "boundary", "boundary_level", "date_range", "cycle", "user", "facility", "checklist", "enum", "text", "integer"]
+          },
+          "required": {"type": "boolean"},
+          "multiple": {"type": "boolean"},
+          "default": {},
+          "valueSet": {"$ref": "#/$defs/key"},
+          "valuesFrom": {"$ref": "#/$defs/key"}
+        }
+      }
+    },
+    "columns": {
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/key"},
+      "additionalProperties": {
+        "type": "object",
+        "required": ["labelCode", "type"],
+        "additionalProperties": false,
+        "properties": {
+          "labelCode": {"$ref": "#/$defs/code"},
+          "type": {"enum": ["string", "integer", "decimal", "percent", "boolean", "date", "datetime", "enum", "list"]},
+          "personalData": {
+            "oneOf": [
+              {"type": "boolean"},
+              {
+                "type": "object",
+                "required": ["when", "is"],
+                "additionalProperties": false,
+                "properties": {"when": {"$ref": "#/$defs/key"}, "is": {"type": "string"}}
+              }
+            ]
+          },
+          "format": {"type": "string"},
+          "valueSet": {"$ref": "#/$defs/key"},
+          "valuesFrom": {"$ref": "#/$defs/key"},
+          "repeat": {
+            "type": "object",
+            "required": ["per"],
+            "properties": {
+              "per": {"enum": ["boundary_level", "cycle", "campaign_day", "checklist_question"]},
+              "placeholder": {"type": "string"},
+              "alsoPer": {"type": "string"},
+              "reasonPlaceholder": {"type": "string"},
+              "labelFrom": {"type": "string"},
+              "order": {"type": "string"}
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    "datasets": {
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/key"},
+      "additionalProperties": {
+        "type": "object",
+        "required": ["labelCode", "store", "source", "tenantColumn", "campaignColumn", "boundaryColumns", "dateFields", "columns"],
+        "additionalProperties": false,
+        "properties": {
+          "labelCode": {"$ref": "#/$defs/code"},
+          "store": {"enum": ["clickhouse", "postgres"]},
+          "source": {"type": ["string", "null"]},
+          "builder": {"$ref": "#/$defs/key"},
+          "alias": {"type": "string"},
+          "join": {
+            "type": "object",
+            "required": ["source", "alias", "on"],
+            "additionalProperties": false,
+            "properties": {
+              "source": {"type": "string"},
+              "alias": {"type": "string"},
+              "on": {"type": "array", "items": {"type": "string"}, "minItems": 1}
+            }
+          },
+          "tenantColumn": {"type": "string"},
+          "campaignColumn": {"type": "string"},
+          "boundaryColumns": {
+            "type": "object",
+            "required": ["boundary"],
+            "propertyNames": {"$ref": "#/$defs/key"},
+            "additionalProperties": {"type": ["array", "null"], "items": {"type": "string"}}
+          },
+          "dateFields": {"type": "object", "additionalProperties": {"type": "string"}},
+          "cycleField": {"type": "string"},
+          "defaultSort": {"$ref": "#/$defs/sort"},
+          "columns": {
+            "type": "object",
+            "propertyNames": {"$ref": "#/$defs/key"},
+            "additionalProperties": {
+              "oneOf": [
+                {"type": "null"},
+                {"type": "string"},
+                {
+                  "type": "object",
+                  "required": ["lookup", "ref"],
+                  "additionalProperties": false,
+                  "properties": {"lookup": {"type": "string"}, "ref": {"type": "string"}}
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "templates": {"type": "array", "items": {"$ref": "#/$defs/template"}}
+  },
+  "$defs": {
+    "key": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+    "code": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]*$"},
+    "sort": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["key", "dir"],
+        "additionalProperties": false,
+        "properties": {"key": {"$ref": "#/$defs/key"}, "dir": {"enum": ["asc", "desc"]}}
+      }
+    },
+    "access": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "visibility": {"enum": ["SYSTEM", "TEAM", "USER"]},
+        "roles": {"type": "array", "items": {"type": "string"}},
+        "minBoundaryLevel": {"type": ["integer", "null"], "minimum": 1}
+      }
+    },
+    "output": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "formats": {"type": "array", "minItems": 1, "items": {"enum": ["XLSX", "CSV", "PDF", "PARQUET"]}},
+        "rowLimits": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["rows", "per"],
+            "additionalProperties": false,
+            "properties": {"rows": {"type": "integer", "minimum": 1}, "per": {"enum": ["file", "sheet"]}}
+          }
+        },
+        "zipParts": {"type": "boolean"},
+        "fileNamePattern": {"type": "string"},
+        "timezone": {"type": "string"},
+        "locale": {"type": "string"}
+      }
+    },
+    "schedule": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "types": {"type": "array", "items": {"enum": ["NOW", "ONCE", "DAILY", "WEEKLY", "MONTHLY"]}}
+      }
+    },
+    "delivery": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "channels": {"type": "array", "items": {"enum": ["IN_APP", "EMAIL", "SMS", "WHATSAPP"]}}
+      }
+    },
+    "operand": {
+      "oneOf": [
+        {"$ref": "#/$defs/key"},
+        {"type": "number"},
+        {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/key"}}
+      ]
+    },
+    "sheet": {
+      "type": "object",
+      "required": ["key", "nameCode", "layout", "columns"],
+      "additionalProperties": false,
+      "properties": {
+        "key": {"$ref": "#/$defs/key"},
+        "nameCode": {"$ref": "#/$defs/code"},
+        "layout": {"enum": ["list", "aggregate", "pivot"]},
+        "groupBy": {"type": "array", "items": {"$ref": "#/$defs/key"}},
+        "pivotBy": {"enum": ["cycle", "campaign_day"]},
+        "splitBy": {"$ref": "#/$defs/key"},
+        "params": {"type": "object", "propertyNames": {"$ref": "#/$defs/key"}},
+        "columns": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "oneOf": [
+              {"$ref": "#/$defs/key"},
+              {
+                "type": "object",
+                "required": ["key"],
+                "additionalProperties": false,
+                "properties": {"key": {"$ref": "#/$defs/key"}, "visible": {"type": "boolean"}}
+              }
+            ]
+          }
+        },
+        "measures": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["key", "op", "of"],
+            "additionalProperties": false,
+            "properties": {
+              "key": {"$ref": "#/$defs/key"},
+              "op": {"enum": ["ratio", "sum", "diff"]},
+              "of": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/operand"}},
+              "scale": {"type": "number"}
+            }
+          }
+        },
+        "sort": {"$ref": "#/$defs/sort"}
+      }
+    },
+    "template": {
+      "type": "object",
+      "required": ["code", "kind", "enabled", "titleCode", "descriptionCode"],
+      "additionalProperties": false,
+      "properties": {
+        "code": {"$ref": "#/$defs/code"},
+        "kind": {"enum": ["base", "preset"]},
+        "extends": {"$ref": "#/$defs/code"},
+        "enabled": {"type": "boolean"},
+        "titleCode": {"$ref": "#/$defs/code"},
+        "descriptionCode": {"$ref": "#/$defs/code"},
+        "categoryCode": {"$ref": "#/$defs/code"},
+        "tagCodes": {"type": "array", "items": {"$ref": "#/$defs/code"}},
+        "campaignTypes": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "dataset": {"$ref": "#/$defs/key"},
+        "filters": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {"$ref": "#/$defs/key"},
+              {
+                "type": "object",
+                "required": ["key"],
+                "additionalProperties": false,
+                "properties": {
+                  "key": {"$ref": "#/$defs/key"},
+                  "required": {"type": "boolean"},
+                  "multiple": {"type": "boolean"},
+                  "mustCoverAll": {"type": "boolean"},
+                  "default": {},
+                  "role": {"type": "string"},
+                  "boundaryType": {"type": "string"},
+                  "minBoundaryType": {"type": "string"}
+                }
+              }
+            ]
+          }
+        },
+        "params": {"type": "object", "propertyNames": {"$ref": "#/$defs/key"}},
+        "sheets": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/sheet"}},
+        "logic": {
+          "type": "object",
+          "required": ["explainCode"],
+          "additionalProperties": false,
+          "properties": {"explainCode": {"$ref": "#/$defs/code"}}
+        },
+        "access": {"$ref": "#/$defs/access"},
+        "output": {"$ref": "#/$defs/output"},
+        "schedule": {"$ref": "#/$defs/schedule"},
+        "delivery": {"$ref": "#/$defs/delivery"},
+        "alerts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["measure", "op", "value"],
+            "additionalProperties": false,
+            "properties": {
+              "measure": {"$ref": "#/$defs/key"},
+              "op": {"enum": ["<", "<=", ">", ">=", "="]},
+              "value": {"type": "number"}
+            }
+          }
+        },
+        "insights": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["measure", "rules"],
+            "additionalProperties": false,
+            "properties": {
+              "measure": {"$ref": "#/$defs/key"},
+              "rules": {"type": "array", "minItems": 1, "items": {"enum": ["trend", "gap", "outlier"]}}
+            }
+          }
+        }
+      },
+      "if": {"properties": {"kind": {"const": "preset"}}},
+      "then": {"required": ["extends"]},
+      "else": {
+        "required": ["categoryCode", "campaignTypes", "dataset", "filters", "sheets", "logic"],
+        "not": {"required": ["extends"]}
+      }
+    }
+  }
+}

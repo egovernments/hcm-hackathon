@@ -3,6 +3,7 @@
 Ask for a campaign report in plain language. Get the table, the logic behind it, a short summary, and ways to share it.
 
 Status: stage 1 is running. To run and test it, see [backend/README.md](backend/README.md).
+To put it on the hackathon sandbox, see [DEPLOY.md](DEPLOY.md).
 
 | Your role | Read |
 | --- | --- |

@@ -1,0 +1,106 @@
+spring:
+  application:
+    name: report-service
+  jackson:
+    default-property-inclusion: non_null
+  datasource:
+    url: ${REPORT_DB_URL}
+    username: ${REPORT_DB_USER}
+    password: ${REPORT_DB_PASSWORD}
+    hikari:
+      maximum-pool-size: ${REPORT_DB_POOL_MAX:10}
+      minimum-idle: ${REPORT_DB_POOL_MIN_IDLE:2}
+
+server:
+  port: ${SERVER_PORT:8080}
+
+report:
+  api:
+    base-path: ${REPORT_API_BASE_PATH:/report-service/v1}
+    internal-base-path: ${REPORT_API_INTERNAL_BASE_PATH:/report-service-internal/v1}
+  internal:
+    credential: ${REPORT_INTERNAL_CREDENTIAL}
+  config:
+    templates-file: ${REPORT_CONFIG_TEMPLATES_FILE}
+    role-mapping-file: ${REPORT_CONFIG_ROLE_MAPPING_FILE}
+    limits-file: ${REPORT_CONFIG_LIMITS_FILE}
+    boundary-hierarchy-file: ${REPORT_CONFIG_BOUNDARY_HIERARCHY_FILE}
+  analytics:
+    host: ${REPORT_ANALYTICS_HOST}
+    port: ${REPORT_ANALYTICS_PORT}
+    secure: ${REPORT_ANALYTICS_SECURE:true}
+    database: ${REPORT_ANALYTICS_DATABASE}
+    username: ${REPORT_ANALYTICS_USERNAME}
+    password: ${REPORT_ANALYTICS_PASSWORD}
+    connect-timeout: ${REPORT_ANALYTICS_CONNECT_TIMEOUT:PT5S}
+    query-timeout: ${REPORT_ANALYTICS_QUERY_TIMEOUT:PT60S}
+    max-result-rows: ${REPORT_ANALYTICS_MAX_RESULT_ROWS:10000}
+    retries: ${REPORT_ANALYTICS_RETRIES:2}
+  scope:
+    staff-table: ${REPORT_SCOPE_STAFF_TABLE:project_staff_entity}
+    staff-user-column: ${REPORT_SCOPE_STAFF_USER_COLUMN:user_id}
+    project-table: ${REPORT_SCOPE_PROJECT_TABLE:project_entity}
+    hierarchy-table: ${REPORT_SCOPE_HIERARCHY_TABLE:dm_campaign_hierarchy}
+    assignment-fixture-file: ${REPORT_SCOPE_ASSIGNMENT_FIXTURE_FILE:}
+    allow-roleless-assignments: ${REPORT_SCOPE_ALLOW_ROLELESS_ASSIGNMENTS:false}
+    retry-after: ${REPORT_SCOPE_RETRY_AFTER:PT30S}
+    cache:
+      refresh-after: ${REPORT_SCOPE_CACHE_REFRESH_AFTER:PT5M}
+      lifetime: ${REPORT_SCOPE_CACHE_LIFETIME:PT1H}
+      max-entries: ${REPORT_SCOPE_CACHE_MAX_ENTRIES:10000}
+  notifications:
+    poll-seconds: ${REPORT_NOTIFICATIONS_POLL_SECONDS:60}
+  workflow:
+    base-url: ${REPORT_WORKFLOW_BASE_URL}
+    username: ${REPORT_WORKFLOW_USERNAME}
+    password: ${REPORT_WORKFLOW_PASSWORD}
+    token-lifetime: ${REPORT_WORKFLOW_TOKEN_LIFETIME:PT1H}
+    connect-timeout: ${REPORT_WORKFLOW_CONNECT_TIMEOUT:5s}
+    idle-timeout: ${REPORT_WORKFLOW_IDLE_TIMEOUT:30s}
+    retry:
+      attempts: ${REPORT_WORKFLOW_RETRY_ATTEMPTS:3}
+      initial-delay: ${REPORT_WORKFLOW_RETRY_INITIAL_DELAY:500ms}
+      multiplier: ${REPORT_WORKFLOW_RETRY_MULTIPLIER:2.0}
+    dags:
+      report-generate: ${REPORT_WORKFLOW_DAG_REPORT_GENERATE}
+      schedule-dispatch: ${REPORT_WORKFLOW_DAG_SCHEDULE_DISPATCH}
+  filestore:
+    adapter: ${REPORT_FILESTORE_ADAPTER:}
+    idle-timeout: ${REPORT_FILESTORE_IDLE_TIMEOUT:60s}
+    retry:
+      attempts: ${REPORT_FILESTORE_RETRY_ATTEMPTS:3}
+      initial-delay: ${REPORT_FILESTORE_RETRY_INITIAL_DELAY:500ms}
+      multiplier: ${REPORT_FILESTORE_RETRY_MULTIPLIER:2.0}
+    s3:
+      endpoint: ${REPORT_FILESTORE_S3_ENDPOINT:}
+      region: ${REPORT_FILESTORE_S3_REGION:}
+      bucket: ${REPORT_FILESTORE_S3_BUCKET:}
+      access-key: ${REPORT_FILESTORE_S3_ACCESS_KEY:}
+      secret-key: ${REPORT_FILESTORE_S3_SECRET_KEY:}
+      path-style: ${REPORT_FILESTORE_S3_PATH_STYLE:false}
+      key-prefix: ${REPORT_FILESTORE_S3_KEY_PREFIX:}
+      connect-timeout: ${REPORT_FILESTORE_S3_CONNECT_TIMEOUT:5s}
+    egov:
+      base-url: ${REPORT_FILESTORE_EGOV_BASE_URL:}
+      upload-path: ${REPORT_FILESTORE_EGOV_UPLOAD_PATH:/filestore/v1/files}
+      download-path: ${REPORT_FILESTORE_EGOV_DOWNLOAD_PATH:/filestore/v1/files/id}
+      module: ${REPORT_FILESTORE_EGOV_MODULE:report-service}
+      connect-timeout: ${REPORT_FILESTORE_EGOV_CONNECT_TIMEOUT:5s}
+  query:
+    default-timezone: ${REPORT_QUERY_DEFAULT_TIMEZONE:UTC}
+    max-slices: ${REPORT_QUERY_MAX_SLICES:200}
+    database-overrides: {}
+    tables:
+      individual: ${REPORT_QUERY_TABLES_INDIVIDUAL:analytics.stg_individual}
+      coverage-targets: ${REPORT_QUERY_TABLES_COVERAGE_TARGETS:analytics.dm_targets_base}
+      coverage-reached: ${REPORT_QUERY_TABLES_COVERAGE_REACHED:analytics.dm_smc_administered_by_beneficiary}
+      household-distribution: ${REPORT_QUERY_TABLES_HOUSEHOLD_DISTRIBUTION:unifyhack_workspace.rpt_household_distribution}
+      registration-cells: ${REPORT_QUERY_TABLES_REGISTRATION_CELLS:unifyhack_workspace.rpt_registration_location_cells}
+  export:
+    bytes-per-cell:
+      default: ${REPORT_EXPORT_BYTES_PER_CELL_DEFAULT:10}
+      csv: ${REPORT_EXPORT_BYTES_PER_CELL_CSV:12}
+      xlsx: ${REPORT_EXPORT_BYTES_PER_CELL_XLSX:8}
+      pdf: ${REPORT_EXPORT_BYTES_PER_CELL_PDF:30}
+    max-sheets-per-workbook: ${REPORT_EXPORT_MAX_SHEETS_PER_WORKBOOK:100}
+    temp-dir: ${REPORT_EXPORT_TEMP_DIR:${java.io.tmpdir}/report-service}
