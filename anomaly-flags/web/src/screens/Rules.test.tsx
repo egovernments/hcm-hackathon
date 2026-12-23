@@ -50,6 +50,28 @@ describe("Rules", () => {
     expect(api.calls.find((c) => c.method === "PUT")?.body).toEqual({ params: { radius_factor: 1.5, min_events: 2 } });
   });
 
+  it("confirms the save and its effect after the new version of the rule has loaded", async () => {
+    let saved = false;
+    show("manager", {
+      "GET /rules": () => ({
+        body: [
+          rule("GEOFENCE", saved ? { version: 2, severity: "HIGH" } : { version: 1 }),
+          rule("RATE", { name: "Too fast" }),
+        ],
+      }),
+      "PUT /rules/GEOFENCE": () => {
+        saved = true;
+        return { body: { before: {}, after: {}, effect: { created: 1, updated: 0, superseded: 2 } } };
+      },
+    });
+    const find = () => screen.findByRole("article", { name: "Out of area" });
+    await userEvent.selectOptions(within(await find()).getByLabelText("Severity"), "HIGH");
+    await userEvent.click(within(await find()).getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText("version 2")).toBeInTheDocument();
+    expect(within(await find()).getByRole("status")).toHaveTextContent("Saved. 1 new, 0 updated, 2 superseded.");
+    expect(screen.getAllByRole("status")).toHaveLength(1);
+  });
+
   it("keeps the Save button off until something changed, and Discard restores the values", async () => {
     show("manager");
     const card = await screen.findByRole("article", { name: "Out of area" });

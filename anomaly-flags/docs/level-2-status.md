@@ -76,8 +76,8 @@ later commits change documentation only).
 
 | What | Command | Result |
 |---|---|---|
-| Engine, API, security, privacy, atomicity, browser (branch `niramaya-level2`) | the same tests in four parallel parts | **600 tests: 599 passed, 1 failed** because it pins the response fields and `ai_available` was added; that test was updated and its file passes. Not re-run as a whole since |
-| React dashboard (branch `niramaya-level2`) | `npx vitest run` in `web` | **96 passed** |
+| Engine, API, security, privacy, atomicity, browser (branch `niramaya-level2`) | the same tests in four parallel parts | **600 passed, 0 failed** |
+| React dashboard (branch `niramaya-level2`) | `npx vitest run` in `web` | **97 passed** |
 | The same engine suite on `niramaya-final-release` | `python -m pytest tests -q -p no:cacheprovider` | **525 passed, 0 failed, 0 skipped**, 1 warning |
 | Data platform without databases | `python -m pytest tests -q -p no:cacheprovider` in `data-platform` | **689 passed, 137 skipped**, 0 failed |
 | Scripted demo flow (seed, replay, flag detail and investigation, rule change, dismissal, workflow to closure, metrics and feedback, cross-team 404, reset refused) | throwaway SQLite file in a temp folder, driven through the HTTP API | **14 of 14 checks passed**; the script is not part of the repository |
@@ -117,6 +117,8 @@ Still open:
 - **The reset deletes real rows** added to a database that is marked synthetic. The marker records who seeded the database,
   not what it holds now. Provenance is re-checked inside the reset transaction, but SQLite takes its write lock only at the
   first write, so another process could change the database in between (not tested).
+- **A reset while the replay clock is ticking can release the whole day at once.** The clock thread may read the old time just before
+  the reset and apply it just after, so all 13 flags appear immediately. Reproduced; resetting again clears it. Not fixed yet.
 - **The reset clears only the tables the app defines.** A table it does not know about keeps its rows. Such a table also makes
   a database count as "has records", so start-up keeps it and never seeds over it.
 - Concurrent start-ups of several processes can still fail (one wins and the others stop with a database error). Nothing

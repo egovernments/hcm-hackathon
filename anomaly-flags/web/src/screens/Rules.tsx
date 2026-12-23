@@ -162,9 +162,18 @@ function ParamsEditor({
   );
 }
 
-function RuleCard({ rule, canEdit, onSaved }: { rule: Rule; canEdit: boolean; onSaved: (r: RuleChange) => void }) {
+function RuleCard({
+  rule,
+  canEdit,
+  result,
+  onSaved,
+}: {
+  rule: Rule;
+  canEdit: boolean;
+  result: RuleChange | null;
+  onSaved: (r: RuleChange) => void;
+}) {
   const [draft, setDraft] = useState<Draft>(() => draftOf(rule));
-  const [result, setResult] = useState<RuleChange | null>(null);
   const action = useAction();
   const base = draftOf(rule);
   const dirty = !same(draft, base);
@@ -179,9 +188,7 @@ function RuleCard({ rule, canEdit, onSaved }: { rule: Rule; canEdit: boolean; on
       if (draft.severity !== base.severity) patch.severity = draft.severity;
       if (!same(draft.notify, base.notify)) patch.notify = draft.notify;
       if (!same(draft.params, base.params)) patch.params = draft.params;
-      const res = await api.updateRule(rule.id, patch);
-      setResult(res);
-      onSaved(res);
+      onSaved(await api.updateRule(rule.id, patch));
     });
 
   return (
@@ -310,6 +317,8 @@ export function Rules() {
   const { user } = useSession();
   const { refresh } = useLive();
   const [tick, setTick] = useState(0);
+  // Kept here because a saved rule has a new version, which replaces its card and everything the card remembers.
+  const [results, setResults] = useState<Record<string, RuleChange>>({});
   const rules = useLoad(() => api.rules(), [], tick);
   const log = useLoad(() => api.configLog(), [], tick);
   const canEdit = user?.role === "manager";
@@ -336,7 +345,9 @@ export function Rules() {
             key={`${r.id}-${r.version}`}
             rule={r}
             canEdit={canEdit}
-            onSaved={() => {
+            result={results[r.id] ?? null}
+            onSaved={(res) => {
+              setResults((all) => ({ ...all, [r.id]: res }));
               setTick((t) => t + 1);
               void refresh();
             }}
