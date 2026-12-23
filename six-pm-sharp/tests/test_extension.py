@@ -213,7 +213,8 @@ class RolesHttpTest(unittest.TestCase):
         s = replace(settings.load(env), host="127.0.0.1", port=0)
         main, camps = Days(Store(Path(d.name) / "s.sqlite"), RULES), Campaigns()
         camps.add("main", main)
-        camps.add("other", Days(Store(Path(d.name) / "o.sqlite"), RULES))
+        camps.add("other", Days(Store(Path(d.name) / "o.sqlite"), RULES, campaign=dict(key="other", name="Another campaign", type="SMC")))
+        camps.add("area-2", Days(Store(Path(d.name) / "a.sqlite"), RULES, campaign=dict(key="area-2", name="Sample campaign \u00b7 ward 2", type="SMC")), area="W_2")
         server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(s, RULES, main, sessions=Who(), campaigns=camps))
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.server_close)
@@ -285,6 +286,11 @@ class RolesHttpTest(unittest.TestCase):
             self.assertEqual(self.call(base, "GET", path, role=ds)[0], 200, path)
         self.assertEqual(self.call(base, "GET", "/api/campaigns?figures=0", role="SYSTEM_ADMINISTRATOR")[0], 200)
         self.assertEqual(self.call(base, "GET", "/api/c/main/days/2", role=hf)[0], 200)
+        # The areas of the same campaign are open to everyone signed in; the view of another area is still read only.
+        status, areas = self.call(base, "GET", "/api/areas", role=hf)
+        self.assertEqual((status, [a["slug"] for a in areas["campaigns"]]), (200, ["main", "area-2"]))
+        status, view = self.call(base, "GET", "/api/c/area-2/days/2", role=hf)
+        self.assertEqual((status, view["role"]), (200, "viewer"))
 
 
 if __name__ == "__main__":

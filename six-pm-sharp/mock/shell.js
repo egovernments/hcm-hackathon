@@ -36,7 +36,7 @@
   rail.append(camp, tree, more);
   // A campaign that runs in more than one health facility area: one list under the campaign's name to switch between them.
   // The data names an area by its boundary code, not by the facility, so the code is what is shown.
-  if (location.protocol.startsWith('http')) fetch(ROOT + 'api/campaigns').then((r) => r.ok ? r.json() : null).then((d) => {
+  if (location.protocol.startsWith('http')) fetch(ROOT + 'api/areas').then((r) => r.ok ? r.json() : null).then((d) => { // the areas of this campaign: everyone signed in may see and switch them
     const all = (d && d.campaigns) || [], key = (c) => (c.main ? '' : c.slug), root = (c) => String(c.name).split(' \u00b7 ')[0];
     const mine = all.find((c) => key(c) === CAMP), list = mine ? all.filter((c) => root(c) === root(mine)) : [];
     if (list.length < 2) return;

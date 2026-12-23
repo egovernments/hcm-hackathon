@@ -38,6 +38,7 @@ run these about a minute apart.
 |---|---|
 | `extend-flow.js` | `node extend-flow.js <base> out <logins> <planner> <viewer>` |
 | `types-flow.js` | `node types-flow.js <base> out <type> <other-campaign> <logins> <viewer> <administrator>` |
+| `areas-check.js` | `node areas-check.js <base> <logins> <viewer>` |
 | `recs-demo.js` | `node recs-demo.js <base> <logins> <planner> <viewer> check` |
 | `unsynced-demo.js` | `node unsynced-demo.js <base> <logins> <planner> check` |
 | `console-decide.js`, `console-nav.js`, `viewer-console.js` | `CONSOLE_URL=<console address> node console-nav.js <logins> <user> out` |

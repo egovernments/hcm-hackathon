@@ -227,8 +227,12 @@ def make_handler(settings: Settings, rules: dict, days: Days = None, sessions: S
                 days, path = (campaigns.get(one.group(1)) if campaigns else None), "/api" + one.group(2)
                 if days is None:
                     raise Refused("There is no campaign with this key.", 404)
-                if days is not main_days:
-                    self._wide()
+                if days is not main_days and one.group(1) not in {a["slug"] for a in campaigns.areas()}:
+                    self._wide()  # another area of the same campaign is open to everyone; another campaign is not
+            elif (method, path.rstrip("/")) == ("GET", "/api/areas"):
+                if campaigns is None:
+                    raise Refused("not found", 404)
+                return dict(campaigns=campaigns.areas())
             elif (method, path.rstrip("/")) == ("GET", "/api/campaigns"):
                 if campaigns is None:
                     raise Refused("not found", 404)

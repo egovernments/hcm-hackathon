@@ -28,6 +28,13 @@ class Campaigns:
     def of_types(self):
         return [d.campaign_of for d, _ in self.items.values()]
 
+    def areas(self):
+        """The health facility areas of the main campaign: the same campaign run in more than one area. Names and keys
+        only, so everyone who is signed in may read it, also the one who only sees the confirmed plan."""
+        rows = [dict(slug=slug, main=info["main"], name=days.campaign_of["name"], area=info.get("area")) for slug, (days, info) in self.items.items()]
+        root = rows[0]["name"].split(" \u00b7 ")[0] if rows else None
+        return [r for r in rows if r["name"].split(" \u00b7 ")[0] == root]
+
     def listing(self, with_figures=True):
         out = []
         for days, info in self.items.values():

@@ -44,6 +44,7 @@ docker run -p 8080:8080 six-pm-sharp
 | `GET /api/days/{day}/notices?to=`, `POST /api/days/{day}/notices/seen` | The notices written when a plan is confirmed: one for the health facility supervisor and one for each team |
 | `DELETE /api/days/{day}/own?key=` | Remove one of the supervisor's own recommendations |
 | `GET /api/practice`, `POST /api/practice/plan`, `/today`, `/next`, `/restart` | The practice campaign, with `PRACTICE_CAMPAIGN=1`: pick the situations before Day 1 and for a day (`{"situations": [...]}`), start the next day, start again ([../docs/practice-campaign.md](../docs/practice-campaign.md)) |
+| `GET /api/areas` | The health facility areas of the main campaign (keys and names only), for everyone signed in. Another area of the same campaign can be opened by the one who only sees the confirmed plan; another campaign cannot |
 | `/campaigns.html`, `GET /api/campaigns`, `/api/c/{campaign}/...` | The campaigns the service knows, and every route above for one of them |
 | `/rule-sets.html`, `GET /api/rules/types`, `PUT /api/rules/types/{type}` | The rule set of each campaign type. Only a user with one of `ADMIN_ROLES` can change one |
 | `GET /api/days/{day}/summary` | What went well, what went badly, what was decided and what is still open |
