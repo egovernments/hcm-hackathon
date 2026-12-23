@@ -23,7 +23,7 @@ Ask for a campaign report in plain words, check how each number was counted, cha
 - **Superset:** dashboards for each role, under the same access policy. Turning a dashboard into a report, and back, isn't in this copy yet.
 - **A report writer** that drafts by fixed rules and checks each sentence against the figures. A model can suggest wording; a person accepts or refuses it.
 
-How the parts fit: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). What our three earlier prototypes taught us: [docs/product/PROTOTYPES.md](docs/product/PROTOTYPES.md); their code is not here.
+How the parts fit: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The agentic AI layer: [docs/AGENTIC-LAYER.md](docs/AGENTIC-LAYER.md). What our three earlier prototypes taught us: [docs/product/PROTOTYPES.md](docs/product/PROTOTYPES.md); their code is not here.
 
 ## What you can run
 

@@ -7,7 +7,7 @@ Two ideas hold it together.
 ```mermaid
 flowchart LR
   P[Person] --> APP[App and console<br/>ui/app, ui/console]
-  APP --> CHAT[Chat<br/>not in this copy]
+  APP --> CHAT[Chat, see AGENTIC-LAYER.md<br/>engine not in this copy]
   APP --> SHARE[Share, schedule, audit<br/>services/share]
   APP --> EXP[PDF, Word, Excel, PowerPoint<br/>services/export]
   W[Report writer<br/>platform/writer] --> EXP
@@ -15,6 +15,8 @@ flowchart LR
   DATA --> LP[lenspack: approved measures]
   LP --> DB[(Campaign data)]
 ```
+
+How the chat and the report writer use AI: [AGENTIC-LAYER.md](AGENTIC-LAYER.md).
 
 **One access policy.** `platform/access/policy.yaml` is the only place where a role's rights are written. A compiler turns it into each tool's own settings. The same questions, asked as the same people, then check every tool.
 
