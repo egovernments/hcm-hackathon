@@ -80,7 +80,7 @@ every team.
 
 | Area | Points | Measured |
 |---|---|---|
-| Code quality | 20 | tests alongside code. The lint half is not scored until a linter actually runs and reports issues — a config file on its own is not code quality |
+| Code quality | 20 | tests alongside code. Assertion counts are published next to the file count so a suite's substance is visible, but are not scored — see below. The lint half is not scored until a linter actually runs and reports issues — a config file on its own is not code quality |
 | Builds | 15 | share of the team's own CI runs that pass. **Counted only when it helps you**: adopting CI can never lower your score |
 | Security & privacy | 20 | **10** for being clean — credentials are checked by **trivy**, run over the lines you added; personal data by pattern, because no scanner looks for Aadhaar or Indian mobile numbers. **10** for evidence you actually check: a dependency or secret scan running in CI (gitleaks, osv-scanner, pip-audit, trivy, semgrep…), or a written privacy note |
 | Reusability | 15 | a real call or import against an HCM/DIGIT service in your own code — a path containing "hcm" is not integration; settings externalised; no hardcoded environment URLs |
@@ -102,6 +102,20 @@ CRITICALs on a `Dockerfile.template` whose entire purpose is to keep secrets
 out of the image. Scoring raw severity would have handed the largest penalty
 in the event to the most careful handling of secrets in it. Treat them as a
 to-do list, not a verdict.
+
+**Assertions are counted, not scored.** The file count alone is a weak
+signal: one team has 23 test files holding 48 assertions between them, another
+has 23 holding 504. Both numbers are now published so a judge can see the
+difference. They are not scored, because scoring them means deciding which
+files are tests, and by filename alone that keeps being wrong -- `conftest.py`,
+`__init__.py`, `seed.sql`, a 112-line fakes module and a `.gitignore` all live
+under `tests/` and assert nothing by design. Penalising those would punish
+teams for structuring a suite well.
+
+**A named scanner is not a running scanner.** The scan half of Security now
+needs the team's own CI to have gone green, so a workflow that mentions
+gitleaks in a comment cannot score the same as one that runs it. A written
+privacy note still stands alone; it needs no CI.
 
 **The whole diff is measured.** The file list comes from git, not from
 GitHub's compare API, which returns at most 300 files — it was hiding 143 of

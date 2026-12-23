@@ -55,6 +55,11 @@ LOCKFILE = re.compile(r"(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|poetry\.l
 TEST = re.compile(r"(^|/)(test|tests|__tests__|spec)/|[._-](test|spec)\.[a-z]+$|"
                   r"Test[A-Z]\w*\.java$|\w+Test\.java$", re.I)
 DOC = re.compile(r"(readme|\.md$|openapi|swagger|\.ya?ml$)", re.I)
+# A file named like a test that asserts nothing is not a test. Counting
+# filenames gave one team full marks for 23 test files holding 48 assertions
+# between them, 14 of them empty, while a team with 504 assertions scored half.
+ASSERT = re.compile(r"\b(assert\w*|expect|should)\s*[\(.]|@Test\b|"
+                    r"\.(toBe|toEqual|toHaveBeenCalled|toMatch|toThrow)\s*\(", re.I)
 
 # Credentials. Deliberately narrow: a false accusation on a wall display is
 # worse than a missed one, and judges review every flag.
@@ -321,6 +326,13 @@ def score_team(slug, name, usecase):
     paths = " ".join(f["filename"] for f in authored)
 
     # 1. Code quality 20 — tests, and lint per 1,000 lines once a linter runs
+    # Assertions are counted and published but deliberately not scored. Scoring
+    # them meant deciding which files are tests, and by name alone that keeps
+    # being wrong: conftest.py, __init__.py, seed.sql, a 112-line fakes module
+    # and a .gitignore all sit under tests/ and assert nothing by design.
+    # Penalising those punishes teams for structuring a suite well.
+    asserts = sum(len(ASSERT.findall(l))
+                  for f in tests for l in added_lines(f.get("patch")))
     t_pts = min(10, round(10 * len(tests) / max(1, len(src)) * 3)) if src else 0
     if t_pts < 10:
         tips.append(("Add tests next to your code", 10 - t_pts))
@@ -329,9 +341,10 @@ def score_team(slug, name, usecase):
     # whether a file existed, not whether the code was clean, and handed a team
     # with one test file more than a team with thirteen.
     areas["code_quality"] = {"max": 10, "score": t_pts,
-                             "note": f"{len(tests)} test files "
+                             "note": f"{len(tests)} test files, {asserts} assertions "
                                      f"({len(tests)}:{len(src)} test-to-source); "
-                                     f"lint not scored yet"}
+                                     f"lint not scored yet",
+                             "tests": len(tests), "assertions": asserts}
 
     # 2. Builds 15 — share of the team's own CI runs that pass
     wr = gh(f"repos/{REPO}/actions/runs?branch={slug}&per_page=20", {}) or {}
@@ -358,12 +371,22 @@ def score_team(slug, name, usecase):
                             r"owasp)")
     wf = [f for f in authored if "/.github/workflows/" in f["filename"]
                               or f["filename"].startswith(".github/workflows/")]
-    scans = any(scan_words.search("\n".join(added_lines(f.get("patch")))) for f in wf) \
-            or any(re.search(r"(?i)(security|privacy|threat)", f["filename"])
-                   and DOC.search(f["filename"]) for f in authored)
+    # Naming a scanner in a workflow file is not running one. The credit now
+    # needs the team's own CI to have gone green at least once, so a TODO
+    # comment mentioning gitleaks cannot score the same as a scan that runs.
+    # A written privacy note still stands on its own -- it needs no CI.
+    declared = any(scan_words.search("\n".join(added_lines(f.get("patch")))) for f in wf)
+    green = any(r.get("conclusion") == "success" for r in team_runs)
+    note = any(re.search(r"(?i)(security|privacy|threat)", f["filename"])
+               and DOC.search(f["filename"]) for f in authored)
+    scans = (declared and green) or note
     if scans:
         sec += 10
-        sn.append("runs a dependency or secret scan")
+        sn.append("privacy note" if note and not (declared and green)
+                  else "runs a dependency or secret scan")
+    elif declared:
+        sn.append("declares a scan but its workflow has not gone green yet")
+        tips.append(("Get your scanning workflow passing in CI", 10))
     else:
         sn.append("no dependency or secret scan yet")
         tips.append(("Run a dependency or secret scan in CI (gitleaks, "
