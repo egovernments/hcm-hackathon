@@ -7,16 +7,18 @@ live and end-of-day views, and the coverage map. The page is
 **Programme rule: no photo, video or audio is stored.** A photo leaves
 behind a SHA-256 and, for the doorway, a 64-bit dHash. Neither can be turned
 back into an image. No names, no transcript and no refusal words are kept
-here either: a child is a position in the household list, and a refusal or a
-skip keeps only "a reason was given: yes or no".
+here either: a child is a position in the household list with its age band
+(not its age), a refusal or a skip keeps only "a reason was given: yes or
+no", and the SOP check keeps step ids, not the wording.
 
 | File | What it does |
 |---|---|
-| `config.ts` | Loads and checks `config/supervisor-flags.json`: rules, thresholds, words, daily targets, worker phones, map area. |
-| `evidence.ts` | Builds the evidence for one visit: GPS and accuracy, start, end and minutes, dHash and SHA-256, caregiver's voice, scenario, child outcomes, pack seen, SOP check, breaches. |
+| `config.ts` | Loads and checks `config/supervisor-flags.json`: rules, thresholds, the four plain parts of each flag, daily targets, worker phones, map area. |
+| `campaign.ts` | Reads age bands, products and SOP step ids from the tenant config the brain uses. Read only: the brain is not changed. |
+| `evidence.ts` | Builds the evidence for one visit: GPS and accuracy, start, end and minutes, dHash and SHA-256, caregiver's voice, scenario, child outcomes with age band and products due and given, pack seen, SOP step ids, breaches. |
 | `store.ts` | `visit_evidence` table in Dastak's SQLite file, one row per visit, merged across analyse, confirm and skip. |
 | `record.ts` | The three hooks `server/visit/route.ts` calls. They never fail or slow a visit. |
-| `flags.ts` | The nine flags, each driven by config. |
+| `flags.ts` | The eleven flags, each driven by config. |
 | `geo.ts` | Distances in metres; point-to-building distance. |
 | `buildings.ts` | Building footprints from Overpass, with `config/supervisor-buildings.geojson` as the fallback. |
 | `report.ts` | The live list, counts against targets, the revisit list, missed buildings and the map data. |
@@ -36,20 +38,55 @@ was analysed and then cancelled is counted as "analysed but never filed".
 ## The flags
 
 All in `config/supervisor-flags.json` under `rules`. Each has `enabled`,
-`severity` (`critical` or `warning`), `words` with `{placeholders}`, and its
-threshold.
+`severity` (`critical` or `warning`), its threshold, and four plain parts
+written for a reader who never saw the system, with `{placeholders}`:
+
+| Part | Says | Shown on |
+|---|---|---|
+| `words` | What happened | Live card, revisit list |
+| `why` | Why it matters | Live card |
+| `now` | What to do during the day | Live card |
+| `later` | What to do if it is not sorted today | Revisit list |
+
+A child is "child 2 (3-11 months)": its number in the household and its age
+band. Never a name.
 
 | Code | Fires when | Default |
 |---|---|---|
+| `sick_child_dosed` | The brain's existing `sick child dosed` breach, once per sick child dosed | **critical** |
 | `short_visit` | A visit (not a skip) took less than `minMinutes` | 2 min, **critical** |
-| `poor_gps` | Accuracy worse than `maxAccuracyM` | 30 m |
-| `no_caregiver_voice` | Nobody but the worker was heard (see below) | |
+| `wrong_pack` | A dosed child's pack names a product, and it is not the one for the child's age band | **critical** |
 | `no_pack_seen` | A child marked delivered with no `packGiven` | |
+| `key_message_missed` | A child was dosed and the brain's SOP check has one of the `messages` step ids as `missed` | |
+| `no_caregiver_voice` | Nobody but the worker was heard (see below) | |
 | `doorway_reused` | Doorway dHash within `maxHammingDistance` bits of another visit's, in `lookbackDays` | 6 bits, 7 days |
 | `visits_too_close` | Another filed door on the same day within `minDistanceM` | 10 m |
-| `sick_child_dosed` | The brain's existing `sick child dosed` breach | **critical** |
-| `refusal_no_reason` | A child refused with no reason recorded | |
+| `poor_gps` | Accuracy worse than `maxAccuracyM` | 30 m |
+| `refusal_no_reason` | A child refused with no reason recorded (once per visit) | |
 | `skip_no_reason` | A skip with no spoken reason | |
+
+`possiblyMissed` holds the same parts (no `now`) for a building with no door
+near it, and `skipped` the words for a skip that gave its reason: neither is
+a flag, but both go on the revisit list.
+
+### Wrong pack and key messages
+
+Both come from the brain's existing result; its prompt, schema and
+`contracts/` are unchanged.
+
+- **Wrong pack**: the age (`individuals[i].age`, years) is rounded to whole
+  months and matched to `campaign.ageBands`, the same way the brain's own
+  wrong-pack reminder does. The pack given (`DeliveryLine.packGiven`) counts
+  only when it is exactly a product name: "spaq" alone names neither, so it
+  is never a wrong pack. Evidence keeps the band id and its months, the
+  product due and the product given; never the age.
+- **Key messages**: only the three step ids under
+  `rules.key_message_missed.messages` count: `normal.handover` (days 2 and 3
+  at home), `normal.msg_vomiting` and `normal.msg_fever`. `partial` is not
+  missed. No other missed SOP item is a flag. The brain's `sop[].item` is
+  matched to its step id through the SOP file, and only the id is stored.
+  Rows written before this change kept the wording instead, so they never
+  raise this flag.
 
 Revisits (`householdId` set) are not compared for the doorway or distance
 flags: they are the same door by design.
@@ -90,9 +127,23 @@ file.
 
 ## Status
 
-Done: evidence at analyse, confirm and skip; nine flags; live, end of day and
-map views; passcode. Tried end to end on 23 Dec 2026 with the fixture HCM
-client and synthetic visits in headless Chrome.
+Done: evidence at analyse, confirm and skip; eleven flags, each with what
+happened, why, do now and if not sorted today; live, end of day and map
+views; passcode. Tried end to end on 23 Dec 2026 with the fixture HCM client
+and synthetic visits in headless Chrome.
+
+## Map area: HCM has no boundary shape
+
+Checked on 23 Dec 2026 against the sandbox, read only:
+`POST /boundary-service/boundary/_search?tenantId=kb&codes=…` returns the
+campaign boundary `IN_KA_001_001_001_0001` ("Koramangala Community 1") with
+**`geometry: null`**, and so does every boundary above it
+(`boundary-relationships/_search`, hierarchy `ADMIN`: INA > IN_KA >
+IN_KA_001 > IN_KA_001_001 > IN_KA_001_001_001 > IN_KA_001_001_001_0001).
+Hierarchy `MICROPLAN` does not exist, `boundary-hierarchy-definition/_search`
+answers 401 to this user, and `egov-location` is not routed (404). So the
+Overpass query and the missed-building count still use `map.bbox`. If HCM
+gains a shape, it can replace the box for both.
 
 ## Known issues
 
@@ -106,6 +157,10 @@ client and synthetic visits in headless Chrome.
   always comes from the answers. The speaker path is ready for when it does.
 - **"Pack seen" is `packGiven`**, which the brain sets when the pack is
   *heard or seen*, not only seen.
+- **The medical wording** of `sick_child_dosed` and `wrong_pack` (why, do
+  now, later) has not been checked against the WHO SMC field guide yet.
+- **The age shown is the band**, "3-11 months", not the child's months,
+  because evidence keeps only the band.
 - **Lost on redeploy**, like everything else in the SQLite file
   (`server/db/NOTES.md`).
 - **The public Overpass server is unreliable**: it returned HTTP 502 during

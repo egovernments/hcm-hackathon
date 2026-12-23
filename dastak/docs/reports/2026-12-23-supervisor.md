@@ -89,7 +89,63 @@ These are also listed in `server/supervisor/NOTES.md`.
 8. **The lock-out is counted per address, in memory.** Behind a proxy without
    `trust proxy`, all users share one address and one lock-out.
 
+## Second pass: plain wording, two new flags, map (later on 23 Dec)
+
+Asked before merge. First merged the latest `dastak` into `dastak-supervisor`
+(the HCM check page and the voice fix). `server/index.ts` had one conflict:
+both mounts are kept, the supervisor's first, then the HCM check's.
+`.env.example` merged by itself and keeps both `SUPERVISOR_PASSCODE` and
+`CHECK_PASSWORD`. After the merge `npm test` runs 284 tests: 282 pass and the
+2 live tests skip. 63 of them are the supervisor's (8 more than before).
+
+| # | Asked | Done |
+| --- | --- | --- |
+| 1 | Plain wording and an action for every flag | Each rule in `config/supervisor-flags.json` has `words` (what happened), `why`, `now` and `later`, in the wording given. Live cards show what happened, "Why it matters" and "Do now". The revisit list shows "What happened" and "If not sorted today". Possibly missed buildings and skips that gave a reason take their wording from config too. A child is "child 2 (3-11 months)". The config check refuses a rule with an empty part. |
+| 2 | Two new flags from the brain's existing result | `wrong_pack` (critical) and `key_message_missed` (warning). The facts come from `individuals[].age`, `delivery[].packGiven` and `sop[]`, matched against the tenant's own age bands, products and SOP step ids (`server/supervisor/campaign.ts`, read only). Evidence stores the band, the products due and given, and the step ids. It never stores the age, names or wording. Only the three SOP steps named in config count as key messages. The brain's prompt and schema, and `contracts/`, are unchanged. |
+| 3 | Map area from HCM (time-boxed to 30 min) | **HCM has no shape.** `boundary-service/boundary/_search` returns `IN_KA_001_001_001_0001` ("Koramangala Community 1") with `geometry: null`, and every parent up to `INA` is the same. Hierarchy `MICROPLAN` does not exist, the hierarchy definition answers 401, and `egov-location` is not routed. So `map.bbox` stays. Took about 10 minutes. Details are in `server/supervisor/NOTES.md`. |
+| 4 | Map opens on the day's doors | The map is fitted to the day's doors with 48 px padding, at most zoom 18. With no doors it falls back to `map.center`. |
+
+Two calls made along the way:
+
+- **The age shown is the band, not the months.** The brief's example reads
+  "child 2 (10 months)". It also says to store only the band, so the page
+  shows "child 2 (3-11 months)".
+- **"Days 2 and 3 at home" is an SOP action, not a message.** Its id is
+  `normal.handover`, "Hand over the tablets for days 2 and 3". It is counted
+  as one of the three key messages all the same.
+
+Other choices:
+
+- `refusal_no_reason` now fires once per visit, not once per child, because
+  the new words are about the family.
+- `key_message_missed` fires only where a child was dosed: all three messages
+  are about the dose.
+- A wrong pack counts only when the pack names a product exactly. "spaq"
+  alone names neither product, which matches the brain's own wrong-pack
+  reminder.
+- On the revisit list, possibly missed buildings now come as one group: the
+  wording once, then the buildings. The first version repeated the same two
+  lines for 20 buildings.
+
+> **Medical wording needs a check against the WHO SMC field guide before
+> real use:** `sick_child_dosed` and `wrong_pack`, both "why", "do now" and
+> "if not sorted today". The words are as given in the brief, and nobody has
+> checked them against the guide yet.
+
+Checked end to end, as before, with 9 synthetic doors filed through the real
+routes. These include a 10-month-old given SPAQ 2, and a visit that missed the
+days 2 and 3 and vomiting messages plus "do not share", which correctly did
+not count. Headless Chrome screenshots were taken of the sign-in page, Live,
+End of day and Map. Overpass answered live this time: 1,055 buildings came out
+as possibly missed, and 173 of them are near the route.
+
+Out of scope, as asked: the worker id (a visit-flow change), skip timing (a
+contracts change), and moving the wire types into `contracts/`.
+
 ## Open questions for Tahera
+
+- **Check the medical wording** of `sick_child_dosed` and `wrong_pack` against
+  the WHO guide, or name who should.
 
 - **Move the supervisor wire types into `contracts/`?** They live in `server/supervisor/`
   for now and are mirrored in `web/supervisor/view.ts`.
