@@ -123,3 +123,15 @@ def test_the_deploy_file_is_ignored_by_git_and_its_example_holds_only_placeholde
     assert set(example) <= set(read_defaults())
     assert example["DATABASE_TENANTS"] == '{"<tenant>": "<schema>"}'
     assert example["ACCESS_HOME_TENANT"].startswith("<") and "HCM_URL" not in example
+
+
+def test_the_image_makes_its_settings_files_readable_to_the_user_it_runs_as():
+    """A deploy.env written with an owner-only mode kept that mode in the image, and the
+    service, which does not run as root, could not start."""
+    steps = (ROOT / "Dockerfile").read_text().splitlines()
+    copy = next(i for i, line in enumerate(steps) if line.startswith("COPY defaults.env"))
+    readable = next(
+        i for i, line in enumerate(steps) if line.startswith("RUN chmod 644 /srv/*.env")
+    )
+    runs_as = next(i for i, line in enumerate(steps) if line.startswith("USER "))
+    assert copy < readable < runs_as

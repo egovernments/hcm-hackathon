@@ -6,6 +6,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # deploy.env is optional: the pattern copies it when it is there and nothing when it is not.
 COPY defaults.env deploy.en[v] ./
+# The service does not run as root. A settings file copied in with an owner-only mode would
+# stop it starting, so both are made readable; neither holds a secret.
+RUN chmod 644 /srv/*.env
 COPY app ./app
 COPY seed ./seed
 
