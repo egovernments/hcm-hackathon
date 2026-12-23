@@ -53,8 +53,8 @@ async function limits(facilities, { stock = [] } = {}) {
 }
 const C1 = "Cycle 1", C3 = "Cycle 3";
 
-test("coverage that fell by 11 points is a problem, by 9 points isn't", async () => assert.deepEqual(await limits([["Eleven", C1, 90, 100, 90, 0], ["Eleven", C3, 79, 100, 79, 0], ["Nine", C1, 90, 100, 90, 0], ["Nine", C3, 81, 100, 81, 0]]),
-  ["Eleven district | Falling coverage | From 90% of target in cycle 1 to 79% in cycle 3 | Known after the last cycle | Still there at the end"]));
+test("coverage that fell by exactly 10 points is a problem, by 9.99 points isn't", async () => assert.deepEqual(await limits([["Ten", C1, 9000, 10000, 9000, 0], ["Ten", C3, 8000, 10000, 8000, 0], ["Less", C1, 9000, 10000, 9000, 0], ["Less", C3, 8001, 10000, 8001, 0]]),
+  ["Ten district | Falling coverage | From 90% of target in cycle 1 to 80% in cycle 3 | Known after the last cycle | Still there at the end"]));
 
 test("70% of the target isn't low, 69% is", async () => assert.deepEqual(await limits([["Under", C1, 69, 100, 69, 0], ["At", C1, 70, 100, 70, 0]]), ["Under district | Low coverage | Reached 69% of target (69 of 100) | Day 03 | Still there at the end"]));
 
