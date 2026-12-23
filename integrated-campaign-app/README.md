@@ -41,6 +41,15 @@ DIGIT_HOST=https://your-environment VITE_TENANT_ID=your-tenant npm run dev
 
 The demo server builds its projects with project-factory's own `integratedCampaignUtils.ts`.
 
+## Files
+
+| Path | Role |
+|---|---|
+| `src/domain.js` | Rules only: tasks of a boundary, dates, eligibility, doses. Tested in `test/` |
+| `src/api.js` | Calls to the DIGIT services |
+| `src/App.jsx`, `src/screens/`, `src/ui.jsx` | Screens |
+| `mock/campaign.js`, `mock/server.js` | Demo campaign, and the server that answers instead of DIGIT |
+
 ## What is saved
 
 | Step | Service call |
@@ -51,7 +60,9 @@ The demo server builds its projects with project-factory's own `integratedCampai
 ## Checks
 
 ```bash
+npm run lint
 npm test           # rules: boundary subset, dates, eligibility, doses
+npm run build
 npm run e2e        # drives the running demo in Chrome; restart `npm run dev` before each run
 ```
 
