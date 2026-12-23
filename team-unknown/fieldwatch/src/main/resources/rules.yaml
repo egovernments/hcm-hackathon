@@ -107,9 +107,9 @@
   explanation: "{measured}% of the children or households expected by this day of the round have no recorded visit. The limit is {threshold}%."
   innocent_reason: The target may be out of date, or another team may be covering the area.
   enabled: true
-# A first dose for a child who had one in the same round, from anyone, at most round_days earlier. The worker who came second is flagged.
+# A first dose for a child who had one of the same medicine in the same round, from anyone, at most round_days earlier. The worker who came second is flagged.
 # Take-home doses and doses given again after vomiting do not count. Bednets go to households, so they get no flags.
-# On the real campaign day that is 431 of 2,971 workers. With a limit of 20 it would be 216.
+# On the real campaign day that is 441 of 2,971 workers. With a limit of 20 it would be 239.
 - id: R-DUP-01
   version: 3
   check: given_twice

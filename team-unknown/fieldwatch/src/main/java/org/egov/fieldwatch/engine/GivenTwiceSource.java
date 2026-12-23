@@ -8,7 +8,8 @@ import org.egov.fieldwatch.config.TuningProperties;
 import org.springframework.stereotype.Component;
 
 /**
- * Children who got a first dose on the campaign day although they already had one in the same round, from anyone.
+ * Children who got a first dose on the campaign day although they already had one of the same medicine in the same round, from anyone.
+ * Two strengths are the same medicine. Zinc or vitamins next to the malaria medicine are not.
  * Later doses of a course and doses given again after vomiting are normal. A campaign for households, such as bednets, has no such children.
  */
 @Component
@@ -32,10 +33,14 @@ public class GivenTwiceSource {
                    AND NOT coalesce(jsonb_path_exists(t.additionaldetails, '$.fields[*] ? (@.key like_regex "^taskType$" flag "i" && @.value == "REDOSE"
                        || @.key like_regex "^readministered$" flag "i" && (@.value == "true" || @.value == true))'), false) AS first""";
 
+    private static final String MEDICINES = """
+            SELECT coalesce(v.productid, r.productvariantid) FROM task_resource r LEFT JOIN product_variant v ON v.id = r.productvariantid
+            WHERE r.taskid = %s AND r.isdeleted IS NOT TRUE""";
+
     private static final String SQL = """
             WITH today AS MATERIALIZED (
                 SELECT t.*, about.round FROM unnest(:accounts) AS account(id) CROSS JOIN LATERAL (
-                    SELECT clientcreatedby AS worker, projectbeneficiaryclientreferenceid AS child, projectid, clientcreatedtime AS given_at,
+                    SELECT id, clientcreatedby AS worker, projectbeneficiaryclientreferenceid AS child, projectid, clientcreatedtime AS given_at,
                            createdtime AS arrived_at, additionaldetails
                     FROM project_task
                     WHERE tenantid = :tenant AND createdby = account.id
@@ -57,9 +62,11 @@ public class GivenTwiceSource {
                   AND t.clientcreatedtime < c.given_at AND t.clientcreatedtime >= c.given_at - :round_length::bigint
                   AND t.createdtime >= t.clientcreatedtime AND t.createdtime <= :replay_end
                   AND about.first AND about.round IS NOT DISTINCT FROM c.round
+                  AND EXISTS ({medicines_now} INTERSECT {medicines_before})
                 ORDER BY t.clientcreatedtime DESC LIMIT 1) AS before
             ORDER BY c.worker, c.child, c.given_at
-            """.replace("{details}", DETAILS).replace("{worker}", HcmDatabase.hashed("c.worker", "W"))
+            """.replace("{details}", DETAILS).replace("{medicines_now}", MEDICINES.formatted("c.id")).replace("{medicines_before}", MEDICINES.formatted("t.id"))
+            .replace("{worker}", HcmDatabase.hashed("c.worker", "W"))
             .replace("{first_worker}", HcmDatabase.hashed("before.worker", "W"));
 
     private final HcmDatabase hcm;

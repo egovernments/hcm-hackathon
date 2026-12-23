@@ -37,9 +37,12 @@ class GivenTwiceSourceTest {
                 CREATE TABLE aa.eg_cm_campaign_details (tenantid text, campaignnumber text, projectid text, hierarchytype text);
                 CREATE TABLE aa.project (id text, tenantid text, projecthierarchy text, additionaldetails jsonb);
                 CREATE TABLE aa.project_address (projectid text, boundary text);
-                CREATE TABLE aa.project_task (tenantid text, projectid text, status text, clientcreatedby text, projectbeneficiaryclientreferenceid text,
+                CREATE TABLE aa.project_task (id text, tenantid text, projectid text, status text, clientcreatedby text, projectbeneficiaryclientreferenceid text,
                     clientcreatedtime bigint, createdtime bigint, additionaldetails jsonb,
                     createdby text GENERATED ALWAYS AS (clientcreatedby) STORED);
+                CREATE TABLE aa.task_resource (taskid text, productvariantid text, isdeleted boolean);
+                CREATE TABLE aa.product_variant (id text, productid text);
+                INSERT INTO aa.product_variant VALUES ('SPAQ1', 'SPAQ'), ('SPAQ2', 'SPAQ'), ('ORS', 'ZINC');
                 INSERT INTO boundary_relationship VALUES ('aa', 'ADMIN', 'v1', 'c|s1|d1|b1');
                 INSERT INTO aa.eg_cm_campaign_details VALUES ('aa', 'CMP-1', 'root', 'ADMIN'), ('aa', 'CMP-2', 'root2', 'ADMIN');
                 INSERT INTO aa.project VALUES ('root', 'aa', NULL, '{"projectType": {"beneficiaryType": "INDIVIDUAL"}}'),
@@ -54,7 +57,7 @@ class GivenTwiceSourceTest {
 
     @AfterEach
     void empty() {
-        admin.sql("TRUNCATE aa.project_task").update();
+        admin.sql("TRUNCATE aa.project_task, aa.task_resource").update();
         admin.sql("UPDATE aa.project SET additionaldetails = '{\"projectType\": {\"beneficiaryType\": \"INDIVIDUAL\"}}' WHERE id = 'root'").update();
     }
 
@@ -79,8 +82,15 @@ class GivenTwiceSourceTest {
 
     private static void dose(String child, String worker, String phoneTime, String project, String status, String... fields) {
         long at = at(phoneTime).toEpochMilli();
-        admin.sql("INSERT INTO aa.project_task VALUES ('aa', ?, ?, ?, ?, ?, ?, ?::jsonb)")
-                .params(project, status, worker, child, at, at + 7_200_000, "{\"fields\": [" + String.join(",", fields) + "]}").update();
+        String task = "t-" + ++records;
+        admin.sql("INSERT INTO aa.project_task VALUES (?, 'aa', ?, ?, ?, ?, ?, ?, ?::jsonb)")
+                .params(task, project, status, worker, child, at, at + 7_200_000, "{\"fields\": [" + String.join(",", fields) + "]}").update();
+        admin.sql("INSERT INTO aa.task_resource VALUES (?, 'SPAQ1', false)").param(task).update();
+    }
+
+    /** The newest record gave this instead. */
+    private static void instead(String medicine) {
+        admin.sql("UPDATE aa.task_resource SET productvariantid = ? WHERE taskid = ?").params(medicine, "t-" + records).update();
     }
 
     private static List<SecondDose> read() {
@@ -139,6 +149,23 @@ class GivenTwiceSourceTest {
         dose("yesterday", "w1", "2026-01-13T12:00");
         dose("yesterday", "w2", "2026-01-14T12:00");
         assertThat(read()).isEmpty();
+    }
+
+    @Test
+    void theMedicineHasToBeTheSame() {
+        dose("zinc right after", "w1", MORNING);
+        dose("zinc right after", "w1", "2026-01-15T08:01");
+        instead("ORS");
+        dose("unknown to HCM", "w1", MORNING);
+        dose("unknown to HCM", "w1", NOON);
+        instead("NEW");
+        assertThat(read()).isEmpty();
+        dose("other strength", "w1", MORNING);
+        dose("other strength", "w1", "2026-01-15T08:01");
+        instead("ORS");
+        dose("other strength", "w2", NOON);
+        instead("SPAQ2");
+        assertThat(read()).singleElement().satisfies(d -> assertThat(d.firstAt()).isEqualTo(at(MORNING)));
     }
 
     @Test

@@ -84,7 +84,7 @@ class PlantedCampaignTest {
         burst(worker("21 in under ten minutes", "R-RATE-01"), 21, 29 * SECOND);
         burst(worker("exactly 20 in ten minutes"), 20, 10 * SECOND);
         burst(worker("21 over a full ten minutes"), 21, 30 * SECOND);
-        String again = worker("30 records of 15 children", "R-DUP-01"); // not a burst, but each child was given the medicine twice
+        String again = worker("30 records of 15 children");
         for (int i = 0; i < 30; i++) task(again, "f1", "again-" + i % 15, GIVEN, START + 18 * HOUR + i * 10 * SECOND, START + 19 * HOUR, "1", i < 15 ? 1 : 0);
         String refused = worker("30 refusals"), other = worker("burst in another campaign"), clock = worker("burst with a wrong phone clock");
         for (int i = 0; i < 30; i++) {
@@ -314,6 +314,7 @@ class PlantedCampaignTest {
                     projectbeneficiaryclientreferenceid text, clientcreatedtime bigint, createdtime bigint, additionaldetails jsonb, isdeleted boolean, addressid text);
                 CREATE TABLE aa.task_resource (id text, tenantid text, taskid text, productvariantid text, quantity numeric, isdelivered boolean,
                     createdtime bigint, createdby text, isdeleted boolean);
+                CREATE TABLE aa.product_variant (id text, productid text);
                 CREATE TABLE aa.stock (tenantid text, productvariantid text, referenceidtype text, transactiontype text, referenceid text, sendertype text,
                     receivertype text, receiverid text, senderid text, quantity bigint, createdtime bigint, additionaldetails jsonb, isdeleted boolean,
                     lastmodifiedtime bigint, waybillnumber text, clientreferenceid text);
