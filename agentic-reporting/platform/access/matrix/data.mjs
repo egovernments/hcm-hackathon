@@ -1,5 +1,5 @@
 // The running data service (8535), asked directly with real sign-ins, never through an app.
-import { claimsOf, resolve, roleRules } from "../lib/policy.mjs";
+import { canDo, claimsOf, resolve, roleRules } from "../lib/policy.mjs";
 import { partnerRows } from "../lib/partner.mjs";
 import { asPartner } from "./as-partner.mjs";
 import { ELSEWHERE, OTHER, QUESTIONS, compare } from "./truth.mjs";
@@ -18,6 +18,9 @@ export async function testData({ P, T, people, broken, record, token, notTested,
     const bad = want.open ? (r.refused ? `refused: ${r.refused}` : compare(w, got)) : got.size ? `${got.size} rows came back` : null;
     record({ person: p, question: q.ask, kind: "question", want: want.open ? `${w.size} rows` : "nothing", got: r.refused ? "refused" : `${got.size} rows`, ok: !bad, why: bad, policy: want.why });
   }
+  // The SQL behind an answer: a partner gets the explanation without it, from either pack. Whoever the policy lets read it may get it, but needn't.
+  for (const p of people) { const w = resolve(P, claimsOf(p, p.tenant)); if (!w.ok || w.version === "none") continue; const may = canDo(P, w, "see_sql").ok, h = await H(p);
+    for (const pack of ["campaign", "campaign_partner"]) for (const end of ["", "/"]) { const r = await go(h, `/api/${pack}/explain${end}?q=${encodeURIComponent(JSON.stringify({ kind: "value", measure: "target_achievement" }))}`), has = Boolean(r.json && ("sql" in r.json || "native" in r.json)); if (pack === "campaign" && !end && r.json?.ok !== true) record({ person: p, question: "How an answer is worked out", kind: "question", want: "an explanation", got: `${r.status}`, ok: false, why: "no explanation" }); record({ person: p, question: `The SQL behind an answer (${pack}${end})`, kind: "way round", want: may ? "allowed" : "no SQL", got: has ? "SQL" : "no SQL", ok: may || !has, why: may || !has ? null : "it came with the SQL" }); } }
   // 2 Ways round, as everyone who covers less than their whole tenant. `mine` is worked out from the raw data.
   const places = await T.all("SELECT DISTINCT tenantid, campaign, state, lga, ward, facility, community FROM fact_performance"), LV = ["state", "lga", "ward", "facility", "community"];
   const total = async (w, campaign, table = "fact_performance", v = "sum(treated)") => Number((await T.all(`SELECT CAST(${v} AS DOUBLE) v FROM ${table} WHERE tenantid = '${w.rows}' AND campaign = '${campaign}'${w.places === "all" ? "" : ` AND (${w.places.map((x) => Object.entries(x).map(([k, y]) => `"${k}" = '${y}'`).join(" AND ")).join(" OR ")})`}`))[0].v ?? 0);

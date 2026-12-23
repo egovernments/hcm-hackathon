@@ -18,6 +18,7 @@ import { claimsFor, makeLists } from "./lists.mjs";
 import { LIST_ONLY, askAge, newWordsInAddress, readAskRules, splitsByListOnly, tellsOneVisit, ONE_VISIT, withNewWords } from "./ask-rules.mjs";
 import { NO_HOUR, NO_UPTO, asksForAnHour, byHour, canShowHours, dataUpTo, visitMeasures } from "./hours.mjs";
 import { LEVELS, limitsOf, outsideArea, sayLimits } from "./say.mjs";
+import { withoutStatement } from "./statement.mjs";
 import { PACK_FILE, headersFor, shuffled, writeLenspack } from "../lib/tool-lenspack.mjs";
 
 const PEOPLE = process.env.PEOPLE_FILE ?? join(ROOT, "state/people.json");
@@ -233,6 +234,7 @@ createServer(async (req, res) => {
         res.writeHead(200, head({ "content-type": "application/json; charset=utf-8" })); return void res.end(`{"now":${JSON.stringify(asked.now ? new Date(asked.now).toISOString() : set.clock)},"results":{${got.out.map(([id, t]) => `${JSON.stringify(id)}:${t}`).concat(Object.entries(shut).map(([id, x]) => `${JSON.stringify(id)}:${JSON.stringify(x)}`)).join(",")}}}`);
       }
       const r = await up(asked ? JSON.stringify(asked) : undefined);
+      if (r.statusCode === 200 && /\/explain\/?$/.test(url.pathname)) { const { "content-length": _, ...h } = head(r.headers), out = JSON.stringify(withoutStatement(set.P, w, JSON.parse(await whole(r)))); res.writeHead(200, h); return void res.end(out); }
       if (!asked || r.statusCode !== 200) { res.writeHead(r.statusCode, head(r.headers)); r.on("error", () => res.destroy()); res.on("close", () => r.destroy()); return void r.pipe(res); }
       const { "content-length": _, ...h } = head(r.headers), said = sayLimits(JSON.parse(await whole(r)), asked, lim, set.noPins), out = JSON.stringify(Object.keys(shut).length ? { ...said, results: { ...said.results, ...shut } } : said); res.writeHead(200, h); res.end(out);
     } catch (e) { if (e instanceof No) throw e; log({ what: "data server", why: e.message }); if (res.headersSent) return void res.destroy(); throw new No(502, "DATA_DOWN", "The data can't be reached right now."); } // if an answer can't be read, it isn't passed on unmarked
