@@ -19,7 +19,7 @@ from typing import Protocol
 
 import h3
 
-from app.errors import invalid
+from app.errors import CrosswalkError, invalid
 from app.footprint import ATOM_CELL, SOURCE_RECORDS, Finding, Footprint
 from app.settings import Settings
 from app.sources import safe_name
@@ -194,7 +194,12 @@ class Observer:
         latitudes, longitudes = [c[0] for c in corners], [c[1] for c in corners]
         box = (min(latitudes), max(latitudes), min(longitudes), max(longitudes))
         found: set[str] = set()
+        deadline = self._clock() + settings.records_scan_timeout_seconds
         for start in range(0, len(codes), settings.records_scan_batch_codes):
+            if self._clock() > deadline:
+                raise CrosswalkError(
+                    504, "DATABASE_TIMEOUT", "looking for records near the subject took too long"
+                )
             batch = codes[start : start + settings.records_scan_batch_codes]
             for code, latitude, longitude in self._source.near(tenant, batch, box):
                 cell = h3.latlng_to_cell(

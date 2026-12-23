@@ -140,3 +140,20 @@ def test_looking_through_too_many_codes_is_refused():
     with pytest.raises(CrosswalkError, match="at most 2 are looked through"):
         watch.codes_near(TENANT, ["V01", "V02", "V03"], frozenset({cell(LAT, LON)}))
     assert source.batches == []
+
+
+def test_the_whole_look_through_has_one_time_limit():
+    settings = load_settings(
+        {"RECORDS_SCAN_BATCH_CODES": "1", "RECORDS_SCAN_TIMEOUT_SECONDS": "10"}
+    )
+    source = Counting(settings.seed_dir)
+    now = [0.0]
+
+    def clock():
+        now[0] += 6  # every look at the clock is six seconds later
+        return now[0]
+
+    watch = Observer(settings, source, clock)
+    with pytest.raises(CrosswalkError) as error:
+        watch.codes_near(TENANT, ["V01", "V02", "V03", "V04"], frozenset({cell(LAT, LON)}))
+    assert (error.value.status, len(source.batches)) == (504, 1)

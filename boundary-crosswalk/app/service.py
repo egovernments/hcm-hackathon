@@ -284,7 +284,10 @@ class Crosswalk:
             "subject": subject.describe(),
             "findings": [finding.as_dict() for finding in subject.findings],
             "targetCodesLookedThrough": len(target.all_leaves),
-            "targetCodesNearSubject": len(near),
+            # Counted after the minimum is applied: a code with a few records there is not told.
+            "targetCodesSharingCells": sum(
+                1 for code in leaves if summaries[code].cells.keys() & subject.atoms
+            ),
             **restate(subject, {u: c for u, c in units.items() if c}, level),
         }
 

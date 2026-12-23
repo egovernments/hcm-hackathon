@@ -176,7 +176,7 @@ def test_a_facility_is_restated_in_the_units_of_a_tree_that_shares_no_code():
     service, _ = make()
     result = translate(service, FACILITY, "WATER", "WATER_SCHEME")
     assert (result["source"], result["comparable"]) == ("records", True)
-    assert (result["targetCodesLookedThrough"], result["targetCodesNearSubject"]) == (3, 2)
+    assert (result["targetCodesLookedThrough"], result["targetCodesSharingCells"]) == (3, 2)
     (scheme,) = result["units"]  # SCHEME_B has records, but none in the facility's cells
     assert scheme == {
         "code": "SCHEME_A",
