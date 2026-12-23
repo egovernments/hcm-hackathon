@@ -42,6 +42,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - `meta/datasets/_search` lists the datasets, columns and filters the caller's roles may use, with personal-data and masking flags, codes only.
 - Export: a writer registry chosen by format, and a CSV writer with a UTF-8 mark and a formula guard on string values and header labels.
 - Export: a streaming XLSX writer with a frozen header, a filter, inline strings and safe sheet names.
+- Export: an output planner (parts, sheets, size estimate) and a writer that starts a new file or sheet at the row limit; the plan equals what is written.
 
 ### Contract and mock for the UI developer
 - `openapi/report-service.yaml`: the API contract, DIGIT style, with a named example on every request and response and a fixed error-code catalogue. `openapi/redocly.yaml` makes a wrong example a lint error.

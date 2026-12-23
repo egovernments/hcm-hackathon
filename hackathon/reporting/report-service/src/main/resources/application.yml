@@ -95,3 +95,10 @@ report:
       coverage-reached: ${REPORT_QUERY_TABLES_COVERAGE_REACHED:analytics.dm_smc_administered_by_beneficiary}
       household-distribution: ${REPORT_QUERY_TABLES_HOUSEHOLD_DISTRIBUTION:unifyhack_workspace.rpt_household_distribution}
       registration-cells: ${REPORT_QUERY_TABLES_REGISTRATION_CELLS:unifyhack_workspace.rpt_registration_location_cells}
+  export:
+    bytes-per-cell:
+      default: ${REPORT_EXPORT_BYTES_PER_CELL_DEFAULT:10}
+      csv: ${REPORT_EXPORT_BYTES_PER_CELL_CSV:12}
+      xlsx: ${REPORT_EXPORT_BYTES_PER_CELL_XLSX:8}
+      pdf: ${REPORT_EXPORT_BYTES_PER_CELL_PDF:30}
+    max-sheets-per-workbook: ${REPORT_EXPORT_MAX_SHEETS_PER_WORKBOOK:100}
