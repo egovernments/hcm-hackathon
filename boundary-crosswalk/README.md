@@ -68,7 +68,17 @@ Rules the service follows:
 - **Records mode reads a summary, never rows:** a count per boundary code per rounded
   coordinate, grouped in SQL. A code's count in a cell is dropped below `RECORDS_MIN_COUNT`
   before anything else is done, so every figure returned is a sum of counts that were each
-  safe to show. The same minimum applies to a code's count of records with no usable place. Shares are then weighted by records, not by cells.
+  safe to show. The same minimum applies to a code's count of records with no usable place.
+  Shares are then weighted by records, not by cells.
+- **What a record is.** The table read is the address table, and an address is not a
+  household: it holds the addresses of delivery tasks, of individuals and of households
+  together. On the sandbox tenant looked at, about 79% were delivery task addresses, 16%
+  individuals and 5% households. `"recordsKind": "all"` (the default) counts every address
+  filed under a code; `"households"` counts only addresses of households that have not been
+  deleted, and is the one to use for shares weighted by households (`weightedBy` then says
+  `households`). The two are released together: a household count is also withheld where
+  the other records in the cell are fewer than the minimum, so one answer subtracted from
+  the other never shows a few records.
 - **Intended against observed.** `/footprint` with `"mode": "records"` returns the intended
   footprint (leaf codes) and the observed one (cells) side by side, and the leaf codes that
   were intended and not observed.
@@ -134,14 +144,34 @@ Each request must then carry the caller's own HCM sign-in as `RequestInfo` (with
 The service forwards it to the boundary service and the project service and keeps no login
 of its own. It only reads.
 
-For records mode against a live environment, also give a read-only database connection and
-say which schema holds each tenant's records. Both stay in the environment:
+Records mode is off unless `RECORDS_ENABLED=true`. The seed dataset has made-up records, so
+the local demo of records mode is `RECORDS_ENABLED=true .venv/bin/uvicorn app.main:app`.
+
+### Tenants that are an imported copy
+
+Some environments hold a tenant's data only as an imported copy in the database: HCM's
+boundary service and household search refuse every sign-in for it. For such tenants, named
+in `DATABASE_TENANTS`, this service reads:
+
+- the tree from the boundary relationship table, by tenant and hierarchy type;
+- records from the tenant's own schema.
 
 ```bash
+HCM_URL=https://<hcm-host> \
 DATABASE_URL=postgresql://<database-host>/<database> \
-RECORDS_SCHEMAS='{"<tenant>": "<schema>"}' \
-HCM_URL=https://<hcm-host> .venv/bin/uvicorn app.main:app --port 8080
+DATABASE_TENANTS='{"<tenant>": "<schema>"}' \
+ACCESS_HOME_TENANT=<tenant HCM serves> \
+RECORDS_ENABLED=true .venv/bin/uvicorn app.main:app --port 8080
 ```
+
+What gates it: HCM cannot say who may see a tenant it does not serve, so every request for a
+copied tenant, for a tree or for records, first makes one household search with the caller's
+own sign-in against `ACCESS_HOME_TENANT`. A caller HCM refuses there is refused here with 403.
+This is a stand-in for a real check, not an equal of one: it asks "may this person read
+households in the home tenant", not "may they see this copy". Name a tenant in
+`DATABASE_TENANTS` only if everyone who passes that check may see it. The service does not
+start with copied tenants unless `HCM_URL`, `DATABASE_URL` and `ACCESS_HOME_TENANT` are all
+set. Projects of a copied tenant cannot be read, because HCM does not serve them.
 
 ### Sign-in and access
 
@@ -174,10 +204,12 @@ for working out a project's hierarchy type: a caller who may not list the types 
 Projects are read from the project service with the caller's sign-in on every request and
 are never cached, so the project service decides who may see a project.
 
-Records are read with the service's own read-only database connection, not the caller's
-sign-in. They are read only for the boundary codes of subjects the caller has just been
-allowed to resolve, so a caller HCM refuses a tree gets no records for it. A caller who may
-read a tree may see record counts per cell for it, at or above the minimum.
+Records are read with the service's own read-only database connection, so they have their
+own check. Before any records query, on every request, the service makes one household
+search (limit 1) with the caller's own sign-in. If HCM refuses it, the answer is 403. Roles
+named in `RequestInfo` are not looked at, because they come from the caller. Verified on the
+sandbox: administrator and distributor pass, health facility supervisor and a made-up token
+are refused. The same caller is still served everything that needs no records.
 
 ### Settings
 
@@ -193,11 +225,15 @@ All settings come from the environment; `defaults.env` holds the non-secret defa
 | `TREE_CACHE_SECONDS`, `TREE_CACHE_MAX_TREES` | How long a loaded tree is kept, and how many. |
 | `MAX_SUBJECTS` | Most subjects in one `/compare`. |
 | `MAX_CAMPAIGN_PROJECT_IDS` | Most project ids one campaign subject may list. |
-| `DATABASE_URL` | Read-only database connection for records mode. Environment only. |
-| `RECORDS_SCHEMAS`, `RECORDS_TABLE` | Tenant to database schema, as JSON, and the table read. |
+| `MAX_CAMPAIGN_PROJECTS` | Most projects accepted from one root project and its descendants. |
+| `RECORDS_ENABLED`, `HOUSEHOLD_SEARCH_PATH` | Switch for records mode (off by default), and the household search used to check the caller. |
+| `DATABASE_URL` | Read-only database connection. Environment only. |
+| `DATABASE_TENANTS`, `ACCESS_HOME_TENANT` | Tenants that are an imported copy, as JSON from tenant to schema, and the tenant HCM serves that callers are checked against. |
+| `BOUNDARY_SCHEMA`, `BOUNDARY_TABLE`, `RECORDS_TABLE`, `HOUSEHOLD_TABLE` | The tables read. |
 | `RECORDS_CELL_RESOLUTION`, `RECORDS_BIN_DECIMALS` | H3 resolution of the working cell, and the decimals coordinates are rounded to in SQL. The rounding step must be at least three times smaller than a cell edge, or the service does not start. |
 | `RECORDS_MIN_COUNT` | A code's count in a cell is dropped below this. |
 | `RECORDS_QUERY_TIMEOUT_SECONDS`, `RECORDS_BATCH_CODES`, `RECORDS_MAX_CODES` | Time limit of one summary query, codes per query, and most codes one request may need. |
+| `RECORDS_MAX_SCAN_CODES`, `RECORDS_SCAN_BATCH_CODES`, `RECORDS_SCAN_TIMEOUT_SECONDS` | For translating by records: most target codes looked through, codes per query, and time for the whole look-through. |
 | `RECORDS_CACHE_SECONDS`, `RECORDS_CACHE_MAX_CODES` | How long a code's summary is kept, and for how many codes. |
 | `MAX_ATOMS_RETURNED` | Most atoms listed in one response when `includeAtoms` is set. |
 | `PORT` | Port the container listens on. |
@@ -399,6 +435,14 @@ Returns the target units the subject touches, each with `sharedUnits`, `unitSize
 three different hubs. Units that could not be placed are counted, not dropped:
 `notInTargetTree` and `aboveTargetLevel`.
 
+When the two trees share no code, `/translate` works by records (`mode` and `recordsKind` as
+for `/compare`). It first looks through the target tree's leaf codes for those with records
+inside the box around the subject's cells, without reading counts, then reads the whole of
+each target unit those codes belong to. Each unit then carries the share of the subject's
+records that are in cells it shares, the share of its own records in those cells, and the
+two record counts. In the seed data, `HF_ALDER` restated in `WATER` schemes gives `SCHEME_A`
+with two shared cells, 0.6667 of the facility's records and 0.7619 of the scheme's.
+
 ### `GET /health`
 
 Says whether data comes from the seed files or from HCM, and how many trees are cached.
@@ -420,17 +464,30 @@ HCM's and the database's own error text is never passed on or logged.
 - An observed footprint shows where records were filed, not where the boundary is. An area
   nobody has registered in yet has no cells, and two subjects overlap only where both have
   records.
-- Records are whatever the table holds for a boundary code: every campaign and every year
-  together. They are not filtered by project or by date.
+- Records are whatever the address table holds for a boundary code: every campaign and every
+  year together, and mostly delivery task addresses. They are not filtered by project or by
+  date. Household counts are a small part of them and are dropped more often by the minimum.
+- In records mode nearly everything near a place overlaps it: units from two trees share
+  cells of about a square kilometre even when they serve different streets. Read a high
+  share as "these two work in the same cells", not as "these are the same area".
 - A coordinate is rounded before it is mapped to a cell, so a record near a cell edge can be
   counted in the neighbouring cell. The rounding step is kept at least three times smaller
   than a cell edge.
-- Records mode reads at most `RECORDS_MAX_CODES` boundary codes in one request. On the
-  sandbox, five leaf codes holding about 83,000 records took about 7 seconds the first time
-  and under a second once the database had them in memory. Larger areas have not been timed.
-- `/translate` works by shared codes only.
-- The project search has been tested against a stand-in and the seed data, not yet against a
-  live environment. Whether it returns descendants flat or nested, both are read.
+- Records mode reads at most `RECORDS_MAX_CODES` boundary codes in one request, whatever
+  their size. The limit counts codes, not records, and codes differ a great deal: on the
+  sandbox one tree's leaf codes held about a hundred times more records each than the
+  other's. Restating one health facility of 22 communities in the other tree's hubs took
+  about 25 seconds, most of it reading the facility's own records, and needed about 500
+  target codes, so the default limit of 100 had to be raised for it.
+- Translating by records looks through every leaf code of the target tree, one box query
+  per `RECORDS_SCAN_BATCH_CODES` codes. Nothing is kept from that look-through between
+  requests.
+- For a copied tenant the caller is checked against the home tenant, not the copy (see
+  above), and one request makes that check several times: once per tree and once for records.
+- The household search used as the records check is sent with an empty search body. It was
+  verified on the sandbox by hand; the service's own call has only been run against a stand-in.
+- The live project search lists every descendant flat under the root (verified on the
+  sandbox); nested answers are read too. At most `MAX_CAMPAIGN_PROJECTS` are accepted.
 - A campaign's dates are the earliest start and latest end of its childless projects. When
   they differ the answer carries a "dates differ" finding, but one period is still used.
 - A project placed above the lowest level counts every leaf under its boundary, whether or
