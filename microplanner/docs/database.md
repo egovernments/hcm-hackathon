@@ -1737,6 +1737,45 @@ A template whose formulas need figures that neither it nor the master data has c
 They are measures (section `cost`), so they add up per health area and district, appear in every preview of a
 decision ("transport cost −31,200"), in the package and in the workbook.
 
+### 9.11 Try it out, apply, and previews of changes by hand (L9)
+
+**Try it out is calculation only: no table, no row, no lock, no history.** `POST /microplans/{id}/try` takes up
+to 300 changes `{key, location_id, value}` (a rate of the plan; `location_id` empty = the whole plan, else a
+health area), loads the plan's numbers once, runs the formulas in memory with the plan's rates plus the changes,
+and returns totals before/after, the health areas that change, and up to 50 sites that change (biggest change of
+`total_cost` first), with the master data's `currency`. Numbers a user set by hand still win; a health area's own
+rate stays when the plan's rate is tried, as in 9.6. A scenario ("Rainy season") lives in the browser only, so it
+can't go stale. Only while the plan is reviewed (`issue_review`), otherwise 409.
+
+**Apply = rate changes.** `POST /microplans/{id}/rates/apply` with the same changes and a `reason` writes each
+one to `plan_assumption` like 9.5, one `set_assumption` row per change in `change_log` with that reason, then
+**one** `recalculate` row. The numbers after are exactly those `/try` showed for the same changes.
+
+| seq | command | field | before → after | reason |
+|---|---|---|---|---|
+| 31 | set_assumption | vehicle.motorbike.cost_per_km | 150 → 200 | Rainy season |
+| 32 | set_assumption | net_cost (HA Beta) | 1,250 → 1,300 | Rainy season |
+| 33 | recalculate | | every number that changed, once | |
+
+**Previews of changes by hand.** Like the preview of a decision (Ch 11): the change is really made in a
+savepoint, the totals are read, and everything is rolled back, so a preview can't differ from the change and is
+refused the same way. `POST …/plan/locations/{id}/values/{field}/preview` (a number or a vehicle) and
+`POST …/plan/locations/{id}/preview` (a village to another site) return `{totals: [{field, label, unit,
+before, after}]}`, cost included.
+
+**Vehicles of a site.** `GET …/plan/locations/{site_id}/vehicles`: every vehicle the plan has rates for, with
+the trips and `transport_cost` the site's own formulas give with it (its bales, access, depot distance, the
+rates of its health area). `allowed = false` with a reason ("not on a dirt road") when the master data's
+`vehicle.roads` don't list the site's access. Allowed ones first, then the cheapest. For Site Alpha 1
+(24 bales, dirt road, 10 km): cart 3 trips 3,900 · tricycle 2 trips 15,600 · pickup 23,400 · truck 26,000 ·
+motorbike (now) 12 trips 46,800 · canoe: not on a dirt road.
+
+**The transport suggestion** (`transport_suggestion`) proposes, among the template's candidates, only vehicles
+allowed on the site's access, the cheapest one, when it saves `min_trips_saved` trips or `min_cost_saved` (the
+template's, else 10,000) and costs no more: *"Site Alpha 1: 24 bales by motorbike = 12 trips; tricycle needs 2,
+transport cost 15,600 instead of 46,800."* Its evidence lists the options. A template without costs (v6) keeps
+the fewest trips and its old message.
+
 
 ---
 

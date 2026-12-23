@@ -8,7 +8,7 @@ checks again. File values are never touched.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
@@ -27,7 +27,6 @@ from app.adapters.db.models import (
 )
 from app.core.errors import ConflictError, InvalidInputError, NotFoundError
 from app.domain.actor import Actor
-from app.domain.master_data import MasterDataDef
 from app.domain.profile import Profile
 from app.services.calculation.numbers import NO_CODE, PlanValue, new_value
 from app.services.history.change_log import record
@@ -36,7 +35,7 @@ from app.services.master_data import plan_master_data
 from app.services.microplans.commands import change_status, lock_microplan
 from app.services.planning.fields import LARGEST, PlanFields
 from app.services.planning.issues import check_numbers
-from app.services.planning.rates import RateBook, find_rate, template_rates
+from app.services.planning.rates import RateBook, RateChange, find_rate, template_rates
 from app.services.planning.store import Change, load_numbers, save_changes
 
 WAS = "was"  # in the payload of a history row: what :mod:`.undo` needs to take the change back
@@ -215,38 +214,110 @@ def set_assumption(
     plan = lock_microplan(session, microplan_id)
     if plan.status in (MicroplanStatus.ENGINE_RUNNING, MicroplanStatus.FINAL):
         raise ConflictError(f"rates can't be changed while the plan is {plan.status.value}")
-    of_plan = find_rate(session, plan.id, key, None)
-    if of_plan is None:
-        raise NotFoundError(f"the plan has no rate {key!r}")
-    if value is not None:
-        _check_rate(key, value)
-    profile = plan_profile(session, plan)
-    was = _rate_state(of_plan if location_id is None else find_rate(session, plan.id, key, location_id))
-    if location_id is None:
-        origin = _origin(profile, plan_master_data(session, plan), key)
-        before, after = _set_plan_rate(of_plan, value, actor, note or origin["note"], origin["source"])
-    else:
-        area = get_location(session, plan.id, location_id)
-        if area.level is not LocationLevel.HEALTH_AREA:
-            raise InvalidInputError("a rate can differ per health area only")
-        before, after = _set_area_rate(session, of_plan, area.id, value, by=actor, note=note)
-    session.flush()
-    logged = record(
-        session,
-        plan.id,
-        actor,
-        "set_assumption",
-        target_table="plan_assumption",
-        target_id=of_plan.id if location_id is None else None,
-        field=key,
-        before=before,
-        after=after,
-        reason=note,
-        issue_id=issue_id,
-        payload=({"location": location_id} if location_id else {}) | {WAS: was},
+    rates = _RateWriter(session, plan, actor)
+    logged = rates.write(key, value, location_id, note=note, issue_id=issue_id)
+    if plan.status is MicroplanStatus.ISSUE_REVIEW and logged.before != logged.after:
+        _recalculate(session, plan, rates.profile, None if location_id is None else [location_id], logged.seq)
+
+
+def apply_rates(
+    session: Session, microplan_id: str, actor: Actor, changes: Sequence[RateChange], *, reason: str
+) -> None:
+    """Several rates at once, as tried out (:mod:`.try_out`): each logged with the reason, one recalculation.
+
+    Only in a built plan: what was tried out are its numbers.
+    """
+    reason = need_reason(reason)
+    plan = lock_for_review(session, microplan_id)
+    check_rate_changes(session, plan.id, changes)
+    rates = _RateWriter(session, plan, actor)
+    logged = [rates.write(c.key, c.value, c.location_id, note=reason) for c in changes]
+    changed = [c for c, row in zip(changes, logged, strict=True) if row.before != row.after]
+    if not changed:
+        return
+    areas = {c.location_id for c in changed if c.location_id is not None}
+    whole_plan = any(c.location_id is None for c in changed)
+    first = next(row for row in logged if row.before != row.after)
+    _recalculate(session, plan, rates.profile, None if whole_plan else sorted(areas), first.seq)
+
+
+def check_rate_changes(session: Session, microplan_id: str, changes: Sequence[RateChange]) -> None:
+    """Rates the plan has, numbers a rate can be, health areas of this plan; each rate and place once."""
+    seen = {(c.key, c.location_id) for c in changes}
+    if len(seen) != len(changes):
+        raise InvalidInputError("each rate can be changed only once for the plan and once per health area")
+    keys = set(
+        session.scalars(
+            select(PlanAssumption.key).where(
+                PlanAssumption.microplan_id == microplan_id, PlanAssumption.location_id.is_(None)
+            )
+        )
     )
-    if plan.status is MicroplanStatus.ISSUE_REVIEW and before != after:
-        _recalculate(session, plan, profile, location_id, logged.seq)
+    for change in changes:
+        if change.key not in keys:
+            raise NotFoundError(f"the plan has no rate {change.key!r}")
+        _check_rate(change.key, change.value)
+    wanted = {c.location_id for c in changes if c.location_id is not None}
+    places = select(Location.id, Location.level).where(
+        Location.microplan_id == microplan_id, Location.id.in_(sorted(wanted))
+    )
+    found = {id_: level for id_, level in session.execute(places)}
+    for location_id in sorted(wanted):
+        if location_id not in found:
+            raise NotFoundError(f"location {location_id!r} not found in this plan")
+        if found[location_id] is not LocationLevel.HEALTH_AREA:
+            raise InvalidInputError("a rate can differ per health area only")
+
+
+class _RateWriter:
+    """Writes rates of one plan and logs each one; the caller recalculates once."""
+
+    def __init__(self, session: Session, plan: Microplan, actor: Actor) -> None:
+        self._session, self._plan, self._actor = session, plan, actor
+        self.profile = plan_profile(session, plan)
+        self._origins = {r["key"]: r for r in template_rates(self.profile, plan_master_data(session, plan))}
+
+    def write(
+        self,
+        key: str,
+        value: float | None,
+        location_id: str | None,
+        *,
+        note: str | None,
+        issue_id: str | None = None,
+    ) -> ChangeLog:
+        session, plan = self._session, self._plan
+        of_plan = find_rate(session, plan.id, key, None)
+        if of_plan is None:
+            raise NotFoundError(f"the plan has no rate {key!r}")
+        if value is not None:
+            _check_rate(key, value)
+        was = _rate_state(of_plan if location_id is None else find_rate(session, plan.id, key, location_id))
+        if location_id is None:
+            origin = self._origins.get(key, {"note": None, "source": RateSource.TEMPLATE})
+            before, after = _set_plan_rate(
+                of_plan, value, self._actor, note or origin["note"], origin["source"]
+            )
+        else:
+            area = get_location(session, plan.id, location_id)
+            if area.level is not LocationLevel.HEALTH_AREA:
+                raise InvalidInputError("a rate can differ per health area only")
+            before, after = _set_area_rate(session, of_plan, area.id, value, by=self._actor, note=note)
+        session.flush()
+        return record(
+            session,
+            plan.id,
+            self._actor,
+            "set_assumption",
+            target_table="plan_assumption",
+            target_id=of_plan.id if location_id is None else None,
+            field=key,
+            before=before,
+            after=after,
+            reason=note,
+            issue_id=issue_id,
+            payload=({"location": location_id} if location_id else {}) | {WAS: was},
+        )
 
 
 def restore_rate(session: Session, microplan_id: str, actor: Actor, made: ChangeLog, *, reason: str) -> None:
@@ -277,7 +348,8 @@ def restore_rate(session: Session, microplan_id: str, actor: Actor, made: Change
         issue_id=made.issue_id,
         payload={"location": location_id} if location_id else {},
     )
-    _recalculate(session, plan, plan_profile(session, plan), location_id, logged.seq)
+    areas = None if location_id is None else [location_id]
+    _recalculate(session, plan, plan_profile(session, plan), areas, logged.seq)
 
 
 def _rate_state(rate: PlanAssumption | None) -> dict[str, Any] | None:
@@ -294,11 +366,11 @@ def _rate_state(rate: PlanAssumption | None) -> dict[str, Any] | None:
 
 
 def _recalculate(
-    session: Session, plan: Microplan, profile: Profile, area_id: str | None, after_seq: int
+    session: Session, plan: Microplan, profile: Profile, area_ids: Sequence[str] | None, after_seq: int
 ) -> None:
-    """A rate changed: for this health area, or for the whole plan."""
+    """Rates changed: for these health areas, or (None) for the whole plan."""
     fields, rates = PlanFields(profile), RateBook.load(session, plan.id)
-    numbers = load_numbers(session, plan.id, None if area_id is None else _sites_of_area(session, area_id))
+    numbers = load_numbers(session, plan.id, None if area_ids is None else _sites_of_areas(session, area_ids))
     old = numbers.snapshot()
     numbers.calculate(fields, rates)
     changes = save_changes(session, plan.id, old, numbers.values)
@@ -311,12 +383,6 @@ def _check_rate(key: str, value: float) -> None:
         raise InvalidInputError(f"{key} must be a number")
     if not SMALLEST_RATE <= value <= LARGEST:
         raise InvalidInputError(f"{key} must be between {SMALLEST_RATE} and {LARGEST}")
-
-
-def _origin(profile: Profile, master: MasterDataDef | None, key: str) -> dict[str, Any]:
-    """Where the rate's first value came from, and its note there."""
-    rates = template_rates(profile, master)
-    return next((r for r in rates if r["key"] == key), {"note": None, "source": RateSource.TEMPLATE})
 
 
 def _set_plan_rate(
@@ -362,11 +428,11 @@ def _set_area_rate(
     return before, value
 
 
-def _sites_of_area(session: Session, area_id: str) -> list[str]:
-    """Its own sites, and sites elsewhere that serve one of its villages."""
-    inside = select(Location.id).where(Location.parent_id == area_id, Location.level == LocationLevel.SITE)
+def _sites_of_areas(session: Session, area_ids: Sequence[str]) -> list[str]:
+    """Their own sites, and sites elsewhere that serve one of their villages."""
+    inside = select(Location.id).where(Location.parent_id.in_(area_ids), Location.level == LocationLevel.SITE)
     serving = select(Location.served_by_id).where(
-        Location.parent_id == area_id, Location.level == LocationLevel.SETTLEMENT
+        Location.parent_id.in_(area_ids), Location.level == LocationLevel.SETTLEMENT
     )
     return [id_ for id_ in session.scalars(union(inside, serving)) if id_ is not None]
 
