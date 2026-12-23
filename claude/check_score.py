@@ -17,7 +17,9 @@ def git(*args):
 def local_compare(ref=None):
     """The same answer as GitHub's compare call, for a branch, or for the local branch with its unsaved and new files."""
     base = git("merge-base", "origin/main", ref or "HEAD").strip()
-    diff = git("diff", "--no-renames", base, ref) if ref else git("diff", "--no-renames", base) + "".join(git("diff", "--no-index", "/dev/null", f) for f in git("ls-files", "--others", "--exclude-standard").splitlines())
+    diff = git("diff", "--no-renames", "--diff-filter=d", base, *([ref] if ref else []))
+    if not ref:
+        diff += "".join(git("diff", "--no-index", "/dev/null", f) for f in git("ls-files", "--others", "--exclude-standard").splitlines())
     files = []
     for part in re.split(r"(?m)^(?=diff --git )", diff):
         if name := re.match(r"diff --git a/.*? b/(.*)", part):
@@ -33,15 +35,20 @@ def main():
     subprocess.run(["git", "fetch", "-q", "origin", "main", TEAM], check=True)
     their = {"__file__": git("rev-parse", "--show-toplevel").strip() + "/hackathon/scripts/score_teams.py", "__name__": "score_teams"}
     exec(compile(git("show", "origin/main:hackathon/scripts/score_teams.py"), "score_teams.py", "exec"), their)
-    # GitHub reports 0 added lines for many files of a large diff, so "before" is counted here too, the same way as "after".
     github = their["gh"]
-    their["gh"] = lambda path, default=None: local_compare(f"origin/{TEAM}") if "/compare/" in path else github(path, default)
-    now, ask = their["score_team"](TEAM, TEAM, None), their["gh"]
-    their["gh"] = lambda path, default=None: local_compare() if "/compare/" in path else ask(path, default)
-    new = their["score_team"](TEAM, TEAM, None)
+
+    def score(ref=None):
+        """Their script takes commits from GitHub and files from the pushed branch. Both are replaced, so unpushed work counts too."""
+        ours = local_compare(ref)
+        their["gh"] = lambda path, default=None: ours if "/compare/" in path else github(path, default)
+        their["git_files"] = lambda slug: ours["files"]
+        return their["score_team"](TEAM, TEAM, None)
+
+    now, new = score(f"origin/{TEAM}"), score()
     for area, was in now["areas"].items():
         print(f"{area:15} {was['score']:3} -> {new['areas'][area]['score']:3}   {new['areas'][area]['note']}")
     print(f"{'TOTAL':15} {now['total']:3} -> {new['total']:3}   (builds: only runs that are already on GitHub)")
+    print("Secrets checked with:", new["scan"], "(the organisers use trivy)")
     print("What to do next:", json.dumps(new["next"]), "\nFindings:", new["flags"] or "none")
     if new["flags"] or new["total"] < now["total"]:
         sys.exit("STOP: do not push. The score would fall, or there is a secret or personal data.")
