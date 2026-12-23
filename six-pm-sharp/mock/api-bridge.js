@@ -362,6 +362,7 @@
       }
     }
     const prev = last, cur = snap();
+    if (JSON.stringify(prev) === JSON.stringify(cur)) return; // nothing to store: typing in a box or moving between steps
     last = cur;
     queue = queue.then(() => push(prev, cur)).then((text) => { if (!failed) say(text); },
       (e) => { failed = e.message; say('Not stored by the service: ' + e.message, true); });
