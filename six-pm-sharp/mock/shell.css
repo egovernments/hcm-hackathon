@@ -142,7 +142,7 @@
 .sps-shell .tm .stp .btn.sq{width:26px;height:26px;padding:0}
 
 /* During the day: the teams so far, nothing else. The estimate is one click away; the evening's notices wait for the evening */
-#sps-sheet[data-view="live"] #sps-flow,#sps-sheet[data-view="live"] .statusline,#sps-sheet[data-view="close"] .statusline{display:none!important}
+#sps-sheet[data-view="live"] #sps-flow:not(:has(#sps-unextend)),#sps-sheet[data-view="live"] .statusline,#sps-sheet[data-view="close"] .statusline{display:none!important}
 #sps-sheet[data-view="live"] #live{grid-template-columns:1fr}
 #sps-sheet[data-view="live"] #lmain>.ph,#sps-sheet[data-view="live"] #lmain .strip,#sps-sheet[data-view="live"] #lmain .kp{display:none}
 #sps-sheet[data-view="live"] #lmain>.pb{display:none}
