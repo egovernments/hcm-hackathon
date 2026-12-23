@@ -38,6 +38,8 @@ import org.egov.hcm.report.store.RunRepository.Run;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.openpdf.text.pdf.PdfReader;
+import org.openpdf.text.pdf.parser.PdfTextExtractor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
@@ -156,6 +158,19 @@ class ReportExecuteTests extends ReportFixture {
             assertThat(rows.getFirst().getCellText(last)).isEqualTo("Name of child");
             assertThat(rows.stream().skip(1)).allSatisfy(row -> assertThat(row.getCellText(last)).isEqualTo("****"));
             assertThat(rows.toString()).doesNotContain("Synthetic Child");
+        }
+    }
+
+    @Test
+    void aPdfRunStoresAReadablePdf() throws Exception {
+        Run run = executed(NATIONAL, spec("templateCode", "STOCK_RECONCILIATION", "sheets", List.of(), "format", "PDF"));
+        assertThat(run.status()).isEqualTo("COMPLETED");
+        assertThat(run.files()).singleElement().satisfies(f -> {
+            assertThat(f.fileName()).endsWith(".pdf");
+            assertThat(f.contentType()).isEqualTo("application/pdf");
+        });
+        try (PdfReader pdf = new PdfReader(content(run, 0))) {
+            assertThat(new PdfTextExtractor(pdf).getTextFromPage(1).replaceAll("\\s", "")).contains("HCM_REPORT_COLUMN_IN_HAND");
         }
     }
 
