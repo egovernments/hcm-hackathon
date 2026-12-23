@@ -64,9 +64,9 @@ curl -s "https://fieldwatch-ui-unknown.hack.digit.org/health"      # the same an
 | Live updates: `GET /api/stream` tells an open dashboard which flags changed, for the user's own areas only | Works on a laptop, on a real campaign day with the clock running. The dashboard still refreshes on a timer |
 | Email alerts and escalation | Works on a laptop through HCM's own `egov-notification-mail` and a test inbox, with the campaign clock running. No real mail server is connected yet, and nothing escalates on the sandbox while its clock stands still |
 | React dashboard | Works on the sandbox at `https://fieldwatch-ui-unknown.hack.digit.org`, on the live engine: sign-in, flag list, flag card and every move. The map, rules, replay and scoreboard screens wait for engine calls |
-| AI insights: patterns across flags, with a supervisor accepting or rejecting each one | Built and tested on made-up flags, switched off until the organisers approve sending flag data to an AI service. The dashboard has no screen for it yet |
-| Suggested limits and new rules after a campaign: the engine counts, an AI agent chooses from masked counts, and the campaign manager accepts or rejects. An accepted one is saved as a rule draft and starts with the next campaign | Works on a laptop, on made-up campaigns with Claude (`claude-opus-5-5`). Not deployed yet |
-| AI agent: a separate service (`team-unknown/fieldwatch-agent`) that reads only masked data. It also writes advice for the start of the day and suggests which flags to look at first. Without it the engine uses its own texts and the usual order | Works on a laptop, on made-up campaigns. The suggested order is saved but hidden until `FIELDWATCH_AGENT_SHOW_FLAG_ORDER=true` |
+| AI insights: patterns across flags, with a supervisor accepting or rejecting each one | Works on the sandbox with Claude (`claude-opus-5-5`), which sees only masked flags. The dashboard has no screen for it yet |
+| Suggested limits and new rules after a campaign: the engine counts, an AI agent chooses from masked counts, and the campaign manager accepts or rejects. An accepted one is saved as a rule draft and starts with the next campaign | Works on a laptop, on made-up campaigns with Claude (`claude-opus-5-5`). The agent and the engine that do this are on the sandbox, but no campaign has ended there yet |
+| AI agent: a separate service (`team-unknown/fieldwatch-agent`) that reads only masked data. It also writes advice for the start of the day and suggests which flags to look at first. Without it the engine uses its own texts and the usual order | Works on the sandbox with Claude (`claude-opus-5-5`): the engine sent it the masked flags of the demo team and stored its answer. The suggested order is saved but hidden until `FIELDWATCH_AGENT_SHOW_FLAG_ORDER=true` |
 | Ask FieldWatch: a supervisor types a question about flags. The AI reads only the masked question and picks a lookup; the engine finds the answer in the supervisor's own areas. Ready-made questions work without AI | Works on a laptop, on made-up flags |
 | Grouped flags: the engine puts flags that belong together into one group with fixed rules, and one decision is recorded on every flag in it. No AI. The dashboard does not show the groups yet | Engine only, tested on made-up flags |
 | Automatic build | GitHub builds, tests and scans the part that changed, engine or dashboard, on every pull request and again after the merge |
@@ -92,7 +92,7 @@ curl -s "https://fieldwatch-ui-unknown.hack.digit.org/health"      # the same an
 
 ## Tests
 
-Run `mvn verify` in the engine folder. It runs the tests, a linter and a code analysis with security rules. All of them pass, 399 today. They cover the check's limits, the full flag cycle, refused moves, conflicting edits, filters, browser access from the dashboard, an audit trail that cannot be changed, sign-in and lockout, access by area, acting only once escalated, and demo supervisors.
+Run `mvn verify` in the engine folder. It runs the tests, a linter and a code analysis with security rules. All of them pass, 522 today. They cover the check's limits, the full flag cycle, refused moves, conflicting edits, filters, browser access from the dashboard, an audit trail that cannot be changed, sign-in and lockout, access by area, acting only once escalated, and demo supervisors.
 
 Ten of them cover alert timing, digests, retries, escalation and the exact message the HCM mail service reads. We also replayed the real campaign day at high speed for one area, with the released `egov-notification-mail` image and a test inbox: all 69 alerts arrived once.
 
@@ -126,5 +126,5 @@ Run `npm test` in the `fieldwatch-ui` folder. The 19 tests cover sign-in, read-o
 
 1. Finish one full journey from a real flag to a closed one on the sandbox dashboard.
 2. Add the outside the area check, and connect a real mail server.
-3. Switch on the AI insights once approved, and suggest limits from dismissal reasons.
+3. Show the AI insights in the dashboard, and suggest limits from dismissal reasons.
 4. After the hackathon: read HCM's live events instead of replaying a day.
