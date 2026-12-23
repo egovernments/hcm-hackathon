@@ -5,7 +5,7 @@ on:
   pull_request:
     paths: ["microplanner/**", ".github/workflows/microplanner.yml"]
   push:
-    branches: [microplan, niramaya]
+    branches: [microplan, "microplan-*", niramaya]  # layer branches are reviewed on the branch itself
     paths: ["microplanner/**", ".github/workflows/microplanner.yml"]
   workflow_dispatch:
 
