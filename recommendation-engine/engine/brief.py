@@ -19,9 +19,9 @@ LIMIT = {        # rule -> its limit from MDMS in words, so that the supervisor 
 }
 
 
-def limit(rule_id: str, params: dict | None) -> str:
-    """An idea of the AI has no rule behind it, so it has no limit."""
-    return LIMIT[rule_id](params) if rule_id in LIMIT and params else ""
+def limit(rule_id: str, params: dict | None, unusual: bool = False) -> str:
+    """An idea of the AI has no rule behind it, so it has no limit. unusual: the team was also compared with the other teams, see score.UNUSUAL."""
+    return LIMIT[rule_id](params) + (", and unusual for this campaign today" if unusual else "") if rule_id in LIMIT and params else ""
 
 
 def evidence(r: dict) -> str:

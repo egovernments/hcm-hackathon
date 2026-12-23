@@ -36,7 +36,7 @@ def test_new_repeated_and_solved(go, app, pg):  # noqa: F811
     go(SLOW, AFTER)
     assert shown(pg, AFTER) == {"COVERAGE_BELOW_PLAN": "repeated", "REFUSALS_TODAY": "solved"}
     r = pg.execute("SELECT * FROM nba.action_list WHERE status = 'solved'").fetchone()
-    assert (str(r["day"]), r["campaign_day"], r["rank"], r["severity_rank"], r["Severity"], r["Locality"]) == (AFTER, 4, None, 5, "medium", FAC + "_1") and r["also_flagged_yesterday"]
+    assert (str(r["day"]), r["campaign_day"], r["rank"], r["severity_rank"], r["Severity"], r["Locality"]) == (AFTER, 4, None, 5, "high", FAC + "_1") and r["also_flagged_yesterday"]
     assert r["Detail"].startswith("Flagged on day 3.") and r["Action for tomorrow"] == "Solved, nothing to do"
     assert [c["ruleId"] for c in app.cards()] == ["COVERAGE_BELOW_PLAN"]                    # the app gets only what is still open
 

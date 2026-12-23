@@ -1,12 +1,25 @@
 """How urgent a problem is, and which plan suits it best. The formulas come from the product specification (sections 3.1 and 3.2); all numbers are in MDMS (`penalty`).
-priority of a problem = weight of its severity x size x days factor, at most 100
+priority of a problem = importance x size x days factor, at most 100. importance = weight of the severity that the campaign's rule gives
+severity of a problem = the highest severity whose weight the priority reaches: a medium problem twice over its limit is high
 score of a plan       = priority x effect - cost of the team hours - penalty
 penalty of a plan     = found unsuitable by supervisors + shown again and again + wrong time
 The penalty chooses between plans and orders problems of the same severity. It never changes a priority or a severity, and never hides a problem."""
+from statistics import fmean, pstdev
+
 SEVERITIES = ["critical", "high", "medium", "low"]
 REASONS = ["UNSUITABLE_ACTION", "NO_RESOURCES", "WRONG_TIME", "INACCURATE_EVIDENCE", "ALREADY_DONE", "DUPLICATE", "OUTSIDE_RESPONSIBILITY", "OTHER_PRIORITY", "OTHER"]
 # Rules about the same need: the highest priority counts for all of them, they are never added up.
 GROUP = {"COVERAGE_BELOW_PLAN": "reach", "NO_DELIVERIES": "reach", "MISSED_CHILDREN": "reach", "REFUSALS_TODAY": "refusals", "REFUSALS_TO_DATE": "refusals"}
+
+
+# How a team works is a problem only when it is also unusual: this many standard deviations worse than the average team of the campaign that day.
+# Not for rules about children, doses or stock: when many facilities are behind, none of them is unusual, and all of them need help.
+UNUSUAL, DEVIATIONS, ENOUGH = ("MANY_ENTRIES_PER_MINUTE", "OUTSIDE_ASSIGNED_AREA", "LATE_FIRST_DELIVERY", "LATE_SYNC"), 2, 30
+
+
+def unusual_above(values: list[float]) -> float:
+    """What is above this is unusual. With fewer than ENOUGH teams the average says little, so the limit of the rule decides alone."""
+    return fmean(values) + DEVIATIONS * pstdev(values) if len(values) >= ENOUGH else float("-inf")
 
 
 def _over(value, limit):
@@ -39,6 +52,10 @@ def size(rule: str, e: dict, p: dict) -> float:
 
 def priority(severity: str, size: float, days_in_a_row: int, s: dict) -> float:
     return round(min(100, s["weights"][severity] * min(size, 2) * (1 + s["moreEachDay"] * min(days_in_a_row - 1, s["moreDaysAtMost"]))), 1)
+
+
+def severity(priority: float, s: dict) -> str:
+    return next((x for x in SEVERITIES if priority >= s["weights"][x]), SEVERITIES[-1])
 
 
 def plans(fits: list[dict], need: float, severity: str, rule: str, facility: str, past, shown: dict, s: dict) -> list[dict]:
