@@ -1,12 +1,20 @@
 from __future__ import annotations
 
+import os
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
+from sqlalchemy import Engine, create_engine
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session, sessionmaker
 
+from app.adapters.db.migrate import recreate_database, upgrade
 from app.adapters.hcm.boundary import StaticBoundarySource
 from app.adapters.llm.fake import FakeLLM
+from app.core.config import ConfigurationError, get_settings
 from app.pipeline.builder import build_graph
 from app.pipeline.deps import Deps
 
@@ -47,3 +55,53 @@ def initial_state() -> dict[str, Any]:
         "issues": [],
         "events": [],
     }
+
+
+# ---------------------------------------------------------------- database (L0+)
+# Tests use their own database (default: microplanner_test), recreated once per run and migrated with
+# Alembic. Each test runs inside a transaction that is rolled back, so tests never see each other's rows.
+# No Postgres running -> database tests are skipped, unless MP_REQUIRE_DB=1 (CI), where they fail.
+
+
+def _test_url() -> str:
+    settings = get_settings()
+    if settings.test_database_url:
+        return settings.test_database_url.get_secret_value()
+    url = make_url(settings.require_database_url())
+    return url.set(database=f"{url.database}_test").render_as_string(hide_password=False)
+
+
+@pytest.fixture(scope="session")
+def db_url() -> str:
+    try:
+        url = _test_url()
+        recreate_database(url)
+    except (ConfigurationError, OperationalError) as exc:
+        if os.environ.get("MP_REQUIRE_DB") == "1":
+            raise
+        reason = str(exc) if isinstance(exc, ConfigurationError) else "start it: docker compose up -d db"
+        pytest.skip(f"no test database ({exc.__class__.__name__}): {reason}")
+    upgrade(url)
+    return url
+
+
+@pytest.fixture(scope="session")
+def db_engine(db_url: str) -> Iterator[Engine]:
+    engine = create_engine(db_url)
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture
+def session_factory(db_engine: Engine) -> Iterator[sessionmaker[Session]]:
+    with db_engine.connect() as connection:
+        outer = connection.begin()
+        # Every commit inside the test only releases a savepoint; the outer transaction is rolled back.
+        yield sessionmaker(bind=connection, join_transaction_mode="create_savepoint", expire_on_commit=False)
+        outer.rollback()
+
+
+@pytest.fixture
+def db(session_factory: sessionmaker[Session]) -> Iterator[Session]:
+    with session_factory() as session:
+        yield session
