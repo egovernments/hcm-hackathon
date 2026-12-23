@@ -93,10 +93,11 @@ export function marks(html, sections) {
   } });
   const end = all.findLastIndex((b) => b.t === "how the numbers were worked out"); if (end >= 0) all.splice(end); // behind it are lists of terms, not the parts
   const alone = (b) => !all.some((o) => o.page === b.page && Math.abs(o.y - b.y) < 0.005 && /^\d{1,3}$/.test(o.t)), begins = (b) => b.start.length > 20 && sections.filter((s) => flat(s.title ?? "").startsWith(b.start)).length === 1;
-  for (const s of sections) {
-    const t = flat(s.title ?? ""), is = (b) => b.t === t || b.dated === t || b.cut.includes(t) || (begins(b) && t.startsWith(b.start)), find = (ok) => all.findIndex((b, i) => ok(b) && is(b) && !used.has(i) && alone(b));
+  const names = new Set(sections.map((s) => flat(s.title ?? ""))), look = (s, title) => { // `or`: the names this part has when the file shows it by smaller places
+    const t = flat(title), is = (b) => b.t === t || b.dated === t || b.cut.includes(t) || (begins(b) && t.startsWith(b.start)), find = (ok) => all.findIndex((b, i) => ok(b) && is(b) && !used.has(i) && alone(b));
     let k = t ? find((b) => b.numbered !== (s.show === "kpi")) : -1; if (t && k < 0 && sections.filter((x) => flat(x.title ?? "") === t).length === 1) k = find(() => true); // a figure's tile has no number in the file, a heading has: that tells two parts of the same name apart
-    if (k < 0) continue; const b = all[k]; all.forEach((o, i) => { if (is(o) && o.page === b.page && Math.abs(o.x - b.x) < 0.002 && Math.abs(o.y - b.y) < 0.002) used.add(i); }); at[s.id] = { page: b.page, x: b.x, y: b.y };
-  }
+    if (k < 0) return false; const b = all[k]; all.forEach((o, i) => { if (is(o) && o.page === b.page && Math.abs(o.x - b.x) < 0.002 && Math.abs(o.y - b.y) < 0.002) used.add(i); }); at[s.id] = { page: b.page, x: b.x, y: b.y }; return true;
+  };
+  for (const s of sections) if (!look(s, s.title ?? "")) (s.or ?? []).some((t) => !names.has(flat(t)) && look(s, t));
   return at;
 }

@@ -24,6 +24,8 @@ import { loadPolicy, roleRules } from "../../platform/access/lib/policy.mjs";
 import { lastDays as endingOn, withRange } from "../../services/share/ranges.mjs";
 import { chat } from "../app/server/chat.mjs";
 import { explain, marks, question } from "./explain.mjs";
+import { asPrinted, below } from "./places.mjs";
+import { NotThis, basis, placeOf, rowsBehind } from "./rows.mjs";
 
 const { HOST = "127.0.0.1", PORT = "8540", SIGN_IN = "both", SHARE = process.env.SHARE_URL ?? "http://127.0.0.1:8515", APP = process.env.APP_URL ?? "http://127.0.0.1:8518" } = process.env;
 /** Opened on a public name? The Host is only compared with our own list; it never becomes part of a link. */
@@ -231,22 +233,33 @@ async function draft(req) {
 }
 /** Once: now, or on a date where the sharing service can plan that. A schedule that is running stays as it is. */
 async function once(req) {
-  const { me, can } = await mustSetUp(req), b = undatedFor(can, await body(req)), how = carried(b, can), to = [...new Set(b.to ?? [])], { type, date, time } = b.when ?? {};
+  const { me, can } = await mustSetUp(req), asked = undatedFor(can, await body(req)), to = [...new Set(asked.to ?? [])], { type, date, time } = asked.when ?? {}, b = !date && to.some((k) => k !== me.id) ? { ...asked, format: "link", formats: ["link"] } : asked /* what goes to others now carries no file: the sharing service's rule */, how = carried(b, can);
   if (!to.length) throw new No(422, "NOBODY", "Choose at least one person or role to send it to."); if (to.includes("role:partner") || b.partner) throw new No(422, "PARTNERS_LATER", "Partners get their own version, and only by schedule. Choose another cadence for them.");
   if (!can.others && to.some((k) => k !== me.id)) throw new No(403, "SELF_ONLY", `${can.whyOthers}.`);
   const saved = await saveCopy(req, me, b);
   if (date) try { const { schedule: s } = await share(req, "/schedules", { method: "POST", body: { reportId: saved.id, name: b.spec.title, to, when: { type, date, time, ...(rangeFor(b) && { range: { last: Number(b.last) } }) }, ...how } }); return { saved, planned: s.nextRunAt }; } catch (e) { throw Object.assign(e, { saved }); }
-  try { const { share: s } = await share(req, "/shares", { method: "POST", body: { reportId: saved.id, channel: "email", to, ...(how.formats ? { formats: how.formats } : { format: how.channels[0].format }) } }), l = s.deliveries ?? []; return { saved, again: !!s.duplicate, sent: l.filter((d) => d.status === "sent").length, of: l.length, status: s.status, links: s.gotLink?.length ?? 0, why: [...new Set(l.filter((d) => d.status !== "sent").map((d) => d.error).filter(Boolean))].slice(0, 3) }; }
+  try { const { share: s } = await share(req, "/shares", { method: "POST", body: { reportId: saved.id, channel: "email", to, ...(how.formats ? { formats: how.formats } : { format: how.channels[0].format }) } }), l = s.deliveries ?? []; return { saved, again: !!s.duplicate, page: pageOf(req, saved.id), sent: l.filter((d) => d.status === "sent").length, of: l.length, status: s.status, wait: stillAt(s), why: [...new Set(l.filter((d) => d.status !== "sent").map((d) => d.error).filter(Boolean))].slice(0, 3) }; }
   catch (e) { throw Object.assign(e, { saved }); }
 }
 
 // ---- where the figures come from
 /** The figures for the calculations are asked as the person, through the reports app, so nobody sees more here than in the report itself. */
 async function explained(req) {
-  const b = await body(req), { me } = await share(req, "/me"); if (!Array.isArray(b.spec?.sections)) throw new No(422, "EMPTY", "There is nothing to explain yet."); const spec = dated(b.spec, b.spec.audience === "partner" ? null : pickedRange(b.dates)), closed = b.spec.audience === "partner" || rights(me).partnerOnly /* a partner version shows a share, perhaps not the counts behind it */, ask = closed ? [] : spec.sections.map((s) => [s.id, question(s)]).filter(([, q]) => q), got = {};
-  for (let i = 0; i < ask.length; i += 20) { const l = ask.slice(i, i + 20), t = (await call(req, APP, "/studio/batch", { method: "POST", body: { queries: l.map(([, q]) => q) }, raw: true }).catch(() => "")).toString(); // without figures there are still the formula and the sources
-    for (const line of t.split("\n")) { try { const [n, a] = JSON.parse(line); if (l[n]) got[l[n][0]] = a; } catch { /* not a line of figures */ } } }
-  return { parts: spec.sections.map((s) => explain(s, { cat: catalogue(), spec, answer: got[s.id], upTo: null })) };
+  const b = await body(req), { me } = await share(req, "/me"); if (!Array.isArray(b.spec?.sections)) throw new No(422, "EMPTY", "There is nothing to explain yet."); const spec = dated(b.spec, b.spec.audience === "partner" ? null : pickedRange(b.dates)), closed = b.spec.audience === "partner" || rights(me).partnerOnly /* a partner version shows a share, perhaps not the counts behind it */, l = closed ? spec.sections : await asPrinted(spec, (q) => figures(req, q)), ask = closed ? [] : l.map((s) => [s.id, question(s)]).filter(([, q]) => q), got = {};
+  (await figures(req, ask.map(([, q]) => q))).forEach((a, i) => { got[ask[i][0]] = a; }); // without figures there are still the formula and the sources
+  return { at: closed ? null : placeOf(me), parts: l.map((s) => ({ ...explain(s, { cat: catalogue(), spec, answer: got[s.id], upTo: null }), rows: !closed && !!basis(s, spec, me) })) };
+}
+/** The answers to these questions, asked as the person, in their order; undefined where there is none. */
+async function figures(req, queries) {
+  const out = Array(queries.length); for (let i = 0; i < queries.length; i += 20) { const t = (await call(req, APP, "/studio/batch", { method: "POST", body: { queries: queries.slice(i, i + 20) }, raw: true }).catch(() => "")).toString();
+    for (const line of t.split("\n")) { try { const [n, a] = JSON.parse(line); if (Number.isInteger(n) && n < 20) out[i + n] = a; } catch { /* not a line of figures */ } } }
+  return out;
+}
+/** Facilities and days at the smallest, inside the person's own area; never for partners, nor for a report's partner version. */
+async function rows(req) {
+  const b = await body(req), { me } = await share(req, "/me"); if (b.spec?.audience === "partner" || rights(me).partnerOnly) throw new No(403, "TEAM_ONLY", "The rows behind a figure are for the campaign team only.");
+  if (!Array.isArray(b.spec?.sections)) throw new No(422, "EMPTY", "There is nothing to show yet."); const spec = dated(b.spec, pickedRange(b.dates)), section = spec.sections.find((s) => s.id === b.part);
+  try { return await rowsBehind({ section, spec, me, step: b.step, periods: catalogue().periods, ask: (l) => figures(req, l) }); } catch (e) { throw e instanceof NotThis ? new No(e.status, "ROWS", e.message) : e; }
 }
 
 // ---- the person's own report types
@@ -280,13 +293,18 @@ async function offer(req) {
 }
 
 /** To the person who pressed it, and nobody else: the address is never read from the request. */
+/** The report as a page for reading, opened with the reader's own sign-in. With the organisation in it, a public name needs no second password. */
+const pageOf = (req, id) => { const p = `/r/${id}`; return !outside(req) ? APP + p : req.person?.tenant ? `${APP_OUTSIDE}/auth/login?${new URLSearchParams({ tenant: req.person.tenant, next: p })}` : null; };
 async function test(req) {
   const { me, can } = await mustSetUp(req), b = undatedFor(can, await body(req)), format = fileOf(b, can), saved = await saveCopy(req, me, b);
   try {
     const { share: s } = await share(req, "/shares", { method: "POST", body: { reportId: saved.id, channel: "email", to: [me.id], format} }), d = s.deliveries?.[0];
-    return { saved, status: s.status ?? d?.status, open: outside(req) ? null : d?.openInTestInbox ?? null, again: !!s.duplicate, attached: !!d?.attachment?.attached };
+    return { saved, status: s.status ?? d?.status, wait: stillAt(s), open: outside(req) ? null : d?.openInTestInbox ?? null, again: !!s.duplicate, attached: !!d?.attachment?.attached, page: pageOf(req, saved.id) };
   } catch (e) { throw Object.assign(e, { saved }); }
 }
+
+/** The sharing service is still at it, and says why. */
+const stillAt = (s) => (s.status === "running" ? s.summary ?? "Still being sent." : null);
 
 // ---- the preview: the very file people get, turned into pictures of its pages
 const TMP = mkdtempSync(join(tmpdir(), "hack-console-")), files = new Map(), queue = [];
@@ -308,7 +326,7 @@ async function preview(req) {
     for (const s of spec.sections) { const t = flat(s.title ?? ""); if (!t) continue; const i = lines.findIndex((l) => l.some((x) => x === t)), j = i < 0 ? lines.findIndex((l) => l.some((x) => x.includes(t))) : i; if (j >= 0) where[s.id] = j + 1; }
     files.set(id, { key: keyOf(req), dir, file, pages, made: new Map() });
     for (const [k, f] of files) { if (files.size <= 40) break; files.delete(k); rmSync(f.dir, { recursive: true, force: true }); }
-    return { id, pages, ratio: size ? Number(size[1]) / Number(size[2]) : 0.707, where, marks: marks(boxes.stdout, spec.sections), upTo, at: new Date().toISOString() };
+    return { id, pages, ratio: size ? Number(size[1]) / Number(size[2]) : 0.707, where, marks: marks(boxes.stdout, spec.sections.map((s) => ({ ...s, or: below(s, spec).map((x) => x.title) }))), upTo, at: new Date().toISOString() };
   });
 }
 async function previewPart(req, res, id, what) {
@@ -332,7 +350,7 @@ const API = {
   "GET /api/people": async (req) => ({ people: (await share(req, "/roles")).roles.flatMap((r) => r.people.map((p) => ({ id: p.id, role: r.key, label: p.label, code: p.area?.code ?? null }))), canSignIn: process.env.SIGN_IN_LINK === "1" && (!outside(req) || (req.headers.host ?? "").toLowerCase() === new URL(PUBLIC).host), outside: outside(req) }),
   "GET /api/types": (req) => types(req), "GET /api/setup": (req, q) => setup(req, q), "GET /api/parts": (req, q) => parts(req, q),
   "POST /api/preview": (req) => preview(req), "POST /api/save": (req) => save(req), "POST /api/draft": (req) => draft(req), "POST /api/once": (req) => once(req),
-  "POST /api/links": async (req) => { const b = await body(req), { preview: p, linksOnly } = await share(req, "/preview", { method: "POST", body: { reportId: b.report, channel: "email", to: b.to } }); return { text: (linksOnly ?? p?.linksOnly)?.text ?? null }; }, "POST /api/explain": (req) => explained(req), "POST /api/test": (req) => test(req),
+  "POST /api/explain": (req) => explained(req), "POST /api/rows": (req) => rows(req), "POST /api/test": (req) => test(req),
   "POST /api/pause": async (req) => { const { me } = await mustSetUp(req), b = await body(req), out = []; for (const id of b.ids ?? []) out.push(sendOf((await share(req, `/schedules/${encodeURIComponent(id)}`, { method: "PATCH", body: { active: !!b.active } })).schedule, me)); return { sends: out }; },
   "POST /api/type": (req) => newType(req), "POST /api/type/save": (req) => saveType(req), "POST /api/type/offer": (req) => offer(req),
   "POST /api/type/remove": async (req) => { await mustSetUp(req); const b = await body(req), t = (await typesFor(req)).find((x) => x.id === b.type); if (t?.right !== "own") throw new No(403, "NOT_YOURS", "Only its author can remove this report type.");

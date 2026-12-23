@@ -1,6 +1,7 @@
 import { render } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { people, person, signedIn, switchTo } from "../../app/src/access.ts";
+import { MARK } from "../../app/src/frame/frame.mjs";
 import { Campaigns, Channels } from "./rest.tsx";
 import { List } from "./list.tsx";
 import { NOT_OUTSIDE, away, canSignIn, ended, mustSignIn, outside, start, unsaved, whoNow } from "./net.ts";
@@ -32,7 +33,7 @@ function App() {
   const on = NAV.find(([h]) => hash.startsWith(h))?.[0] ?? "#/reports", key = me?.id;
   return <>
     <a class="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById("main")?.focus(); }}>Skip to the page</a>
-    <header class="dg-top"><span class="dg-logo-slot dg-wide-only">Logo</span><a class="dg-top-name" href="#/reports"><span class="dg-wide-only">Health campaign console</span><span class="phone">Console<small>Made-up data</small></span></a>
+    <header class="dg-top"><i class="mark" dangerouslySetInnerHTML={{ __html: MARK }} /><a class="dg-top-name" href="#/reports"><span class="dg-wide-only">Health campaign console</span><span class="phone">Console<small>Made-up data</small></span></a>
       <div class="dg-top-end"><span class="dg-tag dg-wide-only" data-kind="info">Prototype, made-up data</span>
         {signedIn.value ? <><span class="me-is"><b>{signedIn.value.name}</b><small>{ROLES[me?.role ?? ""] ?? me?.role}</small></span><a class="dg-link" href="/auth/logout">Sign Out</a></>
           : closed ? null : <><label class="as"><span class="dg-wide-only">Demo person</span><select class="dg-input" aria-label="Demo person. Not a real sign-in" value={me?.id} onChange={(e) => { if (!mayLeave()) { e.currentTarget.value = me!.id; return; } unsaved.current = false; switchTo(e.currentTarget.value); }}>{people.value.map((p) => <option value={p.id}>{p.label || p.id}</option>)}</select></label>

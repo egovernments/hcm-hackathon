@@ -145,3 +145,6 @@ fieldset { min-width: 0; padding: 0; border: 0; } fieldset > legend.dg-h3 { padd
 .switch[aria-checked="true"] i { background: var(--primary); border-color: var(--primary); } .switch[aria-checked="true"] i::after { left: auto; right: 2px; background: #fff; } .switch:disabled { cursor: default; color: var(--disabled-text); }
 .types td:last-child:has(.switch), .types td[data-l="Active"] { text-align: left; }
 @media (max-width: 760px) { .types td[data-l="Active"] { display: grid; } .types td[data-l="Active"]::before { content: attr(data-l); align-self: center; } }
+.behind { border: 1px solid var(--border); border-radius: var(--radius-control, 4px); min-width: 0; } .ended .behind { visibility: hidden; }
+@media (min-width: 1151px) { .desk > .why:has(.behind) { max-height: max(34rem, calc(100vh - 11rem)); overflow: auto; overscroll-behavior: contain; } }
+.mark { flex: none; display: inline-flex; } .b-back { fill: #f3b89c; } .b-front { fill: var(--surface); } .b-back, .b-front { stroke: var(--heading); stroke-width: 1.4; } .b-ink { fill: none; stroke: var(--text); stroke-width: 2.6; }

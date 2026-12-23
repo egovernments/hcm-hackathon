@@ -77,7 +77,7 @@ export const datesText = ({ from, to }: Dates) => (from === to ? longDay(to) : `
 /** The last n days up to the last one with data. 0 is the whole campaign, so no dates. */
 export const lastly = (n: number, to: string | null): Dates | null => (n && to ? { from: new Date(+new Date(to) - (n - 1) * 864e5).toISOString().slice(0, 10), to } : null);
 export const list = (l: string[]) => (l.length < 2 ? l[0] ?? "" : `${l.slice(0, -1).join(", ")} and ${l.at(-1)}`);
-export const low = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+export const low = (s: string) => /^[A-Z][A-Z]/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1);
 export const DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
 export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export const often = (w: When) => ({ daily: "Every day", weekly: `Every ${cap(w.weekday ?? "week")}`, monthly: w.monthDay === "last" ? "The last day of every month" : `Day ${w.monthDay} of every month`, campaign_days: "Every campaign day", end_of_cycle: "At the end of each cycle", condition: "", once: w.date ? `Once, on ${longDay(w.date)}` : "Once, now" })[w.type] + (w.type === "once" && !w.date ? "" : ` at ${w.time}`);

@@ -59,6 +59,7 @@ app)
   [ -e platform/identity/state/clients/app.json ] || python3.12 platform/identity/identity render      # the server doesn't start without its own key
   npm run build --prefix ui/app                 # checks the types first
   node ui/console/build.mjs
+  node --test ui/console/test/*.test.mjs
   node --test ui/app/test/*.test.mjs
   node ui/app/src/superset/test/logic.mjs
   node ui/app/test/redirects.mjs
