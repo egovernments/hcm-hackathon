@@ -266,3 +266,56 @@ def test_an_attempt_stopped_by_the_address_limit_does_not_count_against_the_user
     ):  # blocked by address before the name is counted
         assert post(client, **{"x-forwarded-for": "10.3.3.3"}).status_code == 429
     assert post(client, **{"x-forwarded-for": "10.4.4.4"}).status_code == 200
+
+
+def test_a_blocked_caller_cannot_use_up_the_limit_shared_by_everyone():
+    client, hcm, settings = app(
+        {**LIVE, "SIGNIN_ATTEMPTS_PER_ADDRESS": "2", "SIGNIN_ATTEMPTS_TOTAL": "4"}
+    )
+    for attempt in range(30):  # one address hammering: only its first two attempts count overall
+        post(client, {**BODY, "username": f"user-{attempt}"}, **{"x-forwarded-for": "10.5.5.5"})
+    assert len(hcm.calls) == 2
+    others = [
+        post(
+            client, {**BODY, "username": f"other-{n}"}, **{"x-forwarded-for": f"10.6.6.{n}"}
+        ).status_code
+        for n in range(3)
+    ]
+    assert others == [200, 200, 429]  # two of the four overall were left for everyone else
+
+
+def test_the_shared_limit_does_not_count_the_attempts_it_refuses():
+    now = [0.0]
+    limit = AttemptLimit(2, 10, lambda: now[0], count_refused=False)
+    assert [limit.allow("all"), limit.allow("all"), limit.allow("all")] == [True, True, False]
+    now[0] = 9
+    assert limit.allow("all") is False  # refused, and not recorded
+    now[0] = 11
+    assert (
+        limit.allow("all") is True
+    )  # the two real attempts have expired; the refusals never counted
+
+
+def test_a_second_forwarded_header_line_cannot_stand_in_for_the_proxys_entry():
+    client, hcm, _ = app({**LIVE, "SIGNIN_ATTEMPTS_PER_ADDRESS": "2"})
+    statuses = []
+    for n in range(4):
+        request = client.build_request(
+            "POST",
+            "/signin",
+            json={**BODY, "username": f"user-{n}"},
+            headers=[("x-forwarded-for", "10.7.7.7"), ("x-forwarded-for", f"forged-{n}")],
+        )
+        # the proxy's entry is the last one, on whichever line: here the caller put theirs last
+        statuses.append(client.send(request).status_code)
+    assert statuses == [200, 200, 200, 200]  # four different last entries: four addresses
+    statuses = []
+    for n in range(4):
+        request = client.build_request(
+            "POST",
+            "/signin",
+            json={**BODY, "username": f"again-{n}"},
+            headers=[("x-forwarded-for", f"forged-{n}"), ("x-forwarded-for", "10.8.8.8")],
+        )
+        statuses.append(client.send(request).status_code)
+    assert statuses == [200, 200, 429, 429]  # the same last entry on a second line is one address

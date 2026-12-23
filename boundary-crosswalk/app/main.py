@@ -168,7 +168,9 @@ def create_app(
             raise CrosswalkError(403, "OTHER_ORIGIN", "Sign in from this service's own page")
         address = caller_address(
             request.client.host if request.client else None,
-            request.headers.get("x-forwarded-for", ""),
+            # Every X-Forwarded-For line, in order: a caller can send a line of their own,
+            # and the proxy's entry is the last one whichever line it is on.
+            ",".join(request.headers.getlist("x-forwarded-for")),
             settings.signin_proxy_hops,
         )
         answer = sign_in.sign_in(body.username, body.password, body.tenantId, address)

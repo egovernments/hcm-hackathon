@@ -39,8 +39,12 @@ class AttemptLimit:
         window: float,
         clock: Callable[[], float] = time.monotonic,
         most_keys: int = _MOST_KEYS,
+        count_refused: bool = True,
     ):
         self._most, self._window, self._clock, self._most_keys = most, window, clock, most_keys
+        # A limit shared by everyone must not count the attempts it refuses, or a caller who
+        # keeps trying would keep everyone else locked out.
+        self._count_refused = count_refused
         self._lock = threading.Lock()
         self._seen: dict[str, list[float]] = {}
 
@@ -54,6 +58,9 @@ class AttemptLimit:
                 if len(self._seen) >= self._most_keys:
                     return False
             recent = [at for at in self._seen.get(key, []) if now - at < self._window]
+            if not self._count_refused and len(recent) >= self._most:
+                self._seen[key] = recent
+                return False
             recent.append(now)
             self._seen[key] = recent[-(self._most + 1) :]
             return len(recent) <= self._most
@@ -89,7 +96,9 @@ class SignIn:
         # The address can be forged behind a proxy; the limit per username is the one that holds.
         self._per_user = AttemptLimit(settings.signin_attempts_per_user, window, clock)
         self._per_address = AttemptLimit(settings.signin_attempts_per_address, window, clock)
-        self._overall = AttemptLimit(settings.signin_attempts_total, window, clock)
+        self._overall = AttemptLimit(
+            settings.signin_attempts_total, window, clock, count_refused=False
+        )
 
     @property
     def available(self) -> bool:
@@ -99,11 +108,12 @@ class SignIn:
         settings = self._settings
         if not self.available:
             raise CrosswalkError(404, "SIGN_IN_OFF", "Sign-in is not available on this service")
-        # The widest limit first: an attempt it stops does not reach the stores behind it.
+        # The caller's own limits first. The limit shared by everyone is charged only for an
+        # attempt that passed them, so one blocked caller cannot use it up for the rest.
         allowed = (
-            self._overall.allow("all")
-            and self._per_address.allow(address)
+            self._per_address.allow(address)
             and self._per_user.allow(f"{tenant}\n{username.casefold()}")
+            and self._overall.allow("all")
         )
         if not allowed:
             raise CrosswalkError(429, "TOO_MANY_ATTEMPTS", "Too many attempts. Wait a few minutes")
