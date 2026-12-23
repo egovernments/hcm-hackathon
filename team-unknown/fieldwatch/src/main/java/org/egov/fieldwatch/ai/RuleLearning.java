@@ -51,6 +51,8 @@ import org.springframework.stereotype.Component;
 public class RuleLearning {
     private static final Logger log = LoggerFactory.getLogger(RuleLearning.class);
     private static final int MAX_REASON = 400;
+    /** A name from the data, such as usual_high. People should not have to read those. */
+    static final Pattern FIELD_NAME = Pattern.compile("[A-Za-z]+_\\w+");
     /** One past campaign cannot promise anything about the next. */
     static final Pattern PROMISE = Pattern.compile("without (miss|los|risk)\\w*|no (added |extra )?risk|guarantee\\w*|ensur\\w*|never miss|safe(ly)?\\b",
             Pattern.CASE_INSENSITIVE);
@@ -273,7 +275,7 @@ public class RuleLearning {
     private boolean fair(LearningModel.Pick pick, MaskedBrief brief) {
         String reason = pick.reason();
         if (reason == null || reason.isBlank() || reason.length() > MAX_REASON || InsightChecker.UNFAIR.matcher(reason).find()
-                || PROMISE.matcher(reason).find()) return false;
+                || PROMISE.matcher(reason).find() || FIELD_NAME.matcher(reason).find()) return false;
         MaskedBrief.Option given = brief.options().stream().filter(o -> o.ref().equals(pick.ref())).findFirst().orElseThrow();
         Set<BigDecimal> known = new TreeSet<>(InsightChecker.numbers(json(given).replaceAll("[\\[\\]{}:,\"]", " ")));
         known.add(BigDecimal.valueOf(brief.workerDays()));

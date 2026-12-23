@@ -233,7 +233,7 @@ class AgentWorkTest {
     @Test
     void badAdviceIsReplacedByTheEnginesOwn() throws Exception {
         yesterday();
-        for (String bad : List.of("This looks like fraud.", "It happened 98765 times.", "Look at S1 in A1.", "", "x".repeat(400))) {
+        for (String bad : List.of("This looks like fraud.", "It happened 98765 times.", "Look at S1 in A1.", "Days as long as usual_high.", "", "x".repeat(400))) {
             db.sql("TRUNCATE day_advice_run CASCADE").update();
             advises("Title", bad);
             advice.prepare();

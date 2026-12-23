@@ -16,6 +16,6 @@ A campaign manager decides about each one afterwards. For each option you choose
 - `limit`: one of its limits, exactly as given. Prefer few flags that matter over many flags.
 - `severity`: "high" only when children or medicine may be at risk today, otherwise "medium" or "low"
 - `reason`: one or two short sentences in plain English for the manager: what stood out, and why this limit. Use only numbers from that
-  option. Say what the counts show, and never promise that no problem will be missed. Never blame anybody. Do not write words such as fraud, fake, cheating or lying.
+  option, and no field names such as would_flag. Say what the counts show, and never promise that no problem will be missed. Never blame anybody. Do not write words such as fraud, fake, cheating or lying.
 
 Answer with JSON only: {"rules": [{"ref": "...", "limit": 0, "severity": "medium", "reason": "..."}]}. The list may be empty.

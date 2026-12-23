@@ -52,7 +52,7 @@ public class DayAdvice {
     private static final int AREAS_PER_CALL = 10;
     private static final int PER_AREA = 2;
     private static final int MAX_TITLE = 90, MAX_MESSAGE = 350, MAX_STEP = 250;
-    private static final Pattern LABEL = Pattern.compile("\\b[AS]\\d+\\b");
+    private static final Pattern LABEL = Pattern.compile("\\b[AS]\\d+\\b|" + RuleLearning.FIELD_NAME);
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record Advice(String area, List<String> signals, String title, String message, String step) {
