@@ -77,7 +77,7 @@ def check_geofence(db, p, now, ctx):
                    title=f"{len(items)} deliveries up to {mx/1000:.1f} km from the assigned area",
                    evidence={"count": len(items), "max_distance_m": round(mx), "assigned_radius_m": a["area_radius_m"],
                              "allowed_radius_m": round(a["area_radius_m"] * p["radius_factor"]),
-                             "centre": [a["area_lat"], a["area_lon"]], "points": [_pt(e) for e, _ in items][:20]})
+                             "centre": [a["area_lat"], a["area_lon"]], "points": [_pt(e) for e, _ in items]})   # all of them: the evidence counts them
 
 
 def check_duplicate(db, p, now, ctx):

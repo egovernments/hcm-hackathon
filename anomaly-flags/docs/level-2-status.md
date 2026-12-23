@@ -44,7 +44,9 @@ Nothing here has run on real HCM data.
 | Engine on PostgreSQL (T05) | Planned / deferred | schemas and roles exist, but no application tables, driver or port |
 | Real HCM import and use by the engine (T06 to T08) | Planned / deferred | no import and no source-to-engine adapter. `RATE` and `ODD_HOURS` are feasible, `DUPLICATE_BENEFICIARY` and `LOAD_MISMATCH` conditional, `GEOFENCE`, `DOWN_SYNC` and `COVERAGE_GAP` unsupported |
 | Rule behaviour fixes and multi-day evaluation (T09, decision D7) | Planned / deferred | not started; see known limitations |
-| Claude API explanations (T11) | Planned / deferred | design only |
+| Claude API explanations (T11) | Not fully verified | off by default, on request, synthetic data only, same validator as the templates; tested with a fake client, never run against the real service |
+| Re-sent records | Verified (synthetic) | a record identical in everything but id and arrival time is released once; a corrected record still counts as a second one |
+| React dashboard (`web/`) | Verified on the machine that ran it | component tests and a scripted Chrome walk-through; phone size only, no real phone |
 | Real DIGIT sign-in and supervisor mapping (T12) | Planned / deferred | not verified against a real DIGIT environment |
 | DIGIT React screens: overview and flag detail (T13) | Not fully verified | branch `t13-dss-anomaly-dashboard`: uncommitted work in a local worktree, not part of this branch; 51 scripted checks against a local DIGIT stand-in, run against the backend as it was at `c6d5966b` |
 | DIGIT React screens: rules, feedback, metrics, alerts inbox | Planned / deferred | use the `static/` dashboard |
@@ -74,7 +76,9 @@ later commits change documentation only).
 
 | What | Command | Result |
 |---|---|---|
-| Engine, API, security, privacy, atomicity, browser | `python -m pytest tests -q -p no:cacheprovider` | **525 passed, 0 failed, 0 skipped**, 1 warning |
+| Engine, API, security, privacy, atomicity, browser (branch `niramaya-level2`) | the same tests in four parallel parts | **600 tests: 599 passed, 1 failed** because it pins the response fields and `ai_available` was added; that test was updated and its file passes. Not re-run as a whole since |
+| React dashboard (branch `niramaya-level2`) | `npx vitest run` in `web` | **96 passed** |
+| The same engine suite on `niramaya-final-release` | `python -m pytest tests -q -p no:cacheprovider` | **525 passed, 0 failed, 0 skipped**, 1 warning |
 | Data platform without databases | `python -m pytest tests -q -p no:cacheprovider` in `data-platform` | **689 passed, 137 skipped**, 0 failed |
 | Scripted demo flow (seed, replay, flag detail and investigation, rule change, dismissal, workflow to closure, metrics and feedback, cross-team 404, reset refused) | throwaway SQLite file in a temp folder, driven through the HTTP API | **14 of 14 checks passed**; the script is not part of the repository |
 | T13 React dashboard checks (reported earlier, not re-run) | 51 scripted checks | all passed against backend `c6d5966b` and a local DIGIT stand-in |
@@ -97,7 +101,6 @@ Real DIGIT authentication and production deployment are unverified.
 - `RATE` counts calendar minutes, not a sliding 60 seconds.
 - `GEOFENCE` groups by UTC clock hour, which is the half hour in IST, so two outliers either side of that boundary raise nothing.
 - `LOAD_MISMATCH` is evaluated only for workers who recorded a return.
-- `GEOFENCE` evidence keeps at most 20 points, which can understate the share outside the area.
 - The campaign is one day with fixed shift hours (`SIM_DATE`, `SHIFT_START`, `SHIFT_END`); events outside the replay window are
   still processed, because `[start, end)` is defined but not yet enforced. Evidence times are `HH:MM` without a date.
 
@@ -151,7 +154,7 @@ Suggested order; each needs team approval.
 2. Application tables and a PostgreSQL port of the engine (T05), then the real-data adapter (T07) and, once approved, a first
    real import (T06, T08).
 3. Rule fixes and multi-day evaluation (T09, decision D7).
-4. Claude explanations on synthetic data (T11); real DIGIT sign-in (T12).
+4. One supervised run of the Claude explanations against the real service (T11); real DIGIT sign-in (T12).
 5. Commit the React work after review; verify it against a real DIGIT environment (T13).
 6. ClickHouse and Superset (T17 to T19), if the external blockers clear.
 

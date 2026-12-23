@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS events_source(
   id INTEGER PRIMARY KEY, ts REAL, received_ts REAL, worker_id TEXT, kind TEXT,
   lat REAL, lon REAL, household_id TEXT, beneficiary_id TEXT, qty REAL, status TEXT, cycle INTEGER, extra TEXT);
 CREATE INDEX IF NOT EXISTS ix_src_recv ON events_source(received_ts);
+CREATE INDEX IF NOT EXISTS ix_src_same ON events_source(worker_id, kind, ts);
 CREATE TABLE IF NOT EXISTS events(
   id INTEGER PRIMARY KEY, ts REAL, received_ts REAL, worker_id TEXT, kind TEXT,
   lat REAL, lon REAL, household_id TEXT, beneficiary_id TEXT, qty REAL, status TEXT, cycle INTEGER, extra TEXT);

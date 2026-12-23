@@ -5,7 +5,7 @@ import { ApiError, api } from "../api/client";
 import type { Investigation } from "../api/types";
 import { Chip, Disclosure, ErrorNote, Skeleton, Spinner, useAction } from "../components/ui";
 import { clock } from "../lib/format";
-import { CATEGORY, FALLBACK_WHY, LIKELIHOOD } from "../labels";
+import { AI_WHY, CATEGORY, FALLBACK_WHY, LIKELIHOOD } from "../labels";
 
 const SOURCE: Record<string, string> = { rules: "Rule-based", llm: "AI-assisted" };
 
@@ -54,10 +54,10 @@ export function useInvestigation(flagId: number) {
     return () => window.clearTimeout(t);
   }, [cooldown, load]);
 
-  const regenerate = () =>
+  const regenerate = (ai = false) =>
     void regen.run(async () => {
       try {
-        await api.regenerate(flagId);
+        await api.regenerate(flagId, ai);
       } catch (e) {
         if (e instanceof ApiError && e.status === 429 && e.retryAfter) setCooldown(e.retryAfter);
         throw e;
@@ -147,6 +147,18 @@ export function Explanations({ inv: hook }: { inv: Inv }) {
           {data.regenerate.allowed ? "Try running it again." : "Ask the responsible supervisor to run it again."}
         </p>
       )}
+      {inv?.source === "llm" && (
+        <p className="note small">
+          <b>Written with AI</b> from the numbered facts below, and checked against them by the engine. It can still be
+          wrong, so speak to the worker before you decide.
+        </p>
+      )}
+      {inv?.status === "DONE" && reason.startsWith("ai_") && (
+        <p className="note small">
+          <b>This is the rule-based explanation.</b> The AI one could not be used because{" "}
+          {AI_WHY[reason] ?? "of a problem with the AI service"}.
+        </p>
+      )}
       {inv?.status === "FALLBACK" && (
         <p className="note small">
           <b>Basic checklist only.</b> A full explanation could not be produced because{" "}
@@ -231,13 +243,24 @@ export function Explanations({ inv: hook }: { inv: Inv }) {
       )}
       <ErrorNote error={regen.error} />
       {data?.enabled && data.regenerate.reason !== "not_owner" && (
-        <button
-          className="s gap-small"
-          disabled={!data.regenerate.allowed || cooldown > 0 || regen.busy}
-          onClick={regenerate}
-        >
-          {cooldown > 0 ? `Run again in ${cooldown}s` : regen.busy ? "Asking…" : "Run again"}
-        </button>
+        <div className="row tight gap-small">
+          <button
+            className="s"
+            disabled={!data.regenerate.allowed || cooldown > 0 || regen.busy}
+            onClick={() => regenerate()}
+          >
+            {cooldown > 0 ? `Run again in ${cooldown}s` : regen.busy ? "Asking…" : "Run again"}
+          </button>
+          {data.ai_available && (
+            <button
+              className="s"
+              disabled={!data.regenerate.allowed || cooldown > 0 || regen.busy}
+              onClick={() => regenerate(true)}
+            >
+              Explain with AI
+            </button>
+          )}
+        </div>
       )}
     </section>
   );

@@ -47,13 +47,25 @@ Open `http://localhost:8080`. Without `DEMO_PIN` the built-in PIN `niramaya` app
 
 The app does **not** read `.env` files. Set variables in the shell or the container.
 
-### React dashboard (branch work, not committed)
+### React dashboard
 
-The DIGIT React screens are on branch `t13-dss-anomaly-dashboard`, not in this commit, and may change. Their dev server
-forwards `/niramaya-api` to the engine only when `NIRAMAYA_API_URL` is set (for example `http://localhost:8080`). The path must
-match the `ANOMALY_API_PATH` key in the frontend's `globalConfigs`. Both settings belong to the frontend, not to this service.
-It was checked against a local DIGIT stand-in; real DIGIT authentication and production deployment are unverified, and no
-production proxy rule is documented here.
+```
+cd web
+npm ci
+npm run build
+```
+
+The app serves `web/dist` as soon as it exists; no restart is needed. Without it, the `static/` page is served.
+
+### AI explanations (optional)
+
+```
+pip install -r requirements-ai.txt
+```
+
+Set `NIRAMAYA_AI_ENABLED=1` and give the server Anthropic credentials through its environment (`ant auth login` on your own machine,
+or `ANTHROPIC_API_KEY`); never put a key in the repository. Derived facts about the flag are then sent to Anthropic, and each request
+costs money. The default model, Claude Opus 5.6, requires 30-day data retention.
 
 ## 3. Environment variables (engine)
 
@@ -73,6 +85,10 @@ production proxy rule is documented here.
 | `INVESTIGATION_COOLDOWN_SECONDS` | `30` | minimum gap between runs for one flag |
 | `INVESTIGATION_QUEUE_MAX` | `1000` | waiting jobs before new ones are refused or dropped |
 | `PUBLIC_BASE_URL` | empty | prefix of the link in alerts; empty gives a relative link |
+| `NIRAMAYA_AI_ENABLED` | off | exactly `1` offers AI explanations on request; synthetic databases only |
+| `NIRAMAYA_AI_MODEL` | `claude-opus-5-6` | model used |
+| `NIRAMAYA_AI_DAILY_TOKENS` | `200000` | limit per process and sliding 24 hours; a restart starts it again |
+| `NIRAMAYA_AI_MAX_TOKENS`, `NIRAMAYA_AI_TIMEOUT_SECONDS` | `8000`, `60` | limits for one answer |
 | `NOTIFY_RETRY_SECONDS` | `60` | minimum wait before an unsent alert is retried |
 | `NOTIFY_POLL_SECONDS` | `2` | how often the delivery thread looks for due alerts |
 | `NOTIFY_BATCH` | `20` | alerts attempted per delivery pass |

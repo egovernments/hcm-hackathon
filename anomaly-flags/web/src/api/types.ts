@@ -179,6 +179,7 @@ export interface Investigation {
   state: "pending" | "ready" | "failed" | "disabled" | "none";
   investigation: (InvestigationVersion & { result: InvestigationResult; facts: Fact[] }) | null;
   last_attempt_status: string | null;
+  ai_available?: boolean;
   versions: InvestigationVersion[];
   regenerate: {
     allowed: boolean;

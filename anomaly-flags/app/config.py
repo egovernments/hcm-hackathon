@@ -86,6 +86,13 @@ TRUST_PROXY = os.environ.get("TRUST_PROXY", "0") == "1"
 INVESTIGATION_ENABLED = os.environ.get("INVESTIGATION_ENABLED", "1") == "1"      # "0" switches processing off; stored results stay readable
 INVESTIGATION_COOLDOWN_SECONDS = int(os.environ.get("INVESTIGATION_COOLDOWN_SECONDS", "30"))   # minimum gap between runs for one flag
 INVESTIGATION_QUEUE_MAX = int(os.environ.get("INVESTIGATION_QUEUE_MAX", "1000"))  # jobs waiting; further automatic jobs are dropped
+# Optional AI explanations (app/llm_investigator.py): off unless exactly "1", on request only, synthetic data only.
+AI_ENABLED = strict_flag(os.environ.get("NIRAMAYA_AI_ENABLED"))
+AI_MODEL = os.environ.get("NIRAMAYA_AI_MODEL", "claude-opus-5-6")
+AI_MAX_TOKENS = int(os.environ.get("NIRAMAYA_AI_MAX_TOKENS", "8000"))             # per answer, thinking included
+AI_DAILY_TOKENS = int(os.environ.get("NIRAMAYA_AI_DAILY_TOKENS", "200000"))       # per process, sliding 24 hours
+AI_TIMEOUT_SECONDS = float(os.environ.get("NIRAMAYA_AI_TIMEOUT_SECONDS", "60"))
+AI_BREAKER_FAILURES, AI_BREAKER_SECONDS = 3, 300                                  # pause after repeated failures
 DEFAULT_SPEED = float(os.environ.get("REPLAY_SPEED", "150"))  # sim seconds per wall second
 PUBLIC_BASE_URL = os.environ.get("PUBLIC_BASE_URL", "")
 ALERT_WEBHOOK_URL = os.environ.get("ALERT_WEBHOOK_URL", "")  # optional: Slack/Telegram/n8n bridge

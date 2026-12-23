@@ -60,4 +60,16 @@ export const FALLBACK_WHY: Record<string, string> = {
   template_error: "an internal error occurred",
 };
 
+/** Why an AI explanation that was asked for is not shown. The rule-based one is shown instead. */
+export const AI_WHY: Record<string, string> = {
+  ai_off: "AI is switched off",
+  ai_paused: "AI is paused after repeated problems",
+  ai_budget: "today's AI limit is used up",
+  ai_timeout: "the AI service took too long",
+  ai_unreachable: "the AI service could not be reached",
+  ai_busy: "the AI service is busy",
+  ai_rejected: "the AI answer did not pass the safety checks",
+  ai_declined: "the AI service declined to answer",
+};
+
 export const CHANNELS = ["in_app", "sms", "whatsapp", "email"] as const;

@@ -15,7 +15,7 @@ from . import config as C
 from . import auth, metrics, workflow
 from .db import Db, jd, jl
 from .geo import haversine_m
-from .investigation_service import (InvestigationBusy, InvestigationCooldown, InvestigationDisabled,
+from .investigation_service import (InvestigationAiUnavailable, InvestigationBusy, InvestigationCooldown, InvestigationDisabled,
                                     InvestigationService)
 from .records import has_position, valid_timestamp
 from .replay import Replay, ResetRefused
@@ -269,12 +269,14 @@ def flag_investigation(flag_id: int, u=Depends(current_user)):
 
 
 @app.post("/api/flags/{flag_id}/investigation/regenerate", status_code=202)
-def flag_investigation_regenerate(flag_id: int, u=Depends(current_user)):
+def flag_investigation_regenerate(flag_id: int, ai: bool = False, u=Depends(current_user)):
     f = _visible_flag_or_404(flag_id, u)
     if u["role"] != "supervisor" or f["supervisor_id"] != u["id"]:
         raise HTTPException(403, "Only the responsible supervisor can regenerate an investigation")
     try:
-        return investigations.request_regeneration(flag_id)
+        return investigations.request_regeneration(flag_id, ai)
+    except InvestigationAiUnavailable:
+        raise HTTPException(503, "AI explanations are not available now. The rule-based explanation is not affected")
     except InvestigationDisabled:
         raise HTTPException(503, "Investigation processing is switched off")
     except InvestigationCooldown as e:

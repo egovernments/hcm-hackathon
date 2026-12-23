@@ -87,8 +87,8 @@ export const api = {
     post<FlagDetail>(`/flags/${id}/transition`, { to, note, ...(reason_code ? { reason_code } : {}) }),
   comment: (id: number, note: string) => post<{ ok: boolean }>(`/flags/${id}/comment`, { note }),
   investigation: (id: number) => get<Investigation>(`/flags/${id}/investigation`),
-  regenerate: (id: number) =>
-    post<{ queued: boolean; already_pending: boolean }>(`/flags/${id}/investigation/regenerate`),
+  regenerate: (id: number, ai = false) =>
+    post<{ queued: boolean; already_pending: boolean }>(`/flags/${id}/investigation/regenerate${ai ? "?ai=true" : ""}`),
   rules: () => get<Rule[]>("/rules"),
   updateRule: (id: string, patch: RulePatch) => request<RuleChange>("PUT", `/rules/${id}`, patch),
   configLog: () => get<ConfigLogEntry[]>("/config-log"),

@@ -15,6 +15,15 @@ from .seed import seed
 log = logging.getLogger("anomaly.replay")
 
 
+# Phones and imports re-send records. A row that says exactly what an earlier row said (everything but its id and arrival time) is the
+# same record, not a second delivery, and counting it would flag a worker wrongly. It stays in events_source and is not released.
+# A row without a readable time cannot be recognised this way and is released as before.
+_RELEASE = """INSERT INTO events SELECT s.* FROM events_source s WHERE s.received_ts<=? AND s.received_ts>? AND NOT EXISTS (
+  SELECT 1 FROM events_source o WHERE o.worker_id=s.worker_id AND o.kind=s.kind AND o.ts=s.ts
+  AND (o.received_ts<s.received_ts OR (o.received_ts=s.received_ts AND o.id<s.id))
+  AND """ + " AND ".join(f"o.{c} IS s.{c}" for c in ("lat", "lon", "household_id", "beneficiary_id", "qty", "status", "cycle", "extra")) + ")"
+
+
 class ResetRefused(Exception):
     """A destructive demo reset was asked for and not allowed. Nothing was changed."""
 
@@ -107,7 +116,7 @@ class Replay:
     def advance_to(self, t):
         """Release every event received by t and evaluate. Deterministic; used by the tests."""
         with self.db.lock:
-            self.db.run("INSERT INTO events SELECT * FROM events_source WHERE received_ts<=? AND received_ts>?", (t, self.released))
+            self.db.run(_RELEASE, (t, self.released))
             self.released = max(self.released, t)
             return self.engine.evaluate(t)
 

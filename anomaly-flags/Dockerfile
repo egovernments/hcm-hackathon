@@ -1,9 +1,17 @@
+FROM node:20-slim AS web
+WORKDIR /web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci
+COPY web ./
+RUN npm run build
+
 FROM python:3.12-slim
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
 COPY static ./static
+COPY --from=web /web/dist ./web/dist
 # The application database holds flags, audit, dismissals and investigations. It lives on /data, which must be a volume
 # (see docker-compose.yml: the named volume niramaya_engine_data), never in the container's own writable layer or /tmp.
 RUN mkdir -p /data

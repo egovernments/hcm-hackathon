@@ -23,12 +23,12 @@ import threading
 import time
 
 from . import config as C
-from . import evidence, investigator
+from . import evidence, investigator, llm_investigator
 from .db import Db, jl
 from .visibility import is_cross_team
 
 log = logging.getLogger("anomaly.investigation")
-Job = collections.namedtuple("Job", "flag_id generation manual")
+Job = collections.namedtuple("Job", "flag_id generation manual ai", defaults=(False,))
 STATUS_OK = ("DONE", "FALLBACK")
 
 
@@ -38,6 +38,10 @@ class InvestigationDisabled(Exception):
 
 class InvestigationBusy(Exception):
     """The job queue is full."""
+
+
+class InvestigationAiUnavailable(Exception):
+    """An AI explanation was asked for and cannot be made now. str() is the reason code."""
 
 
 class InvestigationCooldown(Exception):
@@ -53,6 +57,7 @@ class InvestigationService:
         self.clock = clock                # wall time, used for the cooldown (replaceable in tests)
         self.build_pack = evidence.build_pack
         self.investigate = investigator.investigate
+        self.llm = llm_investigator.LlmInvestigator()
         self._cv = threading.Condition()
         self._queue = collections.deque()
         self._pending = set()             # flag ids queued or running
@@ -62,7 +67,7 @@ class InvestigationService:
         self._stats = {"processed": 0, "fallback": 0, "failed": 0, "dropped": 0, "skipped": 0, "stale": 0}
 
     # ------------------------------------------------------------ queue
-    def enqueue(self, flag_id, manual=False):
+    def enqueue(self, flag_id, manual=False, ai=False):
         """Returns 'queued', 'already_pending', 'full' or 'disabled'. Never raises."""
         with self._cv:
             if not C.INVESTIGATION_ENABLED:
@@ -74,7 +79,7 @@ class InvestigationService:
                     self._stats["dropped"] += 1
                     log.warning("investigation queue full; dropped automatic job for flag %s", flag_id)
                 return "full"
-            self._queue.append(Job(flag_id, self._generation, manual))
+            self._queue.append(Job(flag_id, self._generation, manual, ai))
             self._pending.add(flag_id)
             self._cv.notify()
             return "queued"
@@ -176,7 +181,16 @@ class InvestigationService:
                 if again:
                     raise RuntimeError("fallback result failed validation")
             status = "FALLBACK" if result.get("fallback_reason") else "DONE"
-            saved = self._save(job, now, status, pack, result, result.get("fallback_reason"), t0)
+            reason, used = result.get("fallback_reason"), None
+            if job.ai:                        # outside the database lock; any failure keeps the rule-based result above
+                try:
+                    result, used = self.llm.investigate(pack, self._data_class())
+                    status, reason = "DONE", None
+                except llm_investigator.AiUnavailable as e:
+                    used = e.tokens or None
+                    if status == "DONE":
+                        reason = e.reason
+            saved = self._save(job, now, status, pack, result, reason, t0, used)
         except Exception as e:
             log.exception("investigation failed for flag %s", job.flag_id)
             try:
@@ -192,11 +206,14 @@ class InvestigationService:
         self._count("fallback" if status == "FALLBACK" else "processed")
         return "fallback" if status == "FALLBACK" else "done"
 
+    def _data_class(self):
+        return self.db.provenance()[0]
+
     def _count(self, key):
         with self._cv:
             self._stats[key] += 1
 
-    def _save(self, job, now, status, pack, result, reason, t0):
+    def _save(self, job, now, status, pack, result, reason, t0, tokens=None):
         """Insert the next version for the flag. Returns the version, or None if a reset made this job obsolete."""
         latency = int((time.monotonic() - t0) * 1000)
         for _ in range(3):
@@ -206,10 +223,11 @@ class InvestigationService:
                 v = self.db.one("SELECT COALESCE(MAX(version),0)+1 v FROM investigations WHERE flag_id=?", (job.flag_id,))["v"]
                 try:
                     self.db.run(
-                        "INSERT INTO investigations(flag_id,version,status,source,pack,result,fallback_reason,latency_ms,created_sim,created_wall) "
-                        "VALUES(?,?,?,?,?,?,?,?,?,?)",
-                        (job.flag_id, v, status, "rules" if result else None, json.dumps(pack, separators=(",", ":")) if pack else None,
-                         json.dumps(result, separators=(",", ":")) if result else None, reason, latency, now, self.clock()))
+                        "INSERT INTO investigations(flag_id,version,status,source,pack,result,fallback_reason,latency_ms,created_sim,created_wall,"
+                        "tokens,model,prompt_version) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        (job.flag_id, v, status, result["source"] if result else None, json.dumps(pack, separators=(",", ":")) if pack else None,
+                         json.dumps(result, separators=(",", ":")) if result else None, reason, latency, now, self.clock(),
+                         tokens, *((C.AI_MODEL, llm_investigator.PROMPT_VERSION) if job.ai else (None, None))))
                     return v
                 except sqlite3.IntegrityError:      # another writer took this version; look again
                     continue
@@ -257,19 +275,23 @@ class InvestigationService:
         reason = (None if owner and enabled and not pending and not wait else
                   "not_owner" if not owner else "disabled" if not enabled else "pending" if pending else "cooldown")
         return {"flag_id": fid, "enabled": enabled, "state": state, "investigation": investigation,
+                "ai_available": enabled and self.llm.unavailable_reason(self._data_class()) is None,
                 "last_attempt_status": rows[0]["status"] if rows else None, "versions": rows,
                 "regenerate": {"allowed": reason is None, "reason": reason, "retry_after_seconds": wait if reason == "cooldown" else 0}}
 
-    def request_regeneration(self, flag_id):
-        """Queue a new run. Raises InvestigationDisabled, InvestigationCooldown or InvestigationBusy. Idempotent while a job is pending."""
+    def request_regeneration(self, flag_id, ai=False):
+        """Queue a new run. Raises InvestigationDisabled, InvestigationAiUnavailable, InvestigationCooldown or InvestigationBusy. Idempotent while a job is pending."""
         if not C.INVESTIGATION_ENABLED:
             raise InvestigationDisabled()
+        why = self.llm.unavailable_reason(self._data_class()) if ai else None
+        if why:
+            raise InvestigationAiUnavailable(why)
         if self.is_pending(flag_id):
             return {"queued": False, "already_pending": True}
         wait = self.cooldown_remaining(flag_id)
         if wait:
             raise InvestigationCooldown(wait)
-        outcome = self.enqueue(flag_id, manual=True)
+        outcome = self.enqueue(flag_id, manual=True, ai=ai)
         if outcome == "full":
             raise InvestigationBusy()
         if outcome == "disabled":

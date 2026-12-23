@@ -49,11 +49,23 @@ This is **not live HCM ingestion**. Nothing reads from HCM, and the engine does 
 | [static/](../static/) | Dashboard in plain JavaScript with a Leaflet map |
 | [data-platform/](../data-platform/README.md) | Separate PostgreSQL snapshot tooling, not used by the engine |
 
-### The investigator is not AI
+### Investigations: templates, with an optional AI explanation
 
-`app/investigator.py` fills fixed templates with values from the evidence pack. There is no model, no machine learning, no API
-key and no network call. Detection is deterministic rules. An explanation using the Anthropic Claude API has been designed
-(design notes are kept outside this branch) and **is not implemented**.
+Detection is deterministic rules. `app/investigator.py` fills fixed templates with values from the evidence pack; there is no
+model and no network call. This is what runs for every flag.
+
+`app/llm_investigator.py` can add an explanation written by Claude. It is off unless `NIRAMAYA_AI_ENABLED=1` and runs only when the
+responsible supervisor asks for it:
+
+- it receives the rule, its thresholds, the flag title and the numbered fact statements; no raw rows, coordinates, supervisor or
+  contact details. Fact statements do contain worker, household and child codes, so it refuses any database not marked synthetic;
+- it cannot read the database or change a flag, and runs on the investigation worker with no lock held;
+- its answer must pass the validator used for the templates: numbers must come from the cited facts, wording must be cautious, and
+  accusations are refused;
+- on any failure (timeout, refusal, bad answer, daily token limit, repeated errors) the rule-based result is stored and the
+  reason is shown. The dashboard labels AI text.
+
+It has been tested with a fake client only. No request has been made to the real service.
 
 ## 3. Rules
 
@@ -183,4 +195,4 @@ delivery thread sends them, so a slow mail server or webhook delays neither dete
 | DIGIT React supervisor screens | Overview and flag detail exist on branch `t13-dss-anomaly-dashboard` as uncommitted work in a local worktree. They were checked against this backend (as of `c6d5966b`) with a local DIGIT stand-in. Real DIGIT authentication and deployment are unverified. The `static/` dashboard is still needed for rules, feedback, metrics and alerts |
 | Superset | **Not integrated.** Planned only |
 | ClickHouse | Not used by any code |
-| Claude API explanations | Designed only |
+| Claude API explanations | Optional, off by default; never run against the real service |

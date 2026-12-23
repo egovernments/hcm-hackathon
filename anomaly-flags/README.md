@@ -5,7 +5,7 @@ and follows every flag to a recorded closure.
 
 > **What this demo is.** It replays a **synthetic, HCM-shaped campaign day** (12 workers, 2 teams, 11 planted anomalies and
 > 1 decoy). It is *not* live HCM data and uses no real records. Detection is **fixed rules**, and investigations are
-> **templates**: there is no AI or machine learning. SMS and WhatsApp alerts are **simulated** unless a gateway is configured.
+> **templates** by default. A supervisor can ask for an AI explanation only if the server has it switched on (off by default). SMS and WhatsApp alerts are **simulated** unless a gateway is configured.
 > Superset is **not** integrated.
 
 ## Documentation
@@ -50,16 +50,15 @@ At 150x the simulated day (05:00 to 21:00) lasts a little over 6 minutes. Start 
 
 Step order and wording come from the code; rehearse it on the demo machine.
 
-**Which dashboard.** The script uses the `static/` dashboard served by this app (its first tab is *Replay*: the data is a
-synthetic replay, not live). The DIGIT React work (branch `t13-dss-anomaly-dashboard`, not committed, not in this branch) has
-only the overview and the flag detail. Rules, dismissal feedback, metrics and the alerts inbox (steps 3, 6, 7 and
-the feedback part of step 5) still need the `static/` dashboard.
+**Which dashboard.** The app serves the React dashboard when it has been built (`cd web`, `npm ci`, `npm run build`), otherwise the
+older `static/` page. The script names the tabs of the `static/` page; in the React dashboard the same steps are under *Flags*,
+*What we learned*, *Rules*, *Results* and *Alerts sent*. Both show a synthetic replay, not live data.
 
 ## Status at a glance
 
 | Piece | Status |
 |---|---|
-| Rules, workflow, audit, metrics, template investigations (synthetic data, SQLite) | implemented and tested: engine suite **525 passed, 0 skipped** on this branch ([evidence](docs/level-2-status.md#test-evidence)) |
+| Rules, workflow, audit, metrics, template investigations (synthetic data, SQLite) | implemented and tested: engine and web tests, results ([evidence](docs/level-2-status.md#test-evidence)) |
 | Team isolation | **verified on synthetic SQLite** (the cross-team duplicate-flag leak is fixed and tested) |
 | Atomic writes (flag + audit + alerts, status + audit, rule edit + config log) | verified on synthetic SQLite, one process |
 | Restart safety and guarded demo reset | tested for one process; [known risks](docs/level-2-status.md#known-limitations) remain |
@@ -68,7 +67,8 @@ the feedback part of step 5) still need the `static/` dashboard.
 | SMS / WhatsApp / e-mail | simulated by default; real delivery not verified |
 | PostgreSQL platform and extraction tooling | built; never run against HCM; engine does not use it |
 | DIGIT React screens (overview and flag detail) | branch `t13-dss-anomaly-dashboard`: uncommitted work in a local worktree, **not part of this branch**; checked against a local DIGIT stand-in only |
-| HCM data, real DIGIT sign-in, Claude API explanations | not implemented |
+| AI explanations (Claude) | optional, off by default, synthetic data only; tested with a fake client, **never run against the real service** |
+| HCM data, real DIGIT sign-in | not implemented |
 | Superset | not integrated |
 
 The full list with evidence is in [docs/level-2-status.md](docs/level-2-status.md).
@@ -106,7 +106,8 @@ Nothing here has run on real data. The project's recorded aggregate inspection f
 
 ```
 app/             engine, API, workflow, alerts, investigations (SQLite)
-static/          dashboard (plain JavaScript, Leaflet)
+web/             React dashboard (TypeScript, Vite, Leaflet)
+static/          older dashboard, served when web/ is not built
 tests/           engine, API, security, start-up safety, investigation and browser tests
 data-platform/   PostgreSQL roles, loader, extraction, backup and restore
 docs/            documentation

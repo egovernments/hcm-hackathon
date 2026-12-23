@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { fakeApi, type Handler, type Reply } from "../test/fakeApi";
@@ -105,5 +105,40 @@ describe("Investigation", () => {
   it("offers to try again when the investigation cannot be loaded", async () => {
     show({ "GET /flags/2/investigation": { status: 500, body: { detail: "Something broke" } } });
     expect(await screen.findByRole("alert")).toHaveTextContent("Something broke");
+  });
+
+  it("offers AI only when the engine says it is available, and asks for it explicitly", async () => {
+    const asked: string[] = [];
+    const ready = investigation({
+      ai_available: true,
+      regenerate: { allowed: true, reason: null, retry_after_seconds: 0 },
+    });
+    show({
+      "GET /flags/2/investigation": { body: ready },
+      "POST /flags/2/investigation/regenerate?ai=true": () => {
+        asked.push("ai");
+        return { status: 202, body: { queued: true, already_pending: false } };
+      },
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Explain with AI" }));
+    expect(asked).toEqual(["ai"]);
+  });
+
+  it("has no AI button by default", async () => {
+    show({});
+    await screen.findByText("Border community");
+    expect(screen.queryByRole("button", { name: "Explain with AI" })).toBeNull();
+  });
+
+  it("labels an AI explanation, and says why when the rule-based one is shown instead", async () => {
+    const base = investigation();
+    const as = (over: object) => investigation({ investigation: { ...base.investigation!, ...over } });
+    show({ "GET /flags/2/investigation": { body: as({ source: "llm" }) } });
+    expect(await screen.findByText("Written with AI")).toBeInTheDocument();
+    cleanup();
+    show({ "GET /flags/2/investigation": { body: as({ source: "rules", fallback_reason: "ai_timeout" }) } });
+    expect(await screen.findByText(/took too long/)).toBeInTheDocument();
+    expect(screen.queryByText("Written with AI")).toBeNull();
+    expect(screen.queryByText("Basic checklist only.")).toBeNull();
   });
 });

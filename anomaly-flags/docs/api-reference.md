@@ -133,17 +133,18 @@ flag is closed. The dashboard has no comment control.
 |---|---|
 | `flag_id`, `enabled` | |
 | `state` | `pending`, `ready`, `failed`, `disabled` or `none` |
-| `investigation` | latest successful version or `null`: `version, status (DONE or FALLBACK), source ("rules"), fallback_reason, created_sim, result, facts[]` |
+| `investigation` | latest successful version or `null`: `version, status (DONE or FALLBACK), source ("rules" or "llm"), fallback_reason, created_sim, result, facts[]` |
 | `facts[]` | `id, kind, statement, source` |
 | `last_attempt_status` | `DONE`, `FALLBACK`, `FAILED` or `null` |
 | `versions[]` | `version, status, source, fallback_reason, created_sim` |
 | `regenerate` | `allowed`, `reason` (`not_owner`, `disabled`, `pending`, `cooldown` or `null`), `retry_after_seconds` |
 
 `result` holds `schema_version, source, flag_id, rule_id, fallback_reason, summary {text, cites}, hypotheses[], next_checks[],
-missing_data[], caveats[]`. It is produced by templates, not by an AI model.
+missing_data[], caveats[]`. `source` is `rules` (templates) or `llm` (AI, only when asked for). A `DONE` rules result whose
+`fallback_reason` starts with `ai_` means that AI was asked for and could not be used. `ai_available` says whether it can be asked for.
 
-`POST .../regenerate` (no body) returns 202 `{"queued": bool, "already_pending": bool}`. Errors: 403 not the responsible
-supervisor; 404; 429 cooldown with `Retry-After`; 503 switched off or queue full.
+`POST .../regenerate` (no body; `?ai=true` asks for an AI explanation) returns 202 `{"queued": bool, "already_pending": bool}`. Errors: 403 not the responsible
+supervisor; 404; 429 cooldown with `Retry-After`; 503 switched off, queue full or AI not available.
 
 ## Rules
 

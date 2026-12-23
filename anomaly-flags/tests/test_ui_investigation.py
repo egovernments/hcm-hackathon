@@ -16,7 +16,7 @@ from helpers import FakeClock, build_main_day
 ROOT = Path(__file__).resolve().parent.parent
 NODE = shutil.which("node")
 
-PAYLOAD_KEYS = {"flag_id", "enabled", "state", "investigation", "last_attempt_status", "versions", "regenerate"}
+PAYLOAD_KEYS = {"flag_id", "enabled", "state", "investigation", "last_attempt_status", "ai_available", "versions", "regenerate"}
 INVESTIGATION_KEYS = {"version", "status", "source", "fallback_reason", "created_sim", "result", "facts"}
 FACT_KEYS = {"id", "kind", "statement", "source"}
 REGEN_KEYS = {"allowed", "reason", "retry_after_seconds"}
