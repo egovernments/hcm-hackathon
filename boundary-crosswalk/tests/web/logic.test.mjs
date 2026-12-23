@@ -239,7 +239,7 @@ test("a timeline puts every dated subject on one axis and marks the days all ove
   assert.ok(Math.abs(line.rows[0].width - 31 / 41) < 1e-9);
   assert.ok(Math.abs(line.rows[1].left + line.rows[1].width - 1) < 1e-9);
   assert.deepEqual([line.overlap.from, line.overlap.to, line.overlap.days], ["2026-03-20", "2026-03-31", 12]);
-  assert.equal(logic.overlapLabel(line.overlap), "All active together for 12 days: 2026-03-20 to 2026-03-31.");
+  assert.equal(logic.overlapLabel(line.overlap), "All active together for 12 days: 20 to 31 March 2026.");
 });
 
 test("a timeline says when subjects never meet, when one has no end date, and when none is dated", () => {
@@ -256,7 +256,7 @@ test("a timeline says when subjects never meet, when one has no end date, and wh
   assert.equal(open.rows[1].open, true);
   assert.deepEqual([open.overlap.from, open.overlap.to, open.overlap.days], ["2026-03-25", "2026-03-31", 7]);
   const both = logic.timeline([{ label: "A", activeFrom: "2026-03-01" }, { label: "B", activeFrom: "2026-03-10" }]);
-  assert.equal(logic.overlapLabel(both.overlap), "All active together from 2026-03-10, with no end date set.");
+  assert.equal(logic.overlapLabel(both.overlap), "All active together from 10 March 2026, with no end date set.");
   assert.equal(logic.timeline([{ label: "East district" }]), null);
   assert.equal(logic.timeline([{ label: "A", activeFrom: "2026-03-01", activeTo: "2026-03-05" }]).overlap, null);
 });
@@ -459,7 +459,7 @@ test("an area restated in another map reads as where it lies, largest first", ()
     "Distribution hub",
   );
   assert.equal(view.sentence, "Birch health facility lies in 3 distribution hubs: 50% in Hub 1, 25% in Hub 2 and 25% in Hub 3.");
-  assert.deepEqual(view.rows.map((row) => [row.name, row.width]), [["Hub 1", 1], ["Hub 2", 0.5], ["Hub 3", 0.5]]);
+  assert.deepEqual(view.rows.map((row) => [row.name, row.width]), [["Hub 1", 0.5], ["Hub 2", 0.25], ["Hub 3", 0.25]]);
   assert.equal(view.flat, false);
   assert.equal(view.unplaced, 0);
 });
@@ -555,4 +555,35 @@ test("the call shown for reuse never holds the sign-in", () => {
   assert.match(signed.body, /"authToken": "<your HCM sign-in token>"/);
   assert.equal(JSON.parse(signed.body).tenantId, "demo");
   assert.equal(body.RequestInfo.authToken, "real-token-123"); // the original is not changed
+});
+
+test("a split bar is drawn on a scale of 0 to 100%, not against the largest unit", () => {
+  const thirds = ["HUB_1", "HUB_2", "HUB_3"].map((code) => ({ code, shareOfSubjectInUnit: 0.3333 }));
+  const view = logic.translateView(restated(thirds), HUBS, "Distribution hub");
+  assert.deepEqual(view.rows.map((row) => row.width), [0.3333, 0.3333, 0.3333]);
+  assert.ok(view.rows.reduce((sum, row) => sum + row.width, 0) <= 1);
+  const whole = logic.translateView(restated([{ code: "HUB_1", shareOfSubjectInUnit: 1 }]), HUBS, "Distribution hub");
+  assert.equal(whole.rows[0].width, 1);
+  const odd = logic.translateView(restated([{ code: "HUB_1", shareOfSubjectInUnit: 1.2 }]), HUBS, "Distribution hub");
+  assert.equal(odd.rows[0].width, 1);
+});
+
+test("a restated unit names the villages it holds when the service lists them", () => {
+  const view = logic.translateView(
+    restated([{ code: "HUB_1", shareOfSubjectInUnit: 0.67, atoms: ["V04", "V99"] }, { code: "HUB_2", shareOfSubjectInUnit: 0.33 }]),
+    { areas: { HUB_1: "Hub 1", V04: "Dell" } },
+    "Distribution hub",
+  );
+  assert.deepEqual(view.rows[0].held, ["Dell", "V99"]);
+  assert.deepEqual(view.rows[1].held, []);
+});
+
+test("dates are written the way a planner would write them", () => {
+  assert.equal(logic.plainDate("2026-03-01"), "1 March 2026");
+  assert.equal(logic.plainDate(""), "");
+  assert.equal(logic.dateRange("2026-03-20", "2026-03-31"), "20 to 31 March 2026");
+  assert.equal(logic.dateRange("2026-03-20", "2026-04-10"), "20 March to 10 April 2026");
+  assert.equal(logic.dateRange("2026-12-20", "2027-01-05"), "20 December 2026 to 5 January 2027");
+  assert.equal(logic.dateRange("2026-03-20", "2026-03-20"), "20 March 2026");
+  assert.equal(logic.dateRange("2026-03-25", null), "from 25 March 2026, no end date");
 });

@@ -228,11 +228,31 @@ export function timeline(subjects) {
   return { from: isoOf(first), to: isoOf(last), rows, overlap };
 }
 
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+// A date the way a planner would write it: 20 March 2026.
+export function plainDate(iso) {
+  if (!iso) return "";
+  const [year, month, day] = iso.split("-").map(Number);
+  return `${day} ${MONTHS[month - 1]} ${year}`;
+}
+
+// A period the way a planner would write it: 20 to 31 March 2026.
+export function dateRange(from, to) {
+  if (!to) return `from ${plainDate(from)}, no end date`;
+  if (from === to) return plainDate(from);
+  const [fromYear, fromMonth, fromDay] = from.split("-").map(Number);
+  const [toYear, toMonth] = to.split("-").map(Number);
+  if (fromYear !== toYear) return `${plainDate(from)} to ${plainDate(to)}`;
+  if (fromMonth !== toMonth) return `${fromDay} ${MONTHS[fromMonth - 1]} to ${plainDate(to)}`;
+  return `${fromDay} to ${plainDate(to)}`;
+}
+
 export function overlapLabel(overlap) {
   if (!overlap) return "";
   if (overlap.days === 0) return "They are never active on the same day.";
-  if (overlap.days === null) return `All active together from ${overlap.from}, with no end date set.`;
-  return `All active together for ${plural(overlap.days, "day")}: ${overlap.from} to ${overlap.to}.`;
+  if (overlap.days === null) return `All active together from ${plainDate(overlap.from)}, with no end date set.`;
+  return `All active together for ${plural(overlap.days, "day")}: ${dateRange(overlap.from, overlap.to)}.`;
 }
 
 export function hasCampaigns(result) {
@@ -500,12 +520,13 @@ export function translateView(result, names, levelNoun) {
     return { sentence: `${label} cannot be restated in that map: the two maps share no names, and nothing else places it.`, rows: [], unplaced: null, flat: false };
   }
   const units = [...(result.units || [])].sort((first, second) => second.shareOfSubjectInUnit - first.shareOfSubjectInUnit);
-  const largest = units.length ? Math.max(units[0].shareOfSubjectInUnit, 1e-9) : 1;
+  // A split is drawn on a scale of 0 to 100%: a third of the area fills a third of the track.
   const rows = units.map((unit) => ({
     code: unit.code,
     name: areaName(names, unit.code),
     share: unit.shareOfSubjectInUnit,
-    width: unit.shareOfSubjectInUnit / largest,
+    width: Math.min(1, Math.max(0, unit.shareOfSubjectInUnit)),
+    held: (unit.atoms || []).map((code) => areaName(names, code)),
   }));
   const whole = result.subject.intendedUnits || result.subject.units || 0;
   const missing = (result.notInTargetTree || 0) + (result.aboveTargetLevel || 0);
