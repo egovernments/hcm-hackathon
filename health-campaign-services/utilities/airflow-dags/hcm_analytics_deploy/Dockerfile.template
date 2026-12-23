@@ -1,11 +1,11 @@
 # Airflow 3.0.6 (the version the pipeline DAGs are written for), single container, SQLite metadata.
 # Built by build.sh: __PLACEHOLDERS__ are filled from secrets.env; the result is Dockerfile (mode 600, never commit it).
-# dags/ is a copy of ../dags/hcm_analytics made by build.sh; ddl/ holds the ClickHouse DDL that
-# pg_to_bronze.ensure_schema applies when ClickHouse is empty (PIPELINE_DDL_DIR).
+# stage/ is assembled by build.sh: stage/dags = upstream DAGs + our patch + our DAG files; stage/ddl = the
+# ClickHouse DDL that pg_to_bronze.ensure_schema applies when ClickHouse is empty (PIPELINE_DDL_DIR).
 FROM apache/airflow:3.0.6-python3.12
 RUN pip install --no-cache-dir "clickhouse-connect>=0.8,<0.9" psycopg2-binary
-COPY --chown=airflow:root dags/ /opt/airflow/dags/
-COPY --chown=airflow:root ddl/ /opt/airflow/ddl/
+COPY --chown=airflow:root stage/dags/ /opt/airflow/dags/
+COPY --chown=airflow:root stage/ddl/ /opt/airflow/ddl/
 COPY --chown=airflow:root start.sh /opt/airflow/start.sh
 ENV AIRFLOW__CORE__LOAD_EXAMPLES=False \
     AIRFLOW__CORE__EXECUTOR=LocalExecutor \
