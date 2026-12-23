@@ -6,6 +6,9 @@ export const ACTIVE_STATUSES = ["QUEUED", "RUNNING"];
  * The request for preview and create. Only what the user chose is sent; the service fills in
  * the rest. Columns are sent only when changed, and then for every sheet, in the template's order.
  */
+/** A saved template is run as the report it was made from; the service's own variants run under their own code. */
+export const runnable = (template) => (template.visibility === "SYSTEM" ? template : { ...template, code: template.extends || template.code });
+
 export const buildSpec = ({ tenantId, contextId, template, format, locale, areaCode, cycle, from, to, hidden = {} }) => {
   const filters = {
     ...(cycle && { cycle: { values: [Number(cycle)] } }),
@@ -31,9 +34,21 @@ export const applyPatch = (spec, patch) => {
   const isObject = (value) => value && typeof value === "object" && !Array.isArray(value);
   return Object.entries(patch).reduce(
     (next, [key, value]) => ({ ...next, [key]: isObject(value) && isObject(next[key]) ? applyPatch(next[key], value) : value }),
-    { ...spec },
+    { ...spec }
   );
 };
+
+/**
+ * The request with these columns in the template's first sheet. What else a sheet asks for, such as
+ * its order or which rows it keeps, stays as it was.
+ */
+export const withColumns = (spec, template, columns) => ({
+  ...spec,
+  sheets: template.sheets.map((sheet, index) => {
+    const asked = spec.sheets?.find(({ key }) => key === sheet.key);
+    return { ...asked, key: sheet.key, columns: index === 0 ? columns : asked?.columns || sheet.columns };
+  }),
+});
 
 /** "HCM_REPORT_COLUMN_COVERAGE_PCT" reads "Coverage pct" while HCM has no message for it. */
 export const readable = (code = "") => {

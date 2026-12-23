@@ -1,0 +1,94 @@
+import React, { useCallback, useState } from "react";
+import PropTypes from "prop-types";
+import { useTranslation } from "react-i18next";
+import { RA } from "../../../configs/reportAssistant/keys";
+import useLoad from "../../../hooks/reportAssistant/useLoad";
+import { withNames } from "../../../services/reportAssistant/areas";
+import { focusArea, worthShowing } from "../../../services/reportAssistant/insights";
+import { labelOf } from "../../../services/reportAssistant/reportSpec";
+import ErrorNote from "./ErrorNote";
+import InsightRow from "./InsightRow";
+
+/**
+ * What the service noticed in the campaign without being asked, a few findings at a time. A finding about
+ * areas behind leads into the worst of them. Nothing is shown when there is nothing to tell.
+ */
+const InsightsPanel = ({ client, context, locale, onReport }) => {
+  const { t } = useTranslation();
+  const { tenantId, contextId } = context;
+  const [inside, setInside] = useState(null);
+  const [failure, setFailure] = useState(null);
+
+  const start = useLoad(
+    useCallback(async () => ({ focus: await focusArea(client, { tenantId, contextId, locale }) }), [client, tenantId, contextId, locale])
+  );
+  const focus = start.data?.focus;
+  const boundaryCode = inside?.code || focus?.code;
+  // The cards of one area, with the names of the areas right under it, which the cards speak of.
+  const load = useCallback(async () => {
+    const [{ insights }, { boundaries }] = await Promise.all([
+      client.insights({ tenantId, contextId, ...(boundaryCode && { boundaryCode }), includeStale: true }),
+      client.boundaries({ tenantId, contextId, locale, ...(boundaryCode && { parentCode: boundaryCode }) }),
+    ]);
+    return { insights, boundaries };
+  }, [client, tenantId, contextId, locale, boundaryCode]);
+  const loaded = useLoad(start.data ? load : null);
+  const cards = (loaded.data?.insights || []).filter(worthShowing).slice(0, 3);
+  const areas = withNames([...(loaded.data?.boundaries || []), ...[focus, inside].filter(Boolean)], t);
+  const nameOf = (code) => areas.find((area) => area.code === code)?.label || code;
+
+  if (!inside && !cards.length) return null;
+
+  const gotIt = async (id) => {
+    try {
+      await client.acknowledgeInsights(tenantId, [id]);
+      loaded.reload();
+    } catch (error) {
+      setFailure(error);
+    }
+  };
+
+  return (
+    <section className="ra-insights" aria-label={t(RA.INSIGHTS)}>
+      <header>
+        <h2>{t(RA.INSIGHTS)}</h2>
+        {inside && (
+          <nav>
+            <button type="button" className="ra-insight-back" onClick={() => setInside(null)}>
+              ← {focus ? nameOf(focus.code) : t(RA.INSIGHTS_BACK)}
+            </button>
+            <span aria-current="page">{inside.label}</span>
+          </nav>
+        )}
+      </header>
+      <ErrorNote error={failure} />
+      {inside && !loaded.loading && !cards.length && <p className="ra-note">{t(RA.INSIGHTS_NONE)}</p>}
+      <ul>
+        {cards.map((card) => {
+          const worst = card.values?.worstBoundaryCode;
+          return (
+            <InsightRow
+              key={card.id}
+              card={card}
+              nameOf={nameOf}
+              locale={locale}
+              onLook={worst && worst !== boundaryCode ? () => setInside({ code: worst, label: nameOf(worst) }) : undefined}
+              // The report window offers the areas of the top level only, so a deeper finding opens its ancestor there.
+              onReport={card.rule === "STOCK_RISK" ? undefined : () => onReport(inside ? inside.label : nameOf(worst || card.boundaryCode))}
+              onDismiss={() => gotIt(card.id)}
+            />
+          );
+        })}
+      </ul>
+    </section>
+  );
+};
+
+InsightsPanel.propTypes = {
+  client: PropTypes.object.isRequired,
+  context: PropTypes.object.isRequired,
+  locale: PropTypes.string.isRequired,
+  onReport: PropTypes.func.isRequired,
+};
+
+export default InsightsPanel;

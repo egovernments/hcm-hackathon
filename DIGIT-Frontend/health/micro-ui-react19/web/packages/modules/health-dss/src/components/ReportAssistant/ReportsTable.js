@@ -26,6 +26,7 @@ const ACTION_LABELS = {
   cancel: RA.ACTION_CANCEL,
   download: RA.ACTION_DOWNLOAD,
   rerun: RA.ACTION_RUN_AGAIN,
+  share: RA.SHARE,
 };
 const ACTIONS = {
   scheduled: ["pause", "cancel"],
@@ -108,40 +109,44 @@ const ReportsTable = ({ jobs, onAction, onCreate, suggestions, onPick, highlight
         </div>
         <Button variation="primary" size="medium" label={t(RA.NEW_REPORT)} onClick={onCreate} />
       </div>
-      <table className="ra-jobs">
-        <thead>
-          <tr>
-            {[RA.COL_REPORT, RA.COL_STATUS, RA.COL_WHEN, RA.COL_ACTIONS].map((key) => (
-              <th key={key} scope="col">
-                {t(key)}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {shown.map((job) => (
-            <tr key={job.id} ref={job.id === highlight ? reveal : undefined} className={job.id === highlight ? "ra-row-new" : undefined}>
-              <td>
-                <strong>{nameOf(job, t)}</strong>
-              </td>
-              <td>
-                <span className={`ra-status ra-status-${job.state}`}>{t(STATES[job.state])}</span>
-                {job.state === "running" && <span className="ra-progress" aria-hidden="true" />}
-              </td>
-              <td>{job.whenKey ? t(job.whenKey) : job.when}</td>
-              <td>
-                <RowActions
-                  job={job}
-                  choosing={downloading === job.id}
-                  onChoosing={(open) => setDownloading(open ? job.id : "")}
-                  onAction={onAction}
-                />
-              </td>
+      {/* Headings over no rows say nothing; the message takes their place. */}
+      {shown.length === 0 ? (
+        <p className="ra-empty">{t(RA.NO_REPORTS)}</p>
+      ) : (
+        <table className="ra-jobs">
+          <thead>
+            <tr>
+              {[RA.COL_REPORT, RA.COL_STATUS, RA.COL_WHEN, RA.COL_ACTIONS].map((key) => (
+                <th key={key} scope="col">
+                  {t(key)}
+                </th>
+              ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
-      {shown.length === 0 && <p className="ra-empty">{t(RA.NO_REPORTS)}</p>}
+          </thead>
+          <tbody>
+            {shown.map((job) => (
+              <tr key={job.id} ref={job.id === highlight ? reveal : undefined} className={job.id === highlight ? "ra-row-new" : undefined}>
+                <td>
+                  <strong>{nameOf(job, t)}</strong>
+                </td>
+                <td>
+                  <span className={`ra-status ra-status-${job.state}`}>{t(STATES[job.state])}</span>
+                  {job.state === "running" && <span className="ra-progress" aria-hidden="true" />}
+                </td>
+                <td>{job.whenKey ? t(job.whenKey) : job.when}</td>
+                <td>
+                  <RowActions
+                    job={job}
+                    choosing={downloading === job.id}
+                    onChoosing={(open) => setDownloading(open ? job.id : "")}
+                    onAction={onAction}
+                  />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
       {jobs.length === 0 && (
         <div className="ra-suggestions">
           <p>{t(RA.START_WITH)}</p>

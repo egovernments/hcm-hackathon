@@ -36,3 +36,9 @@ test("a service that cannot be reached is reported as such", async () => {
   const client = createReportClient("/svc", session, async () => Promise.reject(new TypeError("offline")));
   await expect(client.templates("demo", "c")).rejects.toMatchObject({ code: "UNREACHABLE" });
 });
+
+test("a template the service has switched off is not listed", async () => {
+  const templates = [{ code: "ON", enabled: true }, { code: "OFF", enabled: false }, { code: "SAVED" }];
+  const client = createReportClient("/svc", session, async () => answer(200, { templates }));
+  expect((await client.templates("demo", "c")).templates.map((item) => item.code)).toEqual(["ON", "SAVED"]);
+});

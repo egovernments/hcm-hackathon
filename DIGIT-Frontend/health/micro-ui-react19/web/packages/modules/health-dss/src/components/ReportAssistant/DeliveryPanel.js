@@ -16,9 +16,10 @@ const DeliveryPanel = ({
   canSchedule = true,
   onDownload,
   onSchedule,
+  initialFormat = "xlsx",
 }) => {
   const { t, i18n } = useTranslation();
-  const [format, setFormat] = useState("xlsx");
+  const [format, setFormat] = useState(initialFormat);
   const [scheduling, setScheduling] = useState(false);
   const tooLong = rows > PDF_ROW_LIMIT;
   // A filter change can make the report too long for the format already picked.
@@ -65,6 +66,7 @@ DeliveryPanel.propTypes = {
   rows: PropTypes.number.isRequired,
   formats: PropTypes.arrayOf(PropTypes.string),
   downloadLabel: PropTypes.string,
+  initialFormat: PropTypes.string,
   canSchedule: PropTypes.bool,
   onDownload: PropTypes.func.isRequired,
   onSchedule: PropTypes.func.isRequired,

@@ -1,0 +1,44 @@
+/** The insight cards of the report service: which area to look at and which cards are worth showing. */
+import { RA } from "../../configs/reportAssistant/keys";
+
+/** The deepest area that everything sits under, such as the only state of a country; none when the top level already has several. */
+export const focusArea = async (client, criteria) => {
+  let focus;
+  // Hierarchies are a handful of levels deep; the limit guards against a loop in the data.
+  for (let depth = 0; depth < 8; depth += 1) {
+    const { boundaries } = await client.boundaries({ ...criteria, ...(focus && { parentCode: focus.code }) });
+    if (boundaries.length !== 1) break;
+    [focus] = boundaries;
+  }
+  return focus;
+};
+
+/** A forecast that only repeats today's coverage tells nobody anything. */
+export const worthShowing = ({ rule, values = {} }) => rule !== "FORECAST_TO_TARGET" || Math.abs(values.forecastPct - values.coveragePct) >= 1;
+
+const fill = (text, values) => text.replace(/\{(\w+)\}/g, (whole, name) => values[name] ?? whole);
+
+/**
+ * A card's figure and sentence, worded here from its values so that they follow the screen's
+ * language. A rule without wording of its own keeps the service's text.
+ */
+export const headline = ({ rule, values = {}, boundaryCode }, nameOf, t) => {
+  const area = boundaryCode ? nameOf(boundaryCode) : "";
+  if (rule === "BOUNDARIES_BEHIND_TARGET" && values.areaCount) {
+    return {
+      figure: `${values.behindCount}/${values.areaCount}`,
+      caption: t(RA.INSIGHTS_CAPTION_BEHIND),
+      share: (100 * values.behindCount) / values.areaCount,
+      sentence: fill(t(RA.INSIGHTS_BEHIND), { ...values, area }),
+    };
+  }
+  if (rule === "FORECAST_TO_TARGET" && values.forecastPct !== undefined) {
+    return {
+      figure: `${values.forecastPct}%`,
+      caption: t(RA.INSIGHTS_CAPTION_FORECAST),
+      share: values.forecastPct,
+      sentence: fill(t(RA.INSIGHTS_FORECAST), { ...values, area }),
+    };
+  }
+  return {};
+};

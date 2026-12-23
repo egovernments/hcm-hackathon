@@ -5,7 +5,7 @@ import { RA } from "../../configs/reportAssistant/keys";
 import { formatNumber } from "./format";
 
 /** The logic behind the report in plain words. */
-const HowCalculated = ({ report, answerText, columnNames, rows, note = RA.PROTOTYPE_NOTE }) => {
+const HowCalculated = ({ report, answerText, columnNames, rows, note = RA.PROTOTYPE_NOTE, query }) => {
   const { t, i18n } = useTranslation();
   return (
     <details className="ra-how">
@@ -26,6 +26,14 @@ const HowCalculated = ({ report, answerText, columnNames, rows, note = RA.PROTOT
           <strong>{t(RA.SIZE)}:</strong> {t(RA.ABOUT_ROWS)} {formatNumber(rows, i18n.language)}
         </li>
       </ul>
+      {query && (
+        <>
+          <p>
+            <strong>{t(RA.QUERY)}</strong>
+          </p>
+          <pre className="ra-query">{query}</pre>
+        </>
+      )}
       <p className="ra-note">{t(note)}</p>
     </details>
   );
@@ -37,6 +45,7 @@ HowCalculated.propTypes = {
   columnNames: PropTypes.arrayOf(PropTypes.string).isRequired,
   rows: PropTypes.number.isRequired,
   note: PropTypes.string,
+  query: PropTypes.string,
 };
 
 export default HowCalculated;

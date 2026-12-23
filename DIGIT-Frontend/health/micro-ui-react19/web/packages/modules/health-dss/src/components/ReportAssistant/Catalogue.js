@@ -18,6 +18,7 @@ const Catalogue = ({ templates, onChoose }) => {
           {DEFAULT_REPORTS.map((report) => (
             <Tile
               key={report.id}
+              code={report.id}
               name={t(report.name)}
               description={t(report.description)}
               onClick={() => onChoose({ report, name: t(report.name), answers: {} })}
