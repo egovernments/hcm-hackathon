@@ -99,6 +99,25 @@ class ReportRunsTests extends ReportFixture {
     }
 
     @Test
+    void aSummaryIsReturnedOnlyInTheScopeItWasMadeIn() throws Exception {
+        String id = create(false);
+        claim(id);
+        runs.complete(UUID.fromString(id), TENANT, runs.findForExecution(UUID.fromString(id), TENANT).orElseThrow().attempt(),
+                List.of(), 3, json.readTree("{\"text\":\"Rows in the report: 3.\",\"source\":\"TEMPLATE\"}"), Instant.now());
+        Map<String, Object> campaign = Map.of("contextId", "CTX-A");
+        for (String user : List.of(owner, colleague)) {
+            byId("_get", user, DISTRICT, id).andExpect(jsonPath("$.run.summary.text").value("Rows in the report: 3."));
+            search(user, DISTRICT, campaign).andExpect(jsonPath("$.runs[0].summary.text").value("Rows in the report: 3."));
+        }
+        byId("_get", owner, NATIONAL, id).andExpect(status().isOk()).andExpect(jsonPath("$.run.id").value(id))
+                .andExpect(jsonPath("$.run.summary").doesNotExist());
+        search(owner, NATIONAL, campaign).andExpect(jsonPath("$.runs[*].id", contains(id)))
+                .andExpect(jsonPath("$.runs[0].summary").doesNotExist());
+        search(owner, DISTRICT, Map.of()).andExpect(jsonPath("$.runs[*].id", contains(id)))
+                .andExpect(jsonPath("$.runs[0].summary").doesNotExist());
+    }
+
+    @Test
     void onlyTheOwnerCancelsAndTheFirstCancelIsAudited() throws Exception {
         String queued = create(false);
         byId("_cancel", colleague, DISTRICT, queued).andExpect(status().isForbidden())

@@ -8,6 +8,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import org.egov.hcm.report.TestContainersConfig;
+import org.egov.hcm.report.store.TemplateRepository.Area;
 import org.egov.hcm.report.store.TemplateRepository.Inserted;
 import org.egov.hcm.report.store.TemplateRepository.NewTemplate;
 import org.egov.hcm.report.store.TemplateRepository.Query;
@@ -139,8 +140,8 @@ class TemplateRepositoryTests {
     @Test
     void searchOfAnotherTenantOrContextSeesNothing() {
         templates.insertOrGetExisting(template("TEAM_A2", owner, "TEAM", scope, "key-00000010", "h", T0));
-        assertThat(templates.search(new Query("z" + tenant, context, owner, scope, null, null, null, 10, 0)).totalCount()).isZero();
-        assertThat(templates.search(new Query(tenant, "CTX_B", owner, scope, null, null, null, 10, 0)).totalCount()).isZero();
+        assertThat(templates.search(new Query("z" + tenant, owner, List.of(area(context, scope)), null, null, null, 10, 0)).totalCount()).isZero();
+        assertThat(templates.search(new Query(tenant, owner, List.of(area("CTX_B", scope)), null, null, null, 10, 0)).totalCount()).isZero();
     }
 
     @Test
@@ -159,7 +160,32 @@ class TemplateRepositoryTests {
         assertThat(templates.search(query(owner, scope, null, null, "other", 10, 0)).totalCount()).isZero();
     }
 
+    @Test
+    void searchCoversSeveralContextsEachWithItsOwnScopeKeyAndBases() {
+        String scopeB = tenant + ":CTX_B:ROLE_A:BND_DISTRICT_B1";
+        templates.insertOrGetExisting(template("TEAM_C1", owner, "TEAM", scope, "key-00000013", "h", T0));
+        templates.insertOrGetExisting(new NewTemplate("TEAM_C2", tenant, "CTX_B", owner, "TEAM", List.of("ROLE_A"), scopeB, "STOCK_BASE",
+                "stock", "Stock", json.readTree("{}"), "key-00000014", "h", T0.plusSeconds(1)));
+        UUID peer = UUID.randomUUID();
+        Area a = area(context, scope);
+        Area b = new Area("CTX_B", scopeB, List.of("STOCK_BASE"));
+        assertThat(templates.search(areas(peer, a, b)).items()).extracting(Template::code).containsExactly("TEAM_C2", "TEAM_C1");
+        assertThat(templates.search(areas(peer, a, area("CTX_B", scopeB))).items()).extracting(Template::code).containsExactly("TEAM_C1");
+        assertThat(templates.search(areas(peer, new Area(context, scopeB, a.baseTemplateCodes()), b)).items())
+                .extracting(Template::code).containsExactly("TEAM_C2");
+        assertThat(templates.search(areas(owner, new Area(context, scope, List.of()))).totalCount()).isZero();
+        assertThat(templates.search(areas(owner)).totalCount()).isZero();
+    }
+
+    static Area area(String contextId, String scopeKey) {
+        return new Area(contextId, scopeKey, List.of("VISITS_BASE"));
+    }
+
+    Query areas(UUID caller, Area... areas) {
+        return new Query(tenant, caller, List.of(areas), null, null, null, 10, 0);
+    }
+
     Query query(UUID caller, String scopeKey, List<String> codes, List<String> visibilities, String dataset, int limit, int offset) {
-        return new Query(tenant, context, caller, scopeKey, codes, visibilities, dataset, limit, offset);
+        return new Query(tenant, caller, List.of(area(context, scopeKey)), codes, visibilities, dataset, limit, offset);
     }
 }

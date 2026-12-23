@@ -94,6 +94,11 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - At startup, run directories and `db` store files left behind by an instance that died are deleted once they are older than `report.run.leftover-age`.
 - Each claim of a run writes an attempt id that every later change needs, so a worker that lost its claim can no longer change or finish the run.
 - Fix: datasets on the marts filter on the campaign number, which is the root project's reference id, not on `contextId`; the server binds both ids from the resolved scope.
+- `templates/_create` saves a report setup as a user or team template; `_search` and `_get` return the caller's own and team templates while the caller may still run the base template. The idempotency hash and conflict answer are shared by both create calls.
+- Every completed run carries a short summary: row count, overall value, rows past the alert threshold, lowest and highest area, and the trend between cycles. All figures are computed from the rows of the file; no model is used yet.
+- A run's summary is shown only to callers whose present scope is the one the report was made in, the same rule as for downloads.
+- Reports can be downloaded as PDF (OpenPDF): a landscape table with the header and page number on every page, one file per sheet or split value, within the template's PDF row limit.
+- Fix: a filter sent back at its template default is treated as the default, not as the user's choice, so reports such as `USER_PERFORMANCE` no longer fail with `INVALID_SPEC` when their stored spec runs or a previewed spec is sent back. A test does this for every enabled template.
 - `notification`: one row per recipient and event, with each channel's send status; reads and acknowledgements are bound to the tenant and the recipient (migration V7).
 - `notifications/_search` returns only the caller's own rows in their tenant, newest first, filtered by `unreadOnly`, `since` and `eventTypes`, paged, with `totalCount` and an `unreadCount` that ignores the filters.
 - `notifications/_acknowledge` marks only the caller's own rows in their tenant as read and keeps the first read time; other users' ids, other tenants' ids and unknown ids are ignored.

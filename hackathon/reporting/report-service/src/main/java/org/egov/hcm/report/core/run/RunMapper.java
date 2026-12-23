@@ -27,6 +27,11 @@ public class RunMapper {
     }
 
     public Run run(RunRepository.Run r) {
+        return run(r, null);
+    }
+
+    public Run run(RunRepository.Run r, String callerScopeKey) {
+        boolean sameScope = callerScopeKey != null && callerScopeKey.equals(r.scopeKey());
         return new Run(r.id(), r.tenantId(), r.contextId(), json.treeToValue(r.spec(), ReportSpec.class), r.owner(),
                 Run.TriggerEnum.fromValue(r.trigger()), ReportFormat.fromValue(r.format()), RunStatus.fromValue(r.status()),
                 time(r.createdAt()))
@@ -36,7 +41,7 @@ public class RunMapper {
                 .acknowledgedLarge(r.acknowledgedLarge()).cancelRequested(r.cancelRequested())
                 .rowCounts(new RunRowCounts().estimated(count(r.estimatedRows())).written(count(r.writtenRows())))
                 .files(r.files().isEmpty() ? null : r.files().stream().map(RunMapper::file).toList())
-                .summary(r.summary() == null ? null : json.treeToValue(r.summary(), RunSummary.class))
+                .summary(!sameScope || r.summary() == null ? null : json.treeToValue(r.summary(), RunSummary.class))
                 .failureCode(r.failureCode() == null ? null : ErrorCode.fromValue(r.failureCode()))
                 .failureReason(r.failureReason()).retryable(r.retryable())
                 .startedAt(time(r.startedAt())).completedAt(time(r.finishedAt()));
