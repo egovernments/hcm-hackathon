@@ -159,6 +159,12 @@ public class AreaService {
         if (matches.size() == 1) {
             return matches.get(0);
         }
+        // A full path, with no level skipped, wins: "India / Chandigarh" is the state, not the district of the same
+        // name under it ("India / Chandigarh / Chandigarh"). Country is level 1, so a full path has one name a level.
+        List<AreaRow> fullPath = matches.stream().filter(a -> a.level() == clean.size()).toList();
+        if (fullPath.size() == 1) {
+            return fullPath.get(0);
+        }
         String given = AreaNames.displayPath(clean);
         if (matches.isEmpty()) {
             List<String> close = repository.searchByName(countryKey, last.length() > 3 ? last.substring(0, 3) : last, 5)
