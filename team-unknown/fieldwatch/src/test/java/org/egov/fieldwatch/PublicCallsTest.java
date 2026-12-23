@@ -51,12 +51,13 @@ class PublicCallsTest {
             if (!call.getValue().getBeanType().getPackageName().startsWith("org.egov.fieldwatch")) continue;
             for (RequestMethod method : call.getKey().getMethodsCondition().getMethods()) {
                 for (String path : call.getKey().getPatternValues()) {
+                    assertThat(path).as("The context path already adds /fieldwatch").doesNotStartWith("/fieldwatch");
                     int status = mvc.perform(request(HttpMethod.valueOf(method.name()), path, 1, 1)).andReturn().getResponse().getStatus();
                     if (status != 401) open.add(method + " " + path);
                 }
             }
         }
-        assertThat(open).containsExactlyInAnyOrder("GET /health", "GET /fieldwatch/health", "POST /api/login", "POST /fieldwatch/user/oauth/token");
+        assertThat(open).containsExactlyInAnyOrder("GET /health", "POST /api/login", "POST /user/oauth/token");
     }
 
     @ParameterizedTest
@@ -98,8 +99,8 @@ class PublicCallsTest {
     void aHugeRequestIsNotRead() throws Exception {
         String padded = TestUsers.body("s1", TestUsers.PASSWORD).replace(",", "," + " ".repeat(200_000));
         mvc.perform(post("/api/login").contentType("application/json").content(padded)).andExpect(status().is(413));
-        mvc.perform(post("/fieldwatch/flag/v1/_search").contentType("application/json").content(padded)).andExpect(status().is(413));
-        mvc.perform(post("/fieldwatch/flag/v1/_search").contentType("application/json").header("Transfer-Encoding", "chunked")).andExpect(status().is(411));
+        mvc.perform(post("/flag/v1/_search").contentType("application/json").content(padded)).andExpect(status().is(413));
+        mvc.perform(post("/flag/v1/_search").contentType("application/json").header("Transfer-Encoding", "chunked")).andExpect(status().is(411));
         mvc.perform(multipart("/api/login").file("file", new byte[10])).andExpect(status().isUnsupportedMediaType());
         mvc.perform(post("/api/login").contentType("application/yaml").content("user_id: s1\npassword: " + TestUsers.PASSWORD))
                 .andExpect(status().isUnsupportedMediaType());

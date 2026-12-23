@@ -14,7 +14,7 @@ class HealthController {
     }
 
     /** data: not_configured, loading, ready or failed. */
-    @GetMapping({"/health", "/fieldwatch/health"})
+    @GetMapping("/health")
     Map<String, String> health() {
         return Map.of("status", "UP", "data", engine.state());
     }

@@ -149,7 +149,7 @@ class MetricsApiTest {
     }
 
     ResultActions digit(String tenant, String rest) throws Exception {
-        return mvc.perform(post("/fieldwatch/metrics/v1/_search?tenantId=" + tenant).contentType("application/json")
+        return mvc.perform(post("/metrics/v1/_search?tenantId=" + tenant).contentType("application/json")
                 .content(("{'RequestInfo':{'authToken':'" + token + "'}" + rest + "}").replace('\'', '"')));
     }
 

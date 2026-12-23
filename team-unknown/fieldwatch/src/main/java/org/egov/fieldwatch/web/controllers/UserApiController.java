@@ -54,14 +54,14 @@ class UserApiController {
         }
     }
 
-    @PostMapping("/fieldwatch/user/_logout")
+    @PostMapping("/user/_logout")
     @Operation(summary = "Sign out. The token stops working at once")
     ResponseEntity<EmptyResponse> logout(@RequestBody LogoutRequest request) {
         signIn.close(request.getRequestInfo().getAuthToken());
         return ResponseEntity.ok(new EmptyResponse(ResponseInfoFactory.createResponseInfo(request.getRequestInfo(), true)));
     }
 
-    @PostMapping("/fieldwatch/supervisor/v1/_search")
+    @PostMapping("/supervisor/v1/_search")
     @Operation(summary = "Who is signed in, and which areas they see")
     ResponseEntity<SupervisorResponse> supervisor(@RequestBody RequestInfoWrapper request,
                                                   @Parameter(hidden = true) @RequestAttribute(Viewer.ATTRIBUTE) Viewer viewer) {
