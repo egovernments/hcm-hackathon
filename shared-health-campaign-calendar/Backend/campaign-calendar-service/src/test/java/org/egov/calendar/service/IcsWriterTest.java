@@ -94,4 +94,14 @@ class IcsWriterTest {
     void anEmptyFeedIsStillAValidCalendar() throws Exception {
         assertThat(parse(IcsWriter.write("Empty area", List.of(), NOW, 6)).getComponents(Component.VEVENT)).isEmpty();
     }
+
+    @Test
+    void anEventWhoseDatesTheFormatCannotHoldIsLeftOutAndTheRestStays() {
+        String ics = IcsWriter.write("x", List.of(
+                new IcsWriter.Event("ok", LocalDate.of(2027, 1, 1), LocalDate.of(2027, 1, 5), "Fine", null, null, false, 1L),
+                new IcsWriter.Event("far", LocalDate.of(2027, 1, 1), LocalDate.of(9999, 12, 31), "Year 9999", null, null, false, 1L)),
+                java.time.Instant.parse("2027-01-01T00:00:00Z"), 12);
+        org.assertj.core.api.Assertions.assertThat(ics).contains("UID:ok").doesNotContain("UID:far")
+                .contains("END:VCALENDAR");
+    }
 }

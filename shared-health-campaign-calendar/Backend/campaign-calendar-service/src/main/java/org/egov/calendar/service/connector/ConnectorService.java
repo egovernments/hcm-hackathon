@@ -287,7 +287,7 @@ public class ConnectorService {
                     return b.action(Action.ALREADY_IN_CALENDAR).build();
                 }
                 earlier.add(c);
-                return b.action(Action.WOULD_ADD).flags(clashService.check(null, details, false).getResults().size()).build();
+                return b.action(Action.WOULD_ADD).flags(clashService.check(null, details).getResults().size()).build();
             }
             CampaignCalendarResponse saved = campaignService.addToCalendar(null, details, user);
             return b.action(Action.ADDED).campaignId(saved.getCampaign().getId())

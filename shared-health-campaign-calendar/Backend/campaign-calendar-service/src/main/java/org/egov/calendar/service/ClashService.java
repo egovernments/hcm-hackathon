@@ -62,7 +62,6 @@ public class ClashService {
     private final ClashRuleRepository ruleRepository;
     private final AreaRepository areaRepository;
     private final PlaceResolver placeResolver;
-    private final ClashExplainer explainer;
     private final SavedClashService savedClashService;
     private final CampaignMapper mapper;
     private final CalendarProperties properties;
@@ -81,13 +80,13 @@ public class ClashService {
     }
 
     /** The preview check called by workbench-ui while a campaign is created or edited. */
-    public ClashCheckResponse check(RequestInfo requestInfo, CampaignDetails details, boolean explain) {
+    public ClashCheckResponse check(RequestInfo requestInfo, CampaignDetails details) {
         validator.validateForCheck(details);
         UUID savedId = StringUtils.hasText(details.getId())
                 ? campaignRepository.findIdBySource(CampaignMapper.sourceSystem(details), details.getId().trim()).orElse(null)
                 : null;
         Resolved resolved = resolve(details);
-        ClashCheckResponse response = run(requestInfo, details, resolved, savedId, explain,
+        ClashCheckResponse response = run(requestInfo, details, resolved, savedId,
                 properties.getClash().getMaxSharedBoundariesInResponse()).response();
         if (savedId != null) {
             // an edit of a saved campaign: show which results are already saved and their status
@@ -122,7 +121,7 @@ public class ClashService {
      * @param savedId           this service's id of the campaign when it is saved, else null
      * @param sharedBoundaryCap how many shared places to keep per result
      */
-    CheckRun run(RequestInfo requestInfo, CampaignDetails details, Resolved resolved, UUID savedId, boolean explain,
+    CheckRun run(RequestInfo requestInfo, CampaignDetails details, Resolved resolved, UUID savedId,
                  int sharedBoundaryCap) {
         ClashSetting setting = resolved.setting();
         Places places = resolved.places();
@@ -204,10 +203,6 @@ public class ClashService {
         results.sort(Comparator.comparing((ClashResult r) -> -r.getMatch().getExactScore())
                 .thenComparing(r -> r.getOtherCampaign().getStartDate()));
 
-        if (explain && !results.isEmpty()) {
-            explainer.explain(new ClashExplainer.CheckedCampaign(details.getCampaignName(), details.getProjectType(),
-                    details.getStartDate(), details.getEndDate()), results);
-        }
         List<BusyAreaNotice> busy = busyAreas(details, places, setting, subject, zone);
         return new CheckRun(response(requestInfo, setting, results, warnings, busy), complete);
     }

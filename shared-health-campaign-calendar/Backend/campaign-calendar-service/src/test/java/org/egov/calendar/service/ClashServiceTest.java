@@ -48,13 +48,12 @@ class ClashServiceTest {
     private final ClashRuleRepository ruleRepository = mock(ClashRuleRepository.class);
     private final AreaRepository areaRepository = mock(AreaRepository.class);
     private final PlaceResolver placeResolver = mock(PlaceResolver.class);
-    private final ClashExplainer explainer = mock(ClashExplainer.class);
     private final SavedClashService savedClashService = mock(SavedClashService.class);
     private final CampaignMapper mapper = mock(CampaignMapper.class);
     private final CampaignTypeService campaignTypes = mock(CampaignTypeService.class);
     private final CalendarProperties properties = new CalendarProperties();
     private final ClashService service = new ClashService(validator, campaignRepository, ruleRepository, areaRepository,
-            placeResolver, explainer, savedClashService, mapper, properties, campaignTypes);
+            placeResolver, savedClashService, mapper, properties, campaignTypes);
 
     private static final ClashSetting DEFAULT = new ClashSetting("default", "District", 14);
     private static final CampaignTypeService.Resolved SMC = new CampaignTypeService.Resolved("SMC", "SMC", true);
@@ -128,7 +127,7 @@ class ClashServiceTest {
         Places countryOnly = new Places(true, "nigeria", List.of(new Listed("nigeria", 1)), List.of("country:nigeria"),
                 List.of("Add areas to get overlap checks."));
 
-        ClashService.CheckRun run = service.run(null, details(), resolved(countryOnly, SMC), null, false, 10);
+        ClashService.CheckRun run = service.run(null, details(), resolved(countryOnly, SMC), null, 10);
 
         assertThat(run.response().getResults()).isEmpty();
         assertThat(codes(run.response())).containsExactly(ClashService.WARN_AREA_NOTE);
@@ -140,7 +139,7 @@ class ClashServiceTest {
         Places none = new Places(false, null, List.of(), List.of(), List.of());
 
         ClashService.CheckRun run = service.run(null, details(),
-                resolved(none, new CampaignTypeService.Resolved("MASS_TESTING", "MASS_TESTING", false)), null, false, 10);
+                resolved(none, new CampaignTypeService.Resolved("MASS_TESTING", "MASS_TESTING", false)), null, 10);
 
         assertThat(codes(run.response()))
                 .containsExactly(ClashService.WARN_TYPE_NOT_IN_LIST, ClashService.WARN_NO_BOUNDARY_AT_CHECK_LEVEL);
@@ -151,7 +150,7 @@ class ClashServiceTest {
         start = LocalDate.now(ZoneOffset.UTC).minusDays(30).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli();
         end = start + 5 * DAY - 1;
 
-        ClashService.CheckRun run = service.run(null, details(), resolved(IN_WARD, SMC), null, false, 10);
+        ClashService.CheckRun run = service.run(null, details(), resolved(IN_WARD, SMC), null, 10);
 
         assertThat(codes(run.response())).containsExactly(ClashService.WARN_CAMPAIGN_COMPLETED);
         verify(campaignRepository, never()).findCandidates(any());
@@ -161,7 +160,7 @@ class ClashServiceTest {
     void candidatesAreLookedUpWithinTheWindowAndTheSameCampaignIsLeftOut() {
         when(campaignRepository.findCandidates(any())).thenReturn(List.of());
 
-        service.run(null, details(), resolved(IN_WARD, SMC), null, false, 10);
+        service.run(null, details(), resolved(IN_WARD, SMC), null, 10);
 
         ArgumentCaptor<CampaignRepository.CandidateQuery> q = ArgumentCaptor.forClass(CampaignRepository.CandidateQuery.class);
         verify(campaignRepository).findCandidates(q.capture());
@@ -179,7 +178,7 @@ class ClashServiceTest {
         when(placeResolver.between(any(), any(), anyString(), anyMap()))
                 .thenReturn(new MatchEngine.Place(1, 1, 1, 1, "District", false));
 
-        ClashService.CheckRun run = service.run(null, details(), resolved(IN_WARD, SMC), null, false, 10);
+        ClashService.CheckRun run = service.run(null, details(), resolved(IN_WARD, SMC), null, 10);
 
         assertThat(run.complete()).isTrue();
         assertThat(run.response().getResults()).hasSize(1);
@@ -194,7 +193,7 @@ class ClashServiceTest {
         when(placeResolver.between(any(), any(), anyString(), anyMap()))
                 .thenReturn(new MatchEngine.Place(0, 2, 1, 1, "District", false));
 
-        ClashService.CheckRun run = service.run(null, details(), resolved(IN_WARD, SMC), null, false, 10);
+        ClashService.CheckRun run = service.run(null, details(), resolved(IN_WARD, SMC), null, 10);
 
         assertThat(run.response().getResults()).isEmpty();
     }
@@ -206,7 +205,7 @@ class ClashServiceTest {
         when(placeResolver.between(any(), any(), anyString(), anyMap()))
                 .thenReturn(new MatchEngine.Place(0, 2, 1, 1, "District", false));
 
-        ClashService.CheckRun run = service.run(null, details(), resolved(IN_WARD, SMC), null, false, 10);
+        ClashService.CheckRun run = service.run(null, details(), resolved(IN_WARD, SMC), null, 10);
 
         assertThat(run.complete()).isFalse();
         assertThat(codes(run.response())).contains(ClashService.WARN_TOO_MANY_CAMPAIGNS_COMPARED);
@@ -224,7 +223,7 @@ class ClashServiceTest {
         when(placeResolver.resolve(d, "District")).thenReturn(IN_WARD);
         when(campaignRepository.findCandidates(any())).thenReturn(List.of());
 
-        service.check(null, d, false);
+        service.check(null, d);
 
         verify(validator).validateForCheck(d);
         verify(savedClashService).markSaved(eq(saved), any());

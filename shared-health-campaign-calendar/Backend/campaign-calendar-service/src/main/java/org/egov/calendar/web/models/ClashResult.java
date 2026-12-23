@@ -41,7 +41,4 @@ public class ClashResult {
     /** The same reason as a code plus values, for translated screens: CLASH_OVERLAP, COMBINE_OVERLAP, COMBINE_WITHIN_WINDOW. */
     private String reasonCode;
     private java.util.Map<String, Object> reasonParams;
-    /** Present only when explain=true. */
-    private String aiSuggestion;
-    private AiStatus aiStatus;
 }

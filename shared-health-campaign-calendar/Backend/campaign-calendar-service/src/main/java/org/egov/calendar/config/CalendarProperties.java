@@ -166,12 +166,8 @@ public class CalendarProperties {
         private boolean enabled = false;
         private String apiKey;
         private String model = "claude-sonnet-5-5";
-        private long maxTokens = 2000;
         private int timeoutSeconds = 30;
         private int maxRetries = 1;
-        /** Results explained per request; the rest are returned with aiStatus SKIPPED. */
-        private int maxExplanationsPerRequest = 5;
-        private int threadPoolSize = 4;
     }
 
     @Data

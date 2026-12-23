@@ -233,4 +233,27 @@ class MatchEngineTest {
         assertThat(m.suggestion().get(2)).isEqualTo("You may like to ask the other team if you can run one after the other, or work together.");
         assertThat(m.reasonCode()).isEqualTo("OVERLAP_DAYS_APART");
     }
+
+    @Test
+    void aWiderWindowNeverGivesMoreThan14DatesPointsSoTheScoreStaysWithin100() {
+        Side a = a("SMC", "2027-03-10", "2027-03-14");
+        Settings wide = new Settings(60, 60, 80);
+        var fiveApart = MatchEngine.evaluate(a, b("SMC", "2027-03-19", "2027-03-23"), SAME_AREA, wide, TODAY);
+        assertThat(fiveApart.datesPoints()).isEqualTo(13.07);                      // 14 x (61 - 5) / 60
+        assertThat(fiveApart.score()).isEqualTo(83);
+        assertThat(fiveApart.calculation()).contains("Dates 14 x (61 - 5) / 60 = 13.07.");
+        // different types, 41 days apart: 40 + 4.67 + 0, under the cut-off (it was flagged at 60 before)
+        assertThat(MatchEngine.evaluate(a, b("BEDNET", "2027-04-24", "2027-04-28"), SAME_AREA, wide, TODAY)).isNull();
+        // the widest window allowed, one day apart: still at most 14 dates points
+        var max = MatchEngine.evaluate(a, b("SMC", "2027-03-15", "2027-03-19"), SAME_AREA, new Settings(365, 60, 80), TODAY);
+        assertThat(max.datesPoints()).isLessThanOrEqualTo(14.0);
+        assertThat(max.score()).isLessThanOrEqualTo(100);
+    }
+
+    @Test
+    void theSheetsGapPointsAreUnchangedForThe14DayWindow() {
+        for (int gap = 1; gap <= 14; gap++) {
+            assertThat(MatchEngine.apartPoints(gap, 14)).isEqualTo(15.0 - gap);
+        }
+    }
 }

@@ -21,7 +21,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -57,26 +56,26 @@ class ClashControllerTest {
 
     @Test
     void worksWithoutRequestInfoOrTokenAndIgnoresUnknownFields() throws Exception {
-        when(clashService.check(any(), any(), anyBoolean())).thenReturn(ClashCheckResponse.builder()
+        when(clashService.check(any(), any())).thenReturn(ClashCheckResponse.builder()
                 .summary(ClashSummary.builder().build()).results(List.of()).build());
 
         mvc.perform(post("/v1/clash/_check").contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.summary.total").value(0));
-        verify(clashService).check(eq(null), any(), eq(false));
+        verify(clashService).check(eq(null), any());
     }
 
     @Test
-    void explainFlagIsPassedOn() throws Exception {
-        when(clashService.check(any(), any(), anyBoolean())).thenReturn(ClashCheckResponse.builder().build());
+    void explainIsStillAcceptedAndChangesNothing() throws Exception {
+        when(clashService.check(any(), any())).thenReturn(ClashCheckResponse.builder().build());
         mvc.perform(post("/v1/clash/_check?explain=true").contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isOk());
-        verify(clashService).check(any(), any(), eq(true));
+        verify(clashService).check(any(), any());
     }
 
     @Test
     void validationErrorsUseTheDigitErrorShape() throws Exception {
-        when(clashService.check(any(), any(), anyBoolean()))
+        when(clashService.check(any(), any()))
                 .thenThrow(new CustomException("INVALID_DATES", "CampaignDetails.endDate must not be before startDate"));
 
         mvc.perform(post("/v1/clash/_check").contentType(MediaType.APPLICATION_JSON).content(BODY))
@@ -116,7 +115,7 @@ class ClashControllerTest {
 
     @Test
     void databaseErrorsDoNotLeakDetails() throws Exception {
-        when(clashService.check(any(), any(), anyBoolean()))
+        when(clashService.check(any(), any()))
                 .thenThrow(new DataAccessResourceFailureException("connection refused to 10.0.0.5:5432"));
 
         mvc.perform(post("/v1/clash/_check").contentType(MediaType.APPLICATION_JSON).content(BODY))
