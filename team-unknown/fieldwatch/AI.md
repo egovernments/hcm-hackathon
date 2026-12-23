@@ -138,7 +138,7 @@ Days, statuses and severities are shown whole.
 
 **Nothing but this campaign.** A model knows a lot from its own training, and that cannot be cleared. It is never used: the agent can only name a lookup, and
 keeps nothing between calls. When no lookup fits, the engine says "I only have information about this campaign's flags. I don't have any other context."
-`fieldwatch-agent/src/test/resources/questions.json` holds 50 made-up questions with the right lookup for each, 27 of them on other subjects. Run them after each
+`fieldwatch-agent/src/test/resources/questions.json` holds 61 made-up questions with the right lookup for each, 32 of them on other subjects. Run them after each
 change of the instructions or the model.
 
 **Only downwards.** `FlagScope` adds the state, the campaign and the user's own areas to every query, whatever the question or the AI says:

@@ -146,6 +146,10 @@ class QuestionApiTest {
         ask("d", "is it getting better?").andExpect(jsonPath("$.Answer.first").value(10));
         when(model.choose(any(), any(), any())).thenReturn(new Choice(Show.FLAGS, List.of(), State.ANY, Severity.ANY, false, false, 0, 0, 5, Sort.NEWEST, false, false));
         ask("d", "the 5 newest flags").andExpect(jsonPath("$.Answer.first").value(5)).andExpect(jsonPath("$.Answer.flags.length()").value(5));
+        when(model.choose(any(), any(), any())).thenReturn(new Choice(Show.WORKERS, List.of(), State.ANY, Severity.ANY, false, false, 0, 0, 1, Sort.USUAL, false, false));
+        int workers = answer("d", "Which worker has the most flags?").path("groups").size();
+        assertThat(workers).isGreaterThan(1); // one is shown, the others can be opened
+        ask("d", "Which worker has the most flags?").andExpect(jsonPath("$.Answer.first").value(1)).andExpect(jsonPath("$.Answer.total").value(workers));
     }
 
     /** The engine puts right what a small model often gets wrong. */

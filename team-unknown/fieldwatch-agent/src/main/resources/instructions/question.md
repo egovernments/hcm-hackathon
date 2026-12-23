@@ -43,7 +43,8 @@ Then narrow it down, only as far as the question does:
 - `overdue`: true only when it asks about flags that are late, overdue or waited too long. Late work or late records are a rule, not this.
 - `days` and `days_ago`: today is 1 and 0, yesterday is 1 and 1, today and yesterday 2 and 0, this week 7 and 0, last week 7 and 7.
   Both are 0 when no time is named. {DATE} stands for days that our program reads itself: then both are 0 too.
-- `limit`: how many rows, when it says so. 1 when it asks for a single one, such as "which worker has the most", "the worst day" or "the main problem". Otherwise 0.
+- `limit`: how many rows, when it says so. 1 when it asks for a single one, such as "which worker has the most", "the worst day" or "the main problem".
+  Otherwise 0, also for more than one without a number, such as "which workers have the most".
 - `sort`: NEWEST or OLDEST when it asks for the latest or the first ones, LARGEST for flags farthest above their limit ("the worst cases"),
   FEWEST for the least flags ("the best area"). Otherwise USUAL: the most urgent flags or the most flags first.
 - `same`: true only when there are earlier questions and this one is still about the same worker, area or flag without naming it, such as

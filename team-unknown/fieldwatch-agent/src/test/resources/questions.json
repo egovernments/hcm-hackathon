@@ -5,6 +5,7 @@
   {"question": "How many flags does {WORKER} have?", "show": ["FLAGS"], "count_only": true},
   {"question": "How many of my areas have overdue flags?", "show": ["AREAS", "SUBAREAS"], "overdue": true, "count_only": true},
   {"question": "Which worker has the most open flags?", "show": ["WORKERS"], "state": "OPEN", "limit": 1, "count_only": false},
+  {"question": "Which workers have the most flags?", "show": ["WORKERS"], "limit": 0, "count_only": false},
   {"question": "Show me the 5 newest flags", "show": ["FLAGS"], "limit": 5, "sort": "NEWEST", "count_only": false},
   {"question": "Is it getting better from day to day?", "show": ["DAYS"], "count_only": false},
   {"question": "Why do flags turn out to be false alarms?", "show": ["DISMISSAL_REASONS"], "count_only": false},

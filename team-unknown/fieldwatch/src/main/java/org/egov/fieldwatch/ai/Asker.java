@@ -127,7 +127,8 @@ public class Asker {
         if (!oneFlag && c.rules() != null && !c.rules().isEmpty() && rules.isEmpty()) return notUnderstood(masked);
         if (rules.size() > 1 && rules.size() == known.size()) rules = List.of(); // every rule is no choice
         Limits.Ai limits = Limits.current().ai();
-        int rows = c.limit() < 1 ? limits.askRows() : Math.min(c.limit(), limits.askMaxRows());
+        // When one is asked for, one is shown and the rest is behind "Show more".
+        int rows = c.limit() <= 1 ? limits.askRows() : Math.min(c.limit(), limits.askMaxRows());
         Search search = new Search(show, rules, state, oneFlag || c.severity() == null ? Severity.ANY : c.severity(), !oneFlag && c.escalated(),
                 !oneFlag && c.overdue(), oneFlag ? Period.ALWAYS : period(c, masked, viewer), rows,
                 sort(c, show), masked.workers(), masked.flags(), masked.areas());
@@ -146,6 +147,7 @@ public class Asker {
     }
 
     private static int firstRows(Choice c, Search search) {
+        if (c.limit() == 1 && !WHOLE.contains(search.show())) return 1;
         return c.limit() > 0 || WHOLE.contains(search.show()) ? search.limit() : Limits.current().ai().askFirstRows();
     }
 
