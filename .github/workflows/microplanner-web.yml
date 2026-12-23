@@ -1,0 +1,61 @@
+name: microplanner-web
+
+# Team Niramaya's web app for the Smart Microplanning Tool (microplanner-web/). Runs only when that folder changes.
+# The same checks as `npm run typecheck && npm run lint && npm run format:check && npm test && npm run build`.
+on:
+  pull_request:
+    paths: ["microplanner-web/**", ".github/workflows/microplanner-web.yml"]
+  push:
+    branches: [microplan-web, microplan, niramaya]
+    paths: ["microplanner-web/**", ".github/workflows/microplanner-web.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: microplanner-web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Secret scan (gitleaks, fresh checkout so no node_modules)
+        run: >-
+          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.30.1
+          dir /repo/microplanner-web --no-banner --redact
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: microplanner-web/.nvmrc
+      - name: Dependency audit (the locked versions)
+        working-directory: microplanner-web
+        run: npm audit --audit-level=moderate
+
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: microplanner-web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: microplanner-web/.nvmrc
+          cache: npm
+          cache-dependency-path: microplanner-web/package-lock.json
+      - name: Install (exactly the locked versions)
+        run: npm ci
+      - name: Types
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint
+      - name: Format
+        run: npm run format:check
+      - name: Tests
+        run: npm test
+      - name: Build
+        run: npm run build
