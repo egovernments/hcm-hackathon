@@ -2,7 +2,9 @@ package org.egov.fieldwatch;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -12,6 +14,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.StreamSupport;
 import org.egov.fieldwatch.auth.DemoSupervisors;
 import org.egov.fieldwatch.checks.Finding;
 import org.egov.fieldwatch.checks.Rule;
@@ -20,14 +23,17 @@ import org.egov.fieldwatch.store.FindingStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
 
 /** db/demo-team.sql on made-up flags: three LGAs, four health facilities each, five workers each. */
 @SpringBootTest
+@AutoConfigureMockMvc
 class DemoTeamTest {
     private static final Instant NOW = Instant.parse("2026-01-16T18:30:00Z");
     private static final LocalDate DAY = LocalDate.of(2026, 1, 15);
@@ -47,6 +53,7 @@ class DemoTeamTest {
     }
 
     @Autowired JdbcClient db;
+    @Autowired MockMvc mvc;
     @Autowired FindingStore store;
     @Autowired DemoTeam team;
     @Autowired DemoSupervisors demo;
@@ -111,6 +118,28 @@ class DemoTeamTest {
         assertThat(count("SELECT count(*) FROM flag")).isEqualTo(54).isEqualTo(count(TEAM_FLAGS));
         assertThat(count("SELECT count(*) FROM flag_event")).isEqualTo(54);
         assertThatThrownBy(() -> db.sql("DELETE FROM flag_event").update()).hasMessageContaining("insert only");
+    }
+
+    @Test
+    void supervisorsSeeAndAskByTheNameOfTheirDistributors() throws Exception {
+        assertThat(search("tester", "/flag/v1/_search?limit=50&offset=0", "'Flag':{}").findValues("workerName")).isEmpty();
+        setUp();
+        JsonNode flags = search("facility_2", "/flag/v1/_search?limit=50&offset=0", "'Flag':{}").path("Flags");
+        assertThat(flags.findValuesAsText("workerName")).hasSize(8).containsOnly("distributor_05", "distributor_06", "distributor_07", "distributor_08");
+        JsonNode one = StreamSupport.stream(flags.spliterator(), false).filter(f -> f.path("workerName").asText().equals("distributor_06")).findFirst().orElseThrow();
+        assertThat(one.path("workerRef").asText()).isEqualTo("W-122"); // the key stays
+        assertThat(search("facility_2", "/flag/v1/_search?limit=50&offset=0", "'Flag':{'id':[" + one.path("id") + "]}").findValuesAsText("workerName"))
+                .containsOnly("distributor_06");
+        assertThat(search("facility_2", "/case/v1/_search?limit=50&offset=0", "'Case':{}").findValuesAsText("workerName")).contains("distributor_05");
+
+        JsonNode answer = search("facility_2", "/question/v1/_answer", "'Question':{'readyMade':'WORKER:distributor_06'}").path("Answer");
+        assertThat(answer.path("flags").findValuesAsText("workerName")).hasSize(2).containsOnly("distributor_06");
+        // Somebody else's distributor stays out of reach, by name too.
+        assertThat(search("facility_2", "/question/v1/_answer", "'Question':{'readyMade':'WORKER:distributor_01'}").path("Answer").path("total").asInt()).isZero();
+    }
+
+    private JsonNode search(String user, String path, String body) throws Exception {
+        return DigitCalls.body(DigitCalls.call(mvc, user, "aa", path, body).andExpect(status().isOk()));
     }
 
     @Test

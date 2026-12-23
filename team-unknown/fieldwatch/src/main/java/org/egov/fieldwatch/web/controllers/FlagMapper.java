@@ -19,7 +19,8 @@ final class FlagMapper {
 
     static Flag row(Dto.FlagItem f) {
         return Flag.builder().id(f.id()).tenantId(f.tenant()).rowVersion(f.rowVersion()).campaignNumber(f.campaign()).ruleId(f.ruleId()).title(f.title())
-                .severity(f.severity()).status(f.status()).level(f.level()).workerRef(f.workerRef()).areaPath(f.areaPath()).areaName(f.areaName())
+                .severity(f.severity()).status(f.status()).level(f.level()).workerRef(f.workerRef()).workerName(f.workerName())
+                .areaPath(f.areaPath()).areaName(f.areaName())
                 .eventAt(ms(f.eventAt())).ackDueAt(ms(f.ackDueAt())).priority(f.priority()).because(f.because()).build();
     }
 
@@ -27,7 +28,8 @@ final class FlagMapper {
         List<Flag.TrailEntry> trail = f.trail().stream().map(t -> Flag.TrailEntry.builder().at(ms(t.at())).actor(t.actor()).action(t.action())
                 .fromStatus(t.fromStatus()).toStatus(t.toStatus()).reasonCode(t.reasonCode()).comments(t.note()).caseId(t.caseId()).build()).toList();
         return Flag.builder().id(f.id()).tenantId(f.tenant()).rowVersion(f.rowVersion()).campaignNumber(f.campaign()).ruleId(f.rule().id())
-                .title(f.title()).severity(f.severity()).status(f.status()).level(f.level()).workerRef(f.workerRef()).areaPath(f.areaPath()).areaName(f.areaName())
+                .title(f.title()).severity(f.severity()).status(f.status()).level(f.level()).workerRef(f.workerRef()).workerName(f.workerName())
+                .areaPath(f.areaPath()).areaName(f.areaName())
                 .eventAt(ms(f.eventAt())).ackDueAt(ms(f.ackDueAt())).day(f.day()).ruleVersion(f.rule().version())
                 .explanation(f.explanation()).innocentReason(f.innocentReason()).measured(f.measured()).threshold(f.threshold())
                 .evidence(f.evidence()).context((ObjectNode) f.context()).detectedAt(ms(f.detectedAt())).closeDueAt(ms(f.closeDueAt()))
