@@ -1,4 +1,4 @@
-// Asserts that every planted story in data-stories.md can be found from the reporting tables, and that places without a
+// Asserts that every planted story in docs/data/DEFINITIONS.md can be found from the reporting tables, and that places without a
 // story are not flagged. Runs inside build-data.mjs, or on its own: node scripts/check-stories.mjs [file]
 import { app, open } from "./lib/db.mjs";
 import { analyse } from "./lib/procedure.mjs";
@@ -148,7 +148,7 @@ export async function check(db) {
   await eq("nothing reached the server before it was captured", "SELECT count(*) FROM fact_task WHERE createdtime < clientcreatedtime AND NOT duplicate", "SELECT 0");
   await eq("nothing recorded after the data ends", "SELECT count(*) FROM project_task WHERE createdtime >= epoch_ms(TIMESTAMP '2026-09-01')", "SELECT 0");
   await eq("no names, usernames or phone numbers", "SELECT count(*) FROM individual WHERE givenname IS NOT NULL OR familyname IS NOT NULL OR mobilenumber <> 'masked'", "SELECT 0");
-  console.log(bad ? `${bad} FAILED` : "all stories found; no clean area flagged (three in a minute on two occasions still marks some ordinary teams: see data-stories.md)");
+  console.log(bad ? `${bad} FAILED` : "all stories found; no clean area flagged (three in a minute on two occasions still marks some ordinary teams: see docs/data/DEFINITIONS.md)");
   return bad === 0;
 }
 if (import.meta.url === `file://${process.argv[1]}`) {

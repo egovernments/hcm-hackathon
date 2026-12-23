@@ -89,7 +89,7 @@ layout.forEach((s, si) => {
   }
 });
 
-// ---- Planted stories. The demo depends on these: see data-stories.md and check-stories.mjs. ----
+// ---- Planted stories. The demo depends on these: see docs/data/DEFINITIONS.md and check-stories.mjs. ----
 const smc = facilities.filter((f) => f.campaignid === "SMC-2026"), itn = facilities.filter((f) => f.campaignid === "ITN-2026");
 const lgaOf = (st, n) => `ST${st}_LGA${n}`;
 const size = (f) => communities.filter((c) => c.facilityid === f.id).length;

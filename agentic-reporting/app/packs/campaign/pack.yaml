@@ -1,4 +1,4 @@
-# Campaign reporting on made-up DIGIT HCM data. Tables: sql/facts.sql, sql/area-checks.sql, sql/issues.sql. Stories: ../../data-stories.md.
+# Campaign reporting on made-up DIGIT HCM data. Tables: sql/facts.sql, sql/area-checks.sql, sql/issues.sql. Stories: ../../../docs/data/DEFINITIONS.md.
 # Which keys a partner may see is in visibility.json beside this file (a pack file has no place for it).
 pack: campaign
 version: 2

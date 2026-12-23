@@ -1,6 +1,6 @@
 // Builds the made-up campaign data into data/reporting.new.duckdb (about half a minute), and checks the planted stories.
 //   node scripts/build-data.mjs           build and check; hack-reporting keeps running on the old file
-//   scripts/release.sh                    puts it live with the commits it belongs to (see data-stories.md)
+//   scripts/release.sh                    puts it live with the commits it belongs to (see docs/data/DEFINITIONS.md)
 // Same code and DuckDB version, same data: nothing depends on the clock.
 import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

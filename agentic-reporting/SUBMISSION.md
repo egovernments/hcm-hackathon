@@ -51,7 +51,7 @@ Pick a person at the top right. There is no password: this is a simulation of ro
 
 ## How it uses HCM and DIGIT
 
-- **Data:** the made-up records have the table and column names of DIGIT HCM, taken from its public code: [docs/data/DATA-MODEL.md](docs/data/DATA-MODEL.md).
+- **Data:** the made-up records have the table and column names of DIGIT HCM, taken from its public code: [docs/data/DEFINITIONS.md](docs/data/DEFINITIONS.md).
 - **Measures:** our definitions stand beside those of DIGIT's public dashboards, with the differences: [docs/data/DEFINITIONS.md](docs/data/DEFINITIONS.md).
 - **Sign-in:** one Keycloak realm for each tenant and roles in the token, as in DIGIT 3's public documentation: [platform/identity/CLAIMS.md](platform/identity/CLAIMS.md).
 - **Not yet:** it doesn't call a running HCM or DIGIT service.
