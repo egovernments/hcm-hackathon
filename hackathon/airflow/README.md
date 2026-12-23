@@ -7,6 +7,11 @@ Airflow 3.0.6 in one container (`airflow standalone`), deployed with the sandbox
 | File | What it is |
 |---|---|
 | `dags/` | DAGs and the modules they share. `clickhouse_utils.py` builds a ClickHouse client from the Airflow Connection `clickhouse_default` (`get_clickhouse_client()`); it holds no DAG. |
+| `FLOW.md` | How a report run moves between the UI, the report service and Airflow, and what happens when something fails. |
+| `dags/report_generate.py` | DAG: starts one report run in the report service and waits until it ends. See "Report DAGs". |
+| `dags/schedule_dispatcher.py` | DAG: turns due report schedules into `report_generate` runs. |
+| `dags/report_service.py` | The report service client the two DAGs share: settings, calls with retries, and the rules for each run state. No DAG and no Airflow imports; listed in `dags/.airflowignore`. |
+| `tests/` | Tests for the client and the DAGs, with a stand-in for the report service (`stub_service.py`). See "Tests". |
 | `Dockerfile` | The image: Airflow 3.0.6, `clickhouse-connect` and `dags/`. |
 | `start.sh` | Gives the user `admin` the password from `AIRFLOW_ADMIN_PASSWORD`, then starts `airflow standalone`. |
 | `deploy.sh` | Copies this folder to `~/airflow` on the sandbox and runs `hack-deploy`. `--local` only builds the image here. |
@@ -30,38 +35,71 @@ To check the image builds without deploying: `hackathon/airflow/deploy.sh --loca
 
 On the server: `hack-list` shows whether the service runs, `hack-logs airflow` shows its log.
 
-## Report service DAGs
+## Report DAGs
 
-| DAG | Starts | What it does |
-|---|---|---|
-| `schedule_dispatcher` | Every `schedule_dispatcher_interval_s` (default 5 minutes), no catch-up, one run at a time | Calls `POST /internal/schedules/_dispatch` with `dueBefore` = now (UTC) and `limit`; logs only the counts dispatched, ended and suspended. |
-| `report_generate` | Only when the report service triggers it (`conf`: `runId`, `tenantId`) | Calls `POST /internal/runs/_execute`, repeating the call every poll interval (task in `reschedule` mode, so no worker slot is held) until the run is `COMPLETED` or `CANCELLED`. `FAILED` fails the task without retry. |
+Airflow only starts, waits on and schedules report runs. The report service does the work (scope, query, files, upload) and keeps each run's state; Airflow holds no report data (`../reporting/docs/DESIGN.md` sections 5, 7 and 13, `../reporting/docs/PLAN.md` step 2.8).
 
-Both DAGs read the Connection `report_service_internal` (`dags/report_service_client.py`): `host`, `schema` (http or https) and `port` give the service, `extra.base_path` its internal base path, `password` the service credential sent as a Bearer token. Calls that fail to connect or answer 5xx are retried with backoff; a 4xx fails without retry. Logs carry run ids, statuses and counts only.
-
-Variables are read from the environment at parse time, so set them as `AIRFLOW_VAR_<NAME>` in `.env`:
-
-| Variable | Default | Meaning |
-|---|---|---|
-| `report_service_connect_timeout_s` | 5 | Connect timeout |
-| `report_service_read_timeout_s` | 60 | Read timeout |
-| `report_service_retries` | 5 | Airflow retries on unreachable or 5xx |
-| `report_service_retry_delay_s` | 30 | First retry delay, doubled each time |
-| `report_service_max_retry_delay_s` | 600 | Longest retry delay |
-| `report_generate_max_active_runs` | 4 | Reports running at once |
-| `report_generate_poll_interval_s` | 15 | Seconds between status calls |
-| `report_generate_timeout_s` | 7200 | Longest wait for one run |
-| `schedule_dispatcher_interval_s` | 300 | Seconds between dispatcher runs |
-| `schedule_dispatcher_limit` | 100 | Most schedules per call (1 to 1000) |
-
-Tests run inside the image:
-```bash
-docker build -t hcm-airflow-test hackathon/airflow && docker run --rm -v "$PWD/hackathon/airflow":/src -w /src --entrypoint bash hcm-airflow-test -c "pip install -q pytest && python -m pytest -q -p no:cacheprovider tests"
 ```
+UI ─ reports/_create ─▶ report service: run QUEUED ─ Airflow REST ─▶ report_generate (conf: runId)
+                                                                        1 check_request
+schedule_dispatcher (every 5 min) ─ schedules/_dispatch ─▶ due runs ─▶ 2 start_run   ─ _execute ─▶ service works
+   triggers report_generate once per run                               3 wait_for_run ─ _status ─▶ until it ends
+```
+
+| DAG | Runs | Tasks | Outcome |
+|---|---|---|---|
+| `report_generate` | When triggered, with conf `{"runId", "tenantId"?, "triggeredAtMs"?, "expectedRows"?, "expectedSeconds"?}`; any other key is refused | `check_request`: a bad conf fails at once, never retried. `start_run`: asks the service to start the run; an unreachable service is retried with backoff. `wait_for_run`: reads the run's status every `REPORT_RUN_POLL_SECONDS`, giving back its worker slot between checks (reschedule mode) | `COMPLETED`: success. `CANCELLED`: skipped. `FAILED`: failed, unless the service marks it retryable and attempts remain, then it starts the run again. No end within `REPORT_RUN_TIMEOUT_MINUTES`: failed |
+| `schedule_dispatcher` | `REPORT_DISPATCH_CRON`, one at a time | `fetch_due_runs`: asks the service for due runs. `trigger_report_generate`: triggers `report_generate` once per run | A run already triggered is skipped, so repeating a dispatch is safe. Without the Connection `report_service` it skips instead of failing |
+
+- **Run ids:** the `report_generate` DAG run id is the run's workflow run id: the service's `workflowRunId`, or `report__<runId>` when it sends none. Airflow refuses a second DAG run with the same id (HTTP 409), so a run is never started twice by mistake. To start a run again, the service gives it a new workflow run id.
+- **Both DAGs start unpaused.** The sandbox forgets paused flags on every restart, and `report_generate` only runs when triggered.
+- **Log lines** show the run id, status, stage, attempt and seconds since `triggeredAtMs`, the "stamp once, carry through" timing of the custom reports' status events. Never report rows, names or addresses.
+
+### How the report service uses Airflow
+
+All through the Airflow 3 REST API, with Airflow's address and password in the service's environment.
+
+| Step | Call |
+|---|---|
+| Sign in | `POST /auth/token` `{"username", "password"}` → `access_token`, then `Authorization: Bearer <token>` |
+| Start a run | `POST /api/v2/dags/report_generate/dagRuns` `{"dag_run_id": "<workflowRunId>", "logical_date": null, "conf": {"runId": "...", "tenantId": "...", "triggeredAtMs": ...}}`. HTTP 409 means it was started already |
+| Read its state | `GET /api/v2/dags/report_generate/dagRuns/<workflowRunId>` → `queued`, `running`, `success`, `failed`. After a restart Airflow has forgotten every run (404): the run stays with the service, which lists it in the next dispatch with a new workflow run id |
+
+If Airflow cannot be reached, the run stays `QUEUED` and the next `schedules/_dispatch` lists it again (DESIGN.md section 13).
+
+### Internal endpoints (proposed)
+
+The OpenAPI contract (`../reporting/openapi/report-service.yaml`) does not define these yet. Until it does, this is a proposal for the backend to agree or change; the paths are settings. All are `POST` with `RequestInfo` (`msgId` is the DAG run id, also sent as `X-Correlation-Id`) and the service credential as `Authorization: Bearer <password of the Connection report_service>`. Errors use `Errors[{code}]`; the DAGs keep only the code, never the message.
+
+| Call | Default path | Body | Answer |
+|---|---|---|---|
+| Start a run | `/internal/reports/_execute` | `{"runId", "workflowRunId"}` | 202. Safe to repeat: no effect on a run that is already running. Starts a retryable `FAILED` run again. 409 when the run cannot start any more (cancelled or finished) |
+| Run status | `/internal/reports/_status` | `{"runId"}` | `{"run": {"runId", "status", "stage", "attempt", "failureCode", "retryable"}}`. Status: `QUEUED`, `RUNNING`, `COMPLETED`, `FAILED`, `CANCELLED`. Stage: `QUERYING`, `WRITING`, `PACKAGING`, `UPLOADING`, `SUMMARISING` |
+| Dispatch | `/internal/schedules/_dispatch` | `{"asOf": "<UTC time>", "limit"}` | `{"runs": [{"runId", "tenantId", "workflowRunId", "triggeredAtMs"}]}`: one run per due schedule and due time, plus `QUEUED` runs whose trigger never reached Airflow. Safe to repeat |
+
+Retries: the client retries timeouts, lost connections, 5xx, 408, 425 and 429 (`REPORT_SERVICE_HTTP_ATTEMPTS`, backoff doubling from `REPORT_SERVICE_BACKOFF_SECONDS`); any other 4xx fails at once. `start_run` is also retried by Airflow (`REPORT_START_RETRIES`, from 1 minute, doubling up to 10). Only calls that are safe to repeat are retried.
+
+`insight_refresh` (DESIGN.md section 10) is not built yet: it belongs to PLAN.md step 2.10 and will follow the same pattern.
+
+## Tests
+
+```bash
+# Client and rules, and start.sh, no Airflow needed (Python 3.12 with requests and pytest)
+python3 -m pytest hackathon/airflow/tests/test_report_service.py hackathon/airflow/tests/test_start_sh.py
+
+# Everything, including the DAGs end to end against the stand-in, inside the image
+hackathon/airflow/deploy.sh --local
+docker run --rm -v "$PWD/hackathon/airflow":/work:ro \
+  -e AIRFLOW__CORE__DAGS_FOLDER=/work/dags -e PYTHONDONTWRITEBYTECODE=1 \
+  --entrypoint bash unifyhack-airflow:local -c \
+  'pip install -q pytest && airflow db migrate >/dev/null && cd /work && python -m pytest tests -q -p no:cacheprovider'
+```
+
+The image has no `pytest`, so the command installs it for the run. The tests only call a stand-in on 127.0.0.1. `tests/test_dags.py` works around an Airflow 3.0.6 bug that only affects `dag.test()`: the sensor's first check date arrives as text.
 
 ## Limits
 
 - Nothing is kept between restarts or deploys: run history, task logs, and Variables or Connections set in the web page start empty. Put Connections and Variables in `.env` (`AIRFLOW_CONN_<ID>`, `AIRFLOW_VAR_<NAME>`).
-- DAGs that query ClickHouse use the team's shared hourly row quota.
+- DAGs that query ClickHouse use the team's shared hourly row quota. The report DAGs do not query it: the report service does.
 - The service uses 2 CPUs and 4 GiB of the team limit. It needs about 2 GiB when idle.
 - The address is public. The web page needs the admin password, so keep it strong.

@@ -1,40 +1,79 @@
-"""Turns due report schedules into runs by calling the service's dispatch endpoint."""
+"""schedule_dispatcher: turn due report schedules into report runs.
+
+Runs on REPORT_DISPATCH_CRON (every 5 minutes by default).
+
+1. fetch_due_runs           asks the service for due schedules. The service turns each due
+                            schedule into one run, unique per schedule and due time, and also
+                            lists QUEUED runs whose trigger never reached Airflow
+                            (reporting/docs/DESIGN.md sections 5 and 13). Safe to repeat.
+2. trigger_report_generate  triggers report_generate once per run. The DAG run id is the run's
+                            workflow run id, so a run that was triggered already is skipped.
+
+Without the Airflow Connection report_service, the DAG skips instead of failing, so a deploy
+before the service exists stays quiet.
+"""
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timedelta, timezone
 
-from airflow.sdk import dag, task
+from airflow.exceptions import AirflowFailException, AirflowNotFoundException, AirflowSkipException
+from airflow.providers.standard.operators.trigger_dagrun import TriggerDagRunOperator
+from airflow.sdk import Connection, dag, get_current_context, task
 
-from report_service_client import post, request_info, retry_args, var
+from report_service import ReportServiceClient, ServiceError, Settings, now_ms, trigger_plan
 
+log = logging.getLogger("airflow.task")
 
-def dispatch_once() -> dict:
-    body = {
-        "RequestInfo": request_info("schedule-dispatcher-dag"),
-        "dueBefore": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "limit": var("schedule_dispatcher_limit", 100),
-    }
-    result = post("/internal/schedules/_dispatch", body)
-    counts = {key: len(result.get(key, [])) for key in ("dispatched", "ended", "suspended")}
-    print(f"dispatched {counts['dispatched']} ended {counts['ended']} suspended {counts['suspended']}")
-    return counts
+CONN_ID = "report_service"
+SETTINGS = Settings.from_env()
 
 
 @dag(
     dag_id="schedule_dispatcher",
-    schedule=timedelta(seconds=var("schedule_dispatcher_interval_s", 300)),
-    start_date=datetime(2026, 1, 1),
+    description="Turn due report schedules into report_generate runs",
+    schedule=SETTINGS.dispatch_cron,
+    start_date=datetime(2026, 1, 1, tzinfo=timezone.utc),
     catchup=False,
-    is_paused_upon_creation=False,
     max_active_runs=1,
-    default_args=retry_args(),
+    # The sandbox forgets paused flags on every restart.
+    is_paused_upon_creation=False,
+    dagrun_timeout=timedelta(minutes=10),
+    default_args={"owner": "unifyhack", "retries": 2, "retry_delay": timedelta(minutes=1)},
+    tags=["unifyhack", "reporting"],
+    doc_md=__doc__,
 )
 def schedule_dispatcher():
-    @task
-    def dispatch() -> dict:
-        return dispatch_once()
 
-    dispatch()
+    @task(task_id="fetch_due_runs")
+    def fetch_due_runs() -> list[dict]:
+        context = get_current_context()
+        try:
+            conn = Connection.get(CONN_ID)
+        except AirflowNotFoundException:
+            raise AirflowSkipException(f"the Airflow Connection {CONN_ID} is not set; nothing dispatched") from None
+        try:
+            client = ReportServiceClient.from_connection(conn, SETTINGS)
+        except ValueError as exc:
+            raise AirflowFailException(str(exc)) from None
+
+        as_of = context.get("data_interval_end") or context.get("logical_date") or datetime.now(timezone.utc)
+        try:
+            runs = client.dispatch(as_of, SETTINGS.dispatch_limit, context["dag_run"].run_id)
+        except ServiceError as exc:
+            if exc.retryable:
+                raise  # Airflow retries this task
+            raise AirflowFailException(str(exc)) from None
+        plan = trigger_plan(runs, now_ms())
+        log.info("%d due run(s) from the service, %d to trigger", len(runs), len(plan))
+        return plan
+
+    TriggerDagRunOperator.partial(
+        task_id="trigger_report_generate",
+        trigger_dag_id="report_generate",
+        wait_for_completion=False,
+        skip_when_already_exists=True,
+    ).expand_kwargs(fetch_due_runs())
 
 
 schedule_dispatcher()

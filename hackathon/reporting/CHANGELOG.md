@@ -29,8 +29,6 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Internal endpoints require the service credential (`report.internal.credential`, no default); a missing or wrong one answers `NOT_FOUND`.
 - Workflow port: `trigger` (idempotent on the run key), `state` and `cancel`, with an Airflow 3 adapter; DAG ids, token lifetime, timeouts and retries come from configuration, the trigger carries ids only, and an unreachable engine answers `WORKFLOW_UNAVAILABLE`. Tests run against WireMock.
 - Schedule timing: one table of next-run functions for `NOW`, `ONCE`, `DAILY`, `WEEKLY` and `MONTHLY`, computed in the schedule's own timezone and returned in UTC, with the daylight-saving, month-end and end-date rules covered by tests.
-- Airflow `report_generate` DAG: runs one report by calling the internal execute endpoint and waiting, without holding a worker, until the run is terminal; a failed run fails the task without Airflow retries.
-- Airflow `schedule_dispatcher` DAG: every few minutes asks the service to turn due schedules into runs; logs only counts, retries when the service is down, and does not retry a refused call.
 - Spec resolution: a template, an inline dataset or a template with overrides becomes one checked spec; columns, sort, split, filters, boundary level and timezone are validated against the catalog and the caller's scope.
 - Query builder for list sheets: SQL from catalog identifiers only, every value bound, tenant, campaign and scope on every table including joins, name lookups for rows in scope, a total order for stable parts, and a count for the estimate.
 - Aggregate sheets: grouping at the chosen boundary level, totals per column, and `ratio`, `sum` and `diff` measures with empty values on division by zero.
@@ -63,6 +61,15 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - `docs/RULEBOOK.md`: rules for security, data, API, configuration, LLM, mocks, tests, git and scoring, with the assumptions register.
 - `docs/SECURITY.md`: threat model and privacy note.
 - `CLAUDE.md` points to the rulebook; the older plan files say where the design replaces them.
+
+### Airflow DAGs for report runs and schedules
+- `../airflow/dags/report_generate.py`: starts one report run in the report service and waits until it ends (PLAN.md step 2.8). Triggered with the run id; checks the request, starts the run, then reads its status without holding a worker slot. Completed ends it, cancelled skips, failed fails, and a retryable failure is started again while attempts remain.
+- `../airflow/dags/schedule_dispatcher.py`: every 5 minutes asks the service for due runs and triggers `report_generate` once per run. The DAG run id is the run's workflow run id, so a repeated dispatch never starts a run twice.
+- `../airflow/dags/report_service.py`: the client both DAGs use: settings from the environment, POST calls with `RequestInfo`, retries with backoff only for timeouts, lost connections, 5xx and 408/425/429, and errors that keep only the catalogue code. Airflow receives run ids and times only, no report data.
+- The internal endpoint paths and bodies are a proposal in `../airflow/README.md` until the OpenAPI contract defines them; the paths are settings. `insight_refresh` is not built yet (step 2.10).
+- `../airflow/FLOW.md`: the flows (generate now, scheduled, cancel), what each run status and failure leads to, and what the service must provide.
+- Tests with a stand-in for the service: the client and rules, and both DAGs end to end in the Airflow image. Also run in `airflow standalone` with the REST calls the service will make.
+- Replaces an earlier, uncommitted Airflow draft that queried ClickHouse and wrote Excel itself, which did not follow the design.
 
 ### Generic report templates
 - `../hcm_report_templates.json` is now version 2.0: 10 generic base templates and the 19 known reports as presets that extend them, with shared libraries for columns, filters, value sets and datasets.
