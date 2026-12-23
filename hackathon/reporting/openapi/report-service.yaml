@@ -11,7 +11,7 @@ info:
     - Scope (tenant, campaign, boundary subtree) is resolved on the server. A value in a request can only narrow it.
     - Errors use one shape: `ResponseInfo` + `Errors[{code, message, description, params}]`. Codes are listed in `x-error-catalogue`.
     - Times are ISO 8601. Times ending in `Z` are UTC. Dates are calendar dates in the run or schedule timezone.
-    - Field names are neutral: `contextId` is the campaign number in HCM, `boundaryCode` is one boundary code and `boundaryCodes` a list of them.
+    - Field names are neutral: `contextId` identifies the campaign (in HCM the id of its root project), `boundaryCode` is one boundary code and `boundaryCodes` a list of them.
     - Every `_create` accepts `idempotencyKey`. The same key with the same body returns the first result. The same key with a different body returns `IDEMPOTENCY_KEY_CONFLICT`. Keys are kept per user for a configured window.
     - An object the caller may not see answers `NOT_FOUND`, the same as an object that does not exist. 403 is for a campaign or feature the caller may not use, and for a requested area outside the caller's scope.
     - Every `text` field is plain text. The UI never renders one as HTML or Markdown, and emails escape them.
