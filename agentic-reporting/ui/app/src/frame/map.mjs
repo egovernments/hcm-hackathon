@@ -1,5 +1,5 @@
 // The coloured map of an area, one drawing for Home and for the reading pages: plain SVG text, no React. Styles: map.css, beside this file.
-//   areasSvg({ width: 592, title: "Target reached, by district", places: [{ name, group: "Zemebodor", at: [lat, lon], status: "LOW", value: "51%", href, label }] })
+//   areasSvg({ width: 592, title: "Target reached, by district", places: [{ name, group: "Zemebodor", at: [lat, lon], share: 0.51, status: "LOW", value: "51%", href, label }] })
 // One area for each place, around the middle of its records and coloured by its status. These are not borders, and the page has to say so.
 // Only for places whose position the reader may see. Partners get no map: the caller must not come here for them.
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -18,24 +18,26 @@ function label(shape, pin, value, name) {
   for (const lines of wraps(name)) for (const [x, y] of spots) { const top = y - (20 + 16 * lines.length) / 2, rows = [[value.length * 5.4, top, top + 18], ...lines.map((l, i) => [l.length * 3.6, top + 20 + 16 * i, top + 34 + 16 * i])]; if (rows.every(([h, a, b]) => holds(shape, x - h, a, 2) && holds(shape, x + h, a, 2) && holds(shape, x - h, b, 2) && holds(shape, x + h, b, 2))) return { x, top, lines }; }
   return null;
 }
+/** The one place that is clearly the lowest: every place has its share, and this one is at least a whole point under all others. A place without a figure (no records, held back) could be lower still, so then there is none. */
+export const lowestOf = (l) => { if (l.length < 2 || l.some((p) => typeof p.share !== "number")) return null; const [a, b] = [...l].sort((x, y) => x.share - y.share); return b.share - a.share >= .01 && Math.round(a.share * 100) < Math.round(b.share * 100) ? a : null; };
 const groupsOf = (l) => [...new Set(l.map((p) => p.group ?? ""))];
 
-function draw(l, W, title, named) {
+function draw(l, W, title, named, low) {
   const small = W < 420, la = l.map((p) => p.at[0]), lo = l.map((p) => p.at[1]), cy = (Math.min(...la) + Math.max(...la)) / 2, cx = (Math.min(...lo) + Math.max(...lo)) / 2, k = Math.cos(cy * Math.PI / 180), both = small && named, R = both ? 40 : small ? 46 : 50, pad = R + 4, top = named ? 22 : 0, most = both ? Math.min(232, 136 + 16 * l.length) : small ? 250 : 310; // two states on a phone share its height
   const s = Math.min((W - 2 * pad) / Math.max(.004, (Math.max(...lo) - Math.min(...lo)) * k), (most - top - 2 * pad) / Math.max(.004, Math.max(...la) - Math.min(...la))), H = Math.round((Math.max(...la) - Math.min(...la)) * s + 2 * pad + top);
   const pins = l.map((p) => ({ ...p, of: p.group ?? "", xy: [W / 2 + (p.at[1] - cx) * k * s, (H + top) / 2 - (p.at[0] - cy) * s] }));
-  const rings = new Map(groupsOf(l).map((g) => [g, hull(pins.filter((p) => p.of === g).flatMap((p) => Array.from({ length: 24 }, (_, i) => [p.xy[0] + R * Math.cos(i * Math.PI / 12), p.xy[1] + R * Math.sin(i * Math.PI / 12)])))])), beside = [], f = (v) => v.toFixed(1);
-  const cells = pins.map((p) => { let c = rings.get(p.of); for (const q of pins) if (q !== p) c = nearer(c, p.xy, q.xy); const [x, y] = p.xy, at = label(c, p.xy, p.value, p.name), kind = /\d/.test(p.value) ? "ar-value" : "ar-word"; if (!at) beside.push({ p, c });
+  const rings = new Map(groupsOf(l).map((g) => [g, hull(pins.filter((p) => p.of === g).flatMap((p) => Array.from({ length: 24 }, (_, i) => [p.xy[0] + R * Math.cos(i * Math.PI / 12), p.xy[1] + R * Math.sin(i * Math.PI / 12)])))])), beside = [], f = (v) => v.toFixed(1); let ring = "";
+  const cells = pins.map((p) => { let c = rings.get(p.of); for (const q of pins) if (q !== p) c = nearer(c, p.xy, q.xy); const [x, y] = p.xy, at = label(c, p.xy, p.value, p.name), kind = /\d/.test(p.value) ? "ar-value" : "ar-word"; if (!at) beside.push({ p, c }); if (low && p.name === low.name && p.of === (low.group ?? "")) ring = `<path class="ar-low" d="M${c.map((q) => f(q[0]) + " " + f(q[1])).join("L")}Z"/>`;
     return `<a href="${esc(p.href)}" data-status="${esc(p.status)}" aria-label="${esc(p.label ?? `${p.name}: ${p.value}`)}"><path class="ar-cell" d="M${c.map((q) => f(q[0]) + " " + f(q[1])).join("L")}Z"/><text x="${f(at?.x ?? x)}" y="${f(at ? at.top + 16 : y + 6)}" class="${kind}">${esc(p.value)}</text>${at ? at.lines.map((n, i) => `<text x="${f(at.x)}" y="${f(at.top + 33 + 16 * i)}">${esc(n)}</text>`).join("") : ""}<title>${esc(p.name)}: ${esc(p.value)}</title></a>`; });
   // A name with no room stands beside the drawing, with a thin line to its place; if there is no room there either, the tooltip and the list have it.
   const all = [...rings.values()].flat(), left = Math.min(...all.map((q) => q[0])), right = Math.max(...all.map((q) => q[0])), taken = [];
   const out = beside.map(({ p, c }) => { const east = p.xy[0] >= W / 2, edge = east ? right + 12 : left - 12, room = east ? W - edge : edge, lines = wraps(p.name).find((l) => Math.max(...l.map((n) => n.length)) * 7.2 <= room); if (!lines) return ""; const y = Math.max(14, Math.min(H - 16 * lines.length, p.xy[1] - 8 * lines.length + 12)); if (taken.some((k) => k.east === east && y < k.to && k.from < y + 16 * lines.length)) return ""; taken.push({ east, from: y, to: y + 16 * lines.length });
     const from = [p.xy[0] + (east ? 1 : -1) * (p.value.length * 5.4 + 4), p.xy[1]]; return `<g class="ar-out${east ? "" : " ar-west"}"><path d="M${f(from[0])} ${f(from[1])}L${f(edge - (east ? 4 : -4))} ${f(y - 4)}"/>${lines.map((n, i) => `<text x="${f(edge)}" y="${f(y + 16 * i)}">${esc(n)}</text>`).join("")}</g>`; });
   const over = named ? [...rings].map(([g, r]) => `<text x="${f(r.reduce((a, p) => a + p[0], 0) / r.length)}" y="${f(Math.max(14, Math.min(...r.map((p) => p[1])) - 6))}" class="ar-group">${esc(g)}</text>`) : [];
-  return `<svg class="areas" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="group" aria-label="${esc(title)}">${cells.join("")}${out.join("")}${over.join("")}</svg>`;
+  return `<svg class="areas" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="group" aria-label="${esc(title)}">${cells.join("")}${ring}${out.join("")}${over.join("")}</svg>`;
 }
 /** Several states on a phone are one drawing each, so that every name fits. "" when no place has a position. */
 export function areasSvg({ places, width, title }) {
-  const l = places.filter((p) => p.at), gs = groupsOf(l); if (!l.length) return "";
-  return width < 420 && gs.length > 1 ? gs.map((g) => draw(l.filter((p) => (p.group ?? "") === g), width, g, true)).join("") : draw(l, width, title, gs.length > 1);
+  const l = places.filter((p) => p.at), gs = groupsOf(l), low = lowestOf(places); if (!l.length) return "";
+  return width < 420 && gs.length > 1 ? gs.map((g) => draw(l.filter((p) => (p.group ?? "") === g), width, g, true, low)).join("") : draw(l, width, title, gs.length > 1, low);
 }

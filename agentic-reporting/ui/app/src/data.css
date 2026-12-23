@@ -15,3 +15,4 @@
 .gz-wait { display: grid; gap: var(--space-4); margin: 0 var(--edge); padding: var(--card); background: var(--surface); border-radius: var(--radius-panel); } .gz-wait i { height: 40px; background: var(--surface-sunk); border-radius: 4px; }
 /* As wide as the other screens: 1280 px of content, in the middle. */
 .data { --edge: max(var(--gutter), calc((100vw - 80rem) / 2)); }
+.gazetteer .gz-only { margin-top: var(--space-4); color: var(--text-2); }

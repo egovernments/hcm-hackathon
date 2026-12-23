@@ -181,7 +181,8 @@ export function Line({ section, spec, data, onFocus, live }: BlockProps & { widt
     <figure className="line">
       <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label={`${section.title}. ${times.length} points from ${day(times[0])} to ${day(times.at(-1)!)}.`}
         onMouseMove={live ? (e) => { const b = e.currentTarget.getBoundingClientRect(); const px = (e.clientX - b.left) / b.width * W; setHover(Math.max(0, Math.min(times.length - 1, Math.round((px - L) / (W - L - R) * (times.length - 1))))); } : undefined}
-        onMouseLeave={() => setHover(null)} onClick={(e) => { if (hover !== null) { e.stopPropagation(); onFocus?.({ measure: q.measure, time: times[hover] }); } }}>
+        onMouseLeave={() => setHover(null)} onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(), px = (e.clientX - b.left) / b.width * W, py = (e.clientY - b.top) / b.height * H; // on a point: how it was counted. Anywhere else the click goes on to the part, which opens Change.
+          if (hover !== null && top.some(([, s]) => s.has(times[hover]) && Math.hypot(x(hover) - px, y(s.get(times[hover])!) - py) <= 24)) { e.stopPropagation(); onFocus?.({ measure: q.measure, time: times[hover] }); } }}>
         {[0, .25, .5, .75, 1].map((f) => <g key={f}><line x1={L} x2={W - R} y1={y(max * f)} y2={y(max * f)} stroke={f ? "var(--chart-grid)" : "var(--chart-axis)"} /><text x={L - 7} y={y(max * f) + 4} textAnchor="end">{axis(max * f, m?.format === "percent")}</text></g>)}
         {times.map((t, i) => (i % step === 0) && <text key={t} x={x(i)} y={H - 7} textAnchor={i === 0 ? "start" : x(i) > W - 24 ? "end" : "middle"}>{day(t)}</text>)}
         {top.map(([k, s], i) => {

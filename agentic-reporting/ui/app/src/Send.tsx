@@ -27,12 +27,12 @@ export function sendError(e: unknown, what = "The report wasn't sent.") {
   return `${what} Check your connection and try again.`;
 }
 
-export function SendDialog({ kind, spec, saved, mine, onClose, ensureSaved, showCounted, onFix }: { kind: "share" | "schedule"; spec: Spec; /** The saved report, when nothing changed since. */ saved: Saved | null; mine: boolean; onClose: () => void; ensureSaved: (titles?: string[]) => Promise<Saved>; showCounted: () => void; onFix: () => void }) {
+export function SendDialog({ kind, spec, saved, mine, onClose, ensureSaved, showCounted, onFix, onRepeat, seen = false }: { kind: "share" | "schedule"; spec: Spec; /** The saved report, when nothing changed since. */ saved: Saved | null; mine: boolean; onClose: () => void; ensureSaved: (titles?: string[]) => Promise<Saved>; showCounted: () => void; onFix: () => void; /** Opens the same window for a repeat. */ onRepeat?: () => void; /** "I have checked" was pressed a moment ago, in the Send window. */ seen?: boolean }) {
   const app = useApp(), pack = usePack(), cl = useClaims(), sched = kind === "schedule", can = mayAny(sched ? "schedule" : "share"), partner = spec.audience === "partner";
-  const [read, setRead] = useState(!cl), [checked, setChecked] = useState(false), [rep, setRep] = useState<Saved | null>(saved?.where === "service" ? saved : null);
+  const [read, setRead] = useState(!cl), [checked, setChecked] = useState(seen), [rep, setRep] = useState<Saved | null>(saved?.where === "service" ? saved : null);
   const [who, setWho] = useState<People | null>(null), [whoErr, setWhoErr] = useState(""), [chans, setChans] = useState<Channel[]>([]), [conds, setConds] = useState<{ key: string; label: string; when: { condition: Condition } }[]>([]);
   const [ch, setCh] = useState(sched ? "email" : "app"), [to, setTo] = useState<string[]>([]), [format, setFormat] = useState("pdf"), [note, setNote] = useState(""), [noteOk, setNoteOk] = useState<boolean | null>(null);
-  const [when, setWhen] = useState("daily"), [time, setTime] = useState("07:00"), [weekday, setWeekday] = useState("monday"), [monthDay, setMonthDay] = useState("1"), [ends, setEnds] = useState(""), [last, setLast] = useState(spec.range && "last" in spec.range ? String(spec.range.last) : ""), [cond, setCond] = useState<Condition | null>(null);
+  const [when, setWhen] = useState("weekly"), [time, setTime] = useState("07:00"), [weekday, setWeekday] = useState("monday"), [monthDay, setMonthDay] = useState("1"), [ends, setEnds] = useState(""), [last, setLast] = useState(spec.range && "last" in spec.range ? String(spec.range.last) : ""), [cond, setCond] = useState<Condition | null>(null);
   const [titles, setTitles] = useState<Titles | null>(null), [titlesOk, setTitlesOk] = useState<boolean | null>(null);
   const [prev, setPrev] = useState<any>(null), [plan, setPlan] = useState<any>(null), [msg, setMsg] = useState<{ ok: boolean; t: string; short?: string; link?: string; more?: string[]; again?: string } | null>(null), [busy, setBusy] = useState(false), [list, setList] = useState<any[]>([]);
   const saved_ = useRef<Saved | null>(null), told = useRef<HTMLSpanElement>(null);
@@ -63,7 +63,7 @@ export function SendDialog({ kind, spec, saved, mine, onClose, ensureSaved, show
     share(app.role, "/schedules/check", "POST", { when: rule, reportId: rep.id, ...(to.length ? { to } : {}) }).then((d) => on && setPlan(d)).catch((e) => on && setPlan({ error: sendError(e, "The dates can't be worked out yet.") }));
   }, 300); return () => { on = false; clearTimeout(h); }; }, [rep?.id, checked, rule, to.join()]);
 
-  if (!app.share) return <Dialog title={sched ? "Send every…" : "Send"} size="small" onClose={onClose}><p><strong>Sending is not running at the moment.</strong> Nothing can be sent. Your report is safe: save it, and come back to this when the service is on.</p></Dialog>;
+  if (!app.share) return <Dialog title={sched ? "Repeat every week" : "Send"} size="small" onClose={onClose}><p><strong>Sending is not running at the moment.</strong> Nothing can be sent. Your report is safe: save it, and come back to this when the service is on.</p></Dialog>;
   saved_.current = rep;
   const ask1 = titles?.question && titlesOk === null, noteAsk = !!note.trim() && toPartner && noteOk === null;
   const keep = async () => { setBusy(true); setMsg(null); let r: Saved | null = null; try { r = await ensureSaved(partner && titles ? (titlesOk ? titles.titles.map((t) => t.title) : []) : undefined); setRep(r); } catch (e) { setMsg({ ok: false, t: sendError(e, "The report wasn't saved.") }); } setBusy(false); return r; };
@@ -89,7 +89,7 @@ export function SendDialog({ kind, spec, saved, mine, onClose, ensureSaved, show
     ? <><span className="hint">{ask1 ? "First answer the question about the titles." : left || (partner ? "This also saves the partner version, without the parts partners don't get." : mine ? "This also saves the report." : "This is someone else's report. Yours is saved beside it, and theirs doesn't change.")}</span><button className="btn text" disabled={busy || !!ask1} onClick={keep}>{sched ? "See the days first" : "See the message first"}</button><button className="btn primary" disabled={busy || !!ask1 || !!left} onClick={go}>{busy ? "Working…" : sched ? "Save and start sending" : "Save and send"}</button></>
     : <><span className="hint">{left || (ch === "app" ? "People open it in this tool." : "Test only: this goes to the test inbox, not to real people.")}</span><button className="btn primary" disabled={busy || !!left} onClick={go}>{busy ? "Working…" : sched ? "Start sending" : "Send"}</button></>;
 
-  return <Dialog title={sched ? "Send this every…" : "Send this report"} size="mid" onClose={onClose} foot={foot}>
+  return <Dialog title={sched ? "Repeat every week" : "Send this report"} size="mid" onClose={onClose} foot={foot}>
     {!can ? <p><strong>The {app.me?.label ?? app.role} role can't send reports{sched ? " regularly" : ""}.</strong> You can still save it and download it.</p>
       : !checked ? <div className="gate"><ClaimSummary /><p className="lead">Have you checked how this is counted?</p><p>People will act on these numbers. Click a few of them first and read how they were worked out.</p><div className="row-btns">{cl?.open ? <button className="btn primary" onClick={onFix}>Fix the words</button> : <button className="btn primary" onClick={() => { showCounted(); onClose(); }}>Show me</button>}<button className="btn quiet" disabled={!read} onClick={() => setChecked(true)}>{!read ? "Checking the words…" : cl?.open ? "Carry on anyway" : "I have checked"}</button></div></div>
       : nobody ? <p className="nobody"><strong>There is nobody your role can send a report to.</strong> You can save it and download it.</p>
@@ -106,6 +106,7 @@ export function SendDialog({ kind, spec, saved, mine, onClose, ensureSaved, show
           {who.note && <p className="hint">{who.note}</p>}
           {signedIn.value && <p className="hint">You can send to people in this list only. Someone outside it can't get the report by email.</p>}
           {!partner && app.role !== "partner" && <p className="hint">{may("share.partner") ? "Partners aren't listed, because this is the internal version. Switch to the partner version to send it to them." : "Partners aren't listed. Only national and state officers can send to them."}</p>}</>}</fieldset>
+        {!sched && onRepeat && <p><button type="button" className="link" onClick={onRepeat}>Repeat every week</button></p>}
         {sched && <fieldset><legend>When</legend><div className="when">
           <select value={when} onChange={(e) => setWhen(e.target.value)} aria-label="How often"><option value="daily">Every day</option><option value="weekly">Every week</option><option value="monthly">Every month</option><option value="campaign_days">On campaign days</option><option value="end_of_cycle">At the end of a cycle</option>{conds.length > 0 && <option value="condition">Tell me when…</option>}</select>
           {when === "weekly" && <select value={weekday} onChange={(e) => setWeekday(e.target.value)} aria-label="Which day">{DAYS.map((d) => <option key={d} value={d}>on {cap(d)}</option>)}</select>}

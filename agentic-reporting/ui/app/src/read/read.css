@@ -103,3 +103,4 @@ completed-campaigns{display:grid;gap:var(--space-5)}completed-campaigns>.cc-card
 .rd-fr{padding:var(--space-3) var(--space-4);background:var(--info-bg);border-left:4px solid var(--info-text);max-width:none}.rd-fr[hidden]{display:none}
 @media(min-width:900px){.rd-more .rd-bars{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 var(--space-6)}.rd-more .rd-bars>li+li{border-top:0}.rd-more .rd-bars>li{border-bottom:1px solid var(--border)}}
 @media(max-width:640px){.rd-chips{display:grid;grid-template-columns:minmax(0,1fr)}.rd-chips[hidden]{display:none}.rd-chip{width:100%;border-radius:var(--radius-control)}}
+@media(min-width:900px){.rd-hero:not(.rd-alone) .rd-inkey{display:none}}

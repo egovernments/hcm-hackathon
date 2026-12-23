@@ -5,7 +5,9 @@ export const REASONS_FR = { refused: "Refus", absent: "Absent du domicile", hous
 const DIED = { en: "Died", fr: "Décédé" };
 /** How the data writes them: as codes, and as the words of its "outcome" list. */
 const RAW = { refused: "refused", beneficiary_refused: "refused", absent: "absent", beneficiary_absent: "absent", closed_household: "house_closed", house_closed: "house_closed", stock_out: "no_stock", no_stock: "no_stock", ineligible: "ineligible", referred: "referred", beneficiary_referred: "referred", migrated: "migrated", beneficiary_migrated: "migrated", vomited: "failed", vomited_or_failed: "failed", administration_failed: "failed", died: "died", beneficiary_died: "died" };
+/** Symptoms and reasons for sending someone on, which the data keeps as codes. */
+export const CODES = { fever: ["Fever", "Fièvre"], sick: ["Sick child", "Enfant malade"], malnourished: ["Malnourished", "Malnutrition"], side_effect: ["Side effect", "Effet secondaire"], vomiting: ["Vomiting", "Vomissements"], diarrhoea: ["Diarrhoea", "Diarrhée"], drowsiness: ["Drowsiness", "Somnolence"], skin_rash: ["Skin rash", "Éruption cutanée"] };
 /** The name of a reason, from its code or its raw word. Undefined for anything else. */
-export function reasonName(raw, lang = "en") { const k = RAW[String(raw ?? "").trim().toLowerCase().replace(/ /g, "_")]; return k && (k === "died" ? DIED[lang === "fr" ? "fr" : "en"] : (lang === "fr" ? REASONS_FR : REASONS)[k]); }
+export function reasonName(raw, lang = "en") { const w = String(raw ?? "").trim().toLowerCase().replace(/ /g, "_"), k = Object.hasOwn(RAW, w) ? RAW[w] : undefined; if (Object.hasOwn(CODES, w)) return CODES[w][lang === "fr" ? 1 : 0]; return k && (k === "died" ? DIED[lang === "fr" ? "fr" : "en"] : (lang === "fr" ? REASONS_FR : REASONS)[k]); }
 /** A person's area as it stands under their role: the smallest place and the one around it. `code` is "*", or a path such as "Zemebodor|Belepim|Triavizu". */
 export function areaName(code, lang = "en") { return !code || code === "*" ? (lang === "fr" ? "Toutes les zones" : "All areas") : String(code).split(/[|/]/).reverse().slice(0, 2).join(", "); }

@@ -3,11 +3,11 @@ import * as chat from "../chat/talk.ts";
 import { readerUrl } from "../access.ts";
 import { useEffect, useState } from "preact/hooks";
 import type { CatSection, Flag, Message, Place, Turn } from "./types.ts";
-import { campFor, timeDates, areaFilter, areaLabel, askKey, askShow, askTitle, campsOf, cap, date, dim, followUps, headline, isInside, lead, measure, mLabel, newAsk, scope, vLabel, type Ctx, type Follow } from "./ask.ts";
+import { campFor, timeDates, areaFilter, areaLabel, askKey, askShow, askTitle, campsOf, cap, date, dim, followUps, hasTarget, headline, isInside, lead, measure, mLabel, newAsk, scope, vLabel, type Ctx, type Follow } from "./ask.ts";
 import { areaOptions, Options, AnswerView, Blank, Problem, SectionView, Sentence, Sheet, useAnswer } from "./parts.tsx";
 import { match } from "./match.ts";
 import { fill } from "./strings.ts";
-import { bridge, setTurn, addTurn, askTurn, ctx, home, patchTurn, s, target, turns, uid } from "./store.ts";
+import { bridge, setTurn, addTurn, askTurn, ctx, home, patchTurn, person, s, target, turns, uid } from "./store.ts";
 
 // ---- today -----------------------------------------------------------------------------------------------------
 export const CHECK: Record<string, string> = { "Households not visited": "missed_rate", "Visits refused": "refusal_rate", "Visits without success": "success_rate" };
@@ -40,6 +40,8 @@ export const campsOfAll = (c: Ctx, area: Place | null) => { const here = area ? 
 export const starters = (c: Ctx, area: Place | null) => { const out = new Map<string, ReturnType<typeof newAsk>>();
   for (const [m, by] of [["target_achievement", "lga"], ["target_achievement", "cycle"], ["treated", "cycle"], ["net_coverage", "lga"], ["treated", "lga"], ["not_treated", "lga"]]) { const x = measure(c.m, m); if (!x || !x.dims.includes(by)) continue; const a = newAsk(c, m, fitArea(c, m), { by, time: "all" }); if (a.by === by) out.set(askKey(a), a); }
   return [...out.values()].slice(0, 4); };
+/** What a partner is offered, on Home and in Ask: only the share of the target, because other counts may be held back. */
+export const partnerAsks = (c: Ctx, area: Place | null) => starters(c, area).filter((a) => c.s.askTop.forPartner[a.by] && hasTarget(measure(c.m, a.measure)!)).filter((a, i, l) => l.findIndex((b) => b.by === a.by) === i);
 // ---- the conversation --------------------------------------------------------------------------------------------
 function AskTurnView({ t, last }: { t: Extract<Turn, { kind: "ask" }>; last: boolean }) {
   const c = ctx.value!, r = useAnswer(t.ask), [open, setOpen] = useState(last); useEffect(() => setOpen(last), [last]);
@@ -97,7 +99,7 @@ function Composer() {
   const send = (e: Event) => { e.preventDefault(); const t = q.trim(); if (!t) return; if (ai()) { setQ(""); return toChat(t); } const r = match(c, t, home.value); setQ(""); (document.activeElement as HTMLElement | null)?.blur();
     const from = `“${t}” ${r.matched.length ? fill(y.found, { words: r.matched.slice(0, 5).join(", ") }) : ""}${r.ignored.length ? ` ${fill(y.ignored, { words: r.ignored.slice(0, 5).join(", ") })}` : ""}${r.past ? ` ${y.past}` : ""}${r.cant ? ` ${r.cant}` : ""}`;
     if (r.ask) askTurn(r.ask, from); else if (r.report) addTurn({ id: uid(), kind: "report", key: r.report }); else addTurn({ id: uid(), kind: "search", q: t }); };
-  return <form class="composer" role="search" onSubmit={send}><h1><label for="q">{on ? a.title : y.label}</label></h1><div><input id="q" type="text" enterkeyhint={on ? "send" : "search"} autocomplete="off" maxLength={2000} placeholder={on ? a.placeholder : y.placeholder} aria-describedby="q-note" value={q} onInput={(e) => setQ(e.currentTarget.value)} /><button type="submit" class="g-primary">{on ? a.go : y.go}</button></div>{on && <div class="tries" role="group" aria-label={a.examples}>{a.tries.map((t) => <button key={t} type="button" onClick={() => toChat(t)}>{t}</button>)}</div>}<p id="q-note">{on ? a.note : y.note} <a href="#/data">{c.s.today.orData}</a></p></form>;
+  return <form class="composer" role="search" onSubmit={send}><h1><label for="q">{on ? a.title : y.label}</label></h1><div><input id="q" type="text" enterkeyhint={on ? "send" : "search"} autocomplete="off" maxLength={2000} placeholder={on ? person.value.role === "partner" ? a.forPartner.hint : a.placeholder : y.placeholder} aria-describedby="q-note" value={q} onInput={(e) => setQ(e.currentTarget.value)} /><button type="submit" class="g-primary">{on ? a.go : y.go}</button></div>{on && <div class="tries" role="group" aria-label={a.examples}>{person.value.role === "partner" ? partnerAsks(c, home.value).map((x) => <button key={x.by} type="button" onClick={() => askTurn(x)}>{a.forPartner[x.by]}</button>) : a.tries.map((t) => <button key={t} type="button" onClick={() => toChat(t)}>{t}</button>)}</div>}<p id="q-note">{on ? a.note : y.note} <a href="#/data">{c.s.today.orData}</a></p></form>;
 }
 export function Ask() {
   const c = ctx.value!; useEffect(() => { if (!turns.value.length) { const k = lead(c, home.value).key; turns.value = [{ id: uid(), kind: "ask", ask: newAsk(c, k, fitArea(c, k)), past: [] }]; } }, []);

@@ -24,7 +24,7 @@ import { mineOf } from "./mine.mjs";
 import { fromModel, mayRead } from "../src/superset/draft.ts";
 import { canDraw } from "../src/read/map.mjs";
 import { KINDS, REASONS, STATUS, WORD, makeFacts, n, pct } from "../src/read/facts.mjs";
-import { anomalyCard, askBox, campaignPicture, campaignsPage, day, firstFigure, firstPlaces, allChecks, frame, messagePage, moment, partList, placeHref, placePage, reportPage, shortSpan, span, unread } from "../src/read/html.mjs";
+import { anomalyCard, DAILY, askBox, campaignPicture, campaignsPage, day, firstFigure, firstPlaces, allChecks, frame, messagePage, moment, partList, placeHref, placePage, reportPage, shortSpan, span, unread } from "../src/read/html.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url)), own = path.resolve(here, "../src/read"), shared = path.resolve(here, "../../shared");
 const V1 = { "x-app": "v1" }; // the sharing service asks which app is calling
@@ -438,10 +438,17 @@ async function aboutOne(id, r, u) {
   return keep(r, spec, "/?" + new URLSearchParams({ template: id, campaign: c.id, [k]: u.searchParams.get(k), ...(shown ?? { dates: "all" }) }));
 }
 /** The parts of a report as this person may see them, with their answers. */
+/** A list of one place on one day asks for the day too. */
+const withDay = (s) => !(s.query?.kind === "rows" && DAILY[s.query.entity]) ? s : { ...s, query: { ...s.query, columns: [...new Set([...(s.query.columns ?? []), "cycle", "campaign_day"])], limit: 1000 } };
+/** Older reports asked for "area" when they meant a community; today that word is the ward, so a supervisor got one line: their own. A part that promises communities lists them, where the data and the reader's rights give that. */
+async function byCommunity(sections, now, r) {
+  const mine = sections.map((s) => s.query?.kind === "breakdown" && s.query.dimension === "area" && /^communities\b/i.test(s.title ?? "") ? { ...s, query: { ...s.query, dimension: "community" } } : null); if (!mine.some(Boolean)) return sections;
+  const got = await results(mine.map((s) => s ?? {}), now, r); return sections.map((s, i) => mine[i] && got[i]?.ok && got[i].data.rows?.length ? mine[i] : s);
+}
 async function partsOf(report, r, p, upTo) {
   const now = new Date(Date.parse(periodsOf(report.campaign.name).at(-1)?.to ?? upTo) + DAYS).toISOString(), reach = { id: r.me.id, role: r.me.role, code: r.area.replaceAll("/", "|") || null };
   // Figures another tool brought were read with someone's own access. They show only to people whose area holds that person's.
-  const w = await labels(r), seen = fit(report.sections.filter((s) => !s.data || mayRead(reach, r.list.find((x) => x.id === s.data.readBy), s.data.readBy, false)), { dates: report.dates, places: report.places ?? [] }, report.campaign.name, p, w.keys.has("facility")), said = seen.filter((s) => s.sentence?.reasonQuery), got = await results([...seen, ...said.map((s) => ({ query: { ...s.sentence.reasonQuery, filters: [...(s.sentence.reasonQuery.filters ?? []), ...(s.query.filters ?? [])], ...(s.query.time ? { time: s.query.time } : {}) } }))], now, r);
+  const w = await labels(r), seen0 = fit(report.sections.filter((s) => !s.data || mayRead(reach, r.list.find((x) => x.id === s.data.readBy), s.data.readBy, false)), { dates: report.dates, places: report.places ?? [] }, report.campaign.name, p, w.keys.has("facility")).map(withDay), seen = await byCommunity(seen0, now, r), said = seen.filter((s) => s.sentence?.reasonQuery), got = await results([...seen, ...said.map((s) => ({ query: { ...s.sentence.reasonQuery, filters: [...(s.sentence.reasonQuery.filters ?? []), ...(s.query.filters ?? [])], ...(s.query.time ? { time: s.query.time } : {}) } }))], now, r);
   const res = seen.map((s, i) => s.sentence && got[i]?.ok ? { ...got[i], reasons: got[seen.length + said.indexOf(s)]?.data?.rows ?? [] } : got[i]);
   // A row can open a report about that one place, for the same dates.
   const open = (o, name) => `/r/t_${encodeURIComponent(o.report)}?${new URLSearchParams({ campaign: report.campaign.id, [o.filter]: name, ...(o.range && report.dates ? report.dates : {}) })}`;
@@ -463,7 +470,7 @@ async function completed(r, pictures = false) {
   for (const c of await campaigns(r)) {
     const real = (rounds.find((x) => x.id === c.name)?.cycles ?? []).filter((x) => !x.madeUp), end = real.map((x) => x.to).sort().at(-1); if (!end || end >= dataAsOf.slice(0, 10)) continue;
     const { data } = await current(c, r), F = makeFacts(data, { partner: r.me.role === "partner", whole: !r.area }), p = F.get(r.area); if (!p) continue;
-    out.push({ id: c.id, name: c.name, type: F.K.type, start: day(real[0].from), end: day(end), cycles: real.length, area: p.name, status: F.status(p), statusWord: STATUS[F.status(p)], line: [F.answer(p), F.trend(p)].filter(Boolean).join(" "), href: "/r/" + c.id, first: firstPlaces(F, p, "/r/" + c.id), ...allChecks(F, p), ...(pictures ? { picture: campaignPicture(F, p, "/r/" + c.id) } : {}) });
+    out.push({ id: c.id, name: c.name, type: F.K.type, start: day(real[0].from), end: day(end), dates: span(real[0].from, end), cycles: real.length, area: p.name, status: F.status(p), statusWord: STATUS[F.status(p)], line: [F.answer(p), F.trend(p)].filter(Boolean).join(" "), href: "/r/" + c.id, first: firstPlaces(F, p, "/r/" + c.id), ...allChecks(F, p), ...(pictures ? { picture: campaignPicture(F, p, "/r/" + c.id) } : {}) });
   }
   return out;
 }

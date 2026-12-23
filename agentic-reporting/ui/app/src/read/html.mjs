@@ -4,7 +4,7 @@ import { anomalySentence } from "../../../../app/catalogue/anomalies.mjs";
 import { LEVEL, REASONS, STATUS, WORD, NEXT, band, n, pct } from "./facts.mjs";
 import { cards } from "./completed.mjs";
 import { askHtml, headerHtml, lowHtml, whoHtml } from "../frame/frame.mjs";
-import { areaName } from "../frame/words.mjs";
+import { CODES, areaName } from "../frame/words.mjs";
 import { canDraw, mapFigure } from "./map.mjs";
 import { areasSvg } from "../frame/map.mjs";
 
@@ -29,7 +29,7 @@ export const moment = (iso, zone = "Africa/Lagos") => new Intl.DateTimeFormat("e
 const track = (x, target, max = 1) => `<span class="rd-track${target ? " rd-target" : ""}" aria-hidden="true"><i style="width:${Math.max(0, Math.min(100, (x || 0) / (max || 1) * 100)).toFixed(1)}%"></i></span>`;
 const bars = (rows, { target = false, max = 1 } = {}) => `<ul class="rd-bars">${rows.map((r) => `<li>${r.href ? `<a href="${esc(r.href)}">` : "<div>"}<span class="rd-name">${esc(r.name)}</span> <b class="num">${r.value}</b>${r.x === undefined ? "" : track(r.x, target, max)}${r.note ? `<span class="rd-note">${r.note}</span>` : ""}${r.href ? "</a>" : "</div>"}</li>`).join("")}</ul>`;
 const lines = (rows, max, target) => `<ul class="rd-lines${target ? " rd-short" : ""}">${rows.map((r) => `<li><span>${esc(r.name)}</span>${r.gap ? '<span class="rd-gap"></span>' : track(r.x, target, max)}<b class="num">${r.value}</b></li>`).join("")}</ul>`;
-/** A number a partner may not see: the same words for every reason, and nothing beside it. docs/PARTNER-RULES.md */
+/** A number a partner may not see: the same words for every reason, and nothing beside it. */
 const HELD = "Not shown to partners";
 const key = `<p class="rd-key">Target: 100%</p>`;
 /** The first few, and the rest one tap away. */
@@ -44,7 +44,7 @@ const SET = "One set is one distributor's records in one cycle.";
 const sets = (t) => t.replace(/^([\d,]+) rounds? to look at, of ([\d,]+) \(([^)]+)\); all were too fast\.$|^([\d,]+) rounds? to look at, of ([\d,]+) \(([^)]+)\): too fast\.$/, (_m, a, b, c, d, e, f) => `${a ?? d} of ${b ?? e} sets of records (${c ?? f}) ${(a ?? d) === "1" ? "looks" : "look"} unusually fast.`).replace(/^([\d,]+) rounds? to look at, of ([\d,]+) \(([^)]+)\)/, (_m, a, b, c) => `${a} of ${b} sets of records (${c}) ${a === "1" ? "looks" : "look"} unusual`).replace(/^None of ([\d,]+) rounds needs a look/, "None of $1 sets of records looks unusual").replace(/(most|all) were too fast/, "$1 were recorded unusually fast").replace(/A round is one distributor(?:'|&#39;)s work in one cycle\./, esc(SET));
 /** "699 of 3902" in a finding's own words. */
 const big = (t) => t.replace(/\b(\d+) of (\d{4,})\b/g, (_m, a, b) => `${n(+a)} of ${n(+b)}`);
-const SAME = { Absent: REASONS.absent, "No stock": REASONS.no_stock, Ineligible: REASONS.ineligible, Referred: REASONS.referred, Migrated: REASONS.migrated };
+const SAME = { Absent: REASONS.absent, "No stock": REASONS.no_stock, Ineligible: REASONS.ineligible, Referred: REASONS.referred, Migrated: REASONS.migrated, ...Object.fromEntries(Object.entries(CODES).map(([k, v]) => [k.toUpperCase(), v[0]])) };
 const PLACE = { lga: "District", state: "State", ward: "Ward", facility: "Health facility", community: "Community" };
 export function part(s, res, { labels, formats, partner, open, change }) {
   const to = (r) => s.opens && open && s.query.dimension === s.opens.filter && r.group ? open(s.opens, r.group) : undefined;
@@ -62,7 +62,7 @@ export function part(s, res, { labels, formats, partner, open, change }) {
     if (q.kind === "points") return mapFigure(s, d.records ?? []);
     if (s.sentence) return `<p class="rd-lead">${esc(toLook(anomalySentence(s.sentence, rows[0], res.reasons)))}</p>`;
     if (q.kind === "value") return `<p class="rd-figure">${got(rows[0] ?? {}, q.measure, rows[0]?.value ?? null)}</p>${more.length && rows[0] ? `<p class="rd-note">${note(rows[0])}</p>` : ""}`;
-    if (q.kind === "rows") return table(d.records ?? [], q.columns ?? []);
+    if (q.kind === "rows") { const x = byDay(s, d.records ?? []); return (x.said ? `<p class="rd-quiet">${esc(x.said)}</p>` : "") + table(x.records, x.columns); }
     if (!rows.length) return `<p class="rd-quiet">${partner ? HELD + "." : esc(s.emptyText || "No records.")}</p>`;
     if (partner && q.kind !== "series") { const held = (r) => r.value === null || r.value === undefined || (f(q.measure) !== "percent" && r.value > 0 && r.value < 10); rows.sort((a, b) => held(a) - held(b) || (held(a) ? String(a.group).localeCompare(String(b.group)) : 0)); } // held back ones last, by name
     const small = (r) => partner && f(q.measure) !== "percent" && r.value > 0 && r.value < 10, max = f(q.measure) === "percent" ? 1 : Math.max(...rows.map((r) => r.value ?? 0));
@@ -79,6 +79,17 @@ export function part(s, res, { labels, formats, partner, open, change }) {
   return `<section><h2>${esc(toLook(s.title || "Part of this report"))}</h2>${s.note ? `<p>${esc(toLook(s.note))}</p>` : ""}${b}</section>`;
 }
 
+/** The records of some lists are one place on one day. They need these columns to say which. */
+export const DAILY = { lga_days: "lga" };
+/** One place: a row for each day, in order. Several places: the last day only, or the same names would repeat for every day. The part says which. */
+function byDay(s, records) {
+  const place = DAILY[s.query.entity], columns = (s.query.columns ?? []).filter((k) => !["cycle", "campaign_day"].includes(k)); if (!place || !records.length || !records[0].campaign_day) return { records, columns };
+  const at = (r) => `${r.cycle ?? ""}|${r.campaign_day}`, say = (r) => [r.cycle, r.campaign_day && low(r.campaign_day).replace(/ 0+(?=\d)/, " ")].filter(Boolean).join(", "), l = [...records].sort((a, b) => at(a).localeCompare(at(b), "en", { numeric: true })), names = new Set(l.map((r) => r[place]));
+  if (new Set(l.map(at)).size < 2) return { records: l, columns, said: `${say(l[0])}.` };
+  if (names.size === 1) return { records: l.map((r) => ({ ...r, when: say(r) })), columns: ["when", ...columns.filter((k) => k !== place)], said: `${l[0][place]}, each day in order.` };
+  const end = at(l.at(-1)); return { records: l.filter((r) => at(r) === end), columns, said: `The latest day only: ${say(l.at(-1))}.` };
+}
+const low = (t) => t.replace(/^[A-Z](?=[a-z])/, (x) => x.toLowerCase());
 /** A list by district on a page about one ward has the ward's figures, not the district's: its row says so. */
 const LEVELS = ["state", "lga", "ward", "facility"];
 function named(s, rows) {
@@ -134,7 +145,7 @@ const mark = (F, k, own) => { const s = F.status(k); return s === own || (F.part
 const worth = (F, from) => F.look(inside(F, from).p).list.filter((x) => !x.found[0].plain);
 export const firstPlaces = (F, from, base) => worth(F, from).slice(0, 3).map(({ place: k, found: [f] }) => ({ name: k.name, level: k.level, path: k.path, href: placeHref(base, k), status: F.status(k), share: k.records ? F.counted(k).share : null, shareText: k.records ? pct(F.counted(k).share) : "No records", note: placeNote(F, k), theme: f.theme, where: f.where === k.name ? "" : f.where, text: f.text, more: f.more ?? 0, who: f.step[1], step: f.step[0] }));
 /** Every check for Home's "Show all", grouped by place, and, where nothing serious was found, the place to start with. Both are empty for partners. */
-export const allChecks = (F, from) => { const { p } = inside(F, from), low = F.look(p).list[0], share = (k) => k?.records ? pct(F.counted(k).share) : "No records"; return { calm: F.calm(p), checks: F.checks(p).map((g) => ({ name: g.place?.name ?? g.path.split("/").at(-1), path: g.path, shareText: g.place ? share(g.place) : "", items: g.items })), start: low && F.counted(low.place).short > 0 ? { name: low.place.name, path: low.place.path, note: placeNote(F, low.place) } : null }; };
+export const allChecks = (F, from) => { const { p } = inside(F, from), low = F.look(p).list[0], share = (k) => k?.records ? pct(F.counted(k).share) : "No records"; return { calm: F.calm(p), checks: F.checks(p).map((g) => ({ name: g.place?.name ?? g.path.split("/").at(-1), path: g.path, shareText: g.place ? share(g.place) : "", items: g.items })), startWith: low && F.counted(low.place).short > 0 ? { name: low.place.name, path: low.place.path, note: placeNote(F, low.place) } : null }; };
 /** "Look here first": up to three of them, each with its reason and who checks it. Advice is said once. */
 function lookFirst(F, from, { base, was }) {
   const { p, kids } = inside(F, from); if (!kids.length) return ""; const l = worth(F, from), first = l.slice(0, 3), rest = l.slice(3), said = new Map(), own = F.status(p); if (!first.length) return "";
@@ -166,7 +177,7 @@ function areaPicture(F, from, base) {
   const { p, kids, level } = inside(F, from), at = F.partner ? [] : F.data.spots ?? []; if (!at.length || !kids.length) return "";
   const mid = (k) => { const l = at.filter((x) => x.path === k.path || x.path.startsWith(k.path + "/")), avg = (f) => l.reduce((a, x) => a + f(x), 0) / l.length; return l.length ? [avg((x) => x.lat), avg((x) => x.lon)] : undefined; };
   // The lowest first: where two names would touch, the drawing keeps the first one.
-  const places = kids.slice().sort((a, b) => (F.counted(a).share ?? 9) - (F.counted(b).share ?? 9)).map((k) => { const s = F.status(k), share = F.counted(k).share, value = !k.records ? "No records" : share === null ? "No target" : pct(share); return { name: k.name, group: k.level === "lga" && p.level === "all" ? F.get(k.parent)?.name : "", at: mid(k), status: s, value, href: placeHref(base, k), label: `${k.name}: ${value}, ${STATUS[s]}. Open it` }; }), on = places.filter((x) => x.at), used = Object.keys(STATUS).filter((s) => on.some((x) => x.status === s));
+  const places = kids.slice().sort((a, b) => (F.counted(a).share ?? 9) - (F.counted(b).share ?? 9)).map((k) => { const s = F.status(k), share = F.counted(k).share, value = !k.records ? "No records" : share === null ? "No target" : pct(share); return { name: k.name, group: k.level === "lga" && p.level === "all" ? F.get(k.parent)?.name : "", at: mid(k), share: k.records ? share : null, status: s, value, href: placeHref(base, k), label: `${k.name}: ${value}, ${STATUS[s]}. Open it` }; }), on = places.filter((x) => x.at), used = Object.keys(STATUS).filter((s) => on.some((x) => x.status === s));
   const title = `Map of ${plural(on.length, WORD[level])}, by share of the target`, wide = areasSvg({ places, width: on.length < 5 ? 480 : 592, title }); if (!wide) return "";
   return `<div class="rd-picture"><h2>${p.level === "all" ? "All areas" : esc(p.name)} by ${esc(WORD[level][0])}</h2><figure class="rd-area"><div class="rd-wide">${wide}</div><div class="rd-narrow">${areasSvg({ places, width: 342, title })}</div><ul class="rd-mapkey">${used.map((s) => `<li>${chip(s)}${MEANS[s] ? ` ${MEANS[s]}` : ""}</li>`).join("")}</ul><figcaption>Areas are drawn around each ${esc(WORD[level][0])}'s records. They are not official borders.</figcaption></figure></div>`;
 }
@@ -182,7 +193,7 @@ const statesPart = (F, base, was) => { const l = F.places0("state").slice().sort
 const reasonsPart = (F, p) => { const r = F.reasons(p, { judged: true }); if (!r.list.length || r.list[0].small) return ""; const known = r.list.filter((x) => !x.small), held = r.list.filter((x) => x.small);
   // Home counts the visits at facilities with no target too; this page can't judge those. The difference is said, but never to a partner.
   const all = F.partner ? null : F.reasons(p).total, more = r.total && all ? all - r.total : 0, at = F.noTarget(p).length;
-  // Deaths are in the total and in no list. The smallest reasons share one line with them, in every place, so the list never gives their number away.
+  // The smallest reasons share one line, in every place.
   const cut = r.total && F.K.cycles.length ? Math.min(5, known.length - 1) : known.length, top = known.slice(0, cut), rest = r.total ? r.total - top.reduce((a, x) => a + x.count, 0) : 0, of = (k) => ` (${Math.round(k / r.total * 100)}%)`;
   if (!top.length) return `<section><h2>“${esc(r.list[0].label)}” was the most common reason for ${F.K.none}</h2></section>`;
   return `<section><h2>${held.length ? `Of the reasons shown, “${esc(r.list[0].label)}” was the most common` : `“${esc(r.list[0].label)}” was the most common reason for ${F.K.none}`}</h2>${r.total ? `<p class="rd-quiet">Of ${n(r.total)} visits that ended with ${F.K.none}${more > 0 ? `. ${n(more)} more at ${at === 1 ? "a health facility" : `${at} health facilities`} with no target` : ""}</p>` : ""}${lines([...top.map((x) => ({ name: x.label, x: x.count, value: n(x.count) + (x.share === null ? "" : of(x.count)) })), ...(cut < known.length ? [{ name: "Other reasons", x: rest, value: n(rest) + of(rest) }] : [])], Math.max(known[0].count, cut < known.length ? rest : 0))}${held.length ? `<ul class="rd-held">${held.map((x) => `<li><span>${esc(x.label)}</span><b>${HELD}</b></li>`).join("")}</ul>` : ""}</section>`; };
@@ -190,7 +201,7 @@ const reasonsPart = (F, p) => { const r = F.reasons(p, { judged: true }); if (!r
 const care = (F, p, { source, silent, parts, cover }) => { const none = F.partner ? [] : F.noTarget(p), given = F.partner ? 0 : F.outside(p), small = false, gap = F.unseen(p), l = F.look(p), some = (l) => F.partner ? plural(l.length, WORD.facility) : esc(l.slice(0, 4).map((f) => f.name).join(", ")) + (l.length > 4 ? ` and ${l.length - 4} more` : "");
   return `<section class="rd-care"><h2 class="visually-hidden">Read this with care</h2><p><b>Read this with care.</b> ${silent ? "Some phones here never synced, so real work may be missing." : "Visits still on a phone that has not synced are not counted."}${gap.target ? ` ${n(gap.target)} of the target is for communities with no records at all.` : ""}${none.length || given ? ` ${small ? "A few" : n(given)} ${F.K.unit} had no target and are left out of the share.` : ""}</p>
 <details><summary>How is this counted?</summary><p>Figures read ${moment(source.at)}. ${F.K.how} Low is under 70%, High is 95% or more. Those lines are our choice and still need agreement.</p>
-<p>The records show where people were missed. They do not show why.${cover?.line && !F.silent(p) ? ` ${esc(cover.line)}` : ""}${F.data.unchecked && !F.partner ? " Our checks run on whole cycles, so this page does not say what the problem log has." : ""}</p>
+<p>The records show where people were missed. They show the reason the team recorded, not the cause behind it.${cover?.line && !F.silent(p) ? ` ${esc(cover.line)}` : ""}${F.data.unchecked && !F.partner ? " Our checks run on whole cycles, so this page does not say what the problem log has." : ""}</p>
 ${none.length || given ? `<p>${none.length ? some(none) : "Some health facilities"} had no target, so ${none.length === 1 ? "its" : "their"} ${small ? "few" : n(given)} ${F.K.unit} are left out of the share${parts || !none.length ? "" : ", and their visits out of the reasons"}.</p>` : ""}${gap.target && gap.places.length ? `<p>The communities with no records are at ${some(gap.places)}. They count as not reached, though the records may only be missing.</p>` : gap.target ? `<p>Communities with no records count as not reached, though the records may only be missing.</p>` : ""}
 ${F.partner || !l.rule ? "" : `<h3>How we chose the order</h3><p>${esc(l.rule)}</p>${l.not ? `<p>${esc(l.not)}</p>` : ""}`}</details></section>`; };
 
@@ -208,7 +219,9 @@ function quietPart(F, p) {
 }
 /** What the word in the chip stands for, beside it. */
 const MEANS = { LOW: "under 70%", MODERATE: "70% to under 95%", HIGH: "95% or more" };
-const verdict = (F, p, cover) => { const c = F.counted(p); return `<p class="rd-verdict">${chip(F.status(p))}${cover?.word ? `<span>${esc(cover.word)}.</span>` : ""}<span>${!p.records && c.target ? `${n(c.target)} ${F.K.unit} planned` : c.share === null ? `${n(p.treated)} ${F.K.unit}, no target` : `${n(c.done)} ${F.K.unit} of ${n(c.target)} planned${F.K.cycles.length ? ", over three cycles" : ""}`}</span>${MEANS[F.status(p)] ? `<span class="rd-quiet">${STATUS[F.status(p)]} means ${MEANS[F.status(p)]}.</span>` : ""}</p>`; };
+/** On a wide screen the map stands beside the status, and its legend says the limits; there they are not said twice. */
+const inKey = (F, p, base) => new RegExp(`data-status="${F.status(p)}"`).test(areaPicture(F, p, base).match(/<ul class="rd-mapkey">[\s\S]*?<\/ul>/)?.[0] ?? "");
+const verdict = (F, p, cover, base) => { const c = F.counted(p); return `<p class="rd-verdict">${chip(F.status(p))}${cover?.word ? `<span>${esc(cover.word)}.</span>` : ""}<span>${!p.records && c.target ? `${n(c.target)} ${F.K.unit} planned` : c.share === null ? `${n(p.treated)} ${F.K.unit}, no target` : `${n(c.done)} ${F.K.unit} of ${n(c.target)} planned${F.K.cycles.length ? ", over three cycles" : ""}`}</span>${MEANS[F.status(p)] ? `<span class="rd-quiet${inKey(F, p, base) ? " rd-inkey" : ""}">${STATUS[F.status(p)]} means ${MEANS[F.status(p)]}.</span>` : ""}</p>`; };
 /** "90% now, 88% when sent", or why we can't say. */
 export function sentLine(sent) {
   if (!sent) return "";
@@ -246,7 +259,7 @@ export function reportPage({ F, p, base, here, order, report, lead, parts, also,
   const silent = F.found(p).some((x) => /sync|report/i.test(x.theme)), kids = F.kids(p);
   // A saved report shows its own parts in full: they are the report. The campaign's own page folds the rest under headings that say the result.
   const states = p.level === "all" ? statesPart(F, base, was) : "", said = [F.answer(p), F.trend(p)].filter(Boolean).join(" ");
-  const top = `${turned(report)}${what(report, F.data.campaign, F.partner, dates(F.data, p.name))}<h1>${esc(lead ?? said)}</h1>${lead ? `<p class="rd-lead">${esc(said)}</p>` : ""}${verdict(F, p, cover)}${started(F, p, cover)}${sentLine(sent)}${notes.map((t) => `<p class="rd-quiet">${esc(t)}</p>`).join("")}`;
+  const top = `${turned(report)}${what(report, F.data.campaign, F.partner, dates(F.data, p.name))}<h1>${esc(lead ?? said)}</h1>${lead ? `<p class="rd-lead">${esc(said)}</p>` : ""}${verdict(F, p, cover, base)}${started(F, p, cover)}${sentLine(sent)}${notes.map((t) => `<p class="rd-quiet">${esc(t)}</p>`).join("")}`;
   return `${hero(F, p, base, top, acts(report, here))}
 ${parts.length ? `<div class="rd-parts">${parts.join("")}</div>` : ""}${ownPart(F, p)}${lookFirst(F, p, { base, was })}${kids.length ? columns(placeList(F, p, { base, order, here, was }), parts.length ? "" : whyOnce(F, p, base), more([states, quietPart(F, p), ...(parts.length ? [] : also ?? [])])) : two([foundPart(F, p)], parts.length ? [] : [reasonsPart(F, p)]) + (parts.length ? "" : more([quietPart(F, p), ...(also ?? [])]))}${care(F, p, { source, silent, parts: parts.length, cover })}`;
 }
@@ -263,7 +276,7 @@ export function placePage({ F, p, root, base, here, order, report, source, was, 
   const rank = i === 0 ? "The lowest" : i === mates.length - 1 ? "The highest" : `${["", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth"][i] ?? "Number " + (i + 1)} lowest`;
   const kids = F.kids(p), all = F.places().filter((k) => k.path !== root.path && (root.path === "" || k.path.startsWith(root.path + "/")));
   return `<nav class="rd-crumbs" aria-label="Where you are"><ol>${trail.map((q) => `<li><a href="${href(q)}">${esc(q === root ? report.title : q.name)}</a></li>`).join("")}<li aria-current="page">${esc(p.name)}</li></ol></nav>
-${hero(F, p, base, `${what(report.spec ? {} : report, F.data.campaign, F.partner, dates(F.data, p.name))}<h1>${esc([F.answer(p), F.trend(p)].filter(Boolean).join(" "))}</h1>${verdict(F, p, cover)}${started(F, p, cover)}${turned(report, p === root ? "" : "?place=" + p.path.split("/").map(encodeURIComponent).join("/"))}
+${hero(F, p, base, `${what(report.spec ? {} : report, F.data.campaign, F.partner, dates(F.data, p.name))}<h1>${esc([F.answer(p), F.trend(p)].filter(Boolean).join(" "))}</h1>${verdict(F, p, cover, base)}${started(F, p, cover)}${turned(report, p === root ? "" : "?place=" + p.path.split("/").map(encodeURIComponent).join("/"))}
 ${mates.length > 1 && i >= 0 ? `<p>${rank} of ${plural(mates.length, w)}${up.path ? " in " + esc(up.name) : ""}, which run from ${pct(F.counted(mates[0]).share)} to ${pct(F.counted(mates.at(-1)).share)}.</p>` : ""}${changed(was, p, c.share) ? `<p class="rd-sent rd-changed"><b>${pct(c.share)} now, ${pct(was(p.path))} when sent.</b></p>` : ""}`)}
 ${ownPart(F, p)}${lookFirst(F, p, { base, was })}${columns(kids.length ? placeList(F, p, { base, order, here, was }) : foundPart(F, p), whyOnce(F, p, base), more([quietPart(F, p)]))}${parts.length ? `<div class="rd-parts">${parts.join("")}</div>` : ""}${care(F, p, { source, silent: F.found(p).some((x) => /sync|report/i.test(x.theme)), cover })}
 <form class="rd-find" action="${esc(base)}"><label class="visually-hidden" for="find">Go to a place</label><input id="find" name="find" list="all" placeholder="Go to a place" autocomplete="off" required><datalist id="all">${all.map((x) => `<option value="${esc(x.name)}">${LEVEL[x.level]}</option>`).join("")}</datalist><button class="rd-button">Go</button></form>`;

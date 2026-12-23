@@ -156,6 +156,8 @@ export function useHistory(init: Spec) {
   }), [st]);
 }
 
+/** A part that came back empty-handed: closed to this person, or a question the data can't answer for anybody. Only the first is about their role. */
+const without = (s: Section, note?: string): Section => ({ ...s, hidden: note?.replace(/^.*?:\s*/, "") ?? "You can see totals instead.", ...(note && /^ is left out: it cannot be /.test(note) ? { misfit: true } : {}) });
 /* The role's area is worked into every query by the sharing service, so the page shows what a file or a message would. */
 const scopes = new Map<string, Promise<{ spec: Spec; notes: any[]; covers?: Covers | null }>>();
 /** What a partner version's figures cover, in the sharing service's own words: `what` is the campaign or certain cycles. Missing for our own staff. */
@@ -175,7 +177,7 @@ export function useScoped(app: App, spec: Spec): Scoped | null {
     if (!scopes.has(k)) scopes.set(k, share(app.role, "/scope", "POST", { spec: { ...spec, sections: spec.sections.filter((s) => s.query.kind).map((s) => ({ ...s, title: s.title || "Untitled", text: "" })) } }));
     scopes.get(k)!.then((d) => {
       const got = new Map(d.spec.sections.map((s) => [s.id, s])), notes = (d.notes ?? []).map((n: any) => typeof n === "string" ? n : n.message ?? n.plain ?? "").filter(Boolean) as string[];
-      const by = new Map(spec.sections.map((s) => [s.id, !s.query.kind ? s : got.has(s.id) ? { ...s, query: got.get(s.id)!.query } : { ...s, hidden: notes.find((n) => n.startsWith(`"${s.title}"`))?.slice(s.title.length + 2).replace(/^.*?:\s*/, "") ?? "You can see totals instead." }]));
+      const by = new Map(spec.sections.map((s) => [s.id, !s.query.kind ? s : got.has(s.id) ? { ...s, query: got.get(s.id)!.query } : without(s, notes.find((n) => n.startsWith(`"${s.title}"`))?.slice((s.title || "").length + 2))]));
       if (live) set({ k, role: app.role, by, covers: d.covers, notes: notes.filter((n) => !/is hidden (for your role|in a partner)/.test(n)) });
     }).catch(() => { scopes.delete(k); if (live) set({ k, role: app.role, by: new Map(), notes: ["The area limits for this role could not be applied just now, so nothing is shown. Try again in a moment."] }); });
     return () => { live = false; };
@@ -185,7 +187,7 @@ export function useScoped(app: App, spec: Spec): Scoped | null {
   const ok = v?.role === app.role ? v : null, pending = ok?.k !== k;
   // What stands beside a figure is what was asked, never what the report wished for: where the service took the days away, they aren't said.
   const lost = (s: Section, g?: Section) => !!g && !g.hidden && !!s.query.time && !g.query.time, range = spec.sections.some((s) => lost(s, ok?.by.get(s.id))) ? undefined : spec.range;
-  return { pending, covers: pending ? null : ok?.covers, notes: ok?.notes ?? [], spec: { ...spec, range, filters: [], sections: spec.sections.map((s) => { const g = ok?.by.get(s.id); if (!s.query.kind) return s; if (!g) return { ...s, hidden: pending ? "wait" : "The limits for this role could not be applied." }; return { ...s, show: g.show, query: g.query, ...(lost(s, g) ? { covers: "The whole campaign" } : {}), mapMeasure: pending ? g.mapMeasure : s.mapMeasure, hidden: g.hidden }; }) } };
+  return { pending, covers: pending ? null : ok?.covers, notes: ok?.notes ?? [], spec: { ...spec, range, filters: [], sections: spec.sections.map((s) => { const g = ok?.by.get(s.id); if (!s.query.kind) return s; if (!g) return { ...s, hidden: pending ? "wait" : "The limits for this role could not be applied." }; return { ...s, show: g.show, query: g.query, ...(lost(s, g) ? { covers: "The whole campaign" } : {}), mapMeasure: pending ? g.mapMeasure : s.mapMeasure, hidden: g.hidden, misfit: g.misfit }; }) } };
 }
 
 /* For numbers read outside the page (ready-made sentences, counts, the issues log): the same limits, or nothing at all. */

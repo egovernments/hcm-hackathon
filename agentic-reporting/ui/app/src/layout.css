@@ -1,4 +1,4 @@
-/* The frame every screen shares. Rules and reasons: docs/ux/LAYOUT.md; checked by docs/ux/gate/spacing.py.
+/* The frame every screen shares.
    The bars, the page width and --edge, the one left edge, are in frame/frame.css. */
 :root {
   --column: 48rem;          /* running text */

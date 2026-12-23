@@ -20,6 +20,8 @@ export const me = signal<{ plain: string; files?: string[]; limits: { sql?: bool
 /** May they? Unknown counts as yes here: the service refuses anyway, and says why. */
 export const may = (action: string) => me.value?.can?.[action] !== false;
 /** May they do any form of it, such as "share" by app, email or partner? */
+/** Is there anyone this person may send a report to? The same question as on the reading page. If the list can't be read, Send stays: its window says what is wrong. */
+export const anyoneToSend = async (list: () => Promise<{ people?: unknown[] }>) => list().then((d) => !Array.isArray(d.people) || d.people.length > 0, () => true);
 export const mayAny = (kind: string) => { const l = Object.entries(me.value?.can ?? {}).filter(([k]) => k === kind || k.startsWith(kind + ".")); return !l.length || l.some(([, v]) => v); };
 /** The person signed in with Keycloak, or null while the menu of demo people is used. */
 export const signedIn = signal<{ name: string; username: string } | null>(null);

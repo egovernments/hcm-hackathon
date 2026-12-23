@@ -2,7 +2,7 @@ import { named } from "./names.mjs";
 import { saying } from "./dates";
 import { Component, memo, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Body, MAP_H, MAP_MIN, MapRoom, Paper, scopeLine, type Focus } from "./Blocks";
-import { areaOf, day, extrasFor, filterWords, forAudience, limitsOf, unwritten, usePack, useSection } from "./lib";
+import { areaOf, closedWords, day, extrasFor, filterWords, forAudience, limitsOf, low, periodWords, unwritten, usePack, useSection } from "./lib";
 import { type Covers, useApp } from "./store";
 import { Grip } from "./icons";
 import type { Query, Section, Spec } from "./types";
@@ -14,7 +14,7 @@ const EMPTY: Plan = { gap: {}, splits: {}, breaks: {}, pages: 1, map: {} };
 
 export type PageProps = {
   spec: Spec; scoped?: Spec | null; covers?: Covers | null; mode: "edit" | "view" | "thumb"; scale?: number; selected?: string | null; sheetGap?: number; dropping?: boolean; /** As it goes out: parts nobody has written yet are left out. */ final?: boolean; phone?: number; /** The role's limits for the newest change are still being worked in, so what shows is the last answer. */ waiting?: boolean;
-  onSelect?: (id: string | null, f?: Focus) => void; onPatch?: (id: string, p: Partial<Section>) => void; onQuery?: (id: string, q: Query) => void;
+  onSelect?: (id: string | null, f?: Focus) => void; onPatch?: (id: string, p: Partial<Section>) => void; onQuery?: (id: string, q: Query) => void; /** Puts back the limits a map took off. */ onPutBack?: (id: string) => void;
   onGrab?: (id: string, e: React.PointerEvent) => void; onKeyMove?: (id: string, d: -1 | 1) => void; onPages?: (n: number) => void;
 };
 
@@ -147,7 +147,7 @@ class Guard extends Component<{ children: ReactNode; k: string; of?: unknown }, 
 type SecProps = { waiting: boolean; section: Section; shown: Section; spec: Spec; mode: PageProps["mode"]; selected: boolean; going: boolean; splits?: number[]; breaks?: { after: number; h: number }[]; on: Omit<PageProps, "spec" | "mode">; };
 function Sec({ waiting, section: s, shown, spec, mode, selected, going, splits, breaks, on }: SecProps) {
   const pack = usePack(), data = useSection(s.hidden ? {} : s.query, spec.filters, !s.hidden, mode !== "thumb", s.hidden ? [] : extrasFor(pack, s)), edit = mode === "edit";
-  const line = scopeLine(pack, shown), old = !!data.result && (data.loading || (waiting && !!s.query.kind));
+  const line = scopeLine(pack, shown), old = !!data.result && !(s.hidden && s.hidden !== "wait") && (data.loading || (waiting && !!s.query.kind));
   const small = s.show === "kpi" && !(s.query.measures?.length);
   const T = small ? "h3" : "h2";
   return (
@@ -161,9 +161,10 @@ function Sec({ waiting, section: s, shown, spec, mode, selected, going, splits, 
         {line && <p className="sec-scope">{line}</p>}
         {old && <span className="updating">Updating</span>}
       </div>
-      <Guard k={JSON.stringify([s.show, s.query])} of={data.result}>{s.hidden && s.hidden !== "wait" ? <div className="empty"><strong>This detail is not open to your role.</strong> {s.hidden[0].toUpperCase() + s.hidden.slice(1)}</div> : <Body section={s} spec={spec} data={data} live={mode !== "thumb"} splits={splits} breaks={breaks}
+      <Guard k={JSON.stringify([s.show, s.query])} of={data.result}>{s.hidden && s.hidden !== "wait" ? <div className="empty"><strong>{closedWords(s)[0]}</strong> {closedWords(s)[1]}</div> : <Body section={s} spec={spec} data={data} live={mode !== "thumb"} splits={splits} breaks={breaks}
         onFocus={mode === "thumb" || !on.onSelect ? undefined : (f) => on.onSelect?.(s.id, f)} onQuery={edit ? (q) => on.onQuery?.(shown.id, { ...shown.query, measure: q.measure, measures: q.measures, dimension: q.dimension }) : undefined} />}</Guard>
       {s.note && <p className="sec-note">{s.note}</p>}
+      {edit && s.off && <p className="sec-note warn">Taken off for the map: {[...s.off.filters.map((f) => filterWords(pack, f)), ...(s.off.time ? [low(periodWords(s.off.time))] : [])].join(", ")}. The figures are now about more records. <button type="button" className="link" onClick={(e) => { e.stopPropagation(); on.onPutBack?.(s.id); }}>Undo</button></p>}
       {limitsOf(data.notNarrowed).length > 0 && <p className="sec-note warn">Not limited to {limitsOf(data.notNarrowed).map((f) => filterWords(pack, f)).join(", ")}: these records don't carry that detail.</p>}
     </section>
   );

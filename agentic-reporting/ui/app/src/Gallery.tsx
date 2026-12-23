@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Icon } from "./icons";
 import { cap, day, forAudience, isCoverage, low, usePack, whenOrder } from "./lib";
 import { Page } from "./Page";
-import { pair, partsFor, ReportCard } from "./ReportCard";
+import { partsFor } from "./cardParts.ts";
+import { ReportCard } from "./ReportCard";
 import { words } from "./reports.words";
 import { readerUrl } from "./access";
 import { PARED } from "./pared";
@@ -37,9 +38,9 @@ export function Gallery({ onUse, onOpen, onDraft, draft }: { onUse: (s: Spec) =>
   const list = useMemo(() => reportsFor(pack, app.role, campaign).list.filter((r) => fits(r) && (!partner || !!open_?.has(r.key))).sort((a, b) => Number(a.when === "daily") - Number(b.when === "daily") || mine(a) - mine(b)), [pack, who, when, campaign, app.role, specs, open_]), full = list.filter((r) => !specs.get(r.key)!.missing?.length).length;
   const [all, setAll] = useState(false), six = SIX.map((k) => list.find((r) => r.key === k)).filter((r): r is Report => !!r), first = [...six, ...list.filter((r) => r.when !== "daily" && r.for.includes(app.role)), ...list.filter((r) => r.when !== "daily")].filter((r, i, l) => l.indexOf(r) === i).slice(0, 7);
   const W = words(), [find, setFind] = useState(""), wanted = find.trim().toLowerCase(), hit = (...l: (string | undefined)[]) => !wanted || wanted.split(/\s+/).every((w) => l.join(" ").toLowerCase().includes(w));
-  // Large: the first one that has a figure and a picture for this person. Its picture isn't drawn a second time right below it.
-  const lead = useMemo(() => { const of = (r: Report) => partsFor(specs.get(r.key)!, app.role, (k) => isCoverage(pack, k), "", true), best = first.find((r) => of(r).length === 2) ?? first[0], c = best && of(best).find((s) => s.id === "c"); return { best, pic: c && pair(c.query), bare: new Set(first.filter((r) => !of(r).length)) }; }, [first.map((r) => r.key).join(), specs, app.role]);
-  const card = (r: Report, large = false) => { const s = specs.get(r.key)!, n = s.missing?.length, camp = pack.campaigns.find((c) => c.name === campaign); return <ReportCard key={r.key + campaign + large} r={r} spec={s} large={large} taken={large || all || wanted ? undefined : lead.pic} onOpen={() => onUse(s)} reads={reads} last3={r.when === "daily" && !partner} page={large && camp ? readerUrl(camp.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")) : undefined} read={!camp ? undefined : r.key === "campaign-review" ? readerUrl(slug(camp.name)) : large || reads ? () => readNow(partner ? { ...s, audience: "partner", sections: forAudience({ ...s, audience: "partner" }).sections.filter((x) => { const mine = open_?.get(r.key); return !x.query.kind ? x.show !== "text" : !mine || mine.has(x.id); }) } : s, r.key) : undefined}
+  // First: the one with a figure and a split for this person.
+  const lead = useMemo(() => { const of = (r: Report) => partsFor(specs.get(r.key)!, app.role, (k) => isCoverage(pack, k), true), best = first.find((r) => of(r).length === 2) ?? first[0]; return { best, bare: new Set(first.filter((r) => !of(r).length)) }; }, [first.map((r) => r.key).join(), specs, app.role]);
+  const card = (r: Report, large = false) => { const s = specs.get(r.key)!, n = s.missing?.length, camp = pack.campaigns.find((c) => c.name === campaign); return <ReportCard key={r.key + campaign + large} r={r} spec={s} large={large} onOpen={() => onUse(s)} reads={reads} last3={r.when === "daily" && !partner} read={!camp ? undefined : r.key === "campaign-review" ? readerUrl(slug(camp.name)) : large || reads ? () => readNow(partner ? { ...s, audience: "partner", sections: forAudience({ ...s, audience: "partner" }).sections.filter((x) => { const mine = open_?.get(r.key); return !x.query.kind ? x.show !== "text" : !mine || mine.has(x.id); }) } : s, r.key) : undefined}
     note={[r.when === "daily" && !partner ? W.daily : "", all && n ? `${n} more ${n === 1 ? "part is" : "parts are"} waiting for data` : ""].filter(Boolean).join(". ")} foot={PARED.previews && <button className="btn small quiet" onClick={() => setLook(r)}>Preview</button>} />; };
   const waiting = pack.waiting.filter(fits);
   const opt = (vals: string[], names: Record<string, string>, any: string) => [{ key: "any", label: cap(any) }, ...vals.map((v) => ({ key: v, label: cap(names[v] ?? v) }))];
@@ -54,8 +55,8 @@ export function Gallery({ onUse, onOpen, onDraft, draft }: { onUse: (s: Spec) =>
         more={<><button className="btn small" onClick={() => act(() => decideTemplate(app, s.id, "approve"), `Approved. "${s.title}" is now ready for others`)}>Approve</button><button className="btn small quiet" onClick={() => act(() => decideTemplate(app, s.id, "request_changes", "Please look at it again"), "Sent back with a request for changes")}>Send back</button></>} />)}</>;
   const shared = <>
       {team.approved.filter((s) => hit(s.title)).map((s) => <Row key={s.id} title={s.title} onOpen={() => onUse({ ...s.spec, id: "" })} say={["Approved", `From ${s.owner ?? "a colleague"}`]} />)}</>;
-  const rest = first.filter((r) => r !== lead.best), many = saved.length + team.waiting.length + team.approved.length, known = (r: Report) => hit(r.title, r.answers, ...r.sections.map((s) => s.title)), hero = !wanted && !all ? lead.best : undefined, cards = wanted ? list.filter(known) : all ? list : [...rest.filter((r) => !lead.bare.has(r)), ...rest.filter((r) => lead.bare.has(r))];
-  const yours = many > 0 && <section className="shelf" key="mine"><h2>{team.approved.length ? W.team : W.yours}</h2><ul className="rl rl-rows">{waits}{mineRows}{shared}</ul>{own.length < shown.length && <button className="g-link" onClick={() => setAllMine(true)}>Show {shown.length - own.length} more</button>}</section>;
+  const rest = first.filter((r) => r !== lead.best), known = (r: Report) => hit(r.title, r.answers, ...r.sections.map((s) => s.title)), hero = !wanted && !all ? lead.best : undefined, cards = wanted ? list.filter(known) : all ? list : [...rest.filter((r) => !lead.bare.has(r)), ...rest.filter((r) => lead.bare.has(r))];
+  const yours = saved.length + team.approved.length > 0 && <section className="shelf" key="mine"><h2>{team.approved.length ? W.team : W.yours}</h2><ul className="rl rl-rows">{mineRows}{shared}</ul>{own.length < shown.length && <button className="g-link" onClick={() => setAllMine(true)}>Show {shown.length - own.length} more</button>}</section>;
   return <div className="gallery frame">
     <div className="g-top">
       <div><h1>{W.h1}</h1>
@@ -65,15 +66,16 @@ export function Gallery({ onUse, onOpen, onDraft, draft }: { onUse: (s: Spec) =>
     {draft && !wanted && <p className="carry"><span>You left <b>{draft.title}</b> unfinished. {where.value === "account" ? "It is kept in your account." : where.value === "page" ? "It ends when you close this page. Sign in to keep it." : "It is kept in this browser."}</span><button className="btn small quiet" onClick={onDraft}>Carry on</button></p>}
     {wanted && <p className="g-found" role="status">{W.found(own.length + cards.length + team.waiting.filter((s) => hit(s.title)).length + team.approved.filter((s) => hit(s.title)).length)}<button className="g-link" onClick={() => setFind("")}>{W.clear}</button></p>}
     {hero && <ul className="rl rl-hero">{card(hero, true)}</ul>}
-    {!all && yours}
+    {team.waiting.some((s) => hit(s.title)) && <ul className="rl rl-rows rl-waits">{waits}</ul>}
+    {wanted && yours}
     <section className="shelf" id="ready"><h2>{all ? W.all : W.ready}</h2>
       {all && !wanted && <div className="g-pick"><p className="sentence big">Show reports for <Slot label={who === "any" ? "anyone" : WHO[who] ?? who} aria="Who it's for">{(c) => <Choices value={who} options={opt(whos, WHO, "anyone")} onPick={(k) => { setWho(k); c(); }} />}</Slot>, used <Slot label={when === "any" ? "at any time" : WHEN[when] ?? when} aria="When">{(c) => <Choices value={when} options={opt(whens, WHEN, "at any time")} onPick={(k) => { setWhen(k); c(); }} />}</Slot>.</p>
         <span className="count" role="status">{countWords(list.length, full)}</span></div>}
       <ul className="rl rl-cards">{cards.map((r) => card(r))}</ul>
       {!wanted && <p className="rl-foot">{!all ? <button className="g-link" onClick={() => setAll(true)}>All {countWords(list.length, list.length)}</button> : <button className="g-link" onClick={() => { setAll(false); setWho("any"); setWhen("any"); scrollTo(0, 0); }}>Show fewer</button>}</p>}
-      {import.meta.env.VITE_SUPERSET_REPORTS === "1" && all && inHouse && app.role !== "partner" && <p className="hint">Start from a Superset dashboard: <a href={(import.meta.env.VITE_SUPERSET_URL ?? "http://127.0.0.1:8517") + "/dashboard/list/"} target="_blank" rel="noopener">open one</a> and press Make a report, top right. Only the administrator can sign in there for now.</p>}
+      {import.meta.env.VITE_SUPERSET_REPORTS === "1" && all && inHouse && app.role !== "partner" && <p className="hint">Start from a Superset dashboard: <a className="g-link" href={(import.meta.env.VITE_SUPERSET_URL ?? "http://127.0.0.1:8517") + "/dashboard/list/"} target="_blank" rel="noopener">open one</a> and press Make a report, top right.</p>}
     </section>
-    {all && yours}
+    {!wanted && yours}
     {partner && !open_ ? <div className="rc-wait" aria-hidden="true"><i /><i /><i /></div> : !list.length && <p className="hint">No report fits both choices. Widen one of them, or start from an empty page.</p>}
     {wanted && !cards.length && !own.length && <p className="hint">{W.none(find.trim())}</p>}
     {all && !wanted && waiting.length > 0 && <details className="shelf g-later"><summary>{waiting.length} more are waiting for data</summary><p className="hint">Known reports that this data can't fill yet. They will move up here on their own when it can.</p>

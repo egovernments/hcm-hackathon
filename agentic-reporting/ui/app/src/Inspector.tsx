@@ -5,7 +5,7 @@ import { convert, mapPlaces, retitle, swapMeasure, waysToShow, type Ways } from 
 import { Icon } from "./icons";
 import { CheckedBox, ClaimList, useClaims } from "./claims/ClaimsUi";
 import { draft } from "./claims/claims.ts";
-import { AREA, areaFilters, areaOf, BANDS, cap, dLabel, day, entityOf, explain, filterWords, fmt, friendly, human, isCoverage, isQuality, isRatio, low, mLabel, outOf, ratioOf, limitsOf, periodDates, periodWords, runSection, useOptions, usePack, useValid, type Explained, type Place, type Sectional } from "./lib";
+import { AREA, areaFilters, areaOf, BANDS, cap, closedWords, dLabel, day, entityOf, explain, filterWords, fmt, friendly, human, isCoverage, isQuality, isRatio, low, mLabel, outOf, ratioOf, limitsOf, periodDates, periodWords, runSection, useOptions, usePack, useValid, type Explained, type Place, type Sectional } from "./lib";
 import { Choices, Slot, type Opt } from "./Popover";
 import { DatesSlot } from "./Dates";
 import { datesIn, followReport, FOR_THESE_DAYS, forPartners, ownDates, PARTNER_DATES, ruleOf, saying, setDates, timeOf } from "./dates";
@@ -168,7 +168,7 @@ export function CountedPanel({ section: s, spec, focus, onFocus }: { section: Se
       if (on) set({ x, run, whole });
     })(); return () => { on = false; };
   }, [id]);
-  if (s.hidden) return <p className="hint">This detail is not open to your role. {s.hidden}</p>;
+  if (s.hidden) return <p className="hint">{closedWords(s).join(" ")}</p>;
   if (s.show === "text") return <p className="hint">These are words someone wrote, not a count from the data.</p>;
   const e = pack.entities.get(m?.entity ?? s.query.entity ?? ""), r = st?.run.result, single = q.kind === "value";
   const v = single && r?.ok ? r.rows[0]?.[0] : null, n = single && r?.ok ? r.rows[0]?.[r.columns.findIndex((c) => c.role === "count")] : null;

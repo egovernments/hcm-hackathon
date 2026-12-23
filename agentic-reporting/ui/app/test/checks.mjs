@@ -1,4 +1,4 @@
-// Measurable parts of docs/ux/REVIEW-CHECKLIST.md that the journeys don't cover.
+// What can be measured on the screens and the journeys don't cover.
 import { APP, settled, start, every } from "./kit.mjs";
 const { page, step, end } = await start("checks"), O = "/tmp/hcm-app/";
 const theme = (p, t) => p.context().addInitScript((t) => { try { localStorage.setItem("cr.look", JSON.stringify(t)); } catch {} }, t);

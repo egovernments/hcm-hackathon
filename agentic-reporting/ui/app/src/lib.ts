@@ -223,7 +223,8 @@ export function periodWords(t: TimeRange | undefined): string {
 export const limitsOf = (l: Filter[] = []) => l.filter((f) => !/(^|_)cycles_compared$/.test(f.dimension));
 export const filterWords = (pack: Pack, f: Filter) => {
   const d = low(pack.dimensions.get(f.dimension)?.label ?? f.dimension);
-  const v = Array.isArray(f.value) ? f.value.map((x) => human(String(x))).join(" or ") : human(String(f.value));
+  // The stock levels are numbered to keep their order; in a sentence the name is enough.
+  const say = (x: unknown) => human(f.dimension === "stock_level" ? String(x).replace(/^\d+\s+/, "") : String(x)), v = Array.isArray(f.value) ? f.value.map(say).join(" or ") : say(f.value);
   return `${d} ${{ eq: "is", neq: "is not", in: "is", not_in: "is not", gte: "is at least", lte: "is at most", contains: "contains" }[f.op] ?? f.op} ${v}`;
 };
 export const mLabel = (p: Pack, k?: string) => p.measures.get(k ?? "")?.label ?? (k === "n" ? "Records" : k ?? "");
@@ -288,6 +289,9 @@ export function friendly(pack: Pack, r: Refusal, q: Query): Friendly {
     default: return out("We cannot reach the data right now.", "Your report is safe.", true);
   }
 }
+
+/** Why a part shows nothing, in two sentences: the person's role, or a question that makes no sense. */
+export const closedWords = (s: Section): [string, string] => s.misfit ? ["This can't be shown this way.", "These records can't be limited to this campaign or area in that form. Choose another chart or another number."] : ["This detail is not open to your role.", cap(s.hidden ?? "")];
 
 /* ---------- status bands: same order for everyone (ui/shared/README.md) ---------- */
 export type Band = "LOW" | "MODERATE" | "HIGH" | "NO TARGET" | "LOW ACTIVITY" | "NOT REPORTED";

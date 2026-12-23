@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Focus } from "./Blocks";
-import { makeBlock, PALETTE, type Kind } from "./change";
+import { makeBlock, PALETTE, putBack, type Kind } from "./change";
 import { ClaimGate, ClaimsCtx, useClaimCheck } from "./claims/ClaimsUi";
 import { Borrow, exportFile, SaveDialog, Versions } from "./Dialogs";
 import { SendDialog } from "./Send";
@@ -10,14 +10,14 @@ import { ChangePanel, CountedPanel, ReportPanel } from "./Inspector";
 import { clone, forAudience, mLabel, uid, usePack } from "./lib";
 import { GEO, Page } from "./Page";
 import { Pop } from "./Popover";
-import { may, mayAny, readerUrl } from "./access";
+import { anyoneToSend, may, mayAny, readerUrl } from "./access";
 import * as g from "./guide/store.ts";
 import { saveMine, where } from "./mine.ts";
 import { openReport } from "./openReport";
 import { DraftLine, SuppliedCounted } from "./supersetParts";
 import { DatesBar } from "./Dates";
 import { forPartners as wholeFor, inDates, setDates } from "./dates";
-import { save, useApp, useHistory, useScoped, type Saved } from "./store";
+import { save, share, useApp, useHistory, useScoped, type Saved } from "./store";
 import { suggest } from "./suggest";
 import type { Section, Spec } from "./types";
 
@@ -31,7 +31,7 @@ export function Editor({ start, savedStart, fresh, send, onHome, onDraft, onKeep
   const cur = spec.sections.find((s) => s.id === sel) ?? null, dirty = clean !== spec, partnerRole = app.role === "partner";
   const [wide, setWide] = useState(0), phone = !printing && wide > 0 && wide < 620 ? wide : 0;
   const geo = GEO[spec.orientation ?? "portrait"], scale = printing || phone ? 1 : zoom ?? fit;
-  const say = app.toast, mine = saved?.right !== "view", maySend = mayAny("share"); // someone else's report: saving makes a copy
+  const say = app.toast, mine = saved?.right !== "view", [reach, setReach] = useState(false), seen = useRef(false), maySend = mayAny("share") && reach; // someone else's report: saving makes a copy
 
   useEffect(() => { if (dirty && (h.canUndo || !fresh)) onDraft(spec); }, [spec]);
   useEffect(() => { onKeep(spec, saved); }, [spec, saved]);
@@ -55,6 +55,7 @@ export function Editor({ start, savedStart, fresh, send, onHome, onDraft, onKeep
     if (e && matchMedia("(max-width: 1000px)").matches) setTimeout(() => { const d = desk.current, r = e.isConnected && e.getBoundingClientRect(); if (d && r) d.scrollTop += r.top - d.getBoundingClientRect().top - 12; }, 260); };
   useLayoutEffect(() => { const a = anchor.current, e = a && document.querySelector(`[data-sec="${a.id}"]`); if (a && e && desk.current) desk.current.scrollTop += e.getBoundingClientRect().top - a.top; }, [scale]);
   const closeTools = () => { hold(sel); setOpen(""); if (matchMedia("(min-width: 1240px)").matches) setSel(null); };
+  useEffect(() => { let on = true; setReach(false); if (!app.share) setReach(true); else anyoneToSend(() => share(app.role, "/people?for=send&audience=internal")).then((v) => on && setReach(v)); return () => { on = false; }; }, [app.share, app.role, app.me?.id]);
   const select = useCallback((id: string | null, f?: Focus) => { hold(id); setSel(id); setFocus(f ?? {}); setTab(f ? "counted" : "change"); if (id) setOpen("panel"); }, []);
   const onSpec = (p: Partial<Spec> | ((s: Spec) => Spec), key?: string) => h.change(typeof p === "function" ? p : (s) => ({ ...s, ...p }), key);
   const claims = useClaimCheck(spec, scoped?.spec, !!scoped && !!scoped.pending, (id, m) => { select(id, m ? { measure: m.split("|")[0] } : undefined); document.querySelector(`[data-sec="${id}"]`)?.scrollIntoView({ block: "center" }); });
@@ -146,7 +147,7 @@ export function Editor({ start, savedStart, fresh, send, onHome, onDraft, onKeep
       {menu && <Pop anchor={menu} label="Download" onClose={() => setMenu(null)}><div className="menu">
         {app.formats && app.share ? app.formats.map((f) => <button key={f.key} disabled={!f.ok} onClick={() => guard("download", () => doExport(f.key, f.label))}><b>{f.label}</b><small>{f.ok ? FILE[f.key] ?? "" : f.why ?? "Not available"}</small></button>) : <p className="pop-wait"><b>File downloads are not running at the moment.</b> PDF, Excel, Word and the rest will appear here when they are. You can still print this page.</p>}
         <button onClick={() => guard("print", print)}><b>Print</b><small>From this browser, exactly as shown</small></button></div></Pop>}
-      {more && <Pop anchor={more} label="More" onClose={() => setMore(null)}><div className="menu"><button className="narrow-only" onClick={() => { const a = more; setMore(null); setMenu(a); }}><b>{busy ? `Making ${busy}…` : "Download"}</b></button><button onClick={() => { setMore(null); asReader(); }}><b>See it as a reader</b><small>Opens the page a person gets from your message</small></button>{mayAny("schedule") && <button onClick={() => { setMore(null); setDlg("schedule"); }}><b>Send every…</b><small>Each evening or week, until a date you pick</small></button>}<button onClick={() => { setMore(null); setDlg("template"); }}><b>Save as a template</b><small>So others can run it for their area</small></button><button disabled={!saved} onClick={() => { setMore(null); setDlg("versions"); }}><b>Earlier versions</b><small>{saved ? `${saved.version} so far` : "Save it first"}</small></button></div></Pop>}
+      {more && <Pop anchor={more} label="More" onClose={() => setMore(null)}><div className="menu"><button className="narrow-only" onClick={() => { const a = more; setMore(null); setMenu(a); }}><b>{busy ? `Making ${busy}…` : "Download"}</b></button><button onClick={() => { setMore(null); asReader(); }}><b>See it as a reader</b><small>Opens the page a person gets from your message</small></button>{mayAny("schedule") && <button onClick={() => { setMore(null); setDlg("schedule"); }}><b>Repeat every week</b><small>Or each day or month, until a date you pick</small></button>}<button onClick={() => { setMore(null); setDlg("template"); }}><b>Save as a template</b><small>So others can run it for their area</small></button><button disabled={!saved} onClick={() => { setMore(null); setDlg("versions"); }}><b>Earlier versions</b><small>{saved ? `${saved.version} so far` : "Save it first"}</small></button></div></Pop>}
     </header>
 
     <aside className="rail" aria-label="Parts and ideas">
@@ -171,7 +172,7 @@ export function Editor({ start, savedStart, fresh, send, onHome, onDraft, onKeep
           : left.length ? <><p>{spec.sections.length && !cut.sections.length ? "Nothing in this report is open to partners, so there is nothing to send them." : "Partners get fewer parts than you see here. Download it to check before you send it."}</p><details><summary>See which {left.length === 1 ? "one is" : `${left.length} are`} left out</summary><ul>{left.map((x, i) => <li key={i}>{x}</li>)}</ul></details></>
           : <p>Partners get every part. Counts from 1 to 9 show as “under 10”.</p>}</div>}
         <Page spec={spec} covers={scoped?.covers} scoped={scoped?.spec} waiting={!!scoped?.pending} phone={phone} mode="edit" scale={scale} selected={sel} dropping={dropping} final={printing} sheetGap={printing ? 0 : 30} onSelect={select} onPages={setPages}
-          onQuery={(id, q) => { const s = spec.sections.find((x) => x.id === id); if (s) setSec({ ...s, query: q }); }} onGrab={(id, e) => drag(e, spec.sections.find((s) => s.id === id)?.title ?? "", (b) => moveBefore(id, b), id)} onKeyMove={move} />
+          onQuery={(id, q) => { const s = spec.sections.find((x) => x.id === id); if (s) setSec({ ...s, query: q }); }} onGrab={(id, e) => drag(e, spec.sections.find((s) => s.id === id)?.title ?? "", (b) => moveBefore(id, b), id)} onKeyMove={move} onPutBack={(id) => { const s = spec.sections.find((x) => x.id === id); if (s) setSec(putBack(s)); }} />
         {scoped && scoped.notes.length > 0 && <p className="desk-note">{scoped.notes.slice(0, 2).join(" ")}</p>}
         {app.theme === "night" && <p className="desk-note">Shown dark on this screen. Files and paper come out black on white.</p>}
       </div>
@@ -190,7 +191,7 @@ export function Editor({ start, savedStart, fresh, send, onHome, onDraft, onKeep
     {dlg === "borrow" && <Borrow spec={spec} onClose={() => setDlg("")} onTake={(s) => insert(s)} />}
     {(dlg === "save" || dlg === "template") && <SaveDialog spec={spec} saved={saved} template={dlg === "template"} onClose={() => setDlg("")} onSave={async (t, n, a) => { await doSave(t, n, a, dlg === "template"); }} />}
     {dlg === "versions" && saved && <Versions saved={saved} onClose={() => setDlg("")} onPick={(s, n) => { h.change(() => ({ ...s, id: saved.id })); setDlg(""); say(`Version ${n} is on the page. Save to keep it.`); }} />}
-    {(dlg === "share" || dlg === "schedule") && <SendDialog kind={dlg} spec={spec} saved={dirty || !mine ? null : saved} mine={mine || !saved} ensureSaved={ensureSaved} onClose={() => setDlg("")} onFix={fixWords} showCounted={() => { const s = spec.sections.find((x) => x.query.measure); if (s) select(s.id, { measure: s.query.measure }); }} />}
+    {(dlg === "share" || dlg === "schedule") && <SendDialog key={dlg} seen={seen.current} onRepeat={mayAny("schedule") ? () => { seen.current = true; setDlg("schedule"); } : undefined} kind={dlg} spec={spec} saved={dirty || !mine ? null : saved} mine={mine || !saved} ensureSaved={ensureSaved} onClose={() => setDlg("")} onFix={fixWords} showCounted={() => { const s = spec.sections.find((x) => x.query.measure); if (s) select(s.id, { measure: s.query.measure }); }} />}
     {gate && <ClaimGate what={gate.what} onClose={() => setGate(null)} onFix={fixWords} onGo={() => { const g = gate.go; setGate(null); g(); }} />}
   </div></ClaimsCtx.Provider>;
 }

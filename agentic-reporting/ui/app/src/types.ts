@@ -26,7 +26,8 @@ export type Section = {
   /** Which part of a replayed cycle this shows, and what to say when that is nothing. */ replay?: "day" | "to date" | "cycle"; emptyText?: string;
   id: string; title: string; note?: string; show: Show; query: Query; text?: string;
   /* Studio extras; other services may ignore them */
-  block?: Block; internalOnly?: boolean; from?: string; needs?: string; availability?: string; status?: boolean; mapMeasure?: string; types?: string[]; report?: string; hidden?: string;
+  /** On a map: what this part was limited to and positions can't be, and the part as it was before. Leaving the map brings the limits back. */ off?: { filters: Filter[]; time?: Query["time"]; was: Pick<Section, "title" | "show" | "query"> & { auto?: boolean } };
+  block?: Block; internalOnly?: boolean; from?: string; needs?: string; availability?: string; status?: boolean; mapMeasure?: string; types?: string[]; report?: string; hidden?: string; /** The question makes no sense for this data; it is not about the role. */ misfit?: boolean;
 };
 export type Spec = {
   id: string; title: string; subtitle: string; campaign: string; audience: "internal" | "partner"; filters: Filter[];

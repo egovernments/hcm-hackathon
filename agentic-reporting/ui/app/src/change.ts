@@ -1,5 +1,5 @@
 import { AREA, clone, dLabel, explain, isQuality, low, mLabel, periodWords, validFor } from "./lib";
-import type { Pack, Query, Section, Show } from "./types";
+import type { Filter, Pack, Query, Section, Show } from "./types";
 
 const PLACE = [/^(district|lga|county)$/, /^ward$/, /^facility$/, /^(locality|area|community)$/, /^(state|city)$/];
 export const placeRank = (k: string) => { const i = PLACE.findIndex((r) => r.test(k)); return i < 0 ? 9 : i; };
@@ -7,6 +7,14 @@ export async function bestDimension(pack: Pack, measure: string, want?: string):
   const v = await validFor({ kind: "breakdown", measure, dimension: want ?? "x" }, "dimension");
   if (want && v[want]?.ok) return want;
   return Object.keys(v).filter((k) => v[k].ok).sort((a, b) => placeRank(a) - placeRank(b))[0] ?? null;
+}
+/* The same, for a part of a report: the split must also stand up once the report is limited to its campaign. */
+async function splitFor(pack: Pack, measure: string, want: string | undefined, filters: Filter[] = []): Promise<string | null> {
+  const first = await bestDimension(pack, measure, want), camp = pack.campaigns[0]?.name, all = [...filters, ...(camp && !filters.some((f) => f.dimension === "campaign") ? [{ dimension: "campaign", op: "eq", value: camp } as Filter] : [])];
+  const fits = async (dimension: string) => (await explain({ kind: "breakdown", measure, dimension, filters: all })).ok; if (!first || await fits(first)) return first;
+  const v = await validFor({ kind: "breakdown", measure, dimension: first }, "dimension");
+  for (const k of Object.keys(v).filter((k) => v[k].ok && k !== first).sort((a, b) => placeRank(a) - placeRank(b)).slice(0, 8)) if (await fits(k)) return k;
+  return first;
 }
 /* Places a map can pin for this number: the records need positions, and the number has to split by that place. */
 export async function mapPlaces(pack: Pack, measure?: string): Promise<{ entity: string; dim: string }[]> {
@@ -42,20 +50,30 @@ export async function waysToShow(pack: Pack, s: Section): Promise<Ways> {
   const md = await mapDim(pack, m), split = dim ? null : "Nothing to split this by";
   return { kpi: null, bar: split, table: split, line: e?.hasTime ? null : `${e?.label ?? "These records"} have no dates`, map: md ? null : "No map positions for these records", text: null };
 }
+/** A map of bare records has no number of its own: count those same records, not something else. */
+const countOf = (pack: Pack, entity?: string): string => { const own = [...pack.measures.values()].filter((m) => m.entity === entity); return (own.find((m) => m.nature === "adds") ?? own[0] ?? [...pack.measures.values()][0]).key; };
+/** Undo for limits a map took off: the part as it was. */
+export const putBack = (s: Section): Section => { const { off, mapMeasure: _m, ...x } = s; return off ? { ...x, ...off.was } as Section : s; };
 export async function convert(pack: Pack, s: Section, show: Show): Promise<Section> {
-  const q = s.query, measure = q.measure ?? s.mapMeasure ?? q.size ?? [...pack.measures.keys()][0], keep = { ...(q.time ? { time: q.time } : {}), ...(q.filters ? { filters: q.filters } : {}) };
-  let query: Query = {}, mapMeasure: string | undefined;
+  const { off, ...rest } = s, had = [...(s.query.filters ?? []), ...(off?.filters ?? [])], q: Query = off ? { ...s.query, ...(had.length ? { filters: had } : {}), ...(off.time && !s.query.time ? { time: off.time } : {}) } : s.query, measure = q.measure ?? s.mapMeasure ?? q.size ?? countOf(pack, q.entity), keep = { ...(q.time ? { time: q.time } : {}), ...(q.filters ? { filters: q.filters } : {}) };
+  let query: Query = {}, mapMeasure: string | undefined, lost: Section["off"];
   if (show === "kpi") query = { kind: "value", measure, ...(q.measures ? { measures: q.measures } : {}), ...keep };
   if (show === "line") query = { kind: "series", measure, grain: q.grain ?? "day", ...(q.by ? { by: q.by } : {}), ...keep };
   if (show === "bar" || show === "table") {
     // A part about one ward would give one row by district, so split it by what lies inside the ward.
     const at = Math.max(-1, ...(q.filters ?? []).map((f) => f.op === "eq" ? AREA.indexOf(f.dimension) : -1)), inside = at < 0 ? undefined : AREA[at + 1];
-    const d = await bestDimension(pack, measure, q.dimension ?? q.color ?? inside);
-    query = { kind: "breakdown", dimension: d ?? "", measure, limit: show === "bar" ? Math.min(q.limit ?? 10, 20) : Math.max(q.limit ?? 50, 50), ...(q.sort ? { sort: q.sort } : {}), ...(q.measures ? { measures: q.measures } : {}), ...(show === "bar" && q.by ? { by: q.by } : {}), ...keep };
+    const d = await splitFor(pack, measure, q.dimension ?? q.color ?? inside, q.filters), most = q.kind === "points" ? undefined : q.limit; // a map asks for thousands of positions; a list has at most 500 rows
+    query = { kind: "breakdown", dimension: d ?? "", measure, limit: show === "bar" ? Math.min(most ?? 10, 20) : Math.min(Math.max(most ?? 50, 50), 500), ...(q.sort ? { sort: q.sort } : {}), ...(q.measures ? { measures: q.measures } : {}), ...(show === "bar" && q.by ? { by: q.by } : {}), ...keep };
     if (show === "bar") delete query.measures;
   }
-  if (show === "map") { const d = await mapDim(pack, measure); query = { kind: "points", entity: d?.entity, color: d?.dim, limit: 5000 }; mapMeasure = measure; }
-  return retitle(pack, s, { ...s, show, query, mapMeasure });
+  if (show === "map") { const d = await mapDim(pack, measure); query = { kind: "points", entity: d?.entity, color: d?.dim, limit: 5000 }; mapMeasure = measure;
+    // What the part is limited to stays, where positions can be limited that way too. Otherwise it would come back from the map about something wider.
+    const kept: Filter[] = []; for (const f of q.filters ?? []) if (d && (await explain({ ...query, filters: [...kept, f] })).ok && (await explain({ kind: "breakdown", measure, dimension: d.dim, filters: [...kept, f] })).ok) kept.push(f);
+    if (kept.length) query.filters = kept;
+    // A limit that positions can't carry changes the figures: the part says so, and it comes back with the next way of showing it.
+    const filters = (q.filters ?? []).filter((f) => !kept.includes(f)), fits = !!q.time && !!d && (await explain({ ...query, time: q.time })).ok; if (fits) query.time = q.time; const time = q.time && !fits ? q.time : undefined;
+    if (filters.length || time) lost = { filters, ...(time ? { time } : {}), was: { title: s.title, show: s.show, query: s.query, auto: (s as any).auto } }; }
+  return retitle(pack, s, { ...rest, show, query, mapMeasure, ...(lost ? { off: lost } : {}) });
 }
 /* Swap the main number; if the split no longer fits, take the nearest one that does. */
 export async function swapMeasure(pack: Pack, s: Section, measure: string): Promise<{ s: Section; said?: string }> {

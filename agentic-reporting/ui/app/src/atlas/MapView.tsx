@@ -94,7 +94,7 @@ export function MapView({ m, counts, lit, onPick, pickLabel, partner, say }: { p
     </div>);
 }
 
-export type ListWords = { unit: string[]; cols: string[]; open: string; hidden: string; noCount: string; later: string; laterShow: string; groups: Record<string, string> };
+export type ListWords = { totals: string; unit: string[]; cols: string[]; open: string; hidden: string; noCount: string; later: string; laterShow: string; groups: Record<string, string> };
 /** The catalogue's eleven groups, under the five questions people come with. A new group lands under "Other" until it is given a place here. */
 const UNDER: Record<string, string> = { Results: "reach", Targets: "reach", Plan: "reach", Delivery: "visits", People: "visits", Places: "visits", Supplies: "supplies", Safety: "safety", Checks: "trust", "Data quality": "trust" }, ORDER = ["reach", "visits", "supplies", "safety", "trust", "other"];
 /** What campaigns record and this data does not hold: one line, open for the whole list. */
@@ -115,6 +115,7 @@ export function ListView({ m, counts, lit, onPick, detail, partner, say, answers
   return <div className="gazetteer">
     <p className="gz-cols" aria-hidden="true">{say.cols.map((x) => <span key={x}>{x}</span>)}</p>
     {ORDER.map((o) => { const es = m.entities.filter((e) => shown(e) && (UNDER[e.group] ?? (partner ? "reach" : "other")) === o); return es.length > 0 && <section key={o} className="gz"><h2>{say.groups[o]}</h2><ul>{es.map(entry)}</ul></section>; })}
+    {partner && <p className="gz-only">{say.totals}</p>}
     <Later l={later} say={say} />
   </div>;
 }
