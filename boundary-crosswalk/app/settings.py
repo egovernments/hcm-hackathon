@@ -34,6 +34,8 @@ class Settings:
     definitions_path: str
     relationships_path: str
     definitions_limit: int
+    project_search_path: str
+    project_search_limit: int
     tree_cache_seconds: float
     tree_cache_max_trees: int
     max_subjects: int
@@ -67,6 +69,8 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         definitions_path=values["BOUNDARY_DEFINITIONS_PATH"],
         relationships_path=values["BOUNDARY_RELATIONSHIPS_PATH"],
         definitions_limit=_positive(values, "BOUNDARY_DEFINITIONS_LIMIT"),
+        project_search_path=values["PROJECT_SEARCH_PATH"],
+        project_search_limit=_positive(values, "PROJECT_SEARCH_LIMIT"),
         tree_cache_seconds=_positive(values, "TREE_CACHE_SECONDS", float),
         tree_cache_max_trees=_positive(values, "TREE_CACHE_MAX_TREES"),
         max_subjects=_positive(values, "MAX_SUBJECTS"),

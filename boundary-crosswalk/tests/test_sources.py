@@ -1,6 +1,7 @@
 import pytest
 
 from app.errors import CrosswalkError
+from app.sources import all_projects
 from tests.conftest import TENANT
 
 
@@ -50,3 +51,25 @@ def test_names_cannot_leave_the_seed_folder(seed, name):
     with pytest.raises(CrosswalkError) as error:
         seed.relationships(name, "HEALTH", {})
     assert error.value.status == 422
+
+
+def test_seed_projects_come_in_the_project_services_shape(seed):
+    (root,) = seed.projects(TENANT, ["bn-root"], False, {})
+    assert root["address"] == {"tenantId": TENANT, "boundary": "NOR", "boundaryType": "COUNTRY"}
+    assert root["parent"] is None and "descendants" not in root
+    assert root["startDate"] < root["endDate"]
+
+
+def test_a_root_project_brings_its_descendants_on_request(seed):
+    (root,) = seed.projects(TENANT, ["bn-root"], True, {})
+    below = {p["id"] for p in root["descendants"]}
+    assert below == {"bn-east", "bn-alder", "bn-birch", "bn-west", "bn-cedar"}
+    assert seed.projects(TENANT, ["no-such-project"], True, {}) == []
+    assert seed.projects("nowhere", ["bn-root"], True, {}) == []
+
+
+def test_descendants_are_listed_once_whether_flat_or_nested(seed):
+    flat = seed.projects(TENANT, ["bn-root", "bn-east"], True, {})
+    assert len(all_projects(flat)) == 6
+    nested = [{"id": "a", "descendants": [{"id": "b", "descendants": [{"id": "c"}]}]}]
+    assert [p["id"] for p in all_projects(nested)] == ["a", "b", "c"]

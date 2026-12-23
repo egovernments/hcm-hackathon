@@ -77,6 +77,26 @@ class HcmSource:
             # An empty answer is not a yes: a caller HCM shows nothing gets nothing here.
             raise CrosswalkError(403, "NOT_AUTHORISED", "HCM returned no tree for this sign-in")
 
+    def projects(
+        self, tenant: str, ids: list[str], with_descendants: bool, request_info: RequestInfo
+    ) -> list[dict]:
+        """Searched by id with the caller's sign-in. The project service refuses a search
+        with no search field, so an empty id list is answered here without a call."""
+        found: list[dict] = []
+        limit = self._settings.project_search_limit
+        for start in range(0, len(ids), limit):
+            batch = ids[start : start + limit]
+            params = {
+                "tenantId": tenant,
+                "limit": limit,
+                "offset": 0,
+                "includeDescendants": "true" if with_descendants else "false",
+            }
+            body = {"Projects": [{"id": project_id, "tenantId": tenant} for project_id in batch]}
+            answer = self._post(self._settings.project_search_path, params, body, request_info)
+            found.extend(answer.get("Project") or [])
+        return found
+
 
 def _roots(body: dict) -> list:
     return [n for entry in body.get("TenantBoundary") or [] for n in entry.get("boundary") or []]

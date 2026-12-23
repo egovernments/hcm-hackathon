@@ -27,6 +27,23 @@ class BoundarySource(Protocol):
     ) -> None:
         """Raise unless this caller may read the tree. Asked before a cached tree is served."""
 
+    def projects(
+        self, tenant: str, ids: list[str], with_descendants: bool, request_info: RequestInfo
+    ) -> list[dict]:
+        """Project[] for the ids, each with its descendants when asked. Never cached."""
+
+
+def all_projects(found: list[dict]) -> list[dict]:
+    """Every project in a search answer once, descendants included, flat or nested."""
+    seen: dict[str, dict] = {}
+    stack = list(reversed(found))
+    while stack:
+        project = stack.pop()
+        if project.get("id") and project["id"] not in seen:
+            seen[project["id"]] = project
+        stack.extend(reversed(project.get("descendants") or []))
+    return list(seen.values())
+
 
 def safe_name(value: str, what: str) -> str:
     if not _SAFE_NAME.fullmatch(value) or ".." in value:
@@ -63,3 +80,21 @@ class SeedSource:
         self, tenant: str, hierarchy_type: str, top_level: str | None, request_info: RequestInfo
     ) -> None:
         """The seed data is made up and open to every caller."""
+
+    def projects(
+        self, tenant: str, ids: list[str], with_descendants: bool, request_info: RequestInfo
+    ) -> list[dict]:
+        body = self._read(tenant, "projects.json")
+        stored = body.get("Project", []) if body else []
+        found = []
+        for project in stored:
+            if project["id"] not in ids:
+                continue
+            project = dict(project)
+            if with_descendants:
+                below = project["projectHierarchy"] + "."
+                project["descendants"] = [
+                    p for p in stored if p["projectHierarchy"].startswith(below)
+                ]
+            found.append(project)
+        return found

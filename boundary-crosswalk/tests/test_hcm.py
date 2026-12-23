@@ -110,3 +110,28 @@ def test_access_to_a_tree_is_confirmed_with_a_small_call_that_can_be_refused():
     with pytest.raises(CrosswalkError) as error:
         hcm.confirm_access("demo", "T", None, SIGN_IN)
     assert error.value.status == 403
+
+
+def test_projects_are_searched_by_id_in_batches_with_descendants_on_request():
+    calls = []
+
+    def handler(request):
+        body = json.loads(request.content)
+        calls.append((dict(request.url.params), [p["id"] for p in body["Projects"]]))
+        assert body["RequestInfo"] == SIGN_IN
+        return httpx.Response(200, json={"Project": [{"id": i} for i in calls[-1][1]]})
+
+    settings = load_settings({"HCM_URL": "https://<hcm-host>", "PROJECT_SEARCH_LIMIT": "2"})
+    client = httpx.Client(base_url=settings.hcm_url, transport=httpx.MockTransport(handler))
+    hcm = HcmSource(settings, client)
+    found = hcm.projects("demo", ["a", "b", "c"], True, SIGN_IN)
+    assert [p["id"] for p in found] == ["a", "b", "c"]
+    assert [ids for _, ids in calls] == [["a", "b"], ["c"]]
+    assert calls[0][0] == {
+        "tenantId": "demo",
+        "limit": "2",
+        "offset": "0",
+        "includeDescendants": "true",
+    }
+    assert hcm.projects("demo", [], False, SIGN_IN) == []
+    assert len(calls) == 2
