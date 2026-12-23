@@ -14,6 +14,7 @@
         --muted: #a8b6cc;
         --line: #334155;
         --accent: #4ade80;
+        --warn: #fbbf24;
       }
       * {
         box-sizing: border-box;
@@ -68,6 +69,15 @@
         color: var(--bg);
         font: 700 3rem system-ui, sans-serif;
       }
+      #said.unheard {
+        font-size: clamp(1.4rem, 6vw, 2.25rem);
+        font-weight: 700;
+        color: var(--warn);
+      }
+      #said-note {
+        font-size: 1rem;
+        color: var(--warn);
+      }
       #start:disabled {
         opacity: 0.4;
       }
@@ -82,7 +92,8 @@
       <dt>Heard</dt>
       <dd id="heard">—</dd>
       <dt>Said</dt>
-      <dd id="said">—</dd>
+      <dd id="said" aria-live="polite">—</dd>
+      <dd id="said-note" hidden>Not heard in the earphone. Read it here.</dd>
       <dt>Round</dt>
       <dd id="round">—</dd>
       <dt>Last save</dt>
