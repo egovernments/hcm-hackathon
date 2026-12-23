@@ -45,6 +45,18 @@ export interface FlagWording {
 
 export const WORDING_PARTS = ['words', 'why', 'now', 'later'] as const;
 
+export const PASSED_LINES = [
+  'minutes',
+  'caregiverHeard',
+  'caregiverUnknown',
+  'packSeen',
+  'noChildDosed',
+  'gps',
+  'skipReasonGiven',
+] as const;
+
+export type PassedLine = (typeof PASSED_LINES)[number];
+
 export interface FlagRule extends FlagWording {
   enabled: boolean;
   severity: Severity;
@@ -58,23 +70,6 @@ export interface FlagRule extends FlagWording {
    * plain words for it. Any other missed SOP item is not a flag.
    */
   messages?: Record<string, string>;
-}
-
-export const TARGET_KEYS = [
-  'visits',
-  'households',
-  'childrenDosed',
-  'referrals',
-  'skips',
-  'flaggedVisits',
-] as const;
-
-export type TargetKey = (typeof TARGET_KEYS)[number];
-
-/** `min`: at least this many is good. `max`: more than this is a concern. */
-export interface Target {
-  min?: number;
-  max?: number;
 }
 
 export interface MapConfig {
@@ -105,7 +100,8 @@ export interface SupervisorConfig {
   possiblyMissed: Omit<FlagWording, 'now'>;
   /** A skip with a reason, by reason: not a flag, but still a door for the revisit list. */
   skipped: Record<string, Pick<FlagWording, 'words' | 'later'>>;
-  dailyTargets: Partial<Record<TargetKey, Target>>;
+  /** Why a door with no flag passed: the lines on its green card. */
+  passed: Record<PassedLine, string>;
   /** By worker id. A phone is personal data: set it on the server, never commit one. */
   workers: Record<string, { phone?: string }>;
   map: MapConfig;
@@ -175,10 +171,9 @@ export function validateSupervisorConfig(raw: unknown): SupervisorConfig {
     if (!isNum(config.rules[code][key])) fail(`rules.${code}.${key} must be a number`);
   }
 
-  for (const [key, target] of Object.entries(config.dailyTargets ?? {})) {
-    if (!(TARGET_KEYS as readonly string[]).includes(key)) fail(`dailyTargets.${key} is unknown`);
-    if (target.min !== undefined && !isNum(target.min)) fail(`dailyTargets.${key}.min`);
-    if (target.max !== undefined && !isNum(target.max)) fail(`dailyTargets.${key}.max`);
+  for (const line of PASSED_LINES) {
+    const value = config.passed?.[line];
+    if (typeof value !== 'string' || !value.trim()) fail(`passed.${line} is empty`);
   }
 
   if (typeof config.workers !== 'object' || config.workers === null) fail('workers must be an object');

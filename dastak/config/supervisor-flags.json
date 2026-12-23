@@ -1,5 +1,5 @@
 {
-  "//": "The supervisor page's rules, thresholds, daily targets and map area. Read by server/supervisor/config.ts. Each rule's code is fixed in the code; whether it runs, how serious it is, its threshold and its four plain parts are set here: 'words' says what happened, 'why' why it matters, 'now' what to do during the day, 'later' what to do if it is not sorted today. Live cards show words, why and now; the revisit list shows words and later. {placeholders} are filled from the visit; a child is its number on the visit and its age band, never a name. MEDICAL WORDING (sick_child_dosed, wrong_pack) still needs checking against the WHO SMC field guide.",
+  "//": "The supervisor page's rules, thresholds, wording and map area. Read by server/supervisor/config.ts. Each rule's code is fixed in the code; whether it runs, how serious it is, its threshold and its four plain parts are set here: 'words' says what happened, 'why' why it matters, 'now' what to do during the day, 'later' what to do if it is not sorted today. Live cards show words, why and now; the revisit list shows words and later. {placeholders} are filled from the visit; a child is its number on the visit and its age band, never a name. MEDICAL WORDING (sick_child_dosed, wrong_pack) still needs checking against the WHO SMC field guide.",
   "timezone": "Asia/Kolkata",
   "liveRefreshSeconds": 30,
   "rules": {
@@ -118,25 +118,15 @@
       "later": "A supervisor or community leader revisits."
     }
   },
-  "dailyTargets": {
-    "visits": {
-      "min": 25
-    },
-    "households": {
-      "min": 25
-    },
-    "childrenDosed": {
-      "min": 30
-    },
-    "referrals": {
-      "max": 3
-    },
-    "skips": {
-      "max": 5
-    },
-    "flaggedVisits": {
-      "max": 3
-    }
+  "passed": {
+    "//": "Why a door with no flag passed, on its green card. Only the facts known for that door are shown.",
+    "minutes": "The visit took {minutes} min.",
+    "caregiverHeard": "Someone in the family was heard answering.",
+    "caregiverUnknown": "Whether the family answered could not be told (no child under five).",
+    "packSeen": "A pack was seen or mentioned for every child dosed.",
+    "noChildDosed": "No child was dosed, so no pack was due.",
+    "gps": "The location was accurate to {accuracyM} m.",
+    "skipReasonGiven": "The worker said why the house was skipped."
   },
   "workers": {},
   "map": {

@@ -103,31 +103,28 @@ test('live: today\'s flagged visits only, critical first', async () => {
   const body = (await res.json()) as { refreshSeconds: number; items: Array<{ visitId: string; flags: unknown[] }> };
   assert.equal(body.refreshSeconds, 30);
   assert.deepEqual(body.items.map((i) => i.visitId), ['live-short', 'live-gps']);
+  assert.ok('revisit' in body, 'the revisit list now sits on the Live tab');
 });
 
-test('day: counts, targets, revisit list and the map with the cached buildings', async () => {
+test('day: every door with its card, and the map with the cached buildings', async () => {
   saveEvidence(evidence({ visitId: 'day-1', startedAt: '2026-11-02T05:00:00Z', minutes: 1 }));
   saveEvidence(skip({ visitId: 'day-2', endedAt: '2026-11-02T06:00:00Z', lat: 12.937, lng: 77.622 }));
 
   const res = await get('/api/supervisor/day?date=2026-11-02', PASSCODE);
   assert.equal(res.status, 200);
   const body = (await res.json()) as {
-    counts: { visits: number; skips: number; flaggedVisits: number };
-    revisit: {
-      items: Array<{ title: string; points: Array<{ words: string; later: string }> }>;
-      missed: { buildings: unknown[] };
-    };
-    map: { points: unknown[]; buildingsSource: string; missedBuildings: number; buildings: { features: unknown[] } };
+    doors: Array<{ visitId: string; status: string; hcmHouseholdId: string | null }>;
+    map: { buildingsSource: string; missedBuildings: number; buildings: { features: Array<{ properties: { missed?: boolean } }> } };
   };
-  assert.equal(body.counts.visits, 1);
-  assert.equal(body.counts.skips, 1);
-  assert.equal(body.counts.flaggedVisits, 1);
-  assert.equal(body.map.points.length, 2);
+  assert.deepEqual(body.doors.map((d) => [d.visitId, d.status]), [
+    ['day-2', 'clean'],
+    ['day-1', 'critical'],
+  ]);
+  assert.equal(body.doors[1]!.hcmHouseholdId, 'hh-0001');
   assert.equal(body.map.buildingsSource, 'cached file');
-  assert.ok(body.map.missedBuildings < body.map.buildings.features.length);
-  assert.equal(body.revisit.items[0]!.title, '10:30 · Visit day-1');
-  assert.match(body.revisit.items[0]!.points[0]!.words, /^The visit took 1 min/);
-  assert.ok(body.revisit.missed.buildings.length > 0);
+  const shaded = body.map.buildings.features.filter((f) => f.properties.missed).length;
+  assert.equal(body.map.missedBuildings, shaded);
+  assert.ok(shaded > 0 && shaded < body.map.buildings.features.length);
 
   assert.equal((await get('/api/supervisor/day?date=yesterday', PASSCODE)).status, 400);
 });

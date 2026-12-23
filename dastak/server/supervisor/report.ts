@@ -1,46 +1,108 @@
 /**
- * What the supervisor page shows, built from evidence: the live list, the end
- * of day counts against targets, the revisit list and the coverage map.
+ * What the supervisor page shows, built from evidence: one card per door, the
+ * live list, the revisit list and the coverage map.
  *
  * Pure: everything comes in as arguments, so each view is testable without a
  * database, a clock or Overpass.
  */
 
-import { fillWords, localTime, TARGET_KEYS, type SupervisorConfig, type TargetKey } from './config';
-import type { VisitEvidence } from './evidence';
-import { flaggedVisits, isFiled, shortId, type Flag, type FlaggedVisit } from './flags';
+import { fillWords, localTime, type SupervisorConfig } from './config';
+import type { ChildEvidence, VisitEvidence } from './evidence';
+import { ageText, flaggedVisits, isFiled, shortId, type Flag, type FlaggedVisit } from './flags';
 import type { BuildingFeature, Buildings } from './buildings';
 import { distanceM, distanceToRingM, ringCentre, type Point } from './geo';
 import { timeOf } from './store';
 
 // ---------------------------------------------------------------------------
-// Live view
+// One card per door
 // ---------------------------------------------------------------------------
 
-export interface LiveItem {
+/** Red, orange or green, on the card and on the map. */
+export type DoorStatus = 'critical' | 'flagged' | 'clean';
+
+/** A child on a card: its number in the household and its age band. Never a name. */
+export interface CardChild {
+  number: number;
+  /** "3-11 months", or "age not recorded". */
+  age: string;
+  status: string;
+}
+
+/** Everything the page shows about one door, on the Live list and in its map popup. */
+export interface DoorCard {
   visitId: string;
   shortId: string;
   kind: 'visit' | 'skip';
   workerId: string;
   /** HH:MM in the configured zone. */
   time: string;
-  critical: boolean;
+  status: DoorStatus;
   flags: Flag[];
+  /** For a door with no flag: why it passed, one line per fact known. Empty otherwise. */
+  passed: string[];
+  /** HCM's household id, to look the door up in HCM. Null before it was filed or on older rows. */
+  hcmHouseholdId: string | null;
+  children: CardChild[];
+  /** Null with no GPS fix: such a door is on the list but not on the map. */
+  lat: number | null;
+  lng: number | null;
   /** `tel:` number from config, when one is set for this worker. */
   phone: string | null;
 }
 
-export function liveItems(flagged: FlaggedVisit[], config: SupervisorConfig): LiveItem[] {
-  return flagged.map(({ evidence, flags, critical }) => ({
+function childOf(child: ChildEvidence): CardChild {
+  return { number: child.index + 1, age: ageText(child), status: child.status };
+}
+
+/** Why a door with no flag passed, from the facts that are known for it. */
+export function passedLines(evidence: VisitEvidence, config: SupervisorConfig): string[] {
+  const { passed } = config;
+  const lines: string[] = [];
+  if (evidence.kind === 'skip') {
+    const wording = config.skipped[evidence.skipReason ?? ''];
+    if (wording) lines.push(wording.words);
+    if (evidence.skipReasonGiven) lines.push(passed.skipReasonGiven);
+  } else {
+    if (evidence.minutes !== null) lines.push(fillWords(passed.minutes, { minutes: evidence.minutes }));
+    if (evidence.caregiverVoice === 'heard') lines.push(passed.caregiverHeard);
+    else if (evidence.caregiverVoice === 'unknown') lines.push(passed.caregiverUnknown);
+    const dosed = evidence.children.filter((c) => c.status === 'delivered');
+    lines.push(dosed.length ? passed.packSeen : passed.noChildDosed);
+  }
+  if (evidence.accuracyM !== null) lines.push(fillWords(passed.gps, { accuracyM: Math.round(evidence.accuracyM) }));
+  return lines;
+}
+
+export function doorCard(evidence: VisitEvidence, flags: Flag[], config: SupervisorConfig): DoorCard {
+  const status: DoorStatus = flags.some((f) => f.severity === 'critical')
+    ? 'critical'
+    : flags.length
+      ? 'flagged'
+      : 'clean';
+  return {
     visitId: evidence.visitId,
     shortId: shortId(evidence.visitId),
     kind: evidence.kind,
     workerId: evidence.workerId,
     time: localTime(timeOf(evidence), config.timezone),
-    critical,
+    status,
     flags,
+    passed: status === 'clean' ? passedLines(evidence, config) : [],
+    hcmHouseholdId: evidence.hcmHouseholdId ?? null,
+    children: evidence.children.map(childOf),
+    lat: evidence.lat,
+    lng: evidence.lng,
     phone: config.workers[evidence.workerId]?.phone?.trim() || null,
-  }));
+  };
+}
+
+/** Every filed door of the day, flagged or not, newest first. */
+export function doorCards(day: VisitEvidence[], flagged: FlaggedVisit[], config: SupervisorConfig): DoorCard[] {
+  const flagsOf = new Map(flagged.map((f) => [f.evidence.visitId, f.flags]));
+  return day
+    .filter(isFiled)
+    .sort((a, b) => timeOf(b).localeCompare(timeOf(a)))
+    .map((e) => doorCard(e, flagsOf.get(e.visitId) ?? [], config));
 }
 
 // ---------------------------------------------------------------------------
@@ -50,7 +112,11 @@ export function liveItems(flagged: FlaggedVisit[], config: SupervisorConfig): Li
 export interface BuildingStatus {
   feature: BuildingFeature;
   centre: Point;
-  /** No visit or skip within `missedRadiusM`. */
+  /**
+   * Possibly missed: no door within `missedRadiusM`, but one within
+   * `revisitWithinM`, so it is on a street the worker walked that day. A
+   * building far from every door is not counted: nobody was sent there.
+   */
   missed: boolean;
   /** Metres to the nearest door of the day, or null with no doors. */
   nearestM: number | null;
@@ -60,8 +126,13 @@ function pointsOf(evidence: VisitEvidence[]): Point[] {
   return evidence.flatMap((e) => (isFiled(e) && e.lat !== null && e.lng !== null ? [{ lat: e.lat, lng: e.lng }] : []));
 }
 
-/** Each building, and whether any of the day's doors is within the radius. */
-export function buildingStatus(buildings: Buildings, day: VisitEvidence[], radiusM: number): BuildingStatus[] {
+/** Each building, and whether it is possibly missed on the day's route. */
+export function buildingStatus(
+  buildings: Buildings,
+  day: VisitEvidence[],
+  missedRadiusM: number,
+  routeWithinM: number,
+): BuildingStatus[] {
   const doors = pointsOf(day);
   return buildings.features.map((feature) => {
     const ring = feature.geometry.coordinates[0] ?? [];
@@ -70,73 +141,17 @@ export function buildingStatus(buildings: Buildings, day: VisitEvidence[], radiu
     for (const door of doors) {
       // Cheap first: no building in a ward is 500 m across, so far is far enough.
       const rough = distanceM(door, centre);
-      const metres = rough > radiusM + 500 ? rough : distanceToRingM(door, ring);
+      const metres = rough > routeWithinM + 500 ? rough : distanceToRingM(door, ring);
       nearestM = nearestM === null ? metres : Math.min(nearestM, metres);
     }
-    return { feature, centre, missed: nearestM === null || nearestM > radiusM, nearestM };
+    const missed = nearestM !== null && nearestM > missedRadiusM && nearestM <= routeWithinM;
+    return { feature, centre, missed, nearestM };
   });
 }
 
 // ---------------------------------------------------------------------------
-// End of day
+// Revisit list
 // ---------------------------------------------------------------------------
-
-export interface TargetLine {
-  key: TargetKey;
-  value: number;
-  min?: number;
-  max?: number;
-  /** Null when no target is set. */
-  met: boolean | null;
-}
-
-export interface DayCounts {
-  /** Doors filed as a visit. */
-  visits: number;
-  /** Of those, new households: a revisit adds to one already recorded. */
-  households: number;
-  childrenDosed: number;
-  /** Children referred, including a dosed child with a referral recorded. */
-  referrals: number;
-  skips: number;
-  flaggedVisits: number;
-  flags: number;
-  /** Analysed and never filed: cancelled, or still at the door. */
-  notFiled: number;
-}
-
-export function dayCounts(day: VisitEvidence[], flagged: FlaggedVisit[]): DayCounts {
-  const visits = day.filter((e) => e.stage === 'confirmed');
-  const children = visits.flatMap((e) => e.children);
-  return {
-    visits: visits.length,
-    households: visits.filter((e) => !e.revisit).length,
-    childrenDosed: children.filter((c) => c.status === 'delivered').length,
-    referrals: children.filter((c) => c.status === 'referred' || c.referralReason !== null).length,
-    skips: day.filter((e) => e.stage === 'skipped').length,
-    flaggedVisits: flagged.length,
-    flags: flagged.reduce((sum, v) => sum + v.flags.length, 0),
-    notFiled: day.filter((e) => e.stage === 'analysed').length,
-  };
-}
-
-export function targetLines(counts: DayCounts, config: SupervisorConfig): TargetLine[] {
-  return TARGET_KEYS.map((key) => {
-    const target = config.dailyTargets[key] ?? {};
-    const value = counts[key];
-    const checks = [
-      target.min === undefined ? null : value >= target.min,
-      target.max === undefined ? null : value <= target.max,
-    ].filter((c): c is boolean => c !== null);
-    return {
-      key,
-      value,
-      ...(target.min !== undefined ? { min: target.min } : {}),
-      ...(target.max !== undefined ? { max: target.max } : {}),
-      met: checks.length ? checks.every(Boolean) : null,
-    };
-  });
-}
 
 function at(point: Point): string {
   return `${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}`;
@@ -175,8 +190,8 @@ export interface RevisitList {
 
 /**
  * Doors to go back to, ready to paste into a message: flagged visits, skips,
- * then buildings near the day's route with no door within the radius. No
- * names: a visit is its short id and its place.
+ * then the possibly missed buildings. No names: a visit is its short id and
+ * its place.
  */
 export function revisitList(
   day: VisitEvidence[],
@@ -213,9 +228,7 @@ export function revisitList(
 
   const missed = config.possiblyMissed;
   const values = { radiusM: config.map.missedRadiusM };
-  const near = buildings
-    .filter((b) => b.missed && b.nearestM !== null && b.nearestM <= config.map.revisitWithinM)
-    .sort((a, b) => a.nearestM! - b.nearestM!);
+  const near = buildings.filter((b) => b.missed).sort((a, b) => a.nearestM! - b.nearestM!);
   return {
     items,
     missed: {
@@ -230,77 +243,72 @@ export function revisitList(
 }
 
 // ---------------------------------------------------------------------------
-// Everything for one day
+// The two tabs
 // ---------------------------------------------------------------------------
 
-export interface MapPoint {
-  shortId: string;
-  kind: 'visit' | 'skip';
-  time: string;
-  lat: number;
-  lng: number;
-  flagged: boolean;
-  critical: boolean;
+/** The Live tab: flagged doors, critical first, and the revisit list. */
+export interface LiveView {
+  day: string;
+  refreshSeconds: number;
+  items: DoorCard[];
+  revisit: RevisitList;
 }
 
-export interface DayView {
+/** The Map tab: every door of the day and the buildings around them. */
+export interface MapView {
   day: string;
-  counts: DayCounts;
-  targets: TargetLine[];
-  revisit: RevisitList;
-  live: LiveItem[];
+  doors: DoorCard[];
   map: {
     center: [number, number];
     zoom: number;
-    points: MapPoint[];
     buildings: Buildings;
     buildingsSource: string;
+    /** Shaded on the map, and the headline count: the same number. */
     missedBuildings: number;
     radiusM: number;
+    routeWithinM: number;
     /** What a possibly missed building means, for its tooltip. */
     missedWording: { words: string; why: string; later: string };
   };
 }
 
-/** The whole page's data for one day. `window` adds the look-back days for the flags. */
-export function dayView(
+function statusOf(day: VisitEvidence[], buildings: Buildings, config: SupervisorConfig): BuildingStatus[] {
+  return buildingStatus(buildings, day, config.map.missedRadiusM, config.map.revisitWithinM);
+}
+
+/** `window` adds the look-back days, for the doorway and distance flags. */
+export function liveView(
+  dayKey: string,
+  day: VisitEvidence[],
+  window: VisitEvidence[],
+  buildings: Buildings,
+  config: SupervisorConfig,
+): LiveView {
+  const flagged = flaggedVisits(day, window, config);
+  return {
+    day: dayKey,
+    refreshSeconds: config.liveRefreshSeconds,
+    items: flagged.map(({ evidence, flags }) => doorCard(evidence, flags, config)),
+    revisit: revisitList(day, flagged, statusOf(day, buildings, config), config),
+  };
+}
+
+export function mapView(
   dayKey: string,
   day: VisitEvidence[],
   window: VisitEvidence[],
   buildings: { buildings: Buildings; source: string },
   config: SupervisorConfig,
-): DayView {
+): MapView {
   const flagged = flaggedVisits(day, window, config);
-  const byId = new Map(flagged.map((f) => [f.evidence.visitId, f]));
-  const counts = dayCounts(day, flagged);
-  const status = buildingStatus(buildings.buildings, day, config.map.missedRadiusM);
-
-  const points: MapPoint[] = day.flatMap((e) => {
-    if (!isFiled(e) || e.lat === null || e.lng === null) return [];
-    const f = byId.get(e.visitId);
-    return [
-      {
-        shortId: shortId(e.visitId),
-        kind: e.kind,
-        time: localTime(timeOf(e), config.timezone),
-        lat: e.lat,
-        lng: e.lng,
-        flagged: Boolean(f),
-        critical: Boolean(f?.critical),
-      },
-    ];
-  });
-
+  const status = statusOf(day, buildings.buildings, config);
+  const values = { radiusM: config.map.missedRadiusM };
   return {
     day: dayKey,
-    counts,
-    targets: targetLines(counts, config),
-    revisit: revisitList(day, flagged, status, config),
-    live: liveItems(flagged, config),
+    doors: doorCards(day, flagged, config),
     map: {
       center: config.map.center,
       zoom: config.map.zoom,
-      points,
       buildings: {
         type: 'FeatureCollection',
         features: status.map((s) => ({
@@ -311,10 +319,11 @@ export function dayView(
       buildingsSource: buildings.source,
       missedBuildings: status.filter((s) => s.missed).length,
       radiusM: config.map.missedRadiusM,
+      routeWithinM: config.map.revisitWithinM,
       missedWording: {
-        words: fillWords(config.possiblyMissed.words, { radiusM: config.map.missedRadiusM }),
-        why: fillWords(config.possiblyMissed.why, { radiusM: config.map.missedRadiusM }),
-        later: fillWords(config.possiblyMissed.later, { radiusM: config.map.missedRadiusM }),
+        words: fillWords(config.possiblyMissed.words, values),
+        why: fillWords(config.possiblyMissed.why, values),
+        later: fillWords(config.possiblyMissed.later, values),
       },
     },
   };

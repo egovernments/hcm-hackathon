@@ -20,8 +20,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { WEB_ROOT } from '../paths';
 import { buildingsNow } from './buildings';
 import { loadSupervisorConfig, localDay } from './config';
-import { flaggedVisits } from './flags';
-import { dayView, liveItems } from './report';
+import { liveView, mapView } from './report';
 import { dayOf, evidenceOnDays } from './store';
 
 export const PASSCODE_HEADER = 'x-supervisor-passcode';
@@ -98,12 +97,8 @@ function liveHandler(_req: Request, res: Response): void {
   const config = loadSupervisorConfig();
   const day = today();
   const window = evidenceOnDays(daysBefore(day, config.rules.doorway_reused.lookbackDays!));
-  const flagged = flaggedVisits(
-    window.filter((e) => dayOf(e, config.timezone) === day),
-    window,
-    config,
-  );
-  res.json({ day, refreshSeconds: config.liveRefreshSeconds, items: liveItems(flagged, config) });
+  const onDay = window.filter((e) => dayOf(e, config.timezone) === day);
+  res.json(liveView(day, onDay, window, buildingsNow(config.map).buildings, config));
 }
 
 function dayHandler(req: Request, res: Response): void {
@@ -116,7 +111,7 @@ function dayHandler(req: Request, res: Response): void {
   const day = asked || today();
   const window = evidenceOnDays(daysBefore(day, config.rules.doorway_reused.lookbackDays!));
   const onDay = window.filter((e) => dayOf(e, config.timezone) === day);
-  res.json(dayView(day, onDay, window, buildingsNow(config.map), config));
+  res.json(mapView(day, onDay, window, buildingsNow(config.map), config));
 }
 
 /** Mount the page and the API. Call before the static handler, so a disabled page is a 404. */

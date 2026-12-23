@@ -3,9 +3,9 @@ import { test } from 'node:test';
 
 import type { Buildings } from './buildings';
 import { loadSupervisorConfig, type SupervisorConfig } from './config';
-import { flaggedVisits } from './flags';
-import { evidence, skip } from './fixtures.test-helpers';
-import { buildingStatus, dayCounts, dayView, liveItems, revisitList, targetLines } from './report';
+import { flaggedVisits, flagsFor } from './flags';
+import { child as kid, evidence, skip } from './fixtures.test-helpers';
+import { buildingStatus, doorCard, liveView, mapView, passedLines, revisitList } from './report';
 
 const config = loadSupervisorConfig();
 
@@ -38,7 +38,8 @@ const buildings: Buildings = {
   ],
 };
 
-const child = evidence().children[0]!;
+const child = kid();
+const flagsOf = (v: ReturnType<typeof evidence>) => flagsFor(v, [], config);
 const day = [
   evidence({ visitId: 'v-clean-1', children: [child, { ...child, index: 2, status: 'referred', referralReason: 'child_sick' }] }),
   evidence({ visitId: 'v-short-2', minutes: 1, lat: 12.9, startedAt: '2026-12-23T06:00:00.000Z' }),
@@ -48,45 +49,25 @@ const day = [
   evidence({ visitId: 'v-cancel', stage: 'analysed', lat: 12.95 }),
 ];
 
-test('counts: visits, new households, children dosed, referrals, skips, flags', () => {
-  const counts = dayCounts(day, flaggedVisits(day, day, config));
-  assert.deepEqual(counts, {
-    visits: 3,
-    households: 2,
-    childrenDosed: 2,
-    referrals: 1,
-    skips: 2,
-    flaggedVisits: 2,
-    flags: 2,
-    notFiled: 1,
-  });
-});
+const status = (list = day) => buildingStatus(buildings, list, 30, 60);
 
-test('targets: a min is met at or above, a max at or below, no target is null', () => {
-  const custom = structuredClone(config) as SupervisorConfig;
-  custom.dailyTargets = { visits: { min: 3 }, skips: { max: 1 } };
-  const counts = dayCounts(day, []);
-  const lines = Object.fromEntries(targetLines(counts, custom).map((l) => [l.key, l.met]));
-  assert.equal(lines['visits'], true);
-  assert.equal(lines['skips'], false);
-  assert.equal(lines['households'], null);
-});
-
-test('a building is missed with no door within 30 m', () => {
-  const status = buildingStatus(buildings, day, 30);
-  assert.deepEqual(status.map((s) => s.missed), [false, true, true]);
-  assert.equal(status[0]!.nearestM, 0);
-  assert.ok(status[1]!.nearestM! > 30 && status[1]!.nearestM! < 100);
-  assert.deepEqual(buildingStatus(buildings, [], 30).map((s) => [s.missed, s.nearestM]), [
-    [true, null],
-    [true, null],
-    [true, null],
+test('a building is possibly missed only near the route: no door within 30 m, one within 60 m', () => {
+  const s = status();
+  assert.deepEqual(s.map((b) => b.missed), [false, true, false], 'way/3 is far from every door');
+  assert.equal(s[0]!.nearestM, 0);
+  assert.ok(s[1]!.nearestM! > 30 && s[1]!.nearestM! <= 60);
+  assert.ok(s[2]!.nearestM! > 60);
+  // No doors that day: nothing is on a route, so nothing is shaded.
+  assert.deepEqual(status([]).map((b) => [b.missed, b.nearestM]), [
+    [false, null],
+    [false, null],
+    [false, null],
   ]);
 });
 
 test('the revisit list: flagged visits, then other skips, then missed buildings on the route', () => {
   const flagged = flaggedVisits(day, day, config);
-  const list = revisitList(day, flagged, buildingStatus(buildings, day, 30), config);
+  const list = revisitList(day, flagged, status(), config);
   assert.deepEqual(list.items, [
     {
       title: '11:30 · Visit v-short-',
@@ -118,31 +99,6 @@ test('the revisit list: flagged visits, then other skips, then missed buildings 
   assert.ok(!JSON.stringify(list).match(/Test|Child [A-Z]/), 'no names');
 });
 
-test('live items carry the worker phone only when config has one', () => {
-  const withPhone = structuredClone(config) as SupervisorConfig;
-  withPhone.workers = { 'worker-1': { phone: '+910000000000' } };
-  const flagged = flaggedVisits(day, day, config);
-  assert.equal(liveItems(flagged, config)[0]!.phone, null);
-  const item = liveItems(flagged, withPhone)[0]!;
-  assert.equal(item.phone, '+910000000000');
-  assert.equal(item.time, '11:30');
-  assert.equal(item.critical, true);
-});
-
-test('the day view puts filed doors on the map and marks missed buildings', () => {
-  const view = dayView('2026-12-23', day, day, { buildings, source: 'cached file' }, config);
-  assert.equal(view.map.points.length, 5, 'the cancelled visit is not a door');
-  assert.equal(view.map.missedBuildings, 2);
-  assert.deepEqual(view.map.buildings.features.map((f) => f.properties.missed), [false, true, true]);
-  assert.equal(view.map.buildingsSource, 'cached file');
-  assert.equal(view.live.length, 2);
-  assert.deepEqual(view.map.missedWording, {
-    words: 'No door was recorded within 30 m of this building.',
-    why: 'People may live here and have been missed.',
-    later: "Check whether it is a home; if so, add to tomorrow's route.",
-  });
-});
-
 test('the revisit list keeps the nearest missed buildings and points to the map for the rest', () => {
   const capped = structuredClone(config) as SupervisorConfig;
   capped.map.maxMissedOnRevisit = 1;
@@ -151,7 +107,76 @@ test('the revisit list keeps the nearest missed buildings and points to the map 
     features: [building('way/far', 12.9369, 77.6191), building('way/near', 12.93675, 77.6191)],
   };
   const doors = [evidence({ visitId: 'only' })];
-  const list = revisitList(doors, [], buildingStatus(many, doors, 30), capped);
+  const list = revisitList(doors, [], buildingStatus(many, doors, 30, 60), capped);
   assert.deepEqual(list.missed.buildings, [{ id: 'way/near', place: '12.93685, 77.61920' }]);
   assert.equal(list.missed.more, 1);
+});
+
+test('a door card: red, orange or green, the HCM household id, children by number and band', () => {
+  const critical = doorCard(evidence({ minutes: 1 }), flagsOf(evidence({ minutes: 1 })), config);
+  assert.equal(critical.status, 'critical');
+  assert.deepEqual(critical.passed, [], 'a flagged door does not say why it passed');
+  assert.equal(critical.hcmHouseholdId, 'hh-0001');
+  assert.deepEqual(critical.children, [{ number: 2, age: '12-59 months', status: 'delivered' }]);
+  assert.equal(doorCard(evidence({ accuracyM: 90 }), flagsOf(evidence({ accuracyM: 90 })), config).status, 'flagged');
+  const clean = doorCard(evidence(), [], config);
+  assert.equal(clean.status, 'clean');
+  assert.ok(!JSON.stringify([critical, clean]).match(/Test|Child [A-Z]/), 'no names');
+});
+
+test('a green card says why it passed, from the facts known', () => {
+  assert.deepEqual(passedLines(evidence(), config), [
+    'The visit took 5 min.',
+    'Someone in the family was heard answering.',
+    'A pack was seen or mentioned for every child dosed.',
+    'The location was accurate to 8 m.',
+  ]);
+  assert.deepEqual(
+    passedLines(evidence({ minutes: null, accuracyM: null, caregiverVoice: 'unknown', children: [kid({ status: 'absent' })] }), config),
+    ['Whether the family answered could not be told (no child under five).', 'No child was dosed, so no pack was due.'],
+  );
+  assert.deepEqual(passedLines(skip(), config), [
+    'The door was closed or nobody was home.',
+    'The worker said why the house was skipped.',
+  ]);
+});
+
+test('live: flagged doors only, critical first, with the revisit list', () => {
+  const view = liveView('2026-12-23', day, day, buildings, config);
+  assert.equal(view.refreshSeconds, 30);
+  assert.deepEqual(view.items.map((i) => [i.shortId, i.status]), [
+    ['v-short-', 'critical'],
+    ['s-noreas', 'flagged'],
+  ]);
+  assert.equal(view.items[0]!.time, '11:30');
+  assert.equal(view.items[0]!.phone, null);
+  assert.equal(view.revisit.items.length, 3);
+  const withPhone = structuredClone(config) as SupervisorConfig;
+  withPhone.workers = { 'worker-1': { phone: '+910000000000' } };
+  assert.equal(liveView('2026-12-23', day, day, buildings, withPhone).items[0]!.phone, '+910000000000');
+});
+
+test('map: every filed door with its card, and a shaded count that matches the headline', () => {
+  const view = mapView('2026-12-23', day, day, { buildings, source: 'cached file' }, config);
+  assert.equal(view.doors.length, 5, 'the cancelled visit is not a door');
+  assert.deepEqual(
+    view.doors.map((d) => [d.shortId, d.status]),
+    [
+      ['v-short-', 'critical'],
+      ['s-closed', 'clean'],
+      ['s-noreas', 'flagged'],
+      ['v-clean-', 'clean'],
+      ['v-revisi', 'clean'],
+    ],
+  );
+  const shaded = view.map.buildings.features.filter((f) => f.properties.missed).length;
+  assert.equal(view.map.missedBuildings, shaded);
+  assert.equal(shaded, 1);
+  assert.equal(view.map.routeWithinM, 60);
+  assert.equal(view.map.buildingsSource, 'cached file');
+  assert.deepEqual(view.map.missedWording, {
+    words: 'No door was recorded within 30 m of this building.',
+    why: 'People may live here and have been missed.',
+    later: "Check whether it is a home; if so, add to tomorrow's route.",
+  });
 });

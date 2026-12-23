@@ -42,7 +42,7 @@ test('a broken file is refused with the field named', () => {
     broken((c) => ((c['map'] as { fallbackGeoJson: string }).fallbackGeoJson = '../x.json')),
     /inside config/,
   );
-  assert.throws(broken((c) => (c['dailyTargets'] = { naps: { min: 1 } })), /naps/);
+  assert.throws(broken((c) => delete (c['passed'] as Record<string, unknown>)['gps']), /passed\.gps is empty/);
   const rule = (c: Record<string, unknown>, code: string) =>
     (c['rules'] as Record<string, Record<string, unknown>>)[code]!;
   assert.throws(broken((c) => (rule(c, 'wrong_pack')['later'] = ' ')), /rules\.wrong_pack\.later is empty/);
