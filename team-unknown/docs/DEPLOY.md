@@ -1,33 +1,21 @@
 # Deploying FieldWatch on the hackathon sandbox
 
-FieldWatch is two services in our team's space on the sandbox (`team-unknown`):
+FieldWatch is three services in our team's space on the sandbox (`team-unknown`):
 
 | Service | Folder | Command | Public address | Address from other services | Memory |
 |---|---|---|---|---|---|
 | `fieldwatch`: the engine (Spring Boot) | `../fieldwatch/` | `hack-deploy fieldwatch --mem 2Gi` | `https://fieldwatch-unknown.hack.digit.org` | `http://fieldwatch:8080` | 2 Gi |
+| `fieldwatch-agent`: the AI agent (Spring Boot), optional | `../fieldwatch-agent/` | `hack-deploy fieldwatch-agent` | Only the engine calls it, with a token | `http://fieldwatch-agent:8080` | 1 Gi |
 | `fieldwatch-ui`: the dashboard (React, served by nginx) | `../fieldwatch-ui/` | `hack-deploy fieldwatch-ui --mem 256Mi` | `https://fieldwatch-ui-unknown.hack.digit.org` | `http://fieldwatch-ui:8080` | 256 Mi |
 
 The dashboard's nginx passes `/api` and `/health` to `fieldwatch`, so the browser sees one address. nginx looks the
-engine up when it starts, so deploy `fieldwatch` first. The engine was called `fieldwatch-engine` before: see "Moving from the old name and the old database" below.
+engine up when it starts, so deploy `fieldwatch` first.
 
 **Where the data is.** The engine reads HCM's records through `DATABASE_URL` (read only) and keeps flags, the audit trail
 and rule versions in **a schema of its own in the same hackathon database**, with a team login that may write there
 (`FIELDWATCH_DB_URL`). The organisers have given us that login and the schema; ask the team for the values. Flags then
-survive a redeploy, and there is no database service of our own to run. All our migrations were tried there on 23 December
-and rolled back, so the schema is empty until the engine first starts on it.
-
-## Moving from the old name and the old database
-
-Do this once. The old and the new engine run side by side meanwhile, so the dashboard never goes dark.
-
-1. Put our schema's login in `~/fieldwatch-private/engine.env` (step 1 below). Keep `FIELDWATCH_SALT` as it is.
-2. Deploy the engine as `fieldwatch` (step 2) and wait until its `/fieldwatch/health` shows `"data":"ready"` (step 3).
-3. Deploy the dashboard with `--env FIELDWATCH_ENGINE_URL=http://fieldwatch:8080` (step 4) and sign in once.
-4. Change the engine's address in `SUBMISSION.md` (two places) to `fieldwatch-unknown.hack.digit.org`, through a pull request.
-5. Only when that is merged, remove the old `fieldwatch-engine` service. Keep the old `db` service until the team agrees to drop it.
-
-The new engine raises the day's flags again in our schema. Reviews made on the old engine stay in the old `db` service:
-to keep them, copy all its tables, `flyway_schema_history` included, into our schema before step 2.
+survive a redeploy, and there is no database service of our own to run. The engine
+makes and updates its tables there when it starts.
 
 ## What the sandbox gives a service, and what it does not
 
@@ -92,7 +80,31 @@ cd team-unknown/docs
    Check that the published password does not open `cm`.
    The demo supervisors are made when the day first loads, only if the `assignment` table is empty.
 
-4. **Deploy the dashboard** once the engine runs. Its image builds the site with `VITE_USE_MOCK=false`, so it calls the engine.
+4. **Set up the demo team**, once, when health says `"data":"ready"`. It picks 24 distributors with many kinds of flags, makes the
+   supervisors above them (`national_1`, `provincial_1`, `district_1` and `_2`, `facility_1` to `_6`), points `tester` to one of the health
+   facilities, and removes the flags about everybody else. Without this step the engine keeps one supervisor per ward and district, and every flag.
+
+   ```sh
+   (set -a; . ~/fieldwatch-private/engine.env
+    url=${FIELDWATCH_DB_URL#jdbc:}
+    PGPASSWORD=$FIELDWATCH_DB_PASSWORD PGSSLMODE=require psql -X -v ON_ERROR_STOP=1 -U "$FIELDWATCH_DB_USER" -d "${url%%\?*}" \
+      -f ../fieldwatch/src/main/resources/db/demo-team.sql)
+   ```
+
+   The supervisors sign in with the demo password. The script stops without a change when there is a team already, or when a supervisor
+   has worked on a flag.
+
+5. **Deploy the AI agent**, if you want AI. Do it after step 4, so only the team's flags are sent. Write `~/fieldwatch-private/agent.env` from
+   `../fieldwatch-agent/.env.example`: a new token for our state in `AGENT_TOKENS`, and the model. For Claude, the organisers must have approved
+   sending masked flags to Anthropic. Then add the address and the same token to `engine.env` and deploy the engine again:
+
+   ```sh
+   (cd ../fieldwatch-agent && hack-deploy fieldwatch-agent --env-file ~/fieldwatch-private/agent.env)
+   # engine.env: FIELDWATCH_AGENT_URL=http://fieldwatch-agent:8080, FIELDWATCH_AGENT_TOKEN=<the token>, FIELDWATCH_AI_ENABLED=true
+   (cd ../fieldwatch && hack-deploy fieldwatch --mem 2Gi --env-file ~/fieldwatch-private/engine.env)
+   ```
+
+6. **Deploy the dashboard** once the engine runs. Its image builds the site with `VITE_USE_MOCK=false`, so it calls the engine.
    It needs no secrets. Its one setting, `FIELDWATCH_ENGINE_URL`, is the engine's address inside the sandbox. The AI comment check stays off: a built site has no AI helper.
 
    ```sh
@@ -111,4 +123,4 @@ and the demo password must not be the published one. Repeat the checks of step 3
 
 ## Open problems
 
-1. **The engine does not use our own schema yet.** The login works, but the sandbox still keeps flags in the old `db` container, and they are lost if it restarts. "Moving from the old name and the old database" above fixes this.
+1. **The shared cluster can be full.** A new service then stays `NOT READY` in `hack-list` and has no log lines. It starts by itself when a place opens; only the organisers can make room. Deploy over a running service, never remove it first: another team may take its place.
