@@ -42,10 +42,10 @@ This plan replaces the staged plan in `../plan.md` and `../plan/` where they dif
 | Step | File | Content |
 |---|---|---|
 | 0.1 | `docs/DESIGN.md` | Done |
-| 0.2 | `docs/RULEBOOK.md` | Rules for security, data, API, config, LLM, mocks, tests, git and scoring; assumptions register |
-| 0.3 | `docs/SECURITY.md` | Threat model and privacy note |
-| 0.4 | `CLAUDE.md` here and in `hackathon/` | Pointer to the rulebook, top rules, new folder rows |
-| 0.5 | `plan/*.md`, `CHANGELOG.md` | One "superseded by DESIGN.md" line where a decision changed; changelog entry |
+| 0.2 | `docs/RULEBOOK.md` | Done. Rules for security, data, API, config, LLM, mocks, tests, git and scoring; assumptions register |
+| 0.3 | `docs/SECURITY.md` | Done. Threat model and privacy note |
+| 0.4 | `CLAUDE.md` here and in `hackathon/` | Done. Pointer to the rulebook, top rules, new folder rows |
+| 0.5 | `plan/*.md`, `CHANGELOG.md` | Done. One "superseded by DESIGN.md" line where a decision changed; changelog entry |
 
 ## Phase 1: contracts for the UI developer
 

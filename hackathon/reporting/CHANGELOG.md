@@ -4,6 +4,11 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Shared documents for the report service
+- `docs/RULEBOOK.md`: rules for security, data, API, configuration, LLM, mocks, tests, git and scoring, with the assumptions register.
+- `docs/SECURITY.md`: threat model and privacy note.
+- `CLAUDE.md` points to the rulebook; the older plan files say where the design replaces them.
+
 ### Generic report templates
 - `../hcm_report_templates.json` is now version 2.0: 10 generic base templates and the 19 known reports as presets that extend them, with shared libraries for columns, filters, value sets and datasets.
 - Area columns are one `boundary` column repeated per hierarchy level; derived figures are structured measures; templates carry access, output, schedule, delivery, alert and insight settings.
