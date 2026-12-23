@@ -1,6 +1,6 @@
 # What is new: before and after
 
-Seventeen additions to the calendar, each with an example. Names and numbers in the examples are made up.
+The additions to the calendar, each with an example. Names and numbers in the examples are made up.
 
 ## From HCM's own data
 
@@ -47,7 +47,7 @@ These work without HCM.
 
 ### 8. Untangle clashes
 - **Before:** the calendar listed clashes, and people worked out by hand what to move. *Moving one campaign often caused a new clash.*
-- **After:** one button suggests the fewest moves. *"Moving 1 campaign would bring the open clashes from 1 to 0. Net top-up: 28 Jan – 2 Feb → 5 Feb – 10 Feb (8 days later)."*
+- **After:** one button suggests a few moves. *"Moving 1 campaign would bring the open clashes from 1 to 0. Net top-up: 28 Jan – 2 Feb → 5 Feb – 10 Feb (8 days later)."*
 - **Where:** **Untangle clashes** on **Overlaps**. It only suggests: the owner saves the new dates, and others can send the suggestion.
 
 ### 9. No time to recover
@@ -152,6 +152,7 @@ These work without HCM.
 - **After:** it links its calendar once and chooses which events are campaigns. We read it every day. *It moves "Polio round" there, and the new dates are here the next day.*
 - **Private stays private:** meetings and other events are not published. A new event waits for an answer.
 - **For developers:** a page explains how another planning system can send its campaigns.
+- **Easy to find:** under the three ways to bring a plan are three small cards: the template, adding one campaign, and connecting your own system.
 - **Where:** **Import** at the top.
 
 ### 23. Get alerts for a district in one click
@@ -159,3 +160,33 @@ These work without HCM.
 - **After:** **Get alerts for Tumkur** works at once and says where the alerts go. The button then says **Alerts on**, and opens the list of districts, each with **Stop**.
 - **Fewer buttons:** with a confirmed email, **Get alerts** is no longer at the top. The list is in your organisation's window, under **District alerts**.
 - **Where:** a district's page. Without a confirmed email, also **Get alerts** at the top.
+
+### 24. A way back from every page
+- **Before:** clicking the icon or the name did nothing, and the guide for developers had its only way back at the very bottom.
+- **After:** the icon and the name open this month's calendar from any page and keep your filters. The guide has **Back to Import** at the top.
+- **Where:** the top left of every page, also the pages opened from emails.
+
+### 25. Safer advice, honest status and clear trust
+- **One voice on safety:** deworming with mass drug administration, malaria medicine with mass drug administration, and cholera with polio vaccine are no longer offered as "combine". The overlap says why and asks for a health expert.
+- **Running means running:** a planned campaign whose first day has come shows **Start not confirmed**. Its owner chooses **Yes, it has started**, and later **Yes, it has finished**.
+- **Not verified:** everyone sees this beside an organisation until a coordinator has checked who is behind the name. Coordinators do that under **Partner organisations**.
+- **About this calendar:** a page, linked where an organisation joins, says who looks after it, who sees what, what it costs and what the AI reads.
+
+### 26. Insights: what the last campaign teaches the next
+- **Each fact has one place:** clashes are under **Overlaps**, dates are on the **Calendar**, and **Insights** is only about results and what to learn from them.
+- **Before your next campaigns:** *"Chandrapuri: 61% reached last time. No transport on two days. This time: arrange transport before the campaign starts."* The same reminder is on the campaign itself.
+- **Places missed before:** one list, with who covers each place. One click adds a place to your coming campaign.
+- **How earlier campaigns went:** one table, for other organisations or your own: the result, what was difficult and what worked.
+- **Only what you can use:** a partner sees its own missed places and those that its coming campaigns can cover, and lessons of the same type or district. **Show all** opens the rest.
+- **All organisations together** (coordinators and visitors): people reached against target by type and district, weakest first, and what got in the way.
+- **How results get in:** after **Yes, it has finished**, the owner enters how many were planned and reached in each district, and what made it difficult.
+- **Private:** an organisation sees its own results, and coordinators see all. Others see sums without names, only where three organisations are in them.
+- **No AI:** fixed rules do this. The past results shown are sample data until organisations add their own.
+
+### 27. The next campaign does not repeat the mistake
+- **Before:** what one organisation learned stayed with it. *A polio campaign missed the brick kiln settlements, and the next one missed them again.*
+- **After:** while someone plans polio in that district, the form says which places were missed, what was difficult and what worked. One tick, **Will you cover them?**, adds the places to the new campaign.
+- **Nothing is forgotten:** a missed place stays open under **Insights** until a campaign takes it. When that campaign has finished, its owner says whether the places were reached. If not, they are open again.
+- **Sharing is a choice:** the owner decides whether to share a lesson, and whether to show its name. Others never see the numbers. Only verified organisations see lessons.
+- **Other types too:** a flooded road or the harvest touches every campaign, so difficulties of other types in the same district are shown as well.
+- **Where:** **Add campaign**, a campaign's window, and **Insights**.
