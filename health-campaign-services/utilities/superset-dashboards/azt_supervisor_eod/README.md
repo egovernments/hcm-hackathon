@@ -53,7 +53,11 @@ export CH_URL=https://<clickhouse>:8443 CH_USER=admin CH_PASSWORD=...
 python deploy_marts.py --apply        # create and fill the su_azt_* tables
 python deploy_marts.py --recreate     # after changing sql/: drop, recreate, fill
 python deploy_marts.py --write        # regenerate the pipeline's 95_supervisor_azt.sql
+python deploy_marts.py --freeze       # stop the hourly refresh, keep the tables (--apply undoes it)
 ```
+
+The AZT campaign is finished, so on the hackathon sandbox the views are frozen (`--freeze`): the tables
+keep the full history and the hourly gold refresh no longer rebuilds them.
 
 **2a. Build with the script** (recommended; it sets up roles, RLS and users too):
 

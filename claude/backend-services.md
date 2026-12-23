@@ -241,6 +241,8 @@ team's own sandbox stack, not through `health-campaign-devops`. Each folder has 
 - Frozen history: `hcm_analytics_deploy/freeze_history.py` (run once, by hand) keeps the gold rows of finished
   campaigns in `analytics_hist`, so the hourly gold views (now writing to `analytics_live`, as user `mart_live`
   with row policies) only recompute new campaigns. `analytics.dm_*` became views: history `UNION ALL` live.
+  The AZT dashboard tables `su_azt_*` are frozen whole (`deploy_marts.py --freeze` dropped their views; `--apply`
+  brings them back), so the hourly gold run refreshes only the 34 upstream live marts.
 - Load rules: every project of the tenant; other tables through their parent. A table is re-read only when its
   `pg_stat_user_tables` counters change. New campaigns bring activity only from `pg_reload_from` on.
 - Dashboard personas: role `AZT Campaign Manager` (all facilities), `AZT HF Supervisor` (own facility via
