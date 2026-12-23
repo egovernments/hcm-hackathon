@@ -9,4 +9,6 @@ node server.mjs                      # http://127.0.0.1:18595, needs Node 24; FI
 node --test test/*.test.mjs          # the calculation, its built-in faults and the wording
 ```
 
-The calculation is in `world.js`, `team.js`, `plan.js`, `round.js` and `many.js`; the other files in `public/js` draw the page. `server.mjs` uses two small files from `platform/engine/core/http`; the engine itself isn't in this copy.
+The calculation is in `world.js`, `team.js`, `plan.js`, `round.js` and `many.js`; the other files in `public/js` draw the page. The first design and what became of it: `docs/product/FIELD-SIMULATION.md`.
+
+`server.mjs` uses two small files from `platform/engine/core/http`; the engine itself isn't in this copy.
