@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 from app.adapters.db import migrate
 from app.adapters.db.models import Location, LocationLevel
 from app.adapters.db.session import make_session_factory, transaction
+from app.adapters.geo import PopulationGrid
 from app.adapters.hcm.boundary import StaticBoundarySource
 from app.adapters.storage import LocalFileStore
 from app.core.config import PROJECT_DIR, get_settings
@@ -33,6 +34,7 @@ from app.services.mapping.commands import confirm_sheet
 from app.services.mapping.propose import MappingTools, propose_plan
 from app.services.mapping.sheets import active_sheets
 from app.services.microplans.commands import create_microplan, get_microplan
+from app.services.outside_data.commands import collect
 from app.services.planning.build import build_plan
 from app.services.planning.commands import reopen_plan, set_assumption, set_override
 from app.services.planning.fixes import decide_and_fix
@@ -60,24 +62,37 @@ def title(text: str) -> None:
 
 
 class Demo:
-    def __init__(self, tools: MappingTools, places: BoundaryTools) -> None:
+    def __init__(
+        self,
+        tools: MappingTools,
+        places: BoundaryTools,
+        *,
+        file: Path = FIXTURES / "messy_microplan.csv",
+        boundary_code: str = "TST_DIST",
+        not_in_hcm: tuple[str, ...] = ("New Settlement",),
+    ) -> None:
         """L0 to L3: a plan whose sheet is confirmed and whose places are decided."""
         self.sessions, self.boundaries = tools.sessions, places.boundaries
+        self.grid: PopulationGrid | None = None  # L6 brings one
         with transaction(self.sessions) as db:
             sync_templates(db, tools.settings.profiles_dir)
             self.plan_id = create_microplan(
                 db,
                 name="LLIN 2026 – Test District",
                 campaign_template_id=active_templates(db)[0].id,
-                boundary_code="TST_DIST",
+                boundary_code=boundary_code,
                 tenant_id=tools.settings.hcm_tenant_id,
                 actor=USER,
                 boundaries=places.boundaries,
             ).id
-            data = (FIXTURES / "messy_microplan.csv").read_bytes()
-            name = "messy_microplan.csv"
             receive_file(
-                db, tools.store, tools.settings, self.plan_id, original_name=name, data=data, actor=USER
+                db,
+                tools.store,
+                tools.settings,
+                self.plan_id,
+                original_name=file.name,
+                data=file.read_bytes(),
+                actor=USER,
             )
         propose_plan(tools, self.plan_id, USER)
         with transaction(self.sessions) as db:
@@ -86,8 +101,10 @@ class Demo:
         match_places(places, self.plan_id, USER)
         with transaction(self.sessions) as db:
             view = places_view(db, get_microplan(db, self.plan_id), limit=100)
-            [unknown] = [p.match.id for p in view.places if p.match.name_in_file == "New Settlement"]
-        resolve_place(places, self.plan_id, unknown, None, USER)
+            unknown = [p.match.id for p in view.places if p.match.name_in_file in not_in_hcm]
+        assert len(unknown) == len(not_in_hcm), "a place of the sample file was not found"
+        for match_id in unknown:
+            resolve_place(places, self.plan_id, match_id, None, USER)
 
     def run[T](self, command: Callable[[Session], T]) -> T:
         with transaction(self.sessions) as db:
@@ -171,7 +188,11 @@ class Demo:
         self.show_sites()
 
     def build(self) -> None:
-        self.run(lambda db: build_plan(db, self.plan_id, USER))
+        self.run(
+            lambda db: build_plan(
+                db, self.plan_id, USER, outside=collect(db, self.plan_id, self.boundaries, self.grid)
+            )
+        )
         view = self.run(lambda db: plan_view(db, get_microplan(db, self.plan_id)))
         print(f"{view.status.value}: {view.places}")
         print("  " + ", ".join(f"{t.label} {t.value:,.0f}" for t in view.totals))

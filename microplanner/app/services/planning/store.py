@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Sequence
 from copy import copy
 from dataclasses import dataclass, field, fields
 from itertools import batched
@@ -26,6 +26,8 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import ARRAY, Insert
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import InstrumentedAttribute, Session
+from sqlalchemy.sql.selectable import TableValuedAlias
+from sqlalchemy.types import TypeEngine
 
 from app.adapters.db.models import Location, LocationLevel, LocationValue
 from app.services.calculation.numbers import PlanValue, Values, calculate, clear_calculated, sums_for
@@ -39,6 +41,12 @@ _COLUMNS = [f.name for f in fields(PlanValue)]
 def one_of(ids: Iterable[str]) -> CollectionAggregate[Any]:
     """``column == one_of(ids)``: one parameter, however many ids (IN has one for each, 65,535 at most)."""
     return any_(literal(list(ids), ARRAY(Text)))
+
+
+def as_table(**columns: tuple[TypeEngine[Any], Sequence[Any]]) -> TableValuedAlias:
+    """Values as a table of the query: one parameter per column, however many rows."""
+    arrays = [literal(values, ARRAY(type_)) for type_, values in columns.values()]
+    return func.unnest(*arrays).table_valued(*columns).render_derived()
 
 
 def write_rows(session: Session, stmt: Insert, rows: Iterable[dict[str, Any]]) -> None:

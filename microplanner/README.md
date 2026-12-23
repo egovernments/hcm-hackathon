@@ -10,7 +10,8 @@ Turns messy microplanning spreadsheets into a clean, explained, reviewable micro
 
 ## Quickstart
 
-Needs Docker (for Postgres + PostGIS) and [uv](https://docs.astral.sh/uv/).
+Needs Docker (for Postgres + PostGIS) and [uv](https://docs.astral.sh/uv/). On a minimal Linux image (`-slim`), also
+`apt-get install libexpat1`: the library that reads WorldPop's grid needs it.
 
 ```bash
 cd microplanner
@@ -21,7 +22,7 @@ docker compose up -d db          # Postgres + PostGIS on localhost:5433
 uv run alembic upgrade head      # create the tables
 
 uv run pytest                    # uses its own database, microplanner_test
-uv run python scripts/demo_L5.py # the current layer's demo (its own database, microplanner_demo)
+uv run python scripts/demo_L8.py # the current layer's demo (its own database, microplanner_demo)
 
 uv run uvicorn app.api.main:app --reload   # http://localhost:8000/docs
 ```
@@ -78,6 +79,19 @@ curl -X PATCH -H "X-User-Id: u_91c2" -H "Content-Type: application/json" \
     -d '{"served_by_id": "<site id>", "reason": "Closer"}' $API/plan/locations/<village id>
 ```
 
+Compare the plan with last campaign's households: a CSV file with `boundary_code`, `latitude`, `longitude` and
+`people`. Villages that are missing or far off become issues, and accepting one corrects the plan. With WorldPop's
+GeoTIFF of the country on the server (`MP_WORLDPOP_FILE` and `MP_WORLDPOP_YEAR`, from
+[worldpop.org](https://www.worldpop.org)), the totals of the health areas are checked too.
+
+```bash
+curl -H "X-User-Id: u_91c2" -F "file=@tests/fixtures/golden_set.csv" -F "label=LLIN 2025 (synthetic)" \
+    -F "data_year=2025" $API/reference-datasets/golden-set
+curl $API/comparison                                            # every source next to our numbers
+```
+
+`scripts/demo_L6_score.py` plants errors in an invented district and counts how many the comparison finds.
+
 Finalise when nothing blocking is open. The answer says which of the nine checks failed, or lists the files.
 
 ```bash
@@ -86,6 +100,18 @@ curl -OJ $API/outputs/<output id>/file                          # the package (J
 curl -X POST -H "X-User-Id: u_91c2" -H "Content-Type: application/json" \
     -d '{"reason": "Two villages were counted again"}' $API/reopen-review   # change it; makes version 2
 ```
+
+Put the targets of a final plan into HCM's campaign file: download the file from HCM's admin console, look at the
+preview, fill it, and upload the result to HCM. Only the target cells change. The file is not kept on our side,
+because it also has the campaign's users.
+
+```bash
+curl -H "X-User-Id: u_91c2" -F "file=@campaign.xlsx" $API/hcm-export/preview   # what goes where, what is left out
+curl -OJ -H "X-User-Id: u_91c2" -F "file=@campaign.xlsx" $API/hcm-export       # the filled file
+# A column is suggested wrongly? Add: -F 'columns={"HCM_ADMIN_CONSOLE_TARGET": "target.households"}'
+```
+
+`scripts/demo_L8.py --file campaign.xlsx` shows the target columns of a real file and nothing else of it.
 
 HCM is reached at `MP_HCM_BASE_URL` (see `.env.example`). Without a running HCM, use the demo or the tests: they
 read the sample tree in `tests/fixtures/boundaries.json`.

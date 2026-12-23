@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 from fastapi.testclient import TestClient
@@ -15,6 +16,7 @@ from tests.screen import Screen, map_messy
 from tests.workbooks import Rows, xlsx
 
 Json = dict[str, Any]
+FIXTURES = Path(__file__).parent / "fixtures"
 HEADER = ["Health Area", "Site", "Village", "Population"]
 
 
@@ -126,6 +128,37 @@ class Plan:
     def names(self, **params: Any) -> list[str]:
         return [p["name"] for p in self.places(limit=500, **params)]
 
+    # -------------------------------------------------------- outside data
+    def post_golden(
+        self, data: bytes, *, label: str = "LLIN 2025", year: Any = 2025, name: str = "g.csv"
+    ) -> Any:
+        return self.client.post(
+            f"{self.url}/reference-datasets/golden-set",
+            files={"file": (name, data)},
+            data={"label": label, "data_year": str(year)},
+            headers=ME,
+        )
+
+    def golden(self, data: bytes | None = None, **form: Any) -> Json:
+        """The households of the last campaign; without ``data`` those of the story."""
+        response = self.post_golden(data or (FIXTURES / "golden_set.csv").read_bytes(), **form)
+        assert response.status_code == 201, response.text
+        return dict(response.json())
+
+    def remove_golden(self) -> Any:
+        return self.client.delete(f"{self.url}/reference-datasets/golden-set", headers=ME)
+
+    def datasets(self) -> dict[str, Json]:
+        return {d["source"]: d for d in self._ok(self.client.get(f"{self.url}/reference-datasets"))}
+
+    def comparison(self, **params: Any) -> list[Json]:
+        return list(self._ok(self.client.get(f"{self.url}/comparison", params=params)))
+
+    def gaps(self, source: str) -> dict[str, tuple[float, float | None]]:
+        """HCM's name of the place -> the number of the source, and how far ours is off."""
+        rows = self.comparison(source=source, limit=500)
+        return {r["boundary_name"]: (r["value"], r["gap_percent"]) for r in rows}
+
     # -------------------------------------------------------- the end
     def finalise(self) -> Json:
         return dict(self._ok(self.client.post(f"{self.url}/finalise", headers=ME)))
@@ -185,7 +218,7 @@ class Plan:
         fix: Json | None,
         severity: IssueSeverity = IssueSeverity.WARNING,
     ) -> Json:
-        """An issue as L6 will raise it."""
+        """An issue with this fix, whatever would raise it."""
         new = NewIssue(IssueType.PROBLEM, severity, rule, f"About {rule}", rule, suggested_fix=fix)
         with sessions() as db:
             raise_issue(db, self.plan_id, new)
@@ -194,3 +227,21 @@ class Plan:
 
     def log(self) -> list[Json]:
         return list(self._ok(self.client.get(f"{self.url}/change-log")))
+
+
+def final_story(client: TestClient, plan_id: str, session_factory: sessionmaker[Session]) -> Plan:
+    """The story, final: Kalgoa 1 counted again, and the missing village added by a decision."""
+    story = Plan(client, plan_id).story()
+    story.build()
+    story.override("Kalgoa 1", "population", 1040, "Golden set is more recent")
+    fix = {
+        "command": "add_settlement",
+        "name": "Tikem Sud",
+        "health_area_id": story.place("HA Beta")["id"],
+        "served_by_id": story.place("Site Beta 1")["id"],
+        "population": 470,
+        "boundary_code": "TST_B_V3",
+    }
+    story.decide(story.suggest(session_factory, "missing_from_file", fix, IssueSeverity.BLOCKING), "accepted")
+    assert story.failed() == []
+    return story

@@ -5,6 +5,8 @@ L1: ``uploaded_file``, ``file_sheet`` (Ch 2), ``sheet_row`` (Ch 3).
 L2: ``column_mapping`` (Ch 4), ``value_mapping`` (Ch 5).
 L3: ``boundary_match`` (Ch 6).
 L4: ``location`` (Ch 7), ``location_value`` (Ch 8), ``plan_assumption`` (Ch 9).
+L5: ``integrity_check``, ``microplan_output`` (Ch 13).
+L6: ``reference_dataset``, ``reference_point``, ``reference_value`` (Ch 10).
 Later layers add their own tables in their own migration.
 """
 
@@ -16,9 +18,11 @@ from typing import Any
 
 from geoalchemy2 import Geometry
 from sqlalchemy import (
+    BigInteger,
     CheckConstraint,
     Computed,
     ForeignKey,
+    Identity,
     Index,
     Numeric,
     Text,
@@ -59,7 +63,14 @@ class MicroplanStatus(StrEnum):
     FINAL = "final"
 
 
-DEFAULT_REFERENCE_SOURCES = ["hcm_golden_set", "worldpop"]
+class ReferenceSource(StrEnum):
+    """An outside source the plan is compared with (Ch 10)."""
+
+    GOLDEN_SET = "hcm_golden_set"
+    WORLDPOP = "worldpop"
+
+
+DEFAULT_REFERENCE_SOURCES = [source.value for source in ReferenceSource]
 
 
 class Microplan(Base):
@@ -474,6 +485,70 @@ class PlanAssumption(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
+# ---------------------------------------------------------------- Ch 10
+class ReferenceDataset(Base):
+    """One outside source of one plan. Loading it again replaces it."""
+
+    __tablename__ = "reference_dataset"
+    __table_args__ = (UniqueConstraint("microplan_id", "source"),)
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True, default=lambda: row_id("ds"))
+    microplan_id: Mapped[str] = mapped_column(ForeignKey("microplan.id", ondelete="CASCADE"))
+    source: Mapped[ReferenceSource] = mapped_column(text_enum(ReferenceSource, "source"))
+    label: Mapped[str] = mapped_column(Text)
+    data_year: Mapped[int]
+    record_count: Mapped[int]  # households, or grid squares with people
+    # Rows of the file that were not used, by reason.
+    skipped: Mapped[dict[str, Any]] = mapped_column(default=dict, server_default=text("'{}'::jsonb"))
+    sha256: Mapped[str] = mapped_column(Text)  # of the file it came from; a household file is not kept
+    licence: Mapped[str | None] = mapped_column(Text)
+    loaded_by: Mapped[str] = mapped_column(Text)  # HCM user id, or the engine
+    loaded_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class ReferencePoint(Base):
+    """One registered household: how many people, where. Nothing that says who they are (D8)."""
+
+    __tablename__ = "reference_point"
+    __table_args__ = (CheckConstraint("people > 0", name="has_people"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    reference_dataset_id: Mapped[str] = mapped_column(
+        ForeignKey("reference_dataset.id", ondelete="CASCADE"), index=True
+    )
+    boundary_code: Mapped[str] = mapped_column(Text)  # where HCM registered it
+    people: Mapped[int]
+    point: Mapped[Any | None] = mapped_column(
+        Geometry("POINT", srid=4326, spatial_index=False)
+    )  # rounded to about 100 m
+
+
+class ReferenceValue(Base):
+    """One source's number for one HCM boundary, next to ours."""
+
+    __tablename__ = "reference_value"
+    __table_args__ = (UniqueConstraint("reference_dataset_id", "boundary_code", "field"),)
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True, default=lambda: row_id("rv"))
+    microplan_id: Mapped[str] = mapped_column(ForeignKey("microplan.id", ondelete="CASCADE"), index=True)
+    reference_dataset_id: Mapped[str] = mapped_column(ForeignKey("reference_dataset.id", ondelete="CASCADE"))
+    boundary_code: Mapped[str] = mapped_column(Text)
+    boundary_name: Mapped[str] = mapped_column(Text)
+    parent_code: Mapped[str | None] = mapped_column(Text)  # a village: its health area
+    # The same place in the plan. Empty: the plan does not have it.
+    location_id: Mapped[str | None] = mapped_column(
+        ForeignKey("location.id", ondelete="SET NULL"), index=True
+    )
+    field: Mapped[str] = mapped_column(Text)
+    value: Mapped[float] = mapped_column(Numeric(asdecimal=False))
+    method: Mapped[str] = mapped_column(Text)
+    detail: Mapped[dict[str, Any]] = mapped_column(default=dict, server_default=text("'{}'::jsonb"))
+    gap_percent: Mapped[float | None] = mapped_column(Numeric(asdecimal=False))  # (value - ours) / ours
+    # The middle of its households.
+    point: Mapped[Any | None] = mapped_column(Geometry("POINT", srid=4326, spatial_index=False))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
 # ---------------------------------------------------------------- Ch 11
 class IssueType(StrEnum):
     PROBLEM = "problem"
@@ -568,7 +643,7 @@ class IntegrityCheck(Base):
 class OutputFormat(StrEnum):
     PACKAGE_JSON = "package_json"
     XLSX = "xlsx"
-    HCM_EXPORT = "hcm_export"  # L8
+    HCM_EXPORT = "hcm_export"  # not used: HCM's file has personal data and is never stored (Ch 13.3)
 
 
 class MicroplanOutput(Base):

@@ -14,7 +14,8 @@
 > | L3 Boundaries | Ch 6 `boundary_match` (and `microplan.level_map`) | built |
 > | L4 Plan | Ch 7 `location` · Ch 8 `location_value` · Ch 9 `plan_assumption` | built |
 > | L5 Review + output | Ch 13 `integrity_check`, `microplan_output` (and editing an issue's fix, adding and moving places) | built |
-> | L6 Outside data | Ch 10 `reference_dataset`, `reference_point`, `reference_value` | |
+> | L6 Outside data | Ch 10 `reference_dataset`, `reference_point`, `reference_value` (without buildings, 10.9) | built |
+> | L8 HCM export | no table: Ch 13.3 fills HCM's own campaign file | built |
 >
 > The same example runs through every chapter: the village **Kalgoa 1** in **HA Alpha**.
 
@@ -34,7 +35,7 @@ This chapter lists them, so later chapters can point back to them.
 | **HCM boundary tree** (District > Health Area > Village, with codes) | HCM boundary service (a test copy is in `tests/fixtures/boundaries.json`) | No. HCM owns it. We read it and never copy the whole tree. We only store the codes we matched to (Chapter 6). |
 | **Campaign template** (fields, formulas, default rates for an LLIN campaign) | Written as `app/profiles/llin_mass_campaign.json` in the repo | **Yes, as a copy.** When the service starts, each template file is loaded into the `campaign_template` table (Chapter 1). Plans then point to a template row. |
 | **Uploaded file bytes** (the actual .xlsx / .csv) | File storage on disk (later object storage) | Databases are bad at big binary files. The DB keeps the file's details and a fingerprint (Chapter 2). |
-| **Raw outside data** (Google / Microsoft building files, WorldPop raster, golden-set export) | Downloaded files, pre-cut to our district | These are millions of rows. We load only the part that covers our district (Chapter 10). |
+| **Raw outside data** (WorldPop raster, golden-set export; later Google building files) | WorldPop: a file on the server. Golden set: uploaded, read, not kept | These are millions of rows. We read only the part around our villages and keep households of our area only (Chapter 10). |
 
 ### 0.2 Our example: what the user brings
 
@@ -178,6 +179,7 @@ The JSON file in the repo stays the place where a template is **written** (revie
 | `formulas` | households, nets, bales, teams, days, trips | Ch 8 |
 | `lookups` | Tables like vehicle → bales per trip | Ch 8 |
 | `measures` / `suggestion_rules` | Output fields and transport suggestions | Ch 11, 13 |
+| `hcm_target_columns` | Which measure goes into which target column of HCM's campaign file (version 5 and later) | Ch 13.3 |
 
 It's kept as one `jsonb` column rather than split into tables, because nothing in the database queries inside it. The engine reads it as a whole.
 
@@ -1660,38 +1662,42 @@ WHERE microplan_id = 'mp_7f3a' AND value <> default_value;
 
 **New tables: `reference_dataset`, `reference_point`, `reference_value` · Tables so far: 14**
 
-> **Status: designed, not built.** In the code, the `compare_sources` step is a stub that returns nothing. For the hackathon the golden set is **synthetic**, with planted gaps (D9).
+> **Status: built (L6), except the buildings.** The parts about buildings (10.9 and the rows marked L7) are designed, not built. For the hackathon the golden set is **synthetic**, with planted gaps (D9).
 
 ### 10.1 Three sources, three jobs
 
 | Source | What it is | Its job | Level | On? |
 |---|---|---|---|---|
-| **HCM golden set** | Last campaign's registered households: people, GPS point, HCM boundary code | **Check village numbers.** The only source that may suggest a corrected population, because it counted real people | Village | ✅ Always (when available) |
-| **WorldPop** | Estimated people per ~100 m grid square (a model built from the census) | **Check totals**: is a health area's sum plausible? Too rough for one small village | Health area, district | ✅ Always |
-| **Google Open Buildings** | Every rooftop seen in satellite images. No people, no names | **Smart suggestions**: inhabited places the plan misses, sites that reach few people, where to add a booth | Clusters, sites | ⚙ **Switch**: only when `microplan.reference_sources` includes it |
+| **HCM golden set** | Last campaign's registered households: people, GPS point, HCM boundary code | **Check village numbers.** The only source that may suggest a corrected population, because it counted real people | Village | ✅ When the user loads it |
+| **WorldPop** | Estimated people per ~100 m grid square (a model built from the census) | **Check totals**: is a health area's sum plausible? Too rough for one small village | Health area, district | ✅ When its file is on the server (`MP_WORLDPOP_FILE`) |
+| **Google Open Buildings** (L7) | Every rooftop seen in satellite images. No people, no names | **Smart suggestions**: inhabited places the plan misses, sites that reach few people, where to add a booth | Clusters, sites | ⚙ **Switch**: only when `microplan.reference_sources` includes it |
 
-The switch: `microplan.reference_sources` (Ch 1). The default is `{hcm_golden_set, worldpop}`. Adding `google_open_buildings` downloads the buildings for the plan's area and turns on the suggestions in 10.9. Microsoft's buildings could be added the same way later; the hackathon uses Google only.
+The switch: `microplan.reference_sources` (Ch 1). The default is `{hcm_golden_set, worldpop}`. In L7, adding `google_open_buildings` turns on the suggestions in 10.9.
 
 ### 10.2 What happens
 
-1. **Load once, before the run.** Each source is cut to the plan's area (DuckDB reads the big global files and keeps only the district's box) and stored in PostGIS. No live calls while planning.
-2. **Place our villages.** Our file has no coordinates, so a village's point is the centre of its golden-set households. This fills `location.point` with `point_source = golden_set` (Ch 7).
-3. **Golden set → each village.** Add up the people registered in the village's boundary code.
-4. **WorldPop → each health area and the district.** Add up the grid squares inside the area (or near its villages, if the area has no shape).
-5. **Compare.** **Gap % = (source − ours) ÷ ours**, where "ours" is `location_value.final_value` (Ch 8).
-   - Golden-set gap above 15% → an issue **with a suggested fix** (Ch 11).
+1. **The user loads the golden set** as a CSV file, before or after the build. Four columns are read: boundary code, latitude, longitude, people. Every other column is ignored, positions are rounded to about 100 m, and the file itself is not kept (D8). Households outside the plan's area are counted and skipped. (Later, L8: a live call to HCM's household service instead of the file.)
+2. **Place our villages.** Our file has no coordinates, so a village's point is the middle (the median) of its golden-set households. This fills an empty `location.point`, with `point_source = golden_set` (Ch 7). A point from the file or a user is never replaced.
+3. **Golden set → each HCM village.** Add up the people registered in the village's boundary code or below it. Also for villages the plan does not have.
+4. **WorldPop → each health area and the plan.** Add up the grid squares within 2 km of a village. HCM gives us no shapes of areas, so a square belongs to its nearest village, and through it to one health area. Villages of the golden set that the plan misses take part too: otherwise their people would vanish from both sides.
+5. **Compare.** **Gap % = (source − ours) ÷ ours**, where "ours" is `location_value.final_value` (Ch 8). Our side is compared again after every change to the plan; the source's own numbers are worked out by the build, and when the golden set is loaded or taken out.
+   - Golden-set gap above 15% → a **warning**. Only a **higher** number comes with a fix: the last campaign may have missed people, but it invented none.
    - WorldPop gap above 15% → an **information** issue, with no fix: *"look again at this area"*.
-6. **Only if buildings are switched on:** the suggestions in 10.9.
+6. **Only if buildings are switched on (L7):** the suggestions in 10.9.
+
+The numbers are not adjusted for growth: the message names the year of the data, and the user knows the district. The limits are settings: `MP_SOURCE_GAP_PERCENT` (15), `MP_WORLDPOP_RADIUS_KM` (2), `MP_MIN_SHARE_ON_MAP` (0.7, see 10.10).
 
 ### 10.3 Why we need these tables
 
 | Table | One row = | Why |
 |---|---|---|
-| `reference_dataset` | One source loaded for this plan | What we compared against: which data, which year, how trusted |
-| `reference_point` | One golden-set household, one WorldPop grid square, or one building | The raw evidence everything is counted from |
-| `reference_value` | One source's number for one of our places | The comparison: (place, source, field) → value and gap |
+| `reference_dataset` | One source loaded for this plan | What we compared against: which data, which year, which file |
+| `reference_point` | One golden-set household | The raw evidence a village's number is counted from |
+| `reference_value` | One source's number for one HCM place | The comparison: (place, source, field) → value and gap |
 
-The summary of a comparison (baseline, all sources side by side) is stored on the `issue` it raises (Ch 11). No gap means no issue: `reference_value` alone shows the agreement.
+WorldPop's squares are **not** copied into the database: the sums, the number of squares and the fingerprint of the file are enough to repeat the count.
+
+The summary of a comparison (their number, our number, the gap) is stored on the `issue` it raises (Ch 11). No gap means no issue: `reference_value` alone shows the agreement.
 
 ---
 
@@ -1701,22 +1707,22 @@ The summary of a comparison (baseline, all sources side by side) is stored on th
 |---|---|---|---|
 | `id` | text | `ds_gold` | |
 | `microplan_id` | → `microplan.id` | mp_7f3a | |
-| `source` | enum | `hcm_golden_set` | `hcm_golden_set` / `worldpop` / `google_open_buildings` (later `microsoft_buildings`) |
-| `label` | text | LLIN 2025 registrations (synthetic) | |
-| `data_year` | int | 2025 | Older data can be adjusted by a growth rate |
-| `area` | geometry | *(the district's box)* | What was cut out |
-| `file_path` | text | refdata/mp_7f3a/golden.parquet | The downloaded file, kept as proof |
-| `record_count` | int | 1 150 | Points loaded |
-| `trust_rank` | int | 1 | 1 = best: golden set 1, WorldPop 2 |
-| `licence` | text | | e.g. CC BY 4.0 for Google Open Buildings |
-| `status` | enum | `loaded` | `loading` / `loaded` / `failed` |
+| `source` | enum | `hcm_golden_set` | `hcm_golden_set` / `worldpop` (L7: `google_open_buildings`) |
+| `label` | text | LLIN 2025 registrations (synthetic) | What the user calls it |
+| `data_year` | int | 2025 | Shown in every message |
+| `record_count` | int | 924 | Households, or grid squares with people |
+| `skipped` | jsonb | `{"not_in_the_area_of_the_plan": 12}` | Rows of the file that were not used, by reason |
+| `sha256` | text | `9c1f…a2` | Fingerprint of the file it came from |
+| `licence` | text | CC BY 4.0 | WorldPop must be named where its numbers are used, so the package lists it (Ch 13) |
+| `loaded_by` | text | u_91c2 | HCM user id, or `engine` for WorldPop |
 | `loaded_at` | timestamp | | |
 
-| id | source | label | data_year | record_count | trust_rank |
+**Unique:** (`microplan_id`, `source`). Loading a source again replaces it; the change log keeps the label and fingerprint of the old one.
+
+| id | source | label | data_year | record_count | loaded_by |
 |---|---|---|---|---|---|
-| ds_gold | hcm_golden_set | LLIN 2025 registrations (synthetic) | 2025 | 1 150 households | 1 |
-| ds_wpop | worldpop | WorldPop 100 m | 2025 | 3 900 grid squares | 2 |
-| ds_goog | google_open_buildings | Open Buildings *(only when switched on)* | 2023 | 1 410 buildings | — |
+| ds_gold | hcm_golden_set | LLIN 2025 registrations (synthetic) | 2025 | 924 households | u_91c2 |
+| ds_wpop | worldpop | WorldPop | 2025 | 186 grid squares | engine |
 
 ---
 
@@ -1724,27 +1730,20 @@ The summary of a comparison (baseline, all sources side by side) is stored on th
 
 | Column | Type | Example | Meaning |
 |---|---|---|---|
-| `id` | text | `rp_00017` | |
-| `microplan_id` | → `microplan.id` | mp_7f3a | |
+| `id` | bigint | 17 | |
 | `reference_dataset_id` | → `reference_dataset.id` | ds_gold | |
-| `kind` | enum | `household` | `household` / `grid_cell` / `building` |
-| `point` | geometry | POINT(… …) | Its position (a grid square is stored as its centre) |
-| `boundary_code` | text | TST_A_V1 | Golden set only: where HCM registered it |
-| `people` | numeric | 5 | Households: people registered. Grid squares: WorldPop's estimate. Buildings: empty |
-| `area_m2` | numeric | | Buildings only: roof size (tiny ones are ignored) |
-| `location_id` | → `location.id` | loc_kal1 | The place it is counted for: by boundary code (golden set), by area (grid squares), nearest village within 2 km (buildings) |
-| `distance_m` | numeric | | Buildings only: distance to that village |
-| `cluster_id` | text | | Buildings far from every village: which cluster (10.9) |
+| `boundary_code` | text | TST_A_V1 | Where HCM registered it |
+| `people` | int | 5 | People registered, 1 to 1 000 |
+| `point` | geometry | POINT(15.2 10.1) | Rounded to 3 decimals (about 100 m). Empty: HCM had no position; its people still count |
 
-| id | dataset | kind | boundary_code | people | location_id | cluster_id |
-|---|---|---|---|---|---|---|
-| rp_00017 | ds_gold | household | TST_A_V1 | 5 | loc_kal1 | |
-| rp_00018 | ds_gold | household | TST_A_V1 | 4 | loc_kal1 | |
-| rp_40211 | ds_wpop | grid_cell | | 85.3 | loc_ha_a | |
-| rp_20311 | ds_goog | building | | | loc_kal1 | |
-| rp_29007 | ds_goog | building | | | *(none: 3.2 km from any village)* | **cl_1** |
+| id | dataset | boundary_code | people | point |
+|---|---|---|---|---|
+| 17 | ds_gold | TST_A_V1 | 5 | 15.2, 10.1 |
+| 18 | ds_gold | TST_A_V1 | 4 | 15.203, 10.098 |
 
-There are no personal fields: a golden-set household is a point, a code and a head-count. No names (D8).
+There are no personal fields: a golden-set household is a point, a code and a head-count. No names, and no id that leads back to HCM (D8).
+
+L7 adds what buildings need (roof size, nearest village, cluster).
 
 ---
 
@@ -1754,16 +1753,19 @@ There are no personal fields: a golden-set household is a point, a code and a he
 |---|---|---|---|
 | `id` | text | `rv_01` | |
 | `microplan_id` | → `microplan.id` | mp_7f3a | |
-| `location_id` | → `location.id` | loc_kal1 | A village (golden set) or an area (WorldPop) |
 | `reference_dataset_id` | → `reference_dataset.id` | ds_gold | |
+| `boundary_code` / `boundary_name` | text | TST_A_V1 / Kalgoa 1 | The place in HCM: a village (golden set), a health area or the plan's area (WorldPop) |
+| `parent_code` | text | TST_HA_A | A village: its health area |
+| `location_id` | → `location.id` | loc_kal1 | The same place in the plan. **Empty: the plan does not have it** |
 | `field` | text | population | Same field names as Ch 8 |
 | `value` | numeric | 1040 | The source's number |
 | `method` | text | sum of registered households | How it was worked out |
-| `detail` | jsonb | `{"households": 208}` | The inputs, so it can be checked |
-| `gap_percent` | numeric | +15.6 | (value − our final value) ÷ our final value |
+| `detail` | jsonb | `{"households": 208, "health_area": "HA Alpha"}` | The inputs, so it can be checked |
+| `gap_percent` | numeric | +15.6 | (value − our final value) ÷ our final value. Empty: can't be compared |
+| `point` | geometry | | A village: the middle of its households |
 | `created_at` | timestamp | | |
 
-**Unique:** (`location_id`, `reference_dataset_id`, `field`).
+**Unique:** (`reference_dataset_id`, `boundary_code`, `field`). The key is the HCM code, not the location: a village the plan misses has a number too.
 
 ---
 
@@ -1776,23 +1778,28 @@ There are no personal fields: a golden-set household is a point, a code and a he
 | rv_03 | Dembe | 600 | 590 | 118 households | −1.7% | OK |
 | rv_04 | Mouroum | 1 200 | 1 230 | 246 households | +2.5% | OK |
 | rv_05 | Tikem Nord | 450 | 440 | 88 households | −2.2% | OK |
+| rv_06 | *(none)*: **Tikem Sud** | | **470** | 95 households | | **Blocking issue with a fix**: add the village |
 | — | New Settlement | 300 | *(not in HCM)* | | | Nothing to compare |
 
-The issue reads: *"Kalgoa 1: the file says 900, the last campaign registered 1 040 (+15.6%). **Suggested fix:** set population to 1 040."* If the user accepts, Kalgoa 1's population gets `user_value = 1040` (Ch 8) and everything that depends on it is recalculated.
+The issue reads: *"Kalgoa 1: 900 people in the plan, 1,040 registered in 2025 (+15.6%). Accept to use 1,040."* If the user accepts, Kalgoa 1's population gets `user_value = 1040` (Ch 8) and everything that depends on it is recalculated.
 
-**A village HCM knows but the file doesn't:** `TST_B_V3` Tikem Sud matched no file row (Ch 6), but the golden set registered **95 households (470 people)** there. That's an issue: *"Tikem Sud was covered in the last campaign (470 people) but is missing from your file."*
+If the golden set is **lower** by more than 15%, there is a warning without a fix: *"The last campaign may have missed people, so check the village before you lower the number."*
+
+**A village HCM knows but the file doesn't:** `TST_B_V3` Tikem Sud matched no file row (Ch 6), but the golden set registered 470 people there: *"Tikem Sud (HA Beta): 470 people registered in 2025, but the plan does not have it. Accept to add it, served by Site Beta 1."* The site is the one that serves the nearest village of the same health area. The message goes on with the villages of that area HCM doesn't know (*"First make sure that it is not one of these: New Settlement"*), because the same village under another name would be planned twice.
+
+**A whole health area is missing:** the plan has nothing from it, probably because its file was not uploaded. One warning for the area, not one blocking issue per village.
 
 ### 10.8 Worked example B: areas vs WorldPop (synthetic)
 
 | id | location | file (sum of its villages) | WorldPop | gap | result |
 |---|---|---|---|---|---|
 | rv_11 | HA Alpha | 2 331 | 2 610 | +12.0% | OK (under 15%) |
-| rv_12 | **HA Beta** | 1 950 | **2 380** | **+22.1%** | **Information issue**: *"HA Beta's villages add up to 1 950, WorldPop estimates about 2 380. Check for missing villages."* |
+| rv_12 | **HA Beta** | 1 950 | **2 380** | **+22.1%** | **Information issue**: *"HA Beta: the villages add up to 1,950 people, WorldPop estimates about 2,380 (+22.1%). Not in the plan: Tikem Sud (470 people in 2025)."* |
 | rv_13 | Test District | 4 281 | 4 990 | +16.6% | Information issue for the district |
 
-HA Beta's gap fits with what 10.7 found: Tikem Sud (470) is missing. 1 950 + 470 = 2 420, close to WorldPop. **Two sources point at the same problem**, and the issue shows both.
+HA Beta's gap fits with what 10.7 found: Tikem Sud (470) is missing. 1 950 + 470 = 2 420, close to WorldPop. **Two sources point at the same problem**, and the issue shows both. When the user adds Tikem Sud, both information issues close by themselves.
 
-### 10.9 Only with buildings switched on: smart suggestions
+### 10.9 Only with buildings switched on: smart suggestions (L7, not built)
 
 #### First: where are the sites?
 
@@ -1831,27 +1838,29 @@ Rules:
 
 | What we have | What we can do |
 |---|---|
-| No village points | WorldPop vs area totals only (10.8) |
-| Most villages placed (golden set) | Village gaps (10.7) |
-| Buildings on + ≥ 70% of villages placed | Missed settlements. Below 70%, unplaced villages would look "missed" |
-| Buildings on + site points | Coverage and booth suggestions |
+| The golden set, also without positions | Village gaps and missing villages (10.7) |
+| Village positions (from the golden set, the file or a user) for villages with **at least 70% of the area's people** | WorldPop vs area totals (10.8). Below 70%, the villages we can't place would look like a gap: the numbers are listed, but not compared |
+| Buildings on + ≥ 70% of the people placed (L7) | Missed settlements |
+| Buildings on + site points (L7) | Coverage and booth suggestions |
 
-The screen always shows coverage, e.g. *"5 of 6 villages placed (83%) · 2 of 2 sites placed"*.
+It is the share of the **people**, not of the villages: one hamlet HCM doesn't know changes little.
+
+The source can be loaded at any time until the plan is final. During the review the plan is compared at once, otherwise by the next build. Taking the golden set out again closes the issues it raised; what the user accepted from it stays.
 
 ### 10.11 What you can now answer
 
 ```sql
 -- All sources side by side
-SELECT l.level, l.name, d.source, v.value, v.gap_percent
+SELECT v.boundary_name, d.source, d.data_year, v.value, v.gap_percent
 FROM reference_value v
-JOIN location l ON l.id = v.location_id
 JOIN reference_dataset d ON d.id = v.reference_dataset_id
 WHERE v.microplan_id = 'mp_7f3a' AND v.field = 'population'
-ORDER BY l.level, l.name, d.trust_rank;
+ORDER BY v.boundary_name, d.source;
 
--- Possible missed settlements (buildings on)
-SELECT cluster_id, count(*) AS roofs FROM reference_point
-WHERE microplan_id = 'mp_7f3a' AND cluster_id IS NOT NULL GROUP BY cluster_id;
+-- Villages the last campaign reached and the plan does not have
+SELECT v.boundary_name, v.value FROM reference_value v
+JOIN reference_dataset d ON d.id = v.reference_dataset_id
+WHERE v.microplan_id = 'mp_7f3a' AND d.source = 'hcm_golden_set' AND v.location_id IS NULL;
 ```
 
 ### 10.12 Not here (on purpose)
@@ -1859,8 +1868,10 @@ WHERE microplan_id = 'mp_7f3a' AND cluster_id IS NOT NULL GROUP BY cluster_id;
 | Not here | Where it goes |
 |---|---|
 | The decision: accept 1 040 or keep 900 | Ch 11 `issue`, then Ch 8 `user_value` |
-| The suggestions themselves | Ch 11 `issue` (type `suggestion`, with a map point) |
-| People per building | Ch 9 `plan_assumption` |
+| The suggestions themselves (L7) | Ch 11 `issue` (type `suggestion`, with a map point) |
+| People per building (L7) | Ch 9 `plan_assumption` |
+| WorldPop's grid | A file on the server (0.1); its fingerprint is in `reference_dataset.sha256` |
+| The household file | Nowhere: only its fingerprint is kept |
 | Which sources are switched on | `microplan.reference_sources` (Ch 1) |
 | Site positions | `location.point` and `located_in_id` (Ch 7) |
 
@@ -1920,10 +1931,11 @@ Every check in every chapter writes into this **one table**, so the user has one
 | Ch 8 numbers | `population_not_positive` | Villages with 0 people. One issue lists all of them | problem |
 | Ch 8 numbers | `calculation_failed` | A formula lacks a value or a rate (blocking) | problem |
 | Ch 9 rates | `file_rate_differs` | The households in the file fit 5.3 people per household, the plan uses 5. One question per rate, not one per village; asked when the totals differ by more than 2% | problem |
-| Ch 10 golden set | `source_gap_golden` | Kalgoa 1 +15.6% | source_gap |
-| Ch 10 golden set | `missing_from_file` | Tikem Sud | problem |
+| Ch 10 golden set | `source_gap_golden` | Kalgoa 1 +15.6%. With a fix only if the last campaign counted more | source_gap |
+| Ch 10 golden set | `missing_from_file` | Tikem Sud (blocking) | problem |
+| Ch 10 golden set | `area_missing_from_file` | People were registered in a health area the plan has nothing from. One issue per area | problem |
 | Ch 10 WorldPop | `area_gap_worldpop` | HA Beta +22.1% | source_gap |
-| Ch 10 buildings | `missed_settlement` / `low_site_coverage` / `add_booth` | 42 roofs, 3.2 km away | suggestion |
+| Ch 10 buildings (L7) | `missed_settlement` / `low_site_coverage` / `add_booth` | 42 roofs, 3.2 km away | suggestion |
 | Template suggestion rules | `transport_suggestion` | motorbike → tricycle | suggestion |
 | Ch 13 final check | `totals_mismatch` | A final check failed: the numbers don't add up (blocking). Closes with the next run that passes | problem |
 
@@ -1957,14 +1969,14 @@ Every check in every chapter writes into this **one table**, so the user has one
 | `status` | enum | `accepted` | `open` / `accepted` / `edited` / `rejected` |
 | `decision_note` | text | "Golden set is more recent" | The user's reason |
 | `decided_by` / `decided_at` | text / timestamp | u_91c2 | |
-| `dedupe_key` | text | `source_gap_golden:loc_kal1:population` | Same key = same finding. **Unique per plan** |
+| `dedupe_key` | text | `source_gap_golden:loc_kal1:population:1040` | Same key = same finding. **Unique per plan**. With the source's number: newer data that says something else is a new finding |
 | `created_at` | timestamp | | |
 
 `evidence` for the Kalgoa 1 gap:
 
 ```json
-{"ours": 900, "baseline": {"source": "hcm_golden_set", "value": 1040, "households": 208},
- "gap_percent": 15.6, "threshold_percent": 15, "reference_value_ids": ["rv_01"]}
+{"ours": 900, "baseline": {"source": "hcm_golden_set", "year": 2025, "value": 1040, "households": 208, "health_area": "HA Alpha"},
+ "gap_percent": 15.6, "threshold_percent": 15, "reference_value_id": "rv_01"}
 ```
 
 ### 11.5 The three buttons
@@ -2015,7 +2027,7 @@ When a problem is gone (the user picks another code, or ignores the sheet), the 
 | iss_07 | suggestion | info | missed_settlement | loc_ha_b | 42 roofs (≈ 168 people), 3.2 km from any village | add_settlement at map_point | **rejected**: "a market, nobody lives there" |
 | iss_08 | suggestion | info | add_booth | loc_ha_a | Booth in Dembe: coverage 78% → 99% | add_site in Dembe | open |
 
-(iss_07 and iss_08 only exist when buildings are switched on.)
+(iss_07 and iss_08 only exist when buildings are switched on, L7.)
 
 ### 11.7 What the decisions did
 
@@ -2025,7 +2037,7 @@ When a problem is gone (the user picks another code, or ignores the sheet), the 
 | iss_05 accepted | Site Alpha 1 transport: `user_value = tricycle` | trips ⌈25 ÷ 22⌉ = **2** (from 13) |
 | iss_07 rejected | nothing | Never raised again (`dedupe_key`) |
 
-If the user accepts iss_03, Tikem Sud becomes a new village under HA Beta, served by Site Beta 1. iss_04 will then show a smaller gap the next time the checks run (1 950 + 470 = 2 420 vs 2 380).
+If the user accepts iss_03, Tikem Sud becomes a new village under HA Beta, served by Site Beta 1. The checks run again at once, and iss_04 closes by itself: 1 950 + 470 = 2 420 is close to 2 380.
 
 ### 11.8 When can the plan be `final`?
 
@@ -2128,6 +2140,7 @@ The other tables hold the plan **as it is now**. `change_log` holds **how it got
 | `resolve_boundary` | system or user | `boundary_match` (Ch 6) |
 | `create_plan_from_ingest` | system | `location`, `location_value` (Ch 7–8) |
 | `set_assumption` | user | `plan_assumption` (Ch 9) |
+| `load_reference_data` / `remove_reference_data` | user | `reference_dataset`, `reference_point` (Ch 10) |
 | `compare_sources` | system | `reference_value`, `issue` (Ch 10) |
 | `set_override` / `choose_value` | user | `location_value` (Ch 8) |
 | `add_settlement` / `move_settlement` / `add_site` / `remove_place` | user | `location` (Ch 7) |
@@ -2135,6 +2148,7 @@ The other tables hold the plan **as it is now**. `change_log` holds **how it got
 | `recalculate` | system | `location_value.computed_value` (Ch 8) |
 | `finalise` | user | `integrity_check` (Ch 13), also when the run is blocked |
 | `export` | user | `microplan_output` (Ch 13) |
+| `fill_hcm_file` | user | nothing: the filled file is handed out, not kept (Ch 13.3) |
 
 ### 12.5 Sample rows: the story of `mp_7f3a`
 
@@ -2156,7 +2170,7 @@ The other tables hold the plan **as it is now**. `change_log` holds **how it got
 | 14 | system engine | recalculate | location_value (Site Alpha 1) | trips | 13 → 2 | | after seq 13 |
 | 15 | user u_91c2 | decide_issue | issue iss_07 | status | open → rejected | iss_07 | "A market, nobody lives there" |
 
-Every status move is logged too, as its own `change_status` row (e.g. `draft → mapping_review` right after
+Loading the golden set is logged as well (`load_reference_data`, before seq 8), but left out here. Every status move is logged too, as its own `change_status` row (e.g. `draft → mapping_review` right after
 seq 2). Those rows are left out of the table above to keep the story short.
 
 A proposal is one `map_column` row per sheet and one `map_value` row, with the details in `payload`. (They are two rows in the real table; the story counts them as one.) What a user changes is one row per column or value, with before and after. Without the AI, the actor is `engine`.
@@ -2228,7 +2242,7 @@ The user clicks **Finalise**. Before anything leaves the system:
 
 1. **The integrity checks run.** Pure code, no AI: they prove nothing was invented, lost or miscounted (D2).
 2. **If a hard check fails, or a blocking issue is open,** the plan stays in `issue_review` and the user sees why.
-3. **If everything passes,** the status becomes `final` and the **output package** is built: one versioned file with the whole plan, its numbers, its proof and its quality, and the same as an Excel file. An HCM-shaped export can be made from it (secondary, D12/D13).
+3. **If everything passes,** the status becomes `final` and the **output package** is built: one versioned file with the whole plan, its numbers, its proof and its quality, and the same as an Excel file. HCM's campaign file can be filled from it (13.3, secondary: D12/D13).
 
 ---
 
@@ -2317,11 +2331,11 @@ Result: **passed** → `microplan.status = final`.
 | The finished plan as a file someone can download and use | One row per generated file |
 | Plans change after export. *"Which version did the district receive?"* | `version` + `change_log_seq`: the exact state it was built from |
 | Prove the file wasn't altered later | `sha256` |
-| Different readers need different shapes | `format`: our full package, a spreadsheet, an HCM export |
+| Different readers need different shapes | `format`: our full package, or a spreadsheet |
 
 #### What's inside the package (`format = package_json`)
 
-The structure is the same for every campaign (`app/domain/package.py`, version 2.0). Campaign words appear only as codes, which `dictionary` explains.
+The structure is the same for every campaign (`app/domain/package.py`, version 2.1). Campaign words appear only as codes, which `dictionary` explains.
 
 | Section | Holds | From |
 |---|---|---|
@@ -2330,14 +2344,14 @@ The structure is the same for every campaign (`app/domain/package.py`, version 2
 | `geography` | Areas, sites (with the villages each serves), settlements with HCM codes, points, who added or moved them, and what isn't a measure (terrain, vehicle) | Ch 7, 8 |
 | `strategy` | Rates and formulas | Ch 9 + template |
 | `results` | Every number per place by section (targets, commodities, workforce, logistics), with `origin` (file / computed / user), the reason, and the file's own value if another one won | Ch 8 |
-| `quality` | Score, coverage, the integrity run, all issues and their decisions | Ch 11, 13 |
+| `quality` | Score, coverage, the integrity run, all issues and their decisions, and the outside sources with year and licence (`outside_data`, new in 2.1) | Ch 10, 11, 13 |
 | `lineage` | For every file number: file (with its SHA-256), sheet, cell, text as written | Ch 3, 8 |
 
 - **`rollup: true`** marks a number that is a sum already: a site's population, and the totals of the health areas and the plan. Whoever adds numbers up takes only the others.
 - **`score`** is the share of villages and sites that no open warning names. A warning about the whole plan (e.g. `file_rate_differs`) doesn't lower it; the Excel summary also shows the number of open warnings.
 - **No data about people:** only cells of columns that feed the plan are copied, and users are ids (D8).
 
-The **Excel file** is made from the package, so the two can't differ. Tabs: Summary, Sites, Villages (with a note where a user changed something), Rates, Issues, Checks.
+The **Excel file** is made from the package, so the two can't differ. Tabs: Summary, Sites, Villages (with a note where a user changed something), Rates, Issues, Checks, Outside data.
 
 #### Columns
 
@@ -2346,7 +2360,7 @@ The **Excel file** is made from the package, so the two can't differ. Tabs: Summ
 | `id` | text | `out_01` | |
 | `microplan_id` | → `microplan.id` | mp_7f3a | |
 | `version` | int | 1 | One higher each time the plan is made final |
-| `format` | enum | `package_json` | `package_json` / `xlsx` / `hcm_export` (later) |
+| `format` | enum | `package_json` | `package_json` / `xlsx`. The database also allows `hcm_export`, which isn't used: that file is never stored (below) |
 | `integrity_run` | int | 2 | The passing run (13.2) |
 | `change_log_seq` | int | 19 | The last change that is in the file |
 | `quality_score` | numeric | 0.94 | From the package's `quality` section |
@@ -2378,18 +2392,43 @@ A final plan can't be changed. If the district counts again, the user opens the 
 
 From the file's 4 281 people to 4 891: +140 from the golden-set check on Kalgoa 1, and +470 for Tikem Sud, the village the file missed. **Both changes are explained, owned and logged.** Site Beta 1 still has 13 motorbike trips because iss_06 (switch to tricycle) is still open. It's a suggestion, so it doesn't block.
 
-#### The HCM export (secondary, later)
+#### The export to HCM
 
-Our engine keeps its own format (D12). The HCM export maps the package onto HCM's services:
+Our engine keeps its own format (D12). HCM takes the targets of a campaign from an Excel file that it makes itself: the user downloads it from the admin console, fills it in and uploads it again. **We fill that file.** Nothing is sent to HCM, so no HCM login is needed.
 
-| Package | HCM |
+**The file** has one sheet per subject. The targets are in "Boundary List": one row per village, row 1 with a hidden key per column, row 2 with the label, the villages from row 3. We find the sheet by its keys, because the labels are translated.
+
+| Column of a bed net campaign (hidden key) | Gets |
 |---|---|
-| settlement population per `boundary_code` | census-service: `totalPopulation` per boundary |
-| `terrain`, `road_condition` | census `additionalDetails.accessibilityDetails` |
-| rates | plan-service assumptions (`key`, `value`, `source`, `category`) |
-| sites and the villages they serve | plan-service facility catchment |
+| `HCM_ADMIN_CONSOLE_BOUNDARY_CODE` | read only: finds the village |
+| `HCM_ADMIN_CONSOLE_TARGET` | households |
+| `HCM_ADMIN_CONSOLE_TARGET_BEDNET_COLUMN_2` | people |
+| `HCM_ADMIN_CONSOLE_TARGET_BEDNET_COLUMN_3` | nets |
 
-New Settlement has no `boundary_code`, so it's listed as *"not in HCM"* in the export, not sent (Ch 6).
+The template suggests this (`hcm_target_columns`). The target columns are set up per HCM tenant, so the user sees the suggestion first and can change it.
+
+1. **Preview.** The user uploads the file and sees which number goes into which column, the totals, and everything that is left out. Nothing is changed.
+2. **Fill.** The same file comes back with the numbers in it. The user uploads it to HCM.
+
+**Rules**
+
+- **Only a final plan.** The numbers are read from its stored package, so HCM gets exactly what the district got.
+- **A village is found by its HCM code,** never by its name. If several places of the plan are one village in HCM, their numbers are added, and the preview says so.
+- **Only target cells of villages in the plan change.** Everything else stays byte for byte: hidden ids, dropdowns, colours, locked cells. HCM refuses a file in which other cells changed.
+- **What was in such a cell is replaced,** and the preview counts how often. A village the plan doesn't have keeps what it had. It never gets a 0.
+- **HCM takes numbers from 1 to 100 000 000.** Another number, or none, leaves the cell empty and is listed.
+- **The totals explain themselves:** plan = written + villages left out + numbers refused.
+- **The file is not kept,** neither the upload nor the result: it also has the campaign's users with their phone numbers and passwords. `change_log` gets the SHA-256 of both, the version, the columns and the counts.
+
+The story: six of the seven villages are in HCM.
+
+| Column | In the plan | Written | Left out: New Settlement (not in HCM) |
+|---|---|---|---|
+| Households | 978 | 918 | 60 |
+| People | 4 891 | 4 591 | 300 |
+| Nets | 2 446 | 2 296 | 150 |
+
+**Not exported:** rates (plan-service), terrain and road condition (census-service), and sites with the villages they serve (our sites have no HCM facility code). Each needs an HCM login.
 
 ### 13.4 What you can now answer
 
@@ -2435,7 +2474,7 @@ WHERE microplan_id = 'mp_7f3a' ORDER BY version DESC;
 | 10 | location_value | 8 | one number for one place |
 | 11 | plan_assumption | 9 | one rate |
 | 12 | reference_dataset | 10 | one outside source |
-| 13 | reference_point | 10 | one household, grid square or building |
+| 13 | reference_point | 10 | one registered household |
 | 14 | reference_value | 10 | one outside number for one place |
 | 15 | issue | 11 | one thing needing a decision |
 | 16 | change_log | 12 | one change |

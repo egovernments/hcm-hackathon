@@ -9,6 +9,8 @@ from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt, Stric
 
 from app.adapters.db.models import Slot
 from app.services.boundary_matching.queries import PlacesView, PlaceView
+from app.services.export.hcm_export import HcmExport
+from app.services.export.hcm_targets import PlanVillage
 from app.services.issues.commands import Decision
 from app.services.mapping.queries import MappingView, SheetMappingView
 from app.services.planning.queries import PlaceDetail, PlaceRow, RateRow
@@ -515,6 +517,33 @@ class RateOut(_FromRow):
 
 
 # ---------------------------------------------------------------- the final check (Ch 13)
+class DatasetOut(_FromRow):
+    id: str
+    source: str
+    label: str
+    data_year: int
+    record_count: int
+    skipped: dict[str, int]  # rows of the file that were not used, by reason
+    licence: str | None
+    sha256: str
+    loaded_by: str
+    loaded_at: datetime
+
+
+class ComparisonOut(_FromRow):
+    source: str
+    data_year: int
+    boundary_code: str
+    boundary_name: str
+    location_id: str | None  # empty: the plan does not have this place
+    location_name: str | None
+    field: str
+    value: float
+    gap_percent: float | None  # of our number; empty: the two can't be compared
+    method: str
+    detail: dict[str, Any]
+
+
 class CheckOut(_FromRow):
     run: int
     check_name: str
@@ -548,3 +577,90 @@ class FinaliseOut(BaseModel):
 class ReopenReview(BaseModel):
     model_config = ConfigDict(extra="forbid")
     reason: Reason = Field(examples=["The district counted two villages again"])
+
+
+# ---------------------------------------------------------------- the export to HCM
+class TargetColumnOut(BaseModel):
+    """``plan_total`` = ``written_total`` + the villages left out + the numbers refused."""
+
+    column: str  # "H"
+    key: str  # hidden in the file; use it in ``columns``
+    label: str
+    measure: str | None  # empty: we leave this column alone
+    measure_label: str | None
+    plan_total: float | int
+    written_total: float | int
+    villages_written: int
+    replaced: int  # cells that had another value in the file
+
+
+class PlanVillageOut(_FromRow):
+    name: str
+    boundary_code: str | None
+    numbers: dict[str, float | int]
+
+
+class HcmVillageOut(BaseModel):
+    name: str
+    boundary_code: str
+    has_numbers: bool  # of someone else; they stay in the file
+
+
+class RefusedNumberOut(_FromRow):
+    name: str
+    boundary_code: str
+    column: str
+    value: float | int | None
+
+
+class HcmExportOut(BaseModel):
+    version: int  # of the final plan
+    sheet: str
+    columns: list[TargetColumnOut]
+    measures: dict[str, str]  # what a column can get: code and label
+    villages_in_plan: int
+    villages_in_file: int
+    villages_filled: int
+    without_code: list[PlanVillageOut]  # HCM does not have them
+    not_in_file: list[PlanVillageOut]  # HCM has them, but not in this campaign
+    not_in_plan: list[HcmVillageOut]  # stay as they are in the file
+    added_together: list[list[PlanVillageOut]]  # several places of the plan are one village in HCM
+    refused: list[RefusedNumberOut]  # HCM takes numbers from 1 on; these cells are empty
+
+    @classmethod
+    def of(cls, export: HcmExport) -> Self:
+        fill = export.fill
+        return cls(
+            version=export.version,
+            sheet=fill.sheet,
+            columns=[
+                TargetColumnOut(
+                    column=c.column.letter,
+                    key=c.column.key,
+                    label=c.column.label,
+                    measure=c.measure,
+                    measure_label=c.measure_label,
+                    plan_total=c.plan_total,
+                    written_total=c.written_total,
+                    villages_written=c.villages_written,
+                    replaced=c.replaced,
+                )
+                for c in fill.columns
+            ],
+            measures=export.measures,
+            villages_in_plan=fill.villages_in_plan,
+            villages_in_file=fill.villages_in_file,
+            villages_filled=fill.villages_filled,
+            without_code=_villages(fill.without_code),
+            not_in_file=_villages(fill.not_in_file),
+            not_in_plan=[
+                HcmVillageOut(name=r.name, boundary_code=r.boundary_code, has_numbers=bool(r.values))
+                for r in fill.not_in_plan
+            ],
+            added_together=[_villages(places) for places in fill.added_together],
+            refused=[RefusedNumberOut.model_validate(r) for r in fill.refused],
+        )
+
+
+def _villages(places: list[PlanVillage]) -> list[PlanVillageOut]:
+    return [PlanVillageOut.model_validate(p) for p in places]

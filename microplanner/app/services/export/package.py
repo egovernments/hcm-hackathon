@@ -30,6 +30,7 @@ from app.services.calculation.numbers import PlanValue, Values
 from app.services.integrity.checks import CheckRun
 from app.services.integrity.source import load_source
 from app.services.mapping.sheets import plan_profile
+from app.services.outside_data.queries import list_datasets
 from app.services.planning.fields import LEVELS_WITH_NUMBERS, PlanFields
 from app.services.planning.queries import PlanView, places_query, plan_view
 from app.services.planning.rates import rate_rows
@@ -246,6 +247,17 @@ def _quality(session: Session, microplan_id: str, run: CheckRun, geography: p.Ge
                 decided_at=i.decided_at,
             )
             for i in issues
+        ],
+        outside_data=[
+            p.OutsideData(
+                source=d.source.value,
+                label=d.label,
+                data_year=d.data_year,
+                record_count=d.record_count,
+                licence=d.licence,
+                sha256=d.sha256,
+            )
+            for d in list_datasets(session, microplan_id)
         ],
     )
 

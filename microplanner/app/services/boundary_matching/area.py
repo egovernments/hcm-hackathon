@@ -53,6 +53,13 @@ class Area:
             raise InvalidInputError(f"{code!r} is not a {self._types[level]} in the area of this plan")
         return node
 
+    def lift(self, code: str, level: str) -> BoundaryNode | None:
+        """The place of this level that ``code`` is, or is in. None: it is above that level, or unknown."""
+        node = self._nodes.get(code)
+        while node is not None and node.level != self._types[level]:
+            node = self._nodes.get(node.parent_code) if node.parent_code else None
+        return node
+
     def parent_name(self, node: BoundaryNode) -> str | None:
         parent = self._nodes.get(node.parent_code) if node.parent_code else None
         return parent.name if parent else None

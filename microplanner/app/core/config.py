@@ -70,6 +70,16 @@ class Settings(BaseSettings):
     # many comparisons (about 10 seconds) such villages get no suggestions until the health area is known.
     max_boundary_comparisons: int = Field(default=5_000_000, gt=0)
 
+    # --- Outside data (Ch 10) ---
+    # WorldPop's GeoTIFF of the country, on this server. Unset: plans are not compared with WorldPop.
+    worldpop_file: Path | None = None
+    worldpop_year: int | None = Field(default=None, ge=2000, le=2100)
+    worldpop_radius_km: float = Field(default=2, gt=0, le=20)  # people further from every village don't count
+    # An area is compared with WorldPop only if this share of its people lives in villages with a position.
+    min_share_on_map: float = Field(default=0.7, ge=0, le=1)
+    source_gap_percent: float = Field(default=15, gt=0)  # a larger difference becomes an issue
+    max_household_rows: int = Field(default=500_000, gt=0)
+
     # --- Paths to bundled data ---
     profiles_dir: Path = PACKAGE_DIR / "profiles"
     context_dir: Path = PACKAGE_DIR / "context"

@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.adapters.db.models import Microplan
 from app.adapters.db.session import transaction
+from app.adapters.geo import PopulationGrid
 from app.adapters.hcm.boundary import BoundarySource
 from app.adapters.llm import LLMProvider
 from app.adapters.storage import FileStore
@@ -34,6 +35,11 @@ def get_boundaries(request: Request) -> BoundarySource:
     return source
 
 
+def get_population_grid(request: Request) -> PopulationGrid | None:
+    grid: PopulationGrid | None = request.app.state.population_grid
+    return grid
+
+
 def get_file_store(request: Request) -> FileStore:
     store: FileStore = request.app.state.file_store
     return store
@@ -46,7 +52,7 @@ def current_user(user_id: Annotated[str, UserIdHeader]) -> Actor:
     """The HCM user id of the caller (D8: an id, never a name).
 
     Not authentication: the header is trusted as sent (see SECURITY.md). The pattern keeps it an id
-    token, so names or e-mail addresses are refused. TODO(L8): take it from the HCM auth token.
+    token, so names or e-mail addresses are refused. TODO(HCM login): take it from the HCM auth token.
     """
     return Actor.user(user_id)
 
@@ -93,6 +99,7 @@ def get_boundary_tools(request: Request) -> BoundaryTools:
 
 TenantPlan = Annotated[Microplan, Depends(tenant_plan)]
 Boundaries = Annotated[BoundarySource, Depends(get_boundaries)]
+Grid = Annotated[PopulationGrid | None, Depends(get_population_grid)]
 Files = Annotated[FileStore, Depends(get_file_store)]
 TenantPlanId = Annotated[str, Depends(tenant_plan_id)]
 Tools = Annotated[MappingTools, Depends(get_mapping_tools)]

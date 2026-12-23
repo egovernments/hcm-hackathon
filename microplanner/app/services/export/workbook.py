@@ -34,6 +34,7 @@ def build_workbook(package: MicroplanPackage) -> bytes:
     _write(book, "Rates", pages.rates())
     _write(book, "Issues", pages.issues())
     _write(book, "Checks", pages.checks())
+    _write(book, "Outside data", pages.outside_data())
     out = io.BytesIO()
     book.save(out)
     return out.getvalue()
@@ -189,6 +190,16 @@ class _Pages:
             *(
                 [c.name, _yes(c.is_hard), _yes(c.passed), _plain(c.expected), _plain(c.actual)]
                 for c in self._p.quality.checks
+            ),
+        ]
+
+    def outside_data(self) -> Rows:
+        """What the plan was compared with; the licence of WorldPop asks to name it."""
+        return [
+            ["Source", "What", "Year", "Records", "Licence"],
+            *(
+                [_title(d.source), d.label, d.data_year, d.record_count, d.licence]
+                for d in self._p.quality.outside_data
             ),
         ]
 

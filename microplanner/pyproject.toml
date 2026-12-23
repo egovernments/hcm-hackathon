@@ -17,17 +17,9 @@ dependencies = [
     "pydantic-settings>=2.3",
     "python-multipart>=0.0.9",
     "rapidfuzz>=3.9",
+    "rasterio>=1.5",
     "sqlalchemy>=2.0",
     "uvicorn[standard]>=0.30",
-]
-
-[project.optional-dependencies]
-# Geo intelligence (Layer 4): building footprints, rasters, clustering.
-geo = [
-    "duckdb>=1.0",
-    "geopandas>=1.0",
-    "rasterstats>=0.19",
-    "scikit-learn>=1.5",
 ]
 
 [dependency-groups]
@@ -69,7 +61,7 @@ plugins = ["pydantic.mypy"]
 mypy_path = "."
 
 [[tool.mypy.overrides]]
-module = ["openpyxl.*", "rapidfuzz.*", "geoalchemy2.*"]
+module = ["openpyxl.*", "rapidfuzz.*", "geoalchemy2.*", "rasterio.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

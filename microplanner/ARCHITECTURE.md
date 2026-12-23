@@ -49,7 +49,7 @@ The PM's six pain points we solve:
 | 3 | Numbers are wrong / inconsistent | `services/calculation/` recalculates everything from formulas; `services/planning/issues.py` flags mismatches; `services/integrity/` checks the whole plan before it is final |
 | 4 | Nobody knows where a number came from | Every value keeps its file, sheet and cell, or its formula (`location_value`) |
 | 5 | No guidance on better choices | `services/suggestions/` (e.g. transport); the user accepts, edits or rejects |
-| 6 | Output isn't in a usable format | `services/export/` → our generic **Microplan Package** and the same as an Excel file; HCM export later |
+| 6 | Output isn't in a usable format | `services/export/` → our generic **Microplan Package** and the same as an Excel file; HCM's own campaign file, filled with the targets |
 
 **Not in scope:** ML training, demos-first work, generic multi-platform support (see D12).
 
@@ -68,7 +68,7 @@ Tenant already has boundaries in HCM boundary-service
   5. Engine: read → map → clean rows → match boundaries → build plan → check and suggest
      (the user confirms the mapping, decides unmatched places, and reviews the issues)
   6. Finalise: nine checks, then the Microplan Package (JSON) and an Excel file (docs/database.md, Ch 13)
-  7. (Later) HCM export: project-factory templates / plan-service
+  7. Fill HCM's own campaign file with the targets; the user uploads it to HCM (Ch 13.3)
 ```
 
 ---
@@ -118,11 +118,12 @@ Hexagonal (ports & adapters). Every folder answers one question:
               │
               ▼
            services/     upload · mapping · boundary_matching · planning · calculation ·
-              │          suggestions · issues · integrity · export · microplans · history
+              │          suggestions · outside_data · issues · integrity · export ·
+              │          microplans · history
               │
        ┌──────┴───────┐
        ▼              ▼
-    domain/        adapters/   db · storage · file_readers · llm · hcm
+    domain/        adapters/   db · storage · file_readers · file_writers · geo · llm · hcm
     actor · profile · package
               utils/ and core/ are used by all of them
 ```
@@ -130,8 +131,8 @@ Hexagonal (ports & adapters). Every folder answers one question:
 **Rules of the layers**
 
 - `utils/` and `core/` import nothing else from this project. `domain/` imports only those two.
-- `services/` never builds an adapter. It gets the database session, the file store, the `LLMProvider` and the
-  `BoundarySource` as arguments, so tests can pass their own.
+- `services/` never builds an adapter. It gets the database session, the file store, the `LLMProvider`, the
+  `BoundarySource` and the `PopulationGrid` as arguments, so tests can pass their own.
 - **A command is one transaction.** The caller opens it (one per request); the command locks the plan, changes it
   and writes the history in it. Nothing is ever half saved.
 - Never hold a transaction open while waiting for Claude or HCM: load, wait, then save.
@@ -162,6 +163,7 @@ stateDiagram-v2
 | Places | decides what the matching is not sure of | `services/boundary_matching/` | Ch 6 |
 | Plan | changes numbers, rates, villages and sites | `services/planning/` | Ch 7 to 9 |
 | Issues | accepts, edits or rejects each one | `services/issues/`, `planning/fixes.py` | Ch 11 |
+| Outside data | loads last campaign's households (WorldPop needs no action) | `services/outside_data/` | Ch 10 |
 | Final | finalises, downloads the files | `services/microplans/finalise.py`, `integrity/`, `export/` | Ch 13 |
 
 ---
@@ -205,6 +207,7 @@ Data, not code. It contains:
 | `lookups` | Which reference tables? | vehicle → bales_per_trip: motorbike 2, tricycle 22 |
 | `formulas` | What is the maths, per level? | `trips = ceil(bales / lookup('vehicle', transport_mode, 'bales_per_trip'))` |
 | `measures` | Which fields are exported, under which generic code? | site `bales` → `commodity.llin.bales` (section commodities) |
+| `hcm_target_columns` | Which measure goes into which target column of HCM's campaign file? | `HCM_ADMIN_CONSOLE_TARGET` ← `target.households` |
 | `totals_headline`, `dictionary` | Labels for the package and UI | |
 | `suggestion_rules` | Settings for suggestions | transport: min_trips_saved 5, candidates [tricycle, pickup] |
 
@@ -221,11 +224,12 @@ A whitelist AST evaluator, so there is **never `eval`**. It allows numbers, `'te
 `round` is Excel-style half-up, so 2.5 becomes 3. Example:
 `bales = ceil(nets / nets_per_bale)`.
 
-### Microplan Package (`domain/package.py`, version 2.0)
+### Microplan Package (`domain/package.py`, version 2.1)
 
 The fixed output, the same for every campaign type: `header`, `dictionary`, `geography`, `strategy`, `results`,
 `quality` and `lineage` (Ch 13.3). `results` holds the numbers by section (targets, commodities, workforce,
-logistics). A number with `rollup: true` is a sum already: add up only the others.
+logistics). A number with `rollup: true` is a sum already: add up only the others. Version 2.1 added
+`quality.outside_data`: the sources the plan was compared with.
 
 **Changing its shape is a breaking change.** It needs a version bump and agreement from the whole team.
 
@@ -240,7 +244,7 @@ microplanner/
 ├── docs/database.md         ← the spec: every table, with one story from start to end
 ├── docker-compose.yml       ← local Postgres + PostGIS
 ├── migrations/              ← Alembic, one migration per layer
-├── scripts/                 ← demo_L0.py … demo_L5.py: each layer, compared with the spec
+├── scripts/                 ← demo_L0.py … demo_L8.py: each layer, compared with the spec; demo_L6_score.py
 ├── app/
 │   ├── api/                 ← FastAPI: routes, schemas, dependencies
 │   ├── services/            ← BUSINESS LOGIC
@@ -252,11 +256,12 @@ microplanner/
 │   │   ├── planning/        ← build the plan; change numbers, rates and places; checks
 │   │   ├── calculation/     ← formulas (safe evaluator), the three slots and the winner
 │   │   ├── suggestions/     ← better vehicles
+│   │   ├── outside_data/    ← last campaign's households and WorldPop next to the plan
 │   │   ├── issues/          ← raise, close and decide issues
 │   │   ├── integrity/       ← the nine checks before a plan is final
-│   │   ├── export/          ← the package, the Excel file, downloads (later: HCM)
+│   │   ├── export/          ← the package, the Excel file, downloads, HCM's campaign file
 │   │   └── history/         ← change_log
-│   ├── adapters/            ← OUTSIDE WORLD: db, storage, file_readers, llm, hcm
+│   ├── adapters/            ← OUTSIDE WORLD: db, storage, file_readers, file_writers, geo, llm, hcm
 │   ├── domain/              ← actor, profile, package
 │   ├── utils/  core/        ← text, ids, numbers · settings, errors
 │   ├── profiles/            ← campaign templates (JSON)
@@ -283,7 +288,7 @@ microplanner/
 | Types | **mypy --strict** | Catches state and shape bugs early |
 | Tests | pytest | Standard |
 | Database | Postgres + PostGIS, SQLAlchemy 2, Alembic | Constraints keep the plan consistent; points on the map |
-| Later: geo | duckdb, geopandas, rasterstats | Google Open Buildings and population rasters (Layer 6); `--extra geo` |
+| Population grid | rasterio | Reads only the part of WorldPop's GeoTIFF around our villages; its wheels bring GDAL along |
 
 ---
 
@@ -324,7 +329,7 @@ Code lives in `adapters/hcm/`. Always use Protocols so tests can use the static 
   - This is implemented in `HcmBoundarySource`.
 - Boundary entities can carry `geometry`. Household and facility addresses have lat/long.
 - MDMS `hcm-microplanning.HypothesisAssumptions` holds the default assumptions for each campaign type and distribution strategy. We'll use them later to seed profiles.
-- project-factory offers `data/_generate`, `data/_create` and `data/_download`. These are export option A; see `docs/HCM_EXPORT_OPTIONS.md`.
+- project-factory offers `data/_generate`, `data/_create` and `data/_download`. We fill the file these calls make (Ch 13.3), without calling them.
 - plan-service operations support only `+ − × ÷ % **`. Our formulas that use `ceil` and similar need translating when we export to it.
 
 **Still to verify:**
@@ -492,7 +497,7 @@ cp .env.example .env                      # defaults run fully offline (fake LLM
 # 2. Check that everything works
 docker compose up -d db && uv run alembic upgrade head
 uv run pytest
-uv run python scripts/demo_L5.py            # from the messy file to the final files
+uv run python scripts/demo_L8.py            # from the messy file to HCM's campaign file
 
 # 3. API
 uv run uvicorn app.api.main:app --reload    # http://localhost:8000/docs
@@ -509,11 +514,11 @@ ant auth login        # or set ANTHROPIC_API_KEY in your shell
 
 ## 18. Status & roadmap
 
-Done: L0 to L5, from the messy file to the final package. What each layer holds and what comes next is in
-[TEAM_PLAN.md](TEAM_PLAN.md). After L6 (outside data):
+Done: L0 to L6 and L8, from the messy file to the final package and HCM's campaign file. What each layer holds is in
+[TEAM_PLAN.md](TEAM_PLAN.md). Next:
 
 - Resolve places by map, aliases for old names.
-- HCM export (L8): project-factory templates or plan-service, and the auth token flow.
+- HCM login: the user from the auth token, roles, live households, rates and terrain to HCM's services.
 - Chat copilot (its own layer): Claude with read-only tools plus "propose a command", which the user confirms.
 
 **Open design questions:** Layer 2 questions 1–5 and 8–10 in `docs/LAYER_DESIGN.md`.
