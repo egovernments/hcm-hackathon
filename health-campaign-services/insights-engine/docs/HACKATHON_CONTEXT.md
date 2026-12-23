@@ -458,6 +458,8 @@ Sources, checked against the user's own messages on 2026-12-23: **BRIEF** = the 
 | 2026-12-24 | The ruleset page says at the top why the rules exist: the next best actions are based on them. | USER; the wording is CLAUDE, to be confirmed |
 | 2026-12-24 | An opened rule card always shows a short note on what the rule affects in the next best action. No separate info button, no line about switching the rule off on every card, and nothing about single numbers, because a rule has several. | USER; the wording is CLAUDE, to be confirmed |
 | 2026-12-24 | The default rules of all four campaign types use easier, common words ("repeat dose" is now "double dose", "to date" is "since day 1", "team-days" is "extra time needed, in days of work for one team"). Limits and severities stay the same; the versions go up by 1. For bed nets it stays "recorded twice". | USER asked for easier words and gave "double dose"; the other words are CLAUDE, to be confirmed |
+| 2026-12-24 | A run can cover every health facility of the campaign, not only the areas listed in its file. | USER |
+| 2026-12-24 | How: a campaign file with an empty `boundaries` list takes its areas from the campaign's targets and visits in ClickHouse. A team without an area in the file gets the one with most of its visits so far, an estimate, so R11 (records in another team's carré) is weaker there. | CLAUDE |
 
 ### Where we differ from the brief, or may (found 2026-12-23, not decided)
 

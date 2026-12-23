@@ -67,6 +67,55 @@ def name_teams(campaign, query) -> int:
     return len(rows)
 
 
+LEVEL_CODES = """[level_one_code, level_two_code, level_three_code, level_four_code, level_five_code,
+  level_six_code, level_seven_code, level_eight_code, level_nine_code]"""
+VISITS = """FROM project_task_entity FINAL
+WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String}
+  AND task_dates BETWEEN {startDate:Date} AND {day:Date}"""
+
+# The areas with a target as well as those with a visit: an area that nobody reached must be in the list too.
+AREAS = f"""SELECT codes[{{carreLevel:UInt8}}] AS code, max(codes[{{carreLevel:UInt8}} - 1]) AS facility
+FROM (
+    SELECT {LEVEL_CODES} AS codes
+    {VISITS}
+    UNION ALL
+    SELECT {LEVEL_CODES} AS codes
+    FROM dm_targets_base
+    WHERE tenant_id = {{tenant:String}} AND campaign_number = {{campaign:String}} AND node_level = {{carreLevel:UInt8}}
+)
+WHERE code != ''
+GROUP BY code ORDER BY code"""
+
+TEAM_AREAS = f"""SELECT login, argMax(code, (visits, code)) AS area
+FROM (
+    SELECT toString(user_name) AS login, {LEVEL_CODES}[{{carreLevel:UInt8}}] AS code, uniqExact(task_id) AS visits
+    {VISITS}
+    GROUP BY login, code
+)
+WHERE login != '' AND code != ''
+GROUP BY login ORDER BY login"""
+
+
+def find_areas(campaign, query) -> bool:
+    """For a campaign file that lists no areas: take all of them, so every facility, from ClickHouse. A file with areas
+    is left as it is. The facility is the level above the area, or the area's code without its last part.
+    A team's area is the one with most of its visits so far: an estimate, not the plan. A team in the file keeps its own.
+    Call it after name_teams(), so that a login without a TM- code can stand for the team's name."""
+    if campaign.boundaries:
+        return False
+    params = {k: v for k, v in campaign.query_params().items() if k in ("tenant", "campaign", "startDate", "day", "carreLevel")}
+    for row in query(AREAS, params):
+        facility = row["facility"] or row["code"].rpartition("_")[0] or row["code"]
+        campaign.boundaries[row["code"]] = {"code": row["code"], "name": row["code"],
+                                            "facilityCode": facility, "facilityName": facility}
+    if not campaign.boundaries:
+        raise ValueError(f"{campaign.number}: no areas in the campaign file, and no visits or targets in ClickHouse")
+    for row in query(TEAM_AREAS, params):
+        campaign.assignments.setdefault(row["login"], row["area"])
+        campaign.team_names.setdefault(row["login"], row["login"])
+    return True
+
+
 def shown_login(c, login: str) -> str:
     """The login name, which the app and Superset show. Some sources keep it encrypted ("key number|text"): then the
     TM- code that name_teams() gave the team."""
