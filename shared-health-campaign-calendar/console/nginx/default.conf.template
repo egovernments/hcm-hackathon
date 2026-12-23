@@ -42,6 +42,34 @@ server {
         try_files $uri $uri/ /console/index.html;
     }
 
+    # The shared calendar view (shared-health-campaign-calendar/frontend), built for this path by
+    # console/build-shared-calendar.sh. It calls /campaign-calendar/ and HCM on this same host.
+    location = /shared-calendar { return 301 /shared-calendar/; }
+
+    # Its sandbox settings change without a new file name: never cached.
+    location = /shared-calendar/globalConfigs.js {
+        root /var/web;
+        expires -1;
+        add_header X-Content-Type-Options "nosniff" always;
+    }
+
+    # Hashed bundles and images: cache for a long time.
+    location ~* ^/shared-calendar/.+\.(js|css|png|jpg|jpeg|gif|svg|ico|woff2?|ttf|eot)$ {
+        root /var/web;
+        expires 30d;
+        add_header X-Content-Type-Options "nosniff" always;
+        try_files $uri =404;
+    }
+
+    # The single-page app: unknown paths under /shared-calendar/ get index.html, never cached.
+    location /shared-calendar/ {
+        root /var/web;
+        expires -1;
+        add_header X-Frame-Options "SAMEORIGIN" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        try_files $uri $uri/ /shared-calendar/index.html;
+    }
+
     # The calendar backend (campaign-calendar-service). Its own context path is /campaign-calendar,
     # so the path is passed on unchanged. Used by the "share on the shared calendar?" step at Create.
     location /campaign-calendar/ {

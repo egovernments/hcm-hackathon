@@ -6,7 +6,7 @@ Each service's public address is `https://<service>-exceptionhandlers.hack.digit
 
 | Service | Folder | Path on its public address | From other services |
 |---|---|---|---|
-| `console` | `console/` | `/console/` | `http://console:8080` |
+| `console` | `console/` | `/console/`, and the shared calendar view at `/shared-calendar/` | `http://console:8080` |
 | `calendar` | `Backend/campaign-calendar-service/` | `/campaign-calendar/` (health: `/campaign-calendar/actuator/health`) | `http://calendar:8080` |
 | `calendar-db` | stock image `postgres:15-alpine` | none (database only) | `calendar-db:5432` |
 
@@ -44,6 +44,7 @@ All teams share one HCM console on the sandbox. Ours is a separate build of the 
 | Path | Goes to |
 |---|---|
 | `/console/` | our build |
+| `/shared-calendar/` | the shared calendar view (`frontend/`, Swathi's app), built for this path |
 | `/campaign-calendar/` | the calendar backend (`calendar` service) |
 | everything else | the shared sandbox HCM (`$HCM_URL`): its APIs, `/hcm-assets/`, `/hcm-maps/` |
 
@@ -52,8 +53,11 @@ Sign in with the team's HCM login, as on the shared console. Campaigns, users an
 ```bash
 # Node 20 is needed. On macOS: export PATH="/opt/homebrew/opt/node@20/bin:$PATH"
 ./console/build.sh                      # stop `yarn start` first; takes a few minutes
-./deploy.sh --local console console     # always --local: console/build/ is not in git
+./console/build-shared-calendar.sh      # the calendar view, about a minute
+./deploy.sh --local console console     # always --local: the builds are not in git
 ```
+
+The console image needs both builds. `build-shared-calendar.sh` leaves the app's code as it is: it builds `frontend/` with `PUBLIC_PATH=/shared-calendar/` and swaps in `console/shared-calendar/globalConfigs.js`, the sandbox settings (tenant `kb`, the calendar backend and our console on the same host; no secrets).
 
 Deploy `calendar` before `console`: nginx looks up `calendar` when it starts and does not start without it.
 

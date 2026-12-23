@@ -13,3 +13,4 @@ data/
 # Console build output (made by console/build.sh, shipped with ./deploy.sh --local console console)
 console/build/
 console/.build-backup/
+console/shared-calendar-build/

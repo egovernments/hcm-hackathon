@@ -1,8 +1,9 @@
 # Our team's build of the HCM console, served next to the shared sandbox HCM.
 #   /console/        our React build (console/build, made by ./console/build.sh)
+#   /shared-calendar/  the shared calendar view (console/shared-calendar-build, made by ./console/build-shared-calendar.sh)
 #   /campaign-calendar/  the calendar backend (internal address http://calendar:8080)
 #   everything else  proxied to the sandbox HCM ($HCM_URL): APIs, /hcm-assets/, /hcm-maps/
-# Deploy: ./console/build.sh && ./deploy.sh --local console console
+# Deploy: ./console/build.sh && ./console/build-shared-calendar.sh && ./deploy.sh --local console console
 FROM nginx:mainline-alpine
 RUN apk upgrade --no-cache
 
@@ -23,4 +24,5 @@ RUN printf '%s\n' '#!/bin/sh' \
 
 COPY nginx/default.conf.template /etc/nginx/templates/default.conf.template
 COPY build/ /var/web/console/
+COPY shared-calendar-build/ /var/web/shared-calendar/
 EXPOSE 8080
