@@ -8,10 +8,11 @@ import { canClearAll } from "../logic";
 import { CSS } from "../style";
 import { SCREENS, screenPath } from "../menu";
 import { ActionButton } from "../components/parts";
+import ProgrammeDesk, { forgetForm } from "./ProgrammeDesk";
 import Supply from "./Supply";
 
 const SLOTS = ["var(--p1)", "var(--p2)", "var(--p3)"];
-const PAGES = { supply: Supply };
+const PAGES = { programme: ProgrammeDesk, supply: Supply };
 const NotYet = () => <p className="idel-muted">This screen is not added yet.</p>;
 
 const App = () => {
@@ -104,6 +105,7 @@ const App = () => {
                 <ActionButton variation="teritiary" label="Clear all requests" confirm="Press again to clear" working="Clearing…"
                   onAct={async () => {
                     await api("/reset", { method: "POST" });
+                    forgetForm();
                     frame.toast("All requests, tasks and visits were cleared.");
                     refresh();
                   }} />
