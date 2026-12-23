@@ -1,0 +1,167 @@
+{
+  "moduleName": "campaign-calendar",
+  "CampaignTypes": [
+    {
+      "code": "SMC",
+      "name": "Seasonal malaria chemoprevention (SMC)",
+      "aliases": [
+        "SMC",
+        "MR_DN",
+        "SEASONAL_MALARIA_CHEMOPREVENTION"
+      ],
+      "disease": "MALARIA",
+      "active": true
+    },
+    {
+      "code": "BEDNET",
+      "name": "Bednet (LLIN) distribution",
+      "aliases": [
+        "BEDNET",
+        "BEDNETS",
+        "LLIN",
+        "LLIN_MZ",
+        "ITN",
+        "NET_DISTRIBUTION"
+      ],
+      "disease": "MALARIA",
+      "active": true
+    },
+    {
+      "code": "IRS",
+      "name": "Indoor residual spraying (IRS)",
+      "aliases": [
+        "IRS",
+        "INDOOR_RESIDUAL_SPRAYING"
+      ],
+      "disease": "MALARIA",
+      "active": true
+    },
+    {
+      "code": "POLIO",
+      "name": "Polio vaccination",
+      "aliases": [
+        "POLIO",
+        "OPV",
+        "NOPV2",
+        "POLIO_NID",
+        "POLIO_SNID"
+      ],
+      "disease": "POLIO",
+      "active": true
+    },
+    {
+      "code": "MEASLES_RUBELLA",
+      "name": "Measles-rubella vaccination",
+      "aliases": [
+        "MEASLES_RUBELLA",
+        "MR",
+        "MEASLES",
+        "MR_CATCH_UP"
+      ],
+      "disease": "MEASLES_RUBELLA",
+      "active": true
+    },
+    {
+      "code": "VITAMIN_A",
+      "name": "Vitamin A supplementation",
+      "aliases": [
+        "VITAMIN_A",
+        "VITA",
+        "VAS"
+      ],
+      "disease": "VITAMIN_A",
+      "active": true
+    },
+    {
+      "code": "DEWORMING",
+      "name": "Deworming",
+      "aliases": [
+        "DEWORMING",
+        "DEWORM",
+        "STH"
+      ],
+      "disease": "NTD",
+      "active": true
+    },
+    {
+      "code": "NTD_ONCHO",
+      "name": "NTD: onchocerciasis (ivermectin)",
+      "aliases": [
+        "NTD_ONCHO",
+        "ONCHO",
+        "ONCHOCERCIASIS",
+        "IVERMECTIN"
+      ],
+      "disease": "NTD",
+      "active": true
+    },
+    {
+      "code": "NTD_LF",
+      "name": "NTD: lymphatic filariasis",
+      "aliases": [
+        "NTD_LF",
+        "LF",
+        "LYMPHATIC_FILARIASIS"
+      ],
+      "disease": "NTD",
+      "active": true
+    },
+    {
+      "code": "NTD_SCHISTO",
+      "name": "NTD: schistosomiasis",
+      "aliases": [
+        "NTD_SCHISTO",
+        "SCHISTO",
+        "SCHISTOSOMIASIS",
+        "PRAZIQUANTEL"
+      ],
+      "disease": "NTD",
+      "active": true
+    },
+    {
+      "code": "NTD_TRACHOMA",
+      "name": "NTD: trachoma (azithromycin)",
+      "aliases": [
+        "NTD_TRACHOMA",
+        "TRACHOMA",
+        "TRACHOMA_MDA",
+        "AZITHROMYCIN",
+        "AZITHROMYCIN_MDA",
+        "ZITHROMAX"
+      ],
+      "disease": "NTD",
+      "active": true
+    },
+    {
+      "code": "YELLOW_FEVER",
+      "name": "Yellow fever vaccination",
+      "aliases": [
+        "YELLOW_FEVER",
+        "YF"
+      ],
+      "disease": "OTHER",
+      "active": true
+    },
+    {
+      "code": "MENINGITIS",
+      "name": "Meningitis vaccination",
+      "aliases": [
+        "MENINGITIS",
+        "MENA",
+        "MEN_A"
+      ],
+      "disease": "OTHER",
+      "active": true
+    },
+    {
+      "code": "CHOLERA",
+      "name": "Oral cholera vaccination",
+      "aliases": [
+        "CHOLERA",
+        "OCV"
+      ],
+      "disease": "OTHER",
+      "active": true
+    }
+  ]
+}

@@ -1,0 +1,86 @@
+# Abusive words: a message containing one gets a warning and is not sent to Claude.
+# One word per line, matched whole and case-insensitively; a trailing * also matches endings (fuck* = fucking, fucker).
+# Strong words of frustration ("ridiculous", "useless", "damn", "hell", "bloody") are deliberately NOT here: a person
+# angry about a delay or a rejection gets a normal answer. eGov can extend this list without a code change.
+
+# English
+fuck*
+motherfuck*
+motherfuk*
+fuk
+fuking
+fukin
+fuker
+fck*
+fcuk*
+phuck*
+fuq
+shit
+shitty
+bullshit
+bitch*
+biatch*
+bastard*
+asshole*
+arsehole*
+dickhead*
+cunt*
+wanker*
+twat*
+prick
+idiot*
+moron*
+imbecile*
+dumbass*
+retard*
+scumbag*
+piss off
+go to hell
+screw you
+shut up
+# Hindi and Hinglish
+madarchod*
+madar chod*
+maadarchod*
+behenchod*
+behen chod*
+bhen chod*
+bhenchod*
+chutiya*
+chutiye
+bhosdi*
+gandu*
+harami*
+haramkhor*
+kamina*
+kamine
+kutiya
+randi*
+# French
+merde
+putain
+connard*
+connasse
+salaud*
+enculé*
+encule*
+ta gueule
+# Portuguese
+porra
+caralho
+merda
+filho da puta
+otário*
+otario*
+babaca
+idiota
+
+# Hindi in Devanagari
+मादरचोद*
+बहनचोद*
+भोसडी*
+भोसड़ी*
+चूतिया*
+चुतिया*
+रंडी*
+कुतिया*

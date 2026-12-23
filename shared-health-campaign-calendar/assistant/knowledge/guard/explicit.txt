@@ -1,0 +1,37 @@
+# Sexually explicit words: a message containing one gets a warning and is not sent to Claude.
+# One word per line, matched whole and case-insensitively; a trailing * also matches endings.
+# Words that also have an innocent use are left out: "sex" (a form may ask the owner's sex), place names, "naked" (a fire
+# licence asks about naked flames), "dick" and "cock" (a name, a bakery, poultry); only their explicit phrases are listed.
+# Words for parts of the body are left out too: this calendar is about health.
+# eGov can extend this list without a code change.
+
+# English
+sexy
+porn*
+nude*
+naked pic*
+naked photo*
+send naked
+nudes
+nudez
+noodz
+boobs
+tits
+suck my dick
+cocksuck*
+suck my cock
+pussy
+horny
+blowjob*
+handjob*
+orgasm*
+masturbat*
+erotic*
+onlyfans
+# Hindi and Hinglish
+chudai
+# French and Portuguese
+salope
+pute
+buceta
+foder

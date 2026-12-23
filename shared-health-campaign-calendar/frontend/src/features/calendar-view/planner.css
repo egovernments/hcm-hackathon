@@ -1,0 +1,376 @@
+/*
+ * Public pages in the design prototype's "#/view" layout (planner.css + the newer cal.css rules), with the
+ * prototype's final values. Prefix pl- for the pages, hcal- for the calendar inside them.
+ * DIGIT tokens: Roboto, #C84C0E (primary), #0B4B66 (heading), #363636 (text), #505A5F (secondary), #D6D5D4 (border).
+ */
+
+.pl{ min-height: 100vh; background: #fff; }
+.pl h1:focus, .pl h2:focus{ outline: none; }
+
+/* DIGIT buttons at Studio size (prototype): 32px tall, 14px bold label, 16px icon, label centred */
+.pl .digit-button-primary.medium h2, .pl .digit-button-secondary.medium h2{ font-size: 14px !important; font-weight: 700; line-height: 1.14; height: auto; }
+.pl .digit-button-primary.medium svg, .pl .digit-button-secondary.medium svg{ width: 16px; height: 16px; }
+.pl .digit-button-secondary.medium, .pl .digit-button-primary.medium{ padding: 0 16px; border-radius: 4px; }
+.pl .digit-button-link h2{ font-size: 14px !important; }
+.pl .digit-button-primary, .pl .digit-button-secondary{ align-items: center; }
+.pl .digit-button-primary .icon-label-container, .pl .digit-button-secondary .icon-label-container{ display: flex; align-items: center; gap: 8px; height: 100%; }
+/* line-height 1.3, not the prototype's 1: DIGIT hides the label's overflow, and at 1 it cuts off the tails of g, p and y. */
+.pl .digit-button-primary h2, .pl .digit-button-secondary h2{ margin: 0 !important; height: auto !important; line-height: 1.3 !important; }
+.pl .digit-button-primary h2{ color: #fff !important; }
+.pl .digit-button-secondary h2{ color: #c84c0e !important; }
+.pl .digit-button-link{ min-height: 24px; }
+.pl-skip{ position: absolute; left: 16px; top: -60px; z-index: 100; padding: 10px 16px; border-radius: 4px; background: #0b4b66; color: #fff !important; font-weight: 500; }
+.pl-skip:focus{ top: 12px; }
+
+/* ---------------- header ---------------- */
+.pl-top{ position: sticky; top: 0; z-index: 40; display: flex; align-items: center; justify-content: space-between; gap: 24px; height: 64px; padding: 0 32px; background: #fff; border-bottom: 1px solid #d6d5d4; }
+.pl-top .hcal-brand{ min-width: 0; }
+.pl-top-right{ display: flex; align-items: center; gap: 12px; }
+.pl-top-country{ width: 260px; }
+/* "Add Campaign to Calendar": a small DIGIT primary button, 32px high like the prototype's. */
+.pl .pl-login.digit-button-primary{ width: auto; height: 32px; padding: 0 12px; gap: 4px; white-space: nowrap; }
+.pl .pl-login h2{ font-size: 14px !important; }
+
+/* DIGIT dropdowns: no stray margin; one focus ring on the whole field */
+.pl .digit-dropdown-select-wrap, .pl .digit-dropdown-employee-select-wrap{ margin-bottom: 0 !important; }
+.pl .digit-dropdown-select input, .pl .digit-dropdown-select-active input{ box-shadow: none !important; outline: none !important; border: 0 !important; }
+.pl .digit-dropdown-select:focus-within, .pl .digit-dropdown-select-active{ border-color: #c84c0e !important; box-shadow: 0 0 0 1px #c84c0e !important; }
+
+/* ---------------- home: text panel left, globe right ---------------- */
+.pl-home{ display: grid; grid-template-columns: minmax(440px, 1fr) minmax(0, 1fr); height: calc(100vh - 64px); min-height: 560px; }
+.pl-home-text{ display: flex; flex-direction: column; justify-content: center; gap: 24px; overflow-y: auto; padding: 40px 56px; border-right: 1px solid #d6d5d4; background: #fff; }
+.pl .pl-eyebrow{ margin: 0 0 12px; font: 700 14px/1.2 "Roboto", sans-serif; letter-spacing: .08em; text-transform: uppercase; color: #c84c0e; }
+.pl .pl-home-intro h1{ margin: 0; font: 700 40px/1.14 "Roboto", sans-serif; color: #0b4b66; }
+.pl-hero-sub{ margin: 16px 0 0; font-size: 16px; line-height: 1.37; color: #505a5f; }
+.pl-find{ margin-top: 24px; padding: 20px; border: 1px solid #d6d5d4; border-radius: 8px; background: #fff; box-shadow: 0 8px 24px rgba(11, 75, 102, .08); }
+.pl-label{ display: block; margin-bottom: 6px; font-size: 16px; font-weight: 500; color: #363636; }
+.pl .pl-find-hint{ margin: 4px 0 12px; font: 400 14px/1.37 "Roboto", sans-serif; color: #505a5f; }
+.pl .pl-find .digit-dropdown-employee-select-wrap, .pl .pl-find .digit-dropdown-select{ width: 100%; max-width: none; }
+.pl-find .digit-dropdown-select{ height: 40px; }
+.pl .pl-find-note{ margin: 10px 0 0; font-size: 14px; line-height: 1.37; color: #505a5f; }
+.pl .pl-find-note.is-error{ color: #b91900; }
+
+.pl-home-globe{
+  position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 24px;
+  background-color: #f3f7f9;
+  background-image: linear-gradient(rgba(11, 75, 102, .06) 1px, transparent 1px), linear-gradient(90deg, rgba(11, 75, 102, .06) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+/* a soft halo behind the globe */
+.pl-home-globe::before{ content: ""; position: absolute; left: 50%; top: 50%; width: 56vh; height: 56vh; border-radius: 50%; background: radial-gradient(circle, rgba(90, 169, 230, .22), rgba(90, 169, 230, 0) 70%); transform: translate(-50%, -50%); pointer-events: none; }
+.pl-globe{ position: relative; display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 100%; }
+.pl-globe .hcal-globe{ max-width: min(420px, calc(100vh - 300px)); margin: 0 auto; }
+.pl-globe .hcal-globe-live{ display: none; }
+.pl-globe-count{ display: inline-flex; align-items: center; gap: 8px; margin: 0 0 8px; padding: 6px 14px; border: 1px solid #cfe7da; border-radius: 20px; background: #fff; font-size: 14px; font-weight: 500; line-height: 1.5; color: #00703c; }
+.pl-globe-count i{ width: 8px; height: 8px; border-radius: 50%; background: #00703c; box-shadow: 0 0 0 4px rgba(0, 112, 60, .15); animation: hcal-pulse 1.6s infinite; }
+
+/* the key: each item filters the globe */
+.pl .pl-key{ display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; width: max-content; max-width: 100%; margin-top: 12px; padding: 6px; border: 1px solid #d6d5d4; border-radius: 22px; background: #fff; }
+.pl-key button{ display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid transparent; border-radius: 16px; background: none; font: 500 14px "Roboto", sans-serif; color: #363636 !important; cursor: pointer; transition: background .15s, border-color .15s; white-space: nowrap; }
+.pl-key button:hover{ background: #f3f7f9; }
+.pl .pl-key button.is-on{ border-color: #f1c4ac; background: #fbeee8; font-weight: 700; color: #0b4b66 !important; }
+.pl .pl-key button:focus-visible{ outline: 2px solid #0b4b66; outline-offset: 1px; }
+.pl-key i{ width: 12px; height: 12px; border: 1px solid #0b3d5e; border-radius: 3px; }
+.pl-key .pl-key-live i{ border: 2px solid #00703c; border-radius: 50%; background: #fff; }
+.pl-key-clear{ height: 32px; margin-top: 6px; padding: 0 12px; border: 0; background: none; font: 500 14px "Roboto", sans-serif; color: #a33e0b !important; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.pl-key-clear[hidden]{ display: block; visibility: hidden; }
+.pl .pl-key-clear:focus-visible{ outline: 2px solid #0b4b66; outline-offset: 1px; }
+
+/* globe hover card: a DIGIT card, diseases named (not colour only), running today first */
+.pl .hcal-map-tip{ min-width: 240px; max-width: 280px; padding: 0; border: 1px solid #d6d5d4; border-radius: 8px; box-shadow: 0 12px 28px rgba(11, 61, 94, .2); }
+.pl .hcal-map-tip::after{ content: ""; position: absolute; left: 50%; bottom: -7px; width: 12px; height: 12px; border-right: 1px solid #d6d5d4; border-bottom: 1px solid #d6d5d4; background: #fff; transform: translateX(-50%) rotate(45deg); }
+.pl-tipcard{ display: flex; flex-direction: column; gap: 6px; padding: 12px 16px 14px; }
+.pl .pl-tipcard strong{ font: 700 16px/1.14 "Roboto", sans-serif; color: #0b4b66; }
+.pl .pl-tipcard strong span{ font-weight: 400; font-size: 14px; color: #505a5f; }
+.pl-tip-grp{ display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #505a5f; }
+.pl-tip-grp.is-live{ color: #00703c; }
+.pl-tip-grp b{ width: 8px; height: 8px; border-radius: 50%; background: #00703c; box-shadow: 0 0 0 3px rgba(0, 112, 60, .15); }
+.pl .pl-tip-dz{ display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.pl-tip-dz li{ display: flex; align-items: center; gap: 8px; font-size: 14px; color: #363636; }
+.pl-tip-dz li i{ width: 12px; height: 12px; border: 1px solid #0b3d5e; border-radius: 3px; }
+.pl-tip-dz li b{ font-weight: 500; color: #505a5f; }
+
+/* ---------------- country and all-countries pages ---------------- */
+.hcal--embedded{ min-height: 0; }
+.hcal--embedded .hcal-shell{ background: #f5f5f5; }
+.hcal--embedded .hcal-main{ padding: 24px 32px 32px; }
+.pl-back-link{ display: inline-flex; align-items: center; gap: 4px; height: 32px; margin: 0 0 8px; font: 500 16px "Roboto", sans-serif; color: #c84c0e; text-decoration: none; }
+.pl-back-link:hover{ text-decoration: underline; text-underline-offset: 3px; }
+.pl-back-link:focus-visible{ outline: 2px solid #0b4b66; outline-offset: 2px; }
+.pl .pl-country-bar{ display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
+.pl .pl-country-bar h1{ margin: 0; font: 700 32px/1.14 "Roboto", sans-serif; color: #0b4b66; }
+.pl-stats{ display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.pl-stats li{ display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px; border: 1px solid #b9d3df; border-radius: 4px; background: #e7f0f4; font-size: 14px; font-weight: 500; color: #0b4b66; }
+.pl .pl-stats li.is-live i{ position: relative; width: 8px; height: 8px; border-radius: 50%; background: #00703c; flex: 0 0 auto; }
+.pl .pl-stats li.is-live i::after{ content: ""; position: absolute; inset: 0; border-radius: 50%; background: #00703c; animation: pl-live 1.6s ease-out infinite; }
+@keyframes pl-live { from{ transform: scale(1); opacity: .6; } to{ transform: scale(2.8); opacity: 0; } }
+
+/* filter panel: sections with full-width dividers */
+.hcal--embedded .hcal-side{ display: flex; flex-direction: column; padding: 0; background: #fff; border-right: 1px solid #d6d5d4; }
+
+.pl .hcal-dd-label{ margin: 0 0 8px; font: 400 16px/1.37 "Roboto", sans-serif; color: #363636; }
+
+.hcal--embedded .hcal-side .hcal-note{ margin: 0; padding: 16px 20px 24px; font-size: 12px; line-height: 1.5; color: #505a5f; }
+
+.hcal-chipset{ display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.pl .hcal-chk{ display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 12px 4px 8px; border: 1px solid #d6d5d4; border-radius: 4px; background: #fafafa; font: 400 14px "Roboto", sans-serif; color: #505a5f; cursor: pointer; }
+.pl .hcal-chk:hover{ border-color: #c84c0e; }
+.pl .hcal-chk.is-on{ border-color: #c84c0e; background: #fbeee8; color: #a33e0b; font-weight: 500; }
+.pl .hcal-chk:focus-visible{ outline: 2px solid #0b4b66; outline-offset: 2px; }
+.hcal-chk-box{ display: grid; place-items: center; width: 16px; height: 16px; border: 1.5px solid #6b7174; border-radius: 50%; color: #fff; flex: none; }
+.hcal-chk.is-on .hcal-chk-box{ background: #c84c0e; border-color: #c84c0e; }
+.hcal-chk-sw{ width: 10px; height: 10px; border-radius: 2px; flex: none; }
+.hcal-chk-n{ font-size: 12px; color: #505a5f; }
+
+/* a field that opens a checkbox list; picked items as chips under it */
+
+/* the calendar card: date row, then the view */
+.hcal--embedded .hcal-panel{ margin-top: 20px; background: #fff; border: 1px solid #d6d5d4; border-radius: 8px; overflow: visible; }
+.hcal--embedded .hcal-panel > .hcal-view{ border-radius: 0 0 8px 8px; overflow: hidden; }
+.hcal--embedded .hcal-panel .hcal-bar{ display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin: 0; padding: 12px 20px; border-bottom: 1px solid #d6d5d4; }
+.hcal--embedded .hcal-panel .hcal-view{ border: 0; border-radius: 0; }
+.hcal--embedded .hcal-panel .hcal-mg, .hcal--embedded .hcal-panel .hcal-wd{ border: 0; border-radius: 0; }
+.hcal--embedded .hcal-panel .hcal-notice{ margin: 12px 20px 0; }
+
+.hcal-pick{ display: flex; align-items: flex-end; gap: 12px; }
+.hcal-datebox{ position: relative; display: inline-flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.hcal-datefield-label{ font: 400 16px/1.37 "Roboto", sans-serif; color: #363636; }
+.pl .hcal-datefield{ display: inline-flex; align-items: center; justify-content: space-between; gap: 16px; width: 240px; height: 40px; padding: 0 12px; border: 1px solid #505a5f; border-radius: 0; background: #fff; font: 400 16px "Roboto", sans-serif; color: #363636; cursor: pointer; }
+.pl .hcal-datefield svg{ flex: none; color: #363636; }
+.pl .hcal-datefield:hover{ border-color: #0b4b66; }
+.pl .hcal-datefield[aria-expanded="true"]{ border-color: #c84c0e; box-shadow: inset 0 0 0 1px #c84c0e; }
+.pl .hcal-datefield:focus-visible{ outline: 2px solid #0b4b66; outline-offset: 2px; }
+.pl .hcal-nav-today{ display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px; border: 1px solid #c84c0e; border-radius: 4px; background: #fff; font: 700 14px "Roboto", sans-serif; color: #c84c0e; cursor: pointer; }
+.pl .hcal-nav-today:hover{ background: #fbeee8; }
+.pl .hcal-nav-today:focus-visible{ outline: 2px solid #0b4b66; outline-offset: 2px; }
+
+/* date picker under the field: rounded-square days on a soft inner card */
+.hcal-datebox .hcal-pick-pop{ position: absolute; z-index: 40; top: calc(100% + 8px); left: 0; width: 320px; padding: 16px; background: #fff; border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .18), 0 0 0 1px #d6d5d4; box-sizing: border-box; }
+.hcal-dp-head{ display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 8px; }
+.pl .hcal-dp-label{ display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 150px; height: 36px; padding: 0 8px; border: 0; border-radius: 4px; background: none; font: 700 16px "Roboto", sans-serif; color: #363636; cursor: pointer; }
+.pl .hcal-dp-label svg{ color: #c84c0e; transition: transform .15s; }
+.pl .hcal-dp-label[aria-expanded="true"] svg{ transform: rotate(180deg); }
+.pl .hcal-dp-label:hover{ color: #c84c0e; }
+.pl .hcal-dp-arrow{ display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 50%; background: none; color: #505a5f; cursor: pointer; }
+.pl .hcal-dp-arrow:hover{ background: #fbeee8; color: #c84c0e; }
+.hcal-dp-days{ display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 4px; padding: 10px; border-radius: 12px; background: #faf7f5; text-align: center; }
+.hcal-dp-grid{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 10px; border-radius: 12px; background: #faf7f5; }
+.hcal-dp-wd{ padding: 6px 0; font-size: 13px; font-weight: 500; color: #505a5f; }
+.pl .hcal-dp-cell{ position: relative; display: grid; place-items: center; height: 40px; border: 0; border-radius: 8px; background: none; font: 400 14px "Roboto", sans-serif; color: #363636; cursor: pointer; }
+.pl .hcal-dp-days .hcal-dp-cell{ width: 36px; height: 36px; margin: 0 auto; }
+.pl .hcal-dp-cell:hover{ background: #fff; box-shadow: 0 0 0 1px #f1c4ac; }
+.pl .hcal-dp-cell.is-today{ background: #fbeee8; color: #a33e0b; font-weight: 700; }
+.pl .hcal-dp-cell.is-sel{ background: #c84c0e; color: #fff; font-weight: 700; box-shadow: 0 4px 10px rgba(200, 76, 14, .35); }
+.pl .hcal-dp-cell i{ position: absolute; left: 50%; bottom: 4px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: #0b4b66; }
+.pl .hcal-dp-cell.is-sel i{ background: #fff; }
+.pl .hcal-dp-label:focus-visible, .pl .hcal-dp-arrow:focus-visible, .pl .hcal-dp-cell:focus-visible{ outline: 2px solid #0b4b66; outline-offset: 2px; }
+
+/* DIGIT Toggle (Day / Week / Month / Year): radios kept reachable, 40px tall */
+.hcal--embedded .hcal-viewtoggle{ margin-left: auto; }
+.hcal-viewtoggle .digit-toggle-toolbar{ height: 40px; }
+.hcal-viewtoggle .digit-toggle-btn-wrap{ position: relative; height: 40px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.hcal-viewtoggle .digit-toggle-input{ display: block !important; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.hcal-viewtoggle .digit-toggle-btn-wrap:not(.checked) .digit-toggle-label{ color: #505a5f !important; }
+.hcal-viewtoggle .digit-toggle-btn-wrap:not(.checked):hover{ background: #fbeee8; }
+.hcal-viewtoggle .digit-toggle-btn-wrap:has(.digit-toggle-input:focus-visible){ outline: 2px solid #0b4b66; outline-offset: 2px; z-index: 1; }
+.hcal-viewtoggle .digit-toggle-label{ font: 500 14px "Roboto", sans-serif; }
+.hcal-viewtoggle .checked .digit-toggle-label{ font-weight: 700; }
+
+/* month header row: orange tint; the picked date outlined in month and week */
+.hcal--embedded .hcal-mg-head{ background: #fbeee8; border-bottom-color: #f1c4ac; }
+.hcal--embedded .hcal-mg-head span{ color: #0b4b66; font-weight: 700; }
+.hcal--embedded .hcal-mg-cell.is-picked{ box-shadow: inset 0 0 0 2px #c84c0e; background: #fff8f4; }
+.hcal--embedded .hcal-wd-row.is-picked{ box-shadow: inset 4px 0 0 #c84c0e; background: #fff8f4; scroll-margin-top: 80px; }
+
+/* year heatmap: orange tints */
+.pl .hcal-ym-day.l1, .pl .hcal-heat-key .l1{ background: #fdf1ea; }
+.pl .hcal-ym-day.l2, .pl .hcal-heat-key .l2{ background: #f8d5c2; }
+.pl .hcal-ym-day.l3, .pl .hcal-heat-key .l3{ background: #eea67f; }
+.pl .hcal-ym-day.l3{ color: #4a1c05; }
+.pl .hcal-ym-day.l4, .pl .hcal-heat-key .l4{ background: #c84c0e; }
+.pl .hcal-ym-day.l4{ color: #fff; }
+.pl .hcal-ym-day.is-today{ box-shadow: inset 0 0 0 2px #0b4b66; }
+
+/* day: one column of cards; the next campaign as a link */
+.hcal .hcal-day{ grid-template-columns: minmax(0, 1fr); }
+.hcal--embedded .hcal-day-empty p{ margin: 0 0 4px; font-size: 16px; color: #505a5f; }
+.pl .hcal-next-link{ font: inherit; font-weight: 700; color: #c84c0e; text-decoration: underline; text-underline-offset: 3px; }
+
+/* day and week card: organisation and status on top, then the kind, then one plain line */
+.hcal .hcal-ic{
+  display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: 100%; height: 100%; padding: 12px;
+  border: 1px solid #d6d5d4; border-left: 4px solid var(--c); border-radius: 8px; background: #fff; text-align: left; cursor: pointer;
+}
+.hcal .hcal-ic:hover{ border-color: var(--c); box-shadow: 0 4px 12px rgba(11, 75, 102, .12); }
+.hcal .hcal-ic:focus-visible{ outline: 2px solid #0b4b66; outline-offset: 2px; }
+.hcal-ic-top{ display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.hcal-ic .hcal-logo--sm{ width: 64px; height: 32px; padding: 3px 6px; border-radius: 4px; }
+.hcal-ic-title{ font: 700 16px/1.3 "Roboto", sans-serif; color: #0b4b66; overflow-wrap: anywhere; }
+.hcal-ic-meta{ font-size: 14px; line-height: 1.37; color: #505a5f; }
+.hcal .hcal-wd-list{ grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); align-items: stretch; margin: 0; list-style: none; }
+.hcal .hcal-day-list{ display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.hcal-day-list > li, .hcal-wd-list > li{ display: flex; }
+
+/* details panel: top (title, status, actions), then same-style section cards */
+.hcal-dx-top{ padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+.hcal .hcal-dx-top h2{ margin: 4px 0 10px; font: 700 24px/1.14 "Roboto", sans-serif; color: #0b4b66; }
+.hcal-dx-top .hcal-dt-tags{ display: flex; flex-wrap: wrap; justify-content: flex-start; align-items: center; gap: 8px; max-width: none; margin: 0 0 16px; }
+.hcal-dx-count{ display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 12px; background: var(--soft); font-size: 13px; font-weight: 500; color: var(--text); }
+.hcal-dt-actions{ margin-top: 0; }
+.hcal-follow{ border: 1px solid #d6d5d4; }
+.hcal-dx-sec{ margin-top: 20px; padding: 16px 20px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.hcal .hcal-dx-sec h3{ margin: 0 0 12px !important; font: 700 16px/1.14 "Roboto", sans-serif; color: #0b4b66; }
+.hcal .hcal-dx-sec .hcal-inside-head{ display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.hcal .hcal-dx-sec .hcal-inside-head h3{ margin: 0 !important; }
+.hcal .hcal-dx-rows{ display: grid; margin: 0; }
+.hcal-dx-rows > div{ display: grid; grid-template-columns: 150px 1fr; gap: 12px; padding: 10px 0; border-top: 1px solid #eef0f1; }
+.hcal-dx-rows > div:first-child{ border-top: 0; padding-top: 0; }
+.hcal-dx-rows dt{ font-size: 14px; color: var(--muted); }
+.hcal-dx-rows dd{ margin: 0; font-size: 14px; font-weight: 500; color: var(--text); }
+.hcal-dx-run, .hcal-dx-src{ display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.hcal-dx-dl, .hcal-dx-src .hcal-link{ display: inline-flex; align-items: center; gap: 6px; min-height: 24px; }
+/* timing tag ("In 33 days", "Ongoing"): light orange with dark blue text */
+
+.hcal-toast{ border-radius: 4px; background: #00703c; font: 400 16px/1.37 "Roboto", sans-serif; }
+
+/* ---------------- tablet and mobile ---------------- */
+.hcal-filter-toggle{ display: none; }
+@media (min-width: 901px) {
+  .hcal--embedded .hcal-side{ position: sticky; top: 64px; align-self: start; height: calc(100vh - 64px); overflow-y: auto; }
+  
+}
+@media (max-width: 900px) {
+  .pl-home{ grid-template-columns: 1fr; height: auto; }
+  .pl-home-text{ border-right: 0; border-bottom: 1px solid #d6d5d4; padding: 32px 20px; }
+  .pl-home-globe{ min-height: 480px; }
+  .pl .pl-key{ flex-wrap: wrap; width: auto; }
+  .pl-top{ padding: 0 16px; gap: 8px; }
+  .pl-top .hcal-brand-name, .pl-top .hcal-brand-rule{ display: none; }
+  .pl-top .hcal-digit{ height: 24px; width: auto; }
+  .pl-top-right{ flex: 1; justify-content: flex-end; min-width: 0; gap: 8px; }
+  .pl-top-country{ flex: 0 1 200px; min-width: 120px; }
+
+  .hcal--embedded .hcal-shell{ grid-template-columns: 1fr; }
+  .hcal--embedded .hcal-side{ position: fixed; inset: 0; z-index: 70; height: 100vh; width: min(360px, 100vw); transform: translateX(-100%); transition: transform .2s ease; box-shadow: 0 0 0 100vmax rgba(11, 30, 40, 0); }
+  .hcal--embedded:not(.is-filters) .hcal-side{ visibility: hidden; transition: transform .2s ease, visibility 0s .2s; }
+  .hcal--embedded.is-filters .hcal-side{ transform: none; box-shadow: 0 0 0 100vmax rgba(11, 30, 40, .45); }
+  
+  .pl .hcal-filter-toggle{ display: inline-flex; align-items: center; gap: 8px; height: 40px; margin-top: 12px; padding: 0 16px; border: 1px solid #c84c0e; border-radius: 6px; background: #fff; font: 700 14px "Roboto", sans-serif; color: #c84c0e; cursor: pointer; }
+  .hcal--embedded .hcal-main{ padding: 16px; }
+  .pl .pl-country-bar h1{ font-size: 28px; }
+  .pl-stats li{ height: 26px; font-size: 13px; }
+  .hcal--embedded .hcal-panel .hcal-bar{ flex-wrap: wrap; padding: 12px; }
+  .hcal-pick{ flex-wrap: wrap; row-gap: 8px; }
+  .hcal-viewtoggle, .hcal-viewtoggle .digit-toggle-toolbar{ width: 100%; }
+  .hcal-viewtoggle .toggle-option-container, .hcal-viewtoggle .digit-toggle-btn-wrap{ width: auto !important; max-width: none !important; flex: 1; }
+  .hcal--embedded .hcal-panel .hcal-view{ overflow-x: auto; }
+  .hcal--embedded .hcal-mg{ min-width: 760px; }
+  .hcal--embedded .hcal-wd-row{ grid-template-columns: 64px 1fr; }
+  .hcal--embedded .hcal-wd-list{ padding-right: 12px; }
+  .hcal--embedded .hcal-day{ padding: 12px; }
+}
+@media (max-width: 560px) {
+  .pl-top-country{ width: 140px; }
+  .pl .pl-login.digit-button-primary{ min-width: max-content !important; flex-shrink: 0; padding: 0 10px; }
+  .pl .hcal-datefield{ width: 100%; }
+}
+.pl .hcal-filter-toggle:focus-visible { outline: 2px solid #0b4b66; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .pl-globe-count i, .pl .pl-stats li.is-live i::after{ animation: none; }
+  .hcal--embedded .hcal-side, .pl .hcal-dp-label svg{ transition: none; }
+}
+
+/* ---------- DIGIT UI components in the planner layout ----------
+   The components bring their own look (digit-ui-components-css). These rules only fit them into the
+   prototype's layout: widths, spacing, and the few colours the calendar gives meaning to. */
+
+/* Filter panel: the FilterCard fills the side column instead of floating as a card of its own. */
+.hcal-side .filter-card { width: 100%; max-width: none; height: auto; max-height: none; box-shadow: none; border: 0; padding: 0; background: transparent; }
+.hcal-side .filter-card .content-container { max-height: none; overflow: visible; padding: 0; }
+.hcal-side .filter-card .filter-header { padding: 0 0 12px; }
+.hcal-side .digit-multiselectdropdown-wrap { width: 100%; }
+@media (min-width: 901px) {
+  /* The panel is always shown on wide screens: closing it only means something on small ones. */
+  .hcal-side .filter-card .close-icon { display: none; }
+}
+
+/* Disease filter: DIGIT CheckBox with the label drawn beside it, as a row of chips. */
+.hcal-chk { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 6px; border: 1px solid #d6d5d4; border-radius: 999px; cursor: pointer; font-size: 14px; }
+.hcal-chk.is-on { border-color: #c84c0e; background: #fbeee8; }
+.hcal-chk .digit-checkbox-container { margin: 0; }
+
+/* Back to today, retry and similar text buttons sit inline, not full width. */
+.hcal-nav-today.digit-button-teritiary,
+.hcal-notice .digit-button-primary,
+.hcal-notice .digit-button-secondary { width: auto; }
+.hcal-filter-toggle .digit-button-secondary { width: auto; }
+
+/* Notices above the dates: the AlertCard or Loader keeps the page's width. */
+.hcal-notice.digit-infobanner-wrap { max-width: none; margin: 0 0 12px; }
+.hcal-notice.digit-loader-new,
+.hcal-notice .digit-loader-new { position: static; height: auto; background: none; }
+
+/* Campaign cards in the day and week views: a DIGIT Card with the disease colour on its left edge. */
+.hcal-ic.digit-card-component { margin: 0; padding: 10px 12px; border-left: 4px solid var(--c); text-align: left; cursor: pointer; }
+.hcal-ic.digit-card-component:focus-visible { outline: 2px solid #c84c0e; outline-offset: 2px; }
+.hcal-ic-tag.digit-tag-wrapper { margin-left: auto; }
+
+/* Status and platform tags: small, and on one line. */
+.hcal-status.digit-tag-wrapper,
+.hcal-src.digit-tag-wrapper { display: inline-flex; width: auto; white-space: nowrap; }
+
+/* Details panel: close button in the corner, rows of "About this campaign" without the card frame. */
+.hcal-details-head .digit-button-teritiary { width: auto; min-width: 0; padding: 4px; }
+.hcal-dt-actions .digit-button-secondary,
+.hcal-dt-actions .digit-action-button-wrapper { width: auto; }
+.hcal-dx-rows.digit-view-card { margin: 0; padding: 0; box-shadow: none; border: 0; background: transparent; }
+.hcal-dx-rows .digit-viewcard-field-pair { padding: 8px 0; }
+.hcal-dx-dl.digit-button-link { width: auto; padding: 0; }
+.hcal-follow .digit-text-input-field { width: 100%; }
+.hcal-follow-row .digit-button-primary,
+.hcal-follow-row .digit-button-teritiary { width: auto; }
+.hcal-reported .digit-timeline-item { padding-left: 0; }
+
+/* Toast: bottom centre of the window, above the details panel. */
+.digit-toast-success.hcal-toast,
+.hcal .digit-toast-success { z-index: 60; }
+
+
+/* Calendar page heading: Back link and the counts as tags. */
+.pl-back-link.digit-back-link { width: auto; margin-bottom: 8px; }
+.pl-stats .digit-tag-wrapper { width: auto; }
+
+/* Day view: "Next campaign on" with the date as a link button. */
+.hcal-next { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.hcal-next .digit-button-link { width: auto; padding: 0; }
+
+/* Date picker arrows. */
+.hcal-dp-arrow.digit-button-teritiary { width: auto; min-width: 0; padding: 4px; }
+
+/* overlaps with other campaigns: a mark on the calendar, a list in the details */
+.hcal-ov-mark{ flex: none; display: inline-grid; place-items: center; color: #9e5f00; }
+.hcal .hcal-ov-text{ font-size: 13px; font-weight: 500; color: #9e5f00; }
+.hcal-ov-lead{ margin: 0 0 4px; font-size: 14px; color: #505a5f; }
+.hcal-ov ul{ list-style: none; margin: 0; padding: 0; }
+.hcal-ov li{ display: grid; justify-items: start; gap: 4px; padding: 12px 0; font-size: 14px; color: #505a5f; }
+.hcal-ov li + li{ border-top: 1px solid #eef0f1; }
+.hcal-ov li:last-child{ padding-bottom: 0; }
+.hcal-ov-top{ display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; width: 100%; }
+.hcal-ov-top strong{ min-width: 0; overflow-wrap: anywhere; font-size: 15px; color: #0b4b66; }
+.hcal-ov-top .digit-tag-wrapper{ flex: none; }
+.hcal-ov-when{ font-weight: 500; color: #363636; }
+.hcal-ov li .digit-button-link{ width: auto; padding: 0; }
+
+/* DIGIT's Tag already draws the box */
+.pl-stats li { height: auto; padding: 0; border: 0; background: none; }
+
+/* filters touched the left edge, and two checkboxes were drawn on top of each other */
+.hcal-side .filter-card { box-sizing: border-box; padding: 24px 16px; }
+.hcal-chk .hcal-chk-box,
+.hcal-chk.is-on .hcal-chk-box { display: flex; width: auto; height: auto; border: 0; background: none; }
+
+/* phone */
+@media (max-width: 720px) {
+  .pl .hcal-filter-toggle, .hcal-main .hcal-filter-toggle.hcal-filter-toggle { padding: 0; border: 0; background: none; }
+  .hcal-year-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

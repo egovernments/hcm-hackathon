@@ -1,0 +1,77 @@
+{
+  "moduleName": "campaign-calendar",
+  "DiseaseGroups": [
+    {
+      "code": "POLIO",
+      "name": "Polio",
+      "labelKey": "SHCC_DISEASE_POLIO",
+      "shortLabelKey": "SHCC_DISEASE_POLIO_SHORT",
+      "icon": "polio",
+      "colour": "#1D6FB8",
+      "tint": "#E6F0FA",
+      "mapColour": "#5aa9e6",
+      "order": 1,
+      "active": true
+    },
+    {
+      "code": "MEASLES_RUBELLA",
+      "name": "Measles and rubella",
+      "labelKey": "SHCC_DISEASE_MEASLES",
+      "shortLabelKey": "SHCC_DISEASE_MEASLES_SHORT",
+      "icon": "measles",
+      "colour": "#B4237A",
+      "tint": "#FBE9F3",
+      "mapColour": "#e77bb6",
+      "order": 2,
+      "active": true
+    },
+    {
+      "code": "MALARIA",
+      "name": "Malaria",
+      "labelKey": "SHCC_DISEASE_MALARIA",
+      "shortLabelKey": "SHCC_DISEASE_MALARIA_SHORT",
+      "icon": "malaria",
+      "colour": "#0F7B5F",
+      "tint": "#E3F4EE",
+      "mapColour": "#3fb58e",
+      "order": 3,
+      "active": true
+    },
+    {
+      "code": "NTD",
+      "name": "Neglected tropical diseases",
+      "labelKey": "SHCC_DISEASE_NTD",
+      "shortLabelKey": "SHCC_DISEASE_NTD_SHORT",
+      "icon": "ntd",
+      "colour": "#6B46A8",
+      "tint": "#F0EBF8",
+      "mapColour": "#9b82db",
+      "order": 4,
+      "active": true
+    },
+    {
+      "code": "VITAMIN_A",
+      "name": "Vitamin A",
+      "labelKey": "SHCC_DISEASE_VITA",
+      "shortLabelKey": "SHCC_DISEASE_VITA_SHORT",
+      "icon": "vita",
+      "colour": "#9A5200",
+      "tint": "#FCF0E1",
+      "mapColour": "#eab04f",
+      "order": 5,
+      "active": true
+    },
+    {
+      "code": "OTHER",
+      "name": "Other",
+      "labelKey": "SHCC_DISEASE_OTHER",
+      "shortLabelKey": "SHCC_DISEASE_OTHER_SHORT",
+      "icon": "other",
+      "colour": "#4B5154",
+      "tint": "#EEF0F1",
+      "mapColour": "#a7b0b5",
+      "order": 6,
+      "active": true
+    }
+  ]
+}

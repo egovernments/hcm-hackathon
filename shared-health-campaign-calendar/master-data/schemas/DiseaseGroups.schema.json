@@ -1,0 +1,96 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "campaign-calendar.DiseaseGroups",
+  "title": "DiseaseGroups",
+  "description": "Disease groups (backend enum DiseaseGroup) and their colours. OTHER holds anything that matches none.",
+  "x-unique": [
+    "code"
+  ],
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "moduleName",
+    "DiseaseGroups"
+  ],
+  "properties": {
+    "moduleName": {
+      "const": "campaign-calendar"
+    },
+    "DiseaseGroups": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "name",
+          "labelKey",
+          "shortLabelKey",
+          "icon",
+          "colour",
+          "tint",
+          "mapColour",
+          "order",
+          "active"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]*$",
+            "description": "Unique code: what the backend stores and sends."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "English name, for people (the UI shows labelKey's translation when it has one)."
+          },
+          "labelKey": {
+            "type": "string",
+            "pattern": "^SHCC_[A-Z0-9_]+$",
+            "description": "Localisation key the UI shows."
+          },
+          "shortLabelKey": {
+            "type": "string",
+            "pattern": "^SHCC_[A-Z0-9_]+$",
+            "description": "Localisation key the UI shows."
+          },
+          "icon": {
+            "type": "string",
+            "enum": [
+              "polio",
+              "measles",
+              "malaria",
+              "ntd",
+              "vita",
+              "other"
+            ],
+            "description": "Icon the UI draws for the group."
+          },
+          "colour": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "description": "Text and bar colour."
+          },
+          "tint": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "description": "Light background."
+          },
+          "mapColour": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "description": "Country fill on the globe."
+          },
+          "order": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "active": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  }
+}
