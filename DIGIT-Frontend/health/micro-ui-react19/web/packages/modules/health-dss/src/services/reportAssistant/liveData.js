@@ -72,7 +72,7 @@ const TYPES = { once: "ONCE", day: "DAILY", week: "WEEKLY", month: "MONTHLY" };
 const WEEKDAYS = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"];
 
 /** The schedule form as the service takes it. The user is the only recipient. */
-export const toSchedule = ({ repeat, date, time, until }, spec, userUuid, timezone) => {
+export const toSchedule = ({ repeat, date, time, until }, spec, userUuid, timezone, campaignEnd) => {
   const start = new Date(`${date}T${time}`);
   const parameters = {
     once: { runAt: start.toISOString() },
@@ -87,6 +87,6 @@ export const toSchedule = ({ repeat, date, time, until }, spec, userUuid, timezo
     recipients: [userUuid],
     channels: ["IN_APP"],
     spec: { ...spec, timezone },
-    ...(repeat !== "once" && { endDate: until }),
+    ...(repeat !== "once" && { endDate: campaignEnd && until > campaignEnd ? campaignEnd : until }),
   };
 };

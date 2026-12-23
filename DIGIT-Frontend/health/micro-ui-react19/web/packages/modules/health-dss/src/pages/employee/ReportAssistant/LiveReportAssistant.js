@@ -113,7 +113,7 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
 
   const schedule = async (spec, form) => {
     const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const answer = await client.schedule(toSchedule(form, spec, session().user.uuid, timezone), newKey());
+    const answer = await client.schedule(toSchedule(form, spec, session().user.uuid, timezone, context.campaignEndDate), newKey());
     finish(t(RA.SCHEDULED_NOTICE), answer.schedule.id);
   };
 

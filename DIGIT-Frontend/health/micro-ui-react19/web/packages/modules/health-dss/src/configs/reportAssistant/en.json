@@ -175,5 +175,6 @@
   "HCM_RA_ERR_TOO_LARGE": "This report is too large. Narrow the area or dates.",
   "HCM_RA_ERR_FILE_EXPIRED": "The file has expired. Create the report again.",
   "HCM_RA_ERR_TRY_AGAIN": "The service is busy. Try again in a moment.",
-  "HCM_RA_SUPPORT_REFERENCE": "Reference for support"
+  "HCM_RA_SUPPORT_REFERENCE": "Reference for support",
+  "HCM_RA_SCHEDULE_ENDED": "This campaign has ended, so it cannot be scheduled."
 }

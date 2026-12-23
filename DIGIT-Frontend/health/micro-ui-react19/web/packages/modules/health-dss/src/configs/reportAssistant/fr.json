@@ -175,5 +175,6 @@
   "HCM_RA_ERR_TOO_LARGE": "Ce rapport est trop volumineux. Réduisez la zone ou les dates.",
   "HCM_RA_ERR_FILE_EXPIRED": "Le fichier a expiré. Créez à nouveau le rapport.",
   "HCM_RA_ERR_TRY_AGAIN": "Le service est occupé. Réessayez dans un instant.",
-  "HCM_RA_SUPPORT_REFERENCE": "Référence pour l'assistance"
+  "HCM_RA_SUPPORT_REFERENCE": "Référence pour l'assistance",
+  "HCM_RA_SCHEDULE_ENDED": "Cette campagne est terminée : la planification n'est pas possible."
 }

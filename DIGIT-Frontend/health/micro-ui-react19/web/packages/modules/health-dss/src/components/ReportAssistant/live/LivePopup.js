@@ -9,6 +9,7 @@ import { choosableAreas, withNames } from "../../../services/reportAssistant/are
 import { areaCodeOf, datesOf, previewRows, toReport } from "../../../services/reportAssistant/liveData";
 import { applyPatch, buildSpec, labelOf } from "../../../services/reportAssistant/reportSpec";
 import ConversationPane from "../ConversationPane";
+import { isoDay } from "../format";
 import DeliveryPanel from "../DeliveryPanel";
 import HowCalculated from "../HowCalculated";
 import PreviewEditor from "../PreviewEditor";
@@ -34,7 +35,9 @@ const Workspace = ({ client, context, template, report, areas, choice, locale, o
 
   const specFor = useCallback(
     (format, extra) => {
-      const spec = buildSpec({ tenantId: context.tenantId, contextId: context.contextId, template, format, locale, areaCode, from, to });
+      // A saved template is run as the report it was made from, with its columns.
+      const base = { ...template, code: template.extends || template.code };
+      const spec = buildSpec({ tenantId: context.tenantId, contextId: context.contextId, template: base, format, locale, areaCode, from, to });
       return extra ? applyPatch(spec, extra) : spec;
     },
     [context, template, locale, areaCode, from, to],
@@ -53,6 +56,8 @@ const Workspace = ({ client, context, template, report, areas, choice, locale, o
       [client, specFor, patch, needsDates],
     ),
   );
+  // The service accepts no schedule for a campaign that is over.
+  const canSchedule = context.features.includes("SCHEDULE") && context.campaignEndDate >= isoDay(new Date());
   const shown = preview.data?.preview;
   const rows = shown?.estimate?.rows || 0;
   const advisory = shown?.advisory;
@@ -114,6 +119,7 @@ const Workspace = ({ client, context, template, report, areas, choice, locale, o
               rows={rows}
               formats={formats.map((item) => item.toLowerCase())}
               downloadLabel={RA.CREATE_REPORT}
+              canSchedule={canSchedule}
               onDownload={(format) => act(() => onCreate(withColumns(specFor(format.toUpperCase(), patch)), accepted))}
               onSchedule={(when, format, form) => act(() => onSchedule(withColumns(specFor(format.toUpperCase(), patch)), form))}
             />

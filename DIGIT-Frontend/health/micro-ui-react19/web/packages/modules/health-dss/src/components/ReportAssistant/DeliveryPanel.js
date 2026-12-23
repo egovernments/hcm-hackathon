@@ -8,7 +8,15 @@ import ScheduleForm from "./ScheduleForm";
 import { formatNumber } from "./format";
 
 /** Pick a file type, then download now or set when the report should run. */
-const DeliveryPanel = ({ disabled, rows, formats = Object.keys(FORMATS), downloadLabel = RA.DOWNLOAD_NOW, onDownload, onSchedule }) => {
+const DeliveryPanel = ({
+  disabled,
+  rows,
+  formats = Object.keys(FORMATS),
+  downloadLabel = RA.DOWNLOAD_NOW,
+  canSchedule = true,
+  onDownload,
+  onSchedule,
+}) => {
   const { t, i18n } = useTranslation();
   const [format, setFormat] = useState("xlsx");
   const [scheduling, setScheduling] = useState(false);
@@ -41,7 +49,11 @@ const DeliveryPanel = ({ disabled, rows, formats = Object.keys(FORMATS), downloa
       </fieldset>
       <div className="ra-row">
         <Button variation="primary" label={t(downloadLabel)} isDisabled={disabled} onClick={() => onDownload(chosen)} />
-        <Button variation="secondary" label={t(RA.SCHEDULE)} isDisabled={disabled} onClick={() => setScheduling(!scheduling)} />
+        {canSchedule ? (
+          <Button variation="secondary" label={t(RA.SCHEDULE)} isDisabled={disabled} onClick={() => setScheduling(!scheduling)} />
+        ) : (
+          <span className="ra-note">{t(RA.SCHEDULE_ENDED)}</span>
+        )}
       </div>
       {scheduling && !disabled && <ScheduleForm onSchedule={(when, form) => onSchedule(`${when} (${FORMATS[chosen]})`, chosen, form)} />}
     </div>
@@ -53,6 +65,7 @@ DeliveryPanel.propTypes = {
   rows: PropTypes.number.isRequired,
   formats: PropTypes.arrayOf(PropTypes.string),
   downloadLabel: PropTypes.string,
+  canSchedule: PropTypes.bool,
   onDownload: PropTypes.func.isRequired,
   onSchedule: PropTypes.func.isRequired,
 };
