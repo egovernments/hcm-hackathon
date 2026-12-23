@@ -1,7 +1,7 @@
 # FieldWatch AI agent
 
 A small Java service between the FieldWatch engine and an AI model. The engine sends masked data; the agent answers with a flag order, advice for the
-day, rules for the next campaign, the lookup that answers a question, or a hint for a case of grouped flags. It has no database and keeps nothing between calls. What it does for supervisors is in `../fieldwatch/AI.md`; the
+day, rules for the next campaign, or the lookup that answers a question. It has no database and keeps nothing between calls. What it does for supervisors is in `../fieldwatch/AI.md`; the
 contract is `openapi.yaml`.
 
 ## How the code is laid out
@@ -29,7 +29,6 @@ Each answer has `X-Agent-Model`, `X-Agent-Input-Tokens` and `X-Agent-Output-Toke
 | `POST /fieldwatch-agent/rule/v1/_suggest` | Rules for the next campaign |
 | `POST /fieldwatch-agent/insight/v1/_create` | Insights for the dashboard |
 | `POST /fieldwatch-agent/question/v1/_interpret` | Which lookup answers a supervisor's question. Only the masked question comes in, never a flag or the result |
-| `POST /fieldwatch-agent/case/v1/_explain` | What may be behind a case of grouped flags, and what to ask first. The engine does not call it yet |
 | `GET /health` | `200 ready` or `503 not_ready`, with the provider |
 
 ## Run it

@@ -45,7 +45,7 @@ class AgentApiTest {
     private static final Map<String, Class<?>> ANSWERS = Map.of(
             "/fieldwatch-agent/flag/v1/_prioritize", Contract.Assessments.class, "/fieldwatch-agent/advice/v1/_create", Contract.DayAdvice.class,
             "/fieldwatch-agent/rule/v1/_suggest", Contract.RuleChoices.class, "/fieldwatch-agent/insight/v1/_create", Contract.Insights.class,
-            "/fieldwatch-agent/question/v1/_interpret", Contract.Lookup.class, "/fieldwatch-agent/case/v1/_explain", Contract.CaseHints.class);
+            "/fieldwatch-agent/question/v1/_interpret", Contract.Lookup.class);
 
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
@@ -71,7 +71,7 @@ class AgentApiTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"/fieldwatch-agent/flag/v1/_prioritize", "/fieldwatch-agent/advice/v1/_create", "/fieldwatch-agent/rule/v1/_suggest",
-            "/fieldwatch-agent/insight/v1/_create", "/fieldwatch-agent/question/v1/_interpret", "/fieldwatch-agent/case/v1/_explain"})
+            "/fieldwatch-agent/insight/v1/_create", "/fieldwatch-agent/question/v1/_interpret"})
     void theContractsExamplesWork(String path) throws Exception {
         JsonNode answer = operation(path).at("/responses/200/content/application~1json/example");
         Object value = json.treeToValue(answer, ANSWERS.get(path));
@@ -124,30 +124,6 @@ class AgentApiTest {
         when(model.ask(any(), any(), any())).thenAnswer(c -> answer(new Contract.Lookup(Contract.Show.FLAGS, List.of(), null, Contract.HowSerious.ANY, false, 0, 0, false)));
         String request = example("/fieldwatch-agent/question/v1/_interpret").toString();
         call("/fieldwatch-agent/question/v1/_interpret", ONE, request).andExpect(status().isBadGateway()).andExpect(jsonPath("$.Errors[0].code").value("BAD_ANSWER"));
-    }
-
-    /** What a case is about in the field stays in the engine, and a hint is only passed on when it is whole and safe to read. */
-    @Test
-    void aCaseIsMaskedAndItsHintIsChecked() throws Exception {
-        String path = "/fieldwatch-agent/case/v1/_explain";
-        for (String field : List.of("area_path", "worker_ref", "day", "id")) {
-            ObjectNode bad = example(path);
-            ((ObjectNode) bad.path("cases").path(0)).put(field, "made-up");
-            call(path, ONE, bad.toString()).andExpect(status().isBadRequest());
-        }
-        ObjectNode small = example(path);
-        ((ObjectNode) small.path("cases").path(1)).put("flags", "three");
-        call(path, ONE, small.toString()).andExpect(status().isBadRequest());
-        verify(model, never()).ask(any(), any(), any());
-
-        Contract.CaseHint good = new Contract.CaseHint("C1", Contract.Cause.BULK_ENTRY, "Was it typed in later?");
-        for (List<Contract.CaseHint> bad : List.of(List.<Contract.CaseHint>of(), List.of(new Contract.CaseHint("C9", Contract.Cause.UNCLEAR, "How was the day?")),
-                List.of(good, new Contract.CaseHint("C2", null, "How was the day?")), List.of(good, new Contract.CaseHint("C2", Contract.Cause.UNCLEAR, " ")),
-                List.of(good, new Contract.CaseHint("C2", Contract.Cause.UNCLEAR, "Call 98450 12345?")))) {
-            org.mockito.Mockito.reset(model);
-            when(model.ask(any(), any(), any())).thenAnswer(c -> answer(new Contract.CaseHints(bad)));
-            call(path, ONE, example(path).toString()).andExpect(status().isBadGateway()).andExpect(jsonPath("$.Errors[0].code").value("BAD_ANSWER"));
-        }
     }
 
     @Test
