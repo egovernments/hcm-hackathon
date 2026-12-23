@@ -31,8 +31,8 @@ No real partner has tested these stories yet.
 | 17 | Donor | Funder and funding status | Proposed |
 | 18 | District officer | Follow several districts at once | Proposed |
 | 19 | District officer, field supervisor | Phone messages | Proposed |
-| 20 | Partner, administrator | Replace a lost access code | Proposed |
-| 21 | Partner planner | Import the plan I already have: email, Excel, Word or PDF | Built |
+| 20 | Partner, coordinator | Replace a forgotten password | Built |
+| 21 | Partner planner | Import the plan I already have: Excel, CSV, Word or PDF | Built |
 | 22 | Health facility in-charge | Printable district notice | Proposed |
 | 23 | Administrator | Weekly clean-up list | Proposed |
 | 24 | Partner planner | Microplan link | Built |
@@ -98,7 +98,7 @@ No real partner has tested these stories yet.
 ### 21. Import the plan I already have
 **Story:** As a partner planner, I want to hand over the plan I already keep, so that I see my campaigns and their clashes before I do any work.
 **Based on:** The brief's hypothesis: partners take part only if it is useful to them straight away. Source: WHO Health Cluster guidance says to collect only what is essential, and that partner reporting tools are generally Excel or Google Sheets ([guidance](https://healthcluster.who.int/docs/librariesprovider16/meeting-reports/3w-4w-tool4747fa5e-256a-4ae5-89eb-37960d278ae4.pdf)).
-**Feature:** Paste an email, or choose an Excel, Word, PDF or CSV file. Claude lists the campaigns in it, the partner corrects them and sees overlaps, and joins only to publish. Sending the plan again moves campaigns instead of copying them. Files in our template need no AI.
+**Feature:** Upload an Excel, CSV, Word or PDF file, or link a sheet. The partner corrects the campaigns found and sees overlaps, and joins only to publish. Sending the plan again moves campaigns instead of copying them. Excel and CSV files need no AI, also with other column names. Claude reads only Word and PDF.
 
 ### 24. Microplan link
 **Story:** As a partner planner, I want to point the organisations I merged with to our microplan, so that they can plan with it without another copy being made.
@@ -125,7 +125,7 @@ No real partner has tested these stories yet.
 ### 10. Approve organisations and appoint coordinators
 **Story:** As the administrator, I want to approve new organisations, so that nobody can pose as a ministry or another partner.
 **Based on:** The gap today: anyone can join under any unused name, and coordinators can only be created by the setup script. Source: the Humanitarian Data Exchange vets every organisation ([docs](https://docs.humdata.org/publish/publish-data/organizations-on-hdx)).
-**Feature:** New organisations show as "Unverified" until approved. The administrator can approve, suspend, replace a lost access code and appoint coordinators. Each action is recorded.
+**Feature:** New organisations show as "Unverified" until approved. The administrator can approve, suspend and appoint coordinators. Each action is recorded.
 
 ### 11. Coordinator limited to chosen districts
 **Story:** As a state coordinator, I want to settle overlaps in my own area only, so that authority matches the real structure.
@@ -172,10 +172,10 @@ No real partner has tested these stories yet.
 **Based on:** Brief: SMS or WhatsApp channels. Source: community health workers in Kenya used WhatsApp groups to share event dates and places ([study](https://pmc.ncbi.nlm.nih.gov/articles/PMC4982254)). That project supplied the phones, so it does not show ordinary access.
 **Feature:** Telegram first, because messaging is free and we found no approval step ([docs](https://core.telegram.org/bots/faq)). WhatsApp for real use: it needs approved templates ([docs](https://developers.facebook.com/documentation/business-messaging/whatsapp/templates/overview.md)) and is charged per message.
 
-### 20. Replace a lost access code
-**Story:** As a partner manager, I want a new code when ours is lost or someone leaves, so that only current staff can edit our campaigns.
-**Based on:** The gap today: a lost code cannot be recovered. Source: NIST control AC-2 asks for shared credentials to be changed when someone leaves the group ([copy of the control](https://csf.tools/reference/nist-sp-800-53/r5/ac/ac-2/)).
-**Feature:** A one-time link to the organisation's confirmed contact email. It creates a new code and cancels the old one.
+### 20. Replace a forgotten password
+**Story:** As a partner manager, I want a new password when ours is forgotten or someone leaves, so that only current staff can edit our campaigns.
+**Based on:** Source: NIST control AC-2 asks for shared credentials to be changed when someone leaves the group ([copy of the control](https://csf.tools/reference/nist-sp-800-53/r5/ac/ac-2/)).
+**Feature:** A one-time link to the organisation's email. The new password ends all other sign-ins. A coordinator can make a new password for a partner without email.
 
 ### 22. Printable district notice
 **Story:** As a facility in-charge, I want one page showing what is coming and when, so that I can protect routine services.
