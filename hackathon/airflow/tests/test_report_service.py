@@ -294,3 +294,22 @@ def test_trigger_plan_logs_positions_only(caplog):
 def test_seconds_since():
     assert seconds_since(None) is None
     assert seconds_since(1_000, at_ms=53_500) == 52.5
+
+
+def test_refresh_insights_returns_the_counts(stub):
+    stub.script(S.refresh_path, (200, {"computed": 3, "stale": 1}))
+    assert client(stub).refresh_insights("tenant-a", "r-1") == (3, 1)
+    assert stub.calls(S.refresh_path)[0]["tenantId"] == "tenant-a"
+
+
+@pytest.mark.parametrize("answer", [{}, {"computed": "3", "stale": 1}, {"computed": True, "stale": 0}])
+def test_refresh_insights_refuses_unexpected_answers(stub, answer):
+    stub.script(S.refresh_path, (200, answer))
+    with pytest.raises(ServiceError, match="no counts"):
+        client(stub).refresh_insights("tenant-a", "r-1")
+
+
+def test_refresh_tenants_are_checked():
+    assert Settings.from_env({"REPORT_INSIGHT_TENANTS": "a, b,"}).refresh_tenants == ("a", "b")
+    with pytest.raises(ValueError, match="REPORT_INSIGHT_TENANTS"):
+        Settings.from_env({"REPORT_INSIGHT_TENANTS": "a b"})
