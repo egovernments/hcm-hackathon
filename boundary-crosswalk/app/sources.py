@@ -32,6 +32,9 @@ class BoundarySource(Protocol):
     ) -> list[dict]:
         """Project[] for the ids, each with its descendants when asked. Never cached."""
 
+    def confirm_records_access(self, tenant: str, request_info: RequestInfo) -> None:
+        """Raise unless this caller may see where records are. Asked before every records read."""
+
 
 def all_projects(found: list[dict]) -> list[dict]:
     """Every project in a search answer once, descendants included, flat or nested."""
@@ -98,3 +101,6 @@ class SeedSource:
                 ]
             found.append(project)
         return found
+
+    def confirm_records_access(self, tenant: str, request_info: RequestInfo) -> None:
+        """The seed records are made up and open to every caller."""

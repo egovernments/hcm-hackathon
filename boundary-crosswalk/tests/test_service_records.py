@@ -100,7 +100,7 @@ def test_records_mode_is_refused_where_it_is_not_set_up_or_too_large():
     assert error.value.status == 422
     service.observer = None
     assert compare(service, [FACILITY, SCHEME])["comparable"] is False
-    with pytest.raises(CrosswalkError, match="not set up"):
+    with pytest.raises(CrosswalkError, match="switched off or not set up"):
         compare(service, [FACILITY, SCHEME], mode="records")
 
 
@@ -111,6 +111,32 @@ def test_records_are_read_only_for_trees_the_caller_may_read():
         compare(service, [FACILITY, SCHEME], token="supervisor")
     assert error.value.status == 401
     assert compare(service, [FACILITY, SCHEME], token="distributor")["source"] == "records"
+
+
+def test_a_household_search_with_the_callers_sign_in_gates_every_records_read():
+    service, source = make(source_type=CheckedSource)
+    for _ in range(2):  # the second time everything is cached: the probe still runs
+        compare(service, [FACILITY, SCHEME])
+    assert source.record_probes == 2
+    for request in (
+        lambda: compare(service, [FACILITY, SCHEME], token="mapper"),
+        lambda: footprint(service, FACILITY, mode="records", RequestInfo={"authToken": "mapper"}),
+    ):
+        with pytest.raises(CrosswalkError) as error:
+            request()
+        assert (error.value.status, error.value.code) == (403, "RECORDS_NOT_ALLOWED")
+    # the same caller is still served what needs no records
+    hub = {"hierarchyType": "LOGISTICS", "code": "HUB_1", "label": "hub"}
+    assert compare(service, [FACILITY, hub], token="mapper")["source"] == "shared codes"
+    assert source.record_probes == 4
+
+
+def test_records_mode_is_off_unless_a_setting_turns_it_on():
+    service, source = make({"RECORDS_ENABLED": "false"}, source_type=CheckedSource)
+    assert compare(service, [FACILITY, SCHEME])["comparable"] is False
+    with pytest.raises(CrosswalkError, match="switched off") as error:
+        compare(service, [FACILITY, SCHEME], mode="records")
+    assert (error.value.status, source.record_probes) == (422, 0)
 
 
 def test_campaigns_keep_their_dates_when_compared_by_records():

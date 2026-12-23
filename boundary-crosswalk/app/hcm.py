@@ -97,6 +97,21 @@ class HcmSource:
             found.extend(answer.get("Project") or [])
         return found
 
+    def confirm_records_access(self, tenant: str, request_info: RequestInfo) -> None:
+        """One household search, limit 1, with the caller's own sign-in. Roles named in
+        RequestInfo are not looked at: they come from the caller. HCM's answer decides."""
+        params = {"tenantId": tenant, "limit": 1, "offset": 0}
+        try:
+            self._post(
+                self._settings.household_search_path, params, {"Household": {}}, request_info
+            )
+        except CrosswalkError as error:
+            if error.status == 403 or error.code == "NOT_AUTHORISED":
+                raise CrosswalkError(
+                    403, "RECORDS_NOT_ALLOWED", "HCM does not let this sign-in read households"
+                ) from None
+            raise
+
 
 def _roots(body: dict) -> list:
     return [n for entry in body.get("TenantBoundary") or [] for n in entry.get("boundary") or []]

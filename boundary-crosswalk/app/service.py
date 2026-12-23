@@ -91,11 +91,21 @@ class Crosswalk:
             "minimumCount": self.settings.records_min_count,
         }
 
+    def _has_records(self, request: Signed) -> bool:
+        return (
+            self.settings.records_enabled
+            and self.observer is not None
+            and self.observer.has(request.tenantId)
+        )
+
     def _observe(self, request: Signed, intended: list[Footprint]) -> tuple[list, dict]:
         """Each subject placed by records. The caller has already been allowed to read every
         tree involved; one summary read covers the boundary codes of all the subjects."""
-        if self.observer is None or not self.observer.has(request.tenantId):
-            raise invalid(f"records mode is not set up for tenant {request.tenantId}")
+        if not self._has_records(request):
+            raise invalid(
+                f"records mode is switched off or not set up for tenant {request.tenantId}"
+            )
+        self.source.confirm_records_access(request.tenantId, request.RequestInfo)
         codes = sorted(frozenset().union(*(footprint.atoms for footprint in intended)))
         summaries = self.observer.observe(request.tenantId, codes)
         return [observed_footprint(footprint, summaries) for footprint in intended], summaries
@@ -155,10 +165,7 @@ class Crosswalk:
         trees = [call.trees[n] for n in dict.fromkeys(f.hierarchy_type for f in footprints)]
         reason = engine.not_comparable_reason(trees)
         records = request.mode == "records" or (
-            request.mode == "auto"
-            and reason is not None
-            and self.observer is not None
-            and self.observer.has(request.tenantId)
+            request.mode == "auto" and reason is not None and self._has_records(request)
         )
         if records:
             # Cells are common ground even where codes are not, so the trees need share none.

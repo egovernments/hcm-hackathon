@@ -10,7 +10,7 @@ from tests.conftest import TENANT
 
 @pytest.fixture
 def client():
-    return TestClient(create_app(load_settings({})))
+    return TestClient(create_app(load_settings({"RECORDS_ENABLED": "true"})))
 
 
 def post(client, path, **body):

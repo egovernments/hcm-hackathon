@@ -59,3 +59,10 @@ def test_the_rounding_step_must_be_several_times_smaller_than_the_cell():
     for resolution, decimals in (("8", "2"), ("10", "3"), ("16", "6")):
         with pytest.raises(SettingsError, match="RECORDS_"):
             load_settings({"RECORDS_CELL_RESOLUTION": resolution, "RECORDS_BIN_DECIMALS": decimals})
+
+
+def test_records_mode_is_switched_off_by_default():
+    assert load_settings({}).records_enabled is False
+    assert load_settings({"RECORDS_ENABLED": "TRUE"}).records_enabled is True
+    with pytest.raises(SettingsError, match="RECORDS_ENABLED"):
+        load_settings({"RECORDS_ENABLED": "yes"})

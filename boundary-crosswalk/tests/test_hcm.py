@@ -135,3 +135,26 @@ def test_projects_are_searched_by_id_in_batches_with_descendants_on_request():
     }
     assert hcm.projects("demo", [], False, SIGN_IN) == []
     assert len(calls) == 2
+
+
+def test_records_access_is_a_household_search_of_one_with_the_callers_sign_in():
+    seen = {}
+
+    def handler(request):
+        seen["path"], seen["params"] = request.url.path, dict(request.url.params)
+        seen["body"] = json.loads(request.content)
+        return httpx.Response(seen.get("status", 200), json={"Households": []})
+
+    hcm, settings = source(handler)
+    hcm.confirm_records_access("demo", SIGN_IN)  # an empty answer is still a yes
+    assert seen["path"] == settings.household_search_path
+    assert seen["params"] == {"tenantId": "demo", "limit": "1", "offset": "0"}
+    assert seen["body"]["RequestInfo"] == SIGN_IN
+    for status, expected in ((401, 403), (403, 403), (500, 502)):
+        seen["status"] = status
+        with pytest.raises(CrosswalkError) as error:
+            hcm.confirm_records_access("demo", SIGN_IN)
+        assert error.value.status == expected
+    with pytest.raises(CrosswalkError) as error:
+        hcm.confirm_records_access("demo", {})
+    assert error.value.status == 401

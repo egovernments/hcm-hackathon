@@ -45,6 +45,8 @@ class Settings:
     max_subjects: int
     max_campaign_project_ids: int
     max_atoms_returned: int
+    records_enabled: bool
+    household_search_path: str
     database_url: str
     records_schemas: dict[str, str]
     records_table: str
@@ -72,6 +74,12 @@ def _positive(values: Mapping[str, str], key: str, kind: type = int):
     if number <= 0:
         raise SettingsError(f"{key} must be greater than zero")
     return number
+
+
+def _switch(values: Mapping[str, str], key: str) -> bool:
+    if values[key].lower() not in ("true", "false"):
+        raise SettingsError(f"{key} must be true or false")
+    return values[key].lower() == "true"
 
 
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -125,6 +133,8 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         max_subjects=_positive(values, "MAX_SUBJECTS"),
         max_campaign_project_ids=_positive(values, "MAX_CAMPAIGN_PROJECT_IDS"),
         max_atoms_returned=_positive(values, "MAX_ATOMS_RETURNED"),
+        records_enabled=_switch(values, "RECORDS_ENABLED"),
+        household_search_path=values["HOUSEHOLD_SEARCH_PATH"],
         database_url=values["DATABASE_URL"],
         records_schemas=_schemas(values),
         records_table=values["RECORDS_TABLE"],

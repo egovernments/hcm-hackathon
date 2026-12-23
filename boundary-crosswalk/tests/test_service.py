@@ -9,8 +9,13 @@ from app.settings import load_settings
 from app.sources import SeedSource
 from tests.conftest import TENANT
 
-# What the sandbox showed for three roles: (may search definitions, may search relationships).
-ROLES = {"administrator": (True, True), "distributor": (False, True), "supervisor": (False, False)}
+# What the sandbox showed for three roles: may search (definitions, relationships, households).
+ROLES = {
+    "administrator": (True, True, True),
+    "distributor": (False, True, True),
+    "supervisor": (False, False, False),
+    "mapper": (True, True, False),  # made up: may read trees, may not search households
+}
 
 
 class CheckedSource(SeedSource):
@@ -23,9 +28,10 @@ class CheckedSource(SeedSource):
         self.definition_calls = 0
         self.tree_calls = 0
         self.probes = []
+        self.record_probes = 0
 
     def _allow(self, request_info, call):
-        if not ROLES.get(request_info.get("authToken"), (False, False))[call]:
+        if not ROLES.get(request_info.get("authToken"), (False, False, False))[call]:
             raise CrosswalkError(401, "NOT_AUTHORISED", "HCM refused the sign-in")
 
     def hierarchy_definitions(self, tenant, request_info):
@@ -38,13 +44,18 @@ class CheckedSource(SeedSource):
         self.tree_calls += 1
         return super().relationships(tenant, hierarchy_type, request_info)
 
+    def confirm_records_access(self, tenant, request_info):
+        self.record_probes += 1
+        if not ROLES.get(request_info.get("authToken"), (False, False, False))[2]:
+            raise CrosswalkError(403, "RECORDS_NOT_ALLOWED", "HCM refused the household search")
+
     def confirm_access(self, tenant, hierarchy_type, top_level, request_info):
         self.probes.append((hierarchy_type, top_level))
         self._allow(request_info, 1)
 
 
 def make(env=None, source_type=SeedSource):
-    settings = load_settings(env or {})
+    settings = load_settings({"RECORDS_ENABLED": "true", **(env or {})})
     source = source_type(settings.seed_dir)
     cache = TreeCache(settings.tree_cache_max_trees, settings.tree_cache_seconds)
     observer = Observer(settings, SeedRecords(settings.seed_dir))
