@@ -28,7 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 /** AI insights in the style of the HCM services. An insight never changes a flag by itself. */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/fieldwatch/insight")
+@RequestMapping("/insight")
 @Tag(name = "DIGIT 4. AI insights")
 class InsightApiController {
     private final Insights insights;

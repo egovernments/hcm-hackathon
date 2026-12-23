@@ -8,7 +8,7 @@ import java.nio.charset.StandardCharsets;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
-/** Calls under /fieldwatch as one of the made-up users. */
+/** Calls in the style of the HCM services as one of the made-up users. */
 public final class DigitCalls {
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -17,7 +17,7 @@ public final class DigitCalls {
     /** @param rest the part after RequestInfo, with single quotes */
     public static ResultActions call(MockMvc mvc, String user, String tenant, String path, String rest) throws Exception {
         String body = "{'RequestInfo':{'apiId':'fieldwatch','authToken':'" + TestUsers.signIn(mvc, user) + "'}" + (rest.isEmpty() ? "" : "," + rest) + "}";
-        return mvc.perform(post("/fieldwatch" + path).queryParam("tenantId", tenant).contentType("application/json").content(body.replace('\'', '"')));
+        return mvc.perform(post(path).queryParam("tenantId", tenant).contentType("application/json").content(body.replace('\'', '"')));
     }
 
     public static JsonNode body(ResultActions answer) throws Exception {

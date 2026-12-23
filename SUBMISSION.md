@@ -90,7 +90,7 @@ curl -s "https://fieldwatch-ui-unknown.hack.digit.org/health"      # the same an
 
 ## Tests
 
-Run `mvn verify` in the engine folder. It runs the tests, a linter and a code analysis with security rules. All of them pass, more than 280 today. They cover the check's limits, the full flag cycle, refused moves, conflicting edits, filters, browser access from the dashboard, an audit trail that cannot be changed, sign-in and lockout, access by area, acting only once escalated, and demo supervisors.
+Run `mvn verify` in the engine folder. It runs the tests, a linter and a code analysis with security rules. All of them pass, 386 today. They cover the check's limits, the full flag cycle, refused moves, conflicting edits, filters, browser access from the dashboard, an audit trail that cannot be changed, sign-in and lockout, access by area, acting only once escalated, and demo supervisors.
 
 Ten of them cover alert timing, digests, retries, escalation and the exact message the HCM mail service reads. We also replayed the real campaign day at high speed for one area, with the released `egov-notification-mail` image and a test inbox: all 69 alerts arrived once.
 

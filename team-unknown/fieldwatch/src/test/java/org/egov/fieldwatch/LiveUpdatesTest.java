@@ -202,4 +202,21 @@ class LiveUpdatesTest {
         }
         assertThat(status).isEqualTo(200);
     }
+
+    /** The dashboard still calls without /fieldwatch, so both addresses must reach the same call and the same sign-in check. */
+    @Test
+    void theOldAddressesStillAnswer() throws Exception {
+        String token = signIn("s1");
+        for (String start : List.of("", "/fieldwatch")) {
+            assertThat(text(call(null, "GET", start + "/health", ""))).contains("\"UP\"");
+            assertThat(call(null, "GET", start + "/docs", "").headers().firstValue("Location").orElseThrow()).contains("/fieldwatch/swagger-ui/");
+            assertThat(call(token, "GET", start + "/api/flags?limit=1", "").statusCode()).isEqualTo(200);
+            assertThat(call(token, "GET", start + "/api/flags?limit=0", "").statusCode()).isEqualTo(422);
+            for (String path : List.of("/api/flags", "/%61pi/flags", "/api;x=1/flags", "/api/login/../flags", "//api/flags")) {
+                assertThat(call(null, "GET", start + path, "").statusCode()).as(start + path).isEqualTo(401);
+            }
+        }
+        assertThat(call(null, "POST", "/fieldwatch/flag/v1/_search?tenantId=aa", "{}").statusCode()).isEqualTo(401);
+        assertThat(call(null, "POST", "/flag/v1/_search?tenantId=aa", "{}").statusCode()).isEqualTo(404);
+    }
 }

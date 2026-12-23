@@ -43,7 +43,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 /** Flags in the style of the HCM services. Only unpacks and packs: FlagService holds the rules, and the old calls use the same one. */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/fieldwatch/flag")
+@RequestMapping("/flag")
 @Tag(name = "DIGIT 1. Flags")
 class FlagApiController {
     private final FlagService service;

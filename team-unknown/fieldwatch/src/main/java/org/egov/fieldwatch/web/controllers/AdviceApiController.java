@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 /** What to look at before the campaign day starts. Advice raises no flag and changes nothing. */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/fieldwatch/advice")
+@RequestMapping("/advice")
 @Tag(name = "DIGIT 5. Advice for the day")
 class AdviceApiController {
     private final DayAdviceStore store;

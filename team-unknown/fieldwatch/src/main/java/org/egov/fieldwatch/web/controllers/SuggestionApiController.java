@@ -26,7 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 /** Rules learned from a finished campaign. Only a campaign manager sees them and decides. */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/fieldwatch/suggestion")
+@RequestMapping("/suggestion")
 @Tag(name = "DIGIT 6. Learned rules")
 class SuggestionApiController {
     private final RuleLearning learning;
