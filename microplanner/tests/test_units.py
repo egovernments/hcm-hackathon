@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from app.adapters.file_readers import RawSheet, read_file
@@ -10,6 +12,7 @@ from app.domain.profile import load_profile
 from app.pipeline.state import merge_issues
 from app.services.calculation.formulas import FormulaError, evaluate, round_half_up, variables
 from app.services.ingestion.column_mapping import map_sheet
+from app.utils.numbers import to_number
 from tests.conftest import FIXTURES
 
 
@@ -132,6 +135,37 @@ def test_ai_cannot_invent_fields_or_codes() -> None:
     assert population.field == "population" and not population.confirmed  # AI answer dropped -> code's
     moto = m.value_code("transport_mode", "Motorbike")
     assert moto is not None and moto.code == "motorbike" and not moto.confirmed
+
+
+# ---------- numbers
+@pytest.mark.parametrize(
+    ("typed", "number"),
+    [
+        ("4,850", 4850),  # Appendix A.3
+        ("1,145", 1145),
+        ("12,500,000", 12500000),
+        ("1,5", 1.5),
+        ("0,250", 0.25),
+        ("1 200", 1200),
+        ("1\u202f200,5", 1200.5),
+        ("1.250", 1.25),
+        ("1.250.000", 1250000),
+        ("1.234,5", 1234.5),
+        ("1,234.5", 1234.5),
+        ("-5", -5),
+        (900.0, 900),
+        ("about 900", None),
+        ("90 0", None),
+        ("nan", None),
+        ("inf", None),
+        (float("inf"), None),
+        ("1_000", None),
+        (True, None),
+        (" ", None),
+    ],
+)
+def test_numbers_as_people_type_them(typed: Any, number: float | None) -> None:
+    assert to_number(typed) == number
 
 
 # ---------- commands
