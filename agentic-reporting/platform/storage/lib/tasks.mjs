@@ -1,4 +1,4 @@
-// Long work with a list you can come back to (docs/TASKS.md). A task is one small JSON file, so it survives a restart; the person's sign-in is
+// Long work with a list you can come back to (docs/CHAT-API.md). A task is one small JSON file, so it survives a restart; the person's sign-in is
 // kept in memory only, so work that hadn't finished by then says "Sign in again" and never runs with other rights.
 import { randomUUID } from "node:crypto";
 import { chmodSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";

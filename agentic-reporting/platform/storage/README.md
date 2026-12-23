@@ -7,7 +7,7 @@ SeaweedFS holds the files. A small service decides who gets a link. Made-up data
 | S3 | http://127.0.0.1:8522 | services with a key; people only through signed links |
 | SeaweedFS screen | 127.0.0.1:8523, on this server only | local admin in `.env.seaweed` |
 | Files service and the "Big files" page | http://127.0.0.1:8528 | Keycloak sign-in |
-| Tasks: files made in the background, with a list | http://127.0.0.1:8542 | Keycloak sign-in; see `docs/TASKS.md` |
+| Tasks: files made in the background, with a list | http://127.0.0.1:8542 | Keycloak sign-in; see `docs/CHAT-API.md` |
 
 ## Run
 
@@ -35,7 +35,7 @@ A Parquet file can't hide rows from whoever holds it, so the split is by state, 
 
 ## Tasks
 
-The contract is `docs/TASKS.md`; the code is `lib/tasks.mjs`. It runs inside the files service, because browsers sign in there. Each task is a small private file in `state/tasks/`, with the report's text in it; sign-ins are only ever in memory. Files go to `reports/<tenant>/tasks/`, which no policy folder covers, so only `/tasks/:id/file` opens them.
+The contract is `docs/CHAT-API.md`; the code is `lib/tasks.mjs`. It runs inside the files service, because browsers sign in there. Each task is a small private file in `state/tasks/`, with the report's text in it; sign-ins are only ever in memory. Files go to `reports/<tenant>/tasks/`, which no policy folder covers, so only `/tasks/:id/file` opens them.
 
 It asks the file maker for a file with a false sign-in once a minute while there is work. If it gets one, nothing is made: that file maker would give everybody everything.
 

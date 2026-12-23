@@ -18,7 +18,7 @@ import { describe, questionSql, questionWords } from "./web/describe.mjs";
 const PORT = Number(process.env.PORT ?? 8528), SELF = process.env.FILES_URL ?? `http://127.0.0.1:${PORT}`, here = import.meta.dirname, log = audit(join(here, "state/audit.jsonl")), note = opened(join(here, "state"), { quiet: 60_000 }); // log: what the service did, for us. note: who opened what
 export const LIMIT = { bytes: 1_500_000_000, perPerson: 3_000_000_000, keepDays: 7, askSeconds: 60 };
 const signIn = browser({ client: "storage", baseUrl: SELF, audience: ["storage", ...(process.env.ALLOW_TEST_TOKENS === "yes" ? ["tests"] : [])] });
-/* ---- tasks (docs/TASKS.md): served here for the browser's sign-in, and on 8542 for everybody else */
+/* ---- tasks (docs/CHAT-API.md): served here for the browser's sign-in, and on 8542 for everybody else */
 // SOURCES: other hosts a report may come from, beside this machine. The public names go here when Superset moves to them.
 const TASKS = { port: Number(process.env.TASKS_PORT ?? 8542), sources: (process.env.SOURCES ?? "").split(",").filter(Boolean), origins: [process.env.SUPERSET_URL ?? "http://127.0.0.1:8517", process.env.APP_URL ?? "http://127.0.0.1:8518", process.env.BRIDGE_URL ?? "http://127.0.0.1:8521"], renderer: process.env.RENDERER ?? process.env.EXPORT_URL ?? "http://127.0.0.1:8514", bridge: process.env.BRIDGE ?? process.env.BRIDGE_URL ?? "http://127.0.0.1:8521" };
 const taskAddress = process.env.TASKS_URL ?? `http://127.0.0.1:${TASKS.port}`; let tasks, onTasks = async () => false;
