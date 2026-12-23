@@ -16,6 +16,7 @@ from app.adapters.db.models import (
     ReferenceSource,
     ReferenceValue,
 )
+from app.services.outside_data.checks import people_in_plan
 from app.services.planning.store import as_number
 
 
@@ -32,6 +33,7 @@ class ComparisonRow:
     gap_percent: float | None
     method: str
     detail: dict[str, Any]
+    plan_value: float | None  # the plan's own number; empty: the plan does not have this place
 
 
 def list_datasets(session: Session, microplan_id: str) -> list[ReferenceDataset]:
@@ -72,7 +74,8 @@ def list_comparisons(
     )
     if source is not None:
         stmt = stmt.where(ReferenceDataset.source == source)
-    return [ComparisonRow(*row) for row in session.execute(stmt)]
+    ours = people_in_plan(session, microplan_id)
+    return [ComparisonRow(*row, plan_value=ours.get(row.boundary_code)) for row in session.execute(stmt)]
 
 
 @dataclass(frozen=True)

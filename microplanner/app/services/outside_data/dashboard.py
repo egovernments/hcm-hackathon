@@ -188,8 +188,8 @@ def _worldpop(
         ReferenceValue.reference_dataset_id == dataset.id, ReferenceValue.field == POPULATION
     )
     for code, value, gap in session.execute(stmt):
-        figures = total if code == plan_code else by_code.get(code or "")
-        if figures is not None:
+        # A plan of one health area is both: the value belongs to the plan and to the area.
+        for figures in filter(None, [total if code == plan_code else None, by_code.get(code or "")]):
             figures.worldpop = Source(value, gap)
 
 

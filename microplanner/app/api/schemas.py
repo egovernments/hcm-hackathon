@@ -615,6 +615,7 @@ class ComparisonOut(_FromRow):
     location_id: str | None  # empty: the plan does not have this place
     location_name: str | None
     field: str
+    plan_value: float | None  # what the plan has now; empty: it does not have this place
     value: float
     gap_percent: float | None  # of our number; empty: the two can't be compared
     method: str

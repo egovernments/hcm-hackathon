@@ -7,7 +7,9 @@ from fastapi.testclient import TestClient
 
 from app.adapters.geo import OpenBuildingsFile, RasterGrid
 from app.core.config import get_settings
+from tests.api import ME
 from tests.plans import Json, Plan
+from tests.workbooks import Rows
 
 MISSING = "missing_from_file"
 
@@ -153,3 +155,22 @@ def test_the_reach_limit_is_the_issues_one(story: Plan, monkeypatch: pytest.Monk
     monkeypatch.setattr(get_settings(), "min_site_coverage", 0.6)
     alpha = row(story.dashboard(), "HA Alpha")
     assert alpha["reasons"] == ["1 warning(s)"] and alpha["attention"] == "check"
+
+
+def test_a_plan_of_one_health_area(client: TestClient, plan_id: str, worldpop: RasterGrid) -> None:
+    """The plan and its only health area are the same place in HCM: WorldPop stands next to both."""
+    template = client.get("/campaign-templates").json()[0]["id"]
+    body = {"name": "One area", "campaign_template_id": template, "boundary_code": "TST_HA_A"}
+    created = client.post("/microplans", json=body, headers=ME)
+    assert created.status_code == 201, created.text
+    plan = Plan(client, created.json()["id"])
+    rows: Rows = [
+        ["HA Alpha", "Site A", "Kalgoa 1", 900, 10.100, 15.200],
+        ["HA Alpha", "Site A", "Kalgoa 2", 1431, 10.120, 15.215],
+    ]
+    plan.villages(rows, more=["Latitude", "Longitude"])
+    plan.build()
+    board = plan.dashboard()
+    [area] = board["areas"]
+    assert area["worldpop"] is not None
+    assert area["worldpop"] == board["total"]["worldpop"]

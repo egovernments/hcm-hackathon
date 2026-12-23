@@ -1952,7 +1952,7 @@ disagree. It reads only.
 | People in the plan | Ch 8, the sums of the plan screen | the area's villages |
 | Registered last campaign | `reference_value` of the golden set | every HCM village with households, by its `parent_code`, also those the plan does not have |
 | Villages missing | the same rows with `location_id` empty | how many, and their people |
-| WorldPop | `reference_value` of WorldPop | the stored value and `gap_percent` of the area (10.8), so it agrees with the issue |
+| WorldPop | `reference_value` of WorldPop | the stored value and `gap_percent` of the area (10.8), so it agrees with the issue. A plan made for one health area shows it in both rows |
 | Buildings | `building` with `status` covered, too far or site unknown | by the health area of the building's village |
 | People in the buildings | buildings × `people_per_building` (Ch 9, the area's own rate if it has one) | |
 | In reach | covered / (covered + too far) | |
