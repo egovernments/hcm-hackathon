@@ -58,22 +58,28 @@ def _down(what):
 
 
 class _Keys:
-    """One realm's public keys. An unknown key id fetches them again, at most every `cooldown` seconds, so rotation needs no restart."""
+    """One realm's public keys. An unknown key id fetches them again, at most every `cooldown` seconds, so rotation needs no restart.
+    A try that fails counts as well. Without any usable key nobody can sign in, so then the pause is only five seconds."""
     def __init__(self, url, cooldown, max_age=600):
         self.url, self.cooldown, self.max_age = url, cooldown, max_age
-        self.keys, self.at, self.lock = {}, 0, threading.Lock()
+        self.keys, self.at, self.tried, self.lock = {}, None, None, threading.Lock()
+
+    def usable(self): return self.at is not None and time.monotonic() - self.at <= self.max_age
 
     def get(self, kid):
+        key = self.keys.get(kid)
+        if key and self.usable(): return key  # without the lock: a good token never waits for somebody else's made-up key id
         with self.lock:
-            age = time.monotonic() - self.at if self.at else float("inf")
-            if age > self.max_age or (kid not in self.keys and age >= self.cooldown):
+            pause = self.cooldown if self.usable() else min(self.cooldown, 5)
+            if not (self.usable() and kid in self.keys) and (self.tried is None or time.monotonic() - self.tried >= pause):
                 try:
                     with urllib.request.urlopen(self.url, timeout=5) as r:
                         found = json.load(r)["keys"]
                     self.keys = {k["kid"]: jwt.PyJWK(k, "RS256") for k in found if k.get("kty") == "RSA" and k.get("use", "sig") == "sig"}
                     self.at = time.monotonic()
-                except (OSError, ValueError, KeyError, jwt.PyJWTError) as e:
-                    if age > self.max_age: raise SignInError("KEYS_UNAVAILABLE", "Sign-in cannot be checked right now. Try again shortly.", 503) from e
+                except (OSError, ValueError, KeyError, jwt.PyJWTError): pass  # the keys we have stay good until max_age
+                finally: self.tried = time.monotonic()
+            if not self.usable(): raise SignInError("KEYS_UNAVAILABLE", "Sign-in cannot be checked right now. Try again shortly.", 503)
             return self.keys.get(kid)
 
 
@@ -120,7 +126,7 @@ class Verifier:
         try:
             head = jwt.get_unverified_header(token)
             iss = jwt.decode(token, options={"verify_signature": False}).get("iss")
-        except (jwt.PyJWTError, ValueError, TypeError, AttributeError) as e:
+        except (jwt.PyJWTError, ValueError, TypeError, AttributeError, RecursionError) as e:  # RecursionError: nested too deep to read
             raise SignInError("NOT_A_TOKEN", "This is not a sign-in token.") from e
         entry = self.known.get(iss) if isinstance(iss, str) else None
         if not entry: raise SignInError("UNKNOWN_ISSUER", "This sign-in comes from a place we do not trust.")
@@ -133,7 +139,7 @@ class Verifier:
         except (jwt.InvalidAudienceError, jwt.MissingRequiredClaimError) as e:
             wrong = isinstance(e, jwt.InvalidAudienceError) or getattr(e, "claim", "") == "aud"
             raise SignInError("WRONG_AUDIENCE", "This sign-in is for another tool.") if wrong else SignInError("NOT_VALID", "This sign-in could not be verified.") from e
-        except jwt.PyJWTError as e: raise SignInError("NOT_VALID", "This sign-in could not be verified.") from e
+        except (jwt.PyJWTError, RecursionError) as e: raise SignInError("NOT_VALID", "This sign-in could not be verified.") from e
         if time.time() - c["iat"] > (max_age or self.max_age) + self.leeway: raise SignInError("EXPIRED", "This sign-in is too old. Sign in again.")
         # An ID token is signed by the same key but is not permission to call anything.
         if c.get("typ") != typ: raise SignInError("NOT_VALID", "This is not the right kind of token.")

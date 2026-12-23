@@ -6,7 +6,7 @@ import { after, before, test } from "node:test";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { createSignIn, createVerifier } from "../index.mjs";
 
-let server, at, issuers, verify, published = {}, hits = 0;
+let server, at, issuers, verify, published = {}, hits = 0, away = false; // away: the key server answers with an error, as when Keycloak is starting
 const pair = async (kid) => { const k = await generateKeyPair("RS256", { extractable: true }); return { kid, private: k.privateKey, public: k.publicKey, jwk: { ...(await exportJWK(k.publicKey)), kid, alg: "RS256", use: "sig" } }; };
 let one, two, other, stranger;
 const now = () => Math.floor(Date.now() / 1000);
@@ -17,7 +17,7 @@ const refused = (token, code) => assert.rejects(verify(token), (e) => e.code ===
 before(async () => {
   [one, two, other, stranger] = await Promise.all(["one", "two", "other", "stranger"].map(pair));
   published = { HCMDEMO: [one.jwk], HCMOTHER: [other.jwk] };
-  server = http.createServer((q, r) => { hits++; r.setHeader("content-type", "application/json"); r.end(JSON.stringify({ keys: published[q.url.split("/")[2]] ?? [] })); });
+  server = http.createServer((q, r) => { hits++; if (away) return void r.writeHead(503).end(); r.setHeader("content-type", "application/json"); r.end(JSON.stringify({ keys: published[q.url.split("/")[2]] ?? [] })); });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   at = `http://127.0.0.1:${server.address().port}`;
   issuers = [["HCMDEMO", "ng.state"], ["HCMOTHER", "xx.other"]].map(([tenant, dataTenant]) => ({ tenant, dataTenant, label: tenant, issuer: `${at}/realms/${tenant}`, clientSecret: "x" }));
@@ -50,6 +50,24 @@ test("expired, too old, and not valid yet", async () => {
   await refused(await sign(claims({ iat: now() - 3600, exp: now() + 3600 })), "EXPIRED"); // long-lived, but older than the policy allows
   await refused(await sign(claims({ nbf: now() + 300 })), "NOT_VALID");
   await refused(await sign(claims({ exp: undefined })), "NOT_VALID");
+});
+test("Keycloak away: made-up key ids don't make us ask again and again, and a good token still works", async () => {
+  const v = createVerifier({ issuers, audience: "share", keyCooldownMs: 400 }), good = await sign(claims()), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  await v(good); away = true;
+  try {
+    for (let round = 0; round < 2; round++) { // one question for each pause, whether or not it is answered
+      await wait(450); const n = hits;
+      for (let i = 0; i < 5; i++) await assert.rejects(v(await sign(claims(), { ...stranger, kid: `made-up-${i}` })), (e) => e.status === 503);
+      assert.equal(hits, n + 1); assert.equal((await v(good)).tenant, "HCMDEMO");
+    }
+    const fresh = createVerifier({ issuers, audience: "share", keyCooldownMs: 400 }), n = hits; // one that has no keys yet
+    for (let i = 0; i < 5; i++) await assert.rejects(fresh(good), (e) => e.code === "KEYS_UNAVAILABLE" && e.status === 503);
+    assert.equal(hits, n + 1); away = false; await wait(450); assert.equal((await fresh(good)).tenant, "HCMDEMO");
+  } finally { away = false; }
+});
+test("nested too deep", async () => {
+  const part = (s) => Buffer.from(s).toString("base64url"), [h, p, s] = (await sign(claims())).split(".");
+  for (const n of [3000, 20_000, 200_000]) { const deep = "[".repeat(n) + "]".repeat(n); for (const t of [`${h}.${part(deep)}.${s}`, `${part(`{"a":${deep}}`)}.${p}.${s}`]) await assert.rejects(verify(t), (e) => e.status === 401); }
 });
 test("for another tool", async () => { await refused(await sign(claims({ aud: "superset" })), "WRONG_AUDIENCE"); await refused(await sign(claims({ aud: undefined })), "WRONG_AUDIENCE"); });
 test("an ID token is not an access token", async () => refused(await sign(claims({ typ: "ID" })), "NOT_VALID"));

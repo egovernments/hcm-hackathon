@@ -7,7 +7,7 @@
 // Empty roles, areas or campaigns mean no access. This file says who someone is; platform/access says what they may do.
 import { readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
-import { createRemoteJWKSet, decodeJwt, errors, jwtVerify } from "jose";
+import { createRemoteJWKSet, customFetch, decodeJwt, errors, jwtVerify } from "jose";
 import * as oidc from "openid-client";
 import { CSP, page } from "./page.mjs";
 
@@ -27,10 +27,25 @@ const list = (v) => (Array.isArray(v) ? v : v === undefined || v === null ? [] :
 const names = (i) => { if (i.alsoIssuer?.length && !i.privateUrl) throw new Error("alsoIssuer needs privateUrl: one place to fetch the keys, whichever name a sign-in carries"); return [...new Set([i.issuer, ...(i.alsoIssuer ?? [])])]; };
 const KEYCLOAK_OWN = /^(offline_access|uma_authorization|default-roles-.*)$/;
 
+/** One realm's public keys, fetched again for an unknown key id. jose pauses only after a good answer, so a try that failed gets its pause here:
+ * the usual one while we have keys, five seconds while we have none and nobody can sign in. */
+function realmKeys(url, pause) {
+  let failed = -Infinity;
+  const keys = createRemoteJWKSet(url, { cooldownDuration: pause, cacheMaxAge: 600_000, timeoutDuration: 5000, [customFetch]: async (at, options) => {
+    if (performance.now() - failed < (keys.fresh ? pause : Math.min(pause, 5000))) throw new Error("Keycloak did not answer a moment ago");
+    try {
+      const r = await fetch(at, options), body = await r.text();
+      if (r.status !== 200) throw new Error(`Keycloak answered ${r.status}`);
+      JSON.parse(body); return new Response(body);
+    } catch (e) { failed = performance.now(); throw e; }
+  } });
+  return keys;
+}
+
 export function createVerifier({ issuers, audience, maxAgeSeconds = 600, clockToleranceSeconds = 10, keyCooldownMs = 30_000 }) {
   if (!audience || !issuers?.length) throw new Error("createVerifier needs an audience and at least one trusted issuer");
   // Keys are fetched only for issuers on the list. An unknown key id fetches them again (at most every 30 s), so rotation needs no restart.
-  const known = new Map(issuers.flatMap((i) => { const keys = createRemoteJWKSet(new URL(i.jwksUri ?? `${i.privateUrl ?? i.issuer}/protocol/openid-connect/certs`), { cooldownDuration: keyCooldownMs, cacheMaxAge: 600_000, timeoutDuration: 5000 }); return names(i).map((name) => [name, { ...i, issuer: name, keys }]); }));
+  const known = new Map(issuers.flatMap((i) => { const keys = realmKeys(new URL(i.jwksUri ?? `${i.privateUrl ?? i.issuer}/protocol/openid-connect/certs`), keyCooldownMs); return names(i).map((name) => [name, { ...i, issuer: name, keys }]); }));
   return async function verify(token) {
     let iss;
     try { iss = decodeJwt(token).iss; } catch { throw new SignInError("NOT_A_TOKEN", "This is not a sign-in token."); }

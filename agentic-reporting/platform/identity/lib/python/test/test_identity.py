@@ -22,11 +22,13 @@ class Key:
 
 ONE, TWO, OTHER, STRANGER = (Key(k) for k in ("one", "two", "other", "stranger"))
 PUBLISHED, HITS = {"HCMDEMO": [ONE.jwk], "HCMOTHER": [OTHER.jwk]}, []
+AWAY = threading.Event()  # set: the key server answers with an error, as when Keycloak is starting
 
 
 class Keys(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         HITS.append(self.path)
+        if AWAY.is_set(): return self.send_error(503)
         self.send_response(200); self.end_headers()
         self.wfile.write(json.dumps({"keys": PUBLISHED.get(self.path.split("/")[2], [])}).encode())
     def log_message(self, *a): pass
@@ -107,6 +109,34 @@ class Tokens(unittest.TestCase):
             with self.assertRaises(SignInError): slow(self.sign(STRANGER))
         self.assertEqual(len(HITS), before + 1, "made-up key ids must not make us hammer Keycloak")
 
+    def test_keycloak_away(self):
+        """While Keycloak can't be reached, made-up key ids must not make us ask again and again, and whoever has a good token still gets in."""
+        v, good = Verifier(self.issuers, "share"), self.sign()
+        v(good); keys = v.known[self.issuers[0]["issuer"]][1]
+        AWAY.set()
+        try:
+            for later, asked in ((31, 1), (31, 1), (5, 0)):  # one question for each 30 seconds, whether or not it is answered
+                keys.at -= later; keys.tried -= later; before = len(HITS)
+                for i in range(5):
+                    with self.assertRaises(SignInError) as e: v(self.sign(STRANGER, kid=f"made-up-{i}"))
+                    self.assertEqual(e.exception.code, "NOT_VALID")
+                self.assertEqual(len(HITS), before + asked)
+                self.assertEqual(v(good).tenant, "HCMDEMO")
+            new, before = Verifier(self.issuers, "share"), len(HITS)  # one that has no keys yet
+            for _ in range(5):
+                with self.assertRaises(SignInError) as e: new(good)
+                self.assertEqual((e.exception.code, e.exception.status), ("KEYS_UNAVAILABLE", 503))
+            self.assertEqual(len(HITS), before + 1)
+        finally: AWAY.clear()
+        new.known[self.issuers[0]["issuer"]][1].tried -= 6  # nobody can sign in without keys, so it asks again after 5 seconds, not 30
+        self.assertEqual(new(good).tenant, "HCMDEMO")
+
+    def test_slow_keys(self):
+        """A good token doesn't wait while somebody else's made-up key id makes us ask Keycloak."""
+        v, good = Verifier(self.issuers, "share"), self.sign(); v(good); keys = v.known[self.issuers[0]["issuer"]][1]
+        with keys.lock:
+            t = threading.Thread(target=v, args=(good,), daemon=True); t.start(); t.join(2); self.assertFalse(t.is_alive(), "it waits")
+
     def test_two_names(self):
         """A change of address: one Keycloak under two names, with one set of keys."""
         PUBLISHED["HCMDEMO"] = [ONE.jwk]
@@ -120,6 +150,13 @@ class Tokens(unittest.TestCase):
 
     def test_rubbish(self):
         for t in ("", "x", "a.b.c", None): self.refused(t, "NOT_A_TOKEN")
+        h, p, s = self.sign().split(".")
+        for n in (900, 3000, 20_000, 200_000):  # nested so deep that Python's JSON gives up with an error of its own
+            deep = b"[" * n + b"]" * n
+            head, body = b64(b'{"a":' + deep + b"}"), b64(b'{"iss":' + deep + b"}")
+            for t in (f"{h}.{b64(deep)}.{s}", f"{head}.{p}.{s}", f"{h}.{body}.{s}"):
+                with self.subTest(n), self.assertRaises(SignInError) as e: self.verify(t)
+                self.assertEqual(e.exception.status, 401)
         self.assertIsNone(bearer(None))
         with self.assertRaises(SignInError): bearer("Basic eA==")
 
