@@ -1,0 +1,89 @@
+import h3
+import pytest
+
+from app.errors import CrosswalkError
+from app.records import Observer, SeedRecords, summarise
+from app.settings import load_settings
+from tests.conftest import TENANT
+
+RES = 8
+
+
+def cell(latitude, longitude):
+    return h3.latlng_to_cell(latitude, longitude, RES)
+
+
+# The middle of a cell, rounded as the summary query rounds, and a point 110 m north of it.
+LAT, LON = (round(value, 3) for value in h3.cell_to_latlng(cell(2.0, 2.0)))
+NEAR = round(LAT + 0.001, 3)
+
+
+class Counting(SeedRecords):
+    def __init__(self, seed_dir):
+        super().__init__(seed_dir)
+        self.batches = []
+
+    def bins(self, tenant, codes):
+        self.batches.append(list(codes))
+        return super().bins(tenant, codes)
+
+
+def observer(env=None):
+    settings = load_settings(env or {})
+    source = Counting(settings.seed_dir)
+    return Observer(settings, source), source
+
+
+def test_nearby_coordinates_add_up_in_one_cell_and_small_counts_are_dropped():
+    bins = [("A", LAT, LON, 12), ("A", NEAR, LON, 8), ("A", LAT + 0.01, LON, 3), ("B", LAT, LON, 4)]
+    found = summarise(bins, ["A", "B", "C"], RES, minimum=5)
+    assert found["A"].cells == {cell(LAT, LON): 20}
+    assert found["A"].cells_below_minimum == 1
+    assert (found["B"].cells, found["B"].cells_below_minimum) == ({}, 1)
+    assert (found["C"].cells, found["C"].cells_below_minimum) == ({}, 0)
+
+
+def test_the_minimum_is_applied_per_code_before_any_sum():
+    # 4 + 4 in one cell is 8, but neither code alone reaches 5: nothing may be shown.
+    found = summarise([("A", 2.0, 2.0, 4), ("B", 2.0, 2.0, 4)], ["A", "B"], RES, minimum=5)
+    assert found["A"].cells == found["B"].cells == {}
+
+
+def test_records_with_no_usable_place_are_counted_not_mapped():
+    bins = [("A", 0.0, 0.0, 4), ("A", 95.0, 10.0, 2), ("A", 2.0, 2.0, 6), ("Z", 2.0, 2.0, 9)]
+    found = summarise(bins, ["A"], RES, minimum=5)
+    assert found["A"].records_not_located == 6
+    assert list(found["A"].cells.values()) == [6]
+    assert "Z" not in found
+
+
+def test_the_seed_summary_gives_each_village_one_cell(seed):
+    watch, _ = observer()
+    found = watch.observe(TENANT, ["V01", "V02", "V11", "V12"])
+    assert found["V01"].cells == {cell(LAT, LON): 20}
+    assert found["V01"].cells_below_minimum == 1
+    assert found["V01"].cells.keys().isdisjoint(found["V02"].cells)
+    assert found["V11"].cells == {}  # nothing filed there
+    assert (found["V12"].cells, found["V12"].cells_below_minimum) == ({}, 1)
+
+
+def test_codes_are_read_in_batches_and_kept_between_requests():
+    watch, source = observer({"RECORDS_BATCH_CODES": "2"})
+    watch.observe(TENANT, ["V01", "V02", "V03"])
+    assert source.batches == [["V01", "V02"], ["V03"]]
+    watch.observe(TENANT, ["V02", "V03", "V04"])
+    assert source.batches[2:] == [["V04"]]
+
+
+def test_a_request_for_too_many_codes_is_refused_before_any_read():
+    watch, source = observer({"RECORDS_MAX_CODES": "2"})
+    with pytest.raises(CrosswalkError, match="at most 2 boundary codes") as error:
+        watch.observe(TENANT, ["V01", "V02", "V03"])
+    assert (error.value.status, source.batches) == (422, [])
+
+
+def test_a_tenant_without_records_is_refused():
+    watch, _ = observer()
+    assert watch.has(TENANT) and not watch.has("nowhere")
+    with pytest.raises(CrosswalkError, match="not set up for tenant nowhere"):
+        watch.observe("nowhere", ["V01"])
