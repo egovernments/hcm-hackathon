@@ -83,7 +83,7 @@ Every address is a setting that defaults to this machine: [docs/SETTINGS.md](doc
 
 ```bash
 ./test.sh            # every test that needs no running service; installs what it needs
-./test.sh writer     # one part: data, access, share, writer, export or app
+./test.sh writer     # one part: data, field, access, share, writer, export or app
 ```
 
 What this leaves out, and why, is in [ci/README.md](ci/README.md).
