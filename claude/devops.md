@@ -97,14 +97,14 @@ Config YAMLs are **not in this repo**. A git-sync init container clones them int
 
 ## 6. Team DAG: `health-campaign-services/utilities/airflow-dags/` (repo root)
 - `dags/supervisor_next_best_action_daily.py` (`dag_id=supervisor_next_best_action_daily`, hourly, each campaign before its own meetingTime) + package
-  `dags/supervisor_next_best_action/` (`kafka_store.py`, `nba_reads.py`, `campaigns.py`, `clickhouse_retry.py`). The engine it runs is `health-campaign-services/insights-engine/`.
-- `persister/supervisor-nba-recommendation-persister.yml`: topic `nba-recommendation` -> Postgres `recommendation`, `insights_run`,
-  `insights_run_rule`, `insights_run_finish` (insert-only). Tables and views: `insights-engine/schema.sql`.
+  `dags/supervisor_next_best_action/` (`db_store.py`, `nba_reads.py`, `campaigns.py`, `clickhouse_retry.py`). The engine it runs is `health-campaign-services/insights-engine/`.
+- `run_engine` inserts into Postgres `recommendation`, `insights_run`, `insights_run_rule`, `insights_run_finish` itself (`INSIGHTS_DB_*` or `INSIGHTS_DATABASE_URL`,
+  a login with SELECT and INSERT). `persister/supervisor-nba-recommendation-persister.yml` is not used now (kept for the commented Kafka way). Tables and views: `insights-engine/schema.sql`.
 - Rules come from MDMS schema `HCM-INSIGHTS.Ruleset`; queries read ClickHouse; one campaign JSON file per campaign in `NBA_CAMPAIGNS_DIR`.
   The DAG uses an Airflow pool `ch_analytics`, created once.
 - **Deploy gap:** it imports `airflow.sdk` (Airflow 3 task SDK); the fallback covers only the exception classes, so it
   **will not import on the chart's Airflow 2.1.4 (inf)**. To deploy, someone must still: provide Airflow 3, point DAG sync
-  here, install the engine's `requirements.txt`, set env vars/connections, create pool `ch_analytics`, apply `insights-engine/schema.sql`, and register the persister file with egov-persister.
+  here, install the engine's `requirements.txt`, set env vars/connections, create pool `ch_analytics`, and apply `insights-engine/schema.sql`.
 - **Analytics pipeline** (`dags/hcm_analytics/`, branch `the-daily-dozen-pipeline`): also Airflow 3. Deployed with
   `hcm_analytics_deploy/build.sh` as one Airflow 3.0.6 container (LocalExecutor, SQLite, no volume); secrets from a
   git-ignored `secrets.env`; upstream DAGs and DDL fetched at pinned commits plus `hcm_analytics.patch`. To run it on the devops chart instead,
