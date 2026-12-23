@@ -130,9 +130,9 @@ class Replay:
             self.sim_anchor, self.wall_anchor = target, time.time()
 
     def tick(self):
-        t = self.now()
-        if self.speed > 0:
-            self.advance_to(t)
+        with self.db.lock:          # the time must be read under the lock a reset holds, or a time from before the reset releases the whole day
+            if self.speed > 0:
+                self.advance_to(self.now())
 
     def start(self):
         def loop():

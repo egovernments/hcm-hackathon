@@ -3,6 +3,9 @@
 
 import type {
   AppState,
+  CampaignDetail,
+  CampaignList,
+  CampaignTeamDetail,
   ConfigLogEntry,
   FeedbackRule,
   FlagDetail,
@@ -89,6 +92,10 @@ export const api = {
   investigation: (id: number) => get<Investigation>(`/flags/${id}/investigation`),
   regenerate: (id: number, ai = false) =>
     post<{ queued: boolean; already_pending: boolean }>(`/flags/${id}/investigation/regenerate${ai ? "?ai=true" : ""}`),
+  campaigns: () => get<CampaignList>("/campaigns"),
+  campaign: (id: string) => get<CampaignDetail>(`/campaigns/${encodeURIComponent(id)}`),
+  campaignTeam: (id: string, team: string) =>
+    get<CampaignTeamDetail>(`/campaigns/${encodeURIComponent(id)}/teams/${encodeURIComponent(team)}`),
   rules: () => get<Rule[]>("/rules"),
   updateRule: (id: string, patch: RulePatch) => request<RuleChange>("PUT", `/rules/${id}`, patch),
   configLog: () => get<ConfigLogEntry[]>("/config-log"),

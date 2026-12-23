@@ -283,3 +283,50 @@ export interface OutboxRow {
   detail: string | null;
   ts_sim: number;
 }
+
+export interface Problem {
+  rule_id: string;
+  count: number;
+  workers: number;
+  workers_pct: number;
+  per_1000: number | null;
+}
+interface Totals {
+  workers: number;
+  deliveries: number;
+  flags: number;
+  problems: Problem[];
+}
+export interface CampaignSummary extends Totals {
+  id: string;
+  name: string;
+  type: string;
+  start: string;
+  end: string;
+  source: "demo" | "hcm";
+  teams: number;
+  not_checked: string[];
+}
+export interface CampaignTeam extends Totals {
+  id: string;
+  name: string;
+  area: string;
+}
+export interface CampaignList {
+  campaigns: CampaignSummary[];
+  hcm_taken: string | null;
+  hcm_error: string | null;
+}
+export type CampaignDetail = CampaignSummary & { team_list: CampaignTeam[] };
+export interface TeamWorker {
+  id: string;
+  deliveries: number;
+  counts: Record<string, number>;
+  total: number;
+  flags: { id: number; rule_id: string }[];
+}
+export type CampaignTeamDetail = CampaignTeam & {
+  campaign: Pick<CampaignSummary, "id" | "name" | "source">;
+  not_checked: string[];
+  worker_list: TeamWorker[];
+};

@@ -4,6 +4,7 @@ import { LiveProvider, useLive } from "./live";
 import { Shell } from "./Shell";
 import { pageFor, readHash, type Route } from "./route";
 import { Alerts } from "./screens/Alerts";
+import { Campaigns } from "./screens/Campaigns";
 import { Feedback } from "./screens/Feedback";
 import { Flags } from "./screens/Flags";
 import { Login } from "./screens/Login";
@@ -34,7 +35,8 @@ function Pages() {
         </div>
       ) : (
         <>
-          {page === "home" && <ManagerHome />}
+          {page === "campaigns" && <Campaigns campaign={route.campaign} team={route.team} />}
+          {page === "today" && <ManagerHome />}
           {page === "flags" && <Flags flag={route.flag} />}
           {page === "team" && <Team />}
           {page === "rules" && <Rules />}

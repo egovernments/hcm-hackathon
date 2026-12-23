@@ -198,3 +198,20 @@ How to read the timings:
 
 Returns `{"ok": true, "speed": ..., "sim_now": ...}`. Use `jump` forwards only: an earlier hour moves the clock back without
 removing released events. Errors: 400 unknown action or value; 403 not the manager, or reset refused.
+
+## Campaign totals
+
+Which problems happen most, by campaign, team and worker. All three need a sign-in.
+
+| Route | Returns |
+|---|---|
+| `GET /api/campaigns` | every campaign this user may see: totals and `problems`, most common first |
+| `GET /api/campaigns/{campaign}` | the same for one campaign, with `team_list` and `not_checked` rules |
+| `GET /api/campaigns/{campaign}/teams/{team}` | the same for one team, with `worker_list` |
+
+`source` is `demo` (this application's synthetic day; dismissed and superseded flags are left out) or `hcm` (totals from HCM). A
+supervisor gets only their own team in the demo campaign and no HCM campaign; anything else is 404.
+
+HCM totals come from an optional file, `data/hcm_campaigns.json` (or `NIRAMAYA_HCM_SNAPSHOT`), which is never committed. It is made by
+hand with `data-platform/campaign_snapshot.py`, which reads HCM in a read-only session and brings back counts only: worker and area ids
+are replaced by running numbers inside the query. `hcm_error` is set when the file is damaged; it is then ignored as a whole.

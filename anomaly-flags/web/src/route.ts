@@ -2,22 +2,26 @@
 // goes from a flag to the list on a phone. "#/" is the home page: the flags for a supervisor, the overview for the manager.
 import type { Role } from "./api/types";
 
-export type Page = "home" | "flags" | "team" | "rules" | "feedback" | "metrics" | "alerts";
+export type Page = "home" | "campaigns" | "today" | "flags" | "team" | "rules" | "feedback" | "metrics" | "alerts";
 export interface Route {
   page: Page;
   flag: number | null;
+  campaign?: string;
+  team?: string;
 }
-const PAGES: Page[] = ["home", "flags", "team", "rules", "feedback", "metrics", "alerts"];
+const PAGES: Page[] = ["home", "campaigns", "today", "flags", "team", "rules", "feedback", "metrics", "alerts"];
 
 export const NAV: Record<Role, { page: Page; label: string }[]> = {
   supervisor: [
     { page: "flags", label: "Flags" },
     { page: "team", label: "My team" },
+    { page: "campaigns", label: "Common problems" },
     { page: "alerts", label: "Alerts sent" },
     { page: "rules", label: "Rules" },
   ],
   manager: [
-    { page: "home", label: "Overview" },
+    { page: "campaigns", label: "Campaigns" },
+    { page: "today", label: "Today" },
     { page: "flags", label: "All flags" },
     { page: "team", label: "Teams" },
     { page: "rules", label: "Rules" },
@@ -30,16 +34,26 @@ export const NAV: Record<Role, { page: Page; label: string }[]> = {
 export function parse(hash: string): Route {
   const parts = hash.replace(/^#\/?/, "").split("/").filter(Boolean);
   if (parts[0] === "flags" && /^\d{1,9}$/.test(parts[1] ?? "")) return { page: "flags", flag: Number(parts[1]) };
+  const id = /^[\w-]{1,64}$/;
+  if (parts[0] === "campaigns" && id.test(parts[1] ?? ""))
+    return {
+      page: "campaigns",
+      flag: null,
+      campaign: parts[1],
+      ...(id.test(parts[2] ?? "") ? { team: parts[2] } : {}),
+    };
   return { page: PAGES.find((p) => p === parts[0]) ?? "home", flag: null };
 }
 
 export function hrefFor(route: Route): string {
   if (route.flag !== null) return `#/flags/${route.flag}`;
+  if (route.campaign) return `#/campaigns/${route.campaign}${route.team ? `/${route.team}` : ""}`;
   return route.page === "home" ? "#/" : `#/${route.page}`;
 }
 
-/** The page a role sees for a route: a supervisor's home is the flag list. */
-export const pageFor = (role: Role, page: Page): Page => (page === "home" && role === "supervisor" ? "flags" : page);
+/** The page a role sees for a route: a supervisor starts with their flags, the manager with the campaigns. */
+export const pageFor = (role: Role, page: Page): Page =>
+  role === "supervisor" ? (page === "home" || page === "today" ? "flags" : page) : page === "home" ? "campaigns" : page;
 
 export const readHash = () => parse(window.location.hash);
 export function go(route: Route) {

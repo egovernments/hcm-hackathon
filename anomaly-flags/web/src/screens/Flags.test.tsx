@@ -154,6 +154,7 @@ describe("the whole app", () => {
         }),
       },
     });
+    window.location.hash = "#/today";
     render(<App />);
     expect(await title("1 flag is waiting, 1 being handled")).toBeInTheDocument();
     expect(await screen.findByText("W-02, North team")).toBeInTheDocument();
@@ -161,6 +162,19 @@ describe("the whole app", () => {
     expect(within(south).getByRole("link", { name: /W-08, Same child twice/ })).toHaveAttribute("href", "#/flags/10");
     expect(screen.getByRole("link", { name: "Results" })).toBeInTheDocument();
     expect(screen.getByLabelText("Replay speed")).toBeInTheDocument();
+  });
+
+  it("takes the manager to the campaigns first, without the demo clock", async () => {
+    signIn("manager");
+    fakeApi({
+      "GET /state": { body: state({ user: { id: "M-1", name: "M", role: "manager" } }) },
+      "GET /campaigns": { body: { campaigns: [], hcm_taken: null, hcm_error: null } },
+    });
+    window.location.hash = "";
+    render(<App />);
+    expect(await title("Campaigns")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Campaigns" })).toHaveAttribute("aria-current", "page");
+    expect(screen.queryByLabelText("Replay speed")).toBeNull();
   });
 
   it("sorts the team table by a column", async () => {

@@ -105,12 +105,12 @@ export function Shell({ page, flagOpen, children }: { page: Page; flagOpen: bool
             ))}
           </nav>
           <div className="about">
-            {state && (
+            {state && page !== "campaigns" && (
               <Chip tone={synthetic ? "amber" : "blue"} title="Where the data on this screen comes from">
                 {synthetic ? "Synthetic data" : state.data_class ? `Data: ${state.data_class}` : "Data source unknown"}
               </Chip>
             )}
-            {state && (
+            {state && page !== "campaigns" && (
               <span className="campaign">
                 {state.campaign.replace(/ \(synthetic\)$/, "")} <b aria-label="Campaign time">{clock(dayNow(state))}</b>
                 {state.finished ? " day complete" : state.speed === 0 ? " paused" : ""}
@@ -124,7 +124,7 @@ export function Shell({ page, flagOpen, children }: { page: Page; flagOpen: bool
             </button>
           </div>
         </div>
-        {user?.role === "manager" && state && (
+        {user?.role === "manager" && state && page !== "campaigns" && (
           <div className="subbar">
             <ReplayControls />
           </div>

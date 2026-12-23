@@ -15,6 +15,7 @@ from . import config as C
 from . import auth, metrics, workflow
 from .db import Db, jd, jl
 from .geo import haversine_m
+from .campaigns import Campaigns
 from .investigation_service import (InvestigationAiUnavailable, InvestigationBusy, InvestigationCooldown, InvestigationDisabled,
                                     InvestigationService)
 from .records import has_position, valid_timestamp
@@ -26,6 +27,7 @@ log = logging.getLogger("niramaya.app")
 MAX_NOTE = 2000          # characters; bounds what one request can write into the audit trail
 db = Db(C.DB_PATH)
 investigations = InvestigationService(db, now_fn=lambda: replay.now())
+campaign_totals = Campaigns(db)
 replay = Replay(db, on_flag_created=investigations.on_flag_created, on_reset=investigations.clear)
 DEFAULT_PARAMS = {r["id"]: r["params"] for r in DEFAULT_RULES}
 
@@ -139,6 +141,32 @@ def visible_team_ids(u):
 
 def log_access(u, what, target):
     db.run("INSERT INTO access_log(ts_wall,actor,what,target) VALUES(?,?,?,?)", (time.time(), u["id"], what, target))
+
+
+# ---------------------------------------------------------------- campaigns
+def _campaign_scope(u):
+    return visible_team_ids(u), u["role"] == "manager"
+
+
+@app.get("/api/campaigns")
+def campaigns_list(u=Depends(current_user)):
+    return campaign_totals.listing(*_campaign_scope(u))
+
+
+@app.get("/api/campaigns/{cid}")
+def campaign_detail(cid: str, u=Depends(current_user)):
+    out = campaign_totals.campaign(cid, *_campaign_scope(u))
+    if not out:
+        raise HTTPException(404, "Campaign not found")       # the same answer for "none" and "not yours"
+    return out
+
+
+@app.get("/api/campaigns/{cid}/teams/{tid}")
+def campaign_team(cid: str, tid: str, u=Depends(current_user)):
+    out = campaign_totals.team(cid, tid, *_campaign_scope(u))
+    if not out:
+        raise HTTPException(404, "Team not found")
+    return out
 
 
 # ---------------------------------------------------------------- state

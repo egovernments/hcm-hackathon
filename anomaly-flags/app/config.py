@@ -71,6 +71,8 @@ DB_PATH = os.environ.get("DB_PATH", "data/niramaya.db")
 # Permission for the manager's deliberate "Reset day" on a database that was seeded with SYNTHETIC demo data. Off unless the
 # environment says exactly "1". It is never used at start-up: a restart does not reset, whatever this is set to.
 ALLOW_DEMO_RESET = strict_flag(os.environ.get("NIRAMAYA_ALLOW_DEMO_RESET"))
+# Totals per worker from HCM, made by data-platform/campaign_snapshot.py. Optional: without the file only the demo campaign is shown.
+HCM_SNAPSHOT = os.environ.get("NIRAMAYA_HCM_SNAPSHOT", "data/hcm_campaigns.json")
 DEMO_PIN = os.environ.get("DEMO_PIN", "niramaya")  # demo login only; set your own
 DEMO_PIN_IS_DEFAULT = "DEMO_PIN" not in os.environ  # one shared PIN for every account: fine for a local demo, not for anything else
 # Off by default: the sign-in page then asks for a user ID instead of listing every account to anonymous visitors.

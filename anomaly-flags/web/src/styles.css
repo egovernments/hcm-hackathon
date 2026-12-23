@@ -1526,3 +1526,37 @@ a.s {
     grid-template-columns: 1fr 1fr 44px;
   }
 }
+
+/* campaigns */
+.trail {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.problems,
+.actions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 18px;
+}
+.actions p {
+  margin: 4px 0 0;
+}
+.pbar {
+  display: block;
+  height: 10px;
+  margin: 6px 0 4px;
+  border-radius: 5px;
+  background: var(--brand-soft);
+}
+.pbar i {
+  display: block;
+  height: 100%;
+  border-radius: 5px;
+  background: var(--brand);
+}
+th .small {
+  font-weight: 400;
+}
