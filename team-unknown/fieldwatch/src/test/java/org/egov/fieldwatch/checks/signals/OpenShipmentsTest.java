@@ -1,14 +1,21 @@
-package org.egov.fieldwatch.checks;
+package org.egov.fieldwatch.checks.signals;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
+import org.egov.fieldwatch.TestRules;
+import org.egov.fieldwatch.checks.Condition;
+import org.egov.fieldwatch.checks.Finding;
+import org.egov.fieldwatch.checks.Rule;
+import org.egov.fieldwatch.engine.StockSource;
 import org.egov.fieldwatch.engine.StockSource.Given;
 import org.egov.fieldwatch.engine.StockSource.Kind;
 import org.egov.fieldwatch.engine.StockSource.Movement;
@@ -20,12 +27,11 @@ import org.junit.jupiter.api.Test;
  * Shipments nobody confirmed, with made-up workers and stores. The campaign day is 12 June, in India time, so the day ends at
  * midnight between 12 and 13 June. The routes are the ones seen in real campaigns: to a worker, back to a store, between stores.
  */
-class UnconfirmedShipmentCheckTest {
+class OpenShipmentsTest {
     private static final ZoneId ZONE = ZoneId.of("Asia/Kolkata");
     private static final LocalDate DAY = LocalDate.of(2026, 6, 12);
     private static final String AREA = "d1/b1/v1/";
-    private static final Rule RULE = new Rule("R-LOAD-03", 1, "unconfirmed_shipment", "Medicine sent, but nobody confirmed it arrived",
-            "medium", Map.of("worker_days", 3, "store_days", 7, "min_units", 1), "e", "i", true);
+    private static final Rule RULE = TestRules.real("R-LOAD-03");
 
     static Instant at(String local) {
         return LocalDateTime.parse(local).atZone(ZONE).toInstant();
@@ -40,7 +46,15 @@ class UnconfirmedShipmentCheckTest {
     }
 
     static List<Finding> run(List<Shipment> open, List<Movement> moved, List<Given> given) {
-        return UnconfirmedShipmentCheck.evaluate(open, moved, given, DAY, RULE, "CMP-1", ZONE);
+        return run(RULE, open, moved, given, at("2026-06-13T00:00"));
+    }
+
+    static List<Finding> run(Rule rule, List<Shipment> open, List<Movement> moved, List<Given> given, Instant now) {
+        StockSource source = mock(StockSource.class);
+        when(source.openShipments()).thenReturn(open);
+        when(source.movements()).thenReturn(moved);
+        when(source.given()).thenReturn(given);
+        return TestRules.run(new OpenShipments(source), rule, "CMP-1", List.of(), now, DAY, ZONE);
     }
 
     @Test
@@ -112,18 +126,18 @@ class UnconfirmedShipmentCheckTest {
 
     @Test
     void fewerUnitsThanTheLimitAreQuiet() {
-        Rule tenUnits = new Rule("R-LOAD-03", 1, "unconfirmed_shipment", "t", "medium",
-                Map.of("worker_days", 3, "store_days", 7, "min_units", 10), "e", "i", true);
-        List<Shipment> open = List.of(toWorker("W-1", "SPAQ1", 9, "2026-06-01T08:00"));
-        assertThat(UnconfirmedShipmentCheck.evaluate(open, List.of(), List.of(), DAY, tenUnits, "CMP-1", ZONE)).isEmpty();
+        List<Condition> when = new ArrayList<>(RULE.when());
+        when.add(new Condition("open_units", Condition.Op.GTE, BigDecimal.TEN, null));
+        Rule tenUnits = RULE.toBuilder().when(when).build();
+        Instant now = at("2026-06-13T00:00");
+        assertThat(run(tenUnits, List.of(toWorker("W-1", "SPAQ1", 9, "2026-06-01T08:00")), List.of(), List.of(), now)).isEmpty();
+        assertThat(run(tenUnits, List.of(toWorker("W-1", "SPAQ1", 10, "2026-06-01T08:00")), List.of(), List.of(), now)).hasSize(1);
     }
 
     @Test
     void nothingIsCheckedBeforeTheDayIsOver() {
         List<Shipment> open = List.of(toWorker("W-1", "SPAQ1", 50, "2026-06-01T08:00"));
-        UnconfirmedShipmentCheck early = new UnconfirmedShipmentCheck(() -> open, List::of, List::of, () -> at("2026-06-12T23:59"), () -> DAY);
-        assertThat(early.run(List.of(), RULE, "CMP-1", ZONE)).isEmpty();
-        UnconfirmedShipmentCheck later = new UnconfirmedShipmentCheck(() -> open, List::of, List::of, () -> at("2026-06-13T00:00"), () -> DAY);
-        assertThat(later.run(List.of(), RULE, "CMP-1", ZONE)).hasSize(1);
+        assertThat(run(RULE, open, List.of(), List.of(), at("2026-06-12T23:59"))).isEmpty();
+        assertThat(run(RULE, open, List.of(), List.of(), at("2026-06-13T00:00"))).hasSize(1);
     }
 }

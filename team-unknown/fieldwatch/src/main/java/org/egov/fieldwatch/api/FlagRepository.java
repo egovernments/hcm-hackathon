@@ -169,6 +169,9 @@ class FlagRepository {
             var p = it.next();
             text = text.replace("{" + p.getKey() + "}", p.getValue().asText());
         }
+        for (JsonNode condition : rule.path("when")) {
+            text = text.replace("{" + condition.path("metric").asText() + "}", condition.path("limit").asText());
+        }
         return text;
     }
 

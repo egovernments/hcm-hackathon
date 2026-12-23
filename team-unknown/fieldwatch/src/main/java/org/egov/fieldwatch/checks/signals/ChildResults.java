@@ -1,9 +1,6 @@
-package org.egov.fieldwatch.checks;
+package org.egov.fieldwatch.checks.signals;
 
-import java.math.BigDecimal;
-import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -15,20 +12,33 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.egov.fieldwatch.checks.Measure;
+import org.egov.fieldwatch.checks.Measure.Step;
+import org.egov.fieldwatch.checks.Reading;
+import org.egov.fieldwatch.checks.Signal;
+import org.egov.fieldwatch.checks.SignalInfo;
+import org.egov.fieldwatch.checks.SignalInput;
+import org.egov.fieldwatch.checks.Subject;
+import org.egov.fieldwatch.checks.Visit;
 import org.egov.fieldwatch.checks.Visit.Medicine;
 import org.egov.fieldwatch.checks.Visit.Result;
-import org.egov.fieldwatch.config.FieldWatchProperties;
-import org.egov.fieldwatch.engine.CampaignDay;
 import org.egov.fieldwatch.engine.VisitSource;
 import org.springframework.stereotype.Component;
 
 /**
  * A child may have one result in a cycle, whoever records it. Only one redose may follow a dose. Every other record in the same
  * cycle counts, against the worker who made it and against the worker whose record was there first: the data does not say who is right.
- * One flag per worker, raised once the day is over so it gives the day's total, with counts only.
+ * One reading per worker, once the day is over so it gives the day's total, with counts only.
  */
 @Component
-public class DuplicateCheck implements Check {
+@RequiredArgsConstructor
+public class ChildResults implements Signal {
+    private static final SignalInfo INFO = SignalInfo.builder().code("child_results").subject(Subject.WORKER)
+            .description("Children with more results in one cycle than allowed. One result, and one redose after a dose, are fine")
+            .metric(new SignalInfo.Metric("repeats", "repeated records", 0, 1000))
+            .build();
+
     /** Why a record counts. The lower-case name is the key in the flag's evidence. */
     enum Problem {
         SAME_DOSE_AGAIN, TWO_STRENGTHS_SAME_CYCLE, GIVEN_AFTER_REFERRAL, OTHER_DOSE_SAME_CYCLE, OTHER_MEDICINE_SAME_CYCLE, GIVEN_AFTER_NOT_GIVEN,
@@ -42,39 +52,29 @@ public class DuplicateCheck implements Check {
     private record Part(Repeat repeat, Visit own, boolean first) {}
 
     private final VisitSource source;
-    private final CampaignDay day;
-    private final FieldWatchProperties properties;
 
-    DuplicateCheck(VisitSource source, CampaignDay day, FieldWatchProperties properties) {
-        this.source = source;
-        this.day = day;
-        this.properties = properties;
+    @Override
+    public SignalInfo info() {
+        return INFO;
     }
 
     @Override
-    public String name() {
-        return "duplicate_beneficiary";
-    }
-
-    @Override
-    public List<Finding> run(List<Delivery> deliveries, Rule rule, String campaign, ZoneId zone) {
-        Instant now = day.now();
-        if (now.isBefore(properties.day().plusDays(1).atStartOfDay(zone).toInstant())) return List.of(); // the day is not over
-        return find(source.visits(), now, rule, campaign, properties.day(), zone);
+    public List<Reading> read(SignalInput in) {
+        return in.dayIsOver() ? readings(source.visits(), in) : List.of();
     }
 
     /**
      * visits must be in order of phone time. Uses only what the server had received by now.
-     * Only a repeat made on the given day is flagged; earlier records are compared with.
+     * Only a repeat made on the campaign day counts; earlier records are compared with.
      */
-    static List<Finding> find(List<Visit> visits, Instant now, Rule rule, String campaign, LocalDate day, ZoneId zone) {
+    static List<Reading> readings(List<Visit> visits, SignalInput in) {
         Map<String, List<Part>> byWorker = new LinkedHashMap<>();
-        Collection<List<Visit>> byBeneficiary = visits.stream().filter(v -> !v.arrivedAt().isAfter(now))
+        Collection<List<Visit>> byBeneficiary = visits.stream().filter(v -> !v.arrivedAt().isAfter(in.now()))
                 .collect(Collectors.groupingBy(Visit::beneficiaryRef, LinkedHashMap::new, Collectors.toList())).values();
         for (List<Visit> records : byBeneficiary) {
             for (int i = 0; i < records.size(); i++) {
                 Visit visit = records.get(i);
-                if (!LocalDate.ofInstant(visit.occurredAt(), zone).equals(day)) continue;
+                if (!LocalDate.ofInstant(visit.occurredAt(), in.zone()).equals(in.day())) continue;
                 Repeat repeat = check(visit, records.subList(0, i).stream().filter(e -> sameCycle(visit, e)).toList());
                 if (repeat == null) continue;
                 add(byWorker, new Part(repeat, visit, false));
@@ -83,16 +83,13 @@ public class DuplicateCheck implements Check {
             }
         }
 
-        int limit = rule.intParam("max_repeats");
-        List<Finding> findings = new ArrayList<>();
+        List<Reading> readings = new ArrayList<>();
         byWorker.forEach((worker, parts) -> {
-            if (parts.size() <= limit) return;
             parts.sort(Comparator.comparing(p -> p.repeat().visit().occurredAt()));
-            Part crossed = parts.get(limit);
-            findings.add(new Finding(rule, campaign, worker, crossed.own().areaPath(), day, BigDecimal.valueOf(parts.size()),
-                    BigDecimal.valueOf(limit), crossed.repeat().visit().occurredAt(), evidence(parts)));
+            List<Step> steps = parts.stream().map(p -> new Step(p.repeat().visit().occurredAt(), p.own().areaPath())).toList();
+            readings.add(Reading.builder().workerRef(worker).day(in.day()).metrics(Map.of("repeats", Measure.count(steps, evidence(parts)))).build());
         });
-        return findings;
+        return readings;
     }
 
     private static void add(Map<String, List<Part>> byWorker, Part part) {
@@ -107,7 +104,7 @@ public class DuplicateCheck implements Check {
             if (otherStrength != null) return new Repeat(visit, Problem.TWO_STRENGTHS_SAME_CYCLE, otherStrength);
             Visit redose = first(earlier, Visit::givenAgain);
             if (redose != null) return new Repeat(visit, Problem.REDOSE_NOT_ALLOWED, redose);
-            return first(earlier, DuplicateCheck::isGiven) != null ? null
+            return first(earlier, ChildResults::isGiven) != null ? null
                     : new Repeat(visit, Problem.REDOSE_NOT_ALLOWED, first(earlier, e -> true));
         }
         Visit given = first(earlier, e -> isGiven(e) && sameMedicine(visit, e) && sameDose(visit, e));
@@ -116,7 +113,7 @@ public class DuplicateCheck implements Check {
         if (twoStrengths(visit, visit)) return new Repeat(visit, Problem.TWO_STRENGTHS_SAME_CYCLE, null); // both in one record
         Visit referred = first(earlier, e -> e.result() == Result.REFERRED);
         if (referred != null) return new Repeat(visit, Problem.GIVEN_AFTER_REFERRAL, referred);
-        given = first(earlier, DuplicateCheck::isGiven);
+        given = first(earlier, ChildResults::isGiven);
         if (given != null) {
             return new Repeat(visit, sameMedicine(visit, given) ? Problem.OTHER_DOSE_SAME_CYCLE : Problem.OTHER_MEDICINE_SAME_CYCLE, given);
         }
@@ -125,7 +122,7 @@ public class DuplicateCheck implements Check {
 
     private static Repeat notGiven(Visit visit, List<Visit> earlier) {
         if (earlier.isEmpty()) return null;
-        Visit given = first(earlier, DuplicateCheck::isGiven);
+        Visit given = first(earlier, ChildResults::isGiven);
         if (given != null) return new Repeat(visit, Problem.NOT_GIVEN_AFTER_GIVEN, given);
         Visit same = first(earlier, e -> e.result() == visit.result());
         return same != null ? new Repeat(visit, Problem.SAME_RESULT_TWICE, same) : new Repeat(visit, Problem.DIFFERENT_RESULT, earlier.get(0));

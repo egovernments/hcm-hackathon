@@ -1,4 +1,4 @@
-package org.egov.fieldwatch.checks;
+package org.egov.fieldwatch.checks.signals;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -11,17 +11,17 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
-import org.egov.fieldwatch.config.FieldWatchProperties;
-import org.egov.fieldwatch.engine.CampaignDay;
+import org.egov.fieldwatch.TestRules;
+import org.egov.fieldwatch.checks.Finding;
 import org.egov.fieldwatch.engine.SpotSource;
 import org.egov.fieldwatch.engine.SpotSource.Spot;
 import org.junit.jupiter.api.Test;
 
-class OneSpotCheckTest {
+class WorkerSpotsTest {
     private static final LocalDate DAY = LocalDate.of(2026, 1, 15);
     private static final Instant FROM = Instant.parse("2026-01-15T08:00:00Z"), TO = Instant.parse("2026-01-15T08:40:00Z");
-    private static final Rule RULE = new Rule("R-SPOT-01", 1, "one_spot", "t", "medium",
-            Map.of("max_homes", 20, "max_spot_share_pct", 50, "min_block_workers", 5, "min_seconds_per_home", 90), "e", "i", true);
+    private static final Instant MIDNIGHT = Instant.parse("2026-01-16T00:00:00Z");
+    private static final SpotSource SOURCE = mock(SpotSource.class);
 
     private static Spot spot(String worker, String area, int homes, int atSpot) {
         return new Spot(worker, area, homes, atSpot, atSpot * 2, atSpot, 3, 0, 2.04, FROM, TO);
@@ -33,7 +33,12 @@ class OneSpotCheckTest {
     }
 
     private static List<Finding> run(Spot... spots) {
-        return OneSpotCheck.evaluate(List.of(spots), DAY, RULE, "CMP-1");
+        when(SOURCE.spots()).thenReturn(List.of(spots));
+        return run(SOURCE, MIDNIGHT);
+    }
+
+    private static List<Finding> run(SpotSource source, Instant now) {
+        return TestRules.run(new WorkerSpots(source), TestRules.real("R-SPOT-01"), "CMP-1", List.of(), now, DAY, ZoneOffset.UTC);
     }
 
     @Test
@@ -97,16 +102,10 @@ class OneSpotCheckTest {
 
     @Test
     void waitsUntilTheDayIsOver() {
-        Instant midnight = Instant.parse("2026-01-16T00:00:00Z");
         SpotSource source = mock(SpotSource.class);
-        CampaignDay clock = mock(CampaignDay.class);
-        OneSpotCheck check = new OneSpotCheck(source, clock,
-                new FieldWatchProperties("", ZoneOffset.UTC, "aa", "CMP-1", DAY, List.of(), List.of(), 0, 0, ""));
-        when(clock.now()).thenReturn(midnight.minusSeconds(1));
-        assertThat(check.run(List.of(), RULE, "CMP-1", ZoneOffset.UTC)).isEmpty();
+        assertThat(run(source, MIDNIGHT.minusSeconds(1))).isEmpty();
         verifyNoInteractions(source);
         when(source.spots()).thenReturn(List.of(spot("W-1", "d1/b1/f1/", 40, 21)));
-        when(clock.now()).thenReturn(midnight);
-        assertThat(check.run(List.of(), RULE, "CMP-1", ZoneOffset.UTC)).hasSize(1);
+        assertThat(run(source, MIDNIGHT)).hasSize(1);
     }
 }

@@ -1,4 +1,4 @@
-package org.egov.fieldwatch.checks;
+package org.egov.fieldwatch.checks.signals;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -11,24 +11,29 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
-import org.egov.fieldwatch.config.FieldWatchProperties;
-import org.egov.fieldwatch.engine.CampaignDay;
+import org.egov.fieldwatch.TestRules;
+import org.egov.fieldwatch.checks.Finding;
 import org.egov.fieldwatch.engine.WarehouseSource;
 import org.egov.fieldwatch.engine.WarehouseSource.Count;
 import org.junit.jupiter.api.Test;
 
-class WarehouseCountCheckTest {
+class StoreCountsTest {
     private static final LocalDate DAY = LocalDate.of(2026, 1, 15);
     private static final Instant EVENING = Instant.parse("2026-01-15T17:00:00Z");
-    private static final Rule RULE = new Rule("R-COUNT-01", 1, "warehouse_count", "t", "medium",
-            Map.of("max_difference_pct", 5, "min_units", 10), "e", "i", true);
+    private static final Instant MIDNIGHT = Instant.parse("2026-01-16T00:00:00Z");
 
     private static Count count(String area, String product, long expected, long counted) {
         return new Count(area, product, expected, counted, EVENING);
     }
 
     private static List<Finding> run(Count... counts) {
-        return WarehouseCountCheck.evaluate(List.of(counts), DAY, RULE, "CMP-1");
+        WarehouseSource source = mock(WarehouseSource.class);
+        when(source.counts()).thenReturn(List.of(counts));
+        return run(source, MIDNIGHT);
+    }
+
+    private static List<Finding> run(WarehouseSource source, Instant now) {
+        return TestRules.run(new StoreCounts(source), TestRules.real("R-COUNT-01"), "CMP-1", List.of(), now, DAY, ZoneOffset.UTC);
     }
 
     @Test
@@ -38,7 +43,7 @@ class WarehouseCountCheckTest {
                     assertThat(f.workerRef()).isNull();
                     assertThat(f.areaPath()).isEqualTo("d1/b1/f1/");
                     assertThat(f.measured()).isEqualByComparingTo(BigDecimal.valueOf(200));
-                    assertThat(f.threshold()).isEqualByComparingTo(BigDecimal.valueOf(50));
+                    assertThat(f.threshold()).isEqualByComparingTo(BigDecimal.TEN);
                     assertThat(f.eventAt()).isEqualTo(EVENING);
                     assertThat(f.evidence()).containsOnly(Map.entry("packs_in_the_records", 1000L), Map.entry("packs_counted", 1200L),
                             Map.entry("fewer_than_recorded", false), Map.entry("records_below_zero", false),
@@ -73,16 +78,10 @@ class WarehouseCountCheckTest {
 
     @Test
     void waitsUntilTheDayIsOver() {
-        Instant midnight = Instant.parse("2026-01-16T00:00:00Z");
         WarehouseSource source = mock(WarehouseSource.class);
-        CampaignDay clock = mock(CampaignDay.class);
-        WarehouseCountCheck check = new WarehouseCountCheck(source, clock,
-                new FieldWatchProperties("", ZoneOffset.UTC, "aa", "CMP-1", DAY, List.of(), List.of(), 0, 0, ""));
-        when(clock.now()).thenReturn(midnight.minusSeconds(1));
-        assertThat(check.run(List.of(), RULE, "CMP-1", ZoneOffset.UTC)).isEmpty();
+        assertThat(run(source, MIDNIGHT.minusSeconds(1))).isEmpty();
         verifyNoInteractions(source);
         when(source.counts()).thenReturn(List.of(count("d1/b1/f1/", "P", 100, 0)));
-        when(clock.now()).thenReturn(midnight);
-        assertThat(check.run(List.of(), RULE, "CMP-1", ZoneOffset.UTC)).hasSize(1);
+        assertThat(run(source, MIDNIGHT)).hasSize(1);
     }
 }

@@ -1,21 +1,28 @@
-package org.egov.fieldwatch.checks;
+package org.egov.fieldwatch.checks.signals;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import org.egov.fieldwatch.TestRules;
+import org.egov.fieldwatch.checks.Delivery;
+import org.egov.fieldwatch.checks.Finding;
+import org.egov.fieldwatch.checks.Rule;
+import org.egov.fieldwatch.engine.AgeChangeSource;
 import org.egov.fieldwatch.engine.AgeChangeSource.AgeChange;
 import org.junit.jupiter.api.Test;
 
-class AgeChangeCheckTest {
+class AgeChangesTest {
     private static final LocalDate DAY = LocalDate.of(2026, 1, 15);
     private static final Instant NOON = Instant.parse("2026-01-15T12:00:00Z"), NIGHT = NOON.plusSeconds(43_200);
-    private static final Rule RULE = new Rule("R-AGE-01", 1, "age_change", "t", "high",
-            Map.of("max_changes", 2, "minutes_before", 10, "tolerance_months", 1), "e", "i", true);
+    private static final Rule RULE = TestRules.withLimit(TestRules.real("R-AGE-01"), "children_changed", 2);
 
     /** Doses a minute apart from noon. The first age was changed 10 seconds before its dose, the next 20, and so on. Records arrive an hour later. */
     private static List<AgeChange> changed(String worker, int younger, int older) {
@@ -29,7 +36,9 @@ class AgeChangeCheckTest {
 
     private static List<Finding> run(List<AgeChange> rows, Instant now) {
         List<Delivery> all = List.of(new Delivery("W-1", "d1/b1/f1/", NOON, NOON), new Delivery("W-2", "d1/b1/f1/", NOON, NOON));
-        return AgeChangeCheck.evaluate(rows, all, now, DAY, RULE, "CMP-1");
+        AgeChangeSource source = mock(AgeChangeSource.class);
+        when(source.changes(10, 1)).thenReturn(rows);
+        return TestRules.run(new AgeChanges(source), RULE, "CMP-1", all, now, DAY, ZoneOffset.UTC);
     }
 
     @Test
