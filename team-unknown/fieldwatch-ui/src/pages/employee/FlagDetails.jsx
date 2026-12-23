@@ -7,8 +7,8 @@ import { ActivityChart, EvidenceTable, Trail } from "../../components/FlagParts.
 import { ContextForm } from "../../components/ContextForm.jsx";
 import { AreaMap } from "../../components/AreaMap.jsx";
 import { useSession } from "../../components/Shell.jsx";
-import { isMissing, useActivity, useAreas, useCampaignNow, useFlag, useRules } from "../../hooks/fieldwatch/index.js";
-import { formatTime, paramList, paramValue } from "../../utils/format.js";
+import { isMissing, useActivity, useAreas, useCampaignNow, useFlag, useRuleVersions } from "../../hooks/fieldwatch/index.js";
+import { conditionText, formatTime, paramList, paramValue } from "../../utils/format.js";
 
 export default function FlagDetails() {
   const { id } = useParams();
@@ -17,7 +17,8 @@ export default function FlagDetails() {
   const flag = useFlag(id);
   const activity = useActivity(flag.data ? id : null);
   const areas = useAreas();
-  const rules = useRules();
+  // The flag names the rule version that raised it; its settings come from the rule's history.
+  const versions = useRuleVersions(flag.data?.ruleId);
 
   if (flag.isLoading) return <Loader label="Loading flag" />;
   if (flag.error) {
@@ -29,13 +30,13 @@ export default function FlagDetails() {
     );
   }
   const f = flag.data;
-  const focusHour = Number(formatTime(f.event_at, tz).slice(0, 2));
-  const others = activity.data?.other_flags || [];
-  const areaLabel = f.area_name || f.area_path;
-  // The flag carries its rule's settings; the rules list (when built) names them.
-  const tunable = rules.data?.items?.find((r) => r.rule_id === f.rule.id)?.tunable;
-  const params = paramList(f.rule.params, tunable);
-  const dayTitle = f.worker_ref ? `${f.worker_ref}'s day, deliveries per hour` : `${areaLabel}, deliveries per hour (whole area)`;
+  const focusHour = Number(formatTime(f.eventAt, tz).slice(0, 2));
+  const others = activity.data?.otherFlagIds || [];
+  const areaLabel = f.areaName || f.areaPath;
+  const raisedBy = versions.data?.find((v) => v.version === f.ruleVersion);
+  const conditions = raisedBy?.when || [];
+  const params = paramList(raisedBy?.params);
+  const dayTitle = f.workerRef ? `${f.workerRef}'s day, deliveries per hour` : `${areaLabel}, deliveries per hour (whole area)`;
 
   return (
     <>
@@ -48,11 +49,16 @@ export default function FlagDetails() {
           <Card aria-labelledby="ev-h">
             <h2 id="ev-h" className="fw-section-title">The data behind the flag</h2>
             <EvidenceTable evidence={f.evidence} tz={tz} />
-            {params.length > 0 && (
-              <ul className="fw-param-list" aria-label={`Rule ${f.rule.id} version ${f.rule.version} settings`}>
+            {raisedBy && (
+              <ul className="fw-param-list" aria-label={`Rule ${f.ruleId} version ${f.ruleVersion} settings`}>
                 <li>
-                  <b className="fw-mono">{f.rule.id}</b> version {f.rule.version}
+                  <b className="fw-mono">{f.ruleId}</b> version {f.ruleVersion}
                 </li>
+                {conditions.map((c) => (
+                  <li key={c.metric}>
+                    Flags when: <b className="fw-num">{conditionText(c)}</b>
+                  </li>
+                ))}
                 {params.map((p) => (
                   <li key={p.key}>
                     {p.label}: <b className="fw-num">{paramValue(p)}</b>
@@ -68,7 +74,7 @@ export default function FlagDetails() {
             {activity.data && <ActivityChart activity={activity.data} focusHour={focusHour} tz={tz} />}
             {others.length > 0 && (
               <p className="fw-small fw-mt">
-                Other flags for {f.worker_ref}:{" "}
+                Other flags for {f.workerRef}:{" "}
                 {others.map((o, i) => (
                   <span key={o}>
                     {i > 0 && ", "}
@@ -91,11 +97,11 @@ export default function FlagDetails() {
           <Card aria-labelledby="map-h">
             <h2 id="map-h" className="fw-section-title">Area: {areaLabel}</h2>
             {isMissing(areas) ? (
-              <p className="fw-small fw-muted">No map yet: the engine does not serve area shapes (GET /api/areas).</p>
+              <p className="fw-small fw-muted">No map yet: the engine does not serve area shapes.</p>
             ) : areas.error ? (
               <ErrorState error={areas.error} onRetry={areas.refetch} />
             ) : (
-              <AreaMap areas={areas.data} highlightArea={f.area_path} variant="page" label={`Map showing ${areaLabel}`} />
+              <AreaMap areas={areas.data} highlightArea={f.areaPath} variant="page" label={`Map showing ${areaLabel}`} />
             )}
           </Card>
         </div>

@@ -4,7 +4,7 @@ import { Button, Card, ErrorState, Field, Loader, Notice } from "../../component
 import { Logo } from "../../components/Shell.jsx";
 import { useDemoUsers, useLogin } from "../../hooks/fieldwatch/index.js";
 import { ROLES, ROLE_SUMMARY } from "../../utils/constants.js";
-import { LOCAL_SESSION, MOCK_PROFILE, USE_MOCK, sessionEnded } from "../../services/http.js";
+import { MOCK_PROFILE, USE_MOCK, sessionEnded } from "../../services/http.js";
 import { initials } from "../../utils/format.js";
 
 /** The three promises the dashboard keeps (requirements doc, guardrails). */
@@ -86,27 +86,22 @@ export default function SignIn() {
         {USE_MOCK && (
           <div className="fw-users">
             {users.data?.map((u) => (
-              <button key={u.user_id} type="button" className="fw-user-card" onClick={() => signIn(u.user_id)} disabled={login.isPending}>
-                <span className="fw-avatar large" aria-hidden="true">{initials(u.display_name)}</span>
-                <b>{u.display_name}</b>
+              <button key={u.userId} type="button" className="fw-user-card" onClick={() => signIn(u.userId)} disabled={login.isPending}>
+                <span className="fw-avatar large" aria-hidden="true">{initials(u.displayName)}</span>
+                <b>{u.displayName}</b>
                 <span className="role">{ROLES[u.role]}</span>
-                {u.areas_label && <span className="areas">{u.areas_label}</span>}
+                {u.areasLabel && <span className="areas">{u.areasLabel}</span>}
                 {ROLE_SUMMARY[u.role] && <span className="can">{ROLE_SUMMARY[u.role]}</span>}
-                <span className="go" aria-hidden="true">{login.isPending && login.variables === u.user_id ? "Signing in…" : "Continue →"}</span>
+                <span className="go" aria-hidden="true">{login.isPending && login.variables === u.userId ? "Signing in…" : "Continue →"}</span>
               </button>
             ))}
           </div>
         )}
         <div className="fw-demo-notes">
-          {LOCAL_SESSION && (
-            <Notice tone="info" title="This mock has no access by area">
-              Your choice stays in this browser tab and only labels the screens. This mock shows every area, lets everyone act, and records every step as the demo supervisor.
-            </Notice>
-          )}
           {USE_MOCK && (
-            <Notice tone="warn" title={MOCK_PROFILE === "engine" ? "Mock: engine today" : "Mock API"}>
+            <Notice tone="warn" title={MOCK_PROFILE === "engine" ? "Mock: engine calls" : "Mock API"}>
               {MOCK_PROFILE === "engine"
-                ? "This build answers from an in-browser mock of only what the engine has built so far, with a synthetic campaign day. No real data is used."
+                ? "This build answers from an in-browser mock of only the engine's own calls, with exactly their fields and a synthetic campaign day. No real data is used."
                 : "This build answers from an in-browser mock of the engine with a synthetic campaign day. No real data is used."}
             </Notice>
           )}

@@ -12,12 +12,12 @@ const { remember } = await import("../src/services/commentCheck.js");
 const { TransitionDialog } = await import("../src/components/TransitionDialog.jsx");
 const { FieldWatchService: S } = await import("../src/services/fieldwatch/FieldWatchService.js");
 
-const FLAG = { id: 7, row_version: 3, context: {}, title: "Deliveries at unusual hours", rule: { id: "R-HOURS-01" }, allowed_actions: ["DISMISS", "CLOSE"] };
+const FLAG = { id: 7, tenantId: "st", rowVersion: 3, context: {}, title: "Deliveries at unusual hours", ruleId: "R-HOURS-01", allowedActions: ["DISMISS", "CLOSE"] };
 
 beforeEach(() => {
   sessionStorage.clear();
   aiOn = false;
-  vi.spyOn(S, "me").mockResolvedValue({ user_id: "u1" });
+  vi.spyOn(S, "me").mockResolvedValue({ userId: "u1" });
 });
 afterEach(() => {
   cleanup();
@@ -50,10 +50,10 @@ test("a vague note is held back with a warning; the next press saves it anyway",
 
   submit();
   await waitFor(() => expect(onClose).toHaveBeenCalled());
-  expect(send).toHaveBeenCalledWith(7, {
-    action: "DISMISS", row_version: 3, reason_code: "GPS_ERROR", note: "ok",
-    comment_check: { warned: true, overridden: true, verdicts: ["too_vague"] },
-  });
+  expect(send).toHaveBeenCalledWith(FLAG, {
+    action: "DISMISS", reasonCode: "GPS_ERROR", comments: "ok",
+    commentCheck: { warned: true, overridden: true, verdicts: ["too_vague"] },
+  }, undefined);
   expect(askAi).toHaveBeenCalledTimes(1);
 });
 
@@ -72,7 +72,7 @@ test("a dismissal rewritten after a warning says it was warned, not saved anyway
   type(/Note/, "The phone showed the same point for all 21 deliveries; the worker was at the school.");
   submit();
   await waitFor(() => expect(onClose).toHaveBeenCalled());
-  expect(send.mock.calls[0][1].comment_check).toEqual({ warned: true, overridden: false, verdicts: ["too_vague"] });
+  expect(send.mock.calls[0][1].commentCheck).toEqual({ warned: true, overridden: false, verdicts: ["too_vague"] });
 });
 
 test("changing the comment clears the warning and checks it again", async () => {

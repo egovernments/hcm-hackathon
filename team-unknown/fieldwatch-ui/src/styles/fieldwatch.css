@@ -493,6 +493,7 @@ button.fw-counter[aria-pressed="true"] { border-color: var(--fw-header); box-sha
 .fw-suggestion { border: 1px solid var(--fw-line); border-left: 4px solid var(--fw-seq-450); border-radius: var(--fw-radius); padding: 12px 14px; background: #fff; }
 .fw-suggestion + .fw-suggestion { margin-top: 10px; }
 .fw-suggestion .change { font-size: 18px; font-weight: 700; margin: 4px 0; overflow-wrap: anywhere; }
+.fw-suggestion ul.change { font-size: 15px; margin: 6px 0; padding-left: 18px; }
 .fw-details { margin-top: 10px; }
 
 /* ----------------------------------------------------------- sign-in */

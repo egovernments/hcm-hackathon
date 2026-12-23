@@ -33,7 +33,7 @@ export function AreaMap({ areas, counts = [], selectedArea, highlightArea, onSel
   const tiles = useRef(null);
   const fitted = useRef(false);
   const [street, setStreet] = useState(() => localStorage.getItem(TILE_KEY) === "on");
-  const byPath = useMemo(() => Object.fromEntries(counts.map((c) => [c.area_path, c])), [counts]);
+  const byPath = useMemo(() => Object.fromEntries(counts.map((c) => [c.areaPath, c])), [counts]);
 
   const lastBounds = useRef(null);
   const lastView = useRef(null);
@@ -75,7 +75,7 @@ export function AreaMap({ areas, counts = [], selectedArea, highlightArea, onSel
     const features = areas.features;
     const bounds = [];
     for (const f of features) {
-      const path = f.properties.area_path;
+      const path = f.properties.areaPath;
       const c = byPath[path] || { open: 0, high: 0 };
       const isSel = selectedArea === path || highlightArea === path;
       const dim = variant === "page" && highlightArea && highlightArea !== path;
@@ -107,7 +107,7 @@ export function AreaMap({ areas, counts = [], selectedArea, highlightArea, onSel
     }
     if (variant === "page" && highlightArea) {
       // Frame the flag's area with some of its neighbours' edges around it.
-      const target = features.find((f) => f.properties.area_path === highlightArea);
+      const target = features.find((f) => f.properties.areaPath === highlightArea);
       if (target) {
         const own = target.geometry.type === "Polygon"
           ? target.geometry.coordinates[0].map((p) => [p[1], p[0]])
@@ -162,10 +162,10 @@ export function AreaTable({ counts = [], selectedArea, onSelectArea }) {
         </thead>
         <tbody>
           {counts.map((a) => (
-            <tr key={a.area_path} className={selectedArea === a.area_path ? "live" : ""}>
+            <tr key={a.areaPath} className={selectedArea === a.areaPath ? "live" : ""}>
               <td>
-                <button type="button" className="fw-btn link" title={a.area_path} aria-pressed={selectedArea === a.area_path} onClick={() => onSelectArea(selectedArea === a.area_path ? "" : a.area_path)}>
-                  {a.name || areaShort(a.area_path)}
+                <button type="button" className="fw-btn link" title={a.areaPath} aria-pressed={selectedArea === a.areaPath} onClick={() => onSelectArea(selectedArea === a.areaPath ? "" : a.areaPath)}>
+                  {a.name || areaShort(a.areaPath)}
                 </button>
               </td>
               <td className="r">{a.open}</td>

@@ -17,23 +17,24 @@ export const VIEWS = {
  */
 export function measureText(item) {
   if (item.measured == null) return null;
-  const unit = item.unit || RULE_INFO[item.rule_id]?.unit || "";
+  const unit = item.unit || RULE_INFO[item.ruleId]?.unit || "";
   if (unit.startsWith("%")) return { value: `${item.measured}%${unit.slice(1)}`, limit: `limit ${item.threshold}%` };
   return { value: `${item.measured} ${unit}`.trim(), limit: `limit ${item.threshold}` };
 }
 
-/** Turn the screen's filter state into GET /api/flags query parameters. */
+/** Turn the screen's filter state into Flag search criteria (/flag/v1/_search). Empty ones are left out. */
 export function toQuery(filters) {
-  return {
+  const criteria = {
     status: VIEWS[filters.view]?.status,
-    severity: filters.severity || undefined,
-    rule_id: filters.rule_id || undefined,
-    area: filters.area || undefined,
-    escalated: filters.escalated ? "true" : undefined,
+    severity: filters.severity ? [filters.severity] : undefined,
+    ruleId: filters.ruleId ? [filters.ruleId] : undefined,
+    areaPath: filters.area || undefined,
+    escalated: filters.escalated ? true : undefined,
   };
+  return Object.fromEntries(Object.entries(criteria).filter(([, v]) => v !== undefined && !(Array.isArray(v) && !v.length)));
 }
 
-const isFiltered = (f) => f.view !== "open" || f.severity || f.rule_id || f.area || f.escalated;
+const isFiltered = (f) => f.view !== "open" || f.severity || f.ruleId || f.area || f.escalated;
 
 export function FlagFilters({ filters, onChange, onReset, rules = [], areas = [] }) {
   const set = (patch) => onChange({ ...filters, ...patch });
@@ -52,10 +53,10 @@ export function FlagFilters({ filters, onChange, onReset, rules = [], areas = []
         </button>
       </div>
       <label className="fw-sr" htmlFor="f-rule">Rule</label>
-      <select id="f-rule" className="fw-select wide" value={filters.rule_id} onChange={(e) => set({ rule_id: e.target.value })}>
+      <select id="f-rule" className="fw-select wide" value={filters.ruleId} onChange={(e) => set({ ruleId: e.target.value })}>
         <option value="">Any rule</option>
         {rules.map((r) => (
-          <option key={r.rule_id} value={r.rule_id}>{r.title}</option>
+          <option key={r.ruleId} value={r.ruleId}>{r.title}</option>
         ))}
       </select>
       <label className="fw-sr" htmlFor="f-sev">Severity</label>
@@ -69,7 +70,7 @@ export function FlagFilters({ filters, onChange, onReset, rules = [], areas = []
       <select id="f-area" className="fw-select" value={filters.area} onChange={(e) => set({ area: e.target.value })}>
         <option value="">All my areas</option>
         {areas.map((a) => (
-          <option key={a.area_path} value={a.area_path}>{a.name || areaShort(a.area_path)}</option>
+          <option key={a.areaPath} value={a.areaPath}>{a.name || areaShort(a.areaPath)}</option>
         ))}
       </select>
       {onReset && isFiltered(filters) && (
@@ -106,16 +107,16 @@ export function FlagRow({ item, selected, onSelect, onKeyDown, now, tz }) {
         )}
         <span className="meta">
           <StatusTag status={item.status} />
-          <span>{item.worker_ref || "Whole area"}</span>
-          <span className="sep">{item.area_name || areaShort(item.area_path)}</span>
+          <span>{item.workerRef || "Whole area"}</span>
+          <span className="sep">{item.areaName || areaShort(item.areaPath)}</span>
           <span className="sep">#{item.id}</span>
         </span>
-        {(timer || escalated || item.can_act === false) && (
+        {(timer || escalated || item.canAct === false) && (
           <span className="foot">
             {timer ? <span className={`fw-timer ${timer.tone}`}>{timer.text}</span> : <span />}
             <span className="fw-btn-row">
               {escalated && <span className="fw-tag escalated" title={`Escalated to ${LEVELS[item.level].toLowerCase()}`}>Escalated</span>}
-              {item.can_act === false && <span className="fw-tag readonly" title="You can read this flag but not change it">Read only</span>}
+              {item.canAct === false && <span className="fw-tag readonly" title="You can read this flag but not change it">Read only</span>}
             </span>
           </span>
         )}
@@ -129,8 +130,8 @@ export function FlagList({ query, selectedId, onSelect, now, tz, emptyText = "No
   const listRef = useRef(null);
   if (isLoading) return <Loader label="Loading flags" />;
   if (error) return <ErrorState error={error} onRetry={refetch} />;
-  const items = data.pages.flatMap((p) => p.items);
-  const total = data.pages[0]?.total ?? 0;
+  const items = data.pages.flatMap((p) => p.Flags || []);
+  const total = data.pages[0]?.TotalCount ?? 0;
 
   // Up and down arrows move through the list and open the flag they land on.
   const onKeyDown = (e) => {

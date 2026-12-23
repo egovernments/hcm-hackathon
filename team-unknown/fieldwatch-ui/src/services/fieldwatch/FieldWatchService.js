@@ -1,48 +1,70 @@
-// One function per engine API call. Screens never call
-// fetch directly, so swapping the mock for the engine changes nothing here.
+// One function per API call. Screens never call fetch directly, so swapping
+// the mock for the engine changes nothing here. The engine's calls are the
+// HCM-style /fieldwatch/<thing>/v1/_search|_create|_update|_preview ones
+// (see the API reference in the engine design site); the few calls under
+// /api are answered only by the mock.
 
-import { LOCAL_SESSION, USE_MOCK, api, query } from "../http.js";
-import * as engine from "./engineSession.js";
-import * as local from "./localSession.js";
+import { api, digit } from "../http.js";
+import { ApiError } from "../errors.js";
+import * as session from "./session.js";
 
-/** Who keeps the session outside the full mock; null when the API's own calls do. */
-const session = USE_MOCK ? (LOCAL_SESSION ? local : null) : engine;
+/** Flags per page of the list. */
+export const PAGE_SIZE = 50;
+
+const oneFlag = async (id) => {
+  const { Flags } = await digit("/flag/v1/_search", { Flag: { id: [Number(id)] } }, { limit: 1, offset: 0 });
+  if (!Flags?.length) throw new ApiError(400, { code: "NON_EXISTENT_ENTITY", message: "Flag not found." });
+  return Flags[0];
+};
+
+/** The part of a flag the engine needs to move it or save its notes. */
+const flagKey = (flag) => ({ id: flag.id, tenantId: flag.tenantId, rowVersion: flag.rowVersion });
 
 export const FieldWatchService = {
-  // Session. The engine takes { userId, password }; the mocks take a demo user's id.
-  demoUsers: () => (LOCAL_SESSION ? local.demoUsers() : api("GET", "/api/demo-users")),
-  login: (who) => (session ? session.login(who) : api("POST", "/api/login", { user_id: who })),
-  logout: () => (session ? session.logout() : api("POST", "/api/logout")),
-  me: () => (session ? session.me() : api("GET", "/api/me")),
-  health: engine.health,
+  // Session
+  demoUsers: () => api("GET", "/api/demo-users"), // the mocks' sign-in cards
+  login: session.login,
+  logout: session.logout,
+  me: session.me,
+  health: session.health,
 
-  // API set 2: anomaly details
-  flags: (filters = {}, cursor) => api("GET", `/api/flags${query({ ...filters, cursor })}`),
-  summary: () => api("GET", "/api/flags/summary"),
-  flag: (id) => api("GET", `/api/flags/${id}`),
-  activity: (id) => api("GET", `/api/flags/${id}/activity`),
+  // Flags. `filters` are Flag search criteria: id, ruleId, status, severity
+  // (lists), areaPath, escalated, fromDay, toDay. Resolves to { Flags,
+  // TotalCount, offset }.
+  flags: async (filters = {}, offset = 0) => ({
+    ...(await digit("/flag/v1/_search", { Flag: filters }, { limit: PAGE_SIZE, offset })),
+    offset,
+  }),
+  flag: oneFlag,
+  summary: async () => (await digit("/flag/summary/v1/_search")).Summary,
+  activity: async (id) => (await digit("/flag/activity/v1/_search", { Activity: { flagId: Number(id) } })).Activity,
 
-  // API set 1: flag cycle
-  transition: (id, body) => api("POST", `/api/flags/${id}/transition`, body),
-  updateContext: (id, rowVersion, context) => api("PATCH", `/api/flags/${id}/context`, { row_version: rowVersion, context }),
+  // workflow: { action, reasonCode, comments }; context: only the fields that change (null clears one).
+  transition: async (flag, workflow, context) =>
+    (await digit("/flag/v1/_update", { Flag: { ...flagKey(flag), ...(context ? { context } : {}) }, workflow })).Flag,
+  updateContext: async (flag, context) => (await digit("/flag/v1/_update", { Flag: { ...flagKey(flag), context } })).Flag,
 
-  // Map
+  // Map (mock only)
   areas: () => api("GET", "/api/areas"),
 
-  // Replay
+  // Replay (mock only)
   replay: () => api("GET", "/api/replay"),
   controlReplay: (command, speed) => api("POST", "/api/replay", speed === undefined ? { command } : { command, speed }),
 
-  // Rules and tuning
-  rules: () => api("GET", "/api/rules"),
-  ruleVersions: (ruleId) => api("GET", `/api/rules/${ruleId}/versions`),
-  createRuleVersion: (ruleId, change) => api("POST", `/api/rules/${ruleId}/versions`, change),
-  previewRule: (ruleId, params) => api("POST", `/api/rules/${ruleId}/preview`, { params }),
-  draftRule: (text) => api("POST", "/api/rules/draft", { text }),
-  suggestions: (decision = "PENDING") => api("GET", `/api/suggestions${query({ decision })}`),
-  decideSuggestion: (id, decision, note) => api("POST", `/api/suggestions/${id}/decision`, { decision, note }),
+  // Rules. A rule version is DRAFT, ACTIVE, PAUSED, REPLACED or REJECTED;
+  // suggestions are the drafts. Only a campaign manager creates, previews
+  // and decides.
+  rules: async () => (await digit("/rule/v1/_search", { Rule: {} })).Rules,
+  ruleVersions: async (ruleId) => (await digit("/rule/v1/_search", { Rule: { id: [ruleId], includeHistory: true } })).Rules,
+  ruleDrafts: async () => (await digit("/rule/v1/_search", { Rule: { status: ["DRAFT"] } })).Rules,
+  signals: async () => (await digit("/signal/v1/_search")).Signals,
+  createRule: async (rule) => (await digit("/rule/v1/_create", { Rule: rule })).Rule,
+  previewRule: async (rule) => (await digit("/rule/v1/_preview", { Rule: rule })).Preview,
+  decideRule: async ({ id, version }, action, comments) =>
+    (await digit("/rule/v1/_update", { Rule: { id, version }, workflow: { action, comments } })).Rule,
+  draftRule: (text) => api("POST", "/api/rules/draft", { text }), // mock only
 
   // Scoreboard
-  metrics: () => api("GET", "/api/metrics"),
-  brief: (date) => api("GET", `/api/brief${query({ date })}`),
+  metrics: async (criteria = {}) => (await digit("/metrics/v1/_search", { Metrics: criteria })).Metrics,
+  brief: () => api("GET", "/api/brief"), // mock only
 };

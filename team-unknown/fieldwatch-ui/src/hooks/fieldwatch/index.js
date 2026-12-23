@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FieldWatchService as S } from "../../services/fieldwatch/FieldWatchService.js";
 import { openStream } from "../../services/fieldwatch/stream.js";
-import { isStatus, notBuilt } from "../../services/errors.js";
+import { CHANGED_CODES, isCode, isStatus, notBuilt } from "../../services/errors.js";
 import { USE_MOCK, apiBase } from "../../services/http.js";
 
 export const keys = {
@@ -20,7 +20,8 @@ export const keys = {
   replay: ["replay"],
   rules: ["rules"],
   ruleVersions: (id) => ["rule-versions", id],
-  suggestions: ["suggestions"],
+  drafts: ["rule-drafts"],
+  signals: ["signals"],
   metrics: ["metrics"],
   brief: ["brief"],
 };
@@ -56,7 +57,7 @@ export function invalidateFlagViews(qc, id) {
   refresh(qc, keys.metrics);
   refresh(qc, keys.brief);
   refresh(qc, keys.rules);
-  refresh(qc, keys.suggestions);
+  refresh(qc, keys.drafts);
   qc.invalidateQueries({ queryKey: ["activity"] });
   if (id != null) qc.invalidateQueries({ queryKey: keys.flag(id) });
 }
@@ -70,7 +71,7 @@ export function useMe() {
       try {
         return await S.me();
       } catch (e) {
-        if (isStatus(e, 401)) return null;
+        if (isStatus(e, 401) || isCode(e, "InvalidAccessTokenException")) return null;
         throw e;
       }
     },
@@ -108,12 +109,19 @@ export function useLogout() {
 
 // ------------------------------------------------------------------ flags
 
+/** The next page starts at offset + the rows this page had, while that is below TotalCount. */
+export const nextOffset = (last) => {
+  const next = last.offset + (last.Flags?.length ?? 0);
+  return last.Flags?.length && next < last.TotalCount ? next : undefined;
+};
+
+/** `filters` are Flag search criteria (see FieldWatchService.flags). */
 export function useFlagList(filters) {
   return useInfiniteQuery({
     queryKey: keys.flags(filters),
     queryFn: ({ pageParam }) => S.flags(filters, pageParam),
-    initialPageParam: undefined,
-    getNextPageParam: (last) => last.next_cursor || undefined,
+    initialPageParam: 0,
+    getNextPageParam: nextOffset,
     placeholderData: keepPreviousData,
   });
 }
@@ -123,31 +131,34 @@ export const useActivity = (id) => useQuery({ queryKey: keys.activity(id), query
 export const useSummary = () => useQuery({ queryKey: keys.summary, queryFn: S.summary });
 export const useAreas = () => useQuery({ queryKey: keys.areas, queryFn: optional(S.areas), staleTime: Infinity });
 
+/** The flag changed under the user (or moved past them): reload it. */
+const reloadOnChange = (qc, id) => (e) => {
+  if (isCode(e, ...CHANGED_CODES)) qc.invalidateQueries({ queryKey: keys.flag(id) });
+};
+
+/** Move a flag: mutate({ flag, workflow: { action, reasonCode, comments }, context }). */
 export function useTransition(id) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body) => S.transition(id, body),
+    mutationFn: ({ flag, workflow, context }) => S.transition(flag, workflow, context),
     onSuccess: (flag) => {
       qc.setQueryData(keys.flag(id), flag);
       invalidateFlagViews(qc);
     },
-    onError: (e) => {
-      if (isStatus(e, 409) || isStatus(e, 403)) qc.invalidateQueries({ queryKey: keys.flag(id) });
-    },
+    onError: reloadOnChange(qc, id),
   });
 }
 
+/** Save notes without moving the flag: mutate({ flag, context }). */
 export function useUpdateContext(id) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ rowVersion, context }) => S.updateContext(id, rowVersion, context),
+    mutationFn: ({ flag, context }) => S.updateContext(flag, context),
     onSuccess: (flag) => {
       qc.setQueryData(keys.flag(id), flag);
       invalidateFlagViews(qc);
     },
-    onError: (e) => {
-      if (isStatus(e, 409) || isStatus(e, 403)) qc.invalidateQueries({ queryKey: keys.flag(id) });
-    },
+    onError: reloadOnChange(qc, id),
   });
 }
 
@@ -166,11 +177,11 @@ export function useReplayControl() {
   });
 }
 
-/** Campaign "now" as an ISO string, from the replay clock. */
+/** Campaign "now" in epoch ms, from the replay clock (full mock only). */
 export const useCampaignNow = () => useReplay().data?.now || null;
 
 /**
- * Listen to GET /api/stream while signed in. Flag events refresh the views
+ * Listen to the flag stream (POST /fieldwatch/flag/v1/_stream) while signed in. Flag events refresh the views
  * that show the flag (batched, so a fast replay does not flood the API);
  * clock events update the replay state. Without a stream (dropped, or not
  * built yet), refresh every 15 s. Returns "connecting", "live", "retrying"
@@ -226,27 +237,39 @@ export function useLiveUpdates(enabled) {
 
 // ------------------------------------------------------- rules and tuning
 
+/** The version of each rule that runs now, or that is switched off. */
 export const useRules = () => useQuery({ queryKey: keys.rules, queryFn: optional(S.rules), ...missingStays });
+/** Every version of one rule, newest first. */
 export const useRuleVersions = (ruleId, enabled = true) =>
   useQuery({ queryKey: keys.ruleVersions(ruleId), queryFn: optional(() => S.ruleVersions(ruleId)), enabled: !!ruleId && enabled, ...missingStays });
-export const useSuggestions = () => useQuery({ queryKey: keys.suggestions, queryFn: optional(() => S.suggestions("ALL")), ...missingStays });
+/** Draft versions waiting for a campaign manager: the suggestions. */
+export const useRuleDrafts = () => useQuery({ queryKey: keys.drafts, queryFn: optional(S.ruleDrafts), ...missingStays });
+/** What a rule can measure, with units and allowed ranges. */
+export const useSignals = () => useQuery({ queryKey: keys.signals, queryFn: optional(S.signals), staleTime: Infinity });
 
 function useRuleChange(mutationFn) {
   const qc = useQueryClient();
+  const reload = () => {
+    qc.invalidateQueries({ queryKey: keys.rules });
+    qc.invalidateQueries({ queryKey: keys.drafts });
+    qc.invalidateQueries({ queryKey: ["rule-versions"] });
+  };
   return useMutation({
     mutationFn,
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: keys.rules });
-      qc.invalidateQueries({ queryKey: keys.suggestions });
-      qc.invalidateQueries({ queryKey: ["rule-versions"] });
+      reload();
       qc.invalidateQueries({ queryKey: keys.metrics });
     },
+    // Someone else changed the rule first: show what runs now.
+    onError: (e) => isCode(e, "MISMATCHED_ROW_VERSION", "MOVE_NOT_ALLOWED") && reload(),
   });
 }
 
-export const useCreateRuleVersion = () => useRuleChange(({ ruleId, change }) => S.createRuleVersion(ruleId, change));
-export const useDecideSuggestion = () => useRuleChange(({ id, decision, note }) => S.decideSuggestion(id, decision, note));
-export const usePreviewRule = () => useMutation({ mutationFn: ({ ruleId, params }) => S.previewRule(ruleId, params) });
+/** Save a rule as a new DRAFT version. */
+export const useCreateRule = () => useRuleChange((rule) => S.createRule(rule));
+/** ACTIVATE, PAUSE or REJECT one version: mutate({ rule: { id, version }, action, comments }). */
+export const useDecideRule = () => useRuleChange(({ rule, action, comments }) => S.decideRule(rule, action, comments));
+export const usePreviewRule = () => useMutation({ mutationFn: (rule) => S.previewRule(rule) });
 export const useDraftRule = () => useMutation({ mutationFn: (text) => S.draftRule(text) });
 
 // ------------------------------------------------------------- scoreboard

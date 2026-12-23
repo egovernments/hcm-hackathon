@@ -21,7 +21,7 @@ function Kpi({ label, value, sub }) {
 
 const minutes = (m) => (m == null ? "–" : formatDuration(m));
 
-// The engine's dismissal_rate is dismissed / (confirmed + dismissed): flags not
+// The engine's dismissalRate is dismissed / (confirmed + dismissed): flags not
 // yet confirmed or dismissed are left out, so say the same count here.
 const decided = (x) => (x.confirmed ?? 0) + (x.dismissed ?? 0);
 
@@ -37,13 +37,13 @@ function ByRule({ rows }) {
   return (
     <div role="list" aria-label="Dismissal rate per rule">
       {used.map((r) => (
-        <div key={r.rule_id} className="fw-hbar" role="listitem" title={`${r.title}: ${r.dismissed} of ${plural(decided(r), "confirmed or dismissed flag")} dismissed`}>
+        <div key={r.ruleId} className="fw-hbar" role="listitem" title={`${r.title}: ${r.dismissed} of ${plural(decided(r), "confirmed or dismissed flag")} dismissed`}>
           <span>{r.title}</span>
           <span className="track" aria-hidden="true">
-            <span style={{ width: `${(r.dismissal_rate || 0) * 100}%` }} />
+            <span style={{ width: `${(r.dismissalRate || 0) * 100}%` }} />
           </span>
           <span className="fw-num fw-small">
-            {formatPct(r.dismissal_rate, 0)} {decided(r) > 0 && <span className="fw-muted">({r.dismissed}/{decided(r)})</span>}
+            {formatPct(r.dismissalRate, 0)} {decided(r) > 0 && <span className="fw-muted">({r.dismissed}/{decided(r)})</span>}
           </span>
         </div>
       ))}
@@ -72,16 +72,16 @@ function ByArea({ rows }) {
         </thead>
         <tbody>
           {rows.map((a) => (
-            <tr key={a.area_path}>
-              <td>{a.name || a.area_path}</td>
-              <td>{a.supervisor_label || "–"}</td>
+            <tr key={a.areaPath}>
+              <td>{a.name || a.areaPath}</td>
+              <td>{a.supervisorLabel || "–"}</td>
               <td className="r">{a.open}</td>
               <td className="r">{a.escalated}</td>
               <td className="r">{a.closed}</td>
               <td className="r">{a.dismissed}</td>
-              <td className="r">{formatPct(a.dismissal_rate, 0)}</td>
-              <td className="r">{a.coverage_gaps ?? "–"}</td>
-              <td className="r">{minutes(a.median_flag_to_close_min)}</td>
+              <td className="r">{formatPct(a.dismissalRate, 0)}</td>
+              <td className="r">{a.coverageGaps ?? "–"}</td>
+              <td className="r">{minutes(a.medianFlagToCloseMin)}</td>
             </tr>
           ))}
         </tbody>
@@ -93,7 +93,7 @@ function ByArea({ rows }) {
 // Dismissals saved with "Dismiss anyway" after a comment warning, per person.
 // The API sends it only to district supervisors and up, about people below them.
 function CommentOverrides({ data }) {
-  const { people = [], min_warned: min, flag_share: share } = data;
+  const { people = [], minWarned: min, flagShare: share } = data;
   return (
     <Card aria-labelledby="override-h">
       <div className="fw-card-head">
@@ -121,8 +121,8 @@ function CommentOverrides({ data }) {
             </thead>
             <tbody>
               {people.map((p) => (
-                <tr key={p.user_id}>
-                  <td>{p.name || p.user_id}</td>
+                <tr key={p.userId}>
+                  <td>{p.name || p.userId}</td>
                   <td>{ROLES[p.role] || "–"}</td>
                   <td className="r">{p.warned}</td>
                   <td className="r">{p.overridden}</td>
@@ -159,7 +159,7 @@ export default function Scoreboard() {
       <>
         {PAGE_HEAD}
         <Notice tone="info" title="The scoreboard is not built in the engine yet">
-          It fills in once the engine has GET /api/metrics (review and response numbers). Until then, the flag list and its counters show what is open.
+          It fills in once the engine has /fieldwatch/metrics/v1/_search (review and response numbers). Until then, the flag list and its counters show what is open.
         </Notice>
       </>
     );
@@ -170,14 +170,14 @@ export default function Scoreboard() {
       <div className="fw-page-head">
         <div>
           <h1>Scoreboard</h1>
-          <p>Computed by the engine at {formatTime(data.as_of, tz)} campaign time, over the flags in your areas.</p>
+          <p>Computed by the engine at {formatTime(data.asOf, tz)} campaign time, over the flags in your areas.</p>
         </div>
       </div>
       <div className="fw-kpis">
-        <Kpi label="Median time from event to flag" value={minutes(c.median_event_to_flag_min)} sub={`Over ${plural(c.flags_raised, "flag")}. Lower is better.`} />
-        <Kpi label="Median time from flag to review" value={minutes(c.median_flag_to_review_min)} sub="Until a supervisor starts review. Lower is better." />
-        <Kpi label="Median time from flag to close" value={minutes(c.median_flag_to_close_min)} sub={`Over ${plural(c.closed, "closed flag")}. Lower is better.`} />
-        <Kpi label="Dismissal rate" value={formatPct(c.dismissal_rate)} sub={rateSub(c)} />
+        <Kpi label="Median time from event to flag" value={minutes(c.medianEventToFlagMin)} sub={`Over ${plural(c.flagsRaised, "flag")}. Lower is better.`} />
+        <Kpi label="Median time from flag to review" value={minutes(c.medianFlagToReviewMin)} sub="Until a supervisor starts review. Lower is better." />
+        <Kpi label="Median time from flag to close" value={minutes(c.medianFlagToCloseMin)} sub={`Over ${plural(c.closed, "closed flag")}. Lower is better.`} />
+        <Kpi label="Dismissal rate" value={formatPct(c.dismissalRate)} sub={rateSub(c)} />
         <Kpi label="Escalated" value={c.escalated ?? "–"} sub="Flags that went up a level because nobody acted in time." />
       </div>
       <Notice tone="info">
@@ -186,7 +186,7 @@ export default function Scoreboard() {
       <div className="fw-grid-2">
         <Card aria-labelledby="rule-h">
           <h2 id="rule-h" className="fw-section-title">False alarms by rule</h2>
-          <ByRule rows={data.by_rule || []} />
+          <ByRule rows={data.byRule || []} />
         </Card>
         {!isMissing(brief) && (
           <Card aria-labelledby="brief-h">
@@ -202,9 +202,9 @@ export default function Scoreboard() {
           <h2 id="area-h" className="fw-section-title">{me.level > 1 ? "District summary" : "Your areas"}</h2>
           <span className="fw-small fw-muted">Coverage gaps are open “part of the area may not have been reached” flags.</span>
         </div>
-        <ByArea rows={data.by_area || []} />
+        <ByArea rows={data.byArea || []} />
       </Card>
-      {data.comment_overrides && <CommentOverrides data={data.comment_overrides} />}
+      {data.commentOverrides && <CommentOverrides data={data.commentOverrides} />}
     </>
   );
 }

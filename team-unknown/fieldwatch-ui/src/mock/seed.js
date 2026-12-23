@@ -44,56 +44,56 @@ const vertex = (c, r) => [
 const cell = (c, r) => [[vertex(c, r), vertex(c + 1, r), vertex(c + 1, r + 1), vertex(c, r + 1), vertex(c, r)]];
 
 export const AREAS = [
-  { area_path: "d1/b1/a1/", name: "Ward 1 north", parent_path: "d1/b1/", households_target: 420, polygon: cell(0, 0) },
-  { area_path: "d1/b1/a2/", name: "Ward 2 market", parent_path: "d1/b1/", households_target: 515, polygon: cell(1, 0) },
-  { area_path: "d1/b1/a3/", name: "Ward 3 river", parent_path: "d1/b1/", households_target: 380, polygon: cell(2, 0) },
-  { area_path: "d1/b2/a4/", name: "Ward 4 hills", parent_path: "d1/b2/", households_target: 290, polygon: cell(0, 1) },
-  { area_path: "d1/b2/a5/", name: "Ward 5 station", parent_path: "d1/b2/", households_target: 460, polygon: cell(1, 1) },
+  { areaPath: "d1/b1/a1/", name: "Ward 1 north", parentPath: "d1/b1/", householdsTarget: 420, polygon: cell(0, 0) },
+  { areaPath: "d1/b1/a2/", name: "Ward 2 market", parentPath: "d1/b1/", householdsTarget: 515, polygon: cell(1, 0) },
+  { areaPath: "d1/b1/a3/", name: "Ward 3 river", parentPath: "d1/b1/", householdsTarget: 380, polygon: cell(2, 0) },
+  { areaPath: "d1/b2/a4/", name: "Ward 4 hills", parentPath: "d1/b2/", householdsTarget: 290, polygon: cell(0, 1) },
+  { areaPath: "d1/b2/a5/", name: "Ward 5 station", parentPath: "d1/b2/", householdsTarget: 460, polygon: cell(1, 1) },
 ];
 
 export const AREA_NAMES = {
   "d1/": "District 1",
   "d1/b1/": "Block 1",
   "d1/b2/": "Block 2",
-  ...Object.fromEntries(AREAS.map((a) => [a.area_path, a.name])),
+  ...Object.fromEntries(AREAS.map((a) => [a.areaPath, a.name])),
 };
 
 export const USERS = [
   {
-    user_id: "sup-aisha",
-    display_name: "Aisha Bello",
+    userId: "sup-aisha",
+    displayName: "Aisha Bello",
     role: "FIELD_SUPERVISOR",
     level: 1,
     areas: ["d1/b1/a1/", "d1/b1/a2/", "d1/b1/a3/"],
-    areas_label: "Block 1: wards 1 to 3",
-    permissions: { replay: true, edit_rules: false },
+    areasLabel: "Block 1: wards 1 to 3",
+    permissions: { replay: true },
   },
   {
-    user_id: "sup-ravi",
-    display_name: "Ravi Teja",
+    userId: "sup-ravi",
+    displayName: "Ravi Teja",
     role: "FIELD_SUPERVISOR",
     level: 1,
     areas: ["d1/b2/a4/", "d1/b2/a5/"],
-    areas_label: "Block 2: wards 4 and 5",
-    permissions: { replay: true, edit_rules: false },
+    areasLabel: "Block 2: wards 4 and 5",
+    permissions: { replay: true },
   },
   {
-    user_id: "dist-meera",
-    display_name: "Meera Nair",
+    userId: "dist-meera",
+    displayName: "Meera Nair",
     role: "DISTRICT_SUPERVISOR",
     level: 2,
     areas: ["d1/"],
-    areas_label: "District 1: all wards",
-    permissions: { replay: true, edit_rules: true },
+    areasLabel: "District 1: all wards",
+    permissions: { replay: true },
   },
   {
-    user_id: "cm-samuel",
-    display_name: "Samuel Mensah",
+    userId: "cm-samuel",
+    displayName: "Samuel Mensah",
     role: "CAMPAIGN_MANAGER",
     level: 3,
     areas: ["d1/"],
-    areas_label: "Whole campaign",
-    permissions: { replay: true, edit_rules: true },
+    areasLabel: "Whole campaign",
+    permissions: { replay: true },
   },
 ];
 
@@ -118,125 +118,136 @@ export function wref(n) {
   return `W-${out.toUpperCase()}`;
 }
 
-// Rules, with the ids, versions, params, explanations, innocent reasons and
-// `enabled` of the engine's rules.yaml on the team branch `unknown` (23 Dec
-// 2026; titles, severities and units come from RULE_INFO). `key` is the param
-// that holds the threshold; a flag is raised when measured > threshold. Near
-// misses are values that did not fire, so a preview with a lower threshold has
-// something to show. R-AREA-01 and R-DUP-01 are switched off there, so the
-// sample day has no flags from them.
+// Rules in the engine's new form (rule design: one runner, rules as data):
+// a signal that measures, its params, and `when` conditions that must all
+// hold. Limits, explanations and innocent reasons are those of the engine's
+// rules.yaml on the team branch `unknown` (23 Dec 2026); titles, severities,
+// units and `enabled` come from RULE_INFO. A flag's measured value is its
+// rule's first condition; the mock treats the other conditions as met.
+// Near misses are values that did not fire, so a preview with a lower limit
+// has something to show. R-AREA-01 has no signal (the check was dropped) and
+// stays PAUSED; R-DUP-01 is switched off as RULE_INFO says.
 const SME_NOTE = "Starting value from the engine's rules.yaml, still to be agreed with the programme SMEs.";
-const current = (version, params) => [{ version, params, approved_by: null, approved_at: "2026-06-11T12:00:00Z", note: SME_NOTE }];
-const rule = (id, { version, ...fields }) => ({ rule_id: id, ...RULE_INFO[id], op: ">", ...fields, history: current(version, fields.params) });
+const rule = (id, fields) => ({ id, ...RULE_INFO[id], skipWhen: [], reason: SME_NOTE, ...fields });
+const gt = (metric, limit) => ({ metric, op: "GT", limit });
+const gte = (metric, limit) => ({ metric, op: "GTE", limit });
 
 export const RULES = [
   rule("R-RATE-01", {
     version: 1,
-    key: "max_events",
-    params: { window_minutes: 10, max_events: 20 },
+    signal: "worker_deliveries",
+    params: { window_minutes: 10 },
+    when: [gt("deliveries_in_window", 20)],
     explanation: "{measured} deliveries were recorded in {window_minutes} minutes. The limit is {threshold}.",
-    innocent_reason: "Records may have been entered together after the visits.",
-    tunable: [
-      { param: "max_events", label: "Most deliveries allowed in the window", unit: "deliveries", min: 1, max: 100, step: 1 },
-      { param: "window_minutes", label: "Window length", unit: "minutes", min: 1, max: 60, step: 1 },
-    ],
-    near_misses: [19, 18, 18, 17, 16, 15, 15, 14],
+    innocentReason: "Records may have been entered together after the visits.",
+    nearMisses: [19, 18, 18, 17, 16, 15, 15, 14],
   }),
   rule("R-AREA-01", {
     version: 1,
-    key: "max_share_pct",
+    signal: null,
     params: { max_distance_m: 1000, max_share_pct: 50, accuracy_multiplier: 2 },
+    when: [],
     explanation: "{measured}% of deliveries were far from the area centre. The limit is {threshold}%.",
-    innocent_reason: "The phone may have had a poor GPS signal.",
-    tunable: [
-      { param: "max_share_pct", label: "Share of deliveries far away that raises a flag", unit: "%", min: 5, max: 100, step: 5 },
-      { param: "max_distance_m", label: "Distance from the area centre", unit: "m", min: 100, max: 5000, step: 100 },
-    ],
-    near_misses: [45, 40, 35, 30],
+    innocentReason: "The phone may have had a poor GPS signal.",
+    nearMisses: [],
   }),
   rule("R-LOAD-01", {
     version: 3,
-    key: "max_unaccounted_pct",
-    params: { mode: "gave_out_more", max_unaccounted_pct: 5, min_units: 10 },
+    signal: "worker_stock",
+    params: {},
+    when: [gt("given_over_received_pct", 5), gte("packs", 10)],
     explanation: "This worker gave out or returned {measured}% more of a product than they received. The limit is {threshold}%.",
-    innocent_reason: "The worker may not have accepted an issue in the app yet, or it was recorded on another phone.",
-    tunable: [
-      { param: "max_unaccounted_pct", label: "Largest share more than received", unit: "%", min: 1, max: 50, step: 1 },
-      { param: "min_units", label: "Smallest gap that counts", unit: "units", min: 1, max: 100, step: 1 },
-    ],
-    near_misses: [4.5, 3.8, 2.5],
+    innocentReason: "The worker may not have accepted an issue in the app yet, or it was recorded on another phone.",
+    nearMisses: [4.5, 3.8, 2.5],
   }),
   rule("R-LOAD-02", {
     version: 2,
-    key: "max_unaccounted_pct",
-    params: { mode: "not_returned", max_unaccounted_pct: 20, min_units: 30, close_after_days: 7 },
+    signal: "worker_stock",
+    params: { close_after_days: 7 },
+    when: [gt("not_returned_pct", 20), gte("packs", 30)],
     explanation: "After the round closed, {measured}% of the stock this worker received was neither given out nor returned. The limit is {threshold}%.",
-    innocent_reason: "The return may not be recorded yet, or the worker kept the stock for the next round as agreed.",
-    tunable: [
-      { param: "max_unaccounted_pct", label: "Largest share neither given out nor returned", unit: "%", min: 5, max: 80, step: 1 },
-      { param: "min_units", label: "Smallest gap that counts", unit: "units", min: 1, max: 200, step: 1 },
-      { param: "close_after_days", label: "Days without a delivery before a round counts as over", unit: "days", min: 1, max: 30, step: 1 },
-    ],
-    near_misses: [18, 15, 12],
+    innocentReason: "The return may not be recorded yet, or the worker kept the stock for the next round as agreed.",
+    nearMisses: [18, 15, 12],
   }),
   rule("R-LOAD-03", {
     version: 1,
-    key: "worker_days",
-    params: { worker_days: 3, store_days: 7, min_units: 1 },
+    signal: "open_shipments",
+    params: {},
+    when: [gte("days_open", 3)],
     explanation: "Stock was sent {measured} days ago and nobody confirmed that it arrived. The limit is {threshold} days.",
-    innocent_reason: "It arrived, but nobody confirmed it in the app.",
-    tunable: [
-      { param: "worker_days", label: "Wait for a shipment to or from a worker", unit: "days", min: 1, max: 14, step: 1 },
-      { param: "store_days", label: "Wait for a store-to-store shipment", unit: "days", min: 1, max: 30, step: 1 },
-    ],
-    near_misses: [3, 2.5, 2],
+    innocentReason: "It arrived, but nobody confirmed it in the app.",
+    nearMisses: [2.5, 2, 1.5],
   }),
   rule("R-HOURS-01", {
     version: 1,
-    key: "max_events",
-    params: { start_hour: 5, end_hour: 22, max_events: 4 },
+    signal: "worker_deliveries",
+    params: { start_hour: 5, end_hour: 22 },
+    when: [gt("deliveries_outside_hours", 4)],
     explanation: "{measured} deliveries were recorded before {start_hour}:00 or after {end_hour}:00. The limit is {threshold}.",
-    innocent_reason: "Extra hours may have been approved.",
-    tunable: [
-      { param: "max_events", label: "Most deliveries allowed outside the hours", unit: "deliveries", min: 0, max: 50, step: 1 },
-      { param: "start_hour", label: "Working day starts", unit: "hour", min: 0, max: 12, step: 1 },
-      { param: "end_hour", label: "Working day ends", unit: "hour", min: 12, max: 24, step: 1 },
-    ],
-    near_misses: [4, 3, 3, 2],
+    innocentReason: "Extra hours may have been approved.",
+    nearMisses: [4, 3, 3, 2],
   }),
   rule("R-SYNC-01", {
     version: 2,
-    key: "max_wait_hours",
-    params: { max_wait_hours: 24, flag_no_sync: true },
+    signal: "worker_syncs",
+    params: { flag_no_sync: true },
+    when: [gt("hours_without_sync", 24)],
     explanation: "This worker's records were off the server for {measured} hours. The limit is {threshold}.",
-    innocent_reason: "The area may have had no network, or the worker may have had a day off.",
-    tunable: [{ param: "max_wait_hours", label: "Longest a record may wait to reach the server", unit: "hours", min: 1, max: 72, step: 1 }],
-    near_misses: [20, 18, 12],
+    innocentReason: "The area may have had no network, or the worker may have had a day off.",
+    nearMisses: [20, 18, 12],
   }),
   rule("R-SKIP-01", {
     version: 3,
-    key: "max_uncovered_pct",
-    params: { max_uncovered_pct: 20, round_days: 5, household_round_days: 10 },
+    signal: "area_coverage",
+    params: { round_days: 5, household_round_days: 10 },
+    when: [gt("uncovered_pct", 20)],
     explanation: "{measured}% of the children or households expected by this day of the round have no recorded visit. The limit is {threshold}%.",
-    innocent_reason: "The target may be out of date, or another team may be covering the area.",
-    tunable: [
-      { param: "max_uncovered_pct", label: "Largest share of the expected visits with no record", unit: "%", min: 5, max: 80, step: 1 },
-      { param: "round_days", label: "Days in a round", unit: "days", min: 1, max: 15, step: 1 },
-    ],
-    near_misses: [18, 15, 12],
+    innocentReason: "The target may be out of date, or another team may be covering the area.",
+    nearMisses: [18, 15, 12],
   }),
   rule("R-DUP-01", {
     version: 2,
-    key: "max_repeats",
-    params: { max_repeats: 0 },
+    signal: "child_results",
+    params: {},
+    when: [gt("repeats", 0)],
     explanation: "{measured} repeat(s) in one day: records for children who already had one. No repeat is allowed.",
-    innocent_reason: "The phone may have saved a record twice, or the family may have moved between two workers.",
-    tunable: [{ param: "max_repeats", label: "Repeats allowed in a day", unit: "repeats", min: 0, max: 10, step: 1 }],
-    near_misses: [],
+    innocentReason: "The phone may have saved a record twice, or the family may have moved between two workers.",
+    nearMisses: [],
   }),
 ];
 
-export const RULE_BY_ID = Object.fromEntries(RULES.map((r) => [r.rule_id, r]));
+/**
+ * What each signal measures, as /fieldwatch/signal/v1/_search answers it.
+ * The ranges are the mock's; the engine sets its own.
+ */
+const int = (name, min, max, dflt) => ({ name, type: "INTEGER", min, max, default: dflt });
+const metric = (name, unit, min, max) => ({ name, unit, ops: ["GT", "GTE"], min, max });
+export const SIGNALS = [
+  {
+    code: "worker_deliveries", subject: "WORKER",
+    params: [int("window_minutes", 1, 120, 10), int("start_hour", 0, 12, 5), int("end_hour", 12, 24, 22)],
+    metrics: [metric("deliveries_in_window", "deliveries", 1, 500), metric("deliveries_outside_hours", "deliveries", 0, 200)],
+  },
+  {
+    code: "worker_stock", subject: "WORKER",
+    params: [int("close_after_days", 1, 30, 7)],
+    metrics: [metric("given_over_received_pct", "%", 1, 100), metric("not_returned_pct", "%", 1, 100), metric("packs", "packs", 1, 1000)],
+  },
+  { code: "open_shipments", subject: "WORKER", params: [], metrics: [metric("days_open", "days", 1, 30)] },
+  {
+    code: "worker_syncs", subject: "WORKER",
+    params: [{ name: "flag_no_sync", type: "BOOLEAN", min: null, max: null, default: true }],
+    metrics: [metric("hours_without_sync", "hours", 1, 168)],
+  },
+  {
+    code: "area_coverage", subject: "AREA",
+    params: [int("round_days", 1, 15, 5), int("household_round_days", 1, 30, 10)],
+    metrics: [metric("uncovered_pct", "%", 1, 100)],
+  },
+  { code: "child_results", subject: "WORKER", params: [], metrics: [metric("repeats", "repeats", 0, 50)] },
+];
+
+export const RULE_BY_ID = Object.fromEntries(RULES.map((r) => [r.id, r]));
 
 // The campaign day. `actions` are simulated supervisor steps; they apply when
 // the clock passes them, and are skipped if a real user has moved the flag

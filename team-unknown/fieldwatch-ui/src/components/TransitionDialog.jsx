@@ -1,47 +1,51 @@
-// One dialog for the five moves. Required fields mirror the engine design
-// (section 2); the API stays the judge, and its 422 `fields` are marked here.
-// On 409 the flag reloads and the typed text is kept.
+// One dialog for the five moves, sent as /flag/v1/_update with `workflow`
+// { action, reasonCode, comments } and the context fields that change.
+// Required fields mirror the engine design (section 2); the API stays the
+// judge, and the fields in a MISSING_FIELD or INVALID_ENTITY answer are
+// marked here. On MISMATCHED_ROW_VERSION the flag reloads and the typed
+// text is kept.
 //
 // Before saving, each typed comment is checked (services/commentCheck): used
 // before on another flag, and, where the dev server has the AI helper,
 // whether it fits this flag or is too vague. A comment that looks wrong gets
 // a warning and the button becomes "… anyway"; the person decides. A
-// dismissal also says whether it was saved after a warning (comment_check),
-// where the API stores it, for the district summary on the scoreboard.
+// dismissal also says whether it was saved after a warning
+// (workflow.commentCheck), where the API stores it (the full mock only), for
+// the district summary on the scoreboard.
 
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Choices, Field, Modal, Notice, useToast } from "./ui.jsx";
 import { ACTIONS, ACTION_TYPES, CONTACT, REASONS, THRESHOLD_REASONS } from "../utils/constants.js";
 import { useMe, useTransition } from "../hooks/fieldwatch/index.js";
-import { ApiError } from "../services/errors.js";
+import { ApiError, FIELD_CODES, fieldName, isCode } from "../services/errors.js";
 import { aiStatusQuery } from "../services/ai.js";
 import { RECORDS_COMMENT_CHECK } from "../services/http.js";
 import { VERDICT_LABELS, checkComments, remember } from "../services/commentCheck.js";
 
+// `ctx` fields go in Flag.context (their keys stay snake_case); the others
+// in workflow: reasonCode and comments.
 const FORMS = {
-  START_REVIEW: [{ name: "note", kind: "textarea", label: "Note", hint: "Optional. What you are going to check first." }],
+  START_REVIEW: [{ name: "comments", kind: "textarea", label: "Note", hint: "Optional. What you are going to check first." }],
   CONFIRM: [
     { name: "finding", ctx: true, kind: "textarea", label: "What you found", required: true, hint: "Up to 500 characters. Facts only; this is not a verdict on the worker." },
     { name: "contact_made", ctx: true, kind: "select", label: "Contact made", options: CONTACT },
-    { name: "note", kind: "textarea", label: "Note", hint: "Optional." },
+    { name: "comments", kind: "textarea", label: "Note", hint: "Optional." },
   ],
   RECORD_ACTION: [
     { name: "action_type", ctx: true, kind: "choices", label: "Action", required: true, options: ACTION_TYPES },
     { name: "action_due", ctx: true, kind: "date", label: "Finish by", hint: "Optional." },
-    { name: "note", kind: "textarea", label: "Note", hint: "Optional." },
+    { name: "comments", kind: "textarea", label: "Note", hint: "Optional." },
   ],
   CLOSE: [
     { name: "outcome", ctx: true, kind: "textarea", label: "Outcome", required: true, hint: "What changed. Up to 500 characters." },
-    { name: "note", kind: "textarea", label: "Note", hint: "Optional." },
+    { name: "comments", kind: "textarea", label: "Note", hint: "Optional." },
   ],
   DISMISS: [
-    { name: "reason_code", kind: "choices", label: "Reason", required: true, options: REASONS },
-    { name: "note", kind: "textarea", label: "Note", required: true, hint: "Explain why this is a false alarm. Rules owners read these when tuning thresholds." },
+    { name: "reasonCode", kind: "choices", label: "Reason", required: true, options: REASONS },
+    { name: "comments", kind: "textarea", label: "Note", required: true, hint: "Explain why this is a false alarm. Campaign managers read these when tuning thresholds." },
   ],
 };
-
-const fieldKey = (apiField) => apiField.replace(/^context\./, "");
 
 export function TransitionDialog({ flag, action, onClose }) {
   const form = FORMS[action];
@@ -49,7 +53,7 @@ export function TransitionDialog({ flag, action, onClose }) {
   const toast = useToast();
   const mutation = useTransition(flag.id);
   const qc = useQueryClient();
-  const user = useMe().data?.user_id ?? null;
+  const user = useMe().data?.userId ?? null;
   const ai = useQuery(aiStatusQuery).data?.enabled === true;
   const [values, setValues] = useState(() =>
     Object.fromEntries(form.map((f) => [f.name, (f.ctx ? flag.context?.[f.name] : "") ?? ""])),
@@ -61,7 +65,7 @@ export function TransitionDialog({ flag, action, onClose }) {
   const [warnedFor, setWarnedFor] = useState(null); // the form values the warnings are about
   const [aiChecked, setAiChecked] = useState(false);
   const [shown, setShown] = useState([]); // every verdict warned about in this dialog
-  const stillAllowed = flag.allowed_actions.includes(action);
+  const stillAllowed = (flag.allowedActions || []).includes(action);
 
   useEffect(() => {
     if (!stillAllowed) setGeneral({ tone: "warn", text: "This move is no longer possible: the flag has changed. Close this dialog and check the flag again." });
@@ -111,13 +115,12 @@ export function TransitionDialog({ flag, action, onClose }) {
       const value = typeof values[f.name] === "string" ? values[f.name].trim() : values[f.name];
       if (value && value !== (flag.context?.[f.name] ?? "")) context[f.name] = value;
     }
-    const body = { action, row_version: flag.row_version };
-    if (values.note?.trim()) body.note = values.note.trim();
-    if (action === "DISMISS") body.reason_code = values.reason_code;
-    if (Object.keys(context).length) body.context = context;
-    if (action === "DISMISS" && RECORDS_COMMENT_CHECK && shown.length) body.comment_check = { warned: true, overridden: anyway, verdicts: shown };
+    const workflow = { action };
+    if (values.comments?.trim()) workflow.comments = values.comments.trim();
+    if (action === "DISMISS") workflow.reasonCode = values.reasonCode;
+    if (action === "DISMISS" && RECORDS_COMMENT_CHECK && shown.length) workflow.commentCheck = { warned: true, overridden: anyway, verdicts: shown };
     try {
-      await mutation.mutateAsync(body);
+      await mutation.mutateAsync({ flag, workflow, context: Object.keys(context).length ? context : undefined });
       remember(user, flag.id, typed.map((c) => c.text));
       toast(
         `${meta.label}: done. Flag #${flag.id} is updated and the step is in the audit trail.` +
@@ -130,11 +133,11 @@ export function TransitionDialog({ flag, action, onClose }) {
         setGeneral({ tone: "error", text: "Could not save. Check your connection and try again." });
         return;
       }
-      if (err.status === 409) {
+      if (isCode(err, "MISMATCHED_ROW_VERSION")) {
         setGeneral({ tone: "warn", text: "Someone else changed this flag first. It has been reloaded and your text is kept. Check the flag, then submit again." });
-      } else if (err.status === 422) {
+      } else if (isCode(err, ...FIELD_CODES)) {
         const marked = {};
-        for (const f of err.fields) marked[fieldKey(f)] = err.message;
+        for (const f of err.fields) marked[fieldName(f)] = err.message;
         setErrors(marked);
         setGeneral({ tone: "error", text: err.message });
       } else {
@@ -172,8 +175,8 @@ export function TransitionDialog({ flag, action, onClose }) {
           )}
         </div>
         {ai && !anyway && <p className="fw-small fw-muted">Before saving, Claude checks that each comment fits this flag. You can still save if you disagree.</p>}
-        {action === "DISMISS" && THRESHOLD_REASONS.includes(values.reason_code) && (
-          <Notice tone="info">This reason feeds threshold suggestions for rule {flag.rule.id}.</Notice>
+        {action === "DISMISS" && THRESHOLD_REASONS.includes(values.reasonCode) && (
+          <Notice tone="info">This reason feeds threshold suggestions for rule {flag.ruleId}.</Notice>
         )}
         {form.map((f) => {
           if (f.kind === "choices") {

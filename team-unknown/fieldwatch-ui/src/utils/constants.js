@@ -29,6 +29,7 @@ export const ACTIONS = {
 export const ACTION_ORDER = ["START_REVIEW", "CONFIRM", "RECORD_ACTION", "CLOSE", "DISMISS"];
 
 export const TRAIL_ACTION = {
+  CREATED: "Raised",
   RAISED: "Raised",
   EVIDENCE_UPDATED: "Evidence updated",
   CONTEXT_UPDATED: "Notes updated",
@@ -86,9 +87,9 @@ export const CHECKS = {
 
 /**
  * The nine rules as the engine's rules.yaml names them (team branch `unknown`,
- * 23 Dec 2026), with its `enabled`. Screens use this while GET /api/rules is
- * not built (filter options, a flag's check and unit, the rules table), and
- * the mock builds its rules from it.
+ * 23 Dec 2026), with its `enabled`. Screens use this while /rule/v1/_search
+ * is not built (filter options, a flag's check and unit, the rules table),
+ * and the mock builds its rules from it.
  */
 export const RULE_INFO = {
   "R-RATE-01": { check: "delivery_rate", title: "Unusually many deliveries in a short time", severity: "high", unit: "deliveries in 10 min", enabled: true },
@@ -102,7 +103,7 @@ export const RULE_INFO = {
   "R-DUP-01": { check: "duplicate_beneficiary", title: "Same beneficiary recorded more than once", severity: "low", unit: "repeats in one day", enabled: false },
 };
 /** Filter options when the rules list is not available. */
-export const RULE_OPTIONS = Object.entries(RULE_INFO).map(([rule_id, r]) => ({ rule_id, title: r.title }));
+export const RULE_OPTIONS = Object.entries(RULE_INFO).map(([ruleId, r]) => ({ ruleId, title: r.title }));
 
 /** Names for the actors that are not people in the audit trail. */
 export const ACTORS = {
@@ -120,7 +121,7 @@ export const ROLES = {
 /** One line per role for the sign-in screen. */
 export const ROLE_SUMMARY = {
   FIELD_SUPERVISOR: "Reviews the flags in their wards and follows each one to closure.",
-  DISTRICT_SUPERVISOR: "Sees every ward in the district, gets flags nobody picked up in time, and approves rule changes.",
+  DISTRICT_SUPERVISOR: "Sees every ward in the district and gets flags nobody picked up in time.",
   CAMPAIGN_MANAGER: "Sees the whole campaign, gets the last escalation level, and approves rule changes.",
 };
 
@@ -150,6 +151,31 @@ export const PARAM_LABELS = {
   round_days: { label: "Days in a round", unit: "days" },
   household_round_days: { label: "Days in a household round", unit: "days" },
   max_repeats: { label: "Repeats allowed in a day", unit: "repeats" },
+};
+
+/** Names for what a rule's conditions measure (a signal's metrics). */
+export const METRIC_LABELS = {
+  deliveries_in_window: "Deliveries in the window",
+  deliveries_outside_hours: "Deliveries outside working hours",
+  given_over_received_pct: "Share given out above what was received",
+  not_returned_pct: "Share neither given out nor returned",
+  packs: "Packs involved",
+  days_open: "Days without confirmation",
+  hours_without_sync: "Hours without a sync",
+  uncovered_pct: "Share with no recorded visit",
+  repeats: "Repeats in one day",
+};
+
+/** "over" or "at least", for a condition's op. */
+export const OPS = { GT: "over", GTE: "at least" };
+
+/** A rule version's status. */
+export const RULE_STATUS = {
+  DRAFT: { label: "Draft", hint: "suggested, runs only in a preview" },
+  ACTIVE: { label: "Active", hint: "runs now" },
+  PAUSED: { label: "Paused", hint: "switched off, kept" },
+  REPLACED: { label: "Replaced", hint: "kept for history and old flags" },
+  REJECTED: { label: "Rejected", hint: "kept for history" },
 };
 
 /** Words for rule settings that are codes, such as the stock rules' `mode`. */

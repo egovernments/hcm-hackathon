@@ -1,6 +1,6 @@
 // The flag card. Every card opens with "Worth checking" and one innocent
 // reason, and never shows a worker's name next to a verdict (guardrails).
-// Buttons come only from allowed_actions, so workflow rules live in the API.
+// Buttons come only from allowedActions, so workflow rules live in the API.
 
 import { useState } from "react";
 import { Link } from "react-router-dom";
@@ -34,12 +34,12 @@ function StepTrack({ status }) {
 export function FlagSummary({ flag, tz, now, variant = "panel" }) {
   const [action, setAction] = useState(null);
   const timer = timerFor(flag, now, tz);
-  const actions = ACTION_ORDER.filter((a) => flag.allowed_actions.includes(a));
+  const actions = ACTION_ORDER.filter((a) => (flag.allowedActions || []).includes(a));
   // The engine sends no reason: an open flag without actions has not reached the user's level.
-  const readOnly = flag.read_only_reason || (!actions.length && !FINAL_STATUSES.includes(flag.status)
+  const readOnly = flag.readOnlyReason || (!actions.length && !FINAL_STATUSES.includes(flag.status)
     ? "This flag has not been escalated to your level. You can read it, and act on it once it is." : null);
   // The engine's flag carries the rule id only; the check and unit come from the rule list.
-  const info = RULE_INFO[flag.rule.id] || {};
+  const info = RULE_INFO[flag.ruleId] || {};
   const check = flag.check || info.check;
   return (
     <div className="fw-flagcard">
@@ -54,36 +54,36 @@ export function FlagSummary({ flag, tz, now, variant = "panel" }) {
       <StepTrack status={flag.status} />
       <p className="explain">
         {flag.explanation}{" "}
-        {flag.explanation_source === "ai" && <span className="fw-tag ai" title="Written by AI from the flag's facts; the rule decided the flag">AI-written</span>}
+        {flag.explanationSource === "ai" && <span className="fw-tag ai" title="Written by AI from the flag's facts; the rule decided the flag">AI-written</span>}
       </p>
       <p className="innocent">
-        <b>Possible innocent reason:</b> {flag.innocent_reason}
+        <b>Possible innocent reason:</b> {flag.innocentReason}
       </p>
       <MeasureBar measured={flag.measured} threshold={flag.threshold} unit={flag.unit || info.unit} />
       <dl className="fw-facts">
         <dt>Rule</dt>
         <dd>
-          <span className="fw-mono">{flag.rule.id}</span> version {flag.rule.version}
+          <span className="fw-mono">{flag.ruleId}</span> version {flag.ruleVersion}
           {check && <span className="fw-muted"> · {CHECKS[check] || check}</span>}
         </dd>
         <dt>Worker</dt>
-        <dd>{flag.worker_ref || "Whole area (no single worker)"}</dd>
+        <dd>{flag.workerRef || "Whole area (no single worker)"}</dd>
         <dt>Area</dt>
-        <dd>{flag.area_name || flag.area_path}</dd>
+        <dd>{flag.areaName || flag.areaPath}</dd>
         <dt>Happened</dt>
-        <dd>{formatDateTime(flag.event_at, tz)}</dd>
+        <dd>{formatDateTime(flag.eventAt, tz)}</dd>
         <dt>Flagged</dt>
-        <dd>{formatDateTime(flag.detected_at, tz)}</dd>
-        {flag.ack_due_at && (
+        <dd>{formatDateTime(flag.detectedAt, tz)}</dd>
+        {flag.ackDueAt && (
           <>
             <dt>Start review by</dt>
-            <dd>{formatDateTime(flag.ack_due_at, tz)}</dd>
+            <dd>{formatDateTime(flag.ackDueAt, tz)}</dd>
           </>
         )}
-        {flag.close_due_at && (
+        {flag.closeDueAt && (
           <>
             <dt>Close by</dt>
-            <dd>{formatDateTime(flag.close_due_at, tz)}</dd>
+            <dd>{formatDateTime(flag.closeDueAt, tz)}</dd>
           </>
         )}
       </dl>
@@ -105,7 +105,7 @@ export function FlagSummary({ flag, tz, now, variant = "panel" }) {
           <h3 className="fw-section-title">Latest steps</h3>
           <Trail trail={flag.trail} tz={tz} limit={3} />
           <div className="fw-card-link">
-            <span className="fw-small fw-muted">Evidence, {flag.worker_ref ? "the worker's day" : "the area's day"}, notes and the full trail</span>
+            <span className="fw-small fw-muted">Evidence, {flag.workerRef ? "the worker's day" : "the area's day"}, notes and the full trail</span>
             <Link className="fw-btn small" to={`/flags/${flag.id}`}>Open full card →</Link>
           </div>
         </>

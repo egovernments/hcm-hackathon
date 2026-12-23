@@ -13,10 +13,10 @@ import { isMissing, useAreas, useBrief, useCampaignNow, useFlagList, useRules, u
 import { RULE_OPTIONS } from "../../utils/constants.js";
 import { areaShort } from "../../utils/format.js";
 
-const DEFAULT_FILTERS = { view: "open", severity: "", rule_id: "", area: "", escalated: false };
+const DEFAULT_FILTERS = { view: "open", severity: "", ruleId: "", area: "", escalated: false };
 const EMPTY_BY_VIEW = { open: "No open flags in your areas.", closed: "No closed flags yet.", dismissed: "No dismissed flags.", all: "No flags in your areas yet." };
 const emptyText = (f) =>
-  f.severity || f.rule_id || f.area || f.escalated ? "No flags match these filters." : EMPTY_BY_VIEW[f.view] || EMPTY_BY_VIEW.all;
+  f.severity || f.ruleId || f.area || f.escalated ? "No flags match these filters." : EMPTY_BY_VIEW[f.view] || EMPTY_BY_VIEW.all;
 
 /**
  * The day's numbers. Open, high and escalated are also shortcuts: a click
@@ -89,14 +89,14 @@ function AreasStrip({ me, areas, counts = [], selectedArea, onSelectArea }) {
   const bodyId = useId();
   const showMap = !noMap && view === "map";
   const totalOpen = counts.reduce((n, a) => n + (a.open || 0), 0);
-  const chosen = counts.find((a) => a.area_path === selectedArea);
+  const chosen = counts.find((a) => a.areaPath === selectedArea);
   return (
-    <section className="fw-card fw-areas" aria-label={me.all_areas ? "Areas" : "Your areas"}>
+    <section className="fw-card fw-areas" aria-label="Your areas">
       <div className="fw-areas-head">
         <h2>
           <button type="button" className="fw-areas-toggle" aria-expanded={open} aria-controls={bodyId} onClick={toggle}>
             <span className="chev" aria-hidden="true" />
-            {me.all_areas ? "Areas" : "Your areas"}
+            Your areas
           </button>
         </h2>
         <span className="fw-small fw-muted">
@@ -119,7 +119,7 @@ function AreasStrip({ me, areas, counts = [], selectedArea, onSelectArea }) {
         <div id={bodyId} className="fw-areas-body">
           {isMissing(areas) && (
             <p className="fw-small fw-muted">
-              No map yet: the engine does not serve area shapes (GET /api/areas). Choose an area below to filter the list.
+              No map yet: the engine does not serve area shapes. Choose an area below to filter the list.
             </p>
           )}
           {showMap ? (
@@ -129,7 +129,7 @@ function AreasStrip({ me, areas, counts = [], selectedArea, onSelectArea }) {
                 counts={counts}
                 selectedArea={selectedArea}
                 onSelectArea={onSelectArea}
-                label={`Map of ${me.display_name}'s areas, shaded by open flags. The table view has the same numbers.`}
+                label={`Map of ${me.displayName}'s areas, shaded by open flags. The table view has the same numbers.`}
               />
               <p className="fw-small fw-muted fw-mt">Counts per area, never single points. Choose an area to filter the list.</p>
             </>
@@ -167,7 +167,7 @@ export default function Home() {
   };
 
   // Open the most urgent flag when nothing is chosen yet.
-  const first = query.data?.pages?.[0]?.items?.[0]?.id;
+  const first = query.data?.pages?.[0]?.Flags?.[0]?.id;
   useEffect(() => {
     if (selectedId == null && first != null) select(first);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -175,13 +175,13 @@ export default function Home() {
 
   const areaOptions = useMemo(() => summary.data?.areas || [], [summary.data]);
   const setArea = (area) => setFilters((f) => ({ ...f, area }));
-  const ruleOptions = rules.data?.items || RULE_OPTIONS;
+  const ruleOptions = rules.data?.map((r) => ({ ruleId: r.id, title: r.title })) || RULE_OPTIONS;
 
   return (
     <>
       <div className="fw-page-head">
         <div>
-          <h1>{me.all_areas ? "Flags in every area" : "Flags in your areas"}</h1>
+          <h1>Flags in your areas</h1>
           <p>Signals to check, most urgent first. Nothing here changes anything about a worker; every step is yours, and recorded.</p>
         </div>
       </div>

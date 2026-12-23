@@ -10,7 +10,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const FLAG = { id: 7, row_version: 3, context: {}, rule: { id: "R-RATE-01" }, allowed_actions: ["CONFIRM", "RECORD_ACTION", "CLOSE", "DISMISS"] };
+const FLAG = { id: 7, tenantId: "st", rowVersion: 3, context: {}, ruleId: "R-RATE-01", allowedActions: ["CONFIRM", "RECORD_ACTION", "CLOSE", "DISMISS"] };
 
 function open(action) {
   const qc = new QueryClient();
@@ -23,11 +23,11 @@ const type = (label, value) => fireEvent.change(screen.getByLabelText(label), { 
 const submit = () => fireEvent.submit(document.getElementById("fw-transition"));
 
 test.each([
-  ["CONFIRM", () => type(/What you found/, "Entered together"), { context: { finding: "Entered together" } }],
-  ["RECORD_ACTION", () => fireEvent.click(screen.getByLabelText("Visit")), { context: { action_type: "VISIT" } }],
-  ["CLOSE", () => type(/Outcome/, "Done"), { context: { outcome: "Done" } }],
-  ["DISMISS", () => { fireEvent.click(screen.getByLabelText("GPS error")); type(/Note/, "Checked"); }, { reason_code: "GPS_ERROR", note: "Checked" }],
-])("%s asks for its field and sends the row version", async (action, fill, fields) => {
+  ["CONFIRM", () => type(/What you found/, "Entered together"), {}, { finding: "Entered together" }],
+  ["RECORD_ACTION", () => fireEvent.click(screen.getByLabelText("Visit")), {}, { action_type: "VISIT" }],
+  ["CLOSE", () => type(/Outcome/, "Done"), {}, { outcome: "Done" }],
+  ["DISMISS", () => { fireEvent.click(screen.getByLabelText("GPS error")); type(/Note/, "Checked"); }, { reasonCode: "GPS_ERROR", comments: "Checked" }, undefined],
+])("%s asks for its field and sends the flag's row version", async (action, fill, workflow, context) => {
   const send = vi.spyOn(S, "transition").mockResolvedValue(FLAG);
   const { onClose } = open(action);
   submit();
@@ -36,11 +36,12 @@ test.each([
   fill();
   submit();
   await waitFor(() => expect(onClose).toHaveBeenCalled());
-  expect(send).toHaveBeenCalledWith(7, { action, row_version: 3, ...fields });
+  // The whole flag goes to the service, which sends only its key (id, tenantId, rowVersion).
+  expect(send).toHaveBeenCalledWith(FLAG, { action, ...workflow }, context);
 });
 
 test("a stale flag is reloaded, and the typed text is kept", async () => {
-  vi.spyOn(S, "transition").mockRejectedValue(new ApiError(409, { code: "CHANGED", message: "Reload it." }));
+  vi.spyOn(S, "transition").mockRejectedValue(new ApiError(400, { code: "MISMATCHED_ROW_VERSION", message: "Reload it." }));
   const { reload, onClose } = open("CONFIRM");
   type(/What you found/, "My text");
   submit();

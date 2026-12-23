@@ -2,7 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-// Against the engine: it rejects fields it does not know, so no comment_check.
+// Against the engine: it rejects fields it does not know, so no workflow.commentCheck.
 vi.mock("../src/services/http.js", async (original) => ({ ...(await original()), RECORDS_COMMENT_CHECK: false }));
 vi.mock("../src/services/ai.js", () => ({
   aiStatusQuery: { queryKey: ["ai-status"], queryFn: async () => ({ enabled: true }), staleTime: Infinity, retry: false },
@@ -18,9 +18,9 @@ afterEach(() => {
 
 test("Dismiss anyway sends no comment check to the engine", async () => {
   sessionStorage.clear();
-  vi.spyOn(S, "me").mockResolvedValue({ user_id: "u1" });
+  vi.spyOn(S, "me").mockResolvedValue({ userId: "u1" });
   const send = vi.spyOn(S, "transition").mockResolvedValue({});
-  const flag = { id: 9, row_version: 2, context: {}, title: "t", rule: { id: "R-RATE-01" }, allowed_actions: ["DISMISS"] };
+  const flag = { id: 9, tenantId: "st", rowVersion: 2, context: {}, title: "t", ruleId: "R-RATE-01", allowedActions: ["DISMISS"] };
   const onClose = vi.fn();
   render(<QueryClientProvider client={new QueryClient()}><TransitionDialog flag={flag} action="DISMISS" onClose={onClose} /></QueryClientProvider>);
   fireEvent.click(screen.getByLabelText("Other"));
@@ -29,5 +29,5 @@ test("Dismiss anyway sends no comment check to the engine", async () => {
   await screen.findByText("Too vague.");
   fireEvent.submit(document.getElementById("fw-transition"));
   await waitFor(() => expect(onClose).toHaveBeenCalled());
-  expect(send).toHaveBeenCalledWith(9, { action: "DISMISS", row_version: 2, reason_code: "OTHER", note: "ok" });
+  expect(send).toHaveBeenCalledWith(flag, { action: "DISMISS", reasonCode: "OTHER", comments: "ok" }, undefined);
 });
