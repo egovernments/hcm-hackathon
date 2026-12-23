@@ -189,3 +189,43 @@ def geometry_footprint(
             "placedByGeometry": placed,
         },
     )
+
+
+def restate_by_cells(
+    subject: frozenset[str], units: dict[str, frozenset[str]], boundary_type: str
+) -> dict:
+    """A footprint of cells in another tree's units. A cell that several target units contain
+    is split equally among them, so the shares add up to at most 1. What is left is
+    unplaced: the subject's cells that no target unit contains."""
+    holders: dict[str, int] = {}
+    for cells in units.values():
+        for cell in cells & subject:
+            holders[cell] = holders.get(cell, 0) + 1
+    total, rows = len(subject), []
+    for code, cells in units.items():
+        common = cells & subject
+        if not common:
+            continue
+        split = sum(1 / holders[cell] for cell in common)
+        rows.append(
+            {
+                "code": code,
+                "boundaryType": boundary_type,
+                "shareOfSubjectInUnit": round(split / total, 4),
+                "subjectCellsSplitToUnit": round(split, 2),
+                "cellsInCommon": len(common),
+                "unitCells": len(cells),
+                "overlapShareOfSubject": round(len(common) / total, 4),
+                "overlapShareOfUnit": round(len(common) / len(cells), 4),
+            }
+        )
+    rows.sort(key=lambda row: (-row["shareOfSubjectInUnit"], row["code"]))
+    alone = len(subject) - len(holders)
+    return {
+        "sharesAre": "split: each cell of the subject is divided equally among the target "
+        "units that contain it",
+        "units": rows,
+        "subjectCells": total,
+        "placedShare": round(len(holders) / total, 4) if total else None,
+        "unplaced": {"share": round(alone / total, 4) if total else None, "cells": alone},
+    }

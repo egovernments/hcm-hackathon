@@ -18,7 +18,13 @@ from app.footprint import (
     Footprint,
     boundary_footprint,
 )
-from app.geometry_footprint import SOURCE_GEOMETRY, GeometryStore, geometry_footprint
+from app.geometry_footprint import (
+    SOURCE_GEOMETRY,
+    GeometryStore,
+    geometry_footprint,
+    place,
+    restate_by_cells,
+)
 from app.locate import locate_code, translate
 from app.records import Observer, observed_footprint, observed_from_tasks, restate
 from app.schemas import (
@@ -186,6 +192,21 @@ class Crosswalk:
         radius = getattr(request, "pointRadiusMetres", None)
         return [geometry_footprint(f, raws, self.settings, radius) for f in intended]
 
+    def _some_geometry(self, request: Signed, codes: frozenset[str]) -> bool:
+        """Whether a few of these boundaries have any geometry at all. Asked in auto mode
+        before the geometry of all of them is fetched: where no boundary has geometry, that
+        would be many calls for nothing."""
+        sample = sorted(codes)[: self.settings.geometry_sample_codes]
+        raws = self.geometry.get(request.tenantId, sample, request.RequestInfo)
+        return any(raw is not None for raw in raws.values())
+
+    def _placed_by_geometry(self, request: Signed, intended: list[Footprint]) -> list | None:
+        """For auto mode: every subject placed by geometry, or None when any is not."""
+        if not all(self._some_geometry(request, footprint.atoms) for footprint in intended):
+            return None
+        placed = self._by_geometry(request, intended)
+        return placed if all(f.details["placedByGeometry"] for f in placed) else None
+
     def footprint(self, request: FootprintRequest) -> dict:
         call = self._open(request)
         intended = call.footprint(request.subject)
@@ -263,15 +284,29 @@ class Crosswalk:
         labels = [footprint.label for footprint in footprints]
         trees = [call.trees[n] for n in dict.fromkeys(f.hierarchy_type for f in footprints)]
         reason = engine.not_comparable_reason(trees)
-        records = request.mode == "records" or (
+        # Best source first: shared codes, then geometry, then records. Cells are common
+        # ground even where codes are not, so for the last two the trees need share none.
+        placed = records = None
+        if request.mode == "geometry":
+            placed = self._by_geometry(request, footprints)
+            missing = [f.label for f in placed if not f.details["placedByGeometry"]]
+            reason = f"not placed by geometry: {', '.join(missing)}" if missing else None
+        elif request.mode == "auto" and reason is not None:
+            placed = self._placed_by_geometry(request, footprints)
+            reason = reason if placed is None else None
+        if placed is not None:
+            footprints = placed
+        elif request.mode == "records" or (
             request.mode == "auto" and reason is not None and self._has_records(request)
-        )
-        if records:
-            # Cells are common ground even where codes are not, so the trees need share none.
+        ):
+            records = True
             seen = self._observe(request, call, footprints)
             footprints, reason = [one.footprint for one in seen], None
+        elif request.mode == "auto" and reason is not None:
+            reason += "; geometry does not place every subject and records mode is not available"
+        header = self._geometry_header(request) if placed is not None else None
         body = {
-            **self._header(request, records),
+            **(header or self._header(request, bool(records))),
             "comparable": reason is None,
             "subjects": [footprint.describe() for footprint in footprints],
             "trees": engine.tree_overlap(trees),
@@ -349,6 +384,10 @@ class Crosswalk:
             "trees": engine.tree_overlap(trees),
             "findings": [finding.as_dict() for finding in footprint.findings],
         }
+        if request.mode == "geometry" or (request.mode == "auto" and reason):
+            answer = self._translate_by_geometry(request, footprint, target, body)
+            if answer is not None:
+                return answer
         if request.mode == "records" or (
             request.mode == "auto" and reason and self._has_records(request)
         ):
@@ -356,6 +395,52 @@ class Crosswalk:
         if reason:
             return {**body, "reason": reason, "units": []}
         return {**body, **translate(footprint, target, request.target.boundaryType)}
+
+    def _translate_by_geometry(
+        self, request: TranslateRequest, intended: Footprint, target: Tree, body: dict
+    ) -> dict | None:
+        """The subject's cells in the target tree's units, by the geometry of both. None in
+        auto mode when geometry cannot answer, so that the next source is tried."""
+        asked, level = request.mode == "geometry", request.target.boundaryType
+        if not target.codes_at(level):
+            raise invalid(f"{target.hierarchy_type} has no boundaries of type {level}")
+        within = request.target.within
+        if within is not None and within not in target.nodes:
+            raise not_found(f"boundary {within} is not in hierarchy type {target.hierarchy_type}")
+        leaves = target.leaves_of(within) if within else target.all_leaves
+        most = self.settings.geometry_max_leaves
+        if len(leaves) > most:
+            if not asked:
+                return None
+            raise invalid(
+                f"{target.hierarchy_type} has {len(leaves)} leaf boundaries here and geometry is "
+                f"read for at most {most}; name a node to look within in target.within"
+            )
+        if not asked and not (
+            self._some_geometry(request, intended.atoms) and self._some_geometry(request, leaves)
+        ):
+            return None
+        (subject,) = self._by_geometry(request, [intended])
+        header = {**body, **self._geometry_header(request), "subject": subject.describe()}
+        header["findings"] = [finding.as_dict() for finding in subject.findings]
+        if not subject.details["placedByGeometry"]:
+            reason = f"not placed by geometry: {subject.label}"
+            return {**header, "comparable": False, "reason": reason, "units": []} if asked else None
+        raws = self.geometry.get(request.tenantId, sorted(leaves), request.RequestInfo)
+        found = place(raws, sorted(leaves), self.settings, request.pointRadiusMetres)
+        units: dict[str, frozenset[str]] = {}
+        for leaf, cells in found.cells.items():
+            if unit := target.ancestor_at(leaf, level):
+                units[unit] = units.get(unit, frozenset()) | cells
+        if not units and not asked:
+            return None
+        return {
+            **header,
+            "comparable": True,
+            "targetLeaves": len(leaves),
+            "targetLeavesWithGeometry": len(found.cells),
+            **restate_by_cells(subject.atoms, units, level),
+        }
 
     def _translate_by_records(
         self, request: TranslateRequest, call: _Call, intended: Footprint, target: Tree, body: dict

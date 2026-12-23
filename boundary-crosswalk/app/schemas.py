@@ -101,6 +101,8 @@ class LocateRequest(Signed):
 class Target(BaseModel):
     hierarchyType: str = Name
     boundaryType: str = Name
+    # In geometry mode: a node of the target tree to look within, when the tree is too large.
+    within: str | None = Field(default=None, min_length=1, max_length=128)
 
 
 class TranslateRequest(Signed):

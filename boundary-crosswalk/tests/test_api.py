@@ -136,7 +136,7 @@ def test_records_mode_over_http(client):
         {"hierarchyType": "HEALTH", "code": "HF_ALDER", "label": "facility"},
         {"hierarchyType": "WATER", "code": "SCHEME_A", "label": "scheme"},
     ]
-    body = post(client, "/compare", subjects=subjects).json()
+    body = post(client, "/compare", subjects=subjects, mode="records").json()
     assert (body["source"], body["comparable"]) == ("records", True)
     assert body["matrix"][0]["sharedUnits"] == 2
     footprint = post(client, "/footprint", subject=subjects[0], mode="records").json()

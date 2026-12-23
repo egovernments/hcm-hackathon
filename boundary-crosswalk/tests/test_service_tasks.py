@@ -128,6 +128,7 @@ def test_a_campaign_is_restated_in_another_trees_units_by_its_tasks():
         RequestInfo=SIGN_IN,
         subject=NETS,
         target={"hierarchyType": "WATER", "boundaryType": "WATER_SCHEME"},
+        mode="records",
         recordsKind="tasks",
     )
     result = service.translate(request)

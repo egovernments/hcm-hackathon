@@ -7,6 +7,9 @@ from tests.test_service import CheckedSource, make
 
 FACILITY = {"hierarchyType": "HEALTH", "code": "HF_ALDER", "label": "facility"}  # V01 V02 V03
 SCHEME = {"hierarchyType": "WATER", "code": "SCHEME_A", "label": "scheme"}  # W01 W02
+# A village whose geometry is null, in a tree that shares no code with WATER: neither shared
+# codes nor geometry can compare it, so auto mode is left with records.
+NO_GEOMETRY = {"hierarchyType": "SCHOOLS", "code": "V90", "label": "lone"}
 
 
 def compare(service, subjects, token="administrator", **extra):
@@ -24,7 +27,7 @@ def zones(result):
 
 def test_trees_with_no_common_code_are_compared_by_where_their_records_are():
     service, _ = make()
-    result = compare(service, [FACILITY, SCHEME])
+    result = compare(service, [FACILITY, SCHEME], mode="records")
     assert (result["source"], result["atomKind"], result["weightedBy"]) == (
         "records",
         "H3 cell",
@@ -96,30 +99,33 @@ def test_no_count_below_the_minimum_is_ever_returned():
 def test_records_mode_is_refused_where_it_is_not_set_up_or_too_large():
     service, _ = make({"RECORDS_MAX_CODES": "4"})
     with pytest.raises(CrosswalkError, match="at most 4 boundary codes") as error:
-        compare(service, [FACILITY, SCHEME])
+        compare(service, [FACILITY, SCHEME], mode="records")
     assert error.value.status == 422
     service.observer = None
-    assert compare(service, [FACILITY, SCHEME])["comparable"] is False
+    assert compare(service, [NO_GEOMETRY, SCHEME])["comparable"] is False
     with pytest.raises(CrosswalkError, match="switched off or not set up"):
         compare(service, [FACILITY, SCHEME], mode="records")
 
 
 def test_records_are_read_only_for_trees_the_caller_may_read():
     service, _ = make(source_type=CheckedSource)
-    compare(service, [FACILITY, SCHEME])  # an administrator fills both caches
+    compare(service, [FACILITY, SCHEME], mode="records")  # an administrator fills both caches
     with pytest.raises(CrosswalkError) as error:
-        compare(service, [FACILITY, SCHEME], token="supervisor")
+        compare(service, [FACILITY, SCHEME], token="supervisor", mode="records")
     assert error.value.status == 401
-    assert compare(service, [FACILITY, SCHEME], token="distributor")["source"] == "records"
+    assert (
+        compare(service, [FACILITY, SCHEME], token="distributor", mode="records")["source"]
+        == "records"
+    )
 
 
 def test_a_household_search_with_the_callers_sign_in_gates_every_records_read():
     service, source = make(source_type=CheckedSource)
     for _ in range(2):  # the second time everything is cached: the probe still runs
-        compare(service, [FACILITY, SCHEME])
+        compare(service, [FACILITY, SCHEME], mode="records")
     assert source.record_probes == 2
     for request in (
-        lambda: compare(service, [FACILITY, SCHEME], token="mapper"),
+        lambda: compare(service, [FACILITY, SCHEME], token="mapper", mode="records"),
         lambda: footprint(service, FACILITY, mode="records", RequestInfo={"authToken": "mapper"}),
     ):
         with pytest.raises(CrosswalkError) as error:
@@ -133,7 +139,8 @@ def test_a_household_search_with_the_callers_sign_in_gates_every_records_read():
 
 def test_records_mode_is_off_unless_a_setting_turns_it_on():
     service, source = make({"RECORDS_ENABLED": "false"}, source_type=CheckedSource)
-    assert compare(service, [FACILITY, SCHEME])["comparable"] is False
+    refused = compare(service, [NO_GEOMETRY, SCHEME])
+    assert refused["comparable"] is False and "records mode is not available" in refused["reason"]
     with pytest.raises(CrosswalkError, match="switched off") as error:
         compare(service, [FACILITY, SCHEME], mode="records")
     assert (error.value.status, source.record_probes) == (422, 0)
@@ -174,7 +181,7 @@ def translate(service, subject, hierarchy_type, level, token="administrator", **
 
 def test_a_facility_is_restated_in_the_units_of_a_tree_that_shares_no_code():
     service, _ = make()
-    result = translate(service, FACILITY, "WATER", "WATER_SCHEME")
+    result = translate(service, FACILITY, "WATER", "WATER_SCHEME", mode="records")
     assert (result["source"], result["comparable"]) == ("records", True)
     assert result["sharesAre"].startswith("split")
     assert (result["targetCodesLookedThrough"], result["targetCodesSharingCells"]) == (3, 3)
@@ -209,7 +216,7 @@ def test_shares_sum_to_one_when_every_cell_of_the_subject_has_a_target_unit():
 
 def test_compare_by_records_says_its_shares_are_overlap_not_a_split():
     service, _ = make()
-    assert compare(service, [FACILITY, SCHEME])["sharesAre"].startswith("overlap")
+    assert compare(service, [FACILITY, SCHEME], mode="records")["sharesAre"].startswith("overlap")
     hub = {"hierarchyType": "LOGISTICS", "code": "HUB_1", "label": "hub"}
     assert "sharesAre" not in compare(service, [FACILITY, hub])
 
@@ -217,11 +224,11 @@ def test_compare_by_records_says_its_shares_are_overlap_not_a_split():
 def test_translating_by_records_is_gated_and_checked_like_the_other_calls():
     service, _ = make(source_type=CheckedSource)
     with pytest.raises(CrosswalkError) as error:
-        translate(service, FACILITY, "WATER", "WATER_SCHEME", token="mapper")
+        translate(service, FACILITY, "WATER", "WATER_SCHEME", token="mapper", mode="records")
     assert error.value.status == 403
     with pytest.raises(CrosswalkError, match="no boundaries of type VILLAGE"):
         translate(service, FACILITY, "WATER", "VILLAGE")
     by_code = translate(service, FACILITY, "LOGISTICS", "DISTRIBUTION_HUB")
     assert by_code["source"] == "shared codes"
     off, _ = make({"RECORDS_ENABLED": "false"})
-    assert translate(off, FACILITY, "WATER", "WATER_SCHEME")["comparable"] is False
+    assert translate(off, NO_GEOMETRY, "WATER", "WATER_SCHEME")["comparable"] is False

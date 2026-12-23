@@ -43,6 +43,7 @@ class Settings:
     geometry_cell_resolution: int
     geometry_min_coverage: float
     geometry_max_leaves: int
+    geometry_sample_codes: int
     geometry_max_cells: int
     geometry_max_vertices: int
     geometry_cache_max_codes: int
@@ -190,6 +191,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         geometry_cell_resolution=_resolution(values, "GEOMETRY_CELL_RESOLUTION"),
         geometry_min_coverage=_share(values, "GEOMETRY_MIN_COVERAGE"),
         geometry_max_leaves=_positive(values, "GEOMETRY_MAX_LEAVES"),
+        geometry_sample_codes=_positive(values, "GEOMETRY_SAMPLE_CODES"),
         geometry_max_cells=_positive(values, "GEOMETRY_MAX_CELLS"),
         geometry_max_vertices=_positive(values, "GEOMETRY_MAX_VERTICES"),
         geometry_cache_max_codes=_positive(values, "GEOMETRY_CACHE_MAX_CODES"),
