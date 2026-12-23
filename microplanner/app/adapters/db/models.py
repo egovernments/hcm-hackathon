@@ -361,6 +361,8 @@ class Location(Base):
         CheckConstraint("located_in_id IS NULL OR level = 'site'", name="only_sites_are_in_villages"),
         CheckConstraint("parent_id <> id", name="not_its_own_parent"),
         CheckConstraint("(point IS NULL) = (point_source IS NULL)", name="point_has_source"),
+        CheckConstraint("added_by IS NULL OR sheet_row_id IS NULL", name="added_or_from_file"),
+        CheckConstraint("moved_by IS NULL OR level = 'settlement'", name="only_villages_move"),
     )
 
     id: Mapped[str] = mapped_column(Text, primary_key=True, default=lambda: row_id("loc"))
@@ -375,6 +377,11 @@ class Location(Base):
     sheet_row_id: Mapped[str | None] = mapped_column(ForeignKey("sheet_row.id"), index=True)
     point: Mapped[Any | None] = mapped_column(Geometry("POINT", srid=4326))
     point_source: Mapped[PointSource | None] = mapped_column(text_enum(PointSource, "point_source"))
+    # HCM user ids. A rebuild follows the files, except for what a user added or moved.
+    added_by: Mapped[str | None] = mapped_column(Text)  # empty: from a file
+    moved_by: Mapped[str | None] = mapped_column(
+        Text
+    )  # chose served_by_id; empty: the file says who serves it
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
@@ -536,3 +543,48 @@ class ChangeLog(Base):
     issue_id: Mapped[str | None] = mapped_column(ForeignKey("issue.id"))
     reason: Mapped[str | None] = mapped_column(Text)
     payload: Mapped[dict[str, Any]] = mapped_column(default=dict, server_default=text("'{}'::jsonb"))
+
+
+# ---------------------------------------------------------------- Ch 13
+class IntegrityCheck(Base):
+    """The result of one check in one run. Runs are kept, also the ones that failed."""
+
+    __tablename__ = "integrity_check"
+    __table_args__ = (UniqueConstraint("microplan_id", "run", "check_name"),)
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True, default=lambda: row_id("ic"))
+    microplan_id: Mapped[str] = mapped_column(ForeignKey("microplan.id", ondelete="CASCADE"))
+    run: Mapped[int]  # 1, 2, 3... within the plan
+    check_name: Mapped[str] = mapped_column(Text)
+    is_hard: Mapped[bool]  # a failure keeps the plan from becoming final
+    passed: Mapped[bool]
+    expected: Mapped[Any | None] = mapped_column(JSONB(none_as_null=True))
+    actual: Mapped[Any | None] = mapped_column(JSONB(none_as_null=True))
+    failures: Mapped[list[Any]] = mapped_column(JSONB, default=list, server_default=text("'[]'::jsonb"))
+    change_log_seq: Mapped[int]  # the last change that was included
+    ran_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class OutputFormat(StrEnum):
+    PACKAGE_JSON = "package_json"
+    XLSX = "xlsx"
+    HCM_EXPORT = "hcm_export"  # L8
+
+
+class MicroplanOutput(Base):
+    """One file of a final plan. Written together with the status, so a final plan always has its files."""
+
+    __tablename__ = "microplan_output"
+    __table_args__ = (UniqueConstraint("microplan_id", "version", "format"),)
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True, default=lambda: row_id("out"))
+    microplan_id: Mapped[str] = mapped_column(ForeignKey("microplan.id", ondelete="CASCADE"))
+    version: Mapped[int]  # one higher each time the plan is made final
+    format: Mapped[OutputFormat] = mapped_column(text_enum(OutputFormat, "format"))
+    integrity_run: Mapped[int]
+    change_log_seq: Mapped[int]  # the state of the plan it was made from
+    quality_score: Mapped[float] = mapped_column(Numeric(asdecimal=False))
+    file_path: Mapped[str] = mapped_column(Text)  # a key of the file store
+    sha256: Mapped[str] = mapped_column(Text)
+    created_by: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
