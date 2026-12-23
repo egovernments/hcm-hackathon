@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { api } from "../api/client";
 import type { ChangeLogEntry, Issue, Location, Microplan, PlanSummary, Rate } from "../api/types";
-import { Chip, ErrorNote, NotYet, Spinner, useLoad } from "../components/ui";
+import { Chip, ErrorNote, Spinner, useLoad } from "../components/ui";
+import { FinalCheck } from "./FinalCheck";
+import { HcmExport } from "./HcmExport";
 import { codeLabel, fieldLabel, formatNumber, plural, when } from "../labels";
 import { go } from "../route";
 
@@ -65,10 +67,10 @@ export function planInWords(plan: Microplan, summary: PlanSummary, places: Locat
   return { intro, sites: siteWords, watch };
 }
 
-export function Output({ plan }: { plan: Microplan }) {
+export function Output({ plan, onChange }: { plan: Microplan; onChange: () => Promise<void> }) {
   const data = useLoad(
     () => Promise.all([api.plan(plan.id), api.locations(plan.id), api.issues(plan.id), api.rates(plan.id), api.changeLog(plan.id)]),
-    [plan.id],
+    [plan.id, plan.status],
   );
   const [copied, setCopied] = useState(false);
   const [showLog, setShowLog] = useState(false);
@@ -89,13 +91,19 @@ export function Output({ plan }: { plan: Microplan }) {
     <>
       <div className="row" style={{ alignItems: "flex-end", marginBottom: 24 }}>
         <div className="grow">
-          <h1 className="big">Your plan in plain words</h1>
-          <p className="lead" style={{ margin: 0 }}>Written from the plan's numbers. Share it with supervisors as it is.</p>
+          <h1 className="big">{plan.status === "final" ? "Your plan is final" : "Check, finalise and share"}</h1>
+          <p className="lead" style={{ margin: 0 }}>The plan in plain words, the final check, its files, and HCM's campaign file.</p>
         </div>
         <button className="s" onClick={() => void copy()}>{copied ? "Copied ✓" : "Copy text"}</button>
         <button className="s" onClick={() => window.print()}>Print / PDF</button>
       </div>
 
+      <div className="stack" style={{ marginBottom: 28 }}>
+        <FinalCheck plan={plan} onChange={onChange} />
+        <HcmExport plan={plan} />
+      </div>
+
+      <h2>The plan in plain words</h2>
       <div className="c" style={{ padding: "8px 30px 22px", marginBottom: 28 }}>
         <p style={{ fontSize: 19, padding: "20px 0", borderBottom: "1px solid var(--line-soft)", margin: 0 }}>{words.intro}</p>
         {words.sites.map((s) => (
@@ -132,11 +140,6 @@ export function Output({ plan }: { plan: Microplan }) {
           {showLog && <History log={log} />}
         </div>
         <aside className="side stack">
-          <NotYet title="Final check and HCM setup sheets" chip="Next in the web app">
-            The backend (L5) now has <code>POST /finalise</code>, <code>GET /checks</code> and <code>GET /outputs</code>.
-            They are not wired into these screens yet.
-          </NotYet>
-          <NotYet title="Distances on a map">Distances come only from the file's column. Sites and villages have no coordinates yet.</NotYet>
           <button className="s" onClick={() => go({ page: "plan", id: plan.id, step: "plan" })}>Back to the plan</button>
         </aside>
       </div>
@@ -159,6 +162,18 @@ const COMMAND_WORDS: Record<string, string> = {
   choose_value: "Version chosen",
   set_assumption: "Rate changed",
   recalculate: "Recalculated",
+  add_settlement: "Village added",
+  add_site: "Site added",
+  move_settlement: "Village moved",
+  remove_place: "Place removed",
+  load_reference_data: "Outside data loaded",
+  remove_reference_data: "Outside data taken out",
+  compare_sources: "Compared with outside data",
+  finalise: "Final check",
+  export: "Files made",
+  fill_hcm_file: "HCM campaign file filled",
+  set_position: "Place set",
+  set_reference_sources: "Outside sources switched",
 };
 
 function show(value: unknown): string {

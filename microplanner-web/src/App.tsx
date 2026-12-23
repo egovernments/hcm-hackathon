@@ -15,6 +15,7 @@ import { go, readHash, STEPS, type Route, type Step } from "./route";
 function firstStep(plan: Microplan): Step {
   if (plan.status === "draft") return "files";
   if (plan.status === "mapping_review") return "columns";
+  if (plan.status === "final") return "output";
   return "plan";
 }
 
@@ -104,7 +105,7 @@ export function App() {
             {plan && step === "columns" && <Columns plan={plan} onChange={refreshPlan} />}
             {plan && step === "places" && <Places plan={plan} onChange={refreshPlan} />}
             {plan && step === "plan" && <Plan plan={plan} onChange={refreshPlan} />}
-            {plan && step === "output" && <Output plan={plan} />}
+            {plan && step === "output" && <Output plan={plan} onChange={refreshPlan} />}
           </>
         )}
       </main>
