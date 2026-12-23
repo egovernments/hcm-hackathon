@@ -91,6 +91,9 @@ class Settings(BaseSettings):
     # Unset: plans can't be checked against buildings.
     buildings_file: Path | None = None
     buildings_year: int | None = Field(default=None, ge=2000, le=2100)
+    # Who made the file: the map has to say so. For a file with roofs of others as well, name them all.
+    buildings_label: str = Field(default="Google Open Buildings", min_length=1, max_length=200)
+    buildings_licence: str = Field(default="CC BY 4.0", min_length=1, max_length=200)
     buildings_min_area_m2: float = Field(default=10, ge=0)  # a smaller roof is a kiosk or a latrine
     buildings_min_confidence: float = Field(default=0.7, ge=0, le=1)  # how sure Google is that it is a roof
     max_buildings: int = Field(default=300_000, gt=0)  # in the area of one plan

@@ -45,7 +45,7 @@ from app.services.buildings.switch import switch_on
 from app.services.issues.commands import list_issues
 from app.services.mapping.propose import MappingTools
 from app.services.microplans.commands import get_microplan
-from app.services.planning.places import Position, set_position
+from app.services.planning.places import Placement, Position, set_positions
 from app.services.planning.queries import list_places
 
 AREAS, VILLAGES, STEP = 4, 8, 5.0  # health areas side by side, villages in each, km between villages
@@ -220,12 +220,8 @@ def place_sites(demo: Demo, district: District) -> None:
 
 
 def put_in(demo: Demo, site_id: str, village_id: str) -> None:
-    where = Position(located_in_id=village_id)
-    demo.run(
-        lambda db: set_position(
-            db, demo.plan_id, USER, location_id=site_id, position=where, reason="Invented"
-        )
-    )
+    placement = Placement(site_id, Position(located_in_id=village_id), "Invented")
+    demo.run(lambda db: set_positions(db, demo.plan_id, USER, [placement]))
 
 
 # ---------------------------------------------------------------- one colour each

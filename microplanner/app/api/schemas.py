@@ -13,6 +13,7 @@ from app.services.export.hcm_export import HcmExport
 from app.services.export.hcm_targets import PlanVillage
 from app.services.issues.commands import Decision
 from app.services.mapping.queries import MappingView, SheetMappingView
+from app.services.planning.last_places import EarlierPlace
 from app.services.planning.queries import PlaceDetail, PlaceRow, RateRow
 from app.services.upload.queries import FileView
 
@@ -119,6 +120,17 @@ class DecideIssue(BaseModel):
 
     def own_values(self) -> dict[str, Any]:
         return self.edit.model_dump(exclude_none=True) if self.edit else {}
+
+
+class DecideAll(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    rule: str = Field(min_length=1, max_length=CODE_MAX, pattern=CODE_PATTERN, examples=["last_site_place"])
+    decision: Literal["accepted", "rejected"]  # own values need an own look
+    note: str | None = Field(default=None, max_length=NOTE_MAX)
+
+
+class DecidedOut(BaseModel):
+    decided: int
 
 
 class SheetOut(_FromRow):
@@ -488,6 +500,35 @@ class MoveSettlement(BaseModel):
     model_config = ConfigDict(extra="forbid")
     served_by_id: Id
     reason: Reason = Field(examples=["Closer to this site"])
+
+
+class EarlierPlaceOut(BaseModel):
+    """A facility of HCM from an earlier campaign."""
+
+    code: str
+    name: str
+    type: str | None
+    is_permanent: bool
+    health_area: str | None
+    boundary_code: str
+    village: str | None
+    latitude: float | None  # empty: only the village is known
+    longitude: float | None
+
+    @classmethod
+    def from_place(cls, place: EarlierPlace) -> Self:
+        latitude, longitude = place.point or (None, None)
+        return cls(
+            code=place.facility.code,
+            name=place.facility.name,
+            type=place.facility.kind,
+            is_permanent=place.facility.is_permanent,
+            health_area=place.area.name if place.area else None,
+            boundary_code=place.facility.boundary_code,
+            village=place.village.name if place.village else None,
+            latitude=latitude,
+            longitude=longitude,
+        )
 
 
 class SetPosition(BaseModel):

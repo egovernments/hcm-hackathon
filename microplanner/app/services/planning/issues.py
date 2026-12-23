@@ -23,6 +23,7 @@ from app.services.issues.commands import NOT_CALCULATED, NewIssue, raise_issue, 
 from app.services.issues.wording import finding_key, some
 from app.services.outside_data.checks import check_sources
 from app.services.planning.fields import LEVELS_WITH_NUMBERS, PlanFields
+from app.services.planning.last_places import close_answered
 from app.services.planning.positions import follow_villages
 from app.services.planning.rates import RateBook
 from app.services.planning.store import as_number
@@ -194,6 +195,7 @@ def check_numbers(session: Session, microplan_id: str, fields: PlanFields, rates
     sync_issues(session, microplan_id, found, rules=NUMBER_RULES)
     check_sources(session, microplan_id)
     follow_villages(session, microplan_id)
+    close_answered(session, microplan_id)
     check_buildings(session, microplan_id, rates)
 
 

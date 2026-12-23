@@ -133,10 +133,10 @@ def sync_issues(
     )
     if about is not None:
         stmt = stmt.where(Issue.evidence.contains(about))
-    _close(session, microplan_id, list(session.scalars(stmt)), note)
+    close_issues(session, microplan_id, list(session.scalars(stmt)), note)
 
 
-def _close(session: Session, microplan_id: str, issue_ids: list[str], note: str) -> None:
+def close_issues(session: Session, microplan_id: str, issue_ids: list[str], note: str) -> None:
     """The engine closes them itself. In bulk: one new rate can solve thousands of suggestions."""
     if not issue_ids:
         return

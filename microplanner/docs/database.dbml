@@ -255,7 +255,7 @@ Table building {
   reference_dataset_id text [not null, ref: > reference_dataset.id]
   point geometry(Point,4326) [not null]
   area_m2 numeric [not null]
-  confidence numeric(4,3) [not null, note: 'how sure Google is that it is a roof']
+  confidence numeric(4,3) [note: 'how sure the maker is that it is a roof; empty: not said (Microsoft)']
   shape_code text [note: 'the outline it is in, if any']
   status text [not null, note: 'covered | too_far | site_unknown | not_in_plan | outside_plan | gap | owner_unknown']
   location_id text [ref: > location.id, note: 'its village, if the plan has it']

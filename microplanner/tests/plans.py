@@ -253,6 +253,10 @@ class Plan:
         body = {"decision": decision, "note": note} | ({"edit": edit} if edit else {})
         return self.client.post(url, json=body, headers=ME)
 
+    def decide_all(self, rule: str, decision: str) -> Any:
+        body = {"rule": rule, "decision": decision}
+        return self.client.post(f"{self.url}/issues/decide-all", json=body, headers=ME)
+
     def suggest(
         self,
         sessions: sessionmaker[Session],

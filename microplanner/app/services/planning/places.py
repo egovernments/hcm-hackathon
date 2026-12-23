@@ -68,6 +68,16 @@ class Position:
     is_temporary: bool | None = None
 
 
+@dataclass(frozen=True)
+class Placement:
+    """One place that gets a position. ``issue_id``: the suggestion it comes from."""
+
+    location_id: str
+    position: Position
+    reason: str
+    issue_id: str | None = None
+
+
 def hcm_area(session: Session, microplan_id: str, boundaries: BoundarySource) -> Area:
     """HCM's part of the tree, to check a code with. Call it before the plan is locked: HCM can be slow."""
     plan = get_microplan(session, microplan_id)
@@ -169,20 +179,24 @@ def add_site(
     return site
 
 
-def set_position(
+def set_positions(
     session: Session,
     microplan_id: str,
     actor: Actor,
-    *,
-    location_id: str,
-    position: Position,
-    reason: str,
-    issue_id: str | None = None,
+    placements: Collection[Placement],
 ) -> None:
-    """Where a site or a village is. It wins over the files, and stays when the plan is built again."""
-    reason = need_reason(reason)
+    """Where sites and villages are. It wins over the files, and stays when the plan is built again."""
+    if not placements:
+        return
     change = _Change(session, microplan_id)
-    place = get_location(session, change.plan.id, location_id)
+    for placement in placements:
+        logged = _put(session, change.plan, actor, placement)
+    change.finish(logged.seq)
+
+
+def _put(session: Session, plan: Microplan, actor: Actor, placement: Placement) -> ChangeLog:
+    reason, position = need_reason(placement.reason), placement.position
+    place = get_location(session, plan.id, placement.location_id)
     if place.level not in LEVELS_WITH_NUMBERS:
         raise InvalidInputError("only a site or a village has a position")
     if position.is_temporary is not None and place.level is not LocationLevel.SITE:
@@ -193,17 +207,17 @@ def set_position(
     inside = position.located_in_id
     put_at(
         place,
-        village=get_location(session, change.plan.id, inside) if inside else None,
+        village=get_location(session, plan.id, inside) if inside else None,
         latitude=position.latitude,
         longitude=position.longitude,
     )
     if position.is_temporary is not None:
         place.is_temporary = position.is_temporary
     session.flush()
-    follow_villages(session, change.plan.id)
-    logged = record(
+    follow_villages(session, plan.id)
+    return record(
         session,
-        change.plan.id,
+        plan.id,
         actor,
         "set_position",
         target_table="location",
@@ -212,10 +226,9 @@ def set_position(
         before=before,
         after=_position_of(session, place),
         reason=reason,
-        issue_id=issue_id,
+        issue_id=placement.issue_id,
         payload={"name": place.name},
     )
-    change.finish(logged.seq)
 
 
 def move_settlement(

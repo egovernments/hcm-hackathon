@@ -598,7 +598,8 @@ class Building(Base):
     )
     point: Mapped[Any] = mapped_column(Geometry("POINT", srid=4326))
     area_m2: Mapped[float] = mapped_column(Numeric(asdecimal=False))
-    confidence: Mapped[float] = mapped_column(Numeric(4, 3, asdecimal=False))
+    # 0-1; empty: the maker of the data does not say (Microsoft)
+    confidence: Mapped[float | None] = mapped_column(Numeric(4, 3, asdecimal=False))
     shape_code: Mapped[str | None] = mapped_column(Text)  # the boundary whose outline it is in, if any
     # Worked out again after every change to the plan.
     status: Mapped[BuildingStatus] = mapped_column(text_enum(BuildingStatus, "status"))
