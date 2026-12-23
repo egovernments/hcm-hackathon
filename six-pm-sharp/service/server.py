@@ -21,7 +21,7 @@ TYPES = "/api/rules/types"
 MAX_BODY = 64 * 1024
 
 
-def make_handler(settings: Settings, rules: dict, days: Days = None, sessions: Sessions = None, campaigns: Campaigns = None, types=None):
+def make_handler(settings: Settings, rules: dict, days: Days = None, sessions: Sessions = None, campaigns: Campaigns = None, types=None, practice=None):
     mock_dir = settings.mock_dir.resolve()
     sessions = sessions or Sessions(allowed_roles=settings.login_roles)
     main_days = days
@@ -191,6 +191,26 @@ def make_handler(settings: Settings, rules: dict, days: Days = None, sessions: S
                 raise Refused(str(e), 400) from None
             raise Refused("not found", 404)
 
+        def _practice(self, method, rest):
+            """The practice campaign: pick the situations before Day 1 and for a day, start the next day, start again."""
+            if practice is None:
+                raise Refused("The practice campaign is not switched on.", 404)
+            if method == "GET" and not rest:
+                return dict(practice.view(), role=self._role())
+            if method != "POST":
+                raise Refused("not found", 404)
+            self._planner()
+            keys = self._body().get("situations")
+            if rest == "plan":
+                return practice.set_plan(keys)
+            if rest == "today":
+                return practice.set_today(keys)
+            if rest == "next":
+                return practice.next_day(keys)
+            if rest == "restart":
+                return practice.restart()
+            raise Refused("not found", 404)
+
         def _route(self, method, path, query):
             days, one = main_days, ONE.match(path)
             if one:  # another campaign than the main one
@@ -201,6 +221,8 @@ def make_handler(settings: Settings, rules: dict, days: Days = None, sessions: S
                 if campaigns is None:
                     raise Refused("not found", 404)
                 return dict(campaigns=campaigns.listing(with_figures=query.get("figures", ["1"])[0] != "0"))
+            elif path.rstrip("/") == "/api/practice" or path.startswith("/api/practice/"):
+                return self._practice(method, path.rstrip("/")[len("/api/practice"):].lstrip("/"))
             elif path.rstrip("/") == TYPES or path.startswith(TYPES + "/"):
                 return self._types(method, path.rstrip("/")[len(TYPES):].lstrip("/"))
             if days is not None and (method, path.rstrip("/")) == ("GET", "/api/campaign/summary"):
@@ -338,7 +360,15 @@ def build(settings: Settings) -> ThreadingHTTPServer:
         # A second made-up campaign of another type, so the rule sets by type can be seen without a database.
         nets = Days(store_for("sample-bednet"), rules, campaign=dict(key="sample-bednet", name="Sample bed net campaign", type="BEDNET"), types=types)
         campaigns.add("sample-bednet", nets, state="Sample", area="Sample ward", teams=6, first_day=None, last_day=None, checked=True)
+    practice = None
+    if settings.practice:
+        from .practice import Practice
+        practice = Practice()
+        pd = Days(store_for("practice"), rules, facts_for=practice.day_facts, today=1, known_days=practice.days, live_for=practice.live, allow_reset=True,
+                  campaign=dict(key="practice", name="Practice campaign", type="SMC"), hour_facts_for=practice.hour_facts, types=types, plan_for=practice.plan_info)
+        practice.attach(pd)
+        campaigns.add("practice", pd, state="Practice", area="Made-up data", teams=6, first_day=None, last_day=None, checked=False, practice=True)
     if settings.hourly_check and days.hour_facts_for is not None:
         from . import hourly
         hourly.start(days)
-    return ThreadingHTTPServer((settings.host, settings.port), make_handler(settings, rules, days, campaigns=campaigns, types=types))
+    return ThreadingHTTPServer((settings.host, settings.port), make_handler(settings, rules, days, campaigns=campaigns, types=types, practice=practice))

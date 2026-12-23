@@ -37,6 +37,7 @@ class Settings:
     campaigns_dir: Path = ROOT / "service" / "campaigns"  # more campaigns to offer beside the main one, one file each
     campaign_type: str = ""  # which prepared rule set the campaign gets; empty means: from the campaign file, else the default set
     hourly_check: bool = False  # run the hourly check for today in the background, on the hour
+    practice: bool = False  # adds the practice campaign on made-up data, for trying out situations day by day
     demo_reset: bool = False  # lets POST /reset clear a day on real data, for rehearsing the demo
     today: int = 2  # the campaign day the demo treats as today, when reading the shared database
     clickhouse_port: int = 443
@@ -96,6 +97,7 @@ def load(env=None) -> Settings:
         pg_sslmode=env.get("PGSSLMODE", "require"),
         today=int(env.get("TODAY", "2")),
         demo_reset=env.get("DEMO_RESET") == "1",
+        practice=env.get("PRACTICE_CAMPAIGN") == "1",
         campaign_type=env.get("CAMPAIGN_TYPE", "").strip().upper(),
         hourly_check=env.get("HOURLY_CHECK") == "1",
         hcm_url=env.get("HCM_URL", ""),
