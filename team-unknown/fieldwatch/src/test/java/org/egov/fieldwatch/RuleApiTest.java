@@ -230,7 +230,7 @@ class RuleApiTest {
     void aPreviewSaysWhatWouldChangeAndSavesNothing() throws Exception {
         ReflectionTestUtils.setField(day, "deliveries", null);
         fails(call("/rule/v1/_preview", rate(25, 10, "")), 503, "NOT_READY");
-        ReflectionTestUtils.invokeMethod(day, "load", threeBusyWorkers());
+        ReflectionTestUtils.invokeMethod(day, "load", threeBusyWorkers(), Instant.EPOCH);
         for (Finding f : rules.run(TestRules.real(RATE), day.context(day.now()))) findings.save(f, day.now());
         db.sql("UPDATE flag SET status = 'VALIDATED' WHERE worker_ref = 'W-0'").update();
         db.sql("UPDATE flag SET status = 'DISMISSED' WHERE worker_ref = 'W-1'").update();

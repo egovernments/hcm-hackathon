@@ -285,7 +285,10 @@ data:{"id":1042,"change":"updated","status":"IN_REVIEW","row_version":2}
 - If Kafka does not accept a message, it is tried again after 1, 5 and 15 minutes, then marked `FAILED`. `SENT` means Kafka accepted it.
   What happens after that is in the log of `egov-notification-mail`.
 - Retries use real time, everything else campaign time.
-- To see escalation, set `FIELDWATCH_REPLAY_SPEED`, for example 600 for ten campaign minutes a second. At 0 the clock stands still.
+- Once the campaign day is over the clock goes on in real time, so a flag that nobody opens moves up after its real 30 minutes or 4 hours.
+  After a restart it goes on from the last entry of the audit trail. `FIELDWATCH_TUNING_ENGINE_CLOCK_GOES_ON=false` holds it.
+- To see escalation faster, set `FIELDWATCH_REPLAY_SPEED`, for example 600 for ten campaign minutes a second, or shorter waiting times:
+  `FIELDWATCH_TUNING_REVIEW_HIGH`, `_MEDIUM`, `_HIGH_CLOSE` and `_MEDIUM_CLOSE_DAYS`.
 
 ### Daily summary
 
@@ -303,7 +306,7 @@ summary or escalated are named first. It has counts, rule titles and the reader'
 - An engine takes a summary in the table `summary_mail` before it sends it, so a restart or two engines at once do not send it twice. If an engine stops halfway, the
   summary is tried again after a minute.
 - After its time it may go out up to 6 hours late. If that passes too, the next one covers its flags.
-- It follows the campaign clock, which stands still while `FIELDWATCH_REPLAY_SPEED=0`. Then only the last summary of the replay goes out, once.
+- It follows the campaign clock, which goes on in real time once the campaign day is over.
 
 To try it on a laptop, start a Kafka, the released `egov-notification-mail` image and a test inbox such as Mailpit. Then start
 the engine with `SPRING_KAFKA_BOOTSTRAP_SERVERS` set to that Kafka.

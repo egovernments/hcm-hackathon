@@ -68,7 +68,7 @@ public final class MadeUpCampaign {
     public static List<Finding> run(ApplicationContext app, LocalDate date, String campaign, List<Delivery> deliveries) {
         CampaignDay day = app.getBean(CampaignDay.class);
         RuleBook book = app.getBean(RuleBook.class);
-        day.load(deliveries);
+        day.load(deliveries, null);
         List<Finding> found = new ArrayList<>();
         for (Rule rule : book.enabled()) {
             if (FROM_DELIVERIES.contains(rule.signal())) found.addAll(book.run(rule, new RunContext(day.arrivedBy(day.now()), campaign, day.now(), date, ZONE)));

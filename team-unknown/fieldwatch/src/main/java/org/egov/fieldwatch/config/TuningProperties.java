@@ -33,8 +33,9 @@ public record TuningProperties(Hcm hcm, Engine engine, Stock stock, Sync sync, V
     /**
      * @param retryAfterFailure wait before loading the day again after a failed run
      * @param replayLength      the replay runs this long from the start of the campaign day, so late records still arrive
+     * @param clockGoesOn       after the replay the clock goes on in real time, so that review deadlines pass
      */
-    public record Engine(Duration retryAfterFailure, Duration replayLength) {}
+    public record Engine(Duration retryAfterFailure, Duration replayLength, boolean clockGoesOn) {}
 
     /**
      * @param lookbackDays     days before the campaign day from which stock movements are read
