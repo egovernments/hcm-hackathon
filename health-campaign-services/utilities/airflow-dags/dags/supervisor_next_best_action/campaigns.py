@@ -35,6 +35,7 @@ def pick(files: list[tuple[str, dict]], now_utc: dt.datetime, want: str | None =
          lead_minutes: int = 120, saved=lambda number, day: False) -> tuple[list[dict], list[str]]:
     """files: (path, campaign file JSON). saved(number, day) -> True when that day's list is saved.
     Returns the campaigns to run and one line per campaign left out, saying why."""
+    want, day_asked = (want or "").strip(), (day_asked or "").strip()   # typed by hand: a pasted space is not an error
     manual = bool(want or day_asked)
     out, skipped, seen = [], [], []
     for path, data in files:

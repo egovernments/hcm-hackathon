@@ -60,6 +60,13 @@ def test_a_manual_run_skips_the_window_but_never_reruns_a_saved_day():
     assert [(c["campaign_number"], c["campaign_day"]) for c in out] == [("LAGOS", 2), ("OTHER", 2)]
 
 
+def test_spaces_around_a_manual_request_are_ignored():
+    files = [camp("LAGOS"), camp("OTHER")]
+    out, _ = campaigns.pick(files, at("03:00"), want=" LAGOS ", day_asked=" 2026-12-21")
+    assert [(c["campaign_number"], c["day"]) for c in out] == [("LAGOS", "2026-12-21")]
+    assert campaigns.pick(files, at("03:00"), want=" ", day_asked=" ")[0] == []   # only spaces: a scheduled run
+
+
 def test_a_campaign_without_a_time_zone_is_taken_as_utc(monkeypatch):
     path, data = camp("NOZONE")
     del data["timeZone"]
