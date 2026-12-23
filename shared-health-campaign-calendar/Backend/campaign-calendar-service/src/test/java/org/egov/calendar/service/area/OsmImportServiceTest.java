@@ -140,6 +140,18 @@ class OsmImportServiceTest {
         assertThat(parsed.get(0).parentId()).isEqualTo(1L);
     }
 
+    @Test
+    void osmNamesAreTidiedAsPeopleWriteThem() {
+        Map<Integer, String> levels = Map.of(1, "Country", 2, "Province", 3, "District");
+        assertThat(OsmImportService.tidy(List.of("Sierra Leone", "Southern Province, Sierra Leone", "Bo District"), levels))
+                .containsExactly("Sierra Leone", "Southern Province", "Bo");
+        assertThat(OsmImportService.tidy(List.of("Sierra Leone", "Western Area", "Western Area Urban"), levels))
+                .containsExactly("Sierra Leone", "Western Area", "Western Area Urban");
+        // only at a level named District
+        assertThat(OsmImportService.tidy(List.of("India", "Maharashtra", "Akola District"), Map.of(2, "State", 3, "LGA")))
+                .containsExactly("India", "Maharashtra", "Akola District");
+    }
+
     private static java.util.function.Function<org.egov.calendar.web.models.AreaFetchResult.LevelCount, String> AreaFetchResult_name() {
         return org.egov.calendar.web.models.AreaFetchResult.LevelCount::getName;
     }

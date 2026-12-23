@@ -63,6 +63,7 @@ public final class ErrorCodes {
     public static final String INVALID_PROGRAMS = "INVALID_PROGRAMS";
     public static final String CONNECTOR_SIGN_IN_FAILED = "CONNECTOR_SIGN_IN_FAILED";
     public static final String CONNECTOR_UNREACHABLE = "CONNECTOR_UNREACHABLE";
+    public static final String CONNECTOR_NO_ACCESS = "CONNECTOR_NO_ACCESS";
     public static final String NO_EVENTS = "NO_EVENTS";
     public static final String INVALID_AREA_MATCH = "INVALID_AREA_MATCH";
     public static final String INVALID_COUNTRY_CODE = "INVALID_COUNTRY_CODE";

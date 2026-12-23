@@ -195,7 +195,17 @@ public class ConnectorService {
             start = day(choice.getStartDate(), zone).atStartOfDay(zone).toInstant().toEpochMilli();
             end = day(choice.getEndDate(), zone).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1;
         } else {
-            var days = dhis2.eventDays(base, auth, p.id(), from, to);
+            java.util.Optional<Dhis2Client.EventDays> days;
+            try {
+                days = dhis2.eventDays(base, auth, p.id(), from, to);
+            } catch (CustomException e) {
+                if (!e.getErrors().containsKey(ErrorCodes.CONNECTOR_NO_ACCESS)) {
+                    throw e;
+                }
+                // DHIS2 lists the program but does not let this user read its events: skip it, keep the others
+                return b.action(Action.FAILED).errors(List.of(error(ErrorCodes.CONNECTOR_NO_ACCESS,
+                        "This DHIS2 user may not read this program's events, so its dates are not known"))).build();
+            }
             if (days.isPresent()) {
                 start = days.get().first().atStartOfDay(zone).toInstant().toEpochMilli();
                 end = days.get().last().plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1;
