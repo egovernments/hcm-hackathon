@@ -631,3 +631,36 @@ test("pointing at a unit strengthens its own lines and the lines that carry its 
   assert.equal(logic.linkKind(fromHub, "left", "HF_ALDER", "V02", PICTURE), "onward");
   assert.equal(logic.linkKind(fromHub, "left", "HF_ALDER", "V03", PICTURE), "");
 });
+
+test("the map menu lists maps that open first and the ones that did not last, with a reason", () => {
+  const menu = logic.mapMenu(["A_EMPTY", "ADMIN", "ROADS"], [{ name: "A_EMPTY", status: 404 }]);
+  assert.deepEqual(menu.usable, ["ADMIN", "ROADS"]);
+  assert.deepEqual(menu.entries, [
+    { value: "ADMIN", label: "ADMIN", unavailable: false },
+    { value: "ROADS", label: "ROADS", unavailable: false },
+    { value: "A_EMPTY", label: "A_EMPTY (unavailable: it has no areas)", unavailable: true },
+  ]);
+  assert.equal(menu.message, "");
+  const named = logic.mapMenu(["H"], [], (map) => `${map} map`);
+  assert.deepEqual(named.entries, [{ value: "H", label: "H map", unavailable: false }]);
+});
+
+test("each reason a map did not open is said in a few plain words", () => {
+  assert.equal(logic.mapProblem(404), "it has no areas");
+  assert.equal(logic.mapProblem(401), "your sign-in cannot open it");
+  assert.equal(logic.mapProblem(403), "your sign-in cannot open it");
+  assert.equal(logic.mapProblem(422), "it is too large to open");
+  assert.equal(logic.mapProblem(502), "it could not be opened just now");
+  assert.equal(logic.mapProblem(0), "it could not be opened just now");
+  for (const status of [404, 401, 422, 502]) assert.doesNotMatch(logic.mapProblem(status), /\d/);
+});
+
+test("when no map opens the page says so plainly and says what to do", () => {
+  const none = logic.mapMenu(["A", "B"], [{ name: "A", status: 404 }, { name: "B", status: 502 }]);
+  assert.deepEqual(none.usable, []);
+  assert.equal(none.entries.every((entry) => entry.unavailable), true);
+  assert.equal(none.message, "None of this tenant's 2 maps could be opened. Choose another tenant, or try again in a moment.");
+  const refused = logic.mapMenu(["A"], [{ name: "A", status: 401 }]);
+  assert.equal(refused.message, "None of this tenant's 1 map could be opened. Your sign-in does not allow it: sign in again, or ask for access.");
+  assert.equal(logic.mapMenu([], []).message, ""); // no maps listed at all is a different case
+});

@@ -643,3 +643,35 @@ export function waitingNote(seconds, byRecords) {
 // What a page says before the first request to a tenant that is an imported copy.
 export const COPIED_NOTE =
   "This tenant's two maps share no names and have no shapes, so answers here come from where records were filed. That can take up to a minute. Counts only are read.";
+
+// ---------- the maps of a tenant ----------
+
+// Why a map did not open, in a few words for the menu.
+export function mapProblem(status) {
+  if (status === 404) return "it has no areas";
+  if (status === 401 || status === 403) return "your sign-in cannot open it";
+  if (status === 422) return "it is too large to open";
+  return "it could not be opened just now";
+}
+
+// The menu of a tenant's maps after trying them in order: the ones that may open first, in
+// their order, then the ones that did not, marked unavailable with the reason. `failed` is
+// the maps tried before one opened, each with the status it failed with.
+export function mapMenu(maps, failed, nameOf = (map) => map) {
+  const down = new Map(failed.map((item) => [item.name, item.status]));
+  const usable = maps.filter((map) => !down.has(map));
+  const entries = [
+    ...usable.map((map) => ({ value: map, label: nameOf(map), unavailable: false })),
+    ...maps
+      .filter((map) => down.has(map))
+      .map((map) => ({ value: map, label: `${nameOf(map)} (unavailable: ${mapProblem(down.get(map))})`, unavailable: true })),
+  ];
+  let message = "";
+  if (maps.length && !usable.length) {
+    message = `None of this tenant's ${plural(maps.length, "map")} could be opened. ` +
+      (failed.every((item) => item.status === 401 || item.status === 403)
+        ? "Your sign-in does not allow it: sign in again, or ask for access."
+        : "Choose another tenant, or try again in a moment.");
+  }
+  return { usable, entries, message };
+}

@@ -2,9 +2,9 @@
 // Each chosen area is a chip with its own colour and pattern. The question being asked
 // decides how many areas are needed and what the button does.
 
-import { call } from "./api.js";
+import { Problem, call } from "./api.js";
 import { byId, clear, el, swatch } from "./dom.js";
-import { areaName, levelName, plural, treeName } from "./logic.js";
+import { areaName, levelName, mapMenu, plural, treeName } from "./logic.js";
 import { choose, isChosen, leafLevel, onChange, setTool, state, unchoose } from "./state.js";
 
 let tree = null;
@@ -234,19 +234,44 @@ export async function startChooser(trees) {
   clear(byId("rows"));
   clear(byId("crumbs"));
   byId("rows-note").textContent = "";
+  // Try the maps in order and open on the first that works: a tenant can list a map that
+  // has no areas, or one this sign-in may not read, and the page must not open on that.
+  const failed = [];
+  let opened = null;
+  for (const name of trees) {
+    try {
+      opened = await call("/browse", { tenantId: state.tenant.id, hierarchyType: name, limit: 100 });
+      tree = name;
+      break;
+    } catch (error) {
+      failed.push({ name, status: error instanceof Problem ? error.status : 500 });
+    }
+  }
+  const menu = mapMenu(trees, failed, (name) => treeName(state.names, name));
+  state.trees = menu.usable;
   const select = clear(byId("tree"));
   const target = clear(byId("target-tree"));
-  trees.forEach((name) => {
-    select.append(el("option", { text: treeName(state.names, name), attributes: { value: name } }));
-    target.append(el("option", { text: treeName(state.names, name), attributes: { value: name } }));
+  menu.entries.forEach((entry) => {
+    const option = el("option", { text: entry.label, attributes: { value: entry.value } });
+    option.disabled = entry.unavailable;
+    select.append(option);
+    if (!entry.unavailable) target.append(el("option", { text: entry.label, attributes: { value: entry.value } }));
   });
-  if (trees[1]) target.value = trees[1];
   byId("typed").hidden = trees.length > 0;
   selectTool("compare");
   selectTab(0, false);
   drawChips();
   drawCampaigns();
-  if (!trees.length) return;
-  tree = trees[0];
-  await Promise.all([show(null), fillTargetLevels()]);
+  if (!opened) {
+    byId("rows-note").textContent = menu.message;
+    return;
+  }
+  select.value = tree;
+  if (menu.usable[1]) target.value = menu.usable[1];
+  page = opened;
+  parent = page.parent;
+  state.levels[tree] = page.levels;
+  drawCrumbs();
+  drawRows();
+  await fillTargetLevels();
 }
