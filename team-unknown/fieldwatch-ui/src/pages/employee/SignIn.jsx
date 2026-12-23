@@ -123,10 +123,10 @@ function PasswordForm({ login, onSubmit }) {
   };
   return (
     <form className="fw-signin-form" onSubmit={submit}>
-      <Field label="User ID">
+      <Field label="User ID" required>
         {(props) => <input {...props} className="fw-input" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={64} required value={userId} onChange={(e) => setUserId(e.target.value)} />}
       </Field>
-      <Field label="Password">
+      <Field label="Password" required>
         {(props) => (
           <span className="fw-password">
             <input {...props} className="fw-input" type={shown ? "text" : "password"} autoComplete="current-password" autoCapitalize="none" spellCheck={false} maxLength={200} required value={password} onChange={(e) => setPassword(e.target.value)} />

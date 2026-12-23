@@ -32,7 +32,7 @@ function Suggestion({ s, onDecide, busy, aiUsed }) {
       <p>{s.reason}</p>
       <p className="fw-small fw-muted">{s.source === "AI" ? "Chosen and explained by AI, which can be wrong. The numbers below are counted by the engine."
         : aiUsed ? "Counted and worded by the engine. The AI did not pick it, or its reason was not usable." : "Counted by the engine, without AI."}</p>
-      <Field label={s.kind === "NEW_RULE" ? "Flag above" : `Flag above (now ${s.limitNow})`}>
+      <Field label={s.kind === "NEW_RULE" ? "Flag above" : `Flag above (now ${s.limitNow})`} required>
         {(props) => (
           <select {...props} value={limit} onChange={(e) => setLimit(Number(e.target.value))}>
             {s.options.map((o) => <option key={o.limit} value={o.limit}>{o.limit}</option>)}

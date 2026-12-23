@@ -233,6 +233,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* ------------------------------------------------------------ forms */
 .fw-field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 14px; min-width: 0; }
 .fw-field > label, .fw-field > legend { font-weight: 500; font-size: 15px; }
+.fw-required { color: var(--fw-error); font-weight: 700; }
 .fw-field .hint { font-size: 13px; color: var(--fw-ink-2); }
 .fw-field .error-text { font-size: 14px; color: var(--fw-error); font-weight: 500; }
 .fw-field .warn-text { font-size: 14px; color: var(--fw-warn-ink); background: var(--fw-warn-bg); border-left: 4px solid var(--fw-warn-line); border-radius: 4px; padding: 6px 10px; }

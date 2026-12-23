@@ -2,7 +2,7 @@
 // comments as for one flag, with one difference: a large dismissal needs a look at the sample first.
 
 import { useState } from "react";
-import { Button, Choices, Field, Modal, Notice } from "./ui.jsx";
+import { Button, Choices, Field, Modal, Notice, Required } from "./ui.jsx";
 import { FORMS, withToday } from "./TransitionDialog.jsx";
 import { CommentCheckNotice, useCommentCheck } from "./CommentCheck.jsx";
 import { useCampaignToday } from "../hooks/fieldwatch/index.js";
@@ -103,7 +103,7 @@ export function GroupDialog({ group, action, count, sampleSize, needsSample, tz,
             <label className="fw-choice">
               <input type="checkbox" checked={checked} aria-invalid={!!errors.sample} aria-describedby={errors.sample ? "fw-sample-err" : undefined}
                 onChange={(e) => { setChecked(e.target.checked); setErrors((x) => ({ ...x, sample: undefined })); }} />
-              I looked at the {sampleSize} sample flags
+              <span>I looked at the {sampleSize} sample flags<Required /></span>
             </label>
             {errors.sample && <span className="error-text" id="fw-sample-err">{errors.sample}</span>}
           </div>

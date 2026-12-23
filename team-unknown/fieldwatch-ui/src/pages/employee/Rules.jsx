@@ -176,6 +176,7 @@ function RuleEditor({ rule, signal, preset, unitOf, onDone }) {
               label={`${METRIC_LABELS[c.metric] || c.metric}${subjectText(c)}, ${OPS[c.op] || c.op}`}
               hint={`${spec?.min ?? "–"} to ${spec?.max ?? "–"}${unit ? ` ${unit}` : ""}, now ${c.limit}`}
               error={errors[`when[${i}].limit`]}
+              required
             >
               {(p) => (
                 <input
@@ -216,7 +217,7 @@ function RuleEditor({ rule, signal, preset, unitOf, onDone }) {
             );
           }
           return (
-            <Field key={key} label={label} hint={`${spec.min} to ${spec.max}${unit ? ` ${unit}` : ""}, now ${rule.params[spec.name]}`} error={errors[key]}>
+            <Field key={key} label={label} hint={`${spec.min} to ${spec.max}${unit ? ` ${unit}` : ""}, now ${rule.params[spec.name]}`} error={errors[key]} required>
               {(p) => (
                 <input
                   {...p}
@@ -235,7 +236,7 @@ function RuleEditor({ rule, signal, preset, unitOf, onDone }) {
             </Field>
           );
         })}
-        <Field label="Severity" hint="Sets how fast people are alerted" error={errors.severity}>
+        <Field label="Severity" hint="Sets how fast people are alerted" error={errors.severity} required>
           {(p) => (
             <select
               {...p}
@@ -522,7 +523,7 @@ function DescribeDialog({ rules = [], unitOf, onUseDraft, onClose }) {
       }
     >
       <form id="fw-describe" onSubmit={submit} noValidate>
-        <Field label="What should change?" hint="For example: Flag more than 25 deliveries in 10 minutes." error={fieldError}>
+        <Field label="What should change?" hint="For example: Flag more than 25 deliveries in 10 minutes." error={fieldError} required>
           {(p) => <textarea {...p} className="fw-textarea" value={text} maxLength={500} onChange={(e) => setText(e.target.value)} />}
         </Field>
         {draft.error && !fieldError && <Notice tone={isCode(draft.error, "TOO_MANY_OPEN") ? "warn" : "error"}>{draft.error.message}</Notice>}

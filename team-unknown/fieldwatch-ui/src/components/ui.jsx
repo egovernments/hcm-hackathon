@@ -75,6 +75,14 @@ export function ErrorState({ error, onRetry }) {
   );
 }
 
+/** The * after the name of a field that must be filled. A screen reader says "required" instead. */
+export const Required = () => (
+  <>
+    <span className="fw-required" aria-hidden="true"> *</span>
+    <span className="fw-sr"> (required)</span>
+  </>
+);
+
 /**
  * Label, hint and error around one control. `children` gets the control's id.
  * `warning` ({ title, text, ai }) is advice that does not block saving; `ai` when Claude wrote it.
@@ -85,7 +93,7 @@ export function Field({ label, hint, error, warning, required, children }) {
     <div className={`fw-field ${error ? "invalid" : ""}`}>
       <label htmlFor={id}>
         {label}
-        {required && <span className="fw-muted"> (required)</span>}
+        {required && <Required />}
       </label>
       {hint && <span className="hint" id={`${id}-hint`}>{hint}</span>}
       {error && <span className="error-text" id={`${id}-err`}>{error}</span>}
@@ -111,7 +119,7 @@ export function Choices({ legend, name, options, value, onChange, error, require
     <fieldset className={`fw-field ${error ? "invalid" : ""}`} aria-describedby={error ? `${id}-err` : undefined}>
       <legend>
         {legend}
-        {required && <span className="fw-muted"> (required)</span>}
+        {required && <Required />}
         {detail?.tag && <> <AiTag title="The details about each reason, except Other, are written by Claude from the flag's numbers. Nobody has checked them." /></>}
       </legend>
       {hint && <span className="hint">{hint}</span>}
