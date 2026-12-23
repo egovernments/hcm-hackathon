@@ -11,10 +11,12 @@ import Anthropic from '@anthropic-ai/sdk';
 import type { VisitCapture, VisitResult } from '../../contracts';
 import { anthropicApiKey, brainModel } from './env';
 import { loadBrainConfig, type BrainTenantConfig } from './config';
-import { buildSystemPrompt, buildUserContent } from './prompt';
-import { MODEL_OUTPUT_SCHEMA, ParseError, parseModelOutput, type RawModelResult } from './schema';
+import { buildSystemPrompt, buildUserContent, cachedSystem } from './prompt';
+import { buildCompactSchema, parseCompactOutput } from './compact';
+import { ParseError, type RawModelResult } from './schema';
 import { safeFallbackResult, toVisitResult } from './rules';
 import { analyseLogDetail } from './log';
+import { reportTiming, type CallMeter } from './timing';
 
 let client: Anthropic | undefined;
 
@@ -34,12 +36,14 @@ export type ModelCall = (
   system: string,
   content: Anthropic.ContentBlockParam[],
   retryNote?: string,
+  meter?: CallMeter,
 ) => Promise<string>;
 
 async function callClaude(
   system: string,
   content: Anthropic.ContentBlockParam[],
   retryNote?: string,
+  meter: CallMeter = {},
 ): Promise<string> {
   const messages: Anthropic.MessageParam[] = [{ role: 'user', content }];
   if (retryNote) {
@@ -49,18 +53,36 @@ async function callClaude(
     });
   }
 
-  const response = await getClient().messages.create({
-    model: brainModel(),
+  const model = brainModel();
+  const sent = Date.now();
+  // Streamed only so the first token can be timed; the reply is still read
+  // whole, once, from the final message.
+  const stream = getClient().messages.stream({
+    model,
     max_tokens: 4096,
     // The readback must land while the worker is still walking; low effort
     // keeps the single call inside the latency budget.
     output_config: {
       effort: 'low',
-      format: { type: 'json_schema', schema: MODEL_OUTPUT_SCHEMA as unknown as Record<string, unknown> },
+      format: { type: 'json_schema', schema: buildCompactSchema(loadBrainConfig()) },
     },
-    system,
+    system: cachedSystem(system),
     messages,
   });
+
+  for await (const event of stream) {
+    if (event.type === 'content_block_start') {
+      meter.firstTokenMs ??= Date.now() - sent;
+    } else if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
+      meter.firstTextMs ??= Date.now() - sent;
+    }
+  }
+  const response = await stream.finalMessage();
+  meter.model = model;
+  meter.inputTokens = response.usage.input_tokens;
+  meter.cacheReadTokens = response.usage.cache_read_input_tokens ?? 0;
+  meter.cacheWriteTokens = response.usage.cache_creation_input_tokens ?? 0;
+  meter.outputTokens = response.usage.output_tokens;
 
   if (response.stop_reason === 'refusal') {
     throw Object.assign(new Error('model declined the request'), { code: 'MODEL_REFUSED' });
@@ -74,7 +96,7 @@ async function callClaude(
 
 /** Parse + sanity-check the model output; throws with a quotable reason. */
 export function validateRaw(text: string, config: BrainTenantConfig): RawModelResult {
-  const raw = parseModelOutput(text);
+  const raw = parseCompactOutput(text, config);
   if (!config.sopScenarios.some((s) => s.id === raw.scenario.id)) {
     throw new ParseError(
       `scenario.id "${raw.scenario.id}" is not one of: ${config.sopScenarios.map((s) => s.id).join(', ')}`,
@@ -89,9 +111,28 @@ export async function analyseVisitWithModel(
   previous: VisitResult | undefined,
   call: ModelCall = callClaude,
 ): Promise<VisitResult> {
+  const started = Date.now();
   const config = loadBrainConfig();
   const system = buildSystemPrompt(config);
+  const prepStarted = Date.now();
   const content = await buildUserContent(capture, config, previous);
+  const imagePrepMs = Date.now() - prepStarted;
+  const frames = content.filter((b) => b.type === 'image').length;
+  let callMs = 0;
+  let rulesMs = 0;
+  let attempts = 0;
+  let meter: CallMeter = {};
+  const report = (): void =>
+    reportTiming({
+      round: capture.round,
+      frames,
+      imagePrepMs,
+      callMs,
+      rulesMs,
+      totalMs: Date.now() - started,
+      attempts,
+      call: meter,
+    });
 
   // A missing key is operator misconfiguration, not a model failure: throw
   // before the retry loop rather than quietly answering with the fallback.
@@ -100,9 +141,14 @@ export async function analyseVisitWithModel(
   let lastError = '';
   for (let attempt = 0; attempt < 2; attempt++) {
     let text: string;
+    attempts += 1;
+    meter = {};
+    const callStarted = Date.now();
     try {
-      text = await call(system, content, attempt === 0 ? undefined : lastError);
+      text = await call(system, content, attempt === 0 ? undefined : lastError, meter);
+      callMs += Date.now() - callStarted;
     } catch (err) {
+      callMs += Date.now() - callStarted;
       // Network / API failure: a retry with the same inputs is still worth
       // one shot, then the safe result. The error may name the model or the
       // endpoint but never carries the key - the SDK does not echo it.
@@ -113,10 +159,15 @@ export async function analyseVisitWithModel(
       );
       continue;
     }
+    const rulesStarted = Date.now();
     try {
       const raw = validateRaw(text, config);
-      return toVisitResult(raw, capture, config, previous);
+      const result = toVisitResult(raw, capture, config, previous);
+      rulesMs += Date.now() - rulesStarted;
+      report();
+      return result;
     } catch (err) {
+      rulesMs += Date.now() - rulesStarted;
       lastError = err instanceof Error ? err.message : 'invalid output';
       const code = err instanceof ParseError ? err.code : 'INTERNAL';
       console.error(
@@ -125,5 +176,6 @@ export async function analyseVisitWithModel(
     }
   }
 
+  report();
   return safeFallbackResult(capture, config);
 }

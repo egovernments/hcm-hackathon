@@ -19,11 +19,13 @@ import type { VisitCapture, VisitResult } from '../../contracts';
 import { closeVisitStore, getVisit } from '../db/visits';
 import { createApp } from '../index';
 import { analyseVisitWithModel } from './analyse';
+import { buildCompactSchema, parseCompactOutput, toCompact } from './compact';
 import { loadBrainConfig } from './config';
 import { prepareFrames, sampleFrames } from './frames';
-import { buildSystemPrompt } from './prompt';
+import { buildSystemPrompt, cachedSystem } from './prompt';
 import { toVisitResult } from './rules';
 import { parseModelOutput, type RawModelResult } from './schema';
+import { setTimingSink, type RoundTiming } from './timing';
 
 const config = loadBrainConfig('kb');
 
@@ -631,7 +633,7 @@ test('invalid output is retried once, then the good answer is used', async () =>
   let calls = 0;
   const result = await analyseVisitWithModel(makeCapture(), undefined, async () => {
     calls += 1;
-    return calls === 1 ? 'not json at all' : JSON.stringify(makeRaw());
+    return calls === 1 ? 'not json at all' : JSON.stringify(toCompact(makeRaw()));
   });
   assert.equal(calls, 2);
   assert.equal(result.household.headName, 'Sunita Devi');
@@ -662,8 +664,8 @@ test('a rejected reply logs step, attempt and code, and nothing it said', async 
 });
 
 test('an unknown scenario id counts as invalid output', async () => {
-  const bad = JSON.stringify(makeRaw({ scenario: { id: 'bed_net_delivery', confidence: 0.9 } }));
-  const good = JSON.stringify(makeRaw());
+  const bad = JSON.stringify(toCompact(makeRaw({ scenario: { id: 'bed_net_delivery', confidence: 0.9 } })));
+  const good = JSON.stringify(toCompact(makeRaw()));
   let calls = 0;
   const result = await analyseVisitWithModel(makeCapture(), undefined, async () => {
     calls += 1;
@@ -671,4 +673,69 @@ test('an unknown scenario id counts as invalid output', async () => {
   });
   assert.equal(calls, 2);
   assert.equal(result.scenario.id, 'normal_delivery');
+});
+
+test('a round reports its timing split: numbers only, one report per round', async (t) => {
+  const seen: RoundTiming[] = [];
+  const previous = setTimingSink((timing) => seen.push(timing));
+  t.after(() => setTimingSink(previous));
+
+  const replies = ['not json', JSON.stringify(toCompact(makeRaw()))];
+  await analyseVisitWithModel(makeCapture(), undefined, async (_system, _content, _note, meter) => {
+    if (meter) meter.outputTokens = 7;
+    return replies.shift()!;
+  });
+
+  assert.equal(seen.length, 1);
+  const timing = seen[0]!;
+  assert.equal(timing.attempts, 2);
+  assert.equal(timing.round, 1);
+  assert.equal(timing.frames, 0);
+  assert.equal(timing.call.outputTokens, 7);
+  for (const ms of [timing.imagePrepMs, timing.callMs, timing.rulesMs, timing.totalMs]) {
+    assert.ok(Number.isFinite(ms) && ms >= 0);
+  }
+  assert.doesNotMatch(JSON.stringify(timing), /Sunita|Aarav|namaste/);
+});
+
+test('the system prompt is one cached block, identical from call to call', () => {
+  const first = buildSystemPrompt(loadBrainConfig('kb'));
+  const second = buildSystemPrompt(loadBrainConfig('kb'));
+  assert.equal(first, second);
+  assert.doesNotMatch(first, /\d{4}-\d{2}-\d{2}T/);
+  assert.deepEqual(cachedSystem(first), [
+    { type: 'text', text: first, cache_control: { type: 'ephemeral' } },
+  ]);
+});
+
+test('the compact answer expands to the same facts, with the product worked out from the age', () => {
+  const raw = makeRaw();
+  const back = parseCompactOutput(JSON.stringify(toCompact(raw)), config);
+  // The product due is never asked of the model: it comes from the age bands.
+  assert.deepEqual(back, { ...raw, delivery: [{ ...raw.delivery[0]!, product: 'SPAQ 2' }] });
+
+  const compact = toCompact(raw);
+  assert.equal('product' in compact.d[0]!, false);
+  compact.p[compact.d[0]!.i]!.a = 0.5;
+  const infant = parseCompactOutput(JSON.stringify(compact), config);
+  assert.equal(infant.delivery[0]!.product, 'SPAQ 1');
+});
+
+test('a compact answer with an unknown code is refused', () => {
+  const compact = toCompact(makeRaw());
+  (compact.sop[0] as { s: string }).s = 'x';
+  assert.throws(() => parseCompactOutput(JSON.stringify(compact), config), /sop\[0\]\.s/);
+  assert.throws(() => parseCompactOutput('{"p":[]}', config), /expected/);
+});
+
+test('the compact schema takes its ids from the config and holds no SOP wording', () => {
+  const schema = JSON.stringify(buildCompactSchema(config));
+  for (const scenario of config.sopScenarios) {
+    assert.ok(schema.includes(`"${scenario.id}"`));
+    for (const step of [...scenario.requiredActions, ...scenario.messages]) {
+      assert.ok(schema.includes(`"${step.id}"`));
+      assert.equal(schema.includes(step.spoken), false);
+    }
+  }
+  assert.equal(schema, JSON.stringify(buildCompactSchema(loadBrainConfig('kb'))));
 });

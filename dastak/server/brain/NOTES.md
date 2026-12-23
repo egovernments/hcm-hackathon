@@ -26,7 +26,9 @@ error message, not in a request dump.
 - `analyse.ts` — the one Claude call per round: structured output, hand
   validation on top, one retry, then a safe "say Dastak done again" result.
 - `prompt.ts` — system prompt + user content, built from the tenant config,
-  the SOP file and `config/speech-glossary.json` (`mishearings`).
+  the SOP file and `config/speech-glossary.json` (`mishearings`). The system
+  prompt is sent as one cached block (`cachedSystem`): keep anything that
+  changes per visit out of it, or every call pays full price again.
 - `frames.ts` — the frame budget, applied before the call: at most
   `frames.maxPerVisit` frames (evenly spaced, first and last always kept),
   each downscaled to `frames.longSidePx` on its long side (sharp). Both
@@ -53,6 +55,9 @@ error message, not in a request dump.
   Also loads the SOP scenarios from `config/sops/<sop>.json` (named by the
   tenant's `sop` key) — the tenant file's own `sopScenarios` array stays
   empty, kept only because the shared loader requires the key.
+- `timing.ts` — where a round's wait goes (image prep, Claude call with time
+  to first token, rule code): milliseconds and token counts only. Recorded
+  only when a sink is set; the eval sets one and prints the split.
 - `env.ts` — key + model. Model defaults to `claude-sonnet-5-6` per the build
   plan; override with `BRAIN_MODEL`. Verified live against the API.
 
@@ -84,9 +89,10 @@ Nothing runs standalone; S1's server imports `analyseVisit`. Needs
 - `npm run test:brain` — no API, no key. 40 tests, including the fever
   wording, the dosed sick child, the four-members-three-names replay and the confirm route's 422.
 - `npm run eval:brain` — H1–H11 plus `live01` against the real API, with the
-  frames in `fixtures/frames/` (git-ignored; copy them in first). Last run 23
-  Dec 2026, `claude-sonnet-5-6`: 13/13 scenarios and outcomes, fields and
-  names 100%, SOP misses 6/6, round 2 6/6, avg 7.5 s, max 11.4 s.
+  frames in `fixtures/frames/` (git-ignored; copy them in first). It prints
+  where each round's wait goes. Last run 23 Dec 2026, `claude-sonnet-5-6`,
+  cached prompt, 6 photos: 13/13 scenarios and outcomes, fields and names
+  100%, SOP misses 6/6, round 2 6/6, avg 7.3 to 7.6 s, max 11.5 to 12.5 s.
 - `fixtures/` — H1–H11 from `specs/smc-scenarios.md` and `live01` from the
   first live visit. Round 2 is sent as the whole transcript so far, as the
   phone does.
@@ -103,7 +109,14 @@ a phone. See `docs/reports/2026-12-23-brain-fixes.md`.
   was neither heard nor seen is recorded as the one due for the age.
 - A name the recogniser writes differently from the AI is treated as not said,
   and is asked for again.
-- Latency: max 11.4 s against the 8 s target (average is inside it).
+- Latency: about 6 s average, about 9 s worst (the four-child household)
+  against the 8 s target, after the compact answer. The wait is the Claude
+  call, about 1.2 s plus 5.5 ms per output token, thinking included; Sonnet
+  5.6 cannot run without thinking. See `docs/reports/2026-12-23-speed.md`.
+- A two-engine verify mode (fast Haiku 5.5 answer first, Sonnet 5.6 check at
+  confirm) was tried and failed the eval gate: the fast engine scored 11/13.
+  It is not in this code. It is parked as commit 1cd1f30 on `dastak-speed`, issue
+  #176, which lists what must be fixed before it is used.
 - The household-level `HcmOutcome` has no `absent`: an absent-only visit
   summarises as `closed` and the hcm layer writes Unable to Deliver: absent
   from the per-child line (see kb.json `_hcmOutcomesComment`).
