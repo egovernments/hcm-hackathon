@@ -6,9 +6,10 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { AiTag, Button, Notice, SeverityTag, StatusTag, useToast } from "./ui.jsx";
-import { KeyNumbers, noteText } from "./FlagParts.jsx";
+import { FlagComparison } from "./FlagComparison.jsx";
+import { noteText } from "./FlagParts.jsx";
 import { TransitionDialog } from "./TransitionDialog.jsx";
-import { ACTIONS, ACTION_ORDER, CONTEXT_FIELDS, FINAL_STATUSES, LEVELS, RULE_INFO, STATUS_ORDER, STATUS } from "../utils/constants.js";
+import { ACTIONS, ACTION_ORDER, CONTEXT_FIELDS, FINAL_STATUSES, LEVELS, STATUS_ORDER, STATUS } from "../utils/constants.js";
 import { areaShort, formatDateTime, formatHappened, timerFor } from "../utils/format.js";
 import { useTransition } from "../hooks/fieldwatch/index.js";
 import { ApiError, isCode } from "../services/errors.js";
@@ -168,12 +169,12 @@ function Explained({ text = "", measured, threshold }) {
   );
 }
 
-/** Why the flag was raised: the rule's words, which give the value and the limit, the other key numbers, and one innocent reason. */
+/** Why the flag was raised: the rule's words, which give the value and the limit, what the numbers are compared with, and one innocent reason. */
 export function FlagSummary({ flag }) {
   return (
     <div className="fw-flagcard">
       <p className="explain"><Explained text={flag.explanation} measured={flag.measured} threshold={flag.threshold} /></p>
-      <KeyNumbers evidence={flag.evidence} unit={flag.unit || RULE_INFO[flag.ruleId]?.unit} />
+      <FlagComparison flag={flag} />
       {flag.aiExplanation?.text && (
         <div className="ai-note" role="note" aria-label="AI Generated">
           <AiTag title="Made by AI from the flag's facts. The rule's sentence above raised the flag; you decide what to do." />

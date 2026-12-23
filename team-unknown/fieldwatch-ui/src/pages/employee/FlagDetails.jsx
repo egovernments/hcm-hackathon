@@ -5,6 +5,7 @@
 import { Link, useLocation, useParams } from "react-router-dom";
 import { Card, ErrorState, Loader, StatusTag } from "../../components/ui.jsx";
 import { FlagMeta, FlagSummary, NextStep, StepTrack } from "../../components/FlagCard.jsx";
+import { compareFlag } from "../../utils/compare.js";
 import { ActivityChart, Evidence, Trail } from "../../components/FlagParts.jsx";
 import { ContextForm } from "../../components/ContextForm.jsx";
 import { AreaMap } from "../../components/AreaMap.jsx";
@@ -35,7 +36,7 @@ function RuleDetails({ flag, tz }) {
     <details className="fw-card fw-more fw-rule-details">
       <summary><h2>Rule and details</h2></summary>
       <h3>What the rule looked at</h3>
-      <Evidence evidence={flag.evidence} tz={tz} />
+      <Evidence evidence={flag.evidence} tz={tz} above={compareFlag(flag).keys} />
       <h3>The rule</h3>
       <dl className="fw-facts">
         {facts.map(([label, value]) => (

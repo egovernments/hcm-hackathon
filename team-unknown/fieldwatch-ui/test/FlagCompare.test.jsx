@@ -2,56 +2,70 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
-import { ActivityChart, Evidence, KeyNumbers } from "../src/components/FlagParts.jsx";
+import { ActivityChart, Evidence } from "../src/components/FlagParts.jsx";
+import { FlagComparison } from "../src/components/FlagComparison.jsx";
+import { compareFlag } from "../src/utils/compare.js";
 import { FlagList } from "../src/components/FlagList.jsx";
 
 afterEach(cleanup);
 
-test("the numbers beside the sentence: stock, and the usual value nearby, only when the engine sends them, zero included", () => {
-  const numbers = (evidence, unit) => {
-    const { container } = render(<KeyNumbers evidence={evidence} unit={unit} />);
-    const out = [...container.querySelectorAll("dl > div")].map((d) => d.textContent);
-    cleanup();
-    return out;
-  };
-  expect(numbers(undefined)).toEqual([]);
-  expect(numbers({ deliveries: 21, others_usual: null })).toEqual([]);
-  expect(numbers({ others_usual: 0, others_compared: 6 }, "deliveries")).toEqual(["Usual nearby0"]);
-  expect(numbers({ others_usual: 4 }, "% of deliveries")).toEqual(["Usual nearby4%"]);
-  expect(numbers({ received_accepted: 0, given_out: 12, returned: 0, in_transit: 0 })).toEqual(["Received0", "Gave out12", "Returned0"]);
-  expect(numbers({ received_accepted: 200, given_out: 220, returned: 5, in_transit: 40 })).toContain("Sent, not yet accepted40");
-  render(<KeyNumbers evidence={{ others_usual: 3, others_compared: 6 }} />);
+const compared = (flag) => {
+  const c = compareFlag(flag);
+  return { ...c, rows: c.groups.flatMap((g) => g.rows).map((r) => [r.key, r.mine, r.other, r.tone, r.result]), parts: c.summary?.parts?.map((p) => [p.tone, p.value]) };
+};
+
+test("the measured value is compared with the limit, and with other workers only when the engine sends them, zero included", () => {
+  expect(compared({}).groups).toEqual([]);
+  const rate = { unit: "deliveries in 10 min", measured: 28, threshold: 20 };
+  expect(compared({ ...rate, evidence: { others_usual: null } }).rows).toEqual([["limit", "28", "Limit 20", "bad", "Over the limit"]]);
+  expect(compared(rate).summary).toMatchObject({ strong: "8 over the limit", rest: "· 28 measured, 20 allowed" });
+  expect(compared(rate).parts).toEqual([["ok", 20], ["bad", 8]]);
+  expect(compared({ ...rate, evidence: { others_usual: 0 } }).rows[1]).toEqual(["others_usual", "28", "0 is usual", "warn", "Above usual"]);
+  expect(compared({ unit: "% of deliveries far away", measured: 28.6, threshold: 3, evidence: { block_flagged_median_pct: 30 } })).toMatchObject({
+    summary: { strong: "25.6% over the limit" }, rows: [["limit", "28.6%", "Limit 3%", "bad", "Over the limit"], ["block_flagged_median_pct", "28.6%", "30% is typical", "ok", "Typical"]],
+  });
+  expect(compared({ measured: 3, threshold: 3 })).toMatchObject({ summary: null, rows: [["limit", "3", "Limit 3", "bad", "At the limit"]] });
+});
+
+test("stock out is compared with stock in, both ways, and with what could still explain the gap", () => {
+  const stock = (evidence) => compared({ evidence });
+  const more = stock({ received_accepted: 100, given_out: 90, returned: 30, in_transit: 0, gap_units: 20 });
+  expect(more.summary).toMatchObject({ strong: "20 of 120 units", rest: "went out without received stock to cover them" });
+  expect(more.parts).toEqual([["ok", 100], ["warn", 0], ["bad", 20]]);
+  expect(more.rows).toEqual([["units", "120", "100 received", "bad", "20 more"], ["in_transit", "None", "20 needed", "bad", "Does not explain it"]]);
+  expect(more.keys.has("gap_units")).toBe(true);
+  expect(stock({ received_accepted: 100, given_out: 120, in_transit: 5 })).toMatchObject({ parts: [["ok", 100], ["warn", 5], ["bad", 15]], rows: [{}, ["in_transit", "5", "20 needed", "warn", "Explains part"]].map((r, i) => (i ? r : expect.anything())) });
+  expect(stock({ received_accepted: 100, given_out: 120, in_transit: 80 }).rows[1].slice(3)).toEqual(["ok", "Explains it"]);
+  const missing = stock({ received_accepted: 100, given_out: 60, returned: 10, return_unconfirmed: 10, gap_units: 30 });
+  expect(missing.summary).toMatchObject({ strong: "30 of 100 units", rest: "received are not accounted for" });
+  expect(missing.parts).toEqual([["ok", 70], ["warn", 10], ["bad", 20]]);
+  expect(stock({ received_accepted: 0, given_out: 0 }).groups).toEqual([]);
+});
+
+test("the comparison is a table with words for each result, and says what usual means", () => {
+  render(<FlagComparison flag={{ workerRef: "W-1", unit: "deliveries in 10 min", measured: 28, threshold: 20, evidence: { others_usual: 30, others_compared: 6 } }} />);
+  expect(screen.getAllByRole("row").map((r) => [...r.children].map((c) => c.textContent))).toEqual([
+    ["Detail", "This worker", "Compared with", "Result"], ["Deliveries in 10 min", "28", "Limit 20", "✕Over the limit"], ["Other workers nearby", "28", "30 is usual", "✓Usual"]]);
+  expect(screen.getByText("1 of 2 as expected")).toBeTruthy();
   expect(screen.getByText(/middle value of 6 other workers/)).toBeTruthy();
 });
 
-test("the details keep one order, gather what is zero or No, and repeat nothing from the top", () => {
+test("the details keep one order, say in words which stock is zero, leave out what says nothing, and repeat nothing from the top", () => {
   const evidence = {
     product: "P-1", rejected: 0, returned: 25, gap_units: 12, given_out: 79, in_transit: 87, never_issued: false, last_given_at: "2030-01-02T08:00:00Z",
     last_issue_at: "2030-01-01T08:00:00Z", received_accepted: 92, in_transit_covers_gap: true, beneficiary_name: "Made-up",
   };
-  const { container, rerender } = render(<Evidence evidence={evidence} tz="UTC" />);
-  expect([...container.querySelectorAll("dt")].map((d) => d.textContent)).toEqual(["Units unaccounted for", "Last stock sent to the worker", "Last given out"]);
+  const { container, rerender } = render(<Evidence evidence={evidence} tz="UTC" above={compareFlag({ evidence }).keys} />);
+  expect([...container.querySelectorAll("dt")].map((d) => d.textContent)).toEqual(["Last stock sent to the worker", "Last given out"]);
   expect(container.textContent).not.toContain("P-1");
-  expect(screen.getByText(/^Zero, “No” or empty:/).textContent).toBe("Zero, “No” or empty: Refused by the worker · Never issued this product");
+  expect(screen.getByText("No stock was refused by the worker.")).toBeTruthy();
   expect(screen.getByText(/^1 item not shown/)).toBeTruthy();
   expect(container.textContent).not.toContain("Made-up");
-  rerender(<KeyNumbers evidence={evidence} />);
-  expect(screen.getByText("The stock not yet accepted would cover the gap.")).toBeTruthy();
-  rerender(<KeyNumbers evidence={{ ...evidence, in_transit_covers_gap: false }} />);
-  expect(screen.queryByText(/would cover the gap/)).toBeNull();
+  rerender(<Evidence evidence={{ in_transit: 0, rejected: 0, return_unconfirmed: 0, never_issued: false, in_transit_covers_gap: false, last_issue_at: null, later_accepted_same_product: false, open_returns: 0 }} tz="UTC" />);
+  expect(screen.getByText("No stock is waiting to be accepted, was refused by the worker, or is in a return the store has not confirmed.")).toBeTruthy();
+  expect([...container.querySelectorAll(".fw-facts > div")].map((d) => d.textContent)).toEqual(["Returns to the store not confirmed0", "Later accepted the same productNo"]);
   rerender(<Evidence evidence={{}} tz="UTC" />);
   expect(screen.getByText("No evidence recorded.")).toBeTruthy();
-});
-
-test("the stock bars share one scale, and the gap is put in words both ways", () => {
-  const { container, rerender } = render(<KeyNumbers evidence={{ received_accepted: 100, given_out: 90, returned: 30, in_transit: 100, gap_units: 20 }} />);
-  expect([...container.querySelectorAll(".fw-stock .part")].map((p) => [p.title, p.style.width])).toEqual(
-    [["Received: 100", "50%"], ["Sent, not yet accepted: 100", "50%"], ["Gave out: 90", "45%"], ["Returned: 30", "15%"]]);
-  expect(container.querySelector(".gap").textContent).toContain("20 more went out than the 100 received.");
-  rerender(<KeyNumbers evidence={{ received_accepted: 100, given_out: 60, returned: 10, in_transit: 0, gap_units: 30 }} />);
-  expect(container.querySelector(".gap").textContent).toContain("30 of the 100 received are not accounted for.");
-  rerender(<KeyNumbers evidence={{ received_accepted: 0, given_out: 0 }} />);
-  expect(container.querySelector(".fw-stock")).toBeNull();
 });
 
 test("the day has the usual line, its legend and its table column only with usual hours", () => {

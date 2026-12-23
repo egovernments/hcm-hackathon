@@ -482,33 +482,35 @@ button.fw-counter[aria-pressed="true"] { background: var(--fw-info-bg); box-shad
 .fw-steps li.stopped { color: var(--fw-ink); font-weight: 700; }
 .fw-steps li.stopped .mark { background: var(--fw-ink-2); color: #fff; }
 
-/* numbers beside the rule's sentence */
-.fw-keynums {
-  /* One colour for each number, the same in its tile and its bar. Checked for contrast and colour-blind readers. */
-  --k-in: #1b64be; --k-wait: #0f9d8a; --k-given: #d9661f; --k-back: #7a5bd0;
-  margin: 14px 0 0;
-}
-.fw-keynums dl { margin: 0; display: flex; flex-wrap: wrap; gap: 10px; }
-.fw-keynums dl > div { --k: var(--fw-seq-550); flex: 0 1 auto; min-width: 104px; padding: 8px 14px 8px 12px; border-left: 4px solid var(--k); border-radius: var(--fw-radius); background: color-mix(in srgb, var(--k) 9%, #fff); }
-.fw-keynums .received_accepted { --k: var(--k-in); }
-.fw-keynums .in_transit { --k: var(--k-wait); }
-.fw-keynums .given_out { --k: var(--k-given); }
-.fw-keynums .returned { --k: var(--k-back); }
-.fw-keynums dt { font-size: 13px; color: var(--fw-ink-2); }
-.fw-keynums dd { margin: 0; font-size: 22px; line-height: 28px; font-weight: 700; }
-.fw-keynums p { margin: 8px 0 0; }
-.fw-keynums .gap, .fw-keynums .covered { display: flex; gap: 8px; align-items: baseline; font-size: 15px; }
-.fw-keynums .gap { margin-top: 10px; }
-.fw-keynums .gap > :first-child { color: var(--fw-sev-high); font-size: 12px; }
-.fw-keynums .covered { padding: 6px 10px; border-radius: var(--fw-radius); background: var(--fw-success-bg); }
-.fw-keynums .covered > :first-child { color: var(--fw-success); font-weight: 700; }
-.fw-stock { margin-top: 14px; display: grid; gap: 6px; font-size: 13px; color: var(--fw-ink-2); }
-.fw-stock .row { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 10px; align-items: center; }
-.fw-stock .track { position: relative; display: flex; height: 18px; }
-.fw-stock .part { background: var(--k); border-right: 2px solid #fff; }
-.fw-stock .part:nth-last-child(2) { border-right: 0; border-radius: 0 4px 4px 0; }
-.fw-stock .part.in_transit { background: repeating-linear-gradient(135deg, var(--k) 0 5px, color-mix(in srgb, var(--k) 45%, #fff) 5px 9px); } /* not in hand yet */
-.fw-stock i { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--fw-ink); }
+/* the flag's numbers beside what they are compared with */
+.fw-cmp { --ok: var(--fw-success); --warn: #b47d00; --bad: var(--fw-error); margin-top: 16px; font-size: 14px; line-height: 20px; }
+.fw-cmp .ok { --tone: var(--ok); --tint: #f5fcf8; --pill: var(--fw-success-bg); --ink: var(--fw-success); }
+.fw-cmp .warn { --tone: var(--warn); --tint: #fffaeb; --pill: var(--fw-warn-bg); --ink: var(--fw-warn-ink); }
+.fw-cmp .bad { --tone: var(--bad); --tint: #fff7f5; --pill: var(--fw-error-bg); --ink: var(--fw-error); }
+.fw-cmp-sum { padding: 12px 16px; border: 1px solid var(--fw-line); border-radius: var(--fw-radius); background: var(--fw-surface-2); }
+.fw-cmp-sum p { margin: 0 0 8px; font-size: 16px; line-height: 22px; }
+.fw-cmp-sum p b { color: var(--fw-header); }
+.fw-cmp-sum .bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; }
+.fw-cmp-sum .bar span { flex: 0 0 3px; background: var(--tone); }
+.fw-cmp-sum ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; }
+.fw-cmp-sum li { display: flex; align-items: center; gap: 6px; }
+.fw-cmp-sum li i { flex: none; width: 10px; height: 10px; border-radius: 2px; background: var(--tone); }
+.fw-cmp section { margin-top: 18px; }
+.fw-cmp header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 6px; }
+.fw-cmp header h3 { margin: 0; font-size: 16px; }
+.fw-cmp header span { font-size: 13px; color: var(--fw-ink-2); }
+.fw-cmp section > p { margin: 6px 0 0; }
+.fw-cmp table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.fw-cmp th, .fw-cmp td { padding: 10px 12px; border: 1px solid var(--fw-line); text-align: left; vertical-align: middle; overflow-wrap: break-word; }
+.fw-cmp thead th { background: var(--fw-head); color: var(--fw-header); font-weight: 700; }
+.fw-cmp thead th:first-child { width: 31%; }
+.fw-cmp thead th:last-child { width: 27%; }
+.fw-cmp tbody th { font-weight: 400; color: var(--fw-ink-2); box-shadow: inset 4px 0 0 var(--tone); padding-left: 16px; }
+.fw-cmp tbody td { font-weight: 500; }
+.fw-cmp tbody td:not(:last-child) { background: var(--tint); }
+.fw-cmp td small { display: block; font-size: 12px; line-height: 16px; font-weight: 400; color: var(--fw-ink-2); }
+.fw-cmp .result { display: inline-flex; align-items: baseline; gap: 6px; padding: 3px 10px; border-radius: 12px; background: var(--pill); color: var(--ink); font-size: 13px; line-height: 18px; font-weight: 700; }
+.fw-cmp .result i { font-style: normal; }
 
 /* trail */
 .fw-trail { list-style: none; margin: 0; padding: 0; font-size: 14px; line-height: 20px; }
@@ -735,6 +737,9 @@ button.fw-counter[aria-pressed="true"] { background: var(--fw-info-bg); box-shad
   .fw-detail .fw-card.fw-lead { order: 0; }
   .fw-flagcard .explain { font-size: 18px; line-height: 26px; }
   .fw-steps { gap: 4px; }
+  .fw-cmp th, .fw-cmp td { padding: 8px 6px; font-size: 13px; }
+  .fw-cmp tbody th { padding-left: 10px; }
+  .fw-cmp .result { padding: 3px 7px; font-size: 12px; gap: 4px; }
   .fw-steps li, .fw-steps li:last-child { flex: 1; flex-direction: column; gap: 4px; font-size: 12px; line-height: 16px; text-align: center; }
   .fw-steps li:not(:last-child)::after { display: none; }
   .fw-areas { padding: 10px 14px; }
@@ -771,7 +776,7 @@ button.fw-counter[aria-pressed="true"] { background: var(--fw-info-bg); box-shad
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
 @media (forced-colors: active) {
-  .fw-stock .part, .fw-stock i { forced-color-adjust: none; }
+  .fw-cmp-sum .bar span, .fw-cmp-sum li i { forced-color-adjust: none; }
   .fw-chart .bar, .fw-hbar .track span, .fw-replay-progress .track span { background: CanvasText; fill: CanvasText; }
   .fw-steps li.done, .fw-steps li.current { forced-color-adjust: none; }
 }

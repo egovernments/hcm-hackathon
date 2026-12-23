@@ -3,99 +3,32 @@ import { ACTORS, CONTEXT_FIELDS, REASONS, STATUS, TRAIL_ACTION, CONTACT, ACTION_
 import { fillHours, formatDateTime, formatEvidence, formatDate, formatNumber, plural, safeEvidence } from "../utils/format.js";
 import { Button } from "./ui.jsx";
 
-/** The evidence shown right under the rule's sentence, which the details then leave out: [key, label, value]. */
-function keyNumbers(evidence) {
-  const e = evidence || {};
-  const isNumber = (v) => typeof v === "number";
-  const stock = isNumber(e.received_accepted) && isNumber(e.given_out);
-  return [
-    ...(stock ? [["received_accepted", "Received"], ["given_out", "Gave out"], ["returned", "Returned"], e.in_transit > 0 && ["in_transit", "Sent, not yet accepted"]] : []),
-    ["others_usual", "Usual nearby"],
-  ].filter((item) => item && isNumber(e[item[0]])).map(([key, label]) => [key, label, e[key]]);
-}
-
-/**
- * What came in over what went out, on one scale. Each part has the colour of its number above, and the
- * line marks where the received stock ends. The sentence says the same in words.
- */
-function StockBars({ evidence: e }) {
-  const received = e.received_accepted;
-  const waiting = e.in_transit > 0 ? e.in_transit : 0;
-  const returned = e.returned || 0;
-  const out = e.given_out + returned;
-  const max = Math.max(received + waiting, out);
-  if (!max) return null;
-  const gap = typeof e.gap_units === "number" ? e.gap_units : Math.abs(out - received);
-  const row = (label, parts) => (
-    <div className="row">
-      <span>{label}</span>
-      <span className="track">
-        {parts.filter(([, , value]) => value > 0).map(([key, name, value]) => (
-          <span key={key} className={`part ${key}`} style={{ width: `${(value / max) * 100}%` }} title={`${name}: ${formatNumber(value)}`} />
-        ))}
-        <i style={{ left: `${(received / max) * 100}%` }} />
-      </span>
-    </div>
-  );
-  return (
-    <>
-      <div className="fw-stock" aria-hidden="true">
-        {row("Came in", [["received_accepted", "Received", received], ["in_transit", "Sent, not yet accepted", waiting]])}
-        {row("Went out", [["given_out", "Gave out", e.given_out], ["returned", "Returned", returned]])}
-      </div>
-      {gap > 0 && (
-        <p className="gap">
-          <span aria-hidden="true">▲</span>
-          <span>{out > received
-            ? <><b>{formatNumber(gap)} more</b> went out than the {formatNumber(received)} received.</>
-            : <><b>{formatNumber(gap)}</b> of the {formatNumber(received)} received are not accounted for.</>}</span>
-        </p>
-      )}
-      {e.in_transit_covers_gap === true && <p className="covered"><span aria-hidden="true">✓</span><b>The stock not yet accepted would cover the gap.</b></p>}
-    </>
-  );
-}
-
-/**
- * The numbers the rule's sentence leaves out: the worker's stock, and the usual value of the
- * workers nearby when the engine compared enough of them. Nothing when there are none.
- */
-export function KeyNumbers({ evidence, unit }) {
-  const items = keyNumbers(evidence);
-  if (!items.length) return null;
-  return (
-    <div className="fw-keynums">
-      <dl>
-        {items.map(([key, label, value]) => (
-          <div key={key} className={key}>
-            <dt>{label}</dt>
-            <dd className="fw-num">{formatNumber(value)}{key === "others_usual" && unit?.startsWith("%") && "%"}</dd>
-          </div>
-        ))}
-      </dl>
-      {items.some(([key]) => key === "received_accepted") && <StockBars evidence={evidence} />}
-      {typeof evidence.others_usual === "number" && evidence.others_compared > 0 && <p className="fw-small fw-muted">Usual nearby is the middle value of {plural(evidence.others_compared, "other worker")} around this area that day.</p>}
-    </div>
-  );
-}
-
 const LABEL_ORDER = Object.keys(EVIDENCE_LABELS);
 const place = (key) => (LABEL_ORDER.includes(key) ? LABEL_ORDER.indexOf(key) : LABEL_ORDER.length); // unknown keys last
 
+/** Stock numbers that are zero, as the end of "No stock …". */
+const NO_STOCK = {
+  in_transit: "is waiting to be accepted",
+  rejected: "was refused by the worker",
+  return_unconfirmed: "is in a return the store has not confirmed",
+};
+const orList = (words) => (words.length < 3 ? words.join(" or ") : `${words.slice(0, -1).join(", ")}, or ${words.at(-1)}`);
+
+/** Answers that tell the reader nothing: an empty value, or a "No" that is only worth saying as a "Yes". */
+const saysNothing = (key, value, evidence) => value == null || value === "" || (Array.isArray(value) && !value.length)
+  || (value === false && (key === "never_issued" || (key === "in_transit_covers_gap" && !evidence.in_transit)));
+
 /**
- * Everything else the rule looked at, in a fixed order: the engine sends it in any order. What is
- * zero, "No" or empty shares one line. Numbers that KeyNumbers shows are not repeated, and the
- * product's id is left out: it says nothing to a supervisor.
+ * Everything else the rule looked at, in a fixed order: the engine sends it in any order. Stock numbers
+ * that are zero share one sentence. What the comparison at the top shows (`above`, a set of keys) is not repeated, and
+ * the product's id is left out: it says nothing to a supervisor.
  */
-export function Evidence({ evidence, tz }) {
+export function Evidence({ evidence, tz, above = new Set() }) {
   const { shown, hidden } = safeEvidence(evidence);
-  const above = new Set(["product", ...keyNumbers(evidence).map(([key]) => key)]);
-  if (above.has("others_usual")) above.add("others_compared");
-  if (above.has("received_accepted") && evidence.in_transit_covers_gap === true) above.add("in_transit_covers_gap");
-  const rest = shown.filter(([key]) => !above.has(key)).sort(([a], [b]) => place(a) - place(b));
-  const isNothing = ([, v]) => v === 0 || v === false || v == null || v === "" || (Array.isArray(v) && !v.length);
-  const nothing = rest.filter(isNothing).map(([key, value]) => formatEvidence(key, value, tz).label);
-  const rows = rest.filter((entry) => !isNothing(entry));
+  const rest = shown.filter(([key]) => key !== "product" && !above.has(key)).sort(([a], [b]) => place(a) - place(b));
+  const isNoStock = ([key, value]) => value === 0 && Object.hasOwn(NO_STOCK, key);
+  const noStock = rest.filter(isNoStock).map(([key]) => NO_STOCK[key]);
+  const rows = rest.filter((entry) => !isNoStock(entry) && !saysNothing(...entry, evidence));
   return (
     <>
       {rows.length > 0 && (
@@ -111,7 +44,7 @@ export function Evidence({ evidence, tz }) {
           })}
         </dl>
       )}
-      {nothing.length > 0 && <p className="fw-small fw-muted">Zero, “No” or empty: {nothing.join(" · ")}</p>}
+      {noStock.length > 0 && <p className="fw-small fw-muted">No stock {orList(noStock)}.</p>}
       {hidden > 0 && <p className="fw-muted fw-small">{plural(hidden, "item")} not shown, because of possible private data.</p>}
       {!shown.length && !hidden && <p className="fw-muted fw-small">No evidence recorded.</p>}
       {shown.length > 0 && !rest.length && <p className="fw-muted fw-small">Only the numbers at the top of the page.</p>}
