@@ -1,54 +1,32 @@
-"""Match file names to tenant boundaries, top-down, only inside the chosen scope (D11/D12).
+"""Matching for the old in-memory pipeline, with the same rules as :mod:`.names`. L5 deletes this module.
 
-Health areas first, then villages only under their matched health area (avoids same-name villages
-elsewhere). Outcomes: matched (auto) / suggested (top-3 for the user) / unmatched.
-
-TODO(matching owner):
-* alias memory (loop L2): user choices become aliases, checked before fuzzy matching
-* flag two file villages matched to the same boundary code (possible duplicate)
-* optional LLM tie-break between close candidates (pointers only), then human
+The levels are guessed here: a health area is any middle node, a village any leaf. The database flow
+(:mod:`.commands`) uses ``microplan.level_map`` instead.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-from rapidfuzz import fuzz, process
-
 from app.adapters.hcm.boundary import BoundaryNode
 from app.domain.models import BoundaryMatch, MatchStatus
-from app.utils.text import norm
+from app.services.boundary_matching.names import HEALTH_AREA, SETTLEMENT, Pool, match_name
 
 
-def _match(
-    name: str, candidates: list[BoundaryNode], *, auto: float, suggest: float, key: str, level: str
-) -> BoundaryMatch:
-    choices = {n.code: norm(n.name) for n in candidates}
-    found = process.extract(norm(name), choices, scorer=fuzz.WRatio, limit=3)
-    name_of = {n.code: n.name for n in candidates}
-    top: list[dict[str, Any]] = [
-        {"code": code, "name": name_of[code], "score": round(float(s), 1)} for _, s, code in found
-    ]
-    best: float = top[0]["score"] if top else 0.0
-    if top and best >= auto:
-        return BoundaryMatch(
-            record_key=key,
-            level=level,
-            name_in_file=name,
-            status=MatchStatus.MATCHED,
-            boundary_code=top[0]["code"],
-            boundary_name=top[0]["name"],
-            score=top[0]["score"],
-            candidates=top,
-        )
-    status = MatchStatus.SUGGESTED if top and best >= suggest else MatchStatus.UNMATCHED
+def _match(name: str, pool: Pool, *, auto: float, suggest: float, key: str) -> BoundaryMatch:
+    found = match_name(name, pool, auto=auto, suggest=suggest)
+    status = MatchStatus(found.status.value)
+    best = found.candidates[0] if found.candidates else None
+    matched = best.node if best and status is MatchStatus.MATCHED else None
     return BoundaryMatch(
         record_key=key,
-        level=level,
+        level=pool.level,
         name_in_file=name,
         status=status,
-        score=best if top else None,
-        candidates=top,
+        boundary_code=matched.code if matched else None,
+        boundary_name=matched.name if matched else None,
+        score=best.score if best else None,
+        candidates=[{"code": c.node.code, "name": c.node.name, "score": c.score} for c in found.candidates],
     )
 
 
@@ -66,27 +44,28 @@ def match_records(
                 (out.append(child) if child.is_leaf else stack.append(child.code))
         return out
 
-    areas = [n for n in nodes if not n.is_leaf and n.parent_code is not None]
-    all_leaves = [n for n in nodes if n.is_leaf]
+    areas = Pool((n for n in nodes if not n.is_leaf and n.parent_code is not None), HEALTH_AREA)
+    all_leaves = Pool((n for n in nodes if n.is_leaf), SETTLEMENT)
+    pools: dict[str, Pool] = {}
     results: list[BoundaryMatch] = []
     area_match: dict[str, BoundaryMatch] = {}
 
     for rec in records:
         ha = str(rec["values"].get("health_area", ""))
         if ha and ha not in area_match:
-            area_match[ha] = _match(ha, areas, auto=auto, suggest=suggest, key=ha, level="health_area")
+            area_match[ha] = _match(ha, areas, auto=auto, suggest=suggest, key=ha)
             results.append(area_match[ha])
-        hm = area_match.get(ha)
-        pool = leaves_under(hm.boundary_code) if hm and hm.boundary_code else all_leaves
+            if code := area_match[ha].boundary_code:
+                pools[ha] = Pool(leaves_under(code), SETTLEMENT)
         village = str(rec["values"]["settlement"])
+        pool = pools.get(ha)
         results.append(
             _match(
                 village,
-                pool or all_leaves,
+                pool if pool and pool.nodes else all_leaves,
                 auto=auto,
                 suggest=suggest,
                 key=f"{ha}/{village}",
-                level="settlement",
             )
         )
     return results

@@ -22,7 +22,7 @@ from app.adapters.db.models import NOT_A_FIELD, PERSONAL_DATA, UNMAPPED, Mapping
 from app.adapters.file_readers.base import is_blank
 from app.domain.profile import Profile
 from app.utils.numbers import to_number
-from app.utils.text import norm
+from app.utils.text import words
 
 HEADER_SCAN_ROWS = 30
 HEADER_MIN_HITS = 2
@@ -78,7 +78,6 @@ class ValueProposal:
 
 
 # ---------------------------------------------------------------- code's own guess
-_PUNCTUATION = re.compile(r"[^\w\s]+")
 _CONTACT = re.compile(r"\b(tele)?phone\b|\btel\b|\bmobile (no|number)\b|\be ?mail\b")
 _PERSON_NAME = re.compile(
     r"\bnames? of (the )?(.* )?(head|chief|manager|supervisor|officer|person|contact|agent|nurse|volunteer)\b"
@@ -87,16 +86,10 @@ _PERSON_NAME = re.compile(
 )
 
 
-def _words(text: Any) -> str:
-    """Normalised words only: "Nets (LLIN)" -> "nets llin"."""
-    plain = norm(text)
-    return " ".join(_PUNCTUATION.sub(" ", plain).split()) or plain
-
-
 def _field_names(profile: Profile) -> dict[str, str]:
     """Every known way to write a header -> the field. Personal data is one decision, whatever its key."""
     return {
-        _words(name): PERSONAL_DATA if column.type == "drop" else key
+        words(name): PERSONAL_DATA if column.type == "drop" else key
         for key, column in profile.columns.items()
         for name in [key, *column.hints]
     }
@@ -104,8 +97,8 @@ def _field_names(profile: Profile) -> dict[str, str]:
 
 def looks_personal(header: Any) -> bool:
     """ "Phone of the site manager", "Contact person"; not "Village name" or "Number of supervisors"."""
-    words = _words(header)
-    return bool(_CONTACT.search(words) or _PERSON_NAME.search(words))
+    text = words(header)
+    return bool(_CONTACT.search(text) or _PERSON_NAME.search(text))
 
 
 def _closest(text: str, choices: Mapping[str, str], scorer: Any) -> Guess:
@@ -121,7 +114,7 @@ def match_header(header: Any, profile: Profile) -> Guess:
     """Strict: extra words cost points, their order does not."""
     if looks_personal(header):
         return Guess(PERSONAL_DATA, 100.0)
-    return _closest(_words(header), _field_names(profile), fuzz.token_sort_ratio)
+    return _closest(words(header), _field_names(profile), fuzz.token_sort_ratio)
 
 
 def value_key(raw: Any) -> str:
@@ -131,8 +124,8 @@ def value_key(raw: Any) -> str:
 
 def match_value(raw_value: str, field: str, profile: Profile) -> Guess:
     """Strict too: "semi-urban" is not "urban", but "motor bike" is "motorbike"."""
-    codes = {_words(code): code for code in profile.columns[field].values}
-    return _closest(_words(raw_value), codes, fuzz.ratio)
+    codes = {words(code): code for code in profile.columns[field].values}
+    return _closest(words(raw_value), codes, fuzz.ratio)
 
 
 def find_header_row(rows: Iterable[GridRow], profile: Profile, *, auto_accept: float) -> int | None:
@@ -143,7 +136,7 @@ def find_header_row(rows: Iterable[GridRow], profile: Profile, *, auto_accept: f
         if row.number > HEADER_SCAN_ROWS:
             break
         hits = sum(
-            _closest(_words(v), names, fuzz.token_set_ratio).score >= auto_accept for v in row.cells.values()
+            _closest(words(v), names, fuzz.token_set_ratio).score >= auto_accept for v in row.cells.values()
         )
         if hits > best_hits:
             best_row, best_hits = row.number, hits
