@@ -27,6 +27,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - A request for a boundary outside the caller's scope writes a `SCOPE_REFUSED` audit row with the same correlation id as the response.
 - `meta/audit/_search` answers for roles with the `AUDIT` feature, with events of the caller's own scope key only.
 - Internal endpoints require the service credential (`report.internal.credential`, no default); a missing or wrong one answers `NOT_FOUND`.
+- Design and rulebook: a caller's area comes from their HRMS jurisdiction and the campaign they select; project staff rows no longer give or limit access. Rule S-13 added; assumptions A-2, A-3, A-7 and A-8 replaced.
 - Workflow port: `trigger` (idempotent on the run key), `state` and `cancel`, with an Airflow 3 adapter; DAG ids, token lifetime, timeouts and retries come from configuration, the trigger carries ids only, and an unreachable engine answers `WORKFLOW_UNAVAILABLE`. Tests run against WireMock.
 - Schedule timing: one table of next-run functions for `NOW`, `ONCE`, `DAILY`, `WEEKLY` and `MONTHLY`, computed in the schedule's own timezone and returned in UTC, with the daylight-saving, month-end and end-date rules covered by tests.
 - Spec resolution: a template, an inline dataset or a template with overrides becomes one checked spec; columns, sort, split, filters, boundary level and timezone are validated against the catalog and the caller's scope.

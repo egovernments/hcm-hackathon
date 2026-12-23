@@ -29,9 +29,9 @@ Not built here: the UI, the gateway, authentication, rate limits, localization s
 | Analytics store | ClickHouse, read-only account |
 | Metadata store | Postgres |
 | Workflow | Airflow 3 runs every asynchronous job |
-| File storage | `egov-filestore` adapter by default, S3-compatible adapter as the alternative |
-| User boundaries | Project-staff assignment plus a role mapping held in MDMS-shaped config |
-| Demo scope source | The staff table in the analytics store, behind the same interface as the live service |
+| File storage | Our own Postgres by default; `egov-filestore` and S3-compatible adapters as alternatives |
+| User boundaries | HRMS jurisdiction plus a role mapping held in MDMS-shaped config |
+| Platform data | Read from the platform database and the analytics store with read-only accounts. The only services called are the gateway login and Airflow |
 | Chat transport | Plain HTTP request and response; server-sent events can be added on the same endpoint |
 | Report history | Shared by users with the same role at the same boundary; "mine" filter; private flag |
 | Large reports | Suggest alternatives; the user may still continue |
@@ -68,10 +68,10 @@ Not built here: the UI, the gateway, authentication, rate limits, localization s
 | Port | Job | HCM adapter | Demo or mock |
 |---|---|---|---|
 | Identity | Who is calling | `RequestInfo.userInfo` from the gateway | Same shape, sent by a stub login |
-| Scope | User to campaign, projects, boundary roots | Project staff + project + boundary hierarchy | Staff table in the analytics store + assignment fixture |
+| Scope | User to campaigns and boundary roots | HRMS jurisdiction in the platform database; campaigns and areas from the project tree in the analytics store | Same |
 | Config | Role access, limits, formats, templates, catalog | MDMS v2 | Files with the same JSON shape |
-| Localization | Label code to text | `egov-localization` | Stub; falls back to the code |
-| FileStore | Store and serve generated files | `egov-filestore` | S3-compatible store |
+| Localization | Label code to text | Localization table in the analytics store; falls back to the code | Same |
+| FileStore | Store and serve generated files | Our own Postgres, `egov-filestore` or S3-compatible store | Our own Postgres |
 | Notifier | Email, SMS, in-app and desktop | DIGIT notification topics; in-app feed in our own store | Message logged on a local topic |
 | Workflow | Trigger, read and cancel runs | Airflow 3 REST | Same; stub in tests |
 | AnalyticsStore | Run scoped queries, stream rows | ClickHouse | Same; container with synthetic data in tests |
@@ -212,14 +212,13 @@ The model is never the enforcement point. It can only propose a spec.
 
 1. Identity comes from the gateway. Scope values in a request body can only narrow.
 2. Scope resolution:
-   - Staff assignments of the user give the active projects.
-   - Projects of the requested campaign give boundary code and boundary type.
-   - The boundary hierarchy definition turns a boundary type into a level, which picks the store column.
-   - The role mapping gives the level a role works at and what it may do.
-   - A role on the token counts only when a staff assignment names that same role. Scope root = that assignment's boundary path cut at the role's level.
-   - An assignment with no role, or a role that has no mapping, gives only its own boundary, to a token role of exactly that level, and only when a switch is on (off by default).
-   - An assignment never lends its boundary to another mapped role. The deepest role that has a root is used; its roots only.
-3. No assignment, no mapped role or no boundary means deny.
+   - The user's active HRMS jurisdiction gives the area. Project staff rows are not used.
+   - A campaign is a root project with deliveries. Its project tree gives every area's path and level.
+   - A jurisdiction at the top level gives the whole of the selected campaign, inside the user's own tenant.
+   - A lower jurisdiction gives that area when the campaign contains it.
+   - Of the user's mapped roles, the one that works at the area's level is used, else the deepest. A user with no mapped role gets the default entry.
+   - When the area is above the level the role works at, personal data stays masked whatever the mapping says.
+3. No jurisdiction, no role entry or no matching campaign means deny.
 4. Every query gets tenant, campaign and scope codes as bound parameters from one place.
 5. The query client refuses any SQL without the scope parameter unless it is on an allow-list.
 6. Requested areas outside the subtree return 403 and an audited refusal.
@@ -448,7 +447,7 @@ Output formats are a registry of writers. A new format is one entry.
 
 | Conflict | Resolution |
 |---|---|
-| Scope trusted from client headers | Derived from the verified user and assignments only |
+| Scope trusted from client headers | Derived from the verified user and their HRMS jurisdiction only |
 | SQLite audit, in-memory sessions | Postgres, append-only |
 | Backend jobs versus Airflow | Airflow runs everything asynchronous |
 | Different row tiers in plan, code and prompt | One configurable output planner |
@@ -464,13 +463,13 @@ Output formats are a registry of writers. A new format is one entry.
 | ID | Item | Effect if wrong |
 |---|---|---|
 | A-1 | The gateway forwards a verified `userInfo` | Add a token check against the user service |
-| A-2 | A staff assignment refers to the user's uuid | Config switch for the individual-id variant |
-| A-3 | The demo tenant's assignments carry no boundary codes | District users need an assignment fixture for the demo |
+| A-2 | The user's HRMS employee record is reached from the login uuid through the individual record | The join is in one adapter; change it there |
+| A-3 | An HRMS jurisdiction at the top level means the whole of the campaign the user selects, inside their own tenant. Codes are not compared at that level, because one country can have several codes | Compare codes at the top level too; users with another code are then refused |
 | A-4 | Reporting marts in the team workspace are not readable by the app account | Demo reads the standard marts and entity tables |
 | A-5 | Five synthetic sample rows are enough for the preview table | Change the configured count |
 | A-6 | A user may end a repeating schedule earlier than the campaign end, never later | Remove `endDate` from the request |
-| A-7 | The role on a staff row is the role the user holds on that assignment | A row that only repeats the user's highest role would lift a deep assignment to that role's level; turn lifting off and use the row's own boundary |
-| A-8 | The demo tenant's staff rows carry no usable role, so the demo turns on the switch for role-less assignments | With usable roles the switch stays off |
+| A-7 | The root project of a project tree is the campaign, and the tree has the same levels as the boundary hierarchy | A campaign with another shape needs its own campaign and boundary source |
+| A-8 | A user with no mapped role may see coverage without personal data | Remove the default entry from the role mapping; those users are then refused |
 | O-1 | Address of the DIGIT sandbox | Needed only for integration |
 | O-2 | Demo campaign with district-level rows | Chosen at build step 2.3 |
 | O-3 | Audit retention and storing chat text | Product decision |
