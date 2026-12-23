@@ -2,6 +2,7 @@
 Charts and tables are built here from facts, so they can't disagree with the text."""
 import re
 
+from .bands import band
 from .checkers.lexicon import LOW_IS_GOOD
 from .phrases import book_of, label
 from .types import Block, Brief, Draft, FactBook, Finding, Sentence
@@ -16,7 +17,7 @@ def status(f):
         return "no_target"
     if (f.records or 0) < 10:
         return "low_activity"
-    return "low" if f.value < 0.7 else "moderate" if f.value < 0.95 else "high"
+    return band(f.value)
 
 
 CYCLE = re.compile(r"cycle_?\d$")

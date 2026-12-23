@@ -1,11 +1,12 @@
 """Step 3: what matters. Fixed rules and plain statistics. A model never decides what is important."""
 from statistics import median
 
+from .bands import HIGH, LOW, band
 from .checkers.recompute import count_rows
 from .types import Brief, Fact, FactBook, Finding, Name
 from .words import show, slug, silent
 
-LOW, HIGH, POINTS, SE, ENOUGH = 0.70, 0.95, 0.10, 3, 30     # docs/data/DEFINITIONS.md: "Area needs a look"
+POINTS, SE, ENOUGH = 0.10, 3, 30     # docs/data/DEFINITIONS.md: "Area needs a look"
 
 
 def worse(a, n, p, m):
@@ -95,7 +96,7 @@ class Find:
             return
         v = self.F[m].value
         place = {"place": self.sc["place"]} if self.sc["place"] else {}
-        kind = "reached" if v >= 1 else "high" if v >= HIGH else "moderate" if v >= LOW else "low"
+        kind = "reached" if v >= 1 else band(v)
         slots = dict(cov=m, goal=g, **({"done": d} if self.ok(d) else {}), **place)
         if v < 1:
             self.derive(self.at("short"), "short_of_full", [m], "short", "Points short of the target", "points", level=self.sc["level"], place=self.sc["place"], cycle=self.sc["cycle"], day=self.sc["day"])

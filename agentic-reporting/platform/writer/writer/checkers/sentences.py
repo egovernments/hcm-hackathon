@@ -1,6 +1,7 @@
 """One sentence against the facts. The rules are numbered as in claims/src/claims/claims.ts."""
 import re
 
+from ..bands import band
 from ..types import Fact, FactBook, Failure, Sentence
 from ..words import REF, refs, show
 from . import lexicon as L
@@ -254,10 +255,10 @@ def check_sentence(s: Sentence, book: FactBook, lang="en", *, about: set | None 
         if f is None or f.value is None:
             bad("11 bands", f"“{m[0]}” needs the share of the target beside it.")
             continue
-        band = 0 if f.value < 0.7 else 1 if f.value < 0.95 else 2
-        said = {"low": 0, "faible": 0, "moderate": 1, "moyen": 1, "high": 2, "élevé": 2}[(m[1] or m[2]).lower()]
-        if said != band:
-            bad("11 bands", f"{show(f, book, lang)} is {['low', 'moderate', 'high'][band]}: low is under 70%, high starts at 95%.", untrue=True)
+        right = band(f.value)
+        said = {"low": "low", "faible": "low", "moderate": "moderate", "moyen": "moderate", "high": "high", "élevé": "high"}[(m[1] or m[2]).lower()]
+        if said != right:
+            bad("11 bands", f"{show(f, book, lang)} is {right}: low is under 70%, high starts at 95%.", untrue=True)
     # all / no districts
     if claim:
         for m in L.ALL[lang].finditer(k.t):

@@ -2,6 +2,7 @@
 because it only ever sees and returns references, and a rewording that fails the checks is thrown away."""
 import string
 
+from .bands import BANDS, band
 from .phrases import book_of, day_book, days_book
 from .types import Brief, Draft, FactBook, Finding, Sentence
 
@@ -55,7 +56,7 @@ class Rules:
         out = {}
         if f.id == "overall" and "cov" in f.slots:
             v = self.k.facts[f.slots["cov"][7:-2]].value
-            out["band"] = self.W["bands"][0 if v < 0.7 else 1 if v < 0.95 else 2]
+            out["band"] = self.W["bands"][BANDS.index(band(v))]
         for slot, k in (("days", "day_n"), ("never", "case_n"), ("never", "phone_n")):
             if slot in f.slots and k in self.W["ones"]:
                 out[k] = self.W["ones"][k][self.k.facts[f.slots[slot][7:-2]].value != 1]
