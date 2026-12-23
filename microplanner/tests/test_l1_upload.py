@@ -273,14 +273,33 @@ def test_formula_without_result_raises_a_warning_until_replaced(client: TestClie
         "problem",
         "warning",
     )
-    assert "(B2)" in issue["message"]
-    assert issue["evidence"]["cells"] == ["B2"]
+    assert issue["message"].startswith("formulas.xlsx: 1 formula cell(s)")
+    [sheet] = issue["evidence"]["sheets"]
+    assert (sheet["sheet_name"], sheet["cells"]) == ("Villages", ["B2"])
 
     fixed = xlsx({"Villages": [["Village", "Pop"], ["Kalgoa 1", 900], ["Kalgoa 2", 831]]})
     upload(client, plan_id, "fixed.xlsx", fixed, replaces_file_id=old["id"])
     [closed] = client.get(f"/microplans/{plan_id}/issues").json()
     assert (closed["status"], closed["decided_by"]) == ("accepted", "engine")
     assert closed["decision_note"] == "The file was replaced by fixed.xlsx"
+
+
+def test_formulas_in_many_sheets_are_one_warning(client: TestClient, plan_id: str) -> None:
+    """Saving the file again solves all of them, so the user gets one line, the worst sheets first."""
+    tabs = {f"Tab {n}": [["Pop"], *[["=1+1"]] * n] for n in range(1, 8)}
+    old = upload(client, plan_id, "form.xlsx", xlsx({"Villages": [["Pop"], [900]], **tabs}))
+    [issue] = client.get(f"/microplans/{plan_id}/issues").json()
+    assert "form.xlsx: 28 formula cell(s)" in issue["message"]
+    assert '"Tab 7" (7), "Tab 6" (6), "Tab 5" (5), "Tab 4" (4), "Tab 3" (3), and 2 more.' in issue["message"]
+    assert issue["evidence"]["cell_count"] == 28
+    assert [s["sheet_name"] for s in issue["evidence"]["sheets"]] == [f"Tab {n}" for n in range(7, 0, -1)]
+
+    still_broken = upload(client, plan_id, "again.xlsx", xlsx(tabs), replaces_file_id=old["id"])
+    found = client.get(f"/microplans/{plan_id}/issues").json()
+    assert {i["evidence"]["uploaded_file_id"]: i["status"] for i in found} == {
+        old["id"]: "accepted",
+        still_broken["id"]: "open",
+    }
 
 
 def test_unicode_text_from_excel_is_stored_like_a_csv(client: TestClient, plan_id: str) -> None:

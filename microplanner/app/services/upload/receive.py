@@ -19,7 +19,6 @@ from app.adapters.db.models import (
     FileStatus,
     FileType,
     IssueSeverity,
-    IssueStatus,
     IssueType,
     Microplan,
     MicroplanStatus,
@@ -34,14 +33,14 @@ from app.core.config import Settings
 from app.core.errors import ConflictError, InvalidInputError, NotFoundError, TooLargeError
 from app.domain.actor import Actor
 from app.services.history.change_log import record
-from app.services.issues.commands import NewIssue, decide_issue, find_issue, raise_issue
+from app.services.issues.commands import NewIssue, raise_issue, sync_issues
 from app.services.microplans.commands import change_status
 from app.services.upload.queries import first_file_with, replacement_of
 from app.utils.ids import row_id, sha256_bytes
 
 NAME_MAX = 255
-CELLS_IN_MESSAGE = 5
-CELLS_IN_EVIDENCE = 100
+SHEETS_IN_MESSAGE = 5
+CELLS_IN_EVIDENCE = 100  # per sheet
 
 # While the engine runs, its input must not change; a final plan is closed (Ch 1).
 ACCEPTS_FILES = {MicroplanStatus.DRAFT, MicroplanStatus.MAPPING_REVIEW, MicroplanStatus.ISSUE_REVIEW}
@@ -88,8 +87,8 @@ def receive_file(
     )
     session.add(file)
     session.flush()
-    for index, sheet in enumerate(sheets):
-        _save_sheet(session, file, index, sheet)
+    saved = [(_save_sheet(session, file, index, sheet), sheet) for index, sheet in enumerate(sheets)]
+    _report_formulas(session, file, saved)
     record(
         session,
         microplan_id,
@@ -160,7 +159,7 @@ def _open(file_id: str, name: str, data: bytes, limits: ReadLimits) -> tuple[lis
     return sheets, None
 
 
-def _save_sheet(session: Session, file: UploadedFile, index: int, raw: RawSheet) -> None:
+def _save_sheet(session: Session, file: UploadedFile, index: int, raw: RawSheet) -> FileSheet:
     sheet = FileSheet(
         microplan_id=file.microplan_id,
         uploaded_file_id=file.id,
@@ -184,21 +183,26 @@ def _save_sheet(session: Session, file: UploadedFile, index: int, raw: RawSheet)
     ]
     if rows:
         session.execute(insert(SheetRow), rows)
-    if raw.formulas_without_value:
-        _raise_formula_issue(session, file, sheet, raw.formulas_without_value)
+    return sheet
 
 
 # ---------------------------------------------------------------- formulas without a saved result
 FORMULA_RULE = "formula_without_value"
 
 
-def _formula_key(sheet_id: str) -> str:
-    return f"{FORMULA_RULE}:{sheet_id}"
+def _report_formulas(session: Session, file: UploadedFile, sheets: list[tuple[FileSheet, RawSheet]]) -> None:
+    """These cells look blank to us but not to the user: say so instead of losing the numbers.
 
-
-def _raise_formula_issue(session: Session, file: UploadedFile, sheet: FileSheet, cells: list[str]) -> None:
-    """These cells look blank to us but not to the user: say so instead of losing the numbers."""
-    shown = ", ".join(cells[:CELLS_IN_MESSAGE]) + (", ..." if len(cells) > CELLS_IN_MESSAGE else "")
+    One issue per file, because one action solves it for all sheets: save the file again in Excel.
+    """
+    affected = [(sheet, raw.formulas_without_value) for sheet, raw in sheets if raw.formulas_without_value]
+    if not affected:
+        return
+    affected.sort(key=lambda item: len(item[1]), reverse=True)
+    total = sum(len(cells) for _, cells in affected)
+    names = [f'"{sheet.sheet_name}" ({len(cells)})' for sheet, cells in affected[:SHEETS_IN_MESSAGE]]
+    if more := len(affected) - len(names):
+        names.append(f"and {more} more")
     raise_issue(
         session,
         file.microplan_id,
@@ -207,26 +211,35 @@ def _raise_formula_issue(session: Session, file: UploadedFile, sheet: FileSheet,
             severity=IssueSeverity.WARNING,
             rule=FORMULA_RULE,
             message=(
-                f'{file.original_name}, sheet "{sheet.sheet_name}": {len(cells)} formula cell(s) have no '
-                f"saved result and read as blank ({shown}). Open the file in Excel, save it and upload "
-                "that copy as a replacement."
+                f"{file.original_name}: {total} formula cell(s) have no saved result and read as blank. "
+                f"Affected sheets: {', '.join(names)}. Open the file in Excel, save it and upload that "
+                "copy as a replacement."
             ),
-            dedupe_key=_formula_key(sheet.id),
+            dedupe_key=f"{FORMULA_RULE}:{file.id}",
             evidence={
                 "uploaded_file_id": file.id,
-                "file_sheet_id": sheet.id,
-                "cell_count": len(cells),
-                "cells": cells[:CELLS_IN_EVIDENCE],
+                "cell_count": total,
+                "sheets": [
+                    {
+                        "file_sheet_id": sheet.id,
+                        "sheet_name": sheet.sheet_name,
+                        "cell_count": len(cells),
+                        "cells": cells[:CELLS_IN_EVIDENCE],
+                    }
+                    for sheet, cells in affected
+                ],
             },
         ),
     )
 
 
 def _close_formula_issues(session: Session, microplan_id: str, old_file_id: str, new_name: str) -> None:
-    """The user did what the warning asked for. If the new file has the same gap, it raised its own."""
-    sheet_ids = session.scalars(select(FileSheet.id).where(FileSheet.uploaded_file_id == old_file_id))
-    for sheet_id in sheet_ids.all():
-        issue = find_issue(session, microplan_id, _formula_key(sheet_id))
-        if issue is not None and issue.status is IssueStatus.OPEN:
-            note = f"The file was replaced by {new_name}"
-            decide_issue(session, microplan_id, issue.id, "accepted", Actor.system(), note=note)
+    """The user did what the warning asked for. If the new file has the same problem, it raises its own."""
+    sync_issues(
+        session,
+        microplan_id,
+        [],
+        rules=(FORMULA_RULE,),
+        about={"uploaded_file_id": old_file_id},
+        note=f"The file was replaced by {new_name}",
+    )
