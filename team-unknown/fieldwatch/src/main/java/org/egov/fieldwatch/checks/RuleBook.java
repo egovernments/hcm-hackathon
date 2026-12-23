@@ -3,32 +3,27 @@ package org.egov.fieldwatch.checks;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.io.InputStream;
-import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Component;
 import org.yaml.snakeyaml.Yaml;
 
-/** Loads the rules file (fieldwatch.rules-file, rules.yaml inside the jar by default) and runs the enabled rules. Refuses to start if an enabled rule has no check. */
+/** Loads the rules file (fieldwatch.rules-file, rules.yaml inside the jar by default). Refuses to start if an enabled rule cannot run. */
 @Component
 public class RuleBook {
     private final List<Rule> rules;
-    private final Map<String, Check> checks;
+    private final RuleRunner runner;
 
-    RuleBook(List<Check> checks, ObjectMapper mapper, @Value("${fieldwatch.rules-file}") Resource file) throws IOException {
-        this.checks = checks.stream().collect(Collectors.toMap(Check::name, Function.identity()));
+    RuleBook(RuleRunner runner, RuleValidator validator, ObjectMapper mapper, @Value("${fieldwatch.rules-file}") Resource file) throws IOException {
+        this.runner = runner;
         try (InputStream in = file.getInputStream()) {
             this.rules = Arrays.asList(mapper.convertValue(new Yaml().load(in), Rule[].class));
         }
-        for (Rule rule : rules) {
-            if (rule.enabled() && !this.checks.containsKey(rule.check())) {
-                throw new IllegalStateException("No check named " + rule.check() + " for rule " + rule.id());
-            }
+        for (Rule rule : enabled()) {
+            List<String> problems = validator.problems(rule);
+            if (!problems.isEmpty()) throw new IllegalStateException("Rule " + rule.id() + " cannot run: " + String.join(". ", problems));
         }
     }
 
@@ -36,11 +31,11 @@ public class RuleBook {
         return rules;
     }
 
-    public List<Rule> enabled() {
+    public final List<Rule> enabled() {
         return rules.stream().filter(Rule::enabled).toList();
     }
 
-    public List<Finding> run(Rule rule, List<Delivery> arrived, String campaign, ZoneId zone) {
-        return checks.get(rule.check()).run(arrived, rule, campaign, zone);
+    public List<Finding> run(Rule rule, RunContext context) {
+        return runner.run(rule, context);
     }
 }

@@ -1,6 +1,8 @@
-package org.egov.fieldwatch.checks;
+package org.egov.fieldwatch.checks.signals;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -8,7 +10,10 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
+import org.egov.fieldwatch.TestRules;
+import org.egov.fieldwatch.checks.Finding;
+import org.egov.fieldwatch.checks.Rule;
+import org.egov.fieldwatch.engine.StockSource;
 import org.egov.fieldwatch.engine.StockSource.Given;
 import org.egov.fieldwatch.engine.StockSource.Kind;
 import org.egov.fieldwatch.engine.StockSource.Movement;
@@ -19,14 +24,11 @@ import org.junit.jupiter.api.Test;
  * The scenarios are the ones seen in a real campaign: balanced, more given out than received, a product never issued, stock
  * not yet accepted, stock in the bag during a round, and stock left after a round closed.
  */
-class LoadMismatchCheckTest {
+class WorkerStockTest {
     private static final ZoneId ZONE = ZoneId.of("Asia/Kolkata");
     private static final LocalDate DAY = LocalDate.of(2026, 6, 12);
     private static final String AREA = "d1/b1/v1/";
-    private static final Rule MORE = new Rule("R-LOAD-01", 2, "load_mismatch", "More stock given out than received", "high",
-            Map.of("mode", "gave_out_more", "max_unaccounted_pct", 5, "min_units", 10), "e", "i", true);
-    private static final Rule LEFT = new Rule("R-LOAD-02", 1, "load_mismatch", "Stock not given out or returned after the round", "medium",
-            Map.of("mode", "not_returned", "max_unaccounted_pct", 20, "min_units", 30, "close_after_days", 7), "e", "i", true);
+    private static final Rule MORE = TestRules.real("R-LOAD-01"), LEFT = TestRules.real("R-LOAD-02");
 
     static Instant at(String local) {
         return LocalDateTime.parse(local).atZone(ZONE).toInstant();
@@ -45,7 +47,14 @@ class LoadMismatchCheckTest {
     }
 
     static List<Finding> run(Rule rule, List<Movement> moved, List<Given> given) {
-        return LoadMismatchCheck.evaluate(moved, given, DAY, rule, "CMP-1", ZONE);
+        return run(rule, moved, given, at("2026-06-13T00:00"));
+    }
+
+    static List<Finding> run(Rule rule, List<Movement> moved, List<Given> given, Instant now) {
+        StockSource source = mock(StockSource.class);
+        when(source.movements()).thenReturn(moved);
+        when(source.given()).thenReturn(given);
+        return TestRules.run(rule == MORE ? new WorkerStock(source) : new LeftoverStock(source), rule, "CMP-1", List.of(), now, DAY, ZONE);
     }
 
     @Test
@@ -188,10 +197,8 @@ class LoadMismatchCheckTest {
     void nothingIsCheckedBeforeTheDayIsOver() {
         List<Movement> moved = List.of(issue("W-1", "SPAQ1", 100, "ACCEPTED", "2026-06-10T08:00"));
         List<Given> given = List.of(gave("W-1", "SPAQ1", 3, 200, "2026-06-11T09:00", "2026-06-12T17:00"));
-        LoadMismatchCheck check = new LoadMismatchCheck(() -> moved, () -> given, () -> at("2026-06-12T23:59"), () -> DAY);
-        assertThat(check.run(List.of(), MORE, "CMP-1", ZONE)).isEmpty();
-        LoadMismatchCheck later = new LoadMismatchCheck(() -> moved, () -> given, () -> at("2026-06-13T00:00"), () -> DAY);
-        assertThat(later.run(List.of(), MORE, "CMP-1", ZONE)).hasSize(1);
+        assertThat(run(MORE, moved, given, at("2026-06-12T23:59"))).isEmpty();
+        assertThat(run(MORE, moved, given, at("2026-06-13T00:00"))).hasSize(1);
     }
 
     @Test

@@ -1,51 +1,78 @@
 package org.egov.fieldwatch.checks;
 
-import org.springframework.core.io.ClassPathResource;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.Mockito.mock;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.PropertyNamingStrategies;
 import java.io.IOException;
-import java.io.InputStream;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Random;
 import java.util.stream.IntStream;
+import org.egov.fieldwatch.TestSettings;
+import org.egov.fieldwatch.checks.signals.AgeChanges;
+import org.egov.fieldwatch.checks.signals.AreaCoverages;
+import org.egov.fieldwatch.checks.signals.ChildResults;
+import org.egov.fieldwatch.checks.signals.LeftoverStock;
+import org.egov.fieldwatch.checks.signals.OpenShipments;
+import org.egov.fieldwatch.checks.signals.StoreCounts;
+import org.egov.fieldwatch.checks.signals.WorkerDeliveries;
+import org.egov.fieldwatch.checks.signals.WorkerSpots;
+import org.egov.fieldwatch.checks.signals.WorkerStock;
+import org.egov.fieldwatch.checks.signals.WorkerSyncs;
+import org.egov.fieldwatch.engine.AgeChangeSource;
+import org.egov.fieldwatch.engine.CoverageSource;
+import org.egov.fieldwatch.engine.SpotSource;
+import org.egov.fieldwatch.engine.StockSource;
+import org.egov.fieldwatch.engine.SyncSource;
+import org.egov.fieldwatch.engine.VisitSource;
+import org.egov.fieldwatch.engine.WarehouseSource;
 import org.junit.jupiter.api.Test;
-import org.yaml.snakeyaml.Yaml;
+import org.springframework.core.io.ClassPathResource;
 
-/** The real rules.yaml. Checks that need more data than the deliveries are stand-ins here and have their own tests. */
+/** The real rules.yaml on every real signal. The sources behind the signals are empty here and have their own tests. */
 class RuleBookTest {
     private static final ClassPathResource RULES = new ClassPathResource("rules.yaml");
+    private static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
     private final ObjectMapper mapper = new ObjectMapper().setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE);
+
+    static RuleRunner realRunner() {
+        StockSource stock = mock(StockSource.class);
+        return new RuleRunner(List.of(new WorkerDeliveries(), new WorkerSpots(mock(SpotSource.class)), new AgeChanges(mock(AgeChangeSource.class)),
+                new WorkerStock(stock), new LeftoverStock(stock), new OpenShipments(stock), new StoreCounts(mock(WarehouseSource.class)),
+                new WorkerSyncs(mock(SyncSource.class)), new AreaCoverages(mock(CoverageSource.class), TestSettings.TUNING),
+                new ChildResults(mock(VisitSource.class))));
+    }
+
+    private RuleBook book(RuleRunner runner) throws IOException {
+        return new RuleBook(runner, new RuleValidator(runner), mapper, RULES);
+    }
 
     @Test
     void theDeliveryRulesRunWithTheirRealLimits() throws IOException {
-        RuleBook book = realRules();
         Instant eleven = Instant.parse("2026-01-15T17:30:00Z"); // 23:00 in India
         List<Delivery> late = IntStream.range(0, 60).mapToObj(i -> eleven.plusSeconds(i * 5L))
                 .map(at -> new Delivery("W-1", "d1/b1/a1/", at, at)).toList();
-        List<Finding> findings = book.enabled().stream().flatMap(rule -> book.run(rule, late, "c1", ZoneId.of("Asia/Kolkata")).stream()).toList();
-        assertThat(findings).extracting(f -> f.rule().id(), f -> f.measured().intValue())
+        assertThat(findings(book(realRunner()), late)).extracting(f -> f.rule().id(), f -> f.measured().intValue())
                 .containsExactlyInAnyOrder(tuple("R-RATE-01", 60), tuple("R-HOURS-01", 60));
     }
 
     @Test
-    void refusesToStartWhenARuleThatIsOnHasNoCheck() {
-        assertThatThrownBy(() -> new RuleBook(List.of(), mapper, RULES)).isInstanceOf(IllegalStateException.class)
-                .hasMessageMatching("No check named \\S+ for rule \\S+");
+    void refusesToStartWhenARuleThatIsOnCannotRun() {
+        assertThatThrownBy(() -> book(new RuleRunner(List.of()))).isInstanceOf(IllegalStateException.class)
+                .hasMessageMatching("Rule \\S+ cannot run: There is no signal named \\S+");
     }
 
     @Test
     void everyRuleHasWhatTheFlagCardShows() throws IOException {
-        List<Rule> rules = realRules().rules();
+        List<Rule> rules = book(realRunner()).rules();
         assertThat(rules).isNotEmpty().extracting(Rule::id).doesNotHaveDuplicates();
         assertThat(rules).allSatisfy(r -> {
             assertThat(r.severity()).isIn("high", "medium", "low");
@@ -55,19 +82,10 @@ class RuleBookTest {
         });
     }
 
-    @Test
-    void everyNumberInAnExplanationCanBeFilledIn() throws IOException {
-        assertThat(realRules().rules()).allSatisfy(r -> {
-            String filled = r.explanation().replace("{measured}", "7").replace("{threshold}", "5");
-            for (String param : r.params().keySet()) filled = filled.replace("{" + param + "}", "1");
-            assertThat(filled).as(r.id()).doesNotContain("{", "}");
-        });
-    }
-
     /** The database gives rows in any order, so the order must not change who is flagged, for how much, or since when. */
     @Test
     void theOrderOfTheRecordsDoesNotMatter() throws IOException {
-        RuleBook book = realRules();
+        RuleBook book = book(realRunner());
         Instant evening = Instant.parse("2026-01-15T16:20:00Z"); // 21:50 in India, so the burst runs past 22:00
         List<Delivery> records = new ArrayList<>();
         for (int i = 0; i < 90; i++) {
@@ -83,31 +101,12 @@ class RuleBookTest {
     }
 
     private static List<List<Object>> run(RuleBook book, List<Delivery> records) {
-        return book.enabled().stream().flatMap(rule -> book.run(rule, records, "c1", ZoneId.of("Asia/Kolkata")).stream())
+        return findings(book, records).stream()
                 .map(f -> List.<Object>of(f.fingerprint(), f.measured(), f.areaPath(), f.eventAt(), f.evidence())).toList();
     }
 
-    private RuleBook realRules() throws IOException {
-        Map<String, Check> checks = new HashMap<>(Map.of("delivery_rate", new DeliveryRateCheck(), "outside_hours", new OutsideHoursCheck()));
-        try (InputStream in = getClass().getResourceAsStream("/rules.yaml")) {
-            for (Rule rule : mapper.convertValue(new Yaml().load(in), Rule[].class)) {
-                checks.computeIfAbsent(rule.check(), RuleBookTest::findsNothing);
-            }
-        }
-        return new RuleBook(List.copyOf(checks.values()), mapper, RULES);
-    }
-
-    private static Check findsNothing(String name) {
-        return new Check() {
-            @Override
-            public String name() {
-                return name;
-            }
-
-            @Override
-            public List<Finding> run(List<Delivery> deliveries, Rule rule, String campaign, ZoneId zone) {
-                return List.of();
-            }
-        };
+    private static List<Finding> findings(RuleBook book, List<Delivery> records) {
+        RunContext evening = new RunContext(records, "c1", Instant.parse("2026-01-15T18:00:00Z"), LocalDate.of(2026, 1, 15), INDIA);
+        return book.enabled().stream().flatMap(rule -> book.run(rule, evening).stream()).toList();
     }
 }

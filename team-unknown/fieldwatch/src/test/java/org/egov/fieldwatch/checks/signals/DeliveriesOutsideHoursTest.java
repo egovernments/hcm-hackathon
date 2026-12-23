@@ -1,26 +1,26 @@
-package org.egov.fieldwatch;
+package org.egov.fieldwatch.checks.signals;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import org.egov.fieldwatch.TestRules;
 import org.egov.fieldwatch.checks.Delivery;
 import org.egov.fieldwatch.checks.Finding;
-import org.egov.fieldwatch.checks.OutsideHoursCheck;
 import org.egov.fieldwatch.checks.Rule;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-class OutsideHoursCheckTest {
+class DeliveriesOutsideHoursTest {
     static final int LIMIT = 4;
-    static final Rule RULE = new Rule("R-HOURS-01", 1, "outside_hours", "t", "medium",
-            Map.of("start_hour", 5, "end_hour", 22, "max_events", LIMIT), "", "", true);
+    static final Rule RULE = TestRules.real("R-HOURS-01");
     static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
 
     static Instant time(String local) {
@@ -32,7 +32,7 @@ class OutsideHoursCheckTest {
     }
 
     static List<Finding> run(List<Delivery> list, ZoneId zone) {
-        return new OutsideHoursCheck().run(list, RULE, "c1", zone);
+        return TestRules.run(new WorkerDeliveries(), RULE, "c1", list, time("2026-01-16T10:00"), LocalDate.of(2026, 1, 15), zone);
     }
 
     @ParameterizedTest

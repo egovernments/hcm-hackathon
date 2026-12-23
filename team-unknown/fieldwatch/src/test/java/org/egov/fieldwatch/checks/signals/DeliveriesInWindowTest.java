@@ -1,28 +1,27 @@
-package org.egov.fieldwatch;
+package org.egov.fieldwatch.checks.signals;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
+import org.egov.fieldwatch.TestRules;
 import org.egov.fieldwatch.checks.Delivery;
-import org.egov.fieldwatch.checks.DeliveryRateCheck;
 import org.egov.fieldwatch.checks.Finding;
 import org.egov.fieldwatch.checks.Rule;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-class DeliveryRateCheckTest {
+public class DeliveriesInWindowTest {
     static final int LIMIT = 20;
-    static final Rule RULE = new Rule("R-RATE-01", 1, "delivery_rate", "t", "high",
-            Map.of("window_minutes", 10, "max_events", LIMIT), "", "", true);
-    static final Instant START = Instant.parse("2026-01-15T04:00:00Z");
+    static final Rule RULE = TestRules.real("R-RATE-01");
+    public static final Instant START = Instant.parse("2026-01-15T04:00:00Z");
 
-    static List<Delivery> deliveries(int count, String worker, Instant start) {
+    public static List<Delivery> deliveries(int count, String worker, Instant start) {
         List<Delivery> list = new ArrayList<>();
         for (int i = 0; i < count; i++) {
             Instant at = start.plusSeconds(i * 10L);
@@ -32,7 +31,7 @@ class DeliveryRateCheckTest {
     }
 
     static List<Finding> run(List<Delivery> list) {
-        return new DeliveryRateCheck().run(list, RULE, "c1", ZoneId.of("Asia/Kolkata"));
+        return TestRules.run(new WorkerDeliveries(), RULE, "c1", list, START, LocalDate.of(2026, 1, 15), ZoneId.of("Asia/Kolkata"));
     }
 
     @ParameterizedTest

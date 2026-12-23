@@ -13,6 +13,7 @@ import org.egov.fieldwatch.checks.Delivery;
 import org.egov.fieldwatch.checks.Finding;
 import org.egov.fieldwatch.checks.Rule;
 import org.egov.fieldwatch.checks.RuleBook;
+import org.egov.fieldwatch.checks.RunContext;
 import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.egov.fieldwatch.config.TuningProperties;
 import org.egov.fieldwatch.store.FindingStore;
@@ -89,12 +90,12 @@ public class EngineRunner {
 
     /** A check that cannot read its own data does not hold back the others. The run still counts as failed, so it is repeated. */
     private void runChecks(Instant now) {
-        List<Delivery> arrived = day.arrivedBy(now);
+        RunContext context = new RunContext(day.arrivedBy(now), properties.campaign(), now, properties.day(), properties.timezone());
         RuntimeException failure = null;
         List<Rule> order = rules.enabled().stream().sorted(Comparator.comparing(r -> failedAt.getOrDefault(r.id(), Instant.MIN))).toList();
         for (Rule rule : order) {
             try {
-                List<Finding> findings = rules.run(rule, arrived, properties.campaign(), properties.timezone());
+                List<Finding> findings = rules.run(rule, context);
                 long created = findings.stream().filter(f -> store.save(f, now)).count();
                 failedAt.remove(rule.id());
                 log.info("{} at {}: {} findings, {} new flags", rule.id(), now, findings.size(), created);

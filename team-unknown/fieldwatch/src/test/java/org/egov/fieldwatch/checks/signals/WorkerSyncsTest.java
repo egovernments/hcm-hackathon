@@ -1,6 +1,9 @@
-package org.egov.fieldwatch.checks;
+package org.egov.fieldwatch.checks.signals;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -10,15 +13,20 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
+import org.egov.fieldwatch.TestRules;
+import org.egov.fieldwatch.checks.Areas;
+import org.egov.fieldwatch.checks.Delivery;
+import org.egov.fieldwatch.checks.Finding;
+import org.egov.fieldwatch.checks.Rule;
 import org.egov.fieldwatch.engine.SyncSource;
 import org.junit.jupiter.api.Test;
 
 /** Late and missing syncs, with made-up workers. One campaign day, 15 January, in India time. */
-class LateSyncCheckTest {
+class WorkerSyncsTest {
     private static final ZoneId ZONE = ZoneId.of("Asia/Kolkata");
     private static final LocalDate DAY = LocalDate.of(2026, 1, 15);
-    private static final Rule RULE = new Rule("R-SYNC-01", 2, "late_sync", "Records reached the server late, or not at all", "medium",
-            Map.of("max_wait_hours", 24, "flag_no_sync", true), "e", "i", true);
+    private static final Rule RULE = TestRules.real("R-SYNC-01");
     private static final Instant MIDNIGHT_AFTER = at("2026-01-16T00:00");
 
     static Instant at(String local) {
@@ -30,13 +38,19 @@ class LateSyncCheckTest {
     }
 
     static List<Finding> run(List<Delivery> arrived, List<SyncSource.Worker> workers, Instant now) {
-        return LateSyncCheck.evaluate(arrived, workers, now, DAY, RULE, "CMP-1", ZONE);
+        return run(RULE, arrived, workers, now);
+    }
+
+    static List<Finding> run(Rule rule, List<Delivery> arrived, List<SyncSource.Worker> workers, Instant now) {
+        SyncSource source = mock(SyncSource.class);
+        when(source.workers()).thenReturn(workers.stream().collect(Collectors.toMap(SyncSource.Worker::workerRef, w -> w)));
+        return TestRules.run(new WorkerSyncs(source), rule, "CMP-1", arrived, now, DAY, ZONE);
     }
 
     /** A worker who delivered on the 14th, last synced at 18:00 that day, and whose next syncs are the given times. */
     static SyncSource.Worker silent(String worker, String area, String... syncs) {
         return new SyncSource.Worker(worker, area, true, at("2026-01-14T18:00"),
-                Arrays.stream(syncs).map(LateSyncCheckTest::at).toList());
+                Arrays.stream(syncs).map(WorkerSyncsTest::at).toList());
     }
 
     @Test
@@ -123,21 +137,19 @@ class LateSyncCheckTest {
 
     @Test
     void readsNoWorkersHistoryWhenNoSyncIsSwitchedOff() {
-        Rule lateOnly = new Rule("R-SYNC-01", 2, "late_sync", "t", "medium", Map.of("max_wait_hours", 24, "flag_no_sync", false),
-                "e", "i", true);
-        LateSyncCheck check = new LateSyncCheck(() -> {
-            throw new AssertionError("history read");
-        }, () -> MIDNIGHT_AFTER, () -> DAY);
-        assertThat(check.name()).isEqualTo("late_sync");
-        assertThat(check.run(List.of(d("W-1", "d1/b1/v1/", "2026-01-15T09:00", "2026-01-16T10:00")), lateOnly, "CMP-1", ZONE))
+        Rule lateOnly = RULE.toBuilder().params(Map.of("flag_no_sync", false)).build();
+        SyncSource source = mock(SyncSource.class);
+        List<Delivery> late = List.of(d("W-1", "d1/b1/v1/", "2026-01-15T09:00", "2026-01-16T10:00"));
+        assertThat(TestRules.run(new WorkerSyncs(source), lateOnly, "CMP-1", late, MIDNIGHT_AFTER, DAY, ZONE))
                 .singleElement().extracting(Finding::workerRef).isEqualTo("W-1");
+        verifyNoInteractions(source);
     }
 
     @Test
     void anAreaBelongsToTheBlockAboveIt() {
-        assertThat(LateSyncCheck.block("d1/b1/v1/")).isEqualTo("d1/b1/");
-        assertThat(LateSyncCheck.block("d1/")).isEqualTo("d1/");
-        assertThat(LateSyncCheck.block("d1/b1/v1")).isEqualTo("d1/b1/");
+        assertThat(Areas.block("d1/b1/v1/")).isEqualTo("d1/b1/");
+        assertThat(Areas.block("d1/")).isEqualTo("d1/");
+        assertThat(Areas.block("d1/b1/v1")).isEqualTo("d1/b1/");
     }
 
     @Test
@@ -161,10 +173,10 @@ class LateSyncCheckTest {
 
     @Test
     void withAShorterLimitTheFlagStartsWhenTheFirstRecordWasTooLate() {
-        Rule twelve = new Rule("R-SYNC-01", 2, "late_sync", "t", "medium", Map.of("max_wait_hours", 12, "flag_no_sync", true), "e", "i", true);
+        Rule twelve = TestRules.withLimit(RULE, "hours_without_sync", 12);
         List<Delivery> arrived = List.of(d("W-2", "d1/b1/v2/", "2026-01-15T09:00", "2026-01-15T09:10"),
                 d("W-1", "d1/b1/v1/", "2026-01-15T08:00", "2026-01-16T20:00"));
-        assertThat(LateSyncCheck.evaluate(arrived, List.of(silent("W-1", "d1/b1/v1/", "2026-01-16T20:00")), at("2026-01-16T21:00"), DAY, twelve,
-                "CMP-1", ZONE)).singleElement().satisfies(f -> assertThat(f.eventAt()).isEqualTo(at("2026-01-15T20:00")));
+        assertThat(run(twelve, arrived, List.of(silent("W-1", "d1/b1/v1/", "2026-01-16T20:00")), at("2026-01-16T21:00"))).singleElement()
+                .satisfies(f -> assertThat(f.eventAt()).isEqualTo(at("2026-01-15T20:00")));
     }
 }

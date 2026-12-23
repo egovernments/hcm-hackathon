@@ -115,18 +115,30 @@ and in a comment on the pull request.
 |---|---|---|
 | `api` | Padma | The `/api` calls, flag rules (`FlagService`), allowed moves (`Move`), context fields (`ContextRules`) |
 | `web` | Shivam | The `/fieldwatch` calls: models, controllers, and the checks and errors in `web.access` |
-| `checks` | Ramya | One class per check. Copy `DeliveryRateCheck` |
+| `checks` | Ramya, Shivam | `RuleRunner` runs every rule. `checks.signals` has one class per measurement. Copy `WorkerDeliveries` |
 | `engine`, `store`, `config` | Shivam | Reading HCM's database, campaign clock, run loop, flag store, settings |
 | `alerts` | Shivam | Decides which alert is due and hands it to HCM's mail service. Escalation is in `FindingStore` |
 | `resources/rules.yaml` | Ramya | Rules and limits |
 | `resources/db/migration` | Shivam | Tables. Never edit a released file. New files: Padma V100 to V199, Shivam V200 to V299, Ramya V300 to V399 |
 
-## Add a check
+## Rules, and how to add one
 
-1. Write a class that implements `Check`, with tests just below, at and just above its limit. Name the evidence fields as in
-   `EVIDENCE_LABELS` in `../fieldwatch-ui/src/utils/constants.js`, because the dashboard has a label for each of them.
-2. If it needs other data, inject `HcmDatabase` and load it in your own class, as described below. Do not change `Delivery` or `DeliverySource`, because every check uses them. Compare arrival times with `CampaignDay.now()`.
-3. Set `enabled: true` for its rule. The engine will not start if an enabled rule has no class.
+One class, `RuleRunner`, runs every rule. A rule in `rules.yaml` is data only:
+
+| Field | Meaning |
+|---|---|
+| `signal` | What is measured. Each signal is one class in `checks/signals`, and it never decides about a flag |
+| `params` | Settings of the measurement, such as `window_minutes` |
+| `when` | Conditions that must all hold. The first one gives the flag its measured value and its limit |
+| `skip_when` | Groups of conditions. No flag when every condition of any one group holds |
+| `title`, `explanation`, `innocent_reason` | What the supervisor reads. `explanation` can use `{measured}`, `{threshold}`, a parameter or a metric of `when` |
+
+- **Another limit, or a new rule on numbers we already measure:** change `rules.yaml` and raise the version. No code.
+- **A new measurement:** write a class that implements `Signal`, with tests just below, at and just above the limit. `WorkerDeliveries`
+  is the pattern. Name the evidence fields as in `EVIDENCE_LABELS` in `../fieldwatch-ui/src/utils/constants.js`, because the dashboard
+  has a label for each of them. If it needs other data, read it in a source class of its own, as described below, and pass that in.
+  Do not change `Delivery` or `DeliverySource`, because several rules use them. Compare arrival times with `SignalInput.now()`.
+- `RuleValidator` knows every signal's parameters, metrics and allowed ranges. The engine does not start with a rule that cannot run.
 
 ## How the coverage gap check counts
 
