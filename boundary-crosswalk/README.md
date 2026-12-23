@@ -18,7 +18,8 @@ Typical questions:
 | Projects and campaigns as subjects, date overlap, date window | Done |
 | Records mode: observed footprint from the read-only database, intended against observed | Done |
 | A project's or campaign's own tasks as its observed footprint; "observed, not intended" by code | Done |
-| Geometry mode (polygons and points to H3 cells), locate by latitude and longitude | Not built yet |
+| Geometry mode: `/footprint` by the boundaries' own polygons and points, on seed data only | Done |
+| Geometry mode in `/compare` and `/translate`, locate by latitude and longitude | Not built yet |
 
 ## Approach
 
@@ -35,7 +36,8 @@ are the common ground.
 Footprint sources, best first; every response names the one it used in `source`:
 
 1. `shared codes`: the node's leaf descendants in its tree.
-2. Geometry: polygons turned into H3 cells. Not built yet.
+2. `geometry`: the boundaries' own polygons and points turned into H3 cells. This is the
+   intended footprint by position. See "Geometry mode".
 3. `records`: the cells where records filed under the subject's boundary codes are located.
    This is an observed footprint, not a drawn one.
 
@@ -241,8 +243,96 @@ All settings come from the environment; `defaults.env` holds the non-secret defa
 | `RECORDS_BATCH_CODES`, `RECORDS_MAX_CODES` | Codes per summary query, and a loose cap on the codes one request may need. |
 | `RECORDS_MAX_SCAN_CODES`, `RECORDS_SCAN_BATCH_CODES` | For translating by records: most target codes looked through, and codes per query. |
 | `RECORDS_CACHE_SECONDS`, `RECORDS_CACHE_MAX_CODES` | How long a code's summary is kept, and for how many codes. |
+| `BOUNDARY_SEARCH_PATH`, `GEOMETRY_BATCH_CODES` | The boundary entity search that returns geometry, and codes per call. |
+| `GEOMETRY_CELL_RESOLUTION` | H3 resolution of cells built from geometry. The same as the records resolution by default, so the two can be compared cell for cell. |
+| `GEOMETRY_MIN_COVERAGE` | Share of a subject's leaves that must have usable geometry for it to be placed by geometry. |
+| `GEOMETRY_MAX_LEAVES`, `GEOMETRY_MAX_CELLS`, `GEOMETRY_MAX_VERTICES` | Most boundaries one request may need geometry for, most cells one subject may produce, most positions one boundary's polygons may have. Over any of them the answer is 422. |
+| `GEOMETRY_CACHE_MAX_CODES` | For how many codes geometry is kept; the time limit is `TREE_CACHE_SECONDS`. |
 | `MAX_ATOMS_RETURNED` | Most atoms listed in one response when `includeAtoms` is set. |
 | `PORT` | Port the container listens on. |
+
+## Geometry mode
+
+`"mode": "geometry"` places a subject by the geometry its boundaries carry: a unit's footprint
+is the set of H3 cells built from it. It is the intended footprint by position, and needs no
+records.
+
+**It has run on seed data only.** No tenant of the sandbox has geometry: every boundary there
+has `geometry: null`. The reading is written against the boundary service's model (a GeoJSON
+Point or Polygon) and is deliberately tolerant, but no filled value from a live service has
+been seen.
+
+The rules:
+
+- **Children win.** A node's footprint is the union of its leaf descendants' cells. A node's
+  own polygon is used only when no descendant has geometry (finding "own geometry").
+- **Gap and spill, never a union.** When the subject has its own polygon and its descendants
+  have geometry too, the difference is reported: "gap" is cells in its polygon that no
+  descendant covers, "spill" is descendants' cells outside its polygon. This is checked for
+  the subject itself, not for every level between it and its leaves, and for boundary and
+  single-project subjects, not campaigns.
+- **A cell belongs to a polygon when its centre is inside it.** Holes are left out; a
+  MultiPolygon is the union of its parts.
+- **A Point** is the single cell that holds it ("point only"). With `pointRadiusMetres` in
+  the request it is the cells whose centre is within that distance ("point with radius"),
+  and the response repeats the radius.
+- **A polygon too small to hold any cell centre** is the cell its middle falls in
+  ("centroid cell").
+- **Overlapping siblings both keep a cell.** "sibling overlap" counts the cells claimed by
+  more than one leaf of the subject. No winner is picked.
+- **Leaves without geometry** are left out, with a "no geometry" finding, and
+  `geometryCoverage` says what share of the leaves had it. Below `GEOMETRY_MIN_COVERAGE`
+  the subject is "not placed by geometry": no cells are returned for it.
+- **Geometry that cannot be read is a finding, not an error:** a ring that is not closed or
+  has fewer than four positions, coordinates out of range, a type other than Point, Polygon
+  or MultiPolygon. That boundary counts as having none ("geometry not read", with the
+  reason). Geometry given as a JSON string is read like an object. GeoJSON order is
+  longitude, latitude.
+- **Every response names** `source: geometry`, `atomKind: H3 cell`, `cellResolution` and
+  `weightedBy: cells`.
+
+Access: the boundary search that returns geometry answers any caller, including one HCM
+does not let read the tree (verified on the sandbox with a made-up token). So it is never
+treated as a check. Geometry is read, and a cached copy served, only for boundaries of a
+tree whose own check this caller has just passed in the same request.
+
+Seed example. `HF_ALDER` has three villages with polygons and a polygon of its own that
+reaches further south and stops short of the third village:
+
+```bash
+curl -s localhost:8080/footprint -H 'content-type: application/json' -d '{
+  "tenantId": "demo", "subject": {"hierarchyType": "HEALTH", "code": "HF_ALDER"}, "mode": "geometry"
+}'
+```
+
+```json
+{
+  "source": "geometry", "atomKind": "H3 cell", "weightedBy": "cells", "cellResolution": 8,
+  "units": 21, "placedByGeometry": true, "geometryCoverage": 1.0,
+  "findings": [
+    {"kind": "gap", "count": 13, "subject": "HEALTH:HF_ALDER",
+     "message": "cells in the boundary's own polygon that no descendant covers"},
+    {"kind": "spill", "count": 9, "subject": "HEALTH:HF_ALDER",
+     "message": "cells of descendants outside the boundary's own polygon"}
+  ]
+}
+```
+
+`seed/demo/boundaries.json` is made up, in the boundary service's response shape, with
+coordinates in the sea. It has a case for each rule: plain polygons for most villages, one
+given as text, one ring that is not closed, a hole, a MultiPolygon, a tiny polygon, a point,
+two villages that overlap, one village with `geometry: null`, the facility polygon above, and
+polygons for the `WATER` tree that cut across the villages.
+
+Limits of geometry mode:
+
+- Seed data only so far.
+- Precision is one cell, about a square kilometre at resolution 8. A boundary's edge is
+  drawn along cell edges, and anything smaller than a cell becomes one cell.
+- Shares are by area (cells), not by people. A large empty area weighs more than a small
+  crowded one.
+- Tenants that are an imported copy have no geometry: the copy holds the tree only.
+- Polygons that cross the 180th meridian or a pole have not been tested.
 
 ## Calls
 
@@ -550,8 +640,8 @@ HCM's and the database's own error text is never passed on or logged.
 
 ## Limits and gaps
 
-- Geometry mode is not built. Two trees with no leaf code in common are compared by records
-  where the tenant has them, and get `comparable: false` otherwise.
+- Geometry mode answers `/footprint` only so far. Two trees with no leaf code in common are
+  compared by records where the tenant has them, and get `comparable: false` otherwise.
 - "Observed, not intended" is answered only for `recordsKind` `tasks`. For the other kinds it
   is `null`: they are read only for the subject's own boundary codes.
 - Subtraction across requests is limited, not closed. Household and all-record counts are
