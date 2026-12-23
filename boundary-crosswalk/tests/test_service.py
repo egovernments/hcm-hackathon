@@ -2,6 +2,7 @@ import pytest
 
 from app.cache import TreeCache
 from app.errors import CrosswalkError
+from app.records import Observer, SeedRecords
 from app.schemas import CompareRequest, FootprintRequest, LocateRequest, TranslateRequest
 from app.service import Crosswalk
 from app.settings import load_settings
@@ -46,7 +47,8 @@ def make(env=None, source_type=SeedSource):
     settings = load_settings(env or {})
     source = source_type(settings.seed_dir)
     cache = TreeCache(settings.tree_cache_max_trees, settings.tree_cache_seconds)
-    return Crosswalk(settings, source, cache), source
+    observer = Observer(settings, SeedRecords(settings.seed_dir))
+    return Crosswalk(settings, source, cache, observer), source
 
 
 def subject(hierarchy_type, code, label=None):

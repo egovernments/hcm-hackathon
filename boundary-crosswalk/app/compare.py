@@ -74,19 +74,23 @@ def pair_matrix(footprints: list[Footprint], zones: list[Zone]) -> list[dict]:
     """Both directions for every pair, counted from the zones that hold both subjects."""
     rows = []
     for a, b in combinations(range(len(footprints)), 2):
-        shared = sum(len(z.atoms) for z in zones if a in z.members and b in z.members)
-        size_a, size_b = len(footprints[a].atoms), len(footprints[b].atoms)
-        rows.append(
-            {
-                "a": footprints[a].label,
-                "b": footprints[b].label,
-                "sharedUnits": shared,
-                "shareOfAInB": share(shared, size_a),
-                "shareOfBInA": share(shared, size_b),
-                "onlyInA": size_a - shared,
-                "onlyInB": size_b - shared,
-            }
-        )
+        both = [z.atoms for z in zones if a in z.members and b in z.members]
+        shared = sum(len(atoms) for atoms in both)
+        first, second = footprints[a], footprints[b]
+        row = {
+            "a": first.label,
+            "b": second.label,
+            "sharedUnits": shared,
+            "shareOfAInB": share(sum(first.weight(atoms) for atoms in both), first.weight()),
+            "shareOfBInA": share(sum(second.weight(atoms) for atoms in both), second.weight()),
+            "onlyInA": len(first.atoms) - shared,
+            "onlyInB": len(second.atoms) - shared,
+        }
+        if first.weights is not None and second.weights is not None:
+            # Shares above are of records, not of cells: a cell with many records counts more.
+            row["sharedRecordsOfA"] = sum(first.weight(atoms) for atoms in both)
+            row["sharedRecordsOfB"] = sum(second.weight(atoms) for atoms in both)
+        rows.append(row)
     return rows
 
 

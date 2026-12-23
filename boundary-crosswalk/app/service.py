@@ -8,8 +8,16 @@ from app import compare as engine
 from app.cache import TreeCache
 from app.dates import Period, day_from_iso, describe_overlap, iso, together
 from app.errors import CrosswalkError, invalid, not_found
-from app.footprint import ATOM_LEAF_CODE, SOURCE_SHARED_CODES, Footprint, boundary_footprint
+from app.footprint import (
+    ATOM_CELL,
+    ATOM_LEAF_CODE,
+    SOURCE_RECORDS,
+    SOURCE_SHARED_CODES,
+    Footprint,
+    boundary_footprint,
+)
 from app.locate import locate_code, translate
+from app.records import Observer, observed_footprint
 from app.schemas import (
     BoundarySubject,
     CampaignSubject,
@@ -27,10 +35,17 @@ from app.tree import Tree, build_tree
 
 
 class Crosswalk:
-    def __init__(self, settings: Settings, source: BoundarySource, cache: TreeCache) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        source: BoundarySource,
+        cache: TreeCache,
+        observer: Observer | None = None,
+    ) -> None:
         self.settings = settings
         self.source = source
         self.cache = cache
+        self.observer = observer
 
     def _open(self, request: Signed) -> _Call:
         return _Call(self, request)
@@ -59,26 +74,73 @@ class Crosswalk:
         budget[0] -= len(listed)
         return listed
 
-    def _header(self, request: Signed) -> dict:
+    def _header(self, request: Signed, records: bool = False) -> dict:
+        if not records:
+            return {
+                "tenantId": request.tenantId,
+                "source": SOURCE_SHARED_CODES,
+                "atomKind": ATOM_LEAF_CODE,
+                "weightedBy": "units",
+            }
         return {
             "tenantId": request.tenantId,
-            "source": SOURCE_SHARED_CODES,
-            "atomKind": ATOM_LEAF_CODE,
-            "weightedBy": "units",
+            "source": SOURCE_RECORDS,
+            "atomKind": ATOM_CELL,
+            "weightedBy": "records",
+            "cellResolution": self.settings.records_cell_resolution,
+            "minimumCount": self.settings.records_min_count,
         }
 
+    def _observe(self, request: Signed, intended: list[Footprint]) -> tuple[list, dict]:
+        """Each subject placed by records. The caller has already been allowed to read every
+        tree involved; one summary read covers the boundary codes of all the subjects."""
+        if self.observer is None or not self.observer.has(request.tenantId):
+            raise invalid(f"records mode is not set up for tenant {request.tenantId}")
+        codes = sorted(frozenset().union(*(footprint.atoms for footprint in intended)))
+        summaries = self.observer.observe(request.tenantId, codes)
+        return [observed_footprint(footprint, summaries) for footprint in intended], summaries
+
     def footprint(self, request: FootprintRequest) -> dict:
-        footprint = self._open(request).footprint(request.subject)
-        body = {
-            **self._header(request),
-            "subject": footprint.describe(),
-            "units": len(footprint.atoms),
-            "findings": [finding.as_dict() for finding in footprint.findings],
-        }
+        intended = self._open(request).footprint(request.subject)
+        budget = [self.settings.max_atoms_returned]
+
+        def part(footprint: Footprint) -> dict:
+            body = {
+                "source": footprint.source,
+                "atomKind": footprint.atom_kind,
+                "units": len(footprint.atoms),
+            }
+            if request.includeAtoms:
+                body["atoms"] = self._atoms(footprint.atoms, budget)
+                body["atomsTruncated"] = len(body["atoms"]) < len(footprint.atoms)
+            return body
+
+        if request.mode != "records":
+            return {
+                **self._header(request),
+                "subject": intended.describe(),
+                **part(intended),
+                "findings": [finding.as_dict() for finding in intended.findings],
+            }
+        (observed,), summaries = self._observe(request, [intended])
+        silent = frozenset(code for code in intended.atoms if not summaries[code].cells)
+        missing = {"atomKind": ATOM_LEAF_CODE, "units": len(silent)}
         if request.includeAtoms:
-            body["atoms"] = self._atoms(footprint.atoms, [self.settings.max_atoms_returned])
-            body["atomsTruncated"] = len(body["atoms"]) < len(footprint.atoms)
-        return body
+            missing["atoms"] = self._atoms(silent, budget)
+        return {
+            **self._header(request, records=True),
+            "subject": observed.describe(),
+            "units": len(observed.atoms),
+            "intended": part(intended),
+            "observed": {**part(observed), "records": observed.weight()},
+            "intendedNotObserved": missing,
+            "observedNotIntended": None,
+            "observedNotIntendedNote": (
+                "not known without boundary geometry: records are read only for the subject's "
+                "own boundary codes, so none can fall outside what was intended"
+            ),
+            "findings": [finding.as_dict() for finding in observed.findings],
+        }
 
     def compare(self, request: CompareRequest) -> dict:
         if len(request.subjects) > self.settings.max_subjects:
@@ -92,8 +154,17 @@ class Crosswalk:
         labels = [footprint.label for footprint in footprints]
         trees = [call.trees[n] for n in dict.fromkeys(f.hierarchy_type for f in footprints)]
         reason = engine.not_comparable_reason(trees)
+        records = request.mode == "records" or (
+            request.mode == "auto"
+            and reason is not None
+            and self.observer is not None
+            and self.observer.has(request.tenantId)
+        )
+        if records:
+            # Cells are common ground even where codes are not, so the trees need share none.
+            footprints, reason = self._observe(request, footprints)[0], None
         body = {
-            **self._header(request),
+            **self._header(request, records),
             "comparable": reason is None,
             "subjects": [footprint.describe() for footprint in footprints],
             "trees": engine.tree_overlap(trees),
@@ -110,6 +181,8 @@ class Crosswalk:
         budget = [self.settings.max_atoms_returned]
         for zone in zones:
             row = {"subjects": [labels[i] for i in zone.members], "units": len(zone.atoms)}
+            if records:
+                row["records"] = {labels[i]: footprints[i].weight(zone.atoms) for i in zone.members}
             row.update(_overlap([footprints[i] for i in zone.members], window))
             if request.includeAtoms:
                 row["atoms"] = self._atoms(zone.atoms, budget)

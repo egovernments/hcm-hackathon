@@ -9,7 +9,9 @@ from app.errors import not_found
 from app.tree import Tree
 
 SOURCE_SHARED_CODES = "shared codes"
+SOURCE_RECORDS = "records"
 ATOM_LEAF_CODE = "leaf code"
+ATOM_CELL = "H3 cell"
 
 
 @dataclass(frozen=True)
@@ -37,6 +39,12 @@ class Footprint:
     findings: tuple[Finding, ...] = ()
     period: Period | None = None  # when the subject is active; None for a boundary
     details: dict = field(default_factory=dict)
+    weights: dict[str, int] | None = None  # records per atom, in records mode
+
+    def weight(self, atoms: frozenset[str] | None = None) -> int:
+        """Records in these atoms, all of them by default. One per atom without counts."""
+        atoms = self.atoms if atoms is None else atoms
+        return len(atoms) if self.weights is None else sum(self.weights[a] for a in atoms)
 
     def describe(self) -> dict:
         body = {

@@ -13,13 +13,14 @@ import threading
 import time
 from collections import OrderedDict
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Protocol
 
 import h3
 
 from app.errors import invalid
+from app.footprint import ATOM_CELL, SOURCE_RECORDS, Finding, Footprint
 from app.settings import Settings
 from app.sources import safe_name
 
@@ -138,3 +139,40 @@ class Observer:
                 while len(self._kept) > settings.records_cache_max_codes:
                     self._kept.popitem(last=False)
         return found
+
+
+def observed_footprint(intended: Footprint, summaries: dict[str, CodeSummary]) -> Footprint:
+    """The same subject, placed by where records filed under its boundary codes are located."""
+    weights: dict[str, int] = {}
+    silent = below = lost = 0
+    for code in intended.atoms:
+        summary = summaries[code]
+        silent += not summary.cells
+        below += summary.cells_below_minimum
+        lost += summary.records_not_located
+        for cell, records in summary.cells.items():
+            weights[cell] = weights.get(cell, 0) + records
+    notes = [
+        (
+            "intended, not observed",
+            "boundary codes of the subject with no cell at the minimum",
+            silent,
+        ),
+        ("cells below minimum", "cells left out because a code had too few records there", below),
+        ("records not located", "records with no usable coordinates, left out", lost),
+    ]
+    findings = [Finding(kind, text, n, intended.label) for kind, text, n in notes if n]
+    return replace(
+        intended,
+        atoms=frozenset(weights),
+        atom_kind=ATOM_CELL,
+        source=SOURCE_RECORDS,
+        weights=weights,
+        findings=(*intended.findings, *findings),
+        details={
+            **intended.details,
+            "intendedUnits": len(intended.atoms),
+            "intendedUnitsObserved": len(intended.atoms) - silent,
+            "records": sum(weights.values()),
+        },
+    )

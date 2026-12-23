@@ -10,6 +10,8 @@ from fastapi.responses import JSONResponse
 from app.cache import TreeCache
 from app.errors import CrosswalkError
 from app.hcm import HcmSource
+from app.records import Observer, SeedRecords
+from app.records_db import PostgresRecords
 from app.schemas import CompareRequest, FootprintRequest, LocateRequest, TranslateRequest
 from app.service import Crosswalk
 from app.settings import Settings, load_settings
@@ -22,7 +24,8 @@ def create_app(settings: Settings | None = None, source: BoundarySource | None =
     if source is None:
         source = HcmSource(settings) if settings.live else SeedSource(settings.seed_dir)
     cache = TreeCache(settings.tree_cache_max_trees, settings.tree_cache_seconds)
-    service = Crosswalk(settings, source, cache)
+    records = PostgresRecords(settings) if settings.live else SeedRecords(settings.seed_dir)
+    service = Crosswalk(settings, source, cache, Observer(settings, records))
     app = FastAPI(title="Boundary crosswalk", version="0.1.0")
 
     @app.exception_handler(CrosswalkError)

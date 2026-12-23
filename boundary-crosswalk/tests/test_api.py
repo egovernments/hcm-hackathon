@@ -129,3 +129,16 @@ def test_campaign_and_project_subjects_over_http(client):
     assert body["outsideWindow"] == []
     assert post(client, "/footprint", subject={"kind": "household"}).status_code == 422
     assert post(client, "/footprint", subject={"kind": "campaign"}).status_code == 422
+
+
+def test_records_mode_over_http(client):
+    subjects = [
+        {"hierarchyType": "HEALTH", "code": "HF_ALDER", "label": "facility"},
+        {"hierarchyType": "WATER", "code": "SCHEME_A", "label": "scheme"},
+    ]
+    body = post(client, "/compare", subjects=subjects).json()
+    assert (body["source"], body["comparable"]) == ("records", True)
+    assert body["matrix"][0]["sharedUnits"] == 2
+    footprint = post(client, "/footprint", subject=subjects[0], mode="records").json()
+    assert (footprint["intended"]["units"], footprint["observed"]["units"]) == (3, 3)
+    assert post(client, "/compare", subjects=subjects, mode="guess").status_code == 422
