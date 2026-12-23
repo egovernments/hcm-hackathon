@@ -40,6 +40,8 @@ async function findIdentifiersToCreate(uniqueIdentifiers: string[], campaignNumb
  * Handle facility batch creation from Kafka message
  */
 export async function handleFacilityBatch(messageObject: FacilityBatchMessage): Promise<void> {
+    // Rows this delivery may mark as failed. Empty until the stored statuses are read: until then a row may already have its facility.
+    let identifiersToCreate: string[] = [];
     try {
         const { 
             tenantId, 
@@ -75,6 +77,7 @@ export async function handleFacilityBatch(messageObject: FacilityBatchMessage): 
         }
 
         const uniqueIdentifiers = await findIdentifiersToCreate(batchIdentifiers, campaignNumber, tenantId);
+        identifiersToCreate = uniqueIdentifiers;
         if (uniqueIdentifiers.length === 0) {
             logger.info(`Facility batch ${batchNumber}/${totalBatches} was already processed. Nothing to create.`);
             return;
@@ -165,7 +168,7 @@ export async function handleFacilityBatch(messageObject: FacilityBatchMessage): 
         const errMsg = error instanceof Error ? error.message : String(error);
 
         // Mark all non-completed rows in this batch as failed so the sheet reflects the error
-        const allRecords = Object.values(messageObject.facilityData);
+        const allRecords = identifiersToCreate.map(identifier => messageObject.facilityData[identifier]);
         const nonCompletedRecords = allRecords.filter((r: any) => r.status !== dataRowStatuses.completed);
         if (nonCompletedRecords.length > 0) {
             for (const record of nonCompletedRecords as any[]) {

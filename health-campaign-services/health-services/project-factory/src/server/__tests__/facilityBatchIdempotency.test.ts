@@ -35,6 +35,8 @@ jest.mock('../config', () => ({
 
 import { handleFacilityBatch } from '../utils/facilityBatchHandler';
 import { httpRequest } from '../utils/request';
+import { DataTransformer } from '../utils/transFormUtil';
+import { sendCampaignFailureMessage } from '../utils/campaignFailureHandler';
 import { produceModifiedMessages } from '../kafka/Producer';
 import { searchProjectTypeCampaignService } from '../service/campaignManageService';
 import { getCampaignDataRowsWithUniqueIdentifiers } from '../utils/genericUtils';
@@ -97,6 +99,25 @@ describe('handleFacilityBatch idempotency (at-least-once)', () => {
         mockGetRows.mockResolvedValue([completedRow('a', 'CMP-OTHER')]);
         await handleFacilityBatch(buildMessage(['a']));
         expect(mockHttpRequest).toHaveBeenCalledTimes(1);
+    });
+
+    describe('when the batch itself fails', () => {
+        const markedAsFailed = () => mockProduce.mock.calls.filter((c: any[]) => c[1] === 'update-sheet').flatMap((c: any[]) => c[0].datas.map((row: any) => row.data.HCM_ADMIN_CONSOLE_FACILITY_NAME));
+
+        it('leaves facilities that already exist completed', async () => {
+            mockGetRows.mockResolvedValue([completedRow('a')]);
+            jest.mocked(DataTransformer).mockImplementationOnce(() => ({ transform: jest.fn().mockRejectedValue(new Error('no template')) }) as any);
+            await handleFacilityBatch(buildMessage(['a', 'b']));
+            expect(markedAsFailed()).toEqual(['Facility b']);
+            expect(sendCampaignFailureMessage).toHaveBeenCalledTimes(1);
+        });
+
+        it('marks no row when the stored statuses cannot be read', async () => {
+            mockGetRows.mockRejectedValue(new Error('database is down'));
+            await handleFacilityBatch(buildMessage(['a']));
+            expect(markedAsFailed()).toEqual([]);
+            expect(sendCampaignFailureMessage).toHaveBeenCalledTimes(1);
+        });
     });
 
     it('re-reads live status by the row type and completed status', async () => {
