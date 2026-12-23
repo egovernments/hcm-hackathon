@@ -3,6 +3,8 @@ import FilterPanel from "./FilterPanel";
 import { campaign } from "../../../tests/features/calendar-view/fixtures";
 
 // DIGIT's MultiSelectDropdown as the tests' stand-in draws it, watched so a test can read its config.
+// The state and district filter reads the area list: it has its own tests.
+jest.mock("./PlaceFilter", () => ({ __esModule: true, default: () => null, usePlaceIds: jest.fn(() => ({ ids: null, loading: false, failed: false })) }));
 jest.mock("@egovernments/digit-ui-components", () => {
   const digit = jest.requireActual("@egovernments/digit-ui-components");
   return { ...digit, MultiSelectDropdown: jest.fn(digit.MultiSelectDropdown) };
@@ -14,7 +16,7 @@ const campaigns = [
   campaign({ id: "c2", disease: "malaria", organisation: "", source: "dhis2", countryKey: "chad" }),
   campaign({ id: "c3", disease: "malaria", organisation: "Org B" }),
 ];
-const NONE = { diseases: [], types: [], organisations: [], sources: [] };
+const NONE = { diseases: [], types: [], organisations: [], sources: [], regions: [], districts: [] };
 
 // A disease chip is a toggle button (prototype "hcal-chk"): its name is the disease, then the count.
 const chip = (group, name) => within(group).getByRole("button", { name: new RegExp(`^${name}`) });

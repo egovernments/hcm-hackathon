@@ -20,6 +20,7 @@ import { fmtRange, toDay } from "../calendar-view/dates";
 import { DiseaseIcon } from "../calendar-view/icons";
 import { diseaseForCode } from "../calendar-view/model";
 import {
+  MAX_NAME,
   checkStep,
   daysBetween,
   deepest,
@@ -27,6 +28,7 @@ import {
   diseaseGroups,
   emptyDraft,
   hasStarted,
+  nameOf,
   ownEvent,
   pickDisease,
   pickedCount,
@@ -43,6 +45,7 @@ import {
 import AddLayout, { ErrMsg, ErrorToast, Field, focusFirstError } from "./AddLayout";
 import { AddIcon } from "./addIcons";
 import AreaPicker, { useLevelOne } from "./AreaPicker";
+import { findFreeDates, moveTo } from "./freeDates";
 import OverlapPopup from "./OverlapPopup";
 import { authed } from "./session";
 import { MINE_KEY, useAreaCountries, useConsoleText } from "./useConsole";
@@ -150,7 +153,7 @@ const ManualForm = ({ organisation = "", onBack }) => {
       await queryClient.invalidateQueries({ queryKey: ["calendar-overlaps"] });
       navigate(ROUTES.MY_CAMPAIGNS, {
         state: {
-          added: typeOf(d.type)?.name || d.type,
+          added: nameOf(d),
           addedId: res?.Campaign?.id || null,
         },
       });
@@ -254,6 +257,20 @@ const ManualForm = ({ organisation = "", onBack }) => {
             disabled={!d.disease}
             isSearchable
             t={(x) => x}
+          />
+        </Field>
+        <Field
+          id="name"
+          label={t("SHCC_AC_CAMPAIGN_NAME")}
+          desc={t("SHCC_AC_CAMPAIGN_NAME_HINT")}
+          optional
+        >
+          <TextInput
+            id="ac-name"
+            name="name"
+            value={d.name}
+            maxlength={MAX_NAME}
+            onChange={(e) => set({ name: e.target.value.slice(0, MAX_NAME) })}
           />
         </Field>
       </>
@@ -517,8 +534,10 @@ const ManualForm = ({ organisation = "", onBack }) => {
               />
             ),
             label: "SHCC_AC_SUM_CAMPAIGN",
-            value: ty.name,
-            sub: t("SHCC_AC_SUM_FOR", { disease: t(group.labelKey) }),
+            value: nameOf(d),
+            sub: d.name.trim()
+              ? ty.name
+              : t("SHCC_AC_SUM_FOR", { disease: t(group.labelKey) }),
           },
           {
             key: "when",
@@ -655,6 +674,30 @@ const ManualForm = ({ organisation = "", onBack }) => {
               ),
             )
           }
+          findDates={() =>
+            findFreeDates({
+              start: d.start,
+              end: d.end,
+              results: similar,
+              today,
+              check: (start, end) =>
+                authed((token) =>
+                  calendarApi.checkCampaign(
+                    toDetails(moveTo(d, { start, end }), {
+                      organisation,
+                      today,
+                      eventName,
+                    }),
+                    token,
+                  ),
+                ).then((res) => res?.results || []),
+            })
+          }
+          onDates={(dates) => {
+            setD((x) => moveTo(x, dates));
+            setSimilar(null);
+            requestAnimationFrame(() => opener.current?.focus?.());
+          }}
         />
       )}
     </>

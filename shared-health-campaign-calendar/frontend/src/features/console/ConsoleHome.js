@@ -22,7 +22,7 @@ import HistoryList from "./HistoryList";
 import { comingUp, jumpTo, keysForCountry, myCounts, sameDays, unreadOf } from "./homeData";
 import { Icon } from "./icons";
 import { displayName, saveProfile } from "./profileStore";
-import { useConsoleText, useHistories, useMyCampaigns } from "./useConsole";
+import { changedLast, useConsoleText, useHistories, useMyCampaigns } from "./useConsole";
 
 const helloKey = (hour) => (hour < 12 ? "SHCC_CS_HELLO_MORNING" : hour < 17 ? "SHCC_CS_HELLO_AFTERNOON" : "SHCC_CS_HELLO_EVENING");
 
@@ -73,7 +73,7 @@ const ConsoleHome = () => {
   const countryKeys = myCountry ? keysForCountry(myCountry.code, campaigns, resolve) : [];
   const where = myCountry?.name || "";
   const coming = comingUp(mine, campaigns, today, countryKeys);
-  const recent = useHistories(mine.slice(0, 5));
+  const recent = useHistories(changedLast(mine));
   const unread = unreadOf(recent.items, profile?.seenAt, Date.now());
   const isNew = (h) => unread.includes(h);
   const markAllRead = () => saveProfile(me?.id, { seenAt: Date.now() });

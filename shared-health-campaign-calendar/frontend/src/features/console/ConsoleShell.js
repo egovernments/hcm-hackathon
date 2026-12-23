@@ -16,7 +16,7 @@ import { jumpTo, unreadOf } from "./homeData";
 import { Icon } from "./icons";
 import { needsSetup, useLocalProfile } from "./profileStore";
 import { getToken, SIGNED_OUT } from "./session";
-import { useConsoleText, useHistories, useMe, useMyCampaigns } from "./useConsole";
+import { changedLast, useConsoleText, useHistories, useMe, useMyCampaigns } from "./useConsole";
 import "./console.css";
 
 // Add Campaign and the Change Log belong to My Campaigns, so it stays marked there.
@@ -60,7 +60,7 @@ const onBackOut = () => {
 const Bell = ({ seenAt }) => {
   const { t, n } = useConsoleText();
   const { mine } = useMyCampaigns();
-  const { items } = useHistories(mine.slice(0, 5));
+  const { items } = useHistories(changedLast(mine));
   const count = unreadOf(items, seenAt, Date.now()).length;
   return (
     <Link

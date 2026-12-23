@@ -41,6 +41,8 @@ const enAdd = {
   SHCC_AC_CHOOSE_DISEASE_FIRST: "Choose the disease first",
   SHCC_AC_ERR_DISEASE: "Choose the disease",
   SHCC_AC_ERR_TYPE: "Choose the type of campaign",
+  SHCC_AC_CAMPAIGN_NAME: "Campaign Name",
+  SHCC_AC_CAMPAIGN_NAME_HINT: "The name your team uses, such as Polio round 1. If you leave it empty, the campaign is named after its type.",
 
   // Manual: when
   SHCC_AC_TITLE_WHEN: "When does your campaign run?",
@@ -171,6 +173,12 @@ const enAdd = {
   SHCC_AC_OV_A_CAMPAIGN: "A campaign",
   SHCC_AC_OV_AN_ORGANISATION: "another organisation",
   SHCC_AC_OV_TODO: "What You Can Do",
+  SHCC_AC_OV_FREE_TITLE: "Dates With No Overlap",
+  SHCC_AC_OV_FREE_FIND: "Find Free Dates",
+  SHCC_AC_OV_FREE_LOOKING: "Looking for free dates...",
+  SHCC_AC_OV_FREE_PICK: "The nearest days with no overlap, for the same number of days. Choose one to use it.",
+  SHCC_AC_OV_FREE_NONE: "No free days within 60 days of your dates.",
+  SHCC_AC_OV_FREE_FAILED: "We could not look for free dates. Try again.",
   SHCC_AC_ADD_ANYWAY: "Skip and Add My Campaign",
   SHCC_AC_MSG_OPEN: "Send a Message",
   SHCC_AC_MSG_TITLE: "Message to {{org}}",

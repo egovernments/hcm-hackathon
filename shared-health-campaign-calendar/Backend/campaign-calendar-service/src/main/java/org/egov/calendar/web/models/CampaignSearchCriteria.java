@@ -31,6 +31,8 @@ public class CampaignSearchCriteria {
     private List<String> countries;
     /** A place by name path (Nigeria/Plateau) or HCM code: campaigns in it or anywhere under it, never above. */
     private String area;
+    /** With area, true: also campaigns listed for a whole place above it (a state-wide campaign reaches each of its districts). */
+    private Boolean areaAndAbove;
     /** true: only campaigns the signed-in partner added ("my campaigns"). Needs sign-in. */
     private Boolean mine;
     /** Set by the service from the sign-in, never from the request. */

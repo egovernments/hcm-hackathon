@@ -6,6 +6,7 @@
  * calendar's own token; calls made for them send it as "Authorization: Bearer <token>".
  */
 import { getConfig } from "../config/appConfig";
+import { plainMessage } from "./plainMessage";
 
 export class CalendarApiError extends Error {
   constructor(message, status, body) {
@@ -31,7 +32,7 @@ const request = async (path, { method = "GET", body, form, token } = {}) => {
   });
   const text = await res.text();
   const data = text ? JSON.parse(text) : null;
-  if (!res.ok) throw new CalendarApiError(data?.Errors?.[0]?.message || data?.message || res.statusText, res.status, data);
+  if (!res.ok) throw new CalendarApiError(plainMessage(data?.Errors?.[0]?.message || data?.message) || res.statusText, res.status, data);
   return data;
 };
 

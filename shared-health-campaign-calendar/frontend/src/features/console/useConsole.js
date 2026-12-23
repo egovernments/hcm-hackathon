@@ -4,7 +4,9 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { calendarApi } from "../../services/calendarApi";
+import { todayDay } from "../calendar-view/dates";
 import { mapCalendarCampaigns } from "../calendar-view/mapCalendarCampaign";
+import { span } from "../calendar-view/model";
 import { authed, getToken } from "./session";
 
 const PAGE = 200; // the service's most per page
@@ -29,6 +31,12 @@ export const useMe = () =>
     retry: false,
   });
 
+/** Running and coming campaigns first, the next one on top; then the finished ones, the latest on top. */
+export const soonestFirst = (list, today = todayDay()) => {
+  const done = (c) => span(c).e < today;
+  return [...list].sort((a, b) => done(a) - done(b) || (done(a) ? span(b).e - span(a).e : span(a).s - span(b).s));
+};
+
 /** Every campaign the partner added (search with mine: true), as the calendar's campaigns. */
 export const fetchMine = async (token) => {
   const all = [];
@@ -38,7 +46,7 @@ export const fetchMine = async (token) => {
     all.push(...page);
     if (page.length < PAGE || all.length >= (res?.totalCount ?? all.length)) break;
   }
-  return mapCalendarCampaigns(all);
+  return soonestFirst(mapCalendarCampaigns(all));
 };
 
 export const useMyCampaigns = () => {
@@ -61,6 +69,9 @@ export const useAreaCountries = () =>
     queryFn: () => calendarApi.listAreas().then((res) => res?.Areas || []),
     staleTime: Infinity,
   });
+
+/** The campaigns changed last: where the newest updates are. */
+export const changedLast = (list, most = 5) => [...list].sort((a, b) => b.changedAt - a.changedAt).slice(0, most);
 
 /** The latest changes of some campaigns, newest first, each with its campaign. */
 export const useHistories = (campaigns, limit = 8) => {
