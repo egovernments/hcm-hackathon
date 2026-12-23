@@ -69,9 +69,9 @@ class ChildResultsTest {
         visits.add(new Visit(worker, child, child, "d1/b1/a1/", Result.GIVEN, Set.of(medicine), 1, null, true, at, at));
     }
 
-    /** Both workers get a flag with the same count and problem, or the one worker when they made both records. */
-    void flagged(int count, String problem, String... workers) {
-        assertThat(run()).extracting(Finding::workerRef).containsExactlyInAnyOrder(workers);
+    /** One flag, on the worker who made the later record. */
+    void flagged(int count, String problem, String worker) {
+        assertThat(run()).extracting(Finding::workerRef).containsExactly(worker);
         assertThat(run()).allSatisfy(f -> {
             assertThat(f.measured()).isEqualByComparingTo(String.valueOf(count));
             assertThat(f.evidence()).containsEntry(problem, count);
@@ -85,8 +85,9 @@ class ChildResultsTest {
                 visits.clear();
                 first.accept("A", day + "09:00");
                 second.accept(worker, TODAY + "10:00");
-                if (worker.equals("A")) flagged(1, problem, "A");
-                else flagged(1, problem, "A", "B");
+                flagged(1, problem, worker);
+                if (worker.equals("B")) assertThat(run().get(0).evidence()).containsEntry("other_worker_codes", List.of("A"));
+                else assertThat(run().get(0).evidence()).containsEntry("other_workers_involved", 0).doesNotContainKey("other_worker_codes");
             }
         }
     }
@@ -191,7 +192,7 @@ class ChildResultsTest {
     void withoutACycleNumberItIsTheSameCycle() {
         visit("A", "c1", YESTERDAY + "10:00", Result.NOT_ELIGIBLE, null, null);
         visit("B", "c1", TODAY + "10:00", Result.GIVEN, 1, 1, SPAQ1);
-        flagged(1, "given_after_not_given", "A", "B");
+        flagged(1, "given_after_not_given", "B");
     }
 
     @Test
@@ -213,7 +214,7 @@ class ChildResultsTest {
         Instant at = LocalDateTime.parse(TODAY + "09:00").atZone(ZONE).toInstant(), later = at.plusSeconds(3600);
         visits.add(new Visit("A", "child", "ravi", "d1/b1/a1/", Result.GIVEN, Set.of(SPAQ1), 1, 1, false, at, at));
         visits.add(new Visit("B", "child", "rave", "d1/b1/a1/", Result.REFUSED, Set.of(), 1, 1, false, later, later));
-        flagged(1, "possible_double_registrations", "A", "B");
+        flagged(1, "possible_double_registrations", "B");
     }
 
     @Test
@@ -224,8 +225,8 @@ class ChildResultsTest {
         given("A", "c2", TODAY + "09:00", 1, SPAQ1);
         given("A", "c2", TODAY + "12:00", 1, SPAQ1);
         assertThat(run()).extracting(Finding::workerRef, f -> f.measured().intValue(), f -> f.evidence().get("repeats_of_own_record"),
-                f -> f.evidence().get("repeats_of_another_worker"), f -> f.evidence().get("repeated_by_another_worker"))
-                .containsExactlyInAnyOrder(tuple("A", 3, 1, 0, 2), tuple("B", 1, 0, 1, 0), tuple("C", 1, 0, 1, 0));
+                f -> f.evidence().get("repeats_of_another_worker"), f -> f.evidence().get("other_workers_involved"))
+                .containsExactlyInAnyOrder(tuple("A", 1, 1, 0, 0), tuple("B", 1, 0, 1, 1), tuple("C", 1, 0, 1, 1));
     }
 
     @Test
@@ -234,16 +235,16 @@ class ChildResultsTest {
         Instant made = LocalDateTime.parse(TODAY + "11:00").atZone(ZONE).toInstant(), arrived = made.plusSeconds(24 * 3600);
         visits.add(new Visit("B", "c1", "c1", "d1/b1/a1/", Result.GIVEN, Set.of(SPAQ1), 1, 1, false, made, arrived));
         assertThat(run(RULE, arrived.minusSeconds(1))).isEmpty();
-        assertThat(run(RULE, arrived)).hasSize(2);
+        assertThat(run(RULE, arrived)).hasSize(1);
     }
 
     @Test
-    void oneFlagPerWorkerWithCountsOnly() {
+    void oneFlagForBothWorkersWithoutAnyChildId() {
         for (int i = 0; i < 5; i++) {
             given("A", "child-" + i, TODAY + "09:0" + i, 1, SPAQ1);
             given("B", "child-" + i, TODAY + "10:0" + i, 1, SPAQ1);
         }
-        assertThat(run()).extracting(Finding::workerRef).containsExactlyInAnyOrder("A", "B");
+        assertThat(run()).extracting(Finding::workerRef).containsExactly("B");
         assertThat(run()).allSatisfy(f -> {
             assertThat(f.measured()).isEqualByComparingTo("5");
             assertThat(f.threshold()).isEqualByComparingTo("0");
@@ -262,7 +263,7 @@ class ChildResultsTest {
             given("A", "c" + i, TODAY + "09:%02d".formatted(i), 1, SPAQ1);
             given("B", "c" + i, TODAY + "10:%02d".formatted(i), 1, SPAQ1);
             BigDecimal repeats = BigDecimal.valueOf(i);
-            assertThat(run(RULE, dayOver)).as(i + " repeats").hasSize(2)
+            assertThat(run(RULE, dayOver)).as(i + " repeats").hasSize(1)
                     .allSatisfy(f -> assertThat(f.measured()).isEqualByComparingTo(repeats));
         }
         assertThat(RULE.explanation()).startsWith("{measured} repeat(s) in one day");
@@ -277,7 +278,39 @@ class ChildResultsTest {
             if (childAndTime[0].equals("c1")) assertThat(run(two, dayOver)).as("two repeats").isEmpty();
             given("B", childAndTime[0], TODAY + childAndTime[1], 1, SPAQ1);
         }
-        assertThat(run(two, dayOver)).hasSize(2)
+        assertThat(run(two, dayOver)).hasSize(1)
                 .allSatisfy(f -> assertThat(f.eventAt()).isEqualTo(LocalDateTime.parse(TODAY + "12:00").atZone(ZONE).toInstant()));
+    }
+
+    @Test
+    void eachWorkerWithALaterRecordGetsTheirOwnFlag() {
+        given("A", "c1", TODAY + "09:00", 1, SPAQ1);
+        given("B", "c1", TODAY + "10:00", 1, SPAQ1);
+        given("B", "c2", TODAY + "09:00", 1, SPAQ1);
+        given("A", "c2", TODAY + "10:00", 1, SPAQ1);
+        assertThat(run()).extracting(Finding::workerRef, f -> f.evidence().get("other_worker_codes"))
+                .containsExactlyInAnyOrder(tuple("A", List.of("B")), tuple("B", List.of("A")));
+    }
+
+    @Test
+    void theFlagNamesTheOtherWorkersWithTheMostRepeatsFirst() {
+        for (int i = 0; i < 12; i++) given("W%02d".formatted(i), "c" + i, TODAY + "09:%02d".formatted(i), 1, SPAQ1);
+        given("W11", "more", TODAY + "09:30", 1, SPAQ1);
+        for (String child : List.of("c0", "c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "c9", "c10", "c11", "more")) {
+            given("B", child, TODAY + "12:00", 1, SPAQ1);
+        }
+        assertThat(run()).hasSize(1).allSatisfy(f -> assertThat(f.evidence()).containsEntry("other_workers_involved", 12)
+                .containsEntry("other_worker_codes", List.of("W11", "W00", "W01", "W02", "W03", "W04", "W05", "W06", "W07", "W08")));
+    }
+
+    @Test
+    void aWorkerOfAnotherBlockIsCountedButNotNamed() {
+        Instant at = LocalDateTime.parse(TODAY + "09:00").atZone(ZONE).toInstant();
+        visits.add(new Visit("A", "c1", "c1", "d1/b2/a7/", Result.GIVEN, Set.of(SPAQ1), 1, 1, false, at, at));
+        visits.add(new Visit("C", "c2", "c2", "d1/b1/a2/", Result.GIVEN, Set.of(SPAQ1), 1, 1, false, at, at));
+        given("B", "c1", TODAY + "10:00", 1, SPAQ1);
+        given("B", "c2", TODAY + "10:01", 1, SPAQ1);
+        assertThat(run()).hasSize(1).allSatisfy(f -> assertThat(f.evidence())
+                .containsEntry("other_workers_involved", 2).containsEntry("other_worker_codes", List.of("C")));
     }
 }

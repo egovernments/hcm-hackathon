@@ -172,11 +172,11 @@ class PlantedCampaignTest {
         EXPECTED.put("d1/b1/f1/", List.of());
     }
 
-    /** More than one result for a child in one cycle. Both workers get the flag, a single redose does not count. */
+    /** More than one result for a child in one cycle. The later worker gets one flag for both, a single redose does not count. */
     private static void plantRepeats() {
         EXPECTED.put("30 records of 15 children", List.of("R-DUP-01")); // 15 repeats, and still not a fast burst
         long at = START + 15 * HOUR;
-        String first = worker("gave a dose that another worker repeated", "R-DUP-01"), second = worker("repeated another worker's dose", "R-DUP-01");
+        String first = worker("gave a dose that another worker repeated"), second = worker("repeated another worker's dose", "R-DUP-01");
         task(first, "f1", "two-workers", GIVEN, at, at + HOUR, "1", 1);
         task(second, "f1", "two-workers", GIVEN, at + HOUR, at + 2 * HOUR, "1", 1);
         String absent = worker("absent, then given", "R-DUP-01");
@@ -191,6 +191,7 @@ class PlantedCampaignTest {
     private static void plantRepeatTables() {
         JdbcClient.create(postgres.getTemplateDatabase()).sql("""
                 ALTER TABLE aa.individual ADD COLUMN givenname text, ADD COLUMN familyname text, ADD COLUMN gender text, ADD COLUMN isdeleted boolean;
+                ALTER TABLE aa.household_member ADD COLUMN isheadofhousehold boolean;
                 CREATE TABLE aa.product_variant (id text, sku text, variation text)""").update();
     }
 

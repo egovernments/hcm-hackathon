@@ -157,16 +157,19 @@
   explanation: "{measured}% of the children or households expected by this day of the round have no recorded visit. The limit is {threshold}%."
   innocent_reason: The target may be out of date, or another team may be covering the area.
   enabled: true
-# A child may have one result in a cycle, and one redose after a dose. Every other record in the cycle counts, for both workers.
+# A child may have one result in a cycle, and one redose after a dose. Every other record in the cycle counts.
+# A child registered again counts as the same child: like name, same sex and birth date, in the same household, or in a new
+# household in the same village whose head has a like name.
 # In a DOTn campaign the worker returns for doses 2 and 3 of the same cycle, so there those visits would count too.
-# One flag for each worker, at the end of the day, with the day's total. On the real campaign day that is 1,727 workers for 16,646 repeats.
+# One flag for both workers, at the end of the day, with the day's total. It is on the worker who made the later record and names the others.
+# On the real campaign day that is 1,578 flags for 16,922 repeats.
 - id: R-DUP-01
-  version: 5
+  version: 6
   signal: child_results
   title: Child given the medicine twice in the same round
   severity: low
   when:
     - {metric: repeats, op: GT, limit: 0}
   explanation: "{measured} repeat(s) in one day: children with more than one result in the same cycle. Only one redose is allowed."
-  innocent_reason: This may be the worker who recorded the child first, or the earlier record was not on their phone yet.
+  innocent_reason: The earlier record may not have been on this worker's phone yet, or the other worker's record may be the wrong one.
   enabled: true
