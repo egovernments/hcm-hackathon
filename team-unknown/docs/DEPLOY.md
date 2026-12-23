@@ -9,26 +9,13 @@ FieldWatch is three services in our team's space on the sandbox (`team-unknown`)
 | `fieldwatch-ui`: the dashboard (React, served by nginx) | `../fieldwatch-ui/` | `hack-deploy fieldwatch-ui --mem 256Mi` | `https://fieldwatch-ui-unknown.hack.digit.org` | `http://fieldwatch-ui:8080` | 256 Mi |
 
 The dashboard's nginx passes `/api` and `/health` to `fieldwatch`, so the browser sees one address. nginx looks the
-engine up when it starts, so deploy `fieldwatch` first. The engine was called `fieldwatch-engine` before: see "Moving from the old name and the old database" below.
+engine up when it starts, so deploy `fieldwatch` first.
 
 **Where the data is.** The engine reads HCM's records through `DATABASE_URL` (read only) and keeps flags, the audit trail
 and rule versions in **a schema of its own in the same hackathon database**, with a team login that may write there
 (`FIELDWATCH_DB_URL`). The organisers have given us that login and the schema; ask the team for the values. Flags then
-survive a redeploy, and there is no database service of our own to run. All our migrations were tried there on 23 December
-and rolled back, so the schema is empty until the engine first starts on it.
-
-## Moving from the old name and the old database
-
-Do this once. The old and the new engine run side by side meanwhile, so the dashboard never goes dark.
-
-1. Put our schema's login in `~/fieldwatch-private/engine.env` (step 1 below). Keep `FIELDWATCH_SALT` as it is.
-2. Deploy the engine as `fieldwatch` (step 2) and wait until its `/fieldwatch/health` shows `"data":"ready"` (step 3).
-3. Deploy the dashboard with `--env FIELDWATCH_ENGINE_URL=http://fieldwatch:8080` (step 6) and sign in once.
-4. Change the engine's address in `SUBMISSION.md` (two places) to `fieldwatch-unknown.hack.digit.org`, through a pull request.
-5. Only when that is merged, remove the old `fieldwatch-engine` service. Keep the old `db` service until the team agrees to drop it.
-
-The new engine raises the day's flags again in our schema. Reviews made on the old engine stay in the old `db` service:
-to keep them, copy all its tables, `flyway_schema_history` included, into our schema before step 2.
+survive a redeploy, and there is no database service of our own to run. The engine
+makes and updates its tables there when it starts.
 
 ## What the sandbox gives a service, and what it does not
 
@@ -136,4 +123,4 @@ and the demo password must not be the published one. Repeat the checks of step 3
 
 ## Open problems
 
-1. **The engine does not use our own schema yet.** The login works, but the sandbox still keeps flags in the old `db` container, and they are lost if it restarts. "Moving from the old name and the old database" above fixes this.
+1. **The shared cluster can be full.** A new service then stays `NOT READY` in `hack-list` and has no log lines. It starts by itself when a place opens; only the organisers can make room. Deploy over a running service, never remove it first: another team may take its place.
