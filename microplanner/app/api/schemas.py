@@ -298,6 +298,14 @@ class ResolvePlace(BaseModel):
     note: str | None = Field(default=None, max_length=NOTE_MAX, examples=["New village, not in HCM yet"])
 
 
+class AreaFound(BaseModel):
+    code: str  # for POST /microplans
+    name: str
+    boundary_type: str
+    path: list[str]  # names above it, from the top down: ["Country", "Province"]
+    has_places: bool  # false: HCM has nothing below it, so a plan can't be made for it
+
+
 class BoundaryFound(BaseModel):
     code: str
     name: str

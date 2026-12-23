@@ -9,11 +9,20 @@ from sqlalchemy.orm import Session
 
 from app.adapters.db.models import Microplan
 from app.adapters.db.session import transaction
-from app.api.deps import BoundaryToolsDep, CurrentUser, Db, TenantPlan, TenantPlanId, tenant_plan_id
+from app.api.deps import (
+    Boundaries,
+    BoundaryToolsDep,
+    CurrentUser,
+    Db,
+    TenantPlan,
+    TenantPlanId,
+    tenant_plan_id,
+)
 from app.api.schemas import (
     CODE_MAX,
     CODE_PATTERN,
     NAME_MAX,
+    AreaFound,
     BoundaryFound,
     MatchPlaces,
     PlacesOut,
@@ -24,8 +33,31 @@ from app.services.boundary_matching.queries import places_view
 from app.services.microplans.commands import get_microplan
 
 router = APIRouter(prefix="/microplans/{microplan_id}/boundaries", tags=["boundaries"])
+areas = APIRouter(prefix="/boundaries", tags=["boundaries"])
 MatchId = Annotated[str, Path(max_length=CODE_MAX, pattern=CODE_PATTERN)]
 PAGE = 100
+
+
+@areas.get("/search", response_model=list[AreaFound])
+def search_areas(
+    boundaries: Boundaries,
+    q: Annotated[str, Query(min_length=2, max_length=NAME_MAX)],
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+) -> list[AreaFound]:
+    """The area a new plan is about, by name or code, before there is a plan. The best result first.
+
+    Accents and capitals don't matter. Villages are not in it: a plan is about an area with villages.
+    """
+    return [
+        AreaFound(
+            code=f.node.code,
+            name=f.node.name,
+            boundary_type=f.node.level,
+            path=f.path,
+            has_places=not f.node.is_leaf,
+        )
+        for f in boundaries.find(q, limit=limit)
+    ]
 
 
 def _screen(db: Session, plan: Microplan) -> PlacesOut:

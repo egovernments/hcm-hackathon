@@ -1,6 +1,7 @@
 """Boundary port + adapters (hexagonal). Services use :class:`BoundarySource`, not HTTP.
 
-* :class:`HcmBoundarySource`: tenant boundaries from HCM (D12).
+* :class:`.tables.HcmTables`: HCM's own tables, in our database. What the app uses (D12).
+* :class:`HcmBoundarySource`: the same over HCM's web services. Ready and tested, but not switched on yet.
 * :class:`StaticBoundarySource`: a JSON file (MP_HCM_BOUNDARY_FILE); for tests, demos and offline work.
 
 HCM's calls, as its own project-factory makes them (config/index.ts, api/coreApis.ts, localisationUtils.ts):
@@ -15,17 +16,22 @@ from __future__ import annotations
 import json
 import re
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol, TypeVar, cast
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from rapidfuzz import fuzz
 
 from app.core.config import ConfigurationError, Settings
+from app.utils.text import words
 
 T = TypeVar("T")
 M = TypeVar("M", bound=BaseModel)
+
+LOOKS_ALIKE = 75.0  # of 100; "kimpagu" and "kimpangu" 93
 
 
 class HcmResponseError(RuntimeError):
@@ -41,6 +47,14 @@ class BoundaryNode(BaseModel):
     is_leaf: bool = False
 
 
+@dataclass(frozen=True)
+class FoundArea:
+    """A search result. Names repeat (a zone, its health area and a village), so it says where it is."""
+
+    node: BoundaryNode
+    path: list[str]  # the names above it, from the top down
+
+
 class BoundarySource(Protocol):
     def descendants(self, root_code: str, *, fresh: bool = False) -> list[BoundaryNode]:
         """The root and everything under it, parents before children. ``fresh``: not from a cache."""
@@ -54,9 +68,42 @@ class BoundarySource(Protocol):
         """The tenant's boundary types, from the top down: ["District", "HealthArea", "Village"]."""
         ...
 
+    def find(self, search: str, *, limit: int) -> list[FoundArea]:
+        """Areas of the whole tenant that a plan can be about, by name or code, the best first."""
+        ...
+
 
 def find_node(source: BoundarySource, code: str) -> BoundaryNode | None:
     return next((n for n in source.descendants(code) if n.code == code), None)
+
+
+def find_areas(nodes: Sequence[BoundaryNode], search: str, limit: int) -> list[FoundArea]:
+    """``nodes``: parents before children. Accents and capitals don't matter; typing errors only if nothing
+    fits better. Of equal results the larger area comes first."""
+    wanted, code = words(search), search.strip().casefold()
+    if not wanted:
+        return []
+    paths: dict[str, list[str]] = {}
+    found: list[tuple[float, int, str, str, FoundArea]] = []
+    for node in nodes:
+        above = paths.get(node.parent_code or "", [])
+        paths[node.code] = [*above, node.name]
+        name = words(node.name)
+        if wanted == name or code == node.code.casefold():
+            rank = 0.0
+        elif name.startswith(wanted):
+            rank = 1
+        elif f" {wanted}" in name or node.code.casefold().startswith(code):
+            rank = 2
+        elif wanted in name:
+            rank = 3
+        elif (score := fuzz.ratio(wanted, name)) >= LOOKS_ALIKE:
+            rank = 104 - score  # 4 and more
+        else:
+            continue
+        found.append((rank, len(above), name, node.code, FoundArea(node, above)))
+    exact = [f for f in found if f[0] < 4]
+    return [f[-1] for f in sorted(exact or found, key=lambda f: f[:4])[:limit]]
 
 
 class _Relation(BaseModel):
@@ -83,6 +130,11 @@ def flatten(tree: list[_Relation], names: dict[str, str], parent: str | None = N
     return out
 
 
+def names_module(hierarchy: str) -> str:
+    """Where HCM's localization keeps the names of a hierarchy: "hcm-boundary-admin"."""
+    return "hcm-boundary-" + re.sub(r"[.:\-\s/]", "_", hierarchy.strip()).lower()
+
+
 class StaticBoundarySource:
     def __init__(self, path: Path) -> None:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -103,6 +155,10 @@ class StaticBoundarySource:
     def levels(self) -> list[str]:
         return list(dict.fromkeys(n.level for n in self._nodes))
 
+    def find(self, search: str, *, limit: int) -> list[FoundArea]:
+        lowest = self.levels()[-1:]
+        return find_areas([n for n in self._nodes if n.level not in lowest], search, limit)
+
 
 # ---------------------------------------------------------------- HCM over HTTP
 class _TenantBoundary(BaseModel):
@@ -122,20 +178,20 @@ class _Messages(BaseModel):
     messages: list[_Message] | None = None
 
 
-class _BoundaryType(BaseModel):
+class BoundaryType(BaseModel):
     boundaryType: str  # noqa: N815 - HCM's name
     parentBoundaryType: str | None = None  # noqa: N815 - HCM's name
 
 
 class _Hierarchy(BaseModel):
-    boundaryHierarchy: list[_BoundaryType] = Field(default_factory=list)  # noqa: N815 - HCM's name
+    boundaryHierarchy: list[BoundaryType] = Field(default_factory=list)  # noqa: N815 - HCM's name
 
 
 class _Hierarchies(BaseModel):
     BoundaryHierarchy: list[_Hierarchy] | None = None
 
 
-def _top_down(types: list[_BoundaryType]) -> list[str]:
+def top_down(types: list[BoundaryType]) -> list[str]:
     """Follow the parent links instead of trusting the order of the list."""
     known = {t.boundaryType for t in types}
     below = {t.parentBoundaryType: t.boundaryType for t in types if t.parentBoundaryType in known}
@@ -168,27 +224,33 @@ class HcmBoundarySource:
     def levels(self) -> list[str]:
         return self._cached("levels", self._levels, fresh=False)
 
-    def _tree(self, root_code: str) -> list[BoundaryNode]:
+    def find(self, search: str, *, limit: int) -> list[FoundArea]:
+        lowest = self.levels()[-1:]
+        nodes = self._cached("tree", lambda: self._tree(None), fresh=False)
+        return find_areas([n for n in nodes if n.level not in lowest], search, limit)
+
+    def _tree(self, root_code: str | None) -> list[BoundaryNode]:
+        """Without a code HCM starts at the top of the hierarchy."""
         params: dict[str, str | bool] = {
             "tenantId": self._tenant,
             "hierarchyType": self._hierarchy,
-            "codes": root_code,
             "includeChildren": True,
         }
+        if root_code is not None:
+            params["codes"] = root_code
         found = self._post(self.RELATIONS, _Relations, params=params)
         tree = found.TenantBoundary[0].boundary if found.TenantBoundary else None
         return flatten(tree, self._names()) if tree else []
 
     def _names(self) -> dict[str, str]:
-        module = "hcm-boundary-" + re.sub(r"[.:\-\s/]", "_", self._hierarchy.strip()).lower()
-        params = {"tenantId": self._tenant, "locale": self._locale, "module": module}
+        params = {"tenantId": self._tenant, "locale": self._locale, "module": names_module(self._hierarchy)}
         found = self._post(self.NAMES, _Messages, params=params)
         return {m.code: m.message for m in found.messages or [] if m.message}
 
     def _levels(self) -> list[str]:
         criteria = {"tenantId": self._tenant, "hierarchyType": self._hierarchy}
         found = self._post(self.HIERARCHY, _Hierarchies, {"BoundaryTypeHierarchySearchCriteria": criteria})
-        return _top_down(found.BoundaryHierarchy[0].boundaryHierarchy) if found.BoundaryHierarchy else []
+        return top_down(found.BoundaryHierarchy[0].boundaryHierarchy) if found.BoundaryHierarchy else []
 
     def _post(
         self, path: str, answer: type[M], body: dict[str, Any] | None = None, *, params: Any = None
@@ -215,10 +277,10 @@ class HcmBoundarySource:
         return value
 
 
-def build_boundary_source(settings: Settings) -> BoundarySource:
-    """HCM, unless this server has a file of the boundaries."""
+def boundaries_from_file(settings: Settings) -> StaticBoundarySource | None:
+    """For a server without HCM's tables, such as a first deployment. Unset: the tables are read."""
     if settings.hcm_boundary_file is None:
-        return HcmBoundarySource(settings)
+        return None
     try:
         return StaticBoundarySource(settings.hcm_boundary_file)
     except (OSError, ValueError, KeyError, TypeError) as exc:
