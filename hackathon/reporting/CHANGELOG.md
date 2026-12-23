@@ -4,6 +4,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Report Assistant prototype (for UI and UX review)
+- Made-up data and questions (`frontend/src/assistant/mockApi.js`, the one file the real backend will replace), and sample Excel, CSV and PDF files (PDF for reports up to 500 rows), with tests.
+
 ### Checks
 - CI builds and tests the backend, the screen and the container, and scans with bandit, pip-audit, npm audit and gitleaks.
 - Test runner updated to clear two critical advisories.
