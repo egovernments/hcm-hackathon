@@ -24,6 +24,7 @@
         <wiremock.version>3.13.3</wiremock.version>
         <fastexcel.version>0.20.4</fastexcel.version>
         <openpdf.version>4.0.1</openpdf.version>
+        <anthropic.version>3.24.0</anthropic.version>
         <contract.file>${project.basedir}/../openapi/report-service.yaml</contract.file>
     </properties>
 
@@ -101,6 +102,11 @@
             <groupId>com.github.librepdf</groupId>
             <artifactId>openpdf</artifactId>
             <version>${openpdf.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.anthropic</groupId>
+            <artifactId>anthropic-java</artifactId>
+            <version>${anthropic.version}</version>
         </dependency>
         <dependency>
             <groupId>org.dhatim</groupId>

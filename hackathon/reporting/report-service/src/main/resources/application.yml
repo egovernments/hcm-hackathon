@@ -83,6 +83,29 @@ report:
     stock-days: ${REPORT_INSIGHTS_STOCK_DAYS:7}
     ended-days: ${REPORT_INSIGHTS_ENDED_DAYS:90}
     stale-after: ${REPORT_INSIGHTS_STALE_AFTER:PT36H}
+  llm:
+    api-key: ${ANTHROPIC_API_KEY:}
+    base-url: ${REPORT_LLM_BASE_URL:}
+    tasks:
+      chat:
+        model: ${REPORT_LLM_CHAT_MODEL:claude-opus-5-6}
+        fallback: ${REPORT_LLM_CHAT_FALLBACK:claude-opus-5-5}
+        effort: ${REPORT_LLM_CHAT_EFFORT:medium}
+        max-tokens: ${REPORT_LLM_CHAT_MAX_TOKENS:16000}
+        timeout: ${REPORT_LLM_CHAT_TIMEOUT:PT60S}
+        retries: ${REPORT_LLM_CHAT_RETRIES:1}
+      wording:
+        model: ${REPORT_LLM_WORDING_MODEL:claude-haiku-5-5}
+        fallback: ${REPORT_LLM_WORDING_FALLBACK:}
+        effort: ${REPORT_LLM_WORDING_EFFORT:low}
+        max-tokens: ${REPORT_LLM_WORDING_MAX_TOKENS:4000}
+        timeout: ${REPORT_LLM_WORDING_TIMEOUT:PT20S}
+        retries: ${REPORT_LLM_WORDING_RETRIES:1}
+  chat:
+    rounds: ${REPORT_CHAT_ROUNDS:5}
+    history-turns: ${REPORT_CHAT_HISTORY_TURNS:10}
+    cards: ${REPORT_CHAT_CARDS:3}
+    area-matches: ${REPORT_CHAT_AREA_MATCHES:20}
   workflow:
     base-url: ${REPORT_WORKFLOW_BASE_URL}
     username: ${REPORT_WORKFLOW_USERNAME}
