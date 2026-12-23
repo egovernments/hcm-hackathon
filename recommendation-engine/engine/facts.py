@@ -65,7 +65,7 @@ def load(ch, rules: dict, day: str, as_of: str | None = None) -> dict:
     v = {"tenant": lit(rules["tenantId"]), "tz": lit(rules["timezone"]), "start": lit(rules["startDate"]), "day": lit(day),
          "asof": f"AND synced_time_stamp <= toDateTime({lit(as_of)}, {lit(rules['timezone'])})" if as_of else "",
          "given": lit(st["given"]), "not_given": lit(st["notGiven"]), "excluded": lit(st["excluded"]),
-         "not_refusal": lit(st["notRefusalReasons"]), "burst": lit(burst), "target_type": lit(rules["targetType"]),
+         "not_refusal": lit(st["notRefusalReasons"]), "later_doses": f"AND st NOT IN {lit(st['laterDoses'])}" if st.get("laterDoses") else "", "burst": lit(burst), "target_type": lit(rules["targetType"]),
          "registered_until": lit(str(date.fromisoformat(day) - timedelta(days=1)) if as_of else day),      # a child registered today may get the dose today
          "age_min": lit(rules["ageMonths"][0]), "age_max": lit(rules["ageMonths"][1])}
     v["campaign"], earlier = campaign_filter(ch, rules)

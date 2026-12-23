@@ -5,7 +5,7 @@ from datetime import datetime
 from .score import GROUP
 
 _pct = lambda share: f"{100 * share:g}%"
-_rate = lambda p: f"from {p['min_count']:g}, and from {_pct(p['min_rate'])}"
+_rate = lambda p: f"from {p['min_count']:g}" + (f", and from {_pct(p['min_rate'])}" if p["min_rate"] else "")
 LIMIT = {        # rule -> its limit from MDMS in words, so that the supervisor can check why the card is there
     "TEAMS_NOT_SYNCED": lambda p: f"at least {_pct(p['min_synced_share'])} of the teams",
     "COVERAGE_BELOW_PLAN": lambda p: f"below {_pct(p['pace_factor'])} of the plan",

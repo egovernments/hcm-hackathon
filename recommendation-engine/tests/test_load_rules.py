@@ -33,7 +33,7 @@ def load(monkeypatch, capsys):
 def test_schema_and_rules_are_created_once(load):
     run, kept = load
     assert "schema HCM.NBA_RULES created" in (first := run()) and first.rstrip().endswith("created")
-    assert [r["data"]["code"] for r in kept["records"]] == ["AZT.DEFAULT"]
+    assert [r["data"]["code"] for r in kept["records"]] == ["AZT.DEFAULT", "MR-DN.DEFAULT"]
     assert run().rstrip().endswith("no change")
 
 
