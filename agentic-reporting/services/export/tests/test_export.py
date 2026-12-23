@@ -1708,7 +1708,7 @@ class SignIn(unittest.TestCase):
         {"id": "b", "title": "All wards", "show": "table", "query": {"kind": "breakdown", "dimension": "ward", "measure": "treated", "limit": 200}}]}
 
     def token(self, who):
-        """From the identity service's test-only client (platform/identity/CLAIMS.md). Never printed or kept."""
+        """From the identity service's test-only client (platform/identity/README.md). Never printed or kept."""
         import subprocess
         r = subprocess.run([str(PROJECT / "platform/identity/identity"), "token", "HCMDEMO", who], capture_output=True, text=True, timeout=60)
         if r.returncode or r.stdout.strip().count(".") != 2:

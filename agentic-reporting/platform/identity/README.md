@@ -1,10 +1,8 @@
 # Identity
 
-One Keycloak that signs people in to every tool. It says **who** someone is: tenant, role, areas, campaigns. [`../access`](../access/README.md) says **what** they may do.
+One Keycloak (26.8.2, http://127.0.0.1:8520 unless you set another address) signs people in to every tool: sign in once, open any tool your role allows, sign out everywhere. It says **who** someone is: tenant, role, areas, campaigns. [`../access`](../access/README.md) says **what** they may do. All people are made up.
 
-- Keycloak 26.8.2: http://127.0.0.1:8520 (private network, plain http, made-up people)
-- One realm per tenant, as in DIGIT 3: `HCMDEMO` and a small `HCMOTHER` that proves they stay apart
-- What a token says: [CLAIMS.md](CLAIMS.md). It follows DIGIT 3's public documentation: one realm per tenant, roles in `realm_access.roles`
+As in DIGIT 3, **one realm is one tenant**, and its name is the tenant's code: `HCMDEMO` and a small `HCMOTHER` that proves they stay apart.
 
 ## Run
 
@@ -12,91 +10,104 @@ One Keycloak that signs people in to every tool. It says **who** someone is: ten
 ./identity up                      # makes .env and the realms, starts, waits. Safe to repeat
 ./identity check                   # health check
 ./identity password HCMDEMO state  # one made-up person's password, on your screen only
+./identity token HCMDEMO district  # a test token, valid at every tool except the front door
 ```
 
-- **A new tenant:** copy `tenants/HCMOTHER.json` to `tenants/CODE.json`, change it, run `./identity add-tenant CODE`. Then restart the tools, so they read the new list, and add the tenant to the access policy.
-- **A changed address or client:** edit `realm/make_template.py`, run it, then `./identity sync-clients`. People aren't touched.
+- **A new tenant:** copy `tenants/HCMOTHER.json` to `tenants/CODE.json`, change it, run `./identity add-tenant CODE`. Then restart the tools and add the tenant to the access policy.
+- **A changed address or client:** edit `realm/make_template.py`, run it, then `./identity sync-clients`. People aren't touched, but those signed in through that client may have to sign in again.
 - **From nothing:** `./identity rebuild`. It deletes changes made by hand in Keycloak, and gives everyone a new `sub`.
-- A tenant's own admin screen is `/admin/HCMDEMO/console/`, for the person `admin`. The master one refuses plain http from other machines, on purpose.
+- A tenant's admin screen is `/admin/HCMDEMO/console/`, for the person `admin`.
+- **Superset's sign-in (8517)** is put on by `superset/switch.py on`; `off` ends only the sign-in, `undo` goes all the way back.
+
+## What a sign-in says
+
+Other parts rely on these claims of the access token:
+
+| Claim | Meaning | Watch for |
+|---|---|---|
+| `iss` | which realm signed it | Must be in `issuers.json`. This, not `tenant`, proves the tenant |
+| `tenant` | the realm's code again | Refuse the token if it doesn't match `iss` |
+| `sub` | the person's permanent id, unique inside the realm | Store tenant and `sub` together as the owner of things. A username can be reused |
+| `aud` | the tools this token is meant for | Refuse it if your tool isn't listed |
+| `realm_access.roles` | roles, as DIGIT 3 writes them | `roles` is the same list, only for SeaweedFS, which can't read nested claims |
+| `areas` | list of paths, or `["*"]` for everywhere | **Missing means none, so no access** |
+| `campaigns` | list, or `["*"]` | **Missing means none** |
+
+- **Never write a realm or issuer in code.** Read `issuers.json`: for each `tenant` its `issuer`, `alsoIssuer` (other names of the same realm, trusted too), `privateUrl` (where our servers fetch keys and tokens; `alsoIssuer` needs it) and `dataTenant`, the value in the data's tenant column (`HCMDEMO` is `ng.state`).
+- Tools that need one flat username use `TENANT.username`, such as `HCMDEMO.district`. A tenant code can't contain a dot.
+- A token lasts 10 minutes, a sign-in up to 10 hours, 8 if idle.
+- People are in `tenants/*.json`. Those marked `broken` (no area, no role, an unknown role, two roles, no campaign) can sign in and must get no data.
+
+| Client | Tool, and where people come back | Its token also works at |
+|---|---|---|
+| `app` | main app and report setup: `/auth/callback` on 8518, 8540 | share, bridge, storage, writer |
+| `share` | 8515 `/auth/callback` | bridge, storage, writer |
+| `superset` | 8517 `/oauth-authorized/<TENANT>` | bridge, storage |
+| `bridge` | 8521 `/auth/callback` | storage |
+| `writer` | 8527 `/auth/callback` | bridge, storage |
+| `storage` | 8523 and 8528 `/auth/callback` | – |
+| `sql` | 8525 `/auth/callback` | clickhouse |
+| `access-console` | 8526 `/auth/callback` | – |
+| `home` | the front door: exactly `8500/auth/callback`, and `8500/` after signing out | nowhere else |
+| `clickhouse` | none: a code typed in a browser (device flow) | – |
+
+A tool's secrets for all tenants are in `state/clients/<client>.json` (mode 600). Give a container only that file. Only `share` has an account of its own, `service-account-share`: it may read people and groups in its own realm (`view-users`) and must ask for the scope `kc-admin-api`. Its token has no role, area or campaign, so as a person it opens nothing.
 
 ## Use it in an app
 
-A service that only receives tokens (Node):
-
 ```js
-import { createVerifier, trusted, bearer } from "../identity/lib/node/index.mjs";
+import { createVerifier, createSignIn, trusted, bearer, load } from "../identity/lib/node/index.mjs";
+// a service that only receives tokens
 const verify = createVerifier({ issuers: trusted(), audience: "share" });
 const person = await verify(bearer(req));   // throws SignInError with .status and .message
-```
-
-An app people open in a browser (Node). It adds `/auth/login`, `/auth/callback`, `/auth/logout` and `/auth/me`:
-
-```js
-import { createSignIn, load } from "../identity/lib/node/index.mjs";
-const signIn = createSignIn({ client: load("share"), baseUrl: "http://127.0.0.1:8515" });
+// an app people open in a browser: adds /auth/login, /auth/callback, /auth/logout, /auth/me
+const signIn = createSignIn({ client: load("share"), baseUrl });
 if (await signIn.handle(req, res)) return;
 const a = await signIn.access(req);         // { person, token }, or null when nobody is signed in
 ```
 
-Python has the same two, without a web framework:
+Python has the same in `lib/python/hcm_identity.py` (`Verifier`, `SignIn` with `begin`, `finish` and `access`). `lib/node/door.mjs` puts a sign-in in front of an app that still has a "pick a role" menu, and `gateway/gateway.mjs` in front of a tool that has none.
 
-```python
-from hcm_identity import SignIn, Verifier, load, trusted
-person = Verifier(trusted(), "writer")(token)
-s = SignIn(load("writer"), "http://127.0.0.1:8527")
-url, state = s.begin("HCMDEMO", next="/")            # redirect to url; set cookie s.login_cookie = state
-path, key = s.finish(query, cookies.get(s.login_cookie))   # in /auth/callback; set cookie s.session_cookie = key
-a = s.access(authorization, cookies.get(s.session_cookie), method, origin)   # (person, token), or None
-```
+**What is checked:** signature (RS256 only), trusted issuer, tenant matches issuer, audience, expiry, age under 10 minutes, token type. The Node library also asks Keycloak every 3 seconds whether a session still stands. **If a token is bad, answer 401 and never fall back to a picked role**, or a forged token becomes a free pass.
 
-**Beside today's "pick a role" mode:** use the token whenever there is one. If a token is bad, answer 401. **Never fall back to the picked role**, or a forged token becomes a free pass. Put the pick-a-role mode behind a setting that can be turned off.
+## Sign-in pages
 
-**An app that has the switch today** can use [`lib/node/door.mjs`](lib/node/door.mjs): one line at the top of its request handler. It sends the person's token to the other services, and an ended sign-in never turns back into a demo role.
-
-A tool without its own sign-in goes behind [`gateway/gateway.mjs`](gateway/gateway.mjs).
-
-## What the libraries check
-
-Signature (RS256 only), issuer on the trusted list, tenant matches issuer, audience, expiry, age under 10 minutes, and token type. New keys are fetched when Keycloak changes them. No role, area or campaign means no access.
+The DIGIT look is in `theme/digit/`; the page apps show before Keycloak is `lib/node/page.mjs`. `theme/install` puts it on (`--check` only says what would change, `--undo` goes back) and restarts Keycloak: nobody can sign in for 1 to 4 minutes; then restart the apps. More: [theme/README.md](theme/README.md). "Demo: made-up people" shows only for a tenant with `"madeUpPeople": true`. The dashed box marks the place for a logo; no real logo is used. After a Keycloak upgrade, compare `template.ftl` with Keycloak's own: ours copies its scripts from 26.8.2.
 
 ## Tests
 
-| Command | What | Time |
-|---|---|---|
-| `cd lib/node && npm ci && npm test` | Forged, expired and wrong-audience tokens, both tenants, real key change, lockout, PKCE | about 1.5 min |
-| `cd lib/python && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/python -m unittest discover -s test` | The same checks in Python | seconds |
-| `node --test test/door.test.mjs` | Two apps, one sign-in: sign-out, a changed area, a lost role and a closed account reach both | about 2 min |
-| `node test/walk.mjs` | The full walk in a real browser, as three people. Shows which steps work today | about 15 min; `QUICK=1` about 3 |
-| `python3 superset/test/rehearse.py` | Moves a copy of the real Superset, turns sign-in on and off, and fails on purpose twice | about 20 min |
-| `node --test gateway/gateway.test.mjs` | Forged headers, roles, websocket | seconds |
-| `node clickhouse/prove.mjs` | A Keycloak person in ClickHouse, on a throwaway server | about 30 s |
-| `python3 superset/test/try.py` | Superset sign-in, on a throwaway copy at 8529 | about 4 min |
+| Command | What |
+|---|---|
+| `cd lib/node && npm ci && npm test`; `python -m unittest discover -s test` in `lib/python` | forged, expired and wrong-audience tokens, both tenants, key change |
+| `node --test test/door.test.mjs`, `test/realm.test.mjs` | sign-out, a changed area, a lost role and a closed account, on throwaway tenants |
+| `node test/walk.mjs` | the full walk in a real browser, about 15 minutes; `QUICK=1` about 3 |
+| `node clickhouse/prove.mjs`, `node --test gateway/gateway.test.mjs` | a Keycloak person in a throwaway ClickHouse; the gateway |
 
-## Limits
+## Limits of this copy
 
-- **An `admin` can give themselves any role or area in their own tenant.** Accepted for the demo. Keycloak has no simple "not to yourself" rule: it would need a separate permission for each administrator. It also wouldn't help much, because an administrator can make a second account and give that one the role. What we do have is a record: every change by an administrator is kept in Keycloak's admin events, with who made it. Real use needs approval by a second person, outside Keycloak or in the access console.
-- A changed role or area reaches a signed-in person within 10 minutes, not at once. The Node library asks Keycloak every 3 seconds whether a sign-in still stands, so a closed account or a sign-out in another tool ends it within seconds. The Python library, and a service that only receives tokens, notice it when the token ends.
-- ClickHouse roles follow only after `./access apply`. See [clickhouse/RECIPE.md](clickhouse/RECIPE.md).
-- **Secrets are kept apart by convention only.** In our demo every service runs as the same Linux user, so any of them could read another's file in `state/clients/`, and `.env`, which holds them all. Mode 600 keeps out other users, not other services. A break-in to one service is a break-in to all. A real DIGIT 3 set-up should instead:
-  - run each service in its own pod, under its own service account, with only its own secret mounted;
-  - keep client secrets in a secret store such as Vault or a cloud one, and change them on a schedule;
-  - keep Keycloak's administrator password away from every reporting service;
-  - use network rules, so a service can reach only what it needs.
-- Usernames can be used again after someone leaves. Store tenant and `sub`, not the username.
-- Sessions live in each app's memory, so a restart sends people through Keycloak again.
-- Keycloak's page for looking after your own account (`/realms/HCMDEMO/account`) shows an error. People can't change their password there yet.
-- No backup, no second copy, no email, no second factor. Memory: about 720 MB in use, 1.25 GB at most.
+The commands for a change of address and for people who sign in with GitHub aren't here yet, nor are the tests of Superset's sign-in.
 
-## Before it can be reached from outside
+## Decisions
 
-1. **https everywhere**, including between tools and to ClickHouse. Tokens and passwords cross the network readable today.
-2. Set `sslRequired` to `external` in the template, and tell Keycloak its https address and its proxy (`KC_HOSTNAME`, `KC_PROXY_HEADERS`). The apps mark cookies Secure once their address is https.
-3. **Give each tool its own host name.** Browsers share cookies between ports of one address, so today every tool on 127.0.0.1 receives the others' cookies.
-4. Set `ALLOW_TEST_CLIENT=no` and delete the `tests` client from running realms. It signs in with only a password.
-5. Remove the made-up people. Make real administrators use a second factor.
-6. Don't publish `/admin`, the master realm or port 9000.
-7. Move secrets from `.env` to a secret store, and change them all once.
-8. Turn off the "pick a role" mode.
-9. Back up the database, and practise restoring it.
-10. Limit sign-in attempts at the proxy too. Keycloak only locks single accounts.
-11. End tokens at once on sign-out, as DIGIT 3's gateway does, if 10 minutes is too long for the services that only receive them.
+- **One shared tool for all tenants of one owner; one for each tenant when two governments share the platform.** A shared one saves memory, but a wrong rule could show another tenant's rows.
+- **Superset** uses its own OAuth sign-in with our security manager: the built-in one sets roles only at sign-in and gives everybody a default role.
+- **ClickHouse takes the Keycloak token as the password,** and `clickhouse/authenticator.mjs` checks it, because the free edition has no token sign-in. It runs as a container on ClickHouse's network (`clickhouse/compose.example.yaml`). Close everything before giving a role: without a row rule it sees every tenant. Offer HTTP only, because it asks again for each query. The checker's answer stays empty, and row rules never rest on settings, because people can overwrite those. A role lost in Keycloak arrives with the next `./access apply` (every 5 minutes).
+- **SeaweedFS:** people get no S3 keys; our service signs a short link. Its admin screen has no Keycloak sign-in: keep it on 127.0.0.1.
+- **SQL in the browser** is our own page, because CloudBeaver and CH-UI have no free Keycloak sign-in that reaches ClickHouse as the person.
+
+## Fit with DIGIT 3
+
+We follow DIGIT 3's public documentation: one realm for each tenant, with the tenant's code as its name; the issuer proves the tenant; roles are Keycloak realm roles in `realm_access.roles`; `sub` is the person's id.
+
+What is ours: the realms come from `./identity` instead of DIGIT's account service; `areas` and `campaigns` are lists on the Keycloak person; each service checks the token itself, without a gateway in front.
+
+To plug into a DIGIT 3 realm, add only our clients, roles and claims to it. Give the roles a prefix (`HCM_NATIONAL`), because our `admin` and DIGIT's `ADMIN` differ only by case and mean different things.
+
+## Limits, and what real use needs
+
+- **An `admin` can give themselves any role or area in their own tenant.** Accepted for the demo; every change is in Keycloak's admin events. Real use needs a second person's approval.
+- A changed role or area arrives within 10 minutes. A service that only receives tokens accepts one until it ends, also after signing out.
+- **Secrets are kept apart by convention only:** every service runs as the same Linux user. Real use needs one account for each service, a secret store and network rules, with secrets changed once after the move.
+- App sessions live in memory: a restart sends people through Keycloak again. People can't change their own password. There is no backup routine, second copy, email or second factor.
+- **On the private network** traffic is plain http, and browsers send every tool's cookies to every port of one address. Each tool needs https and its own host name.
+- **Before real use:** `sslRequired: external`; `ALLOW_TEST_CLIENT=no` and no `tests` client (it signs in with only a password); no made-up people; no "pick a role" mode (end it from the outside in: the pages first, then share, last the data service's `demoHeaders`); never publish `/admin`, the master realm or port 9000; limit sign-in attempts at the proxy, because Keycloak locks only single accounts.
