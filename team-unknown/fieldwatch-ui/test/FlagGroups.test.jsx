@@ -31,8 +31,9 @@ const detail = (id) => (id === 7 ? { ...BIG, flags, sample: [1, 6, 11, 16, 21] }
 function List() {
   return <FlagGroups query={useGroups("", true)} now={null} tz="Asia/Kolkata" empty="open" />;
 }
-const show = (at = "/") => render(
-  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
+const show = (at = "/", qc = client()) => render(
+  <QueryClientProvider client={qc}>
     <MemoryRouter initialEntries={[at]}><ToastProvider><List /></ToastProvider></MemoryRouter>
   </QueryClientProvider>,
 );
@@ -113,4 +114,18 @@ test("20 lines a page, and the page follows the group that opens", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Previous page" }));
   expect(screen.getByText("1–20 of 25")).toBeTruthy();
   expect(screen.queryByText("Group 21.")).toBeNull();
+});
+
+test("only the box ticks, the row links to the flag, and an unticked flag stays unticked after a look at its page", async () => {
+  const qc = client();
+  show("/?group=8", qc);
+  const [box] = await screen.findAllByRole("checkbox");
+  fireEvent.click(screen.getByText("W-1"));
+  expect(box.checked).toBe(true);
+  expect(screen.getByRole("link", { name: "Open flag #1" }).getAttribute("href")).toBe("/flags/1");
+  fireEvent.click(box);
+  cleanup(); // the user opens the flag, then comes back
+  show("/?group=8", qc);
+  expect((await screen.findAllByRole("checkbox")).map((b) => b.checked)).toEqual([false, true]);
+  expect(screen.getByText("1 flag will be taken out")).toBeTruthy();
 });

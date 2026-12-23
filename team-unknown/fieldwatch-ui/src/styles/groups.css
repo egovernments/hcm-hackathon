@@ -22,9 +22,14 @@
 .fw-groups .flags { border-top: 1px solid var(--fw-line-2); }
 .fw-groups .flags.all { max-height: 340px; overflow: auto; }
 .fw-groups .flags .fw-tag { justify-self: start; }
-.fw-groups .flags li { display: grid; grid-template-columns: minmax(0, 1fr) 110px 90px 56px; gap: 12px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--fw-line-2); }
-.fw-groups .flags label { display: flex; align-items: center; gap: 10px; min-height: 32px; cursor: pointer; }
-.fw-groups .flags input { flex: none; width: 18px; height: 18px; accent-color: var(--fw-primary); }
+.fw-groups .flags li { position: relative; display: grid; grid-template-columns: 18px minmax(0, 1fr) 110px 90px 56px; gap: 12px; align-items: center; min-height: 44px; padding: 6px 4px; border-bottom: 1px solid var(--fw-line-2); }
+.fw-groups .flags li:hover { background: var(--fw-surface-2); }
+/* The link covers its row, and the box lies on top of it. */
+.fw-groups .flags .open-flag::after { content: ""; position: absolute; inset: 0; }
+.fw-groups .flags .open-flag:focus-visible { outline: none; }
+.fw-groups .flags .open-flag:focus-visible::after { outline: 3px solid var(--fw-primary); outline-offset: -3px; }
+.fw-groups .flags input { position: relative; z-index: 1; width: 18px; height: 18px; margin: 0; accent-color: var(--fw-primary); cursor: pointer; }
+.fw-groups .flags input:disabled { cursor: default; }
 .fw-groups .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 14px; }
 .fw-groups .foot .next { margin-left: auto; }
 
@@ -34,6 +39,7 @@
   .fw-groups .count { grid-column: 2; }
   .fw-groups .due { justify-self: end; text-align: right; }
   .fw-groups .body { padding-left: 16px; }
-  .fw-groups .flags li { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
+  .fw-groups .flags li { grid-template-columns: 18px minmax(0, 1fr) auto; gap: 4px 12px; }
+  .fw-groups .flags .fw-tag { grid-column: 2; }
 }
 @media (prefers-reduced-motion: reduce) { .fw-groups .chev { transition: none; } }

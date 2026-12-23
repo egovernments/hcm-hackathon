@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useSearchParams } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { Button, ErrorState, Loader, Notice, SeverityTag, StatusTag, useToast } from "./ui.jsx";
 import { EmptyFlags } from "./EmptyFlags.jsx";
 import { GroupDialog } from "./GroupDialog.jsx";
@@ -41,27 +42,40 @@ function whyTogether(g) {
   return `The same rule, area and day (${formatDate(g.day)}), for ${plural(g.workers, "worker")}.`;
 }
 
+/** One flag of the group. The box only ticks; the rest of the row is the link to the flag's page. */
 function FlagTick({ flag, ticked, onTick }) {
   const unit = RULE_INFO[flag.ruleId]?.unit || "";
   return (
     <li>
-      <label>
-        <input type="checkbox" checked={ticked} disabled={!flag.canAct} onChange={(e) => onTick(e.target.checked)} />
-        <span><b>{flag.workerRef || "Whole area"}</b> <span className="fw-small fw-muted">{flag.title}</span></span>
-      </label>
+      <input type="checkbox" checked={ticked} disabled={!flag.canAct} onChange={(e) => onTick(e.target.checked)}
+        aria-label={`Keep flag #${flag.id} of ${flag.workerRef || "the whole area"} in the group`} />
+      <span><b>{flag.workerRef || "Whole area"}</b> <span className="fw-small fw-muted">{flag.title}</span></span>
       <span className="fw-small fw-num" title={unit}>{flag.measured} <span className="fw-muted">limit {flag.threshold}</span></span>
       <StatusTag status={flag.status} />
-      <Link className="fw-small" to={`/flags/${flag.id}`} aria-label={`Open flag #${flag.id}`}>#{flag.id}</Link>
+      <Link className="fw-small open-flag" to={`/flags/${flag.id}`} aria-label={`Open flag #${flag.id}`}>#{flag.id}</Link>
     </li>
   );
+}
+
+/** The unticked flags of a group. Kept while the user looks at a flag's page; a sign-in or sign-out empties the cache. */
+function useUnticked(id) {
+  const qc = useQueryClient();
+  const key = ["unticked", id];
+  const [out, setOut] = useState(() => qc.getQueryData(key) ?? new Set());
+  const save = (next) => {
+    qc.setQueryDefaults(["unticked"], { gcTime: Infinity });
+    qc.setQueryData(key, next);
+    setOut(next);
+  };
+  return [out, save];
 }
 
 function OpenGroup({ id, onFinished, onNext, hasNext }) {
   const { data: group, error, isLoading, refetch } = useGroup(id);
   const decision = useGroupDecision();
   const toast = useToast();
-  const [out, setOut] = useState(() => new Set()); // unticked flags
-  const [all, setAll] = useState(false);
+  const [out, setOut] = useUnticked(id);
+  const [all, setAll] = useState(out.size > 0);
   const [action, setAction] = useState(null); // the step whose dialog is open
   const [skipped, setSkipped] = useState([]);
 
@@ -76,11 +90,11 @@ function OpenGroup({ id, onFinished, onNext, hasNext }) {
   const takeOut = flags.filter((f) => out.has(f.id)).map((f) => f.id);
   const actions = ACTION_ORDER.filter((a) => group.allowedActions.includes(a));
 
-  const tick = (flag, on) => setOut((old) => {
-    const next = new Set(old);
+  const tick = (flag, on) => {
+    const next = new Set(out);
     if (on) next.delete(flag.id); else next.add(flag.id);
-    return next;
-  });
+    setOut(next);
+  };
 
   const decide = async (step) => {
     const result = await decision.mutateAsync({ group, flags: kept, takeOut, ...step });
