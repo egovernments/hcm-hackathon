@@ -17,13 +17,17 @@ import type { CameraModule } from '../camera/index.js';
 import type { VoiceEngine, VoiceStatus } from '../voice/index.js';
 import { headNameFromReply, headNameIn, reasonIn, type SkipReason } from './heard.js';
 
+/**
+ * Every line the visit speaks. The closing lines (`saved`, `cancelled`,
+ * `cancelledAfterFailedSave`) are `lines.close` in config/sops/smc.json; a test
+ * keeps them equal, as this page has no build step to read the file.
+ */
 export const SAY = {
   ready: 'Dastak ready. Say Dastak at each door.',
   checking: 'Checking',
   checkDosed: 'Check who already had a dose before giving any.',
   skipOnRevisit: 'This house is already recorded. Say Dastak done, or Dastak cancel.',
   stillOpen: 'Visit still open. Say Dastak confirm, skip or cancel.',
-  noVisit: 'No visit open. Say Dastak at the door.',
   stillChecking: 'Still checking. Please wait.',
   stillSaving: 'Still saving. Please wait.',
   nothingHeard: "I haven't heard anything yet. Carry on, then say Dastak done.",
@@ -34,8 +38,9 @@ export const SAY = {
   skipFailed: "Couldn't save. Say Dastak skip to try again.",
   askReason: 'Is the house closed, or did they refuse?',
   askHead: "Say the head of household's name",
-  cancelled: 'Visit cancelled. Nothing recorded.',
-  cancelledAfterFailedSave: 'Visit cancelled. Part of it may already be saved.',
+  saved: 'Saved. Say Dastak at the next door.',
+  cancelled: 'Visit cancelled. Nothing recorded. Say Dastak at the next door.',
+  cancelledAfterFailedSave: 'Visit cancelled. Part of it may already be saved. Say Dastak at the next door.',
   noGpsDone: 'No GPS fix. Step into the open, then say Dastak done again.',
   noGpsSkip: 'No GPS fix. Step into the open, then say Dastak skip again.',
 } as const;
@@ -224,6 +229,8 @@ export class VisitFlow {
       if (text && this.state === 'skipping') this.waitForQuiet();
     });
     voice.on('heard', (text) => {
+      // Between visits nothing heard is shown; the engine sends none while idling.
+      if (!this.visit) return;
       this.heard = text;
       this.changed();
     });
@@ -257,6 +264,8 @@ export class VisitFlow {
   async startShift(): Promise<boolean> {
     if (this.state !== 'off') return true;
     this.to('starting');
+    // Nothing is kept until the first "Dastak".
+    this.deps.voice.idle();
     // Before any await, while the tap still counts as a gesture.
     const listening = this.deps.voice.start();
     const primed = this.primeCamera();
@@ -276,11 +285,13 @@ export class VisitFlow {
 
   private command(command: Command): void {
     const state = this.state;
-    if (state === 'off' || state === 'starting') return;
     const visit = this.visit;
     if (!visit) {
-      if (command === 'dastak') void this.knock();
-      else void this.say(SAY.noVisit);
+      // Idle: only "Dastak" counts. Before the shift has started it opens
+      // nothing, so the engine goes back to dropping what it hears.
+      if (command !== 'dastak') return;
+      if (state === 'idle') void this.knock();
+      else this.deps.voice.idle();
       return;
     }
     // A bare "Dastak" here is a half-heard answer, so ask the question again.
@@ -417,17 +428,21 @@ export class VisitFlow {
   private cancel(visit: Visit): void {
     this.turn++;
     this.deps.log?.dropped();
-    this.end();
-    void this.say(visit.saveFailed ? SAY.cancelledAfterFailedSave : SAY.cancelled);
+    this.end(visit.saveFailed ? SAY.cancelledAfterFailedSave : SAY.cancelled);
   }
 
-  /** Close the visit and drop its words, pictures and position. */
-  private end(): void {
+  /**
+   * Close the visit, drop its words, pictures and position, and wait for the
+   * next "Dastak" with nothing kept. The closing line is queued like any other.
+   */
+  private end(closing: string): void {
     clearTimeout(this.quiet);
     this.visit = null;
     void this.deps.camera.stop();
-    this.deps.voice.clearTranscript();
+    this.deps.voice.idle();
+    this.heard = '';
     this.to('idle');
+    void this.say(closing);
   }
 
   // -------------------------------------------------------------------------
@@ -569,7 +584,7 @@ export class VisitFlow {
       result: visit.confirmable?.result ?? visit.previous,
       receipt: answer.body,
     });
-    this.end();
+    this.end(SAY.saved);
   }
 
   // -------------------------------------------------------------------------
