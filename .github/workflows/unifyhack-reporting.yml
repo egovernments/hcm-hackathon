@@ -3,9 +3,9 @@ name: UnifyHack reporting
 # Builds, tests and scans hackathon/reporting. It uses no secrets and no real data.
 on:
   push:
-    paths: ["hackathon/reporting/**", ".github/workflows/unifyhack-reporting.yml"]
+    paths: ["hackathon/reporting/**", "hackathon/hcm_report_templates.json", ".github/workflows/unifyhack-reporting.yml"]
   pull_request:
-    paths: ["hackathon/reporting/**", ".github/workflows/unifyhack-reporting.yml"]
+    paths: ["hackathon/reporting/**", "hackathon/hcm_report_templates.json", ".github/workflows/unifyhack-reporting.yml"]
 
 permissions:
   contents: read
