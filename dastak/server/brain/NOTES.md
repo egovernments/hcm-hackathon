@@ -80,12 +80,20 @@ visit until fixed; advisory steps are read out once and never stop it. Every
 step needs a unique `id` and a `spoken` line (no "Must fix:" prefix: code wraps
 blocking lines in `lines.summary.mustFix`); the field and summary lines are
 under `lines`. Optional step flags:
-`speakOnlyIf`, `about`, `needs`, `whenSickChildDosed` (see `config.ts`). Keep
+`speakOnlyIf`, `about`, `needs`, `whenSickChildDosed`, `partialSpoken` (see
+`config.ts`). Keep
 `"draft": true` until the wording is checked against the campaign's real SOP.
 Name, age and member-count blocking is in `rules.ts`, not in SOP steps.
 
 Since 22 Dec 2026 the SMC file marks "dose watched" and "give the health
 talk" advisory: HCM has no delivery checklist for this campaign.
+
+Since 23 Dec 2026 (#276) the SMC file has no "Say the next visit date" step
+(the MVP is one visit). A dose is also taken from a clear photo of the right
+pack being handed over plus the worker asking for it ("please give him the
+dose"): the child is delivered, "dose watched" is partial, and its
+`partialSpoken` line is read as a reminder: "Confirm {child} swallowed
+today's dose." Neither the photo nor the words alone is enough.
 
 ## How to run
 
@@ -100,12 +108,15 @@ Nothing runs standalone; S1's server imports `analyseVisit`. Needs
   the confirm route's 422.
 - `npm run eval:brain` — H1–H11, `breach01` and `live01` to `live03` against
   the real API, with the frames in `fixtures/frames/` (git-ignored; copy them
-  in first). It prints where each round's wait goes. Last runs 23 Dec 2026,
-  `claude-sonnet-5-6`, 8 photos: 15/15 scenarios and outcomes, fields and
-  names 100%, SOP misses 8/8, round 2 7/7, avg 6.0 to 6.2 s, max 9.0 to 9.9 s.
+  in first). It prints where each round's wait goes. Last run 23 Dec 2026
+  (#276), `claude-sonnet-5-6`, 8 photos: 18/18 scenarios and outcomes, fields
+  and names 100%, SOP misses 10/10, round 2 7/7, avg 6.0 s, max 8.7 s.
 - `fixtures/` — H1–H11 from `specs/smc-scenarios.md`; `live01` to `live03`
   from phone test visits (`live02`: fever unanswered and no dose; `live03`:
-  names in Hindi script). Round 2 is sent as the whole transcript so far, as
+  names in Hindi script); `dose01` to `dose03`, the three dose cases (said
+  swallowed; handover photo plus "please give him the dose"; nothing said and
+  no clear photo). `dose02` and `dose03` carry a synthetic drawing (no
+  people) in `capture.frames`, so they need no copied photos. Round 2 is sent as the whole transcript so far, as
   the phone does.
 
 ## Rules the code decides, not the model
@@ -134,6 +145,12 @@ tests have not been tried on a phone. See
 `docs/reports/2026-12-23-phone-test-fixes.md`.
 
 ## Known issues
+
+- "Dose watched" is one step for the household, so with two dosed children
+  the confirm-swallowed reminder names both, even if one was heard
+  swallowing. It is a reminder only.
+- The photo-handover rule was checked with a drawn pack handover, not a phone
+  photo of a real handover.
 
 - A referral alongside a delivery has not been written to the live sandbox.
 - A wrong pack is read out, and HCM records the pack handed over. A pack that
