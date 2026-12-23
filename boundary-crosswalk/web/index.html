@@ -25,11 +25,15 @@
   <p class="banner" id="banner" role="note" hidden></p>
 
   <main>
-    <section class="why" aria-labelledby="why-title">
-      <h1 id="why-title">Do different maps of the same ground line up?</h1>
+    <section class="why" id="why" aria-labelledby="why-title">
+      <div class="why-head">
+        <h1 id="why-title">Do different maps of the same ground line up?</h1>
+        <button type="button" class="primary narrow" id="tour-start" hidden>Show me</button>
+      </div>
       <p class="lead">Programmes draw the same ground differently. A village sits under a health
         facility in one map and under a distribution hub in another. HCM stores both maps but
         cannot relate them.</p>
+      <button type="button" class="strip" id="picture-toggle" aria-expanded="true" aria-controls="picture" hidden>Hide the two maps</button>
       <div class="picture card" id="picture" aria-live="off">
         <p class="muted">Loading the two maps…</p>
       </div>
@@ -44,6 +48,13 @@
       <h2 id="tools-title" class="visually-hidden">Compare areas</h2>
       <div class="chooser card" id="chooser" aria-labelledby="chooser-title">
         <h3 id="chooser-title">Choose areas</h3>
+        <fieldset class="ask" id="ask">
+          <legend>What do you want to know?</legend>
+          <label><input type="radio" name="ask" value="compare" checked> Do these areas overlap, and by how much?</label>
+          <label><input type="radio" name="ask" value="translate"> What is this area called in another map?</label>
+          <label><input type="radio" name="ask" value="footprint"> Where did this campaign really work?</label>
+          <label><input type="radio" name="ask" value="locate"> Where is this place in each map?</label>
+        </fieldset>
         <p class="muted" id="chooser-help"></p>
         <ul class="chips" id="chips" aria-label="Chosen areas"></ul>
         <div class="tabs" role="tablist" aria-label="Where to pick from">
@@ -68,17 +79,51 @@
           <h4>Recently chosen</h4>
           <ul class="rows" id="recent-rows"></ul>
         </div>
+        <div class="target" id="target" hidden>
+          <label class="field" for="target-tree">Restate it in this map
+            <select id="target-tree"></select>
+          </label>
+          <label class="field" for="target-level">At this level
+            <select id="target-level"></select>
+          </label>
+        </div>
         <button type="button" class="primary" id="compare" disabled>Compare these areas</button>
       </div>
 
       <div class="result" id="result" tabindex="-1" aria-live="polite" aria-labelledby="result-title">
         <h3 id="result-title" class="visually-hidden">Result</h3>
+        <div id="tour" hidden></div>
+        <div id="tour-means" hidden></div>
         <div id="result-body"></div>
       </div>
     </section>
   </main>
 
   <footer class="foot">
+    <details class="about card">
+      <summary>About this service</summary>
+      <h2>What it reads</h2>
+      <p>Boundary maps and projects from HCM, and counts of records by place. It reads counts
+        only: no names, households or exact positions. It writes nothing and stores nothing;
+        what it has read is held in memory for a few minutes and then forgotten.</p>
+      <h2>The four calls</h2>
+      <ul class="plain">
+        <li><strong>Footprint:</strong> the ground one area, project or campaign covers.</li>
+        <li><strong>Compare:</strong> where two or more of them meet and part, and for how many days.</li>
+        <li><strong>Translate:</strong> one area restated in the units of another map.</li>
+        <li><strong>Locate:</strong> where a place sits in each map.</li>
+      </ul>
+      <h2>Its limits</h2>
+      <ul class="plain">
+        <li>Where two maps share names for their smallest units, answers are exact. Otherwise
+          they are worked out in cells of ground about one kilometre across, so anything
+          smaller than a cell cannot be told apart.</li>
+        <li>Answers by shape are shares of area, not of people.</li>
+        <li>Answers by records show where work was filed, not where a boundary is. Small
+          counts are hidden, so a place with very few records can look empty.</li>
+        <li>Record counts cover everything filed in a place unless a campaign's own tasks are asked for.</li>
+      </ul>
+    </details>
     <p id="foot-note">Counts only. No names, households or exact positions are read.</p>
   </footer>
 
