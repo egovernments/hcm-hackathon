@@ -163,7 +163,7 @@ export function questionOf(issue: Issue, places: Location[]): Question {
         };
       return {
         ask: `Is ${people(ours)} right for ${here}?`,
-        found: `${why} Maybe the last campaign missed some families, or your file counts too many.`,
+        found: `${why} Possible causes: the last campaign missed some households, or the file counts too many.`,
         yes: "Yes, my number is right",
         no: "",
         onlyNote: true,
@@ -251,7 +251,7 @@ export function questionOf(issue: Issue, places: Location[]): Question {
         ask: "Did the files miss a village here?",
         found: withoutAdvice(issue.message),
         yes: "Yes, add it",
-        no: "No, nobody lives there",
+        no: "No, the area is uninhabited",
         onlyNote: false,
       };
     case "site_without_position": {

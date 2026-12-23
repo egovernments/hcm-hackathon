@@ -81,7 +81,7 @@ def costs(plan: Plan, site: str) -> list[Any]:
     ],
 )
 def test_the_highest_class_whose_minimum_is_reached(density: float, kind: str) -> None:
-    classes = load_master_data("example_standard_figures").tables[AREA_CLASS]
+    classes = load_master_data("standard_figures").tables[AREA_CLASS]
     assert classify(density, classes) == kind
 
 

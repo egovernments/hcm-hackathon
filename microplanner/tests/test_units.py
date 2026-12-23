@@ -30,7 +30,7 @@ def test_formula_missing_variable() -> None:
 
 # ---------- formulas: lookup tables
 def test_formula_lookup_function() -> None:
-    vehicles = load_master_data("example_standard_figures").tables["vehicle"]
+    vehicles = load_master_data("standard_figures").tables["vehicle"]
     expr = "ceil(bales / lookup('vehicle', transport_mode, 'bales_per_trip'))"
     env = {"bales": 24, "transport_mode": "tricycle"}
     assert evaluate(expr, env, {"lookup": lambda _, row, column: vehicles.value(row, column)}) == 2

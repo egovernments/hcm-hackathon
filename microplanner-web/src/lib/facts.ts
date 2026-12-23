@@ -23,8 +23,8 @@ export function factSource(field: string, n: PlanNumber | undefined): FactSource
 
 export const FACT_SOURCE_WORDS: Record<FactSource, string> = {
   file: "from your file",
-  open_data: "from the buildings and maps",
+  open_data: "from building density",
   calculated: "calculated",
-  assumed: "assumed: nobody said",
+  assumed: "default value, not in your file",
   you: "your change",
 };

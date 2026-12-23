@@ -11,13 +11,13 @@ it("shows the standard figures grouped, with their version, note and the roads o
   vi.spyOn(api, "masterDataList").mockResolvedValue([makeMasterData()]);
   render(<MasterDataPage />);
   expect(await screen.findByText("Version 1")).toBeInTheDocument();
-  expect(screen.getByText(/EXAMPLE figures/)).toBeInTheDocument();
+  expect(screen.getByText(/every new plan starts from/)).toBeInTheDocument();
   const vehicles = screen.getByText("Vehicles").parentElement as HTMLElement;
   const truck = within(vehicles).getByText("Truck (6 t)").closest("tr") as HTMLElement;
   expect(within(truck).getByText("paved road, dirt road")).toBeInTheDocument();
   const canoe = within(vehicles).getByText("Canoe").closest("tr") as HTMLElement;
   expect(within(canoe).getByText("no road listed")).toBeInTheDocument();
-  expect(screen.getByText("1,250 XAF")).toBeInTheDocument(); // a net, in the currency
+  expect(screen.getByText("$1,250")).toBeInTheDocument(); // a net, in the currency
   expect(screen.getByText("How a village gets its area type")).toBeInTheDocument();
   expect(screen.queryByText("Workers per 100 households a day")).not.toBeInTheDocument();
 });

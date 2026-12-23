@@ -231,15 +231,15 @@ export function makeCheck(overrides: Partial<Check> = {}): Check {
   };
 }
 
-/** The example standard figures of the backend (app/master_data/example_standard_figures.json), cut down. */
+/** The standard figures of the backend (app/master_data/standard_figures.json), cut down. */
 export function makeMasterData(overrides: Partial<MasterData> = {}): MasterData {
   return {
     id: "md_example",
-    code: "example_standard_figures",
+    code: "standard_figures",
     version: 1,
-    label: "Example standard figures",
-    currency: "XAF",
-    note: "EXAMPLE figures until the programme confirms its own.",
+    label: "Standard figures",
+    currency: "USD",
+    note: "The figures every new plan starts from. A plan can change its own copy.",
     is_active: true,
     tables: {
       area_norm: {

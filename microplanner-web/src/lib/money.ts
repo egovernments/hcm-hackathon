@@ -14,16 +14,29 @@ export function isMoney(unit: string | null | undefined): boolean {
   return unit === MONEY;
 }
 
-/** "31,200 XAF": whole units, the currency after. Without a currency only the number. */
-export function formatMoney(value: number | null | undefined, currency: string | null): string {
-  if (value === null || value === undefined || Number.isNaN(value)) return "—";
-  const amount = Math.round(value).toLocaleString("en-US");
-  return currency ? `${amount} ${currency}` : amount;
+/** To the cent: costs per km are small (0.25), plan totals are whole amounts. */
+function toCents(value: number): number {
+  return Math.round(value * 100) / 100;
 }
 
-/** "−31,200 XAF", "+1,000 XAF", "no change": a difference of money with its sign. */
+/** "$31,200", "$0.25", "FCFA 31,200": the currency's own sign; cents only when there are any. Without a
+ * currency only the number; an unknown code is written after the number. */
+export function formatMoney(value: number | null | undefined, currency: string | null): string {
+  if (value === null || value === undefined || Number.isNaN(value)) return "—";
+  const amount = toCents(value);
+  const digits = Number.isInteger(amount) ? 0 : 2;
+  const plain = { minimumFractionDigits: digits, maximumFractionDigits: digits };
+  if (!currency) return amount.toLocaleString("en-US", plain);
+  try {
+    return new Intl.NumberFormat("en-US", { style: "currency", currency, ...plain }).format(amount);
+  } catch {
+    return `${amount.toLocaleString("en-US", plain)} ${currency}`;
+  }
+}
+
+/** "−$31,200", "+$1,000", "no change": a difference of money with its sign. */
 export function formatMoneyChange(diff: number, currency: string | null): string {
-  const rounded = Math.round(diff);
+  const rounded = toCents(diff);
   if (rounded === 0) return "no change";
   return `${rounded > 0 ? "+" : "−"}${formatMoney(Math.abs(rounded), currency)}`;
 }

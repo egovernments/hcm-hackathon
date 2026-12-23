@@ -102,7 +102,7 @@ export function Decisions({ plan, onChange }: { plan: Microplan; onChange: () =>
               badge={<Chip tone={IMPORTANCE_TONE[importance(current)]}>{IMPORTANCE_WORDS[importance(current)]}</Chip>}
               more={(setMode) => (
                 <button className="q" disabled={busy} onClick={() => setMode("ask")}>
-                  I am not sure: ask the team
+                  Refer to the field team
                 </button>
               )}
             />

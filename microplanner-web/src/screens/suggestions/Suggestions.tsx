@@ -69,14 +69,15 @@ export function Suggestions({ plan, onChange }: { plan: Microplan; onChange: () 
         {editable && <TryButton plan={plan} from="suggestions" />}
       </div>
       <p className="lead">
-        These come mostly from estimates, such as houses seen on satellite pictures. Somebody who knows the place should
-        look first. <strong>Your plan is complete without them</strong>, and nothing changes until you confirm it.
+        These come mostly from estimates, such as houses seen on satellite pictures. Someone who knows the area should
+        verify them first. <strong>Your plan is complete without them</strong>, and nothing changes until you confirm
+        it.
       </p>
       {!editable && <ReadOnlyNote plan={plan} />}
 
       <ol className="how">
         <li>
-          <strong>Ask the team.</strong> Mark what somebody should look at, and give them the list.
+          <strong>Ask the team.</strong> Mark what the field team should verify, and share the list with them.
         </li>
         <li>
           <strong>They check it</strong> on the ground, and write down what they find.
@@ -227,7 +228,7 @@ function Advice({ issue }: { issue: Issue }) {
     </p>
   ) : (
     <p>
-      Somebody should find out first: <strong>{issue.find_out}</strong> If you know it already, answer now.
+      To verify on the ground: <strong>{issue.find_out}</strong> If you know it already, answer now.
     </p>
   );
 }

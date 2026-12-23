@@ -309,7 +309,7 @@ def _not_ours(session: Session, dataset_id: str) -> list[NewIssue]:
             rule=NOT_OURS,
             message=(
                 f"{len(codes)} shape(s) have a code that the area of this plan does not have: {some(codes)}. "
-                "Their buildings count as somebody else's. Check that no code is mistyped."
+                "Their buildings are counted as outside the plan. Check that no code is mistyped."
             ),
             dedupe_key=finding_key(NOT_OURS, codes),
             evidence={"shape_count": len(codes), "boundary_codes": codes[:KEPT_IN_EVIDENCE]},

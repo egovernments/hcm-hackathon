@@ -16,7 +16,7 @@ it("lists every vehicle with trips and cost; one the road does not allow is grey
   render(withFigures(<VehicleOptions planId="mp_test" siteId="loc_site_a1" />));
   const table = await screen.findByRole("table", { name: "Vehicle options" });
   const tricycle = within(table).getByText("Tricycle").closest("tr") as HTMLElement;
-  expect(within(tricycle).getByText("19,500 XAF")).toBeInTheDocument();
+  expect(within(tricycle).getByText("$19,500")).toBeInTheDocument();
   expect(within(tricycle).getByText("Cheapest")).toBeInTheDocument();
   const canoe = within(table).getByText("Canoe").closest("tr") as HTMLElement;
   expect(canoe).toHaveClass("not-allowed");
@@ -37,7 +37,7 @@ it("shows what a vehicle would change before it is chosen with a reason", async 
   const tricycle = (await screen.findByText("Tricycle")).closest("tr") as HTMLElement;
   await user.click(within(tricycle).getByRole("button", { name: "Use this" }));
   const note = await screen.findByRole("status", { name: "What this would change" });
-  expect(await within(note).findByText(/Transport cost: −87,750 XAF/)).toBeInTheDocument();
+  expect(await within(note).findByText(/Transport cost: −\$87,750/)).toBeInTheDocument();
   expect(within(note).getByText("Transport trips: 11 → 1")).toBeInTheDocument();
   expect(preview).toHaveBeenCalledWith("tricycle");
   expect(confirm).not.toHaveBeenCalled();

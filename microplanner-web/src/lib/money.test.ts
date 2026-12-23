@@ -3,21 +3,24 @@ import { categoryLabel, rateLabel, unitLabel } from "../labels";
 import { changeWords, costFirst, costParts, formatAmount, formatMoney, formatMoneyChange } from "./money";
 
 describe("money", () => {
-  it("shows whole amounts with the currency after", () => {
-    expect(formatMoney(107250.4, "XAF")).toBe("107,250 XAF");
+  it("shows amounts with the currency's sign, cents only when there are any", () => {
+    expect(formatMoney(107250, "USD")).toBe("$107,250");
+    expect(formatMoney(0.25, "USD")).toBe("$0.25"); // a cost per km
+    expect(formatMoney(2.1, "USD")).toBe("$2.10");
     expect(formatMoney(19500, null)).toBe("19,500");
-    expect(formatMoney(null, "XAF")).toBe("—");
+    expect(formatMoney(null, "USD")).toBe("—");
   });
 
   it("gives a difference its sign", () => {
-    expect(formatMoneyChange(-31200, "XAF")).toBe("−31,200 XAF");
-    expect(formatMoneyChange(1000, "XAF")).toBe("+1,000 XAF");
-    expect(formatMoneyChange(0.2, "XAF")).toBe("no change");
+    expect(formatMoneyChange(-31200, "USD")).toBe("−$31,200");
+    expect(formatMoneyChange(1000, "USD")).toBe("+$1,000");
+    expect(formatMoneyChange(0.25, "USD")).toBe("+$0.25");
+    expect(formatMoneyChange(0.001, "USD")).toBe("no change");
   });
 
   it("formats only money as money", () => {
-    expect(formatAmount(1250, "money", "XAF")).toBe("1,250 XAF");
-    expect(formatAmount(2.5, "people", "XAF")).toBe("2.5");
+    expect(formatAmount(1250, "money", "USD")).toBe("$1,250");
+    expect(formatAmount(2.5, "people", "USD")).toBe("2.5");
   });
 
   it("puts the cost first, the total before its parts", () => {
@@ -35,9 +38,9 @@ describe("money", () => {
           { field: "population", label: "Population", unit: "people", before: 100, after: 100 },
           { field: "transport_cost", label: "Transport cost", unit: "money", before: 45000, after: 13800 },
         ],
-        "XAF",
+        "USD",
       ),
-    ).toEqual(["Transport cost: −31,200 XAF (45,000 XAF → 13,800 XAF)", "Transport trips: 12 → 2"]);
+    ).toEqual(["Transport cost: −$31,200 ($45,000 → $13,800)", "Transport trips: 12 → 2"]);
   });
 });
 
@@ -51,8 +54,8 @@ describe("words for the standard figures", () => {
   });
 
   it("reads money as the plan's currency", () => {
-    expect(unitLabel("money", "XAF")).toBe("XAF");
-    expect(unitLabel("km", "XAF")).toBe("km");
+    expect(unitLabel("money", "USD")).toBe("USD");
+    expect(unitLabel("km", "USD")).toBe("km");
     expect(unitLabel(null)).toBe("");
     expect(categoryLabel("cost")).toBe("Unit costs");
   });

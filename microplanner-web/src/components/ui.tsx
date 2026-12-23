@@ -26,15 +26,7 @@ export function ErrorNote({ error }: { error: unknown }) {
 }
 
 /** A design feature this app does not offer yet. Shown, not faked. */
-export function NotYet({
-  title,
-  chip = "Not in the backend yet",
-  children,
-}: {
-  title: string;
-  chip?: string;
-  children: ReactNode;
-}) {
+export function NotYet({ title, chip = "Planned", children }: { title: string; chip?: string; children: ReactNode }) {
   return (
     <div className="later">
       <strong>{title}</strong> <Chip>{chip}</Chip>

@@ -54,7 +54,7 @@ describe("Try it out", () => {
     await waitFor(() => expect(lastChanges()).toEqual([{ key: "net_cost", location_id: null, value: 1500 }]));
     const totals = await screen.findByRole("table", { name: "Totals now and tried" });
     const rows = within(totals).getAllByRole("row");
-    expect(rows[1]).toHaveTextContent("Total cost1,500,000 XAF1,468,800 XAF−31,200 XAF");
+    expect(rows[1]).toHaveTextContent("Total cost$1,500,000$1,468,800−$31,200");
     expect(within(totals).getByText("Transport trips").closest("tr")).toHaveClass("moved");
     expect(screen.getByText("HA Alpha")).toBeInTheDocument(); // the health area that changes most
     expect(api.applyRates).not.toHaveBeenCalled();

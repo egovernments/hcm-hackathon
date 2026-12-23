@@ -19,7 +19,7 @@ from app.services.planning.rates import RateBook, missing_figures, template_rate
 from app.services.suggestions.vehicles import VehicleOption, better_vehicle
 
 FIELDS = PlanFields(load_profile("llin_mass_campaign"))
-FIGURES = load_master_data("example_standard_figures")
+FIGURES = load_master_data("standard_figures")
 VILLAGE, SITE = LocationLevel.SETTLEMENT, LocationLevel.SITE
 RATES = {r["key"]: float(r["value"]) for r in template_rates(FIELDS.profile, FIGURES)}
 NOW = datetime(2026, 12, 23, tzinfo=UTC)
@@ -199,9 +199,9 @@ def test_values_a_user_cannot_type(level: LocationLevel, field: str, value: Any,
 # ---------------------------------------------------------------- rates
 def test_the_template_and_the_master_data_give_the_rates() -> None:
     rates = {r["key"]: r for r in template_rates(FIELDS.profile, FIGURES)}
-    # 5 of the template, 4 of the master data, and the cells formulas read: 6 area types, 6 vehicles twice,
+    # 5 of the template, 5 of the master data, and the cells formulas read: 6 area types, 6 vehicles twice,
     # 4 kinds of road
-    assert len(rates) == 5 + 4 + 6 + 6 * 2 + 4
+    assert len(rates) == 5 + 5 + 6 + 6 * 2 + 4
     assert rates["vehicle.tricycle.bales_per_trip"] == {
         "key": "vehicle.tricycle.bales_per_trip",
         "value": 22,

@@ -21,9 +21,9 @@ it("says what a yes costs or saves first, in the plan's currency", async () => {
       <Impact planId="mp_test" issueId="iss_1" no="The site keeps its motorbike." />
     </PlanMasterData.Provider>,
   );
-  const yes = (await screen.findByText(/Transport cost: −31,200 XAF/)).closest("ul") as HTMLElement;
+  const yes = (await screen.findByText(/Transport cost: −\$31,200/)).closest("ul") as HTMLElement;
   const lines = within(yes)
     .getAllByRole("listitem")
     .map((li) => li.textContent);
-  expect(lines).toEqual(["Transport cost: −31,200 XAF (45,000 XAF → 13,800 XAF)", "Transport trips: 12 → 2"]);
+  expect(lines).toEqual(["Transport cost: −$31,200 ($45,000 → $13,800)", "Transport trips: 12 → 2"]);
 });

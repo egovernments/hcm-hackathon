@@ -96,7 +96,7 @@ describe("Decisions", () => {
   it("goes on with an answer for now while the team checks it", async () => {
     server([transport]);
     show();
-    await userEvent.click(await screen.findByRole("button", { name: "I am not sure: ask the team" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Refer to the field team" }));
     await userEvent.click(screen.getByRole("button", { name: "For now: Yes, use a tricycle" }));
     expect(api.decideIssue).toHaveBeenCalledWith("mp_test", "iss_1", "accepted", { askTeam: true });
     expect(await screen.findByText(/The team is asked to check it/)).toBeInTheDocument();

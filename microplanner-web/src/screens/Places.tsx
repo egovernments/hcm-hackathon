@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api } from "../api/client";
+import { CheckFigures } from "./CheckFigures";
 import type { BoundaryFound, Microplan, Place, Places as PlacesData } from "../api/types";
 import { Chip, ErrorNote, Spinner, useAction, useLoad } from "../components/ui";
 import { plural } from "../labels";
@@ -84,7 +85,9 @@ export function Places({ plan, onChange }: { plan: Microplan; onChange: () => Pr
             />
           )}
 
-          {!current && (
+          {!current && !planBuilt && <CheckFigures plan={plan} onBuild={build} building={action.busy} />}
+
+          {!current && planBuilt && (
             <div className="c pad">
               <p style={{ fontSize: 18 }}>
                 <strong>{p.total - (p.counts.new_settlement ?? 0)}</strong> of {p.total} places are linked to HCM

@@ -57,10 +57,10 @@ it("shows the cost in money, and the facts with where they come from (L9)", () =
       />
     </PlanMasterData.Provider>,
   );
-  expect(screen.getByRole("button", { name: "1,514,750 XAF" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "$1,514,750" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Dirt road" })).toBeInTheDocument();
-  expect(screen.getByText("(assumed: nobody said)")).toBeInTheDocument();
+  expect(screen.getByText("(default value, not in your file)")).toBeInTheDocument();
   expect(screen.getByText("(from your file)")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Rural, sparse" })).toBeInTheDocument();
-  expect(screen.getByText("(from the buildings and maps)")).toBeInTheDocument();
+  expect(screen.getByText("(from building density)")).toBeInTheDocument();
 });

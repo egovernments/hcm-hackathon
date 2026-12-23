@@ -94,8 +94,8 @@ export function reasonOf(issue: Issue, buildings: string | null = null): Reason 
           `${roofs}: a group of houses that is in no village of your plan.` +
           (each ? ` People are estimated with ${formatNumber(each)} per house.` : ""),
         estimate: true,
-        matters: "If people live here, nobody has planned nets for them. It can also be a market, a school or a farm.",
-        loss: "Nothing is added. Say no only if nobody lives there.",
+        matters: "If people live here, no nets are planned for them. It may also be a market, a school or a farm.",
+        loss: "Nothing is added. Reject only if no one lives there.",
       };
     }
     case "village_not_in_plan":
@@ -147,7 +147,7 @@ export function reasonOf(issue: Issue, buildings: string | null = null): Reason 
       return {
         source: "Your files and HCM have no place for many villages.",
         estimate: false,
-        matters: "With more villages on the map we can find houses that nobody has planned for.",
+        matters: "With more villages on the map we can find houses the plan does not cover.",
         loss: "",
       };
     case "coordinates_swapped":

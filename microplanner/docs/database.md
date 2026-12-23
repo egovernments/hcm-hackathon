@@ -1690,7 +1690,7 @@ with). Design and later phases: [L9_master_data_and_cost.md](L9_master_data_and_
 | Column | Type | Meaning |
 |---|---|---|
 | `id` | text PK | `md_…` |
-| `code`, `version` | text, int | unique together; `example_standard_figures` v1 |
+| `code`, `version` | text, int | unique together; `standard_figures` v1 |
 | `label`, `currency` | text | `currency` is what the unit `money` means |
 | `definition` | jsonb | the whole file: `tables` (read with `lookup`) and `rates` |
 | `definition_sha256` | text | a changed file without a new version stops start-up |

@@ -1,8 +1,13 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Iterator
 from pathlib import Path
+
+# Before anything reads the settings: the tests use their own copy of the standard figures. Their numbers were
+# worked out by hand with it; the figures the app ships (app/master_data/) can change without breaking them.
+os.environ["MP_MASTER_DATA_DIR"] = str(Path(__file__).parent / "fixtures" / "master_data")
+
+from collections.abc import Iterator
 from typing import cast
 
 import pytest

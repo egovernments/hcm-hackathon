@@ -43,3 +43,35 @@ export function groupRates(rates: Rate[]): { group: FigureGroup; rates: Rate[] }
     (g) => g.rates.length > 0,
   );
 }
+
+/** The figures checked once before the first build: what work and money every number of the plan is made of. */
+const KEY_SINGLE = ["net_cost", "agent_day_cost", "supervisor_day_cost", "people_per_household", "distribution_days"];
+
+export interface KeyFigureGroup {
+  title: string;
+  rates: Rate[];
+}
+
+/** The key figures of the plan (its own values, not a health area's), grouped; groups the plan lacks are left out. */
+export function keyFigures(rates: Rate[]): KeyFigureGroup[] {
+  const plan = rates.filter((r) => !r.location_id);
+  const single = KEY_SINGLE.flatMap((key) => plan.filter((r) => r.key === key));
+  const ofTable = (table: string, column: string) =>
+    plan.filter((r) => tableOf(r.key) === table && r.key.endsWith(`.${column}`));
+  return [
+    { title: "Unit costs and days", rates: single },
+    { title: "Households a team covers in a day", rates: ofTable("area_norm", "households_per_team_day") },
+    { title: "Vehicle cost per km", rates: ofTable("vehicle", "cost_per_km") },
+  ].filter((g) => g.rates.length > 0);
+}
+
+/** What to save: the figures typed differently from the plan's value. */
+export function changedFigures(rates: Rate[], typed: Record<string, string>): { key: string; value: number }[] {
+  return rates.flatMap((r) => {
+    if (r.location_id) return []; // the plan's own value; a health area's is changed in "Try it out"
+    const text = typed[r.key];
+    if (text === undefined || text.trim() === "") return [];
+    const value = Number(text);
+    return Number.isFinite(value) && value > 0 && value !== r.value ? [{ key: r.key, value }] : [];
+  });
+}

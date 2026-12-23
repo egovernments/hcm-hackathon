@@ -223,7 +223,7 @@ def _missed(
     else:
         message += (
             f"If it is a village the plan missed, edit to enter its people and add it, served by "
-            f"{picture.sites[group.site_id].name}. Reject if nobody lives there."
+            f"{picture.sites[group.site_id].name}. Reject if no one lives there."
         )
         fix = {
             "command": "add_settlement",
@@ -265,8 +265,8 @@ def _unsure(share: float) -> NewIssue:
         severity=IssueSeverity.INFO,
         rule=UNSURE,
         message=(
-            f"Only {share:.0%} of the people live in villages with a known place, so nobody can say which "
-            "buildings are missed. Load the outlines or the last campaign's households, or set positions."
+            f"Only {share:.0%} of the people live in villages with a known place, so missed buildings can't "
+            "be identified reliably. Load the outlines or the last campaign's households, or set positions."
         ),
         dedupe_key=UNSURE,
         evidence={"share_on_map": round(share, 3)},

@@ -83,7 +83,7 @@ def test_the_build_is_logged(plan: Plan) -> None:
 
 def test_a_new_plan_has_the_rates_of_its_template(plan: Plan) -> None:
     rates = plan.rates()
-    assert len(rates) == 31  # with those of the master data
+    assert len(rates) == 32  # with those of the master data
     rate = rates["people_per_household", None]
     assert (rate["value"], rate["default_value"], rate["source"], rate["is_confirmed"]) == (
         5,
