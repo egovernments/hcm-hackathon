@@ -68,8 +68,13 @@ test('with a passcode set, the page is served', async () => {
   const res = await get('/supervisor');
   assert.equal(res.status, 200);
   assert.match(res.headers.get('content-type') ?? '', /html/);
-  assert.match(await res.text(), /Dastak supervisor/);
+  const html = await res.text();
+  assert.match(html, /Dastak supervisor/);
   assert.equal((await get('/supervisor/view.js')).status, 200);
+  // Tile servers refuse a request with no referrer: neither the header nor the page may say no-referrer.
+  assert.equal(res.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+  assert.doesNotMatch(html, /no-referrer/);
+  assert.match(html, /<meta name="referrer" content="strict-origin-when-cross-origin"/);
 });
 
 test('the API needs the passcode, in a header', async () => {

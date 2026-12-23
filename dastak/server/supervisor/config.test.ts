@@ -43,6 +43,10 @@ test('a broken file is refused with the field named', () => {
     /inside config/,
   );
   assert.throws(broken((c) => delete (c['passed'] as Record<string, unknown>)['gps']), /passed\.gps is empty/);
+  const tiles = (c: Record<string, unknown>) => (c['map'] as { tiles: Record<string, unknown> }).tiles;
+  assert.throws(broken((c) => (tiles(c)['url'] = 'http://tile.example/{z}/{x}/{y}.png')), /map\.tiles\.url/);
+  assert.throws(broken((c) => (tiles(c)['referrerPolicy'] = 'no-referrer')), /referrerPolicy must send a referrer/);
+  assert.throws(broken((c) => (tiles(c)['attribution'] = '')), /map\.tiles\.attribution/);
   const rule = (c: Record<string, unknown>, code: string) =>
     (c['rules'] as Record<string, Record<string, unknown>>)[code]!;
   assert.throws(broken((c) => (rule(c, 'wrong_pack')['later'] = ' ')), /rules\.wrong_pack\.later is empty/);

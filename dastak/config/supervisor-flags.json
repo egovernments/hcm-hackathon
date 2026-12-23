@@ -141,6 +141,13 @@
       "north": 12.94,
       "east": 77.6255
     },
+    "tiles": {
+      "//": "Background map tiles, OpenStreetMap's own. Their tile usage policy refuses requests with no referrer (403 \"Access blocked\"), so the tile layer, the page's meta tag and the /supervisor header all use strict-origin-when-cross-origin, never no-referrer.",
+      "url": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+      "maxZoom": 19,
+      "attribution": "&copy; <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a> contributors",
+      "referrerPolicy": "strict-origin-when-cross-origin"
+    },
     "overpassUrl": "https://overpass-api.de/api/interpreter",
     "overpassTimeoutMs": 20000,
     "cacheMinutes": 360,

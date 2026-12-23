@@ -6,7 +6,7 @@
  * database, a clock or Overpass.
  */
 
-import { fillWords, localTime, type SupervisorConfig } from './config';
+import { fillWords, localTime, type SupervisorConfig, type TileConfig } from './config';
 import type { ChildEvidence, VisitEvidence } from './evidence';
 import { ageText, flaggedVisits, isFiled, shortId, type Flag, type FlaggedVisit } from './flags';
 import type { BuildingFeature, Buildings } from './buildings';
@@ -267,6 +267,7 @@ export interface MapView {
     missedBuildings: number;
     radiusM: number;
     routeWithinM: number;
+    tiles: TileConfig;
     /** What a possibly missed building means, for its tooltip. */
     missedWording: { words: string; why: string; later: string };
   };
@@ -320,6 +321,7 @@ export function mapView(
       missedBuildings: status.filter((s) => s.missed).length,
       radiusM: config.map.missedRadiusM,
       routeWithinM: config.map.revisitWithinM,
+      tiles: config.map.tiles,
       missedWording: {
         words: fillWords(config.possiblyMissed.words, values),
         why: fillWords(config.possiblyMissed.why, values),
