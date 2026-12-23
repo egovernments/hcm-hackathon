@@ -144,6 +144,19 @@ class Days:
                 done[t["id"]] = done.get(t["id"], 0) + t["done"]
         return done
 
+    def _arrears(self, day):
+        """Each team's children planned on the days before this one and not reached: what it still owes from earlier.
+        A day above plan pays earlier arrears off; a team never has less than none. A day a team sent no data for is
+        left out: what it did that day is not known."""
+        owed = {}
+        for d in [d for d in self.known_days() if d < day]:
+            for t in self._state(d)[0]["facts"]["teams"]:
+                if t.get("sync") == "none":  # nothing received for that day: the gap is unknown, not the whole plan
+                    owed.setdefault(t["id"], 0)
+                    continue
+                owed[t["id"]] = owed.get(t["id"], 0) + t["planned"] - t["done"]
+        return {tid: max(0, n) for tid, n in owed.items()}
+
     def _spread(self, day):
         """After an extension: each team's children still to reach, spread evenly over the days left after this day."""
         ext = self.store.extension_for(day)
@@ -263,6 +276,7 @@ class Days:
             extension=dict(day=ext["day"], extra_days=ext["extra_days"], total_days=ext["total_days"], planned_days=ext["planned_days"],
                            at=ext["at"], reason=ext["reason"]) if ext else None,
             campaign=facts.get("campaign", ""), total_days=facts.get("total_days"), not_read=facts.get("not_read", []), done_before=facts.get("done_before", 0),
+            arrears=self._arrears(day),
             run=dict(number=run["run_no"], at=run["at"], include_late=run["include_late"], rules_version=run["rules_version"]),
             teams=facts["teams"],
             recommendations=shown,

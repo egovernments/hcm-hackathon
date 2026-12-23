@@ -144,6 +144,7 @@
         return '<span class="' + (diff >= 0 ? 'kd' : 'small') + '">' + (diff ? Math.abs(diff) + ' points ' + (diff > 0 ? 'up' : 'down') + ' on' : 'Same as') + ' Day ' + (S.day - 1) + '</span>';
       },
       before() { return views[S.day].done_before || 0; },
+      arrears(t) { return (views[S.day].arrears || {})[t.id] || 0; }, // planned on earlier days and not reached
       news() { return (views[S.day].plan || {}).new_data || null; }, // targets that late data moved after the plan was confirmed
       sent() { return (views[S.day].plan || {}).published || null; }, // children reached on the days before this one
       finish(tot) { // the same sum as the service's will-not-finish rule
