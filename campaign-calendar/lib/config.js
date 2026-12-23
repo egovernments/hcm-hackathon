@@ -9,6 +9,8 @@ export const config = {
   trustProxy: e.TRUST_PROXY === "true",
   smtpUrl: e.SMTP_URL || "",
   mailFrom: e.MAIL_FROM || "",
+  // Shown on the page "About this calendar", for example an email address or a phone number of the coordinator
+  contact: e.CALENDAR_CONTACT || "",
   // Questions need Claude: a key, or the sign-in that "ant auth login" keeps on this computer
   askEnabled: Boolean(e.ANTHROPIC_API_KEY) || e.ASK_ENABLED === "true",
   askDailyLimit: Number(e.ASK_DAILY_LIMIT) || 300,
