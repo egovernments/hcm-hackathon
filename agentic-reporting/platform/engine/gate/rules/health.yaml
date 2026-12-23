@@ -1,0 +1,67 @@
+# Anything a person writes that may be about somebody's health goes to the boss at once (CONTRACT.md, 44).
+# These rules run beside the normal ones, whatever the report was sent as. They apply only where there is free text.
+# `words`: a word of gate/health-words.yaml is enough. Without one the judge is asked, and "yes" and "unsure" both count.
+# An unusable answer counts as "unsure". With the model off or its budget used up, the report stands on the page as "Not looked at yet",
+# and the ordinary message to the boss says that nobody has checked it. Without an ordinary message, `if_unsure` goes out.
+# `urgent`: the usual limits don't hold it back. No `once_per` and no agent. The sentence never says what the message says.
+- id: message-about-health
+  title: A message may be about somebody's health
+  when: { type: report.received }
+  words: health
+  judge: &ask
+    question: Could the message be about somebody's health, for example a child who feels ill?
+  urgent: true
+  handle: none
+  as: { role: district, place: event.district }
+  actions: &tell
+    - { do: message.staff, to: agent.reports_to, level: act, pattern: maybe-health }   # agents/patterns.yaml: in the recipient's language
+  if_unsure: &unsure                                                                  # nobody could check it, and no other message says so
+    - do: message.staff
+      to: agent.reports_to
+      level: act
+      pattern: not-checked-for-illness-alone
+
+- id: reply-about-health
+  title: An answer may be about somebody's health
+  when: { type: reply.received }
+  words: health
+  judge: *ask
+  urgent: true
+  handle: none
+  as: { role: district, place: event.district }
+  actions: *tell
+  if_unsure: *unsure
+
+- id: stock-report-about-health
+  title: A report on medicine may also be about somebody's health
+  when: { type: stock.reported_out }
+  words: health
+  judge: *ask
+  urgent: true
+  handle: none
+  as: { role: district, place: event.district }
+  actions: *tell
+  if_unsure: *unsure
+
+- id: refusal-report-about-health
+  title: A report on refusals may also be about somebody's health
+  when: { type: refusal.reported }
+  words: health
+  judge: *ask
+  urgent: true
+  handle: none
+  as: { role: district, place: event.district }
+  actions: *tell
+  if_unsure: *unsure
+
+# Whatever else carries a person's words: a note on a visit, a comment on a delivery, a message from a new source (CONTRACT.md, 58).
+- id: anything-written-about-health
+  title: Something written may be about somebody's health
+  when: { type: "*" }
+  words: health
+  judge: *ask
+  urgent: true
+  handle: none
+  as: { role: district, place: event.district }
+  actions: *tell
+  if_unsure: *unsure

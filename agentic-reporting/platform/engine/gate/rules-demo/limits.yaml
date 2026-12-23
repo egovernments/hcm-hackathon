@@ -1,0 +1,5 @@
+# FOR THE DEMO ENGINE ONLY: how much may happen in an hour, so that 20 people can try the same story one after the other.
+# Usual are 6 and 20 (../limits.mjs). The engine starts with these only while every connector is a stand-in.
+# The limits for messages about somebody's health are fixed and can't be set here.
+messages_per_person: 20
+actions_per_agent: 60

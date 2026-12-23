@@ -1,0 +1,14 @@
+# A side effect was reported. It goes to the boss at once: no judge, no check and no coordinator can hold it up,
+# and there is no `once_per`, because every report may be about another child. No text here names a symptom.
+- id: side-effect-reported
+  title: A side effect was reported
+  when: { type: side_effect.reported }
+  urgent: true                                # the usual limits don't hold it back
+  handle: safety
+  actions:
+    - { do: message.staff, to: agent.reports_to, level: act }
+  if_unsure:
+    - do: message.staff
+      to: agent.reports_to
+      level: act
+      pattern: unchecked-side-effect

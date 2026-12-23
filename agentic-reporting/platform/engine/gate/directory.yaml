@@ -1,0 +1,27 @@
+# Made-up recipients, by role and place. There is one holder of a role for each place of its level.
+# Nobody here is real, and there are no names, numbers or addresses. The stand-in connectors only get an id such as
+# "supervisor@Zemebodor/Belepim/Belozu".
+#
+#   level     the kind of place the role belongs to
+#   channel   how the holder is reached
+#   hcm_role  the nearest role in HCM; it gives no rights here
+#   language  en, fr or hi; without it English. Only messages from sentence patterns exist in other languages
+#   up        who is asked when this role doesn't answer (one level up)
+roles:
+  supervisor: { label: Field supervisor, hcm_role: FIELD_SUPERVISOR, level: ward, channel: sms, up: district }
+  district: { label: District data officer, hcm_role: DISTRICT_SUPERVISOR, level: district, channel: whatsapp, up: state }
+  state: { label: State programme manager, hcm_role: PROVINCIAL_SUPERVISOR, level: state, channel: email, up: national }
+  national: { label: National programme manager, hcm_role: NATIONAL_SUPERVISOR, level: country, channel: email }
+  warehouse: { label: Warehouse keeper, hcm_role: WAREHOUSE_MANAGER, level: district, channel: sms }
+  partner: { label: Partner, hcm_role: none, level: state, channel: email }
+
+# A new holder gets the next number, so that an approval for the earlier holder no longer fits.
+holders: {}
+#  supervisor@Zemebodor/Belepim/Belozu: 2
+
+# One holder's language, if it differs from the role's.
+languages:
+  supervisor@Zemebodor/Kelodor/Pluarambo: fr     # to show and test French; Hindi (hi) is possible, but nobody has it
+
+# Posts that nobody holds at the moment.
+vacant: []

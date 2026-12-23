@@ -1,0 +1,17 @@
+# Families refuse the medicine. The visit records hold a few refusals every day, so they count only from 10 a day on
+# (the 10 is an ASSUMPTION). What a person reports reaches the boss in any case, through `if_unsure`.
+- id: refusals-reported
+  title: Families refuse the medicine
+  matter: refusals
+  when: { type: refusal.reported }
+  check:
+    - { fact: refusals.today, for: event.place, is: ">=", value: 10 }
+  handle: coverage
+  actions:
+    - { do: message.staff, to: agent.reports_to, level: act }
+  if_unsure:
+    - do: message.staff
+      to: agent.reports_to
+      level: act
+      pattern: unchecked-refusals
+  once_per: { place: true, hours: 12 }
