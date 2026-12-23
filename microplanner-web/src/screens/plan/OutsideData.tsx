@@ -1,9 +1,10 @@
-// Outside data (L6): last campaign's households and WorldPop, next to the plan's numbers. Differences become
-// issues in the list above; this panel loads the households and shows the whole comparison.
+// Outside data (L6): last campaign's households, the outlines and WorldPop, next to the plan's numbers. Differences
+// become issues in the list above. Households and outlines come from HCM's own tables when the plan is built; a
+// file of one's own can still be uploaded instead.
 
 import { useState } from "react";
-import { api } from "../../api/client";
-import type { Comparison, Dataset } from "../../api/types";
+import { api, ApiError } from "../../api/client";
+import type { Comparison, Dataset, WithoutPastData } from "../../api/types";
 import { Chip, ErrorNote, useAction, useLoad } from "../../components/ui";
 import { fieldLabel, formatNumber, plural, when } from "../../labels";
 import { formatPercent } from "../../lib/format";
@@ -18,7 +19,21 @@ const SOURCE_LABEL: Record<string, string> = {
 const SKIPPED_LABEL: Record<string, string> = {
   not_in_the_area_of_the_plan: "outside this plan's area",
   without_a_code_or_number_of_people: "without a boundary code or a number of people",
+  of_an_earlier_campaign: "from an earlier campaign",
 };
+
+/** Loaded by the build from HCM's own tables, not uploaded by a person. */
+function fromHcm(d: Dataset): boolean {
+  return d.loaded_by === "engine" && (d.source === "hcm_golden_set" || d.source === "boundary_shapes");
+}
+
+/** A route this API does not have yet (an older server): nothing to show, not an error. */
+function unlessMissing<T>(load: Promise<T>): Promise<T | null> {
+  return load.catch((e: unknown) => {
+    if (e instanceof ApiError && e.status === 404) return null;
+    throw e;
+  });
+}
 
 /** Above the API's limit (MP_SOURCE_GAP_PERCENT, as /dashboard reports it), so an issue was raised about it. */
 function isFar(r: Comparison, gapLimit: number): boolean {
@@ -42,16 +57,24 @@ export function OutsideData({
   gapLimit: number;
   onChanged: (what: string) => Promise<void>;
 }) {
-  const data = useLoad(() => Promise.all([api.datasets(planId), api.allComparison(planId)]), [planId], version);
+  const data = useLoad(
+    () => Promise.all([api.datasets(planId), api.allComparison(planId), unlessMissing(api.withoutPastData(planId))]),
+    [planId],
+    version,
+  );
   const [open, setOpen] = useState(false);
+  const [ownFile, setOwnFile] = useState(false);
   const [adding, setAdding] = useState<"households" | "outlines" | null>(null);
   const action = useAction();
 
   const datasets: Dataset[] = data.data?.[0] ?? [];
   const rows: Comparison[] = data.data?.[1] ?? [];
+  const noPastData: WithoutPastData[] | null = data.data?.[2] ?? null;
   const golden = datasets.find((d) => d.source === "hcm_golden_set");
   const shapes = datasets.find((d) => d.source === "boundary_shapes");
   const missing = rows.filter((r) => !r.location_id);
+  // Open when a file of one's own is in use, so it can be taken out.
+  const showOwn = ownFile || [golden, shapes].some((d) => d !== undefined && !fromHcm(d));
   const far = rows.filter((r) => r.location_id && isFar(r, gapLimit));
 
   const changed = async (what: string) => {
@@ -83,7 +106,7 @@ export function OutsideData({
 
       {datasets.filter((d) => d.source !== "google_open_buildings").length === 0 && !adding && (
         <p className="small" style={{ margin: "0 0 8px" }}>
-          Nothing loaded yet.
+          Last campaign's households and the outlines come from HCM when you build the plan.
         </p>
       )}
       {datasets
@@ -93,6 +116,7 @@ export function OutsideData({
             <div className="row tight">
               <Chip tone="blue">{sourceLabel(d.source)}</Chip>
               <strong className="grow">{d.label}</strong>
+              {fromHcm(d) && <Chip tone="green">From HCM, loaded automatically</Chip>}
               <span className="muted small">{d.data_year}</span>
             </div>
             <div className="muted small">
@@ -127,13 +151,21 @@ export function OutsideData({
         </p>
       )}
 
-      {editable && !adding && (
+      {noPastData && noPastData.length > 0 && <NoPastData villages={noPastData} />}
+
+      {editable && !adding && !showOwn && (
+        <button className="q small gap-above" onClick={() => setOwnFile(true)}>
+          Use my own file instead
+        </button>
+      )}
+      {editable && !adding && showOwn && (
         <div className="stack" style={{ gap: 6, marginTop: 6 }}>
+          <p className="muted small flush">A file you upload counts instead of HCM's data, until you take it out.</p>
           <div className="row">
             <button className="s" onClick={() => setAdding("households")}>
               {golden ? "Load the households again" : "Load last campaign's households"}
             </button>
-            {golden && (
+            {golden && !fromHcm(golden) && (
               <button className="q" disabled={action.busy} onClick={() => void remove("households")}>
                 Take them out
               </button>
@@ -143,7 +175,7 @@ export function OutsideData({
             <button className="s" onClick={() => setAdding("outlines")}>
               {shapes ? "Load the outlines again" : "Load village outlines"}
             </button>
-            {shapes && (
+            {shapes && !fromHcm(shapes) && (
               <button className="q" disabled={action.busy} onClick={() => void remove("outlines")}>
                 Take them out
               </button>
@@ -166,6 +198,45 @@ export function OutsideData({
       )}
 
       {open && <ComparisonTable rows={rows} gapLimit={gapLimit} />}
+    </div>
+  );
+}
+
+/** Villages no outside source has a number for. They are not "no difference": nobody knows. */
+function NoPastData({ villages }: { villages: WithoutPastData[] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="note gap-above">
+      <div className="row tight">
+        <strong className="grow">{plural(villages.length, "village")} have no past data</strong>
+        <button className="q small" onClick={() => setOpen(!open)}>
+          {open ? "Hide" : "Show them"}
+        </button>
+      </div>
+      <div className="small">Nothing to compare them with: check their numbers another way.</div>
+      {open && (
+        <table className="t small gap-above">
+          <thead>
+            <tr>
+              <th>Village</th>
+              <th>Health area</th>
+              <th className="r">People in the plan</th>
+            </tr>
+          </thead>
+          <tbody>
+            {villages.map((v) => (
+              <tr key={v.location_id}>
+                <td>
+                  {v.name}
+                  {v.boundary_code && <span className="muted"> ({v.boundary_code})</span>}
+                </td>
+                <td>{v.health_area}</td>
+                <td className="r">{v.population === null ? "—" : formatNumber(v.population)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </div>
   );
 }
