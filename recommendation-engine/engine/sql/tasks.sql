@@ -10,6 +10,6 @@ SELECT task_id,
        toDateTime(min(synced_time_stamp), {{tz}}) AS synced,
        toDate(at) AS d
 FROM project_task_entity
-WHERE tenant_id = {{tenant}} AND toDate(task_dates) BETWEEN toDate({{start}}) - 1 AND toDate({{day}}) + 1 {{asof}}
+WHERE tenant_id = {{tenant}} {{campaign}} AND toDate(task_dates) BETWEEN toDate({{start}}) - 1 AND toDate({{day}}) + 1 {{asof}}
 GROUP BY task_id
 HAVING d BETWEEN {{start}} AND {{day}}

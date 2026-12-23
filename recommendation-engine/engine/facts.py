@@ -49,10 +49,19 @@ def render(name: str, values: dict) -> str:
     text = (SQL / f"{name}.sql").read_text()
     text = "\n".join(line.split("--", 1)[0] for line in text.splitlines())
     for k, v in values.items():
-        text = text.replace("{{%s}}" % k, v)
+        text = text.replace("{{" + k + "}}", v)
     if "{{" in text:
         raise ValueError(f"{name}.sql: value missing near {text[text.index('{{'):][:40]}")
     return text
+
+
+def campaign_filter(ch, rules: dict) -> tuple[str, str]:
+    """(filter for this campaign, filter for earlier rounds). Several campaigns can run in one tenant on the same days. Projects made in the console share one campaign number;
+    older ones have a number per project, so there only the campaign type can tell them apart."""
+    kind = f"AND project_type = {lit(rules['campaignType'])}"
+    number = f"AND campaign_number = {lit(rules['campaignNumber'])}"
+    known = ch.query(f"SELECT count() AS n FROM project_entity WHERE tenant_id = {lit(rules['tenantId'])} {number}")[0]["n"]
+    return f"{kind} {number}" if known else kind, kind
 
 
 def load(ch, rules: dict, day: str, as_of: str | None = None) -> dict:
@@ -65,13 +74,14 @@ def load(ch, rules: dict, day: str, as_of: str | None = None) -> dict:
          "not_refusal": lit(st["notRefusalReasons"]), "burst": lit(burst), "target_type": lit(rules["targetType"]),
          "registered_until": lit(str(date.fromisoformat(day) - timedelta(days=1)) if as_of else day),      # a child registered today may get the dose today
          "age_min": lit(rules["ageMonths"][0]), "age_max": lit(rules["ageMonths"][1])}
+    v["campaign"], earlier = campaign_filter(ch, rules)
     v["tasks"], v["projects"] = render("tasks", v), render("projects", v)
     old = []
     for a, b in rules["previousRounds"]:
-        o = {**v, "start": lit(a), "day": lit(b), "asof": ""}
+        o = {**v, "start": lit(a), "day": lit(b), "asof": "", "campaign": earlier}
         old.append(render("history", {**o, "tasks": render("tasks", o)}))
     names = (["team_sync"] if as_of else []) + ["projects", "targets", "places", "facility_day", "area_day", "area_total", "worker_day", "missed", "stock", "stock_count"]
     with ThreadPoolExecutor(3) as ex:           # 4 at once are allowed for the whole team: leave one for Superset
         rows = list(ex.map(ch.query, [render(n, v) for n in names] + old))
     # with as_of the day is not complete yet: many records are still on the phones
-    return {"partial": bool(as_of), **dict(zip(names, rows)), "history": [{r["area"]: r["given"] for r in x} for x in rows[len(names):]]}
+    return {"partial": bool(as_of), **dict(zip(names, rows, strict=False)), "history": [{r["area"]: r["given"] for r in x} for x in rows[len(names):]]}

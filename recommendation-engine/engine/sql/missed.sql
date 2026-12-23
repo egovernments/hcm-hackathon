@@ -3,7 +3,7 @@
 WITH t AS ({{tasks}}),
 done AS (SELECT DISTINCT child FROM t WHERE st IN {{given}} OR st IN {{excluded}}),
 b AS (SELECT client_reference_id AS child, any(beneficiary_client_reference_id) AS person, any(project_id) AS project_id FROM project_beneficiary_entity
-      WHERE tenant_id = {{tenant}} AND is_deleted = false
+      WHERE tenant_id = {{tenant}} {{campaign}} AND is_deleted = false
         AND toDate(toDateTime(intDiv(date_of_registration, 1000), {{tz}})) BETWEEN {{start}} AND {{registered_until}} {{asof}}
       GROUP BY child),
 h AS (SELECT individual_client_reference_id AS person, argMax(date_of_birth, last_modified_time) AS born, argMax(boundary_code, last_modified_time) AS area
