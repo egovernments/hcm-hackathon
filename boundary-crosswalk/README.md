@@ -19,7 +19,7 @@ Typical questions:
 | Records mode: observed footprint from the read-only database, intended against observed | Done |
 | A project's or campaign's own tasks as its observed footprint; "observed, not intended" by code | Done |
 | Geometry mode: `/footprint`, `/compare` and `/translate` by the boundaries' own polygons and points, on seed data only | Done |
-| Locate by latitude and longitude; "observed, not intended" by cell | Not built yet |
+| Locate by latitude and longitude; "observed, not intended" by cell, on seed data only | Done |
 
 ## Approach
 
@@ -599,6 +599,13 @@ curl -s localhost:8080/footprint -H 'content-type: application/json' -d '{
   cannot give a count below the minimum. A change between two answers can still show that
   something was filed in a cell in that period (see "Limits and gaps"). Shares computed
   from task counts are slightly coarser for it.
+- **Observed, not intended, by cell.** Where the subject's boundaries also carry geometry,
+  `/footprint` in records or tasks mode adds `intendedByGeometry`,
+  `observedNotIntendedByCell` (the observed cells outside the intended geometry, with their
+  counts) and `intendedNotObservedByCell`. The counts are the ones already released, so the
+  minimum, the joint release of household counts and the rounding of task counts all apply.
+  It needs the two cell resolutions to be the same; otherwise the response says it cannot be
+  compared. This works for every record kind, not only tasks.
 - **Observed, not intended** is answered by code: tasks whose boundary code is outside the
   boundary of the project they belong to, counted per code, with the minimum applied.
 - The same kind works in `/compare` (each project or campaign by its own tasks) and in
@@ -617,6 +624,33 @@ Returns, for each tree, whether the code is there and its path from the root, fo
 `NOR > D_WEST > HF_CEDAR > V09` in `HEALTH` and `NOR > R_SOUTH > HUB_3 > V09` in `LOGISTICS`.
 `"hierarchyTypes": "all"` is accepted while the tenant has no more hierarchy types than
 `TREE_CACHE_MAX_TREES`.
+
+By position, give `latitude` and `longitude` instead of `code`:
+
+```bash
+curl -s localhost:8080/locate -H 'content-type: application/json' -d '{
+  "tenantId": "demo", "latitude": 1.991, "longitude": 1.994,
+  "hierarchyTypes": ["HEALTH", "LOGISTICS", "WATER"]
+}'
+```
+
+Returns the path in each tree, here `NOR > D_EAST > HF_ALDER > V01` in `HEALTH` and
+`NOR > R_NORTH > HUB_1 > V01` in `LOGISTICS`, with `matchedBy: inside its polygon`, and
+`found: false` for `WATER`, whose supply areas do not reach that spot.
+
+- Cells only narrow the search: a leaf is looked at when its cells include the position's
+  cell or a neighbour. The decision is an exact point-in-polygon test, so a position near a
+  cell edge is placed in the right boundary. A position on an edge counts as inside; a hole
+  is outside.
+- A boundary with no extent (a point, or a polygon too small to hold a cell centre) can only
+  be matched by sharing the cell, and `matchedBy` says so.
+- Where boundaries overlap, the first by code is returned and the others are named in
+  `alsoIn`. No winner is picked.
+- The position is used and forgotten: it is not logged, not kept, and not repeated in the
+  answer or in any error.
+- It needs the geometry of every leaf searched, so it is bounded: a tree with more than
+  `GEOMETRY_MAX_LEAVES` leaves gets 422 unless `within` names a node of it to search within,
+  as `"within": {"HEALTH": "D_EAST"}`.
 
 ### `POST /translate`
 
@@ -697,8 +731,9 @@ HCM's and the database's own error text is never passed on or logged.
 - Geometry mode has run on seed data only; see its own limits above. Two trees with no leaf
   code in common and no usable geometry are compared by records where the tenant has them,
   and get `comparable: false` otherwise.
-- "Observed, not intended" is answered only for `recordsKind` `tasks`. For the other kinds it
-  is `null`: they are read only for the subject's own boundary codes.
+- "Observed, not intended" by boundary code is answered only for `recordsKind` `tasks`; for
+  the other kinds it is `null`. By cell it is answered for every kind, but only where the
+  subject's boundaries have geometry, which so far means the seed data.
 - Subtraction across requests is limited, not closed. Household and all-record counts are
   released together, and task counts are rounded, so subtracting two answers of the same
   kind cannot give a count below the minimum. Two things remain:
