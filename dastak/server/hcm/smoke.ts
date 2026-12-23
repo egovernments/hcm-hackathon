@@ -23,7 +23,8 @@ import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 
 import { createApp } from '../index';
-import { pgConfigFor, probeDatabase, probeHcm } from '../health';
+import { probeDatabase, probeHcm } from '../health';
+import { pgConfigFor } from '../db/pgConfig';
 import { checkDuplicate, duplicateLines, effectiveRadiusM } from '../duplicate';
 import { boundaryHints, clearBoundaryHints } from '../duplicate/hints';
 import { tenantBoundaryCode } from './boundary';

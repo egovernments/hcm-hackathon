@@ -126,7 +126,7 @@ Earlier: **63 passed, 0 failed** against the sandbox on 22 Dec. Writes there can
 out; an earlier run that day failed for that reason and passed on a rerun.
 
 The database is used by `/api/health` alone and connects with TLS, certificate
-not verified. See `pgConfigFor` in `server/health.ts`.
+not verified. See `pgConfigFor` in `server/db/pgConfig.ts`.
 
 ## How a visit becomes HCM records
 
