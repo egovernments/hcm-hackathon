@@ -20,7 +20,7 @@ Yes means within the person's own area. "Own" means only things they made.
 | **Data-quality columns** | Yes | Yes | Yes | Yes, for own teams | **No** | Yes |
 | **Distributor (CDD) rows** | Totals; rows on request | Yes | Yes | Own teams | **No** | Yes |
 | **Lowest place level** | Facility | Community | Community | Community | District (LGA) | Community |
-| **Counts under 10** | Shown | Shown | Shown | Shown | Shown as "under 10" | Shown |
+| **Counts under 10** | Shown | Shown | Shown | Shown | Held back | Shown |
 | **See the SQL** | Yes | Yes | Yes | Yes | Words and formula only | Yes |
 | **See the audit trail** | All | Own state | Own reports | Own reports | Own reports | All, read only |
 
@@ -34,7 +34,7 @@ Personal data is not in the matrix because no role gets it. Everyone sees counts
 - **District shares inside only.** Partners should not get two different figures from two offices.
 - **Supervisors see quality columns for their teams.** They are the ones who can fix a missing household head tomorrow morning.
 - **National starts at facility level.** One distributor's row is rarely a national question, and it is easily read as blame. It opens on request, and is logged.
-- **Partners don't see quality columns or distributors.** Today's partner reports already drop quality columns. Small counts in a small place can point to a family, hence the district floor and "under 10".
+- **Partners don't see quality columns or distributors.** Today's partner reports already drop quality columns. Small counts in a small place can point to a family, hence the district floor and the held-back small counts.
 - **Partners do build.** The use case is for anyone in the campaign. They work from a safe subset, not a closed door.
 - **Everyone sees the formula.** A number nobody can explain should not be shared.
 

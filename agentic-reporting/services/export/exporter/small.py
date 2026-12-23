@@ -2,7 +2,7 @@
 Hiding one number is not enough: a reader can take the others from a total. So the whole document is written as sums (a table and
 its total, a day and its week, records = treated + not treated), and for each hidden count the narrowest range a reader could work
 out is computed. While that range is too narrow, the next smallest number in one of its sums is hidden too.
-It covers one document. Two files with different filters can still be compared: see README."""
+The rules for partner files are still being tightened."""
 import ast, json, time
 from datetime import datetime, timedelta
 

@@ -141,7 +141,7 @@ DIGIT's own dashboards read Elasticsearch, not Postgres. A service called the tr
 | **Missing is not zero** | A facility with no records is simply absent | Start from the list of facilities or places, then attach the records |
 | **Ages** | Birth dates are often estimated. Age today is not age at the visit | Work out age on the visit date |
 | **Free text and personal data** | Checklist answers, comments, complaint details and `additionaldetails` can hold names | Never show them raw |
-| **Small groups** | "1 death in this community" can identify a family | Show partners "under 10" |
+| **Small groups** | "1 death in this community" can identify a family | Hold small counts back for partners |
 
 ## First-login checks
 

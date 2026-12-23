@@ -106,7 +106,7 @@ Other tests ask the running services the same questions as each made-up person, 
 
 Every person, place and figure here is made up, so today these limits expose nothing real. Each must be closed before real data comes in.
 
-- **Demo people:** by default the app and the report writer also accept made-up people without a password, so that you can try each role. The share service does so only with `SHARE_SIGN_IN=both`. That is a simulation, not security. `SIGN_IN=token` and `WRITER_SIGN_IN=token` end it.
+- **Demo people:** by default the app, the report setup console, the report writer and the data service also accept made-up people without a password, so that you can try each role. The share service does so only with `SHARE_SIGN_IN=both`, which `start.sh` sets. That is a simulation, not security. `SIGN_IN=token` (app and console), `WRITER_SIGN_IN=token`, `SHARE_SIGN_IN=token` and `DEMO_HEADERS=no` (data service) end it.
 - **Partners and Superset:** partners get no dashboards when Superset reads DuckDB files, because Superset shows a dataset's SQL text to everyone who may open the dataset. Partners use the app and its partner versions instead.
 - **Lists of staff:** the app and the share service give names only of people someone may send to. The share service can still list others by role and place. While the made-up people are switched on, the menu to pick one is open to everybody.
 - **Superset's scheduled reports stay off:** they would run with the rights of the report's owner, for everyone on the mailing list.
@@ -114,7 +114,7 @@ Every person, place and figure here is made up, so today these limits expose not
 - **Second organisation:** its people were tested for getting nothing, because it has no figures of its own. One copy of the app, the share service and the writer serves one organisation.
 - **Single visits:** some roles can still see a visit's exact result and time in a small area. A stricter rule follows in a later push.
 - **Preview of a partner version:** when a national officer previews one in the editor, the preview uses their own figures. The downloaded file uses partner figures.
-- **Partner versions:** stricter rules for time ranges follow in a later push.
+- **Partner versions:** their rules are still being tightened.
 - **Temporary files:** the export service draws files in the system's shared temporary folder. Run it on a machine or in a container of its own. A private folder follows in a later push.
 - **Several tools on one web address** can reach each other's pages in the browser. Give Superset an address of its own.
 

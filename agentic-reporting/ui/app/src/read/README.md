@@ -20,7 +20,7 @@ A finished report as one small page, made on the server (`server/read.mjs`). It 
 
 - Every figure is asked for as the reader, through `callData()` and `whoAsks()` in `server/lens.mjs`. Everything kept in memory is kept under `who.key`. Nothing is read when nobody asks, and nothing is written to disk.
 - The data service limits the answer. This page then drops anything outside the reader's area as a second lock, and logs it.
-- Partners get totals by state and district. A count too small to show arrives as null: it is shown as "Under 10", and no total or percentage that would give it away is shown.
+- Partners get totals by state and district. A count too small to show arrives as null and is held back. So are some totals and percentages.
 - Figures up to 15 minutes old are shown at once, with their time, while newer ones are read.
 
 ## One report, one period, one place
