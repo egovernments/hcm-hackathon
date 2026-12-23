@@ -61,13 +61,13 @@ The answer has `overlaps`, each with a `type` and a `reason`, and a `suggestion`
 
 ## Send your campaigns
 
-1. **Get an access code.** Choose **Sign in or join** in the calendar. The code is shown once. Keep it like a password, outside your source code.
+1. **Join** in the calendar: **Sign in**, then **Join**, with an email and a password. Keep the password outside your source code.
 2. **Sign in** with `POST /api/login`. It sets a cookie that works for 7 days.
 3. **Send rows** to `POST /api/import` with that cookie.
 
 ```js
-// sync.mjs: run with CALENDAR_URL, CALENDAR_ORG and CALENDAR_CODE set. Needs Node 20 or later.
-const { CALENDAR_URL: base, CALENDAR_ORG: name, CALENDAR_CODE: code } = process.env;
+// sync.mjs: run with CALENDAR_URL, CALENDAR_EMAIL and CALENDAR_PASSWORD set. Needs Node 20 or later.
+const { CALENDAR_URL: base, CALENDAR_EMAIL: email, CALENDAR_PASSWORD: password } = process.env;
 const post = async (path, body, cookie = "") => {
   const res = await fetch(base + path, { method: "POST", headers: { "content-type": "application/json", cookie }, body: JSON.stringify(body) });
   const answer = await res.json();
@@ -81,7 +81,7 @@ const rows = [{
   start: "2027-06-01", end: "2027-06-05", status: "planned", source: "DHIS2",
 }];
 
-const { cookie } = await post("/api/login", { name, code });
+const { cookie } = await post("/api/login", { email, password });
 const { answer } = await post("/api/import", { save: true, rows }, cookie);
 console.log(`${answer.created} added, ${answer.updated} changed, ${answer.unchanged} the same`);
 answer.errors.forEach((e) => console.error(`Row ${e.line}, ${e.name}: ${e.errors.join(". ")}`));
