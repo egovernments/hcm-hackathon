@@ -17,6 +17,7 @@ import { BuildingsPanel } from "../plan/Buildings";
 import { AddPlace } from "../plan/PlanEdits";
 import { ForNowCard } from "./ForNowCard";
 import { TeamList } from "./TeamList";
+import { TryButton } from "../try/TryButton";
 
 export function Suggestions({ plan, onChange }: { plan: Microplan; onChange: () => Promise<void> }) {
   const review = useReview(plan, onChange);
@@ -59,9 +60,14 @@ export function Suggestions({ plan, onChange }: { plan: Microplan; onChange: () 
 
   return (
     <ReviewFrame review={review} data={data}>
-      <h1 className="big">
-        {toCheck.length ? `${plural(toCheck.length, "suggestion")} to check on the ground` : "No suggestion is open ✓"}
-      </h1>
+      <div className="row page-head">
+        <h1 className="big grow flush">
+          {toCheck.length
+            ? `${plural(toCheck.length, "suggestion")} to check on the ground`
+            : "No suggestion is open ✓"}
+        </h1>
+        {editable && <TryButton plan={plan} from="suggestions" />}
+      </div>
       <p className="lead">
         These come mostly from estimates, such as houses seen on satellite pictures. Somebody who knows the place should
         look first. <strong>Your plan is complete without them</strong>, and nothing changes until you confirm it.
