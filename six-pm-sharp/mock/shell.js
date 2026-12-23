@@ -147,7 +147,7 @@
     const viewer = !!(RX && RX.viewer), moved = RX && RX.news ? RX.news() : null, sent = RX && RX.sent ? RX.sent() : null;
     const late = T.filter((t) => syncOf(t) === 'late'), names = (ids) => ids.map((id) => (T.find((t) => t.id === id) || {n: id}).n).join(', ');
     let html = '';
-    if (S.view === 'end' || S.day !== TODAY) html = '';
+    if (S.view === 'end' || S.view === 'live' || S.day !== TODAY) html = ''; // late data belongs to the evening: during the day the run has not happened yet
     else if (moved) {
       html = '<span class="sps-tag">New data available</span><b>Data that arrived after version ' + moved.version + ' was confirmed changes ' + (moved.teams.length === 1 ? 'one target' : moved.teams.length + ' targets') + '</b>' +
         '<p>Version ' + moved.version + ' is not changed and is still what the teams have.</p>' +
