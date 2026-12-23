@@ -13,9 +13,15 @@ import org.springframework.stereotype.Component;
  * The stock each worker received and returned, and what they gave out, from HCM's Postgres. Read once, up to the end of the
  * campaign day. Holds hashed worker ids, area paths, product ids, counts and times only.
  * <ul>
- * <li>Stock (HCM stock service): warehouse to staff is an issue, staff to warehouse a return. Whether the worker accepted an
- * issue is the "status" field of additionalDetails (ACCEPTED, IN_TRANSIT, REJECTED). An issue without it counts as accepted.
- * referenceId is the worker's project, so it says which campaign and area the stock belongs to.</li>
+ * <li>Stock (HCM stock service): warehouse to staff is an issue, staff to warehouse a return. Whether the receiver confirmed a
+ * shipment is the "status" field of additionalDetails (ACCEPTED, IN_TRANSIT, REJECTED): the worker for an issue, the store
+ * for a return. A shipment without it counts as accepted. referenceId is the worker's project, so it says which campaign and
+ * area the stock belongs to.</li>
+ * <li>Shipments nobody confirmed (any route, any product: SMC packs, azithromycin bottles, bednets): the newer app confirms with
+ * the status, the older app with a separate RECEIVED record carrying the same waybill number. A shipment is open when its
+ * status is still IN_TRANSIT at the end of the day, or it has no status but a waybill, and no RECEIVED record with that waybill
+ * reached the server by then. HCM keeps only the latest status, so a shipment confirmed after the day (lastModifiedTime)
+ * counts as open on it. An older-app shipment without a waybill (returns) cannot be matched to its receipt, so it is left out.</li>
  * <li>Given out (HCM project service): task resources marked delivered. One pack covers a child's whole course, so only the
  * first dose (doseIndex 1) uses stock. A record without doseIndex, such as a redose or a single-visit campaign, uses stock too.
  * cycleIndex says the round; without it, the record belongs to round 1.</li>
@@ -30,19 +36,48 @@ public class StockSource {
 
     public enum Kind { ISSUE, RETURN }
 
-    /** One issue or return. status is null for a return. */
+    /** One issue or return. status is whether the receiver confirmed it: ACCEPTED, IN_TRANSIT or REJECTED. */
     public record Movement(String workerRef, String areaPath, String product, Kind kind, String status, long quantity, Instant at) {}
 
     /** What a worker gave out of one product in one round: how much, and the first and last time a record reached the server. */
     public record Given(String workerRef, String areaPath, String product, int cycle, long quantity, Instant firstAt, Instant lastAt) {}
 
+    /** Where an unconfirmed shipment went: to a worker, back from a worker, or between two stores. */
+    public enum Route { TO_WORKER, RETURN_TO_STORE, BETWEEN_STORES }
+
+    /**
+     * A shipment the receiver had not confirmed by the end of the day. workerRef is the worker it went to or came from, null
+     * between stores. areaPath is the area of the project it was sent for.
+     */
+    public record Shipment(Route route, String workerRef, String areaPath, String product, long quantity, Instant sentAt) {}
+
     private static final String FROM = ":day_start - " + LOOKBACK_DAYS + " * 86400000::bigint";
+
+    private static final String OPEN_SHIPMENTS = """
+            SELECT s.sendertype, s.receivertype, %s AS worker, s.referenceid AS project, s.productvariantid AS product,
+                   s.quantity, s.createdtime
+            FROM stock s
+            CROSS JOIN LATERAL (SELECT jsonb_path_query_first(s.additionaldetails,
+                   '$.fields[*] ? (@.key == "status").value') #>> '{}' AS status) st
+            WHERE s.tenantid = :tenant AND NOT coalesce(s.isdeleted, false) AND s.referenceidtype = 'PROJECT'
+              AND s.transactiontype = 'DISPATCHED' AND s.quantity > 0
+              AND s.sendertype IN ('WAREHOUSE', 'STAFF') AND s.receivertype IN ('WAREHOUSE', 'STAFF')
+              AND NOT (s.sendertype = 'STAFF' AND s.receivertype = 'STAFF')
+              AND s.createdtime >= %s AND s.createdtime < :day_end
+              AND (st.status = 'IN_TRANSIT' OR coalesce(s.lastmodifiedtime, 0) >= :day_end AND st.status IN ('ACCEPTED', 'REJECTED')
+                OR st.status IS NULL AND coalesce(s.waybillnumber, '') <> '')
+              AND NOT EXISTS (SELECT 1 FROM stock r WHERE coalesce(s.waybillnumber, '') <> '' AND r.waybillnumber = s.waybillnumber
+                    AND r.tenantid = s.tenantid AND r.transactiontype = 'RECEIVED' AND NOT coalesce(r.isdeleted, false)
+                    AND r.createdtime < :day_end)
+            ORDER BY s.createdtime
+            """.formatted(HcmDatabase.hashed(
+                    "CASE WHEN s.receivertype = 'STAFF' THEN s.receiverid WHEN s.sendertype = 'STAFF' THEN s.senderid ELSE '' END", "W"), FROM);
 
     private static final String MOVEMENTS = """
             SELECT %s AS worker, s.referenceid AS project, s.productvariantid AS product,
                    CASE WHEN s.sendertype = 'WAREHOUSE' THEN 'ISSUE' ELSE 'RETURN' END AS kind,
-                   CASE WHEN s.sendertype = 'WAREHOUSE' THEN coalesce(jsonb_path_query_first(s.additionaldetails,
-                        '$.fields[*] ? (@.key == "status").value') #>> '{}', 'ACCEPTED') END AS status,
+                   coalesce(jsonb_path_query_first(s.additionaldetails,
+                        '$.fields[*] ? (@.key == "status").value') #>> '{}', 'ACCEPTED') AS status,
                    s.quantity, s.createdtime
             FROM stock s
             WHERE s.tenantid = :tenant AND NOT coalesce(s.isdeleted, false) AND s.referenceidtype = 'PROJECT'
@@ -91,6 +126,7 @@ public class StockSource {
     private Set<String> notInPacks;
     private List<Movement> movements;
     private List<Given> given;
+    private List<Shipment> openShipments;
 
     StockSource(HcmDatabase hcm) {
         this.hcm = hcm;
@@ -106,6 +142,26 @@ public class StockSource {
     public synchronized List<Given> given() {
         if (given == null) given = List.copyOf(loadGiven(hcm.areas()));
         return given;
+    }
+
+    /** Shipments of this campaign that the receiver had not confirmed by the end of the day, oldest first. */
+    public synchronized List<Shipment> openShipments() {
+        if (openShipments == null) openShipments = List.copyOf(loadOpenShipments(hcm.areas()));
+        return openShipments;
+    }
+
+    private List<Shipment> loadOpenShipments(Map<String, String> areas) {
+        List<Shipment> found = new ArrayList<>();
+        hcm.query(OPEN_SHIPMENTS, (rs, n) -> {
+            String area = areas.get(rs.getString("project"));
+            if (area == null) return null;
+            Route route = "STAFF".equals(rs.getString("receivertype")) ? Route.TO_WORKER
+                    : "STAFF".equals(rs.getString("sendertype")) ? Route.RETURN_TO_STORE : Route.BETWEEN_STORES;
+            found.add(new Shipment(route, route == Route.BETWEEN_STORES ? null : rs.getString("worker"), area, rs.getString("product"),
+                    Math.round(rs.getDouble("quantity")), Instant.ofEpochMilli(rs.getLong("createdtime"))));
+            return null;
+        });
+        return found;
     }
 
     private Set<String> notInPacks() {
