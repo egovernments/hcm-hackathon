@@ -185,8 +185,8 @@ class CaseApiTest {
         long id = areaCase(6, A1);
         List<Long> flags = flagsOf(id);
         decide(id, flags, "", DISMISS).andExpect(status().isBadRequest()).andExpect(jsonPath("$.Errors[0].params").value(contains("Case.sampleChecked")));
-        decide(id, flags, ",'sampleChecked':true", ",'workflow':{'action':'DISMISS','reasonCode':'BULK_ENTRY'}").andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.Errors[0].code").value("MISSING_FIELD")).andExpect(jsonPath("$.Errors[0].params").value(contains("workflow.comments")));
+        decide(id, flags, ",'sampleChecked':true", ",'workflow':{'action':'DISMISS','comments':'Entered late'}").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.Errors[0].code").value("MISSING_FIELD")).andExpect(jsonPath("$.Errors[0].params").value(contains("workflow.reasonCode")));
         decide(id, flags, ",'takeOut':[" + flags.get(0) + "],'context':{'made_up':1}", START).andExpect(jsonPath("$.Errors[0].code").value("INVALID_ENTITY"));
         decide(id, List.of(), "", START).andExpect(jsonPath("$.Errors[0].params").value(contains("Case.flags")));
         call("/case/v1/_update?tenantId=aa", "'Case':{'tenantId':'aa'}").andExpect(jsonPath("$.Errors[0].params").value(contains("Case.id")));
