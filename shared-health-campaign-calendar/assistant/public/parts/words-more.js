@@ -4,7 +4,9 @@ const n = (one, many) => (x) => `${x} ${x === 1 ? one : many}`;
 const count = (word) => (x) => `${word}: ${x}`;
 
 export const hi = {
-  title: 'कैलेंडर से पूछें', hello: 'कौन-सा अभियान कहाँ और कब है?', hint: 'अपनी भाषा में लिखें या बोलें।', hintQuiet: 'जगह, तारीख और टकराव के बारे में अपनी भाषा में पूछें।',
+  title: 'कैलेंडर से पूछें', greet: ['नमस्ते', 'नमस्ते', 'नमस्ते'],
+  hello: (g, p) => `${g}! मुझसे पूछें कि कैलेंडर में${p ? ` (${p})` : ''} कौन-से अभियान हैं, कब हैं, कौन चला रहा है, और क्या आपकी तारीखों का किसी से टकराव है।`,
+  askPlace: (p) => `${p} के बारे में पूछें`, nowAt: (p) => (p ? `अब आप ${p} देख रहे हैं। जवाब वहाँ के अभियानों के बारे में होंगे।` : 'अब आप सभी देश देख रहे हैं।'),
   fine: 'जवाब इसी कैलेंडर से आते हैं और AI लिखता है। कुछ करने से पहले जाँच लें।', noAi: 'जवाब इसी कैलेंडर से आते हैं। अभी सिर्फ़ आसान जवाब मिलेंगे: छोटे सवाल अंग्रेज़ी में पूछें।',
   place: 'अभियानों के बारे में पूछें', question: 'आपका सवाल', language: 'भाषा', again: 'नई बातचीत', close: 'बंद करें', send: 'भेजें', stop: 'रोकें', talk: 'बातचीत',
   thinking: 'सोच रहा हूँ', looking: 'देख रहा हूँ', inPlace: (p) => `, ${p}`, stopped: 'रोक दिया गया।', askAgain: 'फिर से पूछें', tryAgain: 'फिर से कोशिश करें', offline: 'सहायक से संपर्क नहीं हो पा रहा। कैलेंडर अब भी चल रहा है।',
@@ -12,7 +14,7 @@ export const hi = {
   lookedFor: 'क्या खोजा', placeIs: 'जगह', kindIs: 'प्रकार', allKinds: 'सभी प्रकार', datesAre: 'तारीखें', allDates: 'सभी तारीखें', runBy: 'संस्था या स्रोत', found: 'मिला', calendarRead: 'कैलेंडर पढ़ा गया', answeredBy: 'जवाब', noClaude: 'AI के बिना', noSpeaker: 'इस ब्राउज़र में उस भाषा की आवाज़ नहीं है।',
   rule: { campaigns: 'अभियान', clashes: 'आपस में टकराने वाले अभियान', plan: 'आपकी तारीखों से टकराव', free: 'बिना अभियान वाले दिन', changes: 'कैलेंडर में क्या बदला' },
   copy: 'कॉपी करें', copied: 'कॉपी हो गया', select: 'कॉपी करने के लिए लिखावट चुनें', whatsapp: 'WhatsApp में खोलें', email: 'ईमेल में खोलें', subject: 'एक ही दिनों पर हमारे अभियान',
-  calendarAt: (d) => `कैलेंडर से, ${d} को पढ़ा गया`, fromHelp: 'कैलेंडर की गाइड से', readAloud: 'पढ़कर सुनाएँ', stopReading: 'सुनाना बंद करें',
+  calendarAt: (d) => `कैलेंडर से, ${d} को पढ़ा गया`, fromHelp: 'कैलेंडर की गाइड से', readAloud: 'सुनें', stopReading: 'सुनाना बंद करें',
   reach: 'हमसे संपर्क करें', needHelp: 'आपको किस बात में मदद चाहिए?', yourEmail: 'आपका ईमेल', reachHint: 'टीम इसी पते पर जवाब देगी। मरीज़ों की जानकारी न लिखें।', reachSend: 'भेजें', sending: 'भेजा जा रहा है', reachSent: 'भेज दिया गया। टीम ईमेल से जवाब देगी।', reachDemo: 'यह डेमो है, इसलिए कुछ नहीं भेजा गया।', notSent: 'नहीं भेजा गया। कनेक्शन जाँचें और फिर कोशिश करें।', badEmail: 'अपना पूरा ईमेल पता लिखें, ताकि टीम जवाब दे सके।', tooMany: 'बहुत सारे संदेश भेजे गए। थोड़ी देर बाद कोशिश करें।',
   useful: 'काम का है', notUseful: 'काम का नहीं', why: 'क्या गलत था?', thanks: 'धन्यवाद। टीम इसे देखेगी।', reasons: { wrong: 'यह गलत है', old: 'पुरानी जानकारी', not_my_question: 'मैंने यह नहीं पूछा था', too_long: 'बहुत लंबा', language: 'गलत भाषा' },
   speak: 'सवाल बोलें', stopListening: 'सुनना बंद करें', onDevice: 'सुन रहा हूँ। आवाज़ इसी डिवाइस पर रहती है।', online: 'सुन रहा हूँ। ब्राउज़र ऑनलाइन सेवा का इस्तेमाल कर सकता है।', noVoice: 'आवाज़ शुरू नहीं हो सकी। फिर कोशिश करें।',
@@ -38,7 +40,9 @@ export const hi = {
 };
 
 export const sw = {
-  title: 'Uliza kalenda', hello: 'Kampeni zipi ziko wapi, na lini?', hint: 'Andika au zungumza, kwa lugha yako.', hintQuiet: 'Uliza kuhusu mahali, tarehe na migongano, kwa lugha yako.',
+  title: 'Uliza kalenda', greet: ['Habari za asubuhi', 'Habari za mchana', 'Habari za jioni'],
+  hello: (g, p) => `${g}! Niulize ni kampeni zipi ziko kwenye kalenda${p ? ` (${p})` : ''}, lini, nani anaziendesha, na kama tarehe zako zinagongana na nyingine.`,
+  askPlace: (p) => `Uliza kuhusu ${p}`, nowAt: (p) => (p ? `Sasa unaangalia: ${p}. Nitajibu kuhusu kampeni zake.` : 'Sasa unaangalia nchi zote.'),
   fine: 'Majibu yanatoka kwenye kalenda hii na yameandikwa na AI. Hakikisha kabla ya kuchukua hatua.', noAi: 'Majibu yanatoka kwenye kalenda hii. Kwa sasa ni majibu rahisi tu: uliza maswali mafupi, kwa Kiingereza.',
   place: 'Uliza kuhusu kampeni', question: 'Swali lako', language: 'Lugha', again: 'Mazungumzo mapya', close: 'Funga', send: 'Tuma', stop: 'Simamisha', talk: 'Mazungumzo',
   thinking: 'Nafikiria', looking: 'Natafuta', inPlace: (p) => `, ${p}`, stopped: 'Imesimamishwa.', askAgain: 'Uliza tena', tryAgain: 'Jaribu tena', offline: 'Msaidizi hapatikani. Kalenda bado inafanya kazi.',
@@ -46,7 +50,7 @@ export const sw = {
   lookedFor: 'Nilitafuta', placeIs: 'Mahali', kindIs: 'Aina', allKinds: 'Aina zote', datesAre: 'Tarehe', allDates: 'Tarehe zote', runBy: 'Shirika au chanzo', found: 'Zilizopatikana', calendarRead: 'Kalenda ilisomwa', answeredBy: 'Jibu', noClaude: 'Bila AI', noSpeaker: 'Kivinjari hiki hakina sauti ya lugha hiyo.',
   rule: { campaigns: 'Kampeni', clashes: 'Kampeni zinazogongana', plan: 'Migongano na tarehe zako', free: 'Siku zisizo na kampeni', changes: 'Kilichobadilika kwenye kalenda' },
   copy: 'Nakili', copied: 'Imenakiliwa', select: 'Chagua maandishi ili kuyanakili', whatsapp: 'Fungua kwenye WhatsApp', email: 'Fungua kwenye barua pepe', subject: 'Kampeni zetu katika siku zilezile',
-  calendarAt: (d) => `Kutoka kwenye kalenda, ilisomwa ${d}`, fromHelp: 'Kutoka kwenye mwongozo wa kalenda', readAloud: 'Soma kwa sauti', stopReading: 'Acha kusoma',
+  calendarAt: (d) => `Kutoka kwenye kalenda, ilisomwa ${d}`, fromHelp: 'Kutoka kwenye mwongozo wa kalenda', readAloud: 'Sikiliza', stopReading: 'Acha kusoma',
   reach: 'Wasiliana nasi', needHelp: 'Unahitaji msaada gani?', yourEmail: 'Barua pepe yako', reachHint: 'Timu itajibu kwenye anwani hii. Usiandike taarifa za wagonjwa.', reachSend: 'Tuma', sending: 'Inatuma', reachSent: 'Imetumwa. Timu itajibu kwa barua pepe.', reachDemo: 'Hili ni onyesho, kwa hiyo hakuna kilichotumwa.', notSent: 'Haikutumwa. Angalia mtandao na ujaribu tena.', badEmail: 'Andika anwani kamili ya barua pepe, ili timu iweze kujibu.', tooMany: 'Ujumbe mwingi umetumwa. Jaribu tena baadaye.',
   useful: 'Limesaidia', notUseful: 'Halikusaidia', why: 'Kulikuwa na tatizo gani?', thanks: 'Asante. Timu itaona hili.', reasons: { wrong: 'Si sahihi', old: 'Limepitwa na wakati', not_my_question: 'Sikuuliza hivyo', too_long: 'Refu mno', language: 'Lugha isiyo sahihi' },
   speak: 'Sema swali lako', stopListening: 'Acha kusikiliza', onDevice: 'Nasikiliza. Sauti inabaki kwenye kifaa hiki.', online: 'Nasikiliza. Kivinjari kinaweza kutumia huduma ya mtandaoni.', noVoice: 'Sauti haikuanza. Jaribu tena.',
@@ -72,7 +76,9 @@ export const sw = {
 };
 
 export const ar = {
-  title: 'اسأل التقويم', hello: 'ما الحملات، وأين، ومتى؟', hint: 'اكتب أو تحدّث بلغتك.', hintQuiet: 'اسأل بلغتك عن الأماكن والتواريخ والتداخلات.',
+  title: 'اسأل التقويم', greet: ['صباح الخير', 'مساء الخير', 'مساء الخير'],
+  hello: (g, p) => `${g}! اسألني عن الحملات في التقويم${p ? ` (${p})` : ''}: ما هي، ومتى، ومن ينفذها، وهل تتداخل تواريخك مع غيرها.`,
+  askPlace: (p) => `اسأل عن ${p}`, nowAt: (p) => (p ? `أنت الآن تشاهد: ${p}. ستكون الإجابات عن الحملات هناك.` : 'أنت الآن تشاهد كل البلدان.'),
   fine: 'الإجابات من هذا التقويم ويكتبها الذكاء الاصطناعي. تحقّق قبل اتخاذ أي إجراء.', noAi: 'الإجابات من هذا التقويم. الإجابات بسيطة فقط حاليًا: اطرح أسئلة قصيرة بالإنجليزية.',
   place: 'اسأل عن الحملات', question: 'سؤالك', language: 'اللغة', again: 'محادثة جديدة', close: 'إغلاق', send: 'إرسال', stop: 'إيقاف', talk: 'المحادثة',
   thinking: 'أفكّر', looking: 'أبحث', inPlace: (p) => `، ${p}`, stopped: 'تم الإيقاف.', askAgain: 'اسأل مرة أخرى', tryAgain: 'حاول مرة أخرى', offline: 'تعذّر الوصول إلى المساعد. التقويم ما زال يعمل.',
@@ -80,7 +86,7 @@ export const ar = {
   lookedFor: 'بحثت عن', placeIs: 'المكان', kindIs: 'النوع', allKinds: 'كل الأنواع', datesAre: 'التواريخ', allDates: 'كل التواريخ', runBy: 'المنظمة أو المصدر', found: 'النتائج', calendarRead: 'قراءة التقويم', answeredBy: 'الإجابة', noClaude: 'بدون ذكاء اصطناعي', noSpeaker: 'لا يوجد في هذا المتصفح صوت لهذه اللغة.',
   rule: { campaigns: 'الحملات', clashes: 'الحملات المتداخلة', plan: 'التداخلات مع تواريخك', free: 'أيام بلا حملات', changes: 'ما الذي تغيّر في التقويم' },
   copy: 'نسخ', copied: 'تم النسخ', select: 'حدّد النص لنسخه', whatsapp: 'فتح في واتساب', email: 'فتح في البريد', subject: 'حملاتنا في الأيام نفسها',
-  calendarAt: (d) => `من التقويم، قُرئ في ${d}`, fromHelp: 'من دليل التقويم', readAloud: 'قراءة بصوت عالٍ', stopReading: 'إيقاف القراءة',
+  calendarAt: (d) => `من التقويم، قُرئ في ${d}`, fromHelp: 'من دليل التقويم', readAloud: 'استمع', stopReading: 'إيقاف القراءة',
   reach: 'تواصل معنا', needHelp: 'بماذا تحتاج إلى مساعدة؟', yourEmail: 'بريدك الإلكتروني', reachHint: 'يردّ الفريق على هذا العنوان. لا تكتب بيانات المرضى.', reachSend: 'إرسال', sending: 'جارٍ الإرسال', reachSent: 'تم الإرسال. سيردّ الفريق بالبريد الإلكتروني.', reachDemo: 'هذا عرض تجريبي، لذلك لم يُرسَل شيء.', notSent: 'لم يُرسَل. تحقّق من الاتصال وحاول مرة أخرى.', badEmail: 'اكتب عنوان بريدك كاملًا ليتمكن الفريق من الرد.', tooMany: 'أُرسلت رسائل كثيرة. حاول لاحقًا.',
   useful: 'مفيد', notUseful: 'غير مفيد', why: 'ما الخطأ؟', thanks: 'شكرًا. سيرى الفريق ذلك.', reasons: { wrong: 'غير صحيح', old: 'معلومات قديمة', not_my_question: 'ليس ما سألت عنه', too_long: 'طويل جدًا', language: 'لغة خاطئة' },
   speak: 'انطق سؤالك', stopListening: 'إيقاف الاستماع', onDevice: 'أستمع. يبقى الصوت على هذا الجهاز.', online: 'أستمع. قد يستخدم المتصفح خدمة عبر الإنترنت.', noVoice: 'لم يبدأ الصوت. حاول مرة أخرى.',
@@ -106,7 +112,9 @@ export const ar = {
 };
 
 export const es = {
-  title: 'Preguntar al calendario', hello: '¿Qué campañas hay, dónde y cuándo?', hint: 'Escriba o hable, en su idioma.', hintQuiet: 'Pregunte por lugares, fechas y coincidencias, en su idioma.',
+  title: 'Preguntar al calendario', greet: ['Buenos días', 'Buenas tardes', 'Buenas noches'],
+  hello: (g, p) => `¡${g}! Pregúnteme qué campañas hay en el calendario${p ? ` (${p})` : ''}, cuándo, quién las realiza y si sus fechas coinciden con otras.`,
+  askPlace: (p) => `Pregunte por ${p}`, nowAt: (p) => (p ? `Ahora está viendo: ${p}. Responderé sobre sus campañas.` : 'Ahora está viendo todos los países.'),
   fine: 'Las respuestas salen de este calendario y las escribe una IA. Compruébelas antes de actuar.', noAi: 'Las respuestas salen de este calendario. Por ahora solo respuestas sencillas: haga preguntas cortas, en inglés.',
   place: 'Pregunte por las campañas', question: 'Su pregunta', language: 'Idioma', again: 'Nueva conversación', close: 'Cerrar', send: 'Enviar', stop: 'Detener', talk: 'Conversación',
   thinking: 'Pensando', looking: 'Buscando', inPlace: (p) => `, ${p}`, stopped: 'Detenido.', askAgain: 'Preguntar de nuevo', tryAgain: 'Intentar de nuevo', offline: 'No se puede conectar con el asistente. El calendario sigue funcionando.',
@@ -114,7 +122,7 @@ export const es = {
   lookedFor: 'Busqué', placeIs: 'Lugar', kindIs: 'Tipo', allKinds: 'Todos los tipos', datesAre: 'Fechas', allDates: 'Todas las fechas', runBy: 'Organización o fuente', found: 'Encontrado', calendarRead: 'Calendario leído', answeredBy: 'Respuesta', noClaude: 'Sin IA', noSpeaker: 'Este navegador no tiene voz para ese idioma.',
   rule: { campaigns: 'Campañas', clashes: 'Campañas que coinciden', plan: 'Coincidencias con sus fechas', free: 'Días sin campaña', changes: 'Qué cambió en el calendario' },
   copy: 'Copiar', copied: 'Copiado', select: 'Seleccione el texto para copiarlo', whatsapp: 'Abrir en WhatsApp', email: 'Abrir en el correo', subject: 'Nuestras campañas en los mismos días',
-  calendarAt: (d) => `Del calendario, leído el ${d}`, fromHelp: 'De la guía del calendario', readAloud: 'Leer en voz alta', stopReading: 'Dejar de leer',
+  calendarAt: (d) => `Del calendario, leído el ${d}`, fromHelp: 'De la guía del calendario', readAloud: 'Escuchar', stopReading: 'Dejar de leer',
   reach: 'Contáctenos', needHelp: '¿Con qué necesita ayuda?', yourEmail: 'Su correo', reachHint: 'El equipo responde a esta dirección. No incluya datos de pacientes.', reachSend: 'Enviar', sending: 'Enviando', reachSent: 'Enviado. El equipo responderá por correo.', reachDemo: 'Esto es una demostración: no se envió nada.', notSent: 'No se envió. Revise la conexión e inténtelo de nuevo.', badEmail: 'Escriba su dirección de correo completa, para que el equipo pueda responder.', tooMany: 'Se enviaron demasiados mensajes. Inténtelo más tarde.',
   useful: 'Útil', notUseful: 'No fue útil', why: '¿Qué estuvo mal?', thanks: 'Gracias. El equipo lo verá.', reasons: { wrong: 'Es incorrecto', old: 'Está desactualizado', not_my_question: 'No es lo que pregunté', too_long: 'Demasiado largo', language: 'Idioma equivocado' },
   speak: 'Decir la pregunta', stopListening: 'Dejar de escuchar', onDevice: 'Escuchando. El sonido se queda en este dispositivo.', online: 'Escuchando. El navegador puede usar un servicio en línea.', noVoice: 'La voz no pudo empezar. Inténtelo de nuevo.',

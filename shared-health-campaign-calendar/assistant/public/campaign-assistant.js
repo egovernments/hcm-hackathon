@@ -6,7 +6,7 @@
  *
  * Give it a name with  name="...". Without one it is called by what it does.
  * Tell it what is open on the page, so that "here" works:  element.context = { place: 'Kanam' }
- * Its language is the one the page has in <html lang>, until the person picks another. The seven languages of the list are ready.
+ * Its language is the one the page has in <html lang>, also when that changes, until the person picks another. The seven languages of the list are ready.
  * After each answer the page gets "campaign-assistant:answer" with { campaignIds, filter }. An answer never changes the page by itself.
  * A page that can go to a month or open a campaign says so with the attribute "shows". Then cards have a button, and the page gets
  * "campaign-assistant:show" with { day, filter } or "campaign-assistant:open" with { id }. With shows="campaigns" it only opens campaigns.
@@ -24,11 +24,24 @@ import { createVoice, SPOKEN } from './parts/voice.js';
 const HOME = new URL('.', import.meta.url).href.replace(/\/$/, '');
 const memory = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage is off */ } } };
 
+const pageLanguage = () => document.documentElement.lang.slice(0, 2).toLowerCase();
+// The language picked in the chat holds until the page changes to another one. Then the chat follows the page.
+function startsIn() {
+  const [picked, page] = (memory.get('campaign-assistant-language') ?? '').split('|');
+  if (page === pageLanguage() && SPOKEN.some(([v]) => v === picked)) return picked;
+  return SPOKEN.find(([v]) => v.slice(0, 2) === pageLanguage())?.[0] ?? 'en-IN';
+}
+
 const FULL = '(max-width:560px),(max-height:480px)';
 
 class CampaignAssistant extends HTMLElement {
+  #context = null;
   // A page may set this before the script has loaded.
-  context = Object.hasOwn(this, 'context') ? this.context : null;
+  constructor() { super(); if (Object.hasOwn(this, 'context')) { const early = this.context; delete this.context; this.#context = early; } }
+  get context() { return this.#context; }
+  set context(page) { const before = this.here; this.#context = page; if (this.shadowRoot && this.here !== before) this.moved(); }
+  // The place on the screen, which "here" means.
+  get here() { return typeof this.#context?.place === 'string' ? this.#context.place.trim() : ''; }
   static observedAttributes = ['hidden'];
   attributeChangedCallback() { if (this.hidden && this.box) this.quiet(); }
 
@@ -44,10 +57,9 @@ class CampaignAssistant extends HTMLElement {
     this.send = el('button', { class: 'send', type: 'submit' }, icon('send'));
     this.hint = el('span', { class: 'fine', role: 'status' });
     this.mic = this.voice.can && el('button', { class: 'tool mic', type: 'button', onclick: () => this.listen() }, icon('mic'));
-    this.spoken = el('select', { onchange: () => { memory.set('campaign-assistant-language', this.spoken.value); this.paint(); if (!this.log.querySelector('.me')) this.restart(false); } }, SPOKEN.map(([v, t]) => el('option', { value: v, text: t })));
-    const page = SPOKEN.find(([v]) => v.slice(0, 2) === document.documentElement.lang.slice(0, 2))?.[0];
-    this.spoken.value = memory.get('campaign-assistant-language') || page || 'en-IN';
-    if (this.spoken.selectedIndex < 0) this.spoken.selectedIndex = 0;
+    this.spoken = el('select', { onchange: () => { memory.set('campaign-assistant-language', `${this.spoken.value}|${pageLanguage()}`); this.speaks(); } }, SPOKEN.map(([v, t]) => el('option', { value: v, text: t })));
+    this.spoken.value = startsIn();
+    new MutationObserver(() => { const now = startsIn(); if (now !== this.spoken.value) { this.spoken.value = now; this.speaks(); } }).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
     const form = el('form', { onsubmit: (e) => { e.preventDefault(); if (this.busy) this.stop(); else this.ask(this.input.value); } },
       el('div', { class: 'ask' }, el('div', { class: 'line' }, this.input, this.mic), this.send), el('div', { class: 'say' }, this.hint, this.help = el('button', { class: 'help', type: 'button', hidden: true, onclick: () => this.reachOut() })));
     this.box = el('section', { class: `box${this.panel ? '' : ' float'}`, hidden: !this.panel, ...(this.panel ? {} : { role: 'dialog' }) },
@@ -93,7 +105,7 @@ class CampaignAssistant extends HTMLElement {
     this.box.setAttribute('aria-label', own || t.title);
     this.opener?.querySelector('span').replaceChildren(own ? t.askName(own) : t.title);
     this.log.setAttribute('aria-label', t.talk);
-    this.input.placeholder = t.place;
+    this.input.placeholder = this.here ? t.askPlace(this.here) : t.place;
     this.input.setAttribute('aria-label', t.question);
     this.spoken.setAttribute('aria-label', t.language);
     this.spoken.title = t.language;
@@ -104,6 +116,23 @@ class CampaignAssistant extends HTMLElement {
     this.hint.textContent = '';
     this.micLooks(false);
     this.fit();
+  }
+  // The language was changed, here or on the page.
+  speaks() {
+    this.paint();
+    if (this.log.querySelector('.me')) this.reword(); else if (this.log.childElementCount || this.panel) this.restart(false);
+  }
+  // Another language in the middle of a talk: our own words, cards and buttons change. Questions and the words of an answer stay as they were given.
+  reword() {
+    if (this.busy) return; // done when the answer is in
+    hush();
+    const at = this.log.scrollTop;
+    this.log.querySelectorAll('*').forEach((n) => { if (n.say) n.textContent = n.say(this.t); });
+    this.log.querySelectorAll('article').forEach((n) => n.redo?.());
+    this.log.scrollTop = at;
+    if (![...this.log.querySelectorAll('article')].at(-1)?.redo) return;
+    this.next?.remove();
+    this.offer().catch(() => {});
   }
   toggle(open) {
     if (this.getAttribute('mode') === 'panel') return; // it is always open there
@@ -119,6 +148,33 @@ class CampaignAssistant extends HTMLElement {
     if (this.send.title !== label) { this.send.title = label; this.send.setAttribute('aria-label', label); this.send.replaceChildren(icon(this.busy ? 'stop' : 'send')); }
     this.send.disabled = !this.busy && !this.input.value.trim();
   }
+  // Another place on the screen: said once in a talk, so that it is clear what "here" now means.
+  moved() {
+    this.paint();
+    if (!this.log.querySelector('.me')) { if (this.log.childElementCount) this.restart(false); return; }
+    if (this.busy) return;
+    this.log.querySelector('.now')?.remove();
+    this.next?.remove();
+    this.room?.remove();
+    const { here } = this;
+    this.log.append(this.own({ class: 'words now' }, (t) => t.nowAt(here)));
+    this.offer();
+  }
+  // A line of ours, which can be said again in another language.
+  own(looks, say, tag = 'p') { return Object.assign(el(tag, { ...looks, text: say(this.t) }), { say }); }
+  // Questions to pick from: at the start, and after an answer those not asked yet.
+  async offer() {
+    const { t, here } = this;
+    const list = this.next = el('ul', { class: 'starts' });
+    if (this.room?.isConnected) this.room.before(list); else this.log.append(list);
+    const res = await fetch(`${this.base}/v1/suggestions?${new URLSearchParams({ lang: t.lang, ...(here && { place: here }) })}`);
+    const said = await res.json();
+    list.append(...said.questions.filter((q) => !this.used.has(q)).slice(0, 3).map((q) => el('li', {}, el('button', { type: 'button', text: q, onclick: () => this.ask(q) }))));
+    this.settle();
+    return said;
+  }
+  // The room below shrinks as the answer grows.
+  settle() { const mine = [...this.log.querySelectorAll('.me')].at(-1); if (this.room?.isConnected && mine) this.room.style.height = `${Math.max(0, this.log.clientHeight - (this.room.offsetTop - mine.offsetTop) - 20)}px`; }
   // The page can listen: ask (a question went out), look (what is being read), answer (done, with the campaigns in it).
   tell(detail, what = 'answer') { this.dispatchEvent(new CustomEvent(`campaign-assistant:${what}`, { detail, bubbles: true, composed: true })); }
 
@@ -128,20 +184,25 @@ class CampaignAssistant extends HTMLElement {
     this.asked = '';
     hush();
     const { t } = this;
-    const list = el('ul', { class: 'starts' });
-    this.log.replaceChildren(el('p', { class: 'hello', text: t.hello }), el('p', { class: 'hint', text: this.mic ? t.hint : t.hintQuiet }), list, el('p', { class: 'fine', text: t.fine }));
+    this.used = new Set();
+    this.rated = new Map();
+    this.room = null;
+    const hour = new Date().getHours();
+    const fine = el('p', { class: 'fine', text: t.fine });
+    const { here } = this;
+    this.log.replaceChildren(this.own({ class: 'words hello' }, (w) => w.hello(w.greet[hour < 12 ? 0 : hour < 17 ? 1 : 2], here)));
+    const asked = this.offer();
+    this.log.append(fine);
     this.tell({ campaignIds: null, filter: null });
     this.fit();
     if (focus) this.input.focus();
     try {
-      const res = await fetch(`${this.base}/v1/suggestions?lang=${t.lang}`);
-      const { questions, words = [], ai, reachOut = null } = await res.json();
+      const { words = [], ai, reachOut = null } = await asked;
       this.team = reachOut;
       this.help.hidden = !reachOut;
       this.voice.expect(words);
-      if (!ai) this.log.querySelector('.fine')?.replaceChildren(t.noAi);
-      list.replaceChildren(...questions.slice(0, 3).map((q) => el('li', {}, el('button', { type: 'button', text: q, onclick: () => this.ask(q) }))));
-    } catch { list.replaceWith(el('p', { class: 'hint', text: t.offline })); }
+      if (!ai) fine.textContent = t.noAi;
+    } catch { this.next.replaceWith(el('p', { class: 'hint', text: t.offline })); }
   }
 
   stop() { this.call?.abort(); }
@@ -155,15 +216,17 @@ class CampaignAssistant extends HTMLElement {
     this.input.value = '';
     this.hint.textContent = '';
     this.fit();
-    this.log.querySelectorAll('.starts,.hello,.hint,.log > .fine:not(.me + .fine),.next').forEach((n) => n.remove());
+    this.log.querySelectorAll('.starts,.hint,.log > .fine:not(.me + .fine),.next').forEach((n) => n.remove());
     this.log.querySelector('.reach')?.remove();
     this.asked = question;
+    this.used.add(question);
+    this.room?.remove();
     const step = el('p', { class: 'wait', text: t.thinking });
     const live = el('p', { class: 'words', dir: 'auto' });
     const out = el('article', { class: 'it', 'aria-busy': 'true' }, live, step);
     const mine = el('p', { class: 'me', dir: 'auto', text: question });
     // Room below, so the question can sit at the top and nothing moves while the answer is being written.
-    const room = el('div', { style: `height:${Math.max(0, this.log.clientHeight - 120)}px` });
+    const room = this.room = el('div', { class: 'room', style: `height:${Math.max(0, this.log.clientHeight - 120)}px` });
     this.log.append(mine, out, room);
     this.told.textContent = t.looking;
     this.tell({ question }, 'ask');
@@ -190,25 +253,28 @@ class CampaignAssistant extends HTMLElement {
       line(rest);
       if (!answer) throw new Error('cut off');
       this.talk = answer.talkId;
-      if (answer.asked) { this.asked = answer.asked; mine.textContent = answer.asked; mine.after(el('p', { class: 'fine', text: t.removed })); }
+      if (answer.asked) { this.asked = answer.asked; mine.textContent = answer.asked; mine.after(this.own({ class: 'fine' }, (w) => w.removed)); }
       if (answer.fixed) answer.text = t.fixed[answer.fixed];
       this.fill(out, answer, question);
+      out.redo = () => this.fill(out, { ...answer, choices: [], ...(answer.fixed && { text: this.t.fixed[answer.fixed] }) }, question);
       this.told.textContent = answer.text;
       this.tell({ campaignIds: answer.views.length ? answer.campaignIds : null, filter: answer.filter, mode: answer.mode, views: answer.views });
       if (spoken) this.readLast?.();
+      if (!answer.choices.length) this.offer().catch(() => {});
     } catch (error) {
       const stopped = call.signal.aborted && !slow;
-      const text = stopped ? t.stopped : error.said && error.message ? error.message : t.offline;
+      const said = !stopped && error.said && error.message;
+      const line = said ? el('p', { class: 'fine', text: said }) : this.own({ class: 'fine' }, (w) => (stopped ? w.stopped : w.offline));
       step.remove();
       // The question is not lost: it is back in its box, ready to send.
       if (!stopped && !this.input.value) this.input.value = question;
-      out.append(el('p', { class: 'fine', text }), el('div', { class: 'row next' }, el('button', { class: 'chip pick', type: 'button', text: stopped ? t.askAgain : t.tryAgain, onclick: () => { this.input.value = ''; this.ask(question); } })));
-      this.told.textContent = text;
+      out.append(line, el('div', { class: 'row next' }, this.own({ class: 'chip pick', type: 'button', onclick: () => { this.input.value = ''; this.ask(question); } }, (w) => (stopped ? w.askAgain : w.tryAgain), 'button')));
+      this.told.textContent = line.textContent;
     } finally {
       clearTimeout(timer);
       out.removeAttribute('aria-busy');
-      if (this.call === call) { this.busy = false; this.fit(); }
-      room.style.height = `${Math.max(0, this.log.clientHeight - (room.offsetTop - mine.offsetTop) - 20)}px`;
+      if (this.call === call) { this.busy = false; this.fit(); if (this.t !== t) this.reword(); }
+      this.settle();
     }
   }
 
@@ -226,8 +292,8 @@ class CampaignAssistant extends HTMLElement {
     // Nothing found in the calendar or the guide: a person may know.
     if (this.team && !a.from && !a.choices.length && a.fixed !== 'rude') acts.push(el('button', { class: 'link', type: 'button', text: t.reach, onclick: () => this.reachOut() }));
     if (acts.length) part.push(el('div', { class: 'acts' }, acts));
-    if (a.choices.length) part.push(el('div', { class: 'row next' }, a.choices.map((c) => el('button', { class: 'chip pick', type: 'button', dir: 'auto', text: c, onclick: () => this.ask(c) }))));
     if (a.id) part.push(...this.foot(a, question));
+    if (a.choices.length) part.push(el('div', { class: 'row next' }, a.choices.map((c) => el('button', { class: 'chip pick', type: 'button', dir: 'auto', text: c, onclick: () => this.ask(c) }))));
     out.replaceChildren(...part.filter(Boolean));
   }
 
@@ -245,23 +311,35 @@ class CampaignAssistant extends HTMLElement {
     const line = el('div', { class: 'foot' }, lists.length ? open : el('span', { class: 'fine', text: source }));
     this.readLast = null;
     if (canSay && a.text) {
-      const looks = (label, name) => { b.title = label; b.setAttribute('aria-label', label); b.replaceChildren(icon(name)); };
-      const read = () => { looks(t.stopReading, 'stop'); sayAloud(a.text, this.spoken.value, (problem) => { looks(t.readAloud, 'sound'); if (problem) this.hint.textContent = t.noSpeaker; }); };
-      const b = el('button', { class: 'tool', type: 'button', 'aria-label': t.readAloud, title: t.readAloud, onclick: () => (b.title === t.stopReading ? hush() : read()) }, icon('sound'));
-      line.append(b);
+      let reading = false;
+      const looks = (on) => { reading = on; words()?.classList.toggle('reading', on); b.replaceChildren(icon(on ? 'stop' : 'sound', 18), on ? t.stopReading : t.readAloud); };
+      const words = () => line.parentElement?.querySelector('.words');
+      const read = () => {
+        looks(true);
+        sayAloud(a.text, this.spoken.value, (problem) => { looks(false); words()?.replaceChildren(a.text); if (problem) this.hint.textContent = t.noSpeaker; }, (part, word) => {
+          const inside = word ? [a.text.slice(part.from, word.from), el('mark', { text: a.text.slice(word.from, word.to) }), a.text.slice(word.to, part.to)] : [a.text.slice(part.from, part.to)];
+          words()?.replaceChildren(a.text.slice(0, part.from), el('span', { class: 'said' }, inside), a.text.slice(part.to));
+        });
+      };
+      const b = el('button', { class: 'listen', type: 'button', onclick: () => (reading ? hush() : read()) });
+      looks(false);
+      line.prepend(b);
       this.readLast = read;
     }
     const why = el('div', { class: 'row', hidden: true }, el('span', { class: 'fine', text: t.why }), Object.entries(t.reasons).map(([reason, text]) => el('button', { class: 'chip', type: 'button', text, onclick: async () => { if (await rate(false, reason)) why.replaceChildren(el('span', { class: 'fine', text: t.thanks })); } })));
     const rate = async (useful, reason) => (await fetch(`${this.base}/v1/answers/${a.id}/rating`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ useful, reason }) }).catch(() => null))?.ok;
-    const thumbs = [['up', true, t.useful], ['down', false, t.notUseful]].map(([name, useful, label]) => el('button', { class: 'tool', type: 'button', 'aria-label': label, title: label, 'aria-pressed': 'false', onclick: async (e) => {
+    const thumbs = [['up', true, t.useful], ['down', false, t.notUseful]].map(([name, useful, label]) => el('button', { class: 'tool', type: 'button', 'aria-label': label, title: label, 'aria-pressed': String(this.rated.get(a.id) === useful), onclick: async (e) => {
       const me = e.currentTarget;
       const on = me.getAttribute('aria-pressed') !== 'true';
       if (!await rate(on ? useful : null)) return;
       thumbs.forEach((b) => b.setAttribute('aria-pressed', String(on && b === me)));
+      this.rated.set(a.id, on ? useful : null);
       why.hidden = !(on && !useful);
-    } }, icon(name)));
+      thanks.hidden = !(on && useful);
+    } }, icon(name, 18)));
     line.append(...thumbs);
-    return [line, how, why];
+    const thanks = el('p', { class: 'fine', role: 'status', hidden: true, text: t.thanks });
+    return [line, how, why, thanks];
   }
 
   message(text) {
@@ -293,7 +371,7 @@ class CampaignAssistant extends HTMLElement {
       said.textContent = res?.status === 429 ? t.tooMany : res?.status === 400 ? t.badEmail : t.notSent;
     } }, el('label', { for: 'reach', text: t.needHelp }), el('div', { class: 'line' }, box), el('label', { for: 'reach-email', text: t.yourEmail }), el('div', { class: 'line' }, email), el('p', { class: 'fine', text: t.reachHint }), said, send);
     const last = this.log.lastElementChild;
-    if (last?.matches('div[style]')) last.before(form); else this.log.append(form);
+    if (last?.matches('.room')) last.before(form); else this.log.append(form);
     form.scrollIntoView({ block: 'nearest' });
     (box.value ? email : box).focus({ preventScroll: true });
   }

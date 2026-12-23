@@ -11,9 +11,9 @@ test('health words, places and anger are not rude', () => {
 test('personal details are taken out', () => {
   for (const [s, want] of [
     ['call me on +234 803 123 4567', 'call me on [number]'], ['ph98765' + '43210 polio', 'ph[number] polio'], ['asha@example.org asks', '[email] asks'], ['asha at gmail dot com', '[email]'],
-    ['I am Ravi Kumar, polio in Kanam?', 'I am [name], polio in Kanam?'], ['mera naam asha hai', 'mera naam [name]'], ['otp is 482913', 'otp [removed]'], ['aadhaar 1234 5678 9012', 'aadhaar [removed]'], // sample numbers, nobody's
+    ['I am Ravi Kumar, polio in Kanam?', 'I am [name], polio in Kanam?'], ['mera naam asha hai', 'mera naam [name]'], ['otp is 482913', 'otp [removed]'], ['aadhaar 1234 5678 9012', 'aadhaar [removed]'], ['my NIN is 12345678901', 'my NIN [removed]'], ['nin12345678901', 'nin [removed]'], // sample numbers, nobody's
   ]) assert.deepEqual(hidePersonal(s), { text: want, removed: true });
 });
 test('dates, places and campaign numbers stay', () => {
-  for (const s of ['2027-01-12 2027-01-18 in Kanam', '12/01/2027 - 18/01/2027', '12-18 January 2027', 'I am in Kanam', 'I am From Wase', 'CMP-2026-12-22-004511', 'how many in 2026 and 2027', 'pin the map on Kanam']) assert.deepEqual(hidePersonal(s), { text: s, removed: false });
+  for (const s of ['2027-01-12 2027-01-18 in Kanam', '12/01/2027 - 18/01/2027', '12-18 January 2027', 'I am in Kanam', 'I am From Wase', 'CMP-2026-12-22-004511', 'how many in 2026 and 2027', 'pin the map on Kanam', 'polio in Ningi from 29 July to 2 August 2027']) assert.deepEqual(hidePersonal(s), { text: s, removed: false });
 });

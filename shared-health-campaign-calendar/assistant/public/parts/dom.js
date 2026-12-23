@@ -12,13 +12,19 @@ export function el(tag, props = {}, ...kids) {
   return node;
 }
 const ICONS = {
-  mic: 'M12 15a3.5 3.5 0 0 0 3.5-3.5v-5a3.5 3.5 0 0 0-7 0v5A3.5 3.5 0 0 0 12 15Zm-6.5-3.5a6.5 6.5 0 0 0 13 0M12 18v3',
-  send: 'M5 12h14M13 6l6 6-6 6', close: 'M6 6l12 12M18 6 6 18', fresh: 'M11 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-5M18 3.5l2.500 2.500L12 14.500 9 15l.5-3L18 3.500Z',
-  sound: 'M5 9.5v5h3.5L13 18V6L8.5 9.5H5ZM16.5 9a4.5 4.5 0 0 1 0 6', stop: 'M7 7h10v10H7z',
-  up: 'M7 11v8H4v-8h3Zm0 0 4-7c1.500 0 2.500 1 2.200 2.600L12.700 10H18a2 2 0 0 1 2 2.400l-1.100 5A2 2 0 0 1 17 19H7', down: 'M7 13V5H4v8h3Zm0 0 4 7c1.500 0 2.500-1 2.200-2.600L12.700 14H18a2 2 0 0 0 2-2.400l-1.100-5A2 2 0 0 0 17 5H7',
-  ask: 'M4 5.500h16v11h-9L6.500 20v-3.500H4z M8 9.500h8 M8 12.700h5',
+  mic: 'M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5.3-3a5.3 5.3 0 0 1-10.6 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-1.7z',
+  send: 'M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z', close: 'M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z',
+  fresh: 'M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z',
+  sound: 'M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05A4.47 4.47 0 0 0 16.5 12zM14 3.23v2.06a7 7 0 0 1 0 13.42v2.06A9 9 0 0 0 14 3.23z', stop: 'M7 7h10v10H7z',
+  up: 'M1 21h4V9H1v12zm22-11a2 2 0 0 0-2-2h-6.31l.95-4.57.03-.32a1.5 1.5 0 0 0-.44-1.06L14.17 1 7.59 7.59A1.98 1.98 0 0 0 7 9v10a2 2 0 0 0 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z',
+  down: 'M15 3H6c-.83 0-1.54.5-1.84 1.22l-3.02 7.05A1.97 1.97 0 0 0 1 12v2a2 2 0 0 0 2 2h6.31l-.95 4.57-.03.32c0 .41.17.79.44 1.06L9.83 23l6.59-6.59c.36-.36.58-.86.58-1.41V5a2 2 0 0 0-2-2zm4 0v12h4V3h-4z',
 };
-export function icon(name, size = 20) { return drawn(ICONS[name], size); }
+export function icon(name, size = 20) {
+  const svg = drawn(ICONS[name], size);
+  svg.setAttribute('fill', 'currentColor');
+  svg.setAttribute('stroke', 'none');
+  return svg;
+}
 // A line drawing from its path, with the same line weight as the calendar website.
 export function drawn(d, size = 20) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');

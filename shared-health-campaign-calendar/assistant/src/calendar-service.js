@@ -67,7 +67,10 @@ export function createCalendarService({ url, token, districtLevels = ['DISTRICT'
       const parts = key.split('/');
       const out = [];
       for (let i = 1; i <= parts.length; i += 1) {
-        const area = (await under(parts.slice(0, i - 1).join('/'))).get(parts.slice(0, i).join('/'));
+        const own = parts.slice(0, i).join('/');
+        let area = (await under(parts.slice(0, i - 1).join('/'))).get(own);
+        // The list of countries can be set to show only some. The places of the others are still there.
+        if (!area && i === 1 && (await under(own)).size) area = { key: own, name: own.replace(/(^|[\s-])(?!(?:of|and|the)\b)\p{L}/gu, (x) => x.toUpperCase()), levelName: 'Country' };
         if (!area) return out;
         out.push(area);
         if (isDistrict(area)) break;

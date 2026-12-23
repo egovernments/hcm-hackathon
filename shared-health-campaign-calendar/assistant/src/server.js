@@ -72,13 +72,6 @@ export function createApp({ store, sync, assistant, openTools, config, reads, us
     res.json({ status: 'UP', ai: assistant.ai ? 'on' : 'off', campaigns: reading() });
   });
 
-  // The campaigns drawn on the board: from today on, by district.
-  api.get('/board', (req, res) => {
-    const tools = openTools();
-    const rows = tools.all.filter((c) => c.end >= tools.today).map((c) => ({ id: c.id, name: c.name, type: typeName(c.type), source: sourceName(c.source), organisation: c.organisation, start: c.start, end: c.end, areas: c.areas.map((a) => ({ district: a.district, region: a.region, key: a.placeKey, start: a.start, end: a.end })) }));
-    res.json({ today: tools.today, campaigns: rows, ai: assistant.ai, sample: config.sample, usage: Boolean(usage), reading: reading() });
-  });
-
   // Questions to start with, made from the places and types that are really in the calendar.
   api.get('/suggestions', (req, res) => {
     // Without AI only English is understood, so only English is offered.
@@ -86,11 +79,17 @@ export function createApp({ store, sync, assistant, openTools, config, reads, us
     const q = STARTS[lang];
     const tools = openTools();
     const coming = tools.all.filter((c) => c.end >= tools.today);
+    // The place on the page, when there is one: the questions are then about it.
+    const said = typeof req.query.place === 'string' ? req.query.place.trim().toLowerCase() : '';
+    const here = said && tools.places.find((p) => p.name.toLowerCase() === said)?.name;
+    const near = here ? coming.map((c) => ({ ...c, areas: c.areas.filter((a) => [a.country, a.region, a.district].includes(here)) })).filter((c) => c.areas.length) : coming;
     const most = (items) => [...Map.groupBy(items, (x) => x)].sort((a, b) => b[1].length - a[1].length)[0]?.[0];
-    const district = most(coming.flatMap((c) => c.areas.map((a) => a.district)));
-    const region = most(coming.flatMap((c) => c.areas.map((a) => a.region).filter(Boolean)));
-    const type = kindIn(lang, most(coming.map((c) => c.type)));
-    res.json({ today: tools.today, questions: district ? [q.free(district, sampleDays(tools.today, lang, q.to), type), q.clash(district), q.month(region), q.where(type), q.changed] : [q.what, q.add], words: [...new Set([...tools.places.map((p) => p.name), ...coming.map((c) => c.name)])].slice(0, 300), ai: assistant.ai, reachOut: mail ? (config.sample ? 'demo' : 'on') : null });
+    const district = most(near.flatMap((c) => c.areas.map((a) => a.district)));
+    // A country with no campaign yet still gets a question of its own.
+    const other = said && !here && /^[\p{L}\p{M} .,'’()-]{2,60}$/u.test(said) ? req.query.place.trim() : null;
+    const region = here || other || most(coming.flatMap((c) => c.areas.map((a) => a.region).filter(Boolean)));
+    const type = kindIn(lang, most(near.map((c) => c.type)));
+    res.json({ today: tools.today, questions: other ? [q.month(other), q.add, q.changed] : district ? [q.free(district, sampleDays(tools.today, lang, q.to), type), q.clash(district), q.month(region), q.where(type), q.changed] : [q.what, q.add], words: [...new Set([...tools.places.map((p) => p.name), ...coming.map((c) => c.name)])].slice(0, 300), ai: assistant.ai, reachOut: mail ? (config.sample ? 'demo' : 'on') : null });
   });
 
   // Lines of JSON: first what is being looked up, then the answer.
@@ -163,7 +162,13 @@ export function createApp({ store, sync, assistant, openTools, config, reads, us
     app.use('/usage', page);
     app.use('/assistant/usage', page);
   } else app.use('/assistant/usage', (req, res) => fail(res, 404, 'NOT_FOUND', 'There is no such address'));
-  app.use('/assistant', express.static(PUBLIC, { setHeaders: (res, file) => { if (file.endsWith('.js')) res.set({ 'Access-Control-Allow-Origin': '*' }); } }));
+  // The chat has no page of its own: it lives on the calendar's page. With made-up data there is a bare page to try it.
+  app.get('/assistant/', (req, res) => {
+    if (config.links.CALENDAR_URL) return res.redirect(config.links.CALENDAR_URL);
+    if (config.sample) return res.sendFile(fileURLToPath(new URL('../demo/chat.html', import.meta.url)));
+    fail(res, 404, 'NOT_FOUND', 'The chat is on the calendar page');
+  });
+  app.use('/assistant', express.static(PUBLIC, { index: false, setHeaders: (res, file) => { if (file.endsWith('.js')) res.set({ 'Access-Control-Allow-Origin': '*' }); } }));
   app.get('/', (req, res) => res.redirect('/assistant/'));
   app.use((error, req, res, next) => {
     if (res.headersSent) return next(error);

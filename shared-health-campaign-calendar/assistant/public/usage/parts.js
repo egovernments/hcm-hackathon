@@ -166,7 +166,7 @@ export const names = (d) => new Set([...(d.filters?.choices.organisation ?? []).
 // The four numbers that make sense alone.
 export function glance(d) {
   const c = d.content; const p = d.partners;
-  return [[c?.campaigns, 'in the calendar'], [c?.running, 'running today'], [c?.startIn30Days, 'start in 30 days'], [p?.active?.now, `organisations active in ${d.period.days} days`]].map(([n, text]) => el('div', {}, el('dt', { text }), el('dd', { class: known(n) ? null : 'dim', text: num(n) })));
+  return [[c?.campaigns, 'in the calendar'], [c?.running, 'running today'], [c?.startIn30Days, 'start in 30 days'], [p?.active?.now, `organisations active in ${d.period.days} days`]].map(([n, text]) => el('div', {}, el('dt', { text: first(text) }), el('dd', { class: known(n) ? null : 'dim', text: num(n) })));
 }
 // The one sentence that says whether somebody has to do something today.
 export function headline(d) {

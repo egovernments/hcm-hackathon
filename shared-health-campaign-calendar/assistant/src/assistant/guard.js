@@ -46,8 +46,8 @@ const PERSONAL = [
   [new RegExp(String.raw`(my name(?:['’]?s| is)|i am called|mera naam|je m['’]appelle|meu nome [ée]|me chamo|me llamo|jina langu ni|मेरा नाम)\s+${NAME}`, 'giu'), '$1 [name]'],
   [new RegExp(String.raw`(?<![\p{L}\p{N}])((?:[Ii] am|[Ii]['’]m|[Mm]yself|[Dd]r|[Mm]rs?|[Mm]s|[Ss]hri|[Ss]mt)\.?)\s+(?!From|In|At|On|HCM)${CAPS}`, 'gu'), '$1 [name]'],
   [/\p{L}[\p{L}\p{N}.+_-]*\s*(?:@|\[at\]|\(at\))\s*[\p{L}\p{N}-]+(?:\s*(?:\.|\[dot\]|\(dot\))\s*[\p{L}\p{N}-]+)*|[\p{L}\p{N}.+_-]+\s+at\s+[\p{L}\p{N}-]+\s+dot\s+\p{L}{2,}/giu, '[email]'],
-  [/(?<![\p{L}\p{N}])(otp|one[- ]?time (?:password|code|pin)|verification code|password|passcode|pin|mot de passe|senha|contraseña)(?:\s+(?:is|was|est|es)|\s*[:=])*\s*(?=\S*\p{Nd})\S{4,}/giu, '$1 [removed]'],
-  [/(?<![\p{L}\p{N}])(aadhaa?r|passport|voter id|national id|nin|bvn|id (?:no\.?|number))(?:\s+(?:is|was)|\s*[:#=-])?\s*[\p{L}\p{N}][\p{L}\p{N} -]{4,}\p{Nd}/giu, '$1 [removed]'],
+  [/(?<![\p{L}\p{N}])(otp|one[- ]?time (?:password|code|pin)|verification code|password|passcode|pin|mot de passe|senha|contraseña)(?!\p{L})(?:\s+(?:is|was|est|es)|\s*[:=])*\s*(?=\S*\p{Nd})\S{4,}/giu, '$1 [removed]'],
+  [/(?<![\p{L}\p{N}])(aadhaa?r|passport|voter id|national id|nin|bvn|id (?:no\.?|number))(?!\p{L})(?:\s+(?:is|was)|\s*[:#=-])?\s*[\p{L}\p{N}][\p{L}\p{N} -]{4,}\p{Nd}/giu, '$1 [removed]'],
   [/(?<![\p{L}\p{N}-])\+?\p{Nd}[\p{Nd}\s().\/-]{7,24}\p{Nd}(?![\p{L}\p{N}])/gu, (m) => (digits(m) >= 9 && !isDates(m) ? '[number]' : m)],
   [/(?:ph|tel|mob|mobile|phone)?[:-]?\p{Nd}{10,}/giu, (m) => (/^\p{L}+[:-]?/u.exec(m)?.[0] ?? '') + '[number]'],
 ];

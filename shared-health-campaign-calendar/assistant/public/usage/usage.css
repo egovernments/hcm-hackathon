@@ -36,7 +36,7 @@ h3, h4 { font-size: var(--t-text); line-height: 1.4; font-weight: 500; } h4 { co
 
 /* ---- Top of the page, like the website's */
 .top { display: flex; align-items: center; gap: 24px; min-height: 64px; padding: 12px var(--side); border-bottom: 1px solid var(--line); background: var(--page); }
-body { background: var(--ground); --side: max(24px, calc(50% - 616px)); }
+body { background: var(--ground); --side: max(24px, calc(50% - 736px)); }
 .brand { display: flex; align-items: center; gap: 14px; font-size: 1rem; font-weight: 700; color: var(--head); white-space: nowrap; }
 .brand img { display: block; height: 26px; width: auto; } .brand span { padding-left: 14px; border-left: 1px solid var(--edge); line-height: 28px; }
 #find { flex: 1; max-width: 480px; } #find input { width: 100%; height: 40px; padding: 0 12px; border: 1px solid var(--control); border-radius: var(--r-control); background: var(--page); font-size: 1rem; } #find input::placeholder { color: var(--muted); }
@@ -70,13 +70,13 @@ select, .plain input, .line input { width: 100%; min-height: 40px; padding: 0 12
 #new button { min-height: 32px; padding: 0; border: 0; background: none; color: #fff; font-weight: 500; text-decoration: underline; text-underline-offset: .2em; } #new :focus-visible { outline-color: #fff; }
 
 /* ---- The page: grey, with each part on a white card, as in the website */
-main { display: grid; gap: 24px; max-width: 1280px; margin: 0 auto; padding: 28px 24px 72px; transition: opacity .15s var(--out); }
+main { display: grid; gap: 24px; max-width: 1520px; margin: 0 auto; padding: 28px 24px 72px; transition: opacity .15s var(--out); }
 main > *, section > * { min-width: 0; } main[aria-busy] { opacity: .55; } .wait { padding: 40px 0; color: var(--muted); }
 .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px 40px; } .head > div { flex: 1 1 380px; } .head .sub { margin-top: 8px; }
 .head a { display: inline-flex; align-items: center; min-height: 32px; font-weight: 500; }
-/* Like the metric card of digit-ui-components: one card, thin lines between the numbers. */
-.glance { display: flex; padding: 16px 0; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--page); } .glance div { display: flex; flex-direction: column-reverse; justify-content: flex-end; width: 140px; padding: 0 16px; text-align: center; } .glance div + div { border-inline-start: 1px solid var(--line); }
-.glance dt { font-size: var(--t-small); line-height: 1.35; color: var(--muted); } .glance dd { font-size: var(--t-head); line-height: 1.2; font-weight: 700; letter-spacing: -.015em; color: var(--head); font-variant-numeric: tabular-nums; } .glance .dim { font-size: var(--t-text); font-weight: 400; letter-spacing: 0; line-height: 34px; }
+/* The number cards of the website's signed-in home. */
+.glance { flex: 1 1 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; } .glance div { display: flex; flex-direction: column; gap: 8px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r-panel); background: linear-gradient(135deg, #fff 0%, #f5f8fa 100%); }
+.glance dt { font-size: var(--t-text); line-height: 1.35; color: var(--muted); } .glance dd { font-size: var(--t-head); line-height: 1.2; font-weight: 700; letter-spacing: -.015em; color: var(--head); font-variant-numeric: tabular-nums; } .glance .dim { font-size: var(--t-text); font-weight: 400; letter-spacing: 0; line-height: 34px; }
 .warn { padding: 12px 16px; border-radius: var(--r-box); background: var(--now-soft); color: var(--now); font-weight: 500; }
 section { display: grid; gap: 16px; align-content: start; min-width: 0; padding: 20px 24px 24px; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--page); overflow-wrap: anywhere; } section > h2 + .sub { margin-top: -12px; }
 .wide-narrow { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; } .halves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 48px; } .halves > div { display: grid; gap: 20px; align-content: start; min-width: 0; }
@@ -88,25 +88,29 @@ section { display: grid; gap: 16px; align-content: start; min-width: 0; padding:
 
 /* ---- Overlaps on one line of dates */
 .dateline { border: 1px solid var(--line); border-radius: var(--r-panel); overflow: clip; }
-.dateline li { padding: 16px 20px; border-top: 1px solid var(--line); } .axis, .lane { display: grid; grid-template-columns: minmax(0, 250px) minmax(0, 1fr); gap: 0 20px; }
+.dateline li { padding: 16px 20px; border-top: 1px solid var(--line); } .axis, .lane { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 0 20px; }
 .axis { height: 36px; padding: 0 20px; background: var(--soft); font-size: var(--t-small); color: var(--muted); } .axis .track { grid-column: 2; height: 36px; } .axis span { position: absolute; bottom: 8px; padding-inline-start: 6px; border-inline-start: 1px solid var(--control); line-height: 1.2; white-space: nowrap; } .axis span:first-child { border-color: var(--action); color: var(--action-dark); font-weight: 500; }
 .over { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 12px; } .over b { font-weight: 700; } .lanes { position: relative; display: grid; gap: 8px; }
-.lane { align-items: center; min-height: 40px; } .lane-name { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; align-items: center; min-width: 0; line-height: 1.35; } .lane-name b, .lane-name .sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lane { align-items: center; min-height: 40px; } .lane-name { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; align-items: center; min-width: 0; line-height: 1.35; } .lane-name b, .lane-name .sub { display: block; }
 .badge { width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center; }
-.track { position: relative; } .lane .track { height: 14px; border-radius: 4px; background: var(--soft); } .bar { position: absolute; inset-block: 0; min-width: 6px; border-radius: 4px; }
-.both { position: absolute; inset: -4px 0 -4px 270px; pointer-events: none; } .shared { position: absolute; inset-block: 0; min-width: 6px; border: 2px solid var(--now); border-radius: var(--r-control); background: rgba(185, 25, 0, .07); } .shared.apart { border: 1px dashed var(--control); border-radius: 4px; background: none; }
+.track { position: relative; } .lane .track { height: 28px; border-radius: 8px; background: var(--soft); }
+/* A campaign as on the website's month view: a tinted card with its colour on the left edge. */
+.bar { position: absolute; inset-block: 0; min-width: 10px; border: 1px solid var(--c); border-inline-start-width: 4px; border-radius: 6px; background: color-mix(in srgb, var(--c) 38%, var(--t)); box-shadow: 0 1px 2px rgba(11, 61, 94, .06); }
+.both { position: absolute; inset: -4px 0 -4px 320px; pointer-events: none; } .shared { position: absolute; inset-block: 0; min-width: 6px; border: 2px solid var(--now); border-radius: var(--r-control); background: rgba(185, 25, 0, .05); } .shared.apart { border: 1px dashed var(--control); border-radius: 4px; background: none; }
 .under { margin-top: 12px; font-size: var(--t-small); color: var(--muted); } .under .link { min-height: 24px; }
 
 /* ---- Settled, still open, went ahead */
 .groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; } .group { padding-top: 12px; border-top: 3px solid var(--soon-mark); } .group.settled { border-color: var(--good); } .group.wentAhead { border-color: var(--now); }
 .group h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; margin-bottom: 12px; } .group h3 b { font-size: var(--t-head); line-height: 1.2; font-weight: 700; color: var(--head); font-variant-numeric: tabular-nums; }
-.group ul { display: flex; flex-wrap: wrap; gap: 10px; min-height: 74px; align-content: start; } .group li button { padding: 0; border: 0; border-radius: 7px; background: none; } .group .badge { width: 34px; height: 34px; } .group .saved .badge { box-shadow: 0 0 0 2px var(--page), 0 0 0 4px var(--now); } .group .sub { align-self: center; }
+.group ul { display: flex; flex-wrap: wrap; gap: 10px; min-height: 36px; align-content: start; } .group li button { padding: 0; border: 0; border-radius: 7px; background: none; } .group .badge { width: 34px; height: 34px; } .group .saved .badge { box-shadow: 0 0 0 2px var(--page), 0 0 0 4px var(--now); } .group .sub { align-self: center; }
 .effects { display: flex; flex-wrap: wrap; gap: 4px 24px; color: var(--muted); } .effects b { color: var(--text); font-weight: 700; }
 
 /* ---- How long each has waited */
 .waits li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 64px; gap: 4px 20px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); } .waits li:first-child { padding-top: 0; } .waits li:last-child { border: 0; }
 .waits .name { grid-column: 1/-1; } .waits .when { grid-row: 2; grid-column: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; } .waits .track { grid-row: 2; grid-column: 2; height: 10px; } .waits .track i { display: block; height: 10px; min-width: 3px; border-radius: 0 4px 4px 0; background: var(--teal); } .waits .track .now { background: var(--now); } .waits .track .soon { background: var(--soon-mark); } .waits b { grid-row: 2; grid-column: 3; text-align: end; font-variant-numeric: tabular-nums; }
 .key { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: var(--t-small); color: var(--muted); } .key i { width: 12px; height: 12px; border-radius: 3px; } .key i:not(:first-child) { margin-inline-start: 10px; }
+
+.waits.fresh .track { display: none; } .waits.fresh li { grid-template-columns: minmax(0, 1fr) auto; } .waits.fresh b { grid-column: 2; }
 
 /* ---- Districts by month */
 .columns-box { position: relative; } .peak { margin-inline-start: auto; } .grid-box { position: relative; overflow-x: auto; overscroll-behavior-x: contain; } .grid { width: 100%; min-width: 640px; border-collapse: separate; border-spacing: 3px; } .grid th { font-weight: 400; } .grid thead th { position: relative; padding: 18px 0 4px; font-size: var(--t-small); color: var(--muted); vertical-align: bottom; } .grid thead th:last-child { width: 104px; text-align: end; }
@@ -151,9 +155,9 @@ dialog { position: fixed; inset: 0 0 0 auto; width: min(440px, 100vw); max-width
 }
 @media (max-width: 620px) {
   html { scroll-padding-top: 64px; } body { --side: 16px; } #find { flex-basis: 100%; } #find input { height: 44px; font-size: 1rem; } .top .seg { width: 100%; } .top .seg label { flex: 1; } .seg span, .seg button { min-height: 38px; padding: 0 10px; } #filter-button { min-height: 40px; padding: 0 12px; } #nav { gap: 20px; }
-  main { gap: 28px; padding: 20px 16px 56px; } :root { --t-head: 1.5rem; } .head > div { flex-basis: 100%; } .glance { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 0; width: 100%; } .glance div { width: auto; } .glance div:nth-child(odd) { border: 0; } .link { min-height: 40px; } .under .link { display: block; min-height: 40px; }
+  main { gap: 28px; padding: 20px 16px 56px; } :root { --t-head: 1.5rem; } .head > div { flex-basis: 100%; } .glance { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .link { min-height: 40px; } .under .link { display: block; min-height: 40px; }
   #filters { inset: auto 0 0; width: 100%; max-height: 85dvh; border-radius: var(--r-panel) var(--r-panel) 0 0; padding-bottom: calc(20px + env(safe-area-inset-bottom)); translate: 0 24px; } @starting-style { #filters:popover-open { translate: 0 24px; } } select { min-height: 44px; font-size: 1rem; } #filters::backdrop { background: rgba(11, 25, 33, .28); }
-  .brand { flex-basis: 50%; } .wide-narrow .list { grid-template-columns: minmax(0, 1fr); } .pills { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -16px; padding: 4px 16px; } .pill { flex: none; height: 40px; }
+  .brand { flex: 1 0 40%; } .brand span { display: none; } .wide-narrow .list { grid-template-columns: minmax(0, 1fr); } .pills { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -16px; padding: 4px 16px; } .pill { flex: none; height: 40px; }
   .dateline li { padding: 16px 12px; } .axis { padding: 0 12px; } .axis, .dateline .lane { grid-template-columns: minmax(0, 1fr); gap: 6px; } .axis .track { grid-column: 1; } .axis span:nth-child(even) { display: none; } .lanes { gap: 14px; } .both { display: none; }
   .groups { grid-template-columns: minmax(0, 1fr); gap: 20px; } .group { display: grid; gap: 4px; } .group h3 { margin: 0; } .group ul { min-height: 34px; } .grid tbody th { width: 124px; } .grid { min-width: 600px; }
   .row > summary, .row.campaigns > summary { grid-template-columns: 28px minmax(0, 1fr) 16px; padding: 12px; } .row:is(.organisations, .countries) > summary { grid-template-columns: minmax(0, 1fr) 16px; } .two-badges { flex-direction: column; } .row > summary .cell, .row > summary .cell:last-child { grid-column: 2; } .row:is(.organisations, .countries) > summary .cell, .row:is(.organisations, .countries) > summary .cell:last-child { grid-column: 1; } .detail { padding: 16px 12px 20px; }

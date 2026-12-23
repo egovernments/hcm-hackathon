@@ -5,7 +5,7 @@ import { createCheck } from './check.js';
 import { costOf } from './claude.js';
 import { beforeMarks, readMarks } from './marks.js';
 import { languageIn } from '../../public/parts/speak.js';
-import { TOOL_LIST } from './tools.js';
+import { namesIn, TOOL_LIST } from './tools.js';
 import { longDay } from './words.js';
 
 const RULES = readFileSync(new URL('../../prompts/rules.md', import.meta.url), 'utf8');
@@ -44,7 +44,8 @@ export async function askClaude({ claude, question, page, missing, talk, tools, 
     : missing ? '\nThe person has a place open that no campaign in this calendar is in. If they mean that place, say that no campaign in this calendar is there, and do not answer for the whole calendar instead' : '';
   // The look-ups are in English, which can pull an answer in a less common language into English.
   const language = languageIn(question);
-  const reply = language ? `This question is in ${language}. Write the whole answer in ${language}` : 'Reply in the language of this question';
+  const names = namesIn(language, tools.all.map((c) => c.type));
+  const reply = language ? `This question is in ${language}. Write the whole answer in ${language}${names ? `. Campaign types are called: ${names}` : ''}` : 'Reply in the language of this question';
   const asked = { role: 'user', content: `Today is ${longDay(tools.today)} (${tools.today}).${note}\n${reply}:\n\n${question}` };
   const messages = [...talk.turns.flat(), asked];
   const turn = [asked];
