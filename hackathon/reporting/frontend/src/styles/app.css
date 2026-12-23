@@ -130,3 +130,153 @@ pre {
   font-size: 0.75rem;
   white-space: pre-wrap;
 }
+
+/* Campaign */
+.campaign-panel {
+  margin-bottom: 1rem;
+}
+.campaign-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.campaign-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 1rem;
+}
+.campaign-form label,
+.campaign-form .field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-weight: 500;
+}
+.campaign-field {
+  flex: 1;
+  min-width: 16rem;
+}
+.campaign-form p {
+  width: 100%;
+  margin: 0;
+}
+.plain-input {
+  height: 2.5rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--muted);
+  border-radius: 0.25rem;
+  font: inherit;
+}
+.muted {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+/* Welcome */
+.suggestions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 0.75rem;
+  margin: 0.75rem 0;
+}
+.suggestion {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.suggestion strong {
+  color: var(--brand);
+}
+.suggestion:hover:not(:disabled) {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+.suggestion:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Conversation */
+.thread-item {
+  margin: 1rem 0;
+}
+.thread-item {
+  scroll-margin: 4.5rem 0 7rem; /* stay clear of the header and the question box */
+}
+.message {
+  padding: 0.9rem 1.1rem;
+  border-radius: var(--radius);
+}
+.message p {
+  margin: 0 0 0.5rem;
+}
+.message.user {
+  width: fit-content;
+  max-width: 80%;
+  margin-left: auto;
+  background: var(--heading);
+  color: #fff;
+}
+.message.assistant,
+.message.progress {
+  border: 1px solid var(--line);
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+.report-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.report-card p {
+  margin: 0;
+}
+.logic {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+/* Question box */
+.composer {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 5;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--line);
+  background: var(--card);
+  box-shadow: 0 -2px 8px rgb(11 75 102 / 8%);
+}
+.composer-inner {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  max-width: 62rem;
+  margin: 0 auto;
+}
+/* Let the DIGIT text box take the room left by the button. */
+.composer-inner .digit-text-input-field {
+  flex: 1;
+  width: auto;
+  max-width: none;
+  margin: 0;
+}
+.composer-inner .input-container,
+.composer-inner input {
+  width: 100%;
+  max-width: none;
+}

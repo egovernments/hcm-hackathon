@@ -13,8 +13,8 @@ export const CheckBox = ({ label, checked, onChange, disabled }) => (
     {label}
   </label>
 );
-export const TextInput = ({ name, value, onChange, placeholder, disabled }) => (
-  <input name={name} aria-label={placeholder || name} value={value} onChange={onChange} disabled={disabled} />
+export const TextInput = ({ id, name, value, onChange, placeholder, disabled }) => (
+  <input id={id} name={name} aria-label={placeholder} value={value} onChange={onChange} disabled={disabled} />
 );
 export const Tag = ({ label }) => <span>{label}</span>;
 export const AlertCard = ({ label, text }) => (
