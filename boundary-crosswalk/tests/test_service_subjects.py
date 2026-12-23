@@ -158,3 +158,12 @@ def test_a_campaign_cannot_list_more_project_ids_than_the_setting_allows():
     for bad in ("", "x" * 129):
         with pytest.raises(ValueError):
             FootprintRequest(tenantId=TENANT, subject={"kind": "campaign", "projectIds": [bad]})
+
+
+def test_a_root_with_more_projects_than_the_setting_allows_is_refused():
+    service, _ = make({"MAX_CAMPAIGN_PROJECTS": "5"})
+    with pytest.raises(CrosswalkError, match="has 6 projects and at most 5") as error:
+        footprint(service, BEDNETS)
+    assert error.value.status == 422
+    smaller = {"kind": "campaign", "rootProjectId": "bn-east", "hierarchyType": "HEALTH"}
+    assert footprint(service, smaller)["units"] == 6

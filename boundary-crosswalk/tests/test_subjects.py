@@ -82,3 +82,32 @@ def test_the_hierarchy_type_is_the_single_tree_that_holds_every_project(seed, tr
     assert trees_holding_all([{"id": "x"}], every) == []
     wrong_level = {"id": "y", "address": {"boundary": "HF_BIRCH", "boundaryType": "DISTRICT"}}
     assert trees_holding_all([wrong_level], every) == []
+
+
+def test_a_flat_three_level_descendants_list_is_placed_by_its_lowest_level(trees):
+    """The live project search lists every descendant flat under the root, each with its own
+    parent and projectHierarchy and with dates in epoch milliseconds."""
+
+    def project(project_id, parent, code, level):
+        path = {"r": "r", "d": "r.d", "f1": "r.d.f1", "f2": "r.d.f2"}[project_id]
+        return {
+            "id": project_id,
+            "parent": parent,
+            "projectHierarchy": path,
+            "address": {"boundary": code, "boundaryType": level},
+            "startDate": 1772323200000,
+            "endDate": 1775001599000,
+        }
+
+    root = project("r", None, "NOR", "COUNTRY")
+    root["descendants"] = [
+        project("f2", "d", "HF_BIRCH", "HEALTH_FACILITY"),
+        project("d", "r", "D_EAST", "DISTRICT"),
+        project("f1", "d", "HF_ALDER", "HEALTH_FACILITY"),
+    ]
+    projects = all_projects([root])
+    assert [p["id"] for p in leaf_projects(projects)] == ["f2", "f1"]
+    footprint = campaign_footprint(trees["HEALTH"], projects, "r", "flat", "request")
+    assert footprint.atoms == trees["HEALTH"].leaves_of("D_EAST")
+    assert kinds(footprint) == {"gap": 6}
+    assert footprint.describe()["activeFrom"] == "2026-03-01"

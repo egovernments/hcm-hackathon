@@ -44,6 +44,7 @@ class Settings:
     tree_cache_max_trees: int
     max_subjects: int
     max_campaign_project_ids: int
+    max_campaign_projects: int
     max_atoms_returned: int
     records_enabled: bool
     household_search_path: str
@@ -141,6 +142,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         tree_cache_max_trees=_positive(values, "TREE_CACHE_MAX_TREES"),
         max_subjects=_positive(values, "MAX_SUBJECTS"),
         max_campaign_project_ids=_positive(values, "MAX_CAMPAIGN_PROJECT_IDS"),
+        max_campaign_projects=_positive(values, "MAX_CAMPAIGN_PROJECTS"),
         max_atoms_returned=_positive(values, "MAX_ATOMS_RETURNED"),
         records_enabled=_switch(values, "RECORDS_ENABLED"),
         household_search_path=values["HOUSEHOLD_SEARCH_PATH"],

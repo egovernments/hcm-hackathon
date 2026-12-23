@@ -295,6 +295,12 @@ class _Call:
             return project_footprint(tree, projects[0], subject.label, type_from)
         if subject.rootProjectId:
             projects = all_projects(self._projects([subject.rootProjectId], True))
+            most = self.service.settings.max_campaign_projects
+            if len(projects) > most:
+                raise invalid(
+                    f"this root has {len(projects)} projects and at most {most} are accepted; "
+                    "ask about a project lower down"
+                )
         else:
             most = self.service.settings.max_campaign_project_ids
             if len(subject.projectIds) > most:
