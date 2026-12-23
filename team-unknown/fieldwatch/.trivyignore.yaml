@@ -17,3 +17,9 @@ vulnerabilities:
       Spring's field errors, when HTML escaping is on and they are shown on a web page. The engine answers in JSON, shows no
       pages, and returns only the names of our own fields (ApiErrors, DigitErrors). Spring 6.2 gets no fix, only Spring Boot 4 has it.
     expired_at: 2027-03-31
+  - id: CVE-2026-59414
+    statement: >-
+      Spring Boot's EndpointRequest and PathRequest matchers may miss a path with a trailing slash. They belong to Spring Security's
+      web filters, which the engine does not use: it has only spring-security-crypto, and actuator is excluded in the pom. No
+      Spring Boot 3.5 release fixes it, only Spring Boot 4. Leave with the move to Spring Boot 4, together with the entries above.
+    expired_at: 2027-01-31
