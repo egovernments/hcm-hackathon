@@ -1,6 +1,7 @@
 package org.egov.fieldwatch.checks;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.PropertyNamingStrategies;
@@ -15,6 +16,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import org.egov.fieldwatch.checks.Visit.Medicine;
 import org.egov.fieldwatch.checks.Visit.Result;
 import org.junit.jupiter.api.BeforeEach;
@@ -55,80 +57,141 @@ class DuplicateCheckTest {
         return DuplicateCheck.find(visits, Instant.parse("2026-01-16T18:30:00Z"), RULE, "c1", DAY, ZONE);
     }
 
-    void flagged(String worker, int count, String problem) {
-        assertThat(run()).singleElement().satisfies(f -> {
-            assertThat(f.workerRef()).isEqualTo(worker);
+    void redose(String worker, String child, String time, Medicine medicine) {
+        Instant at = LocalDateTime.parse(time).atZone(ZONE).toInstant();
+        visits.add(new Visit(worker, child, child, "d1/b1/a1/", Result.GIVEN, Set.of(medicine), 1, null, true, at, at));
+    }
+
+    /** Both workers get a flag with the same count and problem, or the one worker when they made both records. */
+    void flagged(int count, String problem, String... workers) {
+        assertThat(run()).extracting(Finding::workerRef).containsExactlyInAnyOrder(workers);
+        assertThat(run()).allSatisfy(f -> {
             assertThat(f.measured()).isEqualByComparingTo(String.valueOf(count));
             assertThat(f.evidence()).containsEntry(problem, count);
         });
     }
 
-    @Test
-    void oneWorkerRecordsAChildTwice() {
-        given("A", "c1", TODAY + "10:00", 1, SPAQ1);
-        given("A", "c1", TODAY + "11:00", 1, SPAQ1);
-        flagged("A", 1, "same_dose_again");
-        assertThat(run().get(0).evidence()).containsEntry("repeats_of_own_record", 1).containsEntry("repeats_of_another_worker", 0);
+    /** Runs one case with one worker and again with two, on the same day and on another day of the cycle. */
+    void everyWay(String problem, BiConsumer<String, String> first, BiConsumer<String, String> second) {
+        for (String worker : List.of("A", "B")) {
+            for (String day : List.of(TODAY, YESTERDAY)) {
+                visits.clear();
+                first.accept("A", day + "09:00");
+                second.accept(worker, TODAY + "10:00");
+                if (worker.equals("A")) flagged(1, problem, "A");
+                else flagged(1, problem, "A", "B");
+            }
+        }
+    }
+
+    BiConsumer<String, String> given(Integer dose, Medicine medicine) {
+        return (worker, time) -> given(worker, "c1", time, dose, medicine);
+    }
+
+    BiConsumer<String, String> other(Result result) {
+        return (worker, time) -> other(worker, "c1", time, result);
+    }
+
+    BiConsumer<String, String> redose() {
+        return (worker, time) -> redose(worker, "c1", time, SPAQ1);
     }
 
     @Test
-    void aDoseMarkedAsGivenAgainIsFine() {
-        given("A", "c1", TODAY + "10:00", 1, SPAQ1);
-        Instant at = LocalDateTime.parse(TODAY + "10:30").atZone(ZONE).toInstant();
-        visits.add(new Visit("A", "c1", "c1", "d1/b1/a1/", Result.GIVEN, Set.of(SPAQ1), 1, 1, true, at, at));
+    void aSecondDoseInTheCycleIsFlagged() {
+        everyWay("same_dose_again", given(1, SPAQ1), given(1, SPAQ1));
+        everyWay("same_dose_again", given(null, SPAQ1), given(1, SPAQ1));
+        everyWay("other_dose_same_cycle", given(1, SPAQ1), given(2, SPAQ1));
+        everyWay("two_strengths_same_cycle", given(1, SPAQ1), given(1, SPAQ2));
+        everyWay("two_strengths_same_cycle", given(1, SPAQ1), given(2, SPAQ2));
+        everyWay("other_medicine_same_cycle", given(1, SPAQ1), given(1, AZM));
+    }
+
+    @Test
+    void anyOtherResultAfterADoseIsFlagged() {
+        for (Result result : List.of(Result.REFUSED, Result.ABSENT, Result.REFERRED, Result.NOT_ELIGIBLE)) {
+            everyWay("not_given_after_given", given(1, SPAQ1), other(result));
+        }
+    }
+
+    @Test
+    void aDoseAfterAnyOtherResultIsFlagged() {
+        everyWay("given_after_referral", other(Result.REFERRED), given(1, SPAQ1));
+        for (Result result : List.of(Result.REFUSED, Result.ABSENT, Result.NOT_ELIGIBLE)) {
+            everyWay("given_after_not_given", other(result), given(1, SPAQ1));
+        }
+    }
+
+    @Test
+    void twoResultsWithoutADoseAreFlagged() {
+        List<Result> results = List.of(Result.REFUSED, Result.ABSENT, Result.REFERRED, Result.NOT_ELIGIBLE);
+        for (Result first : results) {
+            for (Result second : results) {
+                everyWay(first == second ? "same_result_twice" : "different_result", other(first), other(second));
+            }
+        }
+    }
+
+    @Test
+    void oneRedoseAfterADoseIsFine() {
+        for (String worker : List.of("A", "B")) {
+            visits.clear();
+            given("A", "c1", TODAY + "09:00", 1, SPAQ1);
+            redose(worker, "c1", TODAY + "09:30", SPAQ1);
+            assertThat(run()).isEmpty();
+        }
+    }
+
+    @Test
+    void aSecondRedoseAndAnythingAfterARedoseAreFlagged() {
+        BiConsumer<String, String> doseAndRedose = (worker, time) -> {
+            given(worker, "c1", time, 1, SPAQ1);
+            redose(worker, "c1", time.replace(":00", ":05"), SPAQ1);
+        };
+        everyWay("redose_not_allowed", doseAndRedose, redose());
+        everyWay("same_dose_again", doseAndRedose, given(1, SPAQ1));
+        everyWay("not_given_after_given", doseAndRedose, other(Result.REFUSED));
+    }
+
+    @Test
+    void aRedoseWithoutADoseBeforeItIsFlagged() {
+        redose("A", "c1", TODAY + "09:00", SPAQ1);
+        flagged(1, "redose_not_allowed", "A");
+        everyWay("redose_not_allowed", other(Result.REFUSED), redose());
+    }
+
+    @Test
+    void aRedoseWithTheOtherStrengthIsFlagged() {
+        everyWay("two_strengths_same_cycle", given(1, SPAQ1), (worker, time) -> redose(worker, "c1", time, SPAQ2));
+    }
+
+    @Test
+    void bothStrengthsInOneRecordAreFlagged() {
+        visit("A", "c1", TODAY + "10:00", Result.GIVEN, 1, 1, SPAQ1, SPAQ2);
+        flagged(1, "two_strengths_same_cycle", "A");
+        assertThat(run().get(0).evidence()).containsEntry("repeats_of_own_record", 1);
+    }
+
+    @Test
+    void anotherCycleIsFine() {
+        visit("A", "c1", YESTERDAY + "10:00", Result.GIVEN, 1, 1, SPAQ1);
+        visit("A", "c1", TODAY + "10:00", Result.GIVEN, 2, 1, SPAQ1);
+        visit("A", "c2", YESTERDAY + "10:00", Result.REFERRED, 1, null);
+        visit("B", "c2", TODAY + "10:00", Result.GIVEN, 2, 1, SPAQ1);
         assertThat(run()).isEmpty();
     }
 
     @Test
-    void theSecondOfTwoWorkersIsFlagged() {
-        given("B", "c1", TODAY + "11:30", 1, SPAQ1);
-        given("A", "c1", TODAY + "10:00", 1, SPAQ1);
-        flagged("B", 1, "same_dose_again");
-        assertThat(run().get(0).evidence()).containsEntry("repeats_of_another_worker", 1);
-    }
-
-    @Test
-    void aDifferentMedicineIsFine() {
-        given("A", "c1", TODAY + "10:00", 1, SPAQ1);
-        given("B", "c1", TODAY + "11:00", 1, AZM);
-        assertThat(run()).isEmpty();
+    void withoutACycleNumberItIsTheSameCycle() {
+        visit("A", "c1", YESTERDAY + "10:00", Result.NOT_ELIGIBLE, null, null);
+        visit("B", "c1", TODAY + "10:00", Result.GIVEN, 1, 1, SPAQ1);
+        flagged(1, "given_after_not_given", "A", "B");
     }
 
     @Test
     void differentChildrenAreFine() {
         given("A", "c1", TODAY + "10:00", 1, SPAQ1);
-        given("A", "c2", TODAY + "10:01", 1, SPAQ1);
+        given("A", "c2", TODAY + "10:01", 1, SPAQ2);
         assertThat(run()).isEmpty();
-    }
-
-    @Test
-    void theNextDoseOnAnotherDayIsFine() {
-        given("A", "c1", YESTERDAY + "10:00", 1, SPAQ1);
-        given("A", "c1", TODAY + "10:00", 2, SPAQ1);
-        assertThat(run()).isEmpty();
-    }
-
-    @Test
-    void theSameDoseOnAnotherDayIsFlagged() {
-        given("A", "c1", YESTERDAY + "10:00", 1, SPAQ1);
-        given("B", "c1", TODAY + "10:00", 1, SPAQ1);
-        flagged("B", 1, "same_dose_again");
-    }
-
-    @Test
-    void theSameDoseOfTheNextRoundIsFine() {
-        visit("A", "c1", YESTERDAY + "10:00", Result.GIVEN, 1, 1, SPAQ1);
-        visit("A", "c1", TODAY + "10:00", Result.GIVEN, 2, 1, SPAQ1);
-        assertThat(run()).isEmpty();
-    }
-
-    @Test
-    void withoutADoseNumberOnlyTheSameDayCounts() {
-        given("A", "c1", YESTERDAY + "10:00", null, SPAQ1);
-        given("A", "c1", TODAY + "10:00", 1, SPAQ1);
-        assertThat(run()).isEmpty();
-        given("B", "c1", TODAY + "11:00", null, SPAQ1);
-        flagged("B", 1, "same_dose_again");
     }
 
     @Test
@@ -139,103 +202,23 @@ class DuplicateCheckTest {
     }
 
     @Test
-    void bothStrengthsOnTheSameDayAreFlagged() {
-        given("A", "c1", TODAY + "10:00", 1, SPAQ1);
-        given("B", "c1", TODAY + "11:00", 1, SPAQ2);
-        flagged("B", 1, "two_strengths_same_day");
-    }
-
-    @Test
-    void eachStrengthForADifferentChildIsFine() {
-        given("A", "baby", TODAY + "10:00", 1, SPAQ1);
-        given("A", "older-child", TODAY + "10:05", 1, SPAQ2);
-        assertThat(run()).isEmpty();
-    }
-
-    @Test
-    void bothStrengthsInOneRecordAreFlagged() {
-        visit("A", "c1", TODAY + "10:00", Result.GIVEN, 1, 1, SPAQ1, SPAQ2);
-        flagged("A", 1, "two_strengths_same_day");
-    }
-
-    @Test
-    void goingBackAfterAbsentOrRefusedIsFine() {
-        other("A", "c1", TODAY + "09:00", Result.ABSENT);
-        other("A", "c1", TODAY + "10:00", Result.ABSENT);
-        given("A", "c1", TODAY + "11:00", 1, SPAQ1);
-        other("A", "c2", TODAY + "09:00", Result.REFUSED);
-        given("B", "c2", TODAY + "11:00", 1, SPAQ1);
-        assertThat(run()).isEmpty();
-    }
-
-    @Test
-    void refusedOrReferredTwiceIsFlagged() {
-        other("A", "c1", TODAY + "09:00", Result.REFUSED);
-        other("A", "c1", TODAY + "10:00", Result.REFUSED);
-        other("A", "c2", TODAY + "09:00", Result.REFERRED);
-        other("A", "c2", TODAY + "10:00", Result.REFERRED);
-        flagged("A", 2, "same_result_twice");
-    }
-
-    @Test
-    void oneNotGivenRecordByTheSameWorkerAfterTheDoseIsFine() {
-        given("A", "c1", TODAY + "09:00", 1, SPAQ1);
-        other("A", "c1", TODAY + "10:00", Result.ABSENT);
-        assertThat(run()).isEmpty();
-        other("A", "c1", TODAY + "11:00", Result.REFUSED);
-        flagged("A", 1, "not_given_after_given");
-    }
-
-    @Test
-    void anotherWorkerMarkingAGivenChildAsNotGivenIsFlagged() {
-        int n = 0;
-        for (Result result : List.of(Result.ABSENT, Result.REFUSED, Result.REFERRED)) {
-            given("A", "c" + ++n, TODAY + "09:00", 1, SPAQ1);
-            other("B", "c" + n, TODAY + "10:00", result);
-        }
-        flagged("B", 3, "not_given_after_given");
-    }
-
-    @Test
-    void twoWorkersMarkingTheSameResultIsFlagged() {
-        int n = 0;
-        for (Result result : List.of(Result.ABSENT, Result.REFUSED, Result.REFERRED)) {
-            other("A", "c" + ++n, TODAY + "09:00", result);
-            other("B", "c" + n, TODAY + "10:00", result);
-        }
-        flagged("B", 3, "same_result_twice");
-    }
-
-    @Test
     void aChildRegisteredTwiceIsOneChild() {
         Instant at = LocalDateTime.parse(TODAY + "09:00").atZone(ZONE).toInstant(), later = at.plusSeconds(3600);
         visits.add(new Visit("A", "child", "ravi", "d1/b1/a1/", Result.GIVEN, Set.of(SPAQ1), 1, 1, false, at, at));
-        visits.add(new Visit("B", "child", "rave", "d1/b1/a1/", Result.GIVEN, Set.of(SPAQ1), 1, 1, false, later, later));
-        flagged("B", 1, "possible_double_registrations");
+        visits.add(new Visit("B", "child", "rave", "d1/b1/a1/", Result.REFUSED, Set.of(), 1, 1, false, later, later));
+        flagged(1, "possible_double_registrations", "A", "B");
     }
 
     @Test
-    void absentBeforeAndAfterTheDoseIsFine() {
-        other("A", "c1", TODAY + "08:00", Result.ABSENT);
+    void theEvidenceSaysWhoseRecordCameFirst() {
         given("A", "c1", TODAY + "09:00", 1, SPAQ1);
-        other("A", "c1", TODAY + "10:00", Result.ABSENT);
-        assertThat(run()).isEmpty();
-    }
-
-    @Test
-    void absentForTheNextDoseIsFine() {
-        given("A", "c1", YESTERDAY + "09:00", 1, SPAQ1);
-        visit("A", "c1", TODAY + "10:00", Result.ABSENT, 1, 2);
-        assertThat(run()).isEmpty();
-    }
-
-    @Test
-    void givenAfterAReferralOnTheSameDayIsFlagged() {
-        other("A", "c1", TODAY + "09:00", Result.REFERRED);
         given("B", "c1", TODAY + "10:00", 1, SPAQ1);
-        other("A", "c2", YESTERDAY + "09:00", Result.REFERRED);
-        given("B", "c2", TODAY + "10:00", 1, SPAQ1);
-        flagged("B", 1, "given_after_referral");
+        given("C", "c1", TODAY + "11:00", 1, SPAQ1);
+        given("A", "c2", TODAY + "09:00", 1, SPAQ1);
+        given("A", "c2", TODAY + "12:00", 1, SPAQ1);
+        assertThat(run()).extracting(Finding::workerRef, f -> f.measured().intValue(), f -> f.evidence().get("repeats_of_own_record"),
+                f -> f.evidence().get("repeats_of_another_worker"), f -> f.evidence().get("repeated_by_another_worker"))
+                .containsExactlyInAnyOrder(tuple("A", 3, 1, 0, 2), tuple("B", 1, 0, 1, 0), tuple("C", 1, 0, 1, 0));
     }
 
     @Test
@@ -244,7 +227,7 @@ class DuplicateCheckTest {
         Instant made = LocalDateTime.parse(TODAY + "11:00").atZone(ZONE).toInstant(), arrived = made.plusSeconds(3600);
         visits.add(new Visit("B", "c1", "c1", "d1/b1/a1/", Result.GIVEN, Set.of(SPAQ1), 1, 1, false, made, arrived));
         assertThat(DuplicateCheck.find(visits, arrived.minusSeconds(1), RULE, "c1", DAY, ZONE)).isEmpty();
-        assertThat(DuplicateCheck.find(visits, arrived, RULE, "c1", DAY, ZONE)).hasSize(1);
+        assertThat(DuplicateCheck.find(visits, arrived, RULE, "c1", DAY, ZONE)).hasSize(2);
     }
 
     @Test
@@ -253,8 +236,8 @@ class DuplicateCheckTest {
             given("A", "child-" + i, TODAY + "09:0" + i, 1, SPAQ1);
             given("B", "child-" + i, TODAY + "10:0" + i, 1, SPAQ1);
         }
-        assertThat(run()).singleElement().satisfies(f -> {
-            assertThat(f.workerRef()).isEqualTo("B");
+        assertThat(run()).extracting(Finding::workerRef).containsExactlyInAnyOrder("A", "B");
+        assertThat(run()).allSatisfy(f -> {
             assertThat(f.measured()).isEqualByComparingTo("5");
             assertThat(f.threshold()).isEqualByComparingTo("0");
             assertThat(f.eventAt()).isEqualTo(LocalDateTime.parse(TODAY + "10:00").atZone(ZONE).toInstant());
@@ -279,8 +262,8 @@ class DuplicateCheckTest {
             given("A", "c" + i, TODAY + "09:%02d".formatted(i), 1, SPAQ1);
             given("B", "c" + i, TODAY + "10:%02d".formatted(i), 1, SPAQ1);
             BigDecimal repeats = BigDecimal.valueOf(i);
-            assertThat(DuplicateCheck.find(visits, dayOver, rule, "c1", DAY, ZONE)).as(i + " repeats").singleElement()
-                    .satisfies(f -> assertThat(f.measured()).isEqualByComparingTo(repeats));
+            assertThat(DuplicateCheck.find(visits, dayOver, rule, "c1", DAY, ZONE)).as(i + " repeats").hasSize(2)
+                    .allSatisfy(f -> assertThat(f.measured()).isEqualByComparingTo(repeats));
         }
         assertThat(rule.explanation()).startsWith("{measured} repeat(s) in one day");
     }
@@ -294,45 +277,7 @@ class DuplicateCheckTest {
             if (childAndTime[0].equals("c1")) assertThat(DuplicateCheck.find(visits, dayOver, two, "c1", DAY, ZONE)).as("two repeats").isEmpty();
             given("B", childAndTime[0], TODAY + childAndTime[1], 1, SPAQ1);
         }
-        assertThat(DuplicateCheck.find(visits, dayOver, two, "c1", DAY, ZONE)).singleElement()
-                .satisfies(f -> assertThat(f.eventAt()).isEqualTo(LocalDateTime.parse(TODAY + "12:00").atZone(ZONE).toInstant()));
-    }
-
-    @Test
-    void medicinesOnARecordWithoutADoseGivenAreNotADose() {
-        given("A", "c1", TODAY + "09:00", 1, SPAQ1);
-        visit("A", "c1", TODAY + "10:00", Result.REFUSED, 1, 1, SPAQ1, SPAQ2);
-        visit("A", "c2", TODAY + "09:00", Result.REFUSED, 1, 1, SPAQ1, SPAQ2);
-        given("A", "c2", TODAY + "10:00", 1, SPAQ1);
-        assertThat(run()).isEmpty();
-    }
-
-    @Test
-    void theOtherStrengthForTheNextDoseIsNotTwoStrengthsInOneDay() {
-        given("A", "c1", YESTERDAY + "09:00", 1, SPAQ1);
-        given("A", "c1", TODAY + "09:00", 2, SPAQ2);
-        assertThat(run()).isEmpty();
-    }
-
-    @Test
-    void theSameResultOnTwoDaysOrForAnotherDoseIsFine() {
-        other("A", "c1", YESTERDAY + "09:00", Result.REFUSED);
-        other("B", "c1", TODAY + "09:00", Result.REFUSED);
-        given("A", "c2", YESTERDAY + "09:00", 1, SPAQ1);
-        visit("B", "c2", TODAY + "09:00", Result.ABSENT, 1, 2);
-        visit("B", "c2", TODAY + "10:00", Result.REFUSED, 1, 2);
-        assertThat(run()).isEmpty();
-    }
-
-    @Test
-    void aMissingRoundOnOneRecordStillComparesTheDose() {
-        visit("A", "c1", YESTERDAY + "09:00", Result.GIVEN, null, 1, SPAQ1);
-        visit("B", "c1", TODAY + "09:00", Result.GIVEN, 1, 1, SPAQ1);
-        visit("A", "c2", YESTERDAY + "09:00", Result.GIVEN, 1, 1, SPAQ1);
-        visit("B", "c2", TODAY + "09:00", Result.GIVEN, null, 1, SPAQ1);
-        visit("A", "c3", YESTERDAY + "09:00", Result.GIVEN, 1, null, SPAQ1);
-        visit("B", "c3", TODAY + "09:00", Result.GIVEN, 1, 1, SPAQ1); // no dose number and another day: not a repeat
-        flagged("B", 2, "same_dose_again");
-        assertThat(run().get(0).evidence()).containsEntry("possible_double_registrations", 0);
+        assertThat(DuplicateCheck.find(visits, dayOver, two, "c1", DAY, ZONE)).hasSize(2)
+                .allSatisfy(f -> assertThat(f.eventAt()).isEqualTo(LocalDateTime.parse(TODAY + "12:00").atZone(ZONE).toInstant()));
     }
 }

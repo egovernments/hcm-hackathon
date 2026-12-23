@@ -58,7 +58,7 @@ public record TuningProperties(Hcm hcm, Engine engine, Stock stock, Sync sync, S
     /** @param accountsPerQuery accounts read in one query */
     public record Spot(int accountsPerQuery) {}
 
-    /** @param daysBefore days before the campaign day read to find a dose given on an earlier day */
+    /** @param daysBefore days before the campaign day read to find earlier records of the same cycle */
     public record Visit(int daysBefore) {}
 
     /**

@@ -19,32 +19,35 @@ import org.springframework.stereotype.Component;
 /**
  * Reads the records the duplicate check compares: beneficiaries with more than one record, with two products in one record,
  * or registered twice in one household.
- * It also reads the week before the campaign day, to find a dose that was already given on an earlier day.
+ * It also reads the days before the campaign day, to find what was already recorded earlier in the same cycle.
  * Take-home tablets have the status DELIVERED. They are normal extra records, so they are left out.
- * The field app saves a redose as VISITED with taskType REDOSE. That is allowed too, whatever its status.
+ * The field app saves a redose as VISITED. Its code also sets taskType REDOSE, but the real records do not have it.
  */
 @Component
 public class VisitSource {
     private static final Pattern NUMBER = Pattern.compile("\\d{1,4}");
     private static final Map<String, Visit.Result> RESULTS = Map.of(
             "ADMINISTRATION_SUCCESS", Visit.Result.GIVEN, "BENEFICIARY_REFUSED", Visit.Result.REFUSED,
-            "BENEFICIARY_ABSENT", Visit.Result.ABSENT, "BENEFICIARY_REFERRED", Visit.Result.REFERRED);
+            "BENEFICIARY_ABSENT", Visit.Result.ABSENT, "BENEFICIARY_REFERRED", Visit.Result.REFERRED,
+            "INELIGIBLE", Visit.Result.NOT_ELIGIBLE, "BENEFICIARY_INELIGIBLE", Visit.Result.NOT_ELIGIBLE,
+            "VISITED", Visit.Result.GIVEN); // a redose
 
     private static final String IN_THE_WEEK = """
             t.tenantid = :tenant AND t.clientcreatedby <> '' AND t.projectbeneficiaryclientreferenceid <> ''
-                  AND t.status IN ('ADMINISTRATION_SUCCESS', 'BENEFICIARY_REFUSED', 'BENEFICIARY_ABSENT', 'BENEFICIARY_REFERRED')
+                  AND t.status IN ('ADMINISTRATION_SUCCESS', 'BENEFICIARY_REFUSED', 'BENEFICIARY_ABSENT', 'BENEFICIARY_REFERRED',
+                                   'INELIGIBLE', 'BENEFICIARY_INELIGIBLE', 'VISITED')
                   AND t.clientcreatedtime >= :day_start - {before} AND t.clientcreatedtime < :day_end
                   AND t.createdtime >= t.clientcreatedtime
                   AND t.createdtime >= :day_start - {before} AND t.createdtime <= :replay_end -- server time, the indexed column
             """; // {before} is fieldwatch.tuning.visit.days-before in milliseconds, set when the source is made
 
-    /** Records of a child id that has more than one, and records with two products. */
+    /** Records of a child id that has more than one, redoses, and records with two products. */
     private static final String REPEATED = """
             WITH task AS (
-                SELECT t.id, count(*) OVER (PARTITION BY t.projectbeneficiaryclientreferenceid) AS records, t.clientcreatedtime
+                SELECT t.id, count(*) OVER (PARTITION BY t.projectbeneficiaryclientreferenceid) AS records, t.clientcreatedtime, t.status
                 FROM project_task t WHERE {week}
             ), wanted AS MATERIALIZED (
-                SELECT id, NULL::text AS child FROM task WHERE records > 1
+                SELECT id, NULL::text AS child FROM task WHERE records > 1 OR status = 'VISITED' AND clientcreatedtime >= :day_start
                 UNION
                 SELECT r.taskid, NULL FROM task_resource r JOIN task ON task.id = r.taskid
                 WHERE task.clientcreatedtime >= :day_start
@@ -99,7 +102,8 @@ public class VisitSource {
                 SELECT max(f ->> 'value') FILTER (WHERE lower(f ->> 'key') = 'cycleindex') AS round,
                        max(f ->> 'value') FILTER (WHERE lower(f ->> 'key') = 'doseindex') AS dose,
                        coalesce(bool_or(lower(f ->> 'key') = 'readministered' AND lower(f ->> 'value') = 'true'
-                                        OR lower(f ->> 'key') = 'tasktype' AND upper(f ->> 'value') = 'REDOSE'), false) AS again
+                                        OR lower(f ->> 'key') = 'tasktype' AND upper(f ->> 'value') = 'REDOSE'), false)
+                           OR t.status = 'VISITED' AS again
                 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(t.additionaldetails::jsonb -> 'fields') = 'array'
                                                THEN t.additionaldetails::jsonb -> 'fields' ELSE '[]'::jsonb END) AS f
             ) extra
