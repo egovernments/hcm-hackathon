@@ -244,7 +244,7 @@ test('2 reminders are spoken at a time, after every must-fix line', () => {
 // ---------------------------------------------------------------------------
 
 /** Five advisory steps missed at a healthy, dosed door: five reminders, nothing blocks. */
-const FIVE = ['normal.health_talk', 'normal.msg_fever', 'normal.msg_share', 'normal.msg_blister', 'normal.msg_next_visit'];
+const FIVE = ['normal.health_talk', 'normal.msg_fever', 'normal.msg_share', 'normal.msg_blister', 'normal.msg_vomiting'];
 /** A step's spoken line as a reminder starts it, to tell which step a line is. */
 const capitalised = (id: string) => {
   const line = allSteps.find((s) => s.id === id)!.spoken;
@@ -301,8 +301,10 @@ test('two reminders: no "more" line', () => {
 
 test('reminders read in a round that named nobody are not read again', async () => {
   // Nobody named yet, so the phone has no `previous` to send: only the lines read so far.
-  const FOUR = ['normal.ask_household', 'normal.health_talk', 'normal.msg_fever', 'normal.msg_next_visit'];
-  const nameless = makeRaw({ sop: missed(...FOUR), individuals: [], delivery: [], eligibility: [] });
+  // Refusal steps: with no child dosed, the dose reminders would be silent.
+  const FOUR = ['refusal.counsel', 'refusal.respect', 'refusal.msg_side_effects', 'refusal.msg_benefit'];
+  const scenario = { id: 'refusal', confidence: 0.9 };
+  const nameless = makeRaw({ scenario, sop: missed(...FOUR), individuals: [], delivery: [], eligibility: [] });
   const first = run(nameless);
   assert.equal(first.individuals.length, 0);
   const heard = (first as { remindersHeard?: string[] }).remindersHeard!;

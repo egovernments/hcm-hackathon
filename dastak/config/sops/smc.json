@@ -301,13 +301,6 @@
           "speakOnlyIf": "dose_given"
         },
         {
-          "id": "normal.msg_next_visit",
-          "item": "Say the next visit date",
-          "ifMissed": "advisory",
-          "spoken": "tell the family the next visit date.",
-          "draft": true
-        },
-        {
           "id": "normal.msg_vomiting",
           "item": "If the child vomits within 30 minutes, rest 10 minutes and repeat the dose",
           "ifMissed": "advisory",
@@ -373,9 +366,9 @@
         },
         {
           "id": "refusal.msg_later",
-          "item": "The family can say yes at the next visit, or ask at the health facility",
+          "item": "The family can ask at a health facility",
           "ifMissed": "advisory",
-          "spoken": "say the family can say yes at the next visit, or ask at the health facility.",
+          "spoken": "say the family can ask at a health facility.",
           "draft": true,
           "speakOnlyIf": "no_sick_child"
         }
@@ -480,9 +473,9 @@
       "messages": [
         {
           "id": "referral.msg_resume",
-          "item": "The dose resumes at the next visit once the child is cleared",
+          "item": "A revisit will be planned",
           "ifMissed": "advisory",
-          "spoken": "tell the family the child can be seen again at the next visit, once cleared.",
+          "spoken": "tell the family a revisit will be planned.",
           "draft": true
         }
       ],
