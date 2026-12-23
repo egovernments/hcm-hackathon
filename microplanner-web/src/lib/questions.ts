@@ -79,6 +79,7 @@ const a = (word: string) => `${/^[aeiou]/i.test(word) ? "an" : "a"} ${word}`;
 /** The question of rules whose message already says the rest. */
 const ASK: Record<string, string> = {
   area_missing_from_file: "Is a whole health area missing?",
+  area_type_assumed: "What kind of place are these villages: town, or houses far apart?",
   boundary_overlap: "Two village borders overlap. Is that a problem?",
   calculation_failed: "Which value is missing here?",
   coordinates_far_away: "Are these villages on the wrong place of the map?",
@@ -293,6 +294,14 @@ export function questionOf(issue: Issue, places: Location[]): Question {
         onlyNote: false,
       };
     }
+    case "area_type_differs":
+      return {
+        ask: "Is the file or the map right about what kind of place these villages are?",
+        found: withoutAdvice(issue.message),
+        yes: "Use what the buildings show",
+        no: "Keep what the file says",
+        onlyNote: false,
+      };
     case "coordinates_swapped":
       return {
         ask: "Turn these positions around?",

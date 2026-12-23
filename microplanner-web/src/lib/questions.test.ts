@@ -195,3 +195,16 @@ describe("housesNear", () => {
     expect(housesNear(makeIssue({ rule: "closer_site" }), places)).toBeNull();
   });
 });
+
+describe("area types (L9)", () => {
+  it("asks whether the file or the buildings are right", () => {
+    const issue = makeIssue({
+      rule: "area_type_differs",
+      message: "Kalgoa 1: the file says rural, the buildings say urban (1,610 buildings/km²).",
+      suggested_fix: { command: "choose_values", slot: "computed", on_reject: "file" },
+    });
+    const q = questionOf(issue, []);
+    expect([q.yes, q.no, q.onlyNote]).toEqual(["Use what the buildings show", "Keep what the file says", false]);
+    expect(q.found).toContain("the buildings say urban");
+  });
+});
