@@ -27,6 +27,9 @@ function readReachOut(env) {
   return { to, host, from, secure: text(env, 'MAIL_SECURE') !== 'off', username, password: text(env, 'MAIL_PASSWORD'), port: number(env, 'MAIL_PORT', 587, 1, 65535), perDay: number(env, 'REACH_OUT_PER_DAY', 100, 1, 10000) };
 }
 
+// A page of the calendar for signed-in people. It asks for a sign-in first when there is none, then opens.
+const page = (calendar, path) => (/^https?:\/\//.test(calendar) ? `${calendar.replace(/\/$/, '')}/${path}` : '');
+
 export function readConfig(env = process.env) {
   const timeZone = text(env, 'HCM_TIME_ZONE', 'Asia/Kolkata');
   try {
@@ -78,6 +81,6 @@ export function readConfig(env = process.env) {
     },
     usage: { on: text(env, 'USAGE_PAGE') === 'on', key: text(env, 'USAGE_KEY'), keepDays: number(env, 'USAGE_KEEP_DAYS', 400, 1, 3650) },
     reachOut: readReachOut(env),
-    links: { CALENDAR_URL: text(env, 'CALENDAR_URL'), CALENDAR_ADD_URL: text(env, 'CALENDAR_ADD_URL'), HCM_CONSOLE_URL: text(env, 'HCM_CONSOLE_URL') },
+    links: { CALENDAR_URL: text(env, 'CALENDAR_URL'), CALENDAR_ADD_URL: text(env, 'CALENDAR_ADD_URL') || page(text(env, 'CALENDAR_URL'), 'my/add'), CALENDAR_MINE_URL: page(text(env, 'CALENDAR_URL'), 'my/campaigns'), HCM_CONSOLE_URL: text(env, 'HCM_CONSOLE_URL') },
   };
 }

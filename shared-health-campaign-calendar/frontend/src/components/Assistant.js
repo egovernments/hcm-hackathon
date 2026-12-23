@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { getConfig } from "../config/appConfig";
+import { BASENAME, getConfig } from "../config/appConfig";
 import { campaignPath } from "../config/routes";
 
 // One chat for the whole visit. Each page shows the same one, so the conversation stays when the page changes.
@@ -46,6 +46,20 @@ const Assistant = ({ place = null }) => {
     const open = (e) => navigate(campaignPath(e.detail.id));
     node.addEventListener("campaign-assistant:open", open);
     return () => node.removeEventListener("campaign-assistant:open", open);
+  }, [address, navigate]);
+
+  // A link in the chat to a page of this site opens here: a new tab would ask a signed-in partner to sign in again.
+  useEffect(() => {
+    if (!address) return undefined;
+    const node = chatOf(address);
+    const go = (e) => {
+      const { origin, pathname, search, hash } = new URL(e.detail.url, window.location.href);
+      if (origin !== window.location.origin || !`${pathname}/`.startsWith(`${BASENAME}/`)) return;
+      e.preventDefault();
+      navigate(`${pathname.slice(BASENAME.length) || "/"}${search}${hash}`);
+    };
+    node.addEventListener("campaign-assistant:go", go);
+    return () => node.removeEventListener("campaign-assistant:go", go);
   }, [address, navigate]);
 
   return address ? <div ref={box} /> : null;

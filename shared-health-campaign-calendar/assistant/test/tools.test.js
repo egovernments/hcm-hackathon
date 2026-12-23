@@ -31,6 +31,11 @@ test('a wrong place or type stops the search and offers near names', () => {
   assert.ok(run.find_campaigns({ type: 'cholera' }).tell.typesInCalendar.includes('Polio'));
   assert.ok(run.find_campaigns({ from: '2027-02-31' }).tell.problem);
 });
+test('a place may be said with the names above it, in any order', () => {
+  const { run } = open();
+  for (const place of ['Kanam, Plateau', 'Kanam Plateau', 'Nigeria / Plateau / Kanam', 'Kanam, Nigeria', 'Kanam LGA, Plateau State']) assert.equal(run.find_campaigns({ place }).view.title.startsWith('Kanam'), true, place);
+  assert.ok(run.find_campaigns({ place: 'Kanam, Gaza' }).tell.problem);
+});
 test('nothing here: the same region is named, with its count', () => {
   const near = open().run.find_campaigns({ place: 'Wase', type: 'vitamin a' }).tell.elsewhereInTheSameRegion;
   assert.equal(near.region, 'Plateau, Nigeria');

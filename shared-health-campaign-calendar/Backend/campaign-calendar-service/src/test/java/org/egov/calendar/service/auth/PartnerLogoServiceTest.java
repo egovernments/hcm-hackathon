@@ -1,5 +1,6 @@
 package org.egov.calendar.service.auth;
 
+import org.egov.calendar.domain.StoredCampaign;
 import org.egov.calendar.exception.CustomException;
 import org.egov.calendar.exception.ErrorCodes;
 import org.egov.calendar.repository.PartnerLogoRepository;
@@ -90,10 +91,22 @@ class PartnerLogoServiceTest {
 
     @Test
     void theLogoPathChangesWithTheLogo() {
-        UUID other = UUID.randomUUID();
-        when(repo.updatedTimes(List.of(PARTNER.id(), other))).thenReturn(Map.of(PARTNER.id(), 42L));
-        assertThat(service.urls(List.of(PARTNER.id(), other)))
-                .containsExactly(Map.entry(PARTNER.id(), "/v1/partners/" + PARTNER.id() + "/logo?v=42"));
+        StoredCampaign own = campaign(PARTNER.id(), " org ");
+        when(repo.owners(List.of(PARTNER.id()))).thenReturn(Map.of(PARTNER.id(), new PartnerLogoRepository.Owner(42L, "Org")));
+        assertThat(service.urlsOf(List.of(own)))
+                .containsExactly(Map.entry(own.getId(), "/v1/partners/" + PARTNER.id() + "/logo?v=42"));
+    }
+
+    /** One partner can add a whole file of other organisations' campaigns: those must not carry this partner's logo. */
+    @Test
+    void anotherOrganisationsCampaignNeverCarriesThePartnersLogo() {
+        when(repo.owners(any())).thenReturn(Map.of(PARTNER.id(), new PartnerLogoRepository.Owner(42L, "Org")));
+        assertThat(service.urlsOf(List.of(campaign(PARTNER.id(), "Another organisation"), campaign(PARTNER.id(), null),
+                campaign(UUID.randomUUID(), "Org"), campaign(null, "Org")))).isEmpty();
+    }
+
+    private static StoredCampaign campaign(UUID createdBy, String organisation) {
+        return StoredCampaign.builder().id(UUID.randomUUID()).createdBy(createdBy).organisationName(organisation).build();
     }
 
     private void refused(String value, String messagePart) {

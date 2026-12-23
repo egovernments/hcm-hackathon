@@ -2,6 +2,7 @@
  * Maps the calendar service's CalendarCampaign (POST /v1/campaign/_search) to the view's campaign.
  * The search gives one date span per campaign; rounds and areas come from the details call.
  */
+import { pictureUrl } from "../../services/pictureUrl";
 import { toDay } from "./dates";
 import { diseaseFor, diseaseForCode, diseaseForType, isShownStatus, sourceFor } from "./model";
 
@@ -21,6 +22,8 @@ export const mapCalendarCampaign = (c) => {
       diseaseForCode(c.disease) || diseaseForType(c.campaignType) || diseaseFor(c.campaignTypeName, c.projectType, c.tags, c.campaignName),
     intervention: c.campaignTypeName || c.projectType || "",
     organisation: c.organisationName || "",
+    // The organisation's own logo, when it set one in its profile.
+    organisationLogo: pictureUrl(c.organisationLogoUrl),
     source: sourceFor(c.sourceSystem),
     sourceSystem: c.sourceSystem || "HCM",
     stage: String(c.stage || "").toUpperCase() === "PLANNED" ? "planned" : "confirmed",

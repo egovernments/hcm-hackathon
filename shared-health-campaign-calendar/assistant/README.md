@@ -39,6 +39,7 @@ If the place is missing, it asks for it first. If it does not know, it says so.
 | I want to | Open |
 |---|---|
 | Change how it talks | `prompts/rules.md` |
+| Change how many days a medicine needs between rounds | `daysBetweenRounds` in `knowledge/types.json`. With it, a question about planned dates also shows which later rounds would move. It needs each round in the calendar as its own campaign, all with one `seriesId` |
 | Change what it knows about the calendar | `knowledge/help.md`, `knowledge/types.json` |
 | Change the look | `public/parts/style.js` (all colours are at the top) |
 | Change or translate the screen words | `public/parts/words.js` |
@@ -56,7 +57,7 @@ If the place is missing, it asks for it first. If it does not know, it says so.
 ```
 This gives a button at the bottom right. `<campaign-assistant mode="panel">` fills the box it is placed in. `name="..."` gives the helper a name; without one it says "Ask the calendar". With `shows="campaigns"`, a click on a campaign's name fires `campaign-assistant:open` with its id, so the page can open its details. Set `context = { place: 'Nigeria' }` on the element and "here" means that place; the greeting, the question box and the suggested questions follow it. Add the page's address to `ASSISTANT_ALLOWED_ORIGINS`. The page's `lang` (en, hi, fr, pt, sw, ar, es) sets the screen language; when it changes, the chat changes with it. A language picked in the chat holds until then.
 
-The chat changes nothing itself. For an action it gives a link: set `CALENDAR_URL`, `CALENDAR_ADD_URL` and `HCM_CONSOLE_URL`. A link without an address is not shown. Tried inside a React page on another address: on, off, and with this service down.
+The chat changes nothing itself. For an action it gives a link: set `CALENDAR_URL` and `HCM_CONSOLE_URL`. "Add a campaign" opens `my/add` and "Open my campaigns" opens `my/campaigns`, both under `CALENDAR_URL`; `CALENDAR_ADD_URL` changes the first. A link without an address is not shown. A link to a page of the same site first fires `campaign-assistant:go` with its `url`: a page that calls `preventDefault()` opens it itself, in the same tab, so a signed-in person stays signed in. Tried inside a React page on another address: on, off, and with this service down.
 
 After an answer the chat fires `campaign-assistant:answer` with the campaign ids, so the calendar can highlight the same campaigns. It also fires `campaign-assistant:ask` when a question goes out and `campaign-assistant:look` for each look-up. If this part is down, the calendar page keeps working.
 

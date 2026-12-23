@@ -38,17 +38,21 @@ public class PartnerLogoRepository {
                 (rs, i) -> new Logo(rs.getString(1), rs.getBytes(2), rs.getLong(3)), userId).stream().findFirst();
     }
 
-    /** When each of these partners' logos last changed; partners without one are left out (the logo is not read). */
-    public Map<UUID, Long> updatedTimes(Collection<UUID> userIds) {
-        Map<UUID, Long> out = new HashMap<>();
+    /** When a partner's logo last changed, and the organisation it belongs to. */
+    public record Owner(long updatedTime, String organisation) {
+    }
+
+    /** The logos of these partners, without the pictures; partners without one are left out. */
+    public Map<UUID, Owner> owners(Collection<UUID> userIds) {
+        Map<UUID, Owner> out = new HashMap<>();
         List<String> ids = userIds.stream().filter(java.util.Objects::nonNull).distinct().map(UUID::toString).toList();
         if (ids.isEmpty()) {
             return out;
         }
-        jdbcTemplate.query("SELECT id, logo_updated_time FROM calendar_user WHERE id::text = ANY(?) AND logo IS NOT NULL",
+        jdbcTemplate.query("SELECT id, logo_updated_time, organisation FROM calendar_user WHERE id::text = ANY(?) AND logo IS NOT NULL",
                 SqlArray.binder(List.of(SqlArray.ofText(ids))),
                 rs -> {
-                    out.put((UUID) rs.getObject(1), rs.getLong(2));
+                    out.put((UUID) rs.getObject(1), new Owner(rs.getLong(2), rs.getString(3)));
                 });
         return out;
     }

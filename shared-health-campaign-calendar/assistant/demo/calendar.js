@@ -62,6 +62,7 @@ export function judge(a, b) {
   const shared = a.areas.filter((k) => b.areas.includes(k));
   if (!shared.length) return null;
   const together = new Set([...a.areas, ...b.areas]).size;
+  const smaller = Math.min(a.areas.length, b.areas.length);
   const [from, to] = [a.start > b.start ? a.start : b.start, a.end < b.end ? a.end : b.end];
   const sharedDays = Math.max(0, daysBetween(from, to) + 1);
   const gapDays = sharedDays ? 0 : daysBetween(to, from);
@@ -69,7 +70,7 @@ export function judge(a, b) {
   const all = daysBetween(a.start, a.end) + daysBetween(b.start, b.end) + 2 - sharedDays;
   const part = (n, of) => Math.round((100 * n) / of);
   const share = (c) => ({ daysOverlapPct: part(sharedDays, daysBetween(c.start, c.end) + 1), areasSharedPct: part(shared.length, c.areas.length) });
-  const parts = { place: (40 * shared.length) / together, dates: sharedDays ? (30 * sharedDays) / all : Math.max(1, 15 - gapDays), type: a.type === b.type ? 30 : 0 };
+  const parts = { place: (40 * shared.length) / smaller, dates: sharedDays ? (30 * sharedDays) / all : Math.max(1, 15 - gapDays), type: a.type === b.type ? 30 : 0 };
   const exact = parts.place + parts.dates + parts.type;
   if (exact < 60) return null;
   const two = (n) => Math.round(n * 100) / 100;
@@ -79,8 +80,8 @@ export function judge(a, b) {
     reason: sharedDays ? `These two campaigns are in the same area on the same days (${sharedDays} days: ${day(from)} to ${day(to)} ${to.slice(0, 4)}).` : `These two campaigns are in the same area, ${gapDays} days apart.`,
     overlap: sharedDays ? { from, to, days: sharedDays } : null,
     match: { sameType: a.type === b.type, exactScore: two(exact), areaLevel: 'District', roughAreaMatch: false, shares: { [a.id]: share(a), [b.id]: share(b) }, notes: [],
-      calculation: `Place 40 x ${shared.length}/${together} = ${two(parts.place)}. ${sharedDays ? `Dates 30 x ${sharedDays}/${all} = ${two(parts.dates)}` : `${gapDays} days apart = ${two(parts.dates)}`}. Type ${parts.type}. In all ${Math.round(exact)}.`,
-      placePoints: two(parts.place), datesPoints: two(parts.dates), typePoints: parts.type, sharedAreas: shared.length, areasTogether: together, sharedDays, daysTogether: all, gapDays, suggestion: ['', a.type === b.type ? 'They are of the same type, so you may like to ask the other team whether you can run them together.' : 'They are of different types, so check whether the same health workers are needed.'] },
+      calculation: `Place 40 x ${shared.length}/${smaller} = ${two(parts.place)}. ${sharedDays ? `Dates 30 x ${sharedDays}/${all} = ${two(parts.dates)}` : `${gapDays} days apart = ${two(parts.dates)}`}. Type ${parts.type}. In all ${Math.round(exact)}.`,
+      placePoints: two(parts.place), datesPoints: two(parts.dates), typePoints: parts.type, sharedAreas: shared.length, areasTogether: together, areasOfSmaller: smaller, sharedDays, daysTogether: all, gapDays, suggestion: ['', a.type === b.type ? 'They are of the same type, so you may like to ask the other team whether you can run them together.' : 'They are of different types, so check whether the same health workers are needed.'] },
   };
 }
 

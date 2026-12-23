@@ -5,8 +5,8 @@
  * the form on the right, with Back, "Step N of 6" and a segmented bar pinned on top and the main button at the bottom.
  * The card is SetupFrame, shared with step 1. DIGIT components (Dropdown, TextInput, Button, Loader) are used as they come.
  *
- * The service keeps the organisation and its type (POST /v1/auth/me, master-data codes). The name, language,
- * country and logo are kept in this browser only (profileStore): the service has no place for them yet.
+ * The service keeps the organisation, its type (master-data codes) and its logo (POST /v1/auth/me). The name,
+ * language and country are kept in this browser only (profileStore): the service has no place for them yet.
  * Then the partner adds their first campaign.
  */
 import { useEffect, useRef, useState } from "react";
@@ -18,7 +18,7 @@ import { ROUTES } from "../../config/routes";
 import { namesOnly } from "../../localization/enDigitLibrary";
 import { currentLanguage, setLanguage, siteLanguages } from "../../localization/language";
 import { calendarApi } from "../../services/calendarApi";
-import { loadProfile, needsSetup, saveProfile } from "./profileStore";
+import { LOGO_MAX_BYTES, loadProfile, needsSetup, saveProfile } from "./profileStore";
 import { authed, getToken, signOut } from "./session";
 import { CountryArt, LanguageArt, LogoArt, NameArt, OrganisationArt } from "./SetupArt";
 import SetupFrame from "./SetupFrame";
@@ -177,10 +177,12 @@ const SetupSteps = ({ me }) => {
           organisationType: answers.organisationType,
         })
       );
-      saveProfile(me.id, { name: answers.name.trim(), language: answers.language, country: answers.country, logo: answers.logo });
+      // The logo is optional: when the service cannot take it, it stays in this browser and Profile can send it again.
+      const withLogo = answers.logo ? await authed((token) => calendarApi.updateMe(token, { logo: answers.logo })).catch(() => null) : null;
+      saveProfile(me.id, { name: answers.name.trim(), language: answers.language, country: answers.country, logo: withLogo ? "" : answers.logo });
       // Leave first, so the page's own guard never sends a finished partner Home instead of to Add Campaign.
       navigate(ROUTES.MY_ADD, { replace: true });
-      queryClient.setQueryData(ME_KEY, res?.User || { ...me, organisation: answers.organisation.trim() });
+      queryClient.setQueryData(ME_KEY, withLogo?.User || res?.User || { ...me, organisation: answers.organisation.trim() });
     } catch (error) {
       if (error?.status === 401) return; // signed out: the next console page asks them to sign in again
       setState("failed");
@@ -216,6 +218,10 @@ const SetupSteps = ({ me }) => {
     if (!file) return;
     if (!LOGO_TYPES.test(file.type)) {
       setLogoError("SHCC_SU_LOGO_WRONG_TYPE");
+      return;
+    }
+    if (file.size > LOGO_MAX_BYTES) {
+      setLogoError("SHCC_CS_LOGO_TOO_BIG");
       return;
     }
     setLogoError("");

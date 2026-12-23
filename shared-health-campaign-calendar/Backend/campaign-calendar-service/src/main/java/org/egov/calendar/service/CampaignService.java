@@ -359,8 +359,8 @@ public class CampaignService {
                 .build()).getClashes();
         StoredCampaign withCount = campaign.toBuilder().boundaryCount(boundaries.size()).build();
         CalendarCampaign api = mapper.toApiNow(withCount);
-        if (partnerLogos != null && campaign.getCreatedBy() != null) {
-            api.setOrganisationLogoUrl(partnerLogos.url(campaign.getCreatedBy()));
+        if (partnerLogos != null) {
+            api.setOrganisationLogoUrl(partnerLogos.urlsOf(List.of(campaign)).get(campaign.getId()));
         }
         return org.egov.calendar.web.models.CampaignDetailResponse.builder()
                 .responseInfo(ResponseInfoFactory.create(null, true))
@@ -401,13 +401,11 @@ public class CampaignService {
         int offset = criteria.getOffset() != null ? criteria.getOffset() : 0;
         List<StoredCampaign> found = repository.search(criteria, limit, offset);
         java.util.Map<UUID, String> logoUrls = partnerLogos == null ? java.util.Map.of()
-                : partnerLogos.urls(found.stream().map(StoredCampaign::getCreatedBy).filter(java.util.Objects::nonNull).toList());
+                : partnerLogos.urlsOf(found);
         List<CalendarCampaign> campaigns = found.stream()
                 .map(c -> {
                     CalendarCampaign api = mapper.toApiNow(c);
-                    if (c.getCreatedBy() != null) {
-                        api.setOrganisationLogoUrl(logoUrls.get(c.getCreatedBy()));
-                    }
+                    api.setOrganisationLogoUrl(logoUrls.get(c.getId()));
                     if (user != null) {
                         api.setAddedByMe(user.id().equals(c.getCreatedBy()));
                     }

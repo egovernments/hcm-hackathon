@@ -111,6 +111,12 @@ test('a message for the other team keeps only confirmed facts; links come from o
   assert.equal(r.answer.links[0].url, 'https://docs.digit.org/health');
   assert.ok(!r.answer.text.includes('evil'));
 });
+test('"add a campaign" leads to the form of the calendar, whichever of the two addresses is set', async () => {
+  const url = async (env) => (await (await run(script('Sign in, then fill the form.\n[link: add-campaign]'), env)).ask('How do I add my campaign?')).answer.links.map((l) => [l.id, l.url]);
+  assert.deepEqual(await url({ CALENDAR_URL: 'https://calendar.test/shared-calendar/' }), [['add-campaign', 'https://calendar.test/shared-calendar/my/add']]);
+  assert.deepEqual(await url({ CALENDAR_URL: 'https://calendar.test', CALENDAR_ADD_URL: 'https://form.test/new' }), [['add-campaign', 'https://form.test/new']]);
+  assert.deepEqual(await url({}), []);
+});
 test('rating with a reason, and the figures for the dashboard', async () => {
   const a = await run(null);
   const { answer } = await a.ask('Which polio campaigns are there?');

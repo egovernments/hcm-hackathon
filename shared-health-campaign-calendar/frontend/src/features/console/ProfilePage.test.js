@@ -2,6 +2,8 @@ import { act, fireEvent, screen } from "@testing-library/react";
 import ProfilePage from "./ProfilePage";
 import { loadProfile } from "./profileStore";
 import { getToken, setToken } from "./session";
+import { ME_KEY } from "./useConsole";
+import { calendarApi } from "../../services/calendarApi";
 import { ME, renderAt } from "../../../tests/features/console/helpers";
 
 const FULL = { ...ME, organisationType: "NGO" };
@@ -51,12 +53,32 @@ describe("ProfilePage", () => {
     expect(detail("SHCC_CS_FIELD_EMAIL")).toHaveTextContent("SHCC_CS_NOT_GIVEN");
   });
 
-  it("keeps a logo in this browser", async () => {
-    open();
+  it("sends the logo to the calendar service", async () => {
+    const User = { ...FULL, logoUrl: "/v1/partners/u1/logo?v=1" };
+    const send = jest.spyOn(calendarApi, "updateMe").mockResolvedValue({ User });
+    const { queryClient } = open();
     expect(screen.getByRole("button", { name: "SHCC_CS_ADD_LOGO" })).toBeInTheDocument();
     await pickLogo(new File(["<svg/>"], "logo.svg", { type: "image/svg+xml" }));
-    expect(loadProfile(ME.id).logo).toMatch(/^data:image\/svg\+xml/);
+    expect(send).toHaveBeenCalledWith("tok", { logo: expect.stringMatching(/^data:image\/svg\+xml/) });
+    expect(queryClient.getQueryData(ME_KEY)).toEqual(User);
+    expect(loadProfile(ME.id).logo).toBe("");
     expect(screen.getByText("SHCC_CS_LOGO_SAVED")).toBeInTheDocument();
+  });
+
+  it("says when the logo was not saved", async () => {
+    const send = jest.spyOn(calendarApi, "updateMe").mockRejectedValue(new Error("down"));
+    open();
+    await pickLogo(new File(["<svg/>"], "logo.svg", { type: "image/svg+xml" }));
+    expect(screen.getByText("SHCC_CS_LOGO_FAILED")).toBeInTheDocument();
+    send.mockClear();
+    await pickLogo(new File([new Uint8Array(512 * 1024 + 1)], "big.png", { type: "image/png" }));
+    expect(send).not.toHaveBeenCalled();
+    expect(screen.getByText("SHCC_CS_LOGO_TOO_BIG")).toBeInTheDocument();
+  });
+
+  it("shows the service's logo before the one kept in this browser", () => {
+    open({ ...FULL, logoUrl: "/v1/partners/u1/logo?v=1" }, { name: "", language: "en", logo: "data:image/png;base64,AAAA" });
+    expect(document.querySelector(".cs-avatar img").getAttribute("src")).toMatch(/\/v1\/partners\/u1\/logo\?v=1$/);
   });
 
   it("shows the logo and offers to change it", () => {

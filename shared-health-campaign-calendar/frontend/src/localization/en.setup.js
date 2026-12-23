@@ -37,7 +37,7 @@ const enSetup = {
   SHCC_SU_COUNTRY_REQUIRED: "Choose a country",
 
   SHCC_SU_LOGO_TITLE: "Add your logo",
-  SHCC_SU_LOGO_LEAD: "Help people recognise your organisation at a glance. For now, your logo is kept in this browser only.",
+  SHCC_SU_LOGO_LEAD: "Help people recognise your organisation at a glance. It shows on your organisation's campaigns, up to 512 KB.",
   SHCC_SU_LOGO: "Logo",
   SHCC_SU_LOGO_UPLOAD: "Upload logo",
   SHCC_SU_LOGO_REPLACE: "Replace logo",

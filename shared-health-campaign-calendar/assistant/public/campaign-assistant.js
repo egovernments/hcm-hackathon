@@ -176,6 +176,14 @@ class CampaignAssistant extends HTMLElement {
   // The room below shrinks as the answer grows.
   settle() { const mine = [...this.log.querySelectorAll('.me')].at(-1); if (this.room?.isConnected && mine) this.room.style.height = `${Math.max(0, this.log.clientHeight - (this.room.offsetTop - mine.offsetTop) - 20)}px`; }
   // The page can listen: ask (a question went out), look (what is being read), answer (done, with the campaigns in it).
+  // A page of the site the chat is on: the site may open it here (it calls preventDefault), so that a person stays signed in. Else a new tab.
+  go(click, url) {
+    if (click.ctrlKey || click.metaKey || click.shiftKey || new URL(url, location.href).origin !== location.origin) return;
+    if (this.dispatchEvent(new CustomEvent('campaign-assistant:go', { detail: { url }, bubbles: true, composed: true, cancelable: true }))) return;
+    click.preventDefault();
+    if (matchMedia(FULL).matches) this.toggle(false);
+  }
+
   tell(detail, what = 'answer') { this.dispatchEvent(new CustomEvent(`campaign-assistant:${what}`, { detail, bubbles: true, composed: true })); }
 
   async restart(focus = true) {
@@ -288,7 +296,7 @@ class CampaignAssistant extends HTMLElement {
     const acts = [];
     const month = about.open && this.getAttribute('shows') !== 'campaigns' && a.views.length === 1 && monthOf(t, a.views[0]);
     if (month) acts.push(el('button', { class: 'link', type: 'button', text: t.seeMonth(month.text), onclick: () => { this.tell({ day: month.day, filter: a.filter }, 'show'); if (matchMedia(FULL).matches) this.toggle(false); } }));
-    acts.push(...a.links.map((l) => el('a', { href: l.url, target: '_blank', rel: 'noopener', text: l.text })));
+    acts.push(...a.links.map((l) => el('a', { href: l.url, target: '_blank', rel: 'noopener', text: t.links[l.id] ?? l.text, onclick: (e) => this.go(e, l.url) })));
     // Nothing found in the calendar or the guide: a person may know.
     if (this.team && !a.from && !a.choices.length && a.fixed !== 'rude') acts.push(el('button', { class: 'link', type: 'button', text: t.reach, onclick: () => this.reachOut() }));
     if (acts.length) part.push(el('div', { class: 'acts' }, acts));

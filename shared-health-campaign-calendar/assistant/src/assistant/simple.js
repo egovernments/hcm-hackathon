@@ -106,6 +106,8 @@ export async function simpleAnswer(question, tools, help, known = {}) {
     const dayText = `${longDay(period.from)} to ${longDay(period.to)}`;
     const near = r.view.after ?? r.view.before;
     const byDays = r.view.checkedBy === 'dates' && !type ? ' This compares only days. Name the kind of campaign to use the calendar’s own check.' : '';
+    const [wait] = r.view.moves ?? [];
+    if (wait) return say(`${dayText} are the days of round ${wait.hit} of a ${wait.type} campaign in ${r.tell.place}. If that team waits, ${count(wait.moved.length, 'round')} ${wait.moved.length === 1 ? 'starts' : 'start'} later.${near ? ` The nearest free dates are ${longDay(near.start)} to ${longDay(near.end)}.` : ''}`, r);
     return say(r.tell.free ? `${dayText} is free in ${r.tell.place}: no overlap with another campaign in this calendar.${byDays}` : `${dayText} overlaps with ${count(r.tell.meets, 'campaign')} in ${r.tell.place}.${near ? ` The nearest free dates are ${longDay(near.start)} to ${longDay(near.end)}.` : ''}`, r);
   }
   if (/\b(changed|changes|moved|what is new|whats new|what s new|new this week|updates)\b/.test(text)) {
