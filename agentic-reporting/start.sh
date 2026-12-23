@@ -6,9 +6,17 @@ set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p state/start; L=$PWD/state/start
 
-for p in 1025 8514 8515 8516 8518 8527 8535; do
-  if (exec 3<>"/dev/tcp/127.0.0.1/$p") 2>/dev/null; then echo "Port $p is already in use. Stop that program first."; exit 1; fi
-done
+while read -r p what; do
+  if (exec 3<>"/dev/tcp/127.0.0.1/$p") 2>/dev/null; then echo "Port $p ($what) is already in use. Stop that program first."; exit 1; fi
+done <<'PORTS'
+1025 test inbox, incoming mail
+8514 export
+8515 links and email
+8516 test inbox, the page
+8518 app
+8527 report writer
+8535 data service
+PORTS
 
 once() {                 # name, command: done once; a second start skips it
   [ -e "$L/$1.done" ] && return
