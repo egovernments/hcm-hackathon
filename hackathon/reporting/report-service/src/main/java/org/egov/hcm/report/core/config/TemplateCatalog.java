@@ -65,7 +65,12 @@ public record TemplateCatalog(
 
     public record CampaignType(
             @JsonProperty(required = true) String code,
-            @JsonProperty(required = true) String labelCode) {
+            @JsonProperty(required = true) String labelCode,
+            List<String> projectTypes) {
+
+        public CampaignType {
+            projectTypes = projectTypes == null ? List.of() : List.copyOf(projectTypes);
+        }
     }
 
     public record ValueOption(
@@ -134,6 +139,8 @@ public record TemplateCatalog(
             Join join,
             @JsonProperty(required = true) String tenantColumn,
             @JsonProperty(required = true) String campaignColumn,
+            String rootColumn,
+            String projectColumn,
             @JsonProperty(required = true) Map<String, List<String>> boundaryColumns,
             @JsonProperty(required = true) Map<String, String> dateFields,
             String cycleField,

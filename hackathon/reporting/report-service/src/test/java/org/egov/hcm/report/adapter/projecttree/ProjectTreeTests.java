@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 
 class ProjectTreeTests {
 
-    private static final ProjectTree TREE = new ProjectTree(new ProjectTree.Tables("stg_project", "stg_project_address", "stg_project_task"));
+    private static final ProjectTree TREE = new ProjectTree(new ProjectTree.Tables("rpt_project", "rpt_project_address"));
 
     @Test
     void givesThePathOfEveryAreaOfOneCampaignInOneTenant() {

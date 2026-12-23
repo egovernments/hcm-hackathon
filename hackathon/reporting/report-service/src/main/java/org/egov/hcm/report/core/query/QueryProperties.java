@@ -8,12 +8,11 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public record QueryProperties(Map<String, String> databaseOverrides, Map<String, String> tables, int maxSlices,
         Coverage coverage) {
 
-    public record Coverage(List<String> deliveredStatuses, String beneficiaryType, String cycleField) {
+    public record Coverage(List<String> deliveredStatuses, String beneficiaryType) {
 
         public Coverage {
-            if (deliveredStatuses == null || deliveredStatuses.isEmpty() || beneficiaryType == null || beneficiaryType.isBlank()
-                    || cycleField == null || !cycleField.matches("[A-Za-z0-9_]+")) {
-                throw new IllegalStateException("report.query.coverage needs delivered-statuses, beneficiary-type and a plain cycle-field");
+            if (deliveredStatuses == null || deliveredStatuses.isEmpty() || beneficiaryType == null || beneficiaryType.isBlank()) {
+                throw new IllegalStateException("report.query.coverage needs delivered-statuses and beneficiary-type");
             }
             deliveredStatuses = List.copyOf(deliveredStatuses);
         }

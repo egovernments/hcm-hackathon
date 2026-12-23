@@ -34,6 +34,10 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ### Report service on Java
 - Chat: sessions and messages. The model proposes in one strict call per step; the server checks scope, works out every figure and audits every turn.
+- The service reads only `unifyhack_workspace` tables. Only campaigns loaded with `ddl/20` are listed.
+- Rows are matched to a campaign by its top project; empty areas are filled from the row's project, or with the campaign's top area.
+- Coverage comes from the child report table; a date range uses the first visit day of each cycle.
+- Platform project types (`MR-DN`, `LLIN`, `AZT`) are read as campaign types, so the SMC, ITN and AZM reports can run.
 - Projects, areas, targets and person details of a campaign can be copied to `unifyhack_workspace` (`ddl/20`, `ddl/21`).
 - Every ClickHouse query is sent read-only, whatever the account may do.
 - A chat session closes when its owner's area or role changes, so answers made under the old scope are no longer shown.

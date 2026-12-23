@@ -173,6 +173,8 @@ public final class TemplateResolver {
         shape(where, "alias", dataset.alias(), ALIAS, errors);
         shape(where, "tenantColumn", dataset.tenantColumn(), COLUMN_REF, errors);
         shape(where, "campaignColumn", dataset.campaignColumn(), COLUMN_REF, errors);
+        shape(where, "rootColumn", dataset.rootColumn(), COLUMN_REF, errors);
+        shape(where, "projectColumn", dataset.projectColumn(), COLUMN_REF, errors);
         shape(where, "cycleField", dataset.cycleField(), COLUMN_REF, errors);
         dataset.dateFields().forEach((key, field) -> shape(where, "dateFields." + key, field, COLUMN_REF, errors));
         dataset.boundaryColumns().forEach((key, fields) -> {

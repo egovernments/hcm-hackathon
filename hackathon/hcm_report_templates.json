@@ -31,9 +31,9 @@
     }
   },
   "campaignTypes": [
-    {"code": "SMC", "labelCode": "HCM_REPORT_CAMPAIGN_TYPE_SMC"},
-    {"code": "ITN", "labelCode": "HCM_REPORT_CAMPAIGN_TYPE_ITN"},
-    {"code": "AZM", "labelCode": "HCM_REPORT_CAMPAIGN_TYPE_AZM"}
+    {"code": "SMC", "labelCode": "HCM_REPORT_CAMPAIGN_TYPE_SMC", "projectTypes": ["MR-DN"]},
+    {"code": "ITN", "labelCode": "HCM_REPORT_CAMPAIGN_TYPE_ITN", "projectTypes": ["LLIN"]},
+    {"code": "AZM", "labelCode": "HCM_REPORT_CAMPAIGN_TYPE_AZM", "projectTypes": ["AZT"]}
   ],
   "valueSets": {
     "yes_no": [{"value": "YES", "labelCode": "HCM_REPORT_VALUE_YES"}, {"value": "NO", "labelCode": "HCM_REPORT_VALUE_NO"}],
@@ -338,6 +338,8 @@
       "builder": "household_coverage",
       "tenantColumn": "tenant_id",
       "campaignColumn": "campaign_number",
+      "rootColumn": "root_project_id",
+      "projectColumn": "project_id",
       "boundaryColumns": {
         "boundary": [
           "level_one_code",
@@ -367,6 +369,8 @@
       "source": "unifyhack_workspace.rpt_combined_child_report",
       "tenantColumn": "tenant_id",
       "campaignColumn": "campaign_number",
+      "rootColumn": "root_project_id",
+      "projectColumn": "project_id",
       "boundaryColumns": {
         "boundary": [
           "level_one_code",
@@ -428,6 +432,8 @@
       "source": "unifyhack_workspace.rpt_household_registration",
       "tenantColumn": "r.tenant_id",
       "campaignColumn": "r.campaign_number",
+      "rootColumn": "r.root_project_id",
+      "projectColumn": "r.project_id",
       "alias": "r",
       "join": {"source": "unifyhack_workspace.rpt_household_distribution", "alias": "d", "on": ["tenant_id", "campaign_number", "household_ref"]},
       "boundaryColumns": {
@@ -530,6 +536,8 @@
       "source": "unifyhack_workspace.rpt_stock_movements",
       "tenantColumn": "tenant_id",
       "campaignColumn": "campaign_number",
+      "rootColumn": "root_project_id",
+      "projectColumn": "project_id",
       "boundaryColumns": {
         "boundary": [
           "level_one_code",
@@ -571,6 +579,7 @@
       "source": "unifyhack_workspace.rpt_stock_holder_totals",
       "tenantColumn": "tenant_id",
       "campaignColumn": "campaign_number",
+      "rootColumn": "root_project_id",
       "boundaryColumns": {
         "boundary": [
           "level_one_code",
@@ -641,6 +650,7 @@
       "source": "unifyhack_workspace.rpt_user_daily_activity",
       "tenantColumn": "tenant_id",
       "campaignColumn": "campaign_number",
+      "rootColumn": "root_project_id",
       "boundaryColumns": {
         "boundary": [
           "level_one_code",
@@ -676,6 +686,7 @@
       "source": "unifyhack_workspace.rpt_user_sync_status",
       "tenantColumn": "tenant_id",
       "campaignColumn": "campaign_number",
+      "rootColumn": "root_project_id",
       "boundaryColumns": {
         "boundary": [
           "level_one_code",
@@ -716,6 +727,7 @@
       "builder": "registration_anomalies",
       "tenantColumn": "tenant_id",
       "campaignColumn": "campaign_number",
+      "rootColumn": "root_project_id",
       "boundaryColumns": {"boundary": ["level_one_code", "level_two_code", "level_three_code", "level_four_code", "level_five_code", "level_six_code"]},
       "dateFields": {"registration": "minute"},
       "defaultSort": [{"key": "cluster_pct", "dir": "desc"}],

@@ -26,16 +26,15 @@ final class QueryFixture {
     static final ConfigPort CONFIG = new ConfigFileAdapter("../../hcm_report_templates.json", "config/role-mapping.json",
             "config/limits.json", "config/boundary-hierarchy.json");
     static final ClickHouseAnalyticsStore STORE = AnalyticsTestStore.store(Duration.ofSeconds(20), 10_000);
-    static final ProjectTree TREE = new ProjectTree(new ProjectTree.Tables("stg_project", "stg_project_address", "stg_project_task"));
+    static final ProjectTree TREE = new ProjectTree(new ProjectTree.Tables("rpt_project", "rpt_project_address"));
     static final ScopeResolver SCOPES = new ScopeResolver(new ProjectTreeScope(TestPlatformDb.directory(TestPlatformDb.url()),
             STORE, CONFIG, TREE), CONFIG, Duration.ZERO, Duration.ZERO, 100, Duration.ofSeconds(30));
     static final SpecResolver SPECS = new SpecResolver(CONFIG, SCOPES, "UTC");
-    static final Map<String, String> TABLES = Map.of("individual", "analytics.stg_individual",
-            "coverage-targets", "analytics.stg_project_target", "coverage-reached", "analytics.stg_project_task",
-            "coverage-resources", "analytics.stg_task_resource",
+    static final Map<String, String> TABLES = Map.of("individual", "unifyhack_workspace.rpt_individual",
+            "coverage-targets", "unifyhack_workspace.rpt_project_target", "coverage-reached", "unifyhack_workspace.rpt_combined_child_report",
             "household-distribution", "unifyhack_workspace.rpt_household_distribution",
             "registration-cells", "unifyhack_workspace.rpt_registration_location_cells");
-    static final QueryProperties.Coverage COVERAGE = new QueryProperties.Coverage(List.of("ADMINISTRATION_SUCCESS"), "INDIVIDUAL", "cycleIndex");
+    static final QueryProperties.Coverage COVERAGE = new QueryProperties.Coverage(List.of("ADMINISTRATION_SUCCESS"), "INDIVIDUAL");
     static final QueryBuilder BUILDER = new QueryBuilder(CONFIG, new QueryProperties(
             Map.of("unifyhack_workspace", "default", "analytics", "default"), TABLES, 200, COVERAGE), TREE);
     static final JsonMapper JSON = JsonMapper.builder().build();

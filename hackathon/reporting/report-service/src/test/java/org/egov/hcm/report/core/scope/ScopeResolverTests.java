@@ -28,7 +28,7 @@ class ScopeResolverTests {
             "config/limits.json", "config/boundary-hierarchy.json");
     static final ProjectTreeScope PORT = new ProjectTreeScope(TestPlatformDb.directory(TestPlatformDb.url()),
             AnalyticsTestStore.store(Duration.ofSeconds(10), 1000), CONFIG,
-            new ProjectTree(new ProjectTree.Tables("stg_project", "stg_project_address", "stg_project_task")));
+            new ProjectTree(new ProjectTree.Tables("rpt_project", "rpt_project_address")));
     static final ScopeResolver RESOLVER = new ScopeResolver(PORT, CONFIG, Duration.ZERO, Duration.ZERO, 100, Duration.ofSeconds(30));
 
     static ResolvedScope resolve(String user, String... roles) {
@@ -138,7 +138,7 @@ class ScopeResolverTests {
         assertCode(() -> resolve(TestPlatformDb.INACTIVE_USER, NATIONAL_ROLE), ErrorCode.SCOPE_DENIED);
         assertCode(() -> resolve(TestPlatformDb.ELSEWHERE_USER, DISTRICT_ROLE), ErrorCode.SCOPE_DENIED);
         assertCode(() -> resolve(TestPlatformDb.TOP_USER), ErrorCode.SCOPE_DENIED);
-        for (String campaign : List.of("s0", "ne0", "n1", "unknown")) {
+        for (String campaign : List.of("s0", "n1", "unknown")) {
             assertCode(() -> RESOLVER.resolve(new Identity(TestPlatformDb.TOP_USER, "north", List.of(NATIONAL_ROLE)), campaign),
                     ErrorCode.SCOPE_DENIED);
         }
@@ -150,7 +150,7 @@ class ScopeResolverTests {
 
     @Test
     void contextsAreTheCoveredCampaigns() {
-        assertThat(RESOLVER.contexts(new Identity(TestPlatformDb.TOP_USER, "north", List.of(NATIONAL_ROLE)))).containsExactly("n0", "m0");
+        assertThat(RESOLVER.contexts(new Identity(TestPlatformDb.TOP_USER, "north", List.of(NATIONAL_ROLE)))).containsExactly("n0", "m0", "ne0");
         assertThat(RESOLVER.contexts(new Identity(TestPlatformDb.DISTRICT_USER, "north", List.of(DISTRICT_ROLE)))).containsExactly("n0");
     }
 }

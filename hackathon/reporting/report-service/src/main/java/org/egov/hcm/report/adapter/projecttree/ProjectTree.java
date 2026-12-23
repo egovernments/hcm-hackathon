@@ -15,8 +15,7 @@ public class ProjectTree {
 
     @Validated
     @ConfigurationProperties("report.tree")
-    public record Tables(@NotNull @Pattern(regexp = NAME) String project, @NotNull @Pattern(regexp = NAME) String address,
-            @NotNull @Pattern(regexp = NAME) String task) {
+    public record Tables(@NotNull @Pattern(regexp = NAME) String project, @NotNull @Pattern(regexp = NAME) String address) {
     }
 
     private final Tables tables;

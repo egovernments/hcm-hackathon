@@ -200,7 +200,8 @@ The service reads the analytics store (ClickHouse) through `AnalyticsStorePort`.
 
 | Property | Environment variable | Default |
 |---|---|---|
-| `report.localization.table` | `REPORT_LOCALIZATION_TABLE` | `boundary_hierarchy_localization_dim` |
+| `report.tree.project`, `report.tree.address` | `REPORT_TREE_PROJECT_TABLE`, `REPORT_TREE_ADDRESS_TABLE` | `rpt_project`, `rpt_project_address`: the campaigns a user sees and their areas. Load a campaign with `ddl/20` |
+| `report.localization.table` | `REPORT_LOCALIZATION_TABLE` | `rpt_boundary_label` |
 | `report.localization.default-locale` | `REPORT_LOCALIZATION_DEFAULT_LOCALE` | `en_IN`, used when a request names none |
 | `report.localization.batch-size` | `REPORT_LOCALIZATION_BATCH_SIZE` | `1000` codes per query |
 
@@ -330,13 +331,11 @@ Postgres holds the user-owned state. Flyway applies `src/main/resources/db/migra
 | `report.query.default-timezone` | `REPORT_QUERY_DEFAULT_TIMEZONE` | `UTC`, used when neither the request nor the template names an IANA timezone (`USER` in the templates) |
 | `report.query.max-slices` | `REPORT_QUERY_MAX_SLICES` | `200`, most values a sheet may be split or pivoted into; a spec above it is refused as `INVALID_SPEC` |
 | `report.query.database-overrides.<name>` | none | Database name to read instead of `<name>` in dataset sources, for a deployment whose workspace database differs. Both names must be plain identifiers |
-| `report.query.tables.individual` | `REPORT_QUERY_TABLES_INDIVIDUAL` | `analytics.stg_individual`, the table the `individual.*` lookups read |
-| `report.query.tables.coverage-targets` | `REPORT_QUERY_TABLES_COVERAGE_TARGETS` | `analytics.stg_project_target`, targets per project for the `coverage` builder |
-| `report.query.tables.coverage-reached` | `REPORT_QUERY_TABLES_COVERAGE_REACHED` | `analytics.stg_project_task`, deliveries per project for the `coverage` builder |
-| `report.query.tables.coverage-resources` | `REPORT_QUERY_TABLES_COVERAGE_RESOURCES` | `analytics.stg_task_resource`, resources used per delivery for the `coverage` builder |
+| `report.query.tables.individual` | `REPORT_QUERY_TABLES_INDIVIDUAL` | `unifyhack_workspace.rpt_individual`, the table the `individual.*` lookups read |
+| `report.query.tables.coverage-targets` | `REPORT_QUERY_TABLES_COVERAGE_TARGETS` | `unifyhack_workspace.rpt_project_target`, targets per project for the `coverage` builder |
+| `report.query.tables.coverage-reached` | `REPORT_QUERY_TABLES_COVERAGE_REACHED` | `unifyhack_workspace.rpt_combined_child_report`, one row per child and cycle for the `coverage` builder |
 | `report.query.coverage.delivered-statuses` | `REPORT_QUERY_COVERAGE_DELIVERED_STATUSES` | `ADMINISTRATION_SUCCESS`, comma-separated task statuses that count as reached |
 | `report.query.coverage.beneficiary-type` | `REPORT_QUERY_COVERAGE_BENEFICIARY_TYPE` | `INDIVIDUAL`, the target rows that count |
-| `report.query.coverage.cycle-field` | `REPORT_QUERY_COVERAGE_CYCLE_FIELD` | `cycleIndex`, the key in the task's details that holds the cycle number |
 | `report.query.tables.household-distribution` | `REPORT_QUERY_TABLES_HOUSEHOLD_DISTRIBUTION` | `unifyhack_workspace.rpt_household_distribution`, deliveries for the `household_coverage` builder |
 | `report.query.tables.registration-cells` | `REPORT_QUERY_TABLES_REGISTRATION_CELLS` | `unifyhack_workspace.rpt_registration_location_cells`, location squares for the `registration_anomalies` builder |
 
