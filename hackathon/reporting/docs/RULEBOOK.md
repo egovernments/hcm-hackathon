@@ -89,7 +89,7 @@ A rule here wins over older text in `../plan.md` and `../plan/`.
 | T-2 | Each row of the failure table in DESIGN.md section 13 has a test that forces it. |
 | T-3 | Scope has a matrix test: national user, each district user, and a request for another district. |
 | T-4 | A test never needs a live platform service or real data. |
-| T-5 | The contract is linted and the mock is checked in CI. |
+| T-5 | The contract is linted and the mock is checked locally in Docker before every push (`mocks/README.md`). |
 
 ## 8. Git
 

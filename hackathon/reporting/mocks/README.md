@@ -57,4 +57,4 @@ curl -s -X POST http://localhost:4010/reports/_preview \
 - Contract only: `python3 hackathon/reporting/mocks/check_mock.py --static`
 - Live mock: `python3 hackathon/reporting/mocks/check_mock.py --wait`
 - Needs `pip install pyyaml`. Exit code is non-zero on any failure.
-- CI runs both on every change (`contract` job).
+- Not in CI: run both before every push.
