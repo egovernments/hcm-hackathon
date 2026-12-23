@@ -15,6 +15,7 @@ export const keys = {
   flags: (filters) => ["flags", filters],
   flag: (id) => ["flag", String(id)],
   activity: (id) => ["activity", String(id)],
+  wording: (id, measured) => ["wording", String(id), measured],
   summary: ["summary"],
   areas: ["areas"],
   replay: ["replay"],
@@ -119,6 +120,16 @@ export function useFlagList(filters) {
 }
 
 export const useFlag = (id) => useQuery({ queryKey: keys.flag(id), queryFn: () => S.flag(id), enabled: id != null });
+/** Claude's words for a flag, or the rule's own. An extra: while it loads, or if it fails, the card shows the rule's sentence. */
+export const useWording = (flag) =>
+  useQuery({
+    queryKey: keys.wording(flag.id, flag.measured),
+    queryFn: () => S.wording(flag.id),
+    enabled: !USE_MOCK,
+    staleTime: Infinity,
+    retry: false,
+  });
+
 export const useActivity = (id) => useQuery({ queryKey: keys.activity(id), queryFn: () => S.activity(id), enabled: id != null });
 export const useSummary = () => useQuery({ queryKey: keys.summary, queryFn: S.summary });
 export const useAreas = () => useQuery({ queryKey: keys.areas, queryFn: optional(S.areas), staleTime: Infinity });
