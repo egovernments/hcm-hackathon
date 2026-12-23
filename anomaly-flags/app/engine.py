@@ -7,6 +7,7 @@ from collections import defaultdict
 from . import config as C
 from .db import Db, jd, jl
 from .geo import haversine_m
+from .records import is_number, unreadable_stock, usable_events
 
 log = logging.getLogger("anomaly.engine")
 ACTIVE = ("OPEN", "IN_REVIEW")
@@ -22,11 +23,15 @@ def _pt(e):
     return {"id": e["id"], "ts": e["ts"], "lat": e["lat"], "lon": e["lon"]}
 
 
+def _events(db, ctx, sql, args=()):
+    return usable_events(db.all(sql, args), ctx["workers"], ctx["issues"])
+
+
 # ----------------------------------------------------------------- checks
 def check_odd_hours(db, p, now, ctx):
     lo, hi = C.local_minutes(C.hhmm_to_ts(p["day_start"])), C.local_minutes(C.hhmm_to_ts(p["day_end"]))
     by = defaultdict(list)
-    for e in db.all("SELECT * FROM events WHERE kind='DELIVERY' ORDER BY ts"):
+    for e in _events(db, ctx, "SELECT * FROM events WHERE kind='DELIVERY' ORDER BY ts"):
         m = C.local_minutes(e["ts"])
         if m < lo or m >= hi:
             by[e["worker_id"]].append(e)
@@ -39,7 +44,7 @@ def check_odd_hours(db, p, now, ctx):
 
 def check_rate(db, p, now, ctx):
     buckets = defaultdict(list)
-    for e in db.all("SELECT * FROM events WHERE kind='DELIVERY' ORDER BY ts"):
+    for e in _events(db, ctx, "SELECT * FROM events WHERE kind='DELIVERY' ORDER BY ts"):
         buckets[(e["worker_id"], int(e["ts"] // 60))].append(e)
     blocks = {}
     for (w, minute), es in buckets.items():
@@ -56,7 +61,9 @@ def check_rate(db, p, now, ctx):
 
 def check_geofence(db, p, now, ctx):
     by = defaultdict(list)
-    for e in db.all("SELECT * FROM events WHERE kind='DELIVERY' AND lat IS NOT NULL ORDER BY ts"):
+    for e in _events(db, ctx, "SELECT * FROM events WHERE kind='DELIVERY' ORDER BY ts"):
+        if e["lat"] is None:
+            continue
         a = ctx["workers"][e["worker_id"]]
         d = haversine_m(e["lat"], e["lon"], a["area_lat"], a["area_lon"])
         if d > a["area_radius_m"] * p["radius_factor"]:
@@ -78,7 +85,10 @@ def check_duplicate(db, p, now, ctx):
                   "AND beneficiary_id IN (SELECT beneficiary_id FROM events WHERE kind='DELIVERY' "
                   "AND status='ADMINISTRATION_SUCCESS' GROUP BY beneficiary_id, cycle HAVING count(*)>1) ORDER BY ts")
     by = defaultdict(list)
-    for e in rows:
+    for e in usable_events(rows, ctx["workers"], ctx["issues"]):
+        if not str(e["beneficiary_id"]).strip():          # an empty ID does not identify the same child twice
+            ctx["issues"].add((e["id"], "missing beneficiary ID; not compared"))
+            continue
         by[(e["beneficiary_id"], e["cycle"])].append(e)
     for (b, cyc), es in by.items():
         # The query returns every cycle of a beneficiary with a duplicate in any one, so judge each cycle on its own rows.
@@ -97,8 +107,17 @@ def check_duplicate(db, p, now, ctx):
 
 
 def check_load(db, p, now, ctx):
-    for r in db.all("SELECT worker_id w, ts FROM events WHERE kind='LOAD_RETURNED'"):
+    for r in db.all("SELECT worker_id w, ts, id FROM events WHERE kind='LOAD_RETURNED'"):
         w = r["w"]
+        if w not in ctx["workers"] or not is_number(r["ts"]):
+            ctx["issues"].add((r["id"], "stock return with unknown worker or invalid timestamp; not evaluated"))
+            continue
+        bad = [e for e in db.all("SELECT id, kind, qty, status FROM events WHERE worker_id=? AND kind IN "
+                                 "('LOAD_ISSUED','LOAD_RETURNED','DELIVERY')", (w,)) if unreadable_stock(e)]
+        if bad:                                           # a balance computed around it could accuse the wrong way
+            ctx["issues"].update((e["id"], "unreadable stock quantity or status; load check withheld for its worker") for e in bad)
+            ctx["undetermined"].add(("LOAD_MISMATCH", w))
+            continue
         issued = db.one("SELECT COALESCE(SUM(qty),0) s FROM events WHERE worker_id=? AND kind='LOAD_ISSUED'", (w,))["s"]
         deliv = db.one("SELECT COALESCE(SUM(qty),0) s FROM events WHERE worker_id=? AND kind='DELIVERY' "
                        "AND status='ADMINISTRATION_SUCCESS'", (w,))["s"]
@@ -115,7 +134,8 @@ def check_load(db, p, now, ctx):
 
 
 def _sync_gaps(db, w, now, max_gap_s):
-    syncs = [r["ts"] for r in db.all("SELECT ts FROM events WHERE worker_id=? AND kind='SYNC' ORDER BY ts", (w,))]
+    syncs = [r["ts"] for r in db.all("SELECT ts FROM events WHERE worker_id=? AND kind='SYNC' ORDER BY ts", (w,))
+             if is_number(r["ts"])]
     pts = [C.SHIFT_START] + syncs
     end = min(now, C.SHIFT_END)
     gaps = []
@@ -130,11 +150,21 @@ def _sync_gaps(db, w, now, max_gap_s):
 def check_sync(db, p, now, ctx):
     gs = p["max_gap_minutes"] * 60
     for w, a in ctx["workers"].items():
+        unreadable = [r for r in db.all("SELECT id, ts, received_ts FROM events WHERE worker_id=? AND kind='SYNC'", (w,))
+                      if not is_number(r["ts"])]
+        ctx["issues"].update((r["id"], "sync with invalid timestamp; gaps around its arrival are not claimed") for r in unreadable)
         for start, resumed in _sync_gaps(db, w, now, gs):
             ev_ts = start + gs
             if ev_ts > now:
                 continue
-            last = db.one("SELECT lat, lon FROM events WHERE worker_id=? AND kind='GPS' AND ts<=? ORDER BY ts DESC LIMIT 1", (w, start))
+            stop = resumed if resumed is not None else now
+            # The record's own time is unknown, but the server did hear from the device when it arrived.
+            if any(not is_number(r["received_ts"]) or start < r["received_ts"] <= stop for r in unreadable):
+                ctx["undetermined"].add(("DOWN_SYNC", w))
+                continue
+            last = db.one("SELECT lat, lon FROM events WHERE worker_id=? AND kind='GPS' AND ts<=? "
+                          "AND typeof(lat) IN ('real','integer') AND typeof(lon) IN ('real','integer') "
+                          "AND lat BETWEEN -90 AND 90 AND lon BETWEEN -180 AND 180 ORDER BY ts DESC LIMIT 1", (w, start))
             yield dict(key=f"SYNC:{w}:{int(start)}", worker=w, event_ts=ev_ts,
                        lat=(last or {}).get("lat") or a["area_lat"], lon=(last or {}).get("lon") or a["area_lon"],
                        title=f"No sync since {_ist_hm(start)} (limit {p['max_gap_minutes']} min)",
@@ -159,6 +189,13 @@ def check_coverage(db, p, now, ctx):
                              "AND ts<=? AND household_id IN (SELECT id FROM households WHERE worker_id=?)", (w, cts, w))["n"]
             pct = 100.0 * visited / a["households_assigned"]
             if pct < cp["min_pct"]:
+                # visits that cannot be placed in time or at a household could have closed the gap: then do not claim one
+                lost = [r for r in db.all("SELECT id, ts, household_id FROM events WHERE worker_id=? AND kind='DELIVERY'", (w,))
+                        if not is_number(r["ts"]) or (r["ts"] <= cts and not r["household_id"])]
+                ctx["issues"].update((r["id"], "delivery without usable time or household; not counted as a visit") for r in lost)
+                if 100.0 * (visited + len(lost)) / a["households_assigned"] >= cp["min_pct"]:
+                    ctx["undetermined"].add(("COVERAGE_GAP", w))
+                    continue
                 yield dict(key=f"GAP:{w}:{cp['at']}", worker=w, event_ts=cts, lat=a["area_lat"], lon=a["area_lon"],
                            title=f"{pct:.0f}% of assigned households visited by {cp['at']} (expected at least {cp['min_pct']}%)",
                            evidence={"checkpoint": cp["at"], "visited": visited, "assigned": a["households_assigned"],
@@ -182,6 +219,7 @@ class Engine:
         # Optional callback(flag_id) run after a flag is stored and its alerts are sent. It must be quick (it runs inside
         # detection); any error it raises is logged and ignored so it can never block detection or notification.
         self.on_flag_created = on_flag_created
+        self._reported = set()      # bad-record diagnostics already logged, so a replay tick does not repeat them
 
     def rules(self):
         out = {}
@@ -193,13 +231,14 @@ class Engine:
     def _ctx(self):
         workers = {w["id"]: w for w in self.db.all("SELECT * FROM workers")}
         teams = {t["id"]: t for t in self.db.all("SELECT * FROM teams")}
-        return {"workers": workers, "teams": teams, "rules": self.rules()}
+        return {"workers": workers, "teams": teams, "rules": self.rules(), "issues": set(), "undetermined": set()}
 
     def audit(self, flag_id, now, actor, role, action, frm=None, to=None, note=None):
         self.db.run("INSERT INTO audit(flag_id,ts_sim,ts_wall,actor,actor_role,action,from_status,to_status,note) VALUES(?,?,?,?,?,?,?,?,?)",
                     (flag_id, now, time.time(), actor, role, action, frm, to, note))
 
     def evaluate(self, now, rule_ids=None, reconcile=False):
+        self._alert("retry")
         ctx = self._ctx()
         res = {"created": 0, "updated": 0, "superseded": 0}
         for rid, rule in ctx["rules"].items():
@@ -213,22 +252,55 @@ class Engine:
                     if out:
                         res[out] += 1
             if reconcile:
-                for f in self.db.all("SELECT id, dedupe_key, status FROM flags WHERE rule_id=? AND status IN ('OPEN','IN_REVIEW')", (rid,)):
-                    if f["dedupe_key"] not in keys:
-                        self.db.run("UPDATE flags SET status='SUPERSEDED', closed_sim=?, closed_wall=? WHERE id=?", (now, time.time(), f["id"]))
-                        self.audit(f["id"], now, "system", "system", "SUPERSEDED", f["status"], "SUPERSEDED",
-                                   f"Rule {rid} configuration changed (v{rule['version']}); condition no longer met. Not counted as a dismissal.")
+                for f in self.db.all("SELECT id, dedupe_key, status, worker_id FROM flags WHERE rule_id=? AND status IN ('OPEN','IN_REVIEW')", (rid,)):
+                    # a check that could not be made is not a condition that is "no longer met"
+                    if f["dedupe_key"] not in keys and (rid, f["worker_id"]) not in ctx["undetermined"]:
+                        with self.db.transaction():
+                            cur = self.db.run("UPDATE flags SET status='SUPERSEDED', closed_sim=?, closed_wall=? WHERE id=? AND status=?",
+                                              (now, time.time(), f["id"], f["status"]))
+                            if cur.rowcount != 1:          # a supervisor moved it in the meantime
+                                continue
+                            self.audit(f["id"], now, "system", "system", "SUPERSEDED", f["status"], "SUPERSEDED",
+                                       f"Rule {rid} configuration changed (v{rule['version']}); condition no longer met. Not counted as a dismissal.")
                         res["superseded"] += 1
+        self._report(ctx["issues"])
         return res
 
+    def _report(self, issues):
+        new = sorted(issues - self._reported, key=str)
+        if new:
+            self._reported.update(new)
+            log.warning("%d bad event record(s): %s", len(new), "; ".join(f"id={i} {why}" for i, why in new[:20])
+                        + (f"; and {len(new) - 20} more" if len(new) > 20 else ""))
+
+    def _alert(self, method, *args):
+        """Alerting can never stop detection. What was not sent stays in the outbox and is retried."""
+        if self.notifier:
+            try:
+                getattr(self.notifier, method)(*args)
+            except Exception:
+                log.exception("notifier %s failed; flags are unaffected", method)
+
     def _upsert(self, rule, c, now, ctx):
+        with self.db.transaction():          # a new flag, its creation record and its queued alerts exist together or not at all
+            out, fid = self._store(rule, c, now, ctx)
+        if out == "created":
+            self._alert("send_flag", fid)
+            if self.on_flag_created:
+                try:
+                    self.on_flag_created(fid)
+                except Exception:
+                    log.exception("on_flag_created hook failed for flag %s; flag creation is unaffected", fid)
+        return out
+
+    def _store(self, rule, c, now, ctx):
         row = self.db.one("SELECT id, status, evidence FROM flags WHERE dedupe_key=?", (c["key"],))
         ev = jd(c["evidence"])
         if row:
             if row["status"] in ACTIVE and row["evidence"] != ev:
                 self.db.run("UPDATE flags SET evidence=?, title=? WHERE id=?", (ev, c["title"], row["id"]))
-                return "updated"
-            return None
+                return "updated", row["id"]
+            return None, row["id"]
         w = ctx["workers"][c["worker"]]
         sup = ctx["teams"][w["team_id"]]["supervisor_id"]
         msg = (f"Signal to check - not a finding about the worker. {rule['name']}: {c['title']}. "
@@ -242,10 +314,5 @@ class Engine:
         self.audit(fid, now, "system", "system", "CREATED", None, "OPEN",
                    f"Rule {rule['id']} v{rule['version']} ({rule['severity']}) matched; routed to {sup}.")
         if self.notifier:
-            self.notifier.notify(fid, rule, sup, now)
-        if self.on_flag_created:
-            try:
-                self.on_flag_created(fid)
-            except Exception:
-                log.exception("on_flag_created hook failed for flag %s; flag creation is unaffected", fid)
-        return "created"
+            self.notifier.queue(fid, rule, sup, now)
+        return "created", fid

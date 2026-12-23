@@ -56,6 +56,7 @@ INVESTIGATION_QUEUE_MAX = int(os.environ.get("INVESTIGATION_QUEUE_MAX", "1000"))
 DEFAULT_SPEED = float(os.environ.get("REPLAY_SPEED", "150"))  # sim seconds per wall second
 PUBLIC_BASE_URL = os.environ.get("PUBLIC_BASE_URL", "")
 ALERT_WEBHOOK_URL = os.environ.get("ALERT_WEBHOOK_URL", "")  # optional: Slack/Telegram/n8n bridge
+NOTIFY_RETRY_SECONDS = int(os.environ.get("NOTIFY_RETRY_SECONDS", "60"))   # minimum wait before an unsent alert is retried
 SMTP_HOST = os.environ.get("SMTP_HOST", "")
 SMTP_PORT = int(os.environ.get("SMTP_PORT", "587"))
 SMTP_USER = os.environ.get("SMTP_USER", "")

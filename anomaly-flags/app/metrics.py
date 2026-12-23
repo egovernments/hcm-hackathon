@@ -1,7 +1,9 @@
 """The three headline metrics plus accuracy against planted anomalies. All computed from data in the DB."""
+import re
 import statistics as st
 
 from . import config as C
+from .visibility import team_worker_ids
 
 
 def _med(xs):
@@ -19,6 +21,10 @@ def compute(db, now, team_ids=None):
         ph = ",".join("?" * len(team_ids))
         flags = db.all(f"SELECT * FROM flags WHERE status!='SUPERSEDED' AND team_id IN ({ph})", list(team_ids))
         planted = db.all(f"SELECT p.* FROM planted p JOIN workers w ON w.id=p.worker_id WHERE w.team_id IN ({ph})", list(team_ids))
+    if team_ids:                                  # a planted label can name a worker of a team the caller may not see
+        mine = team_worker_ids(db, team_ids)
+        planted = [p if set(re.findall(r"W-\d+", p["label"])) <= mine else {**p, "label": "match involving another team"}
+                   for p in planted]
     e2f = [(f["flagged_sim"] - f["event_ts"]) / 60 for f in flags]
     done = [f for f in flags if f["status"] in ("CLOSED", "DISMISSED") and f["closed_sim"]]
     f2c_sim = [(f["closed_sim"] - f["flagged_sim"]) / 60 for f in done]

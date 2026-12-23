@@ -155,6 +155,10 @@ been performed.
 channel is also POSTed as JSON to `ALERT_WEBHOOK_URL` if set - point it at a Slack/Telegram/WhatsApp-gateway
 bridge. Otherwise sms/whatsapp are stored in the outbox with status `simulated`.
 
+An alert is queued as `pending` together with its flag. One left `pending` or `failed` is retried no sooner than
+`NOTIFY_RETRY_SECONDS` (default 60) while the flag is OPEN or IN_REVIEW and the replay is running. Delivery is at-least-once:
+a gateway that accepts a message and then times out can receive it again.
+
 ## Measuring honestly
 - *Event -> flag* starts at the phone-clock time of the event (or, for absence rules like DOWN_SYNC, the moment
   the threshold is crossed) and ends when the server first flags it. Offline-first sync delay is therefore

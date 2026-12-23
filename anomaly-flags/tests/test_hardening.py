@@ -2,6 +2,7 @@
 rule-parameter validation, alert-channel safety, response headers, and the page's third-party resources."""
 import math
 import re
+import sqlite3
 import subprocess
 import sys
 import time
@@ -95,8 +96,8 @@ def test_making_room_never_evicts_the_entries_that_are_being_updated(limiter, mo
 
 
 # ---------------------------------------------------------------------------------------------- atomic transitions
-def _db_with_flag(status="OPEN"):
-    db = Db(":memory:")
+def _db_with_flag(status="OPEN", path=":memory:"):
+    db = Db(str(path))
     db.run("INSERT INTO flags(id,rule_id,worker_id,team_id,supervisor_id,severity,status,title,evidence,dedupe_key) "
            "VALUES(1,'RATE','W-01','T-N','S-1','HIGH',?,'t','{}','k1')", (status,))
     return db
@@ -105,14 +106,22 @@ def _db_with_flag(status="OPEN"):
 SUP = {"id": "S-1", "role": "supervisor"}
 
 
-def test_a_transition_that_loses_a_race_is_refused_and_leaves_no_audit_row():
-    db = _db_with_flag("OPEN")
+def _commit_elsewhere(path, sql):
+    """A competing writer: its own connection and its own committed transaction, so our rollback cannot undo it."""
+    other = sqlite3.connect(str(path))
+    with other:
+        other.execute(sql)
+    other.close()
+
+
+def test_a_transition_that_loses_a_race_is_refused_and_leaves_no_audit_row(tmp_path):
+    db = _db_with_flag("OPEN", tmp_path / "race.db")
     orig, state = db.run, {"raced": False}
 
     def run(sql, args=()):
         if not state["raced"] and sql.startswith("UPDATE flags SET status"):
             state["raced"] = True                           # another request wins between our read and our write
-            orig("UPDATE flags SET status='DISMISSED' WHERE id=1")
+            _commit_elsewhere(tmp_path / "race.db", "UPDATE flags SET status='DISMISSED' WHERE id=1")
         return orig(sql, args)
     db.run = run
     with pytest.raises(workflow.WorkflowError) as e:
@@ -122,14 +131,14 @@ def test_a_transition_that_loses_a_race_is_refused_and_leaves_no_audit_row():
     assert db.one("SELECT COUNT(*) n FROM audit")["n"] == 0
 
 
-def test_a_dismissal_that_loses_a_race_writes_no_dismissal_and_no_audit_row():
-    db = _db_with_flag("OPEN")
+def test_a_dismissal_that_loses_a_race_writes_no_dismissal_and_no_audit_row(tmp_path):
+    db = _db_with_flag("OPEN", tmp_path / "race.db")
     orig, state = db.run, {"raced": False}
 
     def run(sql, args=()):
         if not state["raced"] and sql.startswith("UPDATE flags SET status"):
             state["raced"] = True
-            orig("UPDATE flags SET status='IN_REVIEW' WHERE id=1")       # someone else moved it on first
+            _commit_elsewhere(tmp_path / "race.db", "UPDATE flags SET status='IN_REVIEW' WHERE id=1")     # someone moved it first
         return orig(sql, args)
     db.run = run
     with pytest.raises(workflow.WorkflowError) as e:

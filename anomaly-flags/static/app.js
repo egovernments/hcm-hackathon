@@ -139,9 +139,10 @@ async function openFlag(id) {
 function closeDrawer() { openId = null; stopInvestigationTimers(); inv.flagId = null; $("#drawer").hidden = true; detailLayer && detailLayer.clearLayers(); history.replaceState(null, "", location.pathname); }
 
 function evidenceKV(ev) {
-  const skip = new Set(["points", "centre", "deliveries"]);
+  const skip = new Set(["points", "centre", "deliveries", "cross_team_match"]);
   let rows = Object.entries(ev).filter(([k]) => !skip.has(k)).map(([k, v]) => `<dt>${esc(k.replace(/_/g, " "))}</dt><dd>${esc(Array.isArray(v) ? v.join(", ") : v)}</dd>`);
   if (ev.deliveries) rows.push(`<dt>deliveries</dt><dd>${ev.deliveries.map((x) => `${esc(x.worker)} at ${esc(x.time)} (${esc(x.household)})`).join("<br>")}</dd>`);
+  if (ev.cross_team_match) rows.push(`<dt>other records</dt><dd>A possible matching record exists outside your team. Its details are not shown.</dd>`);
   return `<dl class="kv">${rows.join("")}</dl>`;
 }
 

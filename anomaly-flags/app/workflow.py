@@ -38,6 +38,11 @@ def can_see(user, flag):
 
 
 def transition(db: Db, flag_id, user, to, now, note=None, reason_code=None):
+    with db.transaction():          # status, audit record and dismissal are stored together or not at all
+        return _transition(db, flag_id, user, to, now, note, reason_code)
+
+
+def _transition(db, flag_id, user, to, now, note, reason_code):
     f = db.one("SELECT * FROM flags WHERE id=?", (flag_id,))
     if not f or not can_see(user, f):        # same answer for "missing" and "not yours": no probing other teams
         raise WorkflowError("Flag not found", 404)

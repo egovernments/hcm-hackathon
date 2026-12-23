@@ -16,8 +16,10 @@ from .db import Db, jd, jl
 from .geo import haversine_m
 from .investigation_service import (InvestigationBusy, InvestigationCooldown, InvestigationDisabled,
                                     InvestigationService)
+from .records import has_position, is_number
 from .replay import Replay, ResetRefused
 from .seed import DEFAULT_RULES, seed
+from .visibility import redact_evidence
 
 log = logging.getLogger("niramaya.app")
 MAX_NOTE = 2000          # characters; bounds what one request can write into the audit trail
@@ -137,6 +139,13 @@ def log_access(u, what, target):
 
 
 # ---------------------------------------------------------------- state
+def _track(worker_id):
+    """GPS pings that can be drawn and measured: a ping with a missing or impossible value is left out."""
+    return [{"lat": p["lat"], "lon": p["lon"], "ts": p["ts"]}
+            for p in db.all("SELECT lat, lon, ts FROM events WHERE worker_id=? AND kind='GPS' ORDER BY ts", (worker_id,))
+            if is_number(p["ts"]) and has_position(p["lat"], p["lon"])]
+
+
 def worker_activity(u, now):
     teams = visible_team_ids(u)
     if not teams:
@@ -145,13 +154,14 @@ def worker_activity(u, now):
     out = []
     for w in db.all(f"SELECT * FROM workers WHERE team_id IN ({ph}) ORDER BY id", teams):
         wid = w["id"]
-        d = db.one("SELECT COUNT(*) n, MIN(ts) first, MAX(ts) last, COUNT(DISTINCT household_id) hh FROM events "
+        d = db.one("SELECT COUNT(*) n, MIN(CASE WHEN typeof(ts) IN ('real','integer') THEN ts END) first, "
+                   "MAX(CASE WHEN typeof(ts) IN ('real','integer') THEN ts END) last, COUNT(DISTINCT household_id) hh FROM events "
                    "WHERE worker_id=? AND kind='DELIVERY'", (wid,))
         vis = db.one("SELECT COUNT(DISTINCT household_id) n FROM events WHERE worker_id=? AND kind='DELIVERY' "
                      "AND household_id IN (SELECT id FROM households WHERE worker_id=?)", (wid, wid))["n"]
-        gps = db.all("SELECT lat, lon, ts FROM events WHERE worker_id=? AND kind='GPS' ORDER BY ts", (wid,))
+        gps = _track(wid)
         dist = sum(haversine_m(a["lat"], a["lon"], b["lat"], b["lon"]) for a, b in zip(gps, gps[1:]))
-        last_sync = db.one("SELECT MAX(ts) t FROM events WHERE worker_id=? AND kind='SYNC'", (wid,))["t"]
+        last_sync = db.one("SELECT MAX(ts) t FROM events WHERE worker_id=? AND kind='SYNC' AND typeof(ts) IN ('real','integer')", (wid,))["t"]
         open_flags = db.one("SELECT COUNT(*) n FROM flags WHERE worker_id=? AND status IN ('OPEN','IN_REVIEW','VALIDATED','ACTION_TAKEN')", (wid,))["n"]
         hours = max((now - C.SHIFT_START) / 3600, 0.01) if now > C.SHIFT_START else None
         out.append({
@@ -190,12 +200,14 @@ def flag_detail(flag_id: int, u=Depends(current_user)):
         raise HTTPException(404, "Flag not found")
     log_access(u, "view_flag_with_location", f"flag:{flag_id}/worker:{f['worker_id']}")
     f["evidence"] = jl(f["evidence"])
+    if u["role"] != "manager":
+        f["evidence"] = redact_evidence(db, f["rule_id"], f["evidence"], visible_team_ids(u))
     rule = db.one("SELECT id,name,description,severity,params,version FROM rules WHERE id=?", (f["rule_id"],))
     rule["params"] = jl(rule["params"])
     w = db.one("SELECT * FROM workers WHERE id=?", (f["worker_id"],))
     recent = db.all("SELECT ts,kind,lat,lon,household_id,beneficiary_id,qty,status FROM events WHERE worker_id=? "
                     "AND kind IN ('DELIVERY','LOAD_ISSUED','LOAD_RETURNED') ORDER BY ts DESC LIMIT 25", (w["id"],))
-    route = db.all("SELECT lat,lon,ts FROM events WHERE worker_id=? AND kind='GPS' ORDER BY ts", (w["id"],))
+    route = _track(w["id"])
     hourly = db.all("SELECT CAST((ts+19800)/3600 AS INT)%24 h, COUNT(*) n FROM events WHERE worker_id=? AND kind='DELIVERY' GROUP BY h ORDER BY h", (w["id"],))
     prev = db.all("SELECT id,rule_id,status,title FROM flags WHERE worker_id=? AND id!=? ORDER BY flagged_sim DESC LIMIT 10", (w["id"], flag_id))
     audit = db.all("SELECT ts_sim,ts_wall,actor,actor_role,action,from_status,to_status,note FROM audit WHERE flag_id=? ORDER BY id", (flag_id,))

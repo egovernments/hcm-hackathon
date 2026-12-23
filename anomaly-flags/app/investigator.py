@@ -480,6 +480,8 @@ def t_duplicate(c):
     if not c.has("duplicate_deliveries"):
         return
     dd = c.by["duplicate_deliveries"]["data"]
+    if dd.get("cross_team_match"):
+        return _t_duplicate_cross_team(c, dd)
     g = c.d("gap_and_distance", "minutes_apart")
     dist = c.d("gap_and_distance", "metres_apart")
     same_hh = c.d("gap_and_distance", "same_household")
@@ -527,6 +529,21 @@ def t_duplicate(c):
     c.chk("Correct the record if an ID was entered wrongly",
           f"If {'two' if two else 'different'} children share the ID, correct the wrong record through the normal data-correction process.",
           ["idclash"], ["age_consistency"])
+
+
+def _t_duplicate_cross_team(c, dd):
+    """The other record belongs to another team: nothing about it is known here, so nothing is compared with it."""
+    c.hyp("idclash", "data_quality", "Wrong or reused beneficiary ID",
+          f"A wrong or reused beneficiary ID may have been entered, so that different children share {dd['beneficiary']}; "
+          "the record outside this team cannot be compared here.", "MEDIUM", ["duplicate_deliveries"])
+    c.hyp("twodoses", "concerning", "More than one dose in the same cycle",
+          f"The child may have received more than one dose in cycle {_v(dd['cycle'])}, which needs verification because of the "
+          "dose-safety implication.", "MEDIUM", ["duplicate_deliveries"])
+    c.chk(f"Check this team's record for {dd['beneficiary']} in the register",
+          "Confirm the name, age and household recorded by this team.", ["idclash", "twodoses"], ["duplicate_deliveries"])
+    c.chk("Ask the campaign manager to verify the match across teams",
+          "The campaign manager can see both records; follow the clinical safety guidance if more than one dose was given.",
+          ["twodoses", "idclash"], ["duplicate_deliveries"])
 
 
 def t_coverage(c):

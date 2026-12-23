@@ -7,8 +7,8 @@
 
 Rules this module follows:
 - Workers are identified by code only. No names, phones, emails, supervisor free text or audit notes are read.
-- Context comes from the flag's own team (peers, teammates' areas, dismissals). The one exception is the second
-  worker in a duplicate-beneficiary flag, who is already named in the flag's own evidence.
+- Context comes from the flag's own team (peers, teammates' areas, dismissals). A duplicate-beneficiary match with
+  another team is reported only as a possible match: that team's worker, household, time and location are never put in a pack.
 - Facts state what the data shows. They do not say why, and never say or imply that anyone did something wrong.
 """
 import json
@@ -19,6 +19,8 @@ import time
 from . import config as C
 from .db import Db, jl
 from .geo import haversine_m
+from .records import has_position, unreadable_stock, usable_events
+from .visibility import is_cross_team
 
 PACK_VERSION = 1
 ID_CAP = 25
@@ -122,8 +124,9 @@ class Builder:
 
     # -- data access (all read-only)
     def deliveries(self, wid=None, where="", args=()):
-        return self.db.all("SELECT * FROM events WHERE worker_id=? AND kind='DELIVERY' " + where + " ORDER BY ts",
-                           (wid or self.wid, *args))
+        wid = wid or self.wid
+        return usable_events(self.db.all("SELECT * FROM events WHERE worker_id=? AND kind='DELIVERY' " + where + " ORDER BY ts",
+                                         (wid, *args)), {wid})
 
     def kind_rows(self, kind, wid=None, lo=None, hi=None):
         q, a = "SELECT * FROM events WHERE worker_id=? AND kind=?", [wid or self.wid, kind]
@@ -131,7 +134,8 @@ class Builder:
             q, a = q + " AND ts>=?", a + [lo]
         if hi is not None:
             q, a = q + " AND ts<=?", a + [hi]
-        return self.db.all(q + " ORDER BY ts", a)
+        rows = usable_events(self.db.all(q + " ORDER BY ts", a), {a[0]})
+        return [r for r in rows if r["lat"] is not None] if kind == "GPS" else rows      # a ping without a position says nothing
 
     def syncs(self, wid=None):
         return [r["ts"] for r in self.kind_rows("SYNC", wid)]
@@ -273,13 +277,14 @@ def build_rate(b: Builder):
     pts = [e for e in burst if e["lat"] is not None]
     path = sum(haversine_m(x["lat"], x["lon"], y["lat"], y["lon"]) for x, y in zip(pts, pts[1:]))
     speed = path / dur * 3.6
-    clat, clon = sum(e["lat"] for e in pts) / len(pts), sum(e["lon"] for e in pts) / len(pts)
-    spread = max(haversine_m(clat, clon, e["lat"], e["lon"]) for e in pts)
-    b.fact("implied_travel",
-           f"Visiting these recorded locations in order covers about {round(path)} m in {round(dur)} s, an implied speed of "
-           f"{round(speed)} km/h; the points lie up to {round(spread)} m from their centre.",
-           {"path_m": round(path), "duration_s": round(dur), "implied_speed_kmh": round(speed), "max_spread_m": round(spread)},
-           "events", [e["id"] for e in pts], "consecutive burst locations (haversine)")
+    clat, clon = (sum(e["lat"] for e in pts) / len(pts), sum(e["lon"] for e in pts) / len(pts)) if pts else (0, 0)
+    spread = max((haversine_m(clat, clon, e["lat"], e["lon"]) for e in pts), default=0)
+    if len(pts) >= 2:
+        b.fact("implied_travel",
+               f"Visiting these recorded locations in order covers about {round(path)} m in {round(dur)} s, an implied speed of "
+               f"{round(speed)} km/h; the points lie up to {round(spread)} m from their centre.",
+               {"path_m": round(path), "duration_s": round(dur), "implied_speed_kmh": round(speed), "max_spread_m": round(spread)},
+               "events", [e["id"] for e in pts], "consecutive burst locations (haversine)")
     arrived = sorted({_hm(e["received_ts"]) for e in burst})
     b.fact("burst_arrival", f"The burst records reached the server at {', '.join(arrived)}, "
            f"{round(min((e['received_ts'] - e['ts']) / 60 for e in burst))}-{round(max((e['received_ts'] - e['ts']) / 60 for e in burst))} "
@@ -364,6 +369,10 @@ def build_geofence(b: Builder):
 
 def _ledger(b: Builder, wid):
     ev = b.db.all("SELECT * FROM events WHERE worker_id=? AND kind IN ('LOAD_ISSUED','LOAD_RETURNED','DELIVERY')", (wid,))
+    if any(unreadable_stock(e) for e in ev):
+        if wid == b.wid:                      # no balance can be stated; the investigation is recorded as failed
+            raise ValueError("stock records are incomplete")
+        return ev, 0, 0, 0                    # a teammate without a readable balance is left out of the comparison
     issued = sum(e["qty"] for e in ev if e["kind"] == "LOAD_ISSUED")
     ret = sum(e["qty"] for e in ev if e["kind"] == "LOAD_RETURNED")
     dl = sum(e["qty"] for e in ev if e["kind"] == "DELIVERY" and e["status"] == "ADMINISTRATION_SUCCESS")
@@ -413,28 +422,47 @@ def build_load(b: Builder):
 def build_duplicate(b: Builder):
     ids = [x["id"] for x in b.ev["deliveries"]]
     rows = b.db.all("SELECT * FROM events WHERE id IN (%s) ORDER BY ts" % ",".join("?" * len(ids)), ids)
+    team = {b.wid, *(m["id"] for m in b.mates)}
+    cross = any(r["worker_id"] not in team for r in rows)
+    if cross:                                  # everything below is computed from this team's records only
+        rows = [r for r in rows if r["worker_id"] in team]
+        ids = [r["id"] for r in rows]
     info = []
     for e in rows:
         x = _loads(e["extra"])
+        x = x if isinstance(x, dict) else {}
         info.append({"event": e["id"], "worker": e["worker_id"], "time": _hm(e["ts"]), "household": e["household_id"],
                      "product": x.get("product"), "age_months": x.get("age_months"), "quantity": e["qty"],
                      "arrived_at": _hm(e["received_ts"])})
-    b.fact("duplicate_deliveries",
-           f"Beneficiary {b.ev['beneficiary']} has {len(rows)} successful deliveries in cycle {b.ev['cycle']}: " +
-           "; ".join(f"{i['worker']} at {i['time']} (household {i['household']})" for i in info) + ".",
-           {"beneficiary": b.ev["beneficiary"], "cycle": b.ev["cycle"], "deliveries": info}, "events", ids, f"beneficiary_id={b.ev['beneficiary']} kind=DELIVERY")
+    listed = "; ".join(f"{i['worker']} at {i['time']} (household {i['household']})" for i in info)
+    data = {"beneficiary": b.ev["beneficiary"], "cycle": b.ev["cycle"], "deliveries": info}
+    if cross:
+        statement = (f"This team recorded a successful delivery for beneficiary {b.ev['beneficiary']} in cycle {b.ev['cycle']}: {listed}. "
+                     "A possible matching record exists outside this team; its details are not shown.")
+        data["cross_team_match"] = True
+    else:
+        statement = f"Beneficiary {b.ev['beneficiary']} has {len(rows)} successful deliveries in cycle {b.ev['cycle']}: {listed}."
+    b.fact("duplicate_deliveries", statement, data, "events", ids,
+           f"beneficiary_id={b.ev['beneficiary']} kind=DELIVERY" + (" (this team's records only)" if cross else ""))
     n = len(rows)
+    if n < 2:                                  # nothing of this team's own to compare with each other
+        _duplicates_by_worker(b)
+        b.fact("dose_note", "Whether a second dose was given in this cycle cannot be confirmed or ruled out from this team's records.",
+               {"own_team_doses": n, "possible_match_outside_team": True}, "events", ids, "successful deliveries of this team in the cycle")
+        return
     gap = (rows[-1]["ts"] - rows[0]["ts"]) / 60
-    dist = haversine_m(rows[0]["lat"], rows[0]["lon"], rows[-1]["lat"], rows[-1]["lon"])
+    ends = (rows[0], rows[-1])
+    dist = haversine_m(ends[0]["lat"], ends[0]["lon"], ends[1]["lat"], ends[1]["lon"]) if all(
+        has_position(e["lat"], e["lon"]) for e in ends) else None
     households = [r["household_id"] for r in rows]
     known = [h for h in households if h]
     same = False if len(set(known)) > 1 else True if len(known) == n else None      # None: not recorded, so unknown
     b.fact("gap_and_distance",
            f"The {'deliveries' if n == 2 else 'first and last deliveries'} are {gap / 60:.1f} hours ({round(gap)} minutes) apart "
-           f"and {int(dist)} m apart; "
+           + ("(distance not recorded); " if dist is None else f"and {int(dist)} m apart; ")
            + {True: "the same household is recorded.", False: "different households are recorded.",
               None: "the household is not recorded for every delivery."}[same],
-           {"minutes_apart": round(gap), "metres_apart": int(dist), "same_household": same},
+           {"minutes_apart": round(gap), "metres_apart": None if dist is None else int(dist), "same_household": same},
            "events", ids, f"ts and lat/lon of the {'two' if n == 2 else 'first and last'} deliveries")
     ages = [i["age_months"] for i in info if i["age_months"] is not None]
     match = False if len(set(ages)) > 1 else True if len(ages) == n else None
@@ -442,14 +470,18 @@ def build_duplicate(b: Builder):
            "Age is not recorded for every delivery, so the ages cannot be compared." if match is None else
            f"Recorded ages are {' and '.join(str(a) for a in ages)} months, " + ("which match." if match else "which differ."),
            {"ages_months": ages, "ages_match": match}, "events", ids, "extra.age_months")
+    _duplicates_by_worker(b)
+    b.fact("dose_note", f"{'Two' if n == 2 else n} successful doses are recorded for the same beneficiary in the same cycle, "
+           f"{round(gap)} minutes {'apart' if n == 2 else 'between the first and the last'}.",
+           {"doses": n, "minutes_apart": round(gap)}, "events", ids, "successful deliveries in the cycle")
+
+
+def _duplicates_by_worker(b: Builder):
     own = b.db.one("SELECT COUNT(*) n FROM events e WHERE e.worker_id=? AND e.kind='DELIVERY' AND e.status='ADMINISTRATION_SUCCESS' "
                    "AND EXISTS (SELECT 1 FROM events x WHERE x.beneficiary_id=e.beneficiary_id AND x.cycle=e.cycle "
                    "AND x.kind='DELIVERY' AND x.status='ADMINISTRATION_SUCCESS' AND x.worker_id!=e.worker_id)", (b.wid,))["n"]
     b.fact("duplicates_by_this_worker", f"{b.wid} has {own} {'delivery' if own == 1 else 'deliveries'} to beneficiaries that were also served by someone else.",
            {"count": own}, "events", [], f"worker={b.wid}", count=own)
-    b.fact("dose_note", f"{'Two' if n == 2 else n} successful doses are recorded for the same beneficiary in the same cycle, "
-           f"{round(gap)} minutes {'apart' if n == 2 else 'between the first and the last'}.",
-           {"doses": n, "minutes_apart": round(gap)}, "events", ids, "successful deliveries in the cycle")
 
 
 def build_sync(b: Builder):
@@ -590,6 +622,9 @@ def build_pack(db: Db, flag_id, now=None):
         "facts": b.facts, "missing_data": missing,
         "privacy": {"worker_identifiers": "codes only", "free_text_excluded": True},
     }
+    if is_cross_team(db, f):
+        pack["scope"] = f"data from team {b.w['team_id']} only; a possible match outside the team is noted without its details"
+        pack["privacy"]["cross_team_redacted"] = True
     assert_clean(pack)
     return pack
 

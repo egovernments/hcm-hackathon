@@ -25,6 +25,7 @@ import time
 from . import config as C
 from . import evidence, investigator
 from .db import Db, jl
+from .visibility import is_cross_team
 
 log = logging.getLogger("anomaly.investigation")
 Job = collections.namedtuple("Job", "flag_id generation manual")
@@ -228,6 +229,12 @@ class InvestigationService:
         fid = flag["id"]
         rows = self.db.all("SELECT version,status,source,fallback_reason,created_sim FROM investigations WHERE flag_id=? ORDER BY version DESC", (fid,))
         ok = self.db.one("SELECT * FROM investigations WHERE flag_id=? AND status IN ('DONE','FALLBACK') ORDER BY version DESC LIMIT 1", (fid,))
+        # A pack stored before cross-team redaction (or before another team's record joined the flag) may hold that team's
+        # details, so it is not served; regenerating builds a redacted one.
+        if is_cross_team(self.db, flag):
+            rows = [{**r, "fallback_reason": None} for r in rows]
+            if ok and not (jl(ok["pack"]) or {}).get("privacy", {}).get("cross_team_redacted"):
+                ok, rows = None, []
         pending, enabled = self.is_pending(fid), C.INVESTIGATION_ENABLED
         investigation = None
         if ok:
