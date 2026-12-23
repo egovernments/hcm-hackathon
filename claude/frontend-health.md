@@ -90,7 +90,8 @@ Commits `09deef8`, `44fdb80`, `9c97f9d`. All under `W/packages/modules/campaign-
 
 | File | Role |
 |---|---|
-| `src/pages/employee/NewCampaignCreate/SeverityRulesets.js` | The screen: load, form, save |
+| `src/pages/employee/NewCampaignCreate/SeverityRulesets.js` | The screen: form, checks, messages |
+| `src/utils/severityRulesetApi.js` | Loads the campaign's ruleset (its own, else a copy of the default) and saves it; does not save over a newer version |
 | `src/pages/employee/NewCampaignCreate/CampaignDetails.js` | Card with "Configure severity rulesets" button -> `severity-rulesets?campaignNumber&tenantId` |
 | `src/pages/employee/index.js` | Lazy route `severity-rulesets` + breadcrumb |
 | `src/utils/i18nKeyConstants.js` | `I18N_KEYS.SEVERITY_RULESETS.*`, `CAMPAIGN_CREATE.HCM_SEVERITY_RULESETS_{HEADING,DESC,BUTTON}` |
