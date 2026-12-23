@@ -111,7 +111,7 @@ Seeding and the demo reset each run as one transaction, so a failure leaves the 
 **Writes are atomic.** These each commit together or not at all: a new flag with its creation record and queued alerts; a status
 change with its audit row (and dismissal record); a rule edit with the flags it creates or supersedes and its configuration-log
 row. A failed write outside a transaction is rolled back, so it cannot leave a lock on the file or be committed by a later write.
-Alerts and hooks of a new flag run only after the transaction commits; unsent alerts stay `pending` or `failed` in the outbox
+Hooks of a new flag run only after the transaction commits and the delivery worker is woken then; unsent alerts stay `pending` or `failed` in the outbox
 and are retried (see [setup](setup-and-operations.md#4-alert-delivery)).
 
 **The marker still does not protect real rows added later to a synthetic database:** the reset would delete them. See
@@ -151,12 +151,13 @@ application tables, a port of the engine, and an adapter that turns `src` rows i
 | Thread | Work |
 |---|---|
 | Request handlers | API calls |
-| Replay | Every 0.5 s releases due events and evaluates the rules. When paused (speed 0) it releases none. Unsent alerts are retried here |
+| Replay | Every 0.5 s releases due events and evaluates the rules. When paused (speed 0) it releases none |
+| Alert delivery worker | Its own thread. Sends queued alerts and retries unsent ones; it takes the database lock only for short reads and writes, never while it talks to a gateway |
 | Investigation worker | Takes one job at a time from an in-memory queue |
 
 Sessions, the login limiter, the investigation queue and the replay speed live in memory. Run **one process only**: nothing
-enforces it, and `WEB_CONCURRENCY` can make uvicorn start several workers. Alerts are queued with the flag and sent right after it
-is stored, on the replay thread, so a slow mail server or webhook still delays detection.
+enforces it, and `WEB_CONCURRENCY` can make uvicorn start several workers. Alerts are queued with the flag; a separate
+delivery thread sends them, so a slow mail server or webhook delays neither detection nor the API.
 
 ## 7. Access and privacy
 

@@ -30,7 +30,7 @@ Nothing here has run on real HCM data.
 | Team isolation (synthetic SQLite) | **Verified** | the cross-team duplicate-flag leak is fixed in `3e9ace52` and covered by tests; no database row-level security |
 | Metrics and accuracy against planted anomalies | Verified | |
 | Template-based investigation (not AI) | Verified | |
-| Alert outbox with simulated channels | Verified | alerts are queued with the flag and sent after it is stored; unsent ones are retried |
+| Alert outbox with simulated channels | Verified | alerts are queued with the flag and sent by a background delivery thread; unsent ones are retried |
 | Malformed field records | Verified | a record with a missing or impossible value is left out and reported; it does not stop detection |
 | Restart keeps data; guarded demo reset | Verified (one process, SQLite) | known gaps under [known limitations](#known-limitations) |
 | Atomic writes: flag + audit + alerts, status + audit, rule edit + configuration log, seed and reset | Verified | failed writes roll back and leave no open transaction (a two-process test covers the lock) |
@@ -118,8 +118,9 @@ Still open:
   a database count as "has records", so start-up keeps it and never seeds over it.
 - Concurrent start-ups of several processes can still fail (one wins and the others stop with a database error). Nothing
   enforces a single process, and uvicorn reads `WEB_CONCURRENCY`, which would start several.
-- Alert retries and delivery run inside detection, so a slow mail server or webhook delays the replay. Delivery is at least
-  once: a gateway that accepts a message and then times out can receive it again.
+- Alert delivery runs in its own background thread (E1), so a slow mail server or webhook no longer delays detection or the API.
+  Delivery is at least once: a gateway that accepts a message and then times out can receive it again. A blocked send holds
+  one delivery slot (`NOTIFY_WORKERS`, default 4) until the gateway's own timeout. Single process only.
 - Whether an empty database with only unrecognised, empty tables should be seeded has not been decided.
 
 Do not put real data in the engine's database. Moving the engine to PostgreSQL (T05) is the planned way to close the first

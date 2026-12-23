@@ -216,7 +216,7 @@ class Engine:
     def __init__(self, db: Db, notifier=None, on_flag_created=None):
         self.db = db
         self.notifier = notifier
-        # Optional callback(flag_id) run after a flag is stored and its alerts are sent. It must be quick (it runs inside
+        # Optional callback(flag_id) run after a flag is stored and its alerts are queued. It must be quick (it runs inside
         # detection); any error it raises is logged and ignored so it can never block detection or notification.
         self.on_flag_created = on_flag_created
         self._reported = set()      # bad-record diagnostics already logged, so a replay tick does not repeat them
@@ -239,8 +239,6 @@ class Engine:
                     (flag_id, now, time.time(), actor, role, action, frm, to, note))
 
     def evaluate(self, now, rule_ids=None, reconcile=False):
-        if not self.db.in_tx():          # inside a caller's transaction nothing is sent: it may still roll back
-            self._alert("retry")
         ctx = self._ctx()
         res = {"created": 0, "updated": 0, "superseded": 0}
         for rid, rule in ctx["rules"].items():
@@ -276,7 +274,8 @@ class Engine:
                         + (f"; and {len(new) - 20} more" if len(new) > 20 else ""))
 
     def _alert(self, method, *args):
-        """Alerting can never stop detection. What was not sent stays in the outbox and is retried."""
+        """Alerting can never stop detection. Detection only wakes the delivery worker; it never sends. What is not yet sent stays in
+        the outbox and the worker retries it."""
         if self.notifier:
             try:
                 getattr(self.notifier, method)(*args)
@@ -295,7 +294,7 @@ class Engine:
         return out
 
     def _after_commit(self, fid):
-        self._alert("send_flag", fid)
+        self._alert("wake")
         if self.on_flag_created:
             try:
                 self.on_flag_created(fid)
@@ -303,7 +302,7 @@ class Engine:
                 log.exception("on_flag_created hook failed for flag %s; flag creation is unaffected", fid)
 
     def flush_deferred(self):
-        """Call once the enclosing transaction has COMMITTED: sends the alerts and runs the hooks of the flags it created.
+        """Call once the enclosing transaction has COMMITTED: wakes the delivery worker and runs the hooks of the flags it created.
         If it rolled back, call discard_deferred() instead (those flags do not exist)."""
         items, self._deferred = self._deferred, []
         for fid in items:
