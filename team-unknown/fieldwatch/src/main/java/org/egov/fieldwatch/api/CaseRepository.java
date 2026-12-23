@@ -11,10 +11,11 @@ import java.util.Collection;
 import java.util.List;
 import org.egov.fieldwatch.auth.Viewer;
 import org.egov.fieldwatch.config.FieldWatchProperties;
+import org.egov.fieldwatch.store.FlagScope;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** Flags with the case they are in. As for single flags, only those of this state inside the viewer's areas. */
+/** Flags with the case they are in. Only those that {@link FlagScope} lets the viewer read, as for single flags. */
 @Repository
 class CaseRepository {
     /** One flag. The case fields are empty for a flag that is in no case, or was taken out of one. */
@@ -30,26 +31,27 @@ class CaseRepository {
             SELECT f.id, f.status, f.row_version, f.level, f.severity, f.rule_id, r.body->>'title' AS title, r.body->>'innocent_reason' AS innocent_reason,
                    f.worker_ref, f.area_path, f.day, f.measured, f.threshold, f.ack_due_at, f.close_due_at,
                    c.id AS case_id, c.kind, c.day AS case_day, c.worker_ref AS case_worker
-            FROM flag f JOIN rule_version r ON r.rule_id = f.rule_id AND r.version = f.rule_version
-            LEFT JOIN flag_case_item i ON i.flag_id = f.id AND i.taken_out_at IS NULL
+            FROM flag f""" + FlagScope.WITH_RULE + """
+             LEFT JOIN flag_case_item i ON i.flag_id = f.id AND i.taken_out_at IS NULL
             LEFT JOIN flag_case c ON c.id = i.case_id
-            WHERE (f.tenant IS NULL OR f.tenant = :tenant)
-              AND EXISTS (SELECT 1 FROM unnest(CAST(:areas AS text[])) AS a(path) WHERE starts_with(f.area_path, a.path))""";
+            WHERE\s""" + FlagScope.VISIBLE;
 
     private final JdbcClient db;
+    private final FlagScope scope;
     private final String tenant;
 
-    CaseRepository(JdbcClient db, FieldWatchProperties properties) {
+    CaseRepository(JdbcClient db, FlagScope scope, FieldWatchProperties properties) {
         this.db = db;
+        this.scope = scope;
         this.tenant = properties.tenant();
     }
 
     private JdbcClient.StatementSpec rows(String where, Viewer viewer) {
-        return db.sql(ROWS + where + " ORDER BY f.id").param("tenant", tenant).param("areas", viewer.areaArray());
+        return scope.query(ROWS + where + " ORDER BY f.id", viewer);
     }
 
     List<Row> open(Viewer viewer) {
-        return rows(" AND f.status NOT IN ('CLOSED', 'DISMISSED')", viewer).query(CaseRepository::read).list();
+        return rows(" AND " + FlagScope.OPEN, viewer).query(CaseRepository::read).list();
     }
 
     /** Every flag of these cases, also the finished ones. */
