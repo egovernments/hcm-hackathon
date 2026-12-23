@@ -9,6 +9,7 @@ import java.util.Optional;
 import org.egov.fieldwatch.ai.MaskedDay.ComparedWith;
 import org.egov.fieldwatch.auth.Viewer;
 import org.egov.fieldwatch.config.FieldWatchProperties;
+import org.egov.fieldwatch.config.Limits;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,9 +40,12 @@ public class DayAdviceStore {
                 .params(properties.tenant(), properties.campaign(), day).query(Long.class).single() > 0;
     }
 
-    /** The areas of field supervisors. */
+    /** The areas of the supervisor levels in fieldwatch.limits.advice.levels. */
     List<String> areas() {
-        return db.sql("SELECT DISTINCT area_path FROM assignment WHERE level = 1 ORDER BY area_path").query(String.class).list();
+        List<Integer> levels = Limits.current().advice().levels();
+        if (levels.isEmpty()) return List.of();
+        return db.sql("SELECT DISTINCT area_path FROM assignment WHERE level IN (:levels) ORDER BY area_path").param("levels", levels)
+                .query(String.class).list();
     }
 
     List<RuleDay> flags(LocalDate day) {

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import org.egov.fieldwatch.config.Limits;
 
 /**
  * All that an AI gets to read about a campaign, whichever AI it is. It is a fixed list of fields, so nothing else can slip in:
@@ -12,8 +13,6 @@ import java.util.TreeMap;
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 record MaskedBrief(int workerDays, List<Option> options) {
-    static final int SMALLEST_COUNT = 5;
-    private static final String FEW = "under " + SMALLEST_COUNT;
 
     /** Counts are a number, or the text above. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -24,7 +23,7 @@ record MaskedBrief(int workerDays, List<Option> options) {
     record Limit(int limit, Object wouldFlag, Object falseAlarmsAvoided, Object confirmedKept) {}
 
     static MaskedBrief of(int workerDays, Map<String, RuleOptions.Option> byRef) {
-        return new MaskedBrief((workerDays + 5) / 10 * 10, byRef.entrySet().stream().map(e -> option(e.getKey(), e.getValue())).toList());
+        return new MaskedBrief(Limits.current().ai().roundedWorkerDays(workerDays), byRef.entrySet().stream().map(e -> option(e.getKey(), e.getValue())).toList());
     }
 
     private static Option option(String ref, RuleOptions.Option o) {
@@ -40,6 +39,6 @@ record MaskedBrief(int workerDays, List<Option> options) {
     }
 
     static Object count(Integer n) {
-        return n != null && n > 0 && n < SMALLEST_COUNT ? FEW : n;
+        return Limits.current().ai().masked(n);
     }
 }

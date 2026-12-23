@@ -24,6 +24,7 @@ import org.egov.fieldwatch.checks.Subject;
 import org.egov.fieldwatch.checks.Visit;
 import org.egov.fieldwatch.checks.Visit.Medicine;
 import org.egov.fieldwatch.checks.Visit.Result;
+import org.egov.fieldwatch.config.Limits;
 import org.egov.fieldwatch.engine.VisitSource;
 import org.springframework.stereotype.Component;
 
@@ -49,7 +50,6 @@ public class ChildResults implements Signal {
     /** before is the record that was there first, or null when the record is a problem on its own. */
     private record Repeat(Visit visit, Problem problem, Visit before) {}
 
-    private static final int MAX_CODES = 10;
 
     private final VisitSource source;
 
@@ -179,6 +179,6 @@ public class ChildResults implements Signal {
         Map<String, Long> count = others.stream().filter(o -> blocks.equals(Set.of(Areas.block(o.areaPath()))))
                 .collect(Collectors.groupingBy(Visit::workerRef, Collectors.counting()));
         return count.entrySet().stream().sorted(Map.Entry.<String, Long>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey()))
-                .limit(MAX_CODES).map(Map.Entry::getKey).toList();
+                .limit(Limits.current().checks().childMaxCodes()).map(Map.Entry::getKey).toList();
     }
 }

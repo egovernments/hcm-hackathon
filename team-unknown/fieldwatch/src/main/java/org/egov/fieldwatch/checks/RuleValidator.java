@@ -11,6 +11,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.egov.fieldwatch.config.Limits;
 import org.springframework.stereotype.Component;
 
 /** Says what is wrong with a rule before it can run: a wrong name, a limit out of range, a text that cannot be filled in. */
@@ -19,7 +20,6 @@ import org.springframework.stereotype.Component;
 public class RuleValidator {
     private static final Pattern ID = Pattern.compile("R-[A-Z]{2,12}-\\d{2}");
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{([^}]*)}");
-    private static final int MAX_TITLE = 120, MAX_TEXT = 400;
 
     private final RuleRunner runner;
 
@@ -28,9 +28,9 @@ public class RuleValidator {
         List<String> problems = new ArrayList<>();
         if (rule.id() == null || !ID.matcher(rule.id()).matches()) problems.add("id must look like R-RATE-01");
         if (rule.severity() == null || !Set.of("high", "medium", "low").contains(rule.severity())) problems.add("severity must be high, medium or low");
-        text(problems, "title", rule.title(), MAX_TITLE);
-        text(problems, "explanation", rule.explanation(), MAX_TEXT);
-        text(problems, "innocentReason", rule.innocentReason(), MAX_TEXT);
+        text(problems, "title", rule.title(), Limits.current().checks().ruleMaxTitle());
+        text(problems, "explanation", rule.explanation(), Limits.current().checks().ruleMaxText());
+        text(problems, "innocentReason", rule.innocentReason(), Limits.current().checks().ruleMaxText());
         SignalInfo signal = runner.signals().stream().map(Signal::info).filter(s -> s.code().equals(rule.signal())).findFirst().orElse(null);
         if (signal == null) {
             problems.add("There is no signal named " + rule.signal());

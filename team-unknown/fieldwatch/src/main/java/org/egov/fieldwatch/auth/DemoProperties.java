@@ -14,5 +14,5 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  *                     as named in FIELDWATCH_AREA_LEVELS, such as "four,three". Empty: the parent of the last part, and the first part
  */
 @ConfigurationProperties("fieldwatch.demo")
-public record DemoProperties(@DefaultValue("false") boolean enabled, @DefaultValue("") String passwordHash,
+public record DemoProperties(boolean enabled, @DefaultValue("") String passwordHash,
                              @DefaultValue("") String mailTo, @DefaultValue List<String> levels) {}

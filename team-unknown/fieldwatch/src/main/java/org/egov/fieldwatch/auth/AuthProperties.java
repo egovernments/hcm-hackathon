@@ -17,10 +17,10 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 @ConfigurationProperties("fieldwatch.auth")
 public record AuthProperties(
         @DefaultValue List<String> users,
-        @DefaultValue("12h") Duration sessionTtl,
-        @DefaultValue("5") int maxFailures,
-        @DefaultValue("30m") Duration lockout,
-        @DefaultValue({"FIELD_SUPERVISOR", "DISTRICT_SUPERVISOR", "CAMPAIGN_MANAGER", "CAMPAIGN_MANAGER"}) List<String> roles) {
+        Duration sessionTtl,
+        int maxFailures,
+        Duration lockout,
+        List<String> roles) {
 
     /** The HCM role code for a level, or "LEVEL_n" when no name is set for it. */
     public String roleOf(int level) {

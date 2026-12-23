@@ -1,7 +1,6 @@
 package org.egov.fieldwatch.ai;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /**
  * Set with FIELDWATCH_AI_ENABLED and so on. The AI itself is reached only through the AI agent (FIELDWATCH_AGENT_URL), so the engine
@@ -13,5 +12,5 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param maxFlags    the newest flags sent for one district. Counts still cover all of them.
  */
 @ConfigurationProperties("fieldwatch.ai")
-public record AiProperties(@DefaultValue("false") boolean enabled, @DefaultValue("1800000") long everyMs, @DefaultValue("30") int historyDays,
-                           @DefaultValue("300") int maxFlags) {}
+public record AiProperties(boolean enabled, long everyMs, int historyDays,
+                           int maxFlags) {}

@@ -20,6 +20,7 @@ import org.egov.fieldwatch.ai.QuestionModel.Sort;
 import org.egov.fieldwatch.ai.QuestionModel.State;
 import org.egov.fieldwatch.api.FlagFilter;
 import org.egov.fieldwatch.auth.Viewer;
+import org.egov.fieldwatch.config.Limits;
 import org.springframework.stereotype.Component;
 
 /**
@@ -68,7 +69,6 @@ public class Asker {
 
     record Found(long total, long flagCount, List<FlagRow> flags, List<GroupRow> groups) {}
 
-    private static final int ROWS = 10, MAX_ROWS = 50, MAX_DAYS = 365;
     private static final String DOWNWARD = "You can ask about this campaign in your own areas, and about the areas, workers and supervisors below you. "
             + "Supervisors at your level or above, other areas and other campaigns are not shown.";
 
@@ -121,8 +121,10 @@ public class Asker {
         // A rule that the AI made up is left out. Without any known one, the question was not understood.
         List<RuleName> rules = oneFlag || c.rules() == null ? List.of() : known.stream().filter(r -> c.rules().contains(r.rule())).toList();
         if (!oneFlag && c.rules() != null && !c.rules().isEmpty() && rules.isEmpty()) return notUnderstood(masked);
+        Limits.Ai limits = Limits.current().ai();
+        int rows = c.limit() < 1 ? limits.askRows() : Math.min(c.limit(), limits.askMaxRows());
         Search search = new Search(show, rules, state, oneFlag || c.severity() == null ? Severity.ANY : c.severity(), !oneFlag && c.escalated(),
-                !oneFlag && c.overdue(), oneFlag ? Period.ALWAYS : period(c, masked, viewer), c.limit() < 1 ? ROWS : Math.min(c.limit(), MAX_ROWS),
+                !oneFlag && c.overdue(), oneFlag ? Period.ALWAYS : period(c, masked, viewer), rows,
                 c.sort() == null ? Sort.USUAL : c.sort(), masked.workers(), masked.flags(), masked.areas());
         Found found = show == Show.FLAGS ? lookup.flags(search, viewer) : lookup.groups(search, viewer);
         return new Answer(masked.text(), masked.hidden(), show, understood(search), text(search, found), found.total(), found.flags(), found.groups(),
@@ -134,8 +136,8 @@ public class Asker {
         if (masked.days().isEmpty() && c.days() < 1 && c.daysAgo() < 1) return Period.ALWAYS;
         LocalDate today = lookup.newestDay(viewer).orElse(LocalDate.EPOCH);
         if (!masked.days().isEmpty()) return AskedDays.period(masked.days(), today);
-        LocalDate last = today.minusDays(Math.max(0, Math.min(c.daysAgo(), MAX_DAYS)));
-        return new Period(last.minusDays(Math.max(1, Math.min(c.days(), MAX_DAYS)) - 1L), last);
+        LocalDate last = today.minusDays(Math.max(0, Math.min(c.daysAgo(), Limits.current().ai().askMaxDays())));
+        return new Period(last.minusDays(Math.max(1, Math.min(c.days(), Limits.current().ai().askMaxDays())) - 1L), last);
     }
 
     private static Answer notUnderstood(QuestionMask.Masked masked) {

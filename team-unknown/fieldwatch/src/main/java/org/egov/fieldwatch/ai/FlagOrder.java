@@ -25,6 +25,7 @@ import org.egov.fieldwatch.checks.Rule;
 import org.egov.fieldwatch.checks.RuleBook;
 import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.egov.fieldwatch.config.JsonText;
+import org.egov.fieldwatch.config.Limits;
 import org.egov.fieldwatch.store.FlagScope;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -38,7 +39,6 @@ import org.springframework.stereotype.Component;
 @Component
 public class FlagOrder {
     private static final Logger log = LoggerFactory.getLogger(FlagOrder.class);
-    private static final int LINES_PER_CALL = 100;
 
     enum Priority { FIRST, NORMAL, LATER }
 
@@ -99,8 +99,9 @@ public class FlagOrder {
             if (before == null) unknown.add(look);
             else save(ids, look, before);
         });
-        for (int i = 0; i < unknown.size(); i += LINES_PER_CALL) {
-            List<Look> lines = unknown.subList(i, Math.min(i + LINES_PER_CALL, unknown.size()));
+        int perCall = Limits.current().ai().orderLinesPerCall();
+        for (int i = 0; i < unknown.size(); i += perCall) {
+            List<Look> lines = unknown.subList(i, Math.min(i + perCall, unknown.size()));
             Map<Look, Suggested> answers = ask(lines, decided);
             lines.forEach(look -> save(open.get(look), look, answers.get(look)));
         }

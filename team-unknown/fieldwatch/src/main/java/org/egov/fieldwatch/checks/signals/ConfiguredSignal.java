@@ -24,6 +24,7 @@ import org.egov.fieldwatch.checks.Reading;
 import org.egov.fieldwatch.checks.Signal;
 import org.egov.fieldwatch.checks.SignalInfo;
 import org.egov.fieldwatch.checks.SignalInput;
+import org.egov.fieldwatch.config.Limits;
 import org.egov.fieldwatch.engine.HcmDatabase;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
@@ -37,7 +38,6 @@ public class ConfiguredSignal implements Signal {
             .disable(JsonNodeFeature.STRIP_TRAILING_BIGDECIMAL_ZEROES).build();
     private static final Pattern WORKER_REF = Pattern.compile("W-[0-9A-F]{10}");
     /** The rule that runs, and the last preview with other settings. */
-    private static final int KEPT = 2;
 
     private final SignalFile file;
     private final SignalInfo info;
@@ -87,7 +87,7 @@ public class ConfiguredSignal implements Signal {
         Map<String, String> rows = kept.get(used);
         if (rows == null) {
             rows = load(used, from);
-            if (kept.size() >= KEPT) kept.remove(kept.keySet().iterator().next());
+            if (kept.size() >= Limits.current().checks().signalDaysKept()) kept.remove(kept.keySet().iterator().next());
             kept.put(used, rows);
         }
         return rows;

@@ -10,6 +10,7 @@ import java.util.Map;
 import org.egov.fieldwatch.checks.Finding;
 import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.egov.fieldwatch.config.JsonText;
+import org.egov.fieldwatch.config.Limits;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -80,13 +81,15 @@ public class FindingStore {
     @Transactional
     public int escalate(Instant now) {
         record Late(long id, String area, String severity, String status, int level) {}
+        Limits.Escalation up = Limits.current().escalation();
         List<Late> late = db.sql("""
                 SELECT id, area_path, severity, status, level FROM flag
                 WHERE (status = 'NEW' AND ack_due_at <= :now
-                       AND level < CASE severity WHEN 'high' THEN 3 WHEN 'medium' THEN 2 ELSE 1 END)
+                       AND level < CASE severity WHEN 'high' THEN :high WHEN 'medium' THEN :medium ELSE :low END)
                    OR (status IN ('IN_REVIEW','VALIDATED','ACTION') AND close_due_at <= :now
-                       AND level < 2 AND severity <> 'low')
-                ORDER BY id FOR UPDATE""").param("now", at(now))
+                       AND level < :close AND severity <> 'low')
+                ORDER BY id FOR UPDATE""").param("now", at(now)).param("high", up.highMaxLevel()).param("medium", up.mediumMaxLevel())
+                .param("low", up.lowMaxLevel()).param("close", up.closeMaxLevel())
                 .query((rs, n) -> new Late(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getInt(5))).list();
         for (Late f : late) {
             boolean waiting = f.status().equals("NEW");
