@@ -12,7 +12,6 @@ import json, os, re, shutil, subprocess, sys, tempfile, urllib.request
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 HACK, DOCS = ROOT / "hackathon", ROOT / "docs"
@@ -100,6 +99,15 @@ PLATFORM = re.compile(r"(?i)(egov|digit|health-?campaign|hcm|mdms|project-?facto
                       r"individual|household|boundary|campaign-?manager)")
 HARDCODED = re.compile(r"https?://(?!localhost|127\.0\.0\.1|example)[\w.-]+"
                        r"(egov|digit|azmk8s|amazonaws)[\w./-]*")
+# RFC 2606 and RFC 6761 reserve these names for documentation. A URL inside
+# one is a placeholder by definition, never an environment someone can reach.
+RESERVED = re.compile(r"(?i)(example\.(com|org|net)|\.(example|invalid|test|localhost)(?![\w.-]))")
+# A filename containing "hcm" is not integration. Look for an actual call
+# or import against the platform in the code the team added.
+CALLS = re.compile(r"(?i)(/(egov|digit|health|hcm)[\w/-]*/(v1|v2|_search|_create|"
+                   r"_update|_upsert)|import .*(egov|digit)|from .*(egov|digit)|"
+                   r"mdms|boundary-service|project-factory|individual/v1|"
+                   r"household/v1)")
 
 
 def git(*args, cwd=ROOT):
@@ -255,6 +263,34 @@ def gh(path, default=None):
         return default
 
 
+_PULLS = []
+
+
+def all_pulls():
+    """Every pull request, not just the most recent hundred.
+
+    The call was un-paginated, so it returned the newest 100 of 163. A team
+    whose only PR was opened early dropped out of that window and silently
+    lost the three hygiene points for having opened one -- Six PM Sharp, whose
+    PR is #63. The window shrank as other teams opened PRs, so the check
+    penalised opening a pull request promptly, which is the opposite of what
+    it is there to encourage.
+    """
+    global _PULLS
+    if _PULLS:
+        return _PULLS
+    page = 1
+    while page <= 10:                     # 1,000 PRs is far past anything real
+        batch = gh(f"repos/{REPO}/pulls?state=all&per_page=100&page={page}", [])
+        if not batch:
+            break
+        _PULLS += batch
+        if len(batch) < 100:
+            break
+        page += 1
+    return _PULLS
+
+
 def added_lines(patch):
     return [l[1:] for l in (patch or "").splitlines()
             if l.startswith("+") and not l.startswith("+++")]
@@ -395,12 +431,6 @@ def score_team(slug, name, usecase):
 
     # 4. Reusability 15 — built on the platform, configurable, documented
     reu, rn = 0, []
-    # A filename containing "hcm" is not integration. Look for an actual call
-    # or import against the platform in the code the team added.
-    CALLS = re.compile(r"(?i)(/(egov|digit|health|hcm)[\w/-]*/(v1|v2|_search|_create|"
-                       r"_update|_upsert)|import .*(egov|digit)|from .*(egov|digit)|"
-                       r"mdms|boundary-service|project-factory|individual/v1|"
-                       r"household/v1)")
     if CALLS.search(body):
         reu += 6
     else:
@@ -411,7 +441,18 @@ def score_team(slug, name, usecase):
     else:
         rn.append("settings not externalised")
         tips.append(("Move settings into config or env, not hardcoded", 5))
-    hc = HARDCODED.findall(body)
+    # Documentation is not configuration. Every hit this check produced in the
+    # event was a false positive: eight URLs in Markdown deployment notes, two
+    # in NOTES.md, and one placeholder in a .env.example. It was charging 4
+    # points to the three teams that documented their setup most carefully,
+    # and nothing to anyone with a real hardcoded URL, because there were none.
+    hc = []
+    for f in authored[:80]:
+        if DOC.search(f["filename"]):
+            continue
+        for line in added_lines(f.get("patch")):
+            hc += [m.group(0) for m in HARDCODED.finditer(line)
+                   if not RESERVED.search(m.group(0))]
     if not hc: reu += 4
     else:
         rn.append(f"{len(hc)} hardcoded environment URLs")
@@ -445,7 +486,7 @@ def score_team(slug, name, usecase):
     else:
         hn.append(f"{len(big)} very large files")
         tips.append((f"Remove {len(big)} very large committed files", 3))
-    allprs = gh(f"repos/{REPO}/pulls?state=all&per_page=100", []) or []
+    allprs = all_pulls()
     prs = [x for x in allprs if (x.get("head") or {}).get("ref", "").startswith(slug)]
     if prs: hy += 3
     else:
@@ -506,6 +547,7 @@ def score_team(slug, name, usecase):
 
 
 def main():
+    import yaml          # only main() needs it; see selfcheck.py
     teams = yaml.safe_load((HACK / "teams.yml").read_text())
     out = []
     for t in teams:
