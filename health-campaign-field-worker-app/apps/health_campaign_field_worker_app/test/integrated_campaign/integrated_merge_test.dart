@@ -291,6 +291,74 @@ void main() {
     });
   });
 
+  group('campaigns that enrol the household, not each person', () {
+    test('one enrolment of the household in each campaign is enough', () async {
+      final data = FakeIntegratedDataSource()
+        ..addHousehold(
+          'HH-1',
+          village: 'RAMPUR',
+          memberCount: 4,
+          people: [
+            (
+              id: 'IND-MOTHER',
+              name: 'Sunita',
+              dob: '01/05/1996',
+              gender: Gender.female
+            ),
+            (
+              id: 'IND-CHILD',
+              name: 'Ravi',
+              dob: '30/11/2024',
+              gender: Gender.male
+            ),
+          ],
+        );
+      final service = IntegratedVisitService(
+        config: IntegratedMerge.merge([malaria, nutrition], lists()).config,
+        data: data,
+        context: const IntegratedContext(
+          projectId: 'P-MALARIA',
+          tenantId: 'mz',
+          userUuid: 'USER-ASHA',
+          beneficiaryType: BeneficiaryType.household,
+          boundaryCode: 'RAMPUR',
+        ),
+        clock: () => DateTime(2027, 2, 1, 10),
+      );
+
+      final visit = (await service.loadHousehold('HH-1'))!;
+      expect(visit.unenrolledSubjectIds, ['HH-1']);
+      expect(await service.ensureEnrolled(visit), 2);
+      expect(
+        {
+          for (final e in data.enrolmentRecords)
+            e.projectId: e.beneficiaryClientReferenceId,
+        },
+        {'P-MALARIA': 'HH-1', 'P-NUTRITION': 'HH-1'},
+      );
+
+      // The child's Vitamin A hangs on the household's Nutrition enrolment.
+      final enrolled = (await service.loadHousehold('HH-1'))!;
+      final vita = enrolled.lines.firstWhere((l) =>
+          l.intervention.code == 'VITA' && l.status == VisitLineStatus.due);
+      final task = await service.recordDelivery(
+        enrolled,
+        vita,
+        DeliveryEntry(quantities: {
+          for (final p in vita.products) p.productVariantId: p.quantity,
+        }),
+      );
+      expect(task.projectId, 'P-NUTRITION');
+      expect(
+        data.enrolmentRecords
+            .firstWhere((e) =>
+                e.clientReferenceId == task.projectBeneficiaryClientReferenceId)
+            .projectId,
+        'P-NUTRITION',
+      );
+    });
+  });
+
   group('when the head is removed from a family in merged campaigns', () {
     late FakeIntegratedDataSource data;
     late IntegratedVisitService service;
