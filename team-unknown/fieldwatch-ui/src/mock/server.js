@@ -20,7 +20,7 @@
 import { ApiError } from "../services/errors.js";
 import {
   AREAS, AREA_NAMES, CAMPAIGN, DAY, DAY_END, DAY_PLUS_2, DAY_START, DEMO_START, FLAG_SCRIPT, OFFSET_MIN,
-  ROLE_LABEL, RULES, SIGNALS, USERS, at, supervisorOf,
+  ROLE_LABEL, RULES, SIGNALS, USERS, at, supervisorOf, workerName,
 } from "./seed.js";
 import { GROUP_FLAGS } from "./groupFlags.js";
 import { decideGroup, formGroups, searchGroups } from "./groups.js";
@@ -571,7 +571,7 @@ function allowedActions(user, f) {
 function listItem(f, user) {
   const item = {
     id: f.id, tenantId: TENANT, campaignNumber: CAMPAIGN.id, ruleId: f.ruleId, title: f.title, severity: f.severity,
-    status: f.status, level: f.level, workerRef: f.workerRef, areaPath: f.areaPath, eventAt: f.eventAt, ackDueAt: f.ackDue,
+    status: f.status, level: f.level, workerRef: f.workerRef, workerName: workerName(f.workerRef), areaPath: f.areaPath, eventAt: f.eventAt, ackDueAt: f.ackDue,
     rowVersion: f.rowVersion,
   };
   if (ENGINE) return item;
@@ -1100,7 +1100,7 @@ const READY_MADE = {
   FIRST: { text: () => "What should I check first?", show: "FLAGS", what: "Open flags", keep: isOpen },
   OVERDUE: { text: () => "Which flags are overdue?", show: "FLAGS", what: "Open flags", by: "Overdue only", keep: isOverdue },
   SUPERVISORS: { text: () => "Which supervisors below me are falling behind?", show: "SUPERVISORS", what: "Open flags", by: "By supervisor below you", noun: "supervisor", keep: isOpen, key: nextLevel },
-  WORKER: { text: (w) => `What happened with ${w}?`, show: "FLAGS", what: "All flags", keep: (f, w) => f.workerRef === w },
+  WORKER: { text: (w) => `What happened with ${workerName(w) ?? w}?`, show: "FLAGS", what: "All flags", keep: (f, w) => f.workerRef === w },
   PROBLEM: { text: (r) => `Who has the most flags for "${currentOf(r)?.title ?? r}"?`, show: "WORKERS", what: "All flags", by: "By worker", noun: "worker", keep: (f, r) => f.ruleId === r, key: (f) => f.workerRef },
   AREA: { text: (a) => `What is open in ${a}?`, show: "FLAGS", what: "Open flags", keep: (f, a) => isOpen(f) && f.areaPath.startsWith(a) },
   DAYS: { text: () => "How many flags came up each day?", show: "DAYS", what: "All flags", by: "By day", noun: "day", keep: () => true, key: (f) => f.day },
@@ -1142,7 +1142,7 @@ function answerReadyMade(user, asked) {
   const answer = { sentToAi: null, hidden: [], show: q.show, understood: [q.what, q.by].filter(Boolean), flags: [], groups: [], next: [] };
   if (!q.key) {
     const rows = flags.slice(0, 10).map((f) => ({
-      id: f.id, title: f.title, severity: f.severity, status: f.status, level: f.level, workerRef: f.workerRef, areaPath: f.areaPath, day: f.day,
+      id: f.id, title: f.title, severity: f.severity, status: f.status, level: f.level, workerRef: f.workerRef, workerName: workerName(f.workerRef), areaPath: f.areaPath, day: f.day,
       measured: f.measured, threshold: f.threshold, innocentReason: f.innocentReason,
     }));
     const workers = kind === "WORKER" ? [] : [...new Set(rows.map((f) => f.workerRef).filter(Boolean))].slice(0, 3);
@@ -1155,7 +1155,7 @@ function answerReadyMade(user, asked) {
   const total = groups.reduce((n, g) => n + g.flags, 0);
   const text = groups.length ? `${plural(groups.length, q.noun)}, with ${plural(total, "matching flag")}.` : "Nothing matches in your areas.";
   const closer = { WORKERS: "WORKER", AREAS: "AREA" }[q.show];
-  return { ...answer, total: groups.length, text, groups: groups.slice(0, 10), next: closer ? groups.slice(0, 3).map((g) => question(closer, g.name)) : [] };
+  return { ...answer, total: groups.length, text, groups: groups.slice(0, 10).map((g) => ({ ...g, name: workerName(g.name) ?? g.name })), next: closer ? groups.slice(0, 3).map((g) => question(closer, g.name)) : [] };
 }
 
 // ---------------------------------------------------------------- router

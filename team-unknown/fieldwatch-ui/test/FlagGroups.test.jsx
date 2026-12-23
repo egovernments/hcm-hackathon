@@ -108,6 +108,17 @@ test("flags that were left as before are named, with the reason", async () => {
   expect(await screen.findByText(/#1: changed while you were looking/)).toBeTruthy();
 });
 
+test("a group of several workers names the worker of each flag; a group of one worker does not", async () => {
+  S.group.mockImplementation(async (id) => { const g = detail(id); return { ...g, flags: g.flags.map((f, i) => (i ? f : { ...f, workerName: "tester_one" })) }; });
+  show("/groups/7");
+  expect((await screen.findByText("Worker tester_one")).title).toBe("W-1");
+  expect(screen.getByText("Worker W-6")).toBeTruthy(); // no name: the code
+  cleanup();
+  show("/groups/8");
+  await screen.findByText("All 2 flags");
+  expect(screen.queryByText("Worker tester_one")).toBeNull();
+});
+
 test("a failed save keeps what was typed", async () => {
   S.decideGroup.mockRejectedValue(new ApiError(0, { code: "NETWORK", message: "Cannot reach the engine." }));
   show("/groups/8");

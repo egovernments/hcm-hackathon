@@ -23,7 +23,7 @@ const LANES = {
 /** "21 to 44", or null when the flags come from different rules. */
 export const range = (g) => (g.measuredMax == null ? null : g.measuredMin === g.measuredMax ? `${g.measuredMax}` : `${g.measuredMin} to ${g.measuredMax}`);
 
-/** "24 workers", "Worker W-12". */
+/** "24 workers", "Worker distributor_12", or the code when the engine has no name. */
 export function who(g) {
   if (g.kind === "AREA") return plural(g.workers, "worker");
   return g.workerRef ? `Worker ${g.workerName || g.workerRef}` : "Whole area";

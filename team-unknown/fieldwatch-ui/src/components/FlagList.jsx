@@ -116,7 +116,7 @@ function FlagRow({ item, now, tz, me, nameOf }) {
         </span>
       </td>
       <td data-label="Area">{item.areaName || nameOf(item.areaPath)}</td>
-      <td data-label="Worker">{item.workerName || item.workerRef || "Whole area"}</td>
+      <td data-label="Worker" title={item.workerRef || undefined}>{item.workerName || item.workerRef || "Whole area"}</td>
       <td data-label="Due">{timer ? <span className={`fw-timer ${timer.tone}`}>{timer.text}</span> : OPEN_STATUSES.includes(item.status) ? <span className="fw-small fw-muted">No deadline</span> : "–"}</td>
       <td className="act">
         <Link className="fw-btn small" to={`/flags/${item.id}`} aria-label={`${label}: flag #${item.id}`}>

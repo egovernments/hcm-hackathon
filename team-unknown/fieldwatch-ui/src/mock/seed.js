@@ -106,6 +106,10 @@ export const ROLE_LABEL = {
 /** Field supervisor responsible for an area (level 1). */
 export const supervisorOf = (areaPath) => USERS.find((u) => u.level === 1 && u.areas.some((p) => areaPath.startsWith(p)));
 
+const NAMES = new Map();
+/** The name the engine shows for a worker of its demo team: an account name, not a person. Null when there is none. */
+export const workerName = (ref) => NAMES.get(ref) ?? null;
+
 /** A made-up worker pseudonym in the engine's shape, e.g. W-3F09A1C27B. */
 export function wref(n) {
   let h = (2166136261 ^ (n * 2654435761)) >>> 0;
@@ -115,7 +119,9 @@ export function wref(n) {
     h = (h ^ (h >>> 12)) >>> 0;
     out += (h & 15).toString(16);
   }
-  return `W-${out.toUpperCase()}`;
+  const ref = `W-${out.toUpperCase()}`;
+  NAMES.set(ref, `distributor_${String(n).padStart(2, "0")}`);
+  return ref;
 }
 
 // Rules in the engine's new form (rule design: one runner, rules as data):

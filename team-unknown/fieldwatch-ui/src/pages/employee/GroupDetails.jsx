@@ -37,8 +37,9 @@ function whyTogether(g) {
 /** The step the group is at. A finished group is dismissed only when all of its flags are. */
 const stepOf = (g) => (g.status !== "FINISHED" ? g.status : g.flags.every((f) => f.status === "DISMISSED") ? "DISMISSED" : "CLOSED");
 
-/** One flag of the group. The box only ticks; the rest of the row is the link to the flag's page. A flag the user may not decide on has no box. */
-function FlagTick({ flag, groupId, ticked, onTick }) {
+/** One flag of the group. The box only ticks; the rest of the row is the link to the flag's page. A flag the user may not decide on has no box.
+    In a group of several workers the row names the worker; the rule is the same for all and is in the heading. */
+function FlagTick({ flag, groupId, showWorker, ticked, onTick }) {
   const unit = RULE_INFO[flag.ruleId]?.unit || "";
   return (
     <li>
@@ -46,7 +47,10 @@ function FlagTick({ flag, groupId, ticked, onTick }) {
         <input type="checkbox" checked={ticked} onChange={(e) => onTick(e.target.checked)} aria-label={`Keep flag #${flag.id} in the group`} />
       ) : <span aria-hidden="true" />}
       <span>
-        <Link className="open-flag" to={`/flags/${flag.id}`} state={{ group: groupId }} aria-label={`Open flag #${flag.id}`}>#{flag.id}</Link> <span className="fw-small fw-muted">{flag.title}</span>
+        <Link className="open-flag" to={`/flags/${flag.id}`} state={{ group: groupId }} aria-label={`Open flag #${flag.id}`}>#{flag.id}</Link>{" "}
+        {showWorker && flag.workerRef
+          ? <span className="fw-small" title={flag.workerRef}>Worker {flag.workerName || flag.workerRef}</span>
+          : <span className="fw-small fw-muted">{flag.title}</span>}
         {!flag.canAct && !isFinal(flag) && <> <span className="fw-tag readonly">Read only</span></>}
       </span>
       <span className="fw-small fw-num" title={unit}>{flag.measured} <span className="fw-muted">limit {flag.threshold}</span></span>
@@ -154,7 +158,7 @@ function Group({ group, tz, now }) {
               {locked > 0 && locked < open.length && `${plural(locked, "flag")} marked Read only ${locked === 1 ? "has" : "have"} not been escalated to your level, so your decision leaves ${locked === 1 ? "it" : "them"} as before.`}
             </p>
             <ul className="fw-group-flags">
-              {(all ? flags : sample).map((f) => <FlagTick key={f.id} flag={f} groupId={group.id} ticked={f.canAct && !out.has(f.id)} onTick={(on) => tick(f, on)} />)}
+              {(all ? flags : sample).map((f) => <FlagTick key={f.id} flag={f} groupId={group.id} showWorker={group.kind === "AREA"} ticked={f.canAct && !out.has(f.id)} onTick={(on) => tick(f, on)} />)}
             </ul>
             {partly && <Button variation="link" size="small" label={all ? "Show only the sample" : `Show all ${flags.length} flags`} onClick={() => setAll(!all)} />}
           </Card>

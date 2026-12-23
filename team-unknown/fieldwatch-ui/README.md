@@ -154,7 +154,7 @@ the whole day processed. Both mocks switch rules on and off as the engine's
 sample day has no repeats.
 
 Both mocks use the engine's rule ids, signals, explanations, error codes and
-their order, times in milliseconds and worker pseudonyms (`W-` and 10 hex digits). All the
+their order, times in milliseconds and worker pseudonyms (`W-` and 10 hex digits) with a demo account name (`distributor_12`). All the
 data is made up.
 
 Mock limits worth knowing:
@@ -214,8 +214,8 @@ server/ai/                    dev-server plugin that asks Claude to check commen
 - **The server decides permissions.** Buttons come from the flag's
   `allowedActions`; the dashboard never works out who may act.
 - **Flags are signals, not verdicts.** Every card starts "Worth checking", shows
-  a possible innocent reason, and says nothing about the worker beyond a
-  pseudonym. A flag about a whole area shows no worker at all. The map shades
+  a possible innocent reason, and says nothing about the worker beyond the
+  name the engine sends (`workerName`, so far only its demo accounts) or else a pseudonym. Neither goes to Claude. A flag about a whole area shows no worker at all. The map shades
   areas by count, never single points.
 - **Response numbers, not accuracy.** Real data has no confirmed anomalies, so
   the scoreboard shows how fast flags are raised, reviewed and closed and how
