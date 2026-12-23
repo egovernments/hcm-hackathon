@@ -27,7 +27,24 @@ At start and every 10 minutes the calendar reads, through HCM's APIs:
 
 Set `HCM_EXCLUDE_NAMES` to leave out HCM campaigns by name, for example `test`.
 
-The page header says when HCM was last read. The calendar only reads from HCM and never writes to it.
+The page header says when HCM was last read. Reading changes nothing in HCM. The only thing the calendar ever writes there is a draft that a coordinator chooses to create, described next.
+
+### Create a draft in HCM
+
+A partner that decides to run its campaign in HCM does not have to type it again.
+
+1. The owner opens its campaign and chooses **Ask to run this in HCM**. This is offered for categories HCM has a project type for: bednets, seasonal malaria chemoprevention, polio and mass drug administration. The campaign must start after today and last at least two days.
+2. A coordinator sees the request on the **Meeting** tab with any undecided overlaps, and chooses **Create draft in HCM**, or declines with a reason the owner can read.
+3. HCM gets a draft with the name, type, dates and districts. The calendar cannot start it: someone completes the setup in HCM.
+4. The calendar still shows one campaign, owned by the partner and marked **HCM** on its bar. The Source filter shows it under both HCM and Partners. Its name, dates and districts now follow HCM, and joint rounds and decisions stay with it. The owner can still change its microplan link, which HCM does not hold.
+
+If the draft is removed in HCM, the partner's own entry comes back. If HCM had already started the campaign, it is shown as cancelled. If HCM does not answer, nothing changes and the coordinator can try again; a second try finds the first draft instead of making another.
+
+The HCM user in `HCM_ADMIN_USERNAME` must be allowed to create campaigns.
+
+## See every campaign
+
+The **Calendar** tab opens to everyone, signed in or not, with every organisation's campaigns. **Month** fits one month to the window, so a larger screen shows more campaigns in each week. The rest are behind **+ more**, and campaigns with an undecided clash are the last to go there. **List** shows them all in date order, with those that are over folded away. The filters work on both, and the page address keeps the choice, so a view can be shared as a link.
 
 ## The shared record
 
@@ -68,8 +85,8 @@ Who hears what by email:
 | Who | What they are told |
 |---|---|
 | Follower of a district | New overlaps, campaigns starting within 14 days, and when a campaign they were told about moves or is cancelled |
-| Organisation, once it adds a contact email | New overlaps with its campaigns, decisions others record about them, joint round proposals, replies and changes, and a reminder about plans not checked for 14 days that start within 30 |
-| Coordinator, once it adds a contact email | Also a weekly list of undecided overlaps whose second campaign starts within 21 days |
+| Organisation, once it adds a contact email | New overlaps with its campaigns, decisions others record about them, joint round proposals, replies and changes, what became of a request for an HCM draft, and a reminder about plans not checked for 14 days that start within 30 |
+| Coordinator, once it adds a contact email | Also requests for a draft in HCM, and a weekly list of undecided overlaps whose second campaign starts within 21 days |
 
 An organisation's contact email appears only in alerts to organisations whose campaigns overlap with it, so they can talk.
 
@@ -79,13 +96,13 @@ The **Meeting** tab is an agenda: what to decide now, what to decide next, what 
 
 ## Ask the calendar
 
-With Claude set up, the **Ask AI** button at the bottom right answers questions such as "Is 1 to 3 February free in Bellary for Polio?", then "and in Chitradurga?" or "tell me about the second one". It needs no login.
+With Claude set up, the **Ask AI** button answers questions such as "Is 1 to 3 February free in Bellary for Polio?", then "and in Chitradurga?" or "tell me about the second one". It needs no login.
 
 1. Claude turns the question into a small form: which check, district, dates and type. It is sent the question, up to five earlier questions with their forms, today's date, the district on screen, and the names of districts and campaign types. It is never sent campaigns, organisations, emails or links.
 2. The server checks the form. Our own rules, the same as on the other pages, produce the answer. Claude's words are never shown.
 3. Suggested next questions are chosen by rule and already carry a form, so choosing one does not use Claude.
 
-It can list campaigns, check dates, find clear dates, find overlaps, and open a campaign from the last list. It compares up to three at a time. It cannot change anything, and it declines other subjects.
+It can list campaigns, check dates, find clear dates, find overlaps, and open a campaign from the last list. It compares up to three at a time. Asked to add a campaign, it opens the form with the district, dates and type you gave; you check it and save it yourself. It cannot change anything. For other subjects it suggests questions about the district you were on, or the busiest ones.
 
 The conversation stays in the browser tab: the last 20 questions survive a refresh, and are cleared by signing in or out, **Start again**, or closing the tab. The server counts questions but does not keep their text. Anthropic's own data retention applies to what is sent to Claude.
 
@@ -107,13 +124,13 @@ The **Impact** tab and `/api/metrics` show partner organisations with campaigns,
 
 ## Who can do what
 
-| | View | Add and edit own campaigns | Decide an overlap |
-|---|---|---|---|
-| Anyone | Yes | | |
-| Organisation | Yes | Yes | When one of the two campaigns is theirs |
-| Coordinator | Yes | Yes | Any |
+| | View | Add and edit own campaigns | Decide an overlap | Draft in HCM |
+|---|---|---|---|---|
+| Anyone | Yes | | | |
+| Organisation | Yes | Yes | When one of the two campaigns is theirs | Ask, for its own campaigns |
+| Coordinator | Yes | Yes | Any | Create or decline |
 
-HCM campaigns can only be changed in HCM.
+HCM campaigns, and partner campaigns that are now in HCM, can only be changed in HCM.
 
 ## The calendar page inside HCM
 
