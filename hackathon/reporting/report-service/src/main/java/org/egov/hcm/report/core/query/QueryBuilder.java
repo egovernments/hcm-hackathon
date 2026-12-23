@@ -51,7 +51,8 @@ public class QueryBuilder {
     private static final PersonalData ALWAYS = new PersonalData(true, null, null);
     private static final Map<String, DatasetBuilder> BUILDERS = Map.of(
             "coverage", new CoverageBuilder(),
-            "household_coverage", new HouseholdCoverageBuilder());
+            "household_coverage", new HouseholdCoverageBuilder(),
+            "registration_anomalies", new RegistrationAnomaliesBuilder());
 
     public record Window(long offset, long limit) {
     }

@@ -37,6 +37,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Pivot, split and repeated columns: one column per boundary level, cycle or campaign day, adjacent repeated columns expanded together, and one result per split value read under scope first.
 - Dataset builder registry and the coverage builder: targets per area and cycle against the unique children reached, scoped on every table it reads.
 - Household coverage builder: households, people and nets registered against those delivered, per area.
+- Registration anomalies builder: per-user bursts above a threshold and the busiest location square, scoped on both tables.
 
 ### Contract and mock for the UI developer
 - `openapi/report-service.yaml`: the API contract, DIGIT style, with a named example on every request and response and a fixed error-code catalogue. `openapi/redocly.yaml` makes a wrong example a lint error.

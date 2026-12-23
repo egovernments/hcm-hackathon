@@ -259,6 +259,7 @@ Postgres holds the user-owned state. Flyway applies `src/main/resources/db/migra
 | `report.query.tables.coverage-targets` | `REPORT_QUERY_TABLES_COVERAGE_TARGETS` | `analytics.dm_targets_base`, targets for the `coverage` builder |
 | `report.query.tables.coverage-reached` | `REPORT_QUERY_TABLES_COVERAGE_REACHED` | `analytics.dm_smc_administered_by_beneficiary`, children reached for the `coverage` builder |
 | `report.query.tables.household-distribution` | `REPORT_QUERY_TABLES_HOUSEHOLD_DISTRIBUTION` | `unifyhack_workspace.rpt_household_distribution`, deliveries for the `household_coverage` builder |
+| `report.query.tables.registration-cells` | `REPORT_QUERY_TABLES_REGISTRATION_CELLS` | `unifyhack_workspace.rpt_registration_location_cells`, location squares for the `registration_anomalies` builder |
 
 Spec resolution (`core.spec.SpecResolver`) turns a `ReportSpec` and the caller's `ResolvedScope` into an immutable `ResolvedSpec`:
 
@@ -291,6 +292,8 @@ Query building (`core.query.QueryBuilder`) turns one sheet of a `ResolvedSpec` i
 - Dataset builders: a dataset with a `builder` gets its rows from a small registry in `QueryBuilder` (`DatasetBuilder`, one class per builder). A builder writes the subquery the sheet then reads as its table: it binds tenant, campaign and scope on every table it reads through the same helpers, takes its tables from `report.query.tables` (checked at start), and declares the filters it applies itself. The sheet query applies tenant, campaign and scope again on the builder's rows. An unknown builder is refused.
 - `coverage`: targets (`INDIVIDUAL`) at the sheet's boundary level, one row per cycle, joined to the unique children given a successful dose per area and cycle (cycle 0 left out), with the date range on the dose date in the run timezone. Cycles are the `cycle` filter or every cycle with doses in scope. Without the `cycle` column exactly one cycle must be chosen, because targets are per cycle.
 - `household_coverage`: households, people and nets registered (the dataset source) against households, people and nets with a successful delivery, per area at the sheet's boundary level. Each side is scoped and takes the date range on its own date (registration, distribution).
+- `registration_anomalies`: per user and area, the most registrations in one minute, the minutes at or above `per_minute_threshold` and when they were (run timezone), and the total; joined to the user's busiest location square (count and centre) from the squares table, limited to the users in scope and, below the top level, to squares in scope. The date range applies to the minutes in the run timezone; squares carry no time. The square size is fixed by the prepared table, so a `radius_m` sent in the request is refused.
+- Array values (such as `times_over_threshold`) come back from the client as its `ArrayValue`; `asList()` gives the items.
 - Parts: `rows(spec, sheet, Window(offset, limit))` adds `LIMIT {part_limit} OFFSET {part_offset}`. `count(spec, sheet)` counts the same rows for the estimate.
 
 ## Generator notes

@@ -94,3 +94,4 @@ report:
       coverage-targets: ${REPORT_QUERY_TABLES_COVERAGE_TARGETS:analytics.dm_targets_base}
       coverage-reached: ${REPORT_QUERY_TABLES_COVERAGE_REACHED:analytics.dm_smc_administered_by_beneficiary}
       household-distribution: ${REPORT_QUERY_TABLES_HOUSEHOLD_DISTRIBUTION:unifyhack_workspace.rpt_household_distribution}
+      registration-cells: ${REPORT_QUERY_TABLES_REGISTRATION_CELLS:unifyhack_workspace.rpt_registration_location_cells}

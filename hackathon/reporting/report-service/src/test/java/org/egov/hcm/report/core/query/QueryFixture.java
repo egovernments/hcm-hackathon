@@ -30,7 +30,8 @@ final class QueryFixture {
     static final SpecResolver SPECS = new SpecResolver(CONFIG, SCOPES, "UTC");
     static final Map<String, String> TABLES = Map.of("individual", "analytics.stg_individual",
             "coverage-targets", "analytics.dm_targets_base", "coverage-reached", "analytics.dm_smc_administered_by_beneficiary",
-            "household-distribution", "unifyhack_workspace.rpt_household_distribution");
+            "household-distribution", "unifyhack_workspace.rpt_household_distribution",
+            "registration-cells", "unifyhack_workspace.rpt_registration_location_cells");
     static final QueryBuilder BUILDER = new QueryBuilder(CONFIG, new QueryProperties(
             Map.of("unifyhack_workspace", "default", "analytics", "default"), TABLES));
     static final JsonMapper JSON = JsonMapper.builder().build();

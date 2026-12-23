@@ -406,3 +406,20 @@ INSERT INTO rpt_household_distribution (tenant_id, campaign_number, hierarchy_ty
     product_name, quantity, member_count, distribution_date, distributed_at, user_name, name_of_user, role) VALUES
     ('tenant.a', 'CTX-B', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_B1', 'BND_DISTRICT_B1', 'BND_POST_B1_1', 'T-8', 'HR-8', 1, 'BENEFICIARY_REFUSED', false, 'NET', 1, 2, '2026-03-06', '2026-03-06 09:00:00', 'dist-b2', 'Synthetic Distributor B2', 'DISTRIBUTOR'),
     ('tenant.a', 'CTX-B', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_B1', 'BND_DISTRICT_B1', 'BND_POST_B1_1', 'T-9', 'HR-8', 1, 'ADMINISTRATION_SUCCESS', true, 'NET', 1, 2, '2026-03-06', '2026-03-06 10:00:00', 'dist-b2', 'Synthetic Distributor B2', 'DISTRIBUTOR');
+
+INSERT INTO rpt_registration_minute_counts (tenant_id, campaign_number, user_id, user_name, minute, hierarchy_type,
+    level_one_code, level_two_code, level_three_code, level_four_code, households) VALUES
+    ('tenant.a', 'CTX-A', 'U-1', 'user-a1', '2026-03-02 08:00:00', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', 4),
+    ('tenant.a', 'CTX-A', 'U-1', 'user-a1', '2026-03-02 08:01:00', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', 1),
+    ('tenant.a', 'CTX-A', 'U-1', 'user-a1', '2026-03-02 20:00:00', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', 1),
+    ('tenant.a', 'CTX-A', 'U-1', 'user-a1', '2026-03-03 09:00:00', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', 3),
+    ('tenant.a', 'CTX-A', 'U-2', 'user-a2', '2026-03-02 10:00:00', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A2', 'BND_POST_A2_1', 2),
+    ('tenant.b', 'CTX-A', 'U-1', 'user-x1', '2026-03-02 10:00:00', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', 100);
+
+INSERT INTO rpt_registration_location_cells (tenant_id, campaign_number, user_id, user_name, cell_lat, cell_lon,
+    centre_latitude, centre_longitude, level_two_code, level_three_code, level_four_code, households) VALUES
+    ('tenant.a', 'CTX-A', 'U-1', 'user-a1', 1, 1, 1.25, 2.5, 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', 5),
+    ('tenant.a', 'CTX-A', 'U-1', 'user-a1', 1, 2, 1.5, 2.75, 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', 3),
+    ('tenant.a', 'CTX-A', 'U-1', 'user-a1', 9, 9, 3.5, 4.5, 'BND_PROVINCE_A1', 'BND_DISTRICT_A2', 'BND_POST_A2_1', 6),
+    ('tenant.a', 'CTX-A', 'U-2', 'user-a2', 5, 5, 3.25, 4.25, 'BND_PROVINCE_A1', 'BND_DISTRICT_A2', 'BND_POST_A2_1', 2),
+    ('tenant.b', 'CTX-A', 'U-1', 'user-x1', 1, 1, 1.25, 2.5, 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', 50);
