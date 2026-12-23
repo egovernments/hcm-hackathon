@@ -21,7 +21,7 @@ class OneSpotCheckTest {
     private static final LocalDate DAY = LocalDate.of(2026, 1, 15);
     private static final Instant FROM = Instant.parse("2026-01-15T08:00:00Z"), TO = Instant.parse("2026-01-15T08:40:00Z");
     private static final Rule RULE = new Rule("R-SPOT-01", 1, "one_spot", "t", "medium",
-            Map.of("max_homes", 20, "max_spot_share_pct", 50), "e", "i", true);
+            Map.of("max_homes", 20, "max_spot_share_pct", 50, "min_block_workers", 5), "e", "i", true);
 
     private static Spot spot(String worker, String area, int homes, int atSpot) {
         return new Spot(worker, area, homes, atSpot, atSpot * 2, FROM, TO);
@@ -57,6 +57,22 @@ class OneSpotCheckTest {
         assertThat(run(spot("W-1", "d1/b1/f1/", 25, 25), spot("W-1", "d1/b1/f2/", 25, 1))).isEmpty(); // 25 of 50
         assertThat(run(spot("W-1", "d1/b1/f2/", 24, 1), spot("W-1", "d1/b1/f1/", 25, 25))).singleElement()
                 .satisfies(f -> assertThat(f.evidence()).containsEntry("homes_that_day", 49).containsEntry("homes_at_the_spot", 25));
+    }
+
+    @Test
+    void aBlockWhereMostWorkersStayAtOneSpotIsNotFlagged() {
+        Spot school = spot("W-1", "d1/b1/f1/", 40, 40), door = spot("W-9", "d1/b2/f9/", 40, 21);
+        Spot[] block = {school, spot("W-2", "d1/b1/f2/", 30, 30), spot("W-3", "d1/b1/f3/", 10, 6), spot("W-4", "d1/b1/f1/", 40, 2),
+            spot("W-5", "d1/b1/f1/", 40, 3), door};
+        assertThat(run(block)).extracting(Finding::workerRef).containsExactly("W-9"); // the usual worker of block b1 has 60% at one spot
+        block[2] = spot("W-3", "d1/b1/f3/", 10, 5); // now exactly half, so most workers there do walk
+        assertThat(run(block)).extracting(Finding::workerRef).containsExactlyInAnyOrder("W-1", "W-2", "W-9");
+    }
+
+    @Test
+    void aBlockWithFewWorkersHasNoUsualWay() {
+        assertThat(run(spot("W-1", "d1/b1/f1/", 40, 40), spot("W-2", "d1/b1/f1/", 40, 40), spot("W-3", "d1/b1/f1/", 40, 40),
+                spot("W-4", "d1/b1/f1/", 40, 40))).hasSize(4);
     }
 
     @Test

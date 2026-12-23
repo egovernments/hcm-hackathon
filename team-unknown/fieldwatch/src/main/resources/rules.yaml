@@ -23,9 +23,10 @@
 - id: R-SPOT-01
   version: 1
   check: one_spot
-  title: Many homes recorded at one spot
+  title: Many homes recorded without moving
   severity: medium
-  params: {max_homes: 20, max_spot_share_pct: 50}
+  # A block of min_block_workers or more where the usual worker does the same gives medicine at fixed points, so it is skipped.
+  params: {max_homes: 20, max_spot_share_pct: 50, min_block_workers: 5}
   explanation: "{measured} homes were recorded at one spot, more than {max_spot_share_pct}% of this worker's day. The limit is {threshold}."
   innocent_reason: The medicine may have been given at a fixed point such as a school, or the phone repeated its last known position.
   enabled: true

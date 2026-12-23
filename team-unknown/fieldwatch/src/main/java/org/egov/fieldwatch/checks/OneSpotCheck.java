@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,8 +18,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Many homes recorded from one and the same place, although medicine should be brought from door to door. The records may have
- * been typed in together somewhere else. Counted once the day is over. Each flag holds the block's usual share, because a
- * whole block that gives medicine at a fixed point, such as a school, is not one worker's problem.
+ * been typed in together somewhere else. Counted once the day is over. Where most workers of a block do the same, the medicine is
+ * given at fixed points such as schools, so nobody there is flagged. A block with few workers has no usual way, so it is not skipped.
  */
 @Component
 public class OneSpotCheck implements Check {
@@ -46,29 +47,42 @@ public class OneSpotCheck implements Check {
     /** The whole check, with everything passed in, so it can be tested without a database or a clock. */
     static List<Finding> evaluate(List<Spot> spots, LocalDate day, Rule rule, String campaign) {
         int maxHomes = rule.intParam("max_homes"), maxShare = rule.intParam("max_spot_share_pct");
-        Map<String, List<Spot>> byWorker = spots.stream().collect(Collectors.groupingBy(Spot::workerRef));
-        Map<String, List<Integer>> shares = spots.stream().collect(Collectors.groupingBy(s -> LateSyncCheck.block(s.areaPath()),
-                Collectors.mapping(OneSpotCheck::share, Collectors.toList())));
+        List<WorkerDay> workers = spots.stream().collect(Collectors.groupingBy(Spot::workerRef)).values().stream().map(WorkerDay::of).toList();
+        Map<String, List<Integer>> shares = workers.stream().collect(Collectors.groupingBy(WorkerDay::block,
+                Collectors.mapping(WorkerDay::share, Collectors.toList())));
         List<Finding> findings = new ArrayList<>();
-        byWorker.forEach((worker, areas) -> {
-            Spot busiest = areas.stream().max((a, b) -> Integer.compare(a.homesAtSpot(), b.homesAtSpot())).orElseThrow();
-            int homes = areas.stream().mapToInt(Spot::homes).sum();
-            if (busiest.homesAtSpot() <= maxHomes || busiest.homesAtSpot() * 100L <= (long) maxShare * homes) return;
-            List<Integer> block = shares.get(LateSyncCheck.block(busiest.areaPath())).stream().sorted().toList();
+        for (WorkerDay worker : workers) {
+            Spot busiest = worker.busiest();
+            if (busiest.homesAtSpot() <= maxHomes || busiest.homesAtSpot() * 100L <= (long) maxShare * worker.homes()) continue;
+            List<Integer> block = shares.get(worker.block()).stream().sorted().toList();
+            int usual = block.get((block.size() - 1) / 2);
+            if (block.size() >= rule.intParam("min_block_workers") && usual > maxShare) continue;
             Map<String, Object> evidence = new HashMap<>();
             evidence.put("homes_at_the_spot", busiest.homesAtSpot());
-            evidence.put("homes_that_day", homes);
+            evidence.put("homes_that_day", worker.homes());
             evidence.put("deliveries_at_the_spot", busiest.childrenAtSpot());
             evidence.put("first_at", busiest.firstAt().toString());
             evidence.put("last_at", busiest.lastAt().toString());
-            evidence.put("usual_share_in_block_pct", block.get((block.size() - 1) / 2));
-            findings.add(new Finding(rule, campaign, worker, busiest.areaPath(), day, BigDecimal.valueOf(busiest.homesAtSpot()),
+            evidence.put("usual_share_in_block_pct", usual);
+            findings.add(new Finding(rule, campaign, busiest.workerRef(), busiest.areaPath(), day, BigDecimal.valueOf(busiest.homesAtSpot()),
                     BigDecimal.valueOf(maxHomes), busiest.lastAt(), evidence));
-        });
+        }
         return findings;
     }
 
-    private static int share(Spot s) {
-        return Math.round(100f * s.homesAtSpot() / s.homes());
+    /** A worker's busiest spot of the day, and all their homes in every area. */
+    private record WorkerDay(Spot busiest, int homes) {
+        static WorkerDay of(List<Spot> areas) {
+            return new WorkerDay(areas.stream().max(Comparator.comparingInt(Spot::homesAtSpot)).orElseThrow(),
+                    areas.stream().mapToInt(Spot::homes).sum());
+        }
+
+        String block() {
+            return LateSyncCheck.block(busiest.areaPath());
+        }
+
+        int share() {
+            return Math.round(100f * busiest.homesAtSpot() / homes);
+        }
     }
 }

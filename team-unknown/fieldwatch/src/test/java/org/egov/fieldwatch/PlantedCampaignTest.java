@@ -101,6 +101,14 @@ class PlantedCampaignTest {
         homes(worker("21 of 31 homes at one spot", "R-SPOT-01"), 21, 0);
         homes(worker("exactly 20 homes at one spot"), 20, 0);
         homes(worker("30 of 60 homes at one spot"), 30, 20);
+        for (int i = 0; i < 5; i++) { // a school day: everyone in block b4 stays at one spot
+            String name = named("the whole block stays at one spot " + i);
+            for (int home = 0; home < 25; home++) {
+                long at = START + 9 * HOUR + home * 5 * MINUTE;
+                task(name, "h1", name + at, GIVEN, at, at + HOUR, "1", 0);
+                PLACES.add(new Object[] {name + at, 12.5});
+            }
+        }
 
         // Late or missing sync: over 24 hours, or nothing sent all day while others in the block worked
         task(worker("a record took over 24 hours", "R-SYNC-01"), "f1", "slow", GIVEN, START + 12 * HOUR + 1, START + 36 * HOUR + 2, "1", 1);
@@ -199,6 +207,21 @@ class PlantedCampaignTest {
         }
     }
 
+    /** Where each home is, and area h1 for the school day. */
+    private static void plantPlaces(JdbcTemplate db) {
+        db.execute("""
+                CREATE TABLE aa.address (id text, latitude double precision, longitude double precision);
+                CREATE TABLE aa.household_member (householdclientreferenceid text, individualclientreferenceid text, isdeleted boolean);
+                CREATE TABLE IF NOT EXISTS aa.project_beneficiary (clientreferenceid text, beneficiaryclientreferenceid text);
+                INSERT INTO boundary_relationship VALUES ('aa', 'ADMIN', 'h1', 'c|s1|d1|b4');
+                INSERT INTO aa.project VALUES ('h1', 'aa', 'root.h1', '{}');
+                INSERT INTO aa.project_address VALUES ('h1', 'h1');
+                UPDATE aa.project_task SET addressid = projectbeneficiaryclientreferenceid;
+                INSERT INTO aa.project_beneficiary
+                SELECT DISTINCT projectbeneficiaryclientreferenceid, projectbeneficiaryclientreferenceid FROM aa.project_task""");
+        db.batchUpdate("INSERT INTO aa.address VALUES (?, ?, 7.5)", PLACES);
+    }
+
     private static void task(String worker, String area, String child, String status, long phone, long server, String dose, int packs) {
         String id = "t" + TASKS.size();
         TASKS.add(new Object[] {id, area, status, worker, child, phone, server,
@@ -239,9 +262,6 @@ class PlantedCampaignTest {
                     createdtime bigint, createdby text, isdeleted boolean);
                 CREATE TABLE aa.stock (tenantid text, productvariantid text, referenceidtype text, transactiontype text, referenceid text, sendertype text,
                     receivertype text, receiverid text, senderid text, quantity bigint, createdtime bigint, additionaldetails jsonb, isdeleted boolean);
-                CREATE TABLE aa.address (id text, latitude double precision, longitude double precision);
-                CREATE TABLE aa.household_member (householdclientreferenceid text, individualclientreferenceid text, isdeleted boolean);
-                CREATE TABLE IF NOT EXISTS aa.project_beneficiary (clientreferenceid text, beneficiaryclientreferenceid text);
                 INSERT INTO aa.eg_cm_campaign_details VALUES ('aa', 'CMP-1', 'root', 'ADMIN'), ('aa', 'CMP-2', 'root2', 'ADMIN');
                 INSERT INTO aa.project VALUES ('root', 'aa', NULL, '{}'), ('other', 'aa', 'root2.other', '{}');
                 INSERT INTO aa.project_address VALUES ('other', 'f1');
@@ -259,9 +279,7 @@ class PlantedCampaignTest {
                 INSERT INTO aa.project_task (id, tenantid, projectid, status, clientcreatedby, projectbeneficiaryclientreferenceid,
                     clientcreatedtime, createdtime, additionaldetails) VALUES (?, 'aa', ?, ?, ?, ?, ?, ?, ?::jsonb)""", TASKS);
         db.update("UPDATE aa.project_task SET createdby = clientcreatedby");
-        db.batchUpdate("INSERT INTO aa.address VALUES (?, ?, 7.5)", PLACES);
-        db.update("UPDATE aa.project_task SET addressid = projectbeneficiaryclientreferenceid");
-        db.update("INSERT INTO aa.project_beneficiary SELECT DISTINCT projectbeneficiaryclientreferenceid, projectbeneficiaryclientreferenceid FROM aa.project_task");
+        plantPlaces(db);
         db.batchUpdate("""
                 INSERT INTO aa.task_resource (taskid, tenantid, productvariantid, isdelivered, quantity, createdtime, createdby)
                 VALUES (?, 'aa', 'P1', true, ?, ?, ?)""", PACKS);
