@@ -107,24 +107,24 @@ const readWord = (xml) => plain(without(without(xml.slice(0, xml.lastIndexOf(">"
 
 const readText = (buffer) => {
   const wide = buffer[0] === 0xff && buffer[1] === 0xfe ? "utf-16le" : buffer[0] === 0xfe && buffer[1] === 0xff ? "utf-16be" : null;
-  if (!wide && buffer.includes(0)) throw new UnreadableFile("This kind of file cannot be read. Use Excel (.xlsx), Word (.docx), PDF or CSV, or paste the text.");
+  if (!wide && buffer.includes(0)) throw new UnreadableFile("This kind of file cannot be read. Use Excel (.xlsx), CSV, Word (.docx) or PDF.");
   // Excel's older CSV files are not UTF-8
   if (!wide) try { return new TextDecoder("utf-8", { fatal: true }).decode(buffer); } catch { return new TextDecoder("windows-1252").decode(buffer); }
   return new TextDecoder(wide).decode(buffer);
 };
 
-/** Returns {pdf} for a PDF, {sheets} for Excel, or {text}. The content decides, not the file's name. */
+/** Returns {pdf} for a PDF, {sheets} for Excel, or {text}, with `isWord` for Word. The content decides, not the file's name. */
 export const readUpload = (buffer) => {
   if (!buffer.length) throw new UnreadableFile("This file is empty.");
   if (buffer.subarray(0, 1024).includes("%PDF-")) return { pdf: buffer };
-  if (buffer.readUInt16BE(0) !== 0x504b) return { text: readText(buffer) };
+  if (buffer.length < 4 || buffer.readUInt16BE(0) !== 0x504b) return { text: readText(buffer) };
   try {
     const files = unzip(buffer);
     if (files.has("xl/workbook.xml")) return { sheets: readSheets(files) };
-    if (files.has("word/document.xml")) return { text: readWord(files.get("word/document.xml")()) };
+    if (files.has("word/document.xml")) return { text: readWord(files.get("word/document.xml")()), isWord: true };
   } catch (e) {
     if (e instanceof UnreadableFile) throw e;
-    throw new UnreadableFile("This file could not be opened. Save it again, or paste the text.");
+    throw new UnreadableFile("This file could not be opened. Save it again and retry.");
   }
-  throw new UnreadableFile("This kind of file cannot be read. Use Excel (.xlsx), Word (.docx), PDF or CSV, or paste the text.");
+  throw new UnreadableFile("This kind of file cannot be read. Use Excel (.xlsx), CSV, Word (.docx) or PDF.");
 };
