@@ -54,6 +54,7 @@ class Settings:
     boundary_schema: str
     boundary_table: str
     records_table: str
+    household_table: str
     records_cell_resolution: int
     records_bin_decimals: int
     records_min_count: int
@@ -86,6 +87,7 @@ def _switch(values: Mapping[str, str], key: str) -> bool:
     return values[key].lower() == "true"
 
 
+_TABLE_SETTINGS = ("RECORDS_TABLE", "HOUSEHOLD_TABLE", "BOUNDARY_SCHEMA", "BOUNDARY_TABLE")
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _METRES_PER_DEGREE = 111_320
 BIN_TO_CELL_RATIO = 3  # the rounding step must be at least this many times smaller
@@ -96,7 +98,7 @@ def _schemas(values: Mapping[str, str]) -> dict[str, str]:
         schemas = json.loads(values["DATABASE_TENANTS"] or "{}")
     except ValueError as error:
         raise SettingsError("DATABASE_TENANTS must be a JSON object") from error
-    tables = [values[key] for key in ("RECORDS_TABLE", "BOUNDARY_SCHEMA", "BOUNDARY_TABLE")]
+    tables = [values[key] for key in _TABLE_SETTINGS]
     names = [*tables, *(schemas.values() if isinstance(schemas, dict) else [""])]
     if not isinstance(schemas, dict) or not all(
         isinstance(name, str) and _IDENTIFIER.fullmatch(name) for name in names
@@ -152,6 +154,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         boundary_schema=values["BOUNDARY_SCHEMA"],
         boundary_table=values["BOUNDARY_TABLE"],
         records_table=values["RECORDS_TABLE"],
+        household_table=values["HOUSEHOLD_TABLE"],
         records_cell_resolution=resolution,
         records_bin_decimals=decimals,
         records_min_count=_positive(values, "RECORDS_MIN_COUNT"),

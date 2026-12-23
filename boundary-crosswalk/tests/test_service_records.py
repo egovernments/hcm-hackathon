@@ -145,3 +145,17 @@ def test_campaigns_keep_their_dates_when_compared_by_records():
     result = compare(service, [nets, {**SCHEME, "label": "s"}])
     assert zones(result)[("n", "s")]["overlapDays"] == 31
     assert result["subjects"][0]["activeFrom"] == "2026-03-01"
+
+
+def test_shares_weighted_by_households_count_households_only():
+    service, _ = make()
+    hub = {"hierarchyType": "LOGISTICS", "code": "HUB_1", "label": "hub"}  # V01 V02 V04 V07
+    everything = compare(service, [FACILITY, hub], mode="records")
+    homes = compare(service, [FACILITY, hub], mode="records", recordsKind="households")
+    assert (everything["weightedBy"], everything["recordsKind"]) == ("records", "all")
+    assert (homes["weightedBy"], homes["recordsKind"]) == ("households", "households")
+    assert zones(everything)[("facility", "hub")]["records"] == {"facility": 40, "hub": 40}
+    assert zones(homes)[("facility", "hub")]["records"] == {"facility": 12, "hub": 12}
+    assert homes["matrix"][0]["shareOfAInB"] == round(12 / 18, 4)
+    with pytest.raises(ValueError):
+        CompareRequest(tenantId=TENANT, subjects=[FACILITY, hub], recordsKind="people")

@@ -23,9 +23,9 @@ class Counting(SeedRecords):
         super().__init__(seed_dir)
         self.batches = []
 
-    def bins(self, tenant, codes):
+    def bins(self, tenant, codes, kind):
         self.batches.append(list(codes))
-        return super().bins(tenant, codes)
+        return super().bins(tenant, codes, kind)
 
 
 def observer(env=None):
@@ -89,3 +89,12 @@ def test_a_tenant_without_records_is_refused():
     assert watch.has(TENANT) and not watch.has("nowhere")
     with pytest.raises(CrosswalkError, match="not set up for tenant nowhere"):
         watch.observe("nowhere", ["V01"])
+
+
+def test_households_are_counted_apart_from_all_records_and_cached_apart():
+    watch, source = observer()
+    everything = watch.observe(TENANT, ["V01", "V09"])
+    homes = watch.observe(TENANT, ["V01", "V09"], "households")
+    assert (sum(everything["V01"].cells.values()), sum(homes["V01"].cells.values())) == (20, 6)
+    assert homes["V09"].cells == {} and homes["V09"].cells_below_minimum == 1
+    assert len(source.batches) == 2

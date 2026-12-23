@@ -14,12 +14,16 @@ from app.records import Bin
 from app.settings import Settings
 
 _SUMMARY = sql.SQL(
-    "SELECT localitycode,"
-    " round(latitude::numeric, {decimals}), round(longitude::numeric, {decimals}), count(*)"
-    " FROM {schema}.{table}"
-    " WHERE localitycode = ANY(%s) AND latitude IS NOT NULL AND longitude IS NOT NULL"
+    "SELECT a.localitycode,"
+    " round(a.latitude::numeric, {decimals}), round(a.longitude::numeric, {decimals}), count(*)"
+    " FROM {source}"
+    " WHERE a.localitycode = ANY(%s) AND a.latitude IS NOT NULL AND a.longitude IS NOT NULL{more}"
     " GROUP BY 1, 2, 3"
 )
+_ALL = sql.SQL("{schema}.{address} a")
+# Only addresses that belong to a household that has not been deleted.
+_HOUSEHOLDS = sql.SQL("{schema}.{household} h JOIN {schema}.{address} a ON a.id = h.addressid")
+_NOT_DELETED = sql.SQL(" AND h.isdeleted IS NOT TRUE")
 
 
 class PostgresRecords:
@@ -32,11 +36,17 @@ class PostgresRecords:
     def has(self, tenant: str) -> bool:
         return tenant in self._settings.database_tenants
 
-    def bins(self, tenant: str, codes: list[str]) -> Iterable[Bin]:
+    def bins(self, tenant: str, codes: list[str], kind: str) -> Iterable[Bin]:
         settings = self._settings
+        households = kind == "households"
+        names = {
+            "schema": sql.Identifier(settings.database_tenants[tenant]),
+            "address": sql.Identifier(settings.records_table),
+            "household": sql.Identifier(settings.household_table),
+        }
         query = _SUMMARY.format(
             decimals=sql.Literal(settings.records_bin_decimals),
-            schema=sql.Identifier(settings.database_tenants[tenant]),
-            table=sql.Identifier(settings.records_table),
+            source=(_HOUSEHOLDS if households else _ALL).format(**names),
+            more=_NOT_DELETED if households else sql.SQL(""),
         )
         return self._database.rows(query, (codes,), "the records summary")

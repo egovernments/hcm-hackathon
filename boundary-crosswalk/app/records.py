@@ -25,6 +25,9 @@ from app.settings import Settings
 from app.sources import safe_name
 
 Bin = tuple[str, float, float, int]  # code, rounded latitude, rounded longitude, records
+# The address table holds an address for every delivery task, individual and household.
+# "all" counts every address filed under a code; "households" only those of households.
+KINDS = ("all", "households")
 
 
 class RecordsSource(Protocol):
@@ -33,8 +36,8 @@ class RecordsSource(Protocol):
     def has(self, tenant: str) -> bool:
         """Whether records can be read for this tenant."""
 
-    def bins(self, tenant: str, codes: list[str]) -> Iterable[Bin]:
-        """The summary rows for these codes."""
+    def bins(self, tenant: str, codes: list[str], kind: str) -> Iterable[Bin]:
+        """The summary rows for these codes, for one kind of record."""
 
 
 @dataclass(frozen=True)
@@ -84,9 +87,10 @@ class SeedRecords:
     def has(self, tenant: str) -> bool:
         return self._path(tenant).is_file()
 
-    def bins(self, tenant: str, codes: list[str]) -> Iterable[Bin]:
+    def bins(self, tenant: str, codes: list[str], kind: str) -> Iterable[Bin]:
         wanted = set(codes)
-        stored = json.loads(self._path(tenant).read_text(encoding="utf-8"))["bins"]
+        key = "householdBins" if kind == "households" else "bins"
+        stored = json.loads(self._path(tenant).read_text(encoding="utf-8"))[key]
         return [tuple(row) for row in stored if row[0] in wanted]
 
 
@@ -100,7 +104,7 @@ class Observer:
         self._source = source
         self._clock = clock
         self._lock = threading.Lock()
-        self._kept: OrderedDict[tuple[str, str], tuple[float, CodeSummary]] = OrderedDict()
+        self._kept: OrderedDict[tuple[str, str, str], tuple[float, CodeSummary]] = OrderedDict()
 
     @property
     def source_name(self) -> str:
@@ -109,7 +113,7 @@ class Observer:
     def has(self, tenant: str) -> bool:
         return self._source.has(tenant)
 
-    def observe(self, tenant: str, codes: list[str]) -> dict[str, CodeSummary]:
+    def observe(self, tenant: str, codes: list[str], kind: str = "all") -> dict[str, CodeSummary]:
         settings = self._settings
         if not self._source.has(tenant):
             raise invalid(f"records mode is not set up for tenant {tenant}")
@@ -122,14 +126,14 @@ class Observer:
         with self._lock:
             now = self._clock()
             for code in codes:
-                entry = self._kept.get((tenant, code))
+                entry = self._kept.get((tenant, kind, code))
                 if entry and now - entry[0] < settings.records_cache_seconds:
                     found[code] = entry[1]
         missing = [code for code in codes if code not in found]
         for start in range(0, len(missing), settings.records_batch_codes):
             batch = missing[start : start + settings.records_batch_codes]
             fresh = summarise(
-                self._source.bins(tenant, batch),
+                self._source.bins(tenant, batch, kind),
                 batch,
                 settings.records_cell_resolution,
                 settings.records_min_count,
@@ -137,7 +141,7 @@ class Observer:
             found.update(fresh)
             with self._lock:
                 for code, summary in fresh.items():
-                    self._kept[(tenant, code)] = (self._clock(), summary)
+                    self._kept[(tenant, kind, code)] = (self._clock(), summary)
                 while len(self._kept) > settings.records_cache_max_codes:
                     self._kept.popitem(last=False)
         return found

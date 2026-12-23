@@ -56,18 +56,19 @@ def records(failure=None):
 
 def test_the_query_filters_by_codes_and_groups_in_sql():
     source, seen = records()
-    assert source.bins("t1", ["C1", "C2"]) == [("C1", 2.001, 2.002, 9)]
+    assert source.bins("t1", ["C1", "C2"], "all") == [("C1", 2.001, 2.002, 9)]
     query = seen["query"]
-    assert 'FROM "schema_one"."address"' in query
-    assert "WHERE localitycode = ANY(%s)" in query
-    assert "round(latitude::numeric, 3)" in query and "GROUP BY 1, 2, 3" in query
+    assert 'FROM "schema_one"."address" a WHERE' in query
+    assert "WHERE a.localitycode = ANY(%s)" in query
+    assert "round(a.latitude::numeric, 3)" in query and "GROUP BY 1, 2, 3" in query
+    assert "household" not in query
     assert "count(*)" in query and "*" not in query.replace("count(*)", "")
     assert seen["params"] == (["C1", "C2"],)
 
 
 def test_every_connection_is_read_only_and_time_limited():
     source, seen = records()
-    source.bins("t1", ["C1"])
+    source.bins("t1", ["C1"], "all")
     assert "statement_timeout=7000" in seen["options"]["options"]
     assert "default_transaction_read_only=on" in seen["options"]["options"]
 
@@ -87,7 +88,19 @@ def test_records_are_read_only_for_tenants_named_in_settings():
 def test_database_failures_do_not_leak_their_text(failure, status, code, caplog):
     source, _ = records(failure)
     with caplog.at_level(logging.DEBUG), pytest.raises(CrosswalkError) as error:
-        source.bins("t1", ["SECRET-CODE"])
+        source.bins("t1", ["SECRET-CODE"], "all")
     assert (error.value.status, error.value.code) == (status, code)
     for text in ("SECRET-CODE", "database-host"):
         assert text not in caplog.text and text not in error.value.message
+
+
+def test_households_only_joins_the_household_table_and_skips_deleted_ones():
+    source, seen = records()
+    source.bins("t1", ["C1"], "households")
+    query = seen["query"]
+    assert (
+        'FROM "schema_one"."household" h JOIN "schema_one"."address" a ON a.id = h.addressid'
+        in query
+    )
+    assert "a.localitycode = ANY(%s)" in query and "h.isdeleted IS NOT TRUE" in query
+    assert "count(*)" in query and "GROUP BY 1, 2, 3" in query

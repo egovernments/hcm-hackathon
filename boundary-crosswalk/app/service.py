@@ -86,7 +86,8 @@ class Crosswalk:
             "tenantId": request.tenantId,
             "source": SOURCE_RECORDS,
             "atomKind": ATOM_CELL,
-            "weightedBy": "records",
+            "weightedBy": "households" if request.recordsKind == "households" else "records",
+            "recordsKind": request.recordsKind,
             "cellResolution": self.settings.records_cell_resolution,
             "minimumCount": self.settings.records_min_count,
         }
@@ -107,7 +108,7 @@ class Crosswalk:
             )
         self.source.confirm_records_access(request.tenantId, request.RequestInfo)
         codes = sorted(frozenset().union(*(footprint.atoms for footprint in intended)))
-        summaries = self.observer.observe(request.tenantId, codes)
+        summaries = self.observer.observe(request.tenantId, codes, request.recordsKind)
         return [observed_footprint(footprint, summaries) for footprint in intended], summaries
 
     def footprint(self, request: FootprintRequest) -> dict:

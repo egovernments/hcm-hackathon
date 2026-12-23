@@ -9,6 +9,9 @@ from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag, model_val
 Name = Field(min_length=1, max_length=128)
 # auto: shared codes when the trees share leaf codes, otherwise records when the tenant has them.
 Mode = Literal["auto", "shared codes", "records"]
+# Which records are counted in records mode: every address filed under a code (delivery
+# tasks, individuals and households together), or household addresses only.
+RecordsKind = Literal["all", "households"]
 
 
 class BoundarySubject(BaseModel):
@@ -71,6 +74,7 @@ class Signed(BaseModel):
 class FootprintRequest(Signed):
     subject: Subject
     mode: Mode = "auto"
+    recordsKind: RecordsKind = "all"
     includeAtoms: bool = False
 
 
@@ -78,6 +82,7 @@ class CompareRequest(Signed):
     subjects: list[Subject] = Field(min_length=2)
     window: Window | None = None
     mode: Mode = "auto"
+    recordsKind: RecordsKind = "all"
     includeAtoms: bool = False
 
 
