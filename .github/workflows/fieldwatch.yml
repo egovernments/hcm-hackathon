@@ -35,17 +35,25 @@ jobs:
       engine: ${{ steps.files.outputs.engine }}
       dashboard: ${{ steps.files.outputs.dashboard }}
     steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 2
+          sparse-checkout: .github/workflows # only the names of the changed files matter here
+          persist-credentials: false
       - id: files
         name: Find out which part changed
         env:
-          GH_TOKEN: ${{ github.token }}
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          BEFORE: ${{ github.event.before }}
         run: |
-          files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE...$HEAD" --jq '.files[] | .filename, .previous_filename // empty')
-          # A change of this file builds both, and so does a change so large that GitHub does not list every file.
+          # Plain git, because all teams share one limit for GitHub's API. On a pull request, HEAD is its merge into the base.
+          base=HEAD^1
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            git fetch -q --depth=1 origin "$BEFORE"
+            base=$BEFORE
+          fi
+          files=$(git diff --name-only --no-renames "$base" HEAD)
+          # A change of this file builds both.
           all=$(grep -cxF .github/workflows/fieldwatch.yml <<< "$files" || true)
-          [ "$(wc -l <<< "$files")" -lt 300 ] || all=1
           changed() { if [ "$all" != 0 ] || grep -q "^$1/" <<< "$files"; then echo true; else echo false; fi; }
           echo "engine=$(changed "$ENGINE")" | tee -a "$GITHUB_OUTPUT"
           echo "dashboard=$(changed "$DASHBOARD")" | tee -a "$GITHUB_OUTPUT"
