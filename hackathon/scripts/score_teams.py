@@ -163,21 +163,45 @@ def score_team(slug, name, usecase):
         area("builds", 15, 0, "no CI yet — not counted", counted=False)
         tips.append(("Add a CI workflow that builds and tests", 15))
 
-    # 3. Security & privacy 20 — only what this team introduced. The repo
-    #    inherits ~488 vulnerabilities from the HCM snapshot; counting those
-    #    would score every team identically zero for eGov's dependencies.
-    sec, sn = 20, []
-    if flags:
-        sec -= min(14, 7 * len(flags))
+    # 3. Security & privacy 20 — half for being clean, half for evidence that
+    #    the team actually checks. Previously this started at 20 and only
+    #    deducted, so all nine teams held a fifth of the rubric for free.
+    sec, sn = 0, []
+    if not flags:
+        sec += 10
+    else:
         sn.append(f"{len(flags)} credential/personal-data findings")
-        tips.append(("Remove committed credentials or real personal data", 14))
-    area("security", 20, max(0, sec), "; ".join(sn) or "clean")
+        tips.append(("Remove committed credentials or real personal data", 10))
+
+    scan_words = re.compile(r"(?i)(osv-scanner|npm audit|pip-audit|safety|snyk|trivy|"
+                            r"gitleaks|detect-secrets|semgrep|bandit|dependency-check|"
+                            r"owasp)")
+    wf = [f for f in authored if "/.github/workflows/" in f["filename"]
+                              or f["filename"].startswith(".github/workflows/")]
+    scans = any(scan_words.search("\n".join(added_lines(f.get("patch")))) for f in wf) \
+            or any(re.search(r"(?i)(security|privacy|threat)", f["filename"])
+                   and DOC.search(f["filename"]) for f in authored)
+    if scans:
+        sec += 10
+        sn.append("runs a dependency or secret scan")
+    else:
+        sn.append("no dependency or secret scan yet")
+        tips.append(("Run a dependency or secret scan in CI (gitleaks, "
+                     "osv-scanner, pip-audit)", 10))
+    area("security", 20, sec, "; ".join(sn))
 
     # 4. Reusability 15 — built on the platform, configurable, documented
     reu, rn = 0, []
-    if PLATFORM.search(paths) or PLATFORM.search(body): reu += 6
+    # A filename containing "hcm" is not integration. Look for an actual call
+    # or import against the platform in the code the team added.
+    CALLS = re.compile(r"(?i)(/(egov|digit|health|hcm)[\w/-]*/(v1|v2|_search|_create|"
+                       r"_update|_upsert)|import .*(egov|digit)|from .*(egov|digit)|"
+                       r"mdms|boundary-service|project-factory|individual/v1|"
+                       r"household/v1)")
+    if CALLS.search(body):
+        reu += 6
     else:
-        rn.append("no visible HCM/DIGIT integration")
+        rn.append("no call to an HCM/DIGIT service found")
         tips.append(("Call an existing HCM/DIGIT service instead of rebuilding it", 6))
     if any(re.search(r"(?i)(application\.(properties|ya?ml)|\.env|mdms|config)",
                      f["filename"]) for f in authored): reu += 5

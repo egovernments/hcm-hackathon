@@ -82,8 +82,8 @@ every team.
 |---|---|---|
 | Code quality | 20 | tests alongside code. The lint half is not scored until a linter actually runs and reports issues — a config file on its own is not code quality |
 | Builds | 15 | share of the team's own CI runs that pass. **Counted only when it helps you**: adopting CI can never lower your score |
-| Security & privacy | 20 | no committed credentials; only synthetic data. Adding dependencies is building something, not a failing, and is not penalised |
-| Reusability | 15 | built on HCM/DIGIT, settings externalised, no hardcoded environment URLs |
+| Security & privacy | 20 | **10** for being clean — no committed credentials, synthetic data only. **10** for evidence you actually check: a dependency or secret scan running in CI (gitleaks, osv-scanner, pip-audit, trivy, semgrep…), or a written privacy note |
+| Reusability | 15 | a real call or import against an HCM/DIGIT service in your own code — a path containing "hcm" is not integration; settings externalised; no hardcoded environment URLs |
 | Commit quality | 10 | structured messages, focused commits, issue references |
 | Hygiene | 10 | no build output or huge files committed, work goes through a PR |
 | Steady progress | 10 | work spread across the event rather than one burst |
