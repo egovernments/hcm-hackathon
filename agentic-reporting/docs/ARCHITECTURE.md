@@ -1,6 +1,8 @@
 # Architecture
 
-Two ideas hold it together.
+**Data comes in, the system acts, and people decide.** Reports are one result of that. The other is the event engine: something happens in the field, a rule matches, an agent proposes, and a person says yes.
+
+Three ideas hold it together.
 
 **One report model.** Every tool translates to and from the same report, and no tool translates directly to another.
 
@@ -14,6 +16,7 @@ flowchart LR
   APP & CHAT & SHARE & EXP & W --> DATA[Data service<br/>platform/access/data-service]
   DATA --> LP[lenspack: approved measures]
   LP --> DB[(Campaign data)]
+  FIELD[Field reports] --> ENG[Engine: event log, rules, agents<br/>platform/engine] -->|proposal| P
 ```
 
 How the chat and the report writer use AI: [AGENTIC-LAYER.md](AGENTIC-LAYER.md).
@@ -34,12 +37,18 @@ flowchart LR
 - The default is no access. If the policy can't be read, services refuse everyone.
 - One Keycloak realm for each tenant, as in DIGIT 3's public documentation.
 
+**Assistants and system agents are never mixed.** An assistant (Ask AI, the report writer) works for the person using the screen, starts when that person asks, and has that person's rights. A system agent works for the engine, starts when a rule calls it, and has a role of its own.
+
+What an agent may do without a person has five levels: not allowed, only log it, alert someone, ask permission, act. The lowest limit counts: the action's, the rule's, the agent's own or the access policy's. Silence is never a yes. Rules are files, so a new case needs no new code. Details: [the engine's contract](../platform/engine/CONTRACT.md).
+
 ## How a question becomes a number
 
 1. A person picks or types a question.
 2. It becomes a query that names approved measures and dimensions. No language model writes SQL.
 3. The data service adds the person's own limits, then answers. The app shows the figure, the formula and the query.
 4. Sentences about figures go through a checker (`platform/writer/claims`) that compares each number, place, date and comparison with the result.
+
+**Where the figures are kept.** In this copy the data service reads a DuckDB file, which `app/scripts/build-data.mjs` makes. ClickHouse, the database HCM uses for its analytics, holds the same data for people who write SQL. Its tables for reports can be loaded already ([how](../platform/warehouse/README.md)); the data service that reads them follows in a later push. Superset reads a copy of the DuckDB file, and the engine a file of events. `platform/reconcile` compares the figures of the parts with each other.
 
 ## Parts and ports
 
@@ -60,5 +69,16 @@ How to change an address: [SETTINGS.md](SETTINGS.md).
 | Files, Parquet, signed links, background tasks | `platform/storage/` | 8522, 8523, 8528, 8542 |
 | ClickHouse and a page for SQL | `platform/warehouse/` | 8524, 8525 |
 | Report writer | `platform/writer/` | 8527 |
+| Engine: event log, rules, agents and approvals | `platform/engine/` | 8580 |
+| Field simulation: one day with and without the engine. Simulated, not measured | `platform/field/` | 18595 |
+| Comparing the figures of all parts | `platform/reconcile/` | |
 | Front door: one home page after sign-in | `platform/door/` | 8551, behind a proxy on 8500 |
 | Colours, type and shared controls | `ui/shared/` | |
+
+## What isn't there
+
+- **In this copy:** the engine behind "Ask AI", and the bridge between Superset and reports.
+- **The engine's agents give prepared answers** unless a model is set up.
+- **WhatsApp, SMS and phone calls** need a provider. Email reaches only a test inbox.
+- **DIGIT 3:** sign-in and tenants follow its public documentation, but it hasn't been connected to an installation.
+- **One role and one area for each person.** Nobody's roles are merged.
