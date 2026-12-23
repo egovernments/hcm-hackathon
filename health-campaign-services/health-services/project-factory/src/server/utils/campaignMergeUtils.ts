@@ -1,3 +1,4 @@
+import { omit } from "lodash";
 import { BoundaryCode, CampaignNumber, EpochMs, IntegratedTaskCode, ProjectTypeCode } from "../config/models/brandedTypes";
 import { CampaignBoundary, CampaignMergeRequest, DeliveryRule, IntegratedCampaignConfig, MergedCampaign, SourceCampaign } from "../config/models/integratedCampaign";
 import { getPrimaryRule } from "./integratedCampaignUtils";
@@ -98,11 +99,11 @@ function getCoverage(sources: SourceCampaign[]): Map<BoundaryCode, BoundaryCover
     const coverage = new Map<BoundaryCode, BoundaryCoverage>();
     sources.forEach((source, index) => {
         const fullyCovered = findFullyCovered(source);
-        for (const { insertedAfter, ...boundary } of source.boundaries ?? []) {
-            const known = coverage.get(boundary.code as BoundaryCode) ?? { boundary: { ...boundary, code: boundary.code as BoundaryCode }, sources: [], isFull: true };
+        for (const boundary of source.boundaries ?? []) {
+            const known = coverage.get(boundary.code) ?? { boundary, sources: [], isFull: true };
             known.sources.push(index);
-            known.isFull = known.isFull && fullyCovered.has(boundary.code as BoundaryCode);
-            coverage.set(boundary.code as BoundaryCode, known);
+            known.isFull = known.isFull && fullyCovered.has(boundary.code);
+            coverage.set(boundary.code, known);
         }
     });
     return coverage;
@@ -117,11 +118,14 @@ export function needsChildBoundaries(sources: SourceCampaign[]): boolean {
     return [...getCoverage(sources)].some(([code, { sources: covering, isFull }]) => !isFull && covering.some(index => fullyCovered[index].has(code)));
 }
 
-/** Every selected boundary once. Below one that all its campaigns cover fully, includeAllChildren stands for the children. */
+/**
+ * Every selected boundary once. Below one that all its campaigns cover fully, includeAllChildren stands for the children.
+ * insertedAfter is dropped because boundaries marked with it are not saved with a campaign.
+ */
 function mergeBoundaries(coverage: Map<BoundaryCode, BoundaryCoverage>): CampaignBoundary[] {
     return [...coverage.values()]
         .filter(({ boundary }) => !(boundary.parent && coverage.get(boundary.parent)?.isFull))
-        .map(({ boundary, isFull }) => ({ ...boundary, includeAllChildren: isFull }));
+        .map(({ boundary, isFull }) => ({ ...omit(boundary, "insertedAfter"), code: boundary.code, includeAllChildren: isFull }));
 }
 
 /** A boundary delivers the tasks of exactly the campaigns that selected it; written only where that differs from its parent. */

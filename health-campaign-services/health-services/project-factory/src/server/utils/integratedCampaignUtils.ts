@@ -10,6 +10,7 @@ interface CampaignInput {
 }
 interface BoundaryInput { code: string; parent?: string | null }
 interface TaskWindow { startDate?: EpochMs; endDate?: EpochMs }
+interface ResolvedWindow { startDate: EpochMs; endDate: EpochMs }
 
 /** Whether the campaign opted in to per-boundary tasks. Campaigns without the block behave exactly as before. */
 export function isIntegratedCampaign(campaign: CampaignInput | undefined): boolean {
@@ -28,7 +29,7 @@ function duplicates(values: string[]): string[] {
 }
 
 /** Boundary dates win over the task's dates, which win over the campaign's. */
-function resolveWindow(campaign: CampaignInput, task: TaskWindow, override: TaskWindow): { startDate: EpochMs; endDate: EpochMs } {
+function resolveWindow(campaign: CampaignInput, task: TaskWindow, override: TaskWindow): ResolvedWindow {
     return {
         startDate: (override.startDate ?? task.startDate ?? campaign.startDate) as EpochMs,
         endDate: (override.endDate ?? task.endDate ?? campaign.endDate) as EpochMs
@@ -44,6 +45,49 @@ function findRuleProblem(task: IntegratedTask): string | undefined {
     }
 }
 
+type TaskConfig = IntegratedCampaignConfig["tasks"][number];
+interface ConfiguredTask { task: TaskConfig; rule: DeliveryRule }
+
+function findWindowErrors(label: string, campaign: CampaignInput, { startDate, endDate }: ResolvedWindow): string[] {
+    const errors: string[] = [];
+    if (startDate > endDate) errors.push(`${label}: startDate is after endDate`);
+    if (startDate < Number(campaign.startDate) || endDate > Number(campaign.endDate)) errors.push(`${label}: dates are outside the campaign dates`);
+    return errors;
+}
+
+function findTaskErrors(campaign: CampaignInput, task: TaskConfig, rule: DeliveryRule | undefined): string[] {
+    const window = resolveWindow(campaign, task, {});
+    const problem = rule
+        ? findRuleProblem({ code: task.code, name: task.name, ...window, projectType: rule })
+        : `task ${task.code}: no deliveryRules entry with code ${task.projectType}`;
+    return [...(problem ? [problem] : []), ...findWindowErrors(`task ${task.code}`, campaign, window)];
+}
+
+function findBoundaryErrors(campaign: CampaignInput, entry: IntegratedCampaignConfig["boundaryTasks"][number], tasks: TaskConfig[], configured: Map<IntegratedTaskCode, ConfiguredTask>): string[] {
+    const errors = duplicates(entry.tasks.map(task => task.code)).map(code => `boundary ${entry.boundaryCode}: task ${code} is listed twice`);
+    for (const override of entry.tasks) {
+        const task = tasks.find(candidate => candidate.code === override.code);
+        if (!task) errors.push(`boundary ${entry.boundaryCode}: task ${override.code} is not one of the campaign's tasks`);
+        if (!task || !(override.startDate || override.endDate)) continue;
+        const label = `boundary ${entry.boundaryCode}, task ${override.code}`;
+        const window = resolveWindow(campaign, task, override);
+        errors.push(...findWindowErrors(label, campaign, window));
+        const rule = configured.get(override.code)?.rule;
+        const isMultiRound = (rule?.cycles?.length ?? 0) > 1;
+        if (rule && isMultiRound && findRuleProblem({ code: task.code, name: task.name, ...window, projectType: rule })) errors.push(`${label}: no round falls within its dates`);
+    }
+    return errors;
+}
+
+/** Each task with the delivery rule it names; tasks whose rule is missing are left out. */
+function getConfiguredTasks(campaign: CampaignInput, config: IntegratedCampaignConfig): Map<IntegratedTaskCode, ConfiguredTask> {
+    const ruleByCode = new Map((campaign.deliveryRules ?? []).map(rule => [rule?.code, rule]));
+    return new Map(config.tasks.flatMap((task): [IntegratedTaskCode, ConfiguredTask][] => {
+        const rule = ruleByCode.get(task.projectType);
+        return rule ? [[task.code, { task, rule }]] : [];
+    }));
+}
+
 /** Everything wrong with the integrated configuration that can be told without the boundary tree. */
 export function findIntegratedCampaignErrors(campaign: CampaignInput): string[] {
     let config: IntegratedCampaignConfig;
@@ -52,44 +96,13 @@ export function findIntegratedCampaignErrors(campaign: CampaignInput): string[] 
     } catch (error: unknown) {
         return [error instanceof Error ? error.message : String(error)];
     }
-    const errors: string[] = [];
-    const rules = campaign.deliveryRules ?? [];
-    const taskByCode = new Map(config.tasks.map(task => [task.code, task]));
-
-    duplicates(config.tasks.map(task => task.code)).forEach(code => errors.push(`task ${code} is configured twice`));
-    duplicates(config.boundaryTasks.map(entry => entry.boundaryCode)).forEach(code => errors.push(`boundary ${code} is configured twice`));
-
-    const usedRules = config.tasks.map(task => {
-        const rule = rules.find(candidate => candidate?.code === task.projectType);
-        if (!rule) errors.push(`task ${task.code}: no deliveryRules entry with code ${task.projectType}`);
-        return rule;
-    });
-    config.tasks.forEach((task, index) => {
-        const rule = usedRules[index];
-        const problem = rule && findRuleProblem({ code: task.code, name: task.name, ...resolveWindow(campaign, task, {}), projectType: rule });
-        if (problem) errors.push(problem);
-    });
-
-    const checkWindow = (label: string, { startDate, endDate }: { startDate: EpochMs; endDate: EpochMs }): void => {
-        if (startDate > endDate) errors.push(`${label}: startDate is after endDate`);
-        if (startDate < Number(campaign.startDate) || endDate > Number(campaign.endDate)) errors.push(`${label}: dates are outside the campaign dates`);
-    };
-    config.tasks.forEach(task => checkWindow(`task ${task.code}`, resolveWindow(campaign, task, {})));
-    for (const entry of config.boundaryTasks) {
-        duplicates(entry.tasks.map(task => task.code)).forEach(code => errors.push(`boundary ${entry.boundaryCode}: task ${code} is listed twice`));
-        for (const override of entry.tasks) {
-            const task = taskByCode.get(override.code);
-            if (!task) errors.push(`boundary ${entry.boundaryCode}: task ${override.code} is not one of the campaign's tasks`);
-            else if (override.startDate || override.endDate) {
-                const label = `boundary ${entry.boundaryCode}, task ${override.code}`;
-                const window = resolveWindow(campaign, task, override);
-                const rule = usedRules[config.tasks.indexOf(task)];
-                checkWindow(label, window);
-                if (rule?.cycles && rule.cycles.length > 1 && findRuleProblem({ code: task.code, name: task.name, ...window, projectType: rule })) errors.push(`${label}: no round falls within its dates`);
-            }
-        }
-    }
-    return errors;
+    const configured = getConfiguredTasks(campaign, config);
+    return [
+        ...duplicates(config.tasks.map(task => task.code)).map(code => `task ${code} is configured twice`),
+        ...duplicates(config.boundaryTasks.map(entry => entry.boundaryCode)).map(code => `boundary ${code} is configured twice`),
+        ...config.tasks.flatMap(task => findTaskErrors(campaign, task, configured.get(task.code)?.rule)),
+        ...config.boundaryTasks.flatMap(entry => findBoundaryErrors(campaign, entry, config.tasks, configured))
+    ];
 }
 
 /** A single-round rule follows the task's dates, so apps that read only cycles see the same dates. */
@@ -110,6 +123,39 @@ function mergeTasks(current: IntegratedTask[], added: IntegratedTask[]): Integra
     return [...merged.values()];
 }
 
+type ParentMap = Map<BoundaryCode, BoundaryCode | null>;
+
+function* parentsOf(code: BoundaryCode, parentOf: ParentMap): Generator<BoundaryCode> {
+    for (let parent = parentOf.get(code); parent; parent = parentOf.get(parent)) yield parent;
+}
+
+/** The tasks written for each boundary entry, with their final dates and in the campaign's order. */
+function getOwnTasks(campaign: CampaignInput, config: IntegratedCampaignConfig): Map<BoundaryCode, IntegratedTask[]> {
+    const configured = getConfiguredTasks(campaign, config);
+    return new Map(config.boundaryTasks.map(entry => {
+        const overrides = new Map(entry.tasks.map(override => [override.code, override]));
+        const tasks = [...configured.values()].flatMap(({ task, rule }): IntegratedTask[] => {
+            const override = overrides.get(task.code);
+            if (!override) return [];
+            const { startDate, endDate } = resolveWindow(campaign, task, override);
+            const source = task.campaignNumber && { campaignNumber: task.campaignNumber };
+            return [{ code: task.code, name: task.name, startDate, endDate, ...source, projectType: alignCycles(rule, startDate, endDate) }];
+        });
+        return [entry.boundaryCode, tasks];
+    }));
+}
+
+/** For levels above the configured ones: everything delivered below them, in the campaign's order. */
+function collectFromBelow(own: Map<BoundaryCode, IntegratedTask[]>, parentOf: ParentMap, config: IntegratedCampaignConfig): Map<BoundaryCode, IntegratedTask[]> {
+    const order = new Map(config.tasks.map((task, index) => [task.code, index]));
+    const fromBelow = new Map<BoundaryCode, IntegratedTask[]>();
+    for (const [code, tasks] of own) {
+        for (const parent of parentsOf(code, parentOf)) fromBelow.set(parent, mergeTasks(fromBelow.get(parent) ?? [], tasks));
+    }
+    for (const tasks of fromBelow.values()) tasks.sort((a, b) => (order.get(a.code) ?? 0) - (order.get(b.code) ?? 0));
+    return fromBelow;
+}
+
 /**
  * Tasks for every boundary of the campaign. A boundary uses its own entry, else the nearest configured
  * parent's; a level above the configured ones gets the union of what is below it.
@@ -121,39 +167,16 @@ export function resolveBoundaryTasks(campaign: CampaignInput, boundaries: Bounda
     if (errors.length > 0) throw new Error(`Integrated campaign configuration is not valid: ${errors.join("; ")}`);
 
     const config = parseConfig(campaign);
-    const parentOf = new Map(boundaries.map(boundary => [boundary.code as BoundaryCode, (boundary.parent ?? null) as BoundaryCode | null]));
+    const parentOf: ParentMap = new Map(boundaries.map(boundary => [boundary.code as BoundaryCode, (boundary.parent ?? null) as BoundaryCode | null]));
     const unknown = config.boundaryTasks.filter(entry => !parentOf.has(entry.boundaryCode)).map(entry => entry.boundaryCode);
     if (unknown.length > 0) throw new Error(`Integrated campaign tasks are configured for boundaries outside the campaign: ${unknown.join(", ")}`);
 
-    const order = new Map<IntegratedTaskCode, number>(config.tasks.map((task, index) => [task.code, index]));
-    const inOrder = (tasks: IntegratedTask[]): IntegratedTask[] => [...tasks].sort((a, b) => (order.get(a.code) ?? 0) - (order.get(b.code) ?? 0));
-
-    const own = new Map<BoundaryCode, IntegratedTask[]>();
-    for (const entry of config.boundaryTasks) {
-        own.set(entry.boundaryCode, inOrder(entry.tasks.map(override => {
-            const task = config.tasks.find(candidate => candidate.code === override.code)!;
-            const rule = campaign.deliveryRules!.find(candidate => candidate.code === task.projectType)!;
-            const { startDate, endDate } = resolveWindow(campaign, task, override);
-            return {
-                code: task.code, name: task.name, startDate, endDate,
-                ...(task.campaignNumber && { campaignNumber: task.campaignNumber }),
-                projectType: alignCycles(rule, startDate, endDate)
-            };
-        })));
-    }
-
-    const fromBelow = new Map<BoundaryCode, IntegratedTask[]>();
-    for (const [code, tasks] of own) {
-        for (let parent = parentOf.get(code) ?? null; parent; parent = parentOf.get(parent) ?? null) {
-            fromBelow.set(parent, mergeTasks(fromBelow.get(parent) ?? [], tasks));
-        }
-    }
-
+    const own = getOwnTasks(campaign, config);
+    const fromBelow = collectFromBelow(own, parentOf, config);
     const resolved = new Map<BoundaryCode, IntegratedTask[]>();
     for (const code of parentOf.keys()) {
-        let configured: BoundaryCode | null = code;
-        while (configured && !own.has(configured)) configured = parentOf.get(configured) ?? null;
-        resolved.set(code, configured ? own.get(configured)! : inOrder(fromBelow.get(code) ?? []));
+        const configured = [code, ...parentsOf(code, parentOf)].find(candidate => own.has(candidate));
+        resolved.set(code, (configured && own.get(configured)) ?? fromBelow.get(code) ?? []);
     }
 
     const parents = new Set(parentOf.values());
