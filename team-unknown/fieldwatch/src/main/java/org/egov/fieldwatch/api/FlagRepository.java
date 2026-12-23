@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.math.BigDecimal;
+import java.sql.Array;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -18,7 +19,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.egov.fieldwatch.ai.FlagOrder;
 import org.egov.fieldwatch.auth.Viewer;
+import org.egov.fieldwatch.engine.CampaignDay;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -35,29 +38,40 @@ class FlagRepository {
             " AND EXISTS (SELECT 1 FROM unnest(CAST(:areas AS text[])) AS a(path) WHERE starts_with(f.area_path, a.path))";
     private final JdbcClient db;
     private final ObjectMapper mapper;
+    private final FlagOrder order;
+    private final CampaignDay day;
 
-    FlagRepository(JdbcClient db, ObjectMapper mapper) {
+    FlagRepository(JdbcClient db, ObjectMapper mapper, FlagOrder order, CampaignDay day) {
         this.db = db;
         this.mapper = mapper;
+        this.order = order;
+        this.day = day;
     }
 
-    Dto.FlagPage search(Filter filter, int limit, long offset, Viewer viewer) {
+    Dto.FlagPage search(Filter filter, boolean suggested, int limit, long offset, Viewer viewer) {
         Map<String, Object> params = new HashMap<>();
         params.put("areas", viewer.areaArray());
         String where = where(filter, params) + IN_AREAS;
         long total = db.sql("SELECT count(*) FROM flag f" + where).params(params).query(Long.class).single();
         params.put("limit", limit);
         params.put("offset", offset);
+        boolean shown = order.isShown();
+        params.put("shown", shown);
+        params.put("suggested", shown && suggested);
+        params.put("now", day.now().atOffset(ZoneOffset.UTC));
         List<Dto.FlagItem> items = db.sql("""
-                SELECT f.*, r.body FROM flag f JOIN rule_version r ON r.rule_id = f.rule_id AND r.version = f.rule_version
+                SELECT f.*, r.body, o.priority, o.because FROM flag f JOIN rule_version r ON r.rule_id = f.rule_id AND r.version = f.rule_version
+                LEFT JOIN flag_order o ON o.flag_id = f.id AND f.status = 'NEW' AND :shown
                 """ + where + """
-                 ORDER BY array_position(ARRAY['high','medium','low'], f.severity), f.ack_due_at NULLS LAST, f.id
+                 ORDER BY CASE WHEN NOT :suggested THEN 0 WHEN f.ack_due_at <= :now THEN 0 WHEN o.priority = 'FIRST' THEN 1 WHEN o.priority = 'LATER' THEN 3 ELSE 2 END,
+                          array_position(ARRAY['high','medium','low'], f.severity), f.ack_due_at NULLS LAST, f.id
                 LIMIT :limit OFFSET :offset""").params(params).query((rs, n) -> new Dto.FlagItem(rs.getLong("id"),
                 read(rs, "body").path("title").asText(), rs.getString("severity"), rs.getString("status"), rs.getInt("level"),
                 rs.getString("tenant"), rs.getString("campaign"), rs.getString("worker_ref"), rs.getString("area_path"),
-                time(rs, "event_at"), time(rs, "ack_due_at"))).list();
+                time(rs, "event_at"), time(rs, "ack_due_at"),
+                rs.getString("priority"), texts(rs, "because"))).list();
         long next = offset + items.size();
-        return new Dto.FlagPage(items, total, next < total ? String.valueOf(next) : null);
+        return new Dto.FlagPage(items, total, next < total ? String.valueOf(next) : null, shown);
     }
 
     private static String where(Filter f, Map<String, Object> params) {
@@ -165,6 +179,11 @@ class FlagRepository {
             text = text.replace("{" + p.getKey() + "}", p.getValue().asText());
         }
         return text;
+    }
+
+    private static List<String> texts(ResultSet rs, String column) throws SQLException {
+        Array values = rs.getArray(column);
+        return values == null ? List.of() : List.of((String[]) values.getArray());
     }
 
     private JsonNode read(ResultSet rs, String column) throws SQLException {

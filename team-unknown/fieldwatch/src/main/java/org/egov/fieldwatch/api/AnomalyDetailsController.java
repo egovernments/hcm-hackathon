@@ -29,18 +29,21 @@ class AnomalyDetailsController {
     }
 
     @GetMapping
-    @Operation(summary = "List flags, most urgent first")
+    @Operation(summary = "List flags, most urgent first", description = "sort=suggested puts overdue flags first, then follows the AI "
+            + "agent's suggestion. It is ignored while suggested_order is false in the answer.")
     Dto.FlagPage list(@RequestParam(defaultValue = "") Set<String> status, @RequestParam(defaultValue = "") Set<String> severity,
                       @RequestParam(name = "rule_id", required = false) String ruleId, @RequestParam(required = false) String area,
                       @RequestParam(required = false) Boolean escalated, @RequestParam(required = false) LocalDate from,
-                      @RequestParam(required = false) LocalDate to, @RequestParam(defaultValue = "50") int limit,
+                      @RequestParam(required = false) LocalDate to, @RequestParam(defaultValue = "urgent") String sort,
+                      @RequestParam(defaultValue = "50") int limit,
                       @RequestParam(defaultValue = "0") long cursor, @Parameter(hidden = true) @RequestAttribute(Viewer.ATTRIBUTE) Viewer viewer) {
         if (!STATUSES.containsAll(status)) throw new ApiException(422, "INVALID", "Unknown status.", "status");
         if (!SEVERITIES.containsAll(severity)) throw new ApiException(422, "INVALID", "Unknown severity.", "severity");
+        if (!Set.of("urgent", "suggested").contains(sort)) throw new ApiException(422, "INVALID", "Sort is urgent or suggested.", "sort");
         if (area != null && !area.endsWith("/")) throw new ApiException(422, "INVALID", "An area ends with a slash.", "area");
         if (limit < 1 || limit > 200) throw new ApiException(422, "INVALID", "Limit is 1 to 200.", "limit");
         if (cursor < 0) throw new ApiException(422, "INVALID", "Use the cursor from the last page.", "cursor");
-        return flags.search(new FlagRepository.Filter(status, severity, ruleId, area, escalated, from, to), limit, cursor, viewer);
+        return flags.search(new FlagRepository.Filter(status, severity, ruleId, area, escalated, from, to), sort.equals("suggested"), limit, cursor, viewer);
     }
 
     @GetMapping("/summary")

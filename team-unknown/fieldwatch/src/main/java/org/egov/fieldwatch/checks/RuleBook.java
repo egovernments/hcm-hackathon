@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.time.ZoneId;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -17,7 +18,7 @@ import org.yaml.snakeyaml.Yaml;
 /** Loads the rules file (fieldwatch.rules-file, rules.yaml inside the jar by default) and runs the enabled rules. Refuses to start if an enabled rule has no check. */
 @Component
 public class RuleBook {
-    private final List<Rule> rules;
+    private volatile List<Rule> rules;
     private final Map<String, Check> checks;
 
     RuleBook(List<Check> checks, ObjectMapper mapper, @Value("${fieldwatch.rules-file}") Resource file) throws IOException {
@@ -29,7 +30,16 @@ public class RuleBook {
             if (rule.enabled() && !this.checks.containsKey(rule.check())) {
                 throw new IllegalStateException("No check named " + rule.check() + " for rule " + rule.id());
             }
+            if (rule.enabled() && rule.check().equals(WorkerPatternCheck.NAME)) WorkerMeasure.in(rule);
         }
+    }
+
+    /** Puts rules learned from an earlier campaign on top of the file: a known id is replaced, a new one is added. */
+    public synchronized void add(List<Rule> learned) {
+        Map<String, Rule> all = new LinkedHashMap<>();
+        rules.forEach(r -> all.put(r.id(), r));
+        learned.stream().filter(r -> checks.containsKey(r.check())).forEach(r -> all.put(r.id(), r));
+        rules = List.copyOf(all.values());
     }
 
     public List<Rule> rules() {

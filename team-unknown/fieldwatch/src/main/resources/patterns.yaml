@@ -1,0 +1,50 @@
+# What the end-of-campaign analysis may turn into a new rule. To look for something new, add an entry: no code is needed.
+# Another file can be used without a new image: FIELDWATCH_LEARNING_PATTERNS_FILE=file:/config/patterns.yaml.
+#
+# "measure" is one of the engine's building blocks. Each gives one number for one worker's day:
+#   deliveries            how many records
+#   areas                 how many different areas
+#   span_hours            hours between the first and the last record
+#   longest_gap_minutes   longest time between two records that follow each other
+#   even_gaps_pct         percent of records that come after exactly the same number of seconds as the one before
+#   most_in_window        most records within any window_minutes
+#   last_window_pct       percent of the day's records made in its last window_minutes
+#   between_hours_pct     percent of records from from_hour up to, not including, to_hour, in the campaign's time zone
+# The limit is not set here. The engine finds it in the campaign, and a campaign manager decides.
+# Use an id that starts with "L-", and never use an id again for something else.
+- id: L-DAY-01
+  title: Unusually many deliveries in one day
+  meaning: deliveries by one worker in one day
+  params: {measure: deliveries}
+  explanation: "{measured} deliveries were recorded in one day. The limit is {threshold}."
+  innocent_reason: It may have been a busy fixed point, or a colleague's visits were entered too.
+- id: L-SPACE-01
+  title: Records made at very even intervals
+  meaning: percent of records that follow the one before after exactly the same number of seconds
+  params: {measure: even_gaps_pct}
+  explanation: "{measured}% of the records came at exactly the same interval. The limit is {threshold}%."
+  innocent_reason: The visits may have been written on paper and entered together afterwards.
+- id: L-LAST-01
+  title: Most of the day's records made in the last hour
+  meaning: percent of a worker's records made in the last hour of their day
+  params: {measure: last_window_pct, window_minutes: 60}
+  explanation: "{measured}% of the day's records were made in the last {window_minutes} minutes. The limit is {threshold}%."
+  innocent_reason: The phone may have been unusable earlier, so the visits were entered later.
+- id: L-SPAN-01
+  title: Very long working day
+  meaning: hours between a worker's first and last record of the day
+  params: {measure: span_hours}
+  explanation: "There were {measured} hours between the first and the last record. The limit is {threshold}."
+  innocent_reason: Two workers may have shared one phone, or extra hours were agreed.
+- id: L-AREAS-01
+  title: Worked in many areas on one day
+  meaning: areas in which one worker recorded deliveries on one day
+  params: {measure: areas}
+  explanation: "Deliveries were recorded in {measured} areas on one day. The limit is {threshold}."
+  innocent_reason: The worker may have been asked to help other teams.
+- id: L-MINUTE-01
+  title: Many deliveries in the same minute
+  meaning: most deliveries by one worker within any one minute
+  params: {measure: most_in_window, window_minutes: 1}
+  explanation: "{measured} deliveries were recorded within {window_minutes} minute. The limit is {threshold}."
+  innocent_reason: Records may have been entered together after the visits.

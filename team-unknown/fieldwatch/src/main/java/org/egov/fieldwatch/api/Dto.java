@@ -27,11 +27,15 @@ public final class Dto {
 
     static final String TENANT_HELP = "The state the flag comes from. Null for flags raised before 23 December 2026";
 
+    static final String PRIORITY_HELP = "FIRST, NORMAL or LATER, suggested by the AI agent for a flag nobody has started on. Null without a suggestion";
+
     public record FlagItem(long id, String title, String severity, String status, int level,
                            @Schema(description = TENANT_HELP) String tenant, String campaign, String workerRef,
-                           String areaPath, Instant eventAt, Instant ackDueAt) {}
+                           String areaPath, Instant eventAt, Instant ackDueAt,
+                           @Schema(description = PRIORITY_HELP) String priority, List<String> because) {}
 
-    public record FlagPage(List<FlagItem> items, long total, String nextCursor) {}
+    /** suggestedOrder: whether sort=suggested can be asked for. */
+    public record FlagPage(List<FlagItem> items, long total, String nextCursor, boolean suggestedOrder) {}
 
     public record RuleInfo(String id, int version, @Schema(type = "object") JsonNode params) {}
 
