@@ -4,6 +4,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+<<<<<<< Updated upstream
 ### Contract and mock for the UI developer
 - `openapi/report-service.yaml`: the API contract, DIGIT style, with a named example on every request and response and a fixed error-code catalogue. `openapi/redocly.yaml` makes a wrong example a lint error.
 - `mocks/`: a Prism mock of the contract, started with one command, and `check_mock.py`, which checks that every call returns each of its named examples.
@@ -20,6 +21,16 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - `docs/RULEBOOK.md`: rules for security, data, API, configuration, LLM, mocks, tests, git and scoring, with the assumptions register.
 - `docs/SECURITY.md`: threat model and privacy note.
 - `CLAUDE.md` points to the rulebook; the older plan files say where the design replaces them.
+=======
+### Airflow DAGs for report runs and schedules
+- `../airflow/dags/report_generate.py`: starts one report run in the report service and waits until it ends (PLAN.md step 2.8). Triggered with the run id; checks the request, starts the run, then reads its status without holding a worker slot. Completed ends it, cancelled skips, failed fails, and a retryable failure is started again while attempts remain.
+- `../airflow/dags/schedule_dispatcher.py`: every 5 minutes asks the service for due runs and triggers `report_generate` once per run. The DAG run id is the run's workflow run id, so a repeated dispatch never starts a run twice.
+- `../airflow/dags/report_service.py`: the client both DAGs use: settings from the environment, POST calls with `RequestInfo`, retries with backoff only for timeouts, lost connections, 5xx and 408/425/429, and errors that keep only the catalogue code. Airflow receives run ids and times only, no report data.
+- The internal endpoint paths and bodies are a proposal in `../airflow/README.md` until the OpenAPI contract defines them; the paths are settings. `insight_refresh` is not built yet (step 2.10).
+- `../airflow/FLOW.md`: the flows (generate now, scheduled, cancel), what each run status and failure leads to, and what the service must provide.
+- Tests with a stand-in for the service: the client and rules, and both DAGs end to end in the Airflow image. Also run in `airflow standalone` with the REST calls the service will make.
+- Replaces an earlier, uncommitted Airflow draft that queried ClickHouse and wrote Excel itself, which did not follow the design.
+>>>>>>> Stashed changes
 
 ### Generic report templates
 - `../hcm_report_templates.json` is now version 2.0: 10 generic base templates and the 19 known reports as presets that extend them, with shared libraries for columns, filters, value sets and datasets.
