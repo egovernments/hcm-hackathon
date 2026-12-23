@@ -61,11 +61,16 @@ export const openStore = (path) => {
   if (!all("PRAGMA table_info(rounds)").some((c) => c.name === "gap")) db.exec("ALTER TABLE rounds ADD COLUMN gap INTEGER; ALTER TABLE rounds ADD COLUMN split TEXT");
   // Accounts first had only a name and a code. The code is the password until the organisation chooses its own
   if (!all("PRAGMA table_info(orgs)").some((c) => c.name === "email")) db.exec("ALTER TABLE orgs ADD COLUMN email TEXT; ALTER TABLE orgs ADD COLUMN confirmed INTEGER NOT NULL DEFAULT 0");
+  // A coordinator checked who is behind the name. Nobody was checked before this column existed
+  if (!all("PRAGMA table_info(orgs)").some((c) => c.name === "verified")) db.exec("ALTER TABLE orgs ADD COLUMN verified INTEGER NOT NULL DEFAULT 0");
   db.exec("CREATE UNIQUE INDEX IF NOT EXISTS orgs_email ON orgs(email) WHERE email IS NOT NULL");
   // Whoever set an alert address before this column was told that organisations with overlaps see it
   if (!all("PRAGMA table_info(sheets)").some((c) => c.name === "kind")) db.exec("ALTER TABLE sheets ADD COLUMN kind TEXT NOT NULL DEFAULT 'sheet'; ALTER TABLE sheets ADD COLUMN skipped TEXT NOT NULL DEFAULT '[]'; ALTER TABLE sheets ADD COLUMN waiting INTEGER NOT NULL DEFAULT 0");
   if (!all("PRAGMA table_info(plan_answers)").some((c) => c.name === "reply")) db.exec("ALTER TABLE plan_answers ADD COLUMN reply TEXT; ALTER TABLE plan_answers ADD COLUMN replied_at INTEGER");
   if (!all("PRAGMA table_info(subscribers)").some((c) => c.name === "shared")) db.exec("ALTER TABLE subscribers ADD COLUMN shared INTEGER NOT NULL DEFAULT 1");
+  if (!all("PRAGMA table_info(past_results)").some((c) => c.name === "cause")) db.exec("ALTER TABLE past_results ADD COLUMN cause TEXT NOT NULL DEFAULT ''; ALTER TABLE past_results ADD COLUMN campaign_id TEXT");
+  // What others may learn from a result. `key` is random, because the id holds the campaign's own id. shared: 0 no, 1 without the name, 2 with it
+  if (!all("PRAGMA table_info(past_results)").some((c) => c.name === "key")) db.exec("ALTER TABLE past_results ADD COLUMN key TEXT; ALTER TABLE past_results ADD COLUMN worked TEXT NOT NULL DEFAULT ''; ALTER TABLE past_results ADD COLUMN missed TEXT NOT NULL DEFAULT ''; ALTER TABLE past_results ADD COLUMN shared INTEGER NOT NULL DEFAULT 0; ALTER TABLE past_results ADD COLUMN covered_by TEXT; ALTER TABLE past_results ADD COLUMN closed INTEGER NOT NULL DEFAULT 0; UPDATE past_results SET key = lower(hex(randomblob(16)))");
   const transaction = (fn) => {
     db.exec("BEGIN");
     try { const r = fn(); db.exec("COMMIT"); return r; } catch (e) { db.exec("ROLLBACK"); throw e; }
@@ -129,7 +134,7 @@ export const openStore = (path) => {
       return token;
     },
     orgForReset: (token) => (token ? one("SELECT o.id, o.name, o.email FROM resets r JOIN orgs o ON o.id = r.org_id WHERE r.token = ? AND r.expires > ?", sha(token), Date.now()) || null : null),
-    partners: () => all("SELECT o.id, o.name, o.email, o.confirmed, (SELECT count(*) FROM campaigns c WHERE c.org_id = o.id AND c.status <> 'cancelled') AS campaigns FROM orgs o WHERE o.role = 'partner' ORDER BY o.name"),
+    partners: () => all("SELECT o.id, o.name, o.email, o.confirmed, o.verified, (SELECT count(*) FROM campaigns c WHERE c.org_id = o.id AND c.status <> 'cancelled') AS campaigns FROM orgs o WHERE o.role = 'partner' ORDER BY o.name"),
     orgForToken: (token) => (token ? one("SELECT o.id, o.name, o.role FROM sessions s JOIN orgs o ON o.id = s.org_id WHERE s.token = ? AND s.expires > ?", sha(token), Date.now()) || null : null),
     signOut: (token) => run("DELETE FROM sessions WHERE token = ?", sha(token)),
 
@@ -196,7 +201,20 @@ export const openStore = (path) => {
 
     /** What an organisation's earlier campaigns reached, one row for each district. Only that organisation and coordinators may see it. */
     pastResults: (orgId) => all("SELECT * FROM past_results WHERE org_id = ? ORDER BY end DESC, district", orgId),
-    addPastResult: (orgId, id, r) => run("INSERT OR IGNORE INTO past_results VALUES (?,?,?,?,?,?,?,?,?,?)", id, orgId, r.category, r.district, r.start, r.end, r.target, r.reached, r.note || "", r.sample ? 1 : 0),
+    addPastResult: (orgId, id, r) => run("INSERT OR IGNORE INTO past_results (id, org_id, category, district, start, end, target, reached, note, sample, cause, campaign_id, key, worked, missed, shared, covered_by, closed) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", id, orgId, r.category, r.district, r.start, r.end, r.target, r.reached, r.note || "", r.sample ? 1 : 0, r.cause || "", r.campaign || null, r.key || randomUUID(), r.worked || "", r.missed || "", r.shared || 0, r.coveredBy || null, r.closed ? 1 : 0),
+    allResults: () => all("SELECT p.*, o.name AS org FROM past_results p JOIN orgs o ON o.id = p.org_id"),
+    dropSampleResults: (orgId) => run("DELETE FROM past_results WHERE org_id = ? AND sample = 1", orgId),
+    coverGap: (key, campaignId) => run("UPDATE past_results SET covered_by = ?, closed = 0 WHERE key = ?", campaignId, key),
+    /** Replaces what was entered before for this campaign, and marks it as completed. */
+    saveResults: (c, { rows, cause, note, worked, shared, covered }) => transaction(() => {
+      // A correction keeps what others promised, as long as the missed places are the same
+      const old = new Map(all("SELECT * FROM past_results WHERE campaign_id = ?", c.id).map((r) => [r.district, r])), kept = (r) => { const o = old.get(r.district); return o ? { key: o.key, ...(o.missed === r.missed ? { coveredBy: o.covered_by, closed: o.closed } : {}) } : {}; };
+      // Places this campaign had promised to cover: reached, or open again for the next one
+      all("SELECT id, key FROM past_results WHERE covered_by = ?", c.id).forEach((g) => (covered.includes(g.key) ? run("UPDATE past_results SET closed = 1 WHERE id = ?", g.id) : run("UPDATE past_results SET closed = 0, covered_by = NULL WHERE id = ?", g.id)));
+      run("DELETE FROM past_results WHERE campaign_id = ?", c.id);
+      rows.forEach((r) => store.addPastResult(c.orgId, `${c.id}:${r.district}`, { ...r, category: c.category, start: c.start, end: c.end, cause, note, worked, shared, campaign: c.id, ...kept(r) }));
+      run("UPDATE campaigns SET status = 'completed', updated = ? WHERE id = ?", Date.now(), c.id);
+    }),
 
     /** A link in an email that opens an organisation's plans without signing in. Only its hash is kept. */
     createLink: (subscriberId, days) => {
@@ -242,6 +260,12 @@ export const openStore = (path) => {
     messages: () => Map.groupBy(all("SELECT campaign_id, worker_id AS worker, start, end, at, emailed FROM worker_messages"), (m) => m.campaign_id),
 
     /** The owner says the plan still holds, without changing it. */
+    setVerified: (orgId, on) => run("UPDATE orgs SET verified = ? WHERE id = ? AND role = 'partner'", on ? 1 : 0, orgId),
+    /** Partners whose name no coordinator has checked. */
+    unverified: () => new Set(all("SELECT id FROM orgs WHERE role = 'partner' AND verified = 0").map((o) => o.id)),
+    coordinators: () => all("SELECT name FROM orgs WHERE role = 'coordinator' ORDER BY name").map((o) => o.name),
+    /** The owner says that its campaign has started, or has finished. */
+    setStatus: (orgId, id, status) => run("UPDATE campaigns SET status = ?, updated = ? WHERE id = ? AND org_id = ? AND source <> 'HCM'", status, Date.now(), id, orgId).changes === 1,
     confirmCampaign: (orgId, id) => run("UPDATE campaigns SET updated = ? WHERE id = ? AND org_id = ?", Date.now(), id, orgId).changes === 1,
     addCampaign: (orgId, c) => store.saveCampaign(orgId, c, null, true),
     /** Creates or updates by (organisation, reference), so importing the same file twice is safe. */
