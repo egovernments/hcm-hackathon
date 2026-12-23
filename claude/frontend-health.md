@@ -111,7 +111,7 @@ Commits `09deef8`, `44fdb80`, `9c97f9d`. All under `W/packages/modules/campaign-
 
 **Backend that exists** (`health-campaign-services/`): engine `insights-engine/`, DAG `utilities/airflow-dags/dags/supervisor_next_best_action_daily.py` (+ `supervisor_next_best_action/db_store.py`), `utilities/airflow-dags/persister/supervisor-nba-recommendation-persister.yml`, tables and views in `insights-engine/schema.sql`.
 - Reads rules from MDMS v2 schema `HCM-INSIGHTS.Ruleset`: one record per campaign (`campaignNumber`, `rules[]`), else the `DEFAULT` record. Rule fields: `ruleId, version, isActive, severity, group, subject (BOUNDARY|TEAM), condition {metric, operator, threshold, unit}, params, preconditions, title, evidence, action`. The schema is `insights-engine/mdms/ruleset-schema.json`; default rules are `insights-engine/mdms/default-ruleset.json`.
-- Writes Postgres `recommendation`, `insights_run`, `insights_run_rule`, `insights_run_finish` directly. It no longer fills `insights`, so the views `insights_current` and `insights_cards` show only older runs.
+- The DAG writes Postgres `nba.insights_recommendation`, `nba.insights_run`, `nba.insights_run_rule`, `nba.insights_run_finish` directly (`tables.sql` next to it). It does not fill `insights`, so the views `insights_current` and `insights_cards` show only older runs.
 - No frontend code reads those insights.
 
 **Gap to close when wiring (model mismatch):**

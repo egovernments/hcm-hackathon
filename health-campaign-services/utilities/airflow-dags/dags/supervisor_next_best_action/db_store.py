@@ -1,14 +1,15 @@
-"""The insights engine's store: its cards and its run log go into our own tables (insights-engine/schema.sql).
+"""The insights engine's store: its cards and its run log go into our own tables in one schema (tables.sql;
+setting INSIGHTS_DB_SCHEMA, default nba).
 
 The engine (health-campaign-services/insights-engine/engine/run.py) takes its store as an argument, so it is used as it is.
-  recommendation      one card per facility and rule: the carrés (areas) and teams (workers) where the rule fired, and
-                      one card with cleared = true for the carrés where it fired yesterday and not today. Same columns
-                      as the recommendation engine's card table, except areas, area_names and workers are plain
-                      comma-separated text ("C28, C29"), not text[] lists.
-  insights_run        our run log: one row per run
-  insights_run_rule   one row per rule of a run: OK, DISABLED, BLOCKED or FAILED and why, and the rule as used;
-                      the next run reads it to catch a rule changed without a new version (nba_reads)
-  insights_run_finish one row when the run is finished: the readiness log, and the mark that the day is saved
+  insights_recommendation  one card per facility and rule: the carrés (areas) and teams (workers) where the rule fired, and
+                           one card with cleared = true for the carrés where it fired yesterday and not today. Same columns
+                           as the recommendation engine's card table, except areas, area_names and workers are plain
+                           comma-separated text ("C28, C29"), not text[] lists.
+  insights_run             our run log: one row per run
+  insights_run_rule        one row per rule of a run: OK, DISABLED, BLOCKED or FAILED and why, and the rule as used;
+                           the next run reads it to catch a rule changed without a new version (nba_reads)
+  insights_run_finish      one row when the run is finished: the readiness log, and the mark that the day is saved
 The DAG inserts them itself, straight into Postgres, all in one transaction: a run is saved whole or not at all, so a
 day counts as saved only when its cards are in. Insert-only: no UPDATE, no DELETE.
 The earlier way, through Kafka and egov-persister, is kept as comments at the end of this file.
@@ -18,6 +19,7 @@ the first finished run of a day is the one kept.
 from __future__ import annotations
 
 import json
+import re
 import uuid
 from datetime import UTC, datetime
 
@@ -69,14 +71,20 @@ def bound(row: dict) -> dict:
 
 def connection(env) -> dict:
     """How to reach Postgres, as arguments of psycopg.connect: INSIGHTS_DATABASE_URL if it is set, else the separate
-    INSIGHTS_DB_* settings, where a password needs no encoding."""
+    INSIGHTS_DB_* settings, where a password needs no encoding. The schema of our tables is set here once, as the
+    connection's only search_path, so no query names it and a missing table is an error, never one of another schema.
+    INSIGHTS_DB_SCHEMA: not set = nba; a name, e.g. public = that schema; empty = the database's own default (public)."""
+    schema = env.get("INSIGHTS_DB_SCHEMA", "nba").strip()
+    if schema and not re.fullmatch(r"[a-z_][a-z0-9_]*", schema):
+        raise ValueError(f"INSIGHTS_DB_SCHEMA is not a schema name: {schema!r}")
+    options = {"options": f"-c search_path={schema}"} if schema else {}
     if env.get("INSIGHTS_DATABASE_URL"):
-        return {"conninfo": env["INSIGHTS_DATABASE_URL"]}
+        return {"conninfo": env["INSIGHTS_DATABASE_URL"], **options}
     names = {"host": "INSIGHTS_DB_HOST", "dbname": "INSIGHTS_DB_NAME", "user": "INSIGHTS_DB_USER", "password": "INSIGHTS_DB_PASSWORD"}
     missing = [name for name in names.values() if not env.get(name)]
     if missing:
         raise ValueError(f"settings missing: {', '.join(missing)}")
-    return {**{k: env[name] for k, name in names.items()}, "port": env.get("INSIGHTS_DB_PORT") or "5432"}
+    return {**{k: env[name] for k, name in names.items()}, "port": env.get("INSIGHTS_DB_PORT") or "5432", **options}
 
 
 class DbStore:
@@ -127,7 +135,7 @@ class DbStore:
                                                -k["days_in_a_row"], -len(k["evidence"]["checks"]), k["rule_id"]))
             for n, card in enumerate(facility_cards, 1):
                 card["rank"] = n
-        self._insert({"recommendation": cards, **self._log()})
+        self._insert({"insights_recommendation": cards, **self._log()})
         fired = sum(not k["cleared"] for k in cards)
         return {"cards": fired, "cleared": len(cards) - fired, "checks": self.checks}
 
@@ -191,7 +199,7 @@ class DbStore:
 #   - A failed save fails the task at once. Through Kafka the task was green even if egov-persister could not save.
 #   - Two services less to deploy and run: Kafka and egov-persister.
 # When it is worth going back: other services need these cards as events, or Postgres may only be written by egov-persister.
-# To use it again: uncomment this block, call publish_rows(self.run_id, {"recommendation": cards, **self._log()}, bootstrap)
+# To use it again: uncomment this block, call publish_rows(self.run_id, {"insights_recommendation": cards, **self._log()}, bootstrap)
 # in DbStore.save instead of self._insert(...), set KAFKA_BOOTSTRAP, and register
 # persister/supervisor-nba-recommendation-persister.yml with egov-persister (it inserts into the same tables).
 #
@@ -206,7 +214,7 @@ class DbStore:
 #     cards are in. Every message is keyed by run_id, so Kafka keeps them in order. Returns the number of messages."""
 #     from confluent_kafka import Producer
 #
-#     failed, cards = [], tables["recommendation"]
+#     failed, cards = [], tables["insights_recommendation"]
 #     producer = Producer({"bootstrap.servers": bootstrap, **PRODUCER})
 #     messages = [{"recommendations": cards[n:n + CHUNK], **{k: [] for k in LOG}} for n in range(0, len(cards), CHUNK)]
 #     messages.append({"recommendations": [], **{k: tables[table] for k, table in LOG.items()}})

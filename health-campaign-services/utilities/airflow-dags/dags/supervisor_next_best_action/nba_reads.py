@@ -1,7 +1,7 @@
 """What the daily run needs from earlier days.
 
 Only our own runs count: our run log (insights_run, insights_run_rule, insights_run_finish) and the cards those runs put
-in recommendation.
+in insights_recommendation, all in the schema INSIGHTS_DB_SCHEMA (tables.sql).
 Read only; the writes are in db_store.
 """
 from __future__ import annotations
@@ -32,7 +32,7 @@ class NbaReads:
         """(carré, team login) -> days in a row, for the checks of this rule that fired the day before.
         Each card keeps every carré's own count in evidence.checks."""
         rows = self.db.execute(
-            """SELECT r.evidence FROM recommendation r JOIN insights_run_finish f USING (run_id)
+            """SELECT r.evidence FROM insights_recommendation r JOIN insights_run_finish f USING (run_id)
                WHERE r.tenant_id = %s AND r.campaign_number = %s AND r.day = %s::date - 1 AND r.rule_id = %s
                  AND NOT r.cleared""",
             (c.tenant, c.number, c.day.isoformat(), str(rule_id))).fetchall()
