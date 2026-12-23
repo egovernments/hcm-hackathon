@@ -42,14 +42,14 @@ class ArrearsInTomorrowTest(unittest.TestCase):
     def test_an_equal_share_is_added_and_said_in_words(self):
         t = plan.build(_facts(), [], {}, owed=dict(T1=dict(arrears=101, days=2)))[0]
         self.assertEqual(t["target"], 300 + 51)
-        self.assertIn("+51 arrears", t["parts"])
+        self.assertEqual(t["parts"], ["101 not reached", "+51 tomorrow", "50 later"])
         self.assertIn("51 of the 101 still owed from earlier days", t["next"][0])
         self.assertEqual(t["owed"]["short"], 0)
 
     def test_the_share_stops_at_capacity_and_the_rest_is_short(self):
         t = plan.build(_facts(planned=400, done=400), [], {}, owed=dict(T1=dict(arrears=500, days=2)))[0]
         self.assertEqual(t["target"], 460)
-        self.assertEqual(t["owed"], dict(arrears=500, days=2, taken=60, short=500 - 60 - 60))
+        self.assertEqual(t["owed"], dict(arrears=500, days=2, taken=60, short=500 - 60 - 60, missed=500, tomorrow=60))
         c = plan.check(_facts(planned=400, done=400), [], {}, dict(adjust={}, moves=[]), owed=dict(T1=dict(arrears=500, days=2)))
         self.assertTrue(any(i.get("needs_days") and "extend the campaign" in i["text"] for i in c["items"]))
 

@@ -54,10 +54,19 @@ def build(facts, recs, decisions, changes=None, with_changes=True, spread=None, 
             take = min(math.ceil(ow["arrears"] / ow["days"]), max(0, cap - v))
             later = (ow["days"] - 1) * max(0, cap - t["planned"])  # room on the days after tomorrow
             debt = dict(arrears=ow["arrears"], days=ow["days"], taken=take, short=max(0, ow["arrears"] - take - later))
+            v += take
             if take:
-                v += take
-                parts.append(f"+{take} arrears")
                 why += f", plus {take} of the {ow['arrears']} still owed from earlier days"
+            if gap >= 0:
+                # The column starts from today's target (the day's plan with the arrears on top) less what was done,
+                # then says how much of that goes into tomorrow and how much stays for the later days.
+                carried = gap if gap > BUFFER * t["planned"] else 0
+                missed, into = t["planned"] + ow["arrears"] - t["done"], carried + take
+                parts[:] = [p for p in parts if not p.endswith(" carried")]
+                parts += [f"{missed} not reached", f"+{into} tomorrow"] + ([f"{missed - into} later"] if missed > into else [])
+                debt.update(missed=missed, tomorrow=into)
+            elif take:
+                parts.append(f"+{take} arrears")
         then = []  # what changes the target after that, in words a team lead can read
         for r, a in _chosen(recs, decisions):
             fx = (a.get("fx") or {}).get(t["id"])
