@@ -1,7 +1,7 @@
 """Boundary port + adapters (hexagonal). Services use :class:`BoundarySource`, not HTTP.
 
 * :class:`HcmBoundarySource`: tenant boundaries from HCM (D12).
-* :class:`StaticBoundarySource`: a JSON file; used by tests and offline development.
+* :class:`StaticBoundarySource`: a JSON file (MP_HCM_BOUNDARY_FILE); for tests, demos and offline work.
 
 HCM's calls, as its own project-factory makes them (config/index.ts, api/coreApis.ts, localisationUtils.ts):
 
@@ -22,7 +22,7 @@ from typing import Any, Protocol, TypeVar, cast
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from app.core.config import Settings
+from app.core.config import ConfigurationError, Settings
 
 T = TypeVar("T")
 M = TypeVar("M", bound=BaseModel)
@@ -213,3 +213,16 @@ class HcmBoundarySource:
         value = load()
         self._cache = kept | {key: (now, value)}
         return value
+
+
+def build_boundary_source(settings: Settings) -> BoundarySource:
+    """HCM, unless this server has a file of the boundaries."""
+    if settings.hcm_boundary_file is None:
+        return HcmBoundarySource(settings)
+    try:
+        return StaticBoundarySource(settings.hcm_boundary_file)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise ConfigurationError(
+            f"MP_HCM_BOUNDARY_FILE can't be used ({type(exc).__name__}): it must be JSON with the "
+            'boundaries in "tree" and their names in "names"'
+        ) from exc

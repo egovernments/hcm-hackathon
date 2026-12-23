@@ -1,21 +1,23 @@
-"""What a server that anyone can reach needs: the shared password."""
+"""What a server that anyone can reach needs: the shared password and the boundary file."""
 
 from __future__ import annotations
 
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr, ValidationError
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.adapters.hcm.boundary import StaticBoundarySource
+from app.adapters.hcm.boundary import HcmBoundarySource, StaticBoundarySource, build_boundary_source
 from app.adapters.llm.fake import FakeLLM
 from app.adapters.storage import LocalFileStore
 from app.api.access import password_in
 from app.api.main import create_app
 from app.core.config import ConfigurationError, Settings, get_settings
 from tests.api import ME
+from tests.conftest import FIXTURES
 
 PASSWORD = "invented-password-1"
 
@@ -77,3 +79,22 @@ def test_a_weak_password_is_refused_and_not_printed() -> None:
     with pytest.raises(ValidationError) as error:
         Settings(_env_file=None, access_password="short-one")
     assert "short-one" not in str(error.value)
+
+
+# ---------------------------------------------------------------- boundaries from a file
+def test_boundaries_come_from_the_file_if_there_is_one() -> None:
+    source = build_boundary_source(Settings(_env_file=None, hcm_boundary_file=FIXTURES / "boundaries.json"))
+    root = source.node("TST_DIST")
+    assert root is not None and root.level == source.levels()[0]
+    assert isinstance(
+        build_boundary_source(Settings(_env_file=None, hcm_boundary_file=None)), HcmBoundarySource
+    )
+
+
+@pytest.mark.parametrize("content", [None, "not json", "[]", "{}", '{"tree": [{"name": "no code"}]}'])
+def test_a_bad_boundary_file_stops_the_start(tmp_path: Path, content: str | None) -> None:
+    file = tmp_path / "boundaries.json"
+    if content is not None:
+        file.write_text(content, encoding="utf-8")
+    with pytest.raises(ConfigurationError, match="MP_HCM_BOUNDARY_FILE"):
+        build_boundary_source(Settings(_env_file=None, hcm_boundary_file=file))

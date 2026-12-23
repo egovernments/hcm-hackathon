@@ -46,6 +46,8 @@ class Settings(BaseSettings):
     hcm_hierarchy_type: str = "ADMIN"
     hcm_locale: str = "en_IN"
     hcm_auth_token: SecretStr | None = None
+    # A JSON file instead of HCM's boundary service: {"tree": [...], "names": {...}} as in the tests.
+    hcm_boundary_file: Path | None = None
     hcm_cache_seconds: float = Field(default=300, ge=0)  # boundaries change rarely; matching asks again
 
     # --- Storage ---

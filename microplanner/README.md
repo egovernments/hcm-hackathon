@@ -134,8 +134,8 @@ curl -OJ -H "X-User-Id: u_91c2" -F "file=@campaign.xlsx" $API/hcm-export       #
 
 `scripts/demo_L8.py --file campaign.xlsx` shows the target columns of a real file and nothing else of it.
 
-HCM is reached at `MP_HCM_BASE_URL` (see `.env.example`). Without a running HCM, use the demo or the tests: they
-read the sample tree in `tests/fixtures/boundaries.json`.
+HCM is reached at `MP_HCM_BASE_URL` (see `.env.example`). Without a running HCM, set
+`MP_HCM_BOUNDARY_FILE=tests/fixtures/boundaries.json`: the sample tree that the demo and the tests read.
 
 Claude proposes the mapping when `MP_LLM_PROVIDER=claude` and `ANTHROPIC_API_KEY` are set in `.env`. Without it,
 code alone proposes what it is sure of. `scripts/demo_L2.py --live` tries it on synthetic files and prints the cost.

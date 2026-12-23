@@ -4,8 +4,8 @@ Run: ``uv run uvicorn app.api.main:app --reload`` (needs the database: ``docker 
 ``uv run alembic upgrade head``). Docs at http://localhost:8000/docs.
 
 Startup fails fast, with the fix in the message, when the database URL is missing, the database is
-unreachable or not migrated, the WorldPop or buildings file can't be used, a public server has no access
-password, or a template file changed without a new version. Then the template files are loaded into
+unreachable or not migrated, the WorldPop, buildings or boundary file can't be used, a public server has no
+access password, or a template file changed without a new version. Then the template files are loaded into
 ``campaign_template`` (Ch 1).
 """
 
@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.adapters.db.migrate import ensure_schema_current
 from app.adapters.db.session import make_session_factory, transaction
 from app.adapters.geo import PopulationGrid, RoofSource, build_population_grid, build_roof_source
-from app.adapters.hcm.boundary import BoundarySource, HcmBoundarySource, HcmResponseError
+from app.adapters.hcm.boundary import BoundarySource, HcmResponseError, build_boundary_source
 from app.adapters.llm import LLMProvider, build_llm
 from app.adapters.storage import FileStore, LocalFileStore
 from app.api.access import SharedPassword
@@ -97,7 +97,7 @@ def create_app(
     if password := settings.required_access_password():
         app.add_middleware(SharedPassword, password=password)
     app.state.session_factory = session_factory
-    app.state.boundaries = boundaries or HcmBoundarySource(settings)
+    app.state.boundaries = boundaries or build_boundary_source(settings)
     app.state.file_store = file_store or LocalFileStore(settings.storage_dir)
     app.state.llm = llm or build_llm()
     app.state.population_grid = population_grid
