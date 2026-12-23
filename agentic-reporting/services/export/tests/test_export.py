@@ -1965,5 +1965,130 @@ class CodeNames(unittest.TestCase):
             self.assertEqual(label_value(code), name)
 
 
+def broken_numbers(b):
+    """Numbers of a PDF that go on in the next line of the same table cell: (page, first part, second part). Read from where the words stand on the page."""
+    out, figure = [], re.compile(r"[-+\u2212]?[\d.,%]*\d[\d.,%]*")
+    for n, page in enumerate(pypdfium2.PdfDocument(b), 1):
+        t = page.get_textpage(); boxes = [t.get_rect(i) for i in range(t.count_rects())]
+        words = [(x, w) for x in boxes for w in [t.get_text_bounded(*x).strip()] if figure.fullmatch(w)]
+        for (l, lo, r, hi), a in words:
+            for (l2, lo2, r2, hi2), z in words:
+                # The same edge, right under each other. Numbers on neighbouring map pins are short and stand anywhere.
+                if 0 <= lo - hi2 < 5 and min(abs(r - r2), abs(l - l2)) < 1.5 and len(a + z) > 3:
+                    out.append((n, a, z))
+    return out
+
+
+class WholeNumbers(unittest.TestCase):
+    """A number never breaks across two lines, in no table: the columns are as wide as their longest number, the bold total included."""
+    # Made up: the widths of the table "Results by district" of the end-of-campaign review, whose total broke into "149,04" and "0".
+    LABELS = ("Target achievement", "Target", "Visit records", "Treated", "Treated where there is no target", "Target in places with no records", "Not treated", "SPAQ 1 treatments", "SPAQ 2 treatments", "Absent", "Refused", "Ineligible")
+
+    def section(self, tens, columns=12, rows=10):
+        cols = [{"key": "district", "label": "District", "kind": "dim"}, {"key": "status", "label": "Status", "kind": "dim", "status": True}]
+        for i in range(columns):
+            pct = i == 0
+            cols.append({"key": f"m{i}", "label": self.LABELS[i % 12], "kind": "measure", "format": "percent" if pct else "number", "nature": "ratio" if pct else "adds"})
+        body = [[f"Place {r}", "Moderate"] + [0.8888 if i == 0 else 14904 * 10 ** tens + r for i in range(columns)] for r in range(rows)]
+        return {"id": "a", "title": "Results", "show": "table", "status": "ok", "columns": cols, "rows": body, "query": {"kind": "breakdown", "limit": 200}, "band": {"col": 1, "words": ["Moderate"]}}
+
+    def figures(self, sec):
+        from exporter.model import totals
+        t = totals(sec); self.assertTrue(t)
+        return {fmt.cell(v, c) for r in [*sec["rows"], t] for v, c in zip(r, sec["columns"]) if c["kind"] == "measure" and v is not None}
+
+    def test_pdf(self):
+        import io
+        from reportlab.lib.pagesizes import A4, landscape
+        from reportlab.platypus import SimpleDocTemplate
+        from exporter import charts, pdf
+        charts.fonts()
+        for tens, columns, side in ((0, 12, A4), (0, 12, landscape(A4)), (1, 12, landscape(A4)), (3, 12, landscape(A4)), (4, 24, landscape(A4)), (5, 4, A4)):
+            sec, b = self.section(tens, columns), io.BytesIO(); w = side[0] - 2 * pdf.M
+            made = pdf.tables(sec, w, pdf.styles()) if hasattr(pdf, "tables") else [pdf.table(sec, w, pdf.styles())]
+            SimpleDocTemplate(b, pagesize=side, leftMargin=pdf.M - 6, rightMargin=pdf.M - 6).build(made)
+            with self.subTest(tens=tens, columns=columns, width=round(w)):
+                self.assertEqual(broken_numbers(b.getvalue()), [])
+                words = set(pdf_text(b.getvalue()).split())
+                self.assertEqual(self.figures(sec) - words, set())
+                for t in made:
+                    if hasattr(t, "_argW"):
+                        self.assertLessEqual(sum(t._argW), w + .01)
+
+    def test_word(self):
+        """Every cell of the Word table is wide enough for its number, in Calibri or the wider Roboto."""
+        from docx import Document
+        from docx.shared import Cm
+        from exporter import charts, docx_out
+        charts.fonts()
+        for tens, columns, cm in ((0, 12, 17.4), (0, 12, 26.1), (3, 12, 26.1), (4, 24, 26.1), (5, 4, 17.4)):
+            sec, d = self.section(tens, columns), Document(); docx_out.styles(d); getattr(docx_out, "grids", docx_out.grid)(d, sec, Cm(cm))
+            seen, bad = set(), set()
+            for t in d.tables:
+                self.assertLessEqual(sum(c.width for c in t.rows[0].cells), Cm(cm) + 12700)
+                for r in t.rows:
+                    for c in r.cells:
+                        for x in c.paragraphs[0].runs:
+                            seen.add(x.text)
+                            if re.search(r"\d", x.text) and not re.search("[A-Za-z]", x.text) and charts.width(x.text, "NSB" if x.bold else "NS", x.font.size.pt) > c.width.pt - 8:
+                                bad.add(x.text)
+            with self.subTest(tens=tens, columns=columns, cm=cm):
+                self.assertEqual(bad, set()); self.assertEqual(self.figures(sec) - seen, set())
+
+    def test_the_writers_word_tables(self):
+        """Finished documents too, where a French number has spaces in it. A long number far down the table counts as well."""
+        from docx import Document
+        from docx.shared import Cm
+        from exporter import charts, finished_out
+        charts.fonts()
+        for number in ("149,040", "1 490 400", "1\u202f490\u202f400,5\u00a0%"):
+            cell = lambda x: {"text": x, "status": None}
+            rows = [[cell("Nom assez long du district")] + [cell("12")] * 9 for _ in range(320)]; rows[310] = [cell("Total")] + [cell(number)] * 9
+            d = Document(); finished_out.styles(d)
+            finished_out.table(d, {"title": "T", "note": "", "columns": [{"label": f"Colonne {i}", "align": "right" if i else "left"} for i in range(10)], "rows": rows}, int(Cm(17.4)))
+            t = d.tables[0]; c = t.rows[311].cells[5]; x = c.paragraphs[0].runs[0]
+            with self.subTest(number=number):
+                self.assertEqual(x.text, number); self.assertLessEqual(charts.width(number, "NS", x.font.size.pt), c.width.pt - 8)
+                self.assertLessEqual(sum(c.width for c in t.rows[0].cells), Cm(17.4) + 127000)
+
+    def test_powerpoint(self):
+        import io
+        from pptx import Presentation
+        from exporter import charts
+        r = next(x for x in policy.catalogue()["reports"] if x["key"] == "campaign-review")
+        spec = {"title": r["title"], "campaign": "SMC 2026", "sections": [{**s, "id": f"s{i}"} for i, s in enumerate(r["sections"]) if "SMC" in (s.get("campaignTypes") or ["SMC"])], "filters": [{"dimension": "campaign", "op": "eq", "value": "SMC 2026"}]}
+        charts.fonts(); n = 0
+        for sl in Presentation(io.BytesIO(render(spec, "pptx"))).slides:
+            for sh in sl.shapes:
+                if sh.has_table:
+                    for r_ in sh.table.rows:
+                        for j, c in enumerate(r_.cells):
+                            x = c.text_frame.paragraphs[0].runs[0]
+                            if re.search(r"\d", x.text) and not re.search("[A-Za-z]", x.text):
+                                n += 1; self.assertLessEqual(charts.width(x.text, "NS", x.font.size.pt), sh.table.columns[j].width.pt - 14.4, x.text)
+        self.assertGreater(n, 10)
+
+    def test_the_end_of_campaign_review(self):
+        """The report it was seen in, as the service draws it."""
+        r = next(x for x in policy.catalogue()["reports"] if x["key"] == "campaign-review")
+        secs = [{**s, "id": f"s{i}"} for i, s in enumerate(r["sections"]) if "SMC" in (s.get("campaignTypes") or ["SMC"])]
+        spec = {"title": r["title"], "campaign": "SMC 2026", "sections": secs, "filters": [{"dimension": "campaign", "op": "eq", "value": "SMC 2026"}]}
+        for role in ("national", "state", "district"):
+            with self.subTest(role=role):
+                b = render(spec, "pdf", role)
+                self.assertEqual(broken_numbers(b), [])
+        self.assertIn("149,040", pdf_text(render(spec, "pdf")))
+
+    def test_the_check_sees_a_broken_number(self):
+        import io
+        from reportlab.lib.styles import ParagraphStyle
+        from reportlab.platypus import Paragraph, SimpleDocTemplate, Table
+        from exporter import charts
+        charts.fonts(); st = ParagraphStyle("x", fontName="NS", fontSize=8, leading=10, alignment=2)
+        for w, want in ((38, 1), (60, 0)):
+            b = io.BytesIO(); SimpleDocTemplate(b).build([Table([[Paragraph("149,040", st)], [Paragraph("139,152", st)]][:1], colWidths=[w])])
+            self.assertEqual(len(broken_numbers(b.getvalue())), want, w)
+
+
 if __name__ == "__main__":
     unittest.main()

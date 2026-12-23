@@ -10,10 +10,10 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Emu, Pt, RGBColor
 
-from . import charts, native
+from . import charts, columns, native
 from .charts import BLUE, MUTED, NAVY, ON_WHITE, PALE, TONE, status_tone
 from .fmt import cell, number, rich, status_word
-from .model import asked, below, chart_data, chartable, footline, meta, table_of, tone, totals
+from .model import asked, below, chart_data, chartable, footline, meta, table_of, tone
 from .pdf import kpi
 
 RGB = lambda h: RGBColor.from_string(h.lstrip("#"))
@@ -202,16 +202,38 @@ def pairs(d, rows, w, title):
     return t
 
 
+SIZES = (9, 8, 7, 6)
+
+
+def needs(sec, z):
+    """(least, wished) width of each column in type of this size, in points."""
+    cols, rows = table_of(sec)
+    out = []
+    for i, (c, floor) in enumerate(zip(cols, columns.floors(sec, z))):
+        word = max((charts.width(x, "NSB", z) for x in c["label"].split()), default=20)
+        body = max((charts.width(cell(r[i], c), "NS", z) for r in rows[:300]), default=10)
+        out.append((max(word, floor, min(body, 70)) + 13, max(floor, min(charts.width(c["label"], "NSB", z), 110), min(body, 240)) + 14))
+    return out
+
+
+def grids(d, sec, w):
+    """The table, or its parts under each other when it has too many columns for the page."""
+    short = folded(sec)
+    sec = short if columns.size_for(short, w / 12700, SIZES[:2], needs) else sec
+    ps = columns.parts(sec, w / 12700, SIZES[-1], needs)
+    for i, p in enumerate(ps, 1):
+        if len(ps) > 1:
+            para(d, f"Columns, part {i} of {len(ps)}", "Report Note").paragraph_format.keep_with_next = True
+        grid(d, p, w)
+
+
 def grid(d, sec, w):
     cols, rows = table_of(sec)
     t = d.add_table(rows=1, cols=len(cols))
     borders(t); t.autofit = False
-    need = []
-    for i, c in enumerate(cols):
-        word = max((charts.width(x, "NSB", 9) for x in c["label"].split()), default=20)
-        body = max((charts.width(cell(r[i], c), "NS", 9) for r in rows[:300]), default=10)
-        need.append((max(word, min(body, 70)) + 13, max(min(charts.width(c["label"], "NSB", 9), 110), min(body, 240)) + 14))
     charts_w = w / 12700
+    z = columns.size_for(sec, charts_w, SIZES, needs) or SIZES[-1]
+    need = needs(sec, z)
     lo, hi = sum(a for a, _ in need), sum(b for _, b in need)
     k = 1 if hi <= charts_w else max(0, (charts_w - lo) / max(1, hi - lo))
     ws = [a + (b - a) * k for a, b in need]
@@ -223,9 +245,9 @@ def grid(d, sec, w):
         gc.set(qn("w:w"), str(int(x / 635)))
     right = [c["kind"] == "measure" for c in cols]
     for i, (c, cc) in enumerate(zip(t.rows[0].cells, cols)):
-        c.width = ws[i]; put(c, cc["label"], bold=True, color="#FFFFFF", align=AL.RIGHT if right[i] else None); shade(c, BLUE)
+        c.width = ws[i]; put(c, cc["label"], z, bold=True, color="#FFFFFF", align=AL.RIGHT if right[i] else None); shade(c, BLUE)
     repeat_header(t.rows[0]); no_split(t.rows[0])
-    tot = totals(sec)
+    tot = columns.total(sec)
     body = [(r, False) for r in rows] + ([(tot, True)] if tot else [])
     for ri, (r, is_tot) in enumerate(body):
         row = t.add_row(); no_split(row)
@@ -234,9 +256,9 @@ def grid(d, sec, w):
             s = ("Total" if i == 0 else "" if r[i] is None else cell(r[i], cols[i])) if is_tot else "" if r[i] is None and cols[i].get("blank") else cell(r[i], cols[i])
             if i == band and not is_tot:
                 fg, bg = TONE[status_tone(r[i])]
-                put(c, s, bold=True, color=fg); shade(c, bg)
+                put(c, s, z, bold=True, color=fg); shade(c, bg)
             else:
-                put(c, s, bold=is_tot, align=AL.RIGHT if right[i] else None)
+                put(c, s, z, bold=is_tot, align=AL.RIGHT if right[i] else None)
                 if ri % 2 and not is_tot:
                     shade(c, PALE)
     about(t, sec["title"], sec.get("takeaway") or ""); hold(t)
@@ -264,7 +286,7 @@ def render(doc):
     s0 = d.sections[0]
     s0.page_width, s0.page_height = Cm(21), Cm(29.7)
     s0.left_margin = s0.right_margin = Cm(1.8); s0.top_margin, s0.bottom_margin = Cm(1.7), Cm(1.7)
-    W = s0.page_width - s0.left_margin - s0.right_margin
+    W = TALL = s0.page_width - s0.left_margin - s0.right_margin
     fp = s0.footer.paragraphs[0]; fp.alignment = AL.CENTER
     r = fp.add_run(footline(doc) + f" · Generated {doc['generated']}\n" + (doc["synthetic"] + ". " if doc["synthetic"] else "") + "Page "); r.font.size = Pt(8); r.font.color.rgb = RGB(MUTED)
     field(fp, "PAGE"); r = fp.add_run(" of "); r.font.size = Pt(8); r.font.color.rgb = RGB(MUTED); field(fp, "NUMPAGES")
@@ -369,7 +391,7 @@ def render(doc):
             pairs(d, figures(run), W, "Key figures")
             d.add_paragraph().paragraph_format.space_after = Pt(4)
             continue
-        turn("wide" if s["status"] == "ok" and len(table_of(s)[0]) > 9 and ck != "map" else "tall")
+        turn("wide" if s["status"] == "ok" and ck != "map" and (len(table_of(s)[0]) > 9 or len(table_of(s)[0]) > 3 and not columns.size_for(s, TALL / 12700, (8,), needs)) else "tall")
         d.add_heading(s["title"], 1)
         if s.get("takeaway") and s["status"] == "ok":
             para(d, s["takeaway"] + ".", "Report Finding")
@@ -399,7 +421,7 @@ def render(doc):
         if ck == "map":
             continue
         if not ck or len([c for c in cols if c["key"] != "_n"]) > 2 or left or len(rs) <= 40 and ck == "line":
-            grid(d, folded(s), W)
+            grids(d, s, W)
         if below(s):
             para(d, below(s), "Report Note")
         d.add_paragraph().paragraph_format.space_after = Pt(4)

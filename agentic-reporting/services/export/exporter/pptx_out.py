@@ -7,7 +7,7 @@ from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.util import Inches, Pt
 
-from . import charts, native
+from . import charts, columns, native
 from .charts import BLUE, INK, MUTED, NAVY, PALE, TONE, TONE_FILL, ON_WHITE, status_tone
 from .fmt import cell, plain, rich, status_word
 from .model import asked, below, chartable, footline, table_of, tone
@@ -179,7 +179,11 @@ def render(doc):
                 keep = sorted(keep + [i for i in range(len(cols)) if i not in keep and cols[i]["key"] != "_n"][:8 - len(keep)])
             top = rows[:10]
             tb = sl.shapes.add_table(len(top) + 1, len(keep), I(0.6), I(1.75), I(12.1), I(0.42 * (len(top) + 1))).table
-            need = [max([charts.width(max(cols[i]["label"].split() or [""], key=len), "NSB", 13)] + [min(230, charts.width(cell(r[i], cols[i]), "NS", 13)) for r in top]) + 22 for i in keep]
+            for z in (13, 12, 11, 10, 9):  # smaller type before a number breaks across two lines
+                need = [max([charts.width(max(cols[i]["label"].split() or [""], key=len), "NSB", z)] + [min(230, charts.width(cell(r[i], cols[i]), "NS", z)) for r in top]) + 22 for i in keep]
+                least = [columns.longest([cell(r[i], cols[i]) for r in top], "NSB" if i == band else "NS", z, cols[i]["kind"] == "measure") + 18 for i in keep]
+                if all(12.1 * 72 * x / sum(need) >= y for x, y in zip(need, least)):
+                    break
             for j, x in enumerate(need):
                 tb.columns[j].width = int(I(12.1) * x / sum(need))
             for ri in range(len(top) + 1):
@@ -187,7 +191,7 @@ def render(doc):
                 for j, i in enumerate(keep):
                     c = tb.cell(ri, j); c.margin_top = c.margin_bottom = I(.04); c.vertical_anchor = MSO_ANCHOR.MIDDLE
                     s_ = cols[i]["label"] if ri == 0 else cell(top[ri - 1][i], cols[i])
-                    p = c.text_frame.paragraphs[0]; r = p.add_run(); r.text = s_[:140]; r.font.size, r.font.name = Pt(13), "Calibri"
+                    p = c.text_frame.paragraphs[0]; r = p.add_run(); r.text = s_[:140]; r.font.size, r.font.name = Pt(z), "Calibri"
                     p.alignment = PP_ALIGN.RIGHT if cols[i]["kind"] == "measure" else PP_ALIGN.LEFT
                     c.fill.solid(); c.fill.fore_color.rgb = RGB(BLUE if ri == 0 else PALE if ri % 2 == 0 else "#FFFFFF")
                     r.font.bold, r.font.color.rgb = ri == 0, RGB("#FFFFFF" if ri == 0 else INK)

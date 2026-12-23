@@ -10,7 +10,7 @@ from reportlab.lib.units import mm
 from reportlab.platypus import (BaseDocTemplate, CondPageBreak, Flowable, Frame, KeepTogether, NextPageTemplate, PageBreak, PageTemplate, Paragraph, Spacer, Table, TableStyle)
 from reportlab.platypus.tableofcontents import TableOfContents
 
-from . import charts
+from . import charts, columns
 from .charts import BLUE, INK, MUTED, NAVY, PALE, TONE, runs, status_tone
 from .fmt import cell, number, rich, status_cell
 from .model import asked, below, chart_data, chartable, footline, meta, table_of, tone, totals
@@ -177,23 +177,48 @@ def tile(c, x, y, w, h, s, scale=1.0):
         charts.text(c, x + z(9), y + z(8), charts.fit(label, "NSI", z(7), w - z(14)), z(7), "NSI", MUTED)
 
 
+SIZES = (8, 7, 6.5, 6)
+
+
+def sizes(sec, w):
+    return SIZES if len(table_of(sec)[0]) <= 8 or w > 600 else SIZES[1:]
+
+
+def needs(sec, z):
+    """(least, wished) width of each column in type of this size."""
+    cols, rows = table_of(sec)
+    pad, ws = 12 if z >= 7 else 8, []
+    for i, (c, floor) in enumerate(zip(cols, columns.floors(sec, z))):
+        head = max((charts.width(x, "NSB", z) for x in c["label"].split()), default=20)
+        full = charts.width(c["label"], "NSB", z)
+        body = max((charts.width(cell(r[i], c), "NS", z) for r in rows[:300]), default=10)
+        ws.append((max(head, floor, min(body, 60 if c["kind"] == "measure" else 90)) + pad, max(floor, min(full, 130), min(body, 260)) + pad + 2))
+    return ws
+
+
+def tables(sec, w, st):
+    """The table, or its parts under each other when it has too many columns for the page."""
+    ps = columns.parts(sec, w, SIZES[-1], needs)
+    if len(ps) == 1:
+        return [side_by_side(sec, table(sec, w, st), w, st)]
+    out = []
+    for i, p in enumerate(ps, 1):
+        out += [Spacer(1, 10)] * (i > 1) + [Paragraph(f"Columns, part {i} of {len(ps)}", st["small"]), Spacer(1, 3), table(p, w, st)]
+    return out
+
+
 def table(sec, w, st):
     cols, rows = table_of(sec)
-    z = 8 if len(cols) <= 8 or w > 600 else 7
-    if z == 7:
-        st = {k: ParagraphStyle(k + "7", parent=v, fontSize=7, leading=9) if k in ("c", "cr", "ch", "chr", "b", "br") else v for k, v in st.items()}
+    z = columns.size_for(sec, w, sizes(sec, w), needs) or SIZES[-1]
+    if z < 8:
+        st = {k: ParagraphStyle(f"{k}{z}", parent=v, fontSize=z, leading=z + 2) if k in ("c", "cr", "ch", "chr", "b", "br") else v for k, v in st.items()}
     band = None if sec.get("grid") else (sec.get("band") or {}).get("col")
     right = [c["kind"] == "measure" for c in cols]
     data = [[Paragraph(esc(c["label"], "NSB"), st["chr" if r else "ch"]) for c, r in zip(cols, right)]]
     style = [("BACKGROUND", (0, 0), (-1, 0), HexColor(BLUE)), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("VALIGN", (0, 0), (-1, 0), "BOTTOM"),
              ("LINEBELOW", (0, 0), (-1, -1), 0.4, HexColor("#D6D5D4")), ("TOPPADDING", (0, 0), (-1, -1), 3.2), ("BOTTOMPADDING", (0, 0), (-1, -1), 3.6),
              ("LEFTPADDING", (0, 0), (-1, -1), z - 3), ("RIGHTPADDING", (0, 0), (-1, -1), z - 3)]
-    ws = []
-    for i, c in enumerate(cols):
-        head = max((charts.width(x, "NSB", z) for x in c["label"].split()), default=20)
-        full = charts.width(c["label"], "NSB", z)
-        body = max((charts.width(cell(r[i], c), "NS", z) for r in rows[:300]), default=10)
-        ws.append((max(head, min(body, 60 if c["kind"] == "measure" else 90)) + 12, max(min(full, 130), min(body, 260)) + 14))
+    ws = needs(sec, z)
     lo, hi = sum(a for a, _ in ws), sum(b for _, b in ws)
     if hi <= w:
         cw = [b for _, b in ws]
@@ -224,7 +249,7 @@ def table(sec, w, st):
             style.append(("BACKGROUND", (0, ri), ((band - 1) if band else -1, ri), HexColor(PALE)))
             if band is not None and band < len(cols) - 1:
                 style.append(("BACKGROUND", (band + 1, ri), (-1, ri), HexColor(PALE)))
-    tot = totals(sec)
+    tot = columns.total(sec)
     if tot:
         data.append([Paragraph("Total", st["b"])] + [Paragraph(cell(v, c) if v is not None else "", st["br"]) for v, c in zip(tot[1:], cols[1:])])
         style += [("LINEABOVE", (0, -1), (-1, -1), 1, HexColor(NAVY)), ("BACKGROUND", (0, -1), (-1, -1), white)]
@@ -259,9 +284,10 @@ def side_by_side(sec, t, w, st):
     return KeepTogether([outer, Spacer(1, 4), Paragraph(f'<b>Total:</b> {esc(words)}', st["body"])])
 
 
-def wide(sec):
+def wide(sec, w):
+    """A page on its side: for many columns, and for numbers that need more room than an upright page has."""
     cols, rows = table_of(sec)
-    return len(cols) > 11 or (len(cols) > 9 and len(rows) > 30)
+    return len(cols) > 11 or (len(cols) > 9 and len(rows) > 30) or (len(cols) > 3 and not columns.size_for(sec, w, (7,), needs))
 
 
 def notice(sec, st, w):
@@ -386,7 +412,7 @@ def story(doc, W, HW, contents=False, tight=0):
         s = g
         n += 1
         title = f"{n}.  {s['title']}"
-        is_wide = s["status"] == "ok" and wide(s) and s["show"] != "map"
+        is_wide = s["status"] == "ok" and wide(s, W) and s["show"] != "map"
         body += turn("wide" if is_wide else "tall")
         w = HW if is_wide else W
         head = [Heading(esc(title, "NSB"), st["h1"], title, f"s{n}")]
@@ -431,10 +457,8 @@ def story(doc, W, HW, contents=False, tight=0):
         need = not ck or (ck != "map" and (len(plain) > 2 or d["left_out_groups"] or (ck == "line" and len(rows) <= 40)))
         if need:
             pre = head + ([Paragraph(esc(s["message"]), st["small"]), Spacer(1, 3)] if s["message"] and not ck else [])
-            t = table(s, w, st)
-            t = side_by_side(s, t, w, st)
             body.append(CondPageBreak(110))
-            body += pre + [t]
+            body += pre + tables(s, w, st)
         if below(s):
             body += [Spacer(1, 3), Paragraph(esc(below(s)), st["small"])]
         body.append(Spacer(1, 16))

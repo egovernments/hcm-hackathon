@@ -1,5 +1,5 @@
 """Draws a finished document (see finished.py) as Word, in the styles of this service's own Word reports. The strings are printed as they came."""
-import io, math
+import io, math, re
 from datetime import datetime, timezone
 
 from docx import Document
@@ -10,7 +10,7 @@ from pptx.chart.data import CategoryChartData
 from pptx.enum.chart import XL_CHART_TYPE, XL_LABEL_POSITION, XL_MARKER_STYLE
 from pptx.oxml.ns import qn as q
 
-from . import charts, native
+from . import charts, columns, native
 from .charts import BLUE, INK, MUTED, ON_WHITE, PALE, TONE
 from .docx_out import RGB, about, borders, el, field, hold, no_split, para, put, repeat_header, shade, styles, qn
 
@@ -137,17 +137,25 @@ def chart(d, b, n, lang, width):
     return key
 
 
+FIGURE = re.compile(r"[-+\u2212]?\d(?:[\d \u00a0\u202f.,]*\d)?[ \u00a0\u202f]?%?")
+
+
 def table(d, b, width):
     cols = b["columns"]
     t = d.add_table(rows=1, cols=len(cols)); borders(t); t.autofit = False
     show = lambda x: (SHAPE[x["status"]] + " " if x["status"] else "") + x["text"]
-    need = []
-    for i, c in enumerate(cols):
-        cells = [show(r[i]) for r in b["rows"][:300]]
-        word = max((charts.width(x, "NSB", 9) for s in [c["label"], *cells] for x in s.split(" ")), default=20)
-        full = max([charts.width(c["label"], "NSB", 9) * .7, *(charts.width(s, "NSB", 9) for s in cells)], default=20)
-        need.append((min(word, 130) + 15, max(min(word, 130), min(full, 330)) + 16))
     room = width / 12700
+    # Smaller type before a number breaks across two lines. Every row counts, and a French number with spaces in it is one number.
+    for z in (9, 8, 7, 6):
+        need = []
+        for i, c in enumerate(cols):
+            cells = [show(r[i]) for r in b["rows"]]
+            word = max((charts.width(x, "NSB", z) for s in [c["label"], *cells] for x in s.split(" ")), default=20)
+            full = max([charts.width(c["label"], "NSB", z) * .7, *(charts.width(s, "NSB", z) for s in cells)], default=20)
+            floor = max(min(word, 130), columns.longest([s for s in cells if not FIGURE.search(s)], "NSB", z), columns.longest([m[0] for s in cells for m in FIGURE.finditer(s)], "NSB", z, True))
+            need.append((floor + 15, max(floor, min(full, 330)) + 16))
+        if sum(a for a, _ in need) <= room:
+            break
     lo, hi = sum(a for a, _ in need), sum(x for _, x in need)
     k = 1 if hi <= room else max(0, (room - lo) / max(1, hi - lo))
     ws = [a + (x - a) * k for a, x in need]
@@ -156,7 +164,7 @@ def table(d, b, width):
         g.set(qn("w:w"), str(int(x / 635)))
     side = [AL.RIGHT if c["align"] == "right" else None for c in cols]
     for c, x, h, a in zip(t.rows[0].cells, ws, cols, side):
-        c.width = x; put(c, h["label"], bold=True, color="#FFFFFF", align=a); shade(c, BLUE)
+        c.width = x; put(c, h["label"], z, bold=True, color="#FFFFFF", align=a); shade(c, BLUE)
     repeat_header(t.rows[0]); no_split(t.rows[0])
     for n, r in enumerate(b["rows"]):
         row = t.add_row(); no_split(row)
@@ -164,9 +172,9 @@ def table(d, b, width):
             c.width = x
             if v["status"]:
                 fg, bg = TONE[SHADE[v["status"]]]
-                put(c, show(v), bold=True, color=fg, align=a); shade(c, bg)
+                put(c, show(v), z, bold=True, color=fg, align=a); shade(c, bg)
             else:
-                put(c, v["text"], align=a)
+                put(c, v["text"], z, align=a)
                 if n % 2:
                     shade(c, PALE)
     about(t, b["title"] or cols[0]["label"], b["note"]); hold(t)
