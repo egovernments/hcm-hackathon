@@ -247,6 +247,13 @@ class Days:
         spread, ext = self._spread(day), self.store.extension_for(day)
         current = bool(last) and last.get("total_days", facts.get("total_days")) == facts.get("total_days")
         shown = [dict(r, decision=decisions.get(r["key"]), follow_up=_follow_up(r, decisions.get(r["key"]), run["run_no"])) for r in recs]
+        teams = plan_mod.build(facts, recs, decisions, changes, spread=spread)
+        same = current and last["changes"] == changes and last["decisions"] == _acts(decisions)
+        # Data that arrived after the plan was confirmed can move a target. The confirmed version is then not what the
+        # figures say any more: it stays with the teams, and the difference is shown until a new version is confirmed.
+        moved = _moved(last, teams) if same else []
+        if published and last and current:
+            teams = _as_sent(last, teams)
         for r in shown:
             r["history"] = self._history(day, r)
             r["state"] = _lifecycle(r)
@@ -263,16 +270,17 @@ class Days:
             no_reply=sum(1 for r in shown if r["follow_up"] and r["follow_up"]["status"] == "no_reply"),
             resolved=self._resolved(day, recs, decisions),
             came_back=sum(1 for r in shown if r["state"] == "came_back"),
-            plan=dict(teams=plan_mod.build(facts, recs, decisions, changes, spread=spread), changes=changes,
+            plan=dict(teams=teams, changes=changes,
                       check=plan_mod.check(facts, recs, decisions, changes, spread=spread),
                       spread=spread,
                       versions=[dict(version=v["version"], at=v["at"], total=v["total"]) for v in versions],
                       # A plan confirmed before the campaign was extended no longer holds: its targets were worked out for the old end.
                       outdated=bool(last) and not current,
                       waiting=published and not (last and current),
-                      published=dict(version=last["version"], at=last["at"], total=last["total"]) if last else None,
+                      published=dict(version=last["version"], at=last["at"], total=last["total"], not_synced=last.get("not_synced", [])) if last else None,
+                      new_data=dict(version=last["version"], teams=moved) if moved else None,
                       sent=_sent(self.store.notices(day), last["version"]) if last else None,
-                      confirmed=current and last["changes"] == changes and last["decisions"] == _acts(decisions)))
+                      confirmed=same and not moved))
 
     def _history(self, day, rec):
         """Whether a risk is new today or was already raised on an earlier day, and what was decided the last time."""
@@ -473,8 +481,9 @@ class Days:
         teams = plan_mod.build(run["facts"], recs, decisions, changes, spread=spread)
         version = self.store.add_version(day, dict(
             total=check["total"], warnings=check["warnings"], changes=changes, decisions=_acts(decisions), by=by,
-            total_days=run["facts"].get("total_days"),
-            teams=[dict(id=t["id"], target=t["target"], parts=t["parts"], tell=t["tell"]) for t in teams]))
+            total_days=run["facts"].get("total_days"), run=run["run_no"],
+            not_synced=[t["id"] for t in run["facts"]["teams"] if t["sync"] == "none"],  # the plan was made without these teams' data
+            teams=[dict(id=t["id"], target=t["target"], parts=t["parts"], tell=t["tell"], next=t["next"]) for t in teams]))
         again = f" It replaces version {version - 1}." if version > 1 else ""
         notices = [dict(to_kind="facility", to_id="", body=dict(
             title=f"The plan for Day {day + 1} is confirmed (version {version})",
@@ -539,6 +548,18 @@ def _lifecycle(rec):
     if rec["decision"]:
         return "decided"
     return "came_back" if rec["history"]["tag"] == "came_back" else "open"
+
+
+def _moved(last, teams):
+    """The teams whose target is no longer what the confirmed version gave them."""
+    was = {t["id"]: t["target"] for t in last.get("teams", [])}
+    return [dict(id=t["id"], name=t["name"], was=was[t["id"]], now=t["target"]) for t in teams if t["id"] in was and was[t["id"]] != t["target"]]
+
+
+def _as_sent(last, teams):
+    """The plan as the teams have it: the one who only reads the confirmed plan sees the version that was sent."""
+    sent = {t["id"]: t for t in last.get("teams", [])}
+    return [dict(t, **{k: sent[t["id"]][k] for k in ("target", "parts", "tell", "next") if k in sent[t["id"]]}) if t["id"] in sent else t for t in teams]
 
 
 def _acts(decisions):
