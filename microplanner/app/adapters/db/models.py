@@ -3,6 +3,7 @@
 L0: ``campaign_template``, ``microplan`` (Ch 1), ``issue`` (Ch 11), ``change_log`` (Ch 12).
 L1: ``uploaded_file``, ``file_sheet`` (Ch 2), ``sheet_row`` (Ch 3).
 L2: ``column_mapping`` (Ch 4), ``value_mapping`` (Ch 5).
+L3: ``boundary_match`` (Ch 6).
 Later layers add their own tables in their own migration.
 """
 
@@ -64,7 +65,7 @@ class Microplan(Base):
     status: Mapped[MicroplanStatus] = mapped_column(
         text_enum(MicroplanStatus, "status"), default=MicroplanStatus.DRAFT
     )
-    level_map: Mapped[dict[str, Any] | None]  # our level -> HCM boundaryType (filled in L3, Ch 6)
+    level_map: Mapped[dict[str, Any] | None]  # our level -> HCM boundaryType, set when places are matched
     reference_sources: Mapped[list[str]] = mapped_column(
         ARRAY(Text),
         default=lambda: list(DEFAULT_REFERENCE_SOURCES),
@@ -264,6 +265,59 @@ class ValueMapping(Base):
     confirmed_by: Mapped[str | None] = mapped_column(Text)
     confirmed_at: Mapped[datetime | None]
     row_count: Mapped[int]  # kept rows that use it, filled-down ones included; 0: no longer in use
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+# ---------------------------------------------------------------- Ch 6
+class BoundaryMatchStatus(StrEnum):
+    MATCHED = "matched"  # by code, without a person
+    SUGGESTED = "suggested"  # the user picks one of the candidates
+    UNMATCHED = "unmatched"  # nothing comes close
+    USER_MATCHED = "user_matched"
+    NEW_SETTLEMENT = "new_settlement"  # not in HCM yet; also used for a health area
+
+
+class BoundaryMatch(Base):
+    """Which HCM boundary one place name of the files is. One row per place in the plan."""
+
+    __tablename__ = "boundary_match"
+    __table_args__ = (
+        # NULLS NOT DISTINCT: health areas have no parent and still may exist only once.
+        UniqueConstraint(
+            "microplan_id",
+            "level",
+            "parent_match_id",
+            "name_in_file",
+            name="uq_boundary_match_one_row_per_place",
+            postgresql_nulls_not_distinct=True,
+        ),
+        CheckConstraint(
+            "(status IN ('matched', 'user_matched')) = (boundary_code IS NOT NULL)", name="code_when_matched"
+        ),
+        CheckConstraint("(boundary_code IS NULL) = (boundary_name IS NULL)", name="code_and_name"),
+        CheckConstraint("status <> 'user_matched' OR decided_by IS NOT NULL", name="user_is_known"),
+        CheckConstraint(
+            "decided_by IS NULL OR status IN ('user_matched', 'new_settlement')", name="decision_has_status"
+        ),
+        CheckConstraint("(decided_by IS NULL) = (decided_at IS NULL)", name="decided_by_and_at"),
+    )
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True, default=lambda: row_id("bm"))
+    microplan_id: Mapped[str] = mapped_column(ForeignKey("microplan.id", ondelete="CASCADE"))
+    level: Mapped[str] = mapped_column(Text)  # comes from the column the name is in, never from the name
+    name_in_file: Mapped[str] = mapped_column(Text)  # as in sheet_row.clean_values
+    # The health area of a settlement. Empty for health areas, and for villages without one.
+    parent_match_id: Mapped[str | None] = mapped_column(
+        ForeignKey("boundary_match.id", ondelete="CASCADE"), index=True
+    )
+    status: Mapped[BoundaryMatchStatus] = mapped_column(text_enum(BoundaryMatchStatus, "status"))
+    boundary_code: Mapped[str | None] = mapped_column(Text)
+    boundary_name: Mapped[str | None] = mapped_column(Text)  # HCM's spelling, for display
+    score: Mapped[float | None] = mapped_column(Numeric(4, 1, asdecimal=False))  # of the best candidate
+    candidates: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)  # top 3, best first
+    decided_by: Mapped[str | None] = mapped_column(Text)  # HCM user id; empty: the engine
+    decided_at: Mapped[datetime | None]
+    row_count: Mapped[int]  # kept rows with this place; 0: no longer in use
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
