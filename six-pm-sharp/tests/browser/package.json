@@ -1,0 +1,11 @@
+{
+  "name": "six-pm-sharp-browser-checks",
+  "private": true,
+  "description": "Browser checks for the supervisor screen. They drive an installed Chrome.",
+  "scripts": {
+    "sample": "node plan-check.js $BASE out sample && node std-check.js $BASE out/std.png"
+  },
+  "dependencies": {
+    "playwright-core": "^1.49.0"
+  }
+}

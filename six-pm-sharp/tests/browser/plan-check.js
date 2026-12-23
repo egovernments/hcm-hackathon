@@ -1,0 +1,44 @@
+// The Plan tab and the plan page. node plan-check.js <base> <out-dir> <tag> [campaign-key]
+const {chromium} = require('playwright-core');
+const fs = require('fs');
+const [base, out, tag, camp] = process.argv.slice(2);
+let bad = 0; const ok = (c, t, x) => { console.log((c ? 'PASS ' : 'FAIL ') + t + (x ? ' | ' + x : '')); if (!c) bad++; };
+(async () => {
+  fs.mkdirSync(out, {recursive: true});
+  const b = await chromium.launch({channel: 'chrome'});
+  const p = await (await b.newContext({ignoreHTTPSErrors: true, viewport: {width: 1440, height: 1000}})).newPage();
+  const errs = []; p.on('pageerror', (e) => errs.push(String(e)));
+  const q = camp ? '?c=' + camp : '';
+  await p.goto(base + '/' + q, {waitUntil: 'domcontentloaded'});
+  await p.waitForSelector('#sps-plantab', {timeout: 120000});
+  await p.waitForFunction(() => /Connected to the service/.test((document.getElementById('sps-chip') || {}).textContent || ''), null, {timeout: 120000});
+  const order = await p.evaluate(() => { return [...document.querySelectorAll('#sps-tree #sps-plantab, #sps-tree #days button')].map((e) => e.textContent.trim()); });
+  ok(/^Day 0/.test(order[0]) && /^Day 1/.test(order[1]), 'Plan is the first option beside the days', order.join(' | '));
+  await p.screenshot({path: out + '/' + tag + '-tab.png'});
+  await Promise.all([p.waitForNavigation(), p.click('#sps-plantab')]);
+  await p.waitForSelector('#teams tbody tr', {timeout: 60000});
+  ok(/plan\.html/.test(p.url()) && (!camp || p.url().includes('c=' + camp)), 'the tab opens the plan page for this campaign');
+  const plan = await p.evaluate((u) => fetch(u).then((r) => r.json()), camp ? 'api/c/' + camp + '/plan' : 'api/plan');
+  ok(await p.locator('#teams tbody tr').count() === plan.teams.length, plan.teams.length + ' teams listed: ' + plan.ready + ' ready, ' + plan.uncertain + ' uncertain, ' + plan.not_ready + ' not ready');
+  const open = plan.points.length + plan.shared.length;
+  ok(await p.locator('#points .pt').count() === open, open + ' open points shown', (await p.locator('#points .pt').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').slice(0, 90)).join(' || '));
+  ok(await p.locator('#teams tr.uncertain, #teams tr.not_ready').count() === plan.uncertain + plan.not_ready, 'teams with an open point are marked in the table');
+  const sug = await p.evaluate(() => [...document.querySelectorAll('#teams tbody tr')].map((r) => Number(r.lastElementChild.querySelector('.sug').textContent.replace(/\D/g, ''))));
+  ok(sug.every((n, i) => n === plan.teams[i].suggested - plan.teams[i].not_placed), 'suggested figures equal the service plan', JSON.stringify(sug));
+  ok(sug.reduce((a, n) => a + n, 0) + plan.not_placed === plan.per_day, 'suggested plan plus what cannot be placed adds up to the day plan: ' + plan.per_day);
+  ok(await p.locator('#schedule .dayrow').count() === plan.days, plan.days + ' days in the schedule');
+  await p.waitForSelector('#sps-tree a.sps-node:nth-of-type(2)', {timeout: 60000});
+  const tabs = await p.evaluate(() => [...document.querySelectorAll('#sps-tree a.sps-node')].map((e) => e.textContent + (e.classList.contains('on') ? ' (selected)' : '')));
+  ok(/^Day 0.*\(selected\)$/.test(tabs[0]), 'the days in the menu on the plan page', tabs.join(' | '));
+  ok(/rules are on/.test(await p.textContent('#rules')), 'the rules that will watch the campaign are named');
+  await p.screenshot({path: out + '/' + tag + '-plan.png', fullPage: true});
+  await Promise.all([p.waitForNavigation(), p.click('#sps-tree a.sps-node:nth-of-type(2)')]);
+  await p.waitForFunction(() => /Connected to the service/.test((document.getElementById('sps-chip') || {}).textContent || ''), null, {timeout: 120000});
+  ok(/day=1/.test(p.url()), 'Day 1 on the plan page goes back to the supervisor screen');
+  if (plan.source !== 'sample') ok(await p.evaluate(() => S.day) === 1, 'and the screen opens on Day 1');
+  // inside the console form
+  await p.goto(base + '/plan.html?embed=1' + (camp ? '&c=' + camp : ''), {waitUntil: 'domcontentloaded'}); await p.waitForSelector('#teams tbody tr');
+  ok(await p.locator('#sps-nav a[aria-current=page]').textContent() === 'Campaign plan', 'console form: the navigation bar has Campaign plan');
+  ok(errs.length === 0, 'no script errors', JSON.stringify(errs));
+  await b.close(); process.exit(bad ? 1 : 0);
+})().catch((e) => { console.log('FAIL script: ' + e.message.split('\n')[0]); process.exit(2); });

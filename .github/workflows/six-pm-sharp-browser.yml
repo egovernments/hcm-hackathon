@@ -1,0 +1,38 @@
+name: Six PM Sharp browser checks
+# Drives Chrome against the service on its sample data. Runs when the browser checks change.
+on:
+  push:
+    branches: [six-pm-sharp]
+    paths: ["six-pm-sharp/tests/browser/**", ".github/workflows/six-pm-sharp-browser.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: six-pm-sharp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install
+        run: |
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+          cd tests/browser && npm install --no-audit --no-fund
+      - name: Start the service on sample data
+        run: |
+          PORT=8099 STORE_PATH="$RUNNER_TEMP/sps.sqlite" nohup python -m service > "$RUNNER_TEMP/service.log" 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:8099/api/campaigns > /dev/null && break; sleep 1; done
+      - name: Plan and rule set screens
+        working-directory: six-pm-sharp/tests/browser
+        run: |
+          mkdir -p out
+          node plan-check.js http://localhost:8099 out sample
+          node std-check.js http://localhost:8099 out/std.png
