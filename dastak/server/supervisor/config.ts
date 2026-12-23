@@ -72,10 +72,22 @@ export interface FlagRule extends FlagWording {
   messages?: Record<string, string>;
 }
 
+export interface TileConfig {
+  /** Leaflet URL template, https only. */
+  url: string;
+  maxZoom: number;
+  /** HTML, shown in the map's corner: the tile provider's required credit. */
+  attribution: string;
+  /** Sent on each tile request. Tile servers refuse a request with no referrer. */
+  referrerPolicy: string;
+}
+
 export interface MapConfig {
   center: [number, number];
   zoom: number;
   bbox: { south: number; west: number; north: number; east: number };
+  /** The background map, passed to Leaflet's tile layer as is. */
+  tiles: TileConfig;
   overpassUrl: string;
   overpassTimeoutMs: number;
   cacheMinutes: number;
@@ -190,6 +202,13 @@ export function validateSupervisorConfig(raw: unknown): SupervisorConfig {
     if (!isNum(map[key])) fail(`map.${key} must be a number`);
   }
   if (!/^https:\/\//.test(map.overpassUrl)) fail('map.overpassUrl must be an https URL');
+  const tiles = map.tiles;
+  if (!tiles || typeof tiles.url !== 'string' || !/^https:\/\//.test(tiles.url)) fail('map.tiles.url must be an https URL');
+  if (typeof tiles.attribution !== 'string' || !tiles.attribution.trim()) fail('map.tiles.attribution is empty');
+  if (!isNum(tiles.maxZoom)) fail('map.tiles.maxZoom must be a number');
+  if (tiles.referrerPolicy === 'no-referrer' || typeof tiles.referrerPolicy !== 'string') {
+    fail('map.tiles.referrerPolicy must send a referrer: tile servers refuse requests without one');
+  }
   if (path.basename(map.fallbackGeoJson) !== map.fallbackGeoJson) {
     fail('map.fallbackGeoJson must be a file name inside config/');
   }

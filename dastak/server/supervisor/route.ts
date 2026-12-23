@@ -122,7 +122,14 @@ export function mountSupervisor(app: express.Express): void {
   const page = fs.existsSync(pageFile) ? fs.readFileSync(pageFile, 'utf8') : null;
   app.get(['/supervisor', '/supervisor/', '/supervisor/index.html'], (_req, res) => {
     if (!supervisorPasscode() || !page) return disabled(res);
-    res.set('cache-control', 'no-store').type('html').send(page);
+    // Explicit, so no proxy default of no-referrer applies: the map's tile
+    // server refuses requests that carry no referrer. Cross-origin requests
+    // get only the origin, never the page's path.
+    res
+      .set('cache-control', 'no-store')
+      .set('referrer-policy', 'strict-origin-when-cross-origin')
+      .type('html')
+      .send(page);
   });
   // The page's scripts: also hidden while the page is disabled.
   app.use('/supervisor', (_req, res, next) => (supervisorPasscode() ? next() : disabled(res)));
