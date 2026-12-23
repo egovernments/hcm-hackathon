@@ -189,6 +189,7 @@ Postgres holds the user-owned state. Flyway applies `src/main/resources/db/migra
 - A repeated create returns the first run and says whether the request body hash matches; a mismatch is `IDEMPOTENCY_KEY_CONFLICT` in the service layer.
 - Status changes are guarded updates (`UPDATE ... WHERE status IN (...)`) that report whether they applied. `QUEUED` to `RUNNING` is won by one caller only.
 - Every read takes tenant, context id and the caller's visibility. A run is visible to its owner, or to the same scope key when the role's history visibility is `SCOPE` and the run is not private.
+- `audit_event`: append-only. A database trigger rejects `UPDATE`, `DELETE` and `TRUNCATE`; a deploy should also give the app role no such grant. `detail` holds codes, ids and counts only, never labels or row values. Search is always bound to tenant, context id and the caller's scope key.
 - File store references live only in the run's `files` column and are never part of a response.
 - Tests start one PostgreSQL container per test JVM (`TestContainersConfig`), so they need Docker.
 
