@@ -24,12 +24,12 @@ describe("the steps of a plan", () => {
     [
       "issue_review",
       "first plan screen",
-      ["Files", "Columns", "Places", "First plan", "Decisions", "Suggestions", "Final check"],
+      ["Files", "Columns", "Places", "First plan", "Suggestions", "Decisions", "Final check"],
     ],
     [
       "final",
       "final plan screen",
-      ["Files", "Columns", "Places", "First plan", "Decisions", "Suggestions", "Final check", "Final plan"],
+      ["Files", "Columns", "Places", "First plan", "Suggestions", "Decisions", "Final check", "Final plan"],
     ],
   ])("%s", async (status, opens, usable) => {
     vi.spyOn(api, "microplan").mockResolvedValue(makePlan({ status }));

@@ -30,7 +30,7 @@ function firstStep(plan: Microplan): Step {
 function openSteps(plan: Microplan): Set<Step> {
   if (plan.status === "draft") return new Set(["files"]);
   if (plan.status === "mapping_review") return new Set(["files", "columns", "places"]);
-  const built: Step[] = ["files", "columns", "places", "plan", "decisions", "suggestions", "check"];
+  const built: Step[] = ["files", "columns", "places", "plan", "suggestions", "decisions", "check"];
   return new Set(plan.status === "final" ? [...built, "final"] : built);
 }
 

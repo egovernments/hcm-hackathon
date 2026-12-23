@@ -123,14 +123,15 @@ export function FirstPlan({ plan, area, onChange }: { plan: Microplan; area?: st
       </div>
 
       <div className="row page-foot">
-        <button className="b" onClick={() => go({ page: "plan", id: plan.id, step: "decisions" })}>
-          Next: {open ? `answer ${plural(open, "question")}` : "decisions"}
+        <button className="b" onClick={() => go({ page: "plan", id: plan.id, step: "suggestions" })}>
+          Next: {toCheck ? `${plural(toCheck, "suggestion")} to check on the ground` : "suggestions"}
         </button>
         <span className="muted">
-          {open
-            ? `We checked this plan for ${formatNumber(people)} people and found ${plural(open, "thing")} to ask you.`
-            : "There is nothing open to decide."}{" "}
-          {toCheck > 0 && `After that: ${plural(toCheck, "suggestion")} to check on the ground.`}
+          {toCheck > 0
+            ? "Start with these: the field team can check them while you answer the questions."
+            : "There is nothing to check on the ground."}{" "}
+          {open > 0 &&
+            `After that: ${plural(open, "question")} found for ${formatNumber(people)} people, to answer at your desk.`}
         </span>
       </div>
 

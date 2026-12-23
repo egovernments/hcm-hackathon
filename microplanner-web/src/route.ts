@@ -7,7 +7,7 @@
 //   #/master-data            the organisation's standard figures, to read
 //   #/p/<plan id>/try        "Try it out" with other figures; ?from=<step> is where Apply goes back to
 
-export type Step = "files" | "columns" | "places" | "plan" | "decisions" | "suggestions" | "check" | "final";
+export type Step = "files" | "columns" | "places" | "plan" | "suggestions" | "decisions" | "check" | "final";
 export type Route =
   | { page: "home" }
   | { page: "new" }
@@ -22,8 +22,8 @@ export const STEPS: { step: Step | "setup"; name: string }[] = [
   { step: "columns", name: "Columns" },
   { step: "places", name: "Places" },
   { step: "plan", name: "First plan" },
-  { step: "decisions", name: "Decisions" },
   { step: "suggestions", name: "Suggestions" },
+  { step: "decisions", name: "Decisions" },
   { step: "check", name: "Final check" },
   { step: "final", name: "Final plan" },
 ];

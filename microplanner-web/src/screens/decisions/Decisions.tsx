@@ -1,4 +1,4 @@
-// Step 6, "Decisions": what the planner can answer at the desk, one question at a time. Each question says what the
+// Step 7, "Decisions": what the planner can answer at the desk, one question at a time. Each question says what the
 // answer would change, each answer says what it changed, and can be taken back. What somebody has to look at first
 // is in the next step, "Suggestions".
 
@@ -141,7 +141,8 @@ export function Decisions({ plan, onChange }: { plan: Microplan; onChange: () =>
       ) : (
         !open.length && (
           <p className="note ok">
-            All done here. Next: {toCheck ? `${plural(toCheck, "suggestion")} to check on the ground` : "suggestions"}.
+            All done here. Next: the final check
+            {toCheck ? `; ${plural(toCheck, "suggestion")} still to check on the ground` : ""}.
           </p>
         )
       )}
@@ -170,8 +171,8 @@ export function Decisions({ plan, onChange }: { plan: Microplan; onChange: () =>
       )}
 
       <div className="row page-foot">
-        <button className="b" onClick={() => go({ page: "plan", id: plan.id, step: "suggestions" })}>
-          Next: suggestions
+        <button className="b" onClick={() => go({ page: "plan", id: plan.id, step: "check" })}>
+          Next: final check
         </button>
         {open.length > 0 && (
           <span className="muted">
