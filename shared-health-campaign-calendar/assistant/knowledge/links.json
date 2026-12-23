@@ -3,6 +3,7 @@
     { "id": "hcm-guide", "text": "HCM guide on DIGIT docs", "url": "https://docs.digit.org/health" },
     { "id": "calendar", "text": "Open the calendar", "setting": "CALENDAR_URL" },
     { "id": "add-campaign", "text": "Add a campaign", "setting": "CALENDAR_ADD_URL" },
+    { "id": "my-campaigns", "text": "Open my campaigns", "setting": "CALENDAR_MINE_URL" },
     { "id": "hcm-console", "text": "Open the HCM console", "setting": "HCM_CONSOLE_URL" }
   ]
 }

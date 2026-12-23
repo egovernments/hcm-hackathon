@@ -9,10 +9,14 @@ Spring Boot 3.2.2 (same line as health-campaign-services), Java 17, PostgreSQL, 
 
 ## Run it
 
-**Docker (PostgreSQL + service + demo data):**
+**Docker (PostgreSQL + service + a test mailbox):**
 
 ```bash
+# once: random local passwords in .env (git ignores it)
+for k in DB_PASSWORD CALENDAR_ADMIN_KEY CALENDAR_MAIL_TOKEN_SECRET; do echo "$k=$(openssl rand -hex 24)"; done > .env
 docker compose up --build
+# in a second terminal: 16 made-up campaigns in India and Nigeria
+curl -F file=@demo/sample-campaigns.csv http://localhost:8080/campaign-calendar/v1/campaign/_import
 # API:    http://localhost:8080/campaign-calendar
 # Health: http://localhost:8080/campaign-calendar/actuator/health
 # Emails: http://localhost:8025 (Mailpit catches every email; nothing leaves your machine)
@@ -20,7 +24,7 @@ docker compose up --build
 
 Change ports with `APP_HOST_PORT` / `DB_HOST_PORT` / `MAIL_UI_HOST_PORT` (default 8080 / 5433 / 8025). Stop with
 `docker compose down` (add `-v` to delete the data too). On start the service loads Nigeria's places (37 states, 773
-LGAs, from OpenStreetMap) and, with the `demo` profile that compose uses, the sample campaigns under Demo data.
+LGAs, from OpenStreetMap). The calendar starts empty: see Demo data.
 Check it works: run the Postman collection below against it (all 128 requests pass).
 
 **Local JDK 17 against your own PostgreSQL:**
@@ -32,7 +36,7 @@ DB_URL=jdbc:postgresql://localhost:5432/campaign_calendar DB_USER=postgres DB_PA
 java -jar target/campaign-calendar-service-0.1.0-SNAPSHOT.jar
 ```
 
-Leave out `SPRING_PROFILES_ACTIVE=demo` to get the schema and default rules without the sample campaigns.
+Leave out `SPRING_PROFILES_ACTIVE=demo` to skip the re-check of all overlaps at start.
 
 ## Postman
 
@@ -75,7 +79,7 @@ From the command line: `npx newman run postman/campaign-calendar.postman_collect
 | `GET /v1/auth/me` | The signed-in partner: `id`, `email`, `name`, `organisation`, `organisationType`, `uses`, and `logoUrl` when they set a logo (`401 SIGN_IN_REQUIRED` otherwise). |
 | `POST /v1/auth/me` `{"organisation": "...", "organisationType": "NGO", "uses": ["ADD", "SEE"]}` | Updates the profile; give any of the fields (a field left out is kept). `uses` is what the partner wants to use the calendar for (sign-up question, "choose all that apply"): `ADD` (add campaigns), `FOLLOW` (updates on upcoming campaigns), `SEE` (campaigns in my countries), `PLAN` (plan my campaign dates); at least one, the list replaces the saved one, anything else is `400 INVALID_USES`. `organisationType` is one of `NGO`, `GOVERNMENT` (ministry of health or government), `UN_AGENCY`, `DONOR` (donor or foundation), `RESEARCH` (research or academic), `OTHER`; case, spaces and hyphens do not matter, anything else is `400 INVALID_ORGANISATION_TYPE`. The screens show the label in the reader's language. Changes go into the audit log (`PARTNER_USER`, never the email). |
 | `POST /v1/auth/me` `{"logo": "data:image/png;base64,..."}` | Sets the organisation's logo, as the profile screens read it (a data URL); `"logo": ""` removes it. PNG, JPG or SVG, at most 512 KB, else `400 INVALID_LOGO`. It can go with the other fields. Stored with the partner (`calendar_user`) and shown at `logoUrl`; the audit log records that it changed, never the picture. |
-| `GET /v1/partners/{id}/logo` | The logo as an image, no sign-in, so the calendar can show it. Its path (`logoUrl`, and `organisationLogoUrl` on each campaign the partner added, in search and campaign details) carries `?v=<last change>`, so it is cached for a day. An SVG is sent so that no script in it can run. |
+| `GET /v1/partners/{id}/logo` | The logo as an image, no sign-in, so the calendar can show it. Its path (`logoUrl`, and `organisationLogoUrl` on each campaign the partner added for their own organisation, in search and campaign details) carries `?v=<last change>`, so it is cached for a day. An SVG is sent so that no script in it can run. |
 
 To turn it on: create an OAuth client id (type "Web application") in Google Cloud Console, add the partner app's
 address to its authorised JavaScript origins, and set `GOOGLE_CLIENT_IDS` (no client secret is needed).
@@ -233,7 +237,7 @@ Both return:
 - `ClashCheck`: as `_check`; each result also carries a `clashId` and a `status`.
 
 `Campaign` includes `campaignType` and `campaignTypeName`, `stage` (PLANNED or CONFIRMED before it starts, as its owner said, then ONGOING and COMPLETED, from today's date),
-`seriesId`, `country` (from the area list), `sourceKind` (`HCM`, `OTHER_PLATFORM`, `PAPER`) and `selfReported`.
+`seriesId`, `country` (from the area list), `sourceKind` (`HCM`, `OTHER_PLATFORM`, `FILE` for an uploaded CSV or Excel file, `PAPER`) and `selfReported`.
 
 How HCM's status is read. **The action decides first**, because HCM Console's final Create sends
 `action: "create"` together with `status: "drafted"`:
@@ -716,11 +720,14 @@ GET /v1/campaign/audit-hcm-1/history
 
 ## Demo data (profile `demo`)
 
-The calendar supports India and Nigeria for now, so it ships with no demo campaigns: the old Mozambique demo campaigns
+The calendar supports India and Nigeria for now, so it starts with no campaigns: the old Mozambique demo campaigns
 are removed at start (`V20261223210000__campaign_calendar_remove_mozambique.sql`, which also removes any campaign with
 country `mozambique` or tenant `mz`). The `demo` profile still turns on the re-check at start.
 
-To see the story (an overlap flagged and decided, a chance to combine, campaigns in other states that correctly do not
+The quickest way to fill it is `demo/sample-campaigns.csv`: 16 made-up campaigns, each marked "(sample)" in its
+organisation's name, with four overlaps and one series of four medicine rounds. Add them with the `curl` under Run it.
+
+To see the rest of the story (an overlap flagged and decided, a chance to combine, campaigns in other states that correctly do not
 meet, an HCM and a partner campaign in the same district), run the Postman collection: folder 3 adds Nigerian test
 campaigns with these cases, and folder 14 cancels them. To keep them for a demo, stop before folder 14.
 

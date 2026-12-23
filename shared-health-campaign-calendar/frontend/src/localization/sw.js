@@ -114,6 +114,7 @@ const sw = {
   SHCC_SOURCE_NAME_COMMCARE: "CommCare",
   SHCC_SOURCE_NAME_REVEAL: "Reveal",
   SHCC_SOURCE_NAME_OTHER: "Mfumo mwingine",
+  SHCC_SOURCE_NAME_SPREADSHEET: "Faili la Excel au CSV",
   SHCC_SOURCE_NAME_PAPER: "Kampeni isiyo ya kidijitali",
   SHCC_SOURCE_SHORT_PAPER: "Isiyo ya kidijitali",
   SHCC_SOURCE_PREFIX: "Chanzo: {{source}}",

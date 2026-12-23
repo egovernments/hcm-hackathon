@@ -57,6 +57,11 @@ const Level = ({ n, options, picked, onPick, error }) => {
     [optionsKey, pickedKey],
   );
   /* eslint-enable react-hooks/exhaustive-deps */
+  // DIGIT's chip shows t(code): the place's own name, never its key ("nigeria/bauchi/toro").
+  const chipText = useMemo(() => {
+    const names = new Map(opts.map((o) => [o.code, o.name]));
+    return (key) => names.get(key) ?? nameOf(key);
+  }, [opts, nameOf]);
   const label = t("SHCC_AC_LEVEL", { n: n + 1 });
   return (
     <Field
@@ -87,7 +92,7 @@ const Level = ({ n, options, picked, onPick, error }) => {
             if (codes.join("|") === picked.map((a) => a.key).join("|")) return;
             onPick(options.filter((a) => codes.includes(a.key)));
           }}
-          t={nameOf}
+          t={chipText}
         />
       </div>
     </Field>

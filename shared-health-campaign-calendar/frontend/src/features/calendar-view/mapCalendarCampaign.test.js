@@ -34,6 +34,13 @@ describe("mapCalendarCampaign with the sandbox's data", () => {
     expect(mapCalendarCampaign(fromService({ status }))).toBeNull();
   });
 
+  it("carries the organisation's logo only from the service's own path", () => {
+    const logoOf = (organisationLogoUrl) => mapCalendarCampaign(fromService({ organisationLogoUrl })).organisationLogo;
+    expect(logoOf("/v1/partners/p1/logo?v=2")).toMatch(/\/v1\/partners\/p1\/logo\?v=2$/);
+    expect(logoOf("https://elsewhere.example/logo.png")).toBe("");
+    expect(logoOf(undefined)).toBe("");
+  });
+
   it("keeps a campaign without a country, with an empty country key", () => {
     const c = mapCalendarCampaign(fromService());
     expect(c.countryKey).toBe("");

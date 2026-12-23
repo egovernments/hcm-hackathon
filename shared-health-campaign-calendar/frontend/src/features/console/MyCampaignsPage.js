@@ -30,6 +30,7 @@ const MARKS = {
   dhis2: ["D2", "#234F72", "#E6EEF5"],
   commcare: ["CC", "#175C39", "#E4F2EA"],
   reveal: ["R", "#563889", "#EFE9F7"],
+  spreadsheet: ["XLS", "#1D6B40", "#E4F2EA"],
   other: ["+", "#505A5F", "#EEF0F1"],
 };
 const manual = (c) => c.source === "paper";

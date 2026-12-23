@@ -24,6 +24,12 @@ import static org.mockito.Mockito.when;
 class CampaignTypeRulesTest {
 
     @Test
+    void anUploadedFileHasNoPlatformBehindItSoItsDatesAreChangedInTheCalendar() {
+        assertThat(SourceKind.of("CSV").where).isEqualTo("the calendar");
+        assertThat(SourceKind.of("DHIS2").where).isEqualTo("its own platform");
+    }
+
+    @Test
     void typesAreMatchedIgnoringCaseAndPunctuation() {
         assertThat(CampaignTypeService.key("Measles-Rubella")).isEqualTo("MEASLES_RUBELLA");
         assertThat(CampaignTypeService.key(" mr dn ")).isEqualTo("MR_DN");

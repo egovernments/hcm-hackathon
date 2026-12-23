@@ -63,7 +63,8 @@ export const calendarApi = {
   // { User: { id, email, name, organisation, organisationType, uses, logoUrl } }; logoUrl: a path of this service, see logo.js.
   getMe: (token) => request("/v1/auth/me", { token }),
   setOrganisation: (token, organisation) => request("/v1/auth/me", { method: "POST", body: { organisation }, token }),
-  // Any of { organisation, organisationType (OrganisationTypes code), uses: [PartnerUses codes] }; a field left out is kept.
+  // Any of { organisation, organisationType (OrganisationTypes code), uses: [PartnerUses codes], logo (a data URL, at
+  // most 512 KB; "" removes it) }; a field left out is kept.
   updateMe: (token, profile) => request("/v1/auth/me", { method: "POST", body: profile, token }),
   // logo: a data URL (PNG, JPG or SVG, at most 512 KB), "" removes it. 400 INVALID_LOGO when it is refused.
   setLogo: (token, logo) => request("/v1/auth/me", { method: "POST", body: { logo }, token }),

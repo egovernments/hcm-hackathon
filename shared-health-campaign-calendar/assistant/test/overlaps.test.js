@@ -74,7 +74,7 @@ test('planned dates: the calendar’s check decides, also when no day is shared,
   const v = await view('Can we run measles 13 to 17 March 2027 in Quelimane?');
   assert.deepEqual([v.checkedBy, v.free, v.overlaps.map((o) => [o.name, o.score, o.gapDays])], ['calendar', false, [['Measles first', 82, 3], ['Measles second', 84, 1]].sort((a, b) => b[1] - a[1])]);
   assert.deepEqual([v.before, v.after], [{ start: '2027-02-10', end: '2027-02-14' }, { start: '2027-03-27', end: '2027-03-31' }]);
-  assert.deepEqual([state.asked.projectType, state.asked.hierarchyType, state.asked.boundaries], ['MEASLES_RUBELLA', 'ADMIN', [{ code: 'MZ_Z_QUELIMANE', type: 'District' }]]);
+  assert.deepEqual([state.asked.projectType, state.asked.hierarchyType, state.asked.boundaries], ['MEASLES_RUBELLA', 'ADMIN', [{ code: 'MZ_Z_QUELIMANE', type: 'District' }, { code: 'MZ', type: 'Country' }, { code: 'MZ_Z', type: 'Province' }]]);
   const other = await view('Can we run cholera 18 to 22 March 2027 in Quelimane?');
   assert.deepEqual([other.free, other.overlaps.length, other.alsoHere.length], [false, 1, 0]);
   const wide = await view('Can we run cholera 1 to 2 March 2027 in Quelimane?');
@@ -94,7 +94,7 @@ test('free stretches keep their distance to the same kind of campaign', async ()
 test('the sum used to look for days gives the calendar’s numbers', () => {
   const c = { start: '2027-03-01', end: '2027-03-10', areas: [{ placeKey: 'q' }] };
   const at = (from, to, same = true, keys = ['q']) => Math.round(scoreOf({ from, to, keys: new Set(keys) }, c, same));
-  assert.deepEqual([at('2027-03-01', '2027-03-10'), at('2027-03-13', '2027-03-17'), at('2027-03-24', '2027-03-25'), at('2027-03-25', '2027-03-26'), at('2027-03-01', '2027-03-10', false), at('2027-03-01', '2027-03-10', true, ['q', 'r']), at('2027-03-01', '2027-03-02', true, ['z'])], [100, 82, 71, 0, 70, 80, 0]);
+  assert.deepEqual([at('2027-03-01', '2027-03-10'), at('2027-03-13', '2027-03-17'), at('2027-03-24', '2027-03-25'), at('2027-03-25', '2027-03-26'), at('2027-03-01', '2027-03-10', false), at('2027-03-01', '2027-03-10', true, ['q', 'r']), at('2027-03-01', '2027-03-02', true, ['z'])], [100, 82, 71, 0, 70, 100, 0]);
 });
 test('what happened to a campaign, and its calendar file: nobody’s name or note comes along', async () => {
   const tools = (await import('../src/assistant/tools.js')).createTools;

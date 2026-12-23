@@ -111,6 +111,7 @@ const fr = {
   SHCC_SOURCE_NAME_COMMCARE: "CommCare",
   SHCC_SOURCE_NAME_REVEAL: "Reveal",
   SHCC_SOURCE_NAME_OTHER: "Autre plateforme",
+  SHCC_SOURCE_NAME_SPREADSHEET: "Fichier Excel ou CSV",
   SHCC_SOURCE_NAME_PAPER: "Campagne non numérique",
   SHCC_SOURCE_SHORT_PAPER: "Non numérique",
   SHCC_SOURCE_PREFIX: "Source : {{source}}",
