@@ -8,6 +8,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import org.egov.fieldwatch.checks.Rule;
 import org.egov.fieldwatch.config.FieldWatchProperties;
+import org.egov.fieldwatch.config.JsonText;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -38,13 +39,8 @@ public class RuleMemory {
 
     /** @param rule as accepted, with the version of the draft it was saved as */
     void remember(Rule rule, int limit, boolean accepted, Instant now) {
-        try {
-            db.sql("INSERT INTO rule_memory (tenant, learned_from, rule_id, rule, limit_value, accepted, decided_at) VALUES (?, ?, ?, ?::jsonb, ?, ?, ?)")
-                    .params(properties.tenant(), properties.campaign(), rule.id(), mapper.writeValueAsString(rule), limit, accepted,
-                            now.atOffset(ZoneOffset.UTC)).update();
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException(e);
-        }
+        db.sql("INSERT INTO rule_memory (tenant, learned_from, rule_id, rule, limit_value, accepted, decided_at) VALUES (?, ?, ?, ?::jsonb, ?, ?, ?)")
+                .params(properties.tenant(), properties.campaign(), rule.id(), JsonText.of(mapper, rule), limit, accepted, now.atOffset(ZoneOffset.UTC)).update();
     }
 
     private Rule read(String json) {

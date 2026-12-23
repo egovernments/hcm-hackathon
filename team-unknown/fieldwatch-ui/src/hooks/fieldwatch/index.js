@@ -308,7 +308,7 @@ export const useDayAdvice = () =>
 
 // --------------------------------------------------------- Ask FieldWatch
 
-/** The ready-made questions, and whether users may type their own. It only changes when the engine starts again. */
+/** The ready-made questions, and whether users may type their own. The panel reads them again when it opens. */
 export const useQuestions = (signedIn) => useQuery({ queryKey: keys.questions, queryFn: optional(S.questions), staleTime: Infinity, enabled: signedIn });
 export const useAnswer = () => useMutation({ mutationFn: (question) => S.answer(question) });
 

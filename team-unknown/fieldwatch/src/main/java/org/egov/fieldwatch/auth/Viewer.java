@@ -28,6 +28,11 @@ public record Viewer(String userId, List<Area> assignments) {
         return areas().toArray(String[]::new);
     }
 
+    /** Whether there can be supervisors below this user. A field supervisor has none. */
+    public boolean hasSupervisorsBelow() {
+        return assignments.stream().anyMatch(a -> a.level() > 1);
+    }
+
     /** True when one of the user's areas covers the flag at a level the flag has reached. */
     public boolean canAct(String flagAreaPath, int flagLevel) {
         return assignments.stream().anyMatch(a -> flagAreaPath.startsWith(a.path()) && a.level() <= flagLevel);

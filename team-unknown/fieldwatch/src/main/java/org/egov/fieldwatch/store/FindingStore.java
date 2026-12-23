@@ -1,6 +1,5 @@
 package org.egov.fieldwatch.store;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -10,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import org.egov.fieldwatch.checks.Finding;
 import org.egov.fieldwatch.config.FieldWatchProperties;
+import org.egov.fieldwatch.config.JsonText;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,7 +49,7 @@ public class FindingStore {
                 .param("fp", f.fingerprint()).param("rule", f.rule().id()).param("version", f.rule().version())
                 .param("severity", severity).param("tenant", properties.tenant()).param("campaign", f.campaign()).param("worker", f.workerRef())
                 .param("area", f.areaPath()).param("day", f.day()).param("measured", f.measured())
-                .param("threshold", f.threshold()).param("evidence", json(f.evidence())).param("event", at(f.eventAt()))
+                .param("threshold", f.threshold()).param("evidence", JsonText.of(mapper, f.evidence())).param("event", at(f.eventAt()))
                 .param("now", at(now)).param("ack", at(ackDue)).param("close", at(closeDue))
                 .query(Long.class).optional().orElse(null);
         if (id == null) {
@@ -57,7 +57,7 @@ public class FindingStore {
             db.sql("""
                     UPDATE flag SET measured = ?, evidence = ?::jsonb
                     WHERE fingerprint = ? AND rule_version = ? AND status NOT IN ('CLOSED', 'DISMISSED')""")
-                    .params(f.measured(), json(f.evidence()), f.fingerprint(), f.rule().version()).update();
+                    .params(f.measured(), JsonText.of(mapper, f.evidence()), f.fingerprint(), f.rule().version()).update();
             return false;
         }
         db.sql("INSERT INTO flag_event (flag_id, actor, action, to_status, at) VALUES (?, 'engine', 'RAISED', 'NEW', ?)")
@@ -97,7 +97,7 @@ public class FindingStore {
                     INSERT INTO flag_event (flag_id, actor, action, from_status, to_status, note, changes, at)
                     VALUES (?, 'engine', 'ESCALATED', ?, ?, ?, ?::jsonb, ?)""")
                     .params(f.id(), f.status(), f.status(), waiting ? "Review not started in time" : "Not closed in time",
-                            json(Map.of("level", level)), at(now)).update();
+                            JsonText.of(mapper, Map.of("level", level)), at(now)).update();
             queueAlerts(f.id(), level, f.area(), now);
         }
         return late.size();
@@ -105,13 +105,5 @@ public class FindingStore {
 
     static OffsetDateTime at(Instant t) {
         return t == null ? null : t.atOffset(ZoneOffset.UTC);
-    }
-
-    private String json(Object value) {
-        try {
-            return mapper.writeValueAsString(value);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException(e);
-        }
     }
 }

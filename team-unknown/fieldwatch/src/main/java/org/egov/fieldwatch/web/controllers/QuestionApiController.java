@@ -30,15 +30,15 @@ class QuestionApiController {
     private final Asker asker;
 
     @PostMapping("/v1/_search")
-    @Operation(summary = "The ready-made questions, and whether users may type their own")
-    ResponseEntity<QuestionBulkResponse> search(@RequestBody RequestInfoWrapper request) {
+    @Operation(summary = "Questions that fit the user's flags now, and whether users may type their own")
+    ResponseEntity<QuestionBulkResponse> search(@RequestBody RequestInfoWrapper request, @Parameter(hidden = true) @RequestAttribute(Viewer.ATTRIBUTE) Viewer viewer) {
         return ResponseEntity.ok(QuestionBulkResponse.builder().responseInfo(ResponseInfoFactory.createResponseInfo(request.getRequestInfo(), true))
-                .typed(asker.isOn()).questions(asker.suggestions()).build());
+                .typed(asker.isOn()).questions(asker.suggestions(viewer)).build());
     }
 
     @PostMapping("/v1/_answer")
-    @Operation(summary = "Answer a question about flags in the user's areas", description = "Send text, with up to three earlier questions, or readyMade with "
-            + "the id of a ready-made question. The AI reads only what sentToAi shows and the names of the rules, never a flag or an answer. "
+    @Operation(summary = "Answer a question about this campaign, in the user's areas and below", description = "Send text, with up to three earlier questions, or readyMade with "
+            + "the id of a ready-made question or of a next one from an answer. The AI reads only what sentToAi shows and the names of the rules, never a flag or an answer. "
             + "503 AI_AWAY when it does not answer in time, 429 TOO_MANY after too many questions in one minute. Changes nothing.")
     ResponseEntity<AnswerResponse> answer(@Valid @RequestBody QuestionRequest request, @Parameter(hidden = true) @RequestAttribute(Viewer.ATTRIBUTE) Viewer viewer) {
         QuestionRequest.Question asked = request.getQuestion();

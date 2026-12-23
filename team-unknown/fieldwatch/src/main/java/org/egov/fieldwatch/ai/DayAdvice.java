@@ -1,7 +1,6 @@
 package org.egov.fieldwatch.ai;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -33,6 +32,7 @@ import org.egov.fieldwatch.checks.WorkerPatterns;
 import org.egov.fieldwatch.checks.WorkerPatterns.WorkerDay;
 import org.egov.fieldwatch.checks.WorkerPatterns.WorkerPattern;
 import org.egov.fieldwatch.config.FieldWatchProperties;
+import org.egov.fieldwatch.config.JsonText;
 import org.egov.fieldwatch.engine.CampaignDay;
 import org.egov.fieldwatch.engine.CampaignHistory;
 import org.slf4j.Logger;
@@ -247,7 +247,7 @@ public class DayAdvice {
             }
             masked.add(new MaskedDay.Area(ref, MaskedDay.rounded(area.workers()), lines));
         }
-        String body = json(new MaskedDay(with, masked));
+        String body = JsonText.of(mapper, new MaskedDay(with, masked));
         sent.add(body);
         Answer answer = agent.ask("/fieldwatch-agent/advice/v1/_create", body, Answer.class);
         if (answer.advice() == null) throw new InsightModel.Unavailable("The AI agent's answer was empty", null);
@@ -280,7 +280,7 @@ public class DayAdvice {
         String all = String.join("\n", a.title(), a.message(), a.step());
         if (LABEL.matcher(all).find()) return "a label is in the text";
         if (InsightChecker.UNFAIR.matcher(all).find() || RuleLearning.PROMISE.matcher(all).find()) return "the wording is not fair";
-        Set<BigDecimal> known = new TreeSet<>(InsightChecker.numbers(json(about).replaceAll("[\\[\\]{}:,\"%]", " ")));
+        Set<BigDecimal> known = new TreeSet<>(InsightChecker.numbers(JsonText.of(mapper, about).replaceAll("[\\[\\]{}:,\"%]", " ")));
         known.add(BigDecimal.valueOf(area.workers()));
         return known.containsAll(InsightChecker.numbers(all)) ? null : "a number is not in the data";
     }
@@ -299,13 +299,5 @@ public class DayAdvice {
                                 + "%d of %d workers were above %d. Possible innocent reason: %s")
                                 .formatted(c.typicalHere(), c.usual().middle(), c.measures(), c.workersAbove(), c.workers(), c.usual().high(), c.innocentReason()),
                                 "Ask the team how the day went before they start.", "STANDARD")).toList();
-    }
-
-    private String json(Object value) {
-        try {
-            return mapper.writeValueAsString(value);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException(e);
-        }
     }
 }

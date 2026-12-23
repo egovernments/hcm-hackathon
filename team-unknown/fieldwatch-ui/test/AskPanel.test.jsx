@@ -12,7 +12,8 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); });
 const INFO = { typed: true, Questions: [{ id: "WORKERS", text: "Which workers have the most open flags?" }] };
 const ANSWER = {
   sentToAi: "Flags of {WORKER} and {HIDDEN}", hidden: ["Asha"], show: "WORKERS", understood: ["Open flags", "By worker"], text: "1 worker, with 3 matching flags.", total: 1,
-  flags: [], groups: [{ name: "W-TEST", flags: 3, open: 3, high: 1, problems: ["Made-up problem"], flagIds: [7, 8] }],
+  flags: [], groups: [{ name: "W-TEST", flags: 3, open: 3, high: 1, overdue: 2, problems: ["Made-up problem"], flagIds: [7, 8] }],
+  next: [{ id: "WORKER:W-TEST", text: "What happened with W-TEST?" }],
 };
 const Shell = () => { const a = useAsk(); return <>{a.button}{a.panel}</>; };
 const show = () => render(
@@ -64,6 +65,9 @@ test("without a model only the ready-made questions are offered", async () => {
   fireEvent.click(screen.getByRole("button", { name: INFO.Questions[0].text }));
   expect(await screen.findByText("No AI was used for this answer.")).toBeTruthy();
   expect(S.answer).toHaveBeenCalledWith({ readyMade: "WORKERS" });
+  // The next question comes from the answer.
+  fireEvent.click(screen.getByRole("button", { name: "What happened with W-TEST?" }));
+  await vi.waitFor(() => expect(S.answer).toHaveBeenLastCalledWith({ readyMade: "WORKER:W-TEST" }));
 });
 
 test("an error is said, and an engine without the call shows no button", async () => {
@@ -76,6 +80,6 @@ test("an error is said, and an engine without the call shows no button", async (
   cleanup();
   S.questions.mockRejectedValue(new ApiError(404, { message: "No such call" }));
   show();
-  await vi.waitFor(() => expect(S.questions).toHaveBeenCalledTimes(2));
+  await vi.waitFor(() => expect(S.questions).toHaveBeenCalledTimes(3)); // at first, when the panel opened, and now
   expect(screen.queryByRole("button", { name: "Ask FieldWatch" })).toBeNull();
 });

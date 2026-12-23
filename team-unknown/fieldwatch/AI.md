@@ -111,18 +111,34 @@ The older `GET /api/flags?sort=suggested` gives the same order.
 
 ## Ask FieldWatch
 
-A user types a question, such as "Which workers have the most open flags?". **No flag, count or result ever goes to the AI:**
+A supervisor asks anything about the flags of the campaign, such as "Which of my supervisors left serious flags waiting since 12 June?". **No flag,
+count or result ever goes to the AI:**
 
-1. The engine takes worker codes, flag numbers and areas out of the question, and also other codes, long numbers and capitalised words that may
-   be names. They become `{WORKER}`, `{FLAG}`, `{AREA}` and `{HIDDEN}`.
-2. The agent gets that text, up to three earlier questions treated the same way, and the names of the rules. It picks one lookup from a fixed list.
+1. The engine takes worker codes, flag numbers, areas and days out of the question, and also other codes, long numbers and capitalised words that
+   may be names. They become `{WORKER}`, `{FLAG}`, `{AREA}`, `{DATE}` and `{HIDDEN}`.
+2. The agent gets that text, up to three earlier questions treated the same way, and the names of the rules. It builds one lookup: what to list
+   (flags, workers, areas, their own areas or the areas inside one, supervisors below, problems, days, statuses, severities or dismissal reasons), which flags
+   count (problem, state, severity, escalated, overdue, days), and in which order. It cannot write a query of its own.
 3. The engine runs the lookup in the user's own areas and writes the answer. The answer never goes back to the AI, and no question is kept.
 
 The answer shows how the question was understood, exactly what the AI read (`sentToAi`), and which words were not used. The lookups only read.
-Without the agent the five ready-made questions still work, by counting. A new rule can be asked about at once, without a change in the code.
+A new rule can be asked about at once, without a change in the code.
 
-- `POST /fieldwatch/question/v1/_search`: the ready-made questions, and `typed`: whether users may type their own
-- `POST /fieldwatch/question/v1/_answer` with `"Question": {"text": "...", "earlier": ["..."]}` or `"Question": {"readyMade": "FIRST"}`
+**Only downwards.** `FlagScope` adds the state, the campaign and the user's own areas to every query, whatever the question or the AI says:
+
+| A question about | Answer |
+|---|---|
+| Their own areas, and the areas and workers below | Yes |
+| Supervisors below them, for district supervisors and campaign managers | Yes: the next level, or everyone below in an area that the question names |
+| Supervisors at their own level or above, other areas, other campaigns | No, and the answer says so. A code that is not in their areas stops before the AI is asked |
+
+**The ready-made questions change with the flags.** They name the worker, problem and area with the most open flags in the user's own areas, and
+offer overdue flags, supervisors or days only when there is something to see. Each answer brings up to three `next` questions that look closer.
+All of them work without the agent.
+
+- `POST /fieldwatch/question/v1/_search`: the ready-made questions for this user now, and `typed`: whether users may type their own
+- `POST /fieldwatch/question/v1/_answer` with `"Question": {"text": "...", "earlier": ["..."]}` or `"Question": {"readyMade": "FIRST"}`. The id can come
+  from `_search` or from `next` in an answer, such as `WORKER:` with a worker code
 
 | Variable | Default | Meaning |
 |---|---|---|

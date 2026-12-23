@@ -1,139 +1,169 @@
 package org.egov.fieldwatch.ai;
 
-import java.sql.Array;
+import static org.egov.fieldwatch.store.FlagScope.DISMISSAL_REASON;
+import static org.egov.fieldwatch.store.FlagScope.MOST_URGENT;
+import static org.egov.fieldwatch.store.FlagScope.OPEN;
+import static org.egov.fieldwatch.store.FlagScope.VISIBLE;
+import static org.egov.fieldwatch.store.FlagScope.WITH_RULE;
+
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
-import java.util.Arrays;
+import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import org.egov.fieldwatch.ai.Asker.FlagRow;
+import org.egov.fieldwatch.ai.Asker.Found;
+import org.egov.fieldwatch.ai.Asker.GroupRow;
+import org.egov.fieldwatch.ai.Asker.Search;
+import org.egov.fieldwatch.ai.QuestionModel.RuleName;
+import org.egov.fieldwatch.ai.QuestionModel.Show;
 import org.egov.fieldwatch.auth.Viewer;
-import org.egov.fieldwatch.config.FieldWatchProperties;
+import org.egov.fieldwatch.engine.CampaignDay;
+import org.egov.fieldwatch.store.FlagScope;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** The only lookups that a question can start. They read this state's flags in the user's own areas, as the flag list does, and never change anything. */
+/** The only lookups that a question can start. They read the flags the user may see, as the flag list does, and never change anything. */
 @Repository
+@RequiredArgsConstructor
 class FlagLookup {
-    private static final String IN_AREAS =
-            " WHERE (f.tenant IS NULL OR f.tenant = :tenant) AND EXISTS (SELECT 1 FROM unnest(CAST(:areas AS text[])) AS a(path) WHERE starts_with(f.area_path, a.path))";
-    private static final String RULE = " JOIN rule_version r ON r.rule_id = f.rule_id AND r.version = f.rule_version";
-    private static final String REASON = " JOIN LATERAL (SELECT reason_code FROM flag_event WHERE flag_id = f.id"
-            + " AND to_status = 'DISMISSED' ORDER BY id DESC LIMIT 1) why ON why.reason_code IS NOT NULL";
+    /** Flags named with each group. In SQL the colon of the slice needs spaces, or it is read as a parameter. */
     private static final int SAMPLE = 12;
 
-    private final JdbcClient db;
-    private final String tenant;
+    /** Past the time to start or to finish. */
+    private static final String OVERDUE = "LEAST(f.ack_due_at, f.close_due_at) <= :now";
+    /** The areas that the question names, as p. */
+    private static final String ASKED = "FROM unnest(CAST(:places AS text[])) AS p(place) WHERE strpos('/' || lower(f.area_path), '/' || p.place || '/') > 0";
+    /** The area of a flag one level below the area that was asked about. Without one: the user's own area, or one level below when it is the only one. */
+    private static final String ONE_DOWN = "SELECT left(f.area_path, b.base) || CASE WHEN length(f.area_path) > b.base"
+            + " AND (cardinality(CAST(:areas AS text[])) = 1 OR cardinality(CAST(:places AS text[])) > 0)"
+            + " THEN split_part(substr(f.area_path, b.base + 1), '/', 1) || '/' ELSE '' END AS name"
+            + " FROM (SELECT coalesce((SELECT max(strpos('/' || lower(f.area_path), '/' || p.place || '/') + length(p.place)) " + ASKED + "),"
+            + " (SELECT max(length(own.path)) FROM unnest(CAST(:areas AS text[])) AS own(path) WHERE starts_with(f.area_path, own.path))) AS base) b";
+    /** The supervisors of a flag who are below the user, by the user's own level in that area. Without a named area only the next level. */
+    private static final String BELOW = "SELECT DISTINCT a.user_id AS name FROM assignment a"
+            + " JOIN unnest(CAST(:ownPaths AS text[]), CAST(:ownLevels AS int[])) AS own(path, level) ON starts_with(a.area_path, own.path) AND a.level < own.level"
+            + " WHERE starts_with(f.area_path, a.area_path) AND a.user_id <> :user AND (a.level = own.level - 1 OR cardinality(CAST(:places AS text[])) > 0)";
 
-    FlagLookup(JdbcClient db, FieldWatchProperties properties) {
-        this.db = db;
-        this.tenant = properties.tenant();
-    }
+    private final JdbcClient db;
+    private final FlagScope scope;
+    private final CampaignDay day;
 
     /** The rules a question can be about: those with a flag, and those that run now. Each with its newest title. */
-    List<QuestionModel.RuleName> rules() {
+    List<RuleName> rules() {
         return db.sql("""
                 SELECT DISTINCT ON (rule_id) rule_id, body->>'title' AS title FROM rule_version r
                 WHERE status IN ('ACTIVE', 'PAUSED') OR EXISTS (SELECT 1 FROM flag f WHERE f.rule_id = r.rule_id AND f.rule_version = r.version)
-                ORDER BY rule_id, version DESC LIMIT 200""").query((rs, n) -> new QuestionModel.RuleName(rs.getString("rule_id"), rs.getString("title"))).list();
+                ORDER BY rule_id, version DESC LIMIT 200""").query((rs, n) -> new RuleName(rs.getString("rule_id"), rs.getString("title"))).list();
     }
 
     /** Every part of every area path in the user's areas. */
     List<String> places(Viewer viewer) {
-        return db.sql("SELECT DISTINCT part FROM flag f CROSS JOIN LATERAL unnest(string_to_array(f.area_path, '/')) AS part"
-                + IN_AREAS + " AND part <> ''").param("tenant", tenant).param("areas", viewer.areaArray()).query(String.class).list();
+        return scope.query("SELECT DISTINCT part FROM flag f CROSS JOIN LATERAL unnest(string_to_array(f.area_path, '/')) AS part WHERE part <> '' AND "
+                + VISIBLE, viewer).query(String.class).list();
     }
 
     /** The newest day with flags. In a replay the clock can stand later than the last record. */
     Optional<LocalDate> newestDay(Viewer viewer) {
-        return Optional.ofNullable(db.sql("SELECT max(f.day) AS newest FROM flag f" + IN_AREAS).param("tenant", tenant).param("areas", viewer.areaArray())
-                .query((rs, n) -> new LocalDate[] {rs.getObject("newest", LocalDate.class)}).single()[0]);
+        return scope.query("SELECT max(f.day) FROM flag f WHERE " + VISIBLE, viewer).query(LocalDate.class).optional();
     }
 
-    Asker.Found flags(Asker.Search search, Viewer viewer) {
-        Map<String, Object> params = params(search, viewer);
-        String where = where(search, params);
-        long total = db.sql("SELECT count(*) FROM flag f" + where).params(params).query(Long.class).single();
-        params.put("limit", search.limit());
-        List<Asker.FlagRow> rows = db.sql("""
-                SELECT f.id, f.severity, f.status, f.level, f.worker_ref, f.area_path, f.day, f.measured, f.threshold,
-                       r.body->>'title' AS title, r.body->>'innocent_reason' AS innocent_reason FROM flag f""" + RULE + where + """
-                 ORDER BY f.status IN ('CLOSED', 'DISMISSED'), array_position(ARRAY['high','medium','low'], f.severity),
-                          f.level DESC, f.day DESC, f.id
-                LIMIT :limit""").params(params).query((rs, n) -> new Asker.FlagRow(rs.getLong("id"), rs.getString("title"),
-                rs.getString("severity"), rs.getString("status"), rs.getInt("level"), rs.getString("worker_ref"), rs.getString("area_path"),
-                rs.getObject("day", LocalDate.class), rs.getBigDecimal("measured"), rs.getBigDecimal("threshold"),
-                rs.getString("innocent_reason"))).list();
-        return new Asker.Found(total, total, rows, List.of());
+    /** What there is to ask about now. */
+    ReadyMade.Now now(Viewer viewer) {
+        return scope.query("SELECT count(*) FILTER (WHERE m.open AND m.late) AS overdue, count(*) FILTER (WHERE m.status = 'DISMISSED') AS dismissed,"
+                + " count(DISTINCT m.area) FILTER (WHERE m.open) AS areas, count(DISTINCT m.day) AS days,"
+                + " mode() WITHIN GROUP (ORDER BY m.worker_ref) FILTER (WHERE m.open) AS worker, mode() WITHIN GROUP (ORDER BY m.rule_id) FILTER (WHERE m.open) AS rule,"
+                + " mode() WITHIN GROUP (ORDER BY m.area) FILTER (WHERE m.open) AS area"
+                + " FROM (SELECT f.worker_ref, f.rule_id, f.day, f.status, " + OPEN + " AS open, " + OVERDUE + " AS late, (" + ONE_DOWN + ") AS area FROM flag f WHERE "
+                + VISIBLE + ") m", viewer).param("places", new String[0]).param("now", day.now().atOffset(ZoneOffset.UTC))
+                .query((rs, n) -> new ReadyMade.Now(rs.getLong("overdue"), rs.getLong("dismissed"), rs.getLong("areas"), rs.getLong("days"),
+                        rs.getString("worker"), rs.getString("rule"), rs.getString("area"))).single();
     }
 
-    Asker.Found groups(Asker.Search search, Viewer viewer) {
-        Map<String, Object> params = params(search, viewer);
-        String key = switch (search.show()) {
-            case WORKERS -> "f.worker_ref";
-            case AREAS -> "f.area_path";
-            case PROBLEMS -> "r.body->>'title'";
-            default -> "why.reason_code";
+    Found flags(Search search, Viewer viewer) {
+        long[] total = {0}; // every row brings the count of all rows, so one query is enough
+        List<FlagRow> rows = select("""
+                SELECT f.id, f.severity, f.status, f.level, f.worker_ref, f.area_path, f.day, f.measured, f.threshold, r.body->>'title' AS title,
+                       r.body->>'innocent_reason' AS innocent_reason, count(*) OVER () AS total FROM flag f""" + WITH_RULE,
+                " ORDER BY " + order(search), search, viewer).query((rs, n) -> {
+                    total[0] = rs.getLong("total");
+                    return new FlagRow(rs.getLong("id"), rs.getString("title"), rs.getString("severity"), rs.getString("status"), rs.getInt("level"),
+                            rs.getString("worker_ref"), rs.getString("area_path"), rs.getObject("day", LocalDate.class), rs.getBigDecimal("measured"),
+                            rs.getBigDecimal("threshold"), rs.getString("innocent_reason"));
+                }).list();
+        return new Found(total[0], total[0], rows, List.of());
+    }
+
+    Found groups(Search search, Viewer viewer) {
+        String name = switch (search.show()) {
+            case WORKERS -> "SELECT f.worker_ref AS name";
+            case AREAS -> "SELECT f.area_path AS name";
+            case SUBAREAS -> ONE_DOWN;
+            case SUPERVISORS -> BELOW;
+            case PROBLEMS -> "SELECT r.body->>'title' AS name";
+            case DAYS -> "SELECT CAST(f.day AS text) AS name";
+            case STATUSES -> "SELECT f.status AS name";
+            case SEVERITIES -> "SELECT f.severity AS name";
+            default -> "SELECT " + DISMISSAL_REASON + " AS name";
         };
-        boolean reasons = search.show() == QuestionModel.Show.DISMISSAL_REASONS;
-        String from = " FROM flag f" + RULE + (reasons ? REASON : "") + where(search, params) + " AND " + key + " IS NOT NULL";
-        params.put("limit", search.limit());
-        List<Asker.GroupRow> rows = db.sql("SELECT " + key + " AS name, count(*) AS flags," + """
-                 count(*) FILTER (WHERE f.severity = 'high') AS high,
-                       count(*) FILTER (WHERE f.status NOT IN ('CLOSED', 'DISMISSED')) AS open,
-                       array_agg(DISTINCT r.body->>'title') AS titles, array_agg(f.id ORDER BY f.day DESC, f.id) AS ids""" + from
-                + " GROUP BY 1 ORDER BY flags DESC, high DESC, name LIMIT :limit").params(params)
-                .query((rs, n) -> new Asker.GroupRow(rs.getString("name"), rs.getLong("flags"), rs.getLong("open"), rs.getLong("high"),
-                        Arrays.asList((String[]) array(rs, "titles")), Arrays.stream((Long[]) array(rs, "ids")).limit(SAMPLE).toList())).list();
-        params.remove("limit");
-        long groups = db.sql("SELECT count(DISTINCT " + key + ")" + from).params(params).query(Long.class).single();
-        long flags = db.sql("SELECT count(*)" + from).params(params).query(Long.class).single();
-        return new Asker.Found(groups, flags, List.of(), rows);
+        long[] totals = {0, 0};
+        List<GroupRow> rows = select("SELECT g.name, count(*) AS flags, count(*) FILTER (WHERE " + OPEN + ") AS open, count(*) FILTER (WHERE f.severity = 'high') AS high,"
+                + " count(*) FILTER (WHERE " + OPEN + " AND " + OVERDUE + ") AS overdue,"
+                + " array_agg(DISTINCT r.body->>'title') AS titles, (array_agg(f.id ORDER BY f.day DESC, f.id))[1 : " + SAMPLE + "] AS ids,"
+                + " count(*) OVER () AS all_groups, sum(count(*)) OVER () AS all_flags"
+                + " FROM flag f" + WITH_RULE + " JOIN LATERAL (" + name + ") g ON g.name IS NOT NULL",
+                " GROUP BY g.name ORDER BY " + order(search), search, viewer).query((rs, n) -> {
+                    totals[0] = rs.getLong("all_groups");
+                    totals[1] = rs.getLong("all_flags");
+                    return new GroupRow(rs.getString("name"), rs.getLong("flags"), rs.getLong("open"), rs.getLong("high"), rs.getLong("overdue"),
+                            List.of((String[]) array(rs, "titles")), List.of((Long[]) array(rs, "ids")));
+                }).list();
+        return new Found(totals[0], totals[1], List.of(), rows);
     }
 
     private static Object array(ResultSet rs, String column) throws SQLException {
-        Array array = rs.getArray(column);
-        return array.getArray();
+        return rs.getArray(column).getArray();
     }
 
-    private Map<String, Object> params(Asker.Search search, Viewer viewer) {
-        Map<String, Object> params = new HashMap<>();
-        params.put("tenant", tenant);
-        params.put("areas", viewer.areaArray());
-        params.put("today", search.today());
-        return params;
-    }
-
-    private static String where(Asker.Search s, Map<String, Object> params) {
-        StringBuilder sql = new StringBuilder(IN_AREAS).append(" AND f.day <= :today");
-        sql.append(switch (s.state()) {
-            case ANY -> "";
-            case OPEN -> " AND f.status NOT IN ('CLOSED', 'DISMISSED')";
-            case NOT_STARTED -> " AND f.status = 'NEW'";
-            case IN_REVIEW -> " AND f.status = 'IN_REVIEW'";
-            case CONFIRMED -> " AND f.status IN ('VALIDATED', 'ACTION', 'CLOSED')";
-            case CLOSED -> " AND f.status = 'CLOSED'";
-            case DISMISSED -> " AND f.status = 'DISMISSED'";
-        });
-        if (s.escalated()) sql.append(" AND f.level > 1");
-        if (s.severity() != QuestionModel.Severity.ANY) add(sql, params, " AND f.severity = :severity", "severity", s.severity().name().toLowerCase(Locale.ROOT));
-        if (!s.rules().isEmpty()) add(sql, params, " AND f.rule_id IN (:rules)", "rules", s.rules().stream().map(QuestionModel.RuleName::rule).toList());
-        if (s.days() > 0) add(sql, params, " AND f.day > :today - CAST(:days AS integer)", "days", s.days());
-        if (!s.flags().isEmpty()) add(sql, params, " AND f.id IN (:flags)", "flags", s.flags());
-        if (!s.workers().isEmpty()) add(sql, params, " AND lower(f.worker_ref) IN (:workers)", "workers", lower(s.workers()));
-        if (!s.areas().isEmpty()) {
-            add(sql, params, " AND EXISTS (SELECT 1 FROM unnest(CAST(:places AS text[])) AS p(place) "
-                    + "WHERE strpos('/' || lower(f.area_path), '/' || p.place || '/') > 0)", "places", lower(s.areas()).toArray(String[]::new));
+    private static String order(Search search) {
+        if (search.show() == Show.FLAGS) {
+            return switch (search.sort()) {
+                case NEWEST -> "f.event_at DESC, f.id DESC";
+                case OLDEST -> "f.event_at, f.id";
+                case LARGEST -> "abs(f.measured - f.threshold) / greatest(abs(f.threshold), 1) DESC, " + MOST_URGENT;
+                default -> "(" + OPEN + ") DESC, " + MOST_URGENT;
+            };
         }
-        return sql.toString();
+        return switch (search.sort()) {
+            case NEWEST -> "max(f.day) DESC, g.name";
+            case OLDEST -> "min(f.day), g.name";
+            case FEWEST -> "flags, g.name";
+            default -> switch (search.show()) {
+                case DAYS -> "g.name DESC";
+                case SUPERVISORS -> "overdue DESC, open DESC, g.name";
+                default -> "flags DESC, high DESC, g.name";
+            };
+        };
     }
 
-    private static void add(StringBuilder sql, Map<String, Object> params, String clause, String name, Object value) {
-        sql.append(clause);
-        params.put(name, value);
+    /** What only a question filters by. Everything else is the flag list's own filter. */
+    private JdbcClient.StatementSpec select(String columns, String order, Search search, Viewer viewer) {
+        Map<String, Object> params = new HashMap<>(Map.of("limit", search.limit(), "now", day.now().atOffset(ZoneOffset.UTC), "user", viewer.userId(),
+                "places", lower(search.areas()).toArray(String[]::new), "ownPaths", viewer.assignments().stream().map(Viewer.Area::path).toArray(String[]::new),
+                "ownLevels", viewer.assignments().stream().map(Viewer.Area::level).toArray(Integer[]::new)));
+        String where = " WHERE " + VISIBLE + search.filter().conditions(params);
+        if (!search.workers().isEmpty()) {
+            where += " AND lower(f.worker_ref) IN (:workers)";
+            params.put("workers", lower(search.workers()));
+        }
+        if (!search.areas().isEmpty()) where += " AND EXISTS (SELECT 1 " + ASKED + ")";
+        if (search.overdue()) where += " AND " + OPEN + " AND " + OVERDUE;
+        return scope.query(columns + where + order + " LIMIT :limit", viewer).params(params);
     }
 
     private static List<String> lower(List<String> values) {
