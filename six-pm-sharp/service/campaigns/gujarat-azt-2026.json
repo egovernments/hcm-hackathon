@@ -6,6 +6,7 @@
  "campaign_name": "Gujarat_AZT_June_2026",
  "project_type": "AZT",
  "state_name": "Gujarat",
+  "today": 1,
  "supervisor": {
   "boundary_type": "Ward",
   "boundary_code": "IN_GJ_030_010"

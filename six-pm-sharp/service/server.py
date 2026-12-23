@@ -288,10 +288,11 @@ def build(settings: Settings) -> ThreadingHTTPServer:
 
         def from_file(path, store, main):
             c = campaign_mod.load(path)
+            # Which campaign day counts as today: the TODAY setting for the main campaign; another one can name its own in its file.
             # What a team can do in a day (assumed): the main campaign keeps its figure; another one gets it from its file or its largest daily plan.
             most = max(-(-t["target"] // len(c["days"])) for t in c["teams"])
             layer = read.ReadLayer(c, run) if main else read.ReadLayer(c, run, capacity=c.get("capacity") or max(460, round(settings.capacity_factor * most)))
-            d = Days(store, rules, facts_for=layer.day_facts, today=min(settings.today, len(layer.dates)), known_days=layer.days,
+            d = Days(store, rules, facts_for=layer.day_facts, today=min(settings.today if main else c.get("today") or settings.today, len(layer.dates)), known_days=layer.days,
                      live_for=lambda day: live.postgres_live(layer, day), allow_reset=settings.demo_reset,
                      campaign=dict(key=c["campaign_id"], name=c.get("campaign_name", c["campaign_id"]),
                                    type=(settings.campaign_type if main else "") or c.get("project_type", "")),
