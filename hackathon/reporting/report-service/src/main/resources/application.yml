@@ -91,3 +91,5 @@ report:
     database-overrides: {}
     tables:
       individual: ${REPORT_QUERY_TABLES_INDIVIDUAL:analytics.stg_individual}
+      coverage-targets: ${REPORT_QUERY_TABLES_COVERAGE_TARGETS:analytics.dm_targets_base}
+      coverage-reached: ${REPORT_QUERY_TABLES_COVERAGE_REACHED:analytics.dm_smc_administered_by_beneficiary}

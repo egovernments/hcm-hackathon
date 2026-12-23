@@ -49,6 +49,8 @@ public class QueryBuilder {
             "age", "age('year', argMax(date_of_birth, row_version), today())");
     private static final Set<ColumnType> NUMERIC = Set.of(ColumnType.INTEGER, ColumnType.DECIMAL, ColumnType.PERCENT);
     private static final PersonalData ALWAYS = new PersonalData(true, null, null);
+    private static final Map<String, DatasetBuilder> BUILDERS = Map.of(
+            "coverage", new CoverageBuilder());
 
     public record Window(long offset, long limit) {
     }
@@ -78,6 +80,11 @@ public class QueryBuilder {
         properties.tables().forEach((key, table) -> {
             if (!TABLE.matcher(table).matches()) {
                 throw new IllegalStateException("report.query.tables." + key + " is not a database.table name");
+            }
+        });
+        BUILDERS.values().stream().flatMap(builder -> builder.tables().stream()).forEach(key -> {
+            if (!properties.tables().containsKey(key)) {
+                throw new IllegalStateException("report.query.tables." + key + " is not set");
             }
         });
         if (!properties.tables().containsKey(INDIVIDUAL)) {
@@ -118,7 +125,7 @@ public class QueryBuilder {
                 build.params, List.of());
     }
 
-    private final class Build {
+    final class Build {
 
         final ResolvedSpec spec;
         final ResolvedSheet sheet;
@@ -134,6 +141,8 @@ public class QueryBuilder {
         final boolean pivot;
         final Slice slice;
         final List<String> groupKeys;
+        final DatasetBuilder builder;
+        String relation;
 
         Build(ResolvedSpec spec, ResolvedSheet sheet, Slice slice) {
             this.spec = spec;
@@ -145,7 +154,8 @@ public class QueryBuilder {
             this.groupKeys = pivot && sheet.groupBy().isEmpty()
                     ? sheet.columns().stream().filter(c -> c.repeatPer() == null).map(SpecColumn::key).limit(1).toList()
                     : sheet.groupBy();
-            if (dataset.builder() != null) {
+            this.builder = dataset.builder() == null ? null : BUILDERS.get(dataset.builder());
+            if (dataset.builder() != null && builder == null) {
                 throw ReportException.invalidSpec("This dataset is not available yet.", Map.of("dataset", spec.datasetKey()));
             }
             if (slice != null) {
@@ -407,7 +417,56 @@ public class QueryBuilder {
         }
 
         String main() {
-            return source(dataset.source(), dataset.alias());
+            if (builder == null) {
+                return source(dataset.source(), dataset.alias());
+            }
+            if (relation == null) {
+                relation = "(" + builder.relation(this) + ") AS b";
+            }
+            return relation;
+        }
+
+        ResolvedSpec spec() {
+            return spec;
+        }
+
+        ResolvedSheet sheet() {
+            return sheet;
+        }
+
+        String configuredTable(String key) {
+            return table(tables.get(key));
+        }
+
+        List<String> levels() {
+            return dataset.boundaryColumns().get(SCOPE_COLUMN).subList(0, sheet.boundaryLevel()).stream()
+                    .map(QueryBuilder::name).toList();
+        }
+
+        String scope(String prefix) {
+            return scoped(prefix + name(dataset.tenantColumn()), prefix + name(dataset.campaignColumn()),
+                    prefix + name(scopeField()));
+        }
+
+        FilterSetting filter(FilterType type) {
+            return sheet.filters().values().stream().filter(f -> f.type() == type).findFirst().orElse(null);
+        }
+
+        FilterSetting filter(String key) {
+            return sheet.filters().get(key);
+        }
+
+        String dateRange(String field) {
+            FilterSetting range = filter(FilterType.DATE_RANGE);
+            List<String> conditions = new ArrayList<>();
+            String day = range == null ? null : "toDate(" + field + ", " + timezone() + ")";
+            if (range != null && range.from() != null) {
+                conditions.add(day + " >= " + bind("Date", range.from().toString()));
+            }
+            if (range != null && range.to() != null) {
+                conditions.add(day + " <= " + bind("Date", range.to().toString()));
+            }
+            return conditions.stream().map(c -> " AND " + c).collect(Collectors.joining());
         }
 
         String scopeField() {
@@ -430,14 +489,19 @@ public class QueryBuilder {
                 where.add("toString(" + splitExpression() + ") = " + bind("String", slice.splitValue()));
             }
             for (FilterSetting filter : sheet.filters().values()) {
+                if (builder != null && builder.filters().contains(filter.key())) {
+                    continue;
+                }
+                if (builder != null && filter.explicit() && filter.column() == null && filter.type() != FilterType.DATE_RANGE
+                        && filter.type() != FilterType.CYCLE && filter.type() != FilterType.BOUNDARY_LEVEL) {
+                    throw ReportException.invalidSpec("This filter cannot be applied to the dataset.",
+                            Map.of("field", "filters." + filter.key()));
+                }
                 switch (filter.type()) {
                     case DATE_RANGE -> {
-                        String day = "toDate(" + dataset.dateFields().get(sheet.dateField()) + ", " + timezone() + ")";
-                        if (filter.from() != null) {
-                            where.add(day + " >= " + bind("Date", filter.from().toString()));
-                        }
-                        if (filter.to() != null) {
-                            where.add(day + " <= " + bind("Date", filter.to().toString()));
+                        String range = dateRange(dataset.dateFields().get(sheet.dateField()));
+                        if (!range.isEmpty()) {
+                            where.add(range.substring(" AND ".length()));
                         }
                     }
                     case CYCLE -> where.add("has(" + bind("Array(Int64)", filter.values()) + ", toInt64("

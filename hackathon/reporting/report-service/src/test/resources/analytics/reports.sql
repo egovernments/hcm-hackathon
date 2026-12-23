@@ -341,3 +341,56 @@ INSERT INTO rpt_user_daily_activity (tenant_id, campaign_number, user_id, user_n
     ('tenant.a', 'CTX-A', 'U-2', 'user-a2', 'Synthetic User A2', '2026-03-03', 'ADMINISTERED', 'PRODUCT_X', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A2', 'BND_POST_A2_1', 7, 7, 7),
     ('tenant.a', 'CTX-B', 'U-9', 'user-b1', 'Synthetic User B1', '2026-03-04', 'ADMINISTERED', 'PRODUCT_X', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', 50, 50, 50),
     ('tenant.b', 'CTX-A', 'U-8', 'user-x1', 'Synthetic User X1', '2026-03-05', 'ADMINISTERED', 'PRODUCT_X', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', 60, 60, 60);
+
+CREATE TABLE dm_targets_base (
+    tenant_id LowCardinality(String), campaign_number LowCardinality(String), target_type LowCardinality(String),
+    hierarchy_type LowCardinality(String), level_one_code LowCardinality(String), level_two_code LowCardinality(String),
+    level_three_code LowCardinality(String), level_four_code LowCardinality(String), level_five_code LowCardinality(String),
+    level_six_code LowCardinality(String), level_seven_code LowCardinality(String), level_eight_code LowCardinality(String),
+    level_nine_code LowCardinality(String), node_level UInt8, target_population Int64, target_per_day Int64,
+    start_date Date, end_date Date, total_days Int32
+) ENGINE = MergeTree ORDER BY (tenant_id, campaign_number);
+
+INSERT INTO dm_targets_base (tenant_id, campaign_number, target_type, hierarchy_type, level_one_code, level_two_code,
+    level_three_code, level_four_code, node_level, target_population) VALUES
+    ('tenant.a', 'CTX-A', 'INDIVIDUAL', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', '', '', 2, 30),
+    ('tenant.a', 'CTX-A', 'INDIVIDUAL', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_A2', '', '', 2, 5),
+    ('tenant.a', 'CTX-A', 'INDIVIDUAL', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', '', 3, 10),
+    ('tenant.a', 'CTX-A', 'INDIVIDUAL', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A2', '', 3, 20),
+    ('tenant.a', 'CTX-A', 'INDIVIDUAL', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_A2', 'BND_DISTRICT_A3', '', 3, 5),
+    ('tenant.a', 'CTX-A', 'INDIVIDUAL', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', 4, 10),
+    ('tenant.a', 'CTX-A', 'INDIVIDUAL', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_2', 4, 0),
+    ('tenant.a', 'CTX-A', 'INDIVIDUAL', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A2', 'BND_POST_A2_1', 4, 20),
+    ('tenant.a', 'CTX-A', 'HOUSEHOLD', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', '', 3, 500),
+    ('tenant.a', 'CTX-B', 'INDIVIDUAL', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', '', 3, 900),
+    ('tenant.b', 'CTX-A', 'INDIVIDUAL', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', '', 3, 800);
+
+CREATE TABLE dm_smc_administered_by_beneficiary (
+    tenant_id LowCardinality(String), campaign_number LowCardinality(String), hierarchy_type LowCardinality(String),
+    level_one_code LowCardinality(String), level_two_code LowCardinality(String), level_three_code LowCardinality(String),
+    level_four_code LowCardinality(String), level_five_code LowCardinality(String), level_six_code LowCardinality(String),
+    level_seven_code LowCardinality(String), level_eight_code LowCardinality(String), level_nine_code LowCardinality(String),
+    event_date Date32, administration_status LowCardinality(String), delivered_to LowCardinality(String),
+    is_delivered Bool, gender LowCardinality(String), age UInt32, cycle_index UInt8,
+    administered_uniq AggregateFunction(uniqExact, String, UInt8, String, String),
+    administered_count UInt64, task_rows UInt64, resource_quantity_sum Int64
+) ENGINE = AggregatingMergeTree ORDER BY (tenant_id, campaign_number, level_one_code, level_two_code, level_three_code,
+    level_four_code, event_date, administration_status, delivered_to, cycle_index);
+
+INSERT INTO dm_smc_administered_by_beneficiary (tenant_id, campaign_number, hierarchy_type, level_one_code, level_two_code,
+    level_three_code, level_four_code, event_date, administration_status, delivered_to, cycle_index, administered_uniq,
+    resource_quantity_sum)
+SELECT tenant, campaign, 'ADMIN', 'BND_COUNTRY_A', province, district, post, toDate32(day), status, 'INDIVIDUAL',
+    cycle, uniqExactState(child, cycle, '', ''), sum(quantity)
+FROM values('tenant String, campaign String, province String, district String, post String, day String, status String, cycle UInt8, child String, quantity Int64',
+    ('tenant.a', 'CTX-A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', '2026-03-02', 'ADMINISTRATION_SUCCESS', 1, 'IND-1', 1),
+    ('tenant.a', 'CTX-A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', '2026-03-03', 'ADMINISTRATION_SUCCESS', 1, 'IND-2', 2),
+    ('tenant.a', 'CTX-A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', '2026-04-02', 'ADMINISTRATION_SUCCESS', 2, 'IND-1', 1),
+    ('tenant.a', 'CTX-A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', '2026-03-02', 'BENEFICIARY_REFUSED', 1, 'IND-9', 0),
+    ('tenant.a', 'CTX-A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_2', '2026-03-02', 'ADMINISTRATION_SUCCESS', 1, 'IND-7', 1),
+    ('tenant.a', 'CTX-A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A2', 'BND_POST_A2_1', '2026-03-02', 'ADMINISTRATION_SUCCESS', 1, 'IND-3', 1),
+    ('tenant.a', 'CTX-A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A2', 'BND_POST_A2_1', '2026-03-04', 'ADMINISTRATION_SUCCESS', 1, 'IND-3', 1),
+    ('tenant.a', 'CTX-A', 'BND_PROVINCE_A2', 'BND_DISTRICT_A3', '', '2026-03-05', 'ADMINISTRATION_SUCCESS', 1, 'IND-4', 1),
+    ('tenant.a', 'CTX-B', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', '2026-03-02', 'ADMINISTRATION_SUCCESS', 1, 'IND-50', 1),
+    ('tenant.b', 'CTX-A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', '2026-03-02', 'ADMINISTRATION_SUCCESS', 1, 'IND-60', 1))
+GROUP BY tenant, campaign, province, district, post, day, status, cycle;
