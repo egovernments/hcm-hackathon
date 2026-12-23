@@ -110,6 +110,9 @@ public class ClickHouseAnalyticsStore implements AnalyticsStorePort, AutoCloseab
         Map<String, Object> bound = bind(sql, params);
         bound.put("tenant_id", caller.tenantId());
         if (sql.contains(USER)) {
+            if (caller.userUuid() == null) {
+                throw new IllegalArgumentException("lookup " + lookup + " needs a user");
+            }
             bound.put("user_id", caller.userUuid());
         }
         if (sql.contains(CONTEXT)) {

@@ -157,6 +157,16 @@ The service reads the analytics store (ClickHouse) through `AnalyticsStorePort`.
 - A query holds its slot until its last row is read, so a row callback must not start another query.
 - Store unreachable, timeout, quota, memory and concurrency limits (the service's own and the server's) answer `ANALYTICS_UNAVAILABLE` (503). Any other store error is an internal error. Logs hold the query id and the ClickHouse error code, never the server message, which can quote SQL or data.
 
+### Labels
+
+`AnalyticsLabels` implements `LocalizationPort`: codes and a locale give texts, for one tenant. A code can appear in several modules; the newest value that is not empty wins, and a code with no text is its own label.
+
+| Property | Environment variable | Default |
+|---|---|---|
+| `report.localization.table` | `REPORT_LOCALIZATION_TABLE` | `boundary_hierarchy_localization_dim` |
+| `report.localization.default-locale` | `REPORT_LOCALIZATION_DEFAULT_LOCALE` | `en_IN`, used when a request names none |
+| `report.localization.batch-size` | `REPORT_LOCALIZATION_BATCH_SIZE` | `1000` codes per query |
+
 ### File store
 
 - `report.filestore.adapter` chooses the adapter: `s3` or `egov`. It has no default; an unset value stops start-up.

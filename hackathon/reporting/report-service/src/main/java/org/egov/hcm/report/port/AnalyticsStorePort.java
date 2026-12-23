@@ -13,7 +13,7 @@ public interface AnalyticsStorePort {
     String SCOPE_LEVEL = "{scope_level:UInt8}";
     String USER = "{user_id:String}";
 
-    enum Lookup { CONTEXTS, BOUNDARY_PATHS }
+    enum Lookup { CONTEXTS, BOUNDARY_PATHS, LABELS }
 
     record Caller(String tenantId, String userUuid, String contextId) {
     }

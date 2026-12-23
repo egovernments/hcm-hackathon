@@ -54,6 +54,10 @@ report:
     project: ${REPORT_TREE_PROJECT_TABLE:stg_project}
     address: ${REPORT_TREE_ADDRESS_TABLE:stg_project_address}
     task: ${REPORT_TREE_TASK_TABLE:stg_project_task}
+  localization:
+    table: ${REPORT_LOCALIZATION_TABLE:boundary_hierarchy_localization_dim}
+    default-locale: ${REPORT_LOCALIZATION_DEFAULT_LOCALE:en_IN}
+    batch-size: ${REPORT_LOCALIZATION_BATCH_SIZE:1000}
   scope:
     retry-after: ${REPORT_SCOPE_RETRY_AFTER:PT30S}
     cache:
