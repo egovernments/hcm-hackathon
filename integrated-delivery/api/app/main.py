@@ -130,7 +130,7 @@ def health():
     return {"ok": True, "data_source": settings.data_source, "note": state.source_note,
             "hcm_write": settings.hcm_write, "households": len(state.households),
             "access_key_needed": bool(settings.access_key), "reset_allowed": _reset_allowed(),
-            "console_signin": settings.console_signin,
+            "console_signin": settings.console_signin, "hcm_url_set": bool(settings.hcm_url),
             "console_signin_note": ("HCM_URL or the HCM tenant is not set, so console sign-ins cannot be confirmed."
                                     if settings.console_signin and not (settings.hcm_url and settings.hcm_tenant) else "")}
 

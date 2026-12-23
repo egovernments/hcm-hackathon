@@ -170,7 +170,7 @@ def test_console_session_is_accepted_and_the_answer_is_cached(api, monkeypatch):
     assert api.get("/tasks").status_code == 401                                         # and nothing is not enough
     assert len(calls) == 1
     health = api.get("/health").json()
-    assert health["console_signin"] is True and health["console_signin_note"] == ""
+    assert health["console_signin"] is True and health["console_signin_note"] == "" and health["hcm_url_set"] is True
 
 
 def test_console_session_hcm_refuses_is_refused_here(api, monkeypatch):
@@ -194,7 +194,8 @@ def test_console_session_cannot_be_confirmed_gives_503_and_is_asked_again(api, m
         assert len(calls) == 2                                                 # not remembered
     calls = _console(monkeypatch, 200, hcm_url="")                             # HCM_URL missing: fail clearly
     assert api.get("/tasks", headers={"X-Console-Token": "tok"}).status_code == 503
-    assert not calls and "HCM_URL" in api.get("/health").json()["console_signin_note"]
+    health = api.get("/health").json()
+    assert not calls and "HCM_URL" in health["console_signin_note"] and health["hcm_url_set"] is False
 
 
 def test_console_token_is_ignored_when_console_signin_is_off(api, monkeypatch):

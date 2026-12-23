@@ -112,8 +112,10 @@ from `hcm.tenant` in `api/sandbox_area.json`.
 
 Run `assemble.sh` on the server, or copy `console/build/` to it, then from inside that folder:
 `hack-deploy console`. `hack-deploy` needs the Dockerfile at the top of the folder it runs in, which is how
-`assemble.sh` lays it out. Set `CONSOLE_SIGNIN=1` on the `app` service so the console copy can call it
-(see Access).
+`assemble.sh` lays it out. Deploy `app` first (`hack-deploy` in this folder): the console's nginx does not
+start until the name `app` resolves. `hack-deploy` cannot pass settings, so the `app` image switches
+console sign-in on itself (see Access) and the console image takes the API's address from
+`console/defaults.env`.
 
 Settings come from environment variables, or from `integrated-delivery/.env` (copy `.env.example`; the file is
 git-ignored). The names match the variables the hackathon sandbox gives each deployed service.
@@ -168,8 +170,10 @@ trusted as sent; in a real deployment it would come from the caller's HCM token.
   whatever their role, including recording results on the worker screen.
 - A console session cannot clear all requests. `POST /reset` needs the access key and `ALLOW_RESET=1`, so
   the console screens show "Clear all requests" only where the service asks for no key at all.
-- Console sign-in needs `HCM_URL`. If it is missing, or HCM cannot be reached, token checks answer 503 and
-  `/health` says so in `console_signin_note`.
+- Console sign-in needs `HCM_URL`. If it is missing, or HCM cannot be reached, token checks answer 503.
+  `/health` shows `hcm_url_set` (true or false, never the address) and explains in `console_signin_note`.
+- The image built from `Dockerfile` has `CONSOLE_SIGNIN=1` and `HCM_WRITE=0` as its defaults, because the
+  sandbox cannot pass settings to a service. Run from source, both are off unless set.
 - Other web addresses cannot call the API unless listed in `ALLOWED_ORIGINS`.
 - A task takes one result; a second attempt is refused.
 
