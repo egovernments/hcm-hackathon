@@ -18,8 +18,10 @@
   const chip = document.createElement('div');
   chip.id = 'sps-chip';
   chip.setAttribute('role', 'status');
+  chip.title = 'Click to read the figures again';
+  chip.onclick = () => { if (window.spsRefresh) window.spsRefresh(); };
   chip.style.cssText = 'position:fixed;right:10px;bottom:10px;z-index:50;font:500 12px/1.3 "DM Sans",system-ui,sans-serif;padding:5px 10px;border-radius:999px;' +
-    'background:#fff;border:1px solid #c9cfe3;color:#1A2550;box-shadow:0 1px 4px rgba(26,37,80,.15);max-width:70vw';
+    'background:#fff;border:1px solid #c9cfe3;color:#1A2550;box-shadow:0 1px 4px rgba(26,37,80,.15);max-width:70vw;cursor:pointer';
   const say = (text, bad) => { chip.textContent = text; chip.style.borderColor = bad ? '#b3261e' : '#c9cfe3'; chip.style.color = bad ? '#b3261e' : '#1A2550'; };
 
   // The screen may be served under a prefix (behind the HCM Console's address), so every call is made relative to the page.
@@ -234,6 +236,16 @@
     show(days.includes(want) ? want : DAY);
     if (S.view === 'live' && !liveOn) S.view = 'close';
     if (new URLSearchParams(location.search).get('view') === 'close') { S.view = 'close'; S.step = 2; } // a link that asks for End of day
+    try { // read again by fresh.js: come back to the day, view and place the page was on
+      const k = JSON.parse(sessionStorage.getItem('sps-keep') || 'null');
+      sessionStorage.removeItem('sps-keep');
+      if (k && Date.now() - k.at < 30000 && k.path === location.pathname + location.search) {
+        if (days.includes(k.day) && k.day !== S.day) show(k.day);
+        if (k.view && (k.view !== 'live' || liveOn)) S.view = k.view;
+        if (Number.isInteger(k.step) && views[S.day] && views[S.day].role !== 'viewer') S.step = k.step;
+        setTimeout(() => window.scrollTo(0, k.y || 0), 600);
+      }
+    } catch (e) { /* nothing kept */ }
     document.getElementById('days').innerHTML = days.map((d) => '<button data-d="' + d + '">Day ' + d + '</button>').join('');
     const label = document.querySelector('#daywrap .small');
     if (label) label.textContent = 'Day';

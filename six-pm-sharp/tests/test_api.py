@@ -164,6 +164,16 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(d["plan"]["check"]["total"], before + 30)
         self.assertEqual(self.call("POST", "/api/days/2/own", dict(what=""))[0], 400)
 
+    def test_the_stamp_moves_when_something_is_stored_and_only_then(self):
+        self.call("GET", "/api/days/2")  # the first look at a day stores its run
+        first = self.call("GET", "/api/stamp")[1]
+        self.call("GET", "/api/days/2")
+        self.assertEqual(self.call("GET", "/api/stamp")[1], first)  # reading again stores nothing
+        self.call("POST", "/api/days/2/own", dict(what="Cover the market area", team="T2"))
+        after = self.call("GET", "/api/stamp")[1]
+        self.assertEqual(after["started"], first["started"])
+        self.assertGreater(after["changed"], first["changed"])
+
     def test_a_message_to_a_team_is_a_notice_at_once_and_goes_with_it_when_removed(self):
         _, d = self.call("POST", "/api/days/2/own", dict(what="Start with the far villages", team="T3"))
         key = next(r["key"] for r in d["recommendations"] if r["rule_id"] == "own")

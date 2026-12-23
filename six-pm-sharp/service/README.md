@@ -23,6 +23,7 @@ docker run -p 8080:8080 six-pm-sharp
 |---|---|
 | `/` | The supervisor screen. On sample data it shows the frozen mock's figures; with a database login its four views show the API's figures |
 | `/health` | Status, data source (`sample`, `postgres` or `clickhouse`), rules version, number of rules |
+| `GET /api/stamp` | Two numbers: when the service started and when anything was last stored. An open page asks every 15 seconds and reads everything again when they change ([../mock/fresh.js](../mock/fresh.js)), so two people on the same campaign see each other's decisions without reloading |
 | `/api/rules` | The rules file: nine rules with thresholds, evidence, risk and actions |
 | `GET /api/days/{day}` | The day: teams, recommendations with their decisions, tomorrow's plan, the plan check, plan versions. Recommendations are ranked: each has a `rank` and what is `at_stake` (a number and its unit); the order is severity, then the number at stake. Each team in the plan has a `next` list: what it does tomorrow, in plain words |
 | `GET`, `POST`, `DELETE /api/session` | Who is signed in; sign in with an HCM user name and password, or with the login the HCM Console already holds (`{"token", "user"}`); both are checked by HCM and not kept; sign out |

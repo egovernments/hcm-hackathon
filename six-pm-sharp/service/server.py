@@ -2,7 +2,9 @@
 import json
 import mimetypes
 import re
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from . import rules as rules_mod
@@ -19,6 +21,14 @@ RULE = re.compile(r"^[a-z_]{1,40}$")
 ONE = re.compile(r"^/api/c/([a-z0-9-]{1,40})(/.*)$")  # one of the other campaigns: /api/c/<key>/days/2 ...
 TYPES = "/api/rules/types"
 MAX_BODY = 64 * 1024
+STARTED = time.time_ns()
+
+
+def _changed(store_path):
+    """When any of the store files (the main campaign's and each other campaign's) was last written."""
+    base = Path(store_path)
+    found = [f.stat().st_mtime_ns for f in base.parent.glob(base.name + "*") if f.is_file()]
+    return max(found, default=0)
 
 
 def make_handler(settings: Settings, rules: dict, days: Days = None, sessions: Sessions = None, campaigns: Campaigns = None, types=None, practice=None):
@@ -53,6 +63,7 @@ def make_handler(settings: Settings, rules: dict, days: Days = None, sessions: S
             data = target.read_bytes()
             self.send_response(200)
             self.send_header("Content-Type", mimetypes.guess_type(target.name)[0] or "application/octet-stream")
+            self.send_header("Cache-Control", "no-cache")  # after a new version is deployed, a reload shows it
             self._safe_headers()
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
@@ -69,6 +80,8 @@ def make_handler(settings: Settings, rules: dict, days: Days = None, sessions: S
                     "rules_version": rules["version"],
                     "rules": len(rules["rules"]),
                 })
+            if path == "/api/stamp":  # changes when anything is stored or the service starts again; holds no data
+                return self._json({"started": STARTED, "changed": _changed(settings.store_path)})
             if path == "/api/rules":
                 return self._json(rules)
             if path.startswith("/api/"):
