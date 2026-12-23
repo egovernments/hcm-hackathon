@@ -19,6 +19,9 @@
 /rule/v1/_preview: *manager
 /rule/v1/_update: *manager
 /advice/v1/_search: *everyone
+# Ask FieldWatch. It only reads, and only flags in the user's own areas.
+/question/v1/_search: *everyone
+/question/v1/_answer: *everyone
 # Rules suggested from a finished campaign, and the decision about them.
 /suggestion/v1/_search: *manager
 /suggestion/v1/_create: *manager

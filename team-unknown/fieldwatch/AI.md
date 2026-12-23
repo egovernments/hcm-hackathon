@@ -47,13 +47,14 @@ minute, then `GET /api/insights`. Sign in as `s1` or `s2` to see what a field su
 ```
 
 The agent is a service of its own, `../fieldwatch-agent`. Only the engine calls it, with masked data of one tenant, and the engine checks every
-answer. It does four jobs:
+answer. It does five jobs:
 
 | Job | When | What the supervisor sees |
 |---|---|---|
 | Insights | Every 30 minutes, or when a district supervisor asks | "AI insights", accepted or rejected by supervisors |
 | Rule suggestions | After a campaign | "Learned rules", for the campaign manager |
 | Advice for the day | Once each morning, from 06:00 | "Before you start today", at the top of the home page |
+| Questions | When a user types one in "Ask FieldWatch" | The answer that the engine looked up |
 | Flag order | Every 10 minutes, for new flags | "Look at first" beside a flag, and a switch between "Suggested" and "By severity" |
 
 **How it learns.** The model's own weights are not changed. The engine remembers what was normal in the last campaign and how supervisors decided
@@ -85,6 +86,7 @@ The calls between engine and agent carry masked fields only, so they have no `Re
 | `POST /fieldwatch-agent/flag/v1/_prioritize` | `MaskedFlags` | A priority and reasons for each flag |
 | `POST /fieldwatch-agent/advice/v1/_create` | `MaskedDay` | One or two pieces of advice for each area |
 | `POST /fieldwatch-agent/rule/v1/_suggest` | `MaskedBrief` | Which offered rules to take, and why |
+| `POST /fieldwatch-agent/question/v1/_interpret` | The question after `QuestionMask`, and the names of the rules | Which lookup answers it |
 | `POST /fieldwatch-agent/insight/v1/_create` | `Facts` | Insights about one district, with the labels of their flags |
 
 The dashboard asks the engine, in the style of the HCM services (see `README.md`):
@@ -106,6 +108,29 @@ The older `GET /api/flags?sort=suggested` gives the same order.
 | `FIELDWATCH_AI_ENABLED` | `false` | Also ask the agent for insights |
 | `FIELDWATCH_AGENT_KEEP` | `90d` | What was sent to the AI, its answers and the record of calls are removed after this long |
 | `FIELDWATCH_AGENT_TIMEOUT`, `FIELDWATCH_AGENT_RETRIES`, `FIELDWATCH_AGENT_MAX_ANSWER_SIZE` | `120s`, `2s,10s,30s`, `256KB` | Waits, tries, and the largest answer that is read |
+
+## Ask FieldWatch
+
+A user types a question, such as "Which workers have the most open flags?". **No flag, count or result ever goes to the AI:**
+
+1. The engine takes worker codes, flag numbers and areas out of the question, and also other codes, long numbers and capitalised words that may
+   be names. They become `{WORKER}`, `{FLAG}`, `{AREA}` and `{HIDDEN}`.
+2. The agent gets that text, up to three earlier questions treated the same way, and the names of the rules. It picks one lookup from a fixed list.
+3. The engine runs the lookup in the user's own areas and writes the answer. The answer never goes back to the AI, and no question is kept.
+
+The answer shows how the question was understood, exactly what the AI read (`sentToAi`), and which words were not used. The lookups only read.
+Without the agent the five ready-made questions still work, by counting. A new rule can be asked about at once, without a change in the code.
+
+- `POST /fieldwatch/question/v1/_search`: the ready-made questions, and `typed`: whether users may type their own
+- `POST /fieldwatch/question/v1/_answer` with `"Question": {"text": "...", "earlier": ["..."]}` or `"Question": {"readyMade": "FIRST"}`
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `FIELDWATCH_ASK_TYPED` | `true` | Let users type questions, when there is an agent. `false`: only the ready-made ones |
+| `FIELDWATCH_ASK_TIMEOUT` | `30s` | The longest wait. The agent is asked once, because somebody is waiting |
+| `FIELDWATCH_ASK_PER_MINUTE` | `10` | Typed questions for each user. All of them also count towards the agent's `AGENT_CALLS_PER_MINUTE` (30) |
+
+Limit: a name typed in small letters cannot be recognised, so the page asks people not to type names.
 
 ## End-of-campaign analysis
 

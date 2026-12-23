@@ -88,6 +88,34 @@ class AgentClientTest {
         assertThatThrownBy(this::ask).hasMessageContaining("could not be reached (tried 4 times)");
     }
 
+    /** Somebody who asked a question does not wait for a second try, and nothing but the question and the rule names is sent. */
+    @Test
+    void aQuestionIsAskedOnce() {
+        List<String> bodies = new ArrayList<>();
+        server.createContext("/fieldwatch-agent/question/v1/_interpret", exchange -> {
+            bodies.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            byte[] body = "{\"show\":\"WORKERS\",\"rules\":[],\"state\":\"OPEN\",\"severity\":\"HIGH\",\"escalated\":true,\"days\":2,\"limit\":5,\"same\":false}"
+                    .getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(statuses.isEmpty() ? 200 : statuses.poll(), body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        AgentClient client = client("http://localhost:" + server.getAddress().getPort());
+        AgentQuestionModel model = new AgentQuestionModel(client, new AskProperties(true, Duration.ofSeconds(5), 9), new ObjectMapper());
+        List<QuestionModel.RuleName> rules = List.of(new QuestionModel.RuleName("R-X-01", "A title"));
+        assertThat(model.choose("who?", List.of("before"), rules)).isEqualTo(new QuestionModel.Choice(QuestionModel.Show.WORKERS, List.of(), QuestionModel.State.OPEN,
+                QuestionModel.Severity.HIGH, true, 2, 5, false));
+        assertThat(bodies).containsExactly("{\"question\":\"who?\",\"earlier\":[\"before\"],\"rules\":[{\"rule\":\"R-X-01\",\"title\":\"A title\"}]}");
+        statuses.add(503);
+        assertThatThrownBy(() -> model.choose("who?", List.of(), rules)).isInstanceOf(InsightModel.Unavailable.class).hasMessageContaining("tried 1 time)");
+        assertThat(bodies).hasSize(2);
+        assertThat(recorded).hasSize(2);
+        assertThat(recorded.toString()).doesNotContain("who?");
+        assertThat(model.isOn()).isTrue();
+        assertThat(new AgentQuestionModel(client, new AskProperties(false, Duration.ofSeconds(5), 9), new ObjectMapper()).isOn()).isFalse();
+        assertThat(new AgentQuestionModel(client(""), new AskProperties(true, Duration.ofSeconds(5), 9), new ObjectMapper()).isOn()).isFalse();
+    }
+
     @Test
     void whatWouldFailAgainIsNotRepeated() {
         for (int status : new int[] {400, 401, 413, 422}) {
