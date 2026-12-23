@@ -249,6 +249,25 @@ Postgres holds the user-owned state. Flyway applies `src/main/resources/db/migra
 - `report_schedule`: unique on (`tenant_id`, `owner_uuid`, `idempotency_key`). `next_run_at` is UTC. `findDue` must run inside a transaction (it is `MANDATORY`) and uses `FOR UPDATE SKIP LOCKED`, so two dispatchers never take the same schedule; `advance` applies only while `next_run_at` still holds the expected value. `cancel`, `end` and `suspend` apply only from the states that allow them.
 - File store references live only in the run's `files` column and are never part of a response.
 - Tests start one PostgreSQL container per test JVM (`TestContainersConfig`), so they need Docker.
+## Query engine
+
+| Property | Environment variable | Default |
+|---|---|---|
+| `report.query.default-timezone` | `REPORT_QUERY_DEFAULT_TIMEZONE` | `UTC`, used when neither the request nor the template names an IANA timezone (`USER` in the templates) |
+
+Spec resolution (`core.spec.SpecResolver`) turns a `ReportSpec` and the caller's `ResolvedScope` into an immutable `ResolvedSpec`:
+
+- `templateCode`, or `dataset` with inline `sheets`, or a template with overrides. `specRef` answers `INVALID_SPEC` until chat exists.
+- Unknown or disabled template, unknown dataset, or a dataset without a source: `INVALID_SPEC`. A template or dataset the role may not use: `FEATURE_NOT_ALLOWED`. An inline dataset is usable when a template allowed for the role reads it; its columns are only those the sheets of those templates show, its filters the union of their filters, and its sheets are lists.
+- A template whose `access.minBoundaryLevel` is set may not be run when the narrowed scope is deeper than that level (level 1 is the top): `FEATURE_NOT_ALLOWED`. The same filter decides which templates an inline dataset spec may draw on.
+- A `tenantId` other than the scope's answers `SCOPE_DENIED`; another `contextId` answers `OUT_OF_SCOPE`. A template for other campaign types answers `INVALID_SPEC`.
+- `boundaryCodes` go through `ScopeResolver.narrow`, so a code outside the scope answers `OUT_OF_SCOPE`. A template's `boundaryType`, `minBoundaryType` and `required` on the boundary filter are checked on the narrowed scope.
+- Override sheets name template sheets, each once; a sheet not named keeps its template settings. Columns are a subset of the sheet's columns, in the order sent. Sort keys are selected columns; a personal-data column is refused as a sort key unless the role sees personal data, and a template or dataset default sort on one is dropped. `splitBy` is a selected column that is not personal data, a measure, a lookup or a repeated column other than `boundary`.
+- Filters: only the template's filters; `campaign` and `boundary` are refused. Values must match the filter type: whole numbers (JSON integers only) for `cycle` (1 to 255) and `integer`; text for the rest, checked against the value set, the boundary types, the dataset's date fields, or a plain-text shape. A single-valued filter takes one value. Date ranges need `from` or `to`, with `from` not after `to`.
+- Values come in this order, later ones winning: filter default, template `params`, request `filters`, sheet `params`. A required filter without a value answers `INVALID_SPEC`.
+- A filter applies to the dataset column with its key, or to the one non-repeated column with the same value set or run-time source. A filter with no such column is dropped when it only has a default and refused when the request sends it (`measure`, `user`, `facility`, `not_synced_hours` today). Dataset builders take the filters they know.
+- Boundary level per sheet: `boundary_level` if given, between the scope level and the deepest level the dataset and the hierarchy both have; otherwise one level below the scope for aggregates and the deepest level for lists and pivots.
+- Error descriptions and params name the field, never the value sent.
 
 ## Generator notes
 

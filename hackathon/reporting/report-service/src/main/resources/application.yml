@@ -86,3 +86,5 @@ report:
       download-path: ${REPORT_FILESTORE_EGOV_DOWNLOAD_PATH:/filestore/v1/files/id}
       module: ${REPORT_FILESTORE_EGOV_MODULE:report-service}
       connect-timeout: ${REPORT_FILESTORE_EGOV_CONNECT_TIMEOUT:5s}
+  query:
+    default-timezone: ${REPORT_QUERY_DEFAULT_TIMEZONE:UTC}

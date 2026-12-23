@@ -16,6 +16,10 @@ public class ReportException extends RuntimeException {
         this.params = Map.copyOf(params);
     }
 
+    public static ReportException invalidSpec(String description, Map<String, String> params) {
+        return new ReportException(ErrorCode.INVALID_SPEC, "The report spec is not valid.", description, params);
+    }
+
     public ErrorCode code() {
         return code;
     }
