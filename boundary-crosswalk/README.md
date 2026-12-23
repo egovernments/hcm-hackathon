@@ -274,6 +274,7 @@ All settings come from the environment; `defaults.env` holds the non-secret defa
 | `GEOMETRY_MAX_LEAVES`, `GEOMETRY_MAX_CELLS`, `GEOMETRY_MAX_VERTICES` | Most boundaries one request may need geometry for, most cells one subject may produce, most positions one boundary's polygons may have. Over any of them the answer is 422. |
 | `GEOMETRY_CACHE_MAX_CODES` | For how many codes geometry is kept; the time limit is `TREE_CACHE_SECONDS`. |
 | `MAX_ATOMS_RETURNED` | Most atoms listed in one response when `includeAtoms` is set. |
+| `BROWSE_PAGE_MAX` | Most children of one node returned by one `/browse` call. |
 | `PORT` | Port the container listens on. |
 
 ## Geometry mode
@@ -737,6 +738,29 @@ answer, and many units with a small share each means the level is too fine for t
 `/compare` by records does not split. Its subjects are whatever the caller chose, not the
 units of one level of a tree, so there is no complete set to divide a cell among. Its
 pairwise shares are overlap figures, and the response says so in `sharesAre`.
+
+### Calls for a page built on the service
+
+These four exist so that a screen can be built on the service without knowing a tenant's
+codes in advance. They follow the same access rules as the calls above.
+
+- `POST /tenants` says what the deployment serves. Without a sign-in it names only the
+  made-up seed tenants and says whether sign-in is available. The home tenant and any
+  imported copies are named only to a caller who passes the household check that gates
+  using them. It never returns a schema name or an address.
+- `POST /browse` walks a tree a step at a time. With only `tenantId` it lists the tenant's
+  hierarchy types. With `hierarchyType` it returns one page of the children of `parent` (or
+  of the top of the tree): code, level, whether it has children and how many leaf units it
+  holds. `prefix` searches by the start of the code, `offset` and `limit` page through, and
+  a page is never more than `BROWSE_PAGE_MAX` rows. It never returns a whole tree, and the
+  tree behind it passes the same check as everywhere else.
+- `POST /examples` returns, for a seed tenant, display names for its areas, three question
+  cards and a four-step tour, from `seed/<tenant>/examples.json`. Each is a call to this
+  service with the words to show beside it. Real tenants have none (404).
+- `includeOutlines`, with `includeAtoms`, on `/footprint` and `/compare`: the answer gains
+  `outlines`, the six corners of every cell it lists, so a page can draw cells without an
+  H3 library. Nothing more is released: a cell's outline follows from its id, and a cell
+  left out for a cap or for being below the minimum count has no outline either.
 
 ### `GET /health`
 
