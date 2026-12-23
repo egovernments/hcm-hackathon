@@ -61,6 +61,10 @@ export const sourceMark = (kind, named = false) => el("span", { class: "source" 
 export const tag = (kind, text, name) => el("span", { class: `tag ${kind}` }, name && icon(name), text);
 const STATUS_ICON = { planned: "calendar", confirmed: "check", completed: "check", cancelled: "close" };
 export const statusTag = (status) => tag(`is-${status}`, status[0].toUpperCase() + status.slice(1), STATUS_ICON[status]);
+/** What a campaign is doing today, from its status and its dates. A planned campaign does not run just because its first day has come. */
+export const phaseOf = (c, today) => (["cancelled", "completed"].includes(c.status) || c.start > today ? c.status : c.status === "confirmed" ? (c.end >= today ? "running" : "ended") : c.end >= today ? "unconfirmed" : "unclosed");
+const PHASES = { running: ["is-running", "Running", "clock"], ended: ["is-ended", "Ended", "check"], unconfirmed: ["proposed", "Start not confirmed", "alert"], unclosed: ["is-ended", "Ended, never confirmed", "alert"] };
+export const phaseTag = (phase) => (PHASES[phase] ? tag(...PHASES[phase]) : statusTag(phase));
 const NOTICE_ICON = { info: "info", good: "check", warn: "alert", bad: "alert" };
 /** A message with a colour and an icon: info, good, warn or bad. */
 export const notice = (kind, ...content) => el("div", { class: `notice ${kind}` }, icon(NOTICE_ICON[kind]), el("div", {}, content));
