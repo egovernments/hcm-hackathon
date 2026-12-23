@@ -53,6 +53,9 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: anomaly-flags/requirements*.txt
+      - uses: actions/setup-node@v4     # some tests run the page's scripts in Node
+        with:
+          node-version-file: anomaly-flags/web/.nvmrc
       - run: pip install -q -r requirements-dev.txt
       - name: Tests
         run: python -m pytest tests -q -n auto -rs

@@ -138,7 +138,8 @@ def test_payloads_never_contain_raw_evidence_data_or_personal_details(states):
 def test_renderer_passes_its_node_tests_against_real_api_payloads(states, tmp_path):
     path = tmp_path / "fixtures.json"
     path.write_text(json.dumps(states))
-    proc = subprocess.run([NODE, "--test", "tests/js/investigation.test.js"], cwd=ROOT, text=True, capture_output=True, timeout=180,
+    # The report format is named because the default one differs between Node versions.
+    proc = subprocess.run([NODE, "--test", "--test-reporter=tap", "tests/js/investigation.test.js"], cwd=ROOT, text=True, capture_output=True, timeout=180,
                           env={**os.environ, "INV_FIXTURES": str(path)})
     out = proc.stdout + proc.stderr
     assert proc.returncode == 0, out
