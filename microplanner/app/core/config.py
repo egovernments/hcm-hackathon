@@ -50,6 +50,13 @@ class Settings(BaseSettings):
     # Tests create and drop this database. Default: database_url with "_test" added to the name.
     test_database_url: SecretStr | None = None
 
+    # --- Upload limits (untrusted files) ---
+    max_upload_bytes: int = Field(default=10 * 1024 * 1024, gt=0)
+    max_unzipped_bytes: int = Field(default=100 * 1024 * 1024, gt=0)  # an xlsx is a zip file
+    max_sheets: int = Field(default=50, gt=0)
+    max_sheet_rows: int = Field(default=20_000, gt=0)
+    max_sheet_columns: int = Field(default=200, gt=0)
+
     # --- Matching thresholds (rapidfuzz scores, 0-100) ---
     column_auto_accept: float = 90.0
     boundary_auto_match: float = 92.0
