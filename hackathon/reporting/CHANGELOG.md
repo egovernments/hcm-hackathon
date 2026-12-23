@@ -67,6 +67,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - `docs/PLAN.md`: Phase 2 is split; the building blocks are done and the wiring of the report operations is next.
 - Query engine: a sheet may be split or pivoted into at most `report.query.max-slices` values, and a filter never binds to a personal-data column.
 - Tests: the scope resolver tests no longer close the analytics client that the cache tests share, so the suite passes in any class order.
+- `notification`: one row per recipient and event, with each channel's send status; reads and acknowledgements are bound to the tenant and the recipient (migration V7).
 
 ### Contract and mock for the UI developer
 - `openapi/report-service.yaml`: the API contract, DIGIT style, with a named example on every request and response and a fixed error-code catalogue. `openapi/redocly.yaml` makes a wrong example a lint error.
