@@ -123,7 +123,7 @@ def test_cards_and_run_log_are_saved_in_one_transaction(store):
     assert kept["startDate"] == "2026-12-20" and [r["ruleId"] for r in kept["rules"]] == ["R01", "R09", "R02"]
     [signal] = tables["nba.signal"]
     assert (signal["facility"], signal["rule_id"], signal["area"], signal["worker_id"], signal["days_in_a_row"]) == ("IN_X_1_1", "R01", "C1", "", 2)
-    assert out == {"cards": 1, "checks": 1}
+    assert out == {"status": "PARTIAL", "cards": 1, "checks": 1}   # goes into an XCom: text and numbers only, no dates
 
 
 def test_every_facility_has_its_day_also_without_a_problem(store):

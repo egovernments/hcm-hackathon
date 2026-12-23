@@ -116,14 +116,14 @@ class DbStore:
     # ---- called by the DAG -------------------------------------------------------------------
     def save(self) -> dict:
         """Inserts everything. Call after engine.run.run. A failed run leaves only its row in nba.run, so that the
-        next hour can still save the day."""
+        next hour can still save the day. The answer goes into an XCom, so it holds only text and numbers."""
         cards, signals, facilities = [], [], []
         if self.final["status"] != "FAILED":
             cards, signals = self._cards(), self._signals()
             facilities = self._facilities(cards)
         self._insert({"nba.run": [self._run(facilities, cards)], "nba.signal": signals, "nba.facility_day": facilities,
                       "nba.recommendation": cards})
-        return {"cards": len(cards), "checks": sum(len(found) for _, found in self.found.values())}
+        return {"status": self.final["status"], "cards": len(cards), "checks": sum(len(found) for _, found in self.found.values())}
 
     def _insert(self, tables: dict) -> None:
         """One transaction: committed when the block ends, rolled back when anything in it fails."""
