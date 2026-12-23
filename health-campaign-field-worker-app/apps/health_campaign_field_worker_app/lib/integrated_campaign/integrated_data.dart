@@ -1,4 +1,42 @@
 import 'package:digit_data_model/data_model.dart';
+import 'package:drift/drift.dart';
+
+/// An enrolment of someone who is, or once was, in a household.
+typedef HouseholdEnrolment = ({String enrolmentId, String householdId});
+
+/// Every enrolment in [projectId] of anyone ever recorded in [householdIds],
+/// removed people and enrolments included. The repositories leave those out,
+/// but what was delivered to the family through them still counts.
+Future<List<HouseholdEnrolment>> findEnrolmentsEver(
+  GeneratedDatabase db, {
+  required $HouseholdMemberTable members,
+  required $ProjectBeneficiaryTable enrolments,
+  required String projectId,
+  required List<String> householdIds,
+}) async {
+  final query = db.selectOnly(members, distinct: true).join([
+    innerJoin(
+      enrolments,
+      enrolments.beneficiaryClientReferenceId
+          .equalsExp(members.individualClientReferenceId),
+      useColumns: false,
+    ),
+  ])
+    ..addColumns([
+      enrolments.clientReferenceId,
+      members.householdClientReferenceId,
+    ])
+    ..where(enrolments.projectId.equals(projectId) &
+        members.householdClientReferenceId.isIn(householdIds));
+
+  return [
+    for (final row in await query.get())
+      (
+        enrolmentId: row.read(enrolments.clientReferenceId)!,
+        householdId: row.read(members.householdClientReferenceId)!,
+      ),
+  ];
+}
 
 /// The local records an integrated visit reads and writes.
 ///
@@ -19,6 +57,12 @@ abstract class IntegratedDataSource {
   Future<List<ProjectBeneficiaryModel>> enrolments(
     String projectId,
     List<String> beneficiaryIds,
+  );
+
+  /// Enrolments in [projectId] of everyone who is or was in [householdIds].
+  Future<List<HouseholdEnrolment>> enrolmentsEver(
+    String projectId,
+    List<String> householdIds,
   );
 
   /// Deliveries and other tasks recorded against [enrolmentIds].
@@ -122,6 +166,25 @@ class LocalIntegratedDataSource implements IntegratedDataSource {
           projectId: [projectId],
           beneficiaryClientReferenceId: chunk,
         ),
+      ),
+    );
+  }
+
+  @override
+  Future<List<HouseholdEnrolment>> enrolmentsEver(
+    String projectId,
+    List<String> householdIds,
+  ) {
+    final db = members.sql;
+
+    return _chunked(
+      householdIds,
+      (chunk) => findEnrolmentsEver(
+        db,
+        members: db.householdMember,
+        enrolments: db.projectBeneficiary,
+        projectId: projectId,
+        householdIds: chunk,
       ),
     );
   }

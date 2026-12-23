@@ -457,6 +457,23 @@ class _MemoryData implements IntegratedDataSource {
           .toList();
 
   @override
+  Future<List<HouseholdEnrolment>> enrolmentsEver(
+    String projectId,
+    List<String> householdIds,
+  ) async =>
+      [
+        for (final m in members)
+          for (final e in enrolmentRecords)
+            if (householdIds.contains(m.householdClientReferenceId) &&
+                e.projectId == projectId &&
+                e.beneficiaryClientReferenceId == m.individualClientReferenceId)
+              (
+                enrolmentId: e.clientReferenceId,
+                householdId: m.householdClientReferenceId!,
+              ),
+      ];
+
+  @override
   Future<List<TaskModel>> tasks(
     String projectId,
     List<String> enrolmentIds,

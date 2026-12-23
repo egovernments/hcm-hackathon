@@ -144,8 +144,6 @@ starts next, and the cases where dates overlap.
   made there counts here when its product and date fit an intervention. The
   other way round the normal flow looks only at status, cycle and dose, so
   it can show a person as done after any delivery made here.
-- In a project that enrols people, a family's delivery is saved on the head's
-  enrolment. If the head is removed from the family it shows as due again.
 - Deliveries differ per boundary only when workers select the boundary's own
   project.
 - Screen text is English until the `INTEGRATED_*` codes in
