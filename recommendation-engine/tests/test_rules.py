@@ -104,6 +104,7 @@ def test_evening_list_judges_coverage_up_to_yesterday():
     assert "Counted up to yesterday" in r[0]["detail"] and "150 of 400" in r[0]["detail"]
     s = evaluate.fact_sheet(FAC, r, F, DAY)
     assert evaluate.summary(s, r).startswith("Up to yesterday 150 of 400 children were reached (37.5%), the plan was 50%.") and s["complete_up_to"] == "yesterday"
+    assert "children_per_team_yesterday" in s and "children_per_team_today" not in s          # the last full day is meant, so it is called that
 
 
 def test_no_coverage_alarm_where_teams_have_not_synced():

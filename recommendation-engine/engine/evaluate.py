@@ -288,7 +288,7 @@ def fact_sheet(code: str, rows: list[dict], F: dict, day: str, feedback: Feedbac
     return {"facility": code, "day": day, "campaign_day": run["day_no"], "days_left": run["days_left"], "plan_percent": run["plan"], "complete_up_to": "yesterday" if run["partial"] else "today",
             "target": x["target"], "given_total": x["given_judged"], "coverage_percent": x["coverage"], "forecast_percent_at_this_pace": x["forecast"],
             "ward_average_coverage": round(sum(near) / len(near), 1) if near else None, "given_by_day": dict(sorted(x["by_day"].items())),
-            "children_per_team_today": x["per_team"], "extra_team_days_needed": x["team_days"], "visits_today": x["visits_today"], "refused_today": x["refused_today"],
+            ("children_per_team_yesterday" if run["partial"] else "children_per_team_today"): x["per_team"], "extra_team_days_needed": x["team_days"], "visits_today": x["visits_today"], "refused_today": x["refused_today"],
             "not_given_other_reason_today": x["not_given_other_today"], "children_dosed_again_today": x["repeats"],
             "teams_today": [{"team": team[w["worker"]], "children": w["given"], "first_dose": w["first_given"], "community": w["area"],
                              "community_children_so_far": run["totals"][w["area"]], "community_expected": run["expected"].get(w["area"])}

@@ -54,3 +54,11 @@ def test_answers_to_an_ai_text_do_not_change_the_rule(night, app, pg, monkeypatc
     assert RULE not in seen()
     send(app, decision(night(DAY, ai=False), "REJECTED", reasonCode="UNSUITABLE_ACTION"))
     assert seen()[RULE]["answers"] == 1
+
+
+def test_the_ai_is_told_which_text_was_its_own(night, app, results):  # noqa: F811
+    for day, ai_wrote in ((BEFORE, True), (DAY, False)):
+        card = night(day, ai_wrote)
+        send(app, decision(card, "REJECTED", reasonCode="UNSUITABLE_ACTION"))
+    told = feedback.load(results.pg, RULES["campaignType"], AFTER, RULES["penalty"]).for_ai(RULE, FAC)["examples"]
+    assert [(x["day"], x.get("your_own_text", False)) for x in told] == [(DAY, False), (BEFORE, True)]
