@@ -118,7 +118,7 @@ Unzip both into `bundle/`.
 | Rule | Value |
 |---|---|
 | Campaign days | days with 1,000+ treatments; a gap of 30+ days starts a new round. Campaign days for this campaign come from activity, not from the project dates (which cover round 1 only). |
-| Team | `TM-` + 8 hex characters of the distributor's login. A placeholder while the logins are anonymised. |
+| Team | `Team ` + the first 8 characters of the distributor's user id, as in the next-best-action job's cards. |
 | Daily target | health facility project's INDIVIDUAL target ÷ the facility's teams ÷ 4 days, on days 1–4 |
 | Times | India Standard Time (tenant `kb` is Karnataka) |
 | Map | capped at 10,000 points per layer and 1,000 routes, so the manager view does not run out of browser memory |
