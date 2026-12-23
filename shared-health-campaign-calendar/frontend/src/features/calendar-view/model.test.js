@@ -3,6 +3,7 @@ import {
   boundariesCsv,
   countryColours,
   dayInRound,
+  DIGIT_HCM_ORG,
   diseaseFor,
   diseaseOf,
   download,
@@ -123,17 +124,19 @@ describe("filterCampaigns", () => {
     campaign(),
     campaign({ id: "c2", name: "Bed nets", disease: "malaria", organisation: "Org B", source: "dhis2", countryKey: "KEN", areas: ["Turkana"] }),
     campaign({ id: "c3", name: "Measles", disease: "measles", organisation: "", source: "paper", areas: undefined }),
+    campaign({ id: "c4", name: "Polio", organisation: "", source: "hcm" }),
   ];
   const ids = (filters, describe) => filterCampaigns(list, filters, describe).map((c) => c.id);
 
   it("keeps everything with no filters", () => {
-    expect(ids()).toEqual(["c1", "c2", "c3"]);
+    expect(ids()).toEqual(["c1", "c2", "c3", "c4"]);
   });
 
   it("filters by organisation, source, country and disease", () => {
     expect(ids({ organisations: ["Org B"] })).toEqual(["c2"]);
     expect(ids({ organisations: [""] })).toEqual(["c3"]);
-    expect(ids({ sources: ["hcm", "paper"] })).toEqual(["c1", "c3"]);
+    expect(ids({ organisations: [DIGIT_HCM_ORG] })).toEqual(["c4"]);
+    expect(ids({ sources: ["hcm", "paper"] })).toEqual(["c1", "c3", "c4"]);
     expect(ids({ countries: ["KEN"] })).toEqual(["c2"]);
     expect(ids({ disease: "measles" })).toEqual(["c3"]);
   });

@@ -31,7 +31,7 @@ describe("telemetry", () => {
   });
 
   it("asks for consent before sending anything to Google Analytics", () => {
-    const { telemetry, providers } = load({ GA_MEASUREMENT_ID: "G-TEST" });
+    const { telemetry, providers } = load({ GA_MEASUREMENT_ID: "G-TEST", TELEMETRY_REQUIRE_CONSENT: true });
     expect(telemetry.needsConsentDecision()).toBe(true);
 
     telemetry.track(telemetry.EVENTS.CALENDAR_VIEW_CHANGED, { view: "week" });
@@ -40,7 +40,7 @@ describe("telemetry", () => {
   });
 
   it("starts sending once consent is granted, and counts the current page", () => {
-    const { telemetry, providers } = load({ GA_MEASUREMENT_ID: "G-TEST" });
+    const { telemetry, providers } = load({ GA_MEASUREMENT_ID: "G-TEST", TELEMETRY_REQUIRE_CONSENT: true });
     telemetry.setConsent(true);
 
     expect(telemetry.needsConsentDecision()).toBe(false);
@@ -51,7 +51,7 @@ describe("telemetry", () => {
   });
 
   it("sends nothing to Google Analytics after consent is refused", () => {
-    const { telemetry, providers } = load({ GA_MEASUREMENT_ID: "G-TEST" });
+    const { telemetry, providers } = load({ GA_MEASUREMENT_ID: "G-TEST", TELEMETRY_REQUIRE_CONSENT: true });
     telemetry.setConsent(false);
     telemetry.track(telemetry.EVENTS.CALENDAR_VIEW_CHANGED, { view: "week" });
     telemetry.trackPageView("/alerts");
@@ -64,7 +64,7 @@ describe("telemetry", () => {
 
   it("remembers an earlier choice", () => {
     window.localStorage.setItem("shcc.telemetry.consent", "granted");
-    const { telemetry, providers } = load({ GA_MEASUREMENT_ID: "G-TEST" });
+    const { telemetry, providers } = load({ GA_MEASUREMENT_ID: "G-TEST", TELEMETRY_REQUIRE_CONSENT: true });
     expect(telemetry.needsConsentDecision()).toBe(false);
     expect(providers.ga4.setConsent).toHaveBeenCalledWith(true);
   });
@@ -74,6 +74,16 @@ describe("telemetry", () => {
     expect(telemetry.needsConsentDecision()).toBe(false);
     telemetry.track(telemetry.EVENTS.CAMPAIGN_VIEWED, { campaign_id: "c1" });
     expect(providers.ga4.event).toHaveBeenCalled();
+  });
+
+  it("is always on by default, even if an earlier visit said no", () => {
+    window.localStorage.setItem("shcc.telemetry.consent", "denied");
+    const { telemetry, providers } = load({ GA_MEASUREMENT_ID: "G-TEST" });
+    expect(telemetry.needsConsentDecision()).toBe(false);
+    expect(providers.ga4.setConsent).toHaveBeenCalledWith(true);
+    telemetry.track(telemetry.EVENTS.CAMPAIGN_VIEWED, { campaign_id: "c1" });
+    expect(providers.ga4.event).toHaveBeenCalled();
+    window.localStorage.clear();
   });
 
   it("does not ask when Google Analytics is not configured", () => {

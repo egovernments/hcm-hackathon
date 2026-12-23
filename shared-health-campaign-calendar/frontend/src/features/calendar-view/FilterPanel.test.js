@@ -2,15 +2,25 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import FilterPanel from "./FilterPanel";
 import { campaign } from "../../../tests/features/calendar-view/fixtures";
 
+// DIGIT's MultiSelectDropdown as the tests' stand-in draws it, watched so a test can read its config.
+jest.mock("@egovernments/digit-ui-components", () => {
+  const digit = jest.requireActual("@egovernments/digit-ui-components");
+  return { ...digit, MultiSelectDropdown: jest.fn(digit.MultiSelectDropdown) };
+});
+const { MultiSelectDropdown } = require("@egovernments/digit-ui-components");
+
 const campaigns = [
   campaign(),
   campaign({ id: "c2", disease: "malaria", organisation: "", source: "dhis2", countryKey: "chad" }),
   campaign({ id: "c3", disease: "malaria", organisation: "Org B" }),
 ];
-const NONE = { diseases: [], organisations: [], sources: [] };
+const NONE = { diseases: [], types: [], organisations: [], sources: [] };
+
+// A disease chip is a toggle button (prototype "hcal-chk"): its name is the disease, then the count.
+const chip = (group, name) => within(group).getByRole("button", { name: new RegExp(`^${name}`) });
 
 const show = (props = {}) => {
-  const handlers = { setFilter: jest.fn(), onClearAll: jest.fn(), onCountry: jest.fn(), onClose: jest.fn() };
+  const handlers = { setFilter: jest.fn(), onClearAll: jest.fn(), onCountries: jest.fn(), onClose: jest.fn() };
   render(<FilterPanel campaigns={campaigns} base={campaigns} filters={NONE} filtersOn={0} countries={null} sample={false} {...handlers} {...props} />);
   return handlers;
 };
@@ -19,29 +29,49 @@ describe("FilterPanel", () => {
   it("offers only the diseases the page has, with how many campaigns each, keeping their names as written", () => {
     const { setFilter } = show();
     const group = screen.getByRole("group", { name: "SHCC_DISEASE" });
-    const boxes = within(group).getAllByRole("checkbox");
-    expect(boxes.map((b) => b.closest("label").textContent)).toEqual(["SHCC_ALL_DISEASES", "SHCC_DISEASE_POLIO_SHORT1", "SHCC_DISEASE_MALARIA_SHORT2"]);
-    expect(within(group).getByRole("checkbox", { name: "SHCC_ALL_DISEASES" })).toBeChecked();
-    fireEvent.click(within(group).getByRole("checkbox", { name: "SHCC_DISEASE_MALARIA_SHORT" }));
+    const chips = within(group).getAllByRole("button");
+    // "Polio - 1 campaign", "Malaria - 2 campaigns", as the prototype's chips.
+    expect(chips.map((b) => b.textContent)).toEqual([
+      "SHCC_ALL_DISEASES",
+      "SHCC_DISEASE_POLIO_SHORT - SHCC_N_CAMPAIGNS_ONE",
+      "SHCC_DISEASE_MALARIA_SHORT - SHCC_N_CAMPAIGNS_MANY",
+    ]);
+    expect(chip(group, "SHCC_ALL_DISEASES")).toHaveAttribute("aria-pressed", "true");
+    expect(chip(group, "SHCC_DISEASE_MALARIA_SHORT")).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(chip(group, "SHCC_DISEASE_MALARIA_SHORT"));
     expect(setFilter).toHaveBeenCalledWith("diseases", ["malaria"]);
   });
 
   it("turns a picked disease off, and All diseases clears them", () => {
     const { setFilter } = show({ filters: { ...NONE, diseases: ["malaria", "polio"] }, filtersOn: 2 });
     const group = screen.getByRole("group", { name: "SHCC_DISEASE" });
-    expect(within(group).getByRole("checkbox", { name: "SHCC_DISEASE_MALARIA_SHORT" })).toBeChecked();
-    fireEvent.click(within(group).getByRole("checkbox", { name: "SHCC_DISEASE_MALARIA_SHORT" }));
+    expect(chip(group, "SHCC_DISEASE_MALARIA_SHORT")).toHaveAttribute("aria-pressed", "true");
+    expect(chip(group, "SHCC_ALL_DISEASES")).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(chip(group, "SHCC_DISEASE_MALARIA_SHORT"));
     expect(setFilter).toHaveBeenCalledWith("diseases", ["polio"]);
-    fireEvent.click(within(group).getByRole("checkbox", { name: "SHCC_ALL_DISEASES" }));
+    fireEvent.click(chip(group, "SHCC_ALL_DISEASES"));
     expect(setFilter).toHaveBeenCalledWith("diseases", []);
   });
 
-  it("lists organisations with the unknown one last, and the platforms in use, each with its count", () => {
+  it("lists HCM Console campaigns with no organisation as DIGIT HCM, apart from the unknown ones", () => {
+    const { setFilter } = show({ campaigns: [...campaigns, campaign({ id: "c4", organisation: "", source: "hcm" })] });
+    const orgs = screen.getByRole("group", { name: "SHCC_FILTER_ORGANISATIONS" });
+    expect(within(orgs).getAllByRole("checkbox").map((b) => b.closest("label").textContent)).toEqual([
+      "Org A",
+      "Org B",
+      "SHCC_ORG_DIGIT_HCM",
+      "SHCC_ORG_UNKNOWN",
+    ]);
+    fireEvent.click(within(orgs).getByRole("checkbox", { name: "SHCC_ORG_DIGIT_HCM" }));
+    expect(setFilter).toHaveBeenCalledWith("organisations", ["@digit-hcm"]);
+  });
+
+  it("lists organisations with the unknown one last, and the platforms in use", () => {
     const { setFilter } = show({ filters: { ...NONE, organisations: ["Org B"] } });
     const orgs = screen.getByRole("group", { name: "SHCC_FILTER_ORGANISATIONS" });
-    expect(within(orgs).getAllByRole("checkbox").map((b) => b.closest("label").textContent)).toEqual(["Org A (1)", "Org B (1)", "SHCC_ORG_UNKNOWN (1)"]);
-    expect(within(orgs).getByRole("checkbox", { name: "Org B (1)" })).toBeChecked();
-    fireEvent.click(within(orgs).getByRole("checkbox", { name: "SHCC_ORG_UNKNOWN (1)" }));
+    expect(within(orgs).getAllByRole("checkbox").map((b) => b.closest("label").textContent)).toEqual(["Org A", "Org B", "SHCC_ORG_UNKNOWN"]);
+    expect(within(orgs).getByRole("checkbox", { name: "Org B" })).toBeChecked();
+    fireEvent.click(within(orgs).getByRole("checkbox", { name: "SHCC_ORG_UNKNOWN" }));
     expect(setFilter).toHaveBeenCalledWith("organisations", ["Org B", ""]);
     const sources = screen.getByRole("group", { name: "SHCC_FILTER_SOURCES" });
     expect(within(sources).getAllByRole("checkbox")).toHaveLength(2);
@@ -49,12 +79,22 @@ describe("FilterPanel", () => {
     expect(setFilter).toHaveBeenCalledWith("sources", ["hcm"]);
   });
 
-  it("clears all filters and closes on small screens", () => {
+  it("heads the panel with Filter, clears all filters, and closes on small screens", () => {
     const { onClearAll, onClose } = show({ filtersOn: 1 });
+    expect(screen.getByRole("heading", { level: 2, name: /^SHCC_FILTER/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "SHCC_CLEAR_ALL" })).toHaveAttribute("data-variation", "link");
     fireEvent.click(screen.getByRole("button", { name: "SHCC_CLEAR_ALL" }));
     expect(onClearAll).toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Close filter panel" }));
+    fireEvent.click(screen.getByRole("button", { name: "SHCC_CLOSE_FILTERS" }));
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("keeps a filter's chip row only while something is picked, so no empty row sits under the field", () => {
+    const typeConfig = () => MultiSelectDropdown.mock.calls.filter(([p]) => p.name === "hcal-filter-type").at(-1)[0].config;
+    show();
+    expect(typeConfig()).toEqual(expect.objectContaining({ isDropdownWithChip: false }));
+    show({ filters: { ...NONE, types: ["nOPV2"] }, filtersOn: 1 });
+    expect(typeConfig()).toEqual(expect.objectContaining({ isDropdownWithChip: true, numberOfChips: 3 }));
   });
 
   it("hides Clear all when no filter is on, and notes sample data", () => {
@@ -63,13 +103,33 @@ describe("FilterPanel", () => {
     expect(screen.getByText("SHCC_SAMPLE_NOTE")).toBeInTheDocument();
   });
 
-  it("picks a country on the all-countries page, with each country's count", () => {
-    const { onCountry } = show({ countries: [{ key: "chad", name: "Chad" }, { key: "nigeria", name: "Nigeria" }] });
-    const box = screen.getByRole("combobox", { name: "SHCC_FILTER_COUNTRY" });
-    expect(within(box).getAllByRole("option").map((o) => o.textContent)).toEqual(["", "SHCC_ALL_COUNTRIES", "Chad (1)", "Nigeria (2)"]);
-    fireEvent.change(box, { target: { value: "0" } });
-    expect(onCountry).not.toHaveBeenCalled();
-    fireEvent.change(box, { target: { value: "2" } });
-    expect(onCountry).toHaveBeenCalledWith("nigeria");
+  it("picks countries with the country filter, which shows the page's countries as picked", () => {
+    const countries = [{ key: "chad", name: "Chad" }, { key: "nigeria", name: "Nigeria" }];
+    const { onCountries } = show({ countries, picked: ["nigeria"] });
+    const box = screen.getByRole("group", { name: "SHCC_FILTER_COUNTRY" });
+    expect(within(box).getAllByRole("checkbox").map((b) => b.closest("label").textContent)).toEqual(["Chad", "Nigeria"]);
+    expect(within(box).getByRole("checkbox", { name: "Nigeria" })).toBeChecked();
+    fireEvent.click(within(box).getByRole("checkbox", { name: "Chad" }));
+    expect(onCountries).toHaveBeenCalledWith(["nigeria", "chad"]);
+  });
+
+  it("leaves the country filter out until the countries are known", () => {
+    show({ countries: [] });
+    expect(screen.queryByRole("group", { name: "SHCC_FILTER_COUNTRY" })).not.toBeInTheDocument();
+  });
+
+  it("offers the campaign types of the diseases picked, and drops types that no longer belong", () => {
+    const typed = [
+      campaign({ id: "t1", disease: "polio", intervention: "nOPV2" }),
+      campaign({ id: "t2", disease: "malaria", intervention: "SMC" }),
+    ];
+    const { setFilter } = show({ campaigns: typed, base: typed, filters: { ...NONE, types: ["SMC", "nOPV2"] }, filtersOn: 2 });
+    const types = screen.getByRole("group", { name: "SHCC_FILTER_TYPES" });
+    expect(within(types).getAllByRole("checkbox").map((b) => b.closest("label").textContent)).toEqual(["nOPV2", "SMC"]);
+    fireEvent.click(within(types).getByRole("checkbox", { name: "SMC" }));
+    expect(setFilter).toHaveBeenCalledWith("types", ["nOPV2"]);
+    fireEvent.click(chip(screen.getByRole("group", { name: "SHCC_DISEASE" }), "SHCC_DISEASE_POLIO_SHORT"));
+    expect(setFilter).toHaveBeenCalledWith("diseases", ["polio"]);
+    expect(setFilter).toHaveBeenCalledWith("types", ["nOPV2"]);
   });
 });

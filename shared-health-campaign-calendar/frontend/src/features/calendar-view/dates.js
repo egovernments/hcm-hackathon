@@ -11,9 +11,10 @@ export const mk = (y, m, d) => Math.round(Date.UTC(y, m, d) / DAY_MS);
 /**
  * Day number of a date given as:
  *  - an ISO date "2027-03-01" (a calendar date, no time zone), or
- *  - epoch milliseconds. A whole day is saved as its first or last moment where it was entered, and that is
- *    not always this browser's time zone, so midnight anywhere gives the day that was meant. Any other moment
- *    is the local calendar date in this browser.
+ *  - epoch milliseconds. The calendar's own forms save a day as its midday UTC (dayMs in console/addCampaign.js),
+ *    which is that day. Other systems save a whole day as its first or last moment where it was entered, and
+ *    that is not always this browser's time zone, so midnight anywhere gives the day that was meant. Any other
+ *    moment is the local calendar date in this browser.
  * Returns null for anything else.
  */
 export const toDay = (value) => {
@@ -22,6 +23,8 @@ export const toDay = (value) => {
   }
   const ms = typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value;
   if (typeof ms !== "number" || !Number.isFinite(ms)) return null;
+  // Midday UTC, as the calendar's forms save it. (Midnight at UTC+12 is the same moment; no country on the calendar is there.)
+  if (ms % DAY_MS === 12 * 3_600_000) return Math.floor(ms / DAY_MS);
   const lastMoment = Math.floor(ms / 1000) % 900 === 899;
   const midnight = lastMoment ? (Math.floor(ms / 1000) + 1) * 1000 : ms;
   if (midnight % 900_000 === 0) {
@@ -83,8 +86,15 @@ export const fmtLong = (n, locale) =>
   formatter(locale, { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(fromDay(n));
 
 /** "Mon, 1 Mar 2027", for the Date field. */
-export const fmtField = (n, locale) =>
-  formatter(locale, { weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(fromDay(n));
+export const fmtField = (n, locale) => {
+  // "Wed, 23 Dec 2026" in every English: the browser's own order would give "Wed, 23 Dec, 2026" or "Wed, Dec 23, 2026".
+  const p = Object.fromEntries(
+    formatter(locale, { weekday: "short", day: "numeric", month: "short", year: "numeric" })
+      .formatToParts(fromDay(n))
+      .map((x) => [x.type, x.value]),
+  );
+  return `${p.weekday}, ${p.day} ${p.month} ${p.year}`;
+};
 
 /** "March 2027" */
 export const fmtMonth = (n, locale) => formatter(locale, { month: "long", year: "numeric" }).format(fromDay(n));

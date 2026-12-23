@@ -25,6 +25,7 @@
         "required": [
           "code",
           "name",
+          "labelKey",
           "active"
         ],
         "properties": {
@@ -37,6 +38,11 @@
             "type": "string",
             "minLength": 1,
             "description": "English name, for people (the UI shows labelKey's translation when it has one)."
+          },
+          "labelKey": {
+            "type": "string",
+            "pattern": "^SHCC_[A-Z0-9_]+$",
+            "description": "Localization key of the name shown in the UI."
           },
           "active": {
             "type": "boolean"

@@ -30,6 +30,11 @@ describe("day numbers", () => {
     expect(day("2027-01-31T22:00:00.000Z")).toBe("2027-02-01"); // midnight in Mozambique
   });
 
+  it("reads midday UTC, as the calendar's own forms save a day, as that day", () => {
+    expect(isoOf(toDay(Date.parse("2027-01-10T12:00:00.000Z")))).toBe("2027-01-10");
+    expect(isoOf(toDay(String(Date.parse("2026-12-31T12:00:00.000Z"))))).toBe("2026-12-31");
+  });
+
   it("reads any other moment as the local calendar date", () => {
     expect(toDay(new Date(2027, 2, 1, 10, 7, 3).getTime())).toBe(mk(2027, 2, 1));
   });

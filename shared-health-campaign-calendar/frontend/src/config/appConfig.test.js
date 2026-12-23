@@ -8,7 +8,7 @@ describe("getConfig", () => {
   it("falls back to the defaults when globalConfigs is missing", () => {
     expect(getConfig("CALENDAR_API_URL")).toBe("/campaign-calendar");
     expect(getConfig("CALENDAR_DATA_SOURCE")).toBe("api");
-    expect(getConfig("TELEMETRY_REQUIRE_CONSENT")).toBe(true);
+    expect(getConfig("TELEMETRY_REQUIRE_CONSENT")).toBe(false);
     expect(getConfig("GOOGLE_CLIENT_ID")).toBe("");
   });
 

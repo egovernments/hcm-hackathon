@@ -22,7 +22,7 @@ const campaigns = [
 const READY = { isLoading: false, isError: false, refetch: jest.fn(), sample: false, empty: null };
 
 const show = (props = {}) =>
-  render(<CalendarBoard campaigns={campaigns} status={READY} heading={<h1>Nigeria</h1>} countryName={countryName} onCountry={jest.fn()} {...props} />);
+  render(<CalendarBoard campaigns={campaigns} status={READY} heading={<h1>Nigeria</h1>} countryName={countryName} onCountries={jest.fn()} {...props} />);
 
 const dateField = () => screen.getByRole("button", { name: /SHCC_DATE/ });
 const pickView = (name) => fireEvent.click(screen.getByRole("radio", { name }));
@@ -38,7 +38,7 @@ describe("CalendarBoard", () => {
     show();
     expect(screen.getByRole("heading", { level: 1, name: "Nigeria" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "February 2027" })).toBeInTheDocument();
-    expect(dateField()).toHaveTextContent("Wed, Feb 3, 2027");
+    expect(dateField()).toHaveTextContent("Wed, 3 Feb 2027");
     expect(screen.getByRole("radio", { name: "SHCC_VIEW_MONTH" })).toBeChecked();
     expect(screen.queryByRole("button", { name: "SHCC_BACK_TO_TODAY" })).not.toBeInTheDocument();
     expect(screen.getByText("SHCC_N_CAMPAIGNS_SHOWN_MANY")).toBeInTheDocument();
@@ -63,14 +63,15 @@ describe("CalendarBoard", () => {
     show();
     act(() => key("ArrowRight"));
     expect(screen.getByRole("region", { name: "March 2027" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "SHCC_BACK_TO_TODAY" })).toHaveAttribute("data-variation", "secondary");
     fireEvent.click(screen.getByRole("button", { name: "SHCC_BACK_TO_TODAY" }));
     expect(screen.getByRole("region", { name: "February 2027" })).toBeInTheDocument();
     pickView("SHCC_VIEW_DAY");
     act(() => key("ArrowLeft"));
-    expect(dateField()).toHaveTextContent("Feb 2, 2027");
+    expect(dateField()).toHaveTextContent("Tue, 2 Feb 2027");
     pickView("SHCC_VIEW_WEEK");
     act(() => key("ArrowRight"));
-    expect(dateField()).toHaveTextContent("Feb 9, 2027");
+    expect(dateField()).toHaveTextContent("Tue, 9 Feb 2027");
     pickView("SHCC_VIEW_YEAR");
     act(() => key("ArrowRight"));
     expect(screen.getByRole("heading", { level: 2, name: "2028" })).toBeInTheDocument();
@@ -85,7 +86,7 @@ describe("CalendarBoard", () => {
     const pop = screen.getByRole("dialog", { name: "SHCC_PICK_A_DATE" });
     fireEvent.click(within(pop).getByRole("button", { name: "10 February 2027" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(dateField()).toHaveTextContent("Feb 10, 2027");
+    expect(dateField()).toHaveTextContent("Wed, 10 Feb 2027");
     expect(dateField()).toHaveFocus();
     fireEvent.click(dateField());
     act(() => key("Escape"));
@@ -100,27 +101,40 @@ describe("CalendarBoard", () => {
   it("filters by disease, organisation and platform, says when nothing matches, and clears the filters", () => {
     show();
     const group = screen.getByRole("group", { name: "SHCC_DISEASE" });
-    fireEvent.click(within(group).getByRole("checkbox", { name: "SHCC_DISEASE_MALARIA_SHORT" }));
+    fireEvent.click(within(group).getByRole("button", { name: /^SHCC_DISEASE_MALARIA_SHORT/ }));
     expect(track).toHaveBeenCalledWith(EVENTS.FILTER_APPLIED, { filter_type: "disease", filter_value: "malaria" });
     expect(screen.getByRole("button", { name: "SHCC_FILTER_N" })).toBeInTheDocument();
     fireEvent.click(within(screen.getByRole("group", { name: "SHCC_FILTER_SOURCES" })).getAllByRole("checkbox")[0]);
     expect(track).toHaveBeenCalledWith(EVENTS.FILTER_APPLIED, { filter_type: "source", filter_value: "hcm" });
-    fireEvent.click(screen.getByRole("checkbox", { name: "Org A (1)" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Org A" }));
     expect(track).toHaveBeenCalledWith(EVENTS.FILTER_APPLIED, { filter_type: "organisation" });
-    expect(screen.getByText("SHCC_NO_MATCH")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "SHCC_NO_MATCH" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "SHCC_CLEAR_FILTERS" }));
     expect(screen.queryByText("SHCC_NO_MATCH")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "SHCC_FILTER" })).toBeInTheDocument();
+  });
+
+  it("filters by campaign type, which follows the diseases picked", () => {
+    show();
+    const types = () => screen.getByRole("group", { name: "SHCC_FILTER_TYPES" });
+    expect(within(types()).getAllByRole("checkbox").map((b) => b.closest("label").textContent)).toEqual(["nOPV2", "SMC round"]);
+    fireEvent.click(within(types()).getByRole("checkbox", { name: "SMC round" }));
+    expect(track).toHaveBeenCalledWith(EVENTS.FILTER_APPLIED, { filter_type: "campaign_type", filter_value: "SMC round" });
+    expect(screen.queryAllByRole("button", { name: /^nOPV2, Nigeria/ })).toHaveLength(0);
+    // Polio has no SMC round: picking it drops the type.
+    fireEvent.click(within(screen.getByRole("group", { name: "SHCC_DISEASE" })).getByRole("button", { name: /^SHCC_DISEASE_POLIO_SHORT/ }));
+    expect(within(types()).getAllByRole("checkbox").map((b) => b.closest("label").textContent)).toEqual(["nOPV2"]);
+    expect(screen.getAllByRole("button", { name: /^nOPV2, Nigeria/ }).length).toBeGreaterThan(0);
   });
 
   it("shows loading, failure with a retry, and an empty page above the dates", () => {
     const refetch = jest.fn();
     const { rerender } = show({ status: { ...READY, isLoading: true } });
     expect(screen.getByRole("status")).toHaveTextContent("SHCC_LOADING_CAMPAIGNS");
-    rerender(<CalendarBoard campaigns={[]} status={{ ...READY, isError: true, refetch }} heading={null} countryName={countryName} onCountry={jest.fn()} />);
+    rerender(<CalendarBoard campaigns={[]} status={{ ...READY, isError: true, refetch }} heading={null} countryName={countryName} onCountries={jest.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "SHCC_TRY_AGAIN" }));
     expect(refetch).toHaveBeenCalled();
-    rerender(<CalendarBoard campaigns={[]} status={{ ...READY, empty: "SHCC_NONE_IN_COUNTRY" }} heading={null} countryName={countryName} onCountry={jest.fn()} />);
+    rerender(<CalendarBoard campaigns={[]} status={{ ...READY, empty: "SHCC_NONE_IN_COUNTRY" }} heading={null} countryName={countryName} onCountries={jest.fn()} />);
     expect(screen.getByText("SHCC_NONE_IN_COUNTRY")).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "February 2027" })).toBeInTheDocument();
   });
@@ -146,9 +160,9 @@ describe("CalendarBoard", () => {
 
   it("opens the campaign the address names once the list arrives, at its dates", () => {
     const { rerender } = show({ campaigns: [], openId: "c2" });
-    rerender(<CalendarBoard campaigns={campaigns} status={READY} heading={null} countryName={countryName} onCountry={jest.fn()} openId="c2" />);
+    rerender(<CalendarBoard campaigns={campaigns} status={READY} heading={null} countryName={countryName} onCountries={jest.fn()} openId="c2" />);
     expect(screen.getByRole("dialog", { name: "SMC round" })).toBeInTheDocument();
-    expect(dateField()).toHaveTextContent("Feb 15, 2027");
+    expect(dateField()).toHaveTextContent("Mon, 15 Feb 2027");
     fireEvent.click(screen.getByRole("button", { name: "SHCC_CLOSE" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
@@ -161,8 +175,8 @@ describe("CalendarBoard", () => {
     fireEvent.click(screen.getAllByRole("button", { name: /^nOPV2, Nigeria/ })[0]);
     fireEvent.click(screen.getByText("SHCC_ADD_TO_CALENDAR"));
     fireEvent.click(screen.getByRole("option", { name: /SHCC_ICS_FILE/ }));
-    expect(screen.getByText("SHCC_ICS_DONE")).toBeInTheDocument();
-    act(() => jest.advanceTimersByTime(3300));
+    expect(screen.getByRole("status")).toHaveTextContent("SHCC_ICS_DONE");
+    act(() => jest.advanceTimersByTime(4100));
     expect(screen.queryByText("SHCC_ICS_DONE")).not.toBeInTheDocument();
     jest.useRealTimers();
   });
@@ -171,14 +185,16 @@ describe("CalendarBoard", () => {
     show();
     const toggle = screen.getByRole("button", { name: "SHCC_FILTER" });
     const board = toggle.closest(".hcal");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(toggle);
     expect(board).toHaveClass("is-filters");
-    expect(screen.getByRole("button", { name: "Close filter panel" })).toHaveFocus();
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "SHCC_CLOSE_FILTERS" })).toHaveFocus();
     act(() => key("Escape"));
     expect(board).not.toHaveClass("is-filters");
     expect(toggle).toHaveFocus();
     fireEvent.click(toggle);
-    fireEvent.click(screen.getByRole("button", { name: "Close filter panel" }));
+    fireEvent.click(screen.getByRole("button", { name: "SHCC_CLOSE_FILTERS" }));
     expect(board).not.toHaveClass("is-filters");
   });
 

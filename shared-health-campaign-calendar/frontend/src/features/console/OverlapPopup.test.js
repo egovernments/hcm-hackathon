@@ -1,0 +1,200 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import OverlapPopup, { headingOf } from "./OverlapPopup";
+import { typeOf } from "./addCampaign";
+
+const day = (d) => Date.UTC(2099, 2, d, 12);
+const result = (over = {}) => ({
+  clashId: "k1",
+  matchScore: 70,
+  sharedBoundaryCount: 2,
+  sharedBoundaries: ["North", "South"],
+  match: { sharedDays: 3, suggestion: ["Talk to the other team."] },
+  otherCampaign: {
+    id: "o1",
+    campaignName: "Other round",
+    projectType: "POLIO",
+    organisationName: "Another Org",
+    status: "CONFIRMED",
+    startDate: day(3),
+    endDate: day(8),
+  },
+  ...over,
+});
+const MINE = {
+  name: "Polio",
+  disease: "POLIO",
+  type: "POLIO",
+  start: "2099-03-01",
+  end: "2099-03-05",
+  boundaries: 4,
+  country: "Nigeria",
+};
+const onEdit = jest.fn();
+const onPublish = jest.fn();
+const open = (results, mine = MINE) =>
+  render(
+    <OverlapPopup
+      results={results}
+      mine={mine}
+      onEdit={onEdit}
+      onPublish={onPublish}
+    />,
+  );
+const bodyRows = () =>
+  within(screen.getByRole("table")).getAllByRole("row").slice(1);
+
+describe("headingOf", () => {
+  it("says a campaign may already be there from 95%, else how many run at the same time", () => {
+    expect(headingOf([result({ matchScore: 96 })])).toEqual([
+      "SHCC_AC_OV_TITLE_TWICE",
+    ]);
+    expect(headingOf([result(), result()])).toEqual([
+      "SHCC_AC_OV_TITLE_SEVERAL",
+      { count: 2 },
+    ]);
+    expect(headingOf([result()])).toEqual(["SHCC_AC_OV_TITLE_SINGLE"]);
+  });
+});
+
+describe("OverlapPopup", () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it("compares the two campaigns side by side, with a result for each row", () => {
+    open([result()]);
+    const dialog = screen.getByRole("alertdialog", {
+      name: "SHCC_AC_OV_TITLE_SINGLE",
+    });
+    expect(dialog).toHaveFocus();
+    expect(
+      within(dialog).getByText("SHCC_AC_OV_LEAD_SHARED"),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText("SHCC_AC_OV_MATCH")).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("table"))
+        .getAllByRole("columnheader")
+        .map((h) => h.textContent),
+    ).toEqual([
+      "SHCC_AC_OV_DETAIL",
+      "SHCC_AC_OV_YOURS",
+      "SHCC_AC_OV_THEIRS",
+      "SHCC_AC_OV_RESULT",
+    ]);
+    const rows = bodyRows();
+    expect(rows.map((r) => r.querySelector("th").textContent)).toEqual([
+      "SHCC_AC_OV_CAMPAIGN",
+      "SHCC_AC_OV_DISEASE",
+      "SHCC_AC_OV_DATES",
+      "SHCC_AC_OV_BOUNDARIES",
+    ]);
+    // Same type and disease match; some days and some boundaries are the same.
+    expect(rows.map((r) => r.className)).toEqual([
+      "ma-r-same",
+      "ma-r-same",
+      "ma-r-part",
+      "ma-r-part",
+    ]);
+    expect(
+      within(rows[0]).getByText("SHCC_AC_OV_MATCH_TAG"),
+    ).toBeInTheDocument();
+    expect(
+      within(rows[2]).getByText("SHCC_AC_OV_DAYS_SAME_MANY"),
+    ).toBeInTheDocument();
+    expect(
+      within(rows[3]).getByText("SHCC_AC_N_BOUNDARIES_MANY"),
+    ).toBeInTheDocument();
+    expect(
+      within(rows[3]).getByText("SHCC_AC_OV_BOUNDARIES_SAME_MANY"),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText("SHCC_AC_OV_TODO")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("Talk to the other team."),
+    ).toBeInTheDocument();
+  });
+
+  it("leaves out the match and suggestions when no boundary is shared", () => {
+    open([
+      result({
+        sharedBoundaryCount: 0,
+        sharedBoundaries: [],
+        match: { sharedAreas: 0, suggestion: ["x"] },
+      }),
+    ]);
+    expect(screen.getByText("SHCC_AC_OV_LEAD")).toBeInTheDocument();
+    expect(screen.queryByText("SHCC_AC_OV_MATCH")).toBeNull();
+    expect(screen.queryByText("SHCC_AC_OV_TODO")).toBeNull();
+    expect(screen.getByText("SHCC_AC_OV_NONE_IN_COMMON")).toBeInTheDocument();
+    expect(bodyRows()[3]).toHaveClass("ma-r-diff");
+    expect(
+      within(bodyRows()[3]).getByText("SHCC_AC_OV_DIFFERENT_TAG"),
+    ).toBeInTheDocument();
+  });
+
+  it("asks the partner to check with the other team when it may be the same campaign", () => {
+    open([result({ matchScore: 97 })]);
+    expect(
+      screen.getByRole("alertdialog", { name: "SHCC_AC_OV_TITLE_TWICE" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("SHCC_AC_OV_LEAD_TWICE")).toBeInTheDocument();
+    expect(screen.getByText("SHCC_AC_OV_TWICE_CHECK")).toBeInTheDocument();
+    expect(screen.getByText("SHCC_AC_OV_TWICE_BACK")).toBeInTheDocument();
+  });
+
+  it("switches between several campaigns", () => {
+    open([
+      result(),
+      result({
+        clashId: "k2",
+        otherCampaign: {
+          id: "o2",
+          projectType: "SMC",
+          organisationName: "Third Org",
+        },
+      }),
+    ]);
+    expect(
+      screen.getByRole("alertdialog", { name: "SHCC_AC_OV_TITLE_SEVERAL" }),
+    ).toBeInTheDocument();
+    const pick = screen.getByRole("group", { name: "SHCC_AC_OV_PICK" });
+    const [first, second] = within(pick).getAllByRole("radio");
+    expect(first).toBeChecked();
+    fireEvent.click(second);
+    expect(second).toBeChecked();
+    // The table now shows the second campaign: another type, so the Campaign row differs.
+    expect(bodyRows()[0]).toHaveTextContent(typeOf("SMC").name);
+    expect(bodyRows()[0]).toHaveClass("ma-r-diff");
+  });
+
+  it("shows the other campaign in a popup of its own, where you can still add yours", () => {
+    open([result()]);
+    fireEvent.click(
+      screen.getByRole("button", { name: "SHCC_AC_OV_VIEW_THEIRS" }),
+    );
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    // DIGIT's PopUp has no dialog role of its own (the stand-in does): our content carries it.
+    const side = screen
+      .getAllByRole("dialog", { name: "SHCC_AC_OV_THEIR_CAMPAIGN" })
+      .find((el) => el.classList.contains("ma"));
+    expect(side).toBeTruthy();
+    expect(within(side).getByText("Another Org")).toBeInTheDocument();
+    expect(screen.getByText("North, South")).toBeInTheDocument();
+    expect(screen.getByText("SHCC_AC_STAGE_CONFIRMED")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "SHCC_AC_OV_VIEW_THEIRS" }),
+    ).toBeNull();
+    // No message step: the service cannot send one.
+    expect(screen.queryByRole("button", { name: /MESSAGE/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "SHCC_AC_ADD_ANYWAY" }));
+    expect(onPublish).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "close" }));
+    expect(onEdit).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes to go back and edit, or adds the campaign anyway", () => {
+    open([result()]);
+    fireEvent.click(screen.getByRole("button", { name: "SHCC_AC_OV_CLOSE" }));
+    expect(onEdit).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "SHCC_AC_ADD_ANYWAY" }));
+    expect(onPublish).toHaveBeenCalledTimes(1);
+  });
+});

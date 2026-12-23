@@ -7,18 +7,6 @@
 .pl{ min-height: 100vh; background: #fff; }
 .pl h1:focus, .pl h2:focus{ outline: none; }
 
-/* DIGIT buttons at Studio size (prototype): 32px tall, 14px bold label, 16px icon, label centred */
-.pl .digit-button-primary.medium h2, .pl .digit-button-secondary.medium h2{ font-size: 14px !important; font-weight: 700; line-height: 1.14; height: auto; }
-.pl .digit-button-primary.medium svg, .pl .digit-button-secondary.medium svg{ width: 16px; height: 16px; }
-.pl .digit-button-secondary.medium, .pl .digit-button-primary.medium{ padding: 0 16px; border-radius: 4px; }
-.pl .digit-button-link h2{ font-size: 14px !important; }
-.pl .digit-button-primary, .pl .digit-button-secondary{ align-items: center; }
-.pl .digit-button-primary .icon-label-container, .pl .digit-button-secondary .icon-label-container{ display: flex; align-items: center; gap: 8px; height: 100%; }
-/* line-height 1.3, not the prototype's 1: DIGIT hides the label's overflow, and at 1 it cuts off the tails of g, p and y. */
-.pl .digit-button-primary h2, .pl .digit-button-secondary h2{ margin: 0 !important; height: auto !important; line-height: 1.3 !important; }
-.pl .digit-button-primary h2{ color: #fff !important; }
-.pl .digit-button-secondary h2{ color: #c84c0e !important; }
-.pl .digit-button-link{ min-height: 24px; }
 .pl-skip{ position: absolute; left: 16px; top: -60px; z-index: 100; padding: 10px 16px; border-radius: 4px; background: #0b4b66; color: #fff !important; font-weight: 500; }
 .pl-skip:focus{ top: 12px; }
 
@@ -26,15 +14,6 @@
 .pl-top{ position: sticky; top: 0; z-index: 40; display: flex; align-items: center; justify-content: space-between; gap: 24px; height: 64px; padding: 0 32px; background: #fff; border-bottom: 1px solid #d6d5d4; }
 .pl-top .hcal-brand{ min-width: 0; }
 .pl-top-right{ display: flex; align-items: center; gap: 12px; }
-.pl-top-country{ width: 260px; }
-/* "Add Campaign to Calendar": a small DIGIT primary button, 32px high like the prototype's. */
-.pl .pl-login.digit-button-primary{ width: auto; height: 32px; padding: 0 12px; gap: 4px; white-space: nowrap; }
-.pl .pl-login h2{ font-size: 14px !important; }
-
-/* DIGIT dropdowns: no stray margin; one focus ring on the whole field */
-.pl .digit-dropdown-select-wrap, .pl .digit-dropdown-employee-select-wrap{ margin-bottom: 0 !important; }
-.pl .digit-dropdown-select input, .pl .digit-dropdown-select-active input{ box-shadow: none !important; outline: none !important; border: 0 !important; }
-.pl .digit-dropdown-select:focus-within, .pl .digit-dropdown-select-active{ border-color: #c84c0e !important; box-shadow: 0 0 0 1px #c84c0e !important; }
 
 /* ---------------- home: text panel left, globe right ---------------- */
 .pl-home{ display: grid; grid-template-columns: minmax(440px, 1fr) minmax(0, 1fr); height: calc(100vh - 64px); min-height: 560px; }
@@ -45,8 +24,6 @@
 .pl-find{ margin-top: 24px; padding: 20px; border: 1px solid #d6d5d4; border-radius: 8px; background: #fff; box-shadow: 0 8px 24px rgba(11, 75, 102, .08); }
 .pl-label{ display: block; margin-bottom: 6px; font-size: 16px; font-weight: 500; color: #363636; }
 .pl .pl-find-hint{ margin: 4px 0 12px; font: 400 14px/1.37 "Roboto", sans-serif; color: #505a5f; }
-.pl .pl-find .digit-dropdown-employee-select-wrap, .pl .pl-find .digit-dropdown-select{ width: 100%; max-width: none; }
-.pl-find .digit-dropdown-select{ height: 40px; }
 .pl .pl-find-note{ margin: 10px 0 0; font-size: 14px; line-height: 1.37; color: #505a5f; }
 .pl .pl-find-note.is-error{ color: #b91900; }
 
@@ -94,9 +71,8 @@
 .hcal--embedded{ min-height: 0; }
 .hcal--embedded .hcal-shell{ background: #f5f5f5; }
 .hcal--embedded .hcal-main{ padding: 24px 32px 32px; }
-.pl-back-link{ display: inline-flex; align-items: center; gap: 4px; height: 32px; margin: 0 0 8px; font: 500 16px "Roboto", sans-serif; color: #c84c0e; text-decoration: none; }
-.pl-back-link:hover{ text-decoration: underline; text-underline-offset: 3px; }
-.pl-back-link:focus-visible{ outline: 2px solid #0b4b66; outline-offset: 2px; }
+/* "Back" is a DIGIT link Button in its own look; this only places it. */
+.pl-back{ display: flex; align-items: center; min-height: 32px; margin: 0 0 8px; }
 .pl .pl-country-bar{ display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
 .pl .pl-country-bar h1{ margin: 0; font: 700 32px/1.14 "Roboto", sans-serif; color: #0b4b66; }
 .pl-stats{ display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
@@ -127,12 +103,11 @@
 /* the calendar card: date row, then the view */
 .hcal--embedded .hcal-panel{ margin-top: 20px; background: #fff; border: 1px solid #d6d5d4; border-radius: 8px; overflow: visible; }
 .hcal--embedded .hcal-panel > .hcal-view{ border-radius: 0 0 8px 8px; overflow: hidden; }
-.hcal--embedded .hcal-panel .hcal-bar{ display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin: 0; padding: 12px 20px; border-bottom: 1px solid #d6d5d4; }
+.hcal--embedded .hcal-panel .hcal-bar{ display: flex; align-items: center; justify-content: space-between; flex-wrap: nowrap; gap: 12px; margin: 0; padding: 12px 20px; border-bottom: 1px solid #d6d5d4; }
 .hcal--embedded .hcal-panel .hcal-view{ border: 0; border-radius: 0; }
 .hcal--embedded .hcal-panel .hcal-mg, .hcal--embedded .hcal-panel .hcal-wd{ border: 0; border-radius: 0; }
-.hcal--embedded .hcal-panel .hcal-notice{ margin: 12px 20px 0; }
 
-.hcal-pick{ display: flex; align-items: flex-end; gap: 12px; }
+.hcal-pick{ display: flex; align-items: flex-end; gap: 16px; }
 .hcal-datebox{ position: relative; display: inline-flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .hcal-datefield-label{ font: 400 16px/1.37 "Roboto", sans-serif; color: #363636; }
 .pl .hcal-datefield{ display: inline-flex; align-items: center; justify-content: space-between; gap: 16px; width: 240px; height: 40px; padding: 0 12px; border: 1px solid #505a5f; border-radius: 0; background: #fff; font: 400 16px "Roboto", sans-serif; color: #363636; cursor: pointer; }
@@ -140,9 +115,8 @@
 .pl .hcal-datefield:hover{ border-color: #0b4b66; }
 .pl .hcal-datefield[aria-expanded="true"]{ border-color: #c84c0e; box-shadow: inset 0 0 0 1px #c84c0e; }
 .pl .hcal-datefield:focus-visible{ outline: 2px solid #0b4b66; outline-offset: 2px; }
-.pl .hcal-nav-today{ display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px; border: 1px solid #c84c0e; border-radius: 4px; background: #fff; font: 700 14px "Roboto", sans-serif; color: #c84c0e; cursor: pointer; }
-.pl .hcal-nav-today:hover{ background: #fbeee8; }
-.pl .hcal-nav-today:focus-visible{ outline: 2px solid #0b4b66; outline-offset: 2px; }
+/* "Back to today": a DIGIT Button; only its wrapper is placed. */
+.pl .hcal-nav-today{ display: inline-flex; margin-left: 12px; }
 
 /* date picker under the field: rounded-square days on a soft inner card */
 .hcal-datebox .hcal-pick-pop{ position: absolute; z-index: 40; top: calc(100% + 8px); left: 0; width: 320px; padding: 16px; background: #fff; border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .18), 0 0 0 1px #d6d5d4; box-sizing: border-box; }
@@ -165,16 +139,8 @@
 .pl .hcal-dp-cell.is-sel i{ background: #fff; }
 .pl .hcal-dp-label:focus-visible, .pl .hcal-dp-arrow:focus-visible, .pl .hcal-dp-cell:focus-visible{ outline: 2px solid #0b4b66; outline-offset: 2px; }
 
-/* DIGIT Toggle (Day / Week / Month / Year): radios kept reachable, 40px tall */
+/* DIGIT Toggle (Day / Week / Month / Year) in its own look, at the right of the date row */
 .hcal--embedded .hcal-viewtoggle{ margin-left: auto; }
-.hcal-viewtoggle .digit-toggle-toolbar{ height: 40px; }
-.hcal-viewtoggle .digit-toggle-btn-wrap{ position: relative; height: 40px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
-.hcal-viewtoggle .digit-toggle-input{ display: block !important; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.hcal-viewtoggle .digit-toggle-btn-wrap:not(.checked) .digit-toggle-label{ color: #505a5f !important; }
-.hcal-viewtoggle .digit-toggle-btn-wrap:not(.checked):hover{ background: #fbeee8; }
-.hcal-viewtoggle .digit-toggle-btn-wrap:has(.digit-toggle-input:focus-visible){ outline: 2px solid #0b4b66; outline-offset: 2px; z-index: 1; }
-.hcal-viewtoggle .digit-toggle-label{ font: 500 14px "Roboto", sans-serif; }
-.hcal-viewtoggle .checked .digit-toggle-label{ font-weight: 700; }
 
 /* month header row: orange tint; the picked date outlined in month and week */
 .hcal--embedded .hcal-mg-head{ background: #fbeee8; border-bottom-color: #f1c4ac; }
@@ -194,7 +160,8 @@
 /* day: one column of cards; the next campaign as a link */
 .hcal .hcal-day{ grid-template-columns: minmax(0, 1fr); }
 .hcal--embedded .hcal-day-empty p{ margin: 0 0 4px; font-size: 16px; color: #505a5f; }
-.pl .hcal-next-link{ font: inherit; font-weight: 700; color: #c84c0e; text-decoration: underline; text-underline-offset: 3px; }
+/* The next day with a campaign: a DIGIT link Button inside the sentence; only its wrapper is placed. */
+.pl .hcal-next-link{ display: inline-flex; vertical-align: middle; }
 
 /* day and week card: organisation and status on top, then the kind, then one plain line */
 .hcal .hcal-ic{
@@ -213,7 +180,7 @@
 
 /* details panel: top (title, status, actions), then same-style section cards */
 .hcal-dx-top{ padding-bottom: 20px; border-bottom: 1px solid var(--line); }
-.hcal .hcal-dx-top h2{ margin: 4px 0 10px; font: 700 24px/1.14 "Roboto", sans-serif; color: #0b4b66; }
+.hcal .hcal-dx-top > h2{ margin: 4px 0 10px; font: 700 24px/1.14 "Roboto", sans-serif; color: #0b4b66; }
 .hcal-dx-top .hcal-dt-tags{ display: flex; flex-wrap: wrap; justify-content: flex-start; align-items: center; gap: 8px; max-width: none; margin: 0 0 16px; }
 .hcal-dx-count{ display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 12px; background: var(--soft); font-size: 13px; font-weight: 500; color: var(--text); }
 .hcal-dt-actions{ margin-top: 0; }
@@ -228,10 +195,8 @@
 .hcal-dx-rows dt{ font-size: 14px; color: var(--muted); }
 .hcal-dx-rows dd{ margin: 0; font-size: 14px; font-weight: 500; color: var(--text); }
 .hcal-dx-run, .hcal-dx-src{ display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.hcal-dx-dl, .hcal-dx-src .hcal-link{ display: inline-flex; align-items: center; gap: 6px; min-height: 24px; }
+.hcal-dx-src .hcal-link{ display: inline-flex; align-items: center; gap: 6px; min-height: 24px; }
 /* timing tag ("In 33 days", "Ongoing"): light orange with dark blue text */
-
-.hcal-toast{ border-radius: 4px; background: #00703c; font: 400 16px/1.37 "Roboto", sans-serif; }
 
 /* ---------------- tablet and mobile ---------------- */
 .hcal-filter-toggle{ display: none; }
@@ -261,8 +226,6 @@
   .pl-stats li{ height: 26px; font-size: 13px; }
   .hcal--embedded .hcal-panel .hcal-bar{ flex-wrap: wrap; padding: 12px; }
   .hcal-pick{ flex-wrap: wrap; row-gap: 8px; }
-  .hcal-viewtoggle, .hcal-viewtoggle .digit-toggle-toolbar{ width: 100%; }
-  .hcal-viewtoggle .toggle-option-container, .hcal-viewtoggle .digit-toggle-btn-wrap{ width: auto !important; max-width: none !important; flex: 1; }
   .hcal--embedded .hcal-panel .hcal-view{ overflow-x: auto; }
   .hcal--embedded .hcal-mg{ min-width: 760px; }
   .hcal--embedded .hcal-wd-row{ grid-template-columns: 64px 1fr; }
@@ -271,7 +234,7 @@
 }
 @media (max-width: 560px) {
   .pl-top-country{ width: 140px; }
-  .pl .pl-login.digit-button-primary{ min-width: max-content !important; flex-shrink: 0; padding: 0 10px; }
+  .pl-top-right > :last-child{ flex-shrink: 0; }
   .pl .hcal-datefield{ width: 100%; }
 }
 .pl .hcal-filter-toggle:focus-visible { outline: 2px solid #0b4b66; outline-offset: 2px; }
@@ -280,74 +243,79 @@
   .hcal--embedded .hcal-side, .pl .hcal-dp-label svg{ transition: none; }
 }
 
-/* ---------- DIGIT UI components in the planner layout ----------
-   The components bring their own look (digit-ui-components-css). These rules only fit them into the
-   prototype's layout: widths, spacing, and the few colours the calendar gives meaning to. */
+/* ---------- the prototype's own elements (no DIGIT component is restyled here) ---------- */
 
-/* Filter panel: the FilterCard fills the side column instead of floating as a card of its own. */
-.hcal-side .filter-card { width: 100%; max-width: none; height: auto; max-height: none; box-shadow: none; border: 0; padding: 0; background: transparent; }
-.hcal-side .filter-card .content-container { max-height: none; overflow: visible; padding: 0; }
-.hcal-side .filter-card .filter-header { padding: 0 0 12px; }
-.hcal-side .digit-multiselectdropdown-wrap { width: 100%; }
+/* Filter panel (planner.css "hcal--embedded"): 320px wide; the "Filter" heading and each section with a
+   full-width divider; "Clear all" at the heading's right; the close button only on small screens. */
+@media (min-width: 1001px) { .pl .hcal--embedded .hcal-shell { grid-template-columns: 320px minmax(0, 1fr); } }
+.pl .hcal-filter-h { display: flex; align-items: center; gap: 8px; margin: 0; padding: 16px 20px; border-bottom: 1px solid #d6d5d4; font: 700 20px/1.14 "Roboto", sans-serif; color: #0b4b66; }
+.pl .hcal-filter-h svg { color: #c84c0e; }
+.pl .hcal-filter-h .hcal-filter-clear { display: inline-flex; margin-left: auto; }
+.pl .hcal-filter-close { display: none; place-items: center; width: 40px; height: 40px; margin-left: 4px; border: 0; border-radius: 4px; background: none; color: #505a5f; cursor: pointer; }
+.pl .hcal-filter-toggle:focus-visible, .pl .hcal-filter-close:focus-visible { outline: 2px solid #0b4b66; outline-offset: 2px; }
+.hcal--embedded .hcal-side-sec { margin: 0; padding: 16px 20px 20px; border-bottom: 1px solid #d6d5d4; }
+/* Disease chips: name and count wrap together as text, left aligned (prototype "hcal-chk-t"). */
+.pl .hcal-chk-t { min-width: 0; text-align: left; line-height: 1.35; }
+.pl .hcal-chipset .hcal-chk-t .hcal-chk-n { margin-left: 0; font-size: inherit; color: inherit; }
 @media (min-width: 901px) {
-  /* The panel is always shown on wide screens: closing it only means something on small ones. */
-  .hcal-side .filter-card .close-icon { display: none; }
+  .hcal--embedded .hcal-side { position: sticky; }
+  .pl .hcal-filter-h { position: sticky; top: 0; z-index: 3; background: #fff; }
+}
+@media (max-width: 900px) {
+  .pl .hcal-filter-close { display: grid; margin-left: auto; }
+  .pl .hcal-filter-clear + .hcal-filter-close { margin-left: 4px; }
 }
 
-/* Disease filter: DIGIT CheckBox with the label drawn beside it, as a row of chips. */
-.hcal-chk { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 6px; border: 1px solid #d6d5d4; border-radius: 999px; cursor: pointer; font-size: 14px; }
-.hcal-chk.is-on { border-color: #c84c0e; background: #fbeee8; }
-.hcal-chk .digit-checkbox-container { margin: 0; }
+/* Notices above the dates (loading, error, nothing shared): DIGIT Loader and AlertCard, placed here. */
+.hcal--embedded .hcal-panel .hcal-notice { margin: 12px 20px 0; }
 
-/* Back to today, retry and similar text buttons sit inline, not full width. */
-.hcal-nav-today.digit-button-teritiary,
-.hcal-notice .digit-button-primary,
-.hcal-notice .digit-button-secondary { width: auto; }
-.hcal-filter-toggle .digit-button-secondary { width: auto; }
+/* No campaign matches the filters (cal.css "hcal-empty"), in place of the view. */
+.hcal-empty { padding: 80px 24px; text-align: center; }
+.hcal .hcal-empty h2 { font: 700 20px "Roboto", sans-serif; color: #363636; }
+.hcal-empty p { margin: 6px 0 16px; color: var(--muted); }
 
-/* Notices above the dates: the AlertCard or Loader keeps the page's width. */
-.hcal-notice.digit-infobanner-wrap { max-width: none; margin: 0 0 12px; }
-.hcal-notice.digit-loader-new,
-.hcal-notice .digit-loader-new { position: static; height: auto; background: none; }
+/* The prototype's plain buttons (cal.css "hcal-btn"). */
+.hcal-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 16px; border: 1px solid transparent; border-radius: 6px; font: 500 15px "Roboto", sans-serif; white-space: nowrap; cursor: pointer; transition: background .15s, border-color .15s; }
+.hcal .hcal-btn--primary { background: #c84c0e; color: #fff; }
+.hcal .hcal-btn--primary:hover { background: #a33e0b; }
+.hcal .hcal-btn--primary:disabled { opacity: .6; cursor: default; }
+.hcal .hcal-btn--ghost { height: 36px; background: #fff; border-color: #d6d5d4; font-size: 14px; color: #363636; }
+.hcal .hcal-btn--ghost:hover { background: var(--soft); }
 
-/* Campaign cards in the day and week views: a DIGIT Card with the disease colour on its left edge. */
-.hcal-ic.digit-card-component { margin: 0; padding: 10px 12px; border-left: 4px solid var(--c); text-align: left; cursor: pointer; }
-.hcal-ic.digit-card-component:focus-visible { outline: 2px solid #c84c0e; outline-offset: 2px; }
-.hcal-ic-tag.digit-tag-wrapper { margin-left: auto; }
+/* Card status pills in the day and week views (cal.css "hcal-mcard-st"): a pulsing dot while live. */
+.hcal-ic-tag { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+.hcal-ic-tag.is-planned { background: #fdf3e3; color: #8a4f00; }
+.hcal-ic-tag.is-confirmed { background: #e6eef5; color: #234f72; }
+.hcal-ic-tag.is-live { background: #e4f2ea; color: #00703c; }
+.hcal-ic-tag.is-live i { width: 7px; height: 7px; border-radius: 50%; background: #00703c; animation: hcal-pulse 1.6s infinite; }
+.hcal-ic-tag.is-done { background: #eef0f1; color: #4b5154; }
+@media (prefers-reduced-motion: reduce) { .hcal-ic-tag.is-live i { animation: none; } }
 
-/* Status and platform tags: small, and on one line. */
-.hcal-status.digit-tag-wrapper,
-.hcal-src.digit-tag-wrapper { display: inline-flex; width: auto; white-space: nowrap; }
+/* Status and platform pills stay on one line. */
+.hcal-status, .hcal-src { white-space: nowrap; }
 
-/* Details panel: close button in the corner, rows of "About this campaign" without the card frame. */
-.hcal-details-head .digit-button-teritiary { width: auto; min-width: 0; padding: 4px; }
-.hcal-dt-actions .digit-button-secondary,
-.hcal-dt-actions .digit-action-button-wrapper { width: auto; }
-.hcal-dx-rows.digit-view-card { margin: 0; padding: 0; box-shadow: none; border: 0; background: transparent; }
-.hcal-dx-rows .digit-viewcard-field-pair { padding: 8px 0; }
-.hcal-dx-dl.digit-button-link { width: auto; padding: 0; }
-.hcal-follow .digit-text-input-field { width: 100%; }
-.hcal-follow-row .digit-button-primary,
-.hcal-follow-row .digit-button-teritiary { width: auto; }
-.hcal-reported .digit-timeline-item { padding-left: 0; }
+/* Details panel: actions under the tags; "What happens during the campaign" as the prototype's dotted list. */
+.hcal .hcal-dx-top .hcal-dt-actions { margin-top: 18px; }
+.hcal-rounds-dot { position: relative; z-index: 1; width: 14px; height: 14px; border-radius: 50%; border: 3px solid var(--c); background: #fff; }
+.hcal-reported > li.is-done .hcal-rounds-dot { background: var(--c); }
+.hcal-reported > li.is-live .hcal-rounds-dot { border-color: var(--green); background: var(--green); box-shadow: 0 0 0 4px rgba(0, 112, 60, .16); }
+.hcal-reported > li .hcal-rounds-dot { margin-top: 3px; }
+.hcal-reported span:not(.hcal-rounds-dot) { font-size: 13px; color: var(--muted); }
+/* HCM Console campaigns: their dates as the prototype's round rows, with a note on what the calendar does not have. */
+.hcal-rounds { margin: 0; padding: 0; list-style: none; }
+.hcal-rounds li { position: relative; display: grid; grid-template-columns: 16px 84px 1fr auto; align-items: center; gap: 8px; padding: 7px 0; }
+.hcal-rounds li:not(:last-child)::after { content: ""; position: absolute; left: 6px; top: 25px; bottom: -9px; width: 2px; background: var(--line); }
+.hcal-rounds li.is-done .hcal-rounds-dot { background: var(--c); }
+.hcal-rounds li.is-live .hcal-rounds-dot { border-color: var(--green); background: var(--green); box-shadow: 0 0 0 4px rgba(0, 112, 60, .16); }
+.hcal-when { display: inline-flex; align-items: center; height: 24px; margin-left: auto; padding: 0 8px; border: 1px solid #f1c4ac; border-radius: 4px; background: #fbeee8; font-size: 12px; font-weight: 500; color: #0b4b66; white-space: nowrap; }
+.hcal-inside-note { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--soft); color: var(--muted); font-size: 13px; }
+.hcal-inside-note svg { flex-shrink: 0; color: var(--teal); }
 
-/* Toast: bottom centre of the window, above the details panel. */
-.digit-toast-success.hcal-toast,
-.hcal .digit-toast-success { z-index: 60; }
+/* Follow form: DIGIT TextInput and Buttons in one row; only our wrappers are placed. */
+.hcal-follow-row { align-items: flex-start; }
+.hcal-follow-input { flex: 1; min-width: 0; }
 
-
-/* Calendar page heading: Back link and the counts as tags. */
-.pl-back-link.digit-back-link { width: auto; margin-bottom: 8px; }
-.pl-stats .digit-tag-wrapper { width: auto; }
-
-/* Day view: "Next campaign on" with the date as a link button. */
-.hcal-next { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.hcal-next .digit-button-link { width: auto; padding: 0; }
-
-/* Date picker arrows. */
-.hcal-dp-arrow.digit-button-teritiary { width: auto; min-width: 0; padding: 4px; }
-
-/* overlaps with other campaigns: a mark on the calendar, a list in the details */
+/* Overlaps with other campaigns: a mark on the calendar, a list in the details. */
 .hcal-ov-mark{ flex: none; display: inline-grid; place-items: center; color: #9e5f00; }
 .hcal .hcal-ov-text{ font-size: 13px; font-weight: 500; color: #9e5f00; }
 .hcal-ov-lead{ margin: 0 0 4px; font-size: 14px; color: #505a5f; }
@@ -357,20 +325,8 @@
 .hcal-ov li:last-child{ padding-bottom: 0; }
 .hcal-ov-top{ display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; width: 100%; }
 .hcal-ov-top strong{ min-width: 0; overflow-wrap: anywhere; font-size: 15px; color: #0b4b66; }
+/* The match tag keeps its size beside a long name (its place in the row, not its look). */
 .hcal-ov-top .digit-tag-wrapper{ flex: none; }
 .hcal-ov-when{ font-weight: 500; color: #363636; }
-.hcal-ov li .digit-button-link{ width: auto; padding: 0; }
 
-/* DIGIT's Tag already draws the box */
-.pl-stats li { height: auto; padding: 0; border: 0; background: none; }
-
-/* filters touched the left edge, and two checkboxes were drawn on top of each other */
-.hcal-side .filter-card { box-sizing: border-box; padding: 24px 16px; }
-.hcal-chk .hcal-chk-box,
-.hcal-chk.is-on .hcal-chk-box { display: flex; width: auto; height: auto; border: 0; background: none; }
-
-/* phone */
-@media (max-width: 720px) {
-  .pl .hcal-filter-toggle, .hcal-main .hcal-filter-toggle.hcal-filter-toggle { padding: 0; border: 0; background: none; }
-  .hcal-year-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
+/* Day view: "The next campaign is on <date>". */

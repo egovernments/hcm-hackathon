@@ -24,10 +24,12 @@ const DayView = ({ day, today, list, countryName, onOpen, onDay }) => {
           <div className="hcal-day-empty">
             <p>{t("SHCC_NONE_ON_DAY")}</p>
             {nextAny !== undefined && (
-              <div className="hcal-next">
-                <span>{t("SHCC_NEXT_CAMPAIGN_ON")}</span>
-                <Button className="hcal-next-link" variation="link" size="medium" label={fmt(nextAny, locale)} onClick={() => onDay(nextAny)} />
-              </div>
+              <p>
+                {t("SHCC_NEXT_CAMPAIGN_ON")}{" "}
+                <span className="hcal-next-link">
+                  <Button variation="link" size="medium" label={fmt(nextAny, locale)} onClick={() => onDay(nextAny)} />
+                </span>
+              </p>
             )}
           </div>
         ) : (

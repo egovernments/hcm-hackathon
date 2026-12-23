@@ -1,179 +1,229 @@
 /**
- * "Where does your campaign run?": the country, then places in it found by name in the calendar's area list
- * (GET /v1/areas, GET /v1/areas/_search). Without an area list, places are typed as name paths.
- * No place picked means the whole country.
+ * "Where does your campaign run?" (design prototype Connect.tsx, Where): the country, then the boundaries at
+ * each level, Level 1 down to Level 4. Each level is a DIGIT MultiSelectDropdown that lists the boundaries under
+ * everything picked at the level above (GET /v1/areas?parent=...). Without the calendar's area list, the country
+ * is typed and the campaign covers the whole country.
  */
-import { useEffect, useState } from "react";
-import { Button, CardText, Dropdown, ErrorMessage, LabelFieldPair, Loader, Tag, TextInput } from "@egovernments/digit-ui-components";
+import { useMemo } from "react";
+import { useQueries } from "@tanstack/react-query";
+import {
+  Dropdown,
+  Loader,
+  MultiSelectDropdown,
+  TextInput,
+} from "@egovernments/digit-ui-components";
 import { calendarApi } from "../../services/calendarApi";
+import { namesOnly } from "../../localization/enDigitLibrary";
+import { MAX_LEVELS, setLevel } from "./addCampaign";
+import { ErrMsg, Field } from "./AddLayout";
 import { useAreaCountries, useConsoleText } from "./useConsole";
 
-const SEARCH_DELAY = 300;
+const byContent = (list) => list.map((a) => a.key).join("|");
 
-const AreaPicker = ({ country, areas, onCountry, onAreas, errors }) => {
+/** The boundaries listed under each parent key: { [key]: { areas, loading, failed } }. */
+const useChildren = (keys) => {
+  const results = useQueries({
+    queries: keys.map((key) => ({
+      queryKey: ["area-children", key],
+      queryFn: () => calendarApi.listAreas(key).then((res) => res?.Areas || []),
+      staleTime: Infinity,
+    })),
+  });
+  return Object.fromEntries(
+    keys.map((key, i) => [
+      key,
+      {
+        areas: results[i].data || [],
+        loading: results[i].isLoading,
+        failed: results[i].isError,
+      },
+    ]),
+  );
+};
+
+/** One level: its options memoised by content, so DIGIT's MultiSelectDropdown does not loop or keep stale chips. */
+const Level = ({ n, options, picked, onPick, error }) => {
+  const { t } = useConsoleText();
+  const nameOf = useMemo(() => namesOnly(t), [t]);
+  const optionsKey = byContent(options);
+  const pickedKey = byContent(picked);
+  /* eslint-disable react-hooks/exhaustive-deps -- memoised by content: new arrays with the same areas keep them */
+  const opts = useMemo(
+    () => options.map((a) => ({ code: a.key, name: a.name })),
+    [optionsKey],
+  );
+  const selected = useMemo(
+    () => opts.filter((o) => picked.some((a) => a.key === o.code)),
+    [optionsKey, pickedKey],
+  );
+  /* eslint-enable react-hooks/exhaustive-deps */
+  const label = t("SHCC_AC_LEVEL", { n: n + 1 });
+  return (
+    <Field
+      id={`level-${n}`}
+      label={label}
+      optional={n > 0}
+      error={error}
+      labelFor={false}
+    >
+      <div className="ac-ms">
+        <MultiSelectDropdown
+          key={optionsKey}
+          options={opts}
+          optionsKey="name"
+          chipsKey="code"
+          isSearchable
+          disablePortal
+          selected={selected}
+          defaultLabel={t("SHCC_AC_CHOOSE_LEVEL", { n: n + 1 })}
+          ariaLabel={label}
+          config={{
+            isDropdownWithChip: true,
+            numberOfChips: 6,
+            clearLabel: t("SHCC_AC_CLEAR_ALL"),
+          }}
+          onSelect={(sel) => {
+            const codes = (sel || []).map((x) => x[1].code);
+            if (codes.join("|") === picked.map((a) => a.key).join("|")) return;
+            onPick(options.filter((a) => codes.includes(a.key)));
+          }}
+          t={nameOf}
+        />
+      </div>
+    </Field>
+  );
+};
+
+const AreaPicker = ({ draft, errors, onChange }) => {
   const { t } = useConsoleText();
   const { data: countries = [], isLoading } = useAreaCountries();
-  const [q, setQ] = useState("");
-  const [found, setFound] = useState([]);
-  const [state, setState] = useState("idle"); // idle | searching | done | failed
-  const [typed, setTyped] = useState("");
   const listed = countries.length > 0;
+  const country = draft.country;
+  const picks = draft.picks;
 
-  useEffect(() => {
-    const term = q.trim();
-    if (!listed || !country || term.length < 2) {
-      setFound([]);
-      setState("idle");
-      return undefined;
+  // The parents whose children each level lists: the country for Level 1, then everything picked above.
+  const parents = useMemo(() => {
+    if (!country?.key) return [];
+    return [
+      country.key,
+      ...picks
+        .slice(0, MAX_LEVELS - 1)
+        .flat()
+        .map((a) => a.key),
+    ];
+  }, [country, picks]);
+  const children = useChildren(parents);
+
+  const levels = [];
+  if (country?.key) {
+    for (let n = 0; n < MAX_LEVELS; n += 1) {
+      const above =
+        n === 0 ? [country.key] : (picks[n - 1] || []).map((a) => a.key);
+      if (!above.length) break;
+      const loading = above.some((k) => children[k]?.loading);
+      const options = above.flatMap((k) => children[k]?.areas || []);
+      if (loading) {
+        levels.push({ n, loading: true, options: [] });
+        break;
+      }
+      if (!options.length) break;
+      levels.push({ n, options });
     }
-    let live = true;
-    const timer = setTimeout(() => {
-      setState("searching");
-      calendarApi
-        .searchAreas(country, term)
-        .then((res) => {
-          if (!live) return;
-          setFound((res?.Areas || []).filter((a) => a.path && a.path !== country));
-          setState("done");
-        })
-        .catch(() => live && setState("failed"));
-    }, SEARCH_DELAY);
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, [q, country, listed]);
-
-  const add = (path) => {
-    if (path && !areas.includes(path)) onAreas([...areas, path]);
-  };
-  const addTyped = () => {
-    const text = typed.trim();
-    if (!text) return;
-    add(text.toLowerCase().startsWith(country.trim().toLowerCase()) ? text : `${country.trim()} / ${text}`);
-    setTyped("");
-  };
-
-  const here = country.trim();
-  const countryError = errors.country && (
-    <div id="cs-country-error">
-      <ErrorMessage message={t(errors.country)} showIcon />
-    </div>
+  }
+  const failed = parents.some((k) => children[k]?.failed);
+  const countryOptions = useMemo(
+    () => countries.map((c) => ({ code: c.key, name: c.name })),
+    [countries],
   );
 
   return (
-    <div className="cs-where">
-      <LabelFieldPair vertical removeMargin className="cs-field">
-        {listed ? (
-          <>
-            <span className="cs-field-label" aria-hidden="true">
-              {t("SHCC_CS_FIELD_COUNTRY")}
-            </span>
-            <Dropdown
-              option={countries}
-              optionKey="name"
-              selected={countries.find((c) => c.name === country)}
-              select={(c) => {
-                onCountry(c.name);
-                onAreas([]);
-                setQ("");
-              }}
-              placeholder={t("SHCC_CS_CHOOSE_COUNTRY")}
-              ariaLabel={t("SHCC_CS_FIELD_COUNTRY")}
-              isSearchable
-            />
-          </>
-        ) : (
-          <>
-            <label htmlFor="cs-country">{t("SHCC_CS_FIELD_COUNTRY")}</label>
-            <TextInput
-              id="cs-country"
-              name="cs-country"
-              label={t("SHCC_CS_FIELD_COUNTRY")}
-              value={country}
-              error={errors.country}
-              aria-describedby="cs-country-hint"
-              onChange={(e) => onCountry(e.target.value)}
-            />
-          </>
-        )}
-        {!listed && !isLoading && (
-          <p className="cs-hint" id="cs-country-hint">
-            {t("SHCC_CS_NO_AREA_LIST")}
-          </p>
-        )}
-        {countryError}
-      </LabelFieldPair>
-
-      {here && (
-        <LabelFieldPair vertical removeMargin className="cs-field">
-          <label htmlFor={listed ? "cs-area-q" : "cs-area-typed"}>{t("SHCC_CS_PLACES_IN", { country: here })}</label>
-          <p className="cs-hint">{t(listed ? "SHCC_CS_PLACES_HINT" : "SHCC_CS_PLACES_TYPED_HINT")}</p>
-          {listed ? (
-            <>
-              <TextInput id="cs-area-q" name="cs-area-q" type="search" label={t("SHCC_CS_PLACES_IN", { country: here })} value={q} onChange={(e) => setQ(e.target.value)} />
-              <p className="cs-sr" aria-live="polite">
-                {state === "done" ? t("SHCC_CS_PLACES_FOUND", { count: found.length }) : ""}
-              </p>
-              {state === "searching" && <Loader loaderText={t("SHCC_CS_SEARCHING")} />}
-              {state === "failed" && <ErrorMessage message={t("SHCC_CS_PLACES_FAILED")} showIcon />}
-              {state === "done" && !found.length && <CardText className="cs-hint">{t("SHCC_CS_PLACES_NONE")}</CardText>}
-              {found.length > 0 && (
-                <ul className="cs-found">
-                  {found.map((a) => (
-                    <li key={a.key}>
-                      <span>
-                        <strong>{a.name}</strong>
-                        <small>
-                          {a.levelName ? `${a.levelName} · ` : ""}
-                          {a.path}
-                        </small>
-                      </span>
-                      <Button
-                        variation="secondary"
-                        size="small"
-                        icon={areas.includes(a.path) ? "Check" : "Add"}
-                        label={t("SHCC_CS_ADD_PLACE")}
-                        ariaLabel={`${t("SHCC_CS_ADD_PLACE")} ${a.path}`}
-                        onClick={() => add(a.path)}
-                        isDisabled={areas.includes(a.path)}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </>
-          ) : (
-            <div className="cs-row">
-              <TextInput id="cs-area-typed" name="cs-area-typed" label={t("SHCC_CS_PLACES_IN", { country: here })} value={typed} onChange={(e) => setTyped(e.target.value)} />
-              <Button variation="secondary" icon="Add" label={t("SHCC_CS_ADD_PLACE")} onClick={addTyped} />
-            </div>
-          )}
-
-          {areas.length > 0 ? (
-            // DIGIT's Chip names its remove button in English only ("Remove …"), so each place is a Tag with
-            // its own localised remove Button.
-            <ul className="cs-chips" aria-label={t("SHCC_CS_PLACES_PICKED")}>
-              {areas.map((a) => (
-                <li key={a}>
-                  <Tag type="monochrome" label={a} />
-                  <Button
-                    variation="teritiary"
-                    size="small"
-                    icon="Close"
-                    label=""
-                    ariaLabel={t("SHCC_CS_REMOVE_PLACE", { place: a })}
-                    onClick={() => onAreas(areas.filter((x) => x !== a))}
-                  />
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <CardText className="cs-hint">{t("SHCC_CS_WHOLE_COUNTRY", { country: here })}</CardText>
-          )}
-        </LabelFieldPair>
+    <>
+      {listed ? (
+        <Field
+          id="country"
+          label={t("SHCC_AC_COUNTRY")}
+          error={errors.country}
+          labelFor={false}
+        >
+          <Dropdown
+            option={countryOptions}
+            optionKey="name"
+            selected={countryOptions.find((o) => o.code === country?.key)}
+            select={(o) =>
+              onChange({ country: { key: o.code, name: o.name }, picks: [] })
+            }
+            placeholder={t("SHCC_AC_CHOOSE_COUNTRY")}
+            ariaLabel={t("SHCC_AC_COUNTRY")}
+            isSearchable
+            t={(x) => x}
+          />
+        </Field>
+      ) : isLoading ? (
+        <Loader loaderText={t("SHCC_AC_LOADING_PLACES")} />
+      ) : (
+        <Field
+          id="country"
+          label={t("SHCC_AC_COUNTRY")}
+          desc={t("SHCC_AC_NO_AREA_LIST")}
+          error={errors.country}
+        >
+          <TextInput
+            id="ac-country"
+            name="ac-country"
+            value={country?.name || ""}
+            error={errors.country ? t(errors.country[0]) : undefined}
+            onChange={(e) =>
+              onChange({
+                country: { key: "", name: e.target.value },
+                picks: [],
+              })
+            }
+          />
+        </Field>
       )}
-    </div>
+
+      {country?.key && (
+        <section className="ac-box" aria-labelledby="ac-areas-h">
+          <h2 id="ac-areas-h">
+            {t("SHCC_AC_BOUNDARIES_IN", { country: country.name })}
+          </h2>
+          <div className="ac-levels">
+            {levels.map((lv) =>
+              lv.loading ? (
+                <div key={lv.n} id={`ac-level-${lv.n}-wrap`}>
+                  <Loader loaderText={t("SHCC_AC_LOADING_PLACES")} />
+                  {lv.n === 0 && errors["level-0"] && (
+                    <ErrMsg id="ac-level-0-error" error={errors["level-0"]} />
+                  )}
+                </div>
+              ) : (
+                <Level
+                  key={lv.n}
+                  n={lv.n}
+                  options={lv.options}
+                  picked={picks[lv.n] || []}
+                  error={lv.n === 0 ? errors["level-0"] : undefined}
+                  onPick={(list) =>
+                    onChange({ picks: setLevel(picks, lv.n, list) })
+                  }
+                />
+              ),
+            )}
+          </div>
+          {failed && <p className="ac-desc">{t("SHCC_AC_AREAS_FAILED")}</p>}
+        </section>
+      )}
+    </>
+  );
+};
+
+/** True when the country lists boundaries (or they are still loading), so Level 1 must be picked. */
+export const useLevelOne = (country) => {
+  const keys = country?.key ? [country.key] : [];
+  const children = useChildren(keys);
+  const level = children[country?.key];
+  return Boolean(
+    country?.key && level && (level.loading || level.areas.length),
   );
 };
 

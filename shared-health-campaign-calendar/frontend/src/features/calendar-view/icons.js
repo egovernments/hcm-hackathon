@@ -112,6 +112,14 @@ const PATHS = {
     </>
   ),
   filter: <path d="M4.5 5.5h15l-5.8 7.2v5.6l-3.4 1.7v-7.3L4.5 5.5Z" />,
+  // The prototype's solid funnel (filter panel heading).
+  filterFilled: (
+    <path
+      fill="currentColor"
+      stroke="none"
+      d="M4.25 5.61C6.27 8.2 10 13 10 13v6c0 .55.45 1 1 1h2c.55 0 1-.45 1-1v-6s3.72-4.8 5.74-7.39A.998.998 0 0 0 18.95 4H5.04c-.83 0-1.3.95-.79 1.61z"
+    />
+  ),
   back: <path d="M19 12H5.5M11 6l-6 6 6 6" />,
   undo: <path d="M9 7.5 4.5 12 9 16.5M5 12h9.5a5 5 0 0 1 0 10H12" />,
   plus: <path d="M12 5v14M5 12h14" />,

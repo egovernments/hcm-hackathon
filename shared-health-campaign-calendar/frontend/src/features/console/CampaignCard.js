@@ -1,5 +1,4 @@
 import { Link } from "react-router-dom";
-import { Card, Tag } from "@egovernments/digit-ui-components";
 import { fmtRange } from "../calendar-view/dates";
 import { DiseaseIcon } from "../calendar-view/icons";
 import { diseaseOf, span } from "../calendar-view/model";
@@ -22,8 +21,8 @@ export const useTiming = () => {
 };
 
 /**
- * A campaign as a card (design prototype "hw-camp"): a DIGIT Card inside the link, the disease band with a Tag
- * for its timing, then the name, place and dates.
+ * A campaign as a card (design prototype "hw-camp", plain markup there too): the disease band with its timing,
+ * then the name, place and dates.
  */
 const CampaignCard = ({ c, to, where, sub, today }) => {
   const { t } = useConsoleText();
@@ -32,14 +31,13 @@ const CampaignCard = ({ c, to, where, sub, today }) => {
   const { s, e } = span(c);
   const live = s <= today && e >= today;
   return (
-    <Link className="cs-camp-link" to={to}>
-      <Card className="cs-camp" style={{ "--t": d.tint, "--c": d.colour }}>
+    <Link className="cs-camp" to={to} style={{ "--t": d.tint, "--c": d.colour }}>
         <span className="cs-camp-top">
           <span className="cs-camp-dz">
             <DiseaseIcon k={c.disease} size={16} />
             {t(d.short)}
           </span>
-          <Tag className={`cs-camp-st${live ? " is-live" : ""}`} type={live ? "success" : "monochrome"} label={timing(s, e, today)} />
+          <span className={`cs-camp-st${live ? " is-live" : ""}`}>{timing(s, e, today)}</span>
         </span>
         <span className="cs-camp-body">
           <strong>{titleOf(c)}</strong>
@@ -53,7 +51,6 @@ const CampaignCard = ({ c, to, where, sub, today }) => {
           </span>
           {sub && <span className="cs-camp-sub">{sub}</span>}
         </span>
-      </Card>
     </Link>
   );
 };

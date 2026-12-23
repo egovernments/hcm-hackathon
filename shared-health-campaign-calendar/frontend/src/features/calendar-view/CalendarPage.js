@@ -3,10 +3,12 @@
  * all-countries calendar (/campaigns/:campaignId). Design prototype "#/view/country/…" and "#/view/all".
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import { BackLink, Tag } from "@egovernments/digit-ui-components";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { Button } from "@egovernments/digit-ui-components";
 import Assistant from "../../components/Assistant";
+import { previousPage } from "../../components/previousPage";
 import { countryPath, ROUTES } from "../../config/routes";
+import { getToken } from "../console/session";
 import { track, EVENTS } from "../../telemetry";
 import CalendarBoard from "./CalendarBoard";
 import { todayDay } from "./dates";
@@ -21,54 +23,61 @@ const CalendarPage = () => {
   const { countryKey = "", campaignId = null } = useParams();
   const { t, n } = useCalendarText();
   const navigate = useNavigate();
+  const location = useLocation();
   const { campaigns, isLoading, isError, refetch, sample } = useCampaigns();
   const { countries, countryName, resolve } = useCountries(campaigns);
   const [today] = useState(() => todayDay());
   const h1 = useRef(null);
 
-  const name = countryKey ? resolve(countryKey).name : t("SHCC_ALL_COUNTRIES_TITLE");
+  // One or more countries: /country/nigeria or /country/nigeria,kenya; none is every country.
+  const keys = countryKey.split(",").filter(Boolean);
+  const name = keys.length ? keys.map((k) => resolve(k).name).join(", ") : t("SHCC_ALL_COUNTRIES_TITLE");
   const overlaps = useOverlaps();
-  const mine = useMemo(
-    () => (countryKey ? campaigns.filter((c) => c.countryKey === countryKey) : campaigns).map((c) => ({ ...c, overlaps: overlaps.get(c.id) || [] })),
-    [campaigns, countryKey, overlaps]
-  );
+  const mine = useMemo(() => {
+    const only = countryKey.split(",").filter(Boolean);
+    return (only.length ? campaigns.filter((c) => only.includes(c.countryKey)) : campaigns).map((c) => ({ ...c, overlaps: overlaps.get(c.id) || [] }));
+  }, [campaigns, countryKey, overlaps]);
   const running = mine.filter((c) => isRunningOn(c, today)).length;
 
   useEffect(() => {
     document.title = `${name} · ${t("SHCC_APP_TITLE")}`;
   }, [name, t]);
-  // A new page: start at the top, with the page's name read out first.
+  // A new page: start at the top, with the page's name read out first. Countries picked in the filter
+  // keep the focus there, as in the prototype.
   useEffect(() => {
+    if (location.state?.keepFocus) return;
     window.scrollTo?.(0, 0);
     h1.current?.focus();
-  }, [countryKey]);
+  }, [countryKey, location.state]);
 
-  const goCountry = (key) => {
-    if (key) track(EVENTS.COUNTRY_SELECTED, { country_code: key });
-    navigate(countryPath(key));
+  // Back, as in the prototype: a signed-in partner returns to the console page they came from (Home if
+  // they came from elsewhere), so Back never drops them onto the public pages; a visitor returns to the globe.
+  const goBack = () => {
+    const prev = previousPage() || "";
+    if (!getToken()) navigate(ROUTES.HOME);
+    else navigate(prev === ROUTES.MY_HOME || prev.startsWith(`${ROUTES.MY_HOME}/`) ? prev : ROUTES.MY_HOME);
   };
-  const options = [{ key: "", name: t("SHCC_ALL_COUNTRIES_TITLE") }, ...countries.map((c) => ({ key: c.key, name: c.name }))];
+
+  const goCountries = (list) => {
+    list.filter((k) => !keys.includes(k)).forEach((k) => track(EVENTS.COUNTRY_SELECTED, { country_code: k }));
+    navigate(countryPath(list.join(",")), { state: { keepFocus: true } });
+  };
 
   const heading = (
     <>
-      <BackLink className="pl-back-link" label={t("SHCC_BACK")} onClick={() => navigate(ROUTES.HOME)} />
+      <div className="pl-back">
+        <Button variation="link" size="medium" icon="ArrowBack" label={t("SHCC_BACK")} onClick={goBack} />
+      </div>
       <div className="pl-country-bar">
         <h1 ref={h1} tabIndex={-1}>
           {name}
         </h1>
         <ul className="pl-stats" aria-label={t("SHCC_SUMMARY")}>
-          <li>
-            <Tag type="monochrome" stroke label={n(mine.length, "SHCC_N_CAMPAIGNS")} />
-          </li>
-          <li>
-            <Tag
-              type="monochrome"
-              stroke
-              label={countryKey ? n(new Set(mine.map((c) => c.organisation)).size, "SHCC_N_ORGANISATIONS") : n(countries.length, "SHCC_N_COUNTRIES")}
-            />
-          </li>
+          <li>{n(mine.length, "SHCC_N_CAMPAIGNS")}</li>
+          {!keys.length && <li>{n(countries.length, "SHCC_N_COUNTRIES")}</li>}
           <li className="is-live">
-            <Tag type="success" showIcon label={n(running, "SHCC_N_RUNNING_TODAY")} />
+            <i aria-hidden="true" />
+            {n(running, "SHCC_N_RUNNING_TODAY")}
           </li>
         </ul>
       </div>
@@ -77,18 +86,20 @@ const CalendarPage = () => {
 
   return (
     <div className="pl">
-      <SiteHeader countryPicker={{ options, selected: options.find((o) => o.key === countryKey) || options[0], onPick: goCountry }} />
+      <SiteHeader />
       <CalendarBoard
-        key={countryKey}
         campaigns={mine}
-        status={{ isLoading, isError, refetch, sample, empty: countryKey ? "SHCC_NONE_IN_COUNTRY" : null }}
+        status={{ isLoading, isError, refetch, sample, empty: keys.length ? "SHCC_NONE_IN_COUNTRY" : null }}
         heading={heading}
-        countries={countryKey ? null : countries}
-        onCountry={goCountry}
+        countries={countries}
+        pickedCountries={keys}
+        onCountries={goCountries}
         countryName={countryName}
-        openId={campaignId}
+        // A campaign to open on its start date: from /campaigns/:campaignId, or passed by a link to a country
+        // page (My Campaigns' "See It on the Calendar").
+        openId={campaignId || location.state?.openId || null}
       />
-      <Assistant place={countryKey ? name : null} />
+      <Assistant place={keys.length === 1 ? name : null} />
     </div>
   );
 };

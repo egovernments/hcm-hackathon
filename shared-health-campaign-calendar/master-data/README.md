@@ -13,9 +13,10 @@ The calendar's shared reference data, in one place for the website and the servi
 | Platforms.json | Where a campaign is run, and the `sourceSystem` values that mean each one | yes |
 | CampaignStatuses.json | Backend `CampaignStatus`; `showOnPublicCalendar` | yes |
 | Countries.json | Countries (ISO alpha-3 code), names and other names | yes (aliases) |
-| Stages.json | Backend `Stage` | not yet |
-| OrganisationTypes.json | Backend `OrganisationType` | not yet |
-| PartnerUses.json | Backend `PartnerUse` | not yet |
+| Stages.json | Backend `Stage` | yes (Add Campaign) |
+| OrganisationTypes.json | Backend `OrganisationType` | yes (first sign-in, My Profile) |
+| PartnerUses.json | Backend `PartnerUse` | yes (first sign-in, My Profile) |
+| Languages.json | Languages a partner can choose; `name` is the language's own name. Only English is active: turn a language on once the website has its messages | yes (first sign-in, My Profile) |
 | ClashDefaults.json | Clash check defaults: boundary level, days | not yet |
 
 The website imports these files through the `@master-data` alias (webpack and Jest). `frontend/src/config/masterData.test.js` checks every file against its schema, checks that codes are unique and that links between lists point to real codes.

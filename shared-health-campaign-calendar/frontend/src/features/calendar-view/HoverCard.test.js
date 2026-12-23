@@ -10,12 +10,13 @@ describe("HoverCard", () => {
     window.innerHeight = 800;
   });
 
-  it("shows the campaign's type, name, dates, places and source", () => {
+  it("shows the campaign's type, name, dates, country and source, without its boundaries", () => {
     render(<HoverCard c={campaign({ areas: ["Kano"] })} x={300} y={100} today={today} countryName={countryName} />);
     const card = screen.getByRole("tooltip");
     expect(card.querySelector("strong")).toHaveTextContent("nOPV2");
     expect(card).toHaveTextContent("SHCC_DISEASE_POLIO_SHORT · Polio NID");
-    expect(card).toHaveTextContent("Kano, Nigeria");
+    expect(card).toHaveTextContent("Nigeria");
+    expect(card).not.toHaveTextContent("Kano");
     expect(card).toHaveTextContent("SHCC_STATUS_ONGOING");
     expect(card.style.top).toBe("116px");
   });

@@ -1,141 +1,186 @@
-import { CheckBox, Dropdown, FilterCard, MultiSelectDropdown } from "@egovernments/digit-ui-components";
+import { useMemo } from "react";
+import { Button, MultiSelectDropdown } from "@egovernments/digit-ui-components";
 import { Ico } from "./icons";
-import { DISEASES, SOURCES } from "./model";
+import { DISEASES, SOURCES, orgKey } from "./model";
 import { useCalendarText } from "./text";
 import { namesOnly } from "../../localization/enDigitLibrary";
 
 /**
- * One disease filter: DIGIT's CheckBox with its own label hidden, and the label drawn here.
- * CheckBox sentence-cases a visible label ("NTDs" would read "Ntds"); its hidden label is used as is,
- * as the box's accessible name, so the name and the text on screen are the same.
+ * One disease filter, as the prototype's chip: a button that is pressed while its disease is picked, with a
+ * round tick, the disease's colour, its name and "- 2 campaigns" (the campaigns of the page with that disease).
+ * Name and count are one run of text, so a long name wraps like a sentence.
  */
-const DiseaseCheck = ({ label, on, onChange, colour, count }) => (
-  <label className={`hcal-chk${on ? " is-on" : ""}`}>
-    <CheckBox label={label} hideLabel checked={on} onChange={onChange} removeMargin mainClassName="hcal-chk-box" />
+const DiseaseCheck = ({ label, on, onChange, colour, count }) => {
+  const { n } = useCalendarText();
+  return (
+  <button type="button" className={`hcal-chk${on ? " is-on" : ""}`} aria-pressed={on} onClick={onChange}>
+    <span className="hcal-chk-box" aria-hidden="true">
+      {on && <Ico name="check" size={12} />}
+    </span>
     {colour && <i className="hcal-chk-sw" style={{ background: colour }} aria-hidden="true" />}
-    <span aria-hidden="true">{label}</span>
-    {count !== undefined && (
-      <span className="hcal-chk-n" aria-hidden="true">
-        {count}
-      </span>
-    )}
-  </label>
-);
-
-/** Items for DIGIT's MultiSelectDropdown: code and name, with how many campaigns each has. */
-const pickItems = (list) => list.map(({ id, name, n }) => ({ code: id, name: `${name} (${n})` }));
-const pickedOf = (items, ids) => items.filter((i) => ids.includes(i.code));
-const idsOf = (pairs) => (pairs || []).map(([, option]) => option.code);
+    <span className="hcal-chk-t">
+      {label}
+      {count !== undefined && (
+        <>
+          {" "}
+          <span className="hcal-chk-n">
+            <span aria-hidden="true">- </span>
+            {n(count, "SHCC_N_CAMPAIGNS")}
+          </span>
+        </>
+      )}
+    </span>
+  </button>
+  );
+};
 
 /**
- * The filter panel on the left of a calendar page (prototype "Filter"), a DIGIT FilterCard: country (on the
- * all-countries page), disease, organisation and campaign platform. Counts are over the campaigns of the page
- * (one country, or all). Every choice applies at once; "Clear all" shows while a filter is on.
+ * A filter on DIGIT's MultiSelectDropdown, as the prototype's: search, tick, picks shown as chips with Clear All.
+ * options: [{ code, name }]; value: the picked codes. The dropdown shows and searches t(code), so codes are
+ * turned into their names; its own words ("No results found") are translated.
+ * The dropdown sets its own state whenever `options` or its selection is a new array, so both keep their
+ * identity while their contents stay the same (a new array on every render would never settle).
+ */
+const MultiFilter = ({ id, label, allLabel, options: given, value, onChange }) => {
+  const { t } = useCalendarText();
+  const words = namesOnly(t);
+  const optionsKey = given.map((o) => `${o.code}\u0001${o.name}`).join("\u0002");
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- by content, on purpose
+  const options = useMemo(() => given, [optionsKey]);
+  const valueKey = value.join("\u0002");
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- by content, on purpose
+  const selected = useMemo(() => options.filter((o) => value.includes(o.code)), [options, valueKey]);
+  const nameOf = (code) => options.find((o) => o.code === code)?.name ?? words(code);
+  return (
+    <section className="hcal-side-sec">
+      <h3 className="hcal-dd-label" id={`${id}-l`}>
+        {label}
+      </h3>
+      <div className="hcal-ms">
+        {/* Remounted when the names change (countries get their names once the map has loaded): the dropdown
+            keeps the chips' words from its first render. */}
+        <MultiSelectDropdown
+          key={optionsKey}
+          name={id}
+          ariaLabel={label}
+          options={options}
+          optionsKey="name"
+          chipsKey="name"
+          selected={selected}
+          onSelect={(pairs) => onChange((pairs || []).map(([, option]) => option.code))}
+          defaultLabel={allLabel}
+          isSearchable
+          disablePortal
+          // Chips only once something is picked: DIGIT keeps an empty, spaced chip row under the field otherwise.
+          config={{ isDropdownWithChip: value.length > 0, numberOfChips: 3, clearLabel: t("SHCC_CLEAR_ALL_CHIPS") }}
+          t={nameOf}
+        />
+      </div>
+    </section>
+  );
+};
+
+/**
+ * The filter panel on the left of a calendar page (prototype "Filter"): country, disease,
+ * campaign type, organisation and campaign platform. Counts are over the campaigns of the page. Every choice
+ * applies at once; "Clear all" shows while a filter is on. Picking countries opens their calendar (onCountries).
  * On small screens it slides in over the calendar; `onClose` closes it there.
  */
-const FilterPanel = ({ campaigns, base, filters, setFilter, filtersOn, onClearAll, countries, onCountry, onClose, sample }) => {
-  const { t, organisation, source, diseaseShort } = useCalendarText();
-  const { diseases } = filters;
+const FilterPanel = ({ campaigns, base, filters, setFilter, filtersOn, onClearAll, countries, picked = [], onCountries, onClose, sample }) => {
+  const { t, orgLabel, source, diseaseShort } = useCalendarText();
+  const { diseases, types } = filters;
 
-  const organisations = pickItems(
-    [...new Set(campaigns.map((c) => c.organisation))]
-      .sort((a, b) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b)))
-      .map((org) => ({ id: org, name: organisation({ organisation: org }), n: campaigns.filter((c) => c.organisation === org).length }))
-  );
-  const sources = pickItems(
-    SOURCES.filter((s) => campaigns.some((c) => c.source === s.key)).map((s) => ({
-      id: s.key,
-      name: source(s.key),
-      n: campaigns.filter((c) => c.source === s.key).length,
-    }))
-  );
-  const countryOptions = countries
-    ? [
-        { key: "", name: t("SHCC_ALL_COUNTRIES", { count: campaigns.length }) },
-        ...countries.map((ct) => ({ key: ct.key, name: `${ct.name} (${campaigns.filter((c) => c.countryKey === ct.key).length})` })),
-      ]
-    : null;
+  const organisations = [...new Set(campaigns.map(orgKey))]
+    .map((key) => ({ code: key, name: orgLabel(key) }))
+    .sort((a, b) => (a.code === "" ? 1 : b.code === "" ? -1 : a.name.localeCompare(b.name)));
+  const sources = SOURCES.filter((s) => campaigns.some((c) => c.source === s.key)).map((s) => ({ code: s.key, name: source(s.key) }));
+  // Campaign types follow the diseases picked.
+  const typeOptions = [...new Set(campaigns.filter((c) => !diseases.length || diseases.includes(c.disease)).map((c) => c.intervention))]
+    .filter(Boolean)
+    .sort((a, b) => a.localeCompare(b))
+    .map((type) => ({ code: type, name: type }));
+  const pickDiseases = (next) => {
+    setFilter("diseases", next);
+    // Drop campaign types that no longer belong to the diseases picked.
+    if (next.length) setFilter("types", types.filter((k) => campaigns.some((c) => next.includes(c.disease) && c.intervention === k)));
+  };
 
   return (
     <aside className="hcal-side" aria-label={t("SHCC_FILTERS")}>
-      <FilterCard
-        className="hcal-filter-card"
-        title={t("SHCC_FILTER")}
-        titleIcon={<Ico name="filter" size={20} />}
-        layoutType="vertical"
-        secondaryActionLabel={filtersOn > 0 ? t("SHCC_CLEAR_ALL") : undefined}
-        onSecondaryPressed={filtersOn > 0 ? onClearAll : undefined}
-        addClose
-        onClose={onClose}
-      >
-        {countryOptions && (
-          <section className="hcal-side-sec">
-            <h3 className="hcal-dd-label">{t("SHCC_FILTER_COUNTRY")}</h3>
-            <Dropdown
-              option={countryOptions}
-              optionKey="name"
-              selected={countryOptions[0]}
-              isSearchable
-              ariaLabel={t("SHCC_FILTER_COUNTRY")}
-              t={namesOnly(t)}
-              select={(o) => o.key && onCountry(o.key)}
-            />
-          </section>
+      <h2 className="hcal-filter-h">
+        <Ico name="filterFilled" size={20} />
+        {t("SHCC_FILTER")}
+        {filtersOn > 0 && (
+          <span className="hcal-filter-clear">
+            <Button variation="link" size="small" label={t("SHCC_CLEAR_ALL")} onClick={onClearAll} />
+          </span>
         )}
+        <button type="button" className="hcal-filter-close" aria-label={t("SHCC_CLOSE_FILTERS")} onClick={onClose}>
+          <Ico name="close" size={20} />
+        </button>
+      </h2>
 
-        <section className="hcal-side-sec">
-          <h3 className="hcal-dd-label" id="hcal-dz-l">
-            {t("SHCC_DISEASE")}
-          </h3>
-          <div className="hcal-chipset" role="group" aria-labelledby="hcal-dz-l">
-            <DiseaseCheck label={t("SHCC_ALL_DISEASES")} on={diseases.length === 0} onChange={() => setFilter("diseases", [])} />
-            {DISEASES.filter((d) => campaigns.some((c) => c.disease === d.key)).map((d) => {
-              const on = diseases.includes(d.key);
-              return (
-                <DiseaseCheck
-                  key={d.key}
-                  label={diseaseShort(d.key)}
-                  on={on}
-                  colour={d.colour}
-                  count={base.filter((c) => c.disease === d.key).length}
-                  onChange={() => setFilter("diseases", on ? diseases.filter((x) => x !== d.key) : [...diseases, d.key])}
-                />
-              );
-            })}
-          </div>
-        </section>
+      {/* Only once the countries are known: before that the dropdown would report the page's countries as unpicked. */}
+      {countries && countries.length > 0 && (
+        <MultiFilter
+          id="hcal-filter-country"
+          label={t("SHCC_FILTER_COUNTRY")}
+          allLabel={t("SHCC_ALL_COUNTRIES_TITLE")}
+          options={countries.map((ct) => ({ code: ct.key, name: ct.name }))}
+          value={picked}
+          onChange={(next) => [...next].sort().join(",") !== [...picked].sort().join(",") && onCountries(next)}
+        />
+      )}
 
-        <section className="hcal-side-sec">
-          <h3 className="hcal-dd-label">{t("SHCC_FILTER_ORGANISATIONS")}</h3>
-          <MultiSelectDropdown
-            name="hcal-filter-org"
-            ariaLabel={t("SHCC_FILTER_ORGANISATIONS")}
-            options={organisations}
-            optionsKey="name"
-            selected={pickedOf(organisations, filters.organisations)}
-            onSelect={(pairs) => setFilter("organisations", idsOf(pairs))}
-            defaultLabel={t("SHCC_ALL_ORGANISATIONS")}
-            isSearchable
-            config={{ isDropdownWithChip: true }}
-          />
-        </section>
+      <section className="hcal-side-sec">
+        <h3 className="hcal-dd-label" id="hcal-dz-l">
+          {t("SHCC_DISEASE")}
+        </h3>
+        <div className="hcal-chipset" role="group" aria-labelledby="hcal-dz-l">
+          <DiseaseCheck label={t("SHCC_ALL_DISEASES")} on={diseases.length === 0} onChange={() => pickDiseases([])} />
+          {DISEASES.filter((d) => campaigns.some((c) => c.disease === d.key)).map((d) => {
+            const on = diseases.includes(d.key);
+            return (
+              <DiseaseCheck
+                key={d.key}
+                label={diseaseShort(d.key)}
+                on={on}
+                colour={d.colour}
+                count={base.filter((c) => c.disease === d.key).length}
+                onChange={() => pickDiseases(on ? diseases.filter((x) => x !== d.key) : [...diseases, d.key])}
+              />
+            );
+          })}
+        </div>
+      </section>
 
-        <section className="hcal-side-sec">
-          <h3 className="hcal-dd-label">{t("SHCC_FILTER_SOURCES")}</h3>
-          <MultiSelectDropdown
-            name="hcal-filter-src"
-            ariaLabel={t("SHCC_FILTER_SOURCES")}
-            options={sources}
-            optionsKey="name"
-            selected={pickedOf(sources, filters.sources)}
-            onSelect={(pairs) => setFilter("sources", idsOf(pairs))}
-            defaultLabel={t("SHCC_ALL_PLATFORMS")}
-            config={{ isDropdownWithChip: true }}
-          />
-        </section>
+      <MultiFilter
+        key={diseases.join(",")}
+        id="hcal-filter-type"
+        label={t("SHCC_FILTER_TYPES")}
+        allLabel={t("SHCC_ALL_TYPES")}
+        options={typeOptions}
+        value={types}
+        onChange={(next) => setFilter("types", next)}
+      />
+      <MultiFilter
+        id="hcal-filter-org"
+        label={t("SHCC_FILTER_ORGANISATIONS")}
+        allLabel={t("SHCC_ALL_ORGANISATIONS")}
+        options={organisations}
+        value={filters.organisations}
+        onChange={(next) => setFilter("organisations", next)}
+      />
+      <MultiFilter
+        id="hcal-filter-src"
+        label={t("SHCC_FILTER_SOURCES")}
+        allLabel={t("SHCC_ALL_PLATFORMS")}
+        options={sources}
+        value={filters.sources}
+        onChange={(next) => setFilter("sources", next)}
+      />
 
-        {sample && <p className="hcal-note">{t("SHCC_SAMPLE_NOTE")}</p>}
-      </FilterCard>
+      {sample && <p className="hcal-note">{t("SHCC_SAMPLE_NOTE")}</p>}
     </aside>
   );
 };

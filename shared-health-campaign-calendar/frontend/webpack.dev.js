@@ -24,12 +24,12 @@ module.exports = merge(common, {
     chunkFilename: "[name].chunk.js",
   },
   devServer: {
-    port: process.env.PORT || 3001,
+    port: process.env.PORT || 3000,
     hot: true,
     open: [publicPath],
     static: { directory: path.join(__dirname, "public"), publicPath },
     historyApiFallback: { index: `${publicPath}index.html` },
-    // The app lives under /calendar/; a bare http://localhost:3001 would show a blank page, so send it there.
+    // The app lives under /calendar/; a bare http://localhost:3000 would show a blank page, so send it there.
     setupMiddlewares: (middlewares, devServer) => {
       if (publicPath !== "/") devServer.app.get("/", (req, res) => res.redirect(publicPath));
       return middlewares;

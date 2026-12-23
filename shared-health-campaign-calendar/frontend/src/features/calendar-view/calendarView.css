@@ -18,13 +18,14 @@
   font-size: 14px;
   line-height: 1.37;
 }
-.hcal h1, .hcal h2, .hcal h3, .hcal h4, .hcal input, .hcal select, .hcal button{ font-family: 'Roboto', sans-serif; }
+/* Element rules for the calendar's own markup only: DIGIT components (anything with a digit-* class, and what is
+   inside one) keep their own fonts, colours, lists and focus rings. */
+:where(.hcal) :is(h1, h2, h3, h4, input, select, button):not([class*="digit-"], [class*="digit-"] *){ font-family: 'Roboto', sans-serif; }
 .hcal *, .hcal *::before, .hcal *::after{ box-sizing: border-box; }
-/* DIGIT Button draws its label as h2.digit-button-label and colours it itself (white on primary): leave it alone. */
-.hcal h1, :where(.hcal) h2:not(.digit-button-label), .hcal h3{ margin: 0; color: var(--text); }
-.hcal button{ font: inherit; color: inherit; cursor: pointer; }
-.hcal ul, .hcal ol{ margin: 0; padding: 0; list-style: none; }
-.hcal :focus-visible{ outline: 3px solid var(--teal); outline-offset: 2px; border-radius: 6px; }
+:where(.hcal) :is(h1, h2, h3):not([class*="digit-"], [class*="digit-"] *){ margin: 0; color: var(--text); }
+:where(.hcal) button:not([class*="digit-"], [class*="digit-"] *){ font: inherit; color: inherit; cursor: pointer; }
+:where(.hcal) :is(ul, ol):not([class*="digit-"], [class*="digit-"] *){ margin: 0; padding: 0; list-style: none; }
+:where(.hcal) :focus-visible:not([class*="digit-"], [class*="digit-"] *){ outline: 3px solid var(--teal); outline-offset: 2px; border-radius: 6px; }
 .hcal kbd{ padding: 1px 6px; border: 1px solid var(--line-2); border-radius: 4px; background: #fff; font: 500 11px 'Roboto', sans-serif; color: var(--muted); }
 .hcal-muted{ color: var(--muted); font-size: 13px; }
 
@@ -66,6 +67,9 @@
 .hcal-logo--sm{ width: 30px; height: 20px; padding: 2px 3px; border-radius: 4px; }
 .hcal-logo--md{ width: 60px; height: 38px; padding: 5px 6px; border-radius: 8px; font-size: 14px; }
 .hcal-logo--lg{ width: 120px; height: 64px; padding: 8px 12px; border-radius: 12px; }
+/* HCM Console campaigns with no organisation: the DIGIT logo on white. */
+.hcal-logo--digit{ background: #fff; border-color: #d6d5d4; }
+.hcal-logo--digit img{ display: block; width: 100%; height: auto; }
 
 /* source tags */
 .hcal-src{ display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 500; white-space: nowrap; }
@@ -86,9 +90,8 @@
 .hcal-bar{ display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 
 .hcal-view{ border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #fff; }
-.hcal-notice{ display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--line); border-left: 4px solid var(--teal); border-radius: 8px; background: #fff; }
-.hcal-notice p{ margin: 0; color: var(--muted); }
-.hcal-notice strong{ color: var(--text); margin-right: 4px; }
+/* A wrapper that places a DIGIT Loader or AlertCard above the dates. */
+.hcal-notice{ margin: 0 0 12px; }
 
 
 /* ---------------- month ---------------- */
@@ -111,6 +114,7 @@
 .hcal-ym-day.l4{ background: var(--teal); color: #fff; font-weight: 700; }
 .hcal-ym-day.is-today{ box-shadow: inset 0 0 0 2px var(--orange); font-weight: 700; }
 .hcal-heat-key{ display: flex; align-items: center; gap: 4px; justify-content: flex-end; margin-top: 12px; font-size: 12px; color: var(--muted); }
+.hcal-heat-key.is-top{ margin: 0 0 12px; }
 .hcal-heat-key i{ width: 16px; height: 16px; border-radius: 4px; }
 .hcal-heat-key .l1{ background: #e1edf2; } .hcal-heat-key .l2{ background: #b8d3df; } .hcal-heat-key .l3{ background: #84b2c6; } .hcal-heat-key .l4{ background: var(--teal); }
 
@@ -138,6 +142,8 @@
 .hcal-hover .hcal-src{ align-self: flex-start; margin-top: 6px; }
 
 /* ---------------- details ---------------- */
+/* Our layer for the DIGIT Toast: above the details panel and its scrim. The Toast itself keeps DIGIT's look. */
+.hcal-toast-layer{ position: relative; z-index: 95; }
 .hcal-scrim{ position: fixed; inset: 0; z-index: 69; background: rgba(11, 25, 33, .28); animation: hcal-fade .18s; }
 @keyframes hcal-fade { from{ opacity: 0; } }
 .hcal-details{
@@ -150,11 +156,6 @@
 .hcal-details-body{ flex: 1; overflow: auto; overscroll-behavior: contain; padding: 12px 24px 28px; }
 .hcal-details-kicker{ display: flex; align-items: center; gap: 6px; font-weight: 500; color: var(--c); }
 .hcal-details-body h3{ margin: 24px 0 8px !important; font: 700 16px 'Roboto', sans-serif; }
-
-.hcal-toast{
-  position: fixed; left: 50%; bottom: 24px; z-index: 95; transform: translateX(-50%); max-width: min(560px, calc(100vw - 32px));
-  padding: 12px 18px; border-radius: 10px; background: var(--teal); color: #fff; box-shadow: 0 12px 30px rgba(0, 0, 0, .2);
-}
 
 /* ---------------- responsive ---------------- */
 @media (max-width: 1280px) { .hcal-year-grid{ grid-template-columns: repeat(3, minmax(0, 1fr)); } .hcal-day{ grid-template-columns: 1fr; }  }
@@ -170,7 +171,7 @@
 }
 @media (prefers-reduced-motion: reduce) { .hcal *, .hcal *::before, .hcal *::after{ animation: none !important; transition: none !important; } }
 @media print {
-  .hcal-side, .hcal-details, .hcal-scrim, .hcal-hover, .hcal-toast{ display: none !important; }
+  .hcal-side, .hcal-details, .hcal-scrim, .hcal-hover{ display: none !important; }
   .hcal-shell{ grid-template-columns: 1fr; }
   
 }
@@ -187,14 +188,7 @@
 .hcal-follow label{ display: block; font-weight: 500; color: var(--text); }
 .hcal-follow-help{ margin: 2px 0 8px; font-size: 13px; color: var(--muted); }
 .hcal-follow-row{ display: flex; gap: 8px; }
-.hcal-follow-row input{
-  flex: 1; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 8px; background: #fff;
-  font: 14px 'Roboto', sans-serif; color: var(--text);
-}
-.hcal-follow-row input:focus-visible{ outline: 2px solid var(--teal); outline-offset: 1px; }
-.hcal-follow-row input[aria-invalid="true"]{ border-color: #b91900; }
-
-.hcal-follow-err{ margin: 6px 0 0; font-size: 13px; color: #b91900; }
+.hcal-follow-err{ margin: 6px 0 0; }
 
 /* what happens during the campaign */
 .hcal-inside{ margin-top: 24px; }

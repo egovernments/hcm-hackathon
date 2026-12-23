@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
-import { Button, SummaryCard, TextInput, Timeline } from "@egovernments/digit-ui-components";
+import { useEffect, useState } from "react";
+import { Button, ErrorMessage, TextInput } from "@egovernments/digit-ui-components";
 import { getConfig } from "../../config/appConfig";
 import { calendarApi } from "../../services/calendarApi";
 import { track, EVENTS } from "../../telemetry";
 import { fmtRange, isoOf } from "./dates";
+import { isFollowing, rememberFollowing } from "./following";
 import { DiseaseIcon, Ico } from "./icons";
 import { boundariesCsv, diseaseOf, download, googleCalendarUrl, outlookCalendarUrl, span, statusOf, titleOf, toIcs } from "./model";
 import OverlapList from "./OverlapList";
@@ -13,12 +14,12 @@ import { useCampaignAreas } from "./useCalendarData";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** Where "Open in …" goes: HCM Console for HCM campaigns, else the plan link the owner gave. */
+/**
+ * Where "Open in …" goes: for HCM campaigns, HCM Console's home exactly as configured (HCM_CONSOLE_URL; the person
+ * signs in and finds the campaign there), else the plan link the owner gave.
+ */
 export const openLink = (c) => {
-  if (c.source === "hcm") {
-    const hcm = getConfig("HCM_CONSOLE_URL");
-    return hcm && c.campaignNumber ? `${hcm}/employee/campaign/view-details?campaignNumber=${encodeURIComponent(c.campaignNumber)}` : null;
-  }
+  if (c.source === "hcm") return getConfig("HCM_CONSOLE_URL") || null;
   return c.planUrl || null;
 };
 
@@ -35,13 +36,18 @@ const DetailsPanel = ({ c, today, countryName, closeRef, onClose, onToast, canOp
   const title = titleOf(c);
   const country = countryName(c.countryKey);
 
-  const [follow, setFollow] = useState("idle"); // idle | form | saving | on
+  // Follow = emails about campaigns in this campaign's country (else its first area). The service confirms by email first.
+  const followArea = c.countryKey ? country : areas[0] || "";
+  const [follow, setFollow] = useState(() => (isFollowing(followArea) ? "on" : "idle")); // idle | form | saving | on
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
-  const emailRef = useRef(null);
+  // The area can arrive later (a campaign without a country follows its first boundary, loaded on opening).
+  useEffect(() => {
+    if (isFollowing(followArea)) setFollow("on");
+  }, [followArea]);
 
   useEffect(() => {
-    if (follow === "form") emailRef.current?.focus();
+    if (follow === "form") document.getElementById("hcal-follow-email")?.focus();
   }, [follow]);
 
   const place = [areas.join(", "), c.countryKey ? country : ""].filter(Boolean).join(", ");
@@ -81,8 +87,6 @@ const DetailsPanel = ({ c, today, countryName, closeRef, onClose, onToast, canOp
     onToast(n(areas.length, "SHCC_BOUNDARIES_DONE"));
   };
 
-  // Follow = emails about campaigns in this campaign's country (else its first area). The service confirms by email first.
-  const followArea = c.countryKey ? country : areas[0] || "";
   const submitFollow = async (e) => {
     e.preventDefault();
     const address = email.trim();
@@ -95,8 +99,10 @@ const DetailsPanel = ({ c, today, countryName, closeRef, onClose, onToast, canOp
     try {
       const res = await calendarApi.subscribeToArea(address, followArea);
       setFollow("on");
+      rememberFollowing(followArea, true);
       track(EVENTS.SUBSCRIPTION_CREATED, { scope: "area" });
-      onToast(t(res?.emailSwitchedOff ? "SHCC_FOLLOW_EMAIL_OFF" : "SHCC_FOLLOW_DONE", { place: followArea }));
+      if (res?.emailSwitchedOff) onToast(t("SHCC_FOLLOW_EMAIL_OFF", { place: followArea }), "warning");
+      else onToast(t("SHCC_FOLLOW_DONE", { place: followArea }));
     } catch (err) {
       setFollow("form");
       setError(t(err?.status === 404 ? "SHCC_FOLLOW_AREA_UNKNOWN" : "SHCC_FOLLOW_FAILED", { place: followArea }));
@@ -115,19 +121,20 @@ const DetailsPanel = ({ c, today, countryName, closeRef, onClose, onToast, canOp
     else saveIcs();
   };
 
-  const rowState = (s, e) => (e < today ? "completed" : s <= today ? "inprogress" : "upcoming");
+  // The "What happens" section: what the team reported; else HCM's dates with a note, or a note for non-digital ones.
+  const inside = c.reported?.length ? "reported" : c.source === "hcm" ? "hcm" : c.source === "paper" ? "untold" : null;
+  const rowState = (s, e) => (e < today ? "is-done" : s <= today ? "is-live" : "");
   const whenText = (s, e) => (e < today ? t("SHCC_TONE_DONE") : s <= today ? t("SHCC_STATUS_ONGOING") : n(s - today, "SHCC_IN_N_DAYS_CAP"));
 
   const boundaries = areasLoading ? (
     t("SHCC_LOADING")
   ) : areas.length ? (
     <Button
-      className="hcal-dx-dl"
       variation="link"
       size="medium"
       icon="FileDownload"
       isSuffix
-      label={n(areas.length, "SHCC_VIEW_ALL_BOUNDARIES")}
+      label={t("SHCC_VIEW_ALL_BOUNDARIES")}
       onClick={saveBoundaries}
     />
   ) : c.areaCount ? (
@@ -135,39 +142,6 @@ const DetailsPanel = ({ c, today, countryName, closeRef, onClose, onToast, canOp
   ) : (
     t("SHCC_NO_BOUNDARIES")
   );
-  // Rows of "About this campaign", as DIGIT SummaryCard field pairs; a row that is more than text is drawn by renderCustomContent.
-  const custom = (node) => ({ type: "custom", value: node, renderCustomContent: (v) => v });
-  const about = [
-    c.name && c.name !== title && { label: t("SHCC_CAMPAIGN_NAME"), value: c.name },
-    {
-      label: t("SHCC_RUN_BY"),
-      ...custom(
-        <span className="hcal-dx-run">
-          <OrgBadge name={c.organisation} size="sm" />
-          {organisation(c)}
-        </span>
-      ),
-    },
-    { label: t("SHCC_DATES"), value: fmtRange(sp.s, sp.e, locale) },
-    { label: t("SHCC_COUNTRY"), value: country },
-    { label: t("SHCC_BOUNDARIES"), ...custom(<span className="hcal-dx-bnd">{boundaries}</span>) },
-    {
-      label: t("SHCC_FILTER_SOURCES"),
-      ...custom(
-        <span className="hcal-dx-src">
-          <SourceTag source={c.source} />
-          {link && (
-            <a className="hcal-link" href={link} target="_blank" rel="noopener noreferrer">
-              {t("SHCC_OPEN_IN", { source: sourceShort(c.source) })} <Ico name="external" size={14} />
-            </a>
-          )}
-        </span>
-      ),
-    },
-  ]
-    .filter(Boolean)
-    .map((pair) => ({ inline: true, ...pair }));
-
   return (
     <aside
       className="hcal-details"
@@ -186,7 +160,9 @@ const DetailsPanel = ({ c, today, countryName, closeRef, onClose, onToast, canOp
         <span className="hcal-details-kicker">
           <DiseaseIcon k={c.disease} size={16} /> {disease(c.disease)}
         </span>
-        <Button ref={closeRef} className="hcal-icon" variation="teritiary" size="medium" icon="Close" label="" ariaLabel={t("SHCC_CLOSE")} onClick={onClose} />
+        <button ref={closeRef} type="button" className="hcal-icon" onClick={onClose} aria-label={t("SHCC_CLOSE")}>
+          <Ico name="close" />
+        </button>
       </div>
 
       <div className="hcal-details-body">
@@ -199,7 +175,19 @@ const DetailsPanel = ({ c, today, countryName, closeRef, onClose, onToast, canOp
 
           <div className="hcal-dt-actions">
             {follow === "on" ? (
-              <Button variation="secondary" size="medium" icon="Check" label={t("SHCC_FOLLOW_CHECK_EMAIL")} isDisabled onClick={() => {}} />
+              // "Following" is what this browser remembers. The service stops emails only from the Unsubscribe link
+              // it sent, so pressing it again forgets the follow here and says how to stop the emails.
+              <Button
+                variation="secondary"
+                size="medium"
+                icon="Check"
+                label={t("SHCC_FOLLOWING")}
+                onClick={() => {
+                  rememberFollowing(followArea, false);
+                  setFollow("idle");
+                  onToast(t("SHCC_FOLLOW_STOPPED", { place: followArea }), "info");
+                }}
+              />
             ) : (
               followArea && (
                 <Button
@@ -211,6 +199,7 @@ const DetailsPanel = ({ c, today, countryName, closeRef, onClose, onToast, canOp
                 />
               )
             )}
+            {/* showBottom: DIGIT's action-button menu opens upward unless told to open below. */}
             <Button
               type="actionButton"
               variation="secondary"
@@ -220,6 +209,7 @@ const DetailsPanel = ({ c, today, countryName, closeRef, onClose, onToast, canOp
               options={calendarOptions}
               optionsKey="name"
               onOptionSelect={addToCalendar}
+              showBottom
             />
           </div>
           {multi && (
@@ -230,31 +220,28 @@ const DetailsPanel = ({ c, today, countryName, closeRef, onClose, onToast, canOp
 
           {(follow === "form" || follow === "saving") && (
             <form id="hcal-follow" className="hcal-follow" onSubmit={submitFollow} noValidate>
-              <TextInput
-                id="hcal-follow-email"
-                name="hcal-follow-email"
-                type="email"
-                showLabel
-                label={t("SHCC_FOLLOW_EMAIL")}
-                inputRef={emailRef}
-                value={email}
-                placeholder={t("SHCC_FOLLOW_EMAIL_PLACEHOLDER")}
-                error={error || undefined}
-                onChange={(e) => {
-                  setEmail(e.target.value);
-                  if (error) setError("");
-                }}
-              />
+              <label htmlFor="hcal-follow-email">{t("SHCC_FOLLOW_EMAIL")}</label>
               <p className="hcal-follow-help">{t("SHCC_FOLLOW_HELP", { place: followArea })}</p>
-              {error && (
-                <p id="hcal-follow-err" className="hcal-follow-err" role="alert">
-                  {error}
-                </p>
-              )}
               <div className="hcal-follow-row">
+                <div className="hcal-follow-input">
+                  <TextInput
+                    id="hcal-follow-email"
+                    name="email"
+                    type="text"
+                    inputMode="email"
+                    autoComplete="email"
+                    value={email}
+                    placeholder={t("SHCC_FOLLOW_EMAIL_PLACEHOLDER")}
+                    error={error || undefined}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (error) setError("");
+                    }}
+                  />
+                </div>
                 <Button submit variation="primary" size="medium" label={t("SHCC_FOLLOW")} isDisabled={follow === "saving"} onClick={() => {}} />
                 <Button
-                  variation="teritiary"
+                  variation="secondary"
                   size="medium"
                   label={t("SHCC_CANCEL")}
                   onClick={() => {
@@ -263,6 +250,11 @@ const DetailsPanel = ({ c, today, countryName, closeRef, onClose, onToast, canOp
                   }}
                 />
               </div>
+              {error && (
+                <div id="hcal-follow-err" className="hcal-follow-err">
+                  <ErrorMessage message={error} showIcon />
+                </div>
+              )}
             </form>
           )}
         </div>
@@ -271,30 +263,83 @@ const DetailsPanel = ({ c, today, countryName, closeRef, onClose, onToast, canOp
 
         <section className="hcal-dx-sec" aria-labelledby="hcal-about-h">
           <h3 id="hcal-about-h">{t("SHCC_ABOUT_CAMPAIGN")}</h3>
-          <SummaryCard className="hcal-dx-rows" type="secondary" layout={1} withDivider sections={[{ fieldPairs: about }]} />
+          <dl className="hcal-dx-rows">
+            <div>
+              <dt>{t("SHCC_RUN_BY")}</dt>
+              <dd className="hcal-dx-run">
+                <OrgBadge campaign={c} size="sm" />
+                {organisation(c)}
+              </dd>
+            </div>
+            <div>
+              <dt>{t("SHCC_DATES")}</dt>
+              <dd>{fmtRange(sp.s, sp.e, locale)}</dd>
+            </div>
+            <div>
+              <dt>{t("SHCC_BOUNDARIES")}</dt>
+              <dd>{boundaries}</dd>
+            </div>
+            <div>
+              <dt>{t("SHCC_CAMPAIGN_PLATFORM")}</dt>
+              <dd className="hcal-dx-src">
+                <SourceTag source={c.source} />
+                {link && (
+                  <a className="hcal-link" href={link} target="_blank" rel="noopener noreferrer">
+                    {t("SHCC_OPEN_IN", { source: sourceShort(c.source) })} <Ico name="external" size={14} />
+                  </a>
+                )}
+              </dd>
+            </div>
+          </dl>
         </section>
 
-        {/* Only when there is something to show: what the campaign team told the calendar. */}
-        {c.reported?.length > 0 && (
+        {/* What happens during the campaign (prototype): the steps the campaign team told the calendar; else, for
+            HCM Console and non-digital campaigns, what the calendar knows and what it does not. */}
+        {inside && (
           <section className="hcal-dx-sec hcal-inside" aria-labelledby="hcal-inside-h">
             <div className="hcal-inside-head">
               <h3 id="hcal-inside-h">{t("SHCC_INSIDE_TITLE")}</h3>
-              <span className="hcal-inside-from">{t("SHCC_INSIDE_FROM_TEAM")}</span>
+              <span className="hcal-inside-from">
+                {inside === "hcm" ? t("SHCC_INSIDE_FROM_SOURCE", { source: t("SHCC_HCM_CONSOLE") }) : t("SHCC_INSIDE_FROM_TEAM")}
+              </span>
             </div>
-            {/* DIGIT Timeline steps in date order (TimelineMolecule would put the future first). */}
-            <div className="hcal-reported" role="list">
-              {c.reported.map((a, i) => (
-                <div role="listitem" key={i} className={rowState(a.s, a.e)}>
-                  <Timeline
-                    label={a.what}
-                    variant={rowState(a.s, a.e)}
-                    subElements={[fmtRange(a.s, a.e, locale), whenText(a.s, a.e)]}
-                    showConnector={i < c.reported.length - 1}
-                    isLastStep={i === c.reported.length - 1}
-                  />
-                </div>
-              ))}
-            </div>
+            {inside === "hcm" && (
+              <>
+                <ol className="hcal-rounds">
+                  {c.rounds.map((r, i) => (
+                    <li key={i} className={rowState(r.s, r.e) || undefined}>
+                      <span className="hcal-rounds-dot" aria-hidden="true" />
+                      <span>{multi ? t("SHCC_CYCLE_N", { n: i + 1 }) : t("SHCC_INSIDE_CAMPAIGN")}</span>
+                      <span>{fmtRange(r.s, r.e, locale)}</span>
+                      <span className="hcal-when">{whenText(r.s, r.e)}</span>
+                    </li>
+                  ))}
+                </ol>
+                <p className="hcal-inside-note">
+                  <Ico name="info" size={18} /> {t("SHCC_INSIDE_ONLY_DATES", { source: t("SHCC_HCM_CONSOLE") })}
+                </p>
+              </>
+            )}
+            {inside === "untold" && (
+              <p className="hcal-inside-note">
+                <Ico name="info" size={18} /> {t("SHCC_INSIDE_NOT_TOLD")}
+              </p>
+            )}
+            {inside === "reported" && (
+              <ol className="hcal-reported">
+                {c.reported.map((a, i) => (
+                  <li key={i} className={rowState(a.s, a.e) || undefined}>
+                    <span className="hcal-rounds-dot" aria-hidden="true" />
+                    <div>
+                      <strong>{a.what}</strong>
+                      <span>
+                        {fmtRange(a.s, a.e, locale)} · {whenText(a.s, a.e)}
+                      </span>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            )}
           </section>
         )}
       </div>

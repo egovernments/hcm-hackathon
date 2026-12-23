@@ -55,12 +55,12 @@ export const Where = () => {
  * Renders `element` at `path` inside a router and a fresh query client. With `context`, the page sits under a
  * layout route that gives it that outlet context, as the console shell does.
  */
-export const renderAt = (element, { path = "/", route = path, context, state, client } = {}) => {
+export const renderAt = (element, { path = "/", route = path, hash = "", context, state, client } = {}) => {
   const queryClient = client || new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const Layout = () => <Outlet context={context} />;
   const utils = render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={[{ pathname: route, state }]}>
+      <MemoryRouter initialEntries={[{ pathname: route, hash, state }]}>
         <Routes>
           {context ? (
             <Route element={<Layout />}>

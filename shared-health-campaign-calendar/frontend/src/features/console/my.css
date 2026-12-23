@@ -1,0 +1,102 @@
+/*
+ * My Campaigns and the Change Log (design prototype view/my.css). Plain markup only: DIGIT components (Button,
+ * Dropdown, TextInput, AlertCard, Loader) are used as they come, with layout around them and nothing inside.
+ */
+.my-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* "Your campaign is live" */
+.my-live { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 24px; padding: 16px 20px; border: 1px solid #bfe3cd; border-left: 4px solid #00703c; border-radius: 8px; background: #e6f4ec; }
+.my-live strong { display: block; font-size: 18px; color: #00703c; }
+.my-live p { margin: 4px 0 0; font-size: 16px; color: #363636; }
+.my-live-close { margin-left: auto; }
+.my-live-go { margin-top: 12px; }
+
+/* "Campaigns on the calendar   3 campaigns   [List | Cards]" */
+.my-h2-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: 12px; margin-top: 56px; }
+.my-page .my-h2 { margin: 0 0 16px; font: 700 24px/1.14 "Roboto", sans-serif; color: #0b4b66; }
+.my-count { margin-bottom: 16px; font-size: 15px; color: #505a5f; }
+/* Only places DIGIT's Toggle. */
+.my-views { margin: 0 0 16px auto; align-self: center; }
+
+.my-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 24px; border: 1px dashed #d6d5d4; border-radius: 12px; background: #fff; }
+.my-empty p { margin: 0; font-size: 16px; color: #363636; }
+.my-alert { margin-bottom: 16px; }
+
+/* status pills and platform marks */
+.my-pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border: 1px solid #d6d5d4; border-radius: 12px; background: #fff; font-size: 14px; font-weight: 500; color: #505a5f; white-space: nowrap; }
+.my-pill.is-ongoing { color: #00703c; border-color: #bfe3cd; }
+.my-pill.is-ongoing i { width: 8px; height: 8px; border-radius: 50%; background: #00703c; }
+.my-pill.is-planned, .my-pill.is-confirmed { color: #0b4b66; border-color: #b9d3df; }
+.my-mark { display: inline-grid; place-items: center; flex: 0 0 auto; border-radius: 50%; font-weight: 700; line-height: 1; }
+
+/* the list */
+.my-table-wrap { overflow-x: auto; border: 1px solid #d6d5d4; border-radius: 12px; background: #fff; box-shadow: 0 1px 3px rgb(16 24 40 / 0.06), 0 6px 18px rgb(16 24 40 / 0.05); }
+.my-table { width: 100%; border-collapse: collapse; font-size: 15px; }
+.my-table th, .my-table td { padding: 14px 16px; text-align: left; vertical-align: middle; border-top: 1px solid #d6d5d4; }
+.my-table thead th { border-top: 0; background: #fafafa; font-size: 14px; font-weight: 700; color: #505a5f; white-space: nowrap; }
+.my-table tbody th { min-width: 160px; font-weight: 700; background: none; }
+.my-table tbody tr:hover { background: #fafafa; }
+.my-table td { color: #363636; }
+.my-t-name { display: block; font-size: 16px; color: #0b4b66; }
+.my-t-dz { display: inline-block; margin-top: 6px; padding: 2px 8px; border-radius: 10px; background: var(--t); color: var(--c); font-size: 13px; font-weight: 500; }
+.my-t-src { display: inline-flex; align-items: center; gap: 8px; }
+.cl-table td { vertical-align: top; }
+.cl-table td:first-child { white-space: nowrap; }
+.cl-table td:nth-child(2) { min-width: 160px; }
+.cl-none { color: #505a5f; }
+
+/* row actions: Delete on the left, Change Log and Edit on the right */
+.dl-acts { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 16px; width: 100%; }
+.dl-right { display: inline-flex; flex-wrap: wrap; gap: 12px; margin-left: auto; }
+.my-table .dl-acts { flex-wrap: nowrap; justify-content: flex-end; }
+.my-table .dl-right { flex-wrap: nowrap; }
+.my-table td:nth-child(3) { white-space: nowrap; }
+
+/* the cards */
+.my-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 20px; margin: 0; padding: 0; list-style: none; }
+.my-grid > li { display: flex; }
+.my-card { display: flex; flex-direction: column; width: 100%; overflow: hidden; border: 1px solid #d6d5d4; border-radius: 12px; background: #fff; transition: box-shadow 0.15s ease, border-color 0.15s ease; }
+.my-card:hover { border-color: var(--c); box-shadow: 0 6px 18px rgb(16 24 40 / 0.1); }
+.my-card-band { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 72px; padding: 14px 16px; background: var(--t); border-bottom: 3px solid var(--c); }
+.my-card-disease { font-size: 16px; font-weight: 700; color: var(--c); }
+.my-card-body { display: flex; flex: 1; flex-direction: column; gap: 6px; padding: 16px; }
+.my-card-name { font-size: 18px; font-weight: 700; color: #363636; }
+.my-card-line { font-size: 14px; color: #505a5f; }
+.my-card-src { display: inline-flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 14px; color: #363636; }
+.my-card-foot { display: flex; padding: 12px 16px; border-top: 1px solid #eee; }
+
+/* dialogs: why, and edit */
+.rs-dlg { width: min(560px, calc(100vw - 32px)); padding: 24px; border: 0; border-radius: 12px; color: #363636; font-family: "Roboto", sans-serif; box-shadow: 0 16px 48px rgb(0 0 0 / 0.2); }
+.rs-dlg::backdrop { background: rgb(11 25 33 / 0.45); }
+.ed-dlg { width: min(640px, calc(100vw - 32px)); }
+.rs-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.rs-head h2 { margin: 0; font: 700 24px/1.3 "Roboto", sans-serif; color: #0b4b66; }
+.rs-desc { margin: 8px 0 16px; font-size: 16px; line-height: 1.5; color: #505a5f; }
+.rs-desc strong { color: #363636; }
+.rs-alert { margin-bottom: 16px; }
+.rs-opts, .rs-follow { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; border: 0; }
+.rs-follow { margin-top: 16px; }
+.rs-follow legend { margin-bottom: 8px; padding: 0; font-size: 16px; font-weight: 500; color: #363636; }
+.rs-yn { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.rs-opt { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 10px 14px; border: 1px solid #d6d5d4; border-radius: 8px; background: #fafafa; font-size: 16px; cursor: pointer; }
+.rs-opt:hover { border-color: #c84c0e; }
+.rs-opt.is-on { border-color: #c84c0e; background: #fbeee8; }
+.rs-opt input { width: 20px; height: 20px; margin: 0; accent-color: #c84c0e; }
+.rs-opt input:focus-visible { outline: 3px solid #0b4b66; outline-offset: 2px; }
+.rs-opts[aria-invalid="true"] .rs-opt, .rs-follow[aria-invalid="true"] .rs-opt { border-color: #b91900; }
+.rs-err { margin: 8px 0 0; font-size: 14px; color: #b91900; }
+.rs-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 20px; }
+.my-x { flex: none; }
+.my-form { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.my-form label { margin-top: 12px; font-size: 16px; color: #363636; }
+.my-two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.my-two > div { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.my-hint { margin: 0; font-size: 14px; color: #505a5f; }
+@media (max-width: 600px) { .my-two, .rs-yn { grid-template-columns: 1fr; } .my-grid { grid-template-columns: 1fr; } }
+
+/* the toast: green, at the bottom */
+
+/* Change Log breadcrumb: Home / My Campaigns / Change Log */
+/* Only places DIGIT's BreadCrumb. */
+.my-crumbs { margin: 0 0 24px; }
+.cs-band.cl-band { padding-bottom: 0; }
