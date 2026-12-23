@@ -21,7 +21,8 @@ from app.adapters.llm.fake import FakeLLM
 from app.adapters.storage import LocalFileStore
 from app.api.main import create_app
 from app.core.config import ConfigurationError, get_settings
-from app.services.templates.sync import active_templates, sync_templates
+from app.services.master_data import sync_definitions
+from app.services.templates.sync import active_templates
 from tests.api import create_plan
 from tests.screen import Screen
 
@@ -91,7 +92,7 @@ def boundaries() -> StaticBoundarySource:
 @pytest.fixture
 def llin_template(db: Session) -> CampaignTemplate:
     """Templates loaded from app/profiles/, returns the active LLIN one."""
-    sync_templates(db, get_settings().profiles_dir)
+    sync_definitions(db, get_settings())
     return next(t for t in active_templates(db) if t.code == "llin_mass_campaign")
 
 

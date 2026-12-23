@@ -1,4 +1,4 @@
-"""The rates of a plan: copied from its template, then changed by the user (docs/database.md, Ch 9)."""
+"""The rates of a plan: copied from its template and master data, then changed by the user (Ch 9)."""
 
 from __future__ import annotations
 
@@ -11,15 +11,22 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from app.adapters.db.models import PlanAssumption, RateSource
+from app.domain.master_data import MasterDataDef
 from app.domain.profile import Profile
-from app.services.calculation.formulas import lookups_used
+from app.services.calculation.formulas import lookups_used, variables
+from app.services.calculation.numbers import SUM
 from app.utils.ids import row_id
 
 NO_CATEGORY = "other"  # templates before version 4 have none
 
 
-def template_rates(profile: Profile) -> list[dict[str, Any]]:
-    """The plain rates, and every table cell a formula can read: ``vehicle.motorbike.bales_per_trip``."""
+def template_rates(profile: Profile, master: MasterDataDef | None = None) -> list[dict[str, Any]]:
+    """The plain rates, and every table cell a formula can read: ``vehicle.motorbike.bales_per_trip``.
+
+    From the template, and from the master data, whose figures and tables replace the template's of the same
+    name (Ch 9.10).
+    """
+    from_master = {f.key for f in master.rates} if master else set()
     rates = [
         {
             "key": a["key"],
@@ -27,28 +34,53 @@ def template_rates(profile: Profile) -> list[dict[str, Any]]:
             "unit": a.get("unit"),
             "category": a.get("category", NO_CATEGORY),
             "note": a.get("note"),
+            "source": RateSource.TEMPLATE,
         }
         for a in profile.assumptions
+        if a["key"] not in from_master
     ]
+    if master is not None:
+        rates += [{**f.model_dump(), "source": RateSource.MASTER_DATA} for f in master.rates]
+    tables = {name: (spec, RateSource.TEMPLATE) for name, spec in profile.lookups.items()}
+    if master is not None:
+        tables |= {name: (spec, RateSource.MASTER_DATA) for name, spec in master.as_lookups().items()}
     cells = set().union(*(lookups_used(f.expression) for f in profile.formulas))
     for table, column in sorted(cells):
-        spec = profile.lookups[table]
+        if table not in tables:
+            continue  # missing_figures() says so when the plan is created
+        spec, source = tables[table]
+        index = spec["columns"].index(column)
         rates += [
             {
                 "key": f"{table}.{row}.{column}",
-                "value": profile.lookup(table, row, column),
+                "value": numbers[index],
                 "unit": spec.get("units", {}).get(column),
                 "category": spec.get("category", NO_CATEGORY),
                 "note": None,
+                "source": source,
             }
-            for row in spec["rows"]
+            for row, numbers in spec["rows"].items()
         ]
     return rates
 
 
-def add_missing_rates(session: Session, microplan_id: str, profile: Profile) -> None:
+def missing_figures(profile: Profile, master: MasterDataDef | None) -> list[str]:
+    """Rates and tables the template's formulas read, but neither the template nor the master data has."""
+    known = {a["key"] for a in profile.assumptions} | ({f.key for f in master.rates} if master else set())
+    known |= set(profile.columns) | {f.output for f in profile.formulas}
+    tables = set(profile.lookups) | (set(master.tables) if master else set())
+    missing = set()
+    for formula in profile.formulas:
+        missing |= {v for v in variables(formula.expression) if v not in known and not v.startswith(SUM)}
+        missing |= {f"table {t}" for t, _ in lookups_used(formula.expression) if t not in tables}
+    return sorted(missing)
+
+
+def add_missing_rates(
+    session: Session, microplan_id: str, profile: Profile, master: MasterDataDef | None = None
+) -> None:
     """Called when a plan is created, and before each build for plans that are older than the rates."""
-    add_rates(session, microplan_id, template_rates(profile))
+    add_rates(session, microplan_id, template_rates(profile, master))
 
 
 def add_rates(session: Session, microplan_id: str, rates: Iterable[dict[str, Any]]) -> None:

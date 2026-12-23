@@ -37,8 +37,10 @@ def with_gps(plan: Plan, **at: tuple[float, float]) -> Plan:
     return plan
 
 
-def open_one(plan: Plan, rule: str) -> Json | None:
-    return next((i for i in plan.issues(rule) if i["status"] == "open"), None)
+def open_one(plan: Plan, rule: str, field: str | None = None) -> Json | None:
+    """``field``: of an issue about one field, e.g. which assumed default."""
+    found = (i for i in plan.issues(rule) if i["status"] == "open" and field in (None, i["field"]))
+    return next(found, None)
 
 
 def at(plan: Plan, name: str) -> tuple[Any, ...]:
@@ -97,20 +99,36 @@ def test_an_assumed_vehicle_is_said(plan: Plan) -> None:
     ]
     plan.villages(rows, more=["Transport"])
     plan.build()
-    issue = open_one(plan, "default_value_used")
-    assert issue is not None and (issue["severity"], issue["field"]) == ("warning", "transport_mode")
+    issue = open_one(plan, "default_value_used", "transport_mode")
+    assert issue is not None and issue["severity"] == "warning"
     assert issue["message"] == (
         "1 site(s) have no transport mode that the plan knows, so motorbike is assumed: Site B. "
         "Set the right one for each."
     )
     plan.override("Site B", "transport_mode", "motorbike")  # yes, that is right
-    assert open_one(plan, "default_value_used") is None
+    assert open_one(plan, "default_value_used", "transport_mode") is None
+
+
+def test_an_assumed_access_and_depot_distance_are_said(plan: Plan) -> None:
+    """No file says them: so the costs are made with the template's defaults, and the user is told."""
+    plan.villages([[A, "Site A", "Kalgoa 1", 100]])
+    plan.build()
+    access, distance = (
+        open_one(plan, "default_value_used", "access"),
+        open_one(plan, "default_value_used", "depot_distance_km"),
+    )
+    assert access is not None and "dirt_road is assumed" in access["message"]
+    assert distance is not None and "10 is assumed" in distance["message"]
+    plan.override("Site A", "depot_distance_km", 25)
+    assert open_one(plan, "default_value_used", "depot_distance_km") is None
+    # 2 bales by motorbike: 1 trip x 2 x 25 km x 150 a km x 1.3 on a dirt road
+    assert plan.finals("Site A", "transport_cost") == [9750]
 
 
 def test_no_vehicles_in_any_file_is_only_information(plan: Plan) -> None:
     plan.villages([[A, "Site A", "Kalgoa 1", 100]])
     plan.build()
-    issue = open_one(plan, "default_value_used")
+    issue = open_one(plan, "default_value_used", "transport_mode")
     assert issue is not None and (issue["type"], issue["severity"]) == ("info", "info")
 
 

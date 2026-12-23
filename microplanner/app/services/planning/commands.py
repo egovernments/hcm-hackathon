@@ -27,10 +27,12 @@ from app.adapters.db.models import (
 )
 from app.core.errors import ConflictError, InvalidInputError, NotFoundError
 from app.domain.actor import Actor
+from app.domain.master_data import MasterDataDef
 from app.domain.profile import Profile
 from app.services.calculation.numbers import NO_CODE, PlanValue, new_value
 from app.services.history.change_log import record
 from app.services.mapping.sheets import plan_profile
+from app.services.master_data import plan_master_data
 from app.services.microplans.commands import change_status, lock_microplan
 from app.services.planning.fields import LARGEST, PlanFields
 from app.services.planning.issues import check_numbers
@@ -221,7 +223,8 @@ def set_assumption(
     profile = plan_profile(session, plan)
     was = _rate_state(of_plan if location_id is None else find_rate(session, plan.id, key, location_id))
     if location_id is None:
-        before, after = _set_plan_rate(of_plan, value, actor, note or _template_note(profile, key))
+        origin = _origin(profile, plan_master_data(session, plan), key)
+        before, after = _set_plan_rate(of_plan, value, actor, note or origin["note"], origin["source"])
     else:
         area = get_location(session, plan.id, location_id)
         if area.level is not LocationLevel.HEALTH_AREA:
@@ -310,16 +313,18 @@ def _check_rate(key: str, value: float) -> None:
         raise InvalidInputError(f"{key} must be between {SMALLEST_RATE} and {LARGEST}")
 
 
-def _template_note(profile: Profile, key: str) -> str | None:
-    return next((r["note"] for r in template_rates(profile) if r["key"] == key), None)
+def _origin(profile: Profile, master: MasterDataDef | None, key: str) -> dict[str, Any]:
+    """Where the rate's first value came from, and its note there."""
+    rates = template_rates(profile, master)
+    return next((r for r in rates if r["key"] == key), {"note": None, "source": RateSource.TEMPLATE})
 
 
 def _set_plan_rate(
-    rate: PlanAssumption, value: float | None, actor: Actor, note: str | None
+    rate: PlanAssumption, value: float | None, actor: Actor, note: str | None, origin: RateSource
 ) -> tuple[float, float]:
     before = rate.value
     rate.value = rate.default_value if value is None else value
-    rate.source = RateSource.TEMPLATE if rate.value == rate.default_value else RateSource.USER
+    rate.source = origin if rate.value == rate.default_value else RateSource.USER
     rate.is_confirmed = value is not None
     rate.changed_by, rate.changed_at, rate.note = actor.id, datetime.now(UTC), note
     return before, rate.value

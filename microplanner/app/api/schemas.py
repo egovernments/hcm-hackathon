@@ -52,6 +52,36 @@ class TemplateOut(_FromRow):
     label: str
 
 
+class FigureTableOut(BaseModel):
+    category: str
+    columns: list[str]
+    rows: dict[str, list[float]]
+    units: dict[str, str]
+    roads: dict[str, list[str]]
+
+
+class FigureOut(BaseModel):
+    key: str
+    value: float
+    category: str
+    unit: str | None
+    note: str | None
+
+
+class MasterDataOut(BaseModel):
+    """One version of the standard figures (Ch 9.10). ``money`` as a unit means ``currency``."""
+
+    id: str
+    code: str
+    version: int
+    label: str
+    currency: str
+    note: str | None
+    is_active: bool
+    tables: dict[str, FigureTableOut]
+    rates: list[FigureOut]
+
+
 class CreateMicroplan(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(min_length=1, max_length=NAME_MAX, examples=["LLIN 2026 - Test District"])
@@ -59,11 +89,16 @@ class CreateMicroplan(BaseModel):
         max_length=CODE_MAX, pattern=CODE_PATTERN, examples=["tpl_3f9a1c2b7d4e"]
     )
     boundary_code: str = Field(max_length=CODE_MAX, pattern=CODE_PATTERN, examples=["TST_DIST"])
+    # Empty: the only master data offered, if there is one.
+    master_data_id: str | None = Field(
+        default=None, max_length=CODE_MAX, pattern=CODE_PATTERN, examples=["md_3f9a1c2b7d4e"]
+    )
 
 
 class MicroplanOut(_FromRow):
     id: str
     campaign_template_id: str
+    master_data_id: str | None
     tenant_id: str
     name: str
     boundary_code: str

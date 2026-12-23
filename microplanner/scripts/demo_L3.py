@@ -33,8 +33,9 @@ from app.services.issues.commands import list_issues
 from app.services.mapping.commands import confirm_sheet
 from app.services.mapping.propose import MappingTools, propose_plan
 from app.services.mapping.queries import mapping_view
+from app.services.master_data import sync_definitions
 from app.services.microplans.commands import create_microplan, get_microplan
-from app.services.templates.sync import active_templates, sync_templates
+from app.services.templates.sync import active_templates
 from app.services.upload.receive import receive_file
 
 USER = Actor.user("u_91c2")
@@ -67,7 +68,7 @@ class Demo:
     def __init__(self, mapping: MappingTools, places: BoundaryTools) -> None:
         self.mapping, self.places = mapping, places
         with transaction(mapping.sessions) as db:
-            sync_templates(db, mapping.settings.profiles_dir)
+            sync_definitions(db, mapping.settings)
             self.plan_id = create_microplan(
                 db,
                 name="LLIN 2026 – Test District",

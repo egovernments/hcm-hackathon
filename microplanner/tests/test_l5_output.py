@@ -52,14 +52,17 @@ def test_package_of_the_story(plan: Plan) -> None:
     assert header["scope"]["boundary_code"] == "TST_DIST"
     assert {n["measure"]: n["value"] for n in header["headline"]} == {
         "target.population": 4891, "commodity.llin.nets": 2446, "workforce.distributor": 4,
-        "logistics.trips": 26,
+        "logistics.trips": 26, "cost.total": 3392900,
     }  # fmt: skip
+    # Site Alpha 1: 13 trips x 2 x 10 km x 150 x 1.3 = 50,700; 2 agents x 6 days x 5,000 + 6 x 8,000
+    # = 108,000; 1,236 nets x 1,250 = 1,545,000. Site Beta 1: 50,700; 7 days: 126,000; 1,210 nets: 1,512,500.
     assert _facts(package, plan.plan_id) == {
         "target.population": 4891, "target.households": 978, "commodity.llin.nets": 2446,
         "commodity.llin.bales": 50, "workforce.distribution_team": 2, "workforce.distributor": 4,
-        "logistics.trips": 26,
+        "logistics.trips": 26, "cost.transport": 101400, "cost.staff": 234000,
+        "cost.commodity.llin": 3057500, "cost.total": 3392900,
     }  # fmt: skip
-    assert set(package["results"]) == {"targets", "commodities", "workforce", "logistics"}
+    assert set(package["results"]) == {"targets", "commodities", "workforce", "logistics", "cost"}
 
 
 def test_numbers_without_rollup_add_up_to_the_totals(plan: Plan) -> None:

@@ -96,7 +96,7 @@ def test_villages_that_are_refused(plan: Plan, change: dict[str, Any], status: i
 def test_a_new_site_gets_numbers_with_its_first_village(plan: Plan) -> None:
     site = plan.add_site("Site Alpha 2", "HA Alpha")
     assert site["added_by"] == "u_91c2"
-    assert set(site["numbers"]) == {"transport_mode"}  # not a team for nobody
+    assert set(site["numbers"]) == {"transport_mode", "access", "depot_distance_km"}  # not a team for nobody
     [warning] = plan.issues("site_without_villages")
     assert "Site Alpha 2" in warning["message"]
     assert "calculation_failed" not in plan.open_issues()
@@ -105,7 +105,7 @@ def test_a_new_site_gets_numbers_with_its_first_village(plan: Plan) -> None:
     assert (village["site_name"], village["parent_name"], village["moved_by"]) == (
         "Site Alpha 2", "HA Alpha", "u_91c2",
     )  # fmt: skip
-    assert plan.finals("Site Alpha 1", *NUMBERS) == [1731, 346, 866, 18, 1, 5, 9]
+    assert plan.finals("Site Alpha 1", *NUMBERS) == [1731, 346, 866, 18, 1, 4, 9]  # urban: 3.84 team-days
     assert plan.finals("Site Alpha 2", *NUMBERS) == [600, 120, 300, 6, 1, 2, 3]
     assert "site_without_villages" not in plan.open_issues()
     entry = plan.log()[-3]  # then the numbers, and the closed warning
@@ -118,7 +118,7 @@ def test_a_new_site_gets_numbers_with_its_first_village(plan: Plan) -> None:
 def test_a_site_that_lost_its_villages(plan: Plan) -> None:
     for village in ("Mouroum", "Tikem Nord", "New Settlement"):
         plan.move(village, "Site Alpha 1")
-    assert set(plan.place("Site Beta 1")["numbers"]) == {"transport_mode"}
+    assert set(plan.place("Site Beta 1")["numbers"]) == {"transport_mode", "access", "depot_distance_km"}
     assert "site_without_villages" in plan.open_issues()
     assert "calculation_failed" not in plan.open_issues()
     totals = {t["field"]: t["value"] for t in plan.client.get(f"{plan.url}/plan").json()["totals"]}

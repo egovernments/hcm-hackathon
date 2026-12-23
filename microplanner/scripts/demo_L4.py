@@ -33,13 +33,14 @@ from app.services.issues.commands import list_issues
 from app.services.mapping.commands import confirm_sheet
 from app.services.mapping.propose import MappingTools, propose_plan
 from app.services.mapping.sheets import active_sheets
+from app.services.master_data import sync_definitions
 from app.services.microplans.commands import create_microplan, get_microplan
 from app.services.outside_data.commands import collect
 from app.services.planning.build import build_plan
 from app.services.planning.commands import reopen_plan, set_assumption, set_override
 from app.services.planning.fixes import decide_and_fix
 from app.services.planning.queries import list_places, list_rates, place_detail, plan_view
-from app.services.templates.sync import active_templates, sync_templates
+from app.services.templates.sync import active_templates
 from app.services.upload.receive import receive_file
 
 USER = Actor.user("u_91c2")
@@ -76,7 +77,7 @@ class Demo:
         self.grid: PopulationGrid | None = None  # L6 brings one
         self.roofs: RoofSource | None = None  # and L7 this
         with transaction(self.sessions) as db:
-            sync_templates(db, tools.settings.profiles_dir)
+            sync_definitions(db, tools.settings)
             self.plan_id = create_microplan(
                 db,
                 name="LLIN 2026 – Test District",

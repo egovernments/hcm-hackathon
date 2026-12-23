@@ -34,7 +34,7 @@ def test_a_new_population(plan: Plan) -> None:
     assert (number["file_value"], number["user_value"], number["final_value"]) == (900, 1040, 1040)
     assert (number["user_reason"], number["updated_by"]) == ("Counted again in March", "u_91c2")
     assert plan.finals("Kalgoa 1", "households", "nets") == [208, 520]
-    assert plan.finals("Site Alpha 1", *ALL) == [2471, 494, 1236, 25, 1, 2, 8, 13]
+    assert plan.finals("Site Alpha 1", *ALL) == [2471, 494, 1236, 25, 1, 2, 6, 13]  # urban: 90 a team-day
     assert plan.place("Site Beta 1") == beta
 
     mine, engine = plan.log()[-2:]
@@ -47,13 +47,14 @@ def test_a_new_population(plan: Plan) -> None:
     )  # fmt: skip
     site = plan.place("Site Alpha 1")["id"]
     assert {"location": site, "field": "bales", "before": 24, "after": 25} in engine["payload"]["changed"]
-    assert engine["payload"]["changed_count"] == len(engine["payload"]["changed"]) == 8
+    # the village: households, nets, team-days; its site: those 4 sums, bales, trips and 3 costs
+    assert engine["payload"]["changed_count"] == len(engine["payload"]["changed"]) == 12
 
 
 def test_choose_another_version(plan: Plan) -> None:
     plan.override("Kalgoa 1", "population", 1040)
     assert plan.choose("Kalgoa 1", "population", "file")["numbers"]["population"]["final_value"] == 900
-    assert plan.finals("Site Alpha 1", *ALL) == [2331, 466, 1166, 24, 1, 2, 7, 12]
+    assert plan.finals("Site Alpha 1", *ALL) == [2331, 466, 1166, 24, 1, 2, 6, 12]
     assert plan.log()[-2]["command"] == "choose_value"
     number = plan.choose("Kalgoa 1", "population", "user")["numbers"]["population"]
     assert (number["final_value"], number["user_reason"]) == (1040, "test")
@@ -64,13 +65,13 @@ def test_choose_another_version(plan: Plan) -> None:
 def test_a_calculated_number_can_be_replaced(plan: Plan) -> None:
     """A user's 2 teams stay when the inputs change, but are marked."""
     plan.override("Site Alpha 1", "teams", 2, "Two teams are paid")
-    assert plan.finals("Site Alpha 1", "agents", "days") == [4, 4]
+    assert plan.finals("Site Alpha 1", "agents", "days") == [4, 3]  # 5.17 team-days by 2 teams
     plan.override("Dembe", "population", 9000)
     teams = plan.number("Site Alpha 1", "teams")
-    assert (teams["computed_value"], teams["final_value"], teams["flags"]) == (4, 2, ["stale_user_value"])
+    assert (teams["computed_value"], teams["final_value"], teams["flags"]) == (3, 2, ["stale_user_value"])
     plan.choose("Site Alpha 1", "teams", "computed")
     teams = plan.number("Site Alpha 1", "teams")
-    assert (teams["final_value"], teams["user_value"], teams["flags"]) == (4, 2, [])
+    assert (teams["final_value"], teams["user_value"], teams["flags"]) == (3, 2, [])
 
 
 def test_totals_come_from_one_level(plan: Plan) -> None:
@@ -135,7 +136,8 @@ def test_a_new_rate(plan: Plan) -> None:
     assert (mine["command"], mine["field"], mine["before"], mine["after"]) == (
         "set_assumption", "nets_per_bale", 50, 40,
     )  # fmt: skip
-    assert engine["payload"]["changed_count"] == 4
+    assert engine["payload"]["changed_count"] == 8  # bales, trips, and so transport and total cost: 2 sites
+    assert plan.finals("Site Alpha 1", "transport_cost", "total_cost") == [58500, 1624000]
 
     plan.rate("nets_per_bale", None)
     assert plan.finals("Site Alpha 1", "bales", "trips") == [24, 12]

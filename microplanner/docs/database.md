@@ -1676,6 +1676,68 @@ WHERE microplan_id = 'mp_7f3a' AND value <> default_value;
 
 **The plan is now complete:** places (Ch 7), numbers (Ch 8) and rates (Ch 9). Chapters 10–13 **check** it: against outside data, through the user's decisions, and with a final totals check.
 
+### 9.10 Master data: the standard figures a plan starts from (L9)
+
+The template is the **recipe** of a campaign type (1 net per 2 people, the formulas). What things **cost** and how
+much **work** they take where the campaign runs is the same for every campaign of a country: a truck per km, a
+distributor per day, how many households a team covers in a town or where houses are far apart. That is the
+**master data**: one file per country and version in `app/master_data/`, loaded at start-up like the templates
+(a changed file needs a new version; per code only the newest is offered; a plan keeps the version it started
+with). Design and later phases: [L9_master_data_and_cost.md](L9_master_data_and_cost.md).
+
+#### Table: `master_data`
+
+| Column | Type | Meaning |
+|---|---|---|
+| `id` | text PK | `md_…` |
+| `code`, `version` | text, int | unique together; `example_standard_figures` v1 |
+| `label`, `currency` | text | `currency` is what the unit `money` means |
+| `definition` | jsonb | the whole file: `tables` (read with `lookup`) and `rates` |
+| `definition_sha256` | text | a changed file without a new version stops start-up |
+| `is_active` | bool | offered for new plans |
+
+`microplan.master_data_id` (nullable FK): the version the plan started from. Plans made before L9 have none.
+`plan_assumption.source` gets the value `master_data`.
+
+#### How a plan uses it
+
+At creation the plan's rates are copied from the template **and** the master data; a figure or table in both
+takes the master data's value. The user changes the plan's copy as before (9.5, 9.6); "back to the default"
+goes back to the master data's figure. **The master data itself is never changed from a plan.**
+
+| key | value | default_value | source |
+|---|---|---|---|
+| `people_per_household` | 5 | 5 | template |
+| `area_norm.urban.households_per_team_day` | 90 | 90 | master_data |
+| `area_norm.rural_sparse.households_per_team_day` | 40 | 40 | master_data |
+| `vehicle.truck_6t.cost_per_km` | 1,000 | 1,000 | master_data |
+| `net_cost` | 1,250 | 1,250 | master_data |
+
+A template whose formulas need figures that neither it nor the master data has can't start a plan
+(`missing_figures`): v7 without master data lacks `agent_day_cost`, `net_cost`, … and the tables `area_norm`,
+`road`, `vehicle`.
+
+#### What changed in the numbers (template v7)
+
+* Work depends on the **area type** (`residence_type`, from the file, else `rural_dense`):
+  `team_days = households / area_norm[residence_type].households_per_team_day` per village; a site adds them
+  up; `teams = max(1, ceil(team_days / distribution_days))`, `days = ceil(team_days / teams)`.
+  In our example the file says Site Alpha 1's villages are **urban** (90 a day): 2.00 + 1.84 + 1.33 = 5.17
+  team-days, so **6 days, not 7**. Site Beta 1 is rural (70 a day): 5.58 team-days, 6 days as before.
+* Every site gets **costs**, with two new facts of the site (from the file, else a default the plan says it
+  assumed): `access` (dirt_road) and `depot_distance_km` (10).
+
+| | Site Alpha 1 | Site Beta 1 |
+|---|---|---|
+| `transport_cost` = trips × 2 × km × cost per km × road factor | 12 × 2 × 10 × 150 × 1.3 = **46,800** | 10 × 2 × 10 × 150 × 1.3 = **39,000** |
+| `staff_cost` = agents × days × 5,000 + supervisors × days × 8,000 | 2 × 6 × 5,000 + 6 × 8,000 = **108,000** | **108,000** |
+| `commodity_cost` = nets × net cost | 1,166 × 1,250 = **1,457,500** | 975 × 1,250 = **1,218,750** |
+| `total_cost` | **1,612,300** | **1,365,750** |
+
+They are measures (section `cost`), so they add up per health area and district, appear in every preview of a
+decision ("transport cost −31,200"), in the package and in the workbook.
+
+
 ---
 
 ## Chapter 10: Compare with outside data

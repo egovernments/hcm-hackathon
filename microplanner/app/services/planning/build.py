@@ -38,6 +38,7 @@ from app.services.history.change_log import record
 from app.services.integrity.source import load_source
 from app.services.integrity.subtotals import report_subtotals
 from app.services.mapping.sheets import active_sheets, columns_by_sheet, fields_by_letter, plan_profile
+from app.services.master_data import plan_master_data
 from app.services.microplans.commands import change_status, lock_microplan
 from app.services.outside_data.compare import Outside, refresh_values
 from app.services.planning.fields import PlanFields
@@ -60,7 +61,7 @@ def build_plan(session: Session, microplan_id: str, actor: Actor, *, outside: Ou
     change_status(session, plan.id, MicroplanStatus.ENGINE_RUNNING, actor)
 
     fields = PlanFields(plan_profile(session, plan))
-    add_missing_rates(session, plan.id, fields.profile)
+    add_missing_rates(session, plan.id, fields.profile, plan_master_data(session, plan))
     outside = outside or Outside()
     switch_on_by_itself(session, plan, outside.roofs)  # before the rates are read: it brings its own
     known, before = _known_places(session, plan.id), load_values(session, plan.id)

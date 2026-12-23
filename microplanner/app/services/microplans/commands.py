@@ -21,7 +21,8 @@ from app.core.errors import ConflictError, InvalidInputError, NotFoundError
 from app.domain.actor import Actor
 from app.services.history.change_log import record
 from app.services.issues.commands import open_blocking_count
-from app.services.planning.rates import add_missing_rates
+from app.services.master_data import choose_master_data, figures_of
+from app.services.planning.rates import add_missing_rates, missing_figures
 from app.services.templates.sync import get_template, template_profile
 
 ALLOWED_MOVES: dict[MicroplanStatus, set[MicroplanStatus]] = {
@@ -44,6 +45,7 @@ def create_microplan(
     tenant_id: str,
     actor: Actor,
     boundaries: BoundarySource,
+    master_data_id: str | None = None,
 ) -> Microplan:
     clean_name = " ".join(name.split())
     if not clean_name:
@@ -53,12 +55,21 @@ def create_microplan(
         raise InvalidInputError(
             f"template {template.code} v{template.version} is no longer offered for new plans"
         )
+    profile = template_profile(template)
+    master = choose_master_data(session, master_data_id)
+    figures = figures_of(master) if master else None
+    if missing := missing_figures(profile, figures):
+        source = "no master data offers" if master is None else f"{master.code} v{master.version} lacks"
+        raise InvalidInputError(
+            f"template {template.code} v{template.version} needs figures that {source}: {', '.join(missing)}"
+        )
     node = boundaries.node(boundary_code)
     if node is None:
         raise InvalidInputError(f"boundary {boundary_code!r} not found in HCM for tenant {tenant_id!r}")
 
     plan = Microplan(
         campaign_template_id=template.id,
+        master_data_id=master.id if master else None,
         tenant_id=tenant_id,
         name=clean_name,
         boundary_code=node.code,
@@ -69,7 +80,7 @@ def create_microplan(
     )
     session.add(plan)
     session.flush()
-    add_missing_rates(session, plan.id, template_profile(template))
+    add_missing_rates(session, plan.id, profile, figures)
     record(
         session,
         plan.id,
@@ -79,7 +90,12 @@ def create_microplan(
         target_id=plan.id,
         field="status",
         after=MicroplanStatus.DRAFT.value,
-        payload={"name": clean_name, "campaign_template_id": template.id, "boundary_code": node.code},
+        payload={
+            "name": clean_name,
+            "campaign_template_id": template.id,
+            "master_data_id": plan.master_data_id,
+            "boundary_code": node.code,
+        },
     )
     return plan
 

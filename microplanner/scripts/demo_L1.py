@@ -26,8 +26,9 @@ from app.core.config import PROJECT_DIR, get_settings
 from app.domain.actor import Actor
 from app.services.history.change_log import history
 from app.services.issues.commands import list_issues
+from app.services.master_data import sync_definitions
 from app.services.microplans.commands import create_microplan, get_microplan
-from app.services.templates.sync import active_templates, sync_templates
+from app.services.templates.sync import active_templates
 from app.services.upload.queries import get_file, list_files, list_rows
 from app.services.upload.receive import receive_file
 
@@ -54,7 +55,7 @@ def old_plan_workbook(kalgoa_population: int | str) -> bytes:
 
 def create_plan(factory: sessionmaker[Session]) -> str:
     with transaction(factory) as db:
-        sync_templates(db, get_settings().profiles_dir)
+        sync_definitions(db, get_settings())
         plan = create_microplan(
             db,
             name="LLIN 2026 – Test District",

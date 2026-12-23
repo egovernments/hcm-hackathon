@@ -7,18 +7,20 @@ from typing import Any
 
 import pytest
 
-from app.adapters.db.models import LocationLevel, PlanAssumption, Slot
+from app.adapters.db.models import LocationLevel, PlanAssumption, RateSource, Slot
 from app.core.errors import InvalidInputError
+from app.domain.master_data import load_master_data
 from app.domain.profile import FormulaDef, load_profile
 from app.services.calculation.formulas import FormulaError, evaluate, lookups_used
 from app.services.calculation.numbers import PlanValue, calculate, sums_for
 from app.services.planning.fields import LARGEST, PlanFields
-from app.services.planning.rates import RateBook, template_rates
+from app.services.planning.rates import RateBook, missing_figures, template_rates
 from app.services.suggestions.vehicles import better_vehicle
 
 FIELDS = PlanFields(load_profile("llin_mass_campaign"))
+FIGURES = load_master_data("example_standard_figures")
 VILLAGE, SITE = LocationLevel.SETTLEMENT, LocationLevel.SITE
-RATES = {r["key"]: float(r["value"]) for r in template_rates(FIELDS.profile)}
+RATES = {r["key"]: float(r["value"]) for r in template_rates(FIELDS.profile, FIGURES)}
 NOW = datetime(2026, 12, 23, tzinfo=UTC)
 
 
@@ -64,7 +66,7 @@ def test_a_file_text_without_code_never_wins() -> None:
 def test_formulas_of_a_village_and_its_site() -> None:
     villages = []
     for people in (900, 831, 600):
-        values = {"population": _from_file(people)}
+        values = {"population": _from_file(people), "residence_type": _from_file("rural_dense")}
         calculate(values, FIELDS.formulas(VILLAGE), RATES, FIELDS.unit)
         villages.append(values)
     assert [v["households"].final_value for v in villages] == [180, 166, 120]
@@ -73,14 +75,42 @@ def test_formulas_of_a_village_and_its_site() -> None:
         "round(population / people_per_net)",
     )
 
-    site = {"transport_mode": _from_file("motorbike")}
+    assert [v["team_days"].final_value for v in villages] == [2.57, 2.37, 1.71]  # 70 a day, rural dense
+
+    site = {
+        "transport_mode": _from_file("motorbike"),
+        "access": _from_file("dirt_road"),
+        "depot_distance_km": _from_file(10),
+    }
     sums = sums_for(FIELDS.formulas(SITE), villages)
     calculate(site, FIELDS.formulas(SITE), RATES, FIELDS.unit, sums)
-    del site["transport_mode"]
+    for fact in ("transport_mode", "access", "depot_distance_km"):
+        del site[fact]
     assert {name: v.final_value for name, v in site.items()} == {
-        "population": 2331, "households": 466, "nets": 1166, "bales": 24,
+        "population": 2331, "households": 466, "nets": 1166, "team_days": 6.65, "bales": 24,
         "teams": 1, "agents": 2, "days": 7, "trips": 12,
+        "transport_cost": 46800,      # 12 trips x 2 x 10 km x 150 a km x 1.3 on a dirt road
+        "staff_cost": 126000,         # 2 agents x 7 days x 5,000 + 1 supervisor x 7 days x 8,000
+        "commodity_cost": 1457500,    # 1,166 nets x 1,250
+        "total_cost": 1630300,
     }  # fmt: skip
+
+
+def test_the_area_type_decides_how_much_work_a_village_is() -> None:
+    def team_days(area: str) -> float:
+        values = {"population": _from_file(900), "residence_type": _from_file(area)}
+        calculate(values, FIELDS.formulas(VILLAGE), RATES, FIELDS.unit)
+        return float(values["team_days"].final_value)
+
+    # 180 households: 90 a day in a town, 40 where houses are far apart
+    assert [team_days(a) for a in ("urban", "rural_dense", "rural_sparse")] == [2, 2.57, 4.5]
+
+
+def test_a_sum_of_team_days_is_not_rounded_up_by_a_float() -> None:
+    site = {"transport_mode": _from_file("motorbike")}
+    teams = [f for f in FIELDS.formulas(SITE) if f.output in ("team_days", "teams", "days")]
+    calculate(site, teams, RATES, FIELDS.unit, {"sum_team_days": 1.1 + 2.2 + 4.7})  # 8.000000000000002
+    assert site["teams"].final_value == 1
 
 
 def test_a_formula_without_its_input_leaves_no_number() -> None:
@@ -120,7 +150,7 @@ def test_lookups_used() -> None:
 # ---------------------------------------------------------------- fields
 def test_each_field_belongs_to_one_level() -> None:
     assert "population" in FIELDS.from_file(VILLAGE) and "population" not in FIELDS.from_file(SITE)
-    assert {"transport_mode", "facility_type"} == set(FIELDS.from_file(SITE))
+    assert {"transport_mode", "access", "depot_distance_km", "facility_type"} == set(FIELDS.from_file(SITE))
     known = FIELDS.from_file(VILLAGE).keys() | FIELDS.from_file(SITE).keys()
     assert not known & {"health_area", "site", "settlement", "lat", "lon", "personal_data"}
 
@@ -166,29 +196,51 @@ def test_values_a_user_cannot_type(level: LocationLevel, field: str, value: Any,
 
 
 # ---------------------------------------------------------------- rates
-def test_the_template_gives_twelve_rates() -> None:
-    rates = {r["key"]: r for r in template_rates(FIELDS.profile)}
-    assert len(rates) == 12
+def test_the_template_and_the_master_data_give_the_rates() -> None:
+    rates = {r["key"]: r for r in template_rates(FIELDS.profile, FIGURES)}
+    # 5 of the template, 4 of the master data, and the cells formulas read: 6 area types, 6 vehicles twice,
+    # 4 kinds of road
+    assert len(rates) == 5 + 4 + 6 + 6 * 2 + 4
     assert rates["vehicle.tricycle.bales_per_trip"] == {
         "key": "vehicle.tricycle.bales_per_trip",
         "value": 22,
         "unit": "bales",
         "category": "logistics",
         "note": None,
+        "source": RateSource.MASTER_DATA,
     }
-    assert not [k for k in rates if "fuel" in k]  # no formula reads it
-    assert rates["people_per_net"]["category"] == "commodities"
+    assert not [k for k in rates if "fuel" in k or "cost_per_day" in k]  # no formula reads them
+    assert (rates["people_per_net"]["category"], rates["people_per_net"]["source"]) == (
+        "commodities",
+        RateSource.TEMPLATE,
+    )
+    assert rates["area_norm.rural_sparse.households_per_team_day"]["value"] == 40
+
+
+def test_the_master_data_wins_over_the_template() -> None:
+    figures = FIGURES.model_copy(deep=True)
+    figures.rates.append(figures.rates[0].model_copy(update={"key": "people_per_net", "value": 1.8}))
+    rates = {r["key"]: r for r in template_rates(FIELDS.profile, figures)}
+    assert (rates["people_per_net"]["value"], rates["people_per_net"]["source"]) == (
+        1.8,
+        RateSource.MASTER_DATA,
+    )
+
+
+def test_without_master_data_the_new_figures_are_missing() -> None:
+    assert missing_figures(FIELDS.profile, FIGURES) == []
+    assert missing_figures(FIELDS.profile, None) == [
+        "agent_day_cost", "net_cost", "supervisor_day_cost", "table area_norm", "table road", "table vehicle",
+        "teams_per_supervisor",
+    ]  # fmt: skip
 
 
 def test_templates_before_version_4_have_no_rate_groups() -> None:
     old = FIELDS.profile.model_copy(deep=True)
     for rate in old.assumptions:
         del rate["category"]
-    old.lookups["vehicle"] = {
-        k: v for k, v in old.lookups["vehicle"].items() if k not in ("category", "units")
-    }
     rates = template_rates(old)
-    assert len(rates) == 12 and {r["category"] for r in rates} == {"other"}
+    assert len(rates) == 5 and {r["category"] for r in rates} == {"other"}
 
 
 def test_a_health_area_can_have_its_own_rate() -> None:
