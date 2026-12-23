@@ -163,3 +163,208 @@ export function campaignReading(zone, allLabels) {
 export function hasCampaigns(result) {
   return result.subjects.some((subject) => subject.kind === "campaign" || subject.kind === "project");
 }
+
+// ---------- how was this answered? ----------
+
+const LADDER = [
+  { id: "shared codes", label: "Shared names", detail: "Both maps name the same smallest units, so they can be matched one for one." },
+  { id: "geometry", label: "Shapes", detail: "The areas' drawn shapes are laid over each other." },
+  { id: "records", label: "Where records were filed", detail: "The areas are placed by where their records are located." },
+];
+
+// The three sources as a ladder, the one used marked, with why the ones above it were not used.
+export function sourceLadder(result) {
+  const used = result.source === "project tasks" ? "records" : result.source;
+  const position = Math.max(0, LADDER.findIndex((step) => step.id === used));
+  const sharesNames = (result.trees || []).every((tree) =>
+    (tree.commonWith || []).every((other) => other.sharedLeaves > 0),
+  );
+  return LADDER.map((step, index) => {
+    let state = index === position ? "used" : index < position ? "skipped" : "not needed";
+    let why = "";
+    if (state === "skipped" && step.id === "shared codes") {
+      why = sharesNames
+        ? "You asked for a different source."
+        : "These maps share no names for their smallest units.";
+    }
+    if (state === "skipped" && step.id === "geometry") {
+      why = "Not every area here has a drawn shape.";
+    }
+    if (state === "used" && result.source === "project tasks") {
+      why = "Placed by the campaign's own recorded work.";
+    }
+    return { ...step, state, why };
+  });
+}
+
+// What was counted, whether counts are exact, and what was left out.
+export function countedLines(result) {
+  const lines = [];
+  const counted = {
+    units: "Counted: the smallest units of the maps, one each.",
+    cells: "Counted: cells of ground, by area and not by people.",
+    records: "Counted: address records filed under each area.",
+    households: "Counted: households filed under each area.",
+    tasks: "Counted: the campaign's own delivery tasks.",
+  }[result.weightedBy];
+  if (counted) lines.push(counted);
+  if (result.countsAre) {
+    lines.push(
+      result.countsAre.startsWith("rounded")
+        ? `Counts are ${result.countsAre}.`
+        : "Counts are exact where they are shown.",
+    );
+  }
+  const hidden = (result.findings || [])
+    .filter((finding) => finding.kind === "cells below minimum")
+    .reduce((sum, finding) => sum + finding.count, 0);
+  if (result.minimumCount) {
+    lines.push(
+      `${plural(hidden, "cell was", "cells were")} left out for holding fewer than ${result.minimumCount}. ` +
+        "Small counts are hidden so that no single household or person can be picked out.",
+    );
+  }
+  return lines;
+}
+
+// ---------- findings ----------
+
+// kind -> [said of one, said of several, why it matters]
+const NOTES = {
+  gap: ["cell of the area's own shape is covered by none of its parts", "cells of the area's own shape are covered by none of its parts", "The parts may be drawn too small, or one is missing."],
+  spill: ["cell of its parts lies outside the area's own shape", "cells of its parts lie outside the area's own shape", "The parts and the whole were drawn separately and disagree."],
+  "ragged leaf": ["unit stops above the lowest level of the map", "units stop above the lowest level of the map", "They count as smallest units, so sizes are not like for like."],
+  "repeated code": ["name appears more than once in this map", "names appear more than once in this map", "Only the first place of each was used."],
+  "no geometry": ["part has no usable shape", "parts have no usable shape", "They are left out of an answer by shape, so it understates the area."],
+  "geometry not read": ["part has a shape that could not be read", "parts have a shape that could not be read", "They were treated as having none."],
+  "point only": ["part is drawn as a single point", "parts are drawn as single points", "Each stands for one cell only, whatever its real size."],
+  "point with radius": ["part is drawn as a point and was widened by the distance you gave", "parts are drawn as points and were widened by the distance you gave", "Their size is your assumption, not a drawn boundary."],
+  "centroid cell": ["part is too small to fill a cell", "parts are too small to fill a cell", "Each stands for the one cell it falls in."],
+  "sibling overlap": ["cell is claimed by more than one part of this area", "cells are claimed by more than one part of this area", "Neighbouring parts were drawn overlapping; both keep the ground."],
+  "project not placed": ["project could not be placed in this map", "projects could not be placed in this map", "Their area is missing or belongs to another map."],
+  "projects overlap": ["unit is covered by more than one project of this campaign", "units are covered by more than one project of this campaign", "Work there may be planned twice."],
+  "intended, not observed": ["planned unit has nothing recorded", "planned units have nothing recorded", "They may not have been reached yet."],
+  "observed, not intended": ["unit has work recorded that was filed outside its own project's area", "units have work recorded that was filed outside their own project's area", "Either the record is wrong or the plan missed that ground."],
+  "cells below minimum": ["cell was left out for holding too few records", "cells were left out for holding too few records", "Small counts are hidden so no single household or person can be picked out."],
+  "records not located": ["record has no usable position", "records have no usable position", "They could not be placed and are left out."],
+};
+
+// Findings that are about the area as a whole, not a number of things.
+const WHOLE = {
+  "own geometry": ["Placed by its own shape, because none of its parts has one.", "This is coarser than an answer built from its parts."],
+  "not placed by geometry": ["Could not be placed by shape.", "Too few of its parts have one."],
+  "dates differ": ["Its projects run on different dates.", "One period is shown, from the earliest start to the latest end."],
+};
+
+// A finding as a plain note with why it matters.
+export function findingNote(finding) {
+  const who = finding.subject ? `${finding.subject}: ` : "";
+  const several = finding.count !== 1;
+  if (finding.kind === "gap" && finding.message.includes("root project")) {
+    return {
+      text: `${who}${plural(finding.count, "unit")} inside the campaign's area ${several ? "have" : "has"} no project of ${several ? "their" : "its"} own.`,
+      why: "The campaign's top-level area is wider than where it actually plans to work.",
+    };
+  }
+  if (WHOLE[finding.kind]) {
+    return { text: who + WHOLE[finding.kind][0], why: WHOLE[finding.kind][1] };
+  }
+  const note = NOTES[finding.kind];
+  if (!note) return { text: `${who}${finding.count}: ${finding.message}.`, why: "" };
+  return { text: `${who}${finding.count} ${several ? note[1] : note[0]}.`, why: note[2] };
+}
+
+// ---------- drawing ----------
+
+// Outlines of cells ([latitude, longitude] corners) as SVG paths inside a box.
+// A plain projection is enough: this is a diagram of cells, not a map.
+export function cellPaths(outlines, width, height, margin = 8) {
+  const cells = Object.keys(outlines);
+  if (!cells.length) return { paths: {}, width, height };
+  const corners = cells.flatMap((cell) => outlines[cell]);
+  const latitudes = corners.map((corner) => corner[0]);
+  const longitudes = corners.map((corner) => corner[1]);
+  const south = Math.min(...latitudes);
+  const north = Math.max(...latitudes);
+  const west = Math.min(...longitudes);
+  const east = Math.max(...longitudes);
+  const squeeze = Math.cos((((south + north) / 2) * Math.PI) / 180);
+  const spanX = Math.max((east - west) * squeeze, 1e-9);
+  const spanY = Math.max(north - south, 1e-9);
+  const scale = Math.min((width - 2 * margin) / spanX, (height - 2 * margin) / spanY);
+  const offsetX = (width - spanX * scale) / 2;
+  const offsetY = (height - spanY * scale) / 2;
+  const paths = {};
+  for (const cell of cells) {
+    const points = outlines[cell].map(([latitude, longitude]) => {
+      const x = offsetX + (longitude - west) * squeeze * scale;
+      const y = offsetY + (north - latitude) * scale;
+      return `${x.toFixed(1)} ${y.toFixed(1)}`;
+    });
+    paths[cell] = `M${points.join("L")}Z`;
+  }
+  return { paths, width, height };
+}
+
+// Which zone each listed cell belongs to, for colouring the diagram.
+export function cellZones(result) {
+  const zoneOf = {};
+  result.zones.forEach((zone, index) => {
+    (zone.atoms || []).forEach((cell) => {
+      zoneOf[cell] = index;
+    });
+  });
+  return zoneOf;
+}
+
+// ---------- the two-tree picture ----------
+
+// Given the units of two maps and the villages each holds, what lights up for one unit:
+// its villages, and the units of the other map that share any of them.
+export function related(side, code, picture) {
+  const own = picture[side].find((unit) => unit.code === code);
+  if (!own) return { villages: [], others: [] };
+  const other = side === "left" ? "right" : "left";
+  const villages = own.leaves;
+  const others = picture[other]
+    .filter((unit) => unit.leaves.some((leaf) => villages.includes(leaf)))
+    .map((unit) => ({ code: unit.code, shared: unit.leaves.filter((leaf) => villages.includes(leaf)).length }));
+  return { villages, others };
+}
+
+export function pictureSentence(side, code, picture, names) {
+  const { villages, others } = related(side, code, picture);
+  if (!villages.length) return "";
+  const parts = others.map((other) => `${plural(other.shared, "village")} with ${areaName(names, other.code)}`);
+  return `${areaName(names, code)} holds ${plural(villages.length, "village")}. It shares ${listOf(parts)}.`;
+}
+
+// ---------- states ----------
+
+// A message a planner understands, and what to do next. Never the raw error.
+export function problem(status, code) {
+  if (status === 401 && code === "NOT_SIGNED_IN") {
+    return { title: "Sign in to see this", next: "This tenant holds real data. Sign in, or switch to the made-up tenant to look around." };
+  }
+  if (status === 401 || status === 403) {
+    return { title: "Your sign-in does not allow this", next: "It may have expired, or your role may not include this data. Sign in again, or ask for access." };
+  }
+  if (status === 404) {
+    return { title: "Nothing found", next: "That area is not in this map. Pick it again from the list on the left." };
+  }
+  if (status === 422) {
+    return { title: "That is too large or not possible", next: "Pick smaller areas: a facility or a ward rather than a whole district or country." };
+  }
+  if (status === 504) {
+    return { title: "That took too long", next: "Pick a smaller area and try again. What was already read is kept, so a second try gets further." };
+  }
+  if (status === 0) {
+    return { title: "The service could not be reached", next: "Check your connection and try again." };
+  }
+  return { title: "Something went wrong on the server", next: "Try again in a moment. If it keeps happening, tell the team that runs this service." };
+}
+
+// The body of a compare request for the areas chosen, asking for everything the page draws.
+export function compareBody(tenantId, subjects) {
+  return { tenantId, subjects, includeAtoms: true, includeOutlines: true };
+}
