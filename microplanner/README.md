@@ -71,7 +71,7 @@ curl -X PATCH -H "X-User-Id: u_91c2" -H "Content-Type: application/json" \
 ```
 
 When every place is decided, build the plan. Change a number or a rate and the rest is recalculated; accepting an
-issue runs its suggested fix.
+issue runs its suggested fix, and can be looked at first and taken back later.
 
 ```bash
 curl -X POST -H "X-User-Id: u_91c2" $API/plan                   # build; answers with the totals
@@ -81,6 +81,10 @@ curl -X PATCH -H "X-User-Id: u_91c2" -H "Content-Type: application/json" \
     -d '{"value": 1040, "reason": "Counted again"}' $API/plan/locations/<location id>/values/population
 curl -X PATCH -H "X-User-Id: u_91c2" -H "Content-Type: application/json" \
     -d '{"value": 40}' $API/rates/nets_per_bale
+curl -X POST -H "X-User-Id: u_91c2" -H "Content-Type: application/json" \
+    -d '{"decision": "accepted"}' $API/issues/<issue id>/preview  # what the answer would change
+curl -X POST -H "X-User-Id: u_91c2" $API/issues/<issue id>/undo # take a decision back
+curl $API/story                                                 # what people changed and what came of it
 curl -X POST -H "X-User-Id: u_91c2" $API/plan/reopen            # back to the mapping; build again after it
 ```
 

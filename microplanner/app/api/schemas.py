@@ -389,12 +389,67 @@ class AreaTotalsOut(_FromRow):
     values: dict[str, float]
 
 
+class FirstPlanOut(_FromRow):
+    places: dict[str, int]
+    totals: dict[str, float]  # by field
+
+
 class PlanOut(_FromRow):
     status: str
     is_current: bool
     places: dict[str, int]  # by level
     totals: list[TotalOut]
     areas: list[AreaTotalsOut]
+    first: FirstPlanOut | None  # as the files gave it, before anybody changed it
+
+
+class ActionOut(_FromRow):
+    command: str
+    location_id: str | None  # empty: a rate of the whole plan
+    place: str | None
+    field: str | None
+    before: Any  # for a village that moved: the names of the two sites
+    after: Any
+
+
+class NumberChangeOut(_FromRow):
+    location_id: str
+    place: str
+    level: str
+    field: str
+    before: Any
+    after: Any
+
+
+class StoryEntryOut(_FromRow):
+    """A decision about an issue, or a change by hand (``issue_id`` empty), and what came of it."""
+
+    seq: int
+    at: datetime
+    issue_id: str | None
+    rule: str | None
+    question: str | None
+    decision: str | None
+    reason: str | None
+    actions: list[ActionOut]  # empty: nothing was changed
+    numbers: list[NumberChangeOut]  # the first of them, only what the plan shows
+    numbers_changed: int
+    can_undo: bool
+
+
+class TotalChangeOut(_FromRow):
+    field: str
+    label: str
+    unit: str | None
+    before: float
+    after: float
+
+
+class PreviewOut(_FromRow):
+    totals: list[TotalChangeOut]
+    entry: StoryEntryOut
+    closes: list[str]  # ids of other issues that this answers too
+    opens: list[str]  # what the plan would ask next, in words
 
 
 class NumberOut(_FromRow):

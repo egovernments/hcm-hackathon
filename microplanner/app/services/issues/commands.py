@@ -6,7 +6,7 @@
   - key of an issue the **user** decided -> nothing changes, so a rejected issue never comes back
   - key of an issue the engine closed itself (:func:`sync_issues`) -> open again: the problem is back
 * :func:`decide_issue` records the user's decision and logs it. Issues in :data:`SOLVED_BY_DOING` can't be
-  decided; they close when the work they ask for is done.
+  decided; they close when the work they ask for is done. :func:`reopen_issue` takes a decision back.
 
 The user's Accept and Edit also run the ``suggested_fix``: see ``planning/fixes.py``, which the API calls.
 """
@@ -33,6 +33,7 @@ from app.utils.ids import row_id
 BOUNDARY_UNMATCHED = "boundary_unmatched"
 NOT_CALCULATED = "calculation_failed"
 TOTALS_MISMATCH = "totals_mismatch"
+DECIDE, REOPEN = "decide_issue", "undo_decision"  # commands in the history
 # Waving these away would hide the places that come later, or let a plan with a gap become final.
 SOLVED_BY_DOING = {
     BOUNDARY_UNMATCHED: "decide each of its places",
@@ -159,7 +160,7 @@ def close_issues(session: Session, microplan_id: str, issue_ids: list[str], note
         "reason": note,
     }
     entries = [closed | {"target_id": id_, "issue_id": id_} for id_ in issue_ids]
-    record_many(session, microplan_id, engine, "decide_issue", target_table="issue", entries=entries)
+    record_many(session, microplan_id, engine, DECIDE, target_table="issue", entries=entries)
 
 
 def find_issue(session: Session, microplan_id: str, dedupe_key: str) -> Issue | None:
@@ -226,7 +227,7 @@ def decide_issue(
         session,
         microplan_id,
         actor,
-        "decide_issue",
+        DECIDE,
         target_table="issue",
         target_id=issue.id,
         field="status",
@@ -234,5 +235,31 @@ def decide_issue(
         after=issue.status.value,
         issue_id=issue.id,
         reason=note,
+    )
+    return issue
+
+
+def reopen_issue(session: Session, microplan_id: str, issue_id: str, actor: Actor) -> Issue:
+    """The question is open again. What the decision changed is put back by ``planning/undo.py``."""
+    issue = get_issue(session, microplan_id, issue_id, lock=True)
+    if issue.status is IssueStatus.OPEN:
+        raise ConflictError(f"issue {issue_id} is not decided")
+    if issue.decided_by == Actor.system().id:
+        raise ConflictError("nobody decided this issue: it closed by itself")
+    before = issue.status
+    issue.status = IssueStatus.OPEN
+    issue.decision_note = issue.decided_by = issue.decided_at = None
+    session.flush()
+    record(
+        session,
+        microplan_id,
+        actor,
+        REOPEN,
+        target_table="issue",
+        target_id=issue.id,
+        field="status",
+        before=before.value,
+        after=issue.status.value,
+        issue_id=issue.id,
     )
     return issue

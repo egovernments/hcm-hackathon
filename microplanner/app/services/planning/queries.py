@@ -11,6 +11,7 @@ from sqlalchemy import Row, Select, case, func, select
 from sqlalchemy.orm import Session, aliased
 
 from app.adapters.db.models import (
+    ChangeLog,
     FileSheet,
     Location,
     LocationLevel,
@@ -26,6 +27,7 @@ from app.services.mapping.sheets import plan_profile
 from app.services.planning.rates import rate_rows
 from app.services.planning.store import as_number
 
+BUILD = "create_plan_from_ingest"  # the command in the history
 BUILT = (MicroplanStatus.ISSUE_REVIEW, MicroplanStatus.FINAL)
 
 
@@ -46,12 +48,21 @@ class AreaTotals:
 
 
 @dataclass(frozen=True)
+class FirstPlan:
+    """The plan as the files gave it, before anybody changed it."""
+
+    places: dict[str, int]
+    totals: dict[str, float]  # by field
+
+
+@dataclass(frozen=True)
 class PlanView:
     status: MicroplanStatus
     is_current: bool  # False: never built, or the mapping was opened again after the last build
     places: dict[str, int]  # by level
     totals: list[Total]
     areas: list[AreaTotals]
+    first: FirstPlan | None  # empty: not built yet, or by a version that did not write it down
 
 
 @dataclass(frozen=True)
@@ -108,7 +119,23 @@ def plan_view(session: Session, plan: Microplan) -> PlanView:
             for m in measures
         ],
         areas=[AreaTotals(id_, name, code, by_area[id_]) for id_, name, code in areas],
+        first=_first_plan(session, plan.id),
     )
+
+
+def _first_plan(session: Session, microplan_id: str) -> FirstPlan | None:
+    stmt = (
+        select(ChangeLog.payload)
+        .where(
+            ChangeLog.microplan_id == microplan_id,
+            ChangeLog.command == BUILD,
+            ChangeLog.payload.has_key("totals"),
+        )
+        .order_by(ChangeLog.seq)
+        .limit(1)
+    )
+    payload = session.scalar(stmt)
+    return FirstPlan(payload["places"], payload["totals"]) if payload else None
 
 
 def _sums_by_area(

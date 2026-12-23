@@ -256,6 +256,13 @@ class Plan:
         body = {"decision": decision, "note": note} | ({"edit": edit} if edit else {})
         return self.client.post(url, json=body, headers=ME)
 
+    def preview(self, issue: Json, decision: str = "accepted", **edit: Any) -> Any:
+        body = {"decision": decision} | ({"edit": edit} if edit else {})
+        return self.client.post(f"{self.url}/issues/{issue['id']}/preview", json=body, headers=ME)
+
+    def undo(self, issue: Json) -> Any:
+        return self.client.post(f"{self.url}/issues/{issue['id']}/undo", headers=ME)
+
     def decide_all(self, rule: str, decision: str) -> Any:
         body = {"rule": rule, "decision": decision}
         return self.client.post(f"{self.url}/issues/decide-all", json=body, headers=ME)

@@ -2144,11 +2144,15 @@ What a `suggested_fix` holds:
 {"command": "set_position", "location_id": "loc_site_a1", "located_in_id": "loc_kal2"}
 ```
 
+**Look first.** `POST /issues/{id}/preview` takes the same body as the decision and answers with what it would do: the totals before and after, the numbers that change, the questions it would close, and what the plan would ask next. The engine really decides, reads the result and takes the whole transaction back, so the preview can't differ from the decision.
+
+**Take it back.** `POST /issues/{id}/undo` opens the issue again and puts back what its fix changed (12.6).
+
 **Many at once.** `POST /issues/decide-all` accepts or rejects every open issue of one rule, for example all `last_site_place`, in one transaction. Each issue keeps its own decision.
 
 After any command: recalculate (Ch 8), log it (Ch 12), and run the checks again. Because of `dedupe_key`, a decided issue isn't raised again. (After a rejected suggestion for a site, the next best place is suggested.) A **new** finding with a new key still appears.
 
-When a problem is gone (the user picks another code, or ignores the sheet), the engine closes the open issue itself, with `decided_by = engine`. If the problem comes back, the engine opens that same issue again. It never reopens what a **user** decided.
+When a problem is gone (the user picks another code, or ignores the sheet), the engine closes the open issue itself, with `decided_by = engine`. If the problem comes back, the engine opens that same issue again. It never reopens what a **user** decided; only the user can, with Undo.
 
 `boundary_unmatched`, `calculation_failed` and `totals_mismatch` have no buttons: a click would hide the problem, not solve it. They close when the places are decided (Ch 6), the missing value is set, or the final check passes.
 
@@ -2239,7 +2243,7 @@ Every command writes its row in the same transaction as its change (`app/service
 |---|---|
 | *"Why does Site Alpha 1 now need 25 bales? Yesterday it was 24."* | Find the change to Kalgoa 1's population: who, when, 900 → 1 040, and which issue |
 | Trust: the AI's choices are visible, not hidden | AI decisions are logged with `actor_type = agent` |
-| Undo | Undo **adds** a new row that sets the old value back. History is never rewritten |
+| Undo | Undo **adds** new rows that set the old values back. History is never rewritten |
 | A reviewer, or HCM, wants the story of the plan | Read the log in order |
 | Rebuild or debug a plan | Replaying the commands in order gives the same plan |
 
@@ -2284,7 +2288,9 @@ The other tables hold the plan **as it is now**. `change_log` holds **how it got
 | `add_settlement` / `move_settlement` / `add_site` / `set_position` / `remove_place` | user | `location` (Ch 7) |
 | `set_reference_sources` | user | `microplan.reference_sources`: buildings on or off (Ch 10.9) |
 | `read_buildings` | system | `building` (Ch 10.9) |
-| `decide_issue` | user | `issue` (Ch 11) |
+| `decide_issue` | user, or system when the problem is gone | `issue` (Ch 11) |
+| `undo_decision` | user | `issue` (Ch 11): it is open again |
+| `restore_value` / `restore_rate` / `restore_position` | user | `location_value`, `plan_assumption`, `location`: what an undone decision had changed (12.6) |
 | `recalculate` | system | `location_value.computed_value` (Ch 8) |
 | `finalise` | user | `integrity_check` (Ch 13), also when the run is blocked |
 | `export` | user | `microplan_output` (Ch 13) |
@@ -2321,14 +2327,23 @@ A `recalculate` row summarises what it changed rather than adding one row per nu
 
 ### 12.6 Undo
 
-The user regrets seq 10. **Undo adds rows; it never deletes them:**
+The user regrets the decision about `iss_02` (seq 9 and 10). **Undo adds rows; it never deletes them:**
 
-| seq | actor | command | field | before → after | reason |
-|---|---|---|---|---|---|
-| 16 | user u_91c2 | set_override | population (Kalgoa 1) | 1040 → 900 | "Undo seq 10" |
-| 17 | system engine | recalculate | | bales 25 → 24 … | after seq 16 |
+| seq | actor | command | field | before → after | issue | reason |
+|---|---|---|---|---|---|---|
+| 16 | user u_91c2 | undo_decision | status | accepted → open | iss_02 | |
+| 17 | user u_91c2 | restore_value | population (Kalgoa 1) | 1040 → 900 | iss_02 | "The decision was taken back" |
+| 18 | system engine | recalculate | | bales 25 → 24 … | | after seq 17 |
 
-Both the change and its undo stay visible.
+Both the decision and its undo stay visible, and the question can be answered again.
+
+- **What is put back:** everything the last decision about the issue changed. A number and a rate get their old value, a village its old site, a place its old point. A village or site that the decision added is removed again.
+- **When it can't:** if somebody changed the same thing after the decision, the undo is refused and nothing changes. The same for a decision from before there was an Undo, whose rows don't say what was there; the user then changes the plan by hand.
+- **Only decisions about issues.** A change by hand has no Undo button: it is changed by hand again.
+
+**The story.** `GET /microplans/{id}/story` reads the log as the user knows it: one entry per decision and per change by hand, newest first, with what was done and which numbers changed. A decision that was taken back is not in it.
+
+**The first plan.** The payload of the first `create_plan_from_ingest` holds the totals as the files gave them. `GET /plan` returns them as `first`, so the screens can show the first plan next to the plan of now.
 
 ### 12.7 What you can now answer
 

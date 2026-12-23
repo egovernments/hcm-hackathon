@@ -42,6 +42,7 @@ from app.services.microplans.commands import change_status, lock_microplan
 from app.services.outside_data.compare import Outside, refresh_values
 from app.services.planning.fields import PlanFields
 from app.services.planning.issues import check_numbers, check_tree, report_lost_changes, report_lost_numbers
+from app.services.planning.queries import BUILD, plan_view
 from app.services.planning.rates import RateBook, add_missing_rates, rate_rows
 from app.services.planning.store import Numbers, as_table, load_values, one_of, save_changes, write_rows
 from app.services.planning.tree import FileCell, FileRow, Match, MatchKey, Place, Tree, build_tree
@@ -85,11 +86,12 @@ def build_plan(session: Session, microplan_id: str, actor: Actor, *, outside: Ou
         session,
         plan.id,
         Actor.system(),
-        "create_plan_from_ingest",
+        BUILD,
         target_table="location",
         after=f"{len(tree.places)} places, {sum(len(v) for v in numbers.values.values())} values",
         payload={
             "places": dict(Counter(p.level.value for p in tree.places.values())),
+            "totals": {total.field: total.value for total in plan_view(session, plan).totals},
             "places_removed": len(gone),
             "user_numbers_lost": len(lost),
             "user_changes_lost": len(tree.lost_places) + len(tree.lost_moves),

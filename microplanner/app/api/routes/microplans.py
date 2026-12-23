@@ -21,6 +21,8 @@ from app.api.schemas import (
     DecideIssue,
     IssueOut,
     MicroplanOut,
+    PreviewOut,
+    StoryEntryOut,
     TemplateOut,
 )
 from app.core.config import get_settings
@@ -28,6 +30,8 @@ from app.services.history.change_log import history
 from app.services.issues.commands import list_issues
 from app.services.microplans.commands import create_microplan, list_microplans
 from app.services.planning.fixes import decide_all, decide_and_fix
+from app.services.planning.story import plan_story, preview_decision
+from app.services.planning.undo import undo_decision
 from app.services.templates.sync import active_templates
 
 router = APIRouter()
@@ -102,6 +106,40 @@ def decide(
         boundaries=boundaries,
     )
     return IssueOut.model_validate(issue)
+
+
+@router.post(
+    "/microplans/{microplan_id}/issues/{issue_id}/preview", response_model=PreviewOut, tags=["issues"]
+)
+def preview(
+    *,
+    plan: TenantPlan,
+    issue_id: IssueId,
+    body: DecideIssue,
+    db: Db,
+    user: CurrentUser,
+    boundaries: Boundaries,
+) -> PreviewOut:
+    """What this decision would change. Changes nothing; refused like the decision itself would be."""
+    seen = preview_decision(
+        db, plan, issue_id, body.decision, user, edit=body.own_values(), boundaries=boundaries
+    )
+    return PreviewOut.model_validate(seen)
+
+
+@router.post("/microplans/{microplan_id}/issues/{issue_id}/undo", response_model=IssueOut, tags=["issues"])
+def undo(plan: TenantPlan, issue_id: IssueId, db: Db, user: CurrentUser) -> IssueOut:
+    """Take the decision back, with everything its fix changed. The question is open again.
+
+    409 if the same number or place was changed again since, and for a final plan (reopen it first).
+    """
+    return IssueOut.model_validate(undo_decision(db, plan.id, issue_id, user))
+
+
+@router.get("/microplans/{microplan_id}/story", response_model=list[StoryEntryOut], tags=["history"])
+def story(plan: TenantPlan, db: Db) -> list[StoryEntryOut]:
+    """What people decided and changed, newest first, with the numbers that followed from it."""
+    return [StoryEntryOut.model_validate(e) for e in plan_story(db, plan)]
 
 
 @router.post("/microplans/{microplan_id}/issues/decide-all", response_model=DecidedOut, tags=["issues"])

@@ -157,7 +157,7 @@ def test_the_rate_of_one_health_area(plan: Plan) -> None:
     assert plan.finals("Mouroum", "households") == [200]
     assert plan.finals("Site Beta 1", "households") == [325]
     assert plan.place("Site Alpha 1") == alpha
-    assert plan.log()[-2]["payload"] == {"location": plan.place("HA Beta")["id"]}
+    assert plan.log()[-2]["payload"] == {"location": plan.place("HA Beta")["id"], "was": None}
 
     plan.rate("people_per_household", 4)  # the plan's rate does not change Beta any more
     assert plan.finals("Kalgoa 1", "households") == [225] and plan.finals("Mouroum", "households") == [200]

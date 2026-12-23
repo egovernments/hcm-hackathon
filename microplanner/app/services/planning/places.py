@@ -25,7 +25,13 @@ from app.services.history.change_log import record
 from app.services.mapping.sheets import plan_profile
 from app.services.microplans.commands import get_microplan
 from app.services.planning.build import set_facts
-from app.services.planning.commands import get_location, lock_for_review, log_recalculated, need_reason
+from app.services.planning.commands import (
+    WAS,
+    get_location,
+    lock_for_review,
+    log_recalculated,
+    need_reason,
+)
 from app.services.planning.fields import LEVELS_WITH_NUMBERS, PlanFields
 from app.services.planning.issues import check_numbers
 from app.services.planning.positions import follow_villages, leave_village, put_at
@@ -100,7 +106,7 @@ def add_settlement(
 ) -> Location:
     """A village the files missed. ``hcm`` is needed for a ``boundary_code``."""
     reason = need_reason(reason)
-    change = _Change(session, microplan_id)
+    change = PlaceChange(session, microplan_id)
     area = _health_area(session, change.plan, new.health_area_id)
     site = _site(session, change.plan, new.served_by_id)
     if new.boundary_code is not None:
@@ -149,7 +155,7 @@ def add_site(
 ) -> Location:
     """It gets numbers as soon as a village is moved to it, here or later."""
     reason = need_reason(reason)
-    change = _Change(session, microplan_id)
+    change = PlaceChange(session, microplan_id)
     villages = [_served_village(session, change.plan, id_) for id_ in dict.fromkeys(new.serves)]
     area = _health_area(session, change.plan, new.health_area_id)
     site = _new_place(session, area, LocationLevel.SITE, new)
@@ -188,7 +194,7 @@ def set_positions(
     """Where sites and villages are. It wins over the files, and stays when the plan is built again."""
     if not placements:
         return
-    change = _Change(session, microplan_id)
+    change = PlaceChange(session, microplan_id)
     for placement in placements:
         logged = _put(session, change.plan, actor, placement)
     change.finish(logged.seq)
@@ -203,7 +209,7 @@ def _put(session: Session, plan: Microplan, actor: Actor, placement: Placement) 
         raise InvalidInputError("only a site can be a temporary camp")
     if position == Position():
         raise InvalidInputError("say where it is: in a village, or at a latitude and longitude")
-    before = _position_of(session, place)
+    before, was = position_of(session, place), place.point_source
     inside = position.located_in_id
     put_at(
         place,
@@ -224,10 +230,10 @@ def _put(session: Session, plan: Microplan, actor: Actor, placement: Placement) 
         target_id=place.id,
         field="point",
         before=before,
-        after=_position_of(session, place),
+        after=position_of(session, place),
         reason=reason,
         issue_id=placement.issue_id,
-        payload={"name": place.name},
+        payload={"name": place.name, WAS: was},
     )
 
 
@@ -243,7 +249,7 @@ def move_settlement(
 ) -> None:
     """Another site delivers to this village. It stays in its health area."""
     reason = need_reason(reason)
-    change = _Change(session, microplan_id)
+    change = PlaceChange(session, microplan_id)
     village = _served_village(session, change.plan, location_id)
     site = _site(session, change.plan, served_by_id)
     if village.served_by_id == site.id:
@@ -256,43 +262,16 @@ def move_settlement(
 def remove_place(session: Session, microplan_id: str, actor: Actor, *, location_id: str, reason: str) -> None:
     """Only what a user added: the files decide about the rest."""
     reason = need_reason(reason)
-    change = _Change(session, microplan_id)
+    change = PlaceChange(session, microplan_id)
     place = get_location(session, change.plan.id, location_id)
-    if place.added_by is None:
-        raise ConflictError(f"{place.name} comes from a file; correct the file and upload it again")
-    served = select(Location.id).where(Location.served_by_id == place.id).limit(1)
-    if session.scalar(served) is not None:
-        raise ConflictError(f"{place.name} still serves villages; move them to another site first")
-    numbers = change.load([place.served_by_id or place.id])
-    population = numbers.values[place.id].get(POPULATION)
-    if place.served_by_id is not None:
-        numbers.remove_village(place.id, place.served_by_id)
-    else:
-        del numbers.sites[place.id], numbers.values[place.id]
-    logged = record(
-        session,
-        change.plan.id,
-        actor,
-        "remove_place",
-        target_table="location",
-        target_id=place.id,
-        before=place.name,
-        reason=reason,
-        payload={
-            "level": place.level.value,
-            "population": population.final_value if population else None,
-        },
-    )
-    leave_village(session, place.id)
-    session.delete(place)
-    session.flush()  # its numbers go with it
-    change.before.pop(place.id)
+    change.load([place.served_by_id or place.id])
+    logged = change.remove(place, actor, reason=reason)
     change.finish(logged.seq)
 
 
 # ---------------------------------------------------------------- shared
-class _Change:
-    """What every command here does around its own change."""
+class PlaceChange:
+    """What every command about places does around its own change."""
 
     def __init__(self, session: Session, microplan_id: str) -> None:
         self._session = session
@@ -310,7 +289,7 @@ class _Change:
         self, village: Location, site: Location, actor: Actor, *, reason: str, issue_id: str | None
     ) -> ChangeLog:
         """Both sites are loaded."""
-        old = get_location(self._session, self.plan.id, village.served_by_id or "")
+        old, was = get_location(self._session, self.plan.id, village.served_by_id or ""), village.moved_by
         self.numbers.move_village(village.id, old.id, site.id)
         village.served_by_id, village.moved_by = site.id, actor.id
         self._session.flush()
@@ -326,8 +305,42 @@ class _Change:
             after=site.id,
             reason=reason,
             issue_id=issue_id,
-            payload={"name": village.name, "from_site": old.name, "to_site": site.name},
+            payload={"name": village.name, "from_site": old.name, "to_site": site.name, WAS: was},
         )
+
+    def remove(self, place: Location, actor: Actor, *, reason: str, issue_id: str | None = None) -> ChangeLog:
+        """The site it belongs to is loaded; or itself, if it is a site."""
+        if place.added_by is None:
+            raise ConflictError(f"{place.name} comes from a file; correct the file and upload it again")
+        served = select(Location.id).where(Location.served_by_id == place.id).limit(1)
+        if self._session.scalar(served) is not None:
+            raise ConflictError(f"{place.name} still serves villages; move them to another site first")
+        numbers = self.numbers
+        population = numbers.values[place.id].get(POPULATION)
+        if place.served_by_id is not None:
+            numbers.remove_village(place.id, place.served_by_id)
+        else:
+            del numbers.sites[place.id], numbers.values[place.id]
+        logged = record(
+            self._session,
+            self.plan.id,
+            actor,
+            "remove_place",
+            target_table="location",
+            target_id=place.id,
+            before=place.name,
+            reason=reason,
+            issue_id=issue_id,
+            payload={
+                "level": place.level.value,
+                "population": population.final_value if population else None,
+            },
+        )
+        leave_village(self._session, place.id)
+        self._session.delete(place)
+        self._session.flush()  # its numbers go with it
+        self.before.pop(place.id)
+        return logged
 
     def finish(self, after_seq: int, *, known: tuple[str, str] | None = None) -> None:
         """``known``: a (place, field) that the command has logged itself."""
@@ -375,7 +388,7 @@ def _new_place(
     return place
 
 
-def _position_of(session: Session, place: Location) -> dict[str, Any]:
+def position_of(session: Session, place: Location) -> dict[str, Any]:
     """For the history."""
     axes = select(func.ST_Y(Location.point), func.ST_X(Location.point)).where(Location.id == place.id)
     latitude, longitude = session.execute(axes).one()

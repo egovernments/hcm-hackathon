@@ -82,6 +82,29 @@ class PlanValue:
         self.chosen, self.updated_by, self.updated_at = slot, by, at
         self._flag(STALE_USER_VALUE, on=False)
 
+    def choice(self) -> dict[str, Any]:
+        """What the user decided about this number, for the history. :meth:`restore` brings it back."""
+        return {
+            "chosen": self.chosen,
+            "user_value": self.user_value,
+            "user_reason": self.user_reason,
+            "updated_by": self.updated_by,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+            "is_stale": STALE_USER_VALUE in self.flags,
+        }
+
+    def restore(self, choice: Mapping[str, Any]) -> None:
+        at = choice["updated_at"]
+        self.chosen = Slot(choice["chosen"]) if choice["chosen"] else None
+        self.user_value, self.user_reason = choice["user_value"], choice["user_reason"]
+        self.updated_by, self.updated_at = choice["updated_by"], datetime.fromisoformat(at) if at else None
+        self._flag(STALE_USER_VALUE, on=choice["is_stale"])
+        self._settle()
+
+    @property
+    def is_empty(self) -> bool:
+        return self.file_value is None and self.computed_value is None and self.user_value is None
+
     def _note_change(self, before: Any, after: Any) -> None:
         if self.chosen is Slot.USER and before != after:
             self._flag(STALE_USER_VALUE, on=True)

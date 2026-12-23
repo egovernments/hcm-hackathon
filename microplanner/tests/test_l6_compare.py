@@ -127,6 +127,14 @@ def test_our_own_number_stands_next_to_theirs(plan: Plan, worldpop: RasterGrid) 
     assert (ours["Kalgoa 1", "hcm_golden_set"], ours["Test District", "worldpop"]) == (1000, 4381)
 
 
+def test_what_a_decision_also_answers(plan: Plan, worldpop: RasterGrid) -> None:
+    plan.golden()
+    area = next(i for i in plan.issues(AREA_GAP) if "HA Beta" in i["message"])
+    seen = plan.preview(plan.issues(MISSING)[0]).json()
+    assert area["id"] in seen["closes"] and seen["opens"] == []
+    assert area["id"] in {i["id"] for i in open_ones(plan, AREA_GAP)}  # only a preview
+
+
 def test_story_decisions(plan: Plan, worldpop: RasterGrid) -> None:
     """Accept both: the sums fit WorldPop now, so its notes close without anyone touching them."""
     plan.golden()
