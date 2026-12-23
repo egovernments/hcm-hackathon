@@ -134,6 +134,18 @@ public class AreaRepository {
         return out;
     }
 
+    /** Forgets what an HCM code means, so it is matched again. */
+    public void deleteAlias(String hierarchyType, String code) {
+        jdbcTemplate.update("DELETE FROM calendar_area_alias WHERE hierarchy_type = ? AND code = ?", hierarchyType, code);
+    }
+
+    /** Whether any place lies under this one. */
+    public boolean hasChildren(String areaKey) {
+        Integer n = jdbcTemplate.queryForObject("SELECT count(*) FROM (SELECT 1 FROM calendar_area WHERE parent_key = ? LIMIT 1) x",
+                Integer.class, areaKey);
+        return n != null && n > 0;
+    }
+
     public boolean countryExists(String countryKey) {
         Integer n = jdbcTemplate.queryForObject("SELECT count(*) FROM calendar_area WHERE area_key = ? AND parent_key IS NULL",
                 Integer.class, countryKey);

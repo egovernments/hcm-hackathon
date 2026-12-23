@@ -53,10 +53,13 @@ public class AuditLog {
     public static final String SETTING = "SETTING";
     public static final String CAMPAIGN_TYPE = "CAMPAIGN_TYPE";
     public static final String AREA_LIST = "AREA_LIST";
+    /** The administrator's decision on a place name from a campaign. */
+    public static final String AREA_MATCH = "AREA_MATCH";
     public static final String SUBSCRIPTION = "SUBSCRIPTION";
     public static final String PARTNER_USER = "PARTNER_USER";
 
-    static final Set<String> ENTITY_TYPES = Set.of(CAMPAIGN, SETTING, CAMPAIGN_TYPE, AREA_LIST, SUBSCRIPTION, PARTNER_USER);
+    static final Set<String> ENTITY_TYPES = Set.of(CAMPAIGN, SETTING, CAMPAIGN_TYPE, AREA_LIST, AREA_MATCH, SUBSCRIPTION,
+            PARTNER_USER);
 
     public static final String CREATED = "CREATED";
     public static final String UPDATED = "UPDATED";
@@ -65,6 +68,7 @@ public class AuditLog {
     public static final String ADDED = "ADDED";
     public static final String REMOVED = "REMOVED";
     public static final String UPLOADED = "UPLOADED";
+    public static final String FETCHED = "FETCHED";
     public static final String CONFIRMED = "CONFIRMED";
     public static final String UNSUBSCRIBED = "UNSUBSCRIBED";
     public static final String SIGNED_UP = "SIGNED_UP";
@@ -259,7 +263,7 @@ public class AuditLog {
             type = c.getEntityType().trim().toUpperCase(Locale.ROOT);
             if (!ENTITY_TYPES.contains(type)) {
                 errors.put(ErrorCodes.INVALID_ENTITY_TYPE, "SearchCriteria.entityType must be one of CAMPAIGN, SETTING, "
-                        + "CAMPAIGN_TYPE, AREA_LIST, SUBSCRIPTION, PARTNER_USER");
+                        + "CAMPAIGN_TYPE, AREA_LIST, AREA_MATCH, SUBSCRIPTION, PARTNER_USER");
             }
         }
         if (c.getEntityId() != null && (!StringUtils.hasText(c.getEntityId()) || c.getEntityId().trim().length() > 256)) {

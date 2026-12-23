@@ -32,6 +32,21 @@ public class CalendarProperties {
 
     private Connectors connectors = new Connectors();
 
+    private Osm osm = new Osm();
+
+    /** Fetching a country's area list from OpenStreetMap (Overpass API), once per country. */
+    @Data
+    public static class Osm {
+        /** The Overpass API address. Only this address is ever called. */
+        private String overpassUrl = "https://overpass-api.de/api/interpreter";
+        /** Seconds to wait for Overpass. */
+        private int timeoutSeconds = 180;
+        /** The largest answer read, in megabytes. */
+        private int maxResponseMb = 50;
+        /** Seconds to wait before asking a busy server again (doubled on the third try). */
+        private int retryWaitSeconds = 5;
+    }
+
     /**
      * Shared key that settings changes must send in the X-Admin-Key header, until login exists.
      * Empty means settings cannot be changed through the API at all.

@@ -502,6 +502,65 @@ codes are then looked up, and partners pick names. Without an area list, campaig
 | `GET /v1/areas/_search?country=Nigeria&q=bassa` | Places by name, with their full path. |
 | `POST /v1/areas/_resolve` `{"Areas": [{"path": [...]}]}` | Checks names a person typed: found, `AREA_AMBIGUOUS` (the same name in two places: add the level above), or `AREA_NOT_FOUND` with close names. |
 | `GET /v1/areas/names.csv?country=Nigeria` | Every valid name path, to share with partners. |
+| `POST /v1/areas/_fetchOsm` `{"countryCode": "NG", "levels"?, "refresh"?}` (header `X-Admin-Key`) | Fetches the country's places from OpenStreetMap, once (see below). |
+| `GET /v1/areas/matches?country=Nigeria&status=NEEDS_MATCHING,CORRECTED` (header `X-Admin-Key`) | Place names from campaigns for the administrator to check (see below). |
+| `POST /v1/areas/matches/_decide` `{"id", "areaPath"? \| "areaKey"? \| "accept": true}` (header `X-Admin-Key`) | The administrator's decision on a name; it is remembered. |
+
+### A country's places from OpenStreetMap
+
+The area list can come from OpenStreetMap instead of an HCM upload, so external partners can pick places for any
+country and campaigns from HCM and from partners land on the same places. **Nigeria is loaded at start** (database
+migration): the country, its 37 states as `Province` and its 773 LGAs as `District`, fetched on 2026-12-23.
+
+- `POST /v1/areas/_fetchOsm` `{"countryCode": "KE", "levels": [{"adminLevel": 4, "name": "County"}, {"adminLevel": 6,
+  "name": "Sub-county"}]}` reads the country (OSM admin level 2) and the levels asked, each place inside its parent,
+  through the Overpass API (`OSM_OVERPASS_URL`). Without `levels`: 4 as Province and 6 as District, HCM's names.
+  Nigeria takes about 3 seconds; a busy server is asked up to 3 times.
+- **Level names are the country's own.** A country that already has an area list keeps its level names; otherwise
+  the names asked are used. The lowest level is the country's lowest administered boundary: when the country has no
+  check level of its own and the default (`District`) is not one of its levels, its check level is set to the lowest
+  level (Kenya: `Sub-county`). Change it any time with `/v1/settings/_update`.
+- **Once per country:** fetching again gives `409 AREA_LIST_ALREADY_FETCHED` unless `"refresh": true`. Places already
+  in the list are kept and nothing is removed. Each OSM place is also kept as code `r<relation id>` (hierarchy `OSM`).
+- The answer gives the places per level, the check level and the attribution OpenStreetMap's licence asks for
+  wherever the names are shown: "Place names © OpenStreetMap contributors, Open Database Licence (ODbL)".
+  `502 OSM_UNREACHABLE` when OpenStreetMap can't be reached or stays busy.
+
+### How campaign places are matched to the list
+
+HCM's `addToCalendar` and `syncToCalendar` send the campaign's own boundaries as codes (`CampaignDetails.boundaries`),
+never HCM's whole tree. Each code holds the boundary's name after its numbers:
+
+| Code | Read as |
+|---|---|
+| `NIGERIA_NI_02_KOGI` | Kogi, place 02 under the country |
+| `NIGERIA_NI_02_01_BASSA` | Bassa, under 02 (Kogi), so not the Bassa in Plateau |
+| `NIGERIA_NI_02_01_03_02_03_ZHIBU_AGUMA_WOMWUA` | Zhibu Aguma Womwua, under `..._02_01_03_02` |
+
+A code met before is used straight away. A new one is read as its name, placed under its parent (the campaign's
+boundary one number shorter) and looked for under that parent, in this order:
+
+1. **The same name** (case, spaces and punctuation ignored).
+2. **A close spelling**, when exactly one place under the parent is that close: spaces left out ("Jamaare" is
+   Jama'Are), words in another order ("Danko/Wasagu" is Wasagu-Danko), a letter or two different ("Dambam" is Damban,
+   "Nasarawa Eggon" is Nasarawa Egon), or words added ("Arewa" is Arewa Dandi).
+3. **AI** (when `CALENDAR_AI_ENABLED`): Claude picks from the parent's places only, so it cannot make a place up. Only
+   place names are sent.
+
+The code is then remembered for that place, so the next campaign needs no matching. A boundary below the list's
+lowest level (a ward or village under an LGA) counts as the LGA above it. Partners' names (`areas`) not found as
+written are corrected the same way, level by level, and the correction is remembered for that name.
+
+What the campaign's owner and the administrator see:
+
+- A **correction** (close spelling or AI) is saved with the campaign and a note in `ClashCheck.warnings`, for example
+  *HCM boundary "Jamaare" (NIGERIA_NI_01_04_JAMAARE) was read as Nigeria / Bauchi / Jama'Are*, and listed as
+  `CORRECTED` for the administrator, who can accept it or pick another place.
+- A name that **can't be placed** is left out of an HCM campaign (which is still saved, with a note) and listed as
+  `NEEDS_MATCHING`. A partner's unknown name is refused with `400 AREA_NOT_FOUND`, as before, and also listed.
+- `POST /v1/areas/matches/_decide` with `areaPath` (from the country down), `areaKey`, or `"accept": true` confirms it
+  (`CONFIRMED`) and remembers it: HCM's next sync of the campaign uses it. Decisions are in the audit log
+  (`AREA_MATCH`). Checks (`_check`) match names too, so a name is remembered the first time it is seen.
 
 ## Country settings
 
@@ -708,6 +767,7 @@ hack-logs calendar   # startup log: Flyway migrations, then "Started"
 | `CONNECTORS_ALLOWED_HOSTS` | empty (any public address) | only these DHIS2 server names, comma separated |
 | `CONNECTORS_ALLOW_HTTP`, `CONNECTORS_ALLOW_PRIVATE_ADDRESSES` | false, false | only for testing with a DHIS2 on your own network |
 | `CONNECTORS_TIMEOUT_SECONDS`, `CONNECTORS_DHIS2_AREA_LEVEL` | 30, 2 | wait per DHIS2 call; the level places are rolled up to |
+| `OSM_OVERPASS_URL`, `OSM_TIMEOUT_SECONDS` | `https://overpass-api.de/api/interpreter`, 180 | where a country's places are fetched from OpenStreetMap |
 | `CALENDAR_TIMEZONE` | UTC | zone HCM Console users work in (for example `Africa/Maputo`); campaign dates are stored and compared as whole days in this zone; also used in calendar files and AI prompts |
 
 When AI is on, the call opts into Anthropic's server-side refusal fallback (`fallbacks: default`).
@@ -722,5 +782,7 @@ When AI is on, the call opts into Anthropic's server-side refusal fallback (`fal
 - Busy-area notices as their own API for the calendar screen (today they come with `_check`).
 - Expanding `includeAllChildren` through HCM's boundary service: send the child boundaries explicitly.
 - A contact for the other owner on a flag (needs login).
+- Area matching: a campaign saved before the administrator decides a name keeps its places until it is synced again;
+  only the public Overpass server is used (set `OSM_OVERPASS_URL` for a mirror).
 - Connectors: CommCare and Reveal. DHIS2 campaigns are not updated from DHIS2 after publishing, and the server name is
   checked once before the calls, not pinned for them. A DHIS2 with many programs takes a while: two calls per program.
