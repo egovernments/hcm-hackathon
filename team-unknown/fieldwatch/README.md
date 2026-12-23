@@ -13,9 +13,9 @@ set -a; . ./.env; set +a
 mvn spring-boot:run
 ```
 
-- `http://localhost:8080/docs` lists every call. Call `POST /api/login` with a user from `FIELDWATCH_AUTH_USERS`,
+- `http://localhost:8080/fieldwatch/docs` lists every call. Call `POST /api/login` with a user from `FIELDWATCH_AUTH_USERS`,
   then use **Authorize** with the token it returns.
-- `http://localhost:8080/health` shows whether the campaign day has loaded (`data: ready`).
+- `http://localhost:8080/fieldwatch/health` shows whether the campaign day has loaded (`data: ready`).
 
 ## Settings
 
@@ -40,15 +40,17 @@ uses another file. Passwords, the salt and hashes never go in that file: set the
 
 ## Calls in the style of the HCM services
 
-The calls under `/fieldwatch` work like every other HCM service. The older `/api` calls stay until the dashboard has moved,
-and both use the same `FlagService`, so they can be mixed.
+Every address starts with `/fieldwatch`, the service's context path (`server.servlet.context-path`), as `/stock` does for HCM's
+stock service. A new call leaves it out of its mapping and of `role-actions.yaml`. The older `/api` calls stay until the dashboard
+has moved, and both use the same `FlagService`, so they can be mixed. `/api`, `/health` and `/docs` also answer without
+`/fieldwatch` until then (`OldAddresses`).
 
 - Always `POST`, with `RequestInfo` in the body and `tenantId` in the address. The answer has `ResponseInfo`, or `Errors`
   with a code, a message and the wrong fields in `params`.
 - Names are camelCase and times are milliseconds. The keys inside `evidence` and `context` stay as they are.
 - `POST /fieldwatch/user/oauth/token` signs in like HCM's user service. Its `access_token` goes into `RequestInfo.authToken`.
 
-| Call | Does |
+| Call, after `/fieldwatch` | Does |
 |---|---|
 | `/user/oauth/token`, `/user/_logout` | Sign in and out |
 | `/supervisor/v1/_search` | The signed-in user, roles and areas |
@@ -118,7 +120,7 @@ and in a comment on the pull request.
 | Package | Owner | Holds |
 |---|---|---|
 | `api` | Padma | The `/api` calls, flag rules (`FlagService`), allowed moves (`Move`), context fields (`ContextRules`) |
-| `web` | Shivam | The `/fieldwatch` calls: models, controllers, and the checks and errors in `web.access` |
+| `web` | Shivam | The calls in the style of the HCM services: models, controllers, and the checks and errors in `web.access` |
 | `checks` | Ramya, Shivam | `RuleRunner` runs every rule. `checks.signals` has one class per measurement. Copy `WorkerDeliveries` |
 | `engine`, `store`, `config` | Shivam | Reading HCM's database, campaign clock, run loop, flag store, settings |
 | `alerts` | Shivam | Decides which alert is due and hands it to HCM's mail service. Escalation is in `FindingStore` |

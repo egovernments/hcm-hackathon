@@ -42,7 +42,7 @@ import org.yaml.snakeyaml.Yaml;
 @RestControllerAdvice(basePackages = RequestAccess.CONTROLLERS)
 public class RequestAccess extends RequestBodyAdviceAdapter implements SmartInitializingSingleton {
     static final String CONTROLLERS = "org.egov.fieldwatch.web.controllers";
-    public static final String SIGN_IN = "/fieldwatch/user/oauth/token";
+    public static final String SIGN_IN = "/user/oauth/token";
 
     private final Map<String, List<String>> rolesByCall;
     private final Map<Method, Set<String>> rolesByMethod = new HashMap<>();

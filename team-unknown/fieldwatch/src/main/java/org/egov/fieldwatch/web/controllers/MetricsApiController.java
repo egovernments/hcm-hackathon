@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/fieldwatch/metrics")
+@RequestMapping("/metrics")
 @Tag(name = "DIGIT 3. Metrics")
 class MetricsApiController {
     private final MetricsService service;

@@ -22,8 +22,7 @@ class CorsConfig {
         cors.setAllowedHeaders(List.of("Authorization", "Content-Type"));
         cors.setMaxAge(maxAge);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-        source.registerCorsConfiguration("/api/**", cors);
-        source.registerCorsConfiguration("/fieldwatch/**", cors);
+        source.registerCorsConfiguration("/**", cors);
         FilterRegistrationBean<CorsFilter> bean = new FilterRegistrationBean<>(new CorsFilter(source));
         // After Spring's ForwardedHeaderFilter, so a page on our own https address is not taken for another site.
         bean.setOrder(Ordered.HIGHEST_PRECEDENCE + 1);

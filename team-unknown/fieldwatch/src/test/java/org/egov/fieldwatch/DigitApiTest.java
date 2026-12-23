@@ -73,7 +73,7 @@ class DigitApiTest {
     }
 
     ResultActions form(String user, String password) throws Exception {
-        return mvc.perform(post("/fieldwatch/user/oauth/token").param("username", user).param("password", password).param("grant_type", "password")
+        return mvc.perform(post("/user/oauth/token").param("username", user).param("password", password).param("grant_type", "password")
                 .param("scope", "read").param("userType", "EMPLOYEE").contentType("application/x-www-form-urlencoded"));
     }
 
@@ -85,7 +85,7 @@ class DigitApiTest {
     ResultActions call(String path, String rest) throws Exception {
         String info = "{'RequestInfo':{'apiId':'fieldwatch','ver':'1.0','ts':1,'msgId':'7|en_IN','authToken':'" + token + "','plainAccessRequest':{},"
                 + "'userInfo':{'userName':'d','roles':[{'code':'CAMPAIGN_MANAGER'}]}}" + (rest.isEmpty() ? "" : "," + rest) + "}";
-        return mvc.perform(post("/fieldwatch" + path).contentType("application/json").content(info.replace('\'', '"')));
+        return mvc.perform(post(path).contentType("application/json").content(info.replace('\'', '"')));
     }
 
     ResultActions update(int version, String rest) throws Exception {
@@ -123,7 +123,7 @@ class DigitApiTest {
         String good = token;
         token = "made-up";
         fails(call(path + "?tenantId=aa", ""), 401, "InvalidAccessTokenException");
-        mvc.perform(post("/fieldwatch" + path + "?tenantId=aa").contentType("application/json").content("{}")).andExpect(status().isUnauthorized());
+        mvc.perform(post(path + "?tenantId=aa").contentType("application/json").content("{}")).andExpect(status().isUnauthorized());
         token = good;
         fails(call(path + "?tenantId=bb", ""), 400, "TENANT_ID_INVALID");
         fails(call(path, ""), 400, "TENANT_ID_INVALID");
@@ -232,8 +232,8 @@ class DigitApiTest {
 
     @Test
     void theDashboardMayCallFromItsOwnAddress() throws Exception {
-        mvc.perform(options("/fieldwatch/flag/v1/_search").header("Origin", "http://localhost:3000").header("Access-Control-Request-Method", "POST")
+        mvc.perform(options("/flag/v1/_search").header("Origin", "http://localhost:3000").header("Access-Control-Request-Method", "POST")
                 .header("Access-Control-Request-Headers", "content-type")).andExpect(status().isOk());
-        mvc.perform(get("/fieldwatch/health")).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("UP"));
+        mvc.perform(get("/health")).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("UP"));
     }
 }

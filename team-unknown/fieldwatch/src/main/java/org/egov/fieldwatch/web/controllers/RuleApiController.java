@@ -29,13 +29,11 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Rules that can be changed while the engine runs. There is no call to delete one. RuleService holds the rules of the game. */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/fieldwatch")
 @Tag(name = "DIGIT 2. Rules")
 class RuleApiController {
     private final RuleService service;

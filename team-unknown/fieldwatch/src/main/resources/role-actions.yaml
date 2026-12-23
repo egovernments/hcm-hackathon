@@ -1,20 +1,20 @@
 # Which roles may use which call, like HCM's role-action list. A role comes from the user's level: see fieldwatch.auth.roles.
 # The engine does not start when a call is missing here. Areas and levels are checked for each flag on top of this.
-/fieldwatch/user/_logout: &everyone [FIELD_SUPERVISOR, DISTRICT_SUPERVISOR, CAMPAIGN_MANAGER]
-/fieldwatch/supervisor/v1/_search: *everyone
-/fieldwatch/flag/v1/_search: *everyone
-/fieldwatch/flag/v1/_update: *everyone
-/fieldwatch/flag/v1/_stream: *everyone
-/fieldwatch/flag/summary/v1/_search: *everyone
-/fieldwatch/flag/activity/v1/_search: *everyone
-/fieldwatch/metrics/v1/_search: *everyone
-/fieldwatch/insight/v1/_search: *everyone
-/fieldwatch/insight/v1/_update: *everyone
+/user/_logout: &everyone [FIELD_SUPERVISOR, DISTRICT_SUPERVISOR, CAMPAIGN_MANAGER]
+/supervisor/v1/_search: *everyone
+/flag/v1/_search: *everyone
+/flag/v1/_update: *everyone
+/flag/v1/_stream: *everyone
+/flag/summary/v1/_search: *everyone
+/flag/activity/v1/_search: *everyone
+/metrics/v1/_search: *everyone
+/insight/v1/_search: *everyone
+/insight/v1/_update: *everyone
 # An analysis covers whole districts.
-/fieldwatch/insight/v1/_create: [DISTRICT_SUPERVISOR, CAMPAIGN_MANAGER]
-/fieldwatch/rule/v1/_search: *everyone
-/fieldwatch/signal/v1/_search: *everyone
+/insight/v1/_create: [DISTRICT_SUPERVISOR, CAMPAIGN_MANAGER]
+/rule/v1/_search: *everyone
+/signal/v1/_search: *everyone
 # Drafts, previews and approvals change what every supervisor sees, so only the campaign manager may use them.
-/fieldwatch/rule/v1/_create: &manager [CAMPAIGN_MANAGER]
-/fieldwatch/rule/v1/_preview: *manager
-/fieldwatch/rule/v1/_update: *manager
+/rule/v1/_create: &manager [CAMPAIGN_MANAGER]
+/rule/v1/_preview: *manager
+/rule/v1/_update: *manager

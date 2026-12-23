@@ -124,7 +124,7 @@ class InsightApiTest {
     }
 
     ResultActions digit(String user, String path, String rest) throws Exception {
-        return mvc.perform(post("/fieldwatch/insight/v1/" + path + "?tenantId=aa").contentType("application/json")
+        return mvc.perform(post("/insight/v1/" + path + "?tenantId=aa").contentType("application/json")
                 .content(("{'RequestInfo':{'authToken':'" + TestUsers.signIn(mvc, user) + "'}" + rest + "}").replace('\'', '"')));
     }
 

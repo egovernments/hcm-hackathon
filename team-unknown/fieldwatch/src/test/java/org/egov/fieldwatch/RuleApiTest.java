@@ -74,7 +74,7 @@ class RuleApiTest {
     /** rest: the part after RequestInfo, with single quotes. */
     ResultActions call(String path, String rest) throws Exception {
         String body = "{'RequestInfo':{'apiId':'fieldwatch','authToken':'" + token + "'}" + (rest.isEmpty() ? "" : "," + rest) + "}";
-        return mvc.perform(post("/fieldwatch" + path + "?tenantId=aa").contentType("application/json").content(body.replace('\'', '"')));
+        return mvc.perform(post(path + "?tenantId=aa").contentType("application/json").content(body.replace('\'', '"')));
     }
 
     static String rate(int limit, int window, String rest) {
