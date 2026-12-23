@@ -57,3 +57,9 @@ report:
       path-style: ${REPORT_FILESTORE_S3_PATH_STYLE:false}
       key-prefix: ${REPORT_FILESTORE_S3_KEY_PREFIX:}
       connect-timeout: ${REPORT_FILESTORE_S3_CONNECT_TIMEOUT:5s}
+    egov:
+      base-url: ${REPORT_FILESTORE_EGOV_BASE_URL:}
+      upload-path: ${REPORT_FILESTORE_EGOV_UPLOAD_PATH:/filestore/v1/files}
+      download-path: ${REPORT_FILESTORE_EGOV_DOWNLOAD_PATH:/filestore/v1/files/id}
+      module: ${REPORT_FILESTORE_EGOV_MODULE:report-service}
+      connect-timeout: ${REPORT_FILESTORE_EGOV_CONNECT_TIMEOUT:5s}

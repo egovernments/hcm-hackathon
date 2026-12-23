@@ -21,6 +21,7 @@
         <openapi-generator.version>7.28.0</openapi-generator.version>
         <clickhouse-client.version>0.11.3</clickhouse-client.version>
         <aws-sdk.version>2.61.6</aws-sdk.version>
+        <wiremock.version>3.13.3</wiremock.version>
         <contract.file>${project.basedir}/../openapi/report-service.yaml</contract.file>
     </properties>
 
@@ -75,6 +76,12 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webmvc-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.wiremock</groupId>
+            <artifactId>wiremock-standalone</artifactId>
+            <version>${wiremock.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>

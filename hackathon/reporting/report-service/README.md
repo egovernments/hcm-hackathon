@@ -158,6 +158,11 @@ The service reads the analytics store (ClickHouse) through `AnalyticsStorePort`.
 | `report.filestore.retry.attempts` | `REPORT_FILESTORE_RETRY_ATTEMPTS` | Total tries per call, first included (3) |
 | `report.filestore.retry.initial-delay` | `REPORT_FILESTORE_RETRY_INITIAL_DELAY` | Wait before the second try (500ms) |
 | `report.filestore.retry.multiplier` | `REPORT_FILESTORE_RETRY_MULTIPLIER` | Growth of the wait between tries (2.0) |
+| `report.filestore.egov.base-url` | `REPORT_FILESTORE_EGOV_BASE_URL` | Base URL of the file store service; required with `egov` |
+| `report.filestore.egov.upload-path` | `REPORT_FILESTORE_EGOV_UPLOAD_PATH` | Multipart upload path (`/filestore/v1/files`) |
+| `report.filestore.egov.download-path` | `REPORT_FILESTORE_EGOV_DOWNLOAD_PATH` | Download path, called with `tenantId` and `fileStoreId` (`/filestore/v1/files/id`) |
+| `report.filestore.egov.module` | `REPORT_FILESTORE_EGOV_MODULE` | `module` form field of an upload (`report-service`) |
+| `report.filestore.egov.connect-timeout` | `REPORT_FILESTORE_EGOV_CONNECT_TIMEOUT` | Connect time limit (5s) |
 | `report.filestore.s3.endpoint` | `REPORT_FILESTORE_S3_ENDPOINT` | Base URL of any S3-compatible store; required |
 | `report.filestore.s3.region` | `REPORT_FILESTORE_S3_REGION` | Signing region; required |
 | `report.filestore.s3.bucket` | `REPORT_FILESTORE_S3_BUCKET` | Bucket that holds the exports; required, must exist |
@@ -168,8 +173,9 @@ The service reads the analytics store (ClickHouse) through `AnalyticsStorePort`.
 | `report.filestore.s3.connect-timeout` | `REPORT_FILESTORE_S3_CONNECT_TIMEOUT` | Connect time limit (5s) |
 
 - S3 object keys are `<prefix>/<tenant>/<random uuid>`; the user-facing file name is never part of the key. The key is the reference, and a reference only opens under its own tenant.
+- The `egov` reference is the `fileStoreId`; the tenant of the run is sent on upload and download. The standard file store has no delete, so `delete` does nothing there. A retried upload can leave an extra stored copy that cannot be removed.
 - The idle timeout is a socket read timeout on both adapters, so large files may take as long as they keep moving. Uploads are streamed from the file; there is no limit on the time an upload write may block.
-- A missing object is not retried; a connection failure, 5xx, 408 or 429 is. After the last try the call fails with `FILESTORE_UNAVAILABLE`.
+- A missing object (S3, or 404 from `egov`) is not retried; a connection failure, 5xx, 408 or 429 is. After the last try the call fails with `FILESTORE_UNAVAILABLE`.
 
 ## Generator notes
 

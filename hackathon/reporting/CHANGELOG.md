@@ -17,6 +17,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Scope cache with a configured lifetime; when the source is down and there is no entry, the caller is denied with `SCOPE_SOURCE_UNAVAILABLE`.
 - `meta/context/_search` answers with the caller's role, boundary roots, features, limits and allowed templates.
 - File store: one port (`put`, `open`, `delete`, each with a tenant id) and an S3-compatible adapter that works against any endpoint set in configuration; uploads retry with backoff and end in `FILESTORE_UNAVAILABLE`. Tests run against a MinIO container.
+- File store: the `egov-filestore` adapter (multipart upload, streamed download) behind the same port, chosen with `report.filestore.adapter=egov`; the standard service has no delete, so `delete` does nothing there. Tests run against WireMock.
 
 ### Contract and mock for the UI developer
 - `openapi/report-service.yaml`: the API contract, DIGIT style, with a named example on every request and response and a fixed error-code catalogue. `openapi/redocly.yaml` makes a wrong example a lint error.
