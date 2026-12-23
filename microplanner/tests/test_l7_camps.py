@@ -89,10 +89,11 @@ def suggested(plan: Plan, rule: str) -> Json:
 
 def test_first_where_the_sites_are(plan: Plan) -> None:
     issue = suggested(plan, "site_without_position")
-    assert "2 site(s) are: Site A, Site B" in issue["message"]
+    assert "The position of 2 site(s) is not known: Site A, Site B." in issue["message"]
     assert camps(plan) == {"people": 0, "people_in_reach": 0, "steps": []}
     plan.put("Site A", village="Kalgoa 1")
-    assert "1 site(s) are: Site B" in suggested(plan, "site_without_position")["message"]
+    issue = suggested(plan, "site_without_position")
+    assert "The position of 1 site(s) is not known: Site B." in issue["message"]
     assert camps(plan)["people"] == 1800  # nobody knows about the people of Site B
     plan.put("Site B", village="Mouroum")
     assert "site_without_position" not in plan.open_issues()
