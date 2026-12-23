@@ -97,6 +97,10 @@ select{font:500 14px/1 inherit;font-family:inherit;padding:9px 10px;border:1px s
 .bar i{display:block;height:100%;background:var(--brand);border-radius:99px}
 input[type=text],input[type=password]{padding:9px 10px;border:1px solid var(--line);border-radius:10px;font:500 14px/1 inherit;font-family:inherit;color:var(--ink)}
 @media (max-width:820px){.levels,.kpis{grid-template-columns:1fr}.rule.set{grid-template-columns:1fr}}
+button.lv,a.lv{font:inherit;text-align:left;cursor:pointer;color:inherit;text-decoration:none;display:flex;flex-direction:column;gap:4px}
+button.lv:hover,a.lv:hover{border-color:var(--brand,#1A2550)}
+button.lv:focus-visible,a.lv:focus-visible{outline:3px solid #F47738;outline-offset:2px}
+.lv .go{font-weight:600;text-decoration:underline;margin-top:4px}
 </style>
 </head>
 <body>
@@ -113,9 +117,9 @@ input[type=text],input[type=password]{padding:9px 10px;border:1px solid var(--li
     <h2>Where a rule's setting comes from</h2>
     <p class="small muted" style="margin:4px 0 12px">Each level starts from the one before it and changes only what differs.</p>
     <div class="levels">
-      <div class="lv"><b>1 · Standard set</b><span class="small muted">The nine rules and their thresholds, in the rules file. Set by the product team.</span></div>
-      <div class="lv here"><b>2 · Campaign type · this page</b><span class="small">Which rules a type of campaign gets, and its thresholds. Set by a system administrator, for every supervisor of that type.</span></div>
-      <div class="lv"><b>3 · One campaign</b><span class="small muted">A supervisor switches a rule off or changes a threshold for their own campaign. <a href="campaigns.html">Campaigns</a></span></div>
+      <button type="button" class="lv" id="lv1"><b>1 · Standard set</b><span class="small muted">The nine rules and their thresholds, in the rules file. Set by the product team.</span><span class="small go">See the standard set ›</span></button>
+      <button type="button" class="lv here" id="lv2"><b>2 · Campaign type · this page</b><span class="small">Which rules a type of campaign gets, and its thresholds. Set by a system administrator, for every supervisor of that type.</span><span class="small go">See the types ›</span></button>
+      <a class="lv" id="lv3" href="campaigns.html"><b>3 · One campaign</b><span class="small muted">A supervisor switches a rule off or changes a threshold for their own campaign.</span><span class="small go">Choose a campaign ›</span></a>
     </div>
   </div>
 
@@ -186,19 +190,27 @@ input[type=text],input[type=password]{padding:9px 10px;border:1px solid var(--li
 
   let view = null, cur = decodeURIComponent(location.hash.slice(1)) || '', draft = null, sess = null;
   function say(text, err) { $('msg').textContent = text; $('msg').className = 'small ' + (err ? 'err' : 'muted'); }
-  const type = () => view.types.find(t => t.key === cur) || view.types[0];
+  // Level 1, to look at: every rule with its standard thresholds, as the rules file has them. It cannot be changed here.
+  const STD = 'STANDARD';
+  function standard() {
+    const base = view.types.find(t => t.key === 'DEFAULT') || view.types[0];
+    return {key: STD, name: 'Standard set', of: base.of, in_set: base.rules.length, changed: 0, campaigns: [],
+      rules: base.rules.map(r => Object.assign({}, r, {included: true, changed_at: null, thresholds: r.thresholds.map(x => Object.assign({}, x, {value: x.standard}))}))};
+  }
+  const type = () => cur === STD ? standard() : (view.types.find(t => t.key === cur) || view.types[0]);
   // The draft holds what is on screen: rule id -> {included, thresholds}. Nothing reaches a campaign until it is saved.
   function fresh(t) { const d = {}; t.rules.forEach(r => { d[r.id] = {included: r.included, thresholds: Object.fromEntries(r.thresholds.map(x => [x.name, x.value]))}; }); return d; }
   const dirty = () => JSON.stringify(draft) !== JSON.stringify(fresh(type()));
 
   function draw() {
-    const t = type(), can = view.can_edit; cur = t.key;
+    const t = type(), std = t.key === STD, can = view.can_edit && !std; cur = t.key;
+    $('lv1').classList.toggle('here', std); $('lv2').classList.toggle('here', !std);
     $('ver').textContent = 'Rules file version ' + view.rules_version;
     $('ntypes').textContent = view.types.length + ' campaign types';
-    $('tabs').innerHTML = view.types.map(x => `<button class="tab" role="tab" aria-selected="${x.key === cur}" data-k="${esc(x.key)}">${esc(x.key === 'DEFAULT' ? 'Any campaign' : x.key)}<span class="n">${x.in_set} rules</span></button>`).join('')
-      + (can ? '<button class="tab new" id="add">+ Add a campaign type</button>' : '');
-    $('tname').textContent = t.name + ' (' + t.key + ')';
-    $('tsub').textContent = t.campaigns.length ? 'Used by: ' + t.campaigns.join(', ') + '.' : (t.key === 'DEFAULT' ? 'Used when a campaign has a type this list does not know.' : 'No campaign here is of this type yet.');
+    $('tabs').innerHTML = `<button class="tab" role="tab" aria-selected="${std}" data-k="${STD}">Standard set<span class="n">${standard().rules.length} rules · read only</span></button>` + view.types.map(x => `<button class="tab" role="tab" aria-selected="${x.key === cur}" data-k="${esc(x.key)}">${esc(x.key === 'DEFAULT' ? 'Any campaign' : x.key)}<span class="n">${x.in_set} rules</span></button>`).join('')
+      + (view.can_edit ? '<button class="tab new" id="add">+ Add a campaign type</button>' : '');
+    $('tname').textContent = std ? 'Standard set' : t.name + ' (' + t.key + ')';
+    $('tsub').textContent = std ? 'Level 1: the rules file, version ' + view.rules_version + '. Read only. Every campaign type starts from it; it changes only with a new version of the rules file.' : t.campaigns.length ? 'Used by: ' + t.campaigns.join(', ') + '.' : (t.key === 'DEFAULT' ? 'Used when a campaign has a type this list does not know.' : 'No campaign here is of this type yet.');
     const inc = t.rules.filter(r => draft[r.id].included);
     const differ = inc.reduce((n, r) => n + r.thresholds.filter(x => draft[r.id].thresholds[x.name] !== x.standard).length, 0);
     $('kpis').innerHTML = [[inc.length + ' of ' + t.of, 'rules in this set'], [differ, 'thresholds differ from the standard'],
@@ -209,7 +221,7 @@ input[type=text],input[type=password]{padding:9px 10px;border:1px solid var(--li
       if (!draft[r.id].included) lines.push(`<b>${esc(r.name)}</b> is not in this set.`);
       else r.thresholds.forEach(x => { const v = draft[r.id].thresholds[x.name]; if (v !== x.standard) lines.push(`<b>${esc(r.name)}</b>: ${esc(label(x.name).toLowerCase())} is ${pct(v, x.share)}${unit(x.share)}, standard is ${pct(x.standard, x.share)}${unit(x.share)}.`); });
     });
-    $('changes').innerHTML = (lines.length ? lines.map(c => `<div class="chg">${c}</div>`).join('') : '<p class="small muted">This set is the same as the standard set.</p>')
+    $('changes').innerHTML = std ? '' : (lines.length ? lines.map(c => `<div class="chg">${c}</div>`).join('') : '<p class="small muted">This set is the same as the standard set.</p>')
       + (t.changed ? `<p class="small muted">${t.changed} rule${t.changed > 1 ? 's' : ''} changed by an administrator${(t.rules.find(r => r.changed_at) || {}).changed_at ? ', last on ' + esc(t.rules.filter(r => r.changed_at).map(r => r.changed_at).sort().pop().slice(0, 16).replace('T', ' ')) + ' UTC' : ''}.</p>` : '');
     $('rules').innerHTML = t.rules.map(r => { const d = draft[r.id]; return `
       <div class="rule set ${d.included ? '' : 'is-off'}">
@@ -231,10 +243,10 @@ input[type=text],input[type=password]{padding:9px 10px;border:1px solid var(--li
     $('save').textContent = dirty() ? (n ? 'Save for ' + n + ' campaign' + (n > 1 ? 's' : '') : 'Save rule set') : 'Saved';
     $('save').disabled = !can || !dirty();
     $('reset').disabled = !can || (!t.changed && !dirty());
-    $('copyfrom').disabled = !can;
+    $('copyfrom').disabled = !can; $('copyfrom').hidden = $('reset').hidden = $('save').hidden = std;
     $('copyfrom').innerHTML = '<option value="">Copy from another type…</option>' + view.types.filter(x => x.key !== cur).map(x => `<option value="${esc(x.key)}">${esc(x.name)}</option>`).join('');
-    $('lock').hidden = can;
-    if (!can) {
+    $('lock').hidden = can || std;
+    if (!can && !std) {
       $('locktext').textContent = 'Only a system administrator can change the rule set of a campaign type'
         + (sess && sess.signed_in ? '. You are signed in as ' + sess.name + ', who is not one. You can read the sets here.' : '. Sign in with an administrator account to change a set.');
       $('signin').hidden = !(sess && sess.available);
@@ -264,6 +276,9 @@ input[type=text],input[type=password]{padding:9px 10px;border:1px solid var(--li
   $('save').addEventListener('click', () => act(() => call('PUT', 'api/rules/types/' + encodeURIComponent(cur), {rules: draft}), 'Saved. It applies from each campaign\u2019s next run and next hourly check.'));
   $('reset').addEventListener('click', () => { if (confirm('Put this type back to its prepared set, for every campaign of the type?')) act(() => call('POST', 'api/rules/types/' + encodeURIComponent(cur) + '/reset', {}), 'Back to the prepared set.'); });
   $('copyfrom').addEventListener('change', e => { const from = e.target.value; if (from && confirm('Replace this set with the set of ' + from + ', for every campaign of this type?')) act(() => call('POST', 'api/rules/types/' + encodeURIComponent(cur) + '/copy', {from}), 'Copied from ' + from + '.'); else e.target.value = ''; });
+  const openType = (k) => { if (dirty() && !confirm('Leave this type without saving your changes?')) return; cur = k; history.replaceState(null, '', '#' + encodeURIComponent(cur)); draft = fresh(type()); say(''); draw(); $('tabs').scrollIntoView({behavior: 'smooth', block: 'start'}); };
+  $('lv1').addEventListener('click', () => openType(STD));
+  $('lv2').addEventListener('click', () => openType(cur === STD ? (view.types[0] || {}).key : cur));
   $('addcancel').addEventListener('click', () => { $('addform').hidden = true; });
   $('addform').addEventListener('submit', async e => {
     e.preventDefault(); const key = $('newkey').value.trim().toUpperCase();
