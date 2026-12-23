@@ -94,7 +94,6 @@ export default function FlagDetails() {
           </Card>
           <details key={`day-${f.id}`} className="fw-card fw-more" open={!STOCK_CHECKS.has(f.check || RULE_INFO[f.ruleId]?.check)}>
             <summary><h2>{f.workerRef ? "This worker's day" : "The whole area's day"}</h2></summary>
-            <p className="fw-small fw-muted">Deliveries per hour. {focusHour == null ? "The flag is about the whole day." : "The darker bar is the hour of the flag."}</p>
             {activity.isLoading && <Loader label="Loading activity" />}
             {activity.error && <ErrorState error={activity.error} onRetry={activity.refetch} />}
             {activity.data && <ActivityChart activity={activity.data} focusHour={focusHour} tz={tz} />}

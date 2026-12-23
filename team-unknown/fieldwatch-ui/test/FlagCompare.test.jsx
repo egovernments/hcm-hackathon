@@ -60,7 +60,7 @@ test("the day has the usual line, its legend and its table column only with usua
   expect(container.querySelector("line.usual")).toBeNull();
   expect(screen.queryByText("Usual for other workers nearby")).toBeNull();
   rerender(<ActivityChart activity={{ ...day, usualHours: [{ hour: 9, deliveries: 5 }] }} tz="UTC" />);
-  expect(container.querySelectorAll("line.usual")).toHaveLength(2);
+  expect(container.querySelectorAll("line.usual, .usual-fill")).toHaveLength(2); // one line and one area; an hour with nothing usual has neither
   expect(screen.getByText("Usual for other workers nearby")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Show as table" }));
   expect(screen.getAllByRole("row").map((r) => r.textContent)).toEqual(["HourDeliveriesUsual nearby", "09:0035", "10:0080"]);

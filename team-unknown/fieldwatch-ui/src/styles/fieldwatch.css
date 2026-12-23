@@ -542,13 +542,14 @@ button.fw-counter[aria-pressed="true"] { background: var(--fw-info-bg); box-shad
 .fw-chart .hit { fill: transparent; cursor: default; }
 .fw-chart .hit:hover + .bar, .fw-chart .bar.hover { fill: var(--fw-seq-450); }
 .fw-chart .bar.focus.hover { fill: var(--fw-seq-650); }
+.fw-chart .usual-fill { fill: #e4e6e8; }
 .fw-chart .halo { stroke: var(--fw-surface, #fff); stroke-width: 5; pointer-events: none; }
 .fw-chart .usual { stroke: var(--fw-ink); stroke-width: 2; pointer-events: none; }
 .fw-chart-key { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 14px; }
 .fw-chart-key li { display: flex; align-items: center; gap: 8px; }
 .fw-chart-key .key { width: 16px; height: 12px; }
 .fw-chart-key .key.bar { background: var(--fw-seq-300); }
-.fw-chart-key .key.usual { height: 2px; background: var(--fw-ink); }
+.fw-chart-key .key.usual { box-sizing: border-box; border-top: 2px solid var(--fw-ink); background: #e4e6e8; }
 .fw-chart .annot { fill: var(--fw-ink); font-size: 13px; font-weight: 700; }
 .fw-tooltip { position: absolute; pointer-events: none; background: var(--fw-ink); color: #fff; font-size: 13px; padding: 5px 8px; border-radius: var(--fw-radius); white-space: nowrap; transform: translate(-50%, calc(-100% - 8px)); z-index: 5; }
 .fw-chart-tools { display: flex; justify-content: flex-end; }

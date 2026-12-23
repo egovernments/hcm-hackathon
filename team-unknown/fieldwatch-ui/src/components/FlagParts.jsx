@@ -196,8 +196,8 @@ const clock = (hour) => `${String(hour).padStart(2, "0")}:00`;
 /**
  * The worker's day in hourly deliveries. Each bar stands between the start and
  * the end of its hour, so the times are under the edges of the bars. The hour
- * of the flagged event is drawn darker and labelled. A line across each bar marks what is usual for
- * other workers nearby, when the engine sends it; only then is there a legend.
+ * of the flagged event is drawn darker and labelled. Grey behind the bars, with a line on top, is what is
+ * usual for other workers nearby, when the engine sends it; only then is there a legend.
  * Hover shows the values; the table view lists every hour. It is drawn at the
  * width it has on the page, so its text keeps the size the styles give it.
  */
@@ -226,6 +226,12 @@ export function ActivityChart({ activity, focusHour, tz }) {
 
   return (
     <div className="fw-chart" ref={box}>
+      <p className="fw-small fw-muted">
+        Deliveries per hour.
+        {focusHour == null && " The flag is about the whole day."}
+        {hours.some((h) => h.hour === focusHour && h.deliveries > 0) && " The darker bar is the hour of the flag."}
+        {hours.some((h) => !h.deliveries) && ` An hour without a blue bar had no deliveries from this ${activity.workerRef ? "worker" : "area"}.`}
+      </p>
       <div className="fw-chart-tools">
         <Button variation="link" size="small" label={asTable ? "Show chart" : "Show as table"} onClick={() => setAsTable((v) => !v)} />
       </div>
@@ -278,8 +284,9 @@ export function ActivityChart({ activity, focusHour, tz }) {
               : "";
             return (
               <g key={h.hour}>
+                {usual(h.hour) > 0 && <rect className="usual-fill" x={pad.l + i * slot} width={slot} y={y(usual(h.hour))} height={H - pad.b - y(usual(h.hour))} />}
                 {path && <path d={path} className={`bar ${focus ? "focus" : ""} ${hover?.hour === h.hour ? "hover" : ""}`} />}
-                {hasUsual && ["halo", "usual"].map((cls) => (
+                {usual(h.hour) > 0 && ["halo", "usual"].map((cls) => (
                   <line key={cls} className={cls} x1={pad.l + i * slot} x2={pad.l + (i + 1) * slot} y1={y(usual(h.hour))} y2={y(usual(h.hour))} />
                 ))}
                 {focus && (
