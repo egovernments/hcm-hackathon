@@ -1,6 +1,12 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import OverlapPopup, { headingOf } from "./OverlapPopup";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import OverlapPopup, { headingOf, placeName } from "./OverlapPopup";
 import { typeOf } from "./addCampaign";
+import { calendarApi } from "../../services/calendarApi";
+
+jest.mock("../../services/calendarApi", () => ({
+  calendarApi: { getCampaign: jest.fn() },
+}));
 
 const day = (d) => Date.UTC(2099, 2, d, 12);
 const result = (over = {}) => ({
@@ -33,12 +39,16 @@ const onEdit = jest.fn();
 const onPublish = jest.fn();
 const open = (results, mine = MINE) =>
   render(
-    <OverlapPopup
-      results={results}
-      mine={mine}
-      onEdit={onEdit}
-      onPublish={onPublish}
-    />,
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      <OverlapPopup
+        results={results}
+        mine={mine}
+        onEdit={onEdit}
+        onPublish={onPublish}
+      />
+    </QueryClientProvider>,
   );
 const bodyRows = () =>
   within(screen.getByRole("table")).getAllByRole("row").slice(1);
@@ -57,7 +67,10 @@ describe("headingOf", () => {
 });
 
 describe("OverlapPopup", () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => {
+    jest.clearAllMocks();
+    calendarApi.getCampaign.mockRejectedValue(new Error("offline"));
+  });
 
   it("compares the two campaigns side by side, with a result for each row", () => {
     open([result()]);
@@ -188,6 +201,34 @@ describe("OverlapPopup", () => {
     expect(onPublish).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "close" }));
     expect(onEdit).toHaveBeenCalledTimes(1);
+  });
+
+  it("adds the other organisation's logo and every boundary once its details load", async () => {
+    calendarApi.getCampaign.mockResolvedValue({
+      areas: ["nigeria", "nigeria/kano", ...Array.from({ length: 14 }, (_, i) => `nigeria/kano/place ${i + 1}`)],
+      Campaign: {
+        id: "o1",
+        status: "CONFIRMED",
+        startDate: day(3),
+        endDate: day(8),
+        organisationName: "Another Org",
+        organisationLogoUrl: "/v1/partners/p1/logo",
+      },
+    });
+    open([result({ sharedBoundaries: ["nigeria/kano/place 1"] })]);
+    expect(calendarApi.getCampaign).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "SHCC_AC_OV_VIEW_THEIRS" }));
+    const all = await screen.findByText(/^Place 1, Place 2, .*Place 12 SHCC_PLUS_MORE$/);
+    expect(all).not.toHaveTextContent("Place 13");
+    expect(calendarApi.getCampaign).toHaveBeenCalledWith("o1");
+    expect(document.querySelector(".ma-them-head img").getAttribute("src")).toContain("/v1/partners/p1/logo");
+    // The shared one is named too, not shown as the service's key.
+    expect(screen.getByText("Place 1")).toBeInTheDocument();
+  });
+
+  it("names a boundary from its key and leaves codes alone", () => {
+    expect(placeName("sierra leone/eastern province/kailahun")).toBe("Kailahun");
+    expect(placeName("NG_KN_01")).toBe("NG_KN_01");
   });
 
   it("closes to go back and edit, or adds the campaign anyway", () => {

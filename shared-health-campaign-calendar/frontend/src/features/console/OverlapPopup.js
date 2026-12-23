@@ -6,6 +6,7 @@
  * The prototype's "Send a Message" step is left out: the calendar service has no way to send one yet.
  */
 import { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   AlertCard,
   Button,
@@ -13,8 +14,12 @@ import {
   Tag,
   Toggle,
 } from "@egovernments/digit-ui-components";
+import { calendarApi } from "../../services/calendarApi";
 import { fmtRange, toDay } from "../calendar-view/dates";
+import { areasOf, mapCalendarCampaign } from "../calendar-view/mapCalendarCampaign";
+import { OrgBadge } from "../calendar-view/parts";
 import { diseaseGroupOf, typeOf } from "./addCampaign";
+import { deepestAreas, titleCase } from "./campaignEdit";
 import { useConsoleText } from "./useConsole";
 
 const range = (s, e) => (s !== null && e !== null ? fmtRange(s, e) : "—");
@@ -23,6 +28,12 @@ const STAGE = {
   CONFIRMED: "SHCC_AC_STAGE_CONFIRMED",
   ONGOING: "SHCC_AC_STAGE_ONGOING",
 };
+
+/** How many of the other campaign's boundaries are named; the rest are counted. */
+const MAX_PLACES = 12;
+/** A boundary's own name from the service's key: "nigeria/kano/dala" is "Dala". Codes stay as they are. */
+export const placeName = (key) =>
+  String(key).includes("/") ? titleCase(String(key).split("/").pop()) : String(key);
 
 /** From 95% the campaign may already be on the calendar; else how many run at the same time. */
 export const headingOf = (results) => {
@@ -40,6 +51,13 @@ const OverlapPopup = ({ results, mine, busy, onEdit, onPublish }) => {
   const [at, setAt] = useState(0);
   const [pane, setPane] = useState("compare"); // compare | view
   const box = useRef(null);
+  const otherId = results[Math.min(at, results.length - 1)].otherCampaign?.id;
+  // The check gives only what is shared: the logo and every boundary come from the campaign's own details.
+  const details = useQuery({
+    queryKey: ["calendar-campaign", otherId],
+    queryFn: () => calendarApi.getCampaign(otherId),
+    enabled: pane === "view" && Boolean(otherId),
+  });
   useEffect(() => box.current?.focus(), [pane]);
 
   const twice = (results[0]?.matchScore ?? 0) >= 95;
@@ -145,6 +163,9 @@ const OverlapPopup = ({ results, mine, busy, onEdit, onPublish }) => {
   // Their campaign is a popup of its own: the alert closes, the draft stays as it is.
   if (pane === "view") {
     const sideHeading = t("SHCC_AC_OV_THEIR_CAMPAIGN");
+    const full = mapCalendarCampaign(details.data?.Campaign);
+    const places = deepestAreas(areasOf(details.data)).map(placeName);
+    const sharedNames = (r.sharedBoundaries || []).map(placeName).join(", ");
     return (
       <PopUp
         className="ma-side"
@@ -164,8 +185,15 @@ const OverlapPopup = ({ results, mine, busy, onEdit, onPublish }) => {
         >
           <div className="ma-them">
             <div className="ma-them-head">
-              <strong>{theirName}</strong>
-              <span>{theirOrg}</span>
+              <OrgBadge
+                campaign={
+                  full || { organisation: o.organisationName || "", source: "" }
+                }
+              />
+              <div>
+                <strong>{theirName}</strong>
+                <span>{theirOrg}</span>
+              </div>
             </div>
             <dl className="ma-dl">
               <div>
@@ -180,11 +208,21 @@ const OverlapPopup = ({ results, mine, busy, onEdit, onPublish }) => {
                 <dt>{t("SHCC_AC_OV_DATES")}</dt>
                 <dd>{theirRange}</dd>
               </div>
+              {places.length > 0 && (
+                <div>
+                  <dt>{t("SHCC_AC_OV_BOUNDARIES")}</dt>
+                  <dd>
+                    {places.slice(0, MAX_PLACES).join(", ")}
+                    {places.length > MAX_PLACES &&
+                      ` ${t("SHCC_PLUS_MORE", { count: places.length - MAX_PLACES })}`}
+                  </dd>
+                </div>
+              )}
               <div>
                 <dt>{t("SHCC_AC_OV_SHARED_BOUNDARIES")}</dt>
                 <dd>
-                  {(r.sharedBoundaries || []).length
-                    ? r.sharedBoundaries.join(", ")
+                  {sharedNames
+                    ? sharedNames
                     : shared
                       ? n(shared, "SHCC_AC_OV_IN_COMMON")
                       : t("SHCC_AC_OV_NONE_IN_COMMON")}
