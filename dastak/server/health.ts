@@ -119,8 +119,8 @@ export async function probeDatabase(url: string | undefined): Promise<DepReport>
  * Reported alongside HCM and Postgres because if it is unreachable, visits
  * still reach HCM and the part only Dastak holds is silently gone.
  */
-export function probeVisitStore(): DepStatus {
-  return visitStoreError() ? 'unreachable' : 'ok';
+export async function probeVisitStore(): Promise<DepStatus> {
+  return (await visitStoreError()) ? 'unreachable' : 'ok';
 }
 
 function describe(err: unknown): string {
@@ -133,9 +133,10 @@ function describe(err: unknown): string {
 
 export async function healthHandler(_req: Request, res: Response): Promise<void> {
   try {
-    const [hcm, database] = await Promise.all([
+    const [hcm, database, dastakRecord] = await Promise.all([
       probeHcm(process.env.HCM_URL),
       probeDatabase(process.env.DATABASE_URL),
+      probeVisitStore(),
     ]);
 
     res.status(200).json({
@@ -147,7 +148,7 @@ export async function healthHandler(_req: Request, res: Response): Promise<void>
       dependencies: {
         hcm: { status: hcm.status },
         database: { status: database.status },
-        dastakRecord: { status: probeVisitStore() },
+        dastakRecord: { status: dastakRecord },
       },
     });
   } catch {

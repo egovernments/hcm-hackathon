@@ -538,7 +538,7 @@ async function phaseOffline(): Promise<void> {
         assert(status === 422, `${what}: HTTP ${status}, expected 422`);
         assert(body.error && body.spoken, `${what}: the refusal does not say why`);
         assert(writes === 0, `${what}: writeVisit was called`);
-        assert(!getVisit(visitId), `${what}: Dastak's own record was written`);
+        assert(!(await getVisit(visitId)), `${what}: Dastak's own record was written`);
       }
 
       const { status } = await confirm('dastak-test-clear', visit(2));
@@ -2113,12 +2113,12 @@ async function phaseC(state: SmokeState): Promise<void> {
     assert(line, 'H3 has no delivery line');
     line.refusalReason = 'Afraid of side effects; a neighbour’s child vomited after a dose.';
 
-    const saved = saveVisit(
+    const saved = await saveVisit(
       visitRecord({ ...fixture.capture, visitId }, result, { [clientRef(visitId, 'hh')]: 'see HCM' }),
     );
-    assert(saved, `the visit store could not be opened: ${visitStoreError()}`);
+    assert(saved, `the visit store could not be opened: ${await visitStoreError()}`);
 
-    const stored = getVisit(visitId);
+    const stored = await getVisit(visitId);
     assert(stored, 'the visit was not read back');
     assert(
       stored.children[0]?.refusalReason === line.refusalReason,
@@ -2127,7 +2127,9 @@ async function phaseC(state: SmokeState): Promise<void> {
     assert(stored.result, 'the full VisitResult was not kept');
     return (
       `${stored.children.length} child lines kept with the refusal reason, the SOP check and ` +
-      `the whole VisitResult, at ${visitStorePath()} - lost on redeploy`
+      (process.env.TEAMDB_URL
+        ? 'the whole VisitResult, on the team database'
+        : `the whole VisitResult, at ${visitStorePath()} - lost on redeploy`)
     );
   });
 }

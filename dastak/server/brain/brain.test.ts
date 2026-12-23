@@ -472,7 +472,7 @@ test('confirm files the dose and the referral, and records the breach', async ()
 
     const unreferred = await confirm({ ...breachFirst(), gaps: [], allClear: true });
     assert.equal(unreferred.status, 422);
-    assert.equal(getVisit(breach.capture.visitId), null);
+    assert.equal(await getVisit(breach.capture.visitId), null);
 
     const res = await confirm(run(breachReading(REFERRAL), breachFirst(), referSaid));
     assert.equal(res.status, 200);
@@ -481,10 +481,10 @@ test('confirm files the dose and the referral, and records the breach', async ()
     };
     assert.equal(children[0]!.status, 'delivered');
     assert.ok(children[0]!.task && children[0]!.referral);
-    assert.deepEqual(getVisit(breach.capture.visitId)!.sopBreaches, ['sick child dosed']);
+    assert.deepEqual((await getVisit(breach.capture.visitId))!.sopBreaches, ['sick child dosed']);
   } finally {
     server.close();
-    closeVisitStore();
+    await closeVisitStore();
     delete process.env.DASTAK_DB_PATH;
   }
 });

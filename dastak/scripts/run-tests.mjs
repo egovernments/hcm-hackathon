@@ -35,6 +35,7 @@ const OFFLINE = [
   'HCM_USERNAME',
   'HCM_PASSWORD',
   'DATABASE_URL',
+  'TEAMDB_URL',
 ];
 
 function run(command, args, env = process.env) {
