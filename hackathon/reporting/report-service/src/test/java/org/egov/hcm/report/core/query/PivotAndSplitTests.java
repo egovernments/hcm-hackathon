@@ -1,6 +1,7 @@
 package org.egov.hcm.report.core.query;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.egov.hcm.report.core.query.QueryFixture.BUILDER;
 import static org.egov.hcm.report.core.query.QueryFixture.DISTRICT_A1;
 import static org.egov.hcm.report.core.query.QueryFixture.NATIONAL;
@@ -17,6 +18,8 @@ import org.egov.hcm.report.core.query.QueryBuilder.Slice;
 import org.egov.hcm.report.core.scope.ResolvedScope;
 import org.egov.hcm.report.core.spec.ResolvedSheet;
 import org.egov.hcm.report.core.spec.ResolvedSpec;
+import org.egov.hcm.report.error.ReportException;
+import org.egov.hcm.report.model.ErrorCode;
 import org.junit.jupiter.api.Test;
 
 class PivotAndSplitTests {
@@ -94,5 +97,15 @@ class PivotAndSplitTests {
         assertThat(parts).extracting(p -> p.slice().splitValue()).containsExactly("PRODUCT_X", "PRODUCT_Y");
         assertThat(parts).allSatisfy(part -> assertThat(part.rows()).hasSize(1));
         assertThat(parts.getFirst().rows().getFirst()).containsEntry("product_name", "PRODUCT_X");
+    }
+
+    @Test
+    void aSplitIntoMoreValuesThanAllowedIsRefused() {
+        ReportQueries capped = new ReportQueries(new QueryBuilder(QueryFixture.CONFIG, new QueryProperties(
+                Map.of("unifyhack_workspace", "default", "analytics", "default"), QueryFixture.TABLES, 1)), STORE);
+        ResolvedSpec spec = resolve(DISTRICT_A1, spec("templateCode", "STOCK_MOVEMENTS",
+                "sheets", List.of(Map.of("key", "data", "splitBy", "product_name"))));
+        assertThatThrownBy(() -> capped.slices(spec, spec.sheets().getFirst()))
+                .isInstanceOfSatisfying(ReportException.class, e -> assertThat(e.code()).isEqualTo(ErrorCode.INVALID_SPEC));
     }
 }

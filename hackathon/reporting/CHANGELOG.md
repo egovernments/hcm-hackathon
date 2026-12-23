@@ -45,6 +45,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Export: an output planner (parts, sheets, size estimate) and a writer that starts a new file or sheet at the row limit; the plan equals what is written.
 - Export: a zip packager with safe entry names, and a per-run temp directory that deletes only run folders directly under its root.
 - `docs/PLAN.md`: Phase 2 is split; the building blocks are done and the wiring of the report operations is next.
+- Query engine: a sheet may be split or pivoted into at most `report.query.max-slices` values, and a filter never binds to a personal-data column.
 
 ### Contract and mock for the UI developer
 - `openapi/report-service.yaml`: the API contract, DIGIT style, with a named example on every request and response and a fixed error-code catalogue. `openapi/redocly.yaml` makes a wrong example a lint error.

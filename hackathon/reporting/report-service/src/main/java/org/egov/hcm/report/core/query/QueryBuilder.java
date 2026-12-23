@@ -71,9 +71,11 @@ public class QueryBuilder {
     private final ConfigPort config;
     private final Map<String, String> databases;
     private final Map<String, String> tables;
+    private final int maxSlices;
 
     public QueryBuilder(ConfigPort config, QueryProperties properties) {
         this.config = config;
+        this.maxSlices = properties.maxSlices();
         properties.databaseOverrides().forEach((from, to) -> {
             if (!NAME.matcher(from).matches() || !NAME.matcher(to).matches()) {
                 throw new IllegalStateException("report.query.database-overrides: " + from + " is not a database name");
@@ -123,8 +125,13 @@ public class QueryBuilder {
     public Query values(ResolvedSpec spec, ResolvedSheet sheet, Dimension dimension) {
         Build build = new Build(spec, sheet, null);
         String value = dimension == Dimension.SPLIT ? "toString(" + build.splitExpression() + ")" : build.pivotExpression();
-        return new Query("SELECT DISTINCT " + value + " AS v\n" + build.from() + "\nWHERE " + build.where() + "\nORDER BY v",
-                build.params, List.of());
+        build.params.put("slice_limit", maxSlices + 1L);
+        return new Query("SELECT DISTINCT " + value + " AS v\n" + build.from() + "\nWHERE " + build.where()
+                + "\nORDER BY v\nLIMIT {slice_limit:UInt64}", build.params, List.of());
+    }
+
+    public int maxSlices() {
+        return maxSlices;
     }
 
     final class Build {

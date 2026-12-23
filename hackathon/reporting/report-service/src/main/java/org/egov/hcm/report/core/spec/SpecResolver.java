@@ -473,16 +473,20 @@ public class SpecResolver {
 
     private String boundColumn(String key, Filter filter, Dataset dataset) {
         ColumnSource own = dataset.columns().get(key);
-        if (own != null && own.field() != null) {
+        if (own != null && own.field() != null && !personal(key)) {
             return key;
         }
         List<String> matching = dataset.columns().entrySet().stream()
-                .filter(e -> e.getValue() != null && e.getValue().field() != null)
+                .filter(e -> e.getValue() != null && e.getValue().field() != null && !personal(e.getKey()))
                 .filter(e -> config.column(e.getKey()).map(c -> c.repeat() == null && (filter.valueSet() != null && filter.valueSet().equals(c.valueSet())
                         || filter.valuesFrom() != null && filter.valuesFrom().equals(c.valuesFrom()))).orElse(false))
                 .map(Map.Entry::getKey)
                 .toList();
         return matching.size() == 1 ? matching.getFirst() : null;
+    }
+
+    private boolean personal(String column) {
+        return config.column(column).map(c -> c.personalData() != null).orElse(true);
     }
 
     private int boundaryLevel(Layout layout, Map<String, FilterSetting> filters, Dataset dataset, ResolvedScope narrowed) {

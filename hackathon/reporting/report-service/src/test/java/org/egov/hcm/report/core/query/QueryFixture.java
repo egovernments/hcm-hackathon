@@ -33,7 +33,7 @@ final class QueryFixture {
             "household-distribution", "unifyhack_workspace.rpt_household_distribution",
             "registration-cells", "unifyhack_workspace.rpt_registration_location_cells");
     static final QueryBuilder BUILDER = new QueryBuilder(CONFIG, new QueryProperties(
-            Map.of("unifyhack_workspace", "default", "analytics", "default"), TABLES));
+            Map.of("unifyhack_workspace", "default", "analytics", "default"), TABLES, 200));
     static final JsonMapper JSON = JsonMapper.builder().build();
 
     static final ResolvedScope NATIONAL = scope(1, "NATIONAL_SUPERVISOR", "CTX-A");

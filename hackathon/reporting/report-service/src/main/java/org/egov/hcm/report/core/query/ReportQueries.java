@@ -11,6 +11,7 @@ import org.egov.hcm.report.core.query.QueryBuilder.Slice;
 import org.egov.hcm.report.core.spec.FilterSetting;
 import org.egov.hcm.report.core.spec.ResolvedSheet;
 import org.egov.hcm.report.core.spec.ResolvedSpec;
+import org.egov.hcm.report.error.ReportException;
 import org.egov.hcm.report.port.AnalyticsStorePort;
 import org.springframework.stereotype.Component;
 
@@ -42,7 +43,10 @@ public class ReportQueries {
     }
 
     private List<Object> values(ResolvedSpec spec, Query query) {
-        return store.list(spec.scope(), query.sql(), query.params()).stream().map((Map<String, Object> row) -> row.get("v"))
-                .filter(Objects::nonNull).toList();
+        List<Map<String, Object>> rows = store.list(spec.scope(), query.sql(), query.params());
+        if (rows.size() > builder.maxSlices()) {
+            throw ReportException.invalidSpec("The sheet would be split into too many parts.", Map.of());
+        }
+        return rows.stream().map(row -> row.get("v")).filter(Objects::nonNull).toList();
     }
 }

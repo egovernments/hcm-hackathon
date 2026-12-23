@@ -33,6 +33,7 @@ report:
       report-generate: test-report-generate
       schedule-dispatch: test-schedule-dispatch
   query:
+    max-slices: 200
     database-overrides:
       unifyhack_workspace: default
       analytics: default

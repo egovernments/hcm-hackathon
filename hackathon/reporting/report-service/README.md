@@ -260,6 +260,7 @@ Postgres holds the user-owned state. Flyway applies `src/main/resources/db/migra
 | Property | Environment variable | Default |
 |---|---|---|
 | `report.query.default-timezone` | `REPORT_QUERY_DEFAULT_TIMEZONE` | `UTC`, used when neither the request nor the template names an IANA timezone (`USER` in the templates) |
+| `report.query.max-slices` | `REPORT_QUERY_MAX_SLICES` | `200`, most values a sheet may be split or pivoted into; a spec above it is refused as `INVALID_SPEC` |
 | `report.query.database-overrides.<name>` | none | Database name to read instead of `<name>` in dataset sources, for a deployment whose workspace database differs. Both names must be plain identifiers |
 | `report.query.tables.individual` | `REPORT_QUERY_TABLES_INDIVIDUAL` | `analytics.stg_individual`, the table the `individual.*` lookups read |
 | `report.query.tables.coverage-targets` | `REPORT_QUERY_TABLES_COVERAGE_TARGETS` | `analytics.dm_targets_base`, targets for the `coverage` builder |

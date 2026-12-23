@@ -88,6 +88,7 @@ report:
       connect-timeout: ${REPORT_FILESTORE_EGOV_CONNECT_TIMEOUT:5s}
   query:
     default-timezone: ${REPORT_QUERY_DEFAULT_TIMEZONE:UTC}
+    max-slices: ${REPORT_QUERY_MAX_SLICES:200}
     database-overrides: {}
     tables:
       individual: ${REPORT_QUERY_TABLES_INDIVIDUAL:analytics.stg_individual}
