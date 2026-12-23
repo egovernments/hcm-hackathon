@@ -1,0 +1,5 @@
+# Ordinary phrases that contain a listed word: removed before the lists are checked.
+# One phrase per line, matched whole and case-insensitively. eGov can extend this list without a code change.
+shut up shop
+shut up the shop
+shut up my shop

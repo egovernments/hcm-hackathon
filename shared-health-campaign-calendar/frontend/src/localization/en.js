@@ -212,30 +212,6 @@ const en = {
   SHCC_BACK_HOME: "Back to home",
 
   // Kalenda, the helper. No assistant is connected yet, and it says so.
-  SHCC_KALENDA: "Kalenda",
-  SHCC_KALENDA_OPEN: "Ask Kalenda",
-  SHCC_KALENDA_ROLE: "Your campaign calendar helper",
-  SHCC_KALENDA_MORNING: "Good morning!",
-  SHCC_KALENDA_AFTERNOON: "Good afternoon!",
-  SHCC_KALENDA_EVENING: "Good evening!",
-  SHCC_KALENDA_HELLO: "I can help you find which campaigns run where, when, and who runs them.",
-  SHCC_KALENDA_HELLO_PLACE: "I can help with campaigns in {{place}}: what runs where, when, and who runs it.",
-  SHCC_KALENDA_NOW_PLACE: "You are now looking at {{place}}. I will answer about its campaigns.",
-  SHCC_KALENDA_NOW_ALL: "You are now looking at all countries.",
-  SHCC_KALENDA_ASK_TODAY: "Which campaigns are running today?",
-  SHCC_KALENDA_ASK_POLIO: "Polio campaigns in January",
-  SHCC_KALENDA_ASK_WHO: "Who runs campaigns in Nigeria?",
-  SHCC_KALENDA_ASK_TODAY_IN: "What is running in {{place}} today?",
-  SHCC_KALENDA_ASK_NEXT_IN: "When is the next campaign in {{place}}?",
-  SHCC_KALENDA_ASK_WHO_IN: "Who runs campaigns in {{place}}?",
-  SHCC_KALENDA_NOT_YET:
-    "I am not connected yet, so I cannot answer that. For now, search for a country, or click a country with a dark outline on the globe.",
-  SHCC_KALENDA_TRY: "Try asking",
-  SHCC_KALENDA_TYPING: "Typing",
-  SHCC_KALENDA_QUESTION: "Your question",
-  SHCC_KALENDA_PLACEHOLDER: "Type your question",
-  SHCC_KALENDA_PLACEHOLDER_PLACE: "Ask about {{place}}",
-  SHCC_KALENDA_SEND: "Ask",
 
   ...enConsole,
 };

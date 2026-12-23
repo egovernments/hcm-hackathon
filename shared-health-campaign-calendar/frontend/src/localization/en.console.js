@@ -71,7 +71,6 @@ const enConsole = {
   SHCC_CS_COMING_LEAD_MANY: "{{count}} campaigns running now or starting in the next 3 months.",
   SHCC_CS_COMING_NONE: "No other campaigns in the next 3 months.",
   SHCC_CS_NO_COUNTRY: "Country not given",
-  SHCC_CS_KALENDA_NOT_YET: "I am not connected yet, so I cannot answer that. For now, choose a country above to open its campaign calendar.",
 
   // Campaign cards and timing
   SHCC_CS_RUNNING_NOW: "Running now",

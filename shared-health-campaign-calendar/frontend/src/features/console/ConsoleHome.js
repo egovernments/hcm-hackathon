@@ -229,7 +229,7 @@ const ConsoleHome = () => {
         )}
       </section>
 
-      <Assistant place={null} notYetKey="SHCC_CS_KALENDA_NOT_YET" />
+      <Assistant />
     </div>
   );
 };

@@ -137,7 +137,6 @@ describe("HomePage", () => {
     expect(document.title).toBe("SHCC_APP_TITLE");
     expect(screen.queryByRole("contentinfo")).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /SHCC_SEE_ALL/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "SHCC_KALENDA_OPEN" })).toBeInTheDocument();
   });
 
   it("opens a country found in the search, and records the pick", () => {

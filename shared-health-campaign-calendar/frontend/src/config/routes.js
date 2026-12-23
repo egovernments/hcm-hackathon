@@ -19,3 +19,6 @@ export const ROUTES = Object.freeze({
 
 /** Address of one country's calendar. The key is the calendar service's country key, or "" for all. */
 export const countryPath = (countryKey) => (countryKey ? `/country/${encodeURIComponent(countryKey)}` : ROUTES.ALL);
+
+/** Address of one campaign, opened in the calendar of every country. */
+export const campaignPath = (id) => `/campaigns/${encodeURIComponent(id)}`;

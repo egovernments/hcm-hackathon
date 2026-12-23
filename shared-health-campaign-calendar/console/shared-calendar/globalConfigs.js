@@ -22,11 +22,14 @@ var globalConfigs = (function () {
     CALENDAR_DATA_SOURCE: "api",
     // "Open in HCM Console" goes to our console build on the same host.
     HCM_CONSOLE_URL: "/console",
+    // The chat (assistant/). Empty: no chat on the page.
+    ASSISTANT_URL: "https://assistant-exceptionhandlers.hack.digit.org/assistant",
 
-    // --- Telemetry: off on the sandbox ---
+    // --- Telemetry: no Google Analytics on the sandbox ---
     GA_MEASUREMENT_ID: "",
     TELEMETRY_REQUIRE_CONSENT: true,
-    TELEMETRY_BACKEND_URL: "",
+    // Website counts for the usage page (assistant/): no cookie, no visitor id.
+    TELEMETRY_BACKEND_URL: "https://assistant-exceptionhandlers.hack.digit.org/usage/v1/website",
     TELEMETRY_DEBUG: false,
   };
 

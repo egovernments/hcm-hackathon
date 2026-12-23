@@ -1,0 +1,21 @@
+{
+  "note": "Words people use for a campaign type. The left side is matched against the type codes in the calendar.",
+  "types": [
+    {"name": "Bednets", "calendar": "BEDNET", "fr": "moustiquaires", "pt": "redes mosquiteiras", "codes": ["BEDNET", "ITN", "LLIN", "LLIN-MZ"], "words": ["bednet", "bed net", "bednets", "net", "nets", "itn", "llin", "mosquito net", "mosquito nets", "moustiquaire", "moustiquaires", "rede mosquiteira", "redes mosquiteiras", "machhardani"]},
+    {"name": "Malaria medicine for children (SMC)", "calendar": "SMC", "fr": "chimioprévention du paludisme (CPS)", "pt": "quimioprevenção da malária (QPS)", "codes": ["MR-DN", "SMC"], "words": ["smc", "malaria medicine", "seasonal malaria", "seasonal malaria chemoprevention", "chemoprevention", "cps", "chimioprevention du paludisme saisonnier", "quimioprevencao sazonal da malaria"]},
+    {"name": "Polio", "calendar": "POLIO", "fr": "polio", "pt": "pólio", "codes": ["POLIO", "OPV"], "words": ["polio", "opv", "polio drops", "poliomyelite", "poliomielite"]},
+    {"name": "Measles", "calendar": "MEASLES_RUBELLA", "fr": "rougeole", "pt": "sarampo", "codes": ["MEASLES", "MR", "MR-VACCINE", "MEASLES_RUBELLA"], "words": ["measles", "rubella", "measles rubella", "mr vaccine", "rougeole", "rubeole", "sarampo", "khasra"]},
+    {"name": "Immunisation", "fr": "vaccination", "pt": "vacinação", "codes": ["IMMUNISATION", "IMMUNIZATION"], "words": ["immunisation", "immunization", "vaccination", "vaccine", "vacinacao", "imunizacao", "teeka"]},
+    {"name": "River blindness medicine", "calendar": "NTD_ONCHO", "fr": "onchocercose", "pt": "oncocercose", "codes": ["ONCHO", "NTD_ONCHO"], "words": ["oncho", "river blindness", "onchocerciasis", "ivermectin", "onchocercose", "oncocercose", "cecite des rivieres"]},
+    {"name": "Azithromycin", "fr": "azithromycine", "pt": "azitromicina", "codes": ["AZT"], "words": ["azt", "azithromycin"]},
+    {"name": "Vitamin A", "calendar": "VITAMIN_A", "fr": "vitamine A", "pt": "vitamina A", "codes": ["VITAMIN-A", "VITA"], "words": ["vitamin a", "vit a", "vitamin", "vitamine a", "vitamina a"]},
+    {"name": "Deworming", "calendar": "DEWORMING", "fr": "déparasitage", "pt": "desparasitação", "codes": ["DEWORMING", "STH"], "words": ["deworming", "worms", "albendazole", "deparasitage", "desparasitacao"]},
+    {"name": "Co-delivery", "fr": "campagnes combinées", "pt": "campanhas combinadas", "codes": ["CO-DELIVERY"], "words": ["co-delivery", "co delivery", "codelivery", "combined campaign"]},
+    {"name": "Indoor spraying (IRS)", "calendar": "IRS", "fr": "pulvérisation intradomiciliaire", "pt": "pulverização intradomiciliária", "codes": ["IRS", "INDOOR_RESIDUAL_SPRAYING"], "words": ["irs", "indoor spraying", "indoor residual spraying", "spraying", "pulverisation", "pulverizacao"]},
+    {"name": "Meningitis", "calendar": "MENINGITIS", "fr": "méningite", "pt": "meningite", "codes": ["MENINGITIS", "MENA", "MEN_A"], "words": ["meningitis", "meningite"]},
+    {"name": "Elephantiasis medicine (LF)", "calendar": "NTD_LF", "fr": "filariose lymphatique", "pt": "filariose linfática", "codes": ["NTD_LF", "LF"], "words": ["lf", "lymphatic filariasis", "filariasis", "elephantiasis", "filariose"]},
+    {"name": "Bilharzia medicine", "calendar": "NTD_SCHISTO", "fr": "schistosomiase", "pt": "esquistossomose", "codes": ["NTD_SCHISTO", "SCHISTO"], "words": ["bilharzia", "schisto", "schistosomiasis", "praziquantel", "schistosomiase", "esquistossomose"]},
+    {"name": "Cholera", "calendar": "CHOLERA", "fr": "choléra", "pt": "cólera", "codes": ["CHOLERA", "OCV"], "words": ["cholera", "colera", "haija"]},
+    {"name": "Yellow fever", "calendar": "YELLOW_FEVER", "fr": "fièvre jaune", "pt": "febre amarela", "codes": ["YELLOW_FEVER", "YF"], "words": ["yellow fever", "fievre jaune", "febre amarela"]}
+  ]
+}

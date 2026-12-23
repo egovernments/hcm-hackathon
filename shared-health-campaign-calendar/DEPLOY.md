@@ -8,6 +8,7 @@ Each service's public address is `https://<service>-exceptionhandlers.hack.digit
 |---|---|---|---|
 | `console` | `console/` | `/console/`, and the shared calendar view at `/shared-calendar/` | `http://console:8080` |
 | `calendar` | `Backend/campaign-calendar-service/` | `/campaign-calendar/` (health: `/campaign-calendar/actuator/health`) | `http://calendar:8080` |
+| `assistant` | `assistant/` | `/assistant/` (health: `/assistant/v1/health`) and the usage page `/usage/` | `http://assistant:8080` |
 | `calendar-db` | stock image `postgres:15-alpine` | none (database only) | `calendar-db:5432` |
 
 **Calendar backend** (`calendar`, Ritik's Java service) and its database (`calendar-db`):
@@ -20,6 +21,30 @@ ssh hcm-sandbox 'hack-deploy calendar-db --image postgres:15-alpine --port 5432 
 - Their settings are on the server in `~/secrets/calendar.env` and `~/secrets/calendar-db.env` (made there, readable only by the team user; the database password and `CALENDAR_ADMIN_KEY` are generated, so read them with `./deploy.sh ssh`, never copy them into git or chat). It runs with `SPRING_PROFILES_ACTIVE=demo`, `CALENDAR_TIMEZONE=Asia/Kolkata`, and `CALENDAR_AI_ENABLED=false` (AI stays off). Email and Google sign-in are off because their settings are not set. `MANAGEMENT_HEALTH_MAIL_ENABLED=false` stops `/actuator/health` from trying the placeholder mail server (`localhost:1025`), which otherwise makes it report DOWN; remove it once real SMTP settings are added.
 - The database has no permanent disk: a restart of `calendar-db` empties it, and the next start of `calendar` creates the tables and demo data again (Flyway). After restarting `calendar-db`, redeploy `calendar`.
 - Deploy `calendar-db` before `calendar`.
+
+**Assistant** (`assistant`: the chat on the calendar page, and the usage page):
+
+```bash
+./deploy.sh secrets assistant assistant     # once: sends assistant/.env.sandbox (below)
+./deploy.sh assistant assistant
+```
+
+`assistant/.env.sandbox` (gitignored; make it on the laptop that deploys):
+
+```
+CALENDAR_SERVICE_URL=http://calendar:8080/campaign-calendar
+CALENDAR_PUBLIC_URL=https://calendar-exceptionhandlers.hack.digit.org/campaign-calendar
+ASSISTANT_ALLOWED_ORIGINS=https://console-exceptionhandlers.hack.digit.org,http://localhost:3001
+ASSISTANT_PROXIES=1
+HCM_TIME_ZONE=Asia/Kolkata
+USAGE_PAGE=on
+USAGE_KEY=<an access code for the usage page>
+ANTHROPIC_API_KEY=<the Claude key; without it only plain English questions are answered>
+```
+
+- The website finds it through `ASSISTANT_URL` in `console/shared-calendar/globalConfigs.js`. The browser calls it directly, so nginx has no route for it and the console starts and works without it: the chat button then does not appear. Empty `ASSISTANT_URL` switches the chat off.
+- It only reads the calendar. Its own file (questions with personal details removed, ratings, usage counts) is lost on a redeploy.
+- The first `console` deploy with the chat needs `./console/build-shared-calendar.sh` again.
 
 ## Day to day
 
