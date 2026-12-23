@@ -8,6 +8,7 @@ import { getConfig } from "../../config/appConfig";
 import { calendarApi } from "../../services/calendarApi";
 import { countryResolver, loadWorld } from "./countries";
 import { areasOf, mapCalendarCampaigns } from "./mapCalendarCampaign";
+import { OPEN_STATUSES, overlapsById } from "./overlaps";
 import { sampleCampaigns } from "./sampleData";
 import { useCalendarText } from "./text";
 
@@ -37,6 +38,26 @@ export const useCampaigns = () => {
     queryFn: () => (sample ? sampleCampaigns() : fetchAllCampaigns()),
   });
   return { ...query, campaigns: query.data || [], sample };
+};
+
+/** Reads every page of the open overlaps, up to MAX. */
+export const fetchAllOverlaps = async (search = calendarApi.searchOverlaps) => {
+  const all = [];
+  for (let offset = 0; offset < MAX; offset += PAGE) {
+    const res = await search({ statuses: OPEN_STATUSES, limit: PAGE, offset });
+    const page = res?.Clashes || [];
+    all.push(...page);
+    if (page.length < PAGE || all.length >= (res?.totalCount ?? all.length)) break;
+  }
+  return overlapsById(all);
+};
+
+const NO_OVERLAPS = new Map();
+
+/** Campaign id → its overlaps. An extra on top of the calendar: until it loads, or if it fails, there are none. */
+export const useOverlaps = () => {
+  const query = useQuery({ queryKey: ["calendar-overlaps"], queryFn: () => fetchAllOverlaps(), enabled: !isSampleMode() });
+  return query.data || NO_OVERLAPS;
 };
 
 /** Areas of one campaign, loaded when its details open. Sample campaigns carry their own. */
