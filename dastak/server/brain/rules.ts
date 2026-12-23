@@ -133,14 +133,14 @@ function stepReports(
   );
 }
 
-function sopLine(step: SopStep, raw: RawModelResult, facts: ChildFacts): string {
+function sopLine(step: SopStep, raw: RawModelResult, facts: ChildFacts, template = step.spoken): string {
   const about =
     step.about === 'sick'
       ? [...facts.sick]
       : step.about === 'dosed' && facts.dosed.size
         ? [...facts.dosed]
         : facts.children;
-  return fill(step.spoken, { child: joinNames(about.map((i) => raw.individuals[i]?.name ?? '')) });
+  return fill(template, { child: joinNames(about.map((i) => raw.individuals[i]?.name ?? '')) });
 }
 
 /** A blocking line as the worker hears it: the SOP file's `mustFix` template. */
@@ -158,10 +158,12 @@ function sopGaps(
     // The fever question has its own lines, per child (feverGaps).
     if (silent || step.needs === 'eligibility') return [];
     const blocking = step.ifMissed === 'blocking';
-    if (status === 'covered' || (status === 'partial' && !blocking)) return [];
+    // A partly done advisory step is silent unless the SOP file gives it a line of its own.
+    const partial = status === 'partial' && !blocking;
+    if (status === 'covered' || (partial && !step.partialSpoken)) return [];
     if (step.speakOnlyIf && facts.sick.size) return [];
     if (step.speakOnlyIf === 'dose_given' && !facts.dosed.size) return [];
-    const line = sopLine(step, raw, facts);
+    const line = sopLine(step, raw, facts, partial ? step.partialSpoken : step.spoken);
     return [
       {
         type: 'sop' as const,

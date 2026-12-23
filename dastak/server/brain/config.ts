@@ -70,6 +70,8 @@ export interface SopStep {
   ifMissed: SopStepSeverity;
   /** The fixed line the worker hears when this step is missed. */
   spoken: string;
+  /** Advisory only: the reminder when the step is partly done; partial is silent without it. */
+  partialSpoken?: string;
   draft: boolean;
   /** Which children `{child}` names; all under five when unset. */
   about?: 'dosed' | 'sick';
@@ -225,6 +227,9 @@ function assertSopFileUsable(sop: SopFile, file: string): void {
       ids.add(step.id);
       if (step.speakOnlyIf && step.ifMissed === 'blocking') {
         throw new Error(`SOP file ${file}, step "${step.id}": a blocking step cannot be silenced`);
+      }
+      if (step.partialSpoken !== undefined && (step.ifMissed !== 'advisory' || !step.partialSpoken)) {
+        throw new Error(`SOP file ${file}, step "${step.id}": "partialSpoken" is a non-empty line on an advisory step`);
       }
       if (step.ifMissed !== 'blocking' && step.ifMissed !== 'advisory') {
         throw new Error(

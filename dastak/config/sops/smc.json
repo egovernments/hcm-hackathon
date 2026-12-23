@@ -18,7 +18,8 @@
     "the AI only reports which step ids and fields are covered or missed, and",
     "code fills {child}, {ordinal} and {count}. Code adds \"Must fix:\" to a",
     "blocking line. speakOnlyIf keeps an advisory line silent (\"dose_given\": a",
-    "child was dosed and no child is sick; \"no_sick_child\"). All wording is",
+    "child was dosed and no child is sick; \"no_sick_child\"). partialSpoken is",
+    "an advisory step's reminder when it is only partly done. All wording is",
     "DRAFT until checked against the WHO field guide."
   ],
   "draft": true,
@@ -253,10 +254,11 @@
           "item": "Give today's dose for the age band (SPAQ 1 for 3-11 months, SPAQ 2 for 12-59 months), watched by the worker",
           "ifMissed": "advisory",
           "spoken": "watch {child} take today's dose.",
+          "partialSpoken": "confirm {child} swallowed today's dose.",
           "draft": true,
           "about": "dosed",
           "speakOnlyIf": "dose_given",
-          "_note": "Advisory since 22 Dec 2026: HCM has no delivery checklist for this campaign. Read out once, never stops the visit."
+          "_note": "Advisory since 22 Dec 2026: HCM has no delivery checklist for this campaign. Read out once, never stops the visit. Partial when the dose rests on a clear photo of the pack handed over and the worker asking for it to be given, with no words that the child swallowed it: then partialSpoken is the reminder."
         },
         {
           "id": "normal.handover",

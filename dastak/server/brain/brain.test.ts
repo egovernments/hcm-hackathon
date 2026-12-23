@@ -851,6 +851,47 @@ test('a dose step stays in the list when a child was dosed', () => {
   assert.equal(sopContradictsDelivery(result, config), false);
 });
 
+// ---------------------------------------------------------------------------
+// A dose shown in the photos: delivered, and "watched" is partial
+// ---------------------------------------------------------------------------
+
+const partly = (id: string) => [{ id, status: 'partial' as const, quote: '' }];
+
+test('a dose seen handed over but not heard swallowed: delivered, with a reminder to confirm', () => {
+  const result = run(makeRaw({ sop: partly('normal.watch_dose') }));
+  assert.equal(result.allClear, true);
+  assert.equal(result.delivery[0]!.status, 'delivered');
+  assert.deepEqual(spokenOf(result), ['Reminders:', "Confirm Aarav swallowed today's dose."]);
+  assert.ok(result.gaps.every((g) => !g.blocking));
+  assert.equal(result.sop[0]!.status, 'partial');
+  assert.equal(sopContradictsDelivery(result, config), false);
+});
+
+test('the confirm-swallowed reminder is the SOP file line, and silent for a sick child', () => {
+  const step = allSteps.find((s) => s.id === 'normal.watch_dose')!;
+  assert.equal(step.partialSpoken, "confirm {child} swallowed today's dose.");
+  assert.equal(step.ifMissed, 'advisory');
+  const sick = run(
+    makeRaw({
+      sop: partly('normal.watch_dose'),
+      eligibility: [{ individualIndex: 1, sick: true, fever: false, spaqRecently: false }],
+    }),
+  );
+  assert.ok(spokenOf(sick).every((line) => !/swallowed today/.test(line)));
+});
+
+test('a partial step with no line of its own stays silent', () => {
+  const result = run(makeRaw({ sop: partly('normal.health_talk') }));
+  assert.deepEqual(spokenOf(result), []);
+});
+
+test('the prompt takes a clear handover photo and the worker asking for the dose as delivered', () => {
+  const prompt = buildSystemPrompt(config);
+  assert.match(prompt, /photos clearly show the pack[^.]*handed over[^.]*AND the worker asks for the dose/);
+  assert.match(prompt, /is p \(partial\) when a child's d rests on the photo/);
+  assert.doesNotMatch(prompt, /next visit date/i);
+});
+
 test('toVisitResult normalises products to the configured names and keeps eligibility', () => {
   const result = toVisitResult(makeRaw(), makeCapture(), config);
   assert.equal(result.delivery[0]!.product, 'SPAQ 2'); // "child dose" is a SPAQ 2 alias
