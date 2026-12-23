@@ -35,9 +35,9 @@ def world(pg):
             rid, fac = str(uuid.uuid4()), f"IN_X_1_1_{i % facilities}"
             pg.execute("INSERT INTO nba.recommendation (recommendation_id, tenant_id, campaign_number, campaign_type, day, campaign_day, facility, rule_id, rule_version, severity, rank, areas, area_names, workers, children, issue, detail, evidence, action, standard_action, score_parts, action_by, "
                        "source, plan_id, penalty, days_in_a_row, run_id) VALUES (%s, 'kb', %s, 'AZT', %s, 2, %s, %s, %s, 'medium', 1, '{}', '{}', '{}', 0, 'i', 'd', '{}', 'a', 'a', '{}', 'rule', 'rule', %s, 0, 1, %s)",
-                       (rid, campaign, day, fac, rule["ruleId"], version or RULES["version"], plan_id({"id": "standard", **rule}), str(uuid.uuid4())))
-            pg.execute("INSERT INTO nba.decision (decision_id, recommendation_id, decision, shown_action, reason_code, reason, decided_by, decided_by_role, decided_at) VALUES (%s, %s, %s, 'a', %s, %s, 'u', 'r', now())",
-                       (str(uuid.uuid4()), rid, decision, code, reason))
+                       (rid, campaign, day, fac, rule["ruleId"], version or rule["version"], plan_id({"id": "standard", **rule}), str(uuid.uuid4())))
+            pg.execute("INSERT INTO nba.decision (decision_id, recommendation_id, campaign_number, question, decision, shown_action, reason_code, reason, decided_by, decided_by_role, decided_at) SELECT %s, recommendation_id, campaign_number, question, %s, 'a', %s, %s, 'u' || %s, 'r', now() FROM nba.recommendation WHERE recommendation_id = %s",
+                       (str(uuid.uuid4()), decision, code, reason, rid, rid))
 
     def go(ai, day="2026-02-14", campaign="camp-1", **k):
         return learn.learn(m, pg, campaign, day, "claude-opus-5-6", lambda: ai, **k)
@@ -58,7 +58,8 @@ def test_the_campaigns_rules_change_and_the_default_only_gets_a_suggestion(world
     assert world.own("DEFAULT") == BASE                                     # the default is for the campaign manager
     s = world.pg.execute("SELECT * FROM nba.rule_suggestion").fetchall()
     assert [(r["campaign_type"], r["rule_id"], r["suggested_value"], r["campaigns"]) for r in s] == [("AZT", RID, TEXT[2], 1)]
-    assert world.pg.execute("SELECT campaign_number, from_version, to_version, why FROM nba.rule_change").fetchall() == [{"campaign_number": "camp-1", "from_version": 3, "to_version": 4, "why": TEXT[3]}]
+    assert world.pg.execute("SELECT campaign_number, from_version, to_version, why FROM nba.rule_change").fetchall() == [{"campaign_number": "camp-1", "from_version": 1, "to_version": 2, "why": TEXT[3]}]
+    assert {r["ruleId"]: r["version"] for r in world.own()["rules"] if r["version"] != 1} == {RID: 2}      # only this rule is asked again
     sheet = ai.asked[0]["rules"]
     assert [r["ruleId"] for r in sheet] == [RID] and sheet[0]["supervisors"]["by_plan"][0]["reasons"] == {"UNSUITABLE_ACTION": 6}
     # the campaign manager takes it over into the default rules: nothing is left to suggest
@@ -74,8 +75,13 @@ def test_one_answer_never_pushes_a_rule_twice(world):
     assert world.go(AI((RID, "severity", "low", "other problems were more important")))["changed"] and world.rule()["severity"] == "low"
     again = AI((RID, "severity", "medium", "back"))
     assert not world.go(again)["changed"] and not world.go(again, day="2026-02-15")["changed"] and again.asked == []     # same day; next day without a new answer
-    world.answers(day="2026-02-14", version=RULES["version"] + 1)
+    world.answers(day="2026-02-14", version=2)
     assert world.go(again, day="2026-02-15")["changed"] and world.rule()["severity"] == "medium"
+
+
+def test_two_changes_of_one_rule_are_one_new_version(world):
+    world.answers()
+    assert len(world.go(AI(TEXT, (RID, "severity", "low", "less important")))["changed"]) == 2 and world.rule()["version"] == 2
 
 
 def test_few_answers_or_few_facilities_are_not_enough(world):
@@ -89,9 +95,9 @@ def test_what_the_manager_set_back_is_not_changed_again(world):
     world.answers()
     world.go(AI(TEXT))
     mine = world.own()
-    next(r for r in mine["rules"] if r["ruleId"] == RID)["planOfAction"] = "The manager's own plan for these households."
+    next(r for r in mine["rules"] if r["ruleId"] == RID).update(planOfAction="The manager's own plan for these households.", version=3)
     world.mdms.save({**mine, "version": mine["version"] + 1})
-    world.answers(day="2026-02-14", version=9)
+    world.answers(day="2026-02-14", version=3)
     out = world.go(AI(TEXT), day="2026-02-15")
     assert out["changed"] == [] and "manager" in out["refused"][0]["refused"] and world.rule()["planOfAction"].startswith("The manager's own")
 
