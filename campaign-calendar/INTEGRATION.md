@@ -114,6 +114,20 @@ A district feed also shows its overlaps. Google Calendar and Outlook on the web 
 | `check_dates` | `district`, `category`, `start`, `end` | Would polio on 10 to 14 March clash in Bellary? |
 | `find_free_dates` | `district`; optional `days` (1 to 60, normally 5), `from` | When is Bellary next free for 3 days? |
 | `list_open_clashes` | nothing; optional `district` | Which clashes still need a decision? |
+| `run_plan` | `steps`, up to 5 | When is the busiest district free next? Which districts have polio but no vitamin A? |
+
+`run_plan` answers what the others cannot. Each step is a building block, and `use` names the earlier steps whose results it needs:
+
+```json
+{ "steps": [
+  { "check": "count", "measure": "campaigns", "for_each": "district", "order": "most", "take": 1 },
+  { "check": "free", "use": [1], "days": 5 }
+] }
+```
+
+`check` can also be `calc`, which adds up days: `{ "check": "calc", "calc": "longest_gap", "for_each": "district" }`. The others are `total_days`, `average_days` and `busy_days`. Only campaigns from today on count, unless you give `start` or `include_past`.
+
+The answer has the `steps` that led to it and the `answers`. The assistant receives what is found, including campaign names.
 
 For Claude Code:
 

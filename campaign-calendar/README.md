@@ -129,18 +129,37 @@ The **Meeting** tab is an agenda: what to decide now, what to decide next, what 
 With Claude set up, the **Ask AI** button answers questions such as "Is 1 to 3 February free in Bellary for Polio?", then "and in Chitradurga?" or "tell me about the second one". It needs no login.
 
 1. Claude turns the question into a small form: which check, district or state, dates, type, organisation and status. It is sent the question, up to five earlier questions with their forms, today's date, the district on screen, and the names of districts, states and campaign types. While you add a campaign it is also sent that draft. It is never sent the campaigns in the calendar, emails, links or the list of organisations. An organisation's name reaches it only when the conversation already names one, and "my campaigns" is sent as "me".
-2. The server checks the form. Our own rules, the same as on the other pages, produce the answer. Claude's words are never shown.
-3. Suggested next questions are chosen by rule and already carry a form, so choosing one does not use Claude.
+2. The server checks the form. Our own rules, the same as on the other pages, produce the answer. Claude's words are never shown, except the title of a [special search](#special-search).
+3. Suggested next questions already carry a form, so choosing one does not use Claude.
 
-It can list campaigns, check dates, find clear dates, find overlaps, and open a campaign from the last list. It compares up to three at a time. Lists and overlaps can be narrowed by district, state, dates, type, organisation, status, and HCM or partner. "My campaigns" needs a login.
+**Questions are answered in steps.** `lib/plan.js` has a small set of building blocks: list campaigns, check dates, find clear dates (in several districts at once too), find overlaps, say which campaign to move to settle a clash, count, add up days (total, average length, days with a campaign, longest gap), and put two results together with *both*, *either* or *but not*. Claude chooses the blocks and never sees what they find. A step can use an earlier one:
 
-It can also **count** campaigns, overlaps, clashes or chances to combine for each district, state, organisation, type, month, status or source, with the most or the fewest first: "Which districts are busiest?", "Which districts have no polio campaign?", "Which month is the quietest?". Districts and months with none are counted too. This is one check with choices, not one for each question.
+> "When is the busiest district free next?" → 1. Count campaigns by district and take the first. 2. Find clear dates in **the result of step 1**.
+
+The answer shows those steps, so that people can see how it was found. A plan has at most five steps and three answers. When two places are level, the answer says which one was used.
+
+Lists, counts and overlaps can be narrowed by district, state, dates, type, organisation, name, status, length, and HCM or partner, and overlaps also by the campaign on the other side. "My campaigns" needs a login. Only campaigns from today on count, unless the question is about the past. Districts and months with none are counted too.
+
+To add something to filter or count by, add a line to `FIELDS` in `lib/plan.js`, the matching field to `CHECK` in `lib/claude.js`, and the same to `mcp.js`; a test fails if the last two differ. A new kind of calculation needs a new block.
+
+<a id="special-search"></a>**When no block fits**, as in "Which weekday do most campaigns start on?", Claude writes one SQL query and the server runs it (`lib/search.js`). If the query fails or finds nothing, Claude is told so and tries again, up to three times. The table goes to the screen, not to Claude. The answer says that it needed a special search and should be checked, because here Claude decides how to search and words the title.
+
+- The query runs on a copy in memory, made for that question, never on the calendar's own file. The copy holds campaigns, overlaps, decisions, joint rounds and districts' objections, which everyone can already see. It has no email addresses, workers, access codes or microplan links.
+- It runs in a separate process that gets no settings or keys and is stopped after 3 seconds. Only a single `SELECT` is accepted, and at most 50 rows come back.
+- The browser keeps the query for when the conversation is opened again. It is signed, so the server runs only queries it made itself. After a restart, the question must be asked again.
+- Claude is told that a query failed or found nothing, and SQLite's message when the wording was wrong. It is never told what was found.
+
+Each further try counts towards `ASK_DAILY_LIMIT`. If a question keeps coming back, add a block for it: a block is faster, and its rules are tested.
+
+**Questions about the calendar itself**, such as "What is a clash?" or "How do I import a plan?", get a fixed text from `lib/ask.js`.
+
+**Suggested next questions** are chosen by rule. They depend on what was found (some overlaps still open), on what was already asked, on a campaign being added, and on whether the person is planning or settling clashes, which Claude reads from the question.
 
 When part of a question fits no field, the answer says so: *I could not take this into account: "avoiding school exams".* Claude points out the words, and the server shows them only if they are in the question. Claude can miss one, so the title of each answer also repeats what was understood.
 
 **Adding a campaign** is a conversation. "Add a polio campaign in Bellary" is answered with the next thing that is missing: type, districts, dates, last day, or name. If other campaigns are on or near the dates, it shows them and offers clear dates, the dates of a campaign to combine with, or keeping yours. Then it shows a summary. You can correct it by typing, for example "make it 3 days" or "also Gadag". Claude only reads each message; `lib/ask-add.js` keeps the draft and decides what to ask. Only the **Create campaign** button saves: a typed "yes" shows the summary again. Whoever is not signed in does that first, and the conversation is kept. Before saving, the server checks the dates again and refuses an exact copy. **Open the form instead** is there for the other fields.
 
-It cannot change or cancel a campaign. For other subjects it suggests questions about the district you were on, or the busiest ones.
+"Add polio in the quietest district" looks the district up first and shows how. It cannot change or cancel a campaign. For other subjects it suggests questions about the district you were on, or the busiest ones.
 
 The conversation stays in the browser tab: the last 20 questions survive a refresh, and are cleared by signing in or out, **Start again**, or closing the tab. The server counts questions but does not keep their text. Anthropic's own data retention applies to what is sent to Claude.
 
@@ -148,7 +167,7 @@ To turn it on, set `ANTHROPIC_API_KEY`. On your own computer you can instead run
 
 ## Ask from an AI assistant
 
-`mcp.js` is a Model Context Protocol server with four read-only tools: `whats_coming` (campaigns and overlaps in a district), `check_dates` (would these dates clash or combine?), `find_free_dates` (the next clear dates) and `list_open_clashes` (what still needs a decision or a date change). To connect another system, see [INTEGRATION.md](INTEGRATION.md). For Claude Code:
+`mcp.js` is a Model Context Protocol server with five read-only tools: `whats_coming` (campaigns and overlaps in a district), `check_dates` (would these dates clash or combine?), `find_free_dates` (the next clear dates) `list_open_clashes` (what still needs a decision or a date change) and `run_plan` (anything else, in steps, on the same engine as **Ask AI**). To connect another system, see [INTEGRATION.md](INTEGRATION.md). For Claude Code:
 
 ```bash
 claude mcp add campaign-calendar -e CALENDAR_URL=http://localhost:8080 -- node /path/to/campaign-calendar/mcp.js

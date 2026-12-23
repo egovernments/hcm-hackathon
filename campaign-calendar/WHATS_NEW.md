@@ -1,6 +1,6 @@
 # What is new: before and after
 
-Thirteen additions to the calendar, each with an example. Names and numbers in the examples are made up.
+Fifteen additions to the calendar, each with an example. Names and numbers in the examples are made up.
 
 ## From HCM's own data
 
@@ -79,3 +79,17 @@ These work without HCM.
 - **Corrections:** type them. *"Make it 3 days", "also Gadag", "a week later".*
 - **Safe:** only the button saves. A typed "yes" shows the summary again.
 - **Where:** **Ask AI**. **Import** still shows a table, because a plan can hold many campaigns.
+
+### 14. Ask AI answers questions that need several steps
+- **Before:** each question was one search. *"When is the busiest district free next?" had to be asked as two questions.*
+- **After:** one step uses what the step before found, and the answer shows both. *"1. Bangalore has the most: 6 campaigns. → Bangalore: the first clear dates are …"*
+- **Also new:** *"Which districts have polio but no vitamin A?", "When are Bellary and Bangalore both free for a week in March?", "Which clashes between HCM and Child Health Trust can be settled by moving one campaign?", "Add polio in the quietest district".*
+- **Where:** **Ask AI**, and `run_plan` for other AI assistants. The rules still find every answer.
+
+### 15. Ask AI answers unusual questions
+- **Before:** a question outside the building blocks was refused, even when the calendar held the answer. *"Which campaigns start on a Monday?" → "I cannot answer that one."*
+- **After:** AI writes a search and the calendar runs it. If it fails, AI corrects it, up to three times. *"Which campaigns start on a Monday?" → a table with each campaign, its organisation and dates.*
+- **Days are added up:** *"How many campaign days are there in March?", "How long is a campaign on average?", "What is the longest gap between campaigns in Bellary?" These use fixed rules, not a search.*
+- **Safe:** the search runs on a copy without private data, cannot change anything, and AI never sees the result. The answer says that it needed a special search and should be checked.
+- **Still not possible:** what the calendar does not hold, such as budgets or results. It says so.
+- **Where:** **Ask AI**.
