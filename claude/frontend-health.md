@@ -96,13 +96,16 @@ Commits `09deef8`, `44fdb80`, `9c97f9d`. All under `W/packages/modules/campaign-
 | `src/utils/i18nKeyConstants.js` | `I18N_KEYS.SEVERITY_RULESETS.*`, `CAMPAIGN_CREATE.HCM_SEVERITY_RULESETS_{HEADING,DESC,BUTTON}` |
 | `severity-rulesets-i18n-en.json` | English strings for upload to localization; also the page's fallback texts |
 
-**Status: reads and writes the campaign's ruleset in MDMS** (schema `HCM-INSIGHTS.Ruleset`, used by `health-campaign-services/insights-engine/`). Checked in a browser against a fake MDMS, not yet a real one.
-- Load: the campaign's own record, else the `DEFAULT` one, like the engine. Save: updates the campaign's record, or creates it as a copy of `DEFAULT`. `DEFAULT` itself is never changed here.
-- One severity, one action and at most one number or time per rule. The number is the one in the rule's title (`{threshold}`, or a param such as `{entriesPerMinute}`); R01, R02 and R11 have none. Titles come from MDMS, not localization.
-- A changed rule gets `version` + 1; the engine rejects a change without it.
-- Logic: `src/utils/severityRulesets.js`. Test, from the module folder: `node --test src/utils/severityRulesets.test.mjs` (reads the engine's JSON files). No CI job runs it yet.
-- Needs in the tenant's MDMS: the schema (`insights-engine/mdms/ruleset-schema.json`), the `DEFAULT` record (`default-ruleset.json`), and create/update rights for the campaign manager's role. The engine's `MDMS_SCHEMA_CODE` and tenant must be the same.
-- `recommendation-engine/` uses another schema (`HCM.NBA_RULES`); this screen does not change it.
+**Status: reads and writes the campaign's ruleset in MDMS** (schema `HCM.NBA_RULES`, used by `recommendation-engine/`; not the `insights-engine/` format). Form, create and update checked in a browser with the AZT defaults and stand-in ruleset calls; the engine's `check()` accepts the saved result. Not yet saved to a real MDMS in this format: the sandbox has no default record.
+- Default rules belong to a campaign type: `<type>.DEFAULT`. The campaign's own copy is `<type>.<campaign number>`.
+- Load: find the campaign's type in project-factory, then its own record, else an unsaved copy of the type's default. No default for the type: the page says so. Save: `_create` the copy, or `_update` it with the ruleset `version` + 1. The default is never changed here.
+- Editable per rule: on/off, severity, limits, the standard action and the action for each known cause (the "next best action" texts). An action may only use the placeholders it already had.
+- A changed rule gets `version` + 1 if it has one (per-rule versions are only on branch `the-daily-dozen-app-api` so far).
+- If someone saved a newer version meanwhile, nothing is saved and the page says so.
+- Logic: `src/utils/severityRulesets.js`; `copyForCampaign` must stay like `fill()` in `recommendation-engine/engine/autofill.py`. Test, from the module folder: `node --test src/utils/severityRulesets.test.mjs` (reads the engine's AZT file). No CI job runs it yet.
+- Needs in the tenant's MDMS: the schema, one default record per campaign type (only AZT has a file), and create/update rights for the role.
+
+**Deploying the console:** `W/Dockerfile`, `W/.dockerignore` and `W/docker/nginx.deploy.conf.template` serve `/workbench-ui/` and forward everything else to `HCM_URL` (required). Not deployed yet.
 
 **Older backend** (`health-campaign-services/utilities/airflow-dags/`): DAG `dags/supervisor_nba_daily.py`, engine `dags/supervisor_nba/engine.py` (+ optional LLM wording `advisor.py`), `campaign.yaml`, `sql/schema.sql`, `persister/supervisor-nba-persister.yml`.
 - Reads rules from MDMS v2 schema `HCM-SUPERVISOR-NBA.rules` (tenant from `MDMS_TENANT`); record fields: `ruleId, version, campaignNumber ('*' or specific), enabled, severity, level, metric, operator, threshold, evidenceTemplate, action`.
@@ -115,7 +118,8 @@ Commits `09deef8`, `44fdb80`, `9c97f9d`. All under `W/packages/modules/campaign-
 |---|---|
 | Install | `yarn install` |
 | Dev | `yarn start` -> `start-dev.js`: builds packages if any `dist` is missing, then watches all packages + webpack on :3000, served at `/workbench-ui/` |
-| Proxy target | env `REACT_APP_PROXY_API` (read by `webpack.dev.js`; `.env.example` mentions `REACT_APP_PROXY_URL`, used by `setupProxy.js`) |
+| Proxy target | `REACT_APP_PROXY_API` in `W/.env` (read by `webpack.dev.js`). `REACT_APP_PROXY_URL` in the other `.env.*` files does nothing here: only the unused `setupProxy.js` reads it |
+| Global config | `REACT_APP_GLOBAL` in `W/.env`, e.g. `/globalConfigs.js` = `W/public/globalConfigs.js` (local file, not committed). Its tenant and MDMS path must belong to the same server as the proxy target. Restart after changing `.env` |
 | One module | `npm run dev:campaign` (`dev:pgr`, `dev:hrms`, `dev:payments`, `dev:dss`, `dev:css`) |
 | Prod build | `yarn build` -> `build:packages` then `webpack.prod.js` into `W/build` |
 | Bundle analysis | `yarn build:analyze` |
@@ -156,7 +160,7 @@ Likely local dev setup (inferred):
 
 | File | Change |
 |---|---|
-| `W/public/index.html`, `W/builds/*/public/index.html` (5), `DIGIT-Frontend-core/micro-ui/web/public/index.html` | Global config `<script src>` changed for local dev |
+| `W/builds/*/public/index.html` (5), `DIGIT-Frontend-core/micro-ui/web/public/index.html` | Global config `<script src>` changed for local dev |
 | `W/src/globalConfig.js` | Rewritten for local dev, context `workbench-ui`; removes the `initGlobalConfigs` export |
 | `W/start-dev.js` | Raises Node heap (`--max-old-space-size=6144`) for the dev processes (webpack OOM) |
 
