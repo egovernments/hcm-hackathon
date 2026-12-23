@@ -19,7 +19,7 @@
 - A rule with a mistake fails alone (run ends PARTIAL); the run fails only when no rule could run.
 - Manual run: trigger with conf {"campaign_number": "CMP-...", "day": "2026-12-22"}: no meeting-time window.
 
-Settings (env, see supervisor_next_best_action/.env.example; all but the passwords can also be set in the Airflow Variable
+Settings (env, see supervisor_next_best_action/.env.example; all of them, passwords too, can also be set in the Airflow Variable
 supervisor_nba_config, one JSON object that wins over env, see supervisor_next_best_action/settings.py): MDMS_SEARCH_URL, CLICKHOUSE_URL, CLICKHOUSE_USER,
 CLICKHOUSE_PASSWORD, CLICKHOUSE_DATABASE; Postgres (reads and inserts, schema nba; the app service's database):
 INSIGHTS_DB_HOST, INSIGHTS_DB_PORT, INSIGHTS_DB_NAME, INSIGHTS_DB_USER, INSIGHTS_DB_PASSWORD, or one INSIGHTS_DATABASE_URL;

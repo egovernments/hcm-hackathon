@@ -3,13 +3,14 @@
     {"MDMS_SCHEMA_CODE": "HCM.NBA_RULES", "NBA_DEFAULT_TIMEZONE": "UTC"}
 
 A value here wins over the environment variable of the same name; what is not here comes from the environment.
-Passwords stay in the environment: everyone who can open the Variables page can read this one.
+It may hold the two passwords as well. Whoever may read or edit Variables may then see them, so keep that access small.
 """
 from __future__ import annotations
 
 VARIABLE = "supervisor_nba_config"
-ALLOWED = ("MDMS_SEARCH_URL", "MDMS_SCHEMA_CODE", "CLICKHOUSE_URL", "CLICKHOUSE_USER", "CLICKHOUSE_DATABASE",
-           "INSIGHTS_DB_HOST", "INSIGHTS_DB_PORT", "INSIGHTS_DB_NAME", "INSIGHTS_DB_USER", "NBA_DEFAULT_TIMEZONE")
+ALLOWED = ("MDMS_SEARCH_URL", "MDMS_SCHEMA_CODE", "CLICKHOUSE_URL", "CLICKHOUSE_USER",
+           "CLICKHOUSE_PASSWORD", "CLICKHOUSE_DATABASE", "INSIGHTS_DB_HOST", "INSIGHTS_DB_PORT", "INSIGHTS_DB_NAME", "INSIGHTS_DB_USER",
+           "INSIGHTS_DB_PASSWORD", "NBA_DEFAULT_TIMEZONE")
 
 
 def apply(config, env) -> list[str]:
