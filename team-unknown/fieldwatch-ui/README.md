@@ -2,7 +2,7 @@
 
 The supervisor dashboard for **FieldWatch**, hackathon use case 05 (Field
 Activity & Anomaly Flags), Team Unknown. It shows flags worth checking, walks
-each flag from *New* to *Closed* or *Dismissed* with an audit trail, lets the
+each flag from *Raised* to *Closed* or *Dismissed* with an audit trail, lets the
 campaign manager change rules without code, and shows how fast flags are handled.
 
 The engine (Spring Boot and Postgres, reading ClickHouse) is in
@@ -154,7 +154,7 @@ the whole day processed. Both mocks switch rules on and off as the engine's
 sample day has no repeats.
 
 Both mocks use the engine's rule ids, signals, explanations, error codes and
-their order, times in milliseconds and worker pseudonyms (`W-` and 10 hex digits). All the
+their order, times in milliseconds and worker pseudonyms (`W-` and 10 hex digits) with a demo account name (`distributor_12`). All the
 data is made up.
 
 Mock limits worth knowing:
@@ -214,8 +214,8 @@ server/ai/                    dev-server plugin that asks Claude to check commen
 - **The server decides permissions.** Buttons come from the flag's
   `allowedActions`; the dashboard never works out who may act.
 - **Flags are signals, not verdicts.** Every card starts "Worth checking", shows
-  a possible innocent reason, and says nothing about the worker beyond a
-  pseudonym. A flag about a whole area shows no worker at all. The map shades
+  a possible innocent reason, and says nothing about the worker beyond the
+  name the engine sends (`workerName`, so far only its demo accounts) or else a pseudonym. Neither goes to Claude. A flag about a whole area shows no worker at all. The map shades
   areas by count, never single points.
 - **Response numbers, not accuracy.** Real data has no confirmed anomalies, so
   the scoreboard shows how fast flags are raised, reviewed and closed and how
@@ -250,6 +250,12 @@ hooks move as they are (React Query is already used there), pages become the
 module's routes, `ui.jsx` components are replaced by
 `@egovernments/digit-ui-components`, and sign-in moves to the console's
 employee login with roles mapped to the three levels.
+
+## Opening a flag starts its review
+
+A new flag's page starts the review by itself when the user may do so, which stops the start-review
+timer and is recorded in the history. It does not when the flag was opened from its group: the group's
+one decision covers it. If the start fails, the page says why and keeps the Start review button.
 
 ## Grouped flags
 

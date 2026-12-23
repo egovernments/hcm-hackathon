@@ -10,9 +10,9 @@ import { StepTrack } from "../../components/FlagCard.jsx";
 import { lastView, range, who } from "../../components/FlagGroups.jsx";
 import { GroupDialog } from "../../components/GroupDialog.jsx";
 import { useSession } from "../../components/Shell.jsx";
-import { useCampaignNow, useGroup, useGroupDecision, useGroups } from "../../hooks/fieldwatch/index.js";
-import { ACTIONS, ACTION_ORDER, FINAL_STATUSES, RULE_INFO } from "../../utils/constants.js";
-import { areaShort, formatDate, formatDateTime, plural, timerFor } from "../../utils/format.js";
+import { useAreaName, useCampaignNow, useGroup, useGroupDecision, useGroups } from "../../hooks/fieldwatch/index.js";
+import { ACTIONS, ACTION_FROM, ACTION_ORDER, FINAL_STATUSES, RULE_INFO } from "../../utils/constants.js";
+import { formatDate, formatDateTime, plural, timerFor } from "../../utils/format.js";
 import "../../styles/groups.css";
 
 const ASK = {
@@ -20,7 +20,7 @@ const ASK = {
   CLOSE: [ACTIONS.CLOSE.ask, "Close the flags when you know how it turned out."],
   DISMISS: ["Are they false alarms?", "You can dismiss these flags with a reason."],
 };
-const DONE = { START_REVIEW: "Review started on", CONFIRM: "Confirmed", RECORD_ACTION: "Action recorded on", CLOSE: "Closed", DISMISS: "Dismissed" };
+const DONE = { START_REVIEW: "Review started on", CONFIRM: "Validated", RECORD_ACTION: "Action recorded on", CLOSE: "Closed", DISMISS: "Dismissed" };
 const SKIPPED = {
   CHANGED: "changed while you were looking",
   MOVE_NOT_ALLOWED: "not at this step",
@@ -37,8 +37,9 @@ function whyTogether(g) {
 /** The step the group is at. A finished group is dismissed only when all of its flags are. */
 const stepOf = (g) => (g.status !== "FINISHED" ? g.status : g.flags.every((f) => f.status === "DISMISSED") ? "DISMISSED" : "CLOSED");
 
-/** One flag of the group. The box only ticks; the rest of the row is the link to the flag's page. A flag the user may not decide on has no box. */
-function FlagTick({ flag, groupId, ticked, onTick }) {
+/** One flag of the group. The box only ticks; the rest of the row is the link to the flag's page. A flag the user may not decide on has no box.
+    In a group of several workers the row names the worker; the rule is the same for all and is in the heading. */
+function FlagTick({ flag, groupId, showWorker, ticked, onTick }) {
   const unit = RULE_INFO[flag.ruleId]?.unit || "";
   return (
     <li>
@@ -46,7 +47,10 @@ function FlagTick({ flag, groupId, ticked, onTick }) {
         <input type="checkbox" checked={ticked} onChange={(e) => onTick(e.target.checked)} aria-label={`Keep flag #${flag.id} in the group`} />
       ) : <span aria-hidden="true" />}
       <span>
-        <Link className="open-flag" to={`/flags/${flag.id}`} state={{ group: groupId }} aria-label={`Open flag #${flag.id}`}>#{flag.id}</Link> <span className="fw-small fw-muted">{flag.title}</span>
+        <Link className="open-flag" to={`/flags/${flag.id}`} state={{ group: groupId }} aria-label={`Open flag #${flag.id}`}>#{flag.id}</Link>{" "}
+        {showWorker && flag.workerRef
+          ? <span className="fw-small" title={flag.workerRef}>Worker {flag.workerName || flag.workerRef}</span>
+          : <span className="fw-small fw-muted">{flag.title}</span>}
         {!flag.canAct && !isFinal(flag) && <> <span className="fw-tag readonly">Read only</span></>}
       </span>
       <span className="fw-small fw-num" title={unit}>{flag.measured} <span className="fw-muted">limit {flag.threshold}</span></span>
@@ -77,6 +81,7 @@ function useNextGroup(id) {
 
 function Group({ group, tz, now }) {
   const decision = useGroupDecision();
+  const nameOf = useAreaName();
   const toast = useToast();
   const heading = useRef(null);
   const nextId = useNextGroup(group.id);
@@ -91,6 +96,7 @@ function Group({ group, tz, now }) {
   const sample = finished ? flags : flags.filter((f) => group.sample?.includes(f.id));
   const partly = sample.length < flags.length;
   const kept = open.filter((f) => f.canAct && !out.has(f.id));
+  const ready = (step) => kept.filter((f) => ACTION_FROM[step].includes(f.status)); // the flags a step can be saved for
   const locked = open.filter((f) => !f.canAct).length;
   const takeOut = open.filter((f) => out.has(f.id)).map((f) => f.id);
   const actions = ACTION_ORDER.filter((a) => group.allowedActions.includes(a));
@@ -106,7 +112,7 @@ function Group({ group, tz, now }) {
   };
 
   const decide = async (step) => {
-    const result = await decision.mutateAsync({ group, flags: kept, takeOut, ...step });
+    const result = await decision.mutateAsync({ group, flags: ready(step.workflow.action), takeOut, ...step });
     const parts = [`${DONE[step.workflow.action]} ${plural(result.Decided.length, "flag")}.`];
     if (result.TakenOut.length) parts.push(`${plural(result.TakenOut.length, "flag")} taken out and still open.`);
     toast(parts.join(" "), "success");
@@ -127,7 +133,7 @@ function Group({ group, tz, now }) {
             {group.escalated && <span className="fw-tag escalated">Escalated</span>}
           </li>
           <li><b>{plural(flags.length, finished ? "flag" : "open flag")}</b></li>
-          <li>Area <b title={group.areaPath}>{areaShort(group.areaPath)}</b></li>
+          <li>Area <b title={group.areaPath}>{nameOf(group.areaPath)}</b></li>
           {!finished && <li><b>{who(group)}</b></li>}
           {range(group) && <li>Measured <b>{range(group)}</b>, limit <b>{group.threshold}</b></li>}
         </ul>
@@ -153,7 +159,7 @@ function Group({ group, tz, now }) {
               {locked > 0 && locked < open.length && `${plural(locked, "flag")} marked Read only ${locked === 1 ? "has" : "have"} not been escalated to your level, so your decision leaves ${locked === 1 ? "it" : "them"} as before.`}
             </p>
             <ul className="fw-group-flags">
-              {(all ? flags : sample).map((f) => <FlagTick key={f.id} flag={f} groupId={group.id} ticked={f.canAct && !out.has(f.id)} onTick={(on) => tick(f, on)} />)}
+              {(all ? flags : sample).map((f) => <FlagTick key={f.id} flag={f} groupId={group.id} showWorker={group.kind === "AREA"} ticked={f.canAct && !out.has(f.id)} onTick={(on) => tick(f, on)} />)}
             </ul>
             {partly && <Button variation="link" size="small" label={all ? "Show only the sample" : `Show all ${flags.length} flags`} onClick={() => setAll(!all)} />}
           </Card>
@@ -175,8 +181,8 @@ function Group({ group, tz, now }) {
               {actions.length > 0 && (
                 <div className="fw-next-foot">
                   {actions.map((a, i) => (
-                    <Button key={a} variation={i === 0 ? "primary" : "secondary"} disabled={!kept.length || decision.isPending}
-                      label={`${ACTIONS[a].label} (${kept.length})`} onClick={a === "START_REVIEW" ? start : () => setAction(a)} />
+                    <Button key={a} variation={i === 0 ? "primary" : "secondary"} disabled={!ready(a).length || decision.isPending}
+                      label={`${ACTIONS[a].label} (${ready(a).length})`} onClick={a === "START_REVIEW" ? start : () => setAction(a)} />
                   ))}
                 </div>
               )}
@@ -187,7 +193,7 @@ function Group({ group, tz, now }) {
         </div>
       </div>
       {action && createPortal(
-        <GroupDialog action={action} count={kept.length} sampleSize={sample.length} needsSample={action === "DISMISS" && kept.length >= group.sampleFrom}
+        <GroupDialog tz={tz} action={action} count={ready(action).length} sampleSize={sample.length} needsSample={action === "DISMISS" && ready(action).length >= group.sampleFrom}
           onSave={decide} onClose={() => setAction(null)} />, document.body)}
     </>
   );

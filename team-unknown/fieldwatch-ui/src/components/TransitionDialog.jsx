@@ -22,7 +22,7 @@ import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Choices, Field, Modal, Notice, useToast } from "./ui.jsx";
 import { ACTIONS, ACTION_TYPES, CONTACT, NO_PERSONAL_DETAILS, REASONS, REASON_DETAILS, THRESHOLD_REASONS } from "../utils/constants.js";
-import { useMe, useTransition } from "../hooks/fieldwatch/index.js";
+import { useCampaignToday, useMe, useTransition } from "../hooks/fieldwatch/index.js";
 import { ApiError, FIELD_CODES, fieldName, isCode } from "../services/errors.js";
 import { aiStatusQuery, askAi } from "../services/ai.js";
 import { RECORDS_COMMENT_CHECK } from "../services/http.js";
@@ -39,7 +39,7 @@ export const FORMS = {
   ],
   RECORD_ACTION: [
     { name: "action_type", ctx: true, kind: "choices", label: "Action", required: true, options: ACTION_TYPES },
-    { name: "action_due", ctx: true, kind: "date", label: "Finish by", hint: "Optional." },
+    { name: "action_due", ctx: true, kind: "date", label: "Finish by", hint: "Optional. Starts at today's campaign date." },
   ],
   CLOSE: [
     { name: "outcome", ctx: true, kind: "textarea", label: "Outcome", required: true, hint: "What changed. Up to 500 characters." },
@@ -49,6 +49,9 @@ export const FORMS = {
     { name: "comments", kind: "textarea", label: "Note", hint: "Optional. Why this is a false alarm. Campaign managers read these when tuning thresholds." },
   ],
 };
+
+/** The values of a form, with today in a date field that nobody has touched. */
+export const withToday = (form, values, today) => ({ ...values, ...Object.fromEntries(form.filter((f) => f.kind === "date").map((f) => [f.name, values[f.name] ?? today])) });
 
 /** Claude's line about each dismiss reason for this flag: { [reasonCode]: text }. Empty while loading, or where AI is off or fails. */
 function useAiReasons(flag, enabled) {
@@ -63,7 +66,7 @@ function useAiReasons(flag, enabled) {
   return data?.reasons || {};
 }
 
-export function TransitionDialog({ flag, action, onClose }) {
+export function TransitionDialog({ flag, action, tz, onClose }) {
   const form = FORMS[action];
   const meta = ACTIONS[action];
   const toast = useToast();
@@ -72,9 +75,12 @@ export function TransitionDialog({ flag, action, onClose }) {
   const user = useMe().data?.userId ?? null;
   const ai = useQuery(aiStatusQuery).data?.enabled === true;
   const aiReasons = useAiReasons(flag, ai && action === "DISMISS");
-  const [values, setValues] = useState(() =>
-    Object.fromEntries(form.map((f) => [f.name, (f.ctx ? flag.context?.[f.name] : "") ?? ""])),
+  const today = useCampaignToday(tz, form.some((f) => f.kind === "date"));
+  // A date nobody has set or cleared yet stays undefined, and shows today.
+  const [typedIn, setValues] = useState(() =>
+    Object.fromEntries(form.map((f) => [f.name, (f.ctx ? flag.context?.[f.name] : "") ?? (f.kind === "date" ? undefined : "")])),
   );
+  const values = withToday(form, typedIn, today);
   const [errors, setErrors] = useState({});
   const [general, setGeneral] = useState(null);
   const [checking, setChecking] = useState(false);

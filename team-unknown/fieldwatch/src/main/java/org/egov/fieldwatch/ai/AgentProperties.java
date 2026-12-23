@@ -22,7 +22,4 @@ import org.springframework.util.unit.DataSize;
  */
 @ConfigurationProperties("fieldwatch.agent")
 public record AgentProperties(String url, String token, Duration timeout, List<Duration> retries, Duration every, boolean showFlagOrder,
-                              LocalTime adviceAt, int adviceAreas, DataSize maxAnswerSize, Duration keep) {
-    /** The agent refuses shorter tokens, so the engine says so at its start already. */
-    public static final int MIN_TOKEN = 32;
-}
+                              LocalTime adviceAt, int adviceAreas, DataSize maxAnswerSize, Duration keep) {}

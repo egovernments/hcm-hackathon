@@ -5,8 +5,8 @@
 
 import { AiTag, Card, ErrorState, Loader, Notice } from "../../components/ui.jsx";
 import { useSession } from "../../components/Shell.jsx";
-import { isMissing, useBrief, useMetrics } from "../../hooks/fieldwatch/index.js";
-import { formatDuration, formatPct, formatTime, plural } from "../../utils/format.js";
+import { isMissing, useAreaName, useBrief, useMetrics } from "../../hooks/fieldwatch/index.js";
+import { formatDateTime, formatDuration, formatPct, plural } from "../../utils/format.js";
 import { ROLES } from "../../utils/constants.js";
 
 function Kpi({ label, value, sub }) {
@@ -28,6 +28,7 @@ const decided = (x) => (x.confirmed ?? 0) + (x.dismissed ?? 0);
 function rateSub(c) {
   const n = decided(c);
   if (!n) return "No flag is confirmed or dismissed yet.";
+  if (n === 1) return `The one flag confirmed or dismissed ${c.dismissed ? "was" : "was not"} a false alarm. Falls after tuning.`;
   return `${c.dismissed} of ${plural(n, "confirmed or dismissed flag")} ${c.dismissed === 1 ? "was a false alarm" : "were false alarms"}. Falls after tuning.`;
 }
 
@@ -52,6 +53,8 @@ function ByRule({ rows }) {
 }
 
 function ByArea({ rows }) {
+  const nameOf = useAreaName();
+  const named = rows.some((a) => a.supervisorLabel); // the engine does not say who looks after an area
   if (!rows.length) return <p className="fw-muted fw-small">No areas yet.</p>;
   return (
     <div className="fw-table-wrap">
@@ -60,7 +63,7 @@ function ByArea({ rows }) {
         <thead>
           <tr>
             <th>Area</th>
-            <th>Supervisor</th>
+            {named && <th>Supervisor</th>}
             <th className="r">Open</th>
             <th className="r">Escalated</th>
             <th className="r">Closed</th>
@@ -73,8 +76,8 @@ function ByArea({ rows }) {
         <tbody>
           {rows.map((a) => (
             <tr key={a.areaPath}>
-              <td>{a.name || a.areaPath}</td>
-              <td>{a.supervisorLabel || "–"}</td>
+              <td title={a.areaPath}>{a.name || nameOf(a.areaPath)}</td>
+              {named && <td>{a.supervisorLabel || "–"}</td>}
               <td className="r">{a.open}</td>
               <td className="r">{a.escalated}</td>
               <td className="r">{a.closed}</td>
@@ -170,7 +173,7 @@ export default function Scoreboard() {
       <div className="fw-page-head">
         <div>
           <h1>Scoreboard</h1>
-          <p>Computed by the engine at {formatTime(data.asOf, tz)} campaign time, over the flags in your areas.</p>
+          <p>Computed by the engine at {formatDateTime(data.asOf, tz)} campaign time, over the flags in your areas.</p>
         </div>
       </div>
       <div className="fw-kpis">
@@ -200,7 +203,7 @@ export default function Scoreboard() {
       <Card aria-labelledby="area-h">
         <div className="fw-card-head">
           <h2 id="area-h" className="fw-section-title">{me.level > 1 ? "District summary" : "Your areas"}</h2>
-          <span className="fw-small fw-muted">Coverage gaps are open “part of the area may not have been reached” flags.</span>
+          <span className="fw-small fw-muted">Coverage gaps are open “families in this area may have been missed” flags.</span>
         </div>
         <ByArea rows={data.byArea || []} />
       </Card>

@@ -17,7 +17,7 @@ export const DISMISS_RULES = {
   "R-COUNT-01": { check: "Stock on the shelf does not match the records", measured: "difference between count and records", innocent: "A delivery or a return may not be recorded yet, or boxes were counted instead of packs." },
   "R-HOURS-01": { check: "Deliveries recorded at unusual hours", measured: "deliveries outside working hours", innocent: "Extra hours may have been approved." },
   "R-SYNC-01": { check: "Records reached the server late, or not at all", measured: "hours the records were off the server", innocent: "The area may have had no network, or it was a day off." },
-  "R-SKIP-01": { check: "Part of the area may not have been reached", measured: "% of the expected visits with no record", innocent: "The target may be out of date, or another team may be covering the area." },
+  "R-SKIP-01": { check: "Families in this area may have been missed", measured: "% of the expected visits with no record", innocent: "The target may be out of date, or another team may be covering the area." },
   "R-DUP-01": { check: "The same medicine recorded twice for one beneficiary", measured: "repeats", innocent: "The earlier record may not have been on this phone yet, or a record was saved twice." },
 };
 

@@ -23,6 +23,7 @@ import org.egov.fieldwatch.api.CaseRepository.Row;
 import org.egov.fieldwatch.auth.Viewer;
 import org.egov.fieldwatch.config.CaseProperties;
 import org.egov.fieldwatch.config.FieldWatchProperties;
+import org.egov.fieldwatch.config.Limits;
 import org.egov.fieldwatch.engine.CampaignDay;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,9 +35,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class CaseService {
     private static final List<String> STATUSES = List.of("NEW", "IN_REVIEW", "VALIDATED", "ACTION"), SEVERITIES = List.of("high", "medium", "low");
-    private static final int SAMPLE = 5;
-    /** A high flag this many times above its limit is for now. */
-    private static final BigDecimal FAR = BigDecimal.valueOf(2);
 
     private record Line(Lane lane, Instant due, CaseDto.Case shown) {}
 
@@ -78,6 +76,10 @@ public class CaseService {
     /** One decision for the flags the user saw. A flag that changed in the meantime is left out and named, and the others go through. */
     @Transactional
     public CaseDto.Result decide(CaseDto.Decision decision, Dto.TransitionRequest step, Viewer viewer) {
+        int most = Limits.current().cases().maxFlags();
+        if (orEmpty(decision.flags()).size() > most || orEmpty(decision.takeOut()).size() > most) {
+            throw new ApiException(400, "TOO_MANY_FLAGS", "One decision may take at most " + most + " flags.", "Case.flags");
+        }
         List<Row> rows = cases.lock(decision.id(), viewer);
         if (rows.isEmpty()) throw new ApiException(404, "NOT_FOUND", "Case not found.");
         Map<Long, Row> inCase = rows.stream().collect(Collectors.toMap(Row::id, Function.identity()));
@@ -148,7 +150,7 @@ public class CaseService {
         Instant due = Stream.of(ack, close).filter(Objects::nonNull).min(Comparator.naturalOrder()).orElse(null);
 
         boolean soon = due != null && !due.isAfter(now.plus(settings.dueSoon()));
-        boolean far = severity.equals("high") && times(top).compareTo(FAR) > 0;
+        boolean far = severity.equals("high") && times(top).compareTo(BigDecimal.valueOf(Limits.current().cases().farAbove())) > 0;
         boolean urgent = soon || escalated || far || kind == Kind.WORKER && rules.size() > 1;
         Lane lane = lane(urgent, past.of(top.ruleId(), top.measured()));
 
@@ -175,8 +177,9 @@ public class CaseService {
     /** The highest, the lowest and three spread between them, so that one kind of flag cannot stand for all. */
     static List<Long> sample(List<Row> open) {
         List<Long> sorted = open.stream().sorted(Comparator.comparing(CaseService::times).reversed().thenComparing(Row::id)).map(Row::id).toList();
-        if (sorted.size() <= SAMPLE) return sorted;
-        return Stream.iterate(0, i -> i < SAMPLE, i -> i + 1).map(i -> sorted.get(i * (sorted.size() - 1) / (SAMPLE - 1))).toList();
+        int sample = Limits.current().cases().sample();
+        if (sorted.size() <= sample) return sorted;
+        return Stream.iterate(0, i -> i < sample, i -> i + 1).map(i -> sorted.get(i * (sorted.size() - 1) / Math.max(1, sample - 1))).toList();
     }
 
     private static CaseDto.Item item(Row r, Viewer viewer) {

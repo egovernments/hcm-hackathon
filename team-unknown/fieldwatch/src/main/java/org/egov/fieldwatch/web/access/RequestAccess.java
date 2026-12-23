@@ -52,7 +52,7 @@ public class RequestAccess extends RequestBodyAdviceAdapter implements SmartInit
     private final HttpServletRequest request;
     private final String tenant;
 
-    RequestAccess(@Value("classpath:role-actions.yaml") Resource file, @Qualifier("requestMappingHandlerMapping") ObjectProvider<RequestMappingHandlerMapping> calls,
+    RequestAccess(@Value("${fieldwatch.role-actions-file}") Resource file, @Qualifier("requestMappingHandlerMapping") ObjectProvider<RequestMappingHandlerMapping> calls,
                   Viewers viewers, AuthProperties auth, FieldWatchProperties properties, HttpServletRequest request) throws IOException {
         try (InputStream in = file.getInputStream()) {
             this.rolesByCall = new Yaml().load(in);

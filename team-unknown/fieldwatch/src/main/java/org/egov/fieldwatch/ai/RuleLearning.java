@@ -15,6 +15,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.egov.fieldwatch.ai.RuleOptions.Kind;
@@ -34,11 +35,13 @@ import org.egov.fieldwatch.checks.RuleVersion.Status;
 import org.egov.fieldwatch.checks.WorkerPatterns;
 import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.egov.fieldwatch.config.JsonText;
+import org.egov.fieldwatch.config.Limits;
 import org.egov.fieldwatch.engine.CampaignDay;
 import org.egov.fieldwatch.engine.CampaignHistory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.NestedExceptionUtils;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
@@ -50,7 +53,6 @@ import org.springframework.stereotype.Component;
 @Component
 public class RuleLearning {
     private static final Logger log = LoggerFactory.getLogger(RuleLearning.class);
-    private static final int MAX_REASON = 400;
     /** A name from the data, such as usual_high. People should not have to read those. */
     static final Pattern FIELD_NAME = Pattern.compile("[A-Za-z]+_\\w+");
     /** One past campaign cannot promise anything about the next. */
@@ -71,6 +73,7 @@ public class RuleLearning {
     private final ObjectMapper mapper;
     private final UsualDays usualDays;
     // Its own thread: the checks and alerts must never wait for an analysis.
+    private final AtomicBoolean checkedAtStart = new AtomicBoolean();
     private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> new Thread(r, "rule-learning"));
 
     RuleLearning(LearningProperties settings, FieldWatchProperties properties, LearningModel model, RuleSuggestions store, RuleMemory memory,
@@ -123,7 +126,7 @@ public class RuleLearning {
     static final String SYSTEM = "fieldwatch-engine";
 
     public static boolean mayDecide(Viewer viewer) {
-        return viewer.assignments().stream().anyMatch(a -> a.level() >= 3);
+        return viewer.assignments().stream().anyMatch(a -> a.level() >= Limits.current().ai().decideFromLevel());
     }
 
     /** Whether the AI agent is connected. */
@@ -158,6 +161,20 @@ public class RuleLearning {
         Optional<Long> run = store.start(viewer.userId(), Instant.now());
         run.ifPresent(id -> worker.execute(() -> analyse(id)));
         return run.isPresent();
+    }
+
+    /** With FIELDWATCH_LEARNING_RUN_AT_START: once the day has loaded, starts the analysis if this campaign has never had one. */
+    @Scheduled(fixedDelayString = "${fieldwatch.run-every-ms}")
+    void startAtStart() {
+        if (!settings.runAtStart() || !day.isLoaded() || !checkedAtStart.compareAndSet(false, true)) return;
+        if (store.lastRun().isPresent()) {
+            log.info("This campaign was analysed before, so the engine does not start the analysis by itself");
+            return;
+        }
+        store.start(SYSTEM, Instant.now()).ifPresent(id -> {
+            log.info("The engine started the end-of-campaign analysis by itself");
+            worker.execute(() -> analyse(id));
+        });
     }
 
     private void analyse(long run) {
@@ -280,7 +297,7 @@ public class RuleLearning {
     /** The AI's reason is shown only when it is short, blames nobody, promises nothing and uses no number we did not give. */
     private boolean fair(LearningModel.Pick pick, MaskedBrief brief) {
         String reason = pick.reason();
-        if (reason == null || reason.isBlank() || reason.length() > MAX_REASON || InsightChecker.UNFAIR.matcher(reason).find()
+        if (reason == null || reason.isBlank() || reason.length() > Limits.current().ai().learningMaxReason() || InsightChecker.UNFAIR.matcher(reason).find()
                 || PROMISE.matcher(reason).find() || FIELD_NAME.matcher(reason).find()) return false;
         MaskedBrief.Option given = brief.options().stream().filter(o -> o.ref().equals(pick.ref())).findFirst().orElseThrow();
         Set<BigDecimal> known = new TreeSet<>(InsightChecker.numbers(JsonText.of(mapper, given).replaceAll("[\\[\\]{}:,\"]", " ")));

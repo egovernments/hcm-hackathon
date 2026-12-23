@@ -120,7 +120,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .fw-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; line-height: 18px; color: var(--fw-ink-2); margin-bottom: 12px; }
 .fw-crumbs a { text-decoration: none; }
 .fw-crumbs a:hover { text-decoration: underline; }
-.fw-crumbs .fw-btn { margin-right: 8px; }
+/* An icon, not the "←" letter: that sits lower than the word beside it. */
+.fw-crumbs .fw-btn { margin-right: 8px; display: inline-flex; align-items: center; gap: 6px; }
+.fw-crumbs .fw-btn svg { flex: none; }
 .fw-crumbs .fw-btn:hover { text-decoration: none; }
 /* The chips stay on one row; when room runs out, the user's name and role line shrink instead. */
 .fw-header-status { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none; }
@@ -510,7 +512,8 @@ button.fw-counter[aria-pressed="true"] { background: var(--fw-info-bg); box-shad
 .fw-chart { position: relative; }
 .fw-chart svg { display: block; width: 100%; height: auto; overflow: visible; }
 .fw-chart .grid line { stroke: var(--fw-line-2); }
-.fw-chart .axis text { fill: var(--fw-ink-2); font-size: 11px; }
+.fw-chart .axis text { fill: var(--fw-ink-2); font-size: 13px; }
+.fw-chart .axis line { stroke: var(--fw-ink-2); }
 .fw-chart .bar { fill: var(--fw-seq-300); }
 .fw-chart .bar.focus { fill: var(--fw-seq-650); }
 .fw-chart .hit { fill: transparent; cursor: default; }
@@ -523,7 +526,7 @@ button.fw-counter[aria-pressed="true"] { background: var(--fw-info-bg); box-shad
 .fw-chart-key .key { width: 16px; height: 12px; }
 .fw-chart-key .key.bar { background: var(--fw-seq-300); }
 .fw-chart-key .key.usual { height: 2px; background: var(--fw-ink); }
-.fw-chart .annot { fill: var(--fw-ink); font-size: 11px; font-weight: 700; }
+.fw-chart .annot { fill: var(--fw-ink); font-size: 13px; font-weight: 700; }
 .fw-tooltip { position: absolute; pointer-events: none; background: var(--fw-ink); color: #fff; font-size: 13px; padding: 5px 8px; border-radius: var(--fw-radius); white-space: nowrap; transform: translate(-50%, calc(-100% - 8px)); z-index: 5; }
 .fw-chart-tools { display: flex; justify-content: flex-end; }
 

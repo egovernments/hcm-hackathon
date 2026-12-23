@@ -2,6 +2,8 @@
 // CaseService on the branch unknown-grouped-ui), with the same limits. A group
 // only holds flags together. Status, evidence and history stay with each flag.
 
+import { workerName } from "./seed.js";
+
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const FINAL = new Set(["CLOSED", "DISMISSED"]);
@@ -115,7 +117,7 @@ function line(flags, full, { db, canAct, allowedFrom, innocentReason, tenantId }
       ...(group ? { id: group.id } : { flagId: top.id }),
       tenantId, kind: group?.kind ?? "SINGLE", lane, ruleIds,
       title: titles.length <= 2 ? titles.join("; ") : `${titles[0]} and ${titles.length - 1} other checks`,
-      severity, status, areaPath: top.areaPath, day: group ? group.day : top.day, workerRef: group ? group.workerRef : top.workerRef,
+      severity, status, areaPath: top.areaPath, day: group ? group.day : top.day, workerRef: group ? group.workerRef : top.workerRef, workerName: workerName(group ? group.workerRef : top.workerRef),
       openFlags: open.length, workers: unique(open.map((f) => f.workerRef).filter(Boolean)).length, escalated,
       ...(comparable ? { measuredMin: Math.min(...values), measuredMax: Math.max(...values), threshold: top.threshold } : {}),
       ackDueAt, closeDueAt, canAct: actable.length > 0, allowedActions: actable.length ? allowedFrom(status) : [],
@@ -123,7 +125,7 @@ function line(flags, full, { db, canAct, allowedFrom, innocentReason, tenantId }
       ...(full ? {
         sample: sampleOf(open),
         flags: facts.map((f) => ({
-          id: f.id, rowVersion: f.rowVersion, ruleId: f.ruleId, title: f.title, workerRef: f.workerRef, measured: f.measured,
+          id: f.id, rowVersion: f.rowVersion, ruleId: f.ruleId, title: f.title, workerRef: f.workerRef, workerName: workerName(f.workerRef), measured: f.measured,
           threshold: f.threshold, status: f.status, canAct: isOpen(f) && canAct(f),
         })),
       } : {}),

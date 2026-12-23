@@ -1,5 +1,6 @@
+import { StrictMode } from "react";
 import { afterEach, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { FlagSummary, NextStep } from "../src/components/FlagCard.jsx";
@@ -85,6 +86,50 @@ test("a review that could not start says why, and can be tried again", async () 
   expect(screen.getByRole("button", { name: "Start review" }).disabled).toBe(false);
 });
 
+const opened = (flag, autoStart = true) => (
+  <StrictMode><QueryClientProvider client={qc}><MemoryRouter><NextStep flag={{ ...FLAG, ...flag }} autoStart={autoStart} /></MemoryRouter></QueryClientProvider></StrictMode>
+);
+const settle = () => act(() => new Promise((resolve) => { setTimeout(resolve, 20); }));
+const MAY_START = { allowedActions: ["START_REVIEW", "DISMISS"] };
+
+test("opening a new flag starts its review once, from the fresh copy", async () => {
+  const send = vi.spyOn(S, "transition").mockResolvedValue({ ...FLAG, status: "IN_REVIEW", rowVersion: 3 });
+  const { rerender } = render(opened(MAY_START, false)); // still loading: the copy may be old
+  await settle();
+  expect(send).not.toHaveBeenCalled();
+  rerender(opened({ ...MAY_START, rowVersion: 2 }));
+  await settle();
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(send.mock.calls[0][0]).toMatchObject({ id: 7, rowVersion: 2 });
+  expect(send.mock.calls[0][1]).toEqual({ action: "START_REVIEW" });
+  rerender(opened(MAY_START, false)); // a later reload does not start it again
+  rerender(opened(MAY_START));
+  await settle();
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+test("opening starts nothing when the user may not, or the review has begun", async () => {
+  const send = vi.spyOn(S, "transition");
+  const { rerender } = render(opened({}));
+  await settle();
+  rerender(opened(MAY_START, false)); // it escalates to the user while the page is open
+  rerender(opened(MAY_START));
+  await settle();
+  cleanup();
+  render(opened({ status: "IN_REVIEW", allowedActions: ["CONFIRM", "DISMISS"] }));
+  await settle();
+  expect(send).not.toHaveBeenCalled();
+});
+
+test("a review that could not start by itself says why and leaves the button", async () => {
+  const send = vi.spyOn(S, "transition").mockRejectedValue(new ApiError(403, { code: "NOT_ESCALATED", message: "Not your level." }));
+  render(opened(MAY_START));
+  expect((await screen.findByRole("alert")).textContent).toBe("Not your level.");
+  expect(screen.getByRole("button", { name: "Start review" }).disabled).toBe(false);
+  await settle();
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
 test("Dismiss opens a dialog, and Cancel leaves the flag as it is", () => {
   const send = vi.spyOn(S, "transition");
   render(page({ allowedActions: ["START_REVIEW", "DISMISS"] }));
@@ -98,13 +143,13 @@ test("Dismiss opens a dialog, and Cancel leaves the flag as it is", () => {
 
 test("a live change under an open dialog keeps the typed text and stops the step", () => {
   const { rerender } = render(page({ status: "IN_REVIEW", allowedActions: ["CONFIRM", "DISMISS"] }));
-  fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+  fireEvent.click(screen.getByRole("button", { name: "Validate" }));
   fireEvent.change(screen.getByLabelText(/What you found/), { target: { value: "My text" } });
   rerender(page({ status: "VALIDATED", rowVersion: 2, allowedActions: ["RECORD_ACTION", "DISMISS"] }));
   const dialog = within(screen.getByRole("dialog"));
   expect(dialog.getByLabelText(/What you found/).value).toBe("My text");
   expect(dialog.getByText(/no longer possible/)).toBeTruthy();
-  expect(dialog.getByRole("button", { name: "Confirm" }).disabled).toBe(true);
+  expect(dialog.getByRole("button", { name: "Validate" }).disabled).toBe(true);
 });
 
 test("history is newest first, hides a step that goes nowhere, and folds the older part", () => {
@@ -116,9 +161,9 @@ test("history is newest first, hides a step that goes nowhere, and folds the old
   render(<Trail trail={trail} limit={2} />);
   const items = () => screen.getAllByRole("listitem").map((li) => li.textContent);
   expect(items()).toHaveLength(2);
-  expect(items()[0]).toContain("New → In review");
+  expect(items()[0]).toContain("Raised → In review");
   expect(items()[1]).toContain("Escalated");
-  expect(items()[1]).not.toContain("New → New");
+  expect(items()[1]).not.toContain("Raised → Raised");
   fireEvent.click(screen.getByRole("button", { name: "Show all 3 entries" }));
   expect(items()[2]).toContain("Raised");
 });

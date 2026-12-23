@@ -8,17 +8,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
+import org.egov.fieldwatch.config.Limits;
 
 /**
  * All that the AI gets to read about open flags. It is a fixed list of fields: no flag id, worker, supervisor, area, date, campaign,
  * state, note or measured value. Flags that look the same once masked are one line.
  */
 record MaskedFlags(List<RuleHistory> rules, List<Line> flags) {
-    /** Fewer decisions than this say too little. */
-    static final int ENOUGH = 5;
-    private static final int OFTEN_PCT = 60;
-    private static final int MANY = 5;
-
     enum Band { UP_TO_1_5X, UP_TO_2X, UP_TO_3X, OVER_3X, LIMIT_ZERO }
 
     enum Nearby { ONE, FEW, MANY }
@@ -84,7 +80,7 @@ record MaskedFlags(List<RuleHistory> rules, List<Line> flags) {
     }
 
     static Nearby nearby(int flags) {
-        return flags >= MANY ? Nearby.MANY : flags > 1 ? Nearby.FEW : Nearby.ONE;
+        return flags >= Limits.current().ai().manyNearby() ? Nearby.MANY : flags > 1 ? Nearby.FEW : Nearby.ONE;
     }
 
     /**
@@ -93,12 +89,13 @@ record MaskedFlags(List<RuleHistory> rules, List<Line> flags) {
      */
     static History history(String rule, BigDecimal measured, List<Decided> decided) {
         List<Decided> same = decided.stream().filter(d -> d.rule().equals(rule)).sorted(Comparator.comparing(d -> d.distance(measured))).toList();
-        if (same.size() < ENOUGH) return History.LITTLE;
+        Limits.Ai limits = Limits.current().ai();
+        if (same.size() < limits.historyEnough()) return History.LITTLE;
         // The closest tenth. Flags as close as the last of them belong to it as well, so their order does not matter.
-        BigDecimal reach = same.get(Math.max(ENOUGH, same.size() / 10) - 1).distance(measured);
+        BigDecimal reach = same.get(Math.max(limits.historyEnough(), same.size() / 10) - 1).distance(measured);
         List<Decided> alike = same.stream().filter(d -> d.distance(measured).compareTo(reach) <= 0).toList();
         long confirmed = alike.stream().filter(Decided::confirmed).count() * 100 / alike.size();
-        return confirmed >= OFTEN_PCT ? History.OFTEN_CONFIRMED : confirmed <= 100 - OFTEN_PCT ? History.OFTEN_DISMISSED : History.MIXED;
+        return confirmed >= limits.oftenPct() ? History.OFTEN_CONFIRMED : confirmed <= 100 - limits.oftenPct() ? History.OFTEN_DISMISSED : History.MIXED;
     }
 
     static RuleHistory history(String rule, String title, String innocentReason, List<Decided> decided) {

@@ -4,6 +4,7 @@ import jakarta.annotation.PreDestroy;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import org.egov.fieldwatch.config.Limits;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -18,7 +19,6 @@ import org.springframework.stereotype.Component;
 @Component
 class AgentWork {
     private static final Logger log = LoggerFactory.getLogger(AgentWork.class);
-    private static final long FIRST_LOOK_MS = 10_000;
 
     private final DayAdvice advice;
     private final FlagOrder order;
@@ -35,8 +35,8 @@ class AgentWork {
     @EventListener(ApplicationReadyEvent.class)
     void start() {
         long every = properties.every().toMillis();
-        adviceWorker.scheduleWithFixedDelay(() -> run("Day advice", advice::prepare), Math.min(every, FIRST_LOOK_MS), every, TimeUnit.MILLISECONDS);
-        orderWorker.scheduleWithFixedDelay(() -> run("Flag order", order::refresh), Math.min(every, FIRST_LOOK_MS), every, TimeUnit.MILLISECONDS);
+        adviceWorker.scheduleWithFixedDelay(() -> run("Day advice", advice::prepare), Math.min(every, Limits.current().ai().firstLook().toMillis()), every, TimeUnit.MILLISECONDS);
+        orderWorker.scheduleWithFixedDelay(() -> run("Flag order", order::refresh), Math.min(every, Limits.current().ai().firstLook().toMillis()), every, TimeUnit.MILLISECONDS);
     }
 
     @PreDestroy

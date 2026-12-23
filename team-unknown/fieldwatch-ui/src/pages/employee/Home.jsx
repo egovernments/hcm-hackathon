@@ -8,7 +8,7 @@ import { FlagGroups, lastView } from "../../components/FlagGroups.jsx";
 import { DayAdvice } from "../../components/DayAdvice.jsx";
 import { AreaMap, AreaTable } from "../../components/AreaMap.jsx";
 import { useSession } from "../../components/Shell.jsx";
-import { isMissing, useAreas, useBrief, useCampaignNow, useFlagCount, useFlagList, useGroups, useRules, useSummary } from "../../hooks/fieldwatch/index.js";
+import { isMissing, useAreaName, useAreas, useBrief, useCampaignNow, useFlagCount, useFlagList, useGroups, useRules, useSummary } from "../../hooks/fieldwatch/index.js";
 import { PAGE_SIZE, RULE_OPTIONS } from "../../utils/constants.js";
 import { areaShort } from "../../utils/format.js";
 
@@ -166,6 +166,7 @@ function useWantsGroups(userId) {
 
 export default function Home() {
   const { me, tz } = useSession();
+  const nameOf = useAreaName();
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const criteria = toQuery(filters);
   const [offset, showOffset] = usePage("flags", me.userId, criteria);
@@ -233,7 +234,7 @@ export default function Home() {
             {grouped ? (
               <FlagGroups query={groups} now={now} tz={tz} empty={emptyKind(filters)} offset={groupOffset} onPage={(to) => { showGroupOffset(to); toListTop(); }} />
             ) : (
-              <FlagList query={query} now={now} tz={tz} empty={emptyKind(filters)}
+              <FlagList query={query} now={now} tz={tz} me={me} nameOf={nameOf} empty={emptyKind(filters)}
                 order={filters.order} onOrder={(order) => setFilters((f) => ({ ...f, order }))} onPage={showPage} />
             )}
           </Card>

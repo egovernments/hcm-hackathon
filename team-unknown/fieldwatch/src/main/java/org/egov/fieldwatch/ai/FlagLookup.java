@@ -24,6 +24,7 @@ import org.egov.fieldwatch.ai.Asker.Search;
 import org.egov.fieldwatch.ai.QuestionModel.RuleName;
 import org.egov.fieldwatch.ai.QuestionModel.Show;
 import org.egov.fieldwatch.auth.Viewer;
+import org.egov.fieldwatch.config.Limits;
 import org.egov.fieldwatch.engine.CampaignDay;
 import org.egov.fieldwatch.store.FlagScope;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -34,7 +35,6 @@ import org.springframework.stereotype.Repository;
 @RequiredArgsConstructor
 class FlagLookup {
     /** Flags named with each group. In SQL the colon of the slice needs spaces, or it is read as a parameter. */
-    private static final int SAMPLE = 12;
 
     /** What the user sees for a worker, and may ask about. */
     private static final String WORKER = "coalesce(" + WORKER_NAME + ", f.worker_ref)";
@@ -125,7 +125,7 @@ class FlagLookup {
         long[] totals = {0, 0};
         List<GroupRow> rows = select("SELECT g.name, count(*) AS flags, count(*) FILTER (WHERE " + OPEN + ") AS open, count(*) FILTER (WHERE f.severity = 'high') AS high,"
                 + " count(*) FILTER (WHERE " + OPEN + " AND " + OVERDUE + ") AS overdue,"
-                + " array_agg(DISTINCT r.body->>'title') AS titles, (array_agg(f.id ORDER BY f.day DESC, f.id))[1 : " + SAMPLE + "] AS ids,"
+                + " array_agg(DISTINCT r.body->>'title') AS titles, (array_agg(f.id ORDER BY f.day DESC, f.id))[1 : " + Limits.current().ai().lookupSample() + "] AS ids,"
                 + " count(*) OVER () AS all_groups, sum(count(*)) OVER () AS all_flags"
                 + " FROM flag f" + WITH_RULE + " JOIN LATERAL (" + name + ") g ON g.name IS NOT NULL",
                 " GROUP BY g.name ORDER BY " + order(search), search, viewer).query((rs, n) -> {

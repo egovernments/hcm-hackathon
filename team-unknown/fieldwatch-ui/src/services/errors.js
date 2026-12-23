@@ -32,7 +32,8 @@ export const FIELD_CODES = ["MISSING_FIELD", "INVALID_ENTITY"];
 export const fieldName = (param) => String(param).replace(/^(?:Flag\.)?(?:context|workflow)\./, "");
 
 /**
- * A 404 without a `code`: Spring's answer for a path the engine does not
- * have, so the call is not built yet. (A missing flag is NON_EXISTENT_ENTITY.)
+ * The engine does not have this path, so the call is not built yet. Spring
+ * answers 404 without a `code`; the engine's own handler answers 404 with
+ * INVALID. (A missing flag is NON_EXISTENT_ENTITY.)
  */
-export const notBuilt = (error) => error instanceof ApiError && error.status === 404 && !error.code;
+export const notBuilt = (error) => error instanceof ApiError && error.status === 404 && (!error.code || error.code === "INVALID");

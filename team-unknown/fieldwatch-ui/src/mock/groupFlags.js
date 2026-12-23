@@ -47,6 +47,10 @@ export const GROUP_FLAGS = [
   one(1188, "R-DUP-01", 388, "d1/b2/a5/", 3, "10:12", "10:15"),
   one(1189, "R-LOAD-02", 389, "d1/b2/a4/", 35, "09:15", "09:25"),
 
+  one(1191, "R-SPOT-01", 391, "d1/b1/a3/", 26, "10:20", "10:30"),
+  one(1192, "R-AGE-01", 392, "d1/b1/a2/", 7, "10:05", "10:10"),
+  one(1193, "R-COUNT-01", null, "d1/b2/a5/", 18, "09:40", "09:45"),
+
   // The fifth decision about unusual hours. From five on, the past counts: most were dismissed, so these flags come under "Quick check".
   {
     ...one(1190, "R-HOURS-01", 390, "d1/b1/a1/", 6, "04:45", "06:10"),

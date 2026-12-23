@@ -18,6 +18,7 @@ import java.util.concurrent.Executors;
 import lombok.extern.slf4j.Slf4j;
 import org.egov.fieldwatch.auth.Viewer;
 import org.egov.fieldwatch.config.JsonText;
+import org.egov.fieldwatch.config.Limits;
 import org.egov.fieldwatch.engine.CampaignDay;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -27,7 +28,6 @@ import org.springframework.stereotype.Service;
 @Slf4j
 @Service
 public class Insights {
-    private static final int DISTRICT_LEVEL = 2;
 
     /** source is AI or STANDARD, so nobody mistakes plain counting for AI. aboutUser is a supervisor, never a field worker. */
     public record Insight(long id, String type, int priority, String confidence, String title, String summary, String likelyCause,
@@ -108,12 +108,12 @@ public class Insights {
     }
 
     public boolean mayRun(Viewer viewer) {
-        return viewer.assignments().stream().anyMatch(a -> a.level() >= DISTRICT_LEVEL);
+        return viewer.assignments().stream().anyMatch(a -> a.level() >= Limits.current().ai().districtLevel());
     }
 
     /** Starts a run for each district the user looks after, and returns at once. */
     public int run(Viewer viewer) {
-        List<String> mine = viewer.assignments().stream().filter(a -> a.level() >= DISTRICT_LEVEL).map(Viewer.Area::path).toList();
+        List<String> mine = viewer.assignments().stream().filter(a -> a.level() >= Limits.current().ai().districtLevel()).map(Viewer.Area::path).toList();
         return (int) collector.scopes().stream().filter(s -> mine.stream().anyMatch(m -> m.startsWith(s) || s.startsWith(m)))
                 .filter(s -> queue(s, viewer.userId())).count();
     }

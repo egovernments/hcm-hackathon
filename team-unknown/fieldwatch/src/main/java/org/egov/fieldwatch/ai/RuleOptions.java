@@ -16,6 +16,7 @@ import org.egov.fieldwatch.checks.Condition;
 import org.egov.fieldwatch.checks.Rule;
 import org.egov.fieldwatch.checks.WorkerPatterns.WorkerDay;
 import org.egov.fieldwatch.checks.WorkerPatterns.WorkerPattern;
+import org.egov.fieldwatch.config.Limits;
 
 /** Counts what a finished campaign shows, and lists the rule changes it would support. Plain counting: every number can be checked. */
 public final class RuleOptions {
@@ -37,9 +38,7 @@ public final class RuleOptions {
     record Result(List<Option> options, List<Duplicate> duplicates) {}
 
     /** Values above the gap are at least this many times those below it. */
-    private static final double MIN_GAP = 1.25;
     /** What more than this share of worker days do is normal, not unusual. */
-    private static final int MAX_UNUSUAL_PCT = 20;
 
     private RuleOptions() {}
 
@@ -104,9 +103,10 @@ public final class RuleOptions {
     private static List<Integer> gaps(int[] sorted, int typical) {
         record Gap(int cut, double width) {}
         List<Gap> gaps = new ArrayList<>();
-        for (int i = sorted.length * (100 - MAX_UNUSUAL_PCT) / 100; i < sorted.length; i++) {
+        double gap = Limits.current().ai().learningMinGap();
+        for (int i = sorted.length * (100 - Limits.current().ai().learningMaxUnusualPct()) / 100; i < sorted.length; i++) {
             int below = sorted[i - 1], above = sorted[i], cut = (below + above) / 2;
-            if (cut > 0 && above >= below * MIN_GAP && above > below + 1 && cut >= typical * MIN_GAP) gaps.add(new Gap(cut, (above + 1.0) / (below + 1.0)));
+            if (cut > 0 && above >= below * gap && above > below + 1 && cut >= typical * gap) gaps.add(new Gap(cut, (above + 1.0) / (below + 1.0)));
         }
         return gaps.stream().sorted(Comparator.comparingDouble(Gap::width).reversed()).limit(3).map(Gap::cut).sorted().toList();
     }

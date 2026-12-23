@@ -1,18 +1,20 @@
 package org.egov.fieldwatch.ai;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.PropertyNamingStrategies;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 import org.egov.fieldwatch.TestRules;
-import org.egov.fieldwatch.TestSettings;
 import org.egov.fieldwatch.checks.Rule;
+import org.egov.fieldwatch.config.Limits;
 import org.junit.jupiter.api.Test;
 
 /** The AI layer can be taken out, and it never sees more than the masked brief. */
@@ -30,10 +32,13 @@ class DetachableAiTest {
     }
 
     @Test
-    void theAiIsOffUnlessSomebodySwitchesItOn() {
-        assertThat(TestSettings.get("fieldwatch.ai.enabled", String.class)).isEqualTo("${FIELDWATCH_AI_ENABLED:false}");
-        assertThat(TestSettings.get("fieldwatch.agent.url", String.class)).isEqualTo("${FIELDWATCH_AGENT_URL:}");
-        assertThat(TestSettings.get("fieldwatch.agent.show-flag-order", String.class)).isEqualTo("${FIELDWATCH_AGENT_SHOW_FLAG_ORDER:false}");
+    void theAiIsOffUnlessSomebodySwitchesItOn() throws IOException {
+        assertThat(settings()).contains("fieldwatch.ai.enabled=${FIELDWATCH_AI_ENABLED:false}", "fieldwatch.agent.url=${FIELDWATCH_AGENT_URL:}",
+                "fieldwatch.agent.show-flag-order=${FIELDWATCH_AGENT_SHOW_FLAG_ORDER:false}", "fieldwatch.learning.run-at-start=${FIELDWATCH_LEARNING_RUN_AT_START:false}");
+    }
+
+    private static List<String> settings() throws IOException {
+        return Files.readAllLines(Path.of("src/main/resources/application.properties")).stream().filter(l -> l.startsWith("fieldwatch.")).toList();
     }
 
     @Test
@@ -59,12 +64,21 @@ class DetachableAiTest {
         assertThat(Files.readString(Path.of("pom.xml"))).doesNotContain("anthropic");
     }
 
-    /** Every AI setting can be set from the environment, and none holds a secret. */
+    /** Every engine setting, the AI's included, can be set from the environment, each by its own name, and none holds a secret. */
     @Test
-    void everyAiSettingComesFromTheEnvironment() throws IOException {
-        List<String> lines = Files.readAllLines(Path.of("src/main/resources/application.properties")).stream()
-                .filter(l -> l.startsWith("fieldwatch.ai.") || l.startsWith("fieldwatch.agent.") || l.startsWith("fieldwatch.ask.")).toList();
+    void everySettingComesFromTheEnvironment() throws IOException {
+        List<String> lines = settings();
         assertThat(lines).isNotEmpty().allSatisfy(l -> assertThat(l).matches("[a-z.-]+=\\$\\{[A-Z_]+:?[^}]*}"));
-        assertThat(TestSettings.get("fieldwatch.agent.token", String.class)).isEqualTo("${FIELDWATCH_AGENT_TOKEN:}");
+        assertThat(lines.stream().map(l -> l.substring(l.indexOf("${"), l.indexOf(':', l.indexOf("${")))).toList()).doesNotHaveDuplicates();
+        assertThat(lines).contains("fieldwatch.agent.token=${FIELDWATCH_AGENT_TOKEN:}");
+    }
+
+    /** The smallest group the AI may see can be raised, never lowered. */
+    @Test
+    void theSmallestCountCannotGoBelowFive() {
+        Limits.Ai ai = Limits.current().ai();
+        assertThat(ai.smallestCount()).isEqualTo(Limits.PRIVACY_FLOOR);
+        assertThatThrownBy(() -> new Limits.Ai(4, 5, 60, 5, 12, 3, 2, Duration.ofSeconds(10), 40, 3, 700, Duration.ofMinutes(1), 10, 50, 365, 3, 400,
+                1.25, 20, 100, 5, 10, 2, 3, 32)).hasMessageContaining("never below 5");
     }
 }

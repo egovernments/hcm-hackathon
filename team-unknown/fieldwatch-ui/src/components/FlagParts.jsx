@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { ACTORS, CONTEXT_FIELDS, REASONS, STATUS, TRAIL_ACTION, CONTACT, ACTION_TYPES } from "../utils/constants.js";
 import { fillHours, formatDateTime, formatEvidence, formatDate, formatNumber, plural, safeEvidence } from "../utils/format.js";
 import { Button } from "./ui.jsx";
@@ -113,33 +113,56 @@ export function Trail({ trail = [], tz, limit = 6 }) {
   );
 }
 
+/** The width of an element in pixels, kept up to date: [ref, width]. `initial` until it is measured. */
+function useWidth(initial) {
+  const [el, ref] = useState(null);
+  const [width, setWidth] = useState(initial);
+  useLayoutEffect(() => {
+    if (!el || typeof ResizeObserver === "undefined") return undefined;
+    const measure = () => { if (el.clientWidth) setWidth(el.clientWidth); };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [el]);
+  return [ref, width];
+}
+
+const clock = (hour) => `${String(hour).padStart(2, "0")}:00`;
+
 /**
- * The worker's day in hourly deliveries. The hour of the flagged event is
- * drawn darker and labelled. A line across each bar marks what is usual for
+ * The worker's day in hourly deliveries. Each bar stands between the start and
+ * the end of its hour, so the times are under the edges of the bars. The hour
+ * of the flagged event is drawn darker and labelled. A line across each bar marks what is usual for
  * other workers nearby, when the engine sends it; only then is there a legend.
- * Hover shows the values; the table view lists every hour.
+ * Hover shows the values; the table view lists every hour. It is drawn at the
+ * width it has on the page, so its text keeps the size the styles give it.
  */
 export function ActivityChart({ activity, focusHour, tz }) {
   const [hover, setHover] = useState(null);
   const [asTable, setAsTable] = useState(false);
+  const [box, W] = useWidth(520);
   const hours = fillHours(activity?.hours);
   const usualAt = new Map((activity?.usualHours || []).map((h) => [h.hour, h.deliveries]));
   const hasUsual = usualAt.size > 0;
   const usual = (hour) => usualAt.get(hour) ?? 0;
   if (!hours.length) return <p className="fw-muted fw-small">No deliveries recorded yet today.</p>;
 
-  const W = 520;
-  const H = 170;
-  const pad = { l: 28, r: 6, t: 18, b: 22 };
+  const H = 220;
+  const pad = { l: 34, r: 20, t: 20, b: 28 };
   const max = Math.max(5, ...hours.map((h) => Math.max(h.deliveries, usual(h.hour))));
   const step = Math.ceil(max / 3 / 5) * 5 || 5;
   const top = step * 3;
   const slot = (W - pad.l - pad.r) / hours.length;
   const bw = Math.max(4, slot - 2);
+  // As many times as fit side by side, always with the start of the flagged hour.
+  const every = Math.ceil(46 / slot);
+  const from = Math.max(0, hours.findIndex((h) => h.hour === focusHour)) % every;
+  const ticks = [...hours.map((h) => h.hour), hours.at(-1).hour + 1].map((hour, i) => ({ hour, i })).filter(({ i }) => i % every === from);
   const y = (v) => pad.t + (H - pad.t - pad.b) * (1 - v / top);
 
   return (
-    <div className="fw-chart">
+    <div className="fw-chart" ref={box}>
       <div className="fw-chart-tools">
         <Button variation="link" size="small" label={asTable ? "Show chart" : "Show as table"} onClick={() => setAsTable((v) => !v)} />
       </div>
@@ -156,7 +179,7 @@ export function ActivityChart({ activity, focusHour, tz }) {
           <tbody>
             {hours.map((h) => (
               <tr key={h.hour} className={h.hour === focusHour ? "live" : ""}>
-                <td>{String(h.hour).padStart(2, "0")}:00{h.hour === focusHour ? " (flagged hour)" : ""}</td>
+                <td>{clock(h.hour)}{h.hour === focusHour ? " (flagged hour)" : ""}</td>
                 <td className="r">{h.deliveries}</td>
                 {hasUsual && <td className="r">{usual(h.hour)}</td>}
               </tr>
@@ -174,9 +197,12 @@ export function ActivityChart({ activity, focusHour, tz }) {
             {[0, 1, 2, 3].map((i) => (
               <text key={i} x={pad.l - 6} y={y(step * i) + 4} textAnchor="end">{step * i}</text>
             ))}
-            {hours.map((h, i) => (hours.length <= 8 || h.hour % 2 === 0 || h.hour === focusHour ? (
-              <text key={h.hour} x={pad.l + i * slot + slot / 2} y={H - 6} textAnchor="middle">{String(h.hour).padStart(2, "0")}</text>
-            ) : null))}
+            {ticks.map(({ hour, i }) => (
+              <g key={hour} className="time">
+                <line x1={pad.l + i * slot} x2={pad.l + i * slot} y1={H - pad.b} y2={H - pad.b + 5} />
+                <text x={pad.l + i * slot} y={H - 6} textAnchor="middle">{clock(hour)}</text>
+              </g>
+            ))}
           </g>
           {hours.map((h, i) => {
             const x = pad.l + i * slot + (slot - bw) / 2;
@@ -218,7 +244,7 @@ export function ActivityChart({ activity, focusHour, tz }) {
       )}
       {hover && !asTable && (
         <div className="fw-tooltip" style={{ left: `${hover.x}%`, top: `${hover.y}%` }}>
-          {String(hover.hour).padStart(2, "0")}:00 · {hover.n} deliveries{hasUsual && `, usual nearby ${usual(hover.hour)}`}
+          {clock(hover.hour)} to {clock(hover.hour + 1)} · {hover.n} {hover.n === 1 ? "delivery" : "deliveries"}{hasUsual && `, usual nearby ${usual(hover.hour)}`}
         </div>
       )}
       {activity.lastSyncAt && <p className="fw-small fw-muted fw-mt">Last sync {formatDateTime(activity.lastSyncAt, tz)}</p>}

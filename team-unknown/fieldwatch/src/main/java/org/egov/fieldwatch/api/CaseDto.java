@@ -14,9 +14,6 @@ import java.util.Set;
 
 /** The shapes of the case calls. Times are milliseconds. */
 public final class CaseDto {
-    /** Flags in one decision. */
-    private static final int MOST_FLAGS = 200;
-
     /** The headings of the list, in this order. */
     public enum Lane { DO_NOW, QUICK_CHECK, CAN_WAIT }
 
@@ -57,8 +54,8 @@ public final class CaseDto {
 
     /** flags: those the user saw and decided about. Any other flag of the case stays as it is. */
     @JsonNaming(PropertyNamingStrategies.LowerCamelCaseStrategy.class)
-    public record Decision(@NotNull Long id, @NotNull String tenantId, @Size(max = MOST_FLAGS) List<@jakarta.validation.Valid @NotNull Seen> flags,
-                           @Size(max = MOST_FLAGS) List<@NotNull Long> takeOut, Boolean sampleChecked, @Schema(type = "object") ObjectNode context) {}
+    public record Decision(@NotNull Long id, @NotNull String tenantId, List<@jakarta.validation.Valid @NotNull Seen> flags,
+                           List<@NotNull Long> takeOut, Boolean sampleChecked, @Schema(type = "object") ObjectNode context) {}
 
     @JsonNaming(PropertyNamingStrategies.LowerCamelCaseStrategy.class)
     public record Skipped(long id, Skip reason) {}

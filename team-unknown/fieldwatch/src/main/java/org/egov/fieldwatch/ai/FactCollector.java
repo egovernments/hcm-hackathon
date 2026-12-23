@@ -20,13 +20,13 @@ import java.util.TreeMap;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.egov.fieldwatch.config.FieldWatchProperties;
+import org.egov.fieldwatch.config.Limits;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 /** Reads the flag history of one district and replaces every id with a label. */
 @Repository
 class FactCollector {
-    private static final int EARLIER_INSIGHTS = 40;
     private static final String HISTORY = """
             SELECT f.id, f.rule_id, f.severity, f.level, f.worker_ref, f.area_path, f.day, f.measured, f.threshold, f.status,
                    f.event_at, f.detected_at, r.body->>'title' AS title, r.body->>'innocent_reason' AS innocent_reason,
@@ -138,7 +138,7 @@ class FactCollector {
                        (SELECT count(*) FROM flag f WHERE f.tenant = :tenant AND starts_with(f.area_path, i.area_path) AND f.detected_at > i.decided_at
                           AND f.rule_id IN (SELECT rule_id FROM flag WHERE id = ANY(i.flag_ids))) AS since
                 FROM ai_insight i WHERE starts_with(i.area_path, :scope) AND i.status IN ('ACCEPTED', 'REJECTED')
-                ORDER BY i.decided_at DESC, i.id DESC LIMIT :limit""").param("tenant", tenant).param("scope", scope).param("limit", EARLIER_INSIGHTS)
+                ORDER BY i.decided_at DESC, i.id DESC LIMIT :limit""").param("tenant", tenant).param("scope", scope).param("limit", Limits.current().ai().earlierInsights())
                 .query((rs, n) -> new Facts.EarlierInsight(rs.getString("type"), rs.getString("title"), areas.of(rs.getString("area_path")),
                         Arrays.asList((String[]) rs.getArray("rules").getArray()), rs.getString("status"), rs.getString("reason_code"),
                         rs.getLong("since"))).list();
