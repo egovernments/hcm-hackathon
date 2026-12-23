@@ -20,7 +20,12 @@ public class NotificationRepository {
 
     public record NewNotification(
             String tenantId, UUID recipient, String eventType, String titleCode, String text,
-            String objectType, UUID objectId, List<ChannelStatus> channels, Instant createdAt) {
+            String objectType, UUID objectId, String eventKey, List<ChannelStatus> channels, Instant createdAt) {
+
+        public NewNotification(String tenantId, UUID recipient, String eventType, String titleCode, String text,
+                String objectType, UUID objectId, List<ChannelStatus> channels, Instant createdAt) {
+            this(tenantId, recipient, eventType, titleCode, text, objectType, objectId, "", channels, createdAt);
+        }
     }
 
     public record Notification(
@@ -49,21 +54,21 @@ public class NotificationRepository {
     public Inserted insertIfAbsent(NewNotification n) {
         int inserted = jdbc.sql("""
                 INSERT INTO notification (id, tenant_id, recipient_uuid, event_type, title_code, text, object_type, object_id,
-                    channels, created_at)
+                    event_key, channels, created_at)
                 VALUES (:id, :tenant, :recipient, :eventType, :titleCode, :text, :objectType, :objectId,
-                    CAST(:channels AS jsonb), :createdAt)
-                ON CONFLICT (tenant_id, recipient_uuid, event_type, object_type, object_id) DO NOTHING
+                    :eventKey, CAST(:channels AS jsonb), :createdAt)
+                ON CONFLICT (tenant_id, recipient_uuid, event_type, object_type, object_id, event_key) DO NOTHING
                 """)
                 .param("id", UUID.randomUUID()).param("tenant", n.tenantId()).param("recipient", n.recipient())
                 .param("eventType", n.eventType()).param("titleCode", n.titleCode()).param("text", n.text())
-                .param("objectType", n.objectType()).param("objectId", n.objectId())
+                .param("objectType", n.objectType()).param("objectId", n.objectId()).param("eventKey", n.eventKey())
                 .param("channels", Db.json(json, n.channels() == null ? List.of() : n.channels()))
                 .param("createdAt", Db.ts(n.createdAt()))
                 .update();
         Notification stored = jdbc.sql("SELECT * FROM notification WHERE " + MINE
-                        + " AND event_type = :eventType AND object_type = :objectType AND object_id = :objectId")
+                        + " AND event_type = :eventType AND object_type = :objectType AND object_id = :objectId AND event_key = :eventKey")
                 .param("tenant", n.tenantId()).param("recipient", n.recipient()).param("eventType", n.eventType())
-                .param("objectType", n.objectType()).param("objectId", n.objectId())
+                .param("objectType", n.objectType()).param("objectId", n.objectId()).param("eventKey", n.eventKey())
                 .query(this::map).single();
         return new Inserted(stored, inserted == 1);
     }
