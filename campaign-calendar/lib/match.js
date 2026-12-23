@@ -4,7 +4,7 @@ const MOVED_WITHIN = 60; // days. Further away than this, the same name is more 
 const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 const places = (c) => [...c.districts].sort().join();
 /** References we made up ourselves. One the owner chose says two campaigns are different, whatever their names. */
-const isOurs = (reference) => /^[0-9a-f-]{36}$/.test(reference) || reference.includes("|");
+const isOurs = (reference) => /^([0-9a-f-]{36}|ics-[0-9a-f]{32})$/.test(reference) || reference.includes("|");
 
 /**
  * Finds which of an organisation's campaigns each row is about, so that sending a plan again updates it.
