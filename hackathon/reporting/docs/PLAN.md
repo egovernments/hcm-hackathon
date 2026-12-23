@@ -1,6 +1,6 @@
 # Report service: build plan
 
-Status: approved plan. Phase 0 and Phase 1 are done; Phase 2 has not started. The design is in [DESIGN.md](DESIGN.md).
+Status: approved plan. Phase 0 and Phase 1 are done; Phase 2 is in progress: steps 2.1, 2.2, 2.3, 2.5 (stores) and 2.7 (adapters) are built. The design is in [DESIGN.md](DESIGN.md).
 This plan replaces the staged plan in `../plan.md` and `../plan/` where they differ.
 
 ## Goal and order

@@ -216,7 +216,9 @@ The model is never the enforcement point. It can only propose a spec.
    - Projects of the requested campaign give boundary code and boundary type.
    - The boundary hierarchy definition turns a boundary type into a level, which picks the store column.
    - The role mapping gives the level a role works at and what it may do.
-   - Scope root = the assignment's boundary path cut at the role's level.
+   - A role on the token counts only when a staff assignment names that same role. Scope root = that assignment's boundary path cut at the role's level.
+   - An assignment with no role, or a role that has no mapping, gives only its own boundary, to a token role of exactly that level, and only when a switch is on (off by default).
+   - An assignment never lends its boundary to another mapped role. The deepest role that has a root is used; its roots only.
 3. No assignment, no mapped role or no boundary means deny.
 4. Every query gets tenant, campaign and scope codes as bound parameters from one place.
 5. The query client refuses any SQL without the scope parameter unless it is on an allow-list.
@@ -467,6 +469,8 @@ Output formats are a registry of writers. A new format is one entry.
 | A-4 | Reporting marts in the team workspace are not readable by the app account | Demo reads the standard marts and entity tables |
 | A-5 | Five synthetic sample rows are enough for the preview table | Change the configured count |
 | A-6 | A user may end a repeating schedule earlier than the campaign end, never later | Remove `endDate` from the request |
+| A-7 | The role on a staff row is the role the user holds on that assignment | A row that only repeats the user's highest role would lift a deep assignment to that role's level; turn lifting off and use the row's own boundary |
+| A-8 | The demo tenant's staff rows carry no usable role, so the demo turns on the switch for role-less assignments | With usable roles the switch stays off |
 | O-1 | Address of the DIGIT sandbox | Needed only for integration |
 | O-2 | Demo campaign with district-level rows | Chosen at build step 2.3 |
 | O-3 | Audit retention and storing chat text | Product decision |
