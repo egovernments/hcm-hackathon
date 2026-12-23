@@ -4,3 +4,12 @@ report:
     role-mapping-file: config/role-mapping.json
     limits-file: config/limits.json
     boundary-hierarchy-file: config/boundary-hierarchy.json
+  analytics:
+    host: 127.0.0.1
+    port: 9
+    secure: false
+    database: default
+    username: reader
+    password: reader
+    connect-timeout: PT2S
+    query-timeout: PT10S

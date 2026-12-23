@@ -10,6 +10,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - CI: a `report-service` job builds and tests on Java 25 and scans the dependencies; the image job also builds the service container.
 - Report templates are loaded at start from a configured path: presets inherit from their base, defaults fill the rest, every reference is checked, and every table and column name must have a safe shape. A bad file stops the service.
 - `report-service/config/`: role mapping, limits and the boundary hierarchy as MDMS-shaped files, behind one `ConfigPort`. A role's templates are its mapping narrowed by each template's own roles; an unmapped role gets nothing.
+- Guarded analytics client: every query binds tenant, campaign and scope codes from the resolved scope and is refused without them; rows are streamed; a store failure answers `ANALYTICS_UNAVAILABLE`.
 
 ### Contract and mock for the UI developer
 - `openapi/report-service.yaml`: the API contract, DIGIT style, with a named example on every request and response and a fixed error-code catalogue. `openapi/redocly.yaml` makes a wrong example a lint error.

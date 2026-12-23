@@ -12,11 +12,14 @@ Java service behind the report API. The contract `../openapi/report-service.yaml
 
 ## Build and test
 
-Java 25 and Maven run inside Docker. Run from `hackathon/reporting`. The tests read `../hcm_report_templates.json`, so the mount is the `hackathon` folder:
+Java 25 and Maven run inside Docker. Run from `hackathon/reporting`. The tests read `../hcm_report_templates.json`, so the mount is the `hackathon` folder. The analytics tests start a ClickHouse container through Testcontainers, so the Docker socket is mounted and Testcontainers reaches the container through the host:
 
 ```
-docker run --rm -v "$PWD/..":/w -v "$HOME/.m2":/root/.m2 -w /w/reporting/report-service maven:3.9-eclipse-temurin-25 mvn -B verify
+docker run --rm --add-host host.docker.internal:host-gateway -e TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/..":/w -v "$HOME/.m2":/root/.m2 -w /w/reporting/report-service maven:3.9-eclipse-temurin-25 mvn -B clean verify
 ```
+
+- On a machine with Docker and Java 25, `mvn -B verify` runs the same tests directly.
+- One ClickHouse container (`clickhouse/clickhouse-server:24.8-alpine`) is started per test run and seeded from `src/test/resources/analytics/seed.sql`. All data in it is synthetic.
 
 Build the image. The build context is `hackathon/reporting`, so the contract is reachable:
 
@@ -58,6 +61,31 @@ Tenant configuration is read from files at start-up. Each path has no default: a
 - Row limits per format and per file or sheet come from the templates' `output.rowLimits`; `limits.json` does not repeat them.
 - The rest of the service reads configuration through `ConfigPort`. `ConfigFileAdapter` is the only implementation; an MDMS-backed adapter replaces it at integration.
 - A role may run a template when the role mapping lists it (or `*`), the template's `access.roles` contains the role (or `*`), and the template is enabled. A role with no mapping gets no templates.
+
+## Analytics store
+
+The service reads the analytics store (ClickHouse) through `AnalyticsStorePort`. `ClickHouseAnalyticsStore` is the only implementation.
+
+| Property | Environment variable | Default |
+|---|---|---|
+| `report.analytics.host` | `REPORT_ANALYTICS_HOST` | none |
+| `report.analytics.port` | `REPORT_ANALYTICS_PORT` | none (HTTP interface) |
+| `report.analytics.secure` | `REPORT_ANALYTICS_SECURE` | `true` (TLS) |
+| `report.analytics.database` | `REPORT_ANALYTICS_DATABASE` | none |
+| `report.analytics.username` | `REPORT_ANALYTICS_USERNAME` | none |
+| `report.analytics.password` | `REPORT_ANALYTICS_PASSWORD` | none |
+| `report.analytics.connect-timeout` | `REPORT_ANALYTICS_CONNECT_TIMEOUT` | `PT5S` |
+| `report.analytics.query-timeout` | `REPORT_ANALYTICS_QUERY_TIMEOUT` | `PT60S`, sent as `max_execution_time` |
+| `report.analytics.max-result-rows` | `REPORT_ANALYTICS_MAX_RESULT_ROWS` | `10000`, ceiling for small results held in memory |
+| `report.analytics.retries` | `REPORT_ANALYTICS_RETRIES` | `2`, on connection failures only |
+
+- Use a read-only account. The client sends one setting, `max_execution_time`, so the account needs `readonly = 2` or a profile that allows it. The tests run as such an account.
+- Every query is SQL text with named server-side parameters (`{name:Type}`). There is no way to pass a pre-formatted value.
+- A scoped query (`stream`, `list`) takes a `ResolvedScope`. The client binds `{tenant_id:String}`, `{context_id:String}`, `{scope_codes:Array(String)}` and, when used, `{scope_level:UInt8}` from it. SQL that does not use the first three is refused before it is sent.
+- An allow-listed lookup is named in `AnalyticsStorePort.Lookup` and bound to exactly one SQL text. The adapter that owns it registers the SQL once at start-up (`register`); registering other SQL under the same name is refused, and `lookup` takes only the name, so no other SQL can run as a lookup. A lookup runs before a scope exists, so the client binds `{tenant_id:String}`, `{user_id:String}` and, when used, `{context_id:String}` from the caller. SQL that does not use tenant and user cannot be registered.
+- Callers cannot pass a value under these reserved names, cannot pass a parameter the SQL does not use, and cannot send SQL that holds a comment.
+- `stream` hands rows to a callback one at a time; the callback returns `false` to stop. `list` holds at most `max-result-rows` rows and fails above it.
+- Store unreachable, timeout, quota and memory limits answer `ANALYTICS_UNAVAILABLE` (503). Any other store error is an internal error. Logs hold the query id and the ClickHouse error code, never the server message, which can quote SQL or data.
 
 ## Generator notes
 

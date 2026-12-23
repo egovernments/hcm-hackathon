@@ -19,6 +19,7 @@
     <properties>
         <java.version>25</java.version>
         <openapi-generator.version>7.28.0</openapi-generator.version>
+        <clickhouse-client.version>0.11.3</clickhouse-client.version>
         <contract.file>${project.basedir}/../openapi/report-service.yaml</contract.file>
     </properties>
 
@@ -36,8 +37,18 @@
             <artifactId>snakeyaml</artifactId>
         </dependency>
         <dependency>
+            <groupId>com.clickhouse</groupId>
+            <artifactId>client-v2</artifactId>
+            <version>${clickhouse-client.version}</version>
+        </dependency>
+        <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webmvc-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>

@@ -16,3 +16,14 @@ report:
     role-mapping-file: ${REPORT_CONFIG_ROLE_MAPPING_FILE}
     limits-file: ${REPORT_CONFIG_LIMITS_FILE}
     boundary-hierarchy-file: ${REPORT_CONFIG_BOUNDARY_HIERARCHY_FILE}
+  analytics:
+    host: ${REPORT_ANALYTICS_HOST}
+    port: ${REPORT_ANALYTICS_PORT}
+    secure: ${REPORT_ANALYTICS_SECURE:true}
+    database: ${REPORT_ANALYTICS_DATABASE}
+    username: ${REPORT_ANALYTICS_USERNAME}
+    password: ${REPORT_ANALYTICS_PASSWORD}
+    connect-timeout: ${REPORT_ANALYTICS_CONNECT_TIMEOUT:PT5S}
+    query-timeout: ${REPORT_ANALYTICS_QUERY_TIMEOUT:PT60S}
+    max-result-rows: ${REPORT_ANALYTICS_MAX_RESULT_ROWS:10000}
+    retries: ${REPORT_ANALYTICS_RETRIES:2}
