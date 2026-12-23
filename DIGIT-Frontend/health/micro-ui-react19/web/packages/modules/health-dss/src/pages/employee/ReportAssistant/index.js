@@ -127,7 +127,18 @@ const ReportAssistant = () => {
                 setNotice("");
               }}
             />
-            {tab === "reports" && <ReportsTable jobs={jobs.filter((job) => !job.campaign || job.campaign === campaignNumber)} onAction={onAction} />}
+            {tab === "reports" && (
+              <ReportsTable
+                jobs={jobs.filter((job) => !job.campaign || job.campaign === campaignNumber)}
+                onAction={onAction}
+                onCreate={() => {
+                  setTab("create");
+                  setNotice("");
+                }}
+                suggestions={chatChoices.slice(0, 3)}
+                onPick={setChoice}
+              />
+            )}
             {tab === "create" && <Catalogue templates={templates} onChoose={setChoice} />}
           </>
         )}

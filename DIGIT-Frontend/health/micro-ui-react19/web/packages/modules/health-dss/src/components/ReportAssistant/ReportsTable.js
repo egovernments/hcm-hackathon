@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
-import { TextInput } from "@egovernments/digit-ui-components";
+import { Button, TextInput } from "@egovernments/digit-ui-components";
 import { RA } from "../../configs/reportAssistant/keys";
 import { FORMATS, PDF_ROW_LIMIT } from "../../services/reportAssistant/files";
 import { nameOf } from "./format";
@@ -74,7 +74,7 @@ const RowActions = ({ job, choosing, onChoosing, onAction }) => {
 };
 
 /** The user's scheduled, running and past reports, with a status filter and a search box. */
-const ReportsTable = ({ jobs, onAction }) => {
+const ReportsTable = ({ jobs, onAction, onCreate, suggestions, onPick }) => {
   const { t } = useTranslation();
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
@@ -102,6 +102,7 @@ const ReportsTable = ({ jobs, onAction }) => {
             onChange={(event) => setSearch(event.target.value)}
           />
         </div>
+        <Button variation="primary" size="medium" label={t(RA.NEW_REPORT)} onClick={onCreate} />
       </div>
       <table className="ra-jobs">
         <thead>
@@ -136,6 +137,14 @@ const ReportsTable = ({ jobs, onAction }) => {
         </tbody>
       </table>
       {shown.length === 0 && <p className="ra-empty">{t(RA.NO_REPORTS)}</p>}
+      {jobs.length === 0 && (
+        <div className="ra-suggestions">
+          <p>{t(RA.START_WITH)}</p>
+          {suggestions.map((choice) => (
+            <Button key={choice.name} variation="secondary" size="medium" label={choice.name} onClick={() => onPick(choice)} />
+          ))}
+        </div>
+      )}
     </section>
   );
 };
@@ -160,6 +169,9 @@ RowActions.propTypes = {
 ReportsTable.propTypes = {
   jobs: PropTypes.arrayOf(jobShape).isRequired,
   onAction: PropTypes.func.isRequired,
+  onCreate: PropTypes.func.isRequired,
+  suggestions: PropTypes.arrayOf(PropTypes.shape({ name: PropTypes.string })).isRequired,
+  onPick: PropTypes.func.isRequired,
 };
 
 export default ReportsTable;

@@ -137,5 +137,7 @@
   "HCM_RA_CL_LAST_SYNC": "Dernière synchro",
   "HCM_RA_CL_DAYS": "Jours écoulés",
   "HCM_RA_TEMPLATE_STOCK": "Contrôle hebdomadaire du stock",
-  "HCM_RA_TEMPLATE_REFERRED": "Enfants référés"
+  "HCM_RA_TEMPLATE_REFERRED": "Enfants référés",
+  "HCM_RA_NEW_REPORT": "Nouveau rapport",
+  "HCM_RA_START_WITH": "Commencez par l'un d'eux :"
 }
