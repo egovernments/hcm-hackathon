@@ -6,7 +6,10 @@ import { deflateRawSync } from "node:zlib";
 import { createApp } from "../app.js";
 import { readForm, replyTo } from "../lib/ask.js";
 import { openDraft } from "../lib/ask-add.js";
-import { createKindReader, createPlanReader, createReader } from "../lib/claude.js";
+import { CHECKS, GROUPS, MEASURES } from "../lib/plan.js";
+import { context as sample, problem, questions, searches, tableProblem } from "./questions.js";
+import { copyFor, readSearch, runQuery, search } from "../lib/search.js";
+import { CHECK as STEP_FIELDS, createKindReader, createPlanReader, createReader } from "../lib/claude.js";
 import { momentInZone } from "../lib/dates.js";
 import { districtFinder, parseCsv, readCampaignCsv, readDate } from "../lib/csv.js";
 import { readUpload } from "../lib/files.js";
@@ -88,14 +91,14 @@ test("ICS uses exclusive end dates, escapes text and folds long lines", () => {
   assert.equal(fold("x".repeat(200)).replaceAll("\r\n ", ""), "x".repeat(200));
 });
 
-const start = async (t, { readQuestion = null, readPlan = null, readKind = null, createDraft = null, mail = true } = {}) => {
+const start = async (t, { readQuestion = null, writeQuery = null, readPlan = null, readKind = null, createDraft = null, mail = true } = {}) => {
   const store = openStore(":memory:");
   const orgs = await seed(store, { today: TODAY });
   const inbox = [];
   const config = { timeZone: "Asia/Kolkata", windowDays: 7, publicUrl: "http://localhost" };
   const mailer = mail ? { sendMail: async (m) => { inbox.push(m); } } : null;
   const notifier = createNotifier({ store, mailer, from: "calendar@example.org", publicUrl: config.publicUrl, windowDays: 7, today: () => TODAY });
-  const server = createApp({ store, notifier, config, readQuestion, readPlan, readKind, createDraft, now: () => NOW });
+  const server = createApp({ store, notifier, config, readQuestion, writeQuery, readPlan, readKind, createDraft, now: () => NOW });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   t.after(() => { server.close(); server.closeAllConnections(); });
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -426,7 +429,11 @@ test("an AI assistant can ask what is coming and check dates, and gets clear err
   const ask = (method, params) => new Promise((resolve) => { waiting.set(++id, resolve); child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`); });
   const use = async (name, args) => (await ask("tools/call", { name, arguments: args })).result;
   assert.equal((await ask("initialize", {})).result.serverInfo.name, "campaign-calendar");
-  assert.equal((await ask("tools/list")).result.tools.length, 4);
+  const listing = (await ask("tools/list")).result.tools, step = listing.find((x) => x.name === "run_plan").inputSchema.properties.steps.items.properties;
+  assert.equal(listing.length, 5);
+  // mcp.js is one file on its own, so its list of steps must be kept the same as the engine's
+  assert.deepEqual([step.check.enum.toSorted(), step.measure.enum, step.for_each.enum], [CHECKS.filter((x) => x !== "campaign").sort(), MEASURES, GROUPS]);
+  assert.deepEqual(Object.keys(step).sort(), Object.keys(STEP_FIELDS).filter((x) => x !== "item").sort());
   const coming = JSON.parse((await use("whats_coming", { district: "ashwati" })).content[0].text);
   assert.ok(coming.campaigns.some((x) => x.source === "HCM") && coming.overlaps.length);
   const checked = JSON.parse((await use("check_dates", { district: "Ashwati", category: "Polio", start: "2027-01-22", end: "2027-01-24" })).content[0].text);
@@ -438,6 +445,10 @@ test("an AI assistant can ask what is coming and check dates, and gets clear err
   assert.deepEqual((await tool("check_dates", { district: "Ashwati", category: "Polio", ...free })).overlaps, []); // both tools agree
   for (const wrong of [{ days: 0 }, { days: 2.5 }, { from: "2027-02-30" }, { from: "soon" }]) assert.ok((await use("find_free_dates", { district: "Ashwati", ...wrong })).isError);
   assert.ok((await use("list_open_clashes", { district: "Atlantis" })).isError);
+  const planned = await tool("run_plan", { steps: [{ check: "count", measure: "campaigns", for_each: "district", order: "most", take: 1 }, { check: "coming", use: [1] }] });
+  assert.match(planned.steps[0].text, /the most/);
+  assert.ok(planned.answers[0].found[0].campaigns[0].name);
+  assert.match((await use("run_plan", { steps: [{ check: "coming", district: ["Atlantis"] }] })).content[0].text, /“Atlantis” is not a district/);
   const before = await tool("list_open_clashes", {}), here = await tool("list_open_clashes", { district: "Ashwati" });
   assert.ok(before.count > 0 && here.count <= before.count && here.clashes.every((x) => x.districts.includes("Ashwati") && x.campaigns.length === 2));
   const cell = await signedIn("State Coordination Cell"), clash = store.overlaps(7).find((o) => o.type === "clash" && o.end >= TODAY);
@@ -863,6 +874,112 @@ test("the chat counts and filters, includes places with none, and says what it c
     const zoomed = replyTo(next[0].form, context).answers[0];
     assert.equal(zoomed.rows.length, answers[0].groups[0].count, `${measure} by ${by}`); // the list shows as many as the count said
   }
+});
+
+test("the engine answers every question in questions.js as worked out by hand", () => {
+    for (const [question, plan, want] of questions) {
+    const context = { ...sample, question }, form = readForm(plan, context), reply = replyTo(form, context);
+    assert.equal(problem(reply, want), null, question);
+    assert.deepEqual(readForm(form, context), form, question); // the browser sends it back
+    (reply.next || []).filter((s) => s.form).forEach((s) => assert.deepEqual(readForm(s.form, context), s.form, `${question} > ${s.label}`));
+  }
+});
+
+test("days are added up as described, for each group too", () => {
+  const calc = (c) => replyTo(readForm({ kind: "checks", checks: [{ check: "calc", ...c }] }, sample), sample).answers[0];
+  assert.deepEqual(calc({ calc: "total_days", for_each: "month", order: "most" }).groups.map((g) => [g.label, g.count]), [["February 2027", 23], ["March 2027", 20], ["January 2027", 10], ["December 2026", 0]]);
+  assert.deepEqual(calc({ calc: "busy_days", for_each: "district", order: "fewest" }).groups.map((g) => [g.label, g.count]), [["Hampi", 0], ["Kaveri", 5], ["Sagara", 10], ["Ashwati", 15], ["Belur", 20]]);
+  const gaps = calc({ calc: "longest_gap", for_each: "district" });
+  assert.equal(gaps.groups[0].text, "42 days, 6 Feb 2027 to 19 Mar 2027");
+  assert.match(gaps.text, /2 districts left out/); // one campaign or none has no gap
+  assert.match(calc({ calc: "longest_gap", district: "Hampi", start: "2027-03-01", end: "2027-03-31" }).text, /all 31 days are free/);
+  // A campaign that is already running counts from today
+  const running = { ...sample, today: "2027-02-10" };
+  assert.match(replyTo(readForm({ kind: "checks", checks: [{ check: "calc", calc: "total_days", district: "Belur" }] }, running), running).answers[0].text, /^11 days, over 1 campaign\. .*Only days inside/);
+  assert.equal(calc({ calc: "nonsense" }), undefined);
+});
+
+test("a query runs on a copy that holds only public data, and can do nothing else", async () => {
+  const tables = copyFor({ ...sample, campaigns: sample.campaigns.map((c) => ({ ...c, microplan: "https://secret.example", orgId: "org-secret" })) });
+  assert.doesNotMatch(JSON.stringify(tables), /secret/);
+  await Promise.all(searches.map(async ([question, sql, want]) => {
+    let found = await runQuery(sql, tables);
+    while (found.busy) { await new Promise((r) => setTimeout(r, 100)); found = await runQuery(sql, tables); }
+    assert.equal(tableProblem(replyTo({ kind: "search", sql, meaning: question }, { ...sample, found }), want), null, question);
+  }));
+  for (const bad of ["DELETE FROM campaigns", "SELECT 1; DROP TABLE campaigns", "ATTACH 'data/calendar.db' AS x", "PRAGMA query_only = OFF", "SELECT load_extension('x')", "SELECT randomblob(900000000) AS x", "WITH x AS (SELECT 1) DELETE FROM campaigns", "SELECT nothing FROM campaigns"]) {
+    const r = await runQuery(bad, tables);
+    assert.ok(r.error || (r.rows.length === 1 && r.columns.length === 1 && bad.includes("; DROP")), bad); // only the first statement is run
+  }
+  assert.equal((await runQuery("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) SELECT count(*) AS c FROM n", tables)).error, "The query took too long");
+  assert.equal((await runQuery("SELECT json_extract('{}', name) AS x FROM campaigns", tables)).error, "The query failed while it was running"); // SQLite would quote the name
+});
+
+test("a query that fails is written again, and Claude is never told what was found", async () => {
+  const tables = copyFor(sample), good = "SELECT name FROM campaigns LIMIT 1", none = "SELECT name FROM campaigns WHERE name = 'x'";
+  const go = async (...answers) => { const seen = []; const r = await search({ question: "q", tables, write: async (x) => { seen.push(structuredClone(x)); return { possible: "yes", meaning: "All", ...answers[Math.min(seen.length, answers.length) - 1] }; } }); return { ...r, seen }; };
+  const mended = await go({ sql: "SELECT nam FROM campaigns" }, { sql: good });
+  assert.equal(mended.found.rows.length, 1);
+  assert.match(mended.seen[1].tries[0].problem, /no such column/);
+  const empty = await go({ sql: none });
+  assert.deepEqual([empty.seen.length, empty.found.rows.length, empty.form.sql], [2, 0, none]);
+  assert.doesNotMatch(JSON.stringify([mended, empty].flatMap((r) => r.seen).map(({ tables: _, ...x }) => x)), /Campaign [a-i]/);
+  assert.ok(mended.seen.every((x) => x.tables === undefined));
+  const failed = await go({ sql: "SELECT nam FROM campaigns" });
+  assert.deepEqual([failed.seen.length, failed.form.sql], [3, undefined]);
+  assert.equal((await go({ possible: "no" })).form.kind, "unsupported");
+  assert.equal((await go({ possible: "sign_in" })).form.missing, "sign_in");
+  // Only a query that this server made is run again
+  assert.deepEqual(readSearch(mended.form), mended.form);
+  for (const change of [{ sql: "SELECT 1 AS x" }, { meaning: "Something else" }, { proof: "00" }, { proof: null }]) assert.deepEqual(readSearch({ ...mended.form, ...change }), { kind: "search" });
+});
+
+test("a question that no step can answer gets a special search in the chat", async (t) => {
+  let raw = { kind: "search" }, writes = 0, sql = "SELECT campaign_id, name, start_date FROM campaigns ORDER BY name", earlier;
+  const { client } = await start(t, { readQuestion: async (q) => { earlier = q.earlier; return raw; }, writeQuery: async () => { writes++; return { possible: "yes", sql, meaning: "All campaigns, by name" }; } });
+  const guest = client(), { json: reply } = await guest("POST", "/api/ask", { question: "Something unusual" });
+  assert.deepEqual([reply.special, reply.answers[0].title, reply.answers[0].table.columns], [true, "All campaigns, by name", ["name", "start date"]]);
+  const { campaigns } = (await guest("GET", "/api/campaigns")).json;
+  assert.ok(reply.answers[0].table.rows.every((r) => campaigns.some((c) => c.id === r.id && c.name === r.cells[0])));
+  // Opened again: the same query, without Claude. One that was changed on the way is not run
+  const again = (await guest("POST", "/api/ask/run", { forms: [reply.form, { ...reply.form, sql: "SELECT 1 AS x" }] })).json.replies;
+  assert.deepEqual(again[0].answers, reply.answers);
+  assert.match(again[1].text, /Ask this question again/);
+  assert.equal(writes, 1);
+  // Steps that do not fit together lead to a search too, and Claude is told the earlier query, not its result
+  raw = { kind: "checks", checks: [{ check: "sets", op: "both", a: 1, b: 2 }] };
+  assert.equal((await guest("POST", "/api/ask", { question: "And another", history: [{ question: "Something unusual", form: reply.form }] })).json.special, true);
+  assert.deepEqual(earlier[0].form, { kind: "search", title: "All campaigns, by name", sql });
+  raw = { kind: "help", topic: "clash" };
+  assert.match((await guest("POST", "/api/ask", { question: "What is a clash?" })).json.text, /Usually one moves its dates/);
+});
+
+test("steps are checked before they run, and what they did is shown", () => {
+  const run = (...checks) => { const form = readForm({ kind: "checks", checks }, sample); return replyTo(form, sample); };
+  const count = { check: "count", measure: "campaigns", for_each: "district", order: "most" };
+  const busiest = run({ ...count, take: 1 }, { check: "free", use: [1] });
+  assert.deepEqual([busiest.steps.map((s) => s.n), busiest.answers.length], [[1], 1]);
+  assert.match(busiest.steps[0].text, /Ashwati has the most: 4 campaigns/);
+  // A tie is settled by name, and said
+  assert.match(run({ ...count, for_each: "organisation", take: 1 }, { check: "coming", use: [1] }).steps[0].text, /Child Health Trust and HCM are level, so this uses Child Health Trust, first by name/);
+  assert.match(run({ ...count, category: "HPV vaccination", at_least: 1 }, { check: "coming", use: [1] }).answers[0].text, /Step 1 found nothing/);
+  assert.match(run({ check: "free", district: "Belur", start: "2027-02-01", end: "2027-02-28", days: 5 }).answers[0].text, /no clear dates in that time. The first after it are 28 Feb 2027/);
+  // Steps that do not fit together
+  for (const bad of [[{ check: "free", use: [1] }], [count, { check: "free", use: [2] }], [count, { check: "sets", op: "both", a: 1, b: 1 }], [count, { ...count, for_each: "month" }, { check: "sets", op: "both", a: 1, b: 2 }], [{ check: "overlaps" }, { check: "coming", use: [1] }], [{ ...count, for_each: "organisation" }, { check: "free", use: [1] }], [count, { check: "sets", op: "drop", a: 1, b: 2 }]]) assert.equal(run(...bad).form.kind, "unclear", JSON.stringify(bad));
+  assert.equal(run(...Array(6).fill(count)).form.kind, "too_many");
+  // The quietest district for a new campaign: the steps are shown, and kept when it is opened again
+  const added = replyTo(readForm({ kind: "add", campaign: { category: "Polio" }, checks: [{ ...count, order: "fewest" }] }, sample), sample);
+  assert.match(added.steps[0].text, /Hampi has none/);
+  assert.deepEqual(readForm(added.form, sample), added.form);
+  assert.equal(added.next[0].form.how, undefined);
+  assert.match(replyTo(readForm({ kind: "add", campaign: { category: "Polio" }, checks: [{ ...count, category: "Vitamin A", order: "fewest" }] }, sample), sample).steps[0].text, /Hampi and Sagara are level, so this uses Hampi/);
+  const has = (category) => ({ ...count, category, at_least: 1 }), only = run(has("Polio"), has("Vitamin A"), { check: "sets", op: "but_not", a: 1, b: 2 });
+  assert.deepEqual(only.next.map((s) => s.label), ["What is coming there?", "When is it free next?"]);
+  assert.deepEqual(replyTo(only.next[0].form, sample).answers[0].rows.map((r) => r.ids[0]), ["e", "f"]);
+  // The goal puts the fitting suggestions first
+  const labels = (goal) => replyTo(readForm({ kind: "checks", goal, checks: [{ check: "coming", district: "Ashwati" }] }, sample), sample).next.map((s) => s.label);
+  assert.deepEqual([labels("planning")[0], labels("clashes")[0]], ["When is Ashwati free next?", "Do any of these overlap?"]);
+  assert.ok(run({ check: "overlaps", only: "clash" }).next.some((s) => s.label === "Which could be settled by moving one campaign?"));
 });
 
 test("the chat repeats only words that are in the question, and never sends the signed-in organisation's name", async (t) => {

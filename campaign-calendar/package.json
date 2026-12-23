@@ -13,7 +13,8 @@
     "seed": "node seed/seed.js",
     "seed:workers": "node seed/seed.js --workers",
     "mcp": "node mcp.js",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "questions": "node test/ask-claude.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.24.0",
