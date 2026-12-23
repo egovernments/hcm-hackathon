@@ -3,7 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import Scoreboard from "../src/pages/employee/Scoreboard.jsx";
 import { FieldWatchService as S } from "../src/services/fieldwatch/FieldWatchService.js";
-import { mockRequest } from "../src/mock/server.js";
+import { as, metrics } from "./mockCall.js";
 
 vi.mock("../src/components/Shell.jsx", () => ({ useSession: () => ({ me: { level: 1 }, tz: "Asia/Kolkata" }) }));
 
@@ -14,13 +14,13 @@ afterEach(() => {
 
 // The engine's answer after one flag was closed and one dismissed out of 65.
 const ENGINE = {
-  as_of: "2026-06-14T00:00:00Z",
-  current: { flags_raised: 65, open: 63, confirmed: 1, closed: 1, dismissed: 1, escalated: 0, dismissal_rate: 0.5 },
-  by_rule: [
-    { rule_id: "R-RATE-01", title: "Deliveries too fast", flags: 40, open: 38, confirmed: 1, closed: 1, dismissed: 1, dismissal_rate: 0.5 },
-    { rule_id: "R-SKIP-01", title: "Part of the area skipped", flags: 25, open: 25, confirmed: 0, closed: 0, dismissed: 0, dismissal_rate: null },
+  asOf: Date.parse("2026-06-14T00:00:00Z"),
+  current: { flagsRaised: 65, open: 63, confirmed: 1, closed: 1, dismissed: 1, escalated: 0, dismissalRate: 0.5 },
+  byRule: [
+    { ruleId: "R-RATE-01", title: "Deliveries too fast", flags: 40, closed: 1, confirmed: 1, dismissed: 1, dismissalRate: 0.5 },
+    { ruleId: "R-SKIP-01", title: "Part of the area skipped", flags: 25, closed: 0, confirmed: 0, dismissed: 0, dismissalRate: null },
   ],
-  by_area: [],
+  byArea: [],
 };
 
 async function show(metrics) {
@@ -42,22 +42,22 @@ test("the rate counts out of confirmed or dismissed flags, not every flag raised
 });
 
 test("with nothing decided yet the rate is empty and says why", async () => {
-  await show({ ...ENGINE, current: { ...ENGINE.current, confirmed: 0, closed: 0, dismissed: 0, dismissal_rate: null } });
+  await show({ ...ENGINE, current: { ...ENGINE.current, confirmed: 0, closed: 0, dismissed: 0, dismissalRate: null } });
   expect(screen.getByText("No flag is confirmed or dismissed yet.")).toBeTruthy();
 });
 
 describe("the mock", () => {
-  beforeEach(() => sessionStorage.setItem("fw_mock_session", "cm-samuel"));
+  beforeEach(() => as("cm-samuel"));
 
   test("computes the rate as the engine does, in total, per rule and per area", async () => {
-    const m = await mockRequest("GET", "/api/metrics");
+    const m = await metrics();
     const expected = (x) => (x.confirmed + x.dismissed ? +(x.dismissed / (x.confirmed + x.dismissed)).toFixed(3) : null);
-    for (const x of [m.current, ...m.by_rule, ...m.by_area]) {
+    for (const x of [m.current, ...m.byRule, ...m.byArea]) {
       expect(typeof x.confirmed).toBe("number");
-      expect(x.dismissal_rate).toBe(expected(x));
+      expect(x.dismissalRate).toBe(expected(x));
     }
     // Undecided flags are left out: dividing by every flag gives a different answer.
-    expect(m.current.confirmed + m.current.dismissed).toBeLessThan(m.current.flags_raised);
-    expect(m.current.dismissal_rate).not.toBe(+(m.current.dismissed / m.current.flags_raised).toFixed(3));
+    expect(m.current.confirmed + m.current.dismissed).toBeLessThan(m.current.flagsRaised);
+    expect(m.current.dismissalRate).not.toBe(+(m.current.dismissed / m.current.flagsRaised).toFixed(3));
   });
 });

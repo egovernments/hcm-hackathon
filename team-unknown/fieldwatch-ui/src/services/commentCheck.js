@@ -79,17 +79,17 @@ export function remember(user, flagId, texts) {
 
 /** What Claude is told about the flag: the rule and the numbers, not the worker or the place. */
 function flagFacts(flag) {
-  const info = RULE_INFO[flag.rule?.id] || {};
+  const info = RULE_INFO[flag.ruleId] || {};
   return {
     title: flag.title,
-    rule_id: flag.rule?.id,
+    rule_id: flag.ruleId,
     severity: flag.severity,
     status: flag.status,
     measured: flag.measured,
     threshold: flag.threshold,
     unit: flag.unit || info.unit,
     explanation: flag.explanation,
-    innocent_reason: flag.innocent_reason,
+    innocent_reason: flag.innocentReason,
   };
 }
 
@@ -110,15 +110,18 @@ export async function checkComments({ user, flag, action, comments, values, ai }
   const ask = comments.filter((c) => !warnings[c.field]);
   if (!ai || !ask.length) return { warnings, aiError: null, aiChecked: false };
   const choices = {
-    reason: REASONS[values.reason_code],
+    reason: REASONS[values.reasonCode],
     action_type: ACTION_TYPES[values.action_type],
     contact_made: CONTACT[values.contact_made],
     action_due: values.action_due || undefined,
   };
+  // The AI helper calls the step's note "note"; the dialog sends it as workflow.comments.
+  const toAi = (field) => (field === "comments" ? "note" : field);
+  const fromAi = (field) => (field === "note" ? "comments" : field);
   try {
-    const answer = await askAi("comment", { action, flag: flagFacts(flag), choices, comments: ask });
+    const answer = await askAi("comment", { action, flag: flagFacts(flag), choices, comments: ask.map((c) => ({ ...c, field: toAi(c.field) })) });
     for (const a of answer.comments || []) {
-      if (a.verdict && a.verdict !== "fits" && VERDICT_LABELS[a.verdict]) warnings[a.field] = { verdict: a.verdict, reason: a.reason };
+      if (a.verdict && a.verdict !== "fits" && VERDICT_LABELS[a.verdict]) warnings[fromAi(a.field)] = { verdict: a.verdict, reason: a.reason };
     }
     return { warnings, aiError: null, aiChecked: true };
   } catch (e) {

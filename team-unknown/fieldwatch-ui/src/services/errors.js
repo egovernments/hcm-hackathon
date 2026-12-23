@@ -1,4 +1,8 @@
-/** An error answer from the FieldWatch API: `status` is the HTTP code, `body` the JSON error. */
+/**
+ * An error answer from the FieldWatch API. `status` is the HTTP code, `code`
+ * the engine's error code (Errors[0].code), `fields` its params: the fields
+ * that are empty or wrong, such as "context.finding" or "workflow.comments".
+ */
 export class ApiError extends Error {
   constructor(status, body) {
     super(body?.message || `Request failed (${status})`);
@@ -13,7 +17,22 @@ export class ApiError extends Error {
 export const isStatus = (error, status) => error instanceof ApiError && error.status === status;
 
 /**
+ * True when the error has one of these codes. Decide by code, not by HTTP
+ * status: HCM services answer most errors with 400.
+ */
+export const isCode = (error, ...codes) => error instanceof ApiError && codes.includes(error.code);
+
+/** The flag changed under the user: reload it and keep what they typed. */
+export const CHANGED_CODES = ["MISMATCHED_ROW_VERSION", "NOT_ESCALATED", "NOT_AUTHORIZED", "FINAL", "MOVE_NOT_ALLOWED"];
+
+/** Codes whose params name the fields to mark in a form. */
+export const FIELD_CODES = ["MISSING_FIELD", "INVALID_ENTITY"];
+
+/** "context.finding" or "workflow.comments" to "finding" or "comments": the name of the form field. */
+export const fieldName = (param) => String(param).replace(/^(?:Flag\.)?(?:context|workflow)\./, "");
+
+/**
  * A 404 without a `code`: Spring's answer for a path the engine does not
- * have, so the call is not built yet. (A missing flag is 404 NOT_FOUND.)
+ * have, so the call is not built yet. (A missing flag is NON_EXISTENT_ENTITY.)
  */
 export const notBuilt = (error) => error instanceof ApiError && error.status === 404 && !error.code;

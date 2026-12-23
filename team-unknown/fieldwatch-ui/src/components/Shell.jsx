@@ -5,6 +5,7 @@ import { useHealth, useLiveUpdates, useLogout, useMe, useReplay, useReplayContro
 import { API_MODE } from "../services/http.js";
 import { LEVELS, ROLES, SPEEDS } from "../utils/constants.js";
 import { formatDate, formatTime, initials } from "../utils/format.js";
+import { canReviewCampaign } from "../utils/campaignReview.js";
 
 const SessionContext = createContext(null);
 
@@ -18,8 +19,7 @@ function ReplayBar({ tz }) {
   const [confirmReset, setConfirmReset] = useState(false);
   if (!data) return null;
   const running = data.state === "RUNNING";
-  const span = new Date(data.day_end) - new Date(data.day_start);
-  const done = Math.max(0, Math.min(1, (new Date(data.now) - new Date(data.day_start)) / span));
+  const done = Math.max(0, Math.min(1, (data.now - data.dayStart) / (data.dayEnd - data.dayStart)));
   const send = (command, speed) =>
     control.mutate({ command, speed }, { onError: (e) => toast(e.message, "error") });
   return (
@@ -49,7 +49,7 @@ function ReplayBar({ tz }) {
           <span style={{ width: `${done * 100}%` }} />
         </div>
         <span className="fw-tiny fw-muted fw-num">
-          {data.events_released?.toLocaleString("en-GB")} of {data.events_total?.toLocaleString("en-GB")} records replayed
+          {data.eventsReleased?.toLocaleString("en-GB")} of {data.eventsTotal?.toLocaleString("en-GB")} records replayed
         </span>
       </div>
       <Button size="small" label="Reset day" onClick={() => setConfirmReset(true)} />
@@ -83,7 +83,7 @@ const STATE_LABEL = { RUNNING: "Playing", PAUSED: "Paused", FINISHED: "Day over"
 
 const MODE_PILL = {
   mock: { label: "Mock API", title: "Answers come from the in-browser mock of the whole engine API" },
-  "mock-engine": { label: "Mock: engine today", title: "Answers come from an in-browser mock of only what the engine has built so far" },
+  "mock-engine": { label: "Mock: engine calls", title: "Answers come from an in-browser mock of only the engine's own calls, with exactly their fields" },
   engine: { label: "Engine", title: "Answers come from the FieldWatch engine" },
 };
 const LIVE_PILL = {
@@ -106,7 +106,7 @@ export function Logo({ size = 26 }) {
 function Header({ me, live }) {
   const mode = MODE_PILL[API_MODE];
   const status = LIVE_PILL[live] || LIVE_PILL.connecting;
-  const areas = me.all_areas ? "All areas" : me.areas.map((a) => a.name).join(", ") || "No areas";
+  const areas = me.areas.map((a) => a.name).join(", ") || "No areas";
   // FIELDWATCH_ROLES can rename the engine's role codes, so fall back to the level's name.
   const userLine = [ROLES[me.role] || LEVELS[me.level], areas].filter(Boolean).join(" · ");
   const logout = useLogout();
@@ -124,6 +124,13 @@ function Header({ me, live }) {
         <NavLink to="/" end>Flags</NavLink>
         <NavLink to="/rules">Rules</NavLink>
         <NavLink to="/scoreboard">Scoreboard</NavLink>
+        {canReviewCampaign(me) && (
+          // "Review" where the header is tight; the link's name stays "Campaign review".
+          <NavLink to="/campaign-review" aria-label="Campaign review">
+            <span className="fw-nav-long">Campaign review</span>
+            <span className="fw-nav-short" aria-hidden="true">Review</span>
+          </NavLink>
+        )}
       </nav>
       <div className="fw-header-status">
         <span className={`fw-pill ${API_MODE === "engine" ? "engine" : "mock"}`} title={mode.title}>{mode.label}</span>
@@ -131,12 +138,17 @@ function Header({ me, live }) {
           <span className={`dot ${status.on ? "" : "off"}`} aria-hidden="true" />
           {status.label}
         </span>
-        {me.campaign?.day && <span className="fw-pill" title={me.campaign.name}>{formatDate(me.campaign.day)}</span>}
+        {me.campaign?.day && (
+          <span className="fw-pill" title={[me.campaign.name, formatDate(me.campaign.day)].filter(Boolean).join(", ")}>
+            {formatDate(me.campaign.day).replace(/ \d{4}$/, "")}
+            <span className="fw-year">{formatDate(me.campaign.day).match(/ \d{4}$/)?.[0]}</span>
+          </span>
+        )}
       </div>
       <div className="fw-user">
-        <span className="fw-avatar" aria-hidden="true" title={me.display_name}>{initials(me.display_name)}</span>
+        <span className="fw-avatar" aria-hidden="true" title={me.displayName}>{initials(me.displayName)}</span>
         <span className="fw-user-text">
-          <b>{me.display_name}</b>
+          <b>{me.displayName}</b>
           <small title={userLine}>{userLine}</small>
         </span>
         <Button
