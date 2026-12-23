@@ -158,11 +158,10 @@ const RuleCard = ({ rule, value, error, isOpen, onOpen, onChange, tr }) => {
   );
 };
 
-const RulesetForm = ({ loaded, tr }) => {
+const RulesetForm = ({ record, tr }) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const [record, setRecord] = useState(loaded);
-  const [form, setForm] = useState(() => toForm(loaded.data.rules));
+  const [form, setForm] = useState(() => toForm(record.data.rules));
   const [errors, setErrors] = useState({});
   const [open, setOpen] = useState({});
   const [isSaving, setIsSaving] = useState(false);
@@ -174,6 +173,13 @@ const RulesetForm = ({ loaded, tr }) => {
     setErrors((e) => ({ ...e, [ruleId]: null }));
   };
 
+  // Back to the campaign, like the other cards. Save stays off until then, so that nothing is saved twice.
+  const leave = (message) => {
+    setIsSaving(true);
+    setToast(message);
+    setTimeout(() => navigate(`/${window.contextPath}/employee/campaign/view-details?campaignNumber=${record.data.campaignNumber}&tenantId=${record.tenantId}`), 1500);
+  };
+
   const handleSave = async () => {
     const found = Object.fromEntries(rules.map((r) => [r.ruleId, errorOf(r, form[r.ruleId])]));
     setErrors(found);
@@ -183,20 +189,17 @@ const RulesetForm = ({ loaded, tr }) => {
     }
     const changed = applyForm(record.data, form);
     // The first save makes the campaign's own ruleset, also when the default rules are kept as they are.
-    if (record.id && changed === record.data) return setToast({ type: "info", label: tr(K.NO_CHANGES) });
+    if (record.id && changed === record.data) return leave({ type: "info", label: tr(K.NO_CHANGES) });
     setIsSaving(true);
     try {
       const saved = await saveRuleset(record, changed);
-      if (!saved) return setToast({ type: "error", label: tr(K.CHANGED_ELSEWHERE) });
-      setRecord(saved);
-      setForm(toForm(saved.data.rules));
-      setToast({ type: "success", label: tr(K.SAVED) });
+      if (saved) return leave({ type: "success", label: tr(K.SAVED) });
+      setToast({ type: "error", label: tr(K.CHANGED_ELSEWHERE) });
     } catch (error) {
       console.error("Severity rulesets were not saved", error);
       setToast({ type: "error", label: tr(K.SAVE_ERROR) });
-    } finally {
-      setIsSaving(false);
     }
+    setIsSaving(false);
   };
 
   return (
@@ -250,7 +253,7 @@ const SeverityRulesets = () => {
       <div className="container">
         <div className="card-container2">
           {data?.record && !isError ? (
-            <RulesetForm key={data.record.data.code} loaded={data.record} tr={tr} />
+            <RulesetForm key={data.record.data.code} record={data.record} tr={tr} />
           ) : (
             <Card><div role="alert">{tr(isError ? K.LOAD_ERROR : data?.problem || K.NO_CAMPAIGN)} {data?.campaignType}</div></Card>
           )}
