@@ -455,6 +455,8 @@ Sources, checked against the user's own messages on 2026-12-23: **BRIEF** = the 
 | 2026-12-23 | A campaign without its own rules in MDMS uses the default rules of its type. | USER |
 | 2026-12-23 | How: HCM's campaign search says which campaigns run today; the lists are made at 17:30 and again at 17:50; the copy of the default rules is used only for the run and not saved. | CLAUDE |
 | 2026-12-24 | The DAG names a team by its login (`user_name`), not by the user UUID. An encrypted login becomes the same `TM-` code as in Superset, also in the text and evidence of the card. | USER |
+| 2026-12-24 | The ruleset page says at the top why the rules exist: the next best actions are based on them. | USER; the wording is CLAUDE, to be confirmed |
+| 2026-12-24 | An opened rule card always shows a short note on what the rule affects in the next best action. No separate info button, no line about switching the rule off on every card, and nothing about single numbers, because a rule has several. | USER; the wording is CLAUDE, to be confirmed |
 
 ### Where we differ from the brief, or may (found 2026-12-23, not decided)
 

@@ -187,7 +187,7 @@ test("every text of the screen and its card has a key and an English text", () =
   const K = I18N_KEYS.SEVERITY_RULESETS;
   const names = [...SEVERITIES, ...Object.keys(LIMITS)].map((name) => name.toUpperCase());
   [...names, "SEVERITY_REQUIRED", "INVALID_VALUE", "INVALID_CONDITION", "ACTION_REQUIRED", "UNKNOWN_PLACEHOLDER"].forEach((name) => assert.ok(K[name], `no key ${name}`));
-  Object.keys(FACTS).forEach((id) => assert.ok(K[`WHEN_${id}`], `no key WHEN_${id}`));
+  Object.keys(FACTS).forEach((id) => [`WHEN_${id}`, `INFO_${id}`].forEach((name) => assert.ok(K[name], `no key ${name}`)));
   const card = Object.keys(I18N_KEYS.CAMPAIGN_CREATE).filter((k) => k.startsWith("HCM_SEVERITY_RULESETS_"));
   assert.deepEqual(Object.keys(texts).sort(), [...Object.values(K), ...card].sort());
 });
