@@ -65,7 +65,7 @@ After the daily run, the CS supervisor gets the insights **in the field app** an
 - **Suggest a recommendation** is a separate option. It is hidden while accept / reject is showing, and available any time after the supervisor has decided.
 - A decision is final: the Undo button goes.
 - On a card with more than one rule (such as R03 and R04), **each rule has its own Accept / Reject buttons**.
-- Three APIs for the app: fetch insights, accept or reject, suggest. Design proposed, not agreed yet.
+- Three APIs for the app: fetch insights, accept or reject, suggest. Contract: `APP_API_CONTRACT.md` in this folder.
 - Effect: we no longer record a decision on each card each day, so "yesterday's decision vs today's result" can't be shown per card.
 
 ### Why the app (two purposes)
@@ -113,7 +113,9 @@ The newer official brief lists "a penalty model" as baseline deliverable 3, with
 
 ---
 
-## 1d. We build the whole product (2026-12-22)
+## 1d. Our team builds the whole product (2026-12-22, updated 2026-12-23)
+
+**Teammates are building in parallel.** Whoever builds a part decides how. Before starting a part, check whether a teammate already has it, and agree only on what the parts exchange.
 
 **There is no backend team, technical team or other team to hand work to.** Our six members design, build, deploy and test every part. "The technical team" anywhere in our notes means us. Organisers can give us access, data and answers, but they build nothing for us, and no part of the build should wait for them if a labelled stand-in will do.
 
@@ -123,7 +125,7 @@ The newer official brief lists "a penalty model" as baseline deliverable 3, with
 | MDMS schema, and loading rulesets into MDMS | Schema written; loading to do |
 | Insights engine, or rules job (`health-campaign-services/insights-engine/`) | Built; tested on made-up data only; 10 of 12 rules |
 | Real campaign, facility and team assignments | To do; a sample file stands in |
-| Insights and feedback API for the app | To do; requirements in Links |
+| Insights and feedback API for the app | To do; contract in `APP_API_CONTRACT.md` |
 | Insights page in the field app | Basic UI built on sample data; to be updated and connected |
 | Feedback per rule, replacing the Reject popup | To do |
 | Feedback engine and the campaign manager's report | To do |
@@ -363,6 +365,10 @@ Sources, checked against the user's own messages on 2026-12-23: **BRIEF** = the 
 | 2026-12-23 | Merged the team branch locally. It also has teammates' `recommendation-engine/` (with feedback, app API and a penalty model) and `health-campaign-services/utilities/airflow-dags/dags/supervisor_nba/`. | Event |
 | 2026-12-23 | `insights-engine` is basically a query generator and `recommendation-engine` is different. Leave both as they are for now; no merging or choosing between them. | USER |
 | 2026-12-23 | No Undo after accept / reject. On a grouped card, each rule has its own buttons. | USER |
+| 2026-12-23 | The app sends the boundary the supervisor selected. | USER |
+| 2026-12-23 | Bhaswat builds the three app APIs from a contract file in the repo, `APP_API_CONTRACT.md`. | USER |
+| 2026-12-23 | The API contract stays short and flexible: it says what the app needs, and whoever builds the APIs chooses how (engine, tables, service, error codes). | USER |
+| 2026-12-23 | The whole team is building, each member on their own parts. Replaces "we are the only ones building" where it was read as one person doing everything. | USER |
 
 ### Where we differ from the brief, or may (found 2026-12-23, not decided)
 
@@ -384,7 +390,8 @@ Sources, checked against the user's own messages on 2026-12-23: **BRIEF** = the 
 
 - Problem statements (Google Doc): https://docs.google.com/document/d/1jyHb9a6mb5eNvNIwPwYB5fMvQVroYuUx4n_jNr5uBU0/edit?tab=t.oeq8qkegxswb
 - Architecture: `ARCHITECTURE.md` in this folder · page: https://claude.ai/artifact/1bku4PcPd99azv2WXkzJmc
-- Insights API requirements, which we build ourselves: https://claude.ai/artifact/FBfC87CMtjALU2cu8KFnRb (private until shared)
+- **App API contract:** `APP_API_CONTRACT.md` in this folder
+- Older insights API requirements, replaced by the contract: https://claude.ai/artifact/FBfC87CMtjALU2cu8KFnRb (private until shared)
 - Ruleset JSON guide, explains every key in `mdms/default-ruleset.json`: https://claude.ai/artifact/7sLEs1kAAkgyf45jEpHoGj (private until shared)
 - Team page (Claude artifact): https://claude.ai/artifact/FEc2t8pjA4cnKFidAjNvVN (slug `73463323-6d34-4b54-94c3-428bef53b8e9`, private until shared from claude.ai)
 
