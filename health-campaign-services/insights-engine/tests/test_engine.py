@@ -332,6 +332,14 @@ class EndToEnd(Databases):
         sql, used = sqlgen.placement({**values, "outlines": values["outlines"] + far})
         self.assertEqual(clickhouse.query(sql, used)[0]["by_gps"], 67)
 
+    def test_the_teams_of_a_whole_state_fit_in_one_query(self):
+        teams = {f"{i}|" + "Aa+/='" * 20: f"X{i}" for i in range(6000)}
+        values = {**campaign(22).query_params(), "assignments": {**campaign(22).assignments, **teams}}
+        for metric in ("RECORDS_TODAY", "VACCINATIONS_TODAY"):
+            sql = sqlgen.place(sqlgen.metric_sql("TEAM", metric))
+            found = {r["team_login"]: r["boundary_code"] for r in clickhouse.query(sql, sqlgen._values(sql, values))}
+            self.assertEqual({login: found[login] for login in teams}, teams)
+
     def test_run_log_says_how_records_were_placed(self):
         self.go(22)
         log = self.store.runs[-1]["placement"]

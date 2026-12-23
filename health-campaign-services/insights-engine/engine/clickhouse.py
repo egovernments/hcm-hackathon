@@ -7,29 +7,39 @@ import uuid
 
 from .sqlgen import wire
 
+# Values too large for the address of a request, so each is sent as a temporary table with these columns.
+TABLES = {"outlines": "code String, ring Array(Tuple(Float64, Float64))", "assignments": "login String, area String"}
+ASSIGNMENTS = "(SELECT mapFromArrays(groupArray(login), groupArray(area)) FROM assignments)"
 
-def _file(name, rows):
-    """One table as a multipart upload."""
+
+def _files(tables):
+    """The tables as one multipart upload."""
     mark = uuid.uuid4().hex
-    text = "\n".join(json.dumps(row) for row in rows)
-    return (f'--{mark}\r\nContent-Disposition: form-data; name="{name}"; filename="{name}"\r\n\r\n'
-            f"{text}\r\n--{mark}--\r\n").encode(), {
-                "Content-Type": f"multipart/form-data; boundary={mark}"}
+    parts = []
+    for name, rows in tables.items():
+        text = "\n".join(json.dumps(row) for row in rows)
+        parts.append(f'--{mark}\r\nContent-Disposition: form-data; name="{name}"; filename="{name}"\r\n\r\n{text}\r\n')
+    return f"{''.join(parts)}--{mark}--\r\n".encode(), {
+        "Content-Type": f"multipart/form-data; boundary={mark}"}
 
 
 def query(sql, params):
     """Run a query over ClickHouse's HTTP interface and return rows as dicts."""
     params = dict(params)
-    outlines = params.pop("outlines", None)
+    tables = {name: params.pop(name) for name in TABLES if name in params}
+    if "assignments" in tables:
+        tables["assignments"] = tables["assignments"].items()
+        sql = sql.replace("{assignments:Map(String, String)}", ASSIGNMENTS)
     args = {f"param_{k}": v for k, v in wire(params).items()}
     args["database"] = os.environ.get("CLICKHOUSE_DATABASE", "default")
     args["output_format_json_quote_64bit_integers"] = "0"
     body, headers = (sql + "\nFORMAT JSON").encode(), {}
-    if outlines is not None:  # too large for a bound value, so sent as a temporary table
+    if tables:
         args["query"] = body.decode()
-        args["outlines_structure"] = "code String, ring Array(Tuple(Float64, Float64))"
-        args["outlines_format"] = "JSONCompactEachRow"
-        body, headers = _file("outlines", outlines)
+        for name in tables:
+            args[f"{name}_structure"] = TABLES[name]
+            args[f"{name}_format"] = "JSONCompactEachRow"
+        body, headers = _files(tables)
     request = urllib.request.Request(
         os.environ["CLICKHOUSE_URL"].rstrip("/") + "/?" + urllib.parse.urlencode(args),
         body,
