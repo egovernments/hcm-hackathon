@@ -142,7 +142,7 @@ export function createApi({ token, user }) {
         draft.saved.add(key);
       };
       const locality = localityOf(project);
-      const address = { tenantId, type: "PERMANENT", locality, ...(draft.landmark.trim().length > 1 ? { landmark: draft.landmark.trim() } : {}) };
+      const address = { tenantId, type: "PERMANENT", locality, ...(draft.landmark.trim() ? { landmark: draft.landmark.trim() } : {}) };
       const base = () => ({ tenantId, clientAuditDetails: auditNow(), rowVersion: 1 });
 
       await step("household", () => create("/household/v1/_create", "Household", {
@@ -152,7 +152,7 @@ export function createApi({ token, user }) {
         const [givenName, ...rest] = member.name.trim().split(/\s+/);
         const familyName = rest.join(" ");
         await step(member.id, () => create("/health-individual/v1/_create", "Individual", {
-          ...base(), clientReferenceId: member.id, name: { givenName, ...(familyName.length > 1 ? { familyName } : {}) },
+          ...base(), clientReferenceId: member.id, name: { givenName, ...(familyName ? { familyName } : {}) },
           gender: member.gender, dateOfBirth: birthDateFor(ageOf(member), now), address: [address],
         }));
         await step(member.linkId, () => create("/household/member/v1/_create", "HouseholdMember", {

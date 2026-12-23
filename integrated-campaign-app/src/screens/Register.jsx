@@ -7,7 +7,9 @@ const GENDERS = [["FEMALE", "Female"], ["MALE", "Male"], ["OTHER", "Other"]];
 
 function problemsOf(member, isHead) {
   const problems = {};
-  if (member.name.trim().split(/\s+/)[0].length < 2) problems.name = "Enter a name of at least 2 letters";
+  const [first, ...rest] = member.name.trim().split(/\s+/);
+  // The individual service refuses shorter names
+  if (first.length < 2 || rest.join(" ").length === 1) problems.name = "Write each name with at least 2 letters";
   if (!member.gender) problems.gender = "Choose a gender";
   if (member.years === "" && member.months === "") problems.age = "Enter the age in years, months or both";
   else if (Number(member.months) > 11 && member.years !== "" && Number(member.years) > 0) problems.age = "Months must be 11 or less when years are given";
@@ -16,7 +18,7 @@ function problemsOf(member, isHead) {
   return problems;
 }
 
-export default function Register({ api, project, tasks, now, goHome, onRegistered }) {
+export default function Register({ api, project, tasks, now, goHome, onRegistered, failed }) {
   const [landmark, setLandmark] = useState("");
   const [members, setMembers] = useState(() => [newMember(), newMember()]);
   const [checked, setChecked] = useState(false);
@@ -28,13 +30,14 @@ export default function Register({ api, project, tasks, now, goHome, onRegistere
 
   const change = (index, patch) => setMembers((list) => list.map((member, i) => (i === index ? { ...member, ...patch } : member)));
   const problems = members.map((member, index) => problemsOf(member, index === 0));
+  const landmarkProblem = landmark.trim().length === 1 && "Enter at least 2 letters, or leave it empty";
   // Once part of the household is on the server its details can no longer change here
   const locked = busy || attempt.current.saved.size > 0;
 
   async function save(event) {
     event.preventDefault();
     setChecked(true); setError(null);
-    if (problems.some((p) => Object.keys(p).length)) {
+    if (landmarkProblem || problems.some((p) => Object.keys(p).length)) {
       requestAnimationFrame(() => form.current.querySelector("[aria-invalid=true]")?.focus());
       return;
     }
@@ -42,6 +45,7 @@ export default function Register({ api, project, tasks, now, goHome, onRegistere
     try {
       await api.register(project, { ...attempt.current, landmark, members }, now);
     } catch (problem) {
+      if (problem.status === 401) return failed(problem);
       setError(problem.message); setBusy(false);
       return;
     }
@@ -57,8 +61,9 @@ export default function Register({ api, project, tasks, now, goHome, onRegistere
 
       <fieldset disabled={locked} className="plain">
         <label>Landmark or address (optional)
-          <input value={landmark} onChange={(e) => setLandmark(e.target.value)} maxLength={256} />
+          <input value={landmark} onChange={(e) => setLandmark(e.target.value)} maxLength={256} aria-invalid={Boolean(checked && landmarkProblem)} aria-describedby={checked && landmarkProblem ? "landmark-problem" : undefined} />
         </label>
+        {checked && landmarkProblem && <p className="field-error" id="landmark-problem">{landmarkProblem}</p>}
         {members.map((member, index) => {
           const shown = checked ? problems[index] : {};
           const id = `m${index}`;

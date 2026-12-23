@@ -57,7 +57,10 @@ npm run e2e        # drives the running demo in Chrome; restart `npm run dev` be
 
 ## Limits
 
-- Works online only. The Flutter field app is offline-first and does not read `integratedTasks` yet; it
-  sees the boundary's first task through `additionalDetails.projectType`.
+- A demo of the idea, not a second field app: works online only. The Flutter field app is offline-first and
+  reads the same boundary's tasks from `additionalDetails.interventions`.
+- Do not use both apps on one project. They tag deliveries differently (`integratedTaskCode` here,
+  `interventionCode` there), so each would offer again what the other has given.
+- Every task is per person. Tasks per household (bed nets) show "Cannot check here"; the field app delivers them.
 - Has only been run against the demo server.
 - English only; texts are not in the localization service.
