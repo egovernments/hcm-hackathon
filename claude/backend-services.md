@@ -162,7 +162,7 @@ Daily job that checks every campaign's rules per boundary (or per team) and save
 | `insights-engine/engine/run.py` | The daily run: one rule at a time, a failing rule does not stop the others; run status SUCCESS, PARTIAL or FAILED |
 | `insights-engine/engine/campaign.py` | Campaign file: tenant, number, start date, total days, time zone, meeting time, boundaries, teams |
 | `utilities/airflow-dags/dags/supervisor_next_best_action_daily.py` | DAG `supervisor_next_best_action_daily`, hourly (`0 * * * *` UTC); each campaign runs in the two hours before its own meetingTime, in its own time zone (default UTC). Params `campaign_number`, `day` |
-| `utilities/airflow-dags/dags/supervisor_next_best_action/db_store.py` | The engine's store for the DAG: groups the checks into one card per facility and rule, and inserts into `nba.run`, `nba.signal`, `nba.facility_day` and `nba.recommendation` |
+| `utilities/airflow-dags/dags/supervisor_next_best_action/db_store.py` | The engine's store for the DAG: groups the checks into one card per facility and rule, and inserts into `nba.run`, `nba.signal`, `nba.facility_day` and `nba.recommendation`. `name_teams` gives each encrypted login its `TM-` code, the one Superset shows |
 | `utilities/airflow-dags/dags/supervisor_next_best_action/nba_reads.py` | The DAG's reads of the same tables: is the day saved, what fired on the last two days, the rule as last used |
 
 DAG, mapped per campaign:

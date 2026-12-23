@@ -171,14 +171,16 @@ def supervisor_next_best_action_daily():
         from engine import clickhouse, ruleset
         from engine.run import run
         from supervisor_next_best_action.clickhouse_retry import retrying
-        from supervisor_next_best_action.db_store import DbStore
+        from supervisor_next_best_action.db_store import DbStore, name_teams
 
         campaign = _campaign(c)
+        query = retrying(clickhouse.query)
+        print(f"{name_teams(campaign, query)} team(s) with an encrypted login: named by their TM- code")
         run_id = str(uuid.uuid4())      # a new one for every try: a failed try keeps its own row in nba.run
         reads = _reads()
         try:
             store = DbStore(run_id, reads, campaign.data["campaignType"], _database())
-            status = run(campaign, lambda: ruleset.from_mdms(campaign.tenant, campaign.number), retrying(clickhouse.query), store)
+            status = run(campaign, lambda: ruleset.from_mdms(campaign.tenant, campaign.number), query, store)
             saved = store.save()        # a failed run is saved too: its rule rows say why. It still needs the reads.
         finally:
             reads.close()
