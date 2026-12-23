@@ -33,7 +33,7 @@ it works offline with no backend.
 |---|---|---|---|
 | Mock (default) | nothing | Mock API | Every call the dashboard uses, mocked: replay clock, map, access by area and level, escalation, emails, rules and drafts, scoreboard, brief |
 | Mock: engine calls | `VITE_MOCK_PROFILE=engine` | Mock: engine calls | Only the engine's v1 calls, with the contract's fields and error codes. No map, replay, brief, AI drafts or per-person numbers; demo users have no password |
-| Engine | `VITE_USE_MOCK=false` | Engine | The FieldWatch engine, through the dev server's proxy |
+| Engine | `VITE_USE_MOCK=false` | no badge | The FieldWatch engine, through the dev server's proxy |
 
 Copy `.env.example` to `.env.local` to set these. `.env` and `.env.local` are
 git-ignored; never commit either.

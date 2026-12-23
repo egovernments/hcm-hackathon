@@ -132,7 +132,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
   background: var(--fw-line-2); color: var(--fw-ink); white-space: nowrap;
 }
 .fw-pill.mock { background: #fff4dc; color: var(--fw-warn-ink); }
-.fw-pill.engine { background: #e6f4ea; color: #0b5d2a; }
 .fw-pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--fw-success); }
 .fw-pill .dot.off { background: var(--fw-error); }
 .fw-user { display: flex; align-items: center; gap: 10px; font-size: 14px; min-width: 0; flex: 0 1 auto; padding: 6px 0; }
