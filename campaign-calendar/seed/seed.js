@@ -19,12 +19,13 @@ export const seedWorkers = (store, today) => {
   return list.length;
 };
 
-/** Made-up results of partners' earlier campaigns, for the merge suggestion. They are marked as sample data. Adding them twice changes nothing. */
+/** Made-up results of partners' earlier campaigns, for the merge suggestion. They are marked as sample data. Adding them again replaces them. */
 export const seedResults = (store, today) => {
   const districts = store.districts();
   if (!districts.length) return 0;
   return read("./results.json").organisations.flatMap(({ name, results }) => {
     const org = store.one("SELECT id FROM orgs WHERE name = ?", name);
+    if (org) store.dropSampleResults(org.id);
     return org ? results.map(({ startInDays, days, slot, ...r }, i) => store.addPastResult(org.id, `sample-${org.id}-${i + 1}`, { ...r, sample: true, district: districts[(slot - 1) % districts.length].code, start: addDays(today, startInDays), end: addDays(today, startInDays + days - 1) })) : [];
   }).length;
 };
@@ -46,6 +47,7 @@ export const seed = async (store, { live = false, today }) => {
   const orgs = read("./partners.json").organisations.map(({ name, role = "partner", campaigns }) => {
     const existing = store.one("SELECT id FROM orgs WHERE name = ?", name);
     const org = existing || store.createOrg(name, role);
+    if (!existing) store.setVerified(org.id, true);
     campaigns.forEach(({ startInDays, days, slots, ...c }) => {
       if (existing) return; // never move a campaign someone may have edited
       store.saveCampaign(org.id, { ...c, start: addDays(today, startInDays), end: addDays(today, startInDays + days - 1), districts: [...new Set(slots.map((n) => districts[(n - 1) % districts.length].code))] });
