@@ -45,6 +45,7 @@ import type {
   VisitLookup,
   VisitReceipt,
 } from './client';
+import { checklistFields, loadChecklistPlan } from './checklist';
 import { HcmError } from './client';
 import { distanceMetres } from './geo';
 import { hcmFormPost, hcmPost, withDeadline } from './http';
@@ -577,6 +578,17 @@ export class LiveHcmClient implements HcmClient {
         // for HFReferral — not gated behind a validation flag — so a wrong id
         // is a hard rejection while omitting it is fine.
         ...(input.projectId ? { projectId: input.projectId } : {}),
+        // The child's eligibility answers (#283), in the same shape as a
+        // task's: a referred child has no task to carry them.
+        ...(input.additionalFields && Object.keys(input.additionalFields).length
+          ? {
+              additionalFields: {
+                schema: 'HFReferral',
+                version: 1,
+                fields: Object.entries(input.additionalFields).map(([key, value]) => ({ key, value: String(value) })),
+              },
+            }
+          : {}),
       },
     };
 
@@ -832,6 +844,7 @@ export class LiveHcmClient implements HcmClient {
     return {
       projectId: config.projectId,
       ...(boundaryCode ? { boundaryCode } : {}),
+      checklist: (result, index, dosed) => checklistFields(loadChecklistPlan(), result, index, dosed),
       productVariantId: (productName: string): string => {
         const match = config.products.find(
           (product) => product.name.toLowerCase() === productName.toLowerCase(),

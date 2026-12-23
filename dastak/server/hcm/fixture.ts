@@ -47,6 +47,7 @@ import type {
   VisitLookup,
   VisitReceipt,
 } from './client';
+import { checklistFields, loadChecklistPlan } from './checklist';
 import { distanceMetres } from './geo';
 import {
   DEFAULT_MAX_INDIVIDUALS,
@@ -207,6 +208,7 @@ export class FixtureHcmClient implements HcmClient {
       // The product NAME stands in for the variant id. A caller that mixes
       // the two up therefore fails here rather than three calls into HCM.
       productVariantId: (productName: string): string => `fixture-variant-${productName}`,
+      checklist: (result, index, dosed) => checklistFields(loadChecklistPlan(), result, index, dosed),
     };
   }
 

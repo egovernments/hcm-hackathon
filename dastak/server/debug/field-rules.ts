@@ -39,6 +39,8 @@ export interface ChecklistQuestion {
   required: boolean;
   /** Shown, and so required, only when another answer has this value. */
   shownWhen?: { code: string; equals: string };
+  /** How Dastak fills it when writing the task (`server/hcm/checklist.ts`). Absent: never written. */
+  save?: { from?: string; invert?: boolean; whenSopCovered?: string[] };
 }
 
 export interface Checklist {

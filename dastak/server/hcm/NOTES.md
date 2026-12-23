@@ -150,6 +150,32 @@ not a special case: it is two independent per-child records under one
 household. H11 proves the two-band case live (Tom SPAQ 1, Sara SPAQ 2, Anna
 registered and not dosed).
 
+### Checklist answers (#283)
+
+Each child's task also carries the campaign's checklist answers in its
+`additionalFields`, under the question codes from the campaign's form config,
+as the reference app stores them (`checklist.ts`; mapping in
+`config/hcm-fields/smc.json`, `save`). They ride on the task create request:
+no extra HCM call.
+
+| Code | Question | From | Saved for |
+|---|---|---|---|
+| `ec1` | Is the child sick? | `eligibility.sick` → `YES`/`NO` | every child with a task |
+| `ec2` | Is the child having fever? | `eligibility.fever` | every child with a task |
+| `ec3` | SPAQ for the first time? | `eligibility.spaqRecently`, inverted | every child with a task |
+| `ec4` | Side effect after last cycle | nothing in the visit result: never saved | — |
+| `ec5` | SP or CTX in the past 28 days | `eligibility.spOrCtx28d`, once the brain sends it | every child with a task |
+| `ACTION1` | Give 2 AQ tablets to caregiver | SOP `normal.handover` covered → `true` | dosed child |
+| `ACTION2` | Child's ID on the child card | Dastak cannot see it: never saved | — |
+| `ACTION3` | Health talk on SPAQ days 2 and 3 | SOP `normal.health_talk` or `away.health_talk` covered → `true` | dosed child |
+
+A null or unknown answer is left out, never saved as `NO`; a checkbox is only
+ever saved ticked, as `true` (the reference app's value). A referred child
+has no task: its eligibility answers go on the referral's `additionalFields`
+instead, in the referral create request. `npm run test:hcm` writes visits
+`s1-smoke-0001-chk` (dosed and refused) and `s1-smoke-0001-chkr` (referred)
+and reads the answers back.
+
 `writeSkip` follows the reference app's `closeHouseholdRegistration`
 transformer exactly: household (`memberCount: 2`, the reference app's own
 hardcoded value), one individual carrying `headName`, a member flagged head,
