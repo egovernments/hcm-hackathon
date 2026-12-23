@@ -131,8 +131,7 @@ export function wref(n) {
 // units and `enabled` come from RULE_INFO. A flag's measured value is its
 // rule's first condition; the mock treats the other conditions as met.
 // Near misses are values that did not fire, so a preview with a lower limit
-// has something to show. R-AREA-01 has no signal (the check was dropped) and
-// stays PAUSED.
+// has something to show.
 const SME_NOTE = "Starting value from the engine's rules.yaml, still to be agreed with the programme SMEs.";
 const rule = (id, fields) => ({ id, ...RULE_INFO[id], skipWhen: [], reason: SME_NOTE, ...fields });
 const gt = (metric, limit) => ({ metric, op: "GT", limit });
@@ -147,15 +146,6 @@ export const RULES = [
     explanation: "{measured} deliveries were recorded in {window_minutes} minutes. The limit is {threshold}.",
     innocentReason: "Records may have been entered together after the visits.",
     nearMisses: [19, 18, 18, 17, 16, 15, 15, 14],
-  }),
-  rule("R-AREA-01", {
-    version: 1,
-    signal: null,
-    params: { max_distance_m: 1000, max_share_pct: 50, accuracy_multiplier: 2 },
-    when: [],
-    explanation: "{measured}% of deliveries were far from the area centre. The limit is {threshold}%.",
-    innocentReason: "The phone may have had a poor GPS signal.",
-    nearMisses: [],
   }),
   rule("R-LOAD-01", {
     version: 3,
@@ -187,7 +177,7 @@ export const RULES = [
   rule("R-HOURS-01", {
     version: 1,
     signal: "worker_deliveries",
-    params: { start_hour: 5, end_hour: 22 },
+    params: { start_hour: 8, end_hour: 17 },
     when: [gt("deliveries_outside_hours", 4)],
     explanation: "{measured} deliveries were recorded before {start_hour}:00 or after {end_hour}:00. The limit is {threshold}.",
     innocentReason: "Extra hours may have been approved.",
@@ -258,7 +248,7 @@ const metric = (name, unit, min, max) => ({ name, unit, ops: ["GT", "GTE"], min,
 export const SIGNALS = [
   {
     code: "worker_deliveries", subject: "WORKER",
-    params: [int("window_minutes", 1, 120, 10), int("start_hour", 0, 12, 5), int("end_hour", 12, 24, 22)],
+    params: [int("window_minutes", 1, 120, 10), int("start_hour", 0, 12, 8), int("end_hour", 12, 24, 17)],
     metrics: [metric("deliveries_in_window", "deliveries", 1, 500), metric("deliveries_outside_hours", "deliveries", 0, 200)],
   },
   {

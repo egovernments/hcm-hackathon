@@ -10,7 +10,7 @@ const change = (limit, falseAlarmsAvoided, confirmedKept) => ({ limit, falseAlar
 
 const FOUND = [
   {
-    id: 1, ruleId: "R-HOURS-01", kind: "CHANGE_LIMIT", title: "Home visits recorded at night", severity: "medium", limitNow: 4, limit: 8, source: "STANDARD",
+    id: 1, ruleId: "R-HOURS-01", kind: "CHANGE_LIMIT", title: "Visits recorded outside working hours", severity: "medium", limitNow: 4, limit: 8, source: "STANDARD",
     options: [change(6, 2, 1), change(8, 4, 1)],
     innocentReason: "The team may have agreed to start early, before the market.",
     reason: "Most of its flags were dismissed as approved extra hours. A higher limit would leave those out.",
@@ -41,7 +41,7 @@ const ADVICE = [
   },
   {
     id: 2, areaPath: "d1/b1/a2/", title: "Early starts",
-    message: "More deliveries than usual were recorded before 05:00.",
+    message: "More deliveries than usual were recorded before 08:00.",
     step: "Agree on the starting time with the team, and note any extra hours.",
   },
   {

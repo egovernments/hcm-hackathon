@@ -3,23 +3,21 @@ package org.egov.fieldwatch;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.PropertyNamingStrategies;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.util.Arrays;
 import java.util.List;
 import org.egov.fieldwatch.checks.Condition;
 import org.egov.fieldwatch.checks.Delivery;
 import org.egov.fieldwatch.checks.Finding;
 import org.egov.fieldwatch.checks.Rule;
 import org.egov.fieldwatch.checks.RuleRunner;
+import org.egov.fieldwatch.checks.RulesFile;
 import org.egov.fieldwatch.checks.RunContext;
 import org.egov.fieldwatch.checks.Signal;
 import org.springframework.core.io.ClassPathResource;
-import org.yaml.snakeyaml.Yaml;
 
 /** The real rules of rules.yaml, and one signal run by the real RuleRunner, for tests without Spring. */
 public final class TestRules {
@@ -48,8 +46,8 @@ public final class TestRules {
 
     private static List<Rule> read() {
         ObjectMapper mapper = new ObjectMapper().setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE);
-        try (InputStream in = new ClassPathResource("rules.yaml").getInputStream()) {
-            return Arrays.asList(mapper.convertValue(new Yaml().load(in), Rule[].class));
+        try {
+            return RulesFile.read(new ClassPathResource("rules.yaml"), mapper).rules();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

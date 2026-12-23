@@ -84,7 +84,7 @@ class RuleBookTest {
     @Test
     void theOrderOfTheRecordsDoesNotMatter() throws IOException {
         RuleBook book = book(realRunner());
-        Instant evening = Instant.parse("2026-01-15T16:20:00Z"); // 21:50 in India, so the burst runs past 22:00
+        Instant evening = Instant.parse("2026-01-15T11:20:00Z"); // 16:50 in India, so the burst runs past 17:00
         List<Delivery> records = new ArrayList<>();
         for (int i = 0; i < 90; i++) {
             Instant at = evening.plusSeconds(i * 10L);

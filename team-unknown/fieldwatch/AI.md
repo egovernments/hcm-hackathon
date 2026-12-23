@@ -235,7 +235,7 @@ The agent gets `MaskedBrief` and answers `{"rules": [{"ref": "C1", "limit": 53, 
 ### New rules from configuration
 
 - **A rule of your own:** see "Rules" in `README.md`. The signal `worker_day` measures the shape of a worker's day.
-- **Something new to look for:** add it to `patterns.yaml`, or to a file named in `FIELDWATCH_LEARNING_PATTERNS_FILE`. It names a signal and a metric, and
+- **Something new to look for:** add it under `patterns` in `rules.yaml`. It names a signal and a metric, and
   the analysis finds the limit. A mistake in the file stops the engine at start.
 
 | Variable | Default | Meaning |

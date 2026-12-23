@@ -88,10 +88,10 @@ class PlantedCampaignTest {
         burst(worker("exactly 20 in ten minutes"), 20, 10 * SECOND);
         burst(worker("21 over a full ten minutes"), 21, 30 * SECOND);
         String again = worker("30 records of 15 children");
-        for (int i = 0; i < 30; i++) task(again, "f1", "again-" + i % 15, GIVEN, START + 18 * HOUR + i * 10 * SECOND, START + 19 * HOUR, "1", i < 15 ? 1 : 0);
+        for (int i = 0; i < 30; i++) task(again, "f1", "again-" + i % 15, GIVEN, START + 16 * HOUR + i * 10 * SECOND, START + 17 * HOUR, "1", i < 15 ? 1 : 0);
         String refused = worker("30 refusals"), other = worker("burst in another campaign"), clock = worker("burst with a wrong phone clock");
         for (int i = 0; i < 30; i++) {
-            long at = START + 18 * HOUR + i * 10 * SECOND;
+            long at = START + 16 * HOUR + i * 10 * SECOND;
             task(refused, "f1", "refused-" + i, "BENEFICIARY_REFUSED", at, at + HOUR, "1", 0);
             task(other, "other", "other-" + i, GIVEN, at, at + HOUR, "1", 1);
             task(clock, "f1", "clock-" + i, GIVEN, at, at - HOUR, "1", 0);
@@ -99,12 +99,11 @@ class PlantedCampaignTest {
 
         plantAgeChanges();
 
-        // Unusual hours: more than 4 before 05:00 or from 22:00
-        String late = worker("5 after ten at night", "R-HOURS-01"), four = worker("exactly 4 after ten at night");
-        for (int i = 0; i < 5; i++) one(late, START + 22 * HOUR + i * 10 * MINUTE);
-        for (int i = 0; i < 4; i++) one(four, START + 22 * HOUR + i * 10 * MINUTE);
-        one(four, START + 22 * HOUR - 1);
-        one(four, START + 5 * HOUR);
+        // Outside working hours: more than 4 before 08:00 or from 17:00
+        String late = worker("5 after five in the afternoon", "R-HOURS-01"), four = worker("exactly 4 after five in the afternoon");
+        for (int i = 0; i < 5; i++) one(late, START + 17 * HOUR + i * 10 * MINUTE);
+        for (int i = 0; i < 4; i++) one(four, START + 17 * HOUR + i * 10 * MINUTE);
+        one(four, START + 17 * HOUR - 1); // and every worker starts at 08:00 sharp, which is inside too
 
         // Many homes at one spot: more than 20, and more than half of the worker's day
         homes(worker("21 of 31 homes at one spot", "R-SPOT-01"), 21, 0);
@@ -221,7 +220,7 @@ class PlantedCampaignTest {
     }
 
     private static void burst(String worker, int count, long apart) {
-        for (int i = 0; i < count; i++) one(worker, START + 18 * HOUR + i * apart);
+        for (int i = 0; i < count; i++) one(worker, START + 16 * HOUR + i * apart);
     }
 
     /** Ages changed before the dose: more than 4. The children got P1 four weeks ago, which is for 3 to 11 months. */

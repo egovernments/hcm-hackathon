@@ -60,7 +60,7 @@ paths:
                   workers: 50
                   signals:
                     - {ref: S1, stands_out: true, kind: PATTERN, title: Very long working day, measures: hours between a worker's first and last record of the day, innocent_reason: Extra hours were agreed., typical_here: 11, usual: 7, usual_high: 9, workers_above: 14}
-                    - {ref: S2, stands_out: true, kind: RULE, title: Home visits recorded at night, innocent_reason: Extra hours may have been approved., flagged: 9, still_open: 6, confirmed_before: 12, dismissed_before: "under 5"}
+                    - {ref: S2, stands_out: true, kind: RULE, title: Visits recorded outside working hours, innocent_reason: Extra hours may have been approved., flagged: 9, still_open: 6, confirmed_before: 12, dismissed_before: "under 5"}
       responses:
         "200":
           description: One or two pieces of advice for every area with a signal that stands out
@@ -163,7 +163,7 @@ paths:
               question: and the serious flags from this week?
               earlier: ["Night work of {WORKER} in {AREA}"]
               rules:
-                - {rule: R-HOURS-01, title: Home visits recorded at night}
+                - {rule: R-HOURS-01, title: Visits recorded outside working hours}
                 - {rule: R-SYNC-01, title: Records synced long after they were made}
       responses:
         "200":

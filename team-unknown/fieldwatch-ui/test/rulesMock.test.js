@@ -13,10 +13,12 @@ const draftOf = (rule, fields) => {
 beforeEach(() => as("cm-samuel"));
 
 test("with no criteria the search gives the version of each rule that runs or is paused", async () => {
+  const { id, version } = await current("R-COUNT-01");
+  await call("/rule/v1/_update", { Rule: { id, version }, workflow: { action: "PAUSE", comments: "No store counts this week." } });
   const { Rules, TotalCount } = await call("/rule/v1/_search", { Rule: {} });
   expect(TotalCount).toBe(Rules.length);
   expect(new Set(Rules.map((r) => r.status))).toEqual(new Set(["ACTIVE", "PAUSED"]));
-  expect(Rules.find((r) => r.id === "R-AREA-01")).toMatchObject({ status: "PAUSED", signal: null });
+  expect(Rules.find((r) => r.id === id)).toMatchObject({ status: "PAUSED", version });
 });
 
 test("a change is a draft until switched on; then the old version is replaced", async () => {

@@ -31,7 +31,7 @@ class WorkerPatternsTest {
     }
 
     private WorkerPatterns load(String yaml) throws IOException {
-        return load(new ByteArrayResource(yaml.getBytes(StandardCharsets.UTF_8)));
+        return load(new ByteArrayResource(("patterns:\n" + yaml).getBytes(StandardCharsets.UTF_8)));
     }
 
     private static RunContext atMinutes(int... minutes) {
@@ -58,7 +58,7 @@ class WorkerPatternsTest {
 
     @Test
     void theRealFileLoads() throws IOException {
-        assertThat(load(new ClassPathResource("patterns.yaml")).all()).hasSizeGreaterThanOrEqualTo(6);
+        assertThat(load(new ClassPathResource("rules.yaml")).all()).hasSizeGreaterThanOrEqualTo(6);
     }
 
     @Test

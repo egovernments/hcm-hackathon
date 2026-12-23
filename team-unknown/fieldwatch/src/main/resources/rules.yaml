@@ -1,11 +1,17 @@
-# Starting values, still to be agreed with the programme SMEs.
-# One class, RuleRunner, runs every rule. A rule names a signal (what is measured) and says when its numbers are too much:
-#   params    settings of the measurement
+# Everything about the checks that a person may set is in this one file: limits, hours, severity and the words a supervisor reads.
+# rules     the checks that raise flags
+# patterns  what the end-of-campaign analysis may turn into a new rule. It finds the limit, and a campaign manager decides
+# How a number is measured is not a setting: that is the signal, in the folder signals or in Java, see the README.
+#
+# A rule names its signal and says when the numbers are too much:
+#   params    settings of the measurement, such as the working hours
 #   when      all of these must hold. The first one gives the flag its measured value and its limit
 #   skip_when no flag when all conditions of any one of these groups hold
 #   subject   in a condition: only for a WORKER, or only for an AREA
-# A new limit, a new rule and a new measurement need no code: a measurement is one file in the folder signals, see the README.
-# Raise the version whenever a value changes. Flags keep the version that raised them.
+# Raise the version whenever a value changes. A flag that somebody opened keeps the version that raised it.
+# The limits are starting values, still to be agreed with the programme SMEs. "Limit:" says why each one was chosen.
+rules:
+# Limit: 20 visits in 10 minutes leave 30 seconds for each one, the walk included.
 - id: R-RATE-01
   version: 3
   signal: worker_deliveries
@@ -17,18 +23,8 @@
   explanation: "{measured} deliveries were recorded in {window_minutes} minutes. The limit is {threshold}."
   innocent_reason: Records may have been entered together after the visits.
   enabled: true
-- id: R-AREA-01
-  version: 3
-  signal: area_distance
-  title: Most visits were far outside the worker's area
-  severity: high
-  params: {max_distance_m: 1000, accuracy_multiplier: 2}
-  when:
-    - {metric: share_outside_pct, op: GT, limit: 50}
-  explanation: "{measured}% of deliveries were far from the area centre. The limit is {threshold}%."
-  innocent_reason: The phone may have had a poor GPS signal.
-  enabled: false
 # A spot is a square of about 11 metres. Homes are counted, not children, so a big family counts once.
+# Limit: 20 homes do not fit into 11 metres, and over half of the day shows it is how this worker works and not one stop.
 - id: R-SPOT-01
   version: 2
   signal: worker_spots
@@ -52,6 +48,7 @@
 # Children whose age this worker changed at most minutes_before the dose, so that the app offers the medicine for the new age.
 # HCM keeps no old birth date. The child's earlier dose shows the age before: the new age does not fit it, even with tolerance_months to spare.
 # The ages of each medicine come from the project type, so a campaign without ages, such as bednets, gets no flags.
+# Limit: we allow 4 corrected ages a day. Only a change at most 10 minutes before the dose counts.
 - id: R-AGE-01
   version: 2
   signal: age_changes
@@ -67,6 +64,7 @@
 # A gap counts only when it is over a share of what was received and at least a number of packs.
 # A product that was never sent to the worker is flagged from the first pack they give out.
 # A product that is not given in whole packs, such as azithromycin in millilitres, is left out.
+# Limit: 5% and 10 packs leave room for a counting mistake.
 - id: R-LOAD-01
   version: 5
   signal: worker_stock
@@ -80,6 +78,7 @@
   explanation: "This worker gave out or returned {measured}% more of a product than they received. The limit is {threshold}%."
   innocent_reason: The worker may not have accepted an issue in the app yet, or it was recorded on another phone.
   enabled: true
+# Limit: 20% and 30 packs together keep small leftovers out. The worker has 7 days after the round to return them.
 - id: R-LOAD-02
   version: 4
   signal: leftover_stock
@@ -94,12 +93,12 @@
   enabled: true
 # Since version 3 of R-LOAD-01 and 2 of R-LOAD-02, a return counts only once the store confirmed it.
 # A shipment the receiver never confirmed in the app. Counts shipments, not doses, so it covers every product and campaign.
+# Limit: 3 days for stock handed to or by a worker, 7 days for transport between two stores.
 - id: R-LOAD-03
-  version: 2
+  version: 3
   signal: open_shipments
-  title: Medicine sent, but nobody confirmed it arrived
+  title: Stock sent, but nobody confirmed it arrived
   severity: medium
-  # A shipment to or from a worker may stay open for 3 days, one between two stores for 7.
   when:
     - {metric: days_open, op: GTE, limit: 3, subject: WORKER}
     - {metric: days_open, op: GTE, limit: 7, subject: AREA}
@@ -107,6 +106,7 @@
   innocent_reason: It arrived, but nobody confirmed it in the app.
   enabled: true
 # HCM's stock reconciliation saves what the records say and what was counted by hand. This flag is about the area's warehouse.
+# Limit: 10 packs and 5% leave room for a counting mistake, in a small store and in a big one.
 - id: R-COUNT-01
   version: 2
   signal: store_counts
@@ -118,17 +118,20 @@
   explanation: "The count in this warehouse differs by {measured} packs from the records, more than {difference_pct}% of them. Up to {threshold} packs are allowed."
   innocent_reason: A delivery or a return may not be recorded yet, or boxes were counted instead of packs.
   enabled: true
+# Working hours are 08:00 to 17:00. Every worker is measured against the same hours, in the campaign's own time zone.
+# Limit: we allow 4 a day, for a family that was not at home earlier.
 - id: R-HOURS-01
-  version: 3
+  version: 5
   signal: worker_deliveries
-  title: Home visits recorded at night
+  title: Visits recorded outside working hours
   severity: medium
-  params: {start_hour: 5, end_hour: 22}
+  params: {start_hour: 8, end_hour: 17}
   when:
     - {metric: deliveries_outside_hours, op: GT, limit: 4}
   explanation: "{measured} deliveries were recorded before {start_hour}:00 or after {end_hour}:00. The limit is {threshold}."
   innocent_reason: Extra hours may have been approved.
   enabled: true
+# Limit: one full day. On the real campaign day 90% of the records arrived on the day itself.
 - id: R-SYNC-01
   version: 4
   signal: worker_syncs
@@ -141,6 +144,7 @@
   explanation: "This worker's records were off the server for {measured} hours. The limit is {threshold}."
   innocent_reason: The area may have had no network, or the worker may have had a day off.
   enabled: true
+# Limit: one in five expected families without a visit. The 20% and the 5 days of a round are our assumption.
 - id: R-SKIP-01
   version: 5
   signal: area_coverage
@@ -163,6 +167,7 @@
 # In a DOTn campaign the worker returns for doses 2 and 3 of the same cycle, so there those visits would count too.
 # One flag for both workers, at the end of the day, with the day's total. It is on the worker who made the later record and names the others.
 # On the real campaign day that is 1,578 flags for 16,922 repeats.
+# Limit: 0, because no child should get the medicine twice. The severity is low, so these flags wait for the daily summary.
 - id: R-DUP-01
   version: 6
   signal: child_results
@@ -173,3 +178,52 @@
   explanation: "{measured} repeat(s) in one day: children with more than one result in the same cycle. Only one redose is allowed."
   innocent_reason: The earlier record may not have been on this worker's phone yet, or the other worker's record may be the wrong one.
   enabled: true
+
+# To look for something new, add an entry: no code is needed. It is a rule without version, severity and limit. "meaning" tells the campaign
+# manager and the AI what the number is. Only the signals worker_day and worker_deliveries can be used here, because they need nothing but
+# the deliveries. Use a new id, and never use an id again for something else.
+patterns:
+- id: R-DAY-01
+  signal: worker_deliveries
+  metric: deliveries
+  title: Unusually many deliveries in one day
+  meaning: deliveries by one worker in one day
+  explanation: "{measured} deliveries were recorded in one day. The limit is {threshold}."
+  innocent_reason: It may have been a busy fixed point, or a colleague's visits were entered too.
+- id: R-EVEN-01
+  signal: worker_day
+  metric: even_gaps_pct
+  title: Records made at very even intervals
+  meaning: percent of records that follow the one before after exactly the same number of seconds
+  explanation: "{measured}% of the records came at exactly the same interval. The limit is {threshold}%."
+  innocent_reason: The visits may have been written on paper and entered together afterwards.
+- id: R-LAST-01
+  signal: worker_day
+  metric: last_window_pct
+  params: {window_minutes: 60}
+  title: Most of the day's records made in the last hour
+  meaning: percent of a worker's records made in the last hour of their day
+  explanation: "{measured}% of the day's records were made in the last {window_minutes} minutes. The limit is {threshold}%."
+  innocent_reason: The phone may have been unusable earlier, so the visits were entered later.
+- id: R-SPAN-01
+  signal: worker_day
+  metric: hours_worked
+  title: Very long working day
+  meaning: hours between a worker's first and last record of the day
+  explanation: "There were {measured} hours between the first and the last record. The limit is {threshold}."
+  innocent_reason: Two workers may have shared one phone, or extra hours were agreed.
+- id: R-AREAS-01
+  signal: worker_day
+  metric: areas
+  title: Worked in many areas on one day
+  meaning: areas in which one worker recorded deliveries on one day
+  explanation: "Deliveries were recorded in {measured} areas on one day. The limit is {threshold}."
+  innocent_reason: The worker may have been asked to help other teams.
+- id: R-MINUTE-01
+  signal: worker_deliveries
+  metric: deliveries_in_window
+  params: {window_minutes: 1}
+  title: Many deliveries in the same minute
+  meaning: most deliveries by one worker within any one minute
+  explanation: "{measured} deliveries were recorded within {window_minutes} minute. The limit is {threshold}."
+  innocent_reason: Records may have been entered together after the visits.

@@ -10,11 +10,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.egov.fieldwatch.checks.Delivery;
 import org.egov.fieldwatch.checks.Finding;
+import org.egov.fieldwatch.checks.Rule;
 import org.egov.fieldwatch.checks.RuleBook;
 import org.egov.fieldwatch.checks.RuleVersion;
 import org.egov.fieldwatch.checks.RuleVersion.ProposedBy;
@@ -43,6 +47,7 @@ import org.springframework.test.web.servlet.ResultActions;
 class RuleApiTest {
     private static final String RATE = "R-RATE-01";
     private static final int VERSION = TestRules.real(RATE).version();
+    private static final Instant NOW = Instant.parse("2026-01-15T10:00:00Z");
 
     @DynamicPropertySource
     static void settings(DynamicPropertyRegistry registry) throws IOException {
@@ -91,6 +96,10 @@ class RuleApiTest {
         return call("/rule/v1/_update", "'Rule':{'id':'R-RATE-01','version':" + version + "},'workflow':{'action':'" + action + "','comments':'Agreed'}");
     }
 
+    private static Finding flag(Rule rule, String worker, int measured, int limit) {
+        return new Finding(rule, "c1", worker, "d1/b1/a1/", LocalDate.of(2026, 1, 15), BigDecimal.valueOf(measured), BigDecimal.valueOf(limit), NOW, Map.of());
+    }
+
     static void fails(ResultActions answer, int status, String code) throws Exception {
         answer.andExpect(status().is(status)).andExpect(jsonPath("$.Errors[0].code").value(code));
     }
@@ -107,7 +116,6 @@ class RuleApiTest {
                 .andExpect(jsonPath("$.Rules[0].tenantId").value("aa")).andExpect(jsonPath("$.Rules[0].proposedBy").value("PERSON"))
                 .andExpect(jsonPath("$.Rules[0].when[0].metric").value("deliveries_in_window")).andExpect(jsonPath("$.Rules[0].when[0].op").value("GT"))
                 .andExpect(jsonPath("$.Rules[0].params.window_minutes").value(10)).andExpect(jsonPath("$.Rules[0].auditDetails.createdBy").value("engine"));
-        call("/rule/v1/_search", "'Rule':{'id':['R-AREA-01']}").andExpect(jsonPath("$.Rules[0].status").value("PAUSED"));
     }
 
     @Test
@@ -127,6 +135,19 @@ class RuleApiTest {
                 .andExpect(jsonPath("$.Rules[*].status").value(contains("ACTIVE", "REPLACED")));
         store.seed(rules.rules()); // the next start of the engine
         assertThat(limitThatRuns()).isEqualTo(35);
+    }
+
+    @Test
+    void onlyAFlagThatNobodyOpenedFollowsANewVersion() {
+        Rule old = TestRules.real(RATE), stricter = TestRules.withLimit(old, "deliveries_in_window", 10).toBuilder().version(VERSION + 1).build();
+        for (String worker : List.of("W-1", "W-2")) findings.save(flag(old, worker, 25, 20), NOW);
+        db.sql("UPDATE flag SET status = 'IN_REVIEW' WHERE worker_ref = 'W-2'").update();
+        store.seed(List.of(stricter));
+        for (String worker : List.of("W-1", "W-2")) assertThat(findings.save(flag(stricter, worker, 26, 10), NOW)).isFalse();
+        assertThat(db.sql("SELECT concat_ws(' ', worker_ref, rule_version, measured, threshold) FROM flag ORDER BY 1").query(String.class).list())
+                .containsExactly("W-1 " + (VERSION + 1) + " 26 10", "W-2 " + VERSION + " 25 20");
+        findings.save(flag(old, "W-1", 25, 20), NOW); // an engine that still runs the old version
+        assertThat(db.sql("SELECT threshold FROM flag WHERE worker_ref = 'W-1'").query(Integer.class).single()).isEqualTo(10);
     }
 
     @Test
@@ -186,9 +207,9 @@ class RuleApiTest {
         fails(call("/rule/v1/_update", "'Rule':{'id':'R-RATE-01','version':" + VERSION + "},'workflow':{'action':'PAUSE'}"), 400, "MISSING_FIELD");
         fails(call("/rule/v1/_update", "'Rule':{'id':'R-RATE-01'},'workflow':{'action':'PAUSE','comments':'x'}"), 400, "MISSING_FIELD");
         fails(decide(VERSION, "DELETE"), 400, "INVALID_ENTITY");
-        call("/rule/v1/_search", "'Rule':{'id':['R-AREA-01']}").andExpect(jsonPath("$.Rules[0].status").value("PAUSED"));
-        int area = TestRules.real("R-AREA-01").version(); // its signal is planned, so it cannot run yet
-        fails(call("/rule/v1/_update", "'Rule':{'id':'R-AREA-01','version':" + area + "},'workflow':{'action':'ACTIVATE','comments':'x'}"), 400, "INVALID_RULE");
+        store.seed(List.of(TestRules.real(RATE).toBuilder().id("R-NEXT-01").version(1).signal("not_built_yet").enabled(false).build()));
+        call("/rule/v1/_search", "'Rule':{'id':['R-NEXT-01']}").andExpect(jsonPath("$.Rules[0].status").value("PAUSED"));
+        fails(call("/rule/v1/_update", "'Rule':{'id':'R-NEXT-01','version':1},'workflow':{'action':'ACTIVATE','comments':'x'}"), 400, "INVALID_RULE");
     }
 
     @Test

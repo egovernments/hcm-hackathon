@@ -8,14 +8,13 @@
 
 export const DISMISS_RULES = {
   "R-RATE-01": { check: "Visits recorded faster than a person can make them", measured: "deliveries in the time window", innocent: "Records may have been entered together after the visits." },
-  "R-AREA-01": { check: "Most deliveries were far from the assigned area", measured: "% of deliveries far from the area centre", innocent: "The phone may have had a poor GPS signal." },
   "R-SPOT-01": { check: "Many homes recorded without moving", measured: "% of the day's homes recorded at one spot", innocent: "The medicine may have been given at a fixed point such as a school, or families came together there." },
   "R-AGE-01": { check: "Ages changed just before the medicine was given", measured: "age changes", innocent: "The ages may have been wrong in an earlier round, and were corrected." },
   "R-LOAD-01": { check: "More stock given out than received", measured: "% more given out or returned than received", innocent: "A stock issue may not have been accepted in the app yet, or it was recorded on another phone." },
   "R-LOAD-02": { check: "Leftover stock not returned after the round", measured: "% of received stock neither given out nor returned", innocent: "The return may not be recorded yet, or the stock was kept for the next round as agreed." },
-  "R-LOAD-03": { check: "Medicine sent, but nobody confirmed it arrived", measured: "days since the stock was sent", innocent: "It arrived, but nobody confirmed it in the app." },
+  "R-LOAD-03": { check: "Stock sent, but nobody confirmed it arrived", measured: "days since the stock was sent", innocent: "It arrived, but nobody confirmed it in the app." },
   "R-COUNT-01": { check: "Stock on the shelf does not match the records", measured: "difference between count and records", innocent: "A delivery or a return may not be recorded yet, or boxes were counted instead of packs." },
-  "R-HOURS-01": { check: "Deliveries recorded at unusual hours", measured: "deliveries outside working hours", innocent: "Extra hours may have been approved." },
+  "R-HOURS-01": { check: "Visits recorded outside working hours", measured: "deliveries outside working hours", innocent: "Extra hours may have been approved." },
   "R-SYNC-01": { check: "Records reached the server late, or not at all", measured: "hours the records were off the server", innocent: "The area may have had no network, or it was a day off." },
   "R-SKIP-01": { check: "Families in this area may have been missed", measured: "% of the expected visits with no record", innocent: "The target may be out of date, or another team may be covering the area." },
   "R-DUP-01": { check: "The same medicine recorded twice for one beneficiary", measured: "repeats", innocent: "The earlier record may not have been on this phone yet, or a record was saved twice." },
