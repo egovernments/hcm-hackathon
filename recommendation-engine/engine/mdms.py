@@ -8,6 +8,7 @@ import urllib.parse
 import urllib.request
 
 CODE, DEFAULT = "HCM.NBA_RULES", "DEFAULT"
+PAGE = 100         # campaigns in one answer of HCM
 
 
 def post(url, body, headers=None):
@@ -34,10 +35,21 @@ class Mdms:
             return
         base, token = login(env, self.tenant)
         self.info |= {"authToken": token["access_token"], "userInfo": token.get("UserRequest")}
-        self.url = f"{base}/mdms-v2"
+        self.hcm, self.url = base, f"{base}/mdms-v2"
 
     def call(self, path, **body):
         return post(self.url + path, {"RequestInfo": self.info, **body})
+
+    def campaigns(self, **filters) -> list[dict]:
+        """The live campaigns of HCM. A local MDMS has no HCM behind it, so there are none."""
+        found = []
+        while not self.local:
+            page = post(f"{self.hcm}/project-factory/v1/project-type/search", {"RequestInfo": self.info, "CampaignDetails": {
+                "tenantId": self.tenant, "status": ["created"], "pagination": {"limit": PAGE, "offset": len(found)}, **filters}}).get("CampaignDetails") or []
+            found += page
+            if len(page) < PAGE:
+                break
+        return [c for c in found if c.get("isActive", True)]
 
     def may_write(self):
         """Stops here when this code may only read this MDMS. Also asked before a paid AI call whose result would have to be written."""

@@ -441,6 +441,10 @@ Sources, checked against the user's own messages on 2026-12-23: **BRIEF** = the 
 | 2026-12-23 | `recommendation-engine`: the second standard deviation decides whether a problem is considered. | USER |
 | 2026-12-23 | How: used only for the four rules about how a team works, together with the limit, and only with 30 teams or more. Not for coverage, children, doses and stock: on the real days it would have left out most facilities that ended below 80% coverage. | CLAUDE |
 | 2026-12-23 | The severity rulesets card works like the other cards of a campaign: after a save the page goes back to the campaign, and the button then says "Edit severity rulesets". | USER |
+| 2026-12-23 | Only `recommendation-engine` makes the lists. `insights-engine` is not used. | USER |
+| 2026-12-23 | `recommendation-engine` starts by itself every evening, as its own service (`engine.daily`), for every campaign that runs today. The Airflow job is not changed. | USER |
+| 2026-12-23 | A campaign without its own rules in MDMS uses the default rules of its type. | USER |
+| 2026-12-23 | How: HCM's campaign search says which campaigns run today; the lists are made at 17:30 and again at 17:50; the copy of the default rules is used only for the run and not saved. | CLAUDE |
 
 ### Where we differ from the brief, or may (found 2026-12-23, not decided)
 

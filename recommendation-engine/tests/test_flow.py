@@ -248,7 +248,7 @@ def test_the_job_learns_first_and_a_failed_learning_never_stops_the_list(pg, mon
     def learned(*a):
         now["rules"] = new
         return {"changed": 1}
-    monkeypatch.setattr(run.ruleset, "from_mdms", lambda campaign: now["rules"])
+    monkeypatch.setattr(run.campaigns, "rules", lambda campaign: (now["rules"], "mdms"))
     monkeypatch.setattr(run, "Mdms", lambda: None)
     monkeypatch.setattr(facts, "ClickHouse", lambda **k: None)
     monkeypatch.setattr(facts, "load", lambda *a: copy.deepcopy(HARD))
