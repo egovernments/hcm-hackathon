@@ -6,3 +6,6 @@ export const upNext = (sends: { active: boolean; status?: string | null; next?: 
   const on = sends.filter((s) => s.active); if (on.some((s) => s.status === "sending")) return " Being sent now.";
   const next = on.map((s) => s.next).filter((x): x is string => !!x).sort()[0]; return next ? ` Next: ${day(next)}.` : "";
 };
+/** A day for "Once, on a day" that can't be: typed by hand, a date field takes any. `last`: the last day the sharing service sends on, if it is known. */
+export const badDay = (date: string | undefined, first: string | undefined, last: string | undefined, day: (d: string) => string) =>
+  !date ? null : first && date < first ? `The first day you can choose is ${day(first)}.` : last && date > last ? `The last day you can choose is ${day(last)}. After that, this campaign's reports are no longer sent.` : null;

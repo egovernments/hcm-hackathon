@@ -111,6 +111,7 @@ fieldset { min-width: 0; padding: 0; border: 0; } fieldset > legend.dg-h3 { padd
 .calc { display: grid; gap: var(--space-1); padding: var(--space-3); background: var(--info-bg); border-radius: var(--radius-control); } .calc code { font-weight: 700; } .calc code, .why code { font-size: inherit; overflow-wrap: anywhere; }
 .how { margin: 0; padding-left: var(--space-5); display: grid; gap: var(--space-1); } .facts { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: var(--space-2) var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border); } .facts dt { color: var(--text-muted); } .facts small { display: block; } .facts dd > div + div { margin-top: var(--space-2); }
 .tb { display: inline-block; margin: 0 var(--space-1) var(--space-1) 0; padding: 0 var(--space-2); border: 1px solid var(--border-control); border-radius: 4px; background: var(--surface-2); }
+.asked > p, .asked > .facts { margin-top: var(--space-2) !important; } .asked > .facts { border: 0; padding-top: 0; } .asked dd { overflow-wrap: anywhere; }
 .watch { display: flex; gap: var(--space-2); padding: var(--space-3); background: var(--warn-bg); border-radius: var(--radius-control); } .watch > div { display: grid; gap: var(--space-2); } .also { display: grid; gap: var(--space-1); margin-top: var(--space-2) !important; } .also dt { font-weight: 700; } .also dd { margin-bottom: var(--space-2) !important; }
 
 @media (max-width: 1150px) {

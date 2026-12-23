@@ -4,6 +4,7 @@
 import { createRequire } from "node:module";
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { coverage, rangeOf, rangeText } from "../../services/share/ranges.mjs";
 const ROOT = join(import.meta.dirname, "../.."), YAML = createRequire(join(ROOT, "platform/access/package.json"))("yaml"), FILE = join(ROOT, "app/packs/campaign/pack.yaml");
 let pack = null;
 export function thePack() {
@@ -14,7 +15,6 @@ export function thePack() {
 const KIND = { kpi: "Figure", table: "Table", bar: "Bar chart", line: "Line chart", map: "Map", text: "Words" };
 const COUNTS = new Set(["performance", "facility_cycles", "lga_days", "tasks", "children", "area_households", "resources", "procedure_workers", "procedure_days"]); // all worked out from visits
 const low = (s) => (/^[A-Z][A-Z]/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1));
-const day = (d) => new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" }).format(new Date(d));
 const num = (v, f) => (v === null || v === undefined ? null : f === "percent" ? `${new Intl.NumberFormat("en-GB", { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(v * 100)}%` : new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 }).format(v));
 
 /** "(a / b) * (c / c)" -> "a / b". A part divided by itself only keeps the figure empty where there are no records. */
@@ -32,7 +32,11 @@ function tables(cat) {
   const known = new Set(["project_target", "stock_reconciliation_log"]); for (const e of cat.entities) { const m = /^([a-z][a-z0-9_]*)(?: \(with |$)/.exec(e.source?.postgres ?? ""); if (m) known.add(m[1]); }
   return (text) => [...new Set((text ?? "").match(/[a-z][a-z0-9_]*/g) ?? [])].filter((w) => known.has(w));
 }
+const dimName = (P, k) => (P.dimensions.get(k)?.label ?? k ?? "").replace("LGA or district", "District"); // as in the report
 const OPS = { eq: "is", neq: "isn't", in: "is one of", gt: "is over", gte: "is at least", lt: "is under", lte: "is at most", contains: "contains" };
+const filterWords = (P, f) => `${dimName(P, f.dimension)} ${OPS[f.op ?? "eq"] ?? f.op} ${[].concat(f.value).join(", ")}`, daysOf = (time, upTo) => rangeOf({ sections: [{ query: { kind: "value", time } }] }, upTo);
+/** The stored end isn't included, a reader's is: 1 September 00:00 is "to 31 August". */
+const dateWords = (r) => (r.from === r.to ? `Date is ${rangeText(r)}` : `Dates are ${rangeText(r)}`);
 
 /** What to ask the data service so that this part's calculation can be shown with its numbers. One question or none. */
 export function question(s, P = thePack()) {
@@ -42,7 +46,7 @@ export function question(s, P = thePack()) {
 export function explain(s, { cat, spec, answer, upTo, P = thePack() }) {
   const q = s.query ?? {}, out = { id: s.id, title: s.title, kind: KIND[s.show] ?? "Part", plain: "", formula: null, calculation: null, steps: [], sources: [], fields: [], filters: [], updated: upTo ?? null, watch: [], also: [] };
   if (!q.kind) return { ...out, plain: "Words written by people. There is no figure in this part." };
-  const M = new Map(cat.measures.map((m) => [m.key, m])), dim = (k) => (P.dimensions.get(k)?.label ?? k ?? "").replace("LGA or district", "District") /* as in the report */, mea = (k) => P.measures.get(k)?.label ?? M.get(k)?.label ?? k, c = M.get(q.measure), p = P.measures.get(q.measure);
+  const M = new Map(cat.measures.map((m) => [m.key, m])), dim = (k) => dimName(P, k), mea = (k) => P.measures.get(k)?.label ?? M.get(k)?.label ?? k, c = M.get(q.measure), p = P.measures.get(q.measure);
   const entity = q.entity ?? p?.entity ?? c?.entity, E = cat.entities.find((e) => e.key === entity), inPack = P.entities[entity];
   const each = q.dimension && low(dim(q.dimension));
   // What it says
@@ -71,11 +75,42 @@ export function explain(s, { cat, spec, answer, upTo, P = thePack() }) {
   // Where it is kept
   const T = tables(cat); for (const k of [...new Set([entity, ...(q.measures ?? []).map((x) => P.measures.get(x)?.entity)].filter(Boolean))]) { const e = cat.entities.find((x) => x.key === k); if (!e) continue; const text = e.source?.postgres ?? ""; out.sources.push({ label: e.label, tables: T(text), how: T(text).length === 1 && T(text)[0] === text ? null : text, here: P.entities[k]?.source ?? null }); }
   // What was left in and out
-  const seen = new Set(); for (const f of [...(spec.filters ?? []), ...(q.filters ?? [])]) { const v = [].concat(f.value).join(", "), t = `${dim(f.dimension)} ${OPS[f.op ?? "eq"] ?? f.op} ${v}`; if (!seen.has(t)) { seen.add(t); out.filters.push(t); } }
-  if (q.time?.from) out.filters.push(q.time.from === q.time.to ? `Date is ${day(q.time.from)}` : `Dates are ${day(q.time.from)} to ${day(q.time.to)}`);
+  const seen = new Set(); for (const f of [...(spec.filters ?? []), ...(q.filters ?? [])]) { const t = filterWords(P, f); if (!seen.has(t)) { seen.add(t); out.filters.push(t); } }
+  const chosen = daysOf(q.time, upTo); if (chosen) out.filters.push(dateWords(chosen));
   // What to watch out for: the part's own note, the pack's hint, and what the pack says about every count of visits
   const add = (t) => { if (t && !out.watch.includes(t) && t !== out.plain) out.watch.push(t); }; add(s.note); add(p?.hint); if (spec.range && !q.time) add(cat.rangeRules?.[s.overRange]?.plain && s.overRange === "none" ? "This part has no days, so the chosen dates don't change it." : null);
   if (COUNTS.has(entity)) add("Visits still on a phone that hasn't synced aren't counted.");
+  return out;
+}
+
+// ---- the question itself
+const EARLIER = "past_days"; // the made-up earlier campaign: its days aren't in the catalogue's periods
+/** Always a range: the days asked for, else those of the cycles or the campaign asked about. Null when the question has dates that can't be read. */
+function datesAsked(q, cat, entity) {
+  const filters = q.filters ?? [], is = (d) => filters.filter((f) => f.dimension === d), campaign = is("campaign").find((f) => (f.op ?? "eq") === "eq")?.value, mine = (cat.periods ?? []).filter((p) => p.campaign === campaign);
+  if (q.time) { const r = daysOf(q.time, mine.map((p) => p.to).sort().at(-1)); return r && rangeText(r); }
+  const c = entity === EARLIER ? {} : coverage({ filters }, { periods: mine, campaign }); if (!c.from) return "The whole campaign";
+  if (is("campaign_day").length || is("cycle").some((f) => !["eq", "in"].includes(f.op ?? "eq"))) return `${rangeText(c)}, less what the filters leave out`;
+  return `${rangeText(c)} (${c.what === "cycle" ? c.cycles.join(", ") : "the whole campaign"})`;
+}
+const LEVELS = ["state", "lga", "ward", "facility", "community"], TOLD = new Set(["kind", "entity", "measure", "measures", "dimension", "by", "grain", "filters", "time", "sort", "sortBy", "orderBy", "limit", "columns", "color", "label", "size", "compute"]);
+/**
+ * The question as it goes to the data service, in plain words: [{ label, value }]. `q` is what the sharing service made of it for this person (POST /scope),
+ * `area` the person's own place from there, "*" for everywhere. Null when a part of it has no words here, or the area isn't in it: then nothing is claimed.
+ */
+export function sent(q, { cat, area, P = thePack() }) {
+  if (!q?.kind || !area || Object.keys(q).some((k) => !TOLD.has(k)) || (q.compute && !q.compute.steps?.every((s) => s.op === "running_total"))) return null;
+  const mea = (k) => P.measures.get(k)?.label ?? cat.measures.find((m) => m.key === k)?.label ?? k, dim = (k) => dimName(P, k), any = (k) => (P.measures.has(k) ? mea(k) : dim(k)), some = (l) => [...new Set(l.filter(Boolean))].join(", "), E = cat.entities.find((e) => e.key === q.entity);
+  const mine = area === "*" ? [] : area.split("|").map((value, i) => ({ dimension: LEVELS[i], value })), own = (f) => (f.op ?? "eq") === "eq" && mine.some((m) => m.dimension === f.dimension && m.value === f.value), filters = q.filters ?? [];
+  if (!mine.every((m) => filters.some((f) => own(f) && f.dimension === m.dimension))) return null;
+  const dates = datesAsked(q, cat, q.entity ?? P.measures.get(q.measure)?.entity); if (!dates) return null;
+  const out = [], put = (label, value) => { if (value) out.push({ label, value }); };
+  put("Records", E?.label); put(q.kind === "rows" ? "Columns" : "Measures", q.kind === "rows" ? some((q.columns ?? []).map(dim)) : some([q.measure, ...(q.measures ?? [])].map((k) => k && mea(k)).concat(q.size && any(q.size))));
+  put("One dot for each", q.label && dim(q.label)); put("Colour", q.color && dim(q.color));
+  put("Grouping", some([q.dimension && dim(q.dimension), q.kind === "series" && `Each ${q.grain ?? "day"}`, q.by && dim(q.by)]) || (["value", "breakdown"].includes(q.kind) ? "None, one figure" : null));
+  put("Filters", [...new Set(filters.filter((f) => !own(f)).map((f) => filterWords(P, f)))].join("; ") || "None"); put("Dates", dates);
+  put("Area limit", mine.length ? `Only ${mine.map((m) => m.value).reverse().join(", ")}. It comes from the sign-in and can't be taken out` : "None. This sign-in covers the whole campaign");
+  const o = q.orderBy ?? (q.sort && { key: q.sortBy === "group" ? q.dimension : q.sortBy ?? q.measure, dir: q.sort }); put("Order", o?.key && `By ${low(any(o.key))}, ${o.dir === "asc" ? "lowest or first" : "highest or last"} at the top`); put("Adding up", q.compute && "Each value includes the ones before it"); put("At most", q.limit && `${num(q.limit)} rows`);
   return out;
 }
 

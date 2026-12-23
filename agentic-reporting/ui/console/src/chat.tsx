@@ -3,14 +3,15 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import * as chat from "../../app/src/chat/api.ts";
 import type { Check, Event, Proposal, Status } from "../../app/src/chat/api.ts";
 import type { Data, Refusal } from "../../app/src/types";
+import type { Filled, forChat } from "./fill.ts";
 import { post, stillMe, type Can, type Saved, type Section, type Spec } from "./net.ts";
 
 type Turn = { id: number; ask: string; events: Event[]; busy: boolean; problem?: string };
-type Fate = { state: "busy" | "accepted" | "dismissed" | "failed"; text?: string };
+type Fate = { state: "busy" | "accepted" | "undone" | "dismissed" | "failed"; text?: string; /** How many steps back there were once it was in: its own Undo shows only while it is the last. */ step?: number };
 const MARK: Record<string, string> = { corrected: "Corrected", unchecked: "Not checked", withheld: "Left out" };
 const WHY: Record<string, string> = { OFFLINE: "You seem to be offline.", CUT: "The connection broke, so this answer is not complete." };
 
-export function Chat({ can, spec, saved, campaign, part, checking, put }: { can: Can; spec: Spec; saved: Saved | null; campaign: string; part: Section | null; checking: boolean; put: (s: Spec) => void }) {
+export function Chat({ can, spec, saved, campaign, part, checking, put, setup, undo, step }: { can: Can; spec: Spec; saved: Saved | null; campaign: string; part: Section | null; checking: boolean; put: (s: Spec, f?: Filled) => void; setup: ReturnType<typeof forChat>; undo: (() => void) | null; step: number }) {
   const [st, setSt] = useState<Status | null>(null), [turns, setTurns] = useState<Turn[]>([]), [text, setText] = useState(""), [fate, setFate] = useState<Record<string, Fate>>({}), talk = useRef<string>(), stop = useRef<AbortController>(), log = useRef<HTMLDivElement>(null), busy = turns.at(-1)?.busy;
   const check = () => chat.getStatus().then(setSt, () => setSt({ on: false, message: "The AI chat can't be reached just now. Everything else works." }));
   useEffect(() => { check(); return () => stop.current?.abort(); }, []);
@@ -19,25 +20,25 @@ export function Chat({ can, spec, saved, campaign, part, checking, put }: { can:
     message = message.trim(); if (!message || busy || !(await stillMe())) return;
     const id = Date.now(), upd = (f: (t: Turn) => Turn) => setTurns((l) => l.map((t) => (t.id === id ? f(t) : t))), c = (stop.current = new AbortController());
     setText(""); setTurns((l) => [...l, { id, ask: message, events: [], busy: true }]);
-    const body = { conversation: talk.current, message, context: { screen: "report" as const, report: { ...(saved && { id: saved.id, version: saved.version }), spec }, part: part?.id, campaign, language: "en" } };
+    const body = { conversation: talk.current, message, context: { screen: "report" as const, report: { ...(saved && { id: saved.id, version: saved.version }), spec }, part: part?.id, campaign, language: "en", ...(!checking && { setup }) } };
     try { await chat.ask(body, c.signal, (e) => { if (e.type === "start") talk.current = e.conversation; upd((t) => ({ ...t, events: [...t.events, e] })); }); upd((t) => ({ ...t, busy: false })); }
     catch (e) { const x = e as chat.ChatError; if (x.code === "GONE") talk.current = undefined; upd((t) => ({ ...t, busy: false, problem: x.name === "AbortError" ? "Stopped." : x.message || WHY[x.code] || "That didn't work. Try again." })); }
   }
-  const accept = async (p: Proposal) => { setFate({ ...fate, [p.id]: { state: "busy" } }); try { const r = await chat.accept(p.id, spec); put({ ...r.spec, title: spec.title }); setFate((f) => ({ ...f, [p.id]: { state: "accepted" } })); } catch (e) { const x = e as chat.ChatError; setFate((f) => ({ ...f, [p.id]: { state: "failed", text: x.code === "CHANGED" ? "The report has changed since this was suggested. Ask again." : x.message || "That didn't work. Ask again." } })); } };
-  const starters = checking ? (part ? [`How is “${part.title}” worked out?`, `Which places stand out in “${part.title}”?`] : ["Which places are furthest from their target?", "What can I ask?"]) : part ? [`Remove “${part.title}”`, "Add refusals by ward to this report"] : ["Add refusals by ward to this report", "What can I ask?"];
+  const accept = async (p: Proposal) => { setFate({ ...fate, [p.id]: { state: "busy" } }); try { const r = await chat.accept(p.id, spec); put({ ...r.spec, title: spec.title }, (r as { setup?: Filled }).setup); setFate((f) => ({ ...f, [p.id]: { state: "accepted", step: Math.min(step, 30) + 1 } })); } catch (e) { const x = e as chat.ChatError; setFate((f) => ({ ...f, [p.id]: { state: "failed", text: x.code === "CHANGED" ? "The report has changed since this was suggested. Ask again." : x.message || "That didn't work. Ask again." } })); } };
+  const starters = checking ? (part ? [`How is “${part.title}” worked out?`, `Which places stand out in “${part.title}”?`] : ["Which places are furthest from their target?", "What can I ask?"]) : part ? [`Remove “${part.title}”`, "Add refusals by ward to this report"] : ["Every week, with the lowest wards", "Add refusals by ward to this report", "What can I ask?"];
   return <section class="dg-card chat" aria-label="Ask for a change"><div class="dg-row"><h2 class="dg-h3">{checking ? "Ask about it" : "Ask for a change"}</h2>{st?.standIn && <span class="dg-tag" data-kind="warning">Stand-in, not AI</span>}</div>
     {!st ? <p class="q">Checking the chat</p> : !st.on ? <><p class="q">{st.message ?? "AI chat isn't switched on yet."}</p><button class="dg-btn dg-btn-small l" onClick={() => { setSt(null); check(); }}>Check Again</button></> : <>
       {st.standIn && !turns.length && <p class="q hint">Its answers are written in advance. It does change the report, once you accept.</p>}
-      {!st.standIn && !turns.length && <p class="q hint">This is AI and can be wrong. Nothing in the report changes until you accept it.</p>}
-      {turns.length > 0 && <div class="log" ref={log} tabIndex={0} role="log" aria-label="Chat">{turns.map((t) => <TurnView key={t.id} can={can} t={t} fate={fate} accept={accept} dismiss={(p) => { chat.dismiss(p.id); setFate({ ...fate, [p.id]: { state: "dismissed" } }); }} ask={ask} />)}</div>}
+      {!st.standIn && !turns.length && <p class="q hint">This is AI and can be wrong. Nothing changes until you accept it, and only you save and send.{!checking && " It can fill in the sections, who gets the report, when and as what. Partners and people by name you choose yourself."}</p>}
+      {turns.length > 0 && <div class="log" ref={log} tabIndex={0} role="log" aria-label="Chat">{turns.map((t) => <TurnView key={t.id} can={can} t={t} fate={fate} step={step} undo={undo && ((p) => { undo(); setFate({ ...fate, [p.id]: { state: "undone" } }); })} accept={accept} dismiss={(p) => { chat.dismiss(p.id); setFate({ ...fate, [p.id]: { state: "dismissed" } }); }} ask={ask} />)}</div>}
       {(!turns.length || (checking && !busy)) && <div class="tries row">{starters.map((s) => <button class="try" onClick={() => ask(s)}>{s}</button>)}</div>}
       {part && <p class="q hint">About: {part.title}</p>}
-      <form class="ask" onSubmit={(e) => { e.preventDefault(); ask(text); }}><textarea class="dg-input" rows={1} maxLength={2000} aria-label={checking ? "What do you want to know?" : "What should change?"} placeholder={checking ? (part ? `Ask about “${part.title}”` : "Ask about anything in the report") : "Such as: add stock by facility"} value={text} onInput={(e) => setText(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask(text); } }} />
+      <form class="ask" onSubmit={(e) => { e.preventDefault(); ask(text); }}><textarea class="dg-input" rows={1} maxLength={2000} aria-label={checking ? "What do you want to know?" : "What should change?"} placeholder={checking ? (part ? `Ask about “${part.title}”` : "Ask about anything in the report") : "Such as: every week, with the lowest wards"} value={text} onInput={(e) => setText(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask(text); } }} />
         {busy ? <button type="button" class="dg-btn dg-btn-small" onClick={() => { if (talk.current) chat.stopTalk(talk.current); stop.current?.abort(); }}>Stop</button> : <button class="dg-btn dg-btn-small" disabled={!text.trim()}>Ask</button>}</form></>}
   </section>;
 }
 
-function TurnView({ can, t, fate, accept, dismiss, ask }: { can: Can; t: Turn; fate: Record<string, Fate>; accept: (p: Proposal) => void; dismiss: (p: Proposal) => void; ask: (s: string) => void }) {
+function TurnView({ can, t, fate, step, undo, accept, dismiss, ask }: { can: Can; step: number; undo: ((p: Proposal) => void) | null; t: Turn; fate: Record<string, Fate>; accept: (p: Proposal) => void; dismiss: (p: Proposal) => void; ask: (s: string) => void }) {
   const last = t.events.at(-1), line = t.busy ? (last?.type === "working" ? last.text : "Working on it") : "";
   return <><p class="say me">{t.ask}</p>{t.events.map((e) => {
     if (e.type === "text") return <p class="say"><Words text={e.text} />{e.check && <Mark c={e.check} />}</p>;
@@ -49,7 +50,7 @@ function TurnView({ can, t, fate, accept, dismiss, ask }: { can: Can; t: Turn; f
     const f = fate[e.id];
     if (e.kind === "new") return <NewType key={e.id} p={e} asked={t.ask} may={can.newType} gone={f?.state === "dismissed"} dismiss={() => dismiss(e)} />;
     return <div class="say card"><b>Suggested change</b><ul>{e.changes.map((c) => <li>{c.text}{c.check && <Mark c={c.check} />}</li>)}</ul>{!!e.left?.length && <p class="q">Could not do: {e.left.join(" ")}</p>}
-      {f?.state === "accepted" ? <p class="q">Done. It is not saved yet.</p> : f?.state === "dismissed" ? <p class="q">Dismissed. The report has not changed.</p> : <>{f?.text && <p class="bad">{f.text}</p>}{f?.state !== "failed" && <div class="dg-row"><button class="dg-btn dg-btn-small" disabled={f?.state === "busy"} onClick={() => accept(e)}>Accept</button><button class="dg-btn dg-btn-text dg-btn-small" onClick={() => dismiss(e)}>Dismiss</button></div>}</>}</div>;
+      {f?.state === "accepted" ? <p class="q">{undo && f.step === step ? <>Done. It is not saved yet. <button class="dg-btn dg-btn-text dg-btn-small" onClick={() => undo(e)}>Undo</button></> : "This was put in. Look at the page for how it is now."}</p> : f?.state === "undone" ? <p class="q">Undone. The report is as it was before this change.</p> : f?.state === "dismissed" ? <p class="q">Dismissed. The report has not changed.</p> : <>{f?.text && <p class="bad">{f.text}</p>}{f?.state !== "failed" && <div class="dg-row"><button class="dg-btn dg-btn-small" disabled={f?.state === "busy"} onClick={() => accept(e)}>Accept</button><button class="dg-btn dg-btn-text dg-btn-small" onClick={() => dismiss(e)}>Dismiss</button></div>}</>}</div>;
   })}{line && <p class="q" role="status">{line}</p>}{t.problem && <p class="say bad">{t.problem}</p>}</>;
 }
 /** A whole new report becomes a report type of the person's own. Nothing is made before they press the button; the open report stays as it is. */

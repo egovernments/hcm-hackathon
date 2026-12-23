@@ -23,7 +23,7 @@ import { load } from "../../platform/identity/lib/node/index.mjs";
 import { loadPolicy, roleRules } from "../../platform/access/lib/policy.mjs";
 import { lastDays as endingOn, withRange } from "../../services/share/ranges.mjs";
 import { chat } from "../app/server/chat.mjs";
-import { explain, marks, question } from "./explain.mjs";
+import { explain, marks, question, sent } from "./explain.mjs";
 import { isOpen, quiet, quietRights } from "./quiet.mjs"; // setting up without seeing figures
 import { asPrinted, below } from "./places.mjs";
 import { NotThis, basis, placeOf, rowsBehind } from "./rows.mjs";
@@ -181,7 +181,7 @@ async function saveCopy(req, me, b) {
   if (!r) {
     const u = await share(req, `/templates/${encodeURIComponent(b.type)}/use`, { method: "POST", body: { values: filled(b.campaign, me), title: spec.title, save: true } });
     r = { id: u.report.id, version: u.report.version }; if (!b.changed && !Number(b.last)) return r;
-  } else if (!b.changed) return r;
+  } else if (!b.changed) { await share(req, `/reports/${encodeURIComponent(r.id)}`); return r; } // the sharing service says 404 if it is not theirs to see
   const { report } = await share(req, `/reports/${encodeURIComponent(r.id)}`, { method: "PUT", body: { spec, baseVersion: r.version, note: "Changed in report setup" } });
   return { id: report.id, version: report.version };
 }
@@ -247,8 +247,15 @@ async function once(req) {
 /** The figures for the calculations are asked as the person, through the reports app, so nobody sees more here than in the report itself. */
 async function explained(req) {
   const b = await body(req), { me } = await share(req, "/me"); if (!Array.isArray(b.spec?.sections)) throw new No(422, "EMPTY", "There is nothing to explain yet."); const spec = dated(b.spec, b.spec.audience === "partner" ? null : pickedRange(b.dates)), closed = b.spec.audience === "partner" || rights(me).partnerOnly /* a partner version shows a share, perhaps not the counts behind it */, l = closed ? spec.sections : await asPrinted(spec, (q) => figures(req, q)), ask = closed ? [] : l.map((s) => [s.id, question(s)]).filter(([, q]) => q), got = {};
+  const asking = closed ? {} : narrowed(req, { ...spec, sections: l }, me); // beside the figures, so nobody waits longer for it
   (await figures(req, ask.map(([, q]) => q))).forEach((a, i) => { got[ask[i][0]] = a; }); // without figures there are still the formula and the sources
-  return { at: closed ? null : placeOf(me), parts: l.map((s) => ({ ...explain(s, { cat: catalogue(), spec, answer: got[s.id], upTo: null }), rows: !closed && !!basis(s, spec, me) })) };
+  const asked = await asking;
+  return { at: closed ? null : placeOf(me), parts: l.map((s) => ({ ...explain(s, { cat: catalogue(), spec, answer: got[s.id], upTo: null }), ...(asked[s.id] && { asked: asked[s.id] }), rows: !closed && !!basis(s, spec, me) })) };
+}
+/** The question of each part, by its id, as the sharing service narrows it for this person. A part they may not have is missing there, so it is here. Never for partners; without an answer within 5 seconds there is none, and the rest is shown all the same. */
+async function narrowed(req, spec, me) {
+  let timer; const late = new Promise((_, no) => { timer = setTimeout(no, 5000, new Error("late")); });
+  try { const { spec: s } = await Promise.race([share(req, "/scope", { method: "POST", body: { spec } }), late]); return Object.fromEntries(s.sections.filter((x) => x.id).map((x) => [x.id, sent(x.query, { cat: catalogue(), area: me.area?.code })])); } catch { return {}; } finally { clearTimeout(timer); }
 }
 /** The answers to these questions, asked as the person, in their order; undefined where there is none. */
 async function figures(req, queries) {

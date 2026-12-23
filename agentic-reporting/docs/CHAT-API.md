@@ -90,6 +90,12 @@ A proposal never changes the report by itself, and accepting saves nothing:
 - `apply` chooses the button. `accept`: **Accept**. `editor` (a reading page, and the person may change the report): **Open in the editor**, and accept it there. `copy` (they may not change it): **Make my own copy**, which is `accept` with `"as": "copy"`.
 - A proposal belongs to the person and lasts two hours. `409 CHANGED` means the report on the screen is no longer the one it, or the undo, was made for: offer to ask again.
 
+### Filling in the setup
+
+Report setup also sends `context.setup`: what is chosen now (`when`, `last`, `formats`, `to`) and, under `choices`, what this person may choose. Of people chosen by name it holds only their number (`others`), and partners are never among the choices.
+
+If a suggestion touches these fields, accepting it returns `setup` beside `spec`, with any of `when`, `last`, `to` and `formats`. The page puts them into its form like clicks. People chosen by name stay, and nothing is saved or sent. The shapes are in `ui/console/src/fill.ts`.
+
 ## Actions
 
 The assistant prepares an action; **only the person's click runs it**. The card is `{ "type": "confirm", "n", "id": "x_…", "action", "title", "lines": [], "button", "sends", "expires" }`. Show every line: they come from the server, not from the model. `sends: true` means it reaches other people. An action runs once (a second click returns the first result with `again: true`) and expires after 15 minutes.

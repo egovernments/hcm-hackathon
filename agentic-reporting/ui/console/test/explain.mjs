@@ -35,4 +35,12 @@ for (const type of ["t_daily-progress", "t_stock-ledger"]) { const { s } = await
 const { s, l } = await parts("partner", "t_partner-summary"); assert.ok(l.length); assert.ok(l.every((p) => !p.calculation), "partners get no counts here");
 const theirs = await ok(B, "national", "/api/explain", { spec: { ...s.spec, audience: "partner" }, dates: null }); assert.ok(theirs.parts.every((p) => !p.calculation));
 assert.equal((await at(B, null, "/api/explain", { spec: s.spec })).status, 401);
+// The question sent to the data service: with each person's own area limit, for nobody who may not see the figure, and not even in the answer.
+const limit = (p) => p.asked?.find((a) => a.label === "Area limit")?.value ?? "", figs = (who) => all[`${who} t_campaign-review`].filter((p) => p.kind !== "Words");
+assert.ok(figs("national").every((p) => /^None/.test(limit(p)))); assert.ok(figs("district").every((p) => /^Only Belepim, Zemebodor/.test(limit(p))), "a district's question holds its own area"); assert.ok(!JSON.stringify(figs("district").map((p) => p.asked)).includes("Kelodor"));
+const dates = (l) => l.filter((p) => p.asked).map((p) => p.asked.find((a) => a.label === "Dates").value), picked = (await ok(B, "district", "/api/explain", { spec: (await ok(B, "district", "/api/setup?type=t_campaign-review")).spec, dates: { from: "2026-08-27", to: "2026-08-30" } })).parts;
+for (const d of dates([...figs("national"), ...figs("district")])) assert.match(d, /\d{4} \(.+\)$/, "without chosen dates: the range, and what it is");
+assert.ok(dates(picked).includes("27 to 30 August 2026")); for (const d of dates(picked)) assert.match(d, /30 August 2026$|\)$/, "chosen dates end on the day chosen; a figure known only by cycle names its cycle");
+for (const x of [l, theirs.parts]) assert.ok(!JSON.stringify(x).includes('"asked"'), "partners and partner versions get no question");
+const a0 = await ok(B, "admin", "/api/setup?type=t_campaign-review"), a1 = await ok(B, "admin", "/api/explain", { spec: a0.spec, dates: null }); assert.ok(a1.parts.length && !JSON.stringify(a1).includes('"asked"'), "nor does somebody who sets up without seeing figures");
 console.log(`${seen} calculations give their figure; national ${first("national")}, district ${first("district")}; partners get none\nall passed`);

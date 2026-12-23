@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import "../../shared/drill.js";
 import { post, type Dates, type Spec } from "./net.ts";
 
-export type Part = { id: string; title: string; kind: string; plain: string; formula: string | null; calculation: { of: string | null; words: string; numbers: string } | null; steps: string[]; sources: { label: string; tables: string[]; how: string | null; here: string | null }[]; fields: string[]; filters: string[]; watch: string[]; also: { label: string; formula: string }[]; rows?: boolean };
+export type Part = { id: string; title: string; kind: string; plain: string; formula: string | null; calculation: { of: string | null; words: string; numbers: string } | null; steps: string[]; sources: { label: string; tables: string[]; how: string | null; here: string | null }[]; fields: string[]; filters: string[]; watch: string[]; also: { label: string; formula: string }[]; asked?: { label: string; value: string }[]; rows?: boolean };
 type Drill = HTMLElement & { ask: (step: unknown) => Promise<unknown>; open: (at: string[], view?: string) => Promise<void> };
 /** Asked when the tab is first opened, and again when the report or its dates change. */
 export function useParts(spec: Spec, dates: Dates | null, on: boolean) {
@@ -36,6 +36,7 @@ export function Why({ parts, at, spec, dates, e, again, sel, order, upTo, close 
         {p.steps.length > 0 && <><h4>How it is worked out</h4><ol class="how">{p.steps.map((s) => <li>{s}</li>)}</ol></>}
         {p.sources.length > 0 && <dl class="facts"><dt>Source</dt><dd>{p.sources.map((s) => <div>{s.tables.length ? <>{s.tables.map((t) => <code class="tb">{t}</code>)}<small>{s.label}: DIGIT tables{s.how?.includes("our view") ? ", put together in a view of ours" : s.how && !s.tables.includes(s.how) ? `. ${s.how[0]!.toUpperCase()}${s.how.slice(1)}` : ""}</small></> : <small>{s.label}: {s.how}</small>}{s.here && <small>In this demo: <code>{s.here}</code></small>}</div>)}</dd>
           <dt>Fields</dt><dd>{p.fields.join(", ")}</dd><dt>Filters</dt><dd>{p.filters.length ? p.filters.join("; ") : "None"}</dd>{upTo && <><dt>Data up to</dt><dd>{upTo}</dd></>}</dl>}
+        {p.asked && <details class="asked"><summary>The question sent to the data service</summary><p>In plain words, with your area limit. This isn't SQL: the data service writes that itself.</p><dl class="facts">{p.asked.map((a) => <><dt>{a.label}</dt><dd>{a.value}</dd></>)}</dl></details>}
         {p.watch.length > 0 && <div class="watch"><span class="dg-i" data-i="warning" aria-hidden="true" /><div>{p.watch.map((w) => <p>{w}</p>)}</div></div>}
         {p.also.length > 0 && <details><summary>The other {p.also.length} {p.also.length === 1 ? "column" : "columns"} in this part</summary><dl class="also">{p.also.map((a) => <><dt>{a.label}</dt><dd>{a.formula}</dd></>)}</dl></details>}</>}
   </section>;
