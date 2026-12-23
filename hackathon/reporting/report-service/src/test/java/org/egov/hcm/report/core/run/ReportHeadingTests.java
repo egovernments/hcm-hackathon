@@ -20,6 +20,12 @@ class ReportHeadingTests {
     }
 
     @Test
+    void anAreaTypeWithoutWordingReadsAsWords() {
+        assertThat(RunExecutor.areaHeading(Map.of(), "ADMINISTRATIVE_POST")).isEqualTo("Administrative post");
+        assertThat(RunExecutor.areaHeading(Map.of("LOCALITY", "Locality name"), "LOCALITY")).isEqualTo("Locality name");
+    }
+
+    @Test
     void anAreaCodeIsLeftAsItIs() {
         assertThat(RunExecutor.label(Map.of(), "BND_DISTRICT_A1")).isEqualTo("BND_DISTRICT_A1");
     }
