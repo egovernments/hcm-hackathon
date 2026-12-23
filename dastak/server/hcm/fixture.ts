@@ -239,6 +239,7 @@ export class FixtureHcmClient implements HcmClient {
           ? { ...FIXTURE_HOUSEHOLD }
           : null,
       individuals: [],
+      members: [],
       beneficiaries: [],
       tasks: [],
       referrals: [],

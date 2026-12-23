@@ -151,10 +151,22 @@ order the writes happen in. So the same child always lands in the same place,
 whether it is the only one at the door or the third of four, and whether the
 first attempt died before or after the beneficiary.
 
-`DUPLICATE_ENTITY` is read as **success**, not as an error. A transient
-failure (timeout, 5xx, `Failed to obtain JDBC Connection`) is retried once —
-safe only because the ids are deterministic: a write we gave up on still
-lands, so the retry meets its own record.
+**A resend looks before it writes.** `writeVisit` and `writeSkip` first call
+`findVisit`, which searches every reference the visit could hold (household,
+individuals, members, beneficiaries, tasks, referrals). A record already
+there is used as it is, with its real id, and the write continues from the
+first record not yet saved. This is needed because the household service
+does not answer a second create with `DUPLICATE_ENTITY`: it answers
+`HTTP 400 An unhandled exception occurred on the server`, which used to stop
+every resend at the household.
+
+If a create still fails, the plan looks once more before giving up: a write
+we abandoned may have landed since. If the first lookup itself fails, every
+step is sent as before, and the receipt says so in `notes`.
+
+`DUPLICATE_ENTITY` is still read as **success**. A transient failure
+(timeout, 5xx, `Failed to obtain JDBC Connection`) is retried once, if the
+deadline below leaves time for it.
 
 ## What the sandbox does that the models do not predict
 
