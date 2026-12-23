@@ -4,8 +4,8 @@ Run: ``uv run uvicorn app.api.main:app --reload`` (needs the database: ``docker 
 ``uv run alembic upgrade head``). Docs at http://localhost:8000/docs.
 
 Startup fails fast, with the fix in the message, when the database URL is missing, the database is
-unreachable or not migrated, the WorldPop file can't be used, or a template file changed without a new
-version. Then the template files are loaded into ``campaign_template`` (Ch 1).
+unreachable or not migrated, the WorldPop or buildings file can't be used, or a template file changed
+without a new version. Then the template files are loaded into ``campaign_template`` (Ch 1).
 """
 
 from __future__ import annotations
@@ -23,12 +23,12 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.adapters.db.migrate import ensure_schema_current
 from app.adapters.db.session import make_session_factory, transaction
-from app.adapters.geo import PopulationGrid, build_population_grid
+from app.adapters.geo import PopulationGrid, RoofSource, build_population_grid, build_roof_source
 from app.adapters.hcm.boundary import BoundarySource, HcmBoundarySource, HcmResponseError
 from app.adapters.llm import LLMProvider, build_llm
 from app.adapters.storage import FileStore, LocalFileStore
 from app.api.routes import boundaries as boundaries_routes
-from app.api.routes import final, hcm_export, mapping, microplans, outside_data, plan, uploads
+from app.api.routes import buildings, final, hcm_export, mapping, microplans, outside_data, plan, uploads
 from app.core.config import ConfigurationError, get_settings
 from app.core.errors import ConflictError, DomainError, InvalidInputError, NotFoundError, TooLargeError
 from app.services.templates.sync import sync_templates
@@ -64,7 +64,9 @@ def create_app(
     boundaries: BoundarySource | None = None,
     file_store: FileStore | None = None,
     llm: LLMProvider | None = None,
+    *,
     population_grid: PopulationGrid | None = None,
+    roofs: RoofSource | None = None,
 ) -> FastAPI:
     """Tests pass their own session factory (test database), boundary tree, temporary store and fake AI.
 
@@ -77,6 +79,8 @@ def create_app(
             app.state.session_factory = make_session_factory()
         if app.state.population_grid is None:
             app.state.population_grid = build_population_grid(settings)
+        if app.state.roofs is None:
+            app.state.roofs = build_roof_source(settings)
         _prepare_database(app.state.session_factory)
         yield
 
@@ -93,6 +97,7 @@ def create_app(
     app.state.file_store = file_store or LocalFileStore(settings.storage_dir)
     app.state.llm = llm or build_llm()
     app.state.population_grid = population_grid
+    app.state.roofs = roofs
 
     @app.exception_handler(DomainError)
     async def domain_error(_: Request, exc: DomainError) -> JSONResponse:
@@ -122,6 +127,7 @@ def create_app(
     app.include_router(boundaries_routes.router)
     app.include_router(plan.router)
     app.include_router(outside_data.router)
+    app.include_router(buildings.router)
     app.include_router(final.router)
     app.include_router(hcm_export.router)
     return app

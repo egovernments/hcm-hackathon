@@ -7,6 +7,7 @@ L3: ``boundary_match`` (Ch 6).
 L4: ``location`` (Ch 7), ``location_value`` (Ch 8), ``plan_assumption`` (Ch 9).
 L5: ``integrity_check``, ``microplan_output`` (Ch 13).
 L6: ``reference_dataset``, ``reference_point``, ``reference_value`` (Ch 10).
+L7: ``boundary_shape``, ``building`` (Ch 10).
 Later layers add their own tables in their own migration.
 """
 
@@ -68,9 +69,11 @@ class ReferenceSource(StrEnum):
 
     GOLDEN_SET = "hcm_golden_set"
     WORLDPOP = "worldpop"
+    BOUNDARY_SHAPES = "boundary_shapes"
+    BUILDINGS = "google_open_buildings"  # the user switches it on
 
 
-DEFAULT_REFERENCE_SOURCES = [source.value for source in ReferenceSource]
+DEFAULT_REFERENCE_SOURCES = [ReferenceSource.GOLDEN_SET.value, ReferenceSource.WORLDPOP.value]
 
 
 class Microplan(Base):
@@ -551,6 +554,57 @@ class ReferenceValue(Base):
     # The middle of its households.
     point: Mapped[Any | None] = mapped_column(Geometry("POINT", srid=4326, spatial_index=False))
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class BoundaryShape(Base):
+    """The outline of one HCM boundary, from a file: HCM itself usually has none."""
+
+    __tablename__ = "boundary_shape"
+    __table_args__ = (
+        UniqueConstraint("reference_dataset_id", "boundary_code"),
+        CheckConstraint("(path IS NULL) = (boundary_type IS NULL)", name="type_when_in_plan"),
+    )
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True, default=lambda: row_id("bs"))
+    reference_dataset_id: Mapped[str] = mapped_column(ForeignKey("reference_dataset.id", ondelete="CASCADE"))
+    boundary_code: Mapped[str] = mapped_column(Text)
+    boundary_name: Mapped[str] = mapped_column(Text)  # HCM's name; outside the plan: the code
+    boundary_type: Mapped[str | None] = mapped_column(Text)
+    # HCM boundary type -> code, from the area of the plan down to this one. Empty: outside the plan.
+    path: Mapped[dict[str, Any] | None]
+    shape: Mapped[Any] = mapped_column(Geometry("MULTIPOLYGON", srid=4326))
+
+
+class BuildingStatus(StrEnum):
+    """What a building means for the plan. Every building has exactly one."""
+
+    COVERED = "covered"  # in a village of the plan, with its site in reach
+    TOO_FAR = "too_far"  # in a village of the plan, but its site is out of reach
+    SITE_UNKNOWN = "site_unknown"  # in a village of the plan; nobody has said where its site is
+    NOT_IN_PLAN = "not_in_plan"  # in a village that HCM has and the plan does not
+    OUTSIDE_PLAN = "outside_plan"  # in a boundary that is not of this plan
+    GAP = "gap"  # nobody's
+    OWNER_UNKNOWN = "owner_unknown"  # nobody's, but too few villages have a position to call it a gap
+
+
+class Building(Base):
+    """One roof in the area of the plan. No people, no names."""
+
+    __tablename__ = "building"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    reference_dataset_id: Mapped[str] = mapped_column(
+        ForeignKey("reference_dataset.id", ondelete="CASCADE"), index=True
+    )
+    point: Mapped[Any] = mapped_column(Geometry("POINT", srid=4326))
+    area_m2: Mapped[float] = mapped_column(Numeric(asdecimal=False))
+    confidence: Mapped[float] = mapped_column(Numeric(4, 3, asdecimal=False))
+    shape_code: Mapped[str | None] = mapped_column(Text)  # the boundary whose outline it is in, if any
+    # Worked out again after every change to the plan.
+    status: Mapped[BuildingStatus] = mapped_column(text_enum(BuildingStatus, "status"))
+    location_id: Mapped[str | None] = mapped_column(  # its village, if the plan has it
+        ForeignKey("location.id", ondelete="SET NULL"), index=True
+    )
 
 
 # ---------------------------------------------------------------- Ch 11

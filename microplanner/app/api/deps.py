@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.adapters.db.models import Microplan
 from app.adapters.db.session import transaction
-from app.adapters.geo import PopulationGrid
+from app.adapters.geo import PopulationGrid, RoofSource
 from app.adapters.hcm.boundary import BoundarySource
 from app.adapters.llm import LLMProvider
 from app.adapters.storage import FileStore
@@ -38,6 +38,11 @@ def get_boundaries(request: Request) -> BoundarySource:
 def get_population_grid(request: Request) -> PopulationGrid | None:
     grid: PopulationGrid | None = request.app.state.population_grid
     return grid
+
+
+def get_roofs(request: Request) -> RoofSource | None:
+    roofs: RoofSource | None = request.app.state.roofs
+    return roofs
 
 
 def get_file_store(request: Request) -> FileStore:
@@ -100,6 +105,7 @@ def get_boundary_tools(request: Request) -> BoundaryTools:
 TenantPlan = Annotated[Microplan, Depends(tenant_plan)]
 Boundaries = Annotated[BoundarySource, Depends(get_boundaries)]
 Grid = Annotated[PopulationGrid | None, Depends(get_population_grid)]
+Roofs = Annotated[RoofSource | None, Depends(get_roofs)]
 Files = Annotated[FileStore, Depends(get_file_store)]
 TenantPlanId = Annotated[str, Depends(tenant_plan_id)]
 Tools = Annotated[MappingTools, Depends(get_mapping_tools)]

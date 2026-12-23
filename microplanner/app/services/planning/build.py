@@ -31,6 +31,7 @@ from app.core.errors import ConflictError
 from app.domain.actor import Actor
 from app.services.boundary_matching.names import HEALTH_AREA
 from app.services.boundary_matching.queries import matches_in_use, places_view
+from app.services.buildings.load import refresh_buildings
 from app.services.calculation.numbers import Values, new_value
 from app.services.history.change_log import record
 from app.services.integrity.source import load_source
@@ -94,7 +95,9 @@ def build_plan(session: Session, microplan_id: str, actor: Actor, *, outside: Ou
     )
     check_tree(session, plan.id, tree)
     report_subtotals(session, plan.id, load_source(session, plan.id))
-    refresh_values(session, plan, outside or Outside())
+    outside = outside or Outside()
+    refresh_values(session, plan, outside)
+    refresh_buildings(session, plan, outside.roofs)
     check_numbers(session, plan.id, fields, rates)
     report_lost_numbers(session, plan.id, lost)
     report_lost_changes(session, plan.id, _lost_changes(tree, known, before))

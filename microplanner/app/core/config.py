@@ -88,6 +88,11 @@ class Settings(BaseSettings):
     buildings_min_area_m2: float = Field(default=10, ge=0)  # a smaller roof is a kiosk or a latrine
     buildings_min_confidence: float = Field(default=0.7, ge=0, le=1)  # how sure Google is that it is a roof
     max_buildings: int = Field(default=300_000, gt=0)  # in the area of one plan
+    # Without an outline a building belongs to the nearest village, if that is not further than this.
+    village_radius_km: float = Field(default=2, gt=0, le=20)
+    # First values of two rates; the user changes them per plan.
+    site_reach_km: float = Field(default=3, gt=0, le=100)
+    people_per_building: float = Field(default=4, gt=0, le=100)
 
     # --- Paths to bundled data ---
     profiles_dir: Path = PACKAGE_DIR / "profiles"

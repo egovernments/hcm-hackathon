@@ -543,7 +543,7 @@ class DatasetOut(_FromRow):
     label: str
     data_year: int
     record_count: int
-    skipped: dict[str, int]  # rows of the file that were not used, by reason
+    skipped: dict[str, int]  # rows (or shapes) of the file that were not used, by reason
     licence: str | None
     sha256: str
     loaded_by: str
@@ -562,6 +562,27 @@ class ComparisonOut(_FromRow):
     gap_percent: float | None  # of our number; empty: the two can't be compared
     method: str
     detail: dict[str, Any]
+
+
+class BuildingsOut(_FromRow):
+    is_on: bool
+    dataset: DatasetOut | None  # empty: off, not built yet, or not read; then an issue says why
+    counts: dict[str, int]  # by status; together all buildings
+    villages_without_buildings: list[str]
+
+
+class OutlineOut(_FromRow):
+    boundary_code: str
+    name: str
+    in_plan: bool
+    is_village: bool
+    shape: dict[str, Any]  # a GeoJSON MultiPolygon
+
+
+class MapPointsOut(_FromRow):
+    total: int
+    statuses: list[str]
+    points: list[tuple[float, float, int]]  # latitude, longitude, number of the status
 
 
 class CheckOut(_FromRow):
