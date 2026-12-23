@@ -70,6 +70,11 @@ class Settings(BaseSettings):
     # many comparisons (about 10 seconds) such villages get no suggestions until the health area is known.
     max_boundary_comparisons: int = Field(default=5_000_000, gt=0)
 
+    # --- Outside data (Ch 10) ---
+    # WorldPop's GeoTIFF of the country, on this server. Unset: plans are not compared with WorldPop.
+    worldpop_file: Path | None = None
+    worldpop_year: int | None = Field(default=None, ge=2000, le=2100)
+
     # --- Paths to bundled data ---
     profiles_dir: Path = PACKAGE_DIR / "profiles"
     context_dir: Path = PACKAGE_DIR / "context"
