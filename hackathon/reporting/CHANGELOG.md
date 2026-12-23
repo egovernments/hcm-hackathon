@@ -12,6 +12,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Chat button, assistant window with live preview, column editing, download and scheduling.
 - New page at dss/report-assistant with its breadcrumb.
 - A Report Assistant button on the campaign reports page, carrying the campaign over.
+- A note on the code layout, languages, how to run and test it, and what is not done: `docs/report-assistant-dashboard.md`.
 
 ### Report Assistant prototype (for UI and UX review)
 - The assistant now shows chat and preview side by side, takes a whole request in one sentence, shows what it understood as tags, changes the preview by chatting, shows progress steps and "How this was calculated", and fills the screen on a phone.
