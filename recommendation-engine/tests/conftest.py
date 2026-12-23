@@ -26,7 +26,7 @@ def worker(**k):
 
 
 def data(given=300, target=400, repeats=0, day=DAY, **k):
-    d = {"projects": [{"project_id": "p", "facility": FAC}], "targets": [{"code": FAC, "target": target}], "places": [{"code": FAC, "name": "Old Town"}, {"code": FAC + "_2", "name": "Lake Side"}],
+    d = {"projects": [{"project_id": "p", "facility": FAC}], "targets": [{"code": FAC, "target": target}], "places": [{"code": FAC, "name": "Old Town"}, {"code": FAC + "_2", "name": "Lake Side"}], "teams": [],
          "facility_day": [{"project_id": "p", "day": day, "given": given, "children_today": 100, "repeats": repeats}], "area_day": [area()],
          "area_total": [{"project_id": "p", "area": FAC + "_1", "given": given, "visits": given, "refused": 0}],
          "worker_day": [], "missed": [], "stock": [], "stock_count": [], "history": [{}, {}]}

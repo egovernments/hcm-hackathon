@@ -32,7 +32,7 @@ def run_day(source, results, rules, rules_source, day, as_of=None, model=None, a
         f = facts.load(source, rules, day, as_of)
         if not f["area_day"]:
             raise RuntimeError(f"no delivery records for {day}: not writing an empty list")
-        names = {p["code"]: p["name"] for p in f["places"]}
+        names = {p["code"]: p["name"] for p in f["places"]} | {evaluate.team_label(t["worker"]): t["login"] for t in f["teams"]}
         sig, F = evaluate.signals(f, rules, day)
         past = feedback.Feedback([], rules["penalty"], day)
         try:

@@ -16,7 +16,7 @@ def full(plan, rule="COVERAGE_BELOW_PLAN", rules=RULES):
 
 
 def decided(decision, n=1, facility=FAC, plan="standard", rule="COVERAGE_BELOW_PLAN", code="UNSUITABLE_ACTION", **k):
-    return [{"rule_id": rule, "plan_id": plan, "facility": facility, "day": "2026-02-13", "decision": decision, "recommended_action": "Do A", "final_action": None, "reason": None,
+    return [{"rule_id": rule, "plan_id": plan, "facility": facility, "day": "2026-02-13", "decision": decision, "recommended_action": "Do A", "team_names": [], "final_action": None, "reason": None,
              "reason_code": None if decision == "ACCEPTED" else code, "solved_next_day": None, **k} for _ in range(n)]
 
 

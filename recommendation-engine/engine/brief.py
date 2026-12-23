@@ -44,7 +44,7 @@ def brief(head: dict | None, rows: list[dict]) -> dict:
     return {
         "campaignDay": head["campaign_day"], "generatedAt": millis(head["saved_at"]),
         "insights": [{
-            "id": str(r["recommendation_id"]), "severity": r["severity"].upper(), "locality": ", ".join(r["area_names"]) or head["facility_name"], "team": ", ".join(w[:8] for w in r["workers"]),
+            "id": str(r["recommendation_id"]), "severity": r["severity"].upper(), "locality": ", ".join(r["area_names"]) or head["facility_name"], "team": ", ".join(r["team_names"]),
             "issue": r["issue"], "evidence": evidence(r), "action": r["action"], "daysFlagged": max(x["days_in_a_row"] for x in card),
             "rules": [{"insightId": str(x["recommendation_id"]), "ruleId": x["rule_id"], "ruleVersion": x["rule_version"], "evidence": evidence(x), "action": x["action"], "decision": x["decision"]} for x in card],
         } for card in ordered for r in card[:1]]}

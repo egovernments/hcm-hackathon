@@ -74,7 +74,7 @@ def load(ch, rules: dict, day: str, as_of: str | None = None) -> dict:
     for a, b in rules["previousRounds"]:
         o = {**v, "start": lit(a), "day": lit(b), "asof": "", "campaign": earlier}
         old.append(render("history", {**o, "tasks": render("tasks", o)}))
-    names = (["team_sync"] if as_of else []) + ["projects", "targets", "places", "facility_day", "area_day", "area_total", "worker_day", "missed", "stock", "stock_count"]
+    names = (["team_sync"] if as_of else []) + ["projects", "targets", "places", "teams", "facility_day", "area_day", "area_total", "worker_day", "missed", "stock", "stock_count"]
     with ThreadPoolExecutor(3) as ex:           # 4 at once are allowed for the whole team: leave one for Superset
         rows = list(ex.map(ch.query, [render(n, v) for n in names] + old))
     # with as_of the day is not complete yet: many records are still on the phones

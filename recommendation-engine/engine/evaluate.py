@@ -11,6 +11,7 @@ from .feedback import Feedback
 from .score import SEVERITIES
 
 AREA = re.compile(r"\b[A-Z]{2}(?:_[A-Z0-9]+)+\b")
+TEAM = re.compile(r"\bTeam [0-9a-f]{8}\b")
 STAKE = {   # how many children (or records) one finding is about: decides the order inside a severity
     "COVERAGE_BELOW_PLAN": "end_short", "NO_DELIVERIES": "missing", "MISSED_CHILDREN": "missed", "REFUSALS_TODAY": "refused", "REFUSALS_TO_DATE": "refused",
     "REPEAT_DELIVERIES": "repeats", "MANY_ENTRIES_PER_MINUTE": "burst_records", "OUTSIDE_ASSIGNED_AREA": "outside"}
@@ -26,7 +27,7 @@ def _list(items, say=str):
     return ", ".join(say(x) for x in items[:3]) + (f" and {len(items) - 3} more" if len(items) > 3 else "")
 
 
-def _team(w):
+def team_label(w):
     return "Team " + w[:8]
 
 
@@ -143,7 +144,7 @@ def signals(f: dict, rules: dict, day: str) -> tuple[list[dict], dict]:
             x[k].sort(key=lambda a: (-a[1], a[0]))
 
         # --- facility rules
-        spare = {"spare": x["spare"]["given"], "spare_team": _team(x["spare"]["worker"])} if x["spare"] else {}
+        spare = {"spare": x["spare"]["given"], "spare_team": team_label(x["spare"]["worker"])} if x["spare"] else {}
         for area, n in x["idle"]:
             fire("NO_DELIVERIES", code, area, given=totals[area], expected=n, missing=n - totals[area], facility_given=x["by_day"][yesterday] if partial else x["given_today"], **spare)
         if not x["judged"]:
@@ -222,7 +223,7 @@ def actions(sig: list[dict], F: dict, rules: dict, previous: dict, feedback: Fee
             areas, workers = [s["area"] for s in part if s["area"]], [s["worker"] for s in part if s["worker"]]
             areas, workers = list(dict.fromkeys(areas)), list(dict.fromkeys(workers or part[0]["evidence"].get("workers", [])))
             ev = {**part[0]["evidence"], **({stake: total} if stake else {}), "day": run["judged_day"], "days_left": run["days_left"], "days_in_a_row": streak, "today": "so far" if run["partial"] else "today",
-                  "coverage": x["coverage"], "forecast": x["forecast"], "n": n, "total": total, "who": _list(workers, _team)}
+                  "coverage": x["coverage"], "forecast": x["forecast"], "n": n, "total": total, "who": _list(workers, team_label)}
             ev["places"] = _list(part[0]["evidence"].get("places") or areas)
             severity = next((v["severity"] for v in rule.get("levels", []) if _holds(v["when"], ev)), rule["severity"])
             note, share = " Counted up to yesterday, because today's records are still arriving." if run["partial"] and rid in UP_TO_YESTERDAY else "", seen_in[rid] / everyone
@@ -272,7 +273,7 @@ def fact_sheet(code: str, rows: list[dict], F: dict, day: str, feedback: Feedbac
 
     def hide(text):
         for w, name in team.items():
-            text = text.replace(_team(w), name)
+            text = text.replace(team_label(w), name)
         return text
     warn = [] if x["target"] else ["No target for this facility, so coverage is not known."]
     if run["partial"]:
@@ -331,5 +332,5 @@ def _standing(s, partial):
 
 
 def named(text: str, names: dict) -> str:
-    """Replace place codes by place names for the reader."""
-    return AREA.sub(lambda m: names.get(m[0]) or m[0], text)
+    """Replace place codes by place names, and team ids by login names, for the reader."""
+    return TEAM.sub(lambda m: names.get(m[0]) or m[0], AREA.sub(lambda m: names.get(m[0]) or m[0], text))

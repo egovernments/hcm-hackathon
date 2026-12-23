@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS nba.recommendation (
   is_current boolean NOT NULL DEFAULT true,       -- false: a later run of the same day no longer has it
   saved_at timestamptz NOT NULL DEFAULT now());
 ALTER TABLE nba.recommendation ADD COLUMN IF NOT EXISTS rule_limit text NOT NULL DEFAULT '';      -- the limit of the rule in words, for the reader. Empty: an idea of the AI
+ALTER TABLE nba.recommendation ADD COLUMN IF NOT EXISTS team_names text[] NOT NULL DEFAULT '{}';      -- login names of the workers, in the same order; "Team " and the start of the id where the source keeps the login encrypted
 CREATE INDEX IF NOT EXISTS recommendation_day ON nba.recommendation (campaign_number, day, facility);
 -- Accept or reject: each supervisor answers a rule once per version of the rule. Feedback never changes the rules or that day's list.
 CREATE TABLE IF NOT EXISTS nba.decision (
@@ -69,7 +70,8 @@ SELECT r.recommendation_id, r.tenant_id, r.campaign_number, r.campaign_type, r.p
   r.severity,
   d.reason_code, d.reason, d.decided_by, d.decided_by_role, d.decided_at,
   CASE WHEN later.day IS NOT NULL THEN NOT EXISTS (SELECT 1 FROM nba.recommendation n WHERE n.campaign_number = r.campaign_number AND n.facility = r.facility AND n.day = later.day
-                     AND n.rule_id = r.rule_id AND n.is_current AND (r.areas = '{}' OR n.areas && r.areas)) END AS solved_next_day
+                     AND n.rule_id = r.rule_id AND n.is_current AND (r.areas = '{}' OR n.areas && r.areas)) END AS solved_next_day,
+  r.team_names
 FROM nba.recommendation r
 LEFT JOIN (SELECT coalesce(x.recommendation_id, s.recommendation_id) AS recommendation_id, coalesce(x.decision, 'SUGGESTED') AS decision, x.shown_action, x.reason_code, x.reason, s.suggestion,
              coalesce(x.decided_by, s.suggested_by) AS decided_by, coalesce(x.decided_by_role, s.suggested_by_role) AS decided_by_role, coalesce(x.decided_at, s.suggested_at) AS decided_at
@@ -93,7 +95,7 @@ CREATE TABLE IF NOT EXISTS nba.rule_suggestion (
 CREATE OR REPLACE VIEW nba.action_list AS
 SELECT r.tenant_id, r.recommendation_id, f.run_id, r.campaign_number, r.campaign_type, f.day, r.campaign_day + (f.day - r.day) AS campaign_day, r.facility, f.facility_name, r.level_two_code, r.level_three_code, r.level_four_code, r.level_five_code,
   CASE WHEN NOT r.solved THEN r.rank END AS rank, CASE WHEN r.solved THEN 5 ELSE array_position(ARRAY['critical', 'high', 'medium', 'low'], r.severity) END AS severity_rank, r.severity AS "Severity",
-  coalesce((SELECT string_agg(left(w, 8), ', ' ORDER BY n) FROM unnest(r.workers) WITH ORDINALITY AS t(w, n)), '') AS "Team",
+  array_to_string(r.team_names, ', ') AS "Team",
   CASE WHEN r.area_names = '{}' THEN f.facility_name ELSE array_to_string(r.area_names, ', ') END AS "Locality",
   r.issue AS "Issue", CASE WHEN r.solved THEN 'Flagged on day ' || r.campaign_day || '. The newest check does not find it any more.' ELSE r.detail END AS "Detail",
   CASE WHEN r.solved THEN 'Solved, nothing to do' ELSE r.action END AS "Action for tomorrow",
