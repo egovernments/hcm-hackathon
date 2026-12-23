@@ -145,7 +145,7 @@ public class ChatService {
     public Opened open(ChatSessionCreateRequest request) {
         Identity identity = Identity.of(request.getRequestInfo(), request.getTenantId());
         ResolvedScope scope = scope(identity, request.getContextId());
-        String hash = idempotency.hash(request.getContextId(), String.valueOf(request.getLocale()), String.valueOf(request.getTimezone()));
+        String hash = idempotency.hash(scope.scopeKey(), String.valueOf(request.getLocale()), String.valueOf(request.getTimezone()));
         Session session = chats.insertOrGet(new Session(UUID.randomUUID(), scope.tenantId(), scope.contextId(), UUID.fromString(identity.uuid()),
                 scope.scopeKey(), request.getLocale(), request.getTimezone(), request.getIdempotencyKey(), hash, clock.instant()));
         if (!session.requestHash().equals(hash)) {
@@ -159,7 +159,7 @@ public class ChatService {
 
     public History history(Identity identity, UUID id, int limit) {
         Session session = session(identity, id);
-        scope(identity, session.contextId());
+        scope(identity, session);
         List<ChatMessage> messages = chats.recent(id, limit).stream().flatMap(t -> List.of(t.user(), t.assistant()).stream()).toList();
         return new History(session, messages.subList(Math.max(0, messages.size() - limit), messages.size()));
     }
@@ -171,7 +171,7 @@ public class ChatService {
             throw invalid("Send either text or reply.", "text");
         }
         Session session = session(identity, request.getSessionId());
-        ResolvedScope scope = scope(identity, session.contextId());
+        ResolvedScope scope = scope(identity, session);
         String hash = idempotency.hash(json.valueToTree(new ChatMessageCreateRequest().text(request.getText()).spec(request.getSpec())
                 .reply(request.getReply())));
         var first = chats.turn(session.id(), request.getIdempotencyKey());
@@ -430,9 +430,20 @@ public class ChatService {
         return scope;
     }
 
+    private ResolvedScope scope(Identity identity, Session session) {
+        ResolvedScope scope = scope(identity, session.contextId());
+        if (!scope.scopeKey().equals(session.scopeKey())) {
+            throw notFound();
+        }
+        return scope;
+    }
+
     private Session session(Identity identity, UUID id) {
-        return chats.find(id, identity.tenantId(), UUID.fromString(identity.uuid()))
-                .orElseThrow(() -> new ReportException(ErrorCode.NOT_FOUND, "Not found.", "No chat session with this id.", Map.of()));
+        return chats.find(id, identity.tenantId(), UUID.fromString(identity.uuid())).orElseThrow(ChatService::notFound);
+    }
+
+    private static ReportException notFound() {
+        return new ReportException(ErrorCode.NOT_FOUND, "Not found.", "No chat session with this id.", Map.of());
     }
 
     private static ChatMessage replayed(Turn turn, String hash) {

@@ -280,6 +280,23 @@ class ChatTests {
     }
 
     @Test
+    void aChatClosesWhenTheAreaOfItsOwnerChanges() throws Exception {
+        Map<String, Object> opening = Map.of("idempotencyKey", "open-" + UUID.randomUUID(), "tenantId", "north", "contextId", "n0");
+        String session = body(call("chat/sessions/_create", district, opening).andExpect(status().isOk())).at("/session/id").asString();
+        model("refuse", Map.of("reason", "OFF_TOPIC", "text", "I only help with reports."));
+        Map<String, Object> message = Map.of("text", "hello", "idempotencyKey", "before-the-move");
+        send(district, session, message).andExpect(status().isOk());
+        jdbc.sql("UPDATE chat_session SET scope_key = replace(scope_key, 'N_D1', 'N_D2') WHERE id = CAST(:id AS uuid)").param("id", session).update();
+        call("chat/sessions/_get", district, Map.of("tenantId", "north", "id", session)).andExpect(status().isNotFound());
+        send(district, session, message).andExpect(status().isNotFound());
+        send(district, session, Map.of("text", "and now")).andExpect(status().isNotFound());
+        jdbc.sql("UPDATE chat_session SET request_hash = 'made-under-another-scope' WHERE id = CAST(:id AS uuid)").param("id", session).update();
+        call("chat/sessions/_create", district, opening).andExpect(status().isConflict());
+        assertThat(sent).hasSize(1);
+        open(district);
+    }
+
+    @Test
     void aModelThatIsDownAnswers503AndIsAudited() throws Exception {
         String session = open(national);
         script.add(new LlmException("HTTP_529"));
