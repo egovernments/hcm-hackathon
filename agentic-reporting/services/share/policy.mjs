@@ -267,10 +267,23 @@ const NOT_FIGURES = [ // dates and cycle numbers. Months need their capital, or 
 ];
 /** Does a typed part title hold a figure? Nobody can check words against the partner rules. */
 export const holdsFigure = (t) => /\p{N}/u.test(NOT_FIGURES.reduce((x, r) => x.replace(r, " "), line(t)));
+let ours = new Set();
+/** Word for word from the catalogue: a sentence such as "Under 10 records, or none." holds nobody's figure. */
+export const isOurs = (t) => ours.has(line(t));
+/** What partners read of a text somebody typed: nothing, if it holds a figure. Saving refuses it too (mustBeClear); this covers what was saved before, or another way. */
+const cleared = (t) => (holdsFigure(t) && !isOurs(t) ? "" : t ?? "");
+/** The texts of a report that partners read as they are: [[its place, the text]]. Report titles and the headings of figures get a neutral name instead. */
+const forPartners = (spec) => { const open = (x) => x.internalOnly === false; return [...(open(spec) ? [["subtitle", spec.subtitle]] : []), ...(spec.sections ?? []).filter(open).flatMap((s) => ["note", "text", "emptyText", ...(s.show === "text" ? ["title"] : [])].map((f) => [`${s.id}.${f}`, s[f]]))]; };
+/** Before saving: a typed figure in such a text is refused. One that was there before may stay; `cleared` keeps it from them. Made into a partner version, all of them count as new. */
+export function mustBeClear(spec, saved = null) {
+  const old = new Map(saved?.audience === spec.audience ? forPartners(saved) : []), bad = forPartners(spec).find(([at, t]) => line(t) && !cleared(t) && line(t) !== line(old.get(at)));
+  if (bad) throw new Refusal(422, "TEXT", `Partners read this ${bad[0] === "subtitle" ? "subtitle, so it" : "part, so its text"} can't hold a typed number. Dates and cycle numbers are fine.`, { at: bad[0] });
+  return spec;
+}
 const NO_FIGURES = "It has a number in it, which could show a count that is hidden from partners. Dates and cycle numbers are fine.";
 /** A part's title as a partner sees it: the author's only if the part is marked for partners, it is the catalogue's own, or they said yes to that title; and
-    never one with a figure, unless it is the catalogue's. A text part marked for partners keeps its title: its words were cleared as a whole. */
-const partTitle = (s, yes) => { const t = line(s.title); return t && !(s.query?.time && namesDays(t)) && (partTitles.has(t) || (s.internalOnly === false && s.show === "text") || ((s.internalOnly === false || yes.has(t)) && !holdsFigure(t))) ? t : neutralTitle(s.query); };
+    never one with a figure, unless it is the catalogue's. */
+const partTitle = (s, yes) => { const t = line(s.title); return t && !(s.query?.time && namesDays(t)) && (partTitles.has(t) || ((s.internalOnly === false || yes.has(t)) && !holdsFigure(t))) ? t : s.show === "text" ? "Note" : neutralTitle(s.query); };
 /** Typed titles nobody has said yes to: what to ask the author, once for the whole report. `notShown`: a report title with a number is never shown. */
 export function titlesToConfirm(spec) {
   const yes = new Set(spec.titlesForPartners ?? []), t = line(spec.title), instead = partnerTitle(spec), titles = [], notShown = [], digits = /\p{N}/u.test(t);
@@ -285,6 +298,7 @@ export function titlesToConfirm(spec) {
 }
 export function setPartnerSafe(catalogue) {
   partTitles = new Set((catalogue?.reports ?? []).flatMap((r) => r.sections ?? []).map((s) => line(s.title)).filter(Boolean));
+  ours = new Set((catalogue?.reports ?? []).flatMap((r) => [r.answers, ...(r.sections ?? []).flatMap((s) => [s.title, s.note, s.text, s.emptyText, ...Object.values(s.columnLabels ?? {})])]).filter((t) => typeof t === "string" && t).map(line));
   const grain = new Map((catalogue?.entities ?? []).map((e) => [e.key, e.grain ?? ""]));
   labels = new Map((catalogue?.entities ?? []).flatMap((e) => e.fields ?? []).filter((f) => f.label).map((f) => [f.key, line(f.label)]));
   for (const m of catalogue?.measures ?? []) if (m.label) labels.set(m.key, line(m.label) + (String(grain.get(m.entity) ?? "").endsWith(" and cycle") && /once per cycle/i.test(m.plain ?? "") && !/cycle/i.test(m.label) ? ", once per cycle" : ""));
@@ -387,19 +401,21 @@ export const lostWords = (title, lost) => `"${title}" leaves out ${lost.length =
 const PARTNER_PART = ["id", "title", "show", "query", "internalOnly", "campaignTypes", "types", "report", "mapMeasure", "data", "overRange", "dropZeros", "mayBeEmpty", "part"], PARTNER_SPEC = ["range", "id", "title", "titleForPartners", "campaign", "audience", "theme", "orientation", "filters", "filled", "internalOnly", "createdBy", "createdAt"];
 const only = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
 export const INTERNAL_PART = "A part not marked for partners was left out."; // without its title, which may hold a figure
+export const TYPED = "A text with a typed number was left out for partners.";
 /** A report as a partner may read it, before any rule about numbers: { spec, left }. `keepTitles`: for its author, who keeps their titles. */
 export function wordsForPartners(spec, { keepTitles = false } = {}) {
-  const sections = [], yes = new Set(Array.isArray(spec.titlesForPartners) ? spec.titlesForPartners : []); let left = 0;
+  const sections = [], yes = new Set(Array.isArray(spec.titlesForPartners) ? spec.titlesForPartners : []); let left = 0, typed = 0; const pass = (t) => { if (line(t) && !cleared(t)) typed++; return cleared(t); };
   for (const s of spec.sections ?? []) {
     const open = s.internalOnly === false;
     if (!open && ((s.internalOnly !== undefined && s.internalOnly !== null) || s.show === "text")) { left++; continue; }
-    sections.push({ ...only(s, PARTNER_PART), title: keepTitles ? s.title : partTitle(s, yes), ...(open && s.columnLabels && { columnLabels: s.columnLabels }), ...(open && s.emptyText && { emptyText: s.emptyText }), note: open ? s.note ?? "" : "", text: open ? s.text ?? "" : "" });
+    if (s.show === "text" && s.text && !pass(s.text)) continue; // a heading with nothing under it says less than nothing
+    sections.push({ ...only(s, PARTNER_PART), title: keepTitles && (s.show !== "text" || cleared(s.title)) ? s.title : partTitle(s, yes), ...(open && s.columnLabels && { columnLabels: Object.fromEntries(Object.entries(s.columnLabels).filter(([, v]) => pass(v))) }), ...(open && pass(s.emptyText) && { emptyText: s.emptyText }), note: open ? pass(s.note) : "", text: open ? cleared(s.text) : "" });
   }
   const kept = [...new Set(sections.map((s) => line(s.title)).filter((t) => yes.has(t)))];
-  return { spec: { ...only(spec, PARTNER_SPEC), ...(kept.length && { titlesForPartners: kept }), ...(ownTitles.has(spec.basedOn) && { basedOn: spec.basedOn }), title: partnerTitle(spec), subtitle: spec.internalOnly === false ? spec.subtitle ?? "" : "", sections }, left };
+  return { spec: { ...only(spec, PARTNER_SPEC), ...(kept.length && { titlesForPartners: kept }), ...(ownTitles.has(spec.basedOn) && { basedOn: spec.basedOn }), title: partnerTitle(spec), subtitle: spec.internalOnly === false ? pass(spec.subtitle) : "", sections }, left, typed };
 }
 export function partnerVersion(whole, tenant) {
-  const { spec, left } = wordsForPartners(whole, { keepTitles: true }), hidden = Array(left).fill(INTERNAL_PART), sections = [];
+  const { spec, left, typed } = wordsForPartners(whole, { keepTitles: true }), hidden = [...Array(left).fill(INTERNAL_PART), ...Array(typed).fill(TYPED)], sections = [];
   for (const part of spec.sections) {
     const { section: s, lost } = trimForPartners(part, tenant);
     if (lost.length) hidden.push(lostWords(s.title, lost));

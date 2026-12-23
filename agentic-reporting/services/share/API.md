@@ -238,6 +238,8 @@ With the mail server away: `503 INBOX_AWAY`. Accounts that get no reports: `403`
 
 A report about a campaign that isn't in the data is refused everywhere: `422 CAMPAIGN`.
 
+**Typed numbers in texts for partners** (subtitle, note, paragraph, heading of a text part, "nothing here" text, column names) are refused on saving: `422 TEXT`, with `at` naming the place. Dates and cycle numbers are fine. It counts for parts marked for partners. In older reports such a text is left out when a partner reads, and the report says so.
+
 ## Setting up reports without seeing figures
 
 For the access administrator only, with a real sign-in, and only while the access policy has `setup_without_figures`. They get in nowhere else here (`403 NO_REPORTS`), and nobody else gets in here (`403`). If `GET /setup/options` doesn't answer 200, don't offer it.

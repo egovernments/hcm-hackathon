@@ -236,9 +236,9 @@ export function makeStore(db, { clock = () => new Date(), link = (id) => id, not
     db.insert("versions", { item_id: r.id, version: n, spec: JSON.stringify(spec), blanks: blanks ? JSON.stringify(blanks) : null, by, at: now(), note: note ? text(note, 500, "The note") : null });
   }
 
-  function create(p, kind, body, { fromTemplate = null, meta = {}, action = `${kind}.create`, detail = {} } = {}) {
+  function create(p, kind, body, { fromTemplate = null, base = null, meta = {}, action = `${kind}.create`, detail = {} } = {}) {
     P.must(p, kind === "template" ? "template.create" : "report.create");
-    const spec = markTitle(stampFixed(p, cleanSpec(body.spec, { tenant: p.tenant })), body), blanks = kind === "template" ? cleanBlanks(body.blanks) : null;
+    const spec = P.mustBeClear(markTitle(stampFixed(p, cleanSpec(body.spec, { tenant: p.tenant })), body), base), blanks = kind === "template" ? cleanBlanks(body.blanks) : null;
     if (p.role === "partner" && spec.audience !== "partner") throw new Refusal(422, "PARTNER_VERSIONS_ONLY", "Partners can only build partner versions.");
     const needs = body.requiresApproval !== false;
     return db.tx(() => {
@@ -265,7 +265,7 @@ export function makeStore(db, { clock = () => new Date(), link = (id) => id, not
       // Turning a report everyone can open into a partner version would hand it to partners.
       if (spec.audience === "partner" && r.audience !== "partner" && grants(id).some((g) => g.who_kind === "everyone")) P.must(p, "share.partner");
       const saved = before ?? JSON.parse(versionRow(id, r.version).spec);
-      stampFixed(p, spec, saved); markTitle(spec, body, saved);
+      stampFixed(p, spec, saved); markTitle(spec, body, saved); P.mustBeClear(spec, saved);
       const n = r.version + 1;
       const blanks = kind === "template" ? cleanBlanks(body.blanks ?? JSON.parse(versionRow(id, r.version).blanks ?? "[]")) : null;
       addVersion(r, n, spec, blanks, p.id, body.note);
@@ -318,7 +318,7 @@ export function makeStore(db, { clock = () => new Date(), link = (id) => id, not
     const unread = spec.sections.filter((s) => s.data?.withheld);
     spec = { ...spec, sections: spec.sections.filter((s) => !s.data?.withheld) };
     hidden.push(...unread.map((s) => `"${s.title}" was left out: its figures cover more than your own area.`));
-    const made = create(p, kind, { spec, titleForPartners: body.titleForPartners, titlesForPartners: body.titlesForPartners, blanks: src.blanks, note: `Copied from "${src.title}", version ${src.version}` }, { fromTemplate: src.fromTemplate, action: `${kind}.copy`, detail: { from: id, leftOut: hidden.length } });
+    const made = create(p, kind, { spec, titleForPartners: body.titleForPartners, titlesForPartners: body.titlesForPartners, blanks: src.blanks, note: `Copied from "${src.title}", version ${src.version}` }, { fromTemplate: src.fromTemplate, base: src.spec, action: `${kind}.copy`, detail: { from: id, leftOut: hidden.length } });
     return { ...made, hidden };
   }
   function remove(p, kind, id) {

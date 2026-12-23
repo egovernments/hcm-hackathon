@@ -1,6 +1,6 @@
 // The only way numbers get in: the data service. Also narrows a report to an area, campaign and period.
 import { readFileSync } from "node:fs";
-import { INTERNAL_PART, can, wordsForPartners, hidesFixed, isSensitive, mustHaveData, smallestCount, trimForPolicy, LEVELS, Refusal, headersFor, howFor, hiddenFrom, lostWords, placeLabel, setPartnerSafe, setOfferedLabels, trimForPartners } from "./policy.mjs";
+import { INTERNAL_PART, TYPED, can, wordsForPartners, hidesFixed, isSensitive, mustHaveData, smallestCount, trimForPolicy, LEVELS, Refusal, headersFor, howFor, hiddenFrom, lostWords, placeLabel, setPartnerSafe, setOfferedLabels, trimForPartners } from "./policy.mjs";
 import { applyRange } from "../../app/catalogue/ranges.mjs";
 import { coverage, withoutDays } from "./ranges.mjs";
 import { MOST, areaFilters, down, makePlaces, placesCut, refused, unread } from "./places.mjs";
@@ -191,7 +191,7 @@ export function makeLens({ base = process.env.SHARE_DATA_URL ?? process.env.DATA
     const tenant = viewers[0]?.tenant, limit = smallestCount(tenant);
     const forPartner = rules.some((w) => w.role === "partner");
     const covers = forPartner ? coverage(spec, { periods: info.catalogue.periods, campaign: camp?.id ?? base.campaign, asked: fill.period }) : null;
-    if (forPartner) { const w = wordsForPartners(base), d = withoutDays(w.spec); for (const k of Object.keys(base)) delete base[k]; Object.assign(base, d.spec); if (w.left) notes.push(INTERNAL_PART); if (d.dated || fill.period) notes.push(`Figures in a partner version cover the ${covers.text}, not single days.`); }
+    if (forPartner) { const w = wordsForPartners(base), d = withoutDays(w.spec); for (const k of Object.keys(base)) delete base[k]; Object.assign(base, d.spec); if (w.left) notes.push(INTERNAL_PART); if (w.typed) notes.push(TYPED); if (d.dated || fill.period) notes.push(`Figures in a partner version cover the ${covers.text}, not single days.`); }
     for (const whole of base.sections) {
       if (camp && whole.campaignTypes?.length && !whole.campaignTypes.includes(camp.type)) continue; // a bed-net part in an SMC report
       const { section: t, lost } = forPartner ? trimForPartners(whole, tenant) : { section: whole, lost: [] };
