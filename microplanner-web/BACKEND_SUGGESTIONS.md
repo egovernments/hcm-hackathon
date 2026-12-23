@@ -1,6 +1,7 @@
 # Backend suggestions (from building the web app)
 
-Nothing here is changed yet. Written against L4; items L5 already covers are marked. Ordered by what blocks the demo
+Nothing here is changed yet. First written against L4, checked again against L8 and L7; items the backend now covers are
+marked. Ordered by what blocks the demo
 most. Each item says what the web app does today.
 
 ## Fix soon
@@ -20,7 +21,8 @@ most. Each item says what the web app does today.
 
 ## Needed for the flow in the design
 
-4. **Finish and export.** *Done in L5* (`/finalise`, `/checks`, `/outputs`); the web app does not call them yet. Was: There is no route to move a plan to `final`, and the Microplan Package / HCM sheets exist only
+4. **Finish and export.** *Done in L5* (`/finalise`, `/checks`, `/outputs`, `/reopen-review`) and L8
+   (`/hcm-export`); the Output step uses all of them. Was: There is no route to move a plan to `final`, and the Microplan Package / HCM sheets exist only
    in the legacy in-memory `/plans/{id}/package`. Suggest: `POST /microplans/{id}/finalize` (refuses while blocking
    issues are open) and `GET /microplans/{id}/package` from the DB tables. *Web app today:* the Output step shows the
    plan in words and the history; export is a "not yet" card.
@@ -32,7 +34,8 @@ most. Each item says what the web app does today.
 6. **Template fields without the mapping screen.** The plan screen calls `GET /mapping` only to get the vehicle codes
    for "Use your own vehicle". Suggest: `GET /campaign-templates/{id}/fields` (or the codes in `PlanOut`).
 
-7. **Coordinates.** A file's `lat`/`lon` columns already become `location.point` (`build.py`), but the fixture has
+7. **Coordinates.** *Done in L7* (`PATCH /plan/locations/{id}/position`, and `located_in_id` for sites); the plan
+   screen has "Where is it?" and "Place". Was: A file's `lat`/`lon` columns already become `location.point` (`build.py`), but the fixture has
    none and no route sets a point later (pin a new village, or a site's own point). The map, straight-line distances
    and the "distance not known" fallback need this. Suggest: `PATCH /plan/locations/{id}/point`, and a fixture with
    coordinates. *Web app today:* "not yet" card; distances come from the file's column only.
@@ -44,16 +47,16 @@ most. Each item says what the web app does today.
    browser, so the recap is lost on reload. Suggest: `GET /plan/changes?since=<seq>` (the change log already has the
    `recalculate` events), which would also give Undo.
 
-10. **Issue decision `edited`.** *Done in L5* (`edit` on the decision); not used by the web app yet. Was: `DecideIssue` takes only `accepted`/`rejected` (L5 note). The design has "Edit"
+10. **Issue decision `edited`.** *Done in L5* (`edit` on the decision); the issue cards have "Edit". Was: `DecideIssue` takes only `accepted`/`rejected` (L5 note). The design has "Edit"
     (e.g. pick-up instead of tricycle). *Web app today:* points to the number on the site, where
     `PATCH /values/transport_mode` works. The transport rule is re-checked after recalculation, so the issue should
     close on its own when the trips drop (not verified in the UI).
 
 ## Later (Layer 6 and beyond)
 
-11. **Outside sources / denominator dashboard.** `reference_sources` lists `hcm_golden_set` and `worldpop`, but no
-    route compares them. Needed: per-area comparison (file vs golden vs WorldPop vs rooftops, gap %), missed
-    settlements, coverage suggestions.
+11. **Outside sources / denominator dashboard.** *Done in L6 and L7* (golden set, WorldPop, outlines, buildings,
+    `/comparison`, `/camps`); the plan screen shows them. Still open: a per-area summary row (today the browser counts
+    the rows of `/comparison`).
 12. **Field tasks and notifications** ("send for field check").
 13. **Long AI mapping.** `POST /mapping` blocks until the AI answers (up to the timeout per sheet). For many sheets,
     a job + status route would let the screen show progress.
@@ -61,6 +64,25 @@ most. Each item says what the web app does today.
     `GET /microplans` lists only the caller's plans (`created_by`). Fine for now; a team list needs more.
 15. **Closing metrics** (raw files → ready plan time, missed settlements found) can come from `change_log`
     timestamps. A small `GET /microplans/{id}/metrics` would keep that logic on the server.
+
+## Found while wiring L5–L8
+
+16. **The HCM preview needs the whole file every time.** Changing one column's measure re-sends the campaign file
+    (it is never stored, by design). Fine for the file sizes we have; if real files are large, a short-lived,
+    in-memory preview token would avoid the re-upload. *Web app today:* keeps the chosen `File` and re-sends it.
+17. **No sample for the golden set.** The upload asks for four CSV columns; a `GET` that returns an empty template
+    (headers only) would save users from guessing. *Web app today:* the form lists the columns.
+18. **`/outputs` after reopening.** After `/reopen-review` the newest files still belong to the last final version.
+    That is right, but `OutputOut` does not say whether it matches the current plan; a `is_current` flag would let the
+    screen say "these files are of version 1, the plan has changed since". *Web app today:* shows them with their
+    version.
+
+19. **A place to draw each place.** Villages without their own position, and sites that stand in one, come back with
+    `latitude`/`longitude` empty, although the buildings check knows where they are (outline, or the village). *Web
+    app today:* draws a village at the middle of its outline's points and a site beside its village. A
+    `display_latitude/longitude` (or the same in `/buildings/points`) would keep the map and the checks in step.
+20. **Issues on the map.** `issue.map_point` is stored (camps, missed settlements) but `IssueOut` does not return it.
+    The fix often has the position, but not every issue has a fix. Suggest: `latitude`/`longitude` on `IssueOut`.
 
 ## Doc drift noticed
 

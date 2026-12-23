@@ -1,16 +1,15 @@
 # Microplanner web (team Niramaya)
 
-The screens of the Smart Microplanner, on top of the `microplanner/` API. Built against layers L0–L4; the L5 routes
-(`/finalise`, `/outputs`, adding villages and sites) are not wired in yet. The look follows the design prototype
+The screens of the Smart Microplanner, on top of the `microplanner/` API. Covers every route of layers L0–L8. The look follows the design prototype
 ("Smart Microplanner.html"); the content is only what the API returns. Design features the API does not offer yet are
 shown as dashed cards, never faked.
 
-React 18 + TypeScript + Vite. No router, state or UI libraries.
+React 18 + TypeScript + Vite, and Leaflet for the map. No router, state or UI libraries.
 
 ## Run
 
 ```bash
-# 1. The API, with the synthetic HCM tree of the tests (no running HCM needed)
+# 1. The API, with the synthetic HCM tree, WorldPop grid and buildings of the tests (no running HCM needed)
 cd microplanner
 docker compose up -d db && uv run alembic upgrade head
 uv run python ../microplanner-web/dev/run_api.py        # http://127.0.0.1:8000
@@ -22,7 +21,19 @@ npm install
 npm run dev             # http://localhost:5173 (forwards /api to the API)
 ```
 
-Demo: create a plan with area `TST_DIST`, upload `microplanner/tests/fixtures/messy_microplan.csv`.
+Demo, all with synthetic files:
+
+1. Create a plan with area `TST_DIST`, upload `microplanner/tests/fixtures/messy_microplan.csv`, confirm the sheet,
+   mark "New Settlement" as new, build.
+2. On the plan screen, "Load last campaign's households" with `microplanner/tests/fixtures/golden_set.csv`: it finds
+   Tikem Sud missing and Kalgoa 1 too low, and WorldPop (sample grid) flags the health area.
+3. "Load village outlines" with `microplanner/tests/fixtures/shapes.geojson`, then "Check against buildings". On each
+   site, "Where is it?": Site Alpha 1 stands in Kalgoa 1, Site Beta 1 in Mouroum. The map and the building colours
+   update; a missed settlement and extra camps are suggested.
+4. Accept or edit those (the missed settlement needs a number of people), add a site, move a village to it.
+5. Output: check and finalise, download the package and the workbook.
+6. "Send the targets to HCM" needs an HCM campaign file. A synthetic one comes from the tests:
+   `cd microplanner && uv run python -c "from tests.hcm_file import hcm_file; open('/tmp/campaign.xlsx','wb').write(hcm_file())"`.
 
 Checks: `npm run typecheck` and `npm run build`.
 
@@ -35,14 +46,25 @@ Checks: `npm run typecheck` and `npm run build`.
 | Your files | Upload (one request per file), sheets, raw rows | `POST/GET /files`, `GET /sheets/{id}/rows` |
 | Columns | What each column and value means; confirm or leave out a sheet; header row | `POST/GET /mapping`, `PATCH /sheets/{id}/columns/{col}`, `PATCH /values/{id}`, `POST /sheets/{id}/confirm\|ignore\|mapping` |
 | Places | One open place at a time: candidates, search, "new, not in HCM"; HCM levels | `POST/GET /boundaries`, `GET /boundaries/search`, `GET /boundaries/types`, `PATCH /boundaries/{id}` |
-| Plan & improve | Totals with before → after, sites and villages, per-area table, suggestions (accept / reject with reason), rates (plan or one area), reopen | `POST/GET /plan`, `GET /plan/locations`, `GET /issues`, `POST /issues/{id}/decision`, `GET/PATCH /rates`, `POST /plan/reopen` |
+| Plan & improve | Totals with before → after, sites and villages, per-area table, suggestions (accept / edit / reject with reason), rates (plan or one area), reopen | `POST/GET /plan`, `GET /plan/locations`, `GET /issues`, `POST /issues/{id}/decision`, `GET/PATCH /rates`, `POST /plan/reopen` |
+| … the shape | Add a village or a site (or a camp), move a village to another site, remove what a user added; where a site stands or a village is | `POST /plan/settlements`, `POST /plan/sites`, `PATCH/DELETE /plan/locations/{id}`, `PATCH /plan/locations/{id}/position` |
+| … buildings and map | Switch buildings on/off, colours by meaning, villages without buildings, what extra camps would bring; a map of outlines, buildings, villages and sites | `GET/POST/DELETE /buildings`, `GET /camps`, `GET /buildings/points`, `GET /boundary-shapes` |
+| … outside data | Load / take out last campaign's households and village outlines; datasets; the comparison table | `POST/DELETE /reference-datasets/golden-set`, `POST/DELETE /reference-datasets/boundary-shapes`, `GET /reference-datasets`, `GET /comparison` |
 | Drawer | "Where does this come from": file cell, formula, your value; choose a version; own value with reason | `GET /plan/locations/{id}`, `PATCH /plan/locations/{id}/values/{field}` |
-| Output | The plan in plain words (written in the browser from the numbers), things to watch, copy / print, history | the plan routes + `GET /change-log` |
+| Output | Final check (nine checks with details), finalise, download the package and the workbook, reopen for a new version | `POST /finalise`, `GET /checks`, `GET /outputs`, `GET /outputs/{id}/file`, `POST /reopen-review` |
+| … HCM | HCM's campaign file: preview what goes where and what is left out, change a column, download the filled file | `POST /hcm-export/preview`, `POST /hcm-export` |
+| … words | The plan in plain words (written in the browser from the numbers), things to watch, copy / print, history | the plan routes + `GET /change-log` |
 
 ## Notes
 
 - The API has no CORS headers, so the dev server proxies `/api`. A deployed build needs the same proxy (or CORS in the API).
 - `X-User-Id` comes from `VITE_USER_ID` (an HCM id token). It is not authentication; neither is the API's header.
 - Raw rows are only shown once a sheet has been mapped: before that the API still returns personal-data cells.
-- `dev/run_api.py` only wires the sample boundary tree into `create_app`; it changes nothing in the backend.
+- `dev/run_api.py` only wires the sample boundary tree, WorldPop grid and buildings into `create_app`; it changes nothing in the
+  backend.
+- The map's background tiles come from OpenStreetMap ("Map") and Esri World Imagery ("Satellite"). Those servers
+  only see which squares are shown; outlines, buildings and places are drawn from the API. Offline, the map still
+  draws everything except the background.
+- HCM's campaign file has the campaign's users and passwords. The browser sends it only to the preview and fill routes;
+  it is not stored on either side.
 - Backend gaps found while building this: [BACKEND_SUGGESTIONS.md](BACKEND_SUGGESTIONS.md).
