@@ -22,6 +22,7 @@ Start the service first (see `service/README.md`). `<base>` below is its address
 | `camp-flow.js` | Campaign figures and day bars | `node camp-flow.js <base> out/camp.png` |
 | `live-flow.js`, `real-flow.js` | During the day and End of day, start to finish | `node live-flow.js <base> out run1` |
 | `joins-check.js` | Headings, button names and links between the pages | `node joins-check.js <base>` |
+| `shots.js` | Pictures of every page at two widths and a comparison of two sets | `node shots.js take <base> out/a`, then `node shots.js compare out/a out/b` |
 | `audit-crawl.js` | Every page and link, framed and unframed (read only) | `node audit-crawl.js <base> out/audit.json` |
 
 `plan-check.js` and `std-check.js` pass on the sample data the service starts with. The others compare the screen
