@@ -1,0 +1,61 @@
+slice_name: AZT SUP layer - treated
+description: null
+certified_by: null
+certification_details: null
+viz_type: deck_scatter
+params:
+  spatial:
+    type: latlong
+    latCol: latitude
+    lonCol: longitude
+  point_radius_fixed:
+    type: fix
+    value: '12'
+  point_unit: radius_m
+  multiplier: 1
+  min_radius: 3
+  max_radius: 250
+  row_limit: 10000
+  adhoc_filters:
+  - expressionType: SQL
+    sqlExpression: point_type = 'Treated'
+    clause: WHERE
+    filterOptionName: filter_98d4e2aca322
+  color_scheme_type: fixed_color
+  color_picker:
+    r: 31
+    g: 168
+    b: 201
+    a: 0.85
+  mapbox_style: https://tile.openstreetmap.org/{z}/{x}/{y}.png
+  viewport:
+    latitude: 14.746841
+    longitude: 76.18884550000001
+    zoom: 9
+    bearing: 0
+    pitch: 0
+  autozoom: true
+  tooltip_template: ''
+  tooltip_contents:
+  - item_type: column
+    column_name: point_type
+    verbose_name: Point
+  - item_type: column
+    column_name: recorded_at
+    verbose_name: Recorded at
+  - item_type: column
+    column_name: team
+    verbose_name: Team
+  - item_type: column
+    column_name: day_label
+    verbose_name: Campaign day
+  - item_type: column
+    column_name: health_facility
+    verbose_name: Health facility
+  viz_type: deck_scatter
+  datasource: 4__table
+query_context: null
+cache_timeout: 600
+uuid: a24c9bd6-f9a0-4612-a990-01d6e76a6d17
+version: 1.0.0
+dataset_uuid: c5510aca-44fb-4e33-8a46-cfc106cdbc37

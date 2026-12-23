@@ -1,0 +1,97 @@
+slice_name: Coverage by community
+description: null
+certified_by: null
+certification_details: null
+viz_type: table
+params:
+  query_mode: aggregate
+  groupby:
+  - community
+  - health_facility
+  metrics:
+  - expressionType: SQL
+    sqlExpression: if(uniqExact(community_code) = 1, argMax(teams, as_of_day), '')
+    label: Teams
+    hasCustomLabel: true
+    optionName: metric_8282fb3ae855
+  - expressionType: SQL
+    sqlExpression: toInt64(MAX(community_target))
+    label: Target
+    hasCustomLabel: true
+    optionName: metric_f4f92968c694
+  - expressionType: SQL
+    sqlExpression: argMax(treated_to_date, as_of_day)
+    label: Treated to date
+    hasCustomLabel: true
+    optionName: metric_f5aa2e23d3da
+  - expressionType: SQL
+    sqlExpression: if(NOT (uniqExact(community_code) = 1), concat(toDecimalString(100
+      * ifNull((argMax(treated_to_date, as_of_day) / nullIf(MAX(community_target),
+      0)), 0), 1), '%'), concat('<span style="display:block;margin:-7px -8px;padding:7px
+      8px;text-align:right;color:#323232;background:', multiIf((argMax(treated_to_date,
+      as_of_day) / nullIf(MAX(community_target), 0)) >= argMax(plan_share, as_of_day),
+      '#EAF7F0', (argMax(treated_to_date, as_of_day) / nullIf(MAX(community_target),
+      0)) >= argMax(plan_share, as_of_day) - 0.15, '#FFF7D6', '#FCE6E8'), '">', toDecimalString(100
+      * ifNull((argMax(treated_to_date, as_of_day) / nullIf(MAX(community_target),
+      0)), 0), 1), '%</span>'))
+    label: Coverage
+    hasCustomLabel: true
+    optionName: metric_c95ac3b4ee92
+  - expressionType: SQL
+    sqlExpression: "if(greatest(0, round(MAX(community_target) * argMax(plan_share,\
+      \ as_of_day) - argMax(treated_to_date, as_of_day))) = 0, '\u2013', toString(toInt64(greatest(0,\
+      \ round(MAX(community_target) * argMax(plan_share, as_of_day) - argMax(treated_to_date,\
+      \ as_of_day))))))"
+    label: Short of plan
+    hasCustomLabel: true
+    optionName: metric_6bb614e5ba49
+  - expressionType: SQL
+    sqlExpression: argMax(missed_not_reached_to_date, as_of_day)
+    label: Missed outstanding
+    hasCustomLabel: true
+    optionName: metric_5f5a6891bd09
+  all_columns: []
+  percent_metrics: []
+  adhoc_filters: []
+  row_limit: 5000
+  timeseries_limit_metric:
+    expressionType: SQL
+    sqlExpression: greatest(0, round(MAX(community_target) * argMax(plan_share, as_of_day)
+      - argMax(treated_to_date, as_of_day)))
+    label: Short of plan order
+    hasCustomLabel: true
+    optionName: metric_a136a693baf6
+  order_desc: true
+  server_pagination: false
+  show_totals: false
+  include_search: false
+  show_cell_bars: true
+  align_pn: false
+  color_pn: false
+  allow_rearrange_columns: false
+  allow_render_html: true
+  conditional_formatting: []
+  column_config:
+    Teams:
+      showCellBars: false
+    Target:
+      d3NumberFormat: ',d'
+      showCellBars: false
+    Treated to date:
+      d3NumberFormat: ',d'
+    Coverage:
+      showCellBars: false
+      columnWidth: 100
+    Short of plan:
+      showCellBars: false
+    Missed outstanding:
+      d3NumberFormat: ',d'
+      showCellBars: false
+  table_timestamp_format: smart_date
+  viz_type: table
+  datasource: 3__table
+query_context: null
+cache_timeout: 600
+uuid: fb929aa9-a114-4a04-884e-f1e250b7357d
+version: 1.0.0
+dataset_uuid: bd3f9114-ff09-4449-b475-3ce0c6353a61

@@ -1,0 +1,48 @@
+slice_name: Children treated by team vs daily target
+description: null
+certified_by: null
+certification_details: null
+viz_type: mixed_timeseries
+params:
+  groupby: []
+  adhoc_filters: []
+  row_limit: 1000
+  show_legend: true
+  legendOrientation: top
+  xAxisLabelRotation: 45
+  y_axis_format: ',d'
+  rich_tooltip: true
+  zoomable: false
+  color_scheme: supersetColors
+  x_axis_sort_asc: true
+  x_axis: team
+  metrics:
+  - expressionType: SQL
+    sqlExpression: SUM(treated)
+    label: Treated
+    hasCustomLabel: true
+    optionName: metric_d60ac6336873
+  metrics_b:
+  - expressionType: SQL
+    sqlExpression: round(SUM(daily_target))
+    label: Daily target
+    hasCustomLabel: true
+    optionName: metric_565ddacba6ac
+  groupby_b: []
+  adhoc_filters_b: []
+  row_limit_b: 1000
+  seriesType: bar
+  seriesTypeB: scatter
+  markerEnabledB: true
+  markerSizeB: 10
+  yAxisIndex: 0
+  yAxisIndexB: 0
+  show_value: false
+  showValueB: false
+  viz_type: mixed_timeseries
+  datasource: 1__table
+query_context: null
+cache_timeout: 600
+uuid: 673aab59-48ee-4b31-b702-cda6e79f7cfe
+version: 1.0.0
+dataset_uuid: 16d6451d-837f-4276-9fad-28513535c5c0

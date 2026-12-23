@@ -1,0 +1,261 @@
+table_name: su_azt_actions
+main_dttm_col: null
+currency_code_column: null
+description: null
+default_endpoint: null
+offset: 0
+cache_timeout: null
+catalog: null
+schema: analytics
+sql: "-- Actions for tonight's review meeting: one row per issue per team and day\
+  \ (severity rules in Metric definitions).\nSELECT round_label, cycle_no, state,\
+  \ lga, ward, health_facility, hf_code, team, campaign_day, day_label,\n       tupleElement(i,\
+  \ 1) AS severity_order,\n       multiIf(tupleElement(i, 1) = 1, '<span style=\"\
+  display:inline-block;font-size:12px;font-weight:600;border-radius:4px;padding:1px\
+  \ 8px;background:#EFA1AA;color:#8A1C2B\">Critical</span>', tupleElement(i, 1) =\
+  \ 2, '<span style=\"display:inline-block;font-size:12px;font-weight:600;border-radius:4px;padding:1px\
+  \ 8px;background:#FEC0A1;color:#8A3A10\">High</span>',\n               tupleElement(i,\
+  \ 1) = 3, '<span style=\"display:inline-block;font-size:12px;font-weight:600;border-radius:4px;padding:1px\
+  \ 8px;background:#FDE380;color:#6B5300\">Medium</span>', '<span style=\"display:inline-block;font-size:12px;font-weight:600;border-radius:4px;padding:1px\
+  \ 8px;background:#F0F0F0;color:#666666\">Low</span>') AS severity,\n       tupleElement(i,\
+  \ 2) AS issue, tupleElement(i, 3) AS detail, '' AS action_for_tomorrow\nFROM analytics.su_azt_team_day\n\
+  ARRAY JOIN arrayFilter(x -> tupleElement(x, 1) > 0, [\n    tuple(toUInt8(if(treated\
+  \ = 0 AND daily_target > 0, 1, 0)), 'No treatments recorded',\n          concat('Nothing\
+  \ received from the team on ', day_label, '.')),\n    tuple(toUInt8(if(not_treated\
+  \ >= 10, 2, 0)), concat(toString(not_treated), ' children visited, not treated'),\n\
+  \          'Check the reasons (absent, refused, not eligible) and plan revisits.'),\n\
+  \    tuple(toUInt8(if(daily_target > 0 AND treated > 0 AND treated / daily_target\
+  \ < 0.85, 2, 0)),\n          concat(toString(toInt64(round(daily_target - treated))),\
+  \ ' children short of target'),\n          concat(toString(treated), ' treated,\
+  \ daily target ', toString(toInt64(round(daily_target))),\n                 ' (',\
+  \ toString(toInt64(round(100 * treated / greatest(daily_target, 1)))), '%).')),\n\
+  \    tuple(toUInt8(if(stock_returned_to_date > stock_issued_to_date, 3, 0)),\n \
+  \         'Stock forms don''t add up (more returned than received)', ''),\n    tuple(toUInt8(if(missed_not_reached_to_date\
+  \ >= 30 AND (missed > 0 OR treated > 0), 3, 0)),\n          concat(toString(missed_not_reached_to_date),\
+  \ ' missed children not yet reached'),\n          concat(toString(missed_to_date),\
+  \ ' missed this round, ',\n                 toString(missed_to_date - missed_not_reached_to_date),\
+  \ ' treated on revisit.')),\n    tuple(toUInt8(if(records > 0 AND records_before_17h\
+  \ = 0, 3, 0)), 'All records arrived after 17:00',\n          concat(toString(records),\
+  \ ' records, none during working hours.')),\n    tuple(toUInt8(if(fast_minutes >\
+  \ 0, 3, 0)), concat(toString(fast_minutes), ' minutes with 4+ treatments entered'),\n\
+  \          'Entries recorded faster than a distributor can treat.'),\n    tuple(toUInt8(if(ifNull(first_minute,\
+  \ 0) > 540 AND treated > 0, 4, 0)),\n          concat('Started at ', leftPad(toString(intDiv(ifNull(first_minute,\
+  \ 0), 60)), 2, '0'), ':',\n                 leftPad(toString(ifNull(first_minute,\
+  \ 0) % 60), 2, '0')),\n          'First treatment after 09:00.')\n]) AS i"
+params: null
+template_params: null
+filter_select_enabled: true
+fetch_values_predicate: null
+extra: null
+normalize_columns: false
+always_filter_main_dttm: false
+folders: null
+uuid: 7e7fdc74-dab8-4867-aba1-fcc53921cb37
+metrics:
+- metric_name: count
+  verbose_name: COUNT(*)
+  metric_type: count
+  expression: COUNT(*)
+  description: null
+  d3format: null
+  currency: null
+  extra: null
+  warning_text: null
+columns:
+- column_name: action_for_tomorrow
+  verbose_name: Action for tomorrow
+  is_dttm: false
+  is_active: true
+  type: String
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: day_label
+  verbose_name: Campaign day
+  is_dttm: false
+  is_active: true
+  type: String
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: health_facility
+  verbose_name: Health facility
+  is_dttm: false
+  is_active: true
+  type: String
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: team
+  verbose_name: Team
+  is_dttm: false
+  is_active: true
+  type: LowCardinality(String)
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: lga
+  verbose_name: LGA
+  is_dttm: false
+  is_active: true
+  type: String
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: detail
+  verbose_name: Detail
+  is_dttm: false
+  is_active: true
+  type: String
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: issue
+  verbose_name: Issue
+  is_dttm: false
+  is_active: true
+  type: String
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: round_label
+  verbose_name: Round
+  is_dttm: false
+  is_active: true
+  type: String
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: state
+  verbose_name: State
+  is_dttm: false
+  is_active: true
+  type: String
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: severity
+  verbose_name: Severity
+  is_dttm: false
+  is_active: true
+  type: String
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: ward
+  verbose_name: Ward
+  is_dttm: false
+  is_active: true
+  type: String
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: campaign_day
+  verbose_name: null
+  is_dttm: false
+  is_active: true
+  type: UInt8
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: cycle_no
+  verbose_name: null
+  is_dttm: false
+  is_active: true
+  type: UInt8
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: severity_order
+  verbose_name: null
+  is_dttm: false
+  is_active: true
+  type: UInt8
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: hf_code
+  verbose_name: null
+  is_dttm: false
+  is_active: true
+  type: String
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: ''
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+version: 1.0.0
+database_uuid: eb136056-dd22-4f1b-9e29-90a5f38af5aa

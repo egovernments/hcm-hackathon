@@ -1,0 +1,212 @@
+slice_name: Team detail
+description: null
+certified_by: null
+certification_details: null
+viz_type: table
+params:
+  query_mode: aggregate
+  groupby: []
+  metrics:
+  - expressionType: SQL
+    sqlExpression: "if(arrayMin(arrayMap((cv, tg) -> if(tg >= 1, cv, 999), arrayMap((cv,\
+      \ tg) -> cv / greatest(tg, 1), mapValues(maxMap(map(team, toFloat64(treated_to_date)))),\
+      \ mapValues(maxMap(map(team, toFloat64(team_target))))), mapValues(sumMap(map(team,\
+      \ toFloat64(daily_target)))))) = 999, 'No team with a target in this selection.',\
+      \ concat('<div style=\"font-size:14px;font-weight:600;margin-bottom:8px\">',\
+      \ arrayElement(mapKeys(maxMap(map(team, toFloat64(team_target)))), arrayFirstIndex(x\
+      \ -> x = arrayMin(arrayMap((cv, tg) -> if(tg >= 1, cv, 999), arrayMap((cv, tg)\
+      \ -> cv / greatest(tg, 1), mapValues(maxMap(map(team, toFloat64(treated_to_date)))),\
+      \ mapValues(maxMap(map(team, toFloat64(team_target))))), mapValues(sumMap(map(team,\
+      \ toFloat64(daily_target)))))), arrayMap((cv, tg) -> if(tg >= 1, cv, 999), arrayMap((cv,\
+      \ tg) -> cv / greatest(tg, 1), mapValues(maxMap(map(team, toFloat64(treated_to_date)))),\
+      \ mapValues(maxMap(map(team, toFloat64(team_target))))), mapValues(sumMap(map(team,\
+      \ toFloat64(daily_target))))))), ' \xB7 ', tupleElement(arrayFirst(x -> tupleElement(x,\
+      \ 1) = arrayElement(mapKeys(maxMap(map(team, toFloat64(team_target)))), arrayFirstIndex(x\
+      \ -> x = arrayMin(arrayMap((cv, tg) -> if(tg >= 1, cv, 999), arrayMap((cv, tg)\
+      \ -> cv / greatest(tg, 1), mapValues(maxMap(map(team, toFloat64(treated_to_date)))),\
+      \ mapValues(maxMap(map(team, toFloat64(team_target))))), mapValues(sumMap(map(team,\
+      \ toFloat64(daily_target)))))), arrayMap((cv, tg) -> if(tg >= 1, cv, 999), arrayMap((cv,\
+      \ tg) -> cv / greatest(tg, 1), mapValues(maxMap(map(team, toFloat64(treated_to_date)))),\
+      \ mapValues(maxMap(map(team, toFloat64(team_target))))), mapValues(sumMap(map(team,\
+      \ toFloat64(daily_target))))))), groupUniqArray(tuple(team, health_facility))),\
+      \ 2), '</div>', '<div style=\"color:#666666;font-size:12px;margin-top:6px\"\
+      >Coverage so far</div><div style=\"font-weight:600;font-size:13px\">', toDecimalString(100\
+      \ * arrayElement(arrayMap((cv, tg) -> cv / greatest(tg, 1), mapValues(maxMap(map(team,\
+      \ toFloat64(treated_to_date)))), mapValues(maxMap(map(team, toFloat64(team_target))))),\
+      \ arrayFirstIndex(x -> x = arrayMin(arrayMap((cv, tg) -> if(tg >= 1, cv, 999),\
+      \ arrayMap((cv, tg) -> cv / greatest(tg, 1), mapValues(maxMap(map(team, toFloat64(treated_to_date)))),\
+      \ mapValues(maxMap(map(team, toFloat64(team_target))))), mapValues(sumMap(map(team,\
+      \ toFloat64(daily_target)))))), arrayMap((cv, tg) -> if(tg >= 1, cv, 999), arrayMap((cv,\
+      \ tg) -> cv / greatest(tg, 1), mapValues(maxMap(map(team, toFloat64(treated_to_date)))),\
+      \ mapValues(maxMap(map(team, toFloat64(team_target))))), mapValues(sumMap(map(team,\
+      \ toFloat64(daily_target))))))), 1), '% of target (plan ', toString(toInt64(100\
+      \ * (least(MAX(campaign_day), 4) / 4))), '%)', '</div>', '<div style=\"color:#666666;font-size:12px;margin-top:6px\"\
+      >Day</div><div style=\"font-weight:600;font-size:13px\">', tupleElement(arrayElement(arrayReverseSort(x\
+      \ -> tupleElement(x, 1), arrayFilter(x -> tupleElement(x, 2) = arrayElement(mapKeys(maxMap(map(team,\
+      \ toFloat64(team_target)))), arrayFirstIndex(x -> x = arrayMin(arrayMap((cv,\
+      \ tg) -> if(tg >= 1, cv, 999), arrayMap((cv, tg) -> cv / greatest(tg, 1), mapValues(maxMap(map(team,\
+      \ toFloat64(treated_to_date)))), mapValues(maxMap(map(team, toFloat64(team_target))))),\
+      \ mapValues(sumMap(map(team, toFloat64(daily_target)))))), arrayMap((cv, tg)\
+      \ -> if(tg >= 1, cv, 999), arrayMap((cv, tg) -> cv / greatest(tg, 1), mapValues(maxMap(map(team,\
+      \ toFloat64(treated_to_date)))), mapValues(maxMap(map(team, toFloat64(team_target))))),\
+      \ mapValues(sumMap(map(team, toFloat64(daily_target))))))), groupArray(tuple(campaign_day,\
+      \ team, day_label, toFloat64(treated), toFloat64(daily_target), toFloat64(records),\
+      \ toFloat64(not_treated), toFloat64(referred), toFloat64(ifNull(first_minute,\
+      \ 9999)), toFloat64(ifNull(last_minute, -1)))))), 1), 3), '</div>', '<div style=\"\
+      color:#666666;font-size:12px;margin-top:6px\">Treated that day</div><div style=\"\
+      font-weight:600;font-size:13px\">', toString(toInt64(round(tupleElement(arrayElement(arrayReverseSort(x\
+      \ -> tupleElement(x, 1), arrayFilter(x -> tupleElement(x, 2) = arrayElement(mapKeys(maxMap(map(team,\
+      \ toFloat64(team_target)))), arrayFirstIndex(x -> x = arrayMin(arrayMap((cv,\
+      \ tg) -> if(tg >= 1, cv, 999), arrayMap((cv, tg) -> cv / greatest(tg, 1), mapValues(maxMap(map(team,\
+      \ toFloat64(treated_to_date)))), mapValues(maxMap(map(team, toFloat64(team_target))))),\
+      \ mapValues(sumMap(map(team, toFloat64(daily_target)))))), arrayMap((cv, tg)\
+      \ -> if(tg >= 1, cv, 999), arrayMap((cv, tg) -> cv / greatest(tg, 1), mapValues(maxMap(map(team,\
+      \ toFloat64(treated_to_date)))), mapValues(maxMap(map(team, toFloat64(team_target))))),\
+      \ mapValues(sumMap(map(team, toFloat64(daily_target))))))), groupArray(tuple(campaign_day,\
+      \ team, day_label, toFloat64(treated), toFloat64(daily_target), toFloat64(records),\
+      \ toFloat64(not_treated), toFloat64(referred), toFloat64(ifNull(first_minute,\
+      \ 9999)), toFloat64(ifNull(last_minute, -1)))))), 1), 4)))), ' (daily target\
+      \ ', toString(toInt64(round(tupleElement(arrayElement(arrayReverseSort(x ->\
+      \ tupleElement(x, 1), arrayFilter(x -> tupleElement(x, 2) = arrayElement(mapKeys(maxMap(map(team,\
+      \ toFloat64(team_target)))), arrayFirstIndex(x -> x = arrayMin(arrayMap((cv,\
+      \ tg) -> if(tg >= 1, cv, 999), arrayMap((cv, tg) -> cv / greatest(tg, 1), mapValues(maxMap(map(team,\
+      \ toFloat64(treated_to_date)))), mapValues(maxMap(map(team, toFloat64(team_target))))),\
+      \ mapValues(sumMap(map(team, toFloat64(daily_target)))))), arrayMap((cv, tg)\
+      \ -> if(tg >= 1, cv, 999), arrayMap((cv, tg) -> cv / greatest(tg, 1), mapValues(maxMap(map(team,\
+      \ toFloat64(treated_to_date)))), mapValues(maxMap(map(team, toFloat64(team_target))))),\
+      \ mapValues(sumMap(map(team, toFloat64(daily_target))))))), groupArray(tuple(campaign_day,\
+      \ team, day_label, toFloat64(treated), toFloat64(daily_target), toFloat64(records),\
+      \ toFloat64(not_treated), toFloat64(referred), toFloat64(ifNull(first_minute,\
+      \ 9999)), toFloat64(ifNull(last_minute, -1)))))), 1), 5)))), ')', '</div>',\
+      \ '<div style=\"color:#666666;font-size:12px;margin-top:6px\">Records that day</div><div\
+      \ style=\"font-weight:600;font-size:13px\">', toString(toInt64(round(tupleElement(arrayElement(arrayReverseSort(x\
+      \ -> tupleElement(x, 1), arrayFilter(x -> tupleElement(x, 2) = arrayElement(mapKeys(maxMap(map(team,\
+      \ toFloat64(team_target)))), arrayFirstIndex(x -> x = arrayMin(arrayMap((cv,\
+      \ tg) -> if(tg >= 1, cv, 999), arrayMap((cv, tg) -> cv / greatest(tg, 1), mapValues(maxMap(map(team,\
+      \ toFloat64(treated_to_date)))), mapValues(maxMap(map(team, toFloat64(team_target))))),\
+      \ mapValues(sumMap(map(team, toFloat64(daily_target)))))), arrayMap((cv, tg)\
+      \ -> if(tg >= 1, cv, 999), arrayMap((cv, tg) -> cv / greatest(tg, 1), mapValues(maxMap(map(team,\
+      \ toFloat64(treated_to_date)))), mapValues(maxMap(map(team, toFloat64(team_target))))),\
+      \ mapValues(sumMap(map(team, toFloat64(daily_target))))))), groupArray(tuple(campaign_day,\
+      \ team, day_label, toFloat64(treated), toFloat64(daily_target), toFloat64(records),\
+      \ toFloat64(not_treated), toFloat64(referred), toFloat64(ifNull(first_minute,\
+      \ 9999)), toFloat64(ifNull(last_minute, -1)))))), 1), 6)))), '</div>', '<div\
+      \ style=\"color:#666666;font-size:12px;margin-top:6px\">Visited not treated\
+      \ / referred that day</div><div style=\"font-weight:600;font-size:13px\">',\
+      \ toString(toInt64(round(tupleElement(arrayElement(arrayReverseSort(x -> tupleElement(x,\
+      \ 1), arrayFilter(x -> tupleElement(x, 2) = arrayElement(mapKeys(maxMap(map(team,\
+      \ toFloat64(team_target)))), arrayFirstIndex(x -> x = arrayMin(arrayMap((cv,\
+      \ tg) -> if(tg >= 1, cv, 999), arrayMap((cv, tg) -> cv / greatest(tg, 1), mapValues(maxMap(map(team,\
+      \ toFloat64(treated_to_date)))), mapValues(maxMap(map(team, toFloat64(team_target))))),\
+      \ mapValues(sumMap(map(team, toFloat64(daily_target)))))), arrayMap((cv, tg)\
+      \ -> if(tg >= 1, cv, 999), arrayMap((cv, tg) -> cv / greatest(tg, 1), mapValues(maxMap(map(team,\
+      \ toFloat64(treated_to_date)))), mapValues(maxMap(map(team, toFloat64(team_target))))),\
+      \ mapValues(sumMap(map(team, toFloat64(daily_target))))))), groupArray(tuple(campaign_day,\
+      \ team, day_label, toFloat64(treated), toFloat64(daily_target), toFloat64(records),\
+      \ toFloat64(not_treated), toFloat64(referred), toFloat64(ifNull(first_minute,\
+      \ 9999)), toFloat64(ifNull(last_minute, -1)))))), 1), 7)))), ' / ', toString(toInt64(round(tupleElement(arrayElement(arrayReverseSort(x\
+      \ -> tupleElement(x, 1), arrayFilter(x -> tupleElement(x, 2) = arrayElement(mapKeys(maxMap(map(team,\
+      \ toFloat64(team_target)))), arrayFirstIndex(x -> x = arrayMin(arrayMap((cv,\
+      \ tg) -> if(tg >= 1, cv, 999), arrayMap((cv, tg) -> cv / greatest(tg, 1), mapValues(maxMap(map(team,\
+      \ toFloat64(treated_to_date)))), mapValues(maxMap(map(team, toFloat64(team_target))))),\
+      \ mapValues(sumMap(map(team, toFloat64(daily_target)))))), arrayMap((cv, tg)\
+      \ -> if(tg >= 1, cv, 999), arrayMap((cv, tg) -> cv / greatest(tg, 1), mapValues(maxMap(map(team,\
+      \ toFloat64(treated_to_date)))), mapValues(maxMap(map(team, toFloat64(team_target))))),\
+      \ mapValues(sumMap(map(team, toFloat64(daily_target))))))), groupArray(tuple(campaign_day,\
+      \ team, day_label, toFloat64(treated), toFloat64(daily_target), toFloat64(records),\
+      \ toFloat64(not_treated), toFloat64(referred), toFloat64(ifNull(first_minute,\
+      \ 9999)), toFloat64(ifNull(last_minute, -1)))))), 1), 8)))), '</div>', '<div\
+      \ style=\"color:#666666;font-size:12px;margin-top:6px\">Missed, still not treated</div><div\
+      \ style=\"font-weight:600;font-size:13px\">', toString(toInt64(round(arrayElement(mapValues(maxMap(map(team,\
+      \ toFloat64(missed_not_reached_to_date)))), arrayFirstIndex(x -> x = arrayMin(arrayMap((cv,\
+      \ tg) -> if(tg >= 1, cv, 999), arrayMap((cv, tg) -> cv / greatest(tg, 1), mapValues(maxMap(map(team,\
+      \ toFloat64(treated_to_date)))), mapValues(maxMap(map(team, toFloat64(team_target))))),\
+      \ mapValues(sumMap(map(team, toFloat64(daily_target)))))), arrayMap((cv, tg)\
+      \ -> if(tg >= 1, cv, 999), arrayMap((cv, tg) -> cv / greatest(tg, 1), mapValues(maxMap(map(team,\
+      \ toFloat64(treated_to_date)))), mapValues(maxMap(map(team, toFloat64(team_target))))),\
+      \ mapValues(sumMap(map(team, toFloat64(daily_target)))))))))), '</div>', '<div\
+      \ style=\"color:#666666;font-size:12px;margin-top:6px\">First \u2013 last treatment</div><div\
+      \ style=\"font-weight:600;font-size:13px\">', if(toInt64(tupleElement(arrayElement(arrayReverseSort(x\
+      \ -> tupleElement(x, 1), arrayFilter(x -> tupleElement(x, 2) = arrayElement(mapKeys(maxMap(map(team,\
+      \ toFloat64(team_target)))), arrayFirstIndex(x -> x = arrayMin(arrayMap((cv,\
+      \ tg) -> if(tg >= 1, cv, 999), arrayMap((cv, tg) -> cv / greatest(tg, 1), mapValues(maxMap(map(team,\
+      \ toFloat64(treated_to_date)))), mapValues(maxMap(map(team, toFloat64(team_target))))),\
+      \ mapValues(sumMap(map(team, toFloat64(daily_target)))))), arrayMap((cv, tg)\
+      \ -> if(tg >= 1, cv, 999), arrayMap((cv, tg) -> cv / greatest(tg, 1), mapValues(maxMap(map(team,\
+      \ toFloat64(treated_to_date)))), mapValues(maxMap(map(team, toFloat64(team_target))))),\
+      \ mapValues(sumMap(map(team, toFloat64(daily_target))))))), groupArray(tuple(campaign_day,\
+      \ team, day_label, toFloat64(treated), toFloat64(daily_target), toFloat64(records),\
+      \ toFloat64(not_treated), toFloat64(referred), toFloat64(ifNull(first_minute,\
+      \ 9999)), toFloat64(ifNull(last_minute, -1)))))), 1), 9)) = 9999, '\u2013',\
+      \ concat(concat(leftPad(toString(intDiv(toInt64(tupleElement(arrayElement(arrayReverseSort(x\
+      \ -> tupleElement(x, 1), arrayFilter(x -> tupleElement(x, 2) = arrayElement(mapKeys(maxMap(map(team,\
+      \ toFloat64(team_target)))), arrayFirstIndex(x -> x = arrayMin(arrayMap((cv,\
+      \ tg) -> if(tg >= 1, cv, 999), arrayMap((cv, tg) -> cv / greatest(tg, 1), mapValues(maxMap(map(team,\
+      \ toFloat64(treated_to_date)))), mapValues(maxMap(map(team, toFloat64(team_target))))),\
+      \ mapValues(sumMap(map(team, toFloat64(daily_target)))))), arrayMap((cv, tg)\
+      \ -> if(tg >= 1, cv, 999), arrayMap((cv, tg) -> cv / greatest(tg, 1), mapValues(maxMap(map(team,\
+      \ toFloat64(treated_to_date)))), mapValues(maxMap(map(team, toFloat64(team_target))))),\
+      \ mapValues(sumMap(map(team, toFloat64(daily_target))))))), groupArray(tuple(campaign_day,\
+      \ team, day_label, toFloat64(treated), toFloat64(daily_target), toFloat64(records),\
+      \ toFloat64(not_treated), toFloat64(referred), toFloat64(ifNull(first_minute,\
+      \ 9999)), toFloat64(ifNull(last_minute, -1)))))), 1), 9)), 60)), 2, '0'), ':',\
+      \ leftPad(toString(toInt64(tupleElement(arrayElement(arrayReverseSort(x -> tupleElement(x,\
+      \ 1), arrayFilter(x -> tupleElement(x, 2) = arrayElement(mapKeys(maxMap(map(team,\
+      \ toFloat64(team_target)))), arrayFirstIndex(x -> x = arrayMin(arrayMap((cv,\
+      \ tg) -> if(tg >= 1, cv, 999), arrayMap((cv, tg) -> cv / greatest(tg, 1), mapValues(maxMap(map(team,\
+      \ toFloat64(treated_to_date)))), mapValues(maxMap(map(team, toFloat64(team_target))))),\
+      \ mapValues(sumMap(map(team, toFloat64(daily_target)))))), arrayMap((cv, tg)\
+      \ -> if(tg >= 1, cv, 999), arrayMap((cv, tg) -> cv / greatest(tg, 1), mapValues(maxMap(map(team,\
+      \ toFloat64(treated_to_date)))), mapValues(maxMap(map(team, toFloat64(team_target))))),\
+      \ mapValues(sumMap(map(team, toFloat64(daily_target))))))), groupArray(tuple(campaign_day,\
+      \ team, day_label, toFloat64(treated), toFloat64(daily_target), toFloat64(records),\
+      \ toFloat64(not_treated), toFloat64(referred), toFloat64(ifNull(first_minute,\
+      \ 9999)), toFloat64(ifNull(last_minute, -1)))))), 1), 9)) % 60), 2, '0')), '\
+      \ \u2013 ', concat(leftPad(toString(intDiv(toInt64(tupleElement(arrayElement(arrayReverseSort(x\
+      \ -> tupleElement(x, 1), arrayFilter(x -> tupleElement(x, 2) = arrayElement(mapKeys(maxMap(map(team,\
+      \ toFloat64(team_target)))), arrayFirstIndex(x -> x = arrayMin(arrayMap((cv,\
+      \ tg) -> if(tg >= 1, cv, 999), arrayMap((cv, tg) -> cv / greatest(tg, 1), mapValues(maxMap(map(team,\
+      \ toFloat64(treated_to_date)))), mapValues(maxMap(map(team, toFloat64(team_target))))),\
+      \ mapValues(sumMap(map(team, toFloat64(daily_target)))))), arrayMap((cv, tg)\
+      \ -> if(tg >= 1, cv, 999), arrayMap((cv, tg) -> cv / greatest(tg, 1), mapValues(maxMap(map(team,\
+      \ toFloat64(treated_to_date)))), mapValues(maxMap(map(team, toFloat64(team_target))))),\
+      \ mapValues(sumMap(map(team, toFloat64(daily_target))))))), groupArray(tuple(campaign_day,\
+      \ team, day_label, toFloat64(treated), toFloat64(daily_target), toFloat64(records),\
+      \ toFloat64(not_treated), toFloat64(referred), toFloat64(ifNull(first_minute,\
+      \ 9999)), toFloat64(ifNull(last_minute, -1)))))), 1), 10)), 60)), 2, '0'), ':',\
+      \ leftPad(toString(toInt64(tupleElement(arrayElement(arrayReverseSort(x -> tupleElement(x,\
+      \ 1), arrayFilter(x -> tupleElement(x, 2) = arrayElement(mapKeys(maxMap(map(team,\
+      \ toFloat64(team_target)))), arrayFirstIndex(x -> x = arrayMin(arrayMap((cv,\
+      \ tg) -> if(tg >= 1, cv, 999), arrayMap((cv, tg) -> cv / greatest(tg, 1), mapValues(maxMap(map(team,\
+      \ toFloat64(treated_to_date)))), mapValues(maxMap(map(team, toFloat64(team_target))))),\
+      \ mapValues(sumMap(map(team, toFloat64(daily_target)))))), arrayMap((cv, tg)\
+      \ -> if(tg >= 1, cv, 999), arrayMap((cv, tg) -> cv / greatest(tg, 1), mapValues(maxMap(map(team,\
+      \ toFloat64(treated_to_date)))), mapValues(maxMap(map(team, toFloat64(team_target))))),\
+      \ mapValues(sumMap(map(team, toFloat64(daily_target))))))), groupArray(tuple(campaign_day,\
+      \ team, day_label, toFloat64(treated), toFloat64(daily_target), toFloat64(records),\
+      \ toFloat64(not_treated), toFloat64(referred), toFloat64(ifNull(first_minute,\
+      \ 9999)), toFloat64(ifNull(last_minute, -1)))))), 1), 10)) % 60), 2, '0')))),\
+      \ '</div>'))"
+    label: Team detail
+    hasCustomLabel: true
+    optionName: metric_03b1ad001953
+  percent_metrics: []
+  adhoc_filters: []
+  row_limit: 10
+  server_pagination: false
+  include_search: false
+  show_cell_bars: false
+  align_pn: false
+  color_pn: false
+  allow_rearrange_columns: false
+  allow_render_html: true
+  column_config: {}
+  conditional_formatting: []
+  table_timestamp_format: smart_date
+  viz_type: table
+  datasource: 1__table
+query_context: null
+cache_timeout: 600
+uuid: 076cbea4-9fac-439c-8f1d-9b0a2ead12a5
+version: 1.0.0
+dataset_uuid: 16d6451d-837f-4276-9fad-28513535c5c0

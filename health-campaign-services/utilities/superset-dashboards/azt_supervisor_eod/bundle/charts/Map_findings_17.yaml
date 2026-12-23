@@ -1,0 +1,21 @@
+slice_name: Map findings
+description: null
+certified_by: null
+certification_details: null
+viz_type: handlebars
+params:
+  query_mode: raw
+  all_columns:
+  - ord
+  row_limit: 1
+  adhoc_filters: []
+  order_by_cols: []
+  handlebarsTemplate: ' '
+  styleTemplate: ''
+  viz_type: handlebars
+  datasource: 8__table
+query_context: null
+cache_timeout: 600
+uuid: 9629175c-1ada-400a-acff-c4ead5fbe297
+version: 1.0.0
+dataset_uuid: 8ddc8426-b3c3-4caf-a427-e0baa49d3ca8

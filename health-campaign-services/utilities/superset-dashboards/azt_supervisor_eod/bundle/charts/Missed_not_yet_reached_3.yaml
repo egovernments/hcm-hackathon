@@ -1,0 +1,40 @@
+slice_name: Missed, not yet reached
+description: null
+certified_by: null
+certification_details: null
+viz_type: big_number
+params:
+  metric:
+    expressionType: SQL
+    sqlExpression: SUM(missed_not_reached) / uniqExact(as_of_day)
+    label: Missed, not yet reached
+    hasCustomLabel: true
+    optionName: metric_e5e4fb3c58f1
+  x_axis: trend_date
+  granularity_sqla: trend_date
+  time_grain_sqla: P1D
+  time_range: No filter
+  adhoc_filters: []
+  compare_lag: 1
+  compare_suffix: vs previous day
+  show_timestamp: false
+  show_trend_line: true
+  start_y_axis_at_zero: true
+  time_range_fixed: false
+  rolling_type: None
+  y_axis_format: ',d'
+  header_font_size: 0.3
+  subheader_font_size: 0.125
+  subheader: missed that day, not treated since
+  color_picker:
+    r: 255
+    g: 127
+    b: 68
+    a: 1
+  viz_type: big_number
+  datasource: 6__table
+query_context: null
+cache_timeout: 600
+uuid: a16fff0a-c9aa-45b5-a22f-b7a901d54de9
+version: 1.0.0
+dataset_uuid: 374d6f6b-41fd-414a-a59d-178a9cdf0299

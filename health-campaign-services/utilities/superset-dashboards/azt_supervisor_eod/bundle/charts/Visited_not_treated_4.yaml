@@ -1,0 +1,40 @@
+slice_name: Visited, not treated
+description: null
+certified_by: null
+certification_details: null
+viz_type: big_number
+params:
+  metric:
+    expressionType: SQL
+    sqlExpression: SUM(not_treated) / uniqExact(as_of_day)
+    label: Visited, not treated
+    hasCustomLabel: true
+    optionName: metric_90b8908bbcb1
+  x_axis: trend_date
+  granularity_sqla: trend_date
+  time_grain_sqla: P1D
+  time_range: No filter
+  adhoc_filters: []
+  compare_lag: 1
+  compare_suffix: vs previous day
+  show_timestamp: false
+  show_trend_line: true
+  start_y_axis_at_zero: true
+  time_range_fixed: false
+  rolling_type: None
+  y_axis_format: ',d'
+  header_font_size: 0.3
+  subheader_font_size: 0.125
+  subheader: children visited but not treated that day
+  color_picker:
+    r: 224
+    g: 67
+    b: 85
+    a: 1
+  viz_type: big_number
+  datasource: 6__table
+query_context: null
+cache_timeout: 600
+uuid: 6be4a6ce-4e0b-4a51-9881-f3d07a16cc15
+version: 1.0.0
+dataset_uuid: 374d6f6b-41fd-414a-a59d-178a9cdf0299
