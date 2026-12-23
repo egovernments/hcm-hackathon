@@ -65,11 +65,12 @@ SELECT user_id, area_path, level, user_id || '@example.invalid' FROM (
   UNION ALL SELECT 'provincial_1', lga, 3 FROM district
   UNION ALL SELECT 'national_1', lga, 4 FROM district) made_up;
 
--- The flags of everybody else go, with what hangs on them. The engine makes the groups again at its next start.
+-- The flags of everybody else go, with what hangs on them. The engine makes the groups and the day's advice again at its next start.
 CREATE TEMP TABLE other ON COMMIT DROP AS
   SELECT id FROM flag f WHERE NOT EXISTS (SELECT 1 FROM team_worker t
     WHERE starts_with(f.area_path, t.area_path) AND (f.worker_ref IS NULL OR f.worker_ref = t.worker_ref));
 DELETE FROM flag_case;
+DELETE FROM day_advice_run;
 DELETE FROM flag_order WHERE flag_id IN (SELECT id FROM other);
 DELETE FROM outbox;
 ALTER TABLE flag_event DISABLE TRIGGER flag_event_guard;

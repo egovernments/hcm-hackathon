@@ -53,7 +53,7 @@ class DemoTeamTest {
 
     @BeforeEach
     void flagsOfTheDay() {
-        db.sql("TRUNCATE outbox, flag_event, flag, flag_case, flag_order, assignment, team_worker CASCADE").update();
+        db.sql("TRUNCATE outbox, flag_event, flag, flag_case, flag_order, day_advice_run, assignment, team_worker CASCADE").update();
         demo.seed(List.of("d1/w1/f1/", "d2/w1/f1/", "d3/w1/f1/"), List.of());
         for (int d = 1; d <= 3; d++) {
             for (int f = 1; f <= 4; f++) {
@@ -104,7 +104,9 @@ class DemoTeamTest {
 
     @Test
     void keepsOnlyTheFlagsAboutTheTeam() throws IOException {
+        db.sql("INSERT INTO day_advice_run (tenant, campaign, for_day, created_at) VALUES ('aa', 'CMP-1', '2026-01-15', now())").update();
         setUp();
+        assertThat(count("SELECT count(*) FROM day_advice_run")).isZero();
         // Two flags for each of the 24 distributors, and one for each of the six health facilities.
         assertThat(count("SELECT count(*) FROM flag")).isEqualTo(54).isEqualTo(count(TEAM_FLAGS));
         assertThat(count("SELECT count(*) FROM flag_event")).isEqualTo(54);
