@@ -146,7 +146,7 @@ The keys are fixed. Values such as thresholds and wording can change later.
 
 - **One MDMS record per campaign**, with `uniqueIdentifier` = campaign number and `data` = `{ campaignNumber, rules: [...] }`. The MDMS schema is `mdms/ruleset-schema.json`, code `HCM-INSIGHTS.Ruleset`; it isn't loaded into MDMS yet.
 - **Each rule:** `ruleId`, `version`, `isActive`, `severity`, `group`, `subject`, `condition { metric, operator, threshold, unit }`, `params`, `preconditions [{ metric, operator, value }]`, `title`, `evidence { summary, unitLabel, thresholdLabel, context }`, `action`.
-- **`group`:** rules in one group that fire for the same place show as one card, led by the most urgent rule. R03 and R04 share `REFUSALS`; R02 and R07 share `UNVISITED_AREA`. Results are still saved per rule. The app and Superset read the `insights_cards` view.
+- **`group`:** rules in one group that fire for the same place show as one card, led by the most urgent rule. R03 and R04 share `REFUSALS`; R02 and R07 share `UNVISITED_AREA`. Results are still saved per rule. The app shows them as one card; Superset shows each rule.
 - **Every key is read by the engine**; a test checks this. **Every rule has every key** (decided 2026-12-23): when a rule doesn't need `group`, `params`, `preconditions` or `evidence.context`, it holds `""`, `{}`, `[]` or `""`. Only the names inside `params` differ by rule. `code` was removed on 2026-12-23 because nothing read it.
 - **No `sources` key** (removed 2026-12-23): nothing read it. Each rule's data source is in `README.md`, checked by a test.
 - **No SQL in the JSON.** Text is in English for the demo. Feedback options are the same for every rule, so they aren't in the JSON.
@@ -419,6 +419,9 @@ Sources, checked against the user's own messages on 2026-12-23: **BRIEF** = the 
 | 2026-12-23 | The campaign data in the sandbox keeps the login names encrypted. We do not decrypt or look them up, because the data rules forbid finding out who someone is. The app shows `Team ` and the start of the id there. | CLAUDE: to be confirmed; **differs from the contract** (login name) for this data |
 | 2026-12-23 | Login names of teams are taken out of the supervisors' words before the AI reads them. | CLAUDE: to be confirmed |
 | 2026-12-23 | The `nba` tables are kept in the team's own Postgres with a permanent disk. The earlier database without a disk is removed. | USER (bhaswatmandal-egov) |
+| 2026-12-23 | One set of result tables: the Airflow job saves the insights engine's results in the `nba` tables of `recommendation-engine` (`run`, `signal`, `facility_day`, `recommendation`), where the app, Superset and the penalty read them. The `insights*` tables and views, the job's own `tables.sql`, `INSIGHTS_DB_SCHEMA`, the engine's `init-db`, `run` and `brief` commands, and the unused Kafka code and persister mapping are removed. Supersedes the rows above that give the job tables of its own, comma-separated text, or Kafka code kept for later. | USER (JatinS-eGov); to tell salaudeenn-egov and bhaswatmandal-egov |
+| 2026-12-23 | The job keeps the insights-engine rules (R01-R12). What the console edits (`HCM.NBA_RULES`) does not reach the job. | USER |
+| 2026-12-23 | Every try of a run has its own row in `nba.run`, also a failed one; the result of each rule is kept in its `rules` column, so `nba.run_rule` is not made. `nba.run` gets `meeting_at`. A problem that is not known to be solved (no data today, or a precondition not met) is not shown as solved. | USER (JatinS-eGov) confirmed the four tables; these details are CLAUDE, to be confirmed |
 
 ### Where we differ from the brief, or may (found 2026-12-23, not decided)
 

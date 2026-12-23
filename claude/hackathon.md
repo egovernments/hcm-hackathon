@@ -21,14 +21,14 @@ ready before the 18:00 meeting. Shown in Superset. Added scope: push + insight c
 | # | Deliverable | State |
 |---|---|---|
 | 1 | Scheduled daily run | DAG `supervisor_next_best_action_daily`, hourly; each campaign runs in the two hours before its own meeting time |
-| 2 | Recommendations table in analytics store | `nba.insights_recommendation` (`utilities/airflow-dags/dags/supervisor_next_best_action/tables.sql`), in **Postgres**, not ClickHouse; insert-only, written by the DAG itself |
+| 2 | Recommendations table in analytics store | `nba.recommendation` (`recommendation-engine/engine/postgres_tables.sql`), in **Postgres**, not ClickHouse; the DAG inserts into it |
 | 3 | Penalty model | Not built (engine README: not defined yet) |
 | 4 | Attribution by boundary (location) | Records placed in the carré their GPS point falls in; needs real carré outlines in the campaign file |
 | 5 | Versioned rule config | MDMS `HCM-INSIGHTS.Ruleset`; schema and default ruleset in `insights-engine/mdms/` |
 | 6 | One working rule per severity | Default ruleset has R01-R12 across all four severities; R02 and R07 are blocked drafts |
-| 7 | Superset view | Views `insights_cards` and `insights_current` exist; no dashboard in repo |
-| 8 | Recurrence across days | `days_flagged` and `cleared`, from the previous day's flags |
-| 9 | Readiness log | `nba.insights_run`, `nba.insights_run_rule`, `nba.insights_run_finish` |
+| 7 | Superset view | View `nba.action_list` shows the DAG's cards; the dashboard still uses its own queries |
+| 8 | Recurrence across days | `days_in_a_row`, and new / repeated / solved in `nba.action_list` |
+| 9 | Readiness log | `nba.run`: start, end, meeting time, status, failures. No query for the share of days yet |
 | 10 | README + open licence | `insights-engine/README.md` exists; licence not checked |
 
 Added scope: field app insights / Accept-Reject / push: **not started**. Console severity-rulesets screen: reads and

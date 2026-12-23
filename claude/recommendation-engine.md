@@ -84,20 +84,20 @@ MDMS schema only requires `code`, `additionalProperties: true`; the real contrac
 Not scheduled: the old DAG `supervisor_nba_daily` that ran it is removed. CI: `.github/workflows/recommendation-engine.yml` (ruff, pytest, tests of `utilities/airflow-dags`, pip-audit, gitleaks, CodeQL). No Dockerfile or Helm chart. `run.py` requires explicit dates; README suggests an external job every 30 minutes in the evening. `autofill` and `app_api` are long-running processes.
 
 ## Tests
-pytest: `test_rules.py` (rules, fact sheet, escaping), `test_score.py` (priority, penalty, feedback), `test_app_login.py` (who may use the app service), `test_team_names.py` (the supervisor reads login names, the AI never does), `test_brief.py` (the list for the app has the contract's fields), `test_action_list.py` (limit, and new / repeated / solved for Superset), `test_mdms.py`, `test_load_rules.py`, `test_run_command.py` (days and AI limit of the job), `test_ai.py` (checker, retry, cache, fallback), `test_autofill.py` (fake MDMS), `test_flow.py` (engine to decision to next day). Needs `NBA_PG`. `test_learn.py` covers rule changes and suggestions, `test_facts.py` runs the source SQL on made-up tables (in-process `chdb`) with three campaigns in one place.
+pytest: `test_rules.py` (rules, fact sheet, escaping), `test_score.py` (priority, penalty, feedback), `test_app_login.py` (who may use the app service), `test_team_names.py` (the supervisor reads login names, the AI never does), `test_brief.py` (the list for the app has the contract's fields), `test_action_list.py` (limit, and new / repeated / solved for Superset), `test_mdms.py`, `test_load_rules.py`, `test_run_command.py` (days and AI limit of the job), `test_ai.py` (checker, retry, cache, fallback), `test_autofill.py` (fake MDMS), `test_flow.py` (engine to decision to next day). Needs `NBA_PG`. `test_insights_job.py`: the DAG's rows through the app list, Superset view and penalty. `test_learn.py` covers rule changes and suggestions, `test_facts.py` runs the source SQL on made-up tables (in-process `chdb`) with three campaigns in one place.
 
 ## Versus `health-campaign-services/insights-engine` + DAG `supervisor_next_best_action_daily`
-Two independent implementations of the same feature; no shared code, different MDMS schemas, tables and topics.
+Two implementations of the same feature with different rules and MDMS schemas. **Both save into the `nba` tables**, so the app, Superset and the penalty read either one. Only one may run a campaign: `Results.save` here replaces the day's rows.
 | | recommendation-engine | insights-engine + DAG |
 |---|---|---|
 | Completeness | end to end, SQL included, tests | end to end, tests; 4 of 12 metric SQL files not yet checked against the real columns |
 | Schedule | none (manual CLI) | Airflow DAG `supervisor_next_best_action_daily`: hourly, each campaign before its own meeting time |
 | Rules | 13 coded rules, rich params/plans | MDMS `HCM-INSIGHTS.Ruleset`: rule = metric, operator, threshold, params, preconditions; metric = one SQL file |
 | Subjects | health facility | BOUNDARY (carré) or TEAM; level codes one to nine saved per insight |
-| Output | Postgres | Postgres (direct or persister) |
-| Feedback / API | yes / yes | no / no |
+| Output | Postgres, `nba` tables | the same tables, insert-only |
+| Feedback / API | yes / yes | through this engine's app service; its answers reach `nba.penalty_input`, but its own ranking has no penalty |
 | AI | per facility, validated, retried | none |
-| Tests | yes | `insights-engine/tests/test_engine.py` (needs ClickHouse and Postgres) |
+| Tests | yes | `insights-engine/tests/test_engine.py` (needs ClickHouse), and `tests/test_insights_job.py` here |
 Not compared here: which is more complete on real data (neither was run). Judgement: keep one engine; the DAG already supplies scheduling.
 
 ## Versus `health-campaign-services/insights-engine` (Jatin's rule set and app contract, 23 Dec)

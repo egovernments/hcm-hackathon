@@ -105,7 +105,7 @@ Cross-service pipelines:
 | Java: `<svc>/src/main/resources/db/migration/main/V<yyyymmddhhmmss>__<desc>.sql` | Flyway; `db/{Dockerfile,migrate.sh}` builds a `*-db` image; `baselineOnMigrate`, `outOfOrder` on |
 | Node: `<svc>/migration/main/` + `migration/{Dockerfile,migrate.sh}` | project-factory (tables `eg_cm_*`, also `migration/consolidated/final_schema.sql`), boundary-management |
 | None | transformer, resource-generator, inbox, dashboard-analytics |
-| NBA | **not Flyway**: `insights-engine/schema.sql` (`CREATE ... IF NOT EXISTS`), applied by `python -m engine init-db` |
+| NBA | **not Flyway**: `recommendation-engine/engine/postgres_tables.sql` (`CREATE ... IF NOT EXISTS`, schema `nba`), applied by its app service or job when it starts |
 
 Always add a new version file; never edit an applied one. Some versions are future-dated (up to 2027), so check the latest file before naming a new one.
 
@@ -147,11 +147,11 @@ cd utilities/airflow-trigger-service && docker compose up api    # needs an Airf
 # Docker image, from repo root
 docker build -f build/maven-java17/Dockerfile --build-arg WORK_DIR=health-services/<svc> .
 ```
-Per-service `LOCALSETUP.md` / `README.md` / `CHANGELOG.md` exist for most services. Good test coverage: excel-ingestion, project, individual, household, project-factory. Little or none: transformer, census, boundary-management, the NBA DAG. `insights-engine/tests/test_engine.py` exists (needs throwaway ClickHouse and Postgres). Nothing was built or run while writing this doc.
+Per-service `LOCALSETUP.md` / `README.md` / `CHANGELOG.md` exist for most services. Good test coverage: excel-ingestion, project, individual, household, project-factory. Little or none: transformer, census, boundary-management, the NBA DAG. `insights-engine/tests/test_engine.py` exists (needs a throwaway ClickHouse). Nothing was built or run while writing this doc.
 
 ## 8. Supervisor Next Best Action (NBA), added on `the-daily-dozen`
 
-Daily job that checks every campaign's rules per boundary (or per team) and saves each check with evidence and an action; the checks that fire are the insights. The engine is `insights-engine/`; the DAG, its Kafka store and the persister mapping are under `utilities/airflow-dags/`. No REST API and no UI in this repo.
+Daily job that checks every campaign's rules per boundary (or per team) and saves each check with evidence and an action; the checks that fire are the insights. The engine is `insights-engine/`; the DAG and its store are under `utilities/airflow-dags/`. Results go into the `nba` tables of `recommendation-engine/`, whose app service and Superset views show them.
 
 | File | Role |
 |---|---|
@@ -160,40 +160,39 @@ Daily job that checks every campaign's rules per boundary (or per team) and save
 | `insights-engine/engine/clickhouse.py` | Runs a query over the ClickHouse HTTP interface |
 | `insights-engine/engine/evaluate.py` | Turns query rows into insights: evidence, action, days flagged, cleared |
 | `insights-engine/engine/run.py` | The daily run: one rule at a time, a failing rule does not stop the others; run status SUCCESS, PARTIAL or FAILED |
-| `insights-engine/engine/store.py` | Postgres store (reads yesterday's flags; direct writes when run from the CLI) |
 | `insights-engine/engine/campaign.py` | Campaign file: tenant, number, start date, total days, time zone, meeting time, boundaries, teams |
-| `insights-engine/schema.sql` | Tables `insights_run`, `insights_run_rule`, `insights`, `insights_run_finish`, used by the engine's own store (command line); views `insights_current`, `insights_cards` |
 | `utilities/airflow-dags/dags/supervisor_next_best_action_daily.py` | DAG `supervisor_next_best_action_daily`, hourly (`0 * * * *` UTC); each campaign runs in the two hours before its own meetingTime, in its own time zone (default UTC). Params `campaign_number`, `day` |
-| `utilities/airflow-dags/dags/supervisor_next_best_action/db_store.py` | The engine's store for the DAG: groups the checks into one card per facility and rule and inserts cards and run log straight into Postgres. The earlier Kafka way is commented at the end |
-| `utilities/airflow-dags/dags/supervisor_next_best_action/tables.sql` | The DAG's own tables: `nba.insights_recommendation` (cards), `nba.insights_run`, `nba.insights_run_rule`, `nba.insights_run_finish`. Apply once |
-| `utilities/airflow-dags/dags/supervisor_next_best_action/nba_reads.py` | The DAG's reads of our own tables: is the day saved, yesterday's cards, the rule as last used |
-| `utilities/airflow-dags/persister/supervisor-nba-recommendation-persister.yml` | Not used now: egov-persister mapping for the commented Kafka way (topic `nba-recommendation`, same tables) |
+| `utilities/airflow-dags/dags/supervisor_next_best_action/db_store.py` | The engine's store for the DAG: groups the checks into one card per facility and rule, and inserts into `nba.run`, `nba.signal`, `nba.facility_day` and `nba.recommendation` |
+| `utilities/airflow-dags/dags/supervisor_next_best_action/nba_reads.py` | The DAG's reads of the same tables: is the day saved, what fired on the last two days, the rule as last used |
 
 DAG, mapped per campaign:
 ```
 discover_campaigns -> check_rules -> run_engine (pool ch_analytics) -> run_summary
 ```
-- `discover_campaigns`: reads the campaign JSON files in `NBA_CAMPAIGNS_DIR`; a campaign is live when the day (in its own time zone) is inside its start date and total days, it has a `campaignType`, and the day is not saved yet (a finished run in `nba.insights_run_finish`). A manual run of a saved day is refused.
+- `discover_campaigns`: reads the campaign JSON files in `NBA_CAMPAIGNS_DIR`; a campaign is live when the day (in its own time zone) is inside its start date and total days, it has a `campaignType`, and the day is not saved yet (a run in `nba.run` that did not fail). A manual run of a saved day is refused.
 - `check_rules`: loads the ruleset from MDMS and builds every rule's query without running it.
-- `run_engine`: the engine's `run` with `DbStore`; one ClickHouse query per rule. Cards and run log (`nba.insights_run`, `nba.insights_run_rule`, `nba.insights_run_finish`) are inserted in one transaction, also when every rule failed: a run is saved whole or not at all. Insert-only (`ON CONFLICT DO NOTHING`).
+- `run_engine`: the engine's `run` with `DbStore`; one ClickHouse query per rule. Everything is inserted in one transaction, insert-only. A run in which every rule failed leaves only its `nba.run` row, and the next hour tries again. Saving a day twice is a database error (key of `nba.facility_day`).
 - `run_summary`: runs even if a campaign failed, then fails itself if any live campaign has no list.
-- `run_id` is derived from the DAG run, campaign and day, so a retried task sends the same ids and the persister ignores repeats.
-- Cards (`nba.insights_recommendation`): one per health facility and rule, the same columns as the recommendation engine's `nba.recommendation` plus `rule_limit` and `cleared`; `areas`, `area_names` and `workers` are plain comma-separated text. `level_two_code`..`level_five_code` are cut from the facility code as the recommendation engine does. A cleared card marks carrés where a rule fired yesterday and not today. `children` is filled for R03, R04, R08. The DAG does not write the recommendation engine's `nba` tables, and its app does not show these cards.
+- `run_id` is new for every try, so a failed try keeps its own row.
+- `nba.recommendation`: one card per health facility and rule; `children` is filled for R03, R04, R08; `evidence` is an object with `group` and each carré's own value (the other engine saves a list). `level_two_code`..`level_five_code` are cut from the facility code.
+- `nba.facility_day`: every facility of the campaign, also without a problem; `facts` and `sheet` are empty. `checked` leaves out a rule when an earlier problem is not known to be solved, so `nba.action_list` does not call it solved.
+- `nba.run.rules`: `rules` (each rule's `params` also holds its condition and preconditions, because `nba.action_list` compares `params`), `results` (OK, DISABLED, BLOCKED, FAILED and why) and `placement`. `error` lists the failures. `meeting_at` is for the share of days ready in time; no query for that number yet.
 
 Rules (MDMS records, `insights-engine/mdms/ruleset-schema.json`; default records in `mdms/default-ruleset.json`):
 - Fields: `ruleId, version, isActive, severity (CRITICAL|HIGH|MEDIUM|LOW), group, subject (BOUNDARY|TEAM), condition {metric, operator (EQ|GT|GTE|LT|LTE), threshold, unit}, params, preconditions, title, evidence {summary, unitLabel, thresholdLabel, context}, action`.
 - Metrics are SQL files: `insights-engine/metrics/boundary/*.sql`, `metrics/team/*.sql`. A new metric is a new `.sql` file returning `boundary_code` and `value` (and `team_login` for TEAM rules).
 - A rule with a mistake fails alone (the run ends PARTIAL). A repeated `ruleId`, or a rule changed without a new `version`, is rejected.
-- Rules in one `group` that fire for the same place become one card in `insights_cards`.
+- Rules in one `group` that fire for the same places become one card in the app (`recommendation-engine/engine/brief.py`). Each is its own row in the table and in Superset.
 
-Env (names only): `NBA_ENGINE_PATH, NBA_CAMPAIGNS_DIR, CLICKHOUSE_URL, CLICKHOUSE_USER, CLICKHOUSE_PASSWORD, CLICKHOUSE_DATABASE, INSIGHTS_DB_HOST, INSIGHTS_DB_PORT, INSIGHTS_DB_NAME, INSIGHTS_DB_USER, INSIGHTS_DB_PASSWORD (or one INSIGHTS_DATABASE_URL), INSIGHTS_DB_SCHEMA (default nba), MDMS_SEARCH_URL, MDMS_SCHEMA_CODE, MDMS_AUTH_TOKEN`. Optional: `NBA_SCHEDULE, NBA_LEAD_MINUTES, NBA_DEFAULT_TIMEZONE`. Pool `ch_analytics` (4 ClickHouse queries at a time for the team) is made once in Airflow.
+Env (names only): `NBA_ENGINE_PATH, NBA_CAMPAIGNS_DIR, CLICKHOUSE_URL, CLICKHOUSE_USER, CLICKHOUSE_PASSWORD, CLICKHOUSE_DATABASE, INSIGHTS_DB_HOST, INSIGHTS_DB_PORT, INSIGHTS_DB_NAME, INSIGHTS_DB_USER, INSIGHTS_DB_PASSWORD (or one INSIGHTS_DATABASE_URL), MDMS_SEARCH_URL, MDMS_SCHEMA_CODE, MDMS_AUTH_TOKEN`. Optional: `NBA_SCHEDULE, NBA_LEAD_MINUTES, NBA_DEFAULT_TIMEZONE`. Pool `ch_analytics` (4 ClickHouse queries at a time for the team) is made once in Airflow.
 
 Gotchas:
-- The DAG needs no Kafka or egov-persister. Its tables must exist first (`tables.sql`); those of the command line come from `python -m engine init-db`.
-- A new card column means: `tables.sql` (plus an `ALTER TABLE` where it already exists) and the dict in `db_store.py` `_card`; the insert is built from that dict.
+- The DAG needs no Kafka or egov-persister. The `nba` tables must exist first, in the same database that the app service uses (`NBA_PG`).
+- A new card column means: `postgres_tables.sql` (with an `ALTER TABLE`), `output_rows` in `recommendation-engine/engine/store.py`, and `_card` in `db_store.py`.
 - R02 and R07 are drafts (their `microplan_*` tables are assumed) and are blocked in `sqlgen.py`. Table and column names in the metric SQL come from a mock, not the real database (per the engine README); run `python -m engine check` first.
-- The engine README lists as not built: campaign/team data from HCM (read from a JSON file), push notification, an API for the app, a penalty model, and supervisor feedback.
+- The engine README lists as not built: campaign/team data from HCM (read from a JSON file) and push notification.
 - The DAG imports `airflow.sdk` (Airflow 3).
+- One engine per campaign: `recommendation-engine`'s own job (`engine.run`) deletes and replaces the day's rows of its campaign. The DAG skips a day that either engine has saved.
 
 ## 9. Where to change X
 | Change | Where |

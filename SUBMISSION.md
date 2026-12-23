@@ -32,7 +32,7 @@ Read more: `recommendation-engine/README.md`, `health-campaign-services/insights
 ### What is ready, and where to check
 | Deliverable | State on 23 December | Where to check |
 |---|---|---|
-| 1. Scheduled daily run | Partly. The scheduled job starts our query engine; it still has to start the recommendation engine | `health-campaign-services/utilities/airflow-dags/dags/supervisor_next_best_action_daily.py` |
+| 1. Scheduled daily run | Partly. The scheduled job runs our query engine and saves its list in the tables that the app and Superset read. The penalty and the AI are not part of the scheduled run yet | `health-campaign-services/utilities/airflow-dags/dags/supervisor_next_best_action_daily.py` |
 | 2. Stored list, no duplicates after a second run | Works, in Postgres | `recommendation-engine/engine/postgres_tables.sql`, `tests/test_flow.py` |
 | 3. Records counted where they happened | Partly. Built with GPS points, tested on made-up area outlines | `health-campaign-services/insights-engine/metrics/placed_records.sql` |
 | 4. Versioned rules | Works. Each row has the version of its rule, and each run keeps the rules it used | `recommendation-engine/engine/ruleset.py`, `nba.run` |

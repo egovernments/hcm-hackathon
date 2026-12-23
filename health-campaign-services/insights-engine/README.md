@@ -29,7 +29,7 @@ python -m engine sql --date 2026-12-22       # all of them
 
 ## What happens when a rule has a mistake
 
-Only that rule fails. The reason goes to `insights_run_rule.message`, the run ends as `PARTIAL`, and the other rules still run.
+Only that rule fails. The reason goes to `nba.run` (`error`, and `rules.results` for each rule), the run ends as `PARTIAL`, and the other rules still run.
 
 | Mistake | Result |
 |---|---|
@@ -73,7 +73,7 @@ The app saves the carré the worker selected, even if they are standing in anoth
 
 A reading is poor when its `location_accuracy` is worse than `maxGpsAccuracyMetres` (see Campaign settings). The default is 50 m, the limit the HCM analytics tables use for invalid GPS. An accuracy of 0 means the app didn't report one; those points are kept.
 
-Outlines go in the campaign file as each boundary's `geometry`: a GeoJSON Polygon or MultiPolygon, longitude first. Holes are ignored. `insights_run_finish.placement` records how many records were placed by GPS, how many of those moved, how many used the fallback, how many of those had a poor reading, and how many carrés have no outline.
+Outlines go in the campaign file as each boundary's `geometry`: a GeoJSON Polygon or MultiPolygon, longitude first. Holes are ignored. `rules.placement` in `nba.run` records how many records were placed by GPS, how many of those moved, how many used the fallback, how many of those had a poor reading, and how many carrés have no outline.
 
 TEAM metrics count by login, so they don't use this.
 
@@ -84,16 +84,15 @@ Python 3.9 or later.
 ```bash
 pip install -r requirements.txt
 export CLICKHOUSE_URL=... CLICKHOUSE_USER=... CLICKHOUSE_PASSWORD=...   # a read-only user
-export INSIGHTS_DATABASE_URL=postgresql://...
 export MDMS_SEARCH_URL=... MDMS_SCHEMA_CODE=... MDMS_AUTH_TOKEN=...
 
-python -m engine init-db                                  # once
+python -m engine sql   --campaign campaign.json           # show every query
 python -m engine check --campaign campaign.json           # does every query run?
-python -m engine run   --campaign campaign.json           # the daily run
-python -m engine brief CS1 --campaign campaign.json       # one facility's insights as JSON
 ```
 
-Add `--ruleset file.json` to use a file instead of MDMS. A step in the daily cron job starts `run` at 17:00 campaign time, before the 18:00 meeting. Superset and the app read the results from the `insights_cards` view, where rules with the same `group` share one card. `insights_current` has every check, one row per rule. It exits with an error if any rule fails.
+Add `--ruleset file.json` to use a file instead of MDMS.
+
+The daily run itself is the Airflow job `supervisor_next_best_action_daily` (`../utilities/airflow-dags`). It calls `engine.run` with its own store, which saves into the `nba` tables of `../../recommendation-engine`. The app and Superset read those. This folder has no tables of its own.
 
 ## Does it cover everything an insight needs?
 
@@ -103,19 +102,19 @@ Add `--ruleset file.json` to use a file instead of MDMS. A step in the daily cro
 | Evidence: summary, value, unit, threshold, context | Yes, rule text plus query results |
 | Boundary, locality, team, health facility | Yes, from the campaign file |
 | Days flagged in a row; cleared since yesterday | Yes, from the previous day's run |
-| Every check saved, not only those that fired | Yes |
-| Re-runs add no duplicates; old rule versions kept | Yes |
+| Every check saved, not only those that fired | **No:** the ones that fired, and for each facility which rules were checked |
+| Re-runs add no duplicates; old rule versions kept | Yes: the first finished run of a day is kept, and each run keeps its rules |
 | Changed rule without a new version | Rejected and logged |
-| Readiness log | Yes: `insights_run` (start), `insights_run_finish` (end and status), and `insights_run_rule` with the exact rule used |
+| Readiness log | Yes, in `nba.run`: start, end, meeting time, status, failures and the exact rules used |
 | R02 and R07 (zones, blocks) | **Blocked:** draft queries exist and work on invented shapes, but the pipeline has no table with planned zones or blocks, so `microplan_zones` and `microplan_blocks` are assumed. When the data arrives, correct the queries and remove both metrics from `BLOCKED` in `sqlgen.py` |
 | Records counted where they happened | Yes, by GPS, see below. **Needs real carré outlines** in the campaign file; tested on made-up ones |
 | R08 by GPS | **No:** its table is already totalled per carré, so records can't be moved |
 | Campaign, facility and team assignments from HCM | **Not built:** read from a JSON file, see `examples/campaign.json` |
-| 17:00 cron job | **Not built** |
+| Daily job | Yes: the Airflow job, in the two hours before each campaign's own meeting time |
 | Push notification | **Not built:** the send API is still open |
-| API for the app | **Not built:** `brief` prints the JSON it would return |
-| Penalty model | **Not built:** not defined yet |
-| Supervisor feedback and the manager's report | **Not built:** a separate feedback engine |
+| API for the app | Yes, in `recommendation-engine` |
+| Penalty model | In `recommendation-engine`; this engine's ranking does not use it |
+| Supervisor feedback | Yes, in `recommendation-engine`. The manager's report is not built |
 
 Everything marked "not built" is ours to build; no other team is involved.
 
@@ -162,8 +161,6 @@ They drop and recreate tables. Use throwaway databases only. `tests/tables.sql` 
 
 ```bash
 docker run -d --rm --name nba-ch -p 127.0.0.1:18123:8123 -e CLICKHOUSE_PASSWORD=test clickhouse/clickhouse-server:latest-alpine
-docker run -d --rm --name nba-pg -p 127.0.0.1:15432:5432 -e POSTGRES_PASSWORD=test postgres:16-alpine
 export CLICKHOUSE_URL=http://localhost:18123 CLICKHOUSE_PASSWORD=test
-export INSIGHTS_DATABASE_URL=postgresql://postgres:test@localhost:15432/postgres
 python -m unittest tests.test_engine
 ```
