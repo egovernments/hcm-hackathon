@@ -13,12 +13,13 @@ import java.util.Map;
 public final class AnswerSchema {
     private AnswerSchema() {}
 
-    /** For texts, whole numbers, enums, lists and other records. */
+    /** For texts, whole numbers, yes or no, enums, lists and other records. */
     public static Map<String, Object> of(Type type) {
         if (type instanceof ParameterizedType list) return Map.of("type", "array", "items", of(list.getActualTypeArguments()[0]));
         Class<?> c = (Class<?>) type;
         if (c == String.class) return Map.of("type", "string");
         if (c == Integer.class) return Map.of("type", "integer");
+        if (c == Boolean.class) return Map.of("type", "boolean");
         if (c.isEnum()) return Map.of("type", "string", "enum", Arrays.stream(c.getEnumConstants()).map(Object::toString).toList());
         Map<String, Object> fields = new LinkedHashMap<>();
         for (RecordComponent part : c.getRecordComponents()) {
