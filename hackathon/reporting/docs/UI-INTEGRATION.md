@@ -21,7 +21,7 @@ The contract is the source of truth. If this guide and the contract differ, the 
 | Header | `auth-token`. The mock accepts any value |
 | Identity | Never send a user, role or scope as your own field. The server takes them from the gateway |
 | Scope | `contextId` and `boundaryCodes` in a request can only narrow what the user may see |
-| Labels | The API returns codes (`titleCode`, `labelCode`). Resolve them with the localization service; show the code if no label exists |
+| Labels | Area names come with `meta/boundaries/_search`. Everything else is a code (`titleCode`, `labelCode`). Resolve them with the localization service; show the code if no label exists |
 | Times | ISO 8601. A value ending in `Z` is UTC. Dates are in the run's or schedule's timezone |
 | Lists | Every `_search` takes `limit` and `offset` and returns `totalCount` |
 | `_create` | Send a new `idempotencyKey` per user action. Reuse the same key when you retry the same action |
@@ -32,6 +32,8 @@ The contract is the source of truth. If this guide and the contract differ, the 
 
 | Screen or moment | Call | Use from the response |
 |---|---|---|
+| Campaign picker | `meta/context/_search` | `contextId` (opaque), `campaignName` |
+| Area picker | `meta/boundaries/_search` | Children of `parentCode` with `code`, `type`, `label`; send the chosen codes as `boundaryCodes` |
 | Page opens | `meta/context/_search` | Campaigns, role, boundary roots, `features`, `formats`, `channels`, `scheduleTypes`, `limits`, `campaignEndDate` |
 | Hide what a role may not use | same | `features`: `SCHEDULE`, `SHARE`, `CHAT`, `AUDIT`, `ALERT` |
 | My reports: list | `reports/_search` | `runs`; filter with `status`, `mine`, `templateCode`, dates |

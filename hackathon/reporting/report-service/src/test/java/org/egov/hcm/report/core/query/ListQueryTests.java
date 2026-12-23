@@ -119,7 +119,7 @@ class ListQueryTests {
         assertThat(values(national, "quantity")).containsExactlyInAnyOrder(2L, 5L, 1L);
         ResolvedSpec spec = resolve(NATIONAL, households);
         String sql = BUILDER.rows(spec, spec.sheets().getFirst(), null).sql();
-        assertThat(sql).contains("d.tenant_id = {tenant_id:String}", "d.campaign_number = {context_id:String}",
+        assertThat(sql).contains("d.tenant_id = {tenant_id:String}", "d.campaign_number = {campaign_number:String}",
                 "r.tenant_id = {tenant_id:String}");
     }
 
@@ -158,7 +158,7 @@ class ListQueryTests {
 
     @Test
     void lookupsComeFromTheRegistryAndAnUnknownLookupIsRefused() {
-        ResolvedSpec spec = resolve(QueryFixture.scope(1, "NATIONAL_SUPERVISOR", "CTX-B"),
+        ResolvedSpec spec = resolve(QueryFixture.scope("NATIONAL_SUPERVISOR", "CTX-B", 1, "BND_COUNTRY_A"),
                 spec("templateCode", "ITN_HOUSEHOLD_REGISTRATION_AND_DISTRIBUTION_EXTENDED"));
         ResolvedSheet sheet = spec.sheets().getFirst();
         assertThat(BUILDER.rows(spec, sheet, null).sql()).contains("argMax(mobile_number, row_version)");

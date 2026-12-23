@@ -11,13 +11,17 @@ public final class TestScopes {
 
     public static ResolvedScope of(String tenantId, String contextId, int level, String... codes) {
         return new ResolvedScope(tenantId, contextId, "00000000-0000-4000-8000-000000000000", null, level, null,
-                List.of(codes), null, null);
+                List.of(codes), null, campaign(contextId, null));
     }
 
     public static ResolvedScope of(String tenantId, String contextId, RoleAccess role, String campaignType, int level,
             String... codes) {
         return new ResolvedScope(tenantId, contextId, "00000000-0000-4000-8000-000000000000", role, level, null,
                 List.of(codes), String.join("|", tenantId, contextId, role.role(), String.join(",", codes)),
-                campaignType == null ? null : new Campaign(campaignType, null, null));
+                campaign(contextId, campaignType));
+    }
+
+    private static Campaign campaign(String contextId, String type) {
+        return new Campaign(contextId, "REF-" + contextId, null, type, null, null);
     }
 }

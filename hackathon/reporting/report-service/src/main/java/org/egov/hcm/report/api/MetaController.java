@@ -7,10 +7,10 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import org.egov.hcm.report.adapter.projecttree.BoundaryChildren;
 import org.egov.hcm.report.core.config.Limits;
 import org.egov.hcm.report.core.config.RoleAccess;
 import org.egov.hcm.report.core.config.TemplateCatalog;
@@ -24,12 +24,18 @@ import org.egov.hcm.report.core.config.TemplateCatalog.Template;
 import org.egov.hcm.report.core.scope.Identity;
 import org.egov.hcm.report.core.scope.ResolvedScope;
 import org.egov.hcm.report.core.scope.ScopeResolver;
+import org.egov.hcm.report.core.scope.ScopeService;
 import org.egov.hcm.report.error.ReportException;
 import org.egov.hcm.report.model.AuditAction;
 import org.egov.hcm.report.model.AuditEvent;
+import org.egov.hcm.report.model.AuditEvent.ObjectTypeEnum;
 import org.egov.hcm.report.model.AuditSearchRequest;
 import org.egov.hcm.report.model.AuditSearchRequestCriteria;
 import org.egov.hcm.report.model.AuditSearchResponse;
+import org.egov.hcm.report.model.Boundary;
+import org.egov.hcm.report.model.BoundarySearchRequest;
+import org.egov.hcm.report.model.BoundarySearchRequestCriteria;
+import org.egov.hcm.report.model.BoundarySearchResponse;
 import org.egov.hcm.report.model.Channel;
 import org.egov.hcm.report.model.ContextSearchRequest;
 import org.egov.hcm.report.model.ColumnType;
@@ -52,6 +58,7 @@ import org.egov.hcm.report.model.ResolvedContextRole;
 import org.egov.hcm.report.model.ResponseInfo;
 import org.egov.hcm.report.model.ScheduleType;
 import org.egov.hcm.report.port.ConfigPort;
+import org.egov.hcm.report.port.LocalizationPort;
 import org.egov.hcm.report.store.AuditRepository;
 import org.egov.hcm.report.store.Page;
 import org.springframework.beans.factory.annotation.Value;
@@ -65,13 +72,20 @@ public class MetaController implements MetaApi {
     private final ConfigPort config;
     private final int notificationPollSeconds;
     private final AuditRepository audit;
+    private final ScopeService scopes;
+    private final BoundaryChildren children;
+    private final LocalizationPort labels;
 
     public MetaController(ScopeResolver resolver, ConfigPort config,
-            @Value("${report.notifications.poll-seconds}") int notificationPollSeconds, AuditRepository audit) {
+            @Value("${report.notifications.poll-seconds}") int notificationPollSeconds, AuditRepository audit,
+            ScopeService scopes, BoundaryChildren children, LocalizationPort labels) {
         this.resolver = resolver;
         this.config = config;
         this.notificationPollSeconds = notificationPollSeconds;
         this.audit = audit;
+        this.scopes = scopes;
+        this.children = children;
+        this.labels = labels;
     }
 
     @Override
@@ -134,10 +148,33 @@ public class MetaController implements MetaApi {
     }
 
     @Override
+    public ResponseEntity<BoundarySearchResponse> searchBoundaries(BoundarySearchRequest request) {
+        BoundarySearchRequestCriteria criteria = request.getCriteria();
+        String parent = criteria.getParentCode();
+        ResolvedScope scope = scopes.resolve(Identity.of(request.getRequestInfo(), criteria.getTenantId()),
+                criteria.getContextId(), parent == null ? List.of() : List.of(parent), ObjectTypeEnum.REPORT_RUN, null);
+        List<String> codes = parent == null ? scope.codes().stream().sorted().toList() : children.of(scope);
+        List<String> types = config.boundaryTypes();
+        int level = parent == null ? scope.level() : scope.level() + 1;
+        String type = level <= types.size() ? types.get(level - 1) : "";
+        int from = Math.min(request.getOffset() == null ? 0 : request.getOffset(), codes.size());
+        int to = Math.min(from + (request.getLimit() == null ? 20 : request.getLimit()), codes.size());
+        Map<String, String> texts = labels.labels(scope.tenantId(), criteria.getLocale(), codes.subList(from, to));
+        RequestInfo info = request.getRequestInfo();
+        ResponseInfo responseInfo = new ResponseInfo(ResponseInfo.StatusEnum.SUCCESSFUL)
+                .apiId(info.getApiId()).ver(info.getVer()).msgId(info.getMsgId())
+                .resMsgId(UUID.randomUUID().toString()).ts(System.currentTimeMillis());
+        return ResponseEntity.ok(new BoundarySearchResponse(responseInfo,
+                codes.subList(from, to).stream().map(code -> new Boundary(code, type, texts.get(code))).toList(), codes.size()));
+    }
+
+    @Override
     public ResponseEntity<DatasetSearchResponse> searchDatasets(DatasetSearchRequest request) {
         Identity identity = Identity.of(request.getRequestInfo(), request.getCriteria().getTenantId());
-        List<RoleAccess> roles = identity.roles().stream().map(config::role).flatMap(Optional::stream).toList();
-        boolean personalAllowed = !roles.isEmpty() && roles.stream().allMatch(role -> Boolean.TRUE.equals(role.personalData()));
+        List<RoleAccess> roles = config.roles(identity.roles());
+        boolean personalAllowed = !roles.isEmpty() && roles.stream().allMatch(role -> Boolean.TRUE.equals(role.personalData()))
+                && resolver.contexts(identity).stream()
+                        .allMatch(id -> resolver.resolve(identity, id).role().personalData());
         Map<String, List<Template>> byDataset = new LinkedHashMap<>();
         roles.stream().flatMap(role -> config.templatesFor(role.role()).stream()).distinct()
                 .forEach(t -> byDataset.computeIfAbsent(t.dataset(), key -> new ArrayList<>()).add(t));
@@ -201,13 +238,14 @@ public class MetaController implements MetaApi {
                             ResolvedContextLimitsRowLimitsInner.PerEnum.fromValue(limit.per().name().toLowerCase())))));
         }
         return new ResolvedContext(scope.tenantId(), scope.contextId(), scope.scopeKey(),
-                new ResolvedContextRole(role.role(), role.scopeLevel(), role.personalData(),
+                new ResolvedContextRole(role.role(), scope.boundaryType(), role.personalData(),
                         ResolvedContextRole.HistoryVisibilityEnum.fromValue(role.historyVisibility().name())),
                 scope.codes().stream().map(code -> new ResolvedContextBoundaryRootsInner(code, scope.boundaryType())).toList(),
                 role.features(),
                 new ResolvedContextLimits(Math.toIntExact(limits.warnRows()), rowLimits, limits.previewSampleRows(),
                         notificationPollSeconds)
                         .hardMaxRows(limits.hardMaxRows() == null ? null : Math.toIntExact(limits.hardMaxRows())))
+                .campaignName(scope.campaign() == null ? null : scope.campaign().name())
                 .campaignType(scope.campaign() == null ? null : scope.campaign().type())
                 .campaignStartDate(scope.campaign() == null ? null : scope.campaign().startDate())
                 .campaignEndDate(scope.campaign() == null ? null : scope.campaign().endDate())
@@ -217,7 +255,7 @@ public class MetaController implements MetaApi {
                 .scheduleTypes(known(defaults.schedule().types(), ScheduleType::fromValue));
     }
 
-    private static <E> List<E> known(List<String> codes, Function<String, E> fromValue) {
+    static <E> List<E> known(List<String> codes, Function<String, E> fromValue) {
         List<E> known = new ArrayList<>();
         for (String code : codes == null ? List.<String>of() : codes) {
             try {

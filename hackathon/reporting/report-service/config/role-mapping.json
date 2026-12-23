@@ -66,5 +66,13 @@
     "personalData": false,
     "historyVisibility": "OWN",
     "features": []
+  },
+  {
+    "role": "*",
+    "scopeLevel": "VILLAGE",
+    "templates": ["COVERAGE_BY_BOUNDARY"],
+    "personalData": false,
+    "historyVisibility": "OWN",
+    "features": []
   }
 ]

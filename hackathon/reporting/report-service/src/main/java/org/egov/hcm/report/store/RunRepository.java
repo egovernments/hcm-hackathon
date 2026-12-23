@@ -22,6 +22,9 @@ public class RunRepository {
     private static final int REASON_MAX = 500;
     private static final String VISIBLE = "tenant_id = :tenant AND context_id = :context"
             + " AND (owner_uuid = :caller OR (:shared AND scope_key = :scopeKey AND NOT private))";
+    private static final String OWN = "tenant_id = :tenant AND owner_uuid = :caller";
+    private static final String HELD = " WHERE id = :id AND tenant_id = :tenant AND attempt_id IS NOT DISTINCT FROM CAST(:attempt AS uuid)";
+    private static final String RUNNING = HELD + " AND status = 'RUNNING'";
     private static final String BUMP = "version = version + 1, updated_at = now()";
 
     public record StoredFile(int part, String fileName, String contentType, Long rows, Integer sheets, Double sizeMb, String storeRef) {
@@ -45,7 +48,7 @@ public class RunRepository {
             List<StoredFile> files, JsonNode summary,
             String failureCode, String failureReason, Boolean retryable, boolean cancelRequested,
             String idempotencyKey, String requestHash,
-            Instant createdAt, Instant startedAt, Instant finishedAt, Instant updatedAt, long version) {
+            Instant createdAt, Instant startedAt, Instant finishedAt, Instant updatedAt, long version, UUID attempt) {
     }
 
     public record Inserted(Run run, boolean created, boolean sameBody) {
@@ -98,14 +101,18 @@ public class RunRepository {
 
     private Run existing(NewRun n) {
         if (n.idempotencyKey() != null) {
-            Optional<Run> byKey = jdbc.sql("SELECT * FROM report_run WHERE tenant_id = :tenant AND owner_uuid = :owner AND idempotency_key = :key")
-                    .param("tenant", n.tenantId()).param("owner", n.owner()).param("key", n.idempotencyKey())
-                    .query(this::map).optional();
+            Optional<Run> byKey = findByKey(n.tenantId(), n.owner(), n.idempotencyKey());
             if (byKey.isPresent()) return byKey.get();
         }
         return jdbc.sql("SELECT * FROM report_run WHERE schedule_id = :scheduleId AND due_at = :dueAt")
                 .param("scheduleId", n.scheduleId()).param("dueAt", Db.ts(n.dueAt()))
                 .query(this::map).single();
+    }
+
+    public Optional<Run> findByKey(String tenant, UUID owner, String idempotencyKey) {
+        return jdbc.sql("SELECT * FROM report_run WHERE tenant_id = :tenant AND owner_uuid = :owner AND idempotency_key = :key")
+                .param("tenant", tenant).param("owner", owner).param("key", idempotencyKey)
+                .query(this::map).optional();
     }
 
     public Optional<Run> findVisible(UUID id, String tenant, String contextId, UUID caller, String scopeKey, HistoryVisibility visibility) {
@@ -126,7 +133,7 @@ public class RunRepository {
     }
 
     public Page<Run> search(Query q) {
-        StringBuilder where = new StringBuilder(VISIBLE);
+        StringBuilder where = new StringBuilder(q.contextId() == null ? OWN : VISIBLE);
         Map<String, Object> params = new HashMap<>();
         params.put("tenant", q.tenantId());
         params.put("context", q.contextId());
@@ -164,38 +171,46 @@ public class RunRepository {
         return new Page<>(items, total);
     }
 
-    public boolean claim(UUID id, String tenant, String workflowRunId, Instant at, long leaseSeconds) {
-        return applied(jdbc.sql("UPDATE report_run SET status = 'RUNNING', stage = NULL, files = '[]'::jsonb, written_rows = NULL, started_at = :at, "
+    public Optional<UUID> claim(UUID id, String tenant, String workflowRunId, Instant at, long leaseSeconds) {
+        UUID attempt = UUID.randomUUID();
+        boolean claimed = applied(jdbc.sql("UPDATE report_run SET status = 'RUNNING', attempt_id = :attempt, stage = NULL, files = '[]'::jsonb, written_rows = NULL, started_at = :at, "
                         + "workflow_run_id = COALESCE(:wf, workflow_run_id), " + BUMP
                         + " WHERE id = :id AND tenant_id = :tenant AND (status = 'QUEUED' OR "
                         + "(status = 'RUNNING' AND updated_at < now() - make_interval(secs => CAST(:lease AS double precision))))")
-                .param("id", id).param("tenant", tenant).param("wf", workflowRunId).param("at", Db.ts(at))
+                .param("id", id).param("attempt", attempt).param("tenant", tenant).param("wf", workflowRunId).param("at", Db.ts(at))
                 .param("lease", leaseSeconds).update());
+        return claimed ? Optional.of(attempt) : Optional.empty();
     }
 
-    public boolean heartbeat(UUID id, String tenant) {
-        return applied(jdbc.sql("UPDATE report_run SET " + BUMP + " WHERE id = :id AND tenant_id = :tenant AND status = 'RUNNING'")
-                .param("id", id).param("tenant", tenant).update());
+    public boolean takeQueuedCheck(UUID id, String tenant, long afterSeconds) {
+        return applied(jdbc.sql("UPDATE report_run SET " + BUMP + " WHERE id = :id AND tenant_id = :tenant AND status = 'QUEUED' "
+                        + "AND updated_at < now() - make_interval(secs => CAST(:after AS double precision))")
+                .param("id", id).param("tenant", tenant).param("after", afterSeconds).update());
     }
 
-    public boolean setStage(UUID id, String tenant, String stage) {
-        return applied(jdbc.sql("UPDATE report_run SET stage = :stage, " + BUMP + " WHERE id = :id AND tenant_id = :tenant AND status = 'RUNNING'")
-                .param("id", id).param("tenant", tenant).param("stage", stage).update());
+    public boolean heartbeat(UUID id, String tenant, UUID attempt) {
+        return applied(jdbc.sql("UPDATE report_run SET " + BUMP + RUNNING)
+                .param("id", id).param("tenant", tenant).param("attempt", attempt).update());
     }
 
-    public boolean complete(UUID id, String tenant, List<StoredFile> files, long writtenRows, JsonNode summary, Instant at) {
+    public boolean setStage(UUID id, String tenant, UUID attempt, String stage) {
+        return applied(jdbc.sql("UPDATE report_run SET stage = :stage, " + BUMP + RUNNING)
+                .param("id", id).param("tenant", tenant).param("attempt", attempt).param("stage", stage).update());
+    }
+
+    public boolean complete(UUID id, String tenant, UUID attempt, List<StoredFile> files, long writtenRows, JsonNode summary, Instant at) {
         return applied(jdbc.sql("UPDATE report_run SET status = 'COMPLETED', stage = NULL, files = CAST(:files AS jsonb), written_rows = :rows, "
                         + "summary = CAST(:summary AS jsonb), finished_at = :at, " + BUMP
-                        + " WHERE id = :id AND tenant_id = :tenant AND status = 'RUNNING'")
-                .param("id", id).param("tenant", tenant).param("files", Db.json(json, files))
+                        + RUNNING)
+                .param("id", id).param("tenant", tenant).param("attempt", attempt).param("files", Db.json(json, files))
                 .param("rows", writtenRows).param("summary", Db.json(json, summary)).param("at", Db.ts(at)).update());
     }
 
-    public boolean fail(UUID id, String tenant, String code, String reason, boolean retryable, Instant at) {
+    public boolean fail(UUID id, String tenant, UUID attempt, String code, String reason, boolean retryable, Instant at) {
         String bounded = reason == null || reason.length() <= REASON_MAX ? reason : reason.substring(0, REASON_MAX);
         return applied(jdbc.sql("UPDATE report_run SET status = 'FAILED', stage = NULL, failure_code = :code, failure_reason = :reason, retryable = :retryable, "
-                        + "finished_at = :at, " + BUMP + " WHERE id = :id AND tenant_id = :tenant AND status IN ('QUEUED', 'RUNNING')")
-                .param("id", id).param("tenant", tenant).param("code", code).param("reason", bounded)
+                        + "finished_at = :at, " + BUMP + HELD + " AND status IN ('QUEUED', 'RUNNING')")
+                .param("id", id).param("tenant", tenant).param("attempt", attempt).param("code", code).param("reason", bounded)
                 .param("retryable", retryable).param("at", Db.ts(at)).update());
     }
 
@@ -207,10 +222,10 @@ public class RunRepository {
                 .param("id", id).param("tenant", tenant).param("at", Db.ts(at)).update());
     }
 
-    public boolean markCancelled(UUID id, String tenant, Instant at) {
+    public boolean markCancelled(UUID id, String tenant, UUID attempt, Instant at) {
         return applied(jdbc.sql("UPDATE report_run SET status = 'CANCELLED', stage = NULL, finished_at = :at, " + BUMP
-                        + " WHERE id = :id AND tenant_id = :tenant AND status = 'RUNNING' AND cancel_requested")
-                .param("id", id).param("tenant", tenant).param("at", Db.ts(at)).update());
+                        + RUNNING + " AND cancel_requested")
+                .param("id", id).param("tenant", tenant).param("attempt", attempt).param("at", Db.ts(at)).update());
     }
 
     private static boolean applied(int rows) {
@@ -233,6 +248,6 @@ public class RunRepository {
                 rs.getString("failure_code"), rs.getString("failure_reason"), Db.boolOrNull(rs, "retryable"),
                 rs.getBoolean("cancel_requested"), rs.getString("idempotency_key"), rs.getString("request_hash"),
                 Db.instant(rs, "created_at"), Db.instant(rs, "started_at"), Db.instant(rs, "finished_at"),
-                Db.instant(rs, "updated_at"), rs.getLong("version"));
+                Db.instant(rs, "updated_at"), rs.getLong("version"), Db.uuid(rs, "attempt_id"));
     }
 }
