@@ -1,9 +1,9 @@
 # S8 supervisor evidence page: 23 Dec 2026
 
-Branch `dastak-supervisor`, issue #151, PR into `dastak`. There are 14 small commits, each
+Branch `dastak-supervisor`, issue #151, PR into `dastak`. There are 16 small commits, each
 pushed as it was made. Before every commit, `npm run lint`, `npm run typecheck` and
-`npm test` passed. `npm test` now runs 215 tests: 213 pass and the 2 live tests skip.
-Of those, 54 are new: 49 in `server/supervisor/` and 5 in `web/supervisor/`.
+`npm test` passed. `npm test` now runs 216 tests: 214 pass and the 2 live tests skip.
+Of those, 55 are new: 50 in `server/supervisor/` and 5 in `web/supervisor/`.
 
 **Programme rule kept: no photo, video or audio is stored.** A photo leaves only a
 SHA-256 hash and, for the doorway, a 64-bit dHash. Names, transcripts and refusal words
@@ -49,6 +49,12 @@ unchanged.
   - at most 20 buildings;
   - only those within 60 m of the day's doors;
   - nearest first, with "…and N more: see the map". Both numbers are in config.
+
+- **CodeQL on the PR** raised 3 alerts in the new code. Two were fixed:
+  - **"Password hashed insecurely."** SHA-256 had been used only to even out the lengths for a constant-time compare. The compare now runs on the raw bytes.
+  - **"File read on a route with no rate limit."** The page is now read once and kept in memory.
+
+  The third alert, "outbound request depends on file data", is left open on purpose. The Overpass URL is read from `config/` and must be https.
 
 ## Score
 
