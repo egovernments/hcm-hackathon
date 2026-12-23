@@ -331,3 +331,13 @@ INSERT INTO rpt_household_distribution (tenant_id, campaign_number, hierarchy_ty
     level_three_code, level_four_code, task_row_id, household_ref, cycle_index, administration_status, is_delivered,
     product_name, quantity, member_count, distribution_date, distributed_at, user_name, name_of_user, role) VALUES
     ('tenant.a', 'CTX-B', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', 'T-5', 'HR-5', 1, 'ADMINISTRATION_SUCCESS', true, 'NET', 3, 3, '2026-03-05', '2026-03-05 09:00:00', 'dist-b1', 'Synthetic Distributor B1', 'DISTRIBUTOR');
+
+INSERT INTO rpt_user_daily_activity (tenant_id, campaign_number, user_id, user_name, name_of_user, activity_date, activity,
+    product_name, hierarchy_type, level_one_code, level_two_code, level_three_code, level_four_code, records,
+    beneficiaries, quantity) VALUES
+    ('tenant.a', 'CTX-A', 'U-1', 'user-a1', 'Synthetic User A1', '2026-03-02', 'ADMINISTERED', 'PRODUCT_X', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', 5, 5, 5),
+    ('tenant.a', 'CTX-A', 'U-1', 'user-a1', 'Synthetic User A1', '2026-03-02', 'ADMINISTERED', 'PRODUCT_Y', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', 2, 2, 2),
+    ('tenant.a', 'CTX-A', 'U-1', 'user-a1', 'Synthetic User A1', '2026-03-03', 'ADMINISTERED', 'PRODUCT_X', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', 4, 4, 4),
+    ('tenant.a', 'CTX-A', 'U-2', 'user-a2', 'Synthetic User A2', '2026-03-03', 'ADMINISTERED', 'PRODUCT_X', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A2', 'BND_POST_A2_1', 7, 7, 7),
+    ('tenant.a', 'CTX-B', 'U-9', 'user-b1', 'Synthetic User B1', '2026-03-04', 'ADMINISTERED', 'PRODUCT_X', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', 50, 50, 50),
+    ('tenant.b', 'CTX-A', 'U-8', 'user-x1', 'Synthetic User X1', '2026-03-05', 'ADMINISTERED', 'PRODUCT_X', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', 60, 60, 60);

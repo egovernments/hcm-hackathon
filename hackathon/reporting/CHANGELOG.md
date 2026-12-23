@@ -34,6 +34,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Spec resolution: a template, an inline dataset or a template with overrides becomes one checked spec; columns, sort, split, filters, boundary level and timezone are validated against the catalog and the caller's scope.
 - Query builder for list sheets: SQL from catalog identifiers only, every value bound, tenant, campaign and scope on every table including joins, name lookups for rows in scope, a total order for stable parts, and a count for the estimate.
 - Aggregate sheets: grouping at the chosen boundary level, totals per column, and `ratio`, `sum` and `diff` measures with empty values on division by zero.
+- Pivot, split and repeated columns: one column per boundary level, cycle or campaign day, adjacent repeated columns expanded together, and one result per split value read under scope first.
 
 ### Contract and mock for the UI developer
 - `openapi/report-service.yaml`: the API contract, DIGIT style, with a named example on every request and response and a fixed error-code catalogue. `openapi/redocly.yaml` makes a wrong example a lint error.

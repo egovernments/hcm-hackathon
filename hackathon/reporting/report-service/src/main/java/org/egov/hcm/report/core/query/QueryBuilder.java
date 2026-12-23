@@ -16,11 +16,13 @@ import java.util.stream.Collectors;
 import org.egov.hcm.report.core.config.TemplateCatalog.ColumnSource;
 import org.egov.hcm.report.core.config.TemplateCatalog.ColumnType;
 import org.egov.hcm.report.core.config.TemplateCatalog.Dataset;
+import org.egov.hcm.report.core.config.TemplateCatalog.FilterType;
 import org.egov.hcm.report.core.config.TemplateCatalog.Layout;
 import org.egov.hcm.report.core.config.TemplateCatalog.Measure;
 import org.egov.hcm.report.core.config.TemplateCatalog.MeasureOp;
 import org.egov.hcm.report.core.config.TemplateCatalog.Operand;
 import org.egov.hcm.report.core.config.TemplateCatalog.PersonalData;
+import org.egov.hcm.report.core.config.TemplateCatalog.PivotBy;
 import org.egov.hcm.report.core.config.TemplateCatalog.SortKey;
 import org.egov.hcm.report.core.spec.FilterSetting;
 import org.egov.hcm.report.core.spec.ResolvedSheet;
@@ -51,6 +53,17 @@ public class QueryBuilder {
     public record Window(long offset, long limit) {
     }
 
+    public record Slice(String splitValue, List<Object> pivotValues) {
+
+        public static final Slice WHOLE = new Slice(null, List.of());
+
+        public Slice {
+            pivotValues = List.copyOf(pivotValues);
+        }
+    }
+
+    public enum Dimension { SPLIT, PIVOT }
+
     private final ConfigPort config;
     private final Map<String, String> databases;
     private final Map<String, String> tables;
@@ -75,7 +88,11 @@ public class QueryBuilder {
     }
 
     public Query rows(ResolvedSpec spec, ResolvedSheet sheet, Window window) {
-        Build build = new Build(spec, sheet);
+        return rows(spec, sheet, Slice.WHOLE, window);
+    }
+
+    public Query rows(ResolvedSpec spec, ResolvedSheet sheet, Slice slice, Window window) {
+        Build build = new Build(spec, sheet, slice);
         String sql = build.select() + "\nORDER BY " + build.orderBy();
         if (window != null) {
             build.params.put("part_limit", window.limit());
@@ -86,8 +103,19 @@ public class QueryBuilder {
     }
 
     public Query count(ResolvedSpec spec, ResolvedSheet sheet) {
-        Build build = new Build(spec, sheet);
+        return count(spec, sheet, Slice.WHOLE);
+    }
+
+    public Query count(ResolvedSpec spec, ResolvedSheet sheet, Slice slice) {
+        Build build = new Build(spec, sheet, slice);
         return new Query("SELECT count() AS n FROM (\n" + build.select() + "\n)", build.params, List.of());
+    }
+
+    public Query values(ResolvedSpec spec, ResolvedSheet sheet, Dimension dimension) {
+        Build build = new Build(spec, sheet, null);
+        String value = dimension == Dimension.SPLIT ? "toString(" + build.splitExpression() + ")" : build.pivotExpression();
+        return new Query("SELECT DISTINCT " + value + " AS v\n" + build.from() + "\nWHERE " + build.where() + "\nORDER BY v",
+                build.params, List.of());
     }
 
     private final class Build {
@@ -103,16 +131,26 @@ public class QueryBuilder {
         final Set<String> conditions = new LinkedHashSet<>();
         final List<String> grouped = new ArrayList<>();
         final boolean aggregate;
+        final boolean pivot;
+        final Slice slice;
+        final List<String> groupKeys;
 
-        Build(ResolvedSpec spec, ResolvedSheet sheet) {
+        Build(ResolvedSpec spec, ResolvedSheet sheet, Slice slice) {
             this.spec = spec;
             this.sheet = sheet;
+            this.slice = slice;
             this.dataset = spec.dataset();
-            this.aggregate = sheet.layout() == Layout.AGGREGATE;
+            this.aggregate = sheet.layout() != Layout.LIST;
+            this.pivot = sheet.layout() == Layout.PIVOT;
+            this.groupKeys = pivot && sheet.groupBy().isEmpty()
+                    ? sheet.columns().stream().filter(c -> c.repeatPer() == null).map(SpecColumn::key).limit(1).toList()
+                    : sheet.groupBy();
             if (dataset.builder() != null) {
                 throw ReportException.invalidSpec("This dataset is not available yet.", Map.of("dataset", spec.datasetKey()));
             }
-            columns();
+            if (slice != null) {
+                columns();
+            }
         }
 
         String bind(String type, Object value) {
@@ -136,7 +174,9 @@ public class QueryBuilder {
         }
 
         void columns() {
-            for (SpecColumn column : sheet.columns()) {
+            List<SpecColumn> columns = sheet.columns();
+            for (int i = 0; i < columns.size(); i++) {
+                SpecColumn column = columns.get(i);
                 if (column.boundary()) {
                     for (int level = spec.scope().level(); level <= sheet.boundaryLevel(); level++) {
                         List<String> fields = column.boundaryFields();
@@ -145,7 +185,21 @@ public class QueryBuilder {
                                 output(column, type, type));
                     }
                 } else if (column.repeatPer() != null) {
-                    throw unsupported(column.key(), "repeats and needs a pivot sheet");
+                    if (!pivot || !column.repeatPer().name().equals(sheet.pivotBy().name())) {
+                        throw unsupported(column.key(), "repeats per " + column.repeatPer().name().toLowerCase()
+                                + " and needs a pivot sheet by the same");
+                    }
+                    int end = i;
+                    while (end + 1 < columns.size() && columns.get(end + 1).repeatPer() == column.repeatPer()) {
+                        end++;
+                    }
+                    List<SpecColumn> run = columns.subList(i, end + 1);
+                    for (Object value : slice.pivotValues()) {
+                        for (SpecColumn repeated : run) {
+                            add(repeated(repeated, value), output(repeated, repeated.definition().labelCode(), value.toString()));
+                        }
+                    }
+                    i = end;
                 } else {
                     addValue(column, expression(column), output(column, column.definition().labelCode(), null));
                 }
@@ -166,7 +220,7 @@ public class QueryBuilder {
         void addValue(SpecColumn column, String expression, OutputColumn output) {
             if (!aggregate) {
                 add(expression, output);
-            } else if (sheet.groupBy().contains(column.key())) {
+            } else if (groupKeys.contains(column.key())) {
                 grouped.add(output.alias());
                 add(expression, output);
             } else {
@@ -179,7 +233,48 @@ public class QueryBuilder {
                     || column.source() != null && column.source().field() != null && column.source().field().startsWith("sum(")) {
                 return expression;
             }
-            return NUMERIC.contains(column.definition().type()) ? "sum(" + expression + ")" : "max(" + expression + ")";
+            return !pivot && NUMERIC.contains(column.definition().type()) ? "sum(" + expression + ")" : "max(" + expression + ")";
+        }
+
+        String repeated(SpecColumn column, Object value) {
+            String expression = expression(column);
+            if ("NULL".equals(expression)) {
+                return expression;
+            }
+            String bound = sheet.pivotBy() == PivotBy.CYCLE ? bind("Int64", ((Number) value).longValue())
+                    : bind("Date", value.toString());
+            return (NUMERIC.contains(column.definition().type()) ? "sumIf(" : "maxIf(") + expression + ", "
+                    + pivotExpression() + " = " + bound + ")";
+        }
+
+        String pivotExpression() {
+            if (sheet.pivotBy() == PivotBy.CYCLE && dataset.cycleField() != null) {
+                return "toInt64(" + dataset.cycleField() + ")";
+            }
+            if (sheet.pivotBy() == PivotBy.CAMPAIGN_DAY && sheet.dateField() != null) {
+                return "toDate(" + dataset.dateFields().get(sheet.dateField()) + ", " + timezone() + ")";
+            }
+            throw ReportException.invalidSpec("The dataset has nothing to pivot this sheet on.", Map.of("sheet", sheet.key()));
+        }
+
+        String splitExpression() {
+            SpecColumn column = sheet.column(sheet.splitBy() == null ? "" : sheet.splitBy())
+                    .orElseThrow(() -> ReportException.invalidSpec("The sheet is split by something that is not one of its columns.",
+                            Map.of("sheet", sheet.key())));
+            if (column.boundary()) {
+                boolean chosen = sheet.filters().values().stream().anyMatch(f -> f.type() == FilterType.BOUNDARY_LEVEL);
+                int level = chosen ? sheet.boundaryLevel() : Math.min(spec.scope().level() + 1, sheet.boundaryLevel());
+                List<String> fields = column.boundaryFields();
+                if (fields == null || level > fields.size()) {
+                    throw unsupported(column.key(), "has no column at the level to split by");
+                }
+                return fields.get(level - 1);
+            }
+            ColumnSource source = column.source();
+            if (source == null || source.field() == null || source.field().startsWith("sum(") || column.repeatPer() != null) {
+                throw unsupported(column.key(), "cannot split a sheet");
+            }
+            return source.field();
         }
 
         OutputColumn output(SpecColumn column, String labelCode, String repeatValue) {
@@ -331,6 +426,9 @@ public class QueryBuilder {
 
         String where() {
             List<String> where = new ArrayList<>(List.of(mainScope()));
+            if (slice != null && slice.splitValue() != null) {
+                where.add("toString(" + splitExpression() + ") = " + bind("String", slice.splitValue()));
+            }
             for (FilterSetting filter : sheet.filters().values()) {
                 switch (filter.type()) {
                     case DATE_RANGE -> {
