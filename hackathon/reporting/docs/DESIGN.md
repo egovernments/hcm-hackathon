@@ -252,6 +252,40 @@ One entry per dataset: store, table or query template, tenant column, campaign c
 - One template schema replaces the three definitions that exist today.
 - A dataset may declare `store: postgres`; the builder for that dataset supplies its SQL.
 
+### Report templates
+
+File: `../hcm_report_templates.json` (version 2.0), schema `../hcm_report_templates.schema.json`, check `../scripts/check_report_templates.py`.
+
+| Section | Holds |
+|---|---|
+| `config.defaults` | Access, output, schedule and delivery applied to every template unless it overrides them |
+| `valueSets` | Shared enum values, each with a label code |
+| `filters` | Filter library: type, label code, value set or run-time source, default |
+| `columns` | Column library: label code, type, personal-data flag, optional `repeat` |
+| `datasets` | The dataset catalog: store, source or builder, tenant, campaign and boundary columns, date fields, column to field map |
+| `templates` | Base templates and presets |
+
+- A base template is generic: any campaign type, any boundary hierarchy.
+- A preset extends a base. A field set on the preset replaces the base field whole.
+- Area columns are one column, `boundary`, repeated per level of the tenant's hierarchy.
+- Product, role, facility type and stock leg values come from the campaign at run time (`valuesFrom`).
+- Derived figures are structured `measures` (`ratio`, `sum`, `diff`), so the logic can be shown and checked.
+- A template is disabled while its dataset has no source.
+- A saved user or team template is a preset stored in Postgres with `access.visibility` `USER` or `TEAM`.
+- The role mapping in section 6 decides which templates a role may run; `access.roles` on a template can only narrow that.
+- The file has one version. A saved template gets its own version in `report_template`.
+
+| Template field | Use |
+|---|---|
+| `dataset`, `filters`, `params`, `sheets` | What the report reads and shows |
+| `sheets[].layout`, `groupBy`, `pivotBy`, `splitBy`, `sort` | List, aggregate or pivot; one sheet per value of `splitBy` |
+| `logic.explainCode` | Plain-language logic; the query comes from the resolved spec |
+| `tagCodes` | Find a template by asking |
+| `access` | Visibility, roles, lowest boundary level |
+| `output` | Formats, row limits, file name pattern, timezone and locale of the user |
+| `schedule`, `delivery` | Allowed schedule types and channels |
+| `alerts`, `insights` | Default thresholds and insight rules per measure |
+
 ## 9. LLM
 
 ### Task profiles (configuration)
@@ -390,7 +424,7 @@ Output formats are a registry of writers. A new format is one entry.
 | Backend jobs versus Airflow | Airflow runs everything asynchronous |
 | Different row tiers in plan, code and prompt | One configurable output planner |
 | English only versus localization | Codes stored, labels per run |
-| Three template definitions | One schema, based on `hcm_report_templates.json` |
+| Three template definitions | One schema, `hcm_report_templates.json` version 2.0: generic base templates plus presets |
 | Existing trigger API has no caller auth or scoping | Not exposed; its status lifecycle and duplicate check are reused as patterns |
 | Small default file limit in the file store | File store up to a configured size; object store above it |
 | WhatsApp | No standard send channel in DIGIT; the Notifier has email and SMS; WhatsApp is design only |
