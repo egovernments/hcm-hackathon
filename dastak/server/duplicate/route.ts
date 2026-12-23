@@ -10,6 +10,7 @@ import type { Request, Response } from 'express';
 
 import type { DuplicateCheckRequest, DuplicateCheckResponse } from '../../contracts';
 import { getHcmClient } from '../hcm';
+import { errorLogDetail } from '../log-detail';
 import { checkDuplicate, duplicateLines } from './index';
 
 /**
@@ -57,7 +58,7 @@ export async function duplicateCheckHandler(req: Request, res: Response): Promis
   try {
     res.status(200).json(await checkDuplicate(parsed, { client: getHcmClient() }));
   } catch (err) {
-    console.error('duplicate check failed:', err instanceof Error ? err.message : err);
+    console.error('duplicate check failed:', errorLogDetail('duplicate-check', err));
     const answer: DuplicateCheckResponse = {
       status: 'clear',
       spoken: fallbackLine('couldNotCheck'),
