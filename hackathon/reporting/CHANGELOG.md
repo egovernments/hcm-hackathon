@@ -21,6 +21,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - `report-service/`: Postgres metadata store with Flyway and `JdbcClient`; the `report_run` table and repository with idempotent create, unique scheduled runs, guarded status changes and tenant-bound visibility.
 - `audit_event`: append-only audit store, enforced by a database trigger, with tenant-and-context-bound search.
 - `report_template`: store for user and team templates saved from a system template, idempotent on create and visible by owner or team scope key.
+- `report_schedule`: schedule store with idempotent create, tenant-bound visibility, `FOR UPDATE SKIP LOCKED` due selection, guarded advance, and guarded cancel, end and suspend.
 
 ### Contract and mock for the UI developer
 - `openapi/report-service.yaml`: the API contract, DIGIT style, with a named example on every request and response and a fixed error-code catalogue. `openapi/redocly.yaml` makes a wrong example a lint error.
