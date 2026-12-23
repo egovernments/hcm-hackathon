@@ -74,7 +74,10 @@ class FlagApiTest {
 
     /** A flag of any rule in rules.yaml, also one without a check yet. */
     void raise(String ruleId, String worker, String area, String day, Instant at) {
-        Rule rule = rules.rules().stream().filter(r -> r.id().equals(ruleId)).findFirst().orElseThrow();
+        raise(rules.rules().stream().filter(r -> r.id().equals(ruleId)).findFirst().orElseThrow(), worker, area, day, at);
+    }
+
+    void raise(Rule rule, String worker, String area, String day, Instant at) {
         assertThat(findings.save(new Finding(rule, "c1", worker, area, LocalDate.parse(day), BigDecimal.valueOf(35), BigDecimal.valueOf(20),
                 at, Map.of()), at)).isTrue();
     }
@@ -194,7 +197,7 @@ class FlagApiTest {
     @Test
     void mostUrgentFirstPageByPage() throws Exception {
         raise("R-HOURS-01", "W-2", "d1/b1/a1/", "2026-01-16", NOW);
-        raise("R-DUP-01", "W-3", "d1/b1/a1/", "2026-01-17", NOW);
+        raise(TestSettings.withSeverity(rules.rules().get(0), "low"), "W-3", "d1/b1/a1/", "2026-01-17", NOW);
         raise("R-RATE-01", "W-4", "d1/b1/a1/", "2026-01-15", NOW.minusSeconds(60)); // its review is due first
         call(get("/api/flags")).andExpect(jsonPath("$.items[*].worker_ref").value(contains("W-4", "W-1", "W-2", "W-3")));
         call(get("/api/flags?limit=3")).andExpect(jsonPath("$.items.length()").value(3)).andExpect(jsonPath("$.next_cursor").value("3"));
@@ -209,7 +212,7 @@ class FlagApiTest {
     @Test
     void eachFilterNarrowsTheList() throws Exception {
         raise("R-HOURS-01", "W-2", "d1/b1/a1/", "2026-01-16", NOW);
-        raise("R-DUP-01", "W-3", "d1/b1/a1/", "2026-01-17", NOW);
+        raise("R-SPOT-01", "W-3", "d1/b1/a1/", "2026-01-17", NOW);
         Map<String, Integer> expected = Map.of("severity=high", 1, "rule_id=R-HOURS-01", 1, "from=2026-01-16", 2, "to=2026-01-16", 2,
                 "status=IN_REVIEW", 0, "status=NEW,CLOSED", 3, "area=d2/", 0, "escalated=false", 3);
         for (var filter : expected.entrySet()) {

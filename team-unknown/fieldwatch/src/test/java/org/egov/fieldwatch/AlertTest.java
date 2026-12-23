@@ -59,7 +59,8 @@ class AlertTest {
     }
 
     void raise(String severity, String worker) {
-        Rule rule = rules.rules().stream().filter(r -> r.severity().equals(severity)).findFirst().orElseThrow();
+        Rule rule = rules.rules().stream().filter(r -> r.severity().equals(severity)).findFirst()
+                .orElseGet(() -> TestSettings.withSeverity(rules.rules().get(0), severity)); // no rule is "low" today
         store.save(new Finding(rule, "c1", worker, "d1/b1/a1/", LocalDate.of(2026, 1, 15), BigDecimal.valueOf(21),
                 BigDecimal.valueOf(20), NOW, Map.of()), NOW);
     }
