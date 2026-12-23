@@ -32,6 +32,8 @@
 }
 
 * { box-sizing: border-box; }
+/* The hidden attribute must win over any display set below. */
+[hidden] { display: none !important; }
 html { font-size: 100%; }
 body {
   margin: 0;
@@ -81,6 +83,8 @@ button:disabled { cursor: not-allowed; opacity: 0.55; }
 .strip { margin-top: var(--s3); padding: var(--s2) var(--s3); border: 1px solid var(--divider); border-radius: var(--radius); background: var(--paper); color: var(--secondary); font-weight: 500; }
 .why.collapsed .lead { display: none; }
 .picture { margin-top: var(--s3); display: grid; gap: var(--s3); }
+.picture.loading { min-height: 25rem; }
+.picture-head { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; justify-content: space-between; }
 .stage { position: relative; display: grid; gap: var(--s6); }
 .links { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .link { stroke: var(--text-quiet); stroke-width: 1; opacity: 0.28; }
@@ -212,6 +216,14 @@ figcaption { font-size: 0.875rem; color: var(--text-quiet); margin-top: var(--s2
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes settle { from { opacity: 0; transform: translateY(0.375rem); } to { opacity: 1; transform: none; } }
 
+/* On a wide screen the villages are one row of equal columns, with each unit of the first
+   map directly above its own villages and the second map's units below, centred on theirs. */
+@media (min-width: 60rem) {
+  .picture.loading { min-height: 22rem; }
+  .units, .villages { display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); gap: var(--s2); }
+  .unit { min-width: 0; }
+  .village { justify-content: center; min-width: 0; padding-inline: var(--s1); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+}
 @media (max-width: 60rem) {
   .tools, .result-grid { grid-template-columns: minmax(0, 1fr); }
   .how { position: static; }

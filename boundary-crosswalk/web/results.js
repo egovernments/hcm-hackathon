@@ -52,7 +52,7 @@ export function members(labels) {
 // One plain bar for a size, to the scale of its neighbours.
 export function plainBar(width) {
   const fill = el("span", { className: "plain-fill" });
-  fill.style.setProperty("width", `${Math.max(2, Math.round(width * 100))}%`);
+  fill.style.setProperty("width", `${Math.max(1, Math.round(width * 100))}%`);
   return el("span", { className: "plain-bar", attributes: { "aria-hidden": "true" } }, [fill]);
 }
 

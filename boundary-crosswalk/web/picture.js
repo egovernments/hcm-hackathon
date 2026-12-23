@@ -49,14 +49,17 @@ async function villagesOf(item) {
   return covered.get(item.key);
 }
 
+const average = (numbers) => numbers.reduce((sum, value) => sum + value, 0) / Math.max(1, numbers.length);
+
+// One or the other is on screen: the picture, or the strip that brings it back.
 export function collapsePicture(collapsed) {
-  const toggle = byId("picture-toggle");
-  toggle.hidden = false;
+  const strip = byId("picture-toggle");
   byId("why").classList.toggle("collapsed", collapsed);
   byId("picture").hidden = collapsed;
-  toggle.setAttribute("aria-expanded", String(!collapsed));
-  toggle.textContent = collapsed ? "Show the two maps again" : "Hide the two maps";
-  if (!collapsed) redraw();
+  strip.hidden = !collapsed;
+  strip.setAttribute("aria-expanded", String(!collapsed));
+  if (collapsed) strip.focus({ preventScroll: true });
+  else redraw();
 }
 
 export async function showPicture(config) {
@@ -76,7 +79,8 @@ export async function showPicture(config) {
   const names = state.names;
   const trees = { left: config.left.hierarchyType, right: config.right.hierarchyType };
   const village = levelName(names, config.shared).toLowerCase();
-  const villages = [...new Set(picture.left.flatMap((unit) => unit.leaves))];
+  // Villages in the order of the first map's units, so each of those sits over its own.
+  const villages = [...new Set([...picture.left, ...picture.right].flatMap((unit) => unit.leaves))];
   const sentence = el("p", { className: "picture-says", attributes: { role: "status" }, text: IDLE });
   const pills = new Map();
   const buttons = { left: new Map(), right: new Map() };
@@ -125,10 +129,36 @@ export async function showPicture(config) {
     drawLines();
   }
 
+  // Where a unit sits over the row of villages: across its own villages when they are side by
+  // side (the first map, which sets their order), and centred on them otherwise, in order
+  // and without overlapping its neighbours. The second map's lines cross, and that is the point.
+  function columnsFor(side) {
+    const at = (leaf) => villages.indexOf(leaf);
+    const placed = new Map();
+    const width = Math.max(2, Math.floor(villages.length / Math.max(1, picture[side].length)));
+    let free = 1;
+    const units = picture[side]
+      .map((unit) => ({ unit, where: unit.leaves.map(at).filter((index) => index >= 0) }))
+      .sort((first, second) => average(first.where) - average(second.where));
+    units.forEach(({ unit, where }) => {
+      if (!where.length) return;
+      const first = Math.min(...where);
+      const last = Math.max(...where);
+      const together = last - first + 1 === where.length;
+      let start = together ? first + 1 : Math.round(average(where) - width / 2) + 1;
+      const span = together ? where.length : width;
+      start = Math.max(free, Math.min(start, villages.length - span + 1));
+      placed.set(unit.code, `${start} / span ${span}`);
+      free = start + span;
+    });
+    return placed;
+  }
+
   function row(side, part) {
     const tree = treeName(names, part.hierarchyType);
     const level = levelName(names, part.level);
     const list = el("div", { className: "units", attributes: { role: "group", "aria-label": `${tree}: ${level} units` } });
+    const columns = columnsFor(side);
     picture[side].forEach((unit) => {
       const name = areaName(names, unit.code);
       const size = plural(unit.leaves.length, village);
@@ -143,6 +173,7 @@ export async function showPicture(config) {
       button.addEventListener("mouseleave", () => light(side, null));
       button.addEventListener("blur", () => light(side, null));
       button.addEventListener("click", () => choose({ hierarchyType: part.hierarchyType, code: unit.code }, name, `${tree} · ${level}`));
+      if (columns.has(unit.code)) button.style.setProperty("grid-column", columns.get(unit.code));
       buttons[side].set(unit.code, button);
       list.append(button);
     });
@@ -155,13 +186,17 @@ export async function showPicture(config) {
     pills.set(leaf, pill);
     middle.append(pill);
   });
+  const hide = el("button", { className: "small quiet", text: "Hide the two maps", attributes: { type: "button" } });
+  hide.addEventListener("click", () => collapsePicture(true));
   const stage = el("div", { className: "stage" }, [
     lines,
     row("left", config.left),
     el("div", { className: "map-row" }, [el("p", { className: "map-name", text: `${levelName(names, config.shared)}s on the ground` }), middle]),
     row("right", config.right),
   ]);
-  clear(box).append(el("h2", { className: "picture-title", text: config.title }), stage, sentence);
+  stage.style.setProperty("--columns", String(villages.length));
+  box.classList.remove("loading");
+  clear(box).append(el("div", { className: "picture-head" }, [el("h2", { className: "picture-title", text: config.title }), hide]), stage, sentence);
 
   // Mark every chosen area and its villages with the colour and pattern of its chip.
   async function mark() {
@@ -190,4 +225,4 @@ export async function showPicture(config) {
   await mark();
 }
 
-byId("picture-toggle").addEventListener("click", () => collapsePicture(!byId("picture").hidden));
+byId("picture-toggle").addEventListener("click", () => collapsePicture(false));

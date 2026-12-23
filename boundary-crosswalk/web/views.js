@@ -39,12 +39,12 @@ function timelineCard(result) {
     bar.style.setProperty("left", `${row.left * 100}%`);
     bar.style.setProperty("width", `${row.width * 100}%`);
     track.append(bar);
-    rows.append(el("li", {}, [members([row.label]), track, el("span", { className: "row-meta", text: `${row.from} to ${row.to || "no end date"}` })]));
+    rows.append(el("li", {}, [members([row.label]), track, el("span", { className: "row-meta", text: logic.dateRange(row.from, row.to) })]));
   });
   return el("div", { className: "card" }, [
     el("h4", { text: "When they run" }),
     rows,
-    el("div", { className: "axis", attributes: { "aria-hidden": "true" } }, [el("span", { text: line.from }), el("span", { text: line.to })]),
+    el("div", { className: "axis", attributes: { "aria-hidden": "true" } }, [el("span", { text: logic.plainDate(line.from) }), el("span", { text: logic.plainDate(line.to) })]),
     line.overlap ? el("p", { className: "overlap", text: logic.overlapLabel(line.overlap) }) : null,
   ]);
 }
@@ -103,7 +103,7 @@ function restated(result, { run, sent }) {
   const parts = [answerCard(view.sentence)];
   if (view.rows.length) {
     const rows = el("ul", { className: "zones" });
-    view.rows.forEach((row) => rows.append(el("li", { className: "zone" }, [el("span", { className: "row-name", text: row.name }), el("div", { className: "zone-size" }, [plainBar(row.width), el("span", { className: "zone-count", text: logic.percent(row.share) })])])));
+    view.rows.forEach((row) => rows.append(el("li", { className: "zone" }, [el("span", { className: "row-name", text: row.name }), el("div", { className: "zone-size" }, [plainBar(row.width), el("span", { className: "zone-count", text: logic.percent(row.share) })]), row.held.length ? el("p", { className: "zone-names", text: logic.listOf(row.held) }) : null])));
     if (view.unplaced > 0) {
       rows.append(el("li", { className: "zone unplaced" }, [el("span", {}, [hinted("Unplaced", logic.HINTS.unplaced)]), el("div", { className: "zone-size" }, [el("span", { className: "zone-count", text: logic.percent(view.unplaced) })])]));
     }

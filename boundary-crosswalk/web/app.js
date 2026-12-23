@@ -49,7 +49,7 @@ async function ask() {
     await run("/compare", { tenantId, subjects: state.chosen.map(labelled), includeAtoms: true, includeOutlines: true });
   } else if (state.tool === "translate") {
     const target = { hierarchyType: byId("target-tree").value, boundaryType: byId("target-level").value };
-    await run("/translate", { tenantId, subject: labelled(first), target });
+    await run("/translate", { tenantId, subject: labelled(first), target, includeAtoms: true });
   } else if (state.tool === "footprint") {
     const recorded = isCampaign(first.subject) ? { mode: "records", recordsKind: "tasks", includeOutlines: true } : {};
     await run("/footprint", { tenantId, subject: labelled(first), includeAtoms: true, ...recorded });
