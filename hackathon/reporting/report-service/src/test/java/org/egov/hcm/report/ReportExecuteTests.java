@@ -15,6 +15,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -166,6 +167,27 @@ class ReportExecuteTests extends ReportFixture {
         Run run = executed(NATIONAL, spec("templateCode", "USER_PERFORMANCE", "filters", Map.of(), "sheets", List.of()));
         assertThat(run.failureCode()).isNull();
         assertThat(run.status()).isEqualTo("COMPLETED");
+    }
+
+    @Test
+    void aScheduledReportRunsToItsFile() throws Exception {
+        Map<String, Object> schedule = Map.of("spec", spec("templateCode", "USER_PERFORMANCE", "sheets", List.of()), "type", "NOW",
+                "parameters", Map.of(), "timezone", "UTC", "recipients", List.of(OWNER), "channels", List.of("IN_APP"));
+        String id = json.readTree(mvc.perform(post("/report-service/v1/schedules/_create").contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("RequestInfo", info(OWNER, DISTRICT),
+                                "idempotencyKey", "key-" + UUID.randomUUID(), "schedule", schedule))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).at("/schedule/id").asString();
+        mvc.perform(post("/report-service-internal/v1/internal/schedules/_dispatch").header("Authorization", "Bearer " + credential)
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("RequestInfo", Map.of("apiId", "test-dag"),
+                        "dueBefore", Instant.now().plusSeconds(1).toString(), "limit", 1000)))).andExpect(status().isOk());
+        String runId = jdbc.sql("SELECT id FROM report_run WHERE schedule_id = :id").param("id", UUID.fromString(id))
+                .query(String.class).single();
+        execute(runId);
+        Run run = finished(runId);
+        assertThat(run.failureCode()).isNull();
+        assertThat(run.status()).isEqualTo("COMPLETED");
+        assertThat(run.files()).hasSize(1);
+        assertThat(run.summary()).isNotNull();
     }
 
     @Test
