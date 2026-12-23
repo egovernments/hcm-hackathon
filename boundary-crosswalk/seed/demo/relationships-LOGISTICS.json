@@ -1,0 +1,68 @@
+{
+  "ResponseInfo": {
+    "apiId": "seed",
+    "status": "successful"
+  },
+  "TenantBoundary": [
+    {
+      "tenantId": "demo",
+      "hierarchyType": "LOGISTICS",
+      "boundary": [
+        {
+          "id": "seed-logistics-nor",
+          "code": "NOR",
+          "boundaryType": "COUNTRY",
+          "children": [
+            {
+              "id": "seed-logistics-r_north",
+              "code": "R_NORTH",
+              "boundaryType": "DEPOT_REGION",
+              "children": [
+                {
+                  "id": "seed-logistics-hub_1",
+                  "code": "HUB_1",
+                  "boundaryType": "DISTRIBUTION_HUB",
+                  "children": [
+                    {"id": "seed-logistics-v01", "code": "V01", "boundaryType": "VILLAGE", "children": []},
+                    {"id": "seed-logistics-v02", "code": "V02", "boundaryType": "VILLAGE", "children": []},
+                    {"id": "seed-logistics-v04", "code": "V04", "boundaryType": "VILLAGE", "children": []},
+                    {"id": "seed-logistics-v07", "code": "V07", "boundaryType": "VILLAGE", "children": []}
+                  ]
+                },
+                {
+                  "id": "seed-logistics-hub_2",
+                  "code": "HUB_2",
+                  "boundaryType": "DISTRIBUTION_HUB",
+                  "children": [
+                    {"id": "seed-logistics-v03", "code": "V03", "boundaryType": "VILLAGE", "children": []},
+                    {"id": "seed-logistics-v05", "code": "V05", "boundaryType": "VILLAGE", "children": []},
+                    {"id": "seed-logistics-v08", "code": "V08", "boundaryType": "VILLAGE", "children": []}
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "seed-logistics-r_south",
+              "code": "R_SOUTH",
+              "boundaryType": "DEPOT_REGION",
+              "children": [
+                {
+                  "id": "seed-logistics-hub_3",
+                  "code": "HUB_3",
+                  "boundaryType": "DISTRIBUTION_HUB",
+                  "children": [
+                    {"id": "seed-logistics-v06", "code": "V06", "boundaryType": "VILLAGE", "children": []},
+                    {"id": "seed-logistics-v09", "code": "V09", "boundaryType": "VILLAGE", "children": []},
+                    {"id": "seed-logistics-v10", "code": "V10", "boundaryType": "VILLAGE", "children": []},
+                    {"id": "seed-logistics-v11", "code": "V11", "boundaryType": "VILLAGE", "children": []},
+                    {"id": "seed-logistics-v12", "code": "V12", "boundaryType": "VILLAGE", "children": []}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

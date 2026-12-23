@@ -1,0 +1,49 @@
+{
+  "ResponseInfo": {
+    "apiId": "seed",
+    "status": "successful"
+  },
+  "TenantBoundary": [
+    {
+      "tenantId": "demo",
+      "hierarchyType": "SCHOOLS",
+      "boundary": [
+        {
+          "id": "seed-schools-nor",
+          "code": "NOR",
+          "boundaryType": "COUNTRY",
+          "children": [
+            {
+              "id": "seed-schools-z_central",
+              "code": "Z_CENTRAL",
+              "boundaryType": "SCHOOL_ZONE",
+              "children": [
+                {
+                  "id": "seed-schools-c_river",
+                  "code": "C_RIVER",
+                  "boundaryType": "CATCHMENT",
+                  "children": [
+                    {"id": "seed-schools-v05", "code": "V05", "boundaryType": "VILLAGE", "children": []},
+                    {"id": "seed-schools-v06", "code": "V06", "boundaryType": "VILLAGE", "children": []},
+                    {"id": "seed-schools-v08", "code": "V08", "boundaryType": "VILLAGE", "children": []}
+                  ]
+                },
+                {
+                  "id": "seed-schools-c_hill",
+                  "code": "C_HILL",
+                  "boundaryType": "CATCHMENT",
+                  "children": [
+                    {"id": "seed-schools-v09", "code": "V09", "boundaryType": "VILLAGE", "children": []},
+                    {"id": "seed-schools-v10", "code": "V10", "boundaryType": "VILLAGE", "children": []},
+                    {"id": "seed-schools-v90", "code": "V90", "boundaryType": "VILLAGE", "children": []}
+                  ]
+                },
+                {"id": "seed-schools-c_new", "code": "C_NEW", "boundaryType": "CATCHMENT", "children": []}
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
