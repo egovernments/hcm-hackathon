@@ -274,6 +274,9 @@ All settings come from the environment; `defaults.env` holds the non-secret defa
 | `GEOMETRY_MAX_LEAVES`, `GEOMETRY_MAX_CELLS`, `GEOMETRY_MAX_VERTICES` | Most boundaries one request may need geometry for, most cells one subject may produce, most positions one boundary's polygons may have. Over any of them the answer is 422. |
 | `GEOMETRY_CACHE_MAX_CODES` | For how many codes geometry is kept; the time limit is `TREE_CACHE_SECONDS`. |
 | `MAX_ATOMS_RETURNED` | Most atoms listed in one response when `includeAtoms` is set. |
+| `SIGNIN_ENABLED`, `HCM_SIGNIN_PATH`, `HCM_CLIENT_ID`, `HCM_USER_TYPE` | The sign-in pass-through for the page: off by default; the token endpoint, client id and user type sent to HCM. |
+| `SIGNIN_ATTEMPTS_PER_USER`, `SIGNIN_ATTEMPTS_PER_ADDRESS`, `SIGNIN_ATTEMPTS_TOTAL`, `SIGNIN_WINDOW_SECONDS`, `SIGNIN_PROXY_HOPS` | Limits on sign-in attempts, and how many proxies in front of the service add the caller's address. |
+| `SUGGEST_MIN_LEAVES`, `SUGGEST_MAX_LEAVES` | The size of the area suggested for the page's real example. |
 | `BROWSE_PAGE_MAX` | Most children of one node returned by one `/browse` call. |
 | `PORT` | Port the container listens on. |
 
@@ -446,9 +449,46 @@ Things the page holds to:
 - The wording of every sentence lives in `web/logic.js`, which has no access to the page and
   is tested with `npm test` (node's built-in test runner; there are no dependencies).
 
-Its limits: real tenants and sign-in are not on the page yet, display names exist only for
-the made-up tenant (real tenants would show codes), and Roboto is used only where the
-visitor's machine already has it.
+**Real data on the page.** Where sign-in is switched on, "Sign in to real data" opens real
+tenants, and the tenant can then be switched in the header. The sign-in lives in the page's
+memory only: not in the address, not in storage, never logged. Reloading signs out, and the
+page says so. On real data the banner reads "Real data. Counts only".
+
+For a tenant that is an imported copy, the page explains before the first request that its
+maps share no names and have no shapes, so answers come from where records were filed and
+can take up to a minute, and it offers all records or households only. While waiting it
+counts the seconds. It also offers one worked example, "One facility, two levels": the
+service picks a facility-sized area (`POST /suggest`, behind the same checks) and the page
+restates it in the other map at a fine level, where the result is flat and the page says the
+level is too fine, and then one level up, where a few units hold most of it. The words of
+that example are in the seed file; the areas are picked when it runs, so no real code or
+figure is committed.
+
+Its limits: display names exist only for the made-up tenant, so real tenants show codes;
+Roboto is used only where the visitor's machine already has it; and looking a place up by
+latitude and longitude has no control on the page.
+
+### Signing in
+
+The right design for a real deployment is to let the HCM gateway accept this page's origin,
+so that the browser signs in to HCM itself and no password ever passes through this service.
+HCM refuses requests from another origin, so where that has not been set up the page cannot
+call HCM's token endpoint directly. For that case only, the service has a pass-through,
+`POST /signin`, off unless `SIGNIN_ENABLED=true`. It is a fallback, and it is held to this:
+
+- It forwards only to the token endpoint of the HCM in `HCM_URL`. Nothing in a request can
+  choose where it goes.
+- It returns the token, its lifetime, and the user's name, roles and tenant. Nothing else
+  from HCM's answer: no refresh token, no contact details.
+- It keeps nothing, and never logs or repeats the username, the password or the token. Its
+  errors are its own words, never HCM's, which can repeat the username.
+- Attempts are limited per username, per caller address and overall
+  (`SIGNIN_ATTEMPTS_PER_USER`, `SIGNIN_ATTEMPTS_PER_ADDRESS`, `SIGNIN_ATTEMPTS_TOTAL` in
+  `SIGNIN_WINDOW_SECONDS`). The limit per username is the one that holds. The caller's
+  address is read from `X-Forwarded-For` only for the number of proxies set in
+  `SIGNIN_PROXY_HOPS`; anything further left in that header is what the caller chose to
+  send. A side effect: five wrong guesses lock a username out of this page for the window.
+- It accepts JSON only, and only from this service's own page, and its answer is never cached.
 
 ## Calls
 
@@ -782,7 +822,7 @@ pairwise shares are overlap figures, and the response says so in `sharesAre`.
 
 ### Calls for a page built on the service
 
-These four exist so that a screen can be built on the service without knowing a tenant's
+These exist so that a screen can be built on the service without knowing a tenant's
 codes in advance. They follow the same access rules as the calls above.
 
 - `POST /tenants` says what the deployment serves. Without a sign-in it names only the
@@ -798,6 +838,11 @@ codes in advance. They follow the same access rules as the calls above.
 - `POST /examples` returns, for a seed tenant, display names for its areas, three question
   cards and a four-step tour, from `seed/<tenant>/examples.json`. Each is a call to this
   service with the words to show beside it. Real tenants have none (404).
+- `POST /suggest` picks an example for a tenant so that no real code needs writing down: a
+  unit one level above the lowest of its first map, of about a facility's size, and the
+  second map with a fine and a coarser level to restate it in. Always the same pick for the
+  same maps. It goes through the trees' own check.
+- `POST /signin` is the page's sign-in pass-through; see "Signing in" above.
 - `includeOutlines`, with `includeAtoms`, on `/footprint` and `/compare`: the answer gains
   `outlines`, the six corners of every cell it lists, so a page can draw cells without an
   H3 library. Nothing more is released: a cell's outline follows from its id, and a cell
