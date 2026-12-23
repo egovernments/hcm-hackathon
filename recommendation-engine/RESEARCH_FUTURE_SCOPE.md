@@ -325,3 +325,125 @@ These are fixes, or work the team has already decided. Details are in RESEARCH.m
 - **First version:** Second channel with four settings: channel, role, lowest severity, latest time. Good order: manager's mail through Superset (5.4), one reminder for unopened lists (needs 5.6), then SMS where a count shows facilities with SMS but no data.
 - **Works if:** Each facility gets exactly one message, also after a repeated run, and more lists are opened. **Stop if** messages arrive twice or late, or opening does not rise.
 - **Effort:** M. Small code; contracts, phone numbers and tests on real phones take the time.
+
+## 6. Which component each addition touches
+
+First version only; "–" means none. The last column names what later steps add.
+
+| # | Airflow job | Engines | Postgres (`nba`) | MDMS | Console | App service | Field app | Superset and copy | Kafka, persister, HCM services | Outside | Later steps add |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | small | – | – | – | – | – | – | – | – | small | – |
+| 2 | – | change | – | – | – | – | – | – | – | – | – |
+| 3 | – | change | – | – | – | – | – | – | – | – | Console, app service, Postgres |
+| 4 | – | – | – | – | – | – | – | change | – | – | Mail server |
+| 5 | – | – | change | – | – | change | change | – | – | – | Superset |
+| 6 | – | – | small | – | – | small | – | small | – | – | Field app |
+| 7 | – | small | small | change (texts) | – | small | – | – | – | – | Localisation service, Console |
+| 8 | change | small | small | – | – | – | – | – | – | – | "Changed" mark in the app |
+| 9 | – | – | small (view) | – | – | – | – | change | – | – | Clean-up job in Airflow and Postgres |
+| 10 | – | change | – | small | – | – | – | – | – | – | Console |
+| 11 | – | change | – | – | – | – | – | – | – | – | Postgres, app service, app, Superset |
+| 12 | – | small | – | small | – | – | change | – | change | – | – |
+| 13 | – | change | – | – | – | – | – | – | – | small (key) | Own model server |
+| 14 | small | – | small | change | – | – | – | – | change | change (gateway) | Field app |
+
+**What this shows:** only 5 and 12 change the phone app at first. Only 12 and 14 touch Kafka or shared HCM services. None changes the Console at first.
+
+## 7. Suggested order
+
+| Step | Do | Depends on |
+|---|---|---|
+| 0 | Section 4 | Team decisions on the engine and on AI rule changes |
+| 1 | **1, 2, 3, 4**, in any order | 3: read access to past campaigns. 4: list of district logins |
+| 2 | **5**, then **6** | Connected app. Add one new tap at a time |
+| 3 | **7, 8, 10** | 7: translators. 8: decision on running a day again. 10: documents |
+| 3 | **9** | Answers from one real campaign |
+| 4 | **11** | 3, and the "rules only" line reopened |
+| 4 | **12** | 2, impact assessment, app release |
+| On an event | **13** | A second provider is named; its test set |
+| On an event | **14** | Decided push, a second channel with owner and budget; 6 for reminders |
+
+**If the schedule stays as it is:** 1, 4, 5, 6, 9 and 14 work with either engine. 2, 7 and 8 can serve the scheduled engine too, but partly as separate work. 3, 10, 11 and 13 reach supervisors only when the recommendation engine is scheduled; 3 and 11 are still useful as offline reports.
+
+## 8. Conflicts with recorded decisions
+
+`USER` and `BRIEF` rows in the log are settled. `CLAUDE` rows and lines without a source are not.
+
+| Line and source | What it says | Effect here |
+|---|---|---|
+| 81–82, **no source given** | "What 'the engine improves' means (rules only, no ML)" and "The engine stays rules only. Improvement is a human loop" | **Direct conflict with 5.11** once its result is shown or used. The user has since asked for machine learning as future scope. **Open, not settled.** The replay in 5.3 fits the human loop |
+| 528, older copy of the brief | "Learned or model-based ranking. The first release uses only the stated rules." (listed as not in the first release) | 5.11 is later work and does not rank |
+| 346, USER; 429, CLAUDE | The report goes "to the campaign manager, who can change the campaign's ruleset in MDMS". "Whether it may change rules without approval is still open." | An open conflict in **today's** learning step, not caused by this list |
+| 366, USER | "Leave both as they are for now; no merging or choosing between them." | We propose no merge. Line 414 (USER) points towards one shared path, so the team must clarify |
+| 423, USER | "What the console edits (`HCM.NBA_RULES`) does not reach the job." | The preview in 5.3 does not describe the scheduled list |
+| 342, USER; 292 | "recommendations are stored in **Postgres**, not ClickHouse". Line 292: the brief asks for the table "in the analytics store" that Superset reads; copy the rows or connect Superset to Postgres, "we decide and build it" | 5.4, 5.6 and 5.9 use the copy in ClickHouse (`nba_to_bronze.py`). Postgres stays the only place we write results to, but **no log line records the decision to copy**. The team should confirm it |
+| 409, USER | "Re-running a saved day is not decided: the first finished run of a day is kept." | 5.8 needs this decision, and so does the brief's demo step (section 4) |
+| 388, USER | "Postgres is insert-only: no UPDATE, no DELETE." | The clean-up in 5.9 needs a stated exception |
+| 337, USER | "every decision goes to an append-only decision log" | Same. Keep the row; remove only identity and typed text |
+| 277, our registered text | "It does not send recommendations to the field app, SMS or messaging" | Line 336 (USER) changed this for app and push. **Nothing decides on SMS, mail or WhatsApp** (5.14) |
+| 367, USER | "No Undo after accept / reject." | No accept button inside a message: a slip would be final |
+| 338, BRIEF and USER | The penalty model is in scope. "How it works is not decided yet." | Outdated: the model is built in `score.py`. 5.5, 5.6 and 5.12 are independent of it only while their results stay out of it |
+
+## 9. Considered and left out
+
+| Idea | Reason |
+|---|---|
+| Chat helper for supervisors | Open medical questions, needs a network, hardest to check. A few fixed questions answered by code would do |
+| WhatsApp now | Consent, contract, cost and policy work for the same sentence. Possible later through 5.14 |
+| Answers by SMS, or an accept button in a message | Answers are final, and a sender's number proves little |
+| Reports to the next level about unopened lists | Punishes people without a network. The district view serves the need |
+| Suspicion score per team or worker | No confirmed cases to learn from, and real harm if wrong |
+| Learning which action works | Nothing records that an action was done; 5.5 is the first step |
+| Merging the two engines | A team decision. A written common format with a test is a cheap start |
+| Stock run-out date | A plain rule, not machine learning, and useful. First check whether stock counts are recorded often enough |
+| Approval by a second person for each rule change | May be too slow for a campaign of a few days. History and restore come first |
+| Sending tasks to team phones | New rights and screens to repeat a spoken instruction. A "read to the team" view may be enough |
+| Page for old app versions and lost records | Useful for the whole platform. Offer it to the HCM platform team |
+| Vector database, AI gateway server, model server for forecasts | Nothing to search, and too much to run for a few calls each evening |
+
+## 10. Not checked, open questions, sources
+
+### Not checked
+
+- Real campaign data: data quality for 5.2, 5.11 and 5.12, and the number of usable past campaigns.
+- Anything running: Airflow, databases, Superset, Kafka, a phone, a live AI, an SMS or mail gateway.
+- The official brief, and any law beyond the Nigerian texts and the Mozambican bill below. Nothing here is legal advice.
+- Costs of channels, servers or AI providers.
+- Tests used made-up data and hand-written sentences. The repo's own test suites were not run.
+
+### Questions for the team
+
+1. Is "rules only, no ML" reopened, and for what: reports only, or also notes on cards?
+2. Which engine and rules will the schedule use?
+3. May a saved day be made again with fuller data?
+4. Which languages do supervisors work in, and who approves health texts?
+5. Does any country already require another AI provider, or data kept in the country?
+6. Is there a second channel with an owner and a budget? How many facilities have SMS but no data at 17:30?
+7. Who receives the late-list alarm? Who is the district supervisor for each facility?
+8. How long may personal data be kept, and who owns that decision?
+
+### Sources
+
+Web pages were read by the earlier layers, not again for this document. "Checked" = the evaluation confirmed the claim. "Summary" = only an abstract or search summary was read.
+
+| Supports | Source | Status |
+|---|---|---|
+| Late-list alarm: Airflow 3.0.6 can call a function on failure | [Airflow callbacks](https://airflow.apache.org/docs/apache-airflow/3.0.6/administration-and-deployment/logging-monitoring/callbacks.html) | Checked |
+| Manager's mail: only a Superset *alert* can go without content; a *report* always has content. Off by default | [Superset documentation](https://raw.githubusercontent.com/apache/superset/master/docs/admin_docs/configuration/alerts-reports.mdx) | Checked; not for the version in use |
+| LLM adapter: an AI library was compromised twice | [LiteLLM, March 2026](https://docs.litellm.ai/blog/security-update-march-2026), [Help Net Security, October 2026](https://www.helpnetsecurity.com/2026/10/22/litellm-compromised-supply-chain-attack-pypi-docker/) | Checked |
+| LLM adapter: a nearby cloud region does not by itself keep data there | [Claude on Bedrock](https://platform.claude.com/docs/en/build-with-claude/claude-in-amazon-bedrock), [data residency](https://platform.claude.com/docs/en/manage-claude/data-residency) | Checked; Bedrock's older endpoint not settled |
+| Own servers: gaps between English and African languages | [AfroBench](https://mcgill-nlp.github.io/AfroBench) | Checked; older than current models |
+| Guidance: text search built into Postgres; vector extension | [Postgres](https://www.postgresql.org/docs/16/textsearch-intro.html), [pgvector](https://github.com/pgvector/pgvector) | Not opened by the evaluation |
+| Machine learning: start simple, with models people can interpret | [Google's Rules of ML](https://developers.google.com/machine-learning/guides/rules-of-ml/) | Checked |
+| Machine learning: pure ML methods did not beat a simple combination in a large forecasting competition | [M4 competition](https://ideas.repec.org/a/eee/intfor/v34y2018i4p802-808.html) | Summary |
+| Machine learning: campaign records can show higher coverage than surveys | [PMC6636779](https://pmc.ncbi.nlm.nih.gov/articles/PMC6636779) | Checked; full text not read |
+| "Unusual for its size": real data varies more than pure chance, so plain limits flag too many places | [PMC1744077](https://pmc.ncbi.nlm.nih.gov/articles/PMC1744077) | Checked; full text not read |
+| Estimating reports that arrive late (disease reports, not campaign records) | [PMC7162546](https://pmc.ncbi.nlm.nih.gov/articles/PMC7162546/) | Summary |
+| Human control and fairness for AI in health | [WHO, six principles](https://www.who.int/news/item/28-06-2021-who-issues-first-global-report-on-ai-in-health-and-six-guiding-principles-for-its-design-and-use) | Checked |
+| Follow-up with the worker: visits rose with personal feedback in Mali; effects on timeliness and quality were not significant | [PMC6162089](https://pmc.ncbi.nlm.nih.gov/articles/PMC6162089/) | Checked; full text not read |
+| Channels: a successful send is not proof of delivery; undelivered messages can wait up to 28 days unless an expiry is set | [Firebase delivery](https://firebase.google.com/docs/cloud-messaging/understand-delivery), [message lifespan](https://firebase.google.com/docs/cloud-messaging/customize-messages/setting-message-lifespan) | Checked |
+| Channels: WhatsApp needs consent and charges per delivered message | [Policy](https://whatsappbusiness.com/policy/), [pricing](https://developers.facebook.com/docs/whatsapp/pricing) | Checked |
+| Telemetry: use a resettable id of the app installation, not hardware numbers | [Android](https://developer.android.com/identity/user-data-ids) | Not listed as checked |
+| Nigeria: stated purpose, minimum data, no longer than needed (section 24); impact assessment (28). Section 41 forbids sending personal data abroad unless protection is adequate or a condition of section 43 applies, and the basis must be recorded | [Data Protection Act 2023](https://ncc.gov.ng/media/801/view) | Checked, in the quoted parts |
+| Nigeria: an impact assessment is mandatory and filed for scoring, monitoring, health care services and transfer abroad, among others | [2025 directive](https://ndpc.gov.ng/wp-content/uploads/2025/07/NDP-ACT-GAID-2025-MARCH-20TH.pdf) | Checked, in the quoted parts |
+| Mozambique: parliament approved a data protection bill in December 2026; final vote, promulgation and publication were still open | [ppc.land](https://ppc.land/mozambique-bill-treats-everyone-under-18-as-a-child-for-data-consent/) | Checked; a news site |
