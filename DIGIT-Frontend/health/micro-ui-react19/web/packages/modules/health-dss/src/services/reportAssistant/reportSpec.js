@@ -34,9 +34,21 @@ export const applyPatch = (spec, patch) => {
   const isObject = (value) => value && typeof value === "object" && !Array.isArray(value);
   return Object.entries(patch).reduce(
     (next, [key, value]) => ({ ...next, [key]: isObject(value) && isObject(next[key]) ? applyPatch(next[key], value) : value }),
-    { ...spec },
+    { ...spec }
   );
 };
+
+/**
+ * The request with these columns in the template's first sheet. What else a sheet asks for, such as
+ * its order or which rows it keeps, stays as it was.
+ */
+export const withColumns = (spec, template, columns) => ({
+  ...spec,
+  sheets: template.sheets.map((sheet, index) => {
+    const asked = spec.sheets?.find(({ key }) => key === sheet.key);
+    return { ...asked, key: sheet.key, columns: index === 0 ? columns : asked?.columns || sheet.columns };
+  }),
+});
 
 /** "HCM_REPORT_COLUMN_COVERAGE_PCT" reads "Coverage pct" while HCM has no message for it. */
 export const readable = (code = "") => {

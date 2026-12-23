@@ -1,19 +1,14 @@
-import React, { useCallback, useState } from "react";
+import React, { useState } from "react";
 import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
 import { Button, CheckBox } from "@egovernments/digit-ui-components";
 import { RA } from "../../../configs/reportAssistant/keys";
-import useLoad from "../../../hooks/reportAssistant/useLoad";
-import { loadAreas, withNames } from "../../../services/reportAssistant/areas";
-import { keptRows, previewFacts } from "../../../services/reportAssistant/chat";
-import { previewRows } from "../../../services/reportAssistant/liveData";
 import { labelOf } from "../../../services/reportAssistant/reportSpec";
 
-const SAMPLE_SIZE = 5;
-
 /** Ways to make a large report smaller. Each one is asked of the assistant, as if typed. */
-const Narrow = ({ preview, columns, nameOf, areas, context, disabled, onSend }) => {
+const Narrow = ({ preview, columns, areas, context, disabled, onSend }) => {
   const { t } = useTranslation();
+  const nameOf = (column) => (column.code === "boundary" ? t(RA.A_AREA) : labelOf(t, column.labelCode));
   const [panel, setPanel] = useState("");
   const [dates, setDates] = useState({ from: "", to: "" });
   const [dropped, setDropped] = useState([]);
@@ -98,96 +93,13 @@ const Narrow = ({ preview, columns, nameOf, areas, context, disabled, onSend }) 
   );
 };
 
-/** What the report will hold, before it is created: area, dates, size, columns and a few made-up rows. */
-const ChatPreview = ({ client, preview, context, locale, disabled, onSend }) => {
-  const { t } = useTranslation();
-  const loaded = useLoad(
-    useCallback(() => loadAreas(client, { tenantId: context.tenantId, contextId: context.contextId, locale }), [
-      client,
-      context.tenantId,
-      context.contextId,
-      locale,
-    ])
-  );
-  const areas = withNames(loaded.data || [], t);
-  const facts = previewFacts(preview, areas, t);
-  const nameOf = (column) => (column.code === "boundary" ? t(RA.A_AREA) : labelOf(t, column.labelCode));
-  const rows = keptRows(preview, previewRows(preview)).slice(0, SAMPLE_SIZE);
-  const number = new Intl.NumberFormat(locale.replace("_", "-"));
-
-  return (
-    <div className="ra-stack ra-chat-preview">
-      <dl>
-        {facts.areas && (
-          <div>
-            <dt>{t(RA.A_AREA)}</dt>
-            <dd>{facts.areas.join(", ") || t(RA.ALL_AREAS)}</dd>
-          </div>
-        )}
-        {facts.dates && (
-          <div>
-            <dt>{t(RA.A_PERIOD)}</dt>
-            <dd>{facts.dates}</dd>
-          </div>
-        )}
-        {facts.kept && (
-          <div>
-            <dt>{t(RA.ONLY_ROWS)}</dt>
-            <dd>{`${nameOf(facts.kept.column)} ${facts.kept.sign} ${facts.kept.value}`}</dd>
-          </div>
-        )}
-        <div>
-          <dt>{t(RA.ABOUT_ROWS)}</dt>
-          <dd>{number.format(preview.estimate.rows)}</dd>
-        </div>
-        <div>
-          <dt>{t(RA.FILE_TYPE)}</dt>
-          <dd>{preview.filePlan.format}</dd>
-        </div>
-      </dl>
-      <div className="ra-scroll">
-        <table className="ra-table">
-          <thead>
-            <tr>
-              {facts.columns.map((column) => (
-                <th key={column.code}>{nameOf(column)}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row, index) => (
-              // Sample rows have no identity and never change order.
-              <tr key={index}>
-                {facts.columns.map(({ code }) => (
-                  <td key={code}>{row[code]}</td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <p className="ra-note">{t(RA.SAMPLE_ROWS_NOTE)}</p>
-      {preview.query && (
-        <details className="ra-how">
-          <summary>{t(RA.QUERY)}</summary>
-          <pre className="ra-query">{preview.query}</pre>
-        </details>
-      )}
-      {preview.advisory && (
-        <Narrow preview={preview} columns={facts.columns} nameOf={nameOf} areas={areas} context={context} disabled={disabled} onSend={onSend} />
-      )}
-    </div>
-  );
-};
-
-const shared = {
+Narrow.propTypes = {
   preview: PropTypes.object.isRequired,
+  columns: PropTypes.array.isRequired,
+  areas: PropTypes.array.isRequired,
   context: PropTypes.object.isRequired,
   disabled: PropTypes.bool.isRequired,
   onSend: PropTypes.func.isRequired,
 };
 
-Narrow.propTypes = { ...shared, columns: PropTypes.array.isRequired, nameOf: PropTypes.func.isRequired, areas: PropTypes.array.isRequired };
-ChatPreview.propTypes = { ...shared, client: PropTypes.object.isRequired, locale: PropTypes.string.isRequired };
-
-export default ChatPreview;
+export default Narrow;

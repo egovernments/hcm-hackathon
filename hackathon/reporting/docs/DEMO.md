@@ -24,7 +24,7 @@ The story: a campaign manager needs numbers during a campaign and cannot write q
 | --- | --- | --- |
 | 0:00 | Nothing yet | Who the user is and what takes them hours today. The campaign is over, so the service is replaying 15 February 2025. |
 | 0:30 | Chat: "Show coverage by ward, lowest first" | There is no "ward" here, so it asks. It does not guess. |
-| 1:00 | "Show coverage by district, lowest first" | A preview before anything is made. Open "Query used". |
+| 1:00 | "Show coverage by district, lowest first" | A preview before anything is made. Open "How this was calculated" to show the query. |
 | 1:45 | "Only districts below 80%" | Refined by talking. |
 | 2:15 | Create report; open the file from My reports | A real file in seconds, with the district figures. |
 | 2:45 | "Needs attention" strip: **Look inside** the district furthest behind | It points at the problem before anyone asks, and leads into it. Press **×** only in the real demo: the finding stays dismissed. |

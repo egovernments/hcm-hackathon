@@ -4,8 +4,8 @@ import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
 import { RA } from "../../../configs/reportAssistant/keys";
 
-/** A window over the page, large enough to read a preview. The buttons and the chat box stay in view below it. */
-const PreviewPopup = ({ title, subtitle, onClose, footer, children }) => {
+/** The report window over the page, opened from the chat. */
+const PreviewPopup = ({ title, subtitle, onClose, children }) => {
   const { t } = useTranslation();
   const panel = useRef(null);
 
@@ -22,7 +22,7 @@ const PreviewPopup = ({ title, subtitle, onClose, footer, children }) => {
   return createPortal(
     <div className="ra ra-portal">
       <div className="ra-overlay">
-        <div className="ra-popup ra-preview-popup" role="dialog" aria-modal="true" ref={panel} tabIndex={-1} aria-label={title}>
+        <div className="ra-popup" role="dialog" aria-modal="true" ref={panel} tabIndex={-1} aria-label={title}>
           <header>
             <div>
               <h2>{title}</h2>
@@ -32,8 +32,7 @@ const PreviewPopup = ({ title, subtitle, onClose, footer, children }) => {
               ✕
             </button>
           </header>
-          <div className="ra-preview-body">{children}</div>
-          <footer>{footer}</footer>
+          {children}
         </div>
       </div>
     </div>,
@@ -45,7 +44,6 @@ PreviewPopup.propTypes = {
   title: PropTypes.string.isRequired,
   subtitle: PropTypes.string,
   onClose: PropTypes.func.isRequired,
-  footer: PropTypes.node.isRequired,
   children: PropTypes.node.isRequired,
 };
 

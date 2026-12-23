@@ -990,24 +990,6 @@
 
 
 
-.ra-chat-preview dl div {
-  display: flex;
-  gap: 0.5rem;
-}
-
-.ra-chat-preview dt {
-  font-weight: 700;
-}
-
-.ra-chat-preview .ra-scroll {
-  overflow-x: auto;
-}
-
-.ra-chat-preview td,
-.ra-chat-preview th {
-  white-space: nowrap;
-}
-
 .ra-query {
   max-height: 12rem;
   overflow: auto;
@@ -1022,39 +1004,6 @@
 
 .ra.ra-portal {
   display: contents;
-}
-
-.ra-popup.ra-preview-popup {
-  width: min(64rem, calc(100vw - 2rem));
-  height: auto;
-  max-height: calc(100vh - 3rem);
-}
-
-.ra-preview-body {
-  flex: 1;
-  overflow-y: auto;
-  padding: 1rem;
-}
-
-.ra-preview-popup footer {
-  flex: none;
-  padding: 0.5rem 1rem 0;
-  border-top: 1px solid #d6d5d4;
-}
-
-.ra-preview-popup footer .ra-composer {
-  border-top: 0;
-  padding-left: 0;
-  padding-right: 0;
-}
-
-@media (max-width: 40rem) {
-  .ra-popup.ra-preview-popup {
-    width: 100vw;
-    height: 100%;
-    max-height: 100%;
-    border-radius: 0;
-  }
 }
 
 .ra-insights {

@@ -1,0 +1,96 @@
+import React, { useCallback, useState } from "react";
+import PropTypes from "prop-types";
+import { useTranslation } from "react-i18next";
+import { RA } from "../../../configs/reportAssistant/keys";
+import useLoad from "../../../hooks/reportAssistant/useLoad";
+import { loadAreas, withNames } from "../../../services/reportAssistant/areas";
+import { previewFacts } from "../../../services/reportAssistant/chat";
+import { toReport } from "../../../services/reportAssistant/liveData";
+import { applyPatch } from "../../../services/reportAssistant/reportSpec";
+import ErrorNote from "./ErrorNote";
+import Narrow from "./Narrow";
+import ReportPane from "./ReportPane";
+
+/** The report the assistant prepared, in the same pane as a report picked from the templates. */
+const Prepared = ({ client, context, preview, template, areas, name, locale, disabled, onSend, ...actions }) => {
+  const { t } = useTranslation();
+  const report = toReport(t, template, areas);
+  const sheet = preview.spec.sheets?.find(({ key }) => key === template.sheets[0].key);
+  const [columns, setColumns] = useState(sheet?.columns || template.sheets[0].columns);
+  const facts = previewFacts(preview, areas, t);
+  const columnName = (key) => t(report.columns.find((column) => column.key === key).label);
+
+  const specFor = useCallback(
+    (format, extra) => {
+      const spec = { ...preview.spec, tenantId: context.tenantId, contextId: context.contextId, format, locale };
+      return extra ? applyPatch(spec, extra) : spec;
+    },
+    [preview, context, locale]
+  );
+  const answerText = (id) => (id === "period" ? facts.dates || t(RA.OPT_CAMPAIGN) : (facts.areas && facts.areas.join(", ")) || t(RA.ALL_AREAS));
+
+  return (
+    <ReportPane
+      client={client}
+      context={context}
+      template={template}
+      report={report}
+      specFor={specFor}
+      choice={{ name }}
+      columns={columns}
+      setColumns={setColumns}
+      answerText={answerText}
+      columnName={columnName}
+      initialFormat={preview.spec.format?.toLowerCase()}
+      narrow={(shown) => <Narrow preview={shown} columns={facts.columns} areas={areas} context={context} disabled={disabled} onSend={onSend} />}
+      {...actions}
+    />
+  );
+};
+
+/** The conversation on the left, the report it has led to on the right. */
+const ChatWorkspace = ({ thread, preview, ...props }) => {
+  const { client, context, locale } = props;
+  const { t } = useTranslation();
+  const code = preview.spec.templateCode;
+  const loaded = useLoad(
+    useCallback(async () => {
+      const criteria = { tenantId: context.tenantId, contextId: context.contextId, locale };
+      const [{ template }, areas] = await Promise.all([client.template(context.tenantId, code), loadAreas(client, criteria)]);
+      return { template, areas };
+    }, [client, context, code, locale])
+  );
+
+  return (
+    <div className="ra-split">
+      <div className="ra-chat">{thread}</div>
+      {loaded.data ? (
+        <Prepared {...props} preview={preview} template={loaded.data.template} areas={withNames(loaded.data.areas, t)} />
+      ) : (
+        <section className="ra-result">
+          {loaded.loading && <p role="status">{t(RA.LOADING)}</p>}
+          <ErrorNote error={loaded.error} onRetry={loaded.reload} />
+        </section>
+      )}
+    </div>
+  );
+};
+
+const shared = {
+  client: PropTypes.object.isRequired,
+  context: PropTypes.object.isRequired,
+  preview: PropTypes.object.isRequired,
+  locale: PropTypes.string.isRequired,
+};
+
+Prepared.propTypes = {
+  ...shared,
+  template: PropTypes.object.isRequired,
+  areas: PropTypes.array.isRequired,
+  name: PropTypes.string.isRequired,
+  disabled: PropTypes.bool.isRequired,
+  onSend: PropTypes.func.isRequired,
+};
+ChatWorkspace.propTypes = { ...shared, thread: PropTypes.node.isRequired };
+
+export default ChatWorkspace;

@@ -5,7 +5,7 @@ import { Button, TextInput } from "@egovernments/digit-ui-components";
 import { RA } from "../../../configs/reportAssistant/keys";
 import { formReply, isComplete, specOfButton, SUPPORTED_BUTTONS } from "../../../services/reportAssistant/chat";
 import { labelOf } from "../../../services/reportAssistant/reportSpec";
-import ChatPreview from "./ChatPreview";
+import ChatWorkspace from "./ChatWorkspace";
 import ErrorNote from "./ErrorNote";
 import PreviewPopup from "./PreviewPopup";
 
@@ -103,7 +103,7 @@ const Actions = ({ message, disabled, userId, onReply, onButton }) => {
  * The chat window on the report service's conversation API. The report choices stay on offer,
  * so there is still a way to a report when the assistant is unavailable.
  */
-const LiveChat = ({ client, chat, choices, context, locale, userId, onPick, onGenerate, onSave, onOpenReport, onClose }) => {
+const LiveChat = ({ client, chat, choices, context, locale, userId, onPick, onGenerate, onSchedule, onAlert, onSave, onOpenReport, onClose }) => {
   const { t } = useTranslation();
   const { lines, suggestions, busy, error, open, send } = chat;
   const [typed, setTyped] = useState("");
@@ -151,7 +151,8 @@ const LiveChat = ({ client, chat, choices, context, locale, userId, onPick, onGe
   const offerReports = !lines.length || Boolean(error);
   // The newest preview stays on show while a change to it is being asked for.
   const answered = [...lines].reverse().find((line) => line.role !== "user");
-  const previewed = answered?.preview ? answered : null;
+  // A preview opens the report window when it names the template it is made from.
+  const previewed = answered?.preview?.spec?.templateCode ? answered : null;
   const showPreview = previewed && previewed.id !== chat.closedPreview;
   const reportName = (preview) => choices.find(({ code }) => code === preview.spec?.templateCode)?.name || t(RA.PREVIEW);
   const number = new Intl.NumberFormat(locale.replace("_", "-"));
@@ -199,7 +200,7 @@ const LiveChat = ({ client, chat, choices, context, locale, userId, onPick, onGe
             )}
           </React.Fragment>
         ))}
-        {!busy && last?.role === "assistant" && !last.preview && (
+        {!busy && last?.role === "assistant" && last !== previewed && (
           <Actions message={last} disabled={busy} userId={userId} onReply={(reply, shown) => send({ reply }, shown)} onButton={press} />
         )}
         {busy && <p role="status">{t(RA.LOADING)}</p>}
@@ -220,33 +221,48 @@ const LiveChat = ({ client, chat, choices, context, locale, userId, onPick, onGe
       </div>
       {composer("chat-message")}
       {showPreview && (
-        <PreviewPopup
-          title={reportName(previewed.preview)}
-          subtitle={context.campaignName}
-          onClose={() => chat.setClosedPreview(previewed.id)}
-          footer={
-            <>
-              {busy && <p role="status">{t(RA.LOADING)}</p>}
-              <ErrorNote error={error} />
-              <ErrorNote error={failure} />
-              {done && <p role="status">{done}</p>}
-              <div className="ra-row">
-                <Actions message={previewed} disabled={busy} userId={userId} onReply={(reply, shown) => send({ reply }, shown)} onButton={press} />
-              </div>
-              {composer("preview-message")}
-            </>
-          }
-        >
-          <p>{wordsOf(previewed)}</p>
-          <ChatPreview
-            // A new preview starts with its narrowing choices closed.
+        <PreviewPopup title={reportName(previewed.preview)} subtitle={context.campaignName} onClose={() => chat.setClosedPreview(previewed.id)}>
+          <ChatWorkspace
+            // A new preview starts the pane afresh.
             key={previewed.id}
             client={client}
-            preview={previewed.preview}
             context={context}
             locale={locale}
+            preview={previewed.preview}
+            name={reportName(previewed.preview)}
             disabled={busy}
-            onSend={(message, shown) => send(message, shown)}
+            onSend={send}
+            onCreate={async (spec, acknowledged) => {
+              await onGenerate(spec, acknowledged);
+              onClose();
+            }}
+            onSchedule={async (spec, form) => {
+              await onSchedule(spec, form);
+              onClose();
+            }}
+            onAlert={onAlert}
+            thread={
+              <>
+                <div className="ra-thread" aria-live="polite">
+                  {lines.map((line) => (
+                    <p key={line.id} className={line.role === "user" ? "ra-bubble ra-mine" : "ra-bubble"}>
+                      {wordsOf(line)}
+                    </p>
+                  ))}
+                  {/* The buttons of a preview are those of the pane beside; only its questions are asked here. */}
+                  <Actions
+                    message={{ ...previewed, actions: (previewed.actions || []).filter(({ kind }) => kind === "form" || kind === "choice") }}
+                    disabled={busy}
+                    userId={userId}
+                    onReply={(reply, shown) => send({ reply }, shown)}
+                    onButton={press}
+                  />
+                  {busy && <p role="status">{t(RA.LOADING)}</p>}
+                  <ErrorNote error={error} />
+                </div>
+                {composer("preview-message")}
+              </>
+            }
           />
         </PreviewPopup>
       )}
@@ -267,6 +283,8 @@ LiveChat.propTypes = {
   userId: PropTypes.string.isRequired,
   onPick: PropTypes.func.isRequired,
   onGenerate: PropTypes.func.isRequired,
+  onSchedule: PropTypes.func.isRequired,
+  onAlert: PropTypes.func.isRequired,
   onSave: PropTypes.func.isRequired,
   onOpenReport: PropTypes.func.isRequired,
   onClose: PropTypes.func.isRequired,

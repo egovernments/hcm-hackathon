@@ -7,7 +7,8 @@ import ChatLauncher from "../../../components/ReportAssistant/ChatLauncher";
 import ErrorNote from "../../../components/ReportAssistant/live/ErrorNote";
 import InsightsPanel from "../../../components/ReportAssistant/live/InsightsPanel";
 import LiveChat from "../../../components/ReportAssistant/live/LiveChat";
-import LivePopup, { newKey } from "../../../components/ReportAssistant/live/LivePopup";
+import LivePopup from "../../../components/ReportAssistant/live/LivePopup";
+import { newKey } from "../../../components/ReportAssistant/live/ReportPane";
 import ShareForm from "../../../components/ReportAssistant/live/ShareForm";
 import TemplateList from "../../../components/ReportAssistant/live/TemplateList";
 import NotificationBell from "../../../components/ReportAssistant/NotificationBell";
@@ -247,6 +248,8 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
                   onClose={onClose}
                   onPick={onPick}
                   onGenerate={create}
+                  onSchedule={schedule}
+                  onAlert={alert}
                   onSave={(name, spec) => client.saveTemplate(name, spec, newKey())}
                   onOpenReport={download}
                 />

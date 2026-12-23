@@ -8,10 +8,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - `docs/DEMO.md`: self-score against the judging criteria, demo script and what not to claim.
 
 ### Report Assistant in the HCM dashboard
-- The chat shows a report preview in a large window over the page, with its buttons and a box to ask for changes.
+- A report asked for in the chat opens in the same window as one picked from the templates: the conversation on the left, and the same preview, columns, file type, scheduling and alert on the right.
 - On screen: the query behind a preview, sharing by employee code, a threshold alert, and a demo start time.
 - "Needs attention": the service's findings in a compact strip, with a look inside the area furthest behind, its report, and dismiss.
-- The chat shows the area, dates, size, columns and made-up sample rows before **Create report**, and for a large report offers ways to narrow it down, or to create the full file on purpose.
 - Fixed: creating a large report from the chat was rejected.
 - Translation keys with English and French wording; messages from HCM's localisation service take priority.
 - Made-up data, a stand-in for the conversation API and sample Excel, CSV and PDF files, with tests. The real APIs will replace these.
