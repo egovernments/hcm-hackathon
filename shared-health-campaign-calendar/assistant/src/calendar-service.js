@@ -67,7 +67,10 @@ export function createCalendarService({ url, token, districtLevels = ['DISTRICT'
       const parts = key.split('/');
       const out = [];
       for (let i = 1; i <= parts.length; i += 1) {
-        const area = (await under(parts.slice(0, i - 1).join('/'))).get(parts.slice(0, i).join('/'));
+        const own = parts.slice(0, i).join('/');
+        let area = (await under(parts.slice(0, i - 1).join('/'))).get(own);
+        // The list of countries can be set to show only some. The places of the others are still there.
+        if (!area && i === 1 && (await under(own)).size) area = { key: own, name: own.replace(/(^|[\s-])(?!(?:of|and|the)\b)\p{L}/gu, (x) => x.toUpperCase()), levelName: 'Country' };
         if (!area) return out;
         out.push(area);
         if (isDistrict(area)) break;
@@ -98,7 +101,9 @@ export function createCalendarService({ url, token, districtLevels = ['DISTRICT'
     return boundaries.filter((b) => districtLevels.includes(clean(b.type))).map(({ code, type }) => {
       const above = parent(code);
       const top = above && parent(above);
-      return { country: null, region: above && top ? nameFromCode(above, top) : null, district: nameFromCode(code, above), code: `${hierarchy}|${type}|${code}` };
+      // The places above it go along: the calendar needs them to know which country a district is in.
+      const chain = boundaries.filter((b) => b.code !== code && code.startsWith(`${b.code}_`)).flatMap((b) => [b.type, b.code]);
+      return { country: null, region: above && top ? nameFromCode(above, top) : null, district: nameFromCode(code, above), code: [hierarchy, type, code, ...chain].join('|') };
     });
   }
 
@@ -158,12 +163,12 @@ export function createCalendarService({ url, token, districtLevels = ['DISTRICT'
     // The calendar's own check for a campaign that is only planned. type is one of its type codes; places are the codes kept with each district.
     async check({ type, from, to, places }) {
       const at = (day) => Date.parse(`${day}T00:00:00Z`) + NOON; // noon in UTC is the same day in the calendar's own time zone
-      const about = { campaignName: 'Planned dates', projectType: type, sourceSystem: 'ASSISTANT', startDate: at(from), endDate: at(to) };
+      const about = { campaignName: 'Planned dates', projectType: type, sourceSystem: 'ASSISTANT', stage: 'PLANNED', startDate: at(from), endDate: at(to) };
       const coded = places.filter((p) => p.includes('|')).map((p) => p.split('|'));
       const named = places.filter((p) => !p.includes('|'));
       const bodies = [
         ...(named.length ? [{ ...about, areas: named.map((p) => ({ path: p.split('/') })) }] : []),
-        ...[...Map.groupBy(coded, (c) => c[0])].map(([hierarchyType, list]) => ({ ...about, hierarchyType, boundaries: list.map(([, level, code]) => ({ code, type: level })) })),
+        ...[...Map.groupBy(coded, (c) => c[0])].map(([hierarchyType, list]) => ({ ...about, hierarchyType, boundaries: [...new Map(list.flatMap(([, ...p]) => p.flatMap((x, i) => (i % 2 ? [] : [[p[i + 1], x]])))).entries()].map(([code, type]) => ({ code, type })) })),
       ];
       const answers = await Promise.all(bodies.map((CampaignDetails) => call('/v1/clash/_check', { CampaignDetails }, 6000)));
       const found = new Map();

@@ -17,24 +17,34 @@ import { diseaseOf, sourceOf, span, statusOf, STATUS_LABEL } from "../calendar-v
 import { masterData } from "../../config/masterData";
 import { useCampaigns, useCountries } from "../calendar-view/useCalendarData";
 import EditDialog from "./EditDialog";
+import { logoOf } from "./addIcons";
 import { PencilIcon } from "./myIcons";
 import ReasonDialog from "./ReasonDialog";
 import { authed } from "./session";
 import { MINE_KEY, useConsoleText, useMyCampaigns } from "./useConsole";
 import "./my.css";
 
-/** How each platform is marked (design prototype PlatformMark): letters on its colour, a pencil for "added manually". */
+/** How each platform is marked (design prototype PlatformMark): its logo, else letters on its colour; a pencil for "added manually". */
 const MARKS = {
   hcm: ["H", "#A33E0B", "#FBEEE8"],
   dhis2: ["D2", "#234F72", "#E6EEF5"],
   commcare: ["CC", "#175C39", "#E4F2EA"],
   reveal: ["R", "#563889", "#EFE9F7"],
+  spreadsheet: ["XLS", "#1D6B40", "#E4F2EA"],
   other: ["+", "#505A5F", "#EEF0F1"],
 };
 const manual = (c) => c.source === "paper";
 
 export const PlatformMark = ({ c, size = 24 }) => {
   const [mark, colour, tint] = MARKS[c.source] || MARKS.other;
+  // The platform's own logo where the calendar has one (design prototype: real logos in the list and the cards).
+  const logo = manual(c) ? null : logoOf(c.source);
+  if (logo)
+    return (
+      <span className="my-mark is-logo" style={{ height: size * 0.75 }} aria-hidden="true">
+        <img src={logo} alt="" />
+      </span>
+    );
   return (
     <span className="my-mark" style={{ width: size, height: size, background: manual(c) ? "#EEF0F1" : tint, color: manual(c) ? "#505A5F" : colour, fontSize: size * 0.36 }} aria-hidden="true">
       {manual(c) ? <PencilIcon size={size * 0.5} /> : mark}

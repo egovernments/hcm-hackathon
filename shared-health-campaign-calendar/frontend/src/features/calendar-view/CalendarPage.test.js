@@ -94,10 +94,15 @@ describe("CalendarPage", () => {
     expect(screen.getByTestId("where")).toHaveTextContent("/all");
   });
 
-  it("says when a country has no campaigns, and goes back home", () => {
+  it("says when a country has no campaigns, keeps it picked in the filter, and goes back home", () => {
     openAt("/country/atlantis");
     expect(screen.getByRole("heading", { level: 1, name: "Atlantis" })).toBeInTheDocument();
     expect(screen.getByText("SHCC_NONE_IN_COUNTRY")).toBeInTheDocument();
+    // Listed although it has no campaigns, so the filter does not drop it and send the page to all countries.
+    const countries = screen.getByRole("group", { name: "SHCC_FILTER_COUNTRY" });
+    expect(within(countries).getAllByRole("checkbox").map((b) => b.getAttribute("aria-label") || b.closest("label")?.textContent)).toEqual(["Atlantis", "Chad", "Nigeria"]);
+    expect(within(countries).getByRole("checkbox", { name: "Atlantis" })).toBeChecked();
+    expect(screen.getByTestId("where")).toHaveTextContent("/country/atlantis");
     fireEvent.click(screen.getByRole("button", { name: "SHCC_BACK" }));
     expect(screen.getByTestId("where")).toHaveTextContent(/^\/$/);
   });

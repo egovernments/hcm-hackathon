@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, ErrorMessage, TextInput } from "@egovernments/digit-ui-components";
+import useFit, { wrapped } from "../../components/useFit";
 import { getConfig } from "../../config/appConfig";
 import { calendarApi } from "../../services/calendarApi";
 import { track, EVENTS } from "../../telemetry";
@@ -39,6 +40,10 @@ const DetailsPanel = ({ c, today, countryName, closeRef, onClose, onToast, canOp
   // Follow = emails about campaigns in this campaign's country (else its first area). The service confirms by email first.
   const followArea = c.countryKey ? country : areas[0] || "";
   const [follow, setFollow] = useState(() => (isFollowing(followArea) ? "on" : "idle")); // idle | form | saving | on
+  // Follow and Add to my calendar side by side, as in the prototype: medium, or DIGIT's small size where the
+  // medium buttons would wrap onto two lines (a phone, a long language).
+  const actions = useRef(null);
+  const actionSize = ["medium", "small"][useFit(actions, 2, wrapped, `${locale}|${follow === "on"}`)];
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
   // The area can arrive later (a campaign without a country follows its first boundary, loaded on opening).
@@ -173,13 +178,13 @@ const DetailsPanel = ({ c, today, countryName, closeRef, onClose, onToast, canOp
             {multi && <span className="hcal-dx-count">{n(c.rounds.length, "SHCC_N_ROUNDS")}</span>}
           </div>
 
-          <div className="hcal-dt-actions">
+          <div className="hcal-dt-actions" ref={actions}>
             {follow === "on" ? (
               // "Following" is what this browser remembers. The service stops emails only from the Unsubscribe link
               // it sent, so pressing it again forgets the follow here and says how to stop the emails.
               <Button
                 variation="secondary"
-                size="medium"
+                size={actionSize}
                 icon="Check"
                 label={t("SHCC_FOLLOWING")}
                 onClick={() => {
@@ -192,7 +197,7 @@ const DetailsPanel = ({ c, today, countryName, closeRef, onClose, onToast, canOp
               followArea && (
                 <Button
                   variation="secondary"
-                  size="medium"
+                  size={actionSize}
                   icon="NotificationsNone"
                   label={t("SHCC_FOLLOW")}
                   onClick={() => setFollow(follow === "idle" ? "form" : "idle")}
@@ -203,7 +208,7 @@ const DetailsPanel = ({ c, today, countryName, closeRef, onClose, onToast, canOp
             <Button
               type="actionButton"
               variation="secondary"
-              size="medium"
+              size={actionSize}
               icon="CalendarToday"
               label={t("SHCC_ADD_TO_CALENDAR")}
               options={calendarOptions}

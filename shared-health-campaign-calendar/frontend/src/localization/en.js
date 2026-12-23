@@ -43,6 +43,8 @@ const en = {
   // Header
   SHCC_SKIP_TO_CONTENT: "Skip to content",
   SHCC_ADD_CAMPAIGN: "Add Campaign to Calendar",
+  SHCC_ADD_CAMPAIGN_SHORT: "Add Campaign",
+  SHCC_ADD_CAMPAIGN_WORD: "Add",
 
   // Home: the globe and the country search
   SHCC_HOME_TITLE: "Health campaigns, on one shared calendar.",
@@ -110,6 +112,7 @@ const en = {
   SHCC_SOURCE_NAME_COMMCARE: "CommCare",
   SHCC_SOURCE_NAME_REVEAL: "Reveal",
   SHCC_SOURCE_NAME_OTHER: "Other platform",
+  SHCC_SOURCE_NAME_SPREADSHEET: "Spreadsheet",
   SHCC_SOURCE_NAME_PAPER: "Non-digital campaign",
   SHCC_SOURCE_SHORT_PAPER: "Non-digital",
   SHCC_SOURCE_PREFIX: "Source: {{source}}",

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import SiteHeader from "./SiteHeader";
 
@@ -9,10 +9,13 @@ jest.mock("@egovernments/digit-ui-components", () => {
 });
 const { Button } = require("@egovernments/digit-ui-components");
 const addButtonSize = () => Button.mock.calls.at(-1)[0].size;
+const addButtonLabel = () => Button.mock.calls.at(-1)[0].label;
 
 const SignInSpy = () => <p>signing in, then {useLocation().state?.from}</p>;
 
 describe("SiteHeader", () => {
+  beforeEach(() => Button.mockClear());
+
   it("links home and has one button, which signs the partner in to add a campaign", () => {
     render(
       <MemoryRouter>
@@ -30,24 +33,72 @@ describe("SiteHeader", () => {
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
   });
 
-  it("draws the button medium, and small on a phone, where its whole label would not fit", () => {
-    const matchMedia = window.matchMedia;
-    window.matchMedia = undefined;
-    const { unmount } = render(
+  it("draws the button medium with its whole label when it fits", () => {
+    render(
       <MemoryRouter>
         <SiteHeader />
       </MemoryRouter>
     );
     expect(addButtonSize()).toBe("medium");
-    unmount();
-    window.matchMedia = jest.fn(() => ({ matches: true, addEventListener: jest.fn(), removeEventListener: jest.fn() }));
+    expect(screen.getByRole("button", { name: "SHCC_ADD_CAMPAIGN" })).toBeInTheDocument();
+  });
+
+  it("steps down to the short label, then the small button, while the header is wider than the screen", () => {
+    // The header overflows until the button is small.
+    const widths = jest.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function width() {
+      return this.id === "pl-top" && addButtonLabel() !== "SHCC_ADD_CAMPAIGN_WORD" ? 500 : 0;
+    });
     render(
       <MemoryRouter>
         <SiteHeader />
       </MemoryRouter>
     );
     expect(addButtonSize()).toBe("small");
-    expect(window.matchMedia).toHaveBeenCalledWith("(max-width: 480px)");
-    window.matchMedia = matchMedia;
+    expect(addButtonLabel()).toBe("SHCC_ADD_CAMPAIGN_WORD");
+    // Named by its whole label all along.
+    expect(screen.getByRole("button", { name: "SHCC_ADD_CAMPAIGN" })).toBeInTheDocument();
+    expect(Button.mock.calls.map((c) => `${c[0].size} ${c[0].label}`)).toEqual(
+      expect.arrayContaining(["medium SHCC_ADD_CAMPAIGN", "medium SHCC_ADD_CAMPAIGN_SHORT", "small SHCC_ADD_CAMPAIGN_SHORT", "small SHCC_ADD_CAMPAIGN_WORD"])
+    );
+
+    // A wider window: the largest is tried again, and kept once it fits.
+    widths.mockReturnValue(0);
+    act(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+    expect(addButtonSize()).toBe("medium");
+    expect(screen.getByRole("button", { name: "SHCC_ADD_CAMPAIGN" })).toBeInTheDocument();
+    widths.mockRestore();
+  });
+
+  it("measures again when the window gets narrower", () => {
+    const widths = jest.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(0);
+    render(
+      <MemoryRouter>
+        <SiteHeader />
+      </MemoryRouter>
+    );
+    expect(addButtonSize()).toBe("medium");
+    widths.mockImplementation(function width() {
+      return this.id === "pl-top" && Button.mock.calls.at(-1)[0].label === "SHCC_ADD_CAMPAIGN" ? 500 : 0;
+    });
+    act(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+    expect(addButtonLabel()).toBe("SHCC_ADD_CAMPAIGN_SHORT");
+    expect(addButtonSize()).toBe("medium");
+    widths.mockRestore();
+  });
+
+  it("stops at the small one-word button even if the header still overflows", () => {
+    const widths = jest.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(500);
+    render(
+      <MemoryRouter>
+        <SiteHeader />
+      </MemoryRouter>
+    );
+    expect(addButtonSize()).toBe("small");
+    expect(addButtonLabel()).toBe("SHCC_ADD_CAMPAIGN_WORD");
+    widths.mockRestore();
   });
 });

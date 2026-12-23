@@ -260,11 +260,11 @@ public final class MatchEngine {
     }
 
     private static String whereEither(Side a, Side b) {
-        if (a.source() == b.source()) {
+        if (a.source().where.equals(b.source().where)) {
             return switch (a.source()) {
                 case HCM -> "You can do this in HCM.";
                 case OTHER_PLATFORM -> "You can do this in each campaign's own platform.";
-                case PAPER -> "You can do this in the calendar.";
+                case FILE, PAPER -> "You can do this in the calendar.";
             };
         }
         return a.name() + " can be changed in " + a.source().where + " and " + b.name() + " in " + b.source().where + ".";

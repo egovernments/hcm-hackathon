@@ -5,6 +5,7 @@ import { CLOSE_DAYS, findClashes, findClose, clashBetween, pairOf } from '../cla
 import { addDays, dayPicked, daysBetween, isDay, overlap } from '../dates.js';
 import { placeKey } from '../places.js';
 import { createPlanner } from './plan.js';
+import { laterRounds, roundsKey } from './rounds.js';
 import { diseaseOf, GROUPS } from '../../public/parts/disease.js';
 import { clean, distance, longDay, soundsLike } from './words.js';
 
@@ -24,6 +25,13 @@ const DISEASE_WORDS = {
 export function kindIn(lang, code) {
   const name = typeEntry(code)?.[lang] ?? typeName(code) ?? '';
   return /^\p{Lu}\p{Ll}/u.test(name) ? name[0].toLowerCase() + name.slice(1) : name;
+}
+
+// The types in this calendar with their names in the language of an answer, so that none is translated by guess.
+const LANGUAGES = { French: 'fr', Portuguese: 'pt', Hindi: 'hi', Swahili: 'sw', Arabic: 'ar', Spanish: 'es' };
+export function namesIn(language, codes) {
+  const lang = LANGUAGES[language];
+  return lang ? [...new Set(codes.map(typeEntry).filter((t) => t?.[lang]))].map((t) => `${t.name} = ${t[lang]}`).join('; ') : '';
 }
 
 const SOURCES = { hcm: 'HCM', dhis2: 'DHIS2', commcare: 'CommCare', reveal: 'Reveal', afro: 'AFRO calendar', manual: 'Added by hand', csv: 'Spreadsheet', paper: 'Paper plan' };
@@ -88,11 +96,21 @@ export function createTools({ campaigns, today, syncState = () => null, verdicts
     // A place somebody asked about that the calendar has never heard of. Kept for the usage page, only if it looks like a name.
     let unknown = null;
     function findPlace(text, { asked = true } = {}) {
-      const wanted = clean(text).replace(/\b(district|state|lga|region|province|county|local government area)\b/g, '').replace(/\s+/g, ' ').trim();
+      const plain = (x) => clean(x).replace(/\b(district|state|lga|region|province|county|local government area)\b/g, '').replace(/\s+/g, ' ').trim();
+      const wanted = plain(text);
       if (!wanted || ['everywhere', 'all', 'anywhere', 'whole calendar'].includes(wanted)) return { everywhere: true };
       // Places are written in English letters here. A name in other letters is not missing, it has to be looked up again.
       if (!/\p{Script=Latin}/u.test(wanted) && /\p{L}/u.test(wanted) && !list.some((p) => clean(p.name) === wanted)) return { problem: `Places are written in English letters in this calendar. Write ${text} in English letters and look up again now. Do not say that the place is missing`, placesInCalendar: list.map((p) => p.name).slice(0, 80) };
-      const exact = list.filter((p) => clean(p.label) === wanted || clean(p.name) === wanted);
+      let exact = list.filter((p) => clean(p.label) === wanted || clean(p.name) === wanted);
+      // "Toro, Bauchi", "Nigeria / Toro" or "Toro Bauchi": the place with some of the names above it.
+      if (!exact.length) {
+        const said = text.split(/[,/]/).map(plain).filter(Boolean);
+        exact = list.filter((p) => {
+          const [own, ...above] = p.label.split(', ').map(clean);
+          const at = said.indexOf(own);
+          return said.length > 1 ? at >= 0 && said.every((x, i) => i === at || above.includes(x)) : wanted.startsWith(`${own} `) && clean(p.label).startsWith(`${wanted} `);
+        });
+      }
       if (exact.length === 1) return { place: exact[0] };
       if (exact.length > 1) return { problem: `More than one place is called ${text}`, choose: exact.map((p) => (exact.filter((q) => q.label === p.label).length > 1 ? `${p.label} (${p.kind})` : p.label)) };
       const withKind = list.filter((p) => clean(`${p.label} ${p.kind}`) === clean(text));
@@ -285,6 +303,22 @@ export function createTools({ campaigns, today, syncState = () => null, verdicts
       if (gap > CLOSE_DAYS) return `they are ${gap} days apart, more than the ${CLOSE_DAYS} days the calendar looks at`;
       return `they are ${gap} ${gap === 1 ? 'day' : 'days'} apart in ${unique(places).slice(0, 3).join(', ')}, and too little in common for the calendar to flag them`;
     }
+    // Rounds of a medicine that would start later if they waited for these dates. The planner's own kind of medicine is left out: that may be the same campaign.
+    function roundsThatMove(campaigns, at, kind, input) {
+      const seen = new Set();
+      return campaigns.flatMap((c) => {
+        const apart = typeEntry(c.type)?.daysBetweenRounds;
+        // Rounds are one series in the calendar, or were added one by one as "... round 1", "... round 2".
+        const series = extra(c).series;
+        const named = series ? null : roundsKey(c);
+        const key = series ?? named;
+        if (!apart || !key || seen.has(key) || typeName(c.type) === kind?.name) return [];
+        seen.add(key);
+        const rounds = (named ? all.filter((x) => !extra(x).series && roundsKey(x) === named && Math.abs(daysBetween(x.start, c.start)) < 183) : seriesOf(c)).filter((x) => x.type === c.type && x.organisation === c.organisation).map((x) => row(x, at)).filter((r) => r.start);
+        const later = rounds.length > 1 && laterRounds(rounds, { start: input.from, end: input.to }, apart, now);
+        return later ? [{ name: c.name, type: typeName(c.type), organisation: c.organisation, ...later, of: rounds.map((r) => r.id) }] : [];
+      }).slice(0, 2);
+    }
     const WHO = { hcm: 'HCM', partner: 'the partner', admin: 'an administrator', system: 'the calendar', email_link: 'the owner, from an email' };
     const STEP = { FOUND: 'an overlap was found', REOPENED: 'the overlap came back', AUTO_RESOLVED: 'the overlap is gone: they no longer meet', ENDED: 'the overlap ended with the campaign', TYPE_CHANGED: 'the overlap changed', STRENGTH_ROSE: 'the overlap became stronger', PROPOSE_COMBINE: 'one team offered to run together', ACCEPT_COMBINE: 'both teams agreed to run together', MARK_CLASH: 'a team confirmed that dates must move', DECLINE_COMBINE: 'one team said no to running together', CREATED: 'added', UPDATED: 'changed', STATUS_CHANGED: 'status changed' };
     const plainStep = (what) => STEP[what] ?? String(what ?? '').toLowerCase().replaceAll('_', ' ');
@@ -380,6 +414,7 @@ export function createTools({ campaigns, today, syncState = () => null, verdicts
           const shared = (r) => overlap(input.from, input.to, r.start, r.end);
           const short = (c, more) => { const r = row(c, p.place); const days = shared(r); return { id: r.id, pageId: r.pageId, name: r.name, type: r.type, organisation: r.organisation, source: r.source, start: r.start, end: r.end, sharedFrom: days?.start ?? null, sharedTo: days?.end ?? null, sharedDays: days?.days ?? 0, gapDays: days ? 0 : Math.max(1, daysBetween(input.to < r.start ? input.to : r.end, input.to < r.start ? r.start : input.from)), score: null, strength: null, reason: null, ...more }; };
           let meets = sameDays.map((c) => short(c));
+          const moves = roundsThatMove(sameDays, p.place, kind, input);
           let alsoHere = [];
           let [before, after] = [null, null];
           let crowded = [];
@@ -403,10 +438,10 @@ export function createTools({ campaigns, today, syncState = () => null, verdicts
                 const days = overlap(input.from, input.to, start, end);
                 return { id: null, name: r.name, type: typeName(r.type), organisation: r.organisation, source: sourceName(r.source), start, end, sharedFrom: days?.start ?? null, sharedTo: days?.end ?? null, sharedDays: days?.days ?? 0, gapDays: days ? 0 : r.gapDays, score, strength, reason: null };
               }).map(({ said, ...x }) => ({ ...x, reason: x.sharedDays ? `Same place, ${x.sharedDays} ${x.sharedDays === 1 ? 'day' : 'days'} in common.` : `Same place, ${x.gapDays} ${x.gapDays === 1 ? 'day' : 'days'} apart.` }));
-              if (found.length) [before, after] = await Promise.all([planner.nearest(input.from, length, -1), planner.nearest(input.from, length, 1)]);
+              if (found.length || moves.length) [before, after] = await Promise.all([planner.nearest(input.from, length, -1), planner.nearest(input.from, length, 1)]);
               checkedBy = 'calendar';
               meets = found;
-              alsoHere = sameDays.filter((c) => !found.some((f) => f.id === c.id)).map((c) => row(c, p.place));
+              alsoHere = sameDays.filter((c) => !found.some((f) => f.id === c.id) && !moves.some((m) => m.of.includes(c.id))).map((c) => row(c, p.place));
             } catch { checkedBy = 'dates'; }
           }
           if (checkedBy === 'dates' && meets.length) {
@@ -414,6 +449,7 @@ export function createTools({ campaigns, today, syncState = () => null, verdicts
             const look = (step) => { for (let i = 1; i <= 180; i += 1) { const start = addDays(input.from, i * step); if (start <= now) return null; if (free(start)) return { start, end: addDays(start, length - 1) }; } return null; };
             [before, after] = [look(-1), look(1)];
           }
+          const unknownRounds = sameDays.filter((c) => typeEntry(c.type)?.daysBetweenRounds && seriesOf(c).length < 2 && !roundsKey(c) && daysBetween(c.start, c.end) >= typeEntry(c.type).daysBetweenRounds).map((c) => c.name).slice(0, 3);
           const closeBy = checkedBy === 'dates' ? unique(here.filter((x) => !sameDays.includes(x.c)).filter((x) => { const gap = input.to < x.start ? daysBetween(input.to, x.start) : daysBetween(x.end, input.from); return gap <= CLOSE_DAYS; }).map((x) => x.c.id)).map((id) => short(byId.get(id))) : [];
           const rows = [...meets.filter((x) => byId.has(x.id)).map((x) => row(byId.get(x.id), p.place)), ...alsoHere];
           const span = (x) => (x ? { starts: longDay(x.start), ends: longDay(x.end) } : 'none found within 180 days');
@@ -421,16 +457,22 @@ export function createTools({ campaigns, today, syncState = () => null, verdicts
           return {
             tell: {
               place: p.place.label, planned: { starts: longDay(input.from), ends: longDay(input.to), days: length, ...(kind ? { type: kind.name } : {}) }, ...(input.from <= now ? { note: 'The start is not in the future' } : {}),
-              free: !meets.length, meets: meets.length, campaigns: meets.slice(0, 10).map(say),
+              ...(moves.length ? { answer: `No, not without a conflict: these are the days of round ${moves[0].hit} of ${moves[0].type} here. If that team waits, ${moves[0].moved.length} of its rounds start later, by up to ${Math.max(...moves[0].moved.map((r) => r.late))} days` } : {}),
+              free: !meets.length && !moves.length, meets: meets.length, campaigns: meets.slice(0, 10).map(say),
+              ...(moves.length ? { onTheDaysOfARound: moves.map((m) => ({
+                campaign: m.name, round: m.hit, roundsInAll: m.rounds, meaning: `only if that team waits until these dates are over: ${m.apart ? `its rounds need at least ${m.apart} days from one first day to the next` : 'its rounds keep the distance they were planned with'}, so the rounds after it start later too`,
+                roundsThatWouldStartLater: m.moved.map((r) => ({ round: r.round, planned: longDay(r.planned), wouldStart: longDay(r.start), daysLater: r.late })),
+              })) } : {}),
+              ...(unknownRounds.length ? { roundsNotKnown: { meaning: 'this kind of campaign is given in short rounds, but the calendar has only its first and last day, so its busy days are not known. Say so in one sentence', campaigns: unknownRounds } } : {}),
               ...(alsoHere.length ? { onTheSameDaysButNoOverlap: { meaning: 'there on the same days, but too little in common for the calendar to call it an overlap', campaigns: alsoHere.slice(0, 6).map(tell) } } : {}),
               ...(closeBy.length ? { noSharedDayButWithin14Days: closeBy.slice(0, 6).map(say) } : {}),
-              ...(meets.length ? { nearestFreeBefore: span(before), nearestFreeAfter: span(after) } : {}),
+              ...(meets.length || moves.length ? { nearestFreeBefore: span(before), nearestFreeAfter: span(after) } : {}),
               ...(crowded.length ? { crowdedMonths: { meaning: 'many campaigns run there in that month, this one counted too. A hint, not an overlap', places: crowded.slice(0, 4).map((b) => ({ place: b.place, month: monthOf(b.month), campaigns: b.campaigns })) } } : {}),
               ...(maybeSame.length ? { mayAlreadyBeInTheCalendar: maybeSame.slice(0, 3) } : {}),
               checked: checkedBy === 'calendar' ? 'by the calendar’s own overlap check' : tried ? 'only by days, because the calendar’s own check could not be reached. Say so' : kind ? 'only by days' : 'only by days, because the kind of campaign was not said. Ask for it at the end: with it the calendar’s own check can be used',
               meaning: 'Free means no overlap in this calendar. The teams still decide.', ...fresh(),
             },
-            view: { kind: 'plan', title: p.place.label, plan: { start: input.from, end: input.to, days: length }, checkedBy, asked: { place: p.place.label, type: kind?.name ?? null, from: input.from, to: input.to }, free: !meets.length, overlaps: meets, alsoHere, crowded, maybeSame, rows, before, after, filter: { place: p.place.label, type: kind?.name ?? null, from: null, to: null } },
+            view: { kind: 'plan', title: p.place.label, plan: { start: input.from, end: input.to, days: length }, checkedBy, asked: { place: p.place.label, type: kind?.name ?? null, from: input.from, to: input.to }, free: !meets.length && !moves.length, overlaps: meets, moves, alsoHere, crowded, maybeSame, rows, before, after, filter: { place: p.place.label, type: kind?.name ?? null, from: null, to: null } },
           };
         },
         // Free stretches in a place, for "when can we go?".
@@ -657,7 +699,7 @@ export function createTools({ campaigns, today, syncState = () => null, verdicts
             const query = new URLSearchParams();
             const spot = p.place && s.found.flatMap((c) => c.areas).find((a) => a.code && inPlace(a, p.place))?.code;
             if (p.place && !spot) return { tell: { problem: `There is no calendar link for ${p.place.label}` } };
-            if (spot) query.set('area', spot.includes('|') ? spot.split('|').at(-1) : spot.split('/').slice(0, p.place.kind === 'country' ? 1 : p.place.kind === 'region' ? -1 : undefined).join('/'));
+            if (spot) query.set('area', spot.includes('|') ? spot.split('|')[2] : spot.split('/').slice(0, p.place.kind === 'country' ? 1 : p.place.kind === 'region' ? -1 : undefined).join('/'));
             if (spot?.includes('|') && p.place.kind !== 'district') return { tell: { problem: `There is no calendar link for ${p.place.label}. Ask for one district` } };
             if (input.type) for (const code of unique(s.found.map((c) => c.type))) query.append('projectTypes', code);
             if (input.organisation) for (const name of unique(s.found.map((c) => c.organisation).filter(Boolean))) query.append('organisations', name);
@@ -667,7 +709,7 @@ export function createTools({ campaigns, today, syncState = () => null, verdicts
           if (p.everywhere) return { tell: { problem: 'A place or a campaign is needed' } };
           const code = all.flatMap((c) => c.areas).find((a) => a.code && inPlace(a, p.place))?.code;
           const parts = code && !code.includes('|') ? code.split('/') : null;
-          const area = !code ? null : p.place.kind === 'district' ? code.split('|').at(-1) : !parts ? null : (p.place.kind === 'country' ? parts.slice(0, 1) : parts.slice(0, -1)).join('/');
+          const area = !code ? null : p.place.kind === 'district' ? code.split('|')[2] : !parts ? null : (p.place.kind === 'country' ? parts.slice(0, 1) : parts.slice(0, -1)).join('/');
           if (!area) return { tell: { problem: `There is no calendar link for ${p.place.label}. Ask for one district` } };
           return { tell: { ready: p.place.label, what: 'a link for this place. Opened in Google Calendar, Outlook or a phone calendar it shows every campaign there and keeps itself up to date. The button is shown under your answer', updatesByItself: true }, links: [{ text: `Follow ${p.place.name} in my calendar`, url: `${fileUrl}/v1/calendar/area.ics?area=${encodeURIComponent(area)}` }] };
         },

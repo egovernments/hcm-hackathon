@@ -43,6 +43,8 @@ const pt = {
   // Header
   SHCC_SKIP_TO_CONTENT: "Saltar para o conteúdo",
   SHCC_ADD_CAMPAIGN: "Adicionar campanha ao calendário",
+  SHCC_ADD_CAMPAIGN_SHORT: "Adicionar campanha",
+  SHCC_ADD_CAMPAIGN_WORD: "Adicionar",
 
   // Home: the globe and the country search
   SHCC_HOME_TITLE: "Campanhas de saúde, num só calendário partilhado.",
@@ -111,6 +113,7 @@ const pt = {
   SHCC_SOURCE_NAME_COMMCARE: "CommCare",
   SHCC_SOURCE_NAME_REVEAL: "Reveal",
   SHCC_SOURCE_NAME_OTHER: "Outra plataforma",
+  SHCC_SOURCE_NAME_SPREADSHEET: "Ficheiro Excel ou CSV",
   SHCC_SOURCE_NAME_PAPER: "Campanha não digital",
   SHCC_SOURCE_SHORT_PAPER: "Não digital",
   SHCC_SOURCE_PREFIX: "Fonte: {{source}}",
@@ -347,7 +350,8 @@ const pt = {
   SHCC_CS_CHANGE_LOGO: "Alterar logótipo",
   SHCC_CS_LOGO_FILE: "Logótipo da organização",
   SHCC_CS_LOGO_BAD: "Escolha uma imagem PNG, SVG ou JPG.",
-  SHCC_CS_LOGO_SAVED: "Logótipo alterado. Fica guardado neste navegador.",
+  SHCC_CS_LOGO_SAVED: "Logótipo alterado. Já aparece nas campanhas da sua organização.",
+  SHCC_CS_LOGO_FAILED: "Não foi possível guardar o logótipo. Tente novamente.",
   SHCC_CS_LOGO_TOO_BIG: "Este logótipo é demasiado grande para guardar. Escolha uma imagem mais pequena.",
   SHCC_CS_YOUR_DETAILS: "Os seus dados",
   SHCC_CS_FIELD_ORG_NAME: "Nome da organização",
@@ -407,7 +411,7 @@ const pt = {
   SHCC_SU_COUNTRY_REQUIRED: "Escolha um país",
 
   SHCC_SU_LOGO_TITLE: "Adicione o seu logótipo",
-  SHCC_SU_LOGO_LEAD: "Ajude as pessoas a reconhecer a sua organização à primeira vista. Por agora, o seu logótipo só fica guardado neste navegador.",
+  SHCC_SU_LOGO_LEAD: "Ajude as pessoas a reconhecer a sua organização à primeira vista. Aparece nas campanhas da sua organização (até 512 KB).",
   SHCC_SU_LOGO: "Logótipo",
   SHCC_SU_LOGO_UPLOAD: "Carregar logótipo",
   SHCC_SU_LOGO_REPLACE: "Substituir logótipo",

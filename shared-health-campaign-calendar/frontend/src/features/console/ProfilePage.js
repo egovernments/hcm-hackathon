@@ -1,16 +1,18 @@
 /**
  * The partner's profile (design prototype ProfilePage): their organisation with its logo and type, then the
- * details they gave at first sign-in. Organisation and type come from the calendar service (/v1/auth/me);
- * the name they chose, their language, country and logo are kept in this browser (profileStore).
+ * details they gave at first sign-in. Organisation, type and logo come from the calendar service
+ * (/v1/auth/me); the name they chose, their language and country are kept in this browser (profileStore).
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useOutletContext } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { Button, Toast } from "@egovernments/digit-ui-components";
 import { masterData } from "../../config/masterData";
+import { calendarApi } from "../../services/calendarApi";
 import { initials } from "./ConsoleShell";
-import { displayName, saveProfile } from "./profileStore";
-import { signOut } from "./session";
-import { useConsoleText } from "./useConsole";
+import { LOGO_MAX_BYTES, displayName, logoSrc, saveProfile } from "./profileStore";
+import { authed, signOut } from "./session";
+import { ME_KEY, useConsoleText } from "./useConsole";
 
 const LOGO_TYPES = /^image\/(png|svg\+xml|jpeg)$/;
 
@@ -22,6 +24,7 @@ const labelOf = (list, code, t) => {
 const ProfilePage = () => {
   const { t } = useConsoleText();
   const { me, profile = {} } = useOutletContext() || {};
+  const queryClient = useQueryClient();
   const h1 = useRef(null);
   const logoIn = useRef(null);
   const [toast, setToast] = useState(null); // { type, label }
@@ -42,14 +45,25 @@ const ProfilePage = () => {
       setToast({ type: "error", label: t("SHCC_CS_LOGO_BAD") });
       return;
     }
+    if (file.size > LOGO_MAX_BYTES) {
+      setToast({ type: "error", label: t("SHCC_CS_LOGO_TOO_BIG") });
+      return;
+    }
     const reader = new FileReader();
-    reader.onload = () => {
-      const kept = saveProfile(me?.id, { logo: String(reader.result) });
-      setToast(kept ? { type: "success", label: t("SHCC_CS_LOGO_SAVED") } : { type: "error", label: t("SHCC_CS_LOGO_TOO_BIG") });
+    reader.onload = async () => {
+      try {
+        const res = await authed((token) => calendarApi.updateMe(token, { logo: String(reader.result) }));
+        saveProfile(me?.id, { logo: "" }); // the service has it now
+        if (res?.User) queryClient.setQueryData(ME_KEY, res.User);
+        setToast({ type: "success", label: t("SHCC_CS_LOGO_SAVED") });
+      } catch (error) {
+        setToast({ type: "error", label: t(error?.code === "INVALID_LOGO" ? "SHCC_CS_LOGO_BAD" : "SHCC_CS_LOGO_FAILED") });
+      }
     };
     reader.readAsDataURL(file);
   };
 
+  const logo = logoSrc(me, profile);
   const org = me?.organisation?.trim() || t("SHCC_CS_MY_ORGANISATION");
   const type = labelOf(masterData.OrganisationTypes, me?.organisationType, t);
   const language = masterData.Languages.find((l) => l.code === (profile.language || "en"))?.name || "";
@@ -78,7 +92,7 @@ const ProfilePage = () => {
       <section className="cs-profile" aria-labelledby="cs-profile-org">
         <div className="cs-avatar-wrap">
           <span className="cs-avatar" aria-hidden="true">
-            {profile.logo ? <img src={profile.logo} alt="" /> : initials(org)}
+            {logo ? <img src={logo} alt="" /> : initials(org)}
           </span>
           <input
             ref={logoIn}
@@ -92,7 +106,7 @@ const ProfilePage = () => {
             variation="link"
             size="small"
             icon="Edit"
-            label={t(profile.logo ? "SHCC_CS_CHANGE_LOGO" : "SHCC_CS_ADD_LOGO")}
+            label={t(logo ? "SHCC_CS_CHANGE_LOGO" : "SHCC_CS_ADD_LOGO")}
             onClick={() => logoIn.current?.click()}
           />
         </div>
@@ -119,7 +133,7 @@ const ProfilePage = () => {
       </section>
 
       <div className="cs-profile-out">
-        <Button label={t("SHCC_CS_SIGN_OUT")} variation="secondary" icon="Logout" onClick={signOut} />
+        <Button label={t("SHCC_CS_SIGN_OUT")} variation="secondary" size="medium" icon="Logout" onClick={signOut} />
       </div>
       {toast && <Toast type={toast.type} label={toast.label} transitionTime={4000} onClose={hideToast} />}
     </div>

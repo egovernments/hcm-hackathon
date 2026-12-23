@@ -1,0 +1,17 @@
+Campaign name,Campaign type,Start date,End date,Areas,Organisation,Series id
+"Malaria medicine Bauchi, round 1",SMC,2027-07-01,2027-07-05,Nigeria / Bauchi / Toro; Nigeria / Bauchi / Ningi; Nigeria / Bauchi / Ganjuwa,State malaria programme (sample),bauchi-smc-2027
+"Malaria medicine Bauchi, round 2",SMC,2027-07-29,2027-08-02,Nigeria / Bauchi / Toro; Nigeria / Bauchi / Ningi; Nigeria / Bauchi / Ganjuwa,State malaria programme (sample),bauchi-smc-2027
+"Malaria medicine Bauchi, round 3",SMC,2027-08-26,2027-08-30,Nigeria / Bauchi / Toro; Nigeria / Bauchi / Ningi; Nigeria / Bauchi / Ganjuwa,State malaria programme (sample),bauchi-smc-2027
+"Malaria medicine Bauchi, round 4",SMC,2027-09-23,2027-09-27,Nigeria / Bauchi / Toro; Nigeria / Bauchi / Ningi; Nigeria / Bauchi / Ganjuwa,State malaria programme (sample),bauchi-smc-2027
+Polio round Bauchi,POLIO,2027-01-22,2027-01-25,Nigeria / Bauchi / Toro; Nigeria / Bauchi / Ningi; Nigeria / Bauchi / Ganjuwa,State immunisation team (sample),
+Vitamin A week Bauchi,VITAMIN_A,2027-01-22,2027-01-26,Nigeria / Bauchi / Toro; Nigeria / Bauchi / Ningi; Nigeria / Bauchi / Ganjuwa,Child nutrition partner (sample),
+Measles-rubella catch-up Jos,MEASLES_RUBELLA,2027-02-10,2027-02-16,Nigeria / Plateau / Jos North; Nigeria / Plateau / Jos South,State immunisation team (sample),
+Measles-rubella follow-up Jos,MEASLES_RUBELLA,2027-02-12,2027-02-17,Nigeria / Plateau / Jos North; Nigeria / Plateau / Jos South,Vaccination partner (sample),
+Bednet distribution Kano,BEDNET,2026-12-18,2026-12-30,Nigeria / Kano / Dala; Nigeria / Kano / Fagge,State malaria programme (sample),
+School deworming Kano,DEWORMING,2027-02-15,2027-02-19,Nigeria / Kano / Dala; Nigeria / Kano / Fagge,School health partner (sample),
+Polio round Lucknow and Sitapur,POLIO,2027-01-17,2027-01-21,India / Uttar Pradesh / Lucknow; India / Uttar Pradesh / Sitapur,State immunisation office (sample),
+Polio mop-up Lucknow,POLIO,2027-01-19,2027-01-23,India / Uttar Pradesh / Lucknow,Volunteer partner (sample),
+Filaria medicine Bihar,LF,2027-02-10,2027-02-24,India / Bihar / Patna; India / Bihar / Gaya; India / Bihar / Nalanda,State filaria programme (sample),
+School deworming Bihar,DEWORMING,2027-02-12,2027-02-24,India / Bihar / Patna; India / Bihar / Gaya; India / Bihar / Nalanda,School health partner (sample),
+Vitamin A round Muzaffarpur,VITAMIN_A,2026-12-16,2026-12-31,India / Bihar / Muzaffarpur,State nutrition office (sample),
+Indoor spraying Muzaffarpur,IRS,2027-02-01,2027-03-15,India / Bihar / Muzaffarpur,State malaria programme (sample),

@@ -59,6 +59,20 @@ class CountryAreaLoaderTest {
         assertThat(all.children(null)).extracting(AreaInfo::getName).containsExactly("India", "Nigeria", "Sierra Leone");
     }
 
+    /** Many states hold a district of the same name: Nigeria / Bauchi is the state, its district needs the state above it. */
+    @Test
+    void theFullPathOfAStateWinsOverADistrictOfTheSameName() {
+        AreaRow state = new AreaRow("nigeria/bauchi", "Bauchi", 2, "State", "nigeria", "nigeria", "Nigeria / Bauchi");
+        AreaRow district = new AreaRow("nigeria/bauchi/bauchi", "Bauchi", 3, "District", "nigeria/bauchi", "nigeria",
+                "Nigeria / Bauchi / Bauchi");
+        when(areas.countryExists("nigeria")).thenReturn(true);
+        when(areas.findByName("nigeria", "bauchi")).thenReturn(List.of(district, state));
+        AreaService service = new AreaService(areas, null, new ShownCountries(props()));
+
+        assertThat(service.resolvePath(List.of("Nigeria", "Bauchi"))).isEqualTo(state);
+        assertThat(service.resolvePath(List.of("Nigeria", "Bauchi", "Bauchi"))).isEqualTo(district);
+    }
+
     @Test
     void aCountryAlreadyLoadedIsLeftAsItIs() {
         when(areas.countryExists("india")).thenReturn(true);

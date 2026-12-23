@@ -19,7 +19,7 @@ const colourFor = (name) => {
 };
 
 /**
- * The organisation that runs a campaign, as initials on a colour of its own. HCM Console campaigns that
+ * The organisation that runs a campaign: its own logo when it set one, else its initials on a colour of its own. HCM Console campaigns that
  * name no organisation show the DIGIT logo (see orgKey). Decorative: the name is in the text next to it.
  */
 export const OrgBadge = ({ campaign, size = "md" }) => {
@@ -29,6 +29,13 @@ export const OrgBadge = ({ campaign, size = "md" }) => {
     return (
       <span className={`hcal-logo hcal-logo--${size} hcal-logo--digit`} title={organisation(campaign)}>
         <img src={`${BASENAME}/digit-logo.png`} alt="" />
+      </span>
+    );
+  }
+  if (campaign.organisationLogo) {
+    return (
+      <span className={`hcal-logo hcal-logo--${size} hcal-logo--own`} title={organisation(campaign)}>
+        <img src={campaign.organisationLogo} alt="" />
       </span>
     );
   }

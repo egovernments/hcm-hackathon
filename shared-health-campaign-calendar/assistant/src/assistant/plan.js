@@ -6,7 +6,8 @@ const LOOK_DAYS = 180;
 const MOST_CHECKS = 4;
 const WEIGHTS = { place: 40, dates: 30, type: 30 };
 
-// plan: { from, to, keys: Set of places }. c: a campaign with its own days and places. The same sum as the calendar's.
+// plan: { from, to, keys: Set of places }. c: a campaign with its own days and places. The same sum as the calendar's:
+// the shared places are measured against the smaller of the two, so one district inside a whole state gets all the place points.
 export function scoreOf(plan, c, sameType, windowDays = 14) {
   const theirs = new Set(c.areas.map((a) => a.placeKey));
   const both = [...plan.keys].filter((k) => theirs.has(k)).length;
@@ -15,7 +16,7 @@ export function scoreOf(plan, c, sameType, windowDays = 14) {
   const gap = days ? 0 : daysBetween(plan.to < c.start ? plan.to : c.end, plan.to < c.start ? c.start : plan.from);
   if (!days && gap > windowDays) return 0;
   const inAll = daysBetween(plan.from, plan.to) + 1 + daysBetween(c.start, c.end) + 1 - days;
-  return (WEIGHTS.place * both) / (plan.keys.size + theirs.size - both) + (days ? (WEIGHTS.dates * days) / inAll : Math.max(1, windowDays + 1 - gap) * (WEIGHTS.dates / 30)) + (sameType ? WEIGHTS.type : 0);
+  return (WEIGHTS.place * both) / Math.min(plan.keys.size, theirs.size) + (days ? (WEIGHTS.dates * days) / inAll : Math.max(1, windowDays + 1 - gap) * (WEIGHTS.dates / 30)) + (sameType ? WEIGHTS.type : 0);
 }
 
 // ask(from, to): the calendar's own check. Gives { rules, results } or throws.

@@ -49,6 +49,10 @@ test('other calls', async () => {
   assert.equal((await (await fetch(`${a.base}/health`)).json()).status, 'UP');
   const s = await (await fetch(`${a.base}/suggestions`)).json();
   assert.ok(s.words.includes('Kanam') && s.questions.length === 5);
+  const at = async (place) => (await (await fetch(`${a.base}/suggestions?place=${encodeURIComponent(place)}`)).json()).questions;
+  assert.ok((await at('nigeria')).includes('What is running in Nigeria this month?'));
+  assert.deepEqual(await at('Chad'), ['What is running in Chad this month?', 'How do I add a campaign?', 'What changed this week?']);
+  for (const odd of ['<b>x</b>', 'x'.repeat(61), '']) assert.deepEqual(await at(odd), s.questions);
   assert.equal((await fetch(`${a.base}/calendar.ics?place=Kanam`)).status, 404);
   assert.equal((await a.ask('x'.repeat(601))).status, 400);
   assert.equal((await fetch(`${a.base}/nowhere`)).status, 404);

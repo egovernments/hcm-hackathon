@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bestGuess } from '../public/parts/heard.js';
-import { forTheEar, languageOf, parts, pickVoice } from '../public/parts/speak.js';
+import { forTheEar, languageOf, parts, pickVoice, saidParts } from '../public/parts/speak.js';
 
 const voice = (name, lang, localService = true) => ({ name, lang, localService });
 
@@ -31,4 +31,13 @@ test('of the guesses at what was said, the one with a real name of the calendar 
   assert.equal(bestGuess(['what is a clash', 'what is a class'], names), 'what is a clash');
   assert.equal(bestGuess(['kanamycin'], names), 'kanamycin');
   assert.equal(bestGuess([], names), '');
+});
+
+test('each part and word said is found at its own place in the text shown', () => {
+  const text = 'From 1 February 2027 to 5 February 2027. 2 campaigns overlap in Malaria week, in all.\nLook first.';
+  const all = saidParts(text);
+  assert.deepEqual(all.map((p) => text.slice(p.from, p.to)), ['From 1 February 2027 to 5 February 2027.', '2 campaigns overlap in Malaria week, in all.', 'Look first.']);
+  for (const p of all) for (const w of p.words) assert.equal(text.slice(w.from, w.to), p.said.slice(w.said, w.said + w.to - w.from));
+  assert.deepEqual(saidParts('Malaria in Moma.')[0].words.map((w) => w.from), [0, 8, 11]);
+  assert.equal(saidParts('यहाँ 2 अभियान हैं। पहला देखें।').length, 2);
 });

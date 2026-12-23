@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
+import { listCampaigns } from '../src/campaigns.js';
 import { sampleCalendar, startTeamCalendar } from '../demo/team-calendar.js';
 import { script, TODAY, up } from './helpers.js';
 
@@ -12,11 +13,11 @@ test('the calendar service of the architecture document, from its rows to an ans
   const app = await up(claude, env, []);
   try {
     await app.sync.now();
-    const board = await (await fetch(`${app.base}/board`)).json();
+    const campaigns = listCampaigns(app.store);
     // Waiting and cancelled ones stay out; one campaign over two rows is one; two partners' number 1 stay two.
-    assert.deepEqual(board.campaigns.map((c) => c.name).sort(), ['Bednets for families', 'Deworming in schools', 'Measles drive', 'Polio house to house', 'Vitamin A week']);
-    const measles = board.campaigns.find((c) => c.name === 'Measles drive');
-    assert.deepEqual([measles.type, measles.organisation, measles.source, measles.areas.length], ['Measles', 'Ministry of Health', 'HCM', 2]);
+    assert.deepEqual(campaigns.map((c) => c.name).sort(), ['Bednets for families', 'Deworming in schools', 'Measles drive', 'Polio house to house', 'Vitamin A week']);
+    const measles = campaigns.find((c) => c.name === 'Measles drive');
+    assert.deepEqual([measles.type, measles.organisation, measles.source, measles.areas.length], ['measles-rubella', 'Ministry of Health', 'hcm', 2]);
 
     const { answer } = await app.ask('Any clashes in Kondoa?');
     assert.equal(answer.mode, 'ai');
@@ -36,7 +37,7 @@ test('the calendar service of the architecture document, from its rows to an ans
     // Its smaller lists can fail without hiding campaigns; when it is down, the last good copy still answers.
     calendar.state.down = ['organisations', 'clashes'];
     assert.equal((await app.sync.now()).found, 5);
-    assert.ok((await (await fetch(`${app.base}/board`)).json()).campaigns.every((c) => c.organisation));
+    assert.ok(listCampaigns(app.store).every((c) => c.organisation));
     calendar.state.down = ['campaigns'];
     assert.equal(await app.sync.now(), null);
     assert.equal((await app.ask('Any clashes in Kondoa?')).answer.views[0].total, 1);
@@ -62,7 +63,7 @@ test('the same calendar from a Spring service: other spelling, organisation insi
   const app = await up(null, { CALENDAR_SEARCH_URL: `http://127.0.0.1:${service.address().port}/api/campaigns` }, []);
   try {
     await app.sync.now();
-    const { campaigns } = await (await fetch(`${app.base}/board`)).json();
+    const campaigns = listCampaigns(app.store);
     assert.equal(campaigns.length, 5);
     assert.ok(campaigns.every((c) => c.organisation));
     const view = (await app.ask('Any clashes in Kondoa?')).answer.views[0];

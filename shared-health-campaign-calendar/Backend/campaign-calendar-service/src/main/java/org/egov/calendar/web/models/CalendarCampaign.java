@@ -43,13 +43,13 @@ public class CalendarCampaign {
     private String seriesId;
     /** Country key, e.g. nigeria (null when its places are known only by HCM code). */
     private String country;
-    /** HCM, OTHER_PLATFORM or PAPER; PAPER campaigns are self-reported. */
+    /** HCM, OTHER_PLATFORM, FILE (an uploaded CSV or Excel file) or PAPER; PAPER campaigns are self-reported. */
     private String sourceKind;
     private Boolean selfReported;
     /** true when the signed-in partner asking added this campaign (only when someone is signed in). */
     private Boolean addedByMe;
 
-    /** The logo of the partner who added it (a path of this service), when they set one. */
+    /** The logo of its organisation (a path of this service), when the partner of that organisation added it and set one. */
     private String organisationLogoUrl;
     private String hierarchyType;
     private String status;

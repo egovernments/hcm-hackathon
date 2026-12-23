@@ -4,7 +4,7 @@
  * Stage step) first asks the calendar for overlaps (_check, which saves nothing): when there are any, the
  * partner sees them and decides. Then the campaign is added (addToCalendar) and they land on My Campaigns.
  */
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -96,6 +96,7 @@ const ManualForm = ({ organisation = "", onBack }) => {
   const [similar, setSimilar] = useState(null);
   const [state, setState] = useState("idle"); // idle | checking | publishing
   const [failure, setFailure] = useState("");
+  const opener = useRef(null);
   const levelOne = useLevelOne(d.country);
   const key = STEPS[step];
 
@@ -165,6 +166,7 @@ const ManualForm = ({ organisation = "", onBack }) => {
   };
 
   const publish = async () => {
+    opener.current = document.activeElement;
     setState("checking");
     setFailure("");
     try {
@@ -638,7 +640,11 @@ const ManualForm = ({ organisation = "", onBack }) => {
             boundaries: Math.max(1, deepest(d.picks).length),
             country: d.country?.name || "",
           }}
-          onEdit={() => setSimilar(null)}
+          onEdit={() => {
+            setSimilar(null);
+            // Back to edit: keyboard focus returns to where it was before the popup (Publish).
+            requestAnimationFrame(() => opener.current?.focus?.());
+          }}
           onPublish={add}
         />
       )}

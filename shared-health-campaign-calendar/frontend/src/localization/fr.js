@@ -42,6 +42,8 @@ const fr = {
   // Header
   SHCC_SKIP_TO_CONTENT: "Aller au contenu",
   SHCC_ADD_CAMPAIGN: "Ajouter une campagne au calendrier",
+  SHCC_ADD_CAMPAIGN_SHORT: "Ajouter une campagne",
+  SHCC_ADD_CAMPAIGN_WORD: "Ajouter",
 
   // Home: the globe and the country search
   SHCC_HOME_TITLE: "Les campagnes de santé, sur un calendrier commun.",
@@ -109,6 +111,7 @@ const fr = {
   SHCC_SOURCE_NAME_COMMCARE: "CommCare",
   SHCC_SOURCE_NAME_REVEAL: "Reveal",
   SHCC_SOURCE_NAME_OTHER: "Autre plateforme",
+  SHCC_SOURCE_NAME_SPREADSHEET: "Fichier Excel ou CSV",
   SHCC_SOURCE_NAME_PAPER: "Campagne non numérique",
   SHCC_SOURCE_SHORT_PAPER: "Non numérique",
   SHCC_SOURCE_PREFIX: "Source : {{source}}",
@@ -347,7 +350,8 @@ const fr = {
   SHCC_CS_CHANGE_LOGO: "Changer de logo",
   SHCC_CS_LOGO_FILE: "Logo de l'organisation",
   SHCC_CS_LOGO_BAD: "Choisissez une image PNG, SVG ou JPG.",
-  SHCC_CS_LOGO_SAVED: "Logo modifié. Il est conservé dans ce navigateur.",
+  SHCC_CS_LOGO_SAVED: "Logo modifié. Il s'affiche maintenant sur les campagnes de votre organisation.",
+  SHCC_CS_LOGO_FAILED: "Le logo n'a pas pu être enregistré. Réessayez.",
   SHCC_CS_LOGO_TOO_BIG: "Ce logo est trop volumineux pour être conservé. Choisissez une image plus petite.",
   SHCC_CS_YOUR_DETAILS: "Vos informations",
   SHCC_CS_FIELD_ORG_NAME: "Nom de l'organisation",
@@ -407,7 +411,7 @@ const fr = {
   SHCC_SU_COUNTRY_REQUIRED: "Choisissez un pays",
 
   SHCC_SU_LOGO_TITLE: "Ajoutez votre logo",
-  SHCC_SU_LOGO_LEAD: "Aidez les gens à reconnaître votre organisation d'un coup d'œil. Pour l'instant, votre logo est conservé uniquement dans ce navigateur.",
+  SHCC_SU_LOGO_LEAD: "Aidez les gens à reconnaître votre organisation d'un coup d'œil. Il s'affiche sur les campagnes de votre organisation (512 Ko maximum).",
   SHCC_SU_LOGO: "Logo",
   SHCC_SU_LOGO_UPLOAD: "Importer un logo",
   SHCC_SU_LOGO_REPLACE: "Remplacer le logo",

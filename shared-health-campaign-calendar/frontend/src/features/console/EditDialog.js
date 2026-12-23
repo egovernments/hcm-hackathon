@@ -11,6 +11,9 @@ import { checkDraft, draftOf, sameDraft, titleCase, toEditDetails } from "./camp
 import { useModal } from "./ReasonDialog";
 import { useAreaCountries, useCampaignTypes, useConsoleText } from "./useConsole";
 
+/** The fields the form needs, in the order they are shown. */
+const FIELDS = ["name", "country", "type", "start", "end"];
+
 const EditDialog = ({ c, onCancel, onSave, busy = false, error = "" }) => {
   const { t } = useConsoleText();
   const uid = useId();
@@ -42,11 +45,19 @@ const EditDialog = ({ c, onCancel, onSave, busy = false, error = "" }) => {
     setErr("");
   };
 
+  /** Puts keyboard focus on the field the error is about: the first one empty, or End when it is before Start. */
+  const focusProblem = (problem) => {
+    const k = problem === "SHCC_MY_ERR_END" ? "end" : FIELDS.find((f) => !String(d[f] || "").trim());
+    const at = k && document.getElementById(`${uid}-${{ country: "co", type: "ty" }[k] || k}`);
+    (at?.matches("input") ? at : at?.parentElement?.querySelector("input"))?.focus();
+  };
+
   const submit = (e) => {
     e?.preventDefault();
     const problem = checkDraft(d);
     if (problem) {
       setErr(t(problem));
+      focusProblem(problem);
       return;
     }
     if (sameDraft(d, start)) {

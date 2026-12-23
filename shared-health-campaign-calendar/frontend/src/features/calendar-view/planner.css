@@ -141,6 +141,8 @@
 
 /* DIGIT Toggle (Day / Week / Month / Year) in its own look, at the right of the date row */
 .hcal--embedded .hcal-viewtoggle{ margin-left: auto; }
+/* The views not chosen: DIGIT's pale grey is too light to read (1.7 to 1). */
+.hcal-viewtoggle .digit-toggle-input:not(:checked) + .digit-toggle-label{ color: #505a5f; }
 
 /* month header row: orange tint; the picked date outlined in month and week */
 .hcal--embedded .hcal-mg-head{ background: #fbeee8; border-bottom-color: #f1c4ac; }
@@ -254,6 +256,8 @@
 .pl .hcal-filter-close { display: none; place-items: center; width: 40px; height: 40px; margin-left: 4px; border: 0; border-radius: 4px; background: none; color: #505a5f; cursor: pointer; }
 .pl .hcal-filter-toggle:focus-visible, .pl .hcal-filter-close:focus-visible { outline: 2px solid #0b4b66; outline-offset: 2px; }
 .hcal--embedded .hcal-side-sec { margin: 0; padding: 16px 20px 20px; border-bottom: 1px solid #d6d5d4; }
+/* With picks shown as chips: DIGIT's chip row keeps 16px below itself, so the section keeps 16px less (prototype spacing). */
+.hcal--embedded .hcal-side-sec.has-chips { padding-bottom: 4px; }
 /* Disease chips: name and count wrap together as text, left aligned (prototype "hcal-chk-t"). */
 .pl .hcal-chk-t { min-width: 0; text-align: left; line-height: 1.35; }
 .pl .hcal-chipset .hcal-chk-t .hcal-chk-n { margin-left: 0; font-size: inherit; color: inherit; }
@@ -271,7 +275,7 @@
 
 /* No campaign matches the filters (cal.css "hcal-empty"), in place of the view. */
 .hcal-empty { padding: 80px 24px; text-align: center; }
-.hcal .hcal-empty h2 { font: 700 20px "Roboto", sans-serif; color: #363636; }
+.hcal .hcal-empty h2:not(.digit-button-label) { font: 700 20px "Roboto", sans-serif; color: #363636; }
 .hcal-empty p { margin: 6px 0 16px; color: var(--muted); }
 
 /* The prototype's plain buttons (cal.css "hcal-btn"). */

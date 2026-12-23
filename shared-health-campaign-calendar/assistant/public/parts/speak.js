@@ -53,6 +53,26 @@ export const parts = (text) => (text.match(/[^.!?।]+(?:[.!?।]+(?=\s|$)|[.!?�
   return all;
 }, []).map((s) => s.trim()).filter(Boolean);
 
+// What is said, part by part, with the place of each part and word in the text on the screen.
+const WORD = /[\p{L}\p{M}\p{N}'’-]+/gu;
+export function saidParts(text) {
+  const shown = [...text.matchAll(WORD)];
+  let at = 0;
+  return parts(forTheEar(text)).map((said) => {
+    const words = [];
+    for (const m of said.matchAll(WORD)) {
+      const i = shown.findIndex((w, k) => k >= at && w[0] === m[0]);
+      if (i < 0) continue;
+      at = i + 1;
+      words.push({ said: m.index, from: shown[i].index, to: shown[i].index + m[0].length });
+    }
+    return { said, words };
+  }).filter((p) => p.words.length).map((p, i, all) => {
+    const from = i ? p.words[0].from : 0;
+    return { ...p, from, to: from + text.slice(from, all[i + 1]?.words[0].from).trimEnd().length };
+  });
+}
+
 const ready = () => new Promise((done) => {
   if (synth.getVoices().length) { done(synth.getVoices()); return; }
   const end = () => done(synth.getVoices());
@@ -65,7 +85,8 @@ let turn = 0;
 export const hush = () => { turn += 1; synth?.cancel(); };
 
 // onEnd gets "noVoice" when this browser cannot speak the language. A wrong accent would only confuse.
-export async function sayAloud(text, chosen, onEnd) {
+// onSaid gets the part being said, and the word in it from the voices that tell. The online voices in Chrome do not.
+export async function sayAloud(text, chosen, onEnd, onSaid = () => {}) {
   hush();
   const mine = turn;
   const lang = languageOf(text, chosen);
@@ -74,14 +95,17 @@ export async function sayAloud(text, chosen, onEnd) {
   const mixed = lang === 'hi' && !/[\u0900-\u097F]/.test(text) ? voices.filter((v) => v.lang.replace('_', '-') === 'en-IN') : [];
   const choice = [...mixed, ...pickVoice(voices, lang, chosen.slice(0, 2) === lang ? chosen : '')];
   if (!choice.length) { onEnd('noVoice'); return; }
-  const queue = parts(forTheEar(text));
+  const queue = saidParts(text);
   let at = 0;
   let voice = choice[0];
   const next = () => {
     if (mine !== turn || at >= queue.length) { onEnd(); return; }
-    const u = new SpeechSynthesisUtterance(queue[at]);
+    const u = new SpeechSynthesisUtterance(queue[at].said);
     u.voice = voice;
     u.lang = voice.lang;
+    const part = queue[at];
+    u.onstart = () => { if (mine === turn) onSaid(part); };
+    u.onboundary = (e) => { const word = e.name === 'word' && mine === turn && part.words.find((w) => w.said === e.charIndex); if (word) onSaid(part, word); };
     u.onend = () => { at += 1; next(); };
     u.onerror = () => {
       // An online voice without a connection: go on with one that is on the device.

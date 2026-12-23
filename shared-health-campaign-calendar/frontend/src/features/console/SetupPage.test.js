@@ -36,7 +36,7 @@ describe("SetupPage", () => {
     const language = await screen.findByRole("combobox", { name: "SHCC_SU_LANGUAGE" });
     fireEvent.change(language, { target: { value: "1" } });
     expect(setLanguage).toHaveBeenCalledWith("fr");
-    expect(language).toHaveDisplayValue("Français");
+    expect(language).toHaveDisplayValue("Français (French)");
   });
 
   it("sends anyone not signed in to the sign-in page", () => {
@@ -61,7 +61,7 @@ describe("SetupPage", () => {
     const language = screen.getByRole("combobox", { name: "SHCC_SU_LANGUAGE" });
     expect(language).toHaveDisplayValue("English");
     // The placeholder, then the site's languages, each in its own words.
-    expect([...language.querySelectorAll("option")].map((o) => o.textContent)).toEqual(["", "English", "Français", "Português", "Kiswahili"]);
+    expect([...language.querySelectorAll("option")].map((o) => o.textContent)).toEqual(["", "English", "Français (French)", "Português (Portuguese)", "Kiswahili (Swahili)"]);
     press("SHCC_SU_CONTINUE");
 
     // 3. Name: filled in from Google, first letter capitalised; required.
@@ -113,9 +113,10 @@ describe("SetupPage", () => {
     expect(screen.getByText("SHCC_SU_LOGO_REPLACE")).toBeInTheDocument();
     await act(async () => press("SHCC_SU_FINISH"));
 
-    // The service keeps the organisation and its type; this browser keeps the name, language, country and logo.
+    // The service keeps the organisation, its type and its logo; this browser keeps the name, language and country.
     expect(calendarApi.updateMe).toHaveBeenCalledWith("tok", { organisation: "Helping Hands", organisationType: "NGO" });
-    expect(loadProfile("u1")).toEqual({ name: "Mina", language: "en", country: "KEN", logo: expect.stringMatching(/^data:image\/png/) });
+    expect(loadProfile("u1")).toEqual({ name: "Mina", language: "en", country: "KEN", logo: "" });
+    expect(calendarApi.updateMe).toHaveBeenCalledWith("tok", { logo: expect.stringMatching(/^data:image\/png/) });
     expect(queryClient.getQueryData(ME_KEY)).toMatchObject({ organisation: "Helping Hands" });
     expect(screen.getByTestId("where")).toHaveTextContent("/my/add");
   });

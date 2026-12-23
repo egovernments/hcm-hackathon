@@ -83,6 +83,14 @@ describe("AreaPicker", () => {
     expect(screen.queryByRole("checkbox", { name: "One" })).toBeNull();
   });
 
+  it("names the places picked, never their keys", async () => {
+    const { container } = open();
+    country(0);
+    fireEvent.click(await screen.findByRole("checkbox", { name: "North" }));
+    await screen.findByRole("checkbox", { name: "One" });
+    expect(container).not.toHaveTextContent("x/north");
+  });
+
   it("clears the boundaries when the country changes", async () => {
     open();
     country(0);
