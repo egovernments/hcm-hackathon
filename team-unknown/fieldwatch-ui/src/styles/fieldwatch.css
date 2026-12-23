@@ -105,7 +105,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .fw-nav a:hover { opacity: 1; background: rgba(255, 255, 255, 0.06); color: var(--fw-header-ink); }
 .fw-nav a.active { border-bottom-color: var(--fw-focus); opacity: 1; }
-.fw-header-status { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* The chips stay on one row; when room runs out, the user's name and role line shrink instead. */
+.fw-header-status { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none; }
 .fw-pill {
   display: inline-flex; align-items: center; gap: 6px;
   border-radius: 999px; padding: 3px 10px; font-size: 13px; font-weight: 500;
@@ -115,7 +116,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .fw-pill.engine { background: #e6f4ea; color: #0b5d2a; }
 .fw-pill .dot { width: 8px; height: 8px; border-radius: 50%; background: #7fd4a0; box-shadow: 0 0 0 3px rgba(127, 212, 160, 0.25); }
 .fw-pill .dot.off { background: #ffb3a7; box-shadow: none; }
-.fw-user { display: flex; align-items: center; gap: 10px; font-size: 14px; min-width: 0; padding: 6px 0; }
+.fw-user { display: flex; align-items: center; gap: 10px; font-size: 14px; min-width: 0; flex: 0 1 auto; padding: 6px 0; }
 .fw-avatar {
   flex: none; width: 34px; height: 34px; border-radius: 50%;
   display: grid; place-items: center; font-size: 13px; font-weight: 700; letter-spacing: 0.02em;
@@ -123,7 +124,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .fw-avatar.large { width: 44px; height: 44px; font-size: 16px; background: var(--fw-header); }
 .fw-user-text { display: grid; min-width: 0; line-height: 1.25; }
-.fw-user-text b { font-weight: 500; }
+.fw-user-text b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fw-user-text small { font-size: 12px; opacity: 0.8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; }
 .fw-header .fw-btn.link { color: var(--fw-header-ink); }
 
@@ -539,6 +540,13 @@ button.fw-counter[aria-pressed="true"] { border-color: var(--fw-header); box-sha
 @media (max-width: 1100px) {
   .fw-brand small { display: none; }
   .fw-user-text small { max-width: 180px; }
+  .fw-header { column-gap: 12px; }
+  .fw-nav a { padding: 0 10px; }
+}
+/* Just above the stacked header: make room for the user's name on one row. */
+@media (min-width: 901px) and (max-width: 1000px) {
+  .fw-header { padding: 0 14px; }
+  .fw-pill .fw-year { display: none; }
 }
 @media (max-width: 1000px) {
   .fw-signin-page { grid-template-columns: 1fr; }

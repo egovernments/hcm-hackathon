@@ -131,7 +131,12 @@ function Header({ me, live }) {
           <span className={`dot ${status.on ? "" : "off"}`} aria-hidden="true" />
           {status.label}
         </span>
-        {me.campaign?.day && <span className="fw-pill" title={me.campaign.name}>{formatDate(me.campaign.day)}</span>}
+        {me.campaign?.day && (
+          <span className="fw-pill" title={[me.campaign.name, formatDate(me.campaign.day)].filter(Boolean).join(", ")}>
+            {formatDate(me.campaign.day).replace(/ \d{4}$/, "")}
+            <span className="fw-year">{formatDate(me.campaign.day).match(/ \d{4}$/)?.[0]}</span>
+          </span>
+        )}
       </div>
       <div className="fw-user">
         <span className="fw-avatar" aria-hidden="true" title={me.display_name}>{initials(me.display_name)}</span>
