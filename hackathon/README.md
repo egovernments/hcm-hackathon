@@ -80,7 +80,7 @@ every team.
 
 | Area | Points | Measured |
 |---|---|---|
-| Code quality | 10 | tests alongside code. Assertion counts are published next to the file count so a suite's substance is visible, but are not scored — see below. The area was 20 while half of it waited on a linter; that half is now out of the rubric rather than sitting in it unreachable |
+| Code quality | 20 | tests alongside code. Assertion counts are published next to the file count so a suite's substance is visible, but are not scored — see below. The lint half is not scored until a linter actually runs and reports issues — a config file on its own is not code quality |
 | Builds | 15 | share of the team's own CI runs that pass. **Counted only when it helps you**: adopting CI can never lower your score |
 | Security & privacy | 20 | **10** for being clean — credentials are checked by **trivy**, run over the lines you added; personal data by pattern, because no scanner looks for Aadhaar or Indian mobile numbers. **10** for evidence you actually check: a dependency or secret scan running in CI (gitleaks, osv-scanner, pip-audit, trivy, semgrep…), or a written privacy note |
 | Reusability | 15 | a real call or import against an HCM/DIGIT service in your own code — a path containing "hcm" is not integration; settings externalised; no hardcoded environment URLs |
@@ -122,17 +122,8 @@ GitHub's compare API, which returns at most 300 files — it was hiding 143 of
 one team's files and 334 of another's from every area of the rubric at once,
 tests and hygiene included, not just from the secret scan.
 
-**The rubric adds up to 90, and 90 is reachable.** It was 100, ten of which
-were reserved for lint. Lint is not being scored: the polyglot scanner that
-could run across Java, Python and JavaScript is a security scanner rather
-than a linter, and it reported nothing at all in one team's 119 Java files
-and nothing in another's 60 Python files -- so "fewer findings is better"
-would have given full marks to the team in last place. Rather than advertise
-a 100 nobody could reach, those ten points have left the rubric. No team's
-score or rank changed; the denominator did.
-
-**Scores are points earned out of the rubric, not a percentage of what happens
-to be measurable.** Rescaling put teams on different denominators — 89 out of 90 and
+**Scores are points earned out of 100, not a percentage of what happens to be
+measurable.** Rescaling put teams on different denominators — 89 out of 90 and
 68 out of 75 both displayed in the nineties — so the numbers were not
 comparable, and a quarter of the rubric going unmeasured still read as near
 perfect. Points that cannot be earned yet are simply not earned; nothing is
