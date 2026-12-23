@@ -1,4 +1,5 @@
 // The reading pages as plain HTML, made on the server. The page needs no script to be read; page.js only adds small comforts.
+import { filled, isTab } from "./fill.mjs";
 import { named as visited } from "../names.mjs";
 import { anomalySentence } from "../../../../app/catalogue/anomalies.mjs";
 import { LEVEL, REASONS, STATUS, WORD, NEXT, band, n, pct } from "./facts.mjs";
@@ -117,13 +118,12 @@ function noneLine(s, { silent, low } = {}, partner) {
 /** The first single figure of a report, for the top of a page that has no share of the target. */
 export const firstFigure = (sections, res, o) => { const i = sections.findIndex((s) => s.query?.kind === "value"), said = i < 0 || !sections[i].sentence || !res[i]?.ok ? null : part(sections[i], res[i], o).match(/<p class="rd-lead">[\s\S]*?<\/p>/)?.[0], f = i < 0 ? null : /<p class="rd-figure">([\s\S]*?)<\/p>/.exec(part(sections[i], res[i], o))?.[1]; return said ? said : f ? `<p class="rd-verdict"><b class="rd-figure">${f}</b><span>${esc(sections[i].title)}</span></p>` : ""; };
 /** All parts in order. Single figures that follow each other share one block. */
-const tab = (h) => h.startsWith('<h2 class="rd-tab">');
 export function partList(sections, res, o) {
   const out = [], run = []; let flat = "";
   const flush = () => { if (run.length > 1) out.push(`<section><h2>In figures</h2><dl class="rd-figures">${run.map(([t, v, note]) => `<div><dt>${esc(t)}</dt><dd>${v}</dd>${note ? `<dd class="rd-note">${esc(note)}</dd>` : ""}</div>`).join("")}</dl></section>`); else if (run.length) out.push(flat); run.length = 0; };
   sections.forEach((s, i) => { const html = part(s, res[i], o), one = s.query?.kind === "value" && !s.query.measures?.length && /<p class="rd-figure">([\s\S]*?)<\/p>/.exec(html)?.[1];
     if (one) { run.push([visited(s.title), one, visited(s.note)]); flat = html; } else { flush(); if (html) out.push(html); } });
-  flush(); return out.filter((h, i) => !tab(h) || (out[i + 1] && !tab(out[i + 1]))); // a heading with nothing under it says nothing
+  flush(); return out.filter((h, i) => !isTab(h) || (out[i + 1] && !isTab(out[i + 1]))); // a heading with nothing under it says nothing
 }
 
 /** The Anomalies parts as one card: the sentence, where to look, and the note that it is no proof, once. */
@@ -270,7 +270,7 @@ export function reportPage({ F, p, base, here, order, report, lead, parts, also,
   const states = p.level === "all" ? statesPart(F, base, was) : "", said = [F.answer(p), F.trend(p)].filter(Boolean).join(" ");
   const top = `${turned(report)}${what(report, F.data.campaign, F.partner, dates(F.data, p.name))}<h1>${esc(lead ?? said)}</h1>${lead ? `<p class="rd-lead">${esc(said)}</p>` : ""}${verdict(F, p, cover, base)}${started(F, p, cover)}${sentLine(sent)}${notes.map((t) => `<p class="rd-quiet">${esc(t)}</p>`).join("")}`;
   return `${hero(F, p, base, top, acts(report, here))}
-${parts.length ? `<div class="rd-parts">${parts.join("")}</div>` : ""}${ownPart(F, p)}${lookFirst(F, p, { base, was })}${kids.length ? columns(placeList(F, p, { base, order, here, was }), parts.length ? "" : whyOnce(F, p, base), more([states, quietPart(F, p), ...(parts.length ? [] : also ?? [])])) : two([foundPart(F, p)], parts.length ? [] : [reasonsPart(F, p)]) + (parts.length ? "" : more([quietPart(F, p), ...(also ?? [])]))}${care(F, p, { source, silent, parts: parts.length, cover })}`;
+${parts.length ? `<div class="rd-parts${parts.some(isTab) ? " rd-tabs" : ""}">${filled(parts)}</div>` : ""}${ownPart(F, p)}${lookFirst(F, p, { base, was })}${kids.length ? columns(placeList(F, p, { base, order, here, was }), parts.length ? "" : whyOnce(F, p, base), more([states, quietPart(F, p), ...(parts.length ? [] : also ?? [])])) : two([foundPart(F, p)], parts.length ? [] : [reasonsPart(F, p)]) + (parts.length ? "" : more([quietPart(F, p), ...(also ?? [])]))}${care(F, p, { source, silent, parts: parts.length, cover })}`;
 }
 
 /** Where a campaign has no cycles, the reasons stand in the first card, beside the map. */
@@ -287,7 +287,7 @@ export function placePage({ F, p, root, base, here, order, report, source, was, 
   return `<nav class="rd-crumbs" aria-label="Where you are"><ol>${trail.map((q) => `<li><a href="${href(q)}">${esc(q === root ? report.title : q.name)}</a></li>`).join("")}<li aria-current="page">${esc(p.name)}</li></ol></nav>
 ${hero(F, p, base, `${what(report.spec ? {} : report, F.data.campaign, F.partner, dates(F.data, p.name))}<h1>${esc([F.answer(p), F.trend(p)].filter(Boolean).join(" "))}</h1>${verdict(F, p, cover, base)}${started(F, p, cover)}${turned(report, p === root ? "" : "?place=" + p.path.split("/").map(encodeURIComponent).join("/"))}
 ${mates.length > 1 && i >= 0 ? `<p>${rank} of ${plural(mates.length, w)}${up.path ? " in " + esc(up.name) : ""}, which run from ${pct(F.counted(mates[0]).share)} to ${pct(F.counted(mates.at(-1)).share)}.</p>` : ""}${changed(was, p, c.share) ? `<p class="rd-sent rd-changed"><b>${pct(c.share)} now, ${pct(was(p.path))} when sent.</b></p>` : ""}`)}
-${ownPart(F, p)}${lookFirst(F, p, { base, was })}${columns(kids.length ? placeList(F, p, { base, order, here, was }) : foundPart(F, p), whyOnce(F, p, base), more([quietPart(F, p)]))}${parts.length ? `<div class="rd-parts">${parts.join("")}</div>` : ""}${care(F, p, { source, silent: F.found(p).some((x) => /sync|report/i.test(x.theme)), cover })}
+${ownPart(F, p)}${lookFirst(F, p, { base, was })}${columns(kids.length ? placeList(F, p, { base, order, here, was }) : foundPart(F, p), whyOnce(F, p, base), more([quietPart(F, p)]))}${parts.length ? `<div class="rd-parts${parts.some(isTab) ? " rd-tabs" : ""}">${filled(parts)}</div>` : ""}${care(F, p, { source, silent: F.found(p).some((x) => /sync|report/i.test(x.theme)), cover })}
 <form class="rd-find" action="${esc(base)}"><label class="visually-hidden" for="find">Go to a place</label><input id="find" name="find" list="all" placeholder="Go to a place" autocomplete="off" required><datalist id="all">${all.map((x) => `<option value="${esc(x.name)}">${LEVEL[x.level]}</option>`).join("")}</datalist><button class="rd-button">Go</button></form>`;
 }
 

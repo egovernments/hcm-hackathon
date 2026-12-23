@@ -61,6 +61,7 @@ app)
   node --test ui/app/test/*.test.mjs
   node ui/app/src/superset/test/logic.mjs
   node ui/app/test/redirects.mjs
+  node ui/app/test/fill.mjs
   node ui/shared/check-contrast.mjs
   git diff --exit-code -- ui/shared/tokens.json ;;        # the colours for files must match the ones for the screen
 *)

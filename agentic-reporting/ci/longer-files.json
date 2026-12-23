@@ -10,7 +10,7 @@
  "services/share/store.mjs": 652,
  "ui/app/src/claims/claims.ts": 639,
  "platform/writer/server.py": 613,
- "ui/app/src/read/html.mjs": 598,
+ "ui/app/src/read/html.mjs": 599,
  "platform/writer/writer/phrases.py": 579,
  "platform/writer/writer/gather.py": 562,
  "services/share/test/signin.test.mjs": 558,
