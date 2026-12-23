@@ -1,3 +1,6 @@
 report:
   config:
     templates-file: ../../hcm_report_templates.json
+    role-mapping-file: config/role-mapping.json
+    limits-file: config/limits.json
+    boundary-hierarchy-file: config/boundary-hierarchy.json

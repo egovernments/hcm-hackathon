@@ -34,8 +34,21 @@ class TemplateLoadingTests {
     @TempDir
     Path dir;
 
+    static final String MINIMAL_ROLES = "src/test/resources/fixtures/role-mapping-minimal.json";
+    static final String ROLE_MAPPING = "config/role-mapping.json";
+    static final String LIMITS = "config/limits.json";
+    static final String HIERARCHY = "config/boundary-hierarchy.json";
+
     static ConfigFileAdapter real() {
-        return new ConfigFileAdapter(REAL_TEMPLATES);
+        return withTemplates(REAL_TEMPLATES);
+    }
+
+    static ConfigFileAdapter minimal() {
+        return new ConfigFileAdapter(MINIMAL_TEMPLATES, MINIMAL_ROLES, LIMITS, HIERARCHY);
+    }
+
+    static ConfigFileAdapter withTemplates(String templates) {
+        return new ConfigFileAdapter(templates, ROLE_MAPPING, LIMITS, HIERARCHY);
     }
 
     @Test
@@ -91,7 +104,7 @@ class TemplateLoadingTests {
 
     @Test
     void minimalFileResolvesEveryForm() {
-        ConfigFileAdapter config = new ConfigFileAdapter(MINIMAL_TEMPLATES);
+        ConfigFileAdapter config = minimal();
         Template base = config.template("VISITS_BASE").orElseThrow();
         assertThat(base.sheets().getFirst().measures().getFirst().of()).containsExactly(
                 new Operand(List.of("reached", "extra"), null), new Operand(List.of("target"), null));
@@ -119,7 +132,7 @@ class TemplateLoadingTests {
 
     @Test
     void templateIsDisabledByItsFlagAndADatasetWithBuilderCounts() {
-        ConfigFileAdapter config = new ConfigFileAdapter(MINIMAL_TEMPLATES);
+        ConfigFileAdapter config = minimal();
         assertThat(config.template("PENDING_BASE").orElseThrow().enabled()).isFalse();
         assertThat(config.template("VISITS_COMPUTED").orElseThrow().enabled()).isTrue();
     }
@@ -222,15 +235,15 @@ class TemplateLoadingTests {
 
     @Test
     void missingOrUnsetPathStopsLoading() {
-        assertThatThrownBy(() -> new ConfigFileAdapter(" ")).hasMessage("report.config.templates-file is not set");
-        assertThatThrownBy(() -> new ConfigFileAdapter(dir.resolve("absent.json").toString()))
+        assertThatThrownBy(() -> withTemplates(" ")).hasMessage("report.config.templates-file is not set");
+        assertThatThrownBy(() -> withTemplates(dir.resolve("absent.json").toString()))
                 .hasMessageStartingWith("report.config.templates-file: cannot read");
     }
 
     @Test
     void malformedJsonStopsLoading() throws IOException {
         Path file = Files.writeString(dir.resolve("broken.json"), "{\"version\": \"2.0\",");
-        assertThatThrownBy(() -> new ConfigFileAdapter(file.toString())).hasMessageContaining("not valid JSON");
+        assertThatThrownBy(() -> withTemplates(file.toString())).hasMessageContaining("not valid JSON");
     }
 
     static ConfigFileAdapter load(Path dir, Consumer<ObjectNode> change) throws IOException {
@@ -238,7 +251,7 @@ class TemplateLoadingTests {
         change.accept(root);
         Path file = dir.resolve("templates.json");
         Files.writeString(file, JSON.writeValueAsString(root));
-        return new ConfigFileAdapter(file.toString());
+        return new ConfigFileAdapter(file.toString(), MINIMAL_ROLES, LIMITS, HIERARCHY);
     }
 
     private static Arguments broken(String expected, Consumer<ObjectNode> change) {

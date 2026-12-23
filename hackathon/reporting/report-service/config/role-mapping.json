@@ -1,0 +1,70 @@
+[
+  {
+    "role": "NATIONAL_SUPERVISOR",
+    "scopeLevel": "COUNTRY",
+    "templates": ["*"],
+    "personalData": false,
+    "historyVisibility": "SCOPE",
+    "features": ["SCHEDULE", "SHARE", "CHAT", "AUDIT", "ALERT"]
+  },
+  {
+    "role": "CAMPAIGN_SUPERVISOR",
+    "scopeLevel": "COUNTRY",
+    "templates": ["*"],
+    "personalData": false,
+    "historyVisibility": "SCOPE",
+    "features": ["SCHEDULE", "SHARE", "CHAT", "AUDIT", "ALERT"]
+  },
+  {
+    "role": "PROVINCIAL_SUPERVISOR",
+    "scopeLevel": "PROVINCE",
+    "templates": ["*"],
+    "personalData": false,
+    "historyVisibility": "SCOPE",
+    "features": ["SCHEDULE", "SHARE", "CHAT", "ALERT"]
+  },
+  {
+    "role": "DISTRICT_SUPERVISOR",
+    "scopeLevel": "DISTRICT",
+    "templates": ["*"],
+    "personalData": true,
+    "historyVisibility": "SCOPE",
+    "features": ["SCHEDULE", "SHARE", "CHAT", "ALERT"]
+  },
+  {
+    "role": "WAREHOUSE_MANAGER",
+    "scopeLevel": "DISTRICT",
+    "templates": ["STOCK_MOVEMENTS", "STOCK_TRANSACTIONS", "STOCK_RECONCILIATION", "SI_STOCK_FLOW_RECONCILIATION"],
+    "personalData": false,
+    "historyVisibility": "OWN",
+    "features": ["SCHEDULE", "ALERT"]
+  },
+  {
+    "role": "HEALTH_FACILITY_SUPERVISOR",
+    "scopeLevel": "ADMINISTRATIVE_POST",
+    "templates": [
+      "COVERAGE_BY_BOUNDARY", "BENEFICIARY_LIST", "SMC_CHILDREN_TREATED", "AZM_CHILDREN_TREATED",
+      "HOUSEHOLD_LIST", "ITN_HOUSEHOLD_DELIVERY_STATUS", "STOCK_MOVEMENTS", "STOCK_TRANSACTIONS",
+      "STOCK_RECONCILIATION", "USER_PERFORMANCE", "SYNC_STATUS", "UNSYNCED_DEVICES"
+    ],
+    "personalData": true,
+    "historyVisibility": "OWN",
+    "features": ["SCHEDULE", "CHAT"]
+  },
+  {
+    "role": "TEAM_SUPERVISOR",
+    "scopeLevel": "LOCALITY",
+    "templates": ["COVERAGE_BY_BOUNDARY", "USER_PERFORMANCE", "USER_DAYWISE_DISTRIBUTION", "SYNC_STATUS", "UNSYNCED_DEVICES"],
+    "personalData": false,
+    "historyVisibility": "OWN",
+    "features": ["CHAT"]
+  },
+  {
+    "role": "PROXIMITY_SUPERVISOR",
+    "scopeLevel": "VILLAGE",
+    "templates": ["COVERAGE_BY_BOUNDARY", "SUPERVISION_CHECKLIST", "SUPERVISOR_CHECKLIST_RESPONSES"],
+    "personalData": false,
+    "historyVisibility": "OWN",
+    "features": []
+  }
+]

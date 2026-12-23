@@ -44,6 +44,9 @@ Tenant configuration is read from files at start-up. Each path has no default: a
 | Property | Environment variable | Holds |
 |---|---|---|
 | `report.config.templates-file` | `REPORT_CONFIG_TEMPLATES_FILE` | Report templates, dataset catalog, column, filter and value-set libraries, defaults (`../../hcm_report_templates.json`) |
+| `report.config.role-mapping-file` | `REPORT_CONFIG_ROLE_MAPPING_FILE` | Per role: `scopeLevel`, `templates` (codes or `*`), `personalData`, `historyVisibility` (`OWN`, `SCOPE`), `features` (`config/role-mapping.json`) |
+| `report.config.limits-file` | `REPORT_CONFIG_LIMITS_FILE` | `warnRows`, optional `hardMaxRows`, `previewSampleRows`, `downloadLinkLifetime`, `runExecutorThreads` (`config/limits.json`) |
+| `report.config.boundary-hierarchy-file` | `REPORT_CONFIG_BOUNDARY_HIERARCHY_FILE` | Boundary types from top (level 1) to bottom (`config/boundary-hierarchy.json`) |
 
 - Tests set these paths in `src/test/resources/config/application.yml`, relative to this folder.
 - A preset takes every field of its base; a field it sets replaces the base field whole. `config.defaults` then fill each `access`, `output`, `schedule` and `delivery` field that neither sets.
@@ -51,6 +54,10 @@ Tenant configuration is read from files at start-up. Each path has no default: a
 - Table, alias and column names are checked against strict identifier patterns at load. A dataset column source is a column or one of a few allow-listed expression forms (`has(col, 'CODE')`, `sum(col)`, `concat(toString(col), ',', toString(col))`); anything else stops the service.
 - Format, schedule type, channel and insight rule names are kept as strings; they are checked against their registries once those exist.
 - An enabled template whose dataset has no `source` and no `builder` fails validation, as in `../../scripts/check_report_templates.py`.
+- The files in `config/` are synthetic and tenant-neutral. Each is a JSON array of records, each record shaped like the `data` of an MDMS v2 master, so they can be uploaded unchanged.
+- Row limits per format and per file or sheet come from the templates' `output.rowLimits`; `limits.json` does not repeat them.
+- The rest of the service reads configuration through `ConfigPort`. `ConfigFileAdapter` is the only implementation; an MDMS-backed adapter replaces it at integration.
+- A role may run a template when the role mapping lists it (or `*`), the template's `access.roles` contains the role (or `*`), and the template is enabled. A role with no mapping gets no templates.
 
 ## Generator notes
 
