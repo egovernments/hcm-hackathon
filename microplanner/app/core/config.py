@@ -80,6 +80,15 @@ class Settings(BaseSettings):
     source_gap_percent: float = Field(default=15, gt=0)  # a larger difference becomes an issue
     max_household_rows: int = Field(default=500_000, gt=0)
 
+    # --- Buildings (Ch 10.9) ---
+    # Google Open Buildings: a CSV of the area on this server, cut out with scripts/cut_buildings.py.
+    # Unset: plans can't be checked against buildings.
+    buildings_file: Path | None = None
+    buildings_year: int | None = Field(default=None, ge=2000, le=2100)
+    buildings_min_area_m2: float = Field(default=10, ge=0)  # a smaller roof is a kiosk or a latrine
+    buildings_min_confidence: float = Field(default=0.7, ge=0, le=1)  # how sure Google is that it is a roof
+    max_buildings: int = Field(default=300_000, gt=0)  # in the area of one plan
+
     # --- Paths to bundled data ---
     profiles_dir: Path = PACKAGE_DIR / "profiles"
     context_dir: Path = PACKAGE_DIR / "context"
