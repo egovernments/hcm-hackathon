@@ -2,6 +2,7 @@
 
 L0: ``campaign_template``, ``microplan`` (Ch 1), ``issue`` (Ch 11), ``change_log`` (Ch 12).
 L1: ``uploaded_file``, ``file_sheet`` (Ch 2), ``sheet_row`` (Ch 3).
+L2: ``column_mapping`` (Ch 4), ``value_mapping`` (Ch 5).
 Later layers add their own tables in their own migration.
 """
 
@@ -12,7 +13,7 @@ from enum import StrEnum
 from typing import Any
 
 from geoalchemy2 import Geometry
-from sqlalchemy import CheckConstraint, ForeignKey, Index, Text, UniqueConstraint, func, text
+from sqlalchemy import CheckConstraint, ForeignKey, Index, Numeric, Text, UniqueConstraint, func, text
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -163,7 +164,10 @@ class SkipReason(StrEnum):
 
 
 class SheetRow(Base):
-    """One row of a sheet. ``raw_cells`` is written on upload and never changed; L2 fills the rest."""
+    """One row of a sheet. ``raw_cells`` is written on upload; L2 fills the rest.
+
+    ``raw_cells`` never changes, with one exception: the cells of a ``personal_data`` column are removed.
+    """
 
     __tablename__ = "sheet_row"
     __table_args__ = (UniqueConstraint("file_sheet_id", "row_number"),)
@@ -177,6 +181,89 @@ class SheetRow(Base):
     skip_reason: Mapped[SkipReason | None] = mapped_column(text_enum(SkipReason, "skip_reason"))
     clean_values: Mapped[dict[str, Any] | None]
     filled_down: Mapped[dict[str, Any] | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+# ---------------------------------------------------------------- Ch 4 and 5
+class MappingMethod(StrEnum):
+    """Who decided."""
+
+    RULE = "rule"  # code alone: the AI was not available, or did not answer for this one
+    AI = "ai"
+    AI_AND_RULE = "ai_and_rule"  # both said the same, independently
+    USER = "user"
+
+
+# Decisions about a column that are not a template field (Ch 4.3).
+NOT_NEEDED = "not_needed"  # the user knows what it is and does not want it
+UNMAPPED = "unmapped"  # nothing fits
+PERSONAL_DATA = "personal_data"  # details of people: its cells are removed (D8)
+NOT_A_FIELD = (NOT_NEEDED, UNMAPPED, PERSONAL_DATA)
+
+_USER_DECISION_CHECKS = (
+    ("method <> 'user' OR confirmed_by IS NOT NULL", "user_is_known"),
+    ("is_confirmed OR confirmed_by IS NULL", "confirmed_by_needs_tick"),
+    ("(confirmed_by IS NULL) = (confirmed_at IS NULL)", "confirmed_by_and_at"),
+)
+
+
+class ColumnMapping(Base):
+    """What one column of a sheet means."""
+
+    __tablename__ = "column_mapping"
+    __table_args__ = (
+        UniqueConstraint("file_sheet_id", "column_letter"),
+        Index(
+            "uq_column_mapping_one_column_per_field",
+            "file_sheet_id",
+            "field",
+            unique=True,
+            postgresql_where=text("field NOT IN ('not_needed', 'unmapped', 'personal_data')"),
+        ),
+        *(CheckConstraint(rule, name=name) for rule, name in _USER_DECISION_CHECKS),
+    )
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)  # sheet id + column letter: "fs_...:C"
+    microplan_id: Mapped[str] = mapped_column(ForeignKey("microplan.id", ondelete="CASCADE"), index=True)
+    file_sheet_id: Mapped[str] = mapped_column(ForeignKey("file_sheet.id", ondelete="CASCADE"))
+    column_letter: Mapped[str] = mapped_column(Text)
+    header_text: Mapped[str | None] = mapped_column(Text)  # empty: the column has cells but no header
+    field: Mapped[str] = mapped_column(Text)  # the decision: a template field or one of NOT_A_FIELD
+    ai_field: Mapped[str | None] = mapped_column(Text)  # empty: the AI did not answer
+    ai_confidence: Mapped[float | None] = mapped_column(Numeric(4, 3, asdecimal=False))  # 0-1
+    ai_reason: Mapped[str | None] = mapped_column(Text)
+    rule_field: Mapped[str | None] = mapped_column(Text)
+    rule_score: Mapped[float | None] = mapped_column(Numeric(4, 1, asdecimal=False))  # 0-100
+    method: Mapped[MappingMethod] = mapped_column(text_enum(MappingMethod, "method"))
+    is_confirmed: Mapped[bool]
+    confirmed_by: Mapped[str | None] = mapped_column(Text)  # HCM user id; empty: ticked automatically
+    confirmed_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class ValueMapping(Base):
+    """What one category value means, once for the whole plan."""
+
+    __tablename__ = "value_mapping"
+    __table_args__ = (
+        UniqueConstraint("microplan_id", "field", "raw_value"),
+        *(CheckConstraint(rule, name=name) for rule, name in _USER_DECISION_CHECKS),
+    )
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True, default=lambda: row_id("vm"))
+    microplan_id: Mapped[str] = mapped_column(ForeignKey("microplan.id", ondelete="CASCADE"))
+    field: Mapped[str] = mapped_column(Text)
+    raw_value: Mapped[str] = mapped_column(Text)  # lowercased, trimmed, spaces collapsed
+    code: Mapped[str | None] = mapped_column(Text)  # the decision; empty: no allowed code fits
+    ai_code: Mapped[str | None] = mapped_column(Text)
+    ai_confidence: Mapped[float | None] = mapped_column(Numeric(4, 3, asdecimal=False))
+    rule_code: Mapped[str | None] = mapped_column(Text)
+    rule_score: Mapped[float | None] = mapped_column(Numeric(4, 1, asdecimal=False))
+    method: Mapped[MappingMethod] = mapped_column(text_enum(MappingMethod, "method"))
+    is_confirmed: Mapped[bool]
+    confirmed_by: Mapped[str | None] = mapped_column(Text)
+    confirmed_at: Mapped[datetime | None]
+    row_count: Mapped[int]  # kept rows that use it, filled-down ones included; 0: no longer in use
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
