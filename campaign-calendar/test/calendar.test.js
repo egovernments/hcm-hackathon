@@ -1843,6 +1843,8 @@ test("a linked calendar publishes only what its owner chose, and follows its dat
 
 test("the guide for developers is a page, with this calendar's address", async (t) => {
   const { client } = await start(t), { text } = await client()("GET", "/connect");
+  assert.match(text, /<a href="\/#tab=import">← Back to Import<\/a>[\s\S]*<h1>/);
+  assert.match(text, /<strong><a href="\/">Shared campaign calendar<\/a><\/strong>/);
   assert.match(text, /<h2 id="send-your-campaigns">/);
   assert.doesNotMatch(text, /localhost:8080|mcp\.js|README/);
   assert.equal(toHtml("a **`b` b** `<c>` [d](#e) [f](g.md)"), '<p>a <strong><code>b</code> b</strong> <code>&lt;c&gt;</code> <a href="#e">d</a> f</p>');
@@ -1931,6 +1933,147 @@ test("a merged bar follows small moves, separates by itself on a big one, and st
   fromHcmRead();
   assert.equal((await round()).status, "ended");
   assert.equal((await merge(trust, id, hcmId)).json.status, "proposed"); // merging again asks again
+});
+
+test("a new organisation is not verified until a coordinator says so, and everyone sees it", async (t) => {
+  const { client, signedIn } = await start(t), guest = client(), joined = client(), coordinator = await signedIn("State Coordination Cell");
+  await joined("POST", "/api/join", { name: "Ministry of Health", email: "someone@example.org", password: "river stones 9" });
+  const { id } = (await joined("POST", "/api/campaigns", CAMPAIGN)).json, seen = async () => (await guest("GET", "/api/campaigns")).json.campaigns.find((c) => c.id === id).unverified;
+  assert.equal(await seen(), true);
+  assert.equal((await guest("GET", "/api/campaigns")).json.campaigns.filter((c) => c.unverified).length, 1); // HCM and checked partners carry no mark
+  assert.equal((await joined("GET", "/api/bootstrap")).json.org.verified, false);
+  const org = (await coordinator("GET", "/api/partners")).json.partners.find((p) => p.name === "Ministry of Health");
+  assert.equal((await joined("POST", "/api/partners", { id: org.id, action: "verify" })).status, 403);
+  assert.equal((await coordinator("POST", "/api/partners", { id: org.id, action: "verify" })).status, 200);
+  assert.equal(await seen(), undefined);
+  await coordinator("POST", "/api/partners", { id: org.id, action: "unverify" });
+  assert.equal(await seen(), true);
+});
+
+test("the owner says that a campaign started or finished, once its dates allow it", async (t) => {
+  const { signedIn, store } = await start(t), trust = await signedIn("Child Health Trust"), network = await signedIn("Malaria Relief Network");
+  const { id } = (await trust("POST", "/api/campaigns", CAMPAIGN)).json, say = async (who, status) => (await who("POST", `/api/campaigns/${id}/confirm`, { status })).status, status = () => store.campaigns().find((c) => c.id === id).status;
+  assert.equal(await say(trust, "confirmed"), 409); // it has not started
+  store.run("UPDATE campaigns SET start = ?, end = ? WHERE id = ?", TODAY, TODAY, id);
+  assert.equal(await say(network, "confirmed"), 403);
+  assert.equal(await say(trust, "completed"), 409); // it is still running
+  assert.equal(await say(trust, "cancelled"), 409);
+  assert.equal(await say(trust, "confirmed"), 200);
+  assert.equal(status(), "confirmed");
+  store.run("UPDATE campaigns SET start = '2020-01-01', end = '2020-01-02' WHERE id = ?", id);
+  assert.equal(await say(trust, "completed"), 200);
+  assert.equal(status(), "completed");
+});
+
+test("the page about this calendar says who looks after it, and names the AI only where there is one", async (t) => {
+  const off = (await (await start(t)).client()("GET", "/about")).text, on = (await (await start(t, { readQuestion: async () => ({}) })).client()("GET", "/about")).text;
+  assert.match(off, /State Coordination Cell coordinates this calendar/);
+  assert.match(off, /Everyone, also without an account/);
+  assert.doesNotMatch(off, /What the AI reads/);
+  assert.match(on, /What the AI reads/);
+});
+
+test("results are private: others see only sums with enough organisations in them, and never a name or a note", async (t) => {
+  const { client, signedIn, store } = await start(t), see = async (call) => (await call("GET", "/api/insights")).json;
+  const guest = await see(client()), trust = await see(await signedIn("Child Health Trust")), cell = await see(await signedIn("State Coordination Cell"));
+  assert.deepEqual(guest.results, []);
+  assert.doesNotMatch(JSON.stringify([guest, trust.totals]), /Child Health|Immunisation Alliance|Malaria Relief|note|vehicle/);
+  assert.ok(guest.totals.types.length && guest.totals.districts.length && guest.totals.causes.length);
+  assert.ok(!guest.totals.types.some((x) => x.key === "Bednet distribution")); // one organisation only: the sum would be its own result
+  assert.ok(cell.totals.types.some((x) => x.key === "Bednet distribution"));
+  assert.equal(trust.results.length, store.pastResults(store.one("SELECT id FROM orgs WHERE name = 'Child Health Trust'").id).length);
+  assert.ok(trust.results.every((r) => !r.org) && cell.results.some((r) => r.org === "Immunisation Alliance"));
+  assert.deepEqual(trust.results.map((r) => r.percent), trust.results.map((r) => r.percent).sort((a, b) => a - b));
+  const seen = async (call) => (await call("GET", "/api/campaigns")).json.campaigns.filter((c) => c.lessons || c.results);
+  assert.equal((await seen(client())).length, 0);
+  const mine = await seen(await signedIn("Child Health Trust"));
+  assert.ok(mine.length && mine.every((c) => c.org === "Child Health Trust"));
+});
+
+test("the owner says how a finished campaign went, and the next one there gets a reminder", async (t) => {
+  const { signedIn, store } = await start(t), trust = await signedIn("Child Health Trust"), network = await signedIn("Malaria Relief Network");
+  const { id } = (await trust("POST", "/api/campaigns", { ...CAMPAIGN, category: "Cholera vaccination" })).json, next = (await trust("POST", "/api/campaigns", { ...CAMPAIGN, name: "Next", category: "Cholera vaccination", start: "2027-06-01", end: "2027-06-03" })).json.id;
+  const save = (who, body) => who("POST", `/api/campaigns/${id}/results`, { rows: [{ district: "DEMO_SAGARA", target: 1000, reached: 610 }], cause: "transport", note: " no  truck ", ...body });
+  assert.equal((await save(trust)).status, 409); // not finished yet
+  store.run("UPDATE campaigns SET start = '2026-01-01', end = '2026-01-04' WHERE id = ?", id);
+  assert.equal((await save(network)).status, 403);
+  for (const bad of [{ rows: [] }, { rows: [{ district: "ELSEWHERE", target: 1, reached: 1 }] }, { rows: [{ district: "DEMO_SAGARA", target: 0, reached: 1 }] }, { rows: [{ district: "DEMO_SAGARA", target: 10, reached: 101 }] }, { cause: "nonsense" }]) assert.equal((await save(trust, bad)).status, 400, JSON.stringify(bad));
+  assert.equal((await save(trust)).status, 200);
+  const find = async (who, x) => (await who("GET", "/api/campaigns")).json.campaigns.find((c) => c.id === x);
+  const done = await find(trust, id), planned = await find(trust, next);
+  assert.deepEqual([done.status, done.results.rows[0].percent, done.results.note], ["completed", 61, "no truck"]);
+  assert.deepEqual([planned.lessons[0].percent, planned.lessons[0].tip], [61, "Arrange transport before the campaign starts."]);
+  assert.equal((await find(network, next)).lessons, undefined);
+  await save(trust, { rows: [{ district: "DEMO_SAGARA", target: 1000, reached: 900 }], cause: "none" }); // corrected: replaced, not added
+  assert.equal((await find(trust, id)).results.rows.length, 1);
+  assert.equal((await find(trust, next)).lessons, undefined);
+});
+
+test("a missed place is shared by choice, taken up by another organisation, and closed or opened again", async (t) => {
+  const { client, signedIn, store } = await start(t), trust = await signedIn("Child Health Trust"), network = await signedIn("Malaria Relief Network"), cell = await signedIn("State Coordination Cell");
+  const add = async (who, name, from, to, more = {}) => (await who("POST", "/api/campaigns", { ...CAMPAIGN, category: "Cholera vaccination", name, start: from, end: to, ...more })).json.id;
+  const first = await add(trust, "First", "2027-03-01", "2027-03-04"), over = (id) => store.run("UPDATE campaigns SET start = '2026-01-01', end = '2026-01-04' WHERE id = ?", id);
+  over(first);
+  const save = (who, id, body) => who("POST", `/api/campaigns/${id}/results`, { rows: [{ district: "DEMO_SAGARA", target: 1000, reached: 610, missed: "River villages" }], cause: "transport", note: "No truck", worked: "Market post", ...body });
+  const look = async (who) => { const i = (await who("GET", "/api/insights")).json; return { shared: i.shared.filter((x) => x.category === "Cholera vaccination"), gaps: i.gaps.filter((x) => x.category === "Cholera vaccination") }; };
+  assert.equal((await save(trust, first)).status, 200);
+  assert.deepEqual(await look(network), { shared: [], gaps: [] }); // nothing is shared without a yes
+  assert.equal((await look(trust)).gaps[0].private, true);
+  await save(trust, first, { shared: 1 });
+  const seen = await look(network), text = JSON.stringify(seen);
+  assert.deepEqual([seen.shared[0].level, seen.shared[0].worked, seen.shared[0].month, seen.shared[0].org, seen.gaps[0].missed], ["some", "Market post", "2026-01", null, "River villages"]);
+  assert.ok(!/610|1000|"percent"|Child Health/.test(text) && !text.includes(first)); // no numbers, no name, nothing that leads to the campaign
+  assert.deepEqual(await look(client()), { shared: [], gaps: [] });
+  const stranger = client(); await stranger("POST", "/api/join", { name: "New Partner", email: "new@example.org", password: "river stones 9" });
+  assert.deepEqual(await look(stranger), { shared: [], gaps: [] }); // not verified yet
+  await save(trust, first, { shared: 2 });
+  assert.equal((await look(network)).shared[0].org, "Child Health Trust");
+
+  const { key } = seen.gaps[0], next = await add(network, "Next", "2027-06-01", "2027-06-04"), cover = async (who, campaign, k = key) => (await who("POST", `/api/gaps/${k}/cover`, { campaign })).status;
+  assert.equal(await cover(client(), next), 401);
+  assert.equal(await cover(stranger, next), 404);
+  assert.equal(await cover(trust, next), 403);
+  assert.equal(await cover(network, await add(network, "Other type", "2027-06-01", "2027-06-04", { category: "Polio" })), 409);
+  assert.equal(await cover(network, next), 200);
+  assert.equal((await look(trust)).gaps[0].cover.org, "Malaria Relief Network");
+  assert.equal(await cover(trust, await add(trust, "Late", "2027-07-01", "2027-07-02")), 409); // someone already does
+  await save(trust, first, { shared: 1, note: "Corrected" });
+  assert.equal((await look(network)).gaps[0].cover.name, "Next"); // a correction keeps the promise
+  await network("PUT", `/api/campaigns/${next}`, { ...CAMPAIGN, category: "Cholera vaccination", name: "Next", start: "2027-06-01", end: "2027-06-04", status: "cancelled" });
+  assert.equal((await look(trust)).gaps[0].cover, null); // the promise ends with the campaign
+  store.run("UPDATE campaigns SET status = 'planned' WHERE id = ?", next);
+
+  store.run("UPDATE campaigns SET start = '2026-02-01', end = '2026-02-04' WHERE id = ?", next);
+  await save(network, next, { rows: [{ district: "DEMO_SAGARA", target: 10, reached: 9 }], cause: "none", covered: [] });
+  assert.equal((await look(trust)).gaps[0].cover, null); // not reached: open for the next one
+  await cover(network, null);
+  store.run("UPDATE past_results SET covered_by = ? WHERE key = ?", next, key);
+  await save(network, next, { rows: [{ district: "DEMO_SAGARA", target: 10, reached: 9 }], cause: "none", covered: [key] });
+  assert.equal((await look(trust)).gaps.length, 0);
+  assert.equal((await look(cell)).gaps.length, 0);
+});
+
+test("overlaps never offer to combine what the merge advice keeps apart", async () => {
+  const { fitOf } = await import("../public/fit.js"), { CATEGORIES } = await import("../lib/categories.js"), { explain } = await import("../lib/overlaps.js");
+  const c = (category) => ({ category, start: "2027-03-01", end: "2027-03-05" });
+  for (const a of CATEGORIES) for (const b of CATEGORIES) {
+    if (a === b || fitOf(c(a), c(b)).level !== "apart") continue;
+    const { type, reason } = explain(c(a), c(b), 0);
+    assert.equal(type, "clash", `${a} ${b}`);
+    assert.match(reason, /Ask a health expert first/, `${a} ${b}`);
+  }
+});
+
+test("a planned campaign does not run just because its day has come", async () => {
+  globalThis.document ??= {};
+  const { phaseOf } = await import("../public/parts.js"), at = (status, start, end) => phaseOf({ status, start, end }, "2027-03-10");
+  assert.equal(at("planned", "2027-03-11", "2027-03-12"), "planned");
+  assert.equal(at("planned", "2027-03-10", "2027-03-12"), "unconfirmed");
+  assert.equal(at("confirmed", "2027-03-10", "2027-03-10"), "running");
+  assert.equal(at("confirmed", "2027-03-01", "2027-03-09"), "ended");
+  assert.equal(at("planned", "2027-03-01", "2027-03-09"), "unclosed");
+  assert.equal(at("completed", "2027-03-01", "2027-03-09"), "completed");
+  assert.equal(at("cancelled", "2027-03-01", "2027-03-12"), "cancelled");
 });
 
 test("advice on merging covers every pair of types, only advises, and names its sources", async () => {
