@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link, useHref, useNavigate } from "react-router-dom";
 import { AiTag, SeverityTag, StatusTag, Loader, ErrorState, Button } from "./ui.jsx";
 import { EmptyFlags } from "./EmptyFlags.jsx";
 import { areaShort, formatDateTime, plural, timerFor } from "../utils/format.js";
@@ -74,13 +74,21 @@ export function FlagFilters({ filters, onChange, onReset, rules = [], areas = []
 }
 
 function FlagRow({ item, now, tz }) {
+  const navigate = useNavigate();
+  const href = useHref(`/flags/${item.id}`);
+  // The whole row opens the flag, for the mouse. The button stays the way in for keyboards and screen readers.
+  const openFlag = (e) => {
+    if (e.target.closest("a, button") || window.getSelection()?.toString()) return; // the button itself, or text being copied
+    if (e.ctrlKey || e.metaKey) window.open(href, "_blank", "noopener");
+    else navigate(`/flags/${item.id}`);
+  };
   const timer = timerFor(item, now, tz);
   const m = measureText(item);
   // "Review" starts the work on a new flag; after that you open it to go on.
   const canAct = OPEN_STATUSES.includes(item.status) && item.canAct !== false;
   const label = !canAct ? "View" : item.status === "NEW" ? "Review" : "Open";
   return (
-    <tr className={item.severity === "high" ? "alert" : undefined}>
+    <tr className={item.severity === "high" ? "alert" : undefined} onClick={openFlag}>
       <td data-label="Flag">
         <b className="fw-num">#{item.id}</b>
         <span className="sub">{formatDateTime(item.eventAt, tz)}</span>
