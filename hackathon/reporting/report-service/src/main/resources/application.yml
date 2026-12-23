@@ -33,3 +33,4 @@ report:
     project-table: ${REPORT_SCOPE_PROJECT_TABLE:project_entity}
     hierarchy-table: ${REPORT_SCOPE_HIERARCHY_TABLE:dm_campaign_hierarchy}
     assignment-fixture-file: ${REPORT_SCOPE_ASSIGNMENT_FIXTURE_FILE:}
+    allow-roleless-assignments: ${REPORT_SCOPE_ALLOW_ROLELESS_ASSIGNMENTS:false}

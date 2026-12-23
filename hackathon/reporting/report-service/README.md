@@ -87,8 +87,26 @@ Assignments (`ScopePort`, implemented by `StaffTableScope` on the analytics stor
 | `report.scope.project-table` | `REPORT_SCOPE_PROJECT_TABLE` | `project_entity` |
 | `report.scope.hierarchy-table` | `REPORT_SCOPE_HIERARCHY_TABLE` | `dm_campaign_hierarchy` |
 | `report.scope.assignment-fixture-file` | `REPORT_SCOPE_ASSIGNMENT_FIXTURE_FILE` | none (no fixture) |
+| `report.scope.allow-roleless-assignments` | `REPORT_SCOPE_ALLOW_ROLELESS_ASSIGNMENTS` | `false`; `true` lets a staff row with an empty or unmapped role give its own boundary to a token role of exactly that level |
 
 - Table and column names must be plain identifiers; anything else stops the service.
+
+Resolution (`ScopeResolver`, DESIGN section 6):
+
+- Assignments come from `ScopePort` for the user's tenant, uuid and the requested campaign.
+- Candidate roles are the user's role codes (of the user's tenant) that have a role mapping.
+- An assignment gives a root to a candidate role R in only two ways:
+  - its own role is R: the root is its boundary path cut at R's level. This is the only case where an assignment deeper than the role's level is lifted to that level; the staff row names the role.
+  - its own role is empty or has no role mapping, `report.scope.allow-roleless-assignments` is `true` (default `false`), and R's level equals the depth of its own boundary: the root is its own boundary, never an ancestor.
+- An assignment whose own role is mapped but is not R gives nothing to R. An assignment whose mapped role is not on the token gives nothing.
+- Chosen role: the deepest candidate (largest `scopeLevel` index) that has at least one root. A tie on depth takes the first role code in alphabetical order. Roots are only the roots of the chosen role, joined without duplicates and sorted.
+- No candidate with a root answers `SCOPE_DENIED`. This covers no assignment, no mapped role, no boundary, and a token role no staff row justifies.
+- A scope therefore never exceeds what a staff row justifies: the row names the role, or the scope is exactly the row's own boundary. Features, templates and personal-data access come from the chosen role only.
+- `scopeKey` = `tenant|campaign|role|root,root…` with the roots sorted, so it does not depend on row or role order.
+- The role's level is the scope level; its boundary type names the store column for the later query builder.
+- Narrowing: every requested boundary code must lie on a path whose code at the scope level is one of the scope codes (checked by a scoped query, then again in Java). Any code outside, or unknown, answers `OUT_OF_SCOPE` with `boundaryCode`, `contextId` and `boundaryCount` in `params`. Inside, the scope becomes the requested codes at their own level. Codes at different levels answer `INVALID_REQUEST`.
+- The caller of `narrow` writes the `SCOPE_REFUSED` audit row from those params and its identity. That write is added when the audit repository is merged.
+- `ResolvedScope` can only be built by `ScopeResolver` (package-private constructor). It is the object the analytics client binds tenant, campaign and scope codes from.
 
 ## Analytics store
 

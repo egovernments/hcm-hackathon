@@ -13,6 +13,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Guarded analytics client: every query binds tenant, campaign and scope codes from the resolved scope and is refused without them; rows are streamed; a store failure answers `ANALYTICS_UNAVAILABLE`.
 - Identity comes only from `RequestInfo.userInfo`; a missing user or another tenant is denied.
 - Scope source: staff assignments and boundary paths from the analytics store, with an optional assignment fixture that fills a missing boundary and never creates access.
+- Scope resolver: a role on the token counts only when a staff row names it; a request can only narrow; anything else is denied. Scope matrix test for national and district users.
 
 ### Contract and mock for the UI developer
 - `openapi/report-service.yaml`: the API contract, DIGIT style, with a named example on every request and response and a fixed error-code catalogue. `openapi/redocly.yaml` makes a wrong example a lint error.
