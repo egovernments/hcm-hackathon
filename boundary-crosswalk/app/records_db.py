@@ -10,7 +10,7 @@ from collections.abc import Iterable
 from psycopg import sql
 
 from app.db import ReadOnlyDatabase
-from app.records import Bin
+from app.records import Bin, Box
 from app.settings import Settings
 
 # Every address filed under the codes, and how many of them belong to a household that has
@@ -23,6 +23,14 @@ _SUMMARY = sql.SQL(
     " LEFT JOIN {schema}.{household} h ON h.addressid = a.id AND h.isdeleted IS NOT TRUE"
     " WHERE a.localitycode = ANY(%s) AND a.latitude IS NOT NULL AND a.longitude IS NOT NULL"
     " GROUP BY 1, 2, 3"
+)
+# Where these codes have any record inside a box. No counts: it only finds codes worth reading.
+_NEAR = sql.SQL(
+    "SELECT DISTINCT a.localitycode,"
+    " round(a.latitude::numeric, {decimals}), round(a.longitude::numeric, {decimals})"
+    " FROM {schema}.{address} a"
+    " WHERE a.localitycode = ANY(%s)"
+    " AND a.latitude BETWEEN %s AND %s AND a.longitude BETWEEN %s AND %s"
 )
 
 
@@ -45,3 +53,12 @@ class PostgresRecords:
             household=sql.Identifier(settings.household_table),
         )
         return self._database.rows(query, (codes,), "the records summary")
+
+    def near(self, tenant: str, codes: list[str], box: Box) -> Iterable[tuple[str, float, float]]:
+        settings = self._settings
+        query = _NEAR.format(
+            decimals=sql.Literal(settings.records_bin_decimals),
+            schema=sql.Identifier(settings.database_tenants[tenant]),
+            address=sql.Identifier(settings.records_table),
+        )
+        return self._database.rows(query, (codes, *box), "records near the subject")

@@ -99,3 +99,5 @@ class Target(BaseModel):
 class TranslateRequest(Signed):
     subject: Subject
     target: Target
+    mode: Mode = "auto"
+    recordsKind: RecordsKind = "all"

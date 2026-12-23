@@ -1,7 +1,7 @@
 import pytest
 
 from app.errors import CrosswalkError
-from app.schemas import CompareRequest, FootprintRequest
+from app.schemas import CompareRequest, FootprintRequest, TranslateRequest
 from tests.conftest import TENANT
 from tests.test_service import CheckedSource, make
 
@@ -159,3 +159,45 @@ def test_shares_weighted_by_households_count_households_only():
     assert homes["matrix"][0]["shareOfAInB"] == round(12 / 18, 4)
     with pytest.raises(ValueError):
         CompareRequest(tenantId=TENANT, subjects=[FACILITY, hub], recordsKind="people")
+
+
+def translate(service, subject, hierarchy_type, level, token="administrator", **extra):
+    request = TranslateRequest(
+        tenantId=TENANT,
+        RequestInfo={"authToken": token},
+        subject=subject,
+        target={"hierarchyType": hierarchy_type, "boundaryType": level},
+        **extra,
+    )
+    return service.translate(request)
+
+
+def test_a_facility_is_restated_in_the_units_of_a_tree_that_shares_no_code():
+    service, _ = make()
+    result = translate(service, FACILITY, "WATER", "WATER_SCHEME")
+    assert (result["source"], result["comparable"]) == ("records", True)
+    assert (result["targetCodesLookedThrough"], result["targetCodesNearSubject"]) == (3, 2)
+    (scheme,) = result["units"]  # SCHEME_B has records, but none in the facility's cells
+    assert scheme == {
+        "code": "SCHEME_A",
+        "boundaryType": "WATER_SCHEME",
+        "sharedUnits": 2,
+        "unitSize": 3,
+        "shareOfSubjectInUnit": round(40 / 60, 4),
+        "shareOfUnitInSubject": round(16 / 21, 4),
+        "records": {"subject": 40, "unit": 16},
+    }
+    assert (result["subjectUnits"], result["subjectUnitsInNoTargetUnit"]) == (3, 1)
+
+
+def test_translating_by_records_is_gated_and_checked_like_the_other_calls():
+    service, _ = make(source_type=CheckedSource)
+    with pytest.raises(CrosswalkError) as error:
+        translate(service, FACILITY, "WATER", "WATER_SCHEME", token="mapper")
+    assert error.value.status == 403
+    with pytest.raises(CrosswalkError, match="no boundaries of type VILLAGE"):
+        translate(service, FACILITY, "WATER", "VILLAGE")
+    by_code = translate(service, FACILITY, "LOGISTICS", "DISTRIBUTION_HUB")
+    assert by_code["source"] == "shared codes"
+    off, _ = make({"RECORDS_ENABLED": "false"})
+    assert translate(off, FACILITY, "WATER", "WATER_SCHEME")["comparable"] is False

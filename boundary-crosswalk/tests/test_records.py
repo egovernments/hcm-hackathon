@@ -123,3 +123,20 @@ def test_a_household_count_is_withheld_when_the_difference_would_show_a_few_othe
     difference = sum(found["all"].cells.values()) - shown
     assert shown == 0 or difference == 0 or difference >= 5
     assert found["households"].cells_below_minimum == (0 if shown else 1)
+
+
+def test_codes_near_a_set_of_cells_are_found_without_reading_counts():
+    watch, source = observer({"RECORDS_SCAN_BATCH_CODES": "2"})
+    cells = frozenset(watch.observe(TENANT, ["V01"])["V01"].cells)
+    source.batches.clear()
+    near = watch.codes_near(TENANT, ["V01", "V02", "W01", "W02", "W03"], cells)
+    assert near == {"V01", "W01"}  # W01's records are in the same cell as V01's
+    assert source.batches == [["V01", "V02"], ["W01", "W02"], ["W03"]]
+    assert watch.codes_near(TENANT, ["W01"], frozenset()) == set()
+
+
+def test_looking_through_too_many_codes_is_refused():
+    watch, source = observer({"RECORDS_MAX_SCAN_CODES": "2"})
+    with pytest.raises(CrosswalkError, match="at most 2 are looked through"):
+        watch.codes_near(TENANT, ["V01", "V02", "V03"], frozenset({cell(LAT, LON)}))
+    assert source.batches == []

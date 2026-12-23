@@ -29,6 +29,7 @@ Bin = tuple[str, float, float, int, int]
 # The address table holds an address for every delivery task, individual and household.
 # "all" counts every address filed under a code; "households" only those of households.
 KINDS = ("all", "households")
+Box = tuple[float, float, float, float]  # south, north, west, east
 
 
 class RecordsSource(Protocol):
@@ -39,6 +40,10 @@ class RecordsSource(Protocol):
 
     def bins(self, tenant: str, codes: list[str]) -> Iterable[Bin]:
         """The summary rows for these codes, with both counts in every row."""
+
+    def near(self, tenant: str, codes: list[str], box: Box) -> Iterable[tuple[str, float, float]]:
+        """(code, rounded latitude, rounded longitude) of these codes' records inside a box.
+        Used only to find which codes are worth reading: no count comes back."""
 
 
 @dataclass(frozen=True)
@@ -113,6 +118,14 @@ class SeedRecords:
         stored = json.loads(self._path(tenant).read_text(encoding="utf-8"))["bins"]
         return [tuple(row) for row in stored if row[0] in wanted]
 
+    def near(self, tenant: str, codes: list[str], box: Box) -> Iterable[tuple[str, float, float]]:
+        south, north, west, east = box
+        return [
+            (code, latitude, longitude)
+            for code, latitude, longitude, *_ in self.bins(tenant, codes)
+            if south <= latitude <= north and west <= longitude <= east
+        ]
+
 
 class Observer:
     """Summaries per (tenant, code), read in batches and kept for a limited time."""
@@ -166,6 +179,31 @@ class Observer:
                     self._kept.popitem(last=False)
         return {code: kinds[kind] for code, kinds in found.items()}
 
+    def codes_near(self, tenant: str, codes: list[str], cells: frozenset[str]) -> set[str]:
+        """Which of these codes have any record in the given cells. The codes of a whole tree
+        can be asked about: each query is limited to the box around the cells."""
+        settings = self._settings
+        if len(codes) > settings.records_max_scan_codes:
+            raise invalid(
+                f"the target tree has {len(codes)} boundary codes and at most "
+                f"{settings.records_max_scan_codes} are looked through"
+            )
+        if not cells:
+            return set()
+        corners = [corner for cell in cells for corner in h3.cell_to_boundary(cell)]
+        latitudes, longitudes = [c[0] for c in corners], [c[1] for c in corners]
+        box = (min(latitudes), max(latitudes), min(longitudes), max(longitudes))
+        found: set[str] = set()
+        for start in range(0, len(codes), settings.records_scan_batch_codes):
+            batch = codes[start : start + settings.records_scan_batch_codes]
+            for code, latitude, longitude in self._source.near(tenant, batch, box):
+                cell = h3.latlng_to_cell(
+                    float(latitude), float(longitude), settings.records_cell_resolution
+                )
+                if cell in cells:
+                    found.add(code)
+        return found
+
 
 def observed_footprint(intended: Footprint, summaries: dict[str, CodeSummary]) -> Footprint:
     """The same subject, placed by where records filed under its boundary codes are located."""
@@ -202,3 +240,32 @@ def observed_footprint(intended: Footprint, summaries: dict[str, CodeSummary]) -
             "records": sum(weights.values()),
         },
     )
+
+
+def restate(subject: Footprint, units: dict[str, dict[str, int]], boundary_type: str) -> dict:
+    """An observed footprint in another tree's units: which of them have records in the
+    subject's cells, and what share of each side's records those shared cells hold."""
+    total, rows, touched = subject.weight(), [], set()
+    for code, cells in units.items():
+        shared = frozenset(cells) & subject.atoms
+        if not shared:
+            continue
+        touched |= shared
+        mine, theirs = subject.weight(shared), sum(cells[cell] for cell in shared)
+        rows.append(
+            {
+                "code": code,
+                "boundaryType": boundary_type,
+                "sharedUnits": len(shared),
+                "unitSize": len(cells),
+                "shareOfSubjectInUnit": round(mine / total, 4) if total else None,
+                "shareOfUnitInSubject": round(theirs / sum(cells.values()), 4),
+                "records": {"subject": mine, "unit": theirs},
+            }
+        )
+    rows.sort(key=lambda row: (-row["records"]["subject"], row["code"]))
+    return {
+        "units": rows,
+        "subjectUnits": len(subject.atoms),
+        "subjectUnitsInNoTargetUnit": len(subject.atoms - touched),
+    }

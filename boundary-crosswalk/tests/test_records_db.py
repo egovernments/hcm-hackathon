@@ -92,3 +92,13 @@ def test_database_failures_do_not_leak_their_text(failure, status, code, caplog)
     assert (error.value.status, error.value.code) == (status, code)
     for text in ("SECRET-CODE", "database-host"):
         assert text not in caplog.text and text not in error.value.message
+
+
+def test_the_search_for_nearby_codes_is_boxed_and_returns_no_counts():
+    source, seen = records()
+    source.near("t1", ["C1"], (1.0, 2.0, 3.0, 4.0))
+    query = seen["query"]
+    assert query.startswith("SELECT DISTINCT a.localitycode,") and "count" not in query
+    assert "a.localitycode = ANY(%s)" in query
+    assert "a.latitude BETWEEN %s AND %s AND a.longitude BETWEEN %s AND %s" in query
+    assert seen["params"] == (["C1"], 1.0, 2.0, 3.0, 4.0)

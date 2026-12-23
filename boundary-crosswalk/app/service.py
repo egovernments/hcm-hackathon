@@ -17,7 +17,7 @@ from app.footprint import (
     boundary_footprint,
 )
 from app.locate import locate_code, translate
-from app.records import Observer, observed_footprint
+from app.records import Observer, observed_footprint, restate
 from app.schemas import (
     BoundarySubject,
     CampaignSubject,
@@ -250,9 +250,43 @@ class Crosswalk:
             "trees": engine.tree_overlap(trees),
             "findings": [finding.as_dict() for finding in footprint.findings],
         }
+        if request.mode == "records" or (
+            request.mode == "auto" and reason and self._has_records(request)
+        ):
+            return self._translate_by_records(request, footprint, target, body)
         if reason:
             return {**body, "reason": reason, "units": []}
         return {**body, **translate(footprint, target, request.target.boundaryType)}
+
+    def _translate_by_records(
+        self, request: TranslateRequest, intended: Footprint, target: Tree, body: dict
+    ) -> dict:
+        """Find the target tree's leaves with records in the subject's cells, then read the
+        whole of each target unit those leaves belong to."""
+        level = request.target.boundaryType
+        if not target.codes_at(level):
+            raise invalid(f"{target.hierarchy_type} has no boundaries of type {level}")
+        (subject,), _ = self._observe(request, [intended])
+        near = self.observer.codes_near(request.tenantId, sorted(target.all_leaves), subject.atoms)
+        unit_codes = {unit for code in near if (unit := target.ancestor_at(code, level))}
+        leaves = sorted(frozenset().union(*(target.leaves_of(unit) for unit in unit_codes)))
+        summaries = self.observer.observe(request.tenantId, leaves, request.recordsKind)
+        units: dict[str, dict[str, int]] = {}
+        for unit in unit_codes:
+            cells = units.setdefault(unit, {})
+            for code in target.leaves_of(unit):
+                for cell, records in summaries[code].cells.items():
+                    cells[cell] = cells.get(cell, 0) + records
+        return {
+            **body,
+            **self._header(request, records=True),
+            "comparable": True,
+            "subject": subject.describe(),
+            "findings": [finding.as_dict() for finding in subject.findings],
+            "targetCodesLookedThrough": len(target.all_leaves),
+            "targetCodesNearSubject": len(near),
+            **restate(subject, {u: c for u, c in units.items() if c}, level),
+        }
 
 
 def _outside(footprint: Footprint, window: Period | None) -> bool:
