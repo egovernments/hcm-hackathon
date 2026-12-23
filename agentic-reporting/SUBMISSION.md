@@ -31,7 +31,7 @@ Pick a person at the top right. There is no password: this is a simulation of ro
 4. **"How is this counted?"** The formula, the number of records, the dates and the query.
 5. **"Add to report".** Under "Dates" choose "Last 3 days": 12.3% and 94.7%. The curved arrow at the top takes it back.
 6. **"Save", then "Download", "Word".**
-7. **"Send", "I have checked", "Email".** Tick the state programme manager and send. The message is in the test inbox, http://127.0.0.1:8516, with the report as PDF. "Send every…" repeats it each week. Nothing reaches a real person.
+7. **"Send", "I have checked", "Email".** Tick the state programme manager and send. The message is in the test inbox, http://127.0.0.1:8516, with the report as PDF. "Repeat every week" sends it each week. Nothing reaches a real person.
 8. **Switch to "Partner" and open http://127.0.0.1:8518/r/smc-2026.** Districts only, and small counts are held back.
 9. **Report writer, http://127.0.0.1:8527.** "Minister brief, one page", "SMC 2026", "Write". After about ten seconds there is a one-page document. It lists the sentences its checker couldn't confirm, and a person approves it.
 

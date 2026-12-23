@@ -6,7 +6,7 @@ Ask for a campaign report in plain words, check how each number was counted, cha
 
 **Everything here uses made-up data and made-up people.** There is no campaign data in this folder.
 
-![The report editor: a report made from a Superset dashboard, with key numbers and a trend](docs/images/editor.png)
+![The report editor: one part of a report, with its dates, and Send at the top right](docs/images/editor.png)
 
 ![A finished report for one district: the result first, then where to look](docs/images/reading-page.png)
 
@@ -100,7 +100,6 @@ Other tests ask the running services the same questions as each made-up person, 
 - It follows DIGIT 3's public documentation, but has not been connected to a DIGIT 3 installation.
 - The demo runs on plain http, on one machine, with no backups. `platform/identity/README.md` lists what must change before real use.
 - It was not tested with field users. French texts need a native speaker's check.
-- A link ending in `do=send` opens the editor without the Send window.
 
 ### Known limits of the access rules
 
