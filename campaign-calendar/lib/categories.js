@@ -17,4 +17,11 @@ const COMBINABLE = [
   { set: ["Bednet distribution", "Seasonal malaria chemoprevention"], why: "both visit households for the malaria programme" },
   { set: ["Bednet distribution", "Seasonal malaria chemoprevention", "Nutrition screening"], why: "both visit households" },
 ];
-export const combineReason = (a, b) => (a === b ? null : COMBINABLE.find(({ set }) => set.includes(a) && set.includes(b))?.why || null);
+/** Pairs that need a health expert first, for the same reasons as public/fit.js. They are never offered as "combine". */
+const APART = [
+  { set: ["Deworming", "Mass drug administration"], why: "Both may contain the same medicine, so people could get it twice" },
+  { set: ["Seasonal malaria chemoprevention", "Mass drug administration"], why: "Some of these medicines should not be given together without a health expert's approval" },
+  { set: ["Cholera vaccination", "Polio"], why: "Guidance differs on giving these two vaccines at the same time" },
+];
+export const apartReason = (a, b) => (a === b ? null : APART.find(({ set }) => set.includes(a) && set.includes(b))?.why || null);
+export const combineReason = (a, b) => (a === b || apartReason(a, b) ? null : COMBINABLE.find(({ set }) => set.includes(a) && set.includes(b))?.why || null);
