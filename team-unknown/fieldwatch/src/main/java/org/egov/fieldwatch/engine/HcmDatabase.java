@@ -151,7 +151,7 @@ public class HcmDatabase {
     }
 
     /** The values of :day_start, :day_end and :replay_end for a day of the campaign. */
-    Map<String, Object> timesOf(LocalDate date) {
+    public Map<String, Object> timesOf(LocalDate date) {
         Instant start = date.atStartOfDay(properties.timezone()).toInstant();
         return Map.of("day_start", start.toEpochMilli(), "day_end", date.plusDays(1).atStartOfDay(properties.timezone()).toInstant().toEpochMilli(),
                 "replay_end", start.plus(Duration.between(day.start(), day.end())).toEpochMilli());

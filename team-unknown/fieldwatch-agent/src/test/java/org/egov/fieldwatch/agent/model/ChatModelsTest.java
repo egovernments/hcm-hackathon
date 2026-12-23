@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import com.anthropic.client.okhttp.AnthropicOkHttpClient;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.PropertyNamingStrategies;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetAddress;
@@ -123,12 +124,20 @@ class ChatModelsTest {
 
     @Test
     void ourOwnModelGetsTheSchema() throws IOException {
-        OwnChat own = new OwnChat(settings(Provider.OWN, url() + "/"), json);
+        ObjectMapper ofTheService = json.copy().setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE);
+        OwnChat own = new OwnChat(settings(Provider.OWN, url() + "/"), ofTheService);
         answer = "{\"choices\":[{\"message\":{\"content\":" + json.writeValueAsString(TEXT) + "}}]}";
         assertThat(own.ask(Contract.Assessments.class, "i", "d").value().assessments()).hasSize(1);
         JsonNode item = request.at("/response_format/json_schema/schema/properties/assessments/items");
         assertThat(item.path("required").toString()).isEqualTo("[\"ref\",\"priority\",\"because\"]");
         assertThat(item.at("/properties/priority/enum").toString()).isEqualTo("[\"FIRST\",\"NORMAL\",\"LATER\"]");
+        // The fields come back by the names that were asked for, also those of two words.
+        own.ask(Contract.Lookup.class, "i", "d");
+        assertThat(request.at("/response_format/json_schema/schema/properties").has("daysAgo")).isTrue();
+        answer = "{\"choices\":[{\"message\":{\"content\":" + json.writeValueAsString("{\"daysAgo\":7,\"countOnly\":true}") + "}}]}";
+        Contract.Lookup lookup = own.ask(Contract.Lookup.class, "i", "d").value();
+        assertThat(lookup.daysAgo()).isEqualTo(7);
+        assertThat(lookup.countOnly()).isTrue();
         for (String bad : new String[] {"", "no json", "null"}) {
             answer = "{\"choices\":[{\"message\":{\"content\":" + json.writeValueAsString(bad) + "}}]}";
             assertThat(statusOf(own)).as(bad).isEqualTo(502);

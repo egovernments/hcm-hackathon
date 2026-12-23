@@ -1,0 +1,28 @@
+# Stock between the stores and the field workers on a day, by the time the record reached HCM. A shipment that was rejected is left out.
+# There is no figure for what is left: HCM does not hold the size of every pack, so it cannot be counted for each campaign.
+figures:
+  - code: stock_sent
+    title: Units of stock sent from a store to field workers
+    one: unit of stock sent to field workers
+    many: units of stock sent to field workers
+    heading: Sent
+    meaning: Units as HCM counts them, such as packs or nets, of all products together
+    words: (stock|packs?|nets?|units?|tablets?)\b.{0,40}\b(sent|issued|supplied)|(sent|issued|supplied)\b.{0,40}\b(stock|packs?|nets?|units?|tablets?)\b
+  - code: stock_returned
+    title: Units of stock that field workers returned to a store
+    one: unit of stock returned by field workers
+    many: units of stock returned by field workers
+    heading: Returned
+    meaning: Units as HCM counts them, such as packs or nets, of all products together
+    words: returned|(gave|given|brought) back
+
+sql: |
+  SELECT CASE WHEN s.sendertype = 'WAREHOUSE' THEN 'stock_sent' ELSE 'stock_returned' END AS figure, area.path AS area, sum(s.quantity) AS amount
+  FROM stock s
+  JOIN unnest(:projects, :area_paths) AS area(projectid, path) ON area.projectid = s.referenceid
+  WHERE s.tenantid = :tenant AND NOT coalesce(s.isdeleted, false) AND s.referenceidtype = 'PROJECT'
+    AND s.transactiontype = 'DISPATCHED' AND s.quantity > 0
+    AND (s.sendertype = 'WAREHOUSE' AND s.receivertype = 'STAFF' OR s.sendertype = 'STAFF' AND s.receivertype = 'WAREHOUSE')
+    AND s.createdtime >= :day_start AND s.createdtime < :day_end AND s.createdtime <= :read_until
+    AND coalesce(jsonb_path_query_first(s.additionaldetails, '$.fields[*] ? (@.key == "status").value') #>> '{}', 'ACCEPTED') <> 'REJECTED'
+  GROUP BY 1, 2
