@@ -93,9 +93,7 @@ class InsightApiTest {
     void run() throws Exception {
         await().until(() -> JsonPath.<Integer>read(as("d", post("/api/insights/run")).andExpect(status().isAccepted())
                 .andReturn().getResponse().getContentAsString(), "$.started") == 1);
-        await().until(() -> db.sql("SELECT count(*) FROM ai_run WHERE status = 'RUNNING'").query(Long.class).single() == 0
-                && db.sql("SELECT count(*) FROM ai_run").query(Long.class).single() > 0);
-        Thread.sleep(100);
+        await().until(() -> !JsonPath.<Boolean>read(insights("d").andReturn().getResponse().getContentAsString(), "$.running"));
     }
 
     long id(String user) throws Exception {
@@ -169,8 +167,10 @@ class InsightApiTest {
     @Test
     void unchangedFlagsAreNotSentAgain() throws Exception {
         run();
+        String first = insights("d").andReturn().getResponse().getContentAsString();
         run();
         verify(claude, times(1)).analyse(any(), any());
+        insights("d").andExpect(jsonPath("$.last_run.id").value(JsonPath.<Number>read(first, "$.last_run.id").intValue()));
         insights("d").andExpect(jsonPath("$.items.length()").value(1));
     }
 

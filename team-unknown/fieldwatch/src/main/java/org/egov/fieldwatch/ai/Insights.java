@@ -38,7 +38,7 @@ public class Insights {
                           String status, String reasonCode, String note, String decidedBy, Instant decidedAt, Instant createdAt) {}
 
     /** problem says why Claude's answer was not used. */
-    public record Run(String status, String source, String problem, Instant startedAt, Instant finishedAt) {}
+    public record Run(long id, String status, String source, String problem, Instant startedAt, Instant finishedAt) {}
 
     private final AiProperties properties;
     private final FactCollector collector;
@@ -100,6 +100,11 @@ public class Insights {
 
     public Optional<Run> lastRun(Viewer viewer) {
         return store.lastRun(viewer);
+    }
+
+    /** True while a district of this user is being analysed. */
+    public boolean isRunning(Viewer viewer) {
+        return running.stream().anyMatch(s -> viewer.areas().stream().anyMatch(a -> a.startsWith(s) || s.startsWith(a)));
     }
 
     public Instant now() {

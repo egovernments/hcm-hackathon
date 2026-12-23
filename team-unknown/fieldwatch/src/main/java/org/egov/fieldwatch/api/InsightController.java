@@ -32,8 +32,8 @@ class InsightController {
 
     record DecisionRequest(@NotNull Decision decision, RejectReason reasonCode, @Size(max = 500) String note) {}
 
-    /** aiOn is false when only standard insights are made. */
-    record InsightList(Instant asOf, boolean aiOn, boolean mayRun, Insights.Run lastRun, List<Insights.Insight> items) {}
+    /** aiOn is false when only standard insights are made. When running turns false and lastRun is the same run, no flag had changed. */
+    record InsightList(Instant asOf, boolean aiOn, boolean mayRun, boolean running, Insights.Run lastRun, List<Insights.Insight> items) {}
 
     record Started(int started) {}
 
@@ -48,14 +48,14 @@ class InsightController {
             description = "source is CLAUDE or STANDARD. SUPPORT_NEEDED is shown only to levels 2 and 3, and never to the supervisor it is about.")
     InsightList list(@RequestParam(defaultValue = "OPEN") Status status,
                      @Parameter(hidden = true) @RequestAttribute(Viewer.ATTRIBUTE) Viewer viewer) {
-        return new InsightList(insights.now(), insights.usesClaude(), insights.mayRun(viewer), insights.lastRun(viewer).orElse(null),
+        return new InsightList(insights.now(), insights.usesClaude(), insights.mayRun(viewer), insights.isRunning(viewer), insights.lastRun(viewer).orElse(null),
                 insights.list(viewer, status.name()));
     }
 
     @PostMapping("/api/insights/run")
     @ResponseStatus(HttpStatus.ACCEPTED)
     @Operation(summary = "Analyse the user's districts now (levels 2 and 3)",
-            description = "Returns at once. Read last_run in GET /api/insights to see when it is done. Nothing runs when no flag has changed.")
+            description = "Returns at once. GET /api/insights shows running: true until it is done. Nothing runs when no flag has changed.")
     Started run(@Parameter(hidden = true) @RequestAttribute(Viewer.ATTRIBUTE) Viewer viewer) {
         if (!insights.mayRun(viewer)) throw new ApiException(403, "NOT_ALLOWED", "Only district supervisors and campaign managers can start this.");
         return new Started(insights.run(viewer));
