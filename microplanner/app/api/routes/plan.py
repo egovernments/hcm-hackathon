@@ -1,25 +1,38 @@
-"""The plan screens: build it, look at it, change a number or a rate (Ch 7 to 9)."""
+"""The plan screens: build it, look at it, change a number, a rate or a place (Ch 7 to 9)."""
 
 from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Path, Query
+from fastapi import APIRouter, Path, Query, status
 
 from app.adapters.db.models import LocationLevel
-from app.api.deps import CurrentUser, Db, TenantPlan
+from app.api.deps import Boundaries, CurrentUser, Db, TenantPlan
 from app.api.schemas import (
     CODE_MAX,
     CODE_PATTERN,
+    NOTE_MAX,
+    AddSettlement,
+    AddSite,
     ChangeValue,
     LocationDetailOut,
     LocationOut,
+    MoveSettlement,
     PlanOut,
     RateOut,
     SetRate,
 )
 from app.services.planning.build import build_plan
 from app.services.planning.commands import choose_value, reopen_plan, set_assumption, set_override
+from app.services.planning.places import (
+    NewSettlement,
+    NewSite,
+    add_settlement,
+    add_site,
+    hcm_area,
+    move_settlement,
+    remove_place,
+)
 from app.services.planning.queries import list_places, list_rates, place_detail, plan_view
 
 router = APIRouter(prefix="/microplans/{microplan_id}", tags=["plan"])
@@ -79,6 +92,48 @@ def locations(
 def location(plan: TenantPlan, location_id: LocationId, db: Db) -> LocationDetailOut:
     """Every version of every number, with the cell or the formula it came from."""
     return LocationDetailOut.from_detail(place_detail(db, plan.id, location_id))
+
+
+@router.post("/plan/settlements", response_model=LocationDetailOut, status_code=status.HTTP_201_CREATED)
+def new_settlement(
+    plan: TenantPlan, body: AddSettlement, db: Db, user: CurrentUser, boundaries: Boundaries
+) -> LocationDetailOut:
+    """A village the files missed. It is planned like the others and stays when the plan is built again."""
+    hcm = hcm_area(db, plan.id, boundaries) if body.boundary_code else None
+    new = NewSettlement(**body.model_dump(exclude={"reason"}))
+    village = add_settlement(db, plan.id, user, new, reason=body.reason, hcm=hcm)
+    return LocationDetailOut.from_detail(place_detail(db, plan.id, village.id))
+
+
+@router.post("/plan/sites", response_model=LocationDetailOut, status_code=status.HTTP_201_CREATED)
+def new_site(plan: TenantPlan, body: AddSite, db: Db, user: CurrentUser) -> LocationDetailOut:
+    """A site gets numbers as soon as it serves a village."""
+    new = NewSite(**body.model_dump(exclude={"reason"}))
+    site = add_site(db, plan.id, user, new, reason=body.reason)
+    return LocationDetailOut.from_detail(place_detail(db, plan.id, site.id))
+
+
+@router.patch("/plan/locations/{location_id}", response_model=LocationDetailOut)
+def move(
+    plan: TenantPlan, location_id: LocationId, body: MoveSettlement, db: Db, user: CurrentUser
+) -> LocationDetailOut:
+    """Another site delivers to this village. Both sites are calculated again."""
+    move_settlement(
+        db, plan.id, user, location_id=location_id, served_by_id=body.served_by_id, reason=body.reason
+    )
+    return LocationDetailOut.from_detail(place_detail(db, plan.id, location_id))
+
+
+@router.delete("/plan/locations/{location_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove(
+    plan: TenantPlan,
+    location_id: LocationId,
+    reason: Annotated[str, Query(min_length=1, max_length=NOTE_MAX)],
+    db: Db,
+    user: CurrentUser,
+) -> None:
+    """Only places a user added. 409 for a place of the files, and for a site that serves villages."""
+    remove_place(db, plan.id, user, location_id=location_id, reason=reason)
 
 
 @router.patch("/plan/locations/{location_id}/values/{field}", response_model=LocationDetailOut)

@@ -1,7 +1,8 @@
 """Kept rows + matched places -> the tree of the plan, and which cell each fact comes from (Ch 7).
 
 Pure: no database. A place that was in the plan before keeps its id, so the user's numbers, the decided
-issues and the history stay with it. Places are recognised by health area and name.
+issues and the history stay with it. Places are recognised by health area and name. What a user added or
+moved stays too, as long as the files still have the health area and the site it needs.
 """
 
 from __future__ import annotations
@@ -55,6 +56,8 @@ class Place:
     boundary_match_id: str | None = None
     sheet_row_id: str | None = None
     point: tuple[float, float] | None = None  # latitude, longitude
+    added_by: str | None = None  # a user, not a file
+    moved_by: str | None = None  # the user who chose served_by_id
 
 
 @dataclass
@@ -66,6 +69,8 @@ class Tree:
     duplicates: list[list[str]] = field(default_factory=list)  # the same village, more than once in a sheet
     bad_points: list[str] = field(default_factory=list)
     site_conflicts: dict[str, dict[str, list[Any]]] = field(default_factory=dict)  # site -> field -> values
+    lost_places: list[Place] = field(default_factory=list)  # added by a user, but their area or site is gone
+    lost_moves: list[Place] = field(default_factory=list)  # as they were: moved to a site that is gone
 
 
 class _Known:
@@ -96,12 +101,14 @@ class _Known:
     def site(self, area_id: str, name: str) -> str:
         return self._first(self._by_name[LocationLevel.SITE, area_id, norm(name)]) or row_id("loc")
 
-    def village(self, area_id: str, name: str, sheet_row_id: str) -> str:
+    def village(self, area_id: str, name: str, sheet_row_id: str, code: str | None) -> str:
         same_name = self._by_name[LocationLevel.SETTLEMENT, area_id, norm(name)]
         same_row = [p for p in same_name if p.sheet_row_id == sheet_row_id]
         # The file has the village twice: never give one the numbers of the other.
         free = [p for p in same_name if p.sheet_row_id not in self._rows_in_use]
-        return self._first(same_row) or self._first(free) or row_id("loc")
+        # Added by a user, and now in the file under another spelling.
+        added = [p for p in self._by_code[LocationLevel.SETTLEMENT, code] if p.added_by] if code else []
+        return self._first(same_row) or self._first(free) or self._first(added) or row_id("loc")
 
     def _first(self, found: Iterable[Place]) -> str | None:
         for place in found:
@@ -120,7 +127,37 @@ def build_tree(
     known: Iterable[Place] = (),
 ) -> Tree:
     """``root``: level, name and code of the plan's own area. ``known``: the places of the last build."""
-    return _Builder(matches, fields, root, _Known(known, {r.id for r in rows})).build(rows)
+    known = list(known)
+    tree = _Builder(matches, fields, root, _Known(known, {r.id for r in rows})).build(rows)
+    _keep_added(tree, known)
+    _keep_moves(tree, known)
+    return tree
+
+
+def _keep_added(tree: Tree, known: list[Place]) -> None:
+    """The ones a file has by now were recognised, and are places of the file from here on."""
+    for level in (LocationLevel.SITE, LocationLevel.SETTLEMENT):  # an added site can serve an added village
+        for place in known:
+            if place.level is not level or place.added_by is None or place.id in tree.places:
+                continue
+            needs = {place.parent_id, place.served_by_id} - {None}
+            if needs <= tree.places.keys():
+                tree.places[place.id] = place
+            else:
+                tree.lost_places.append(place)
+
+
+def _keep_moves(tree: Tree, known: list[Place]) -> None:
+    for before in known:
+        place = tree.places.get(before.id)
+        if before.moved_by is None or place is None or place is before:
+            continue
+        if before.served_by_id == place.served_by_id:
+            continue  # the file says the same by now
+        if before.served_by_id in tree.places:
+            place.served_by_id, place.moved_by = before.served_by_id, before.moved_by
+        else:
+            tree.lost_moves.append(before)
 
 
 class _Builder:
@@ -198,7 +235,7 @@ class _Builder:
         name = str(row.values[SETTLEMENT])
         match = self._matches[SETTLEMENT, area_match, name]
         village = Place(
-            self._ids.village(area.id, name, row.id),
+            self._ids.village(area.id, name, row.id, match.boundary_code),
             LocationLevel.SETTLEMENT,
             name,
             parent_id=area.id,
@@ -210,7 +247,7 @@ class _Builder:
         self._tree.cells[village.id] = self._cells(LocationLevel.SETTLEMENT, row)
         latitude, longitude = row.values.get("lat"), row.values.get("lon")
         if latitude is not None or longitude is not None:
-            village.point = _point(latitude, longitude)
+            village.point = usable_point(latitude, longitude)
             if village.point is None:
                 self._tree.bad_points.append(village.id)
         return village
@@ -229,7 +266,7 @@ class _Builder:
         }
 
 
-def _point(latitude: Any, longitude: Any) -> tuple[float, float] | None:
+def usable_point(latitude: Any, longitude: Any) -> tuple[float, float] | None:
     if latitude is None or longitude is None:
         return None
     if not (-90 <= latitude <= 90 and -180 <= longitude <= 180) or (latitude, longitude) == (0, 0):

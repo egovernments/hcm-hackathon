@@ -6,7 +6,7 @@ from collections import defaultdict
 from collections.abc import Iterable
 from typing import Any
 
-from sqlalchemy import and_, func, literal, select
+from sqlalchemy import ColumnElement, and_, exists, func, literal, select
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session, aliased
 
@@ -33,10 +33,15 @@ NOT_POSITIVE = "population_not_positive"
 NOT_CALCULATED = "calculation_failed"
 FILE_RATE = "file_rate_differs"
 TRANSPORT = "transport_suggestion"
-LOST = "user_numbers_lost"  # raised once by a rebuild; only the user closes it
+EMPTY_SITE = "site_without_villages"
+OLD_DISTANCE = "distance_to_old_site"
+# Raised once by a rebuild; only the user closes them.
+LOST = "user_numbers_lost"
+LOST_CHANGES = "user_changes_lost"
 TREE_RULES = (DUPLICATE, SITE_VALUES, BAD_POINT)
-NUMBER_RULES = (NOT_POSITIVE, NOT_CALCULATED, FILE_RATE, TRANSPORT)
+NUMBER_RULES = (NOT_POSITIVE, NOT_CALCULATED, FILE_RATE, TRANSPORT, EMPTY_SITE, OLD_DISTANCE)
 
+DISTANCE = "distance_to_site_km"
 SHOWN = 5  # examples in a message
 KEPT_IN_EVIDENCE = 100
 RATE_TOLERANCE = 0.02  # rounding each village explains less than this
@@ -161,6 +166,29 @@ def report_lost_numbers(session: Session, microplan_id: str, lost: list[dict[str
     )
 
 
+def report_lost_changes(session: Session, microplan_id: str, lost: list[dict[str, Any]]) -> None:
+    """Places a user added or moved, which need a health area or a site that the files no longer have."""
+    if not lost:
+        return
+    names = [
+        f"{x['place']} (added in {x['health_area']})"
+        if x["change"] == "added"
+        else f"{x['place']} (moved to {x['site']})"
+        for x in lost
+    ]
+    raise_issue(
+        session,
+        microplan_id,
+        _warning(
+            LOST_CHANGES,
+            f"{len(lost)} place(s) you added or moved need a health area or site that is no longer in the "
+            f"files, so the change is gone: {_some(names)}. Make it again if it is still right.",
+            names,
+            {"change_count": len(lost), "changes": lost[:KEPT_IN_EVIDENCE]},
+        ),
+    )
+
+
 # ---------------------------------------------------------------- after every change
 def check_numbers(session: Session, microplan_id: str, fields: PlanFields, rates: RateBook) -> None:
     session.flush()
@@ -169,6 +197,8 @@ def check_numbers(session: Session, microplan_id: str, fields: PlanFields, rates
         *_not_calculated(session, microplan_id, fields),
         *(i for check in fields.profile.rate_checks for i in _file_rate(session, microplan_id, check, rates)),
         *_transport(session, microplan_id, fields, rates),
+        *_empty_sites(session, microplan_id),
+        *_old_distances(session, microplan_id),
     ]
     sync_issues(session, microplan_id, found, rules=NUMBER_RULES)
 
@@ -200,6 +230,60 @@ def _not_positive(session: Session, microplan_id: str) -> list[NewIssue]:
     ]
 
 
+def _has_villages() -> ColumnElement[bool]:
+    """For a query about sites."""
+    village = aliased(Location)
+    return exists().where(village.served_by_id == Location.id)
+
+
+def _empty_sites(session: Session, microplan_id: str) -> list[NewIssue]:
+    stmt = (
+        select(Location.id, Location.name)
+        .where(Location.microplan_id == microplan_id, Location.level == LocationLevel.SITE, ~_has_villages())
+        .order_by(Location.name, Location.id)
+    )
+    sites = session.execute(stmt).all()
+    if not sites:
+        return []
+    return [
+        _warning(
+            EMPTY_SITE,
+            f"{len(sites)} site(s) serve no village, so nothing is planned there: "
+            f"{_some(name for _, name in sites)}. Move a village to each, or remove the ones you added.",
+            (id_ for id_, _ in sites),
+            {"site_count": len(sites), "location_ids": [id_ for id_, _ in sites][:KEPT_IN_EVIDENCE]},
+        )
+    ]
+
+
+def _old_distances(session: Session, microplan_id: str) -> list[NewIssue]:
+    """A user moved the village; the distance in the file is the one to the site it had before."""
+    stmt = (
+        select(Location.id, Location.name)
+        .join(LocationValue, LocationValue.location_id == Location.id)
+        .where(
+            Location.microplan_id == microplan_id,
+            Location.moved_by.is_not(None),
+            LocationValue.field == DISTANCE,
+            LocationValue.updated_by.is_(None),
+        )
+        .order_by(Location.name, Location.id)
+    )
+    places = session.execute(stmt).all()
+    if not places:
+        return []
+    return [
+        _warning(
+            OLD_DISTANCE,
+            f"{len(places)} village(s) have another site now, but still the distance to the old one: "
+            f"{_some(name for _, name in places)}. Set the distance to the new site.",
+            (id_ for id_, _ in places),
+            {"village_count": len(places), "location_ids": [id_ for id_, _ in places][:KEPT_IN_EVIDENCE]},
+            field=DISTANCE,
+        )
+    ]
+
+
 def _not_calculated(session: Session, microplan_id: str, fields: PlanFields) -> list[NewIssue]:
     missing: list[dict[str, str]] = []
     for level in LEVELS_WITH_NUMBERS:
@@ -217,6 +301,8 @@ def _not_calculated(session: Session, microplan_id: str, fields: PlanFields) -> 
             .having(func.count(LocationValue.id) < len(outputs))
             .order_by(Location.name, Location.id)
         )
+        if level is LocationLevel.SITE:
+            stmt = stmt.where(_has_villages())
         for id_, name, done in session.execute(stmt):
             missing += [{"location_id": id_, "name": name, "field": f} for f in sorted(outputs - set(done))]
     if not missing:

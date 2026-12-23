@@ -28,7 +28,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from app.adapters.db.models import Location, LocationLevel, LocationValue
-from app.services.calculation.numbers import PlanValue, Values, calculate, sums_for
+from app.services.calculation.numbers import PlanValue, Values, calculate, clear_calculated, sums_for
 from app.services.planning.fields import PlanFields
 from app.services.planning.rates import RateBook
 
@@ -81,12 +81,21 @@ class Numbers:
         self.villages.setdefault(site_id, {})[village_id] = area_id
         self.values.setdefault(village_id, {})
 
+    def move_village(self, village_id: str, old_site: str, new_site: str) -> None:
+        self.villages[new_site][village_id] = self.villages[old_site].pop(village_id)
+
+    def remove_village(self, village_id: str, site_id: str) -> None:
+        del self.villages[site_id][village_id], self.values[village_id]
+
     def calculate(self, plan_fields: PlanFields, rates: RateBook) -> None:
         """Villages first: the numbers of a site are made from those of its villages."""
         of_village = plan_fields.formulas(LocationLevel.SETTLEMENT)
         of_site = plan_fields.formulas(LocationLevel.SITE)
         for site_id, area_id in self.sites.items():
             villages = self.villages[site_id]
+            if not villages:
+                clear_calculated(self.values[site_id], of_site)
+                continue
             for village_id, village_area in villages.items():
                 calculate(self.values[village_id], of_village, rates.at(village_area), plan_fields.unit)
             sums = sums_for(of_site, (self.values[v] for v in villages))

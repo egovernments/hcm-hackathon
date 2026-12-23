@@ -11,7 +11,7 @@ from collections.abc import Mapping
 from copy import copy
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -36,7 +36,7 @@ from app.services.history.change_log import record
 from app.services.mapping.sheets import active_sheets, columns_by_sheet, fields_by_letter, plan_profile
 from app.services.microplans.commands import change_status, lock_microplan
 from app.services.planning.fields import PlanFields
-from app.services.planning.issues import check_numbers, check_tree, report_lost_numbers
+from app.services.planning.issues import check_numbers, check_tree, report_lost_changes, report_lost_numbers
 from app.services.planning.rates import RateBook, add_missing_rates, rate_rows
 from app.services.planning.store import Numbers, load_values, one_of, save_changes, write_rows
 from app.services.planning.tree import FileCell, FileRow, Match, MatchKey, Place, Tree, build_tree
@@ -63,7 +63,8 @@ def build_plan(session: Session, microplan_id: str, actor: Actor) -> None:
         known=known,
     )
     gone = [p for p in known if p.id not in tree.places]
-    lost = _lost_numbers(session, plan.id, gone, before)
+    # What was set for a place the user added is reported with that place.
+    lost = _lost_numbers(session, plan.id, [p for p in gone if not p.added_by], before)
 
     _save_places(session, plan.id, tree)
     numbers = _facts(tree, before, fields)
@@ -83,12 +84,14 @@ def build_plan(session: Session, microplan_id: str, actor: Actor) -> None:
             "places": dict(Counter(p.level.value for p in tree.places.values())),
             "places_removed": len(gone),
             "user_numbers_lost": len(lost),
+            "user_changes_lost": len(tree.lost_places) + len(tree.lost_moves),
             "requested_by": actor.id,
         },
     )
     check_tree(session, plan.id, tree)
     check_numbers(session, plan.id, fields, rates)
     report_lost_numbers(session, plan.id, lost)
+    report_lost_changes(session, plan.id, _lost_changes(tree, known, before))
     change_status(session, plan.id, MicroplanStatus.ISSUE_REVIEW, Actor.system())
 
 
@@ -136,12 +139,21 @@ def _known_places(session: Session, microplan_id: str) -> list[Place]:
             Location.boundary_code,
             Location.boundary_match_id,
             Location.sheet_row_id,
+            Location.added_by,
+            Location.moved_by,
+            func.ST_Y(Location.point),
+            func.ST_X(Location.point),
         )
         .outerjoin(SheetRow, Location.sheet_row_id == SheetRow.id)
         .where(Location.microplan_id == microplan_id)
         .order_by(SheetRow.file_sheet_id, SheetRow.row_number, Location.id)
     )
-    return [Place(*row) for row in session.execute(stmt)]
+    return [
+        Place(
+            *row[:8], point=None if row[10] is None else (row[10], row[11]), added_by=row[8], moved_by=row[9]
+        )
+        for row in session.execute(stmt)
+    ]
 
 
 # ---------------------------------------------------------------- the numbers
@@ -162,13 +174,14 @@ def _facts(tree: Tree, before: Mapping[str, Values], fields: PlanFields) -> Numb
             for n, v in before.get(place.id, {}).items()
             if v.user_value is not None or v.updated_by
         }
-        _set_facts(values, tree.cells.get(place.id, {}), place.level, fields)
+        set_facts(values, tree.cells.get(place.id, {}), place.level, fields)
     return numbers
 
 
-def _set_facts(
+def set_facts(
     values: Values, cells: Mapping[str, FileCell], level: LocationLevel, fields: PlanFields
 ) -> None:
+    """The values of a place that are not calculated: from its cells, else the defaults of the template."""
     calculated = {f.output for f in fields.formulas(level)}
     for name, column in fields.from_file(level).items():
         cell = cells.get(name)
@@ -218,6 +231,27 @@ def _lost_numbers(
     return lost
 
 
+def _lost_changes(tree: Tree, known: list[Place], before: Mapping[str, Values]) -> list[dict[str, Any]]:
+    names: dict[str | None, str] = {}
+    names.update((p.id, p.name) for p in known)
+    added = [
+        {
+            "change": "added",
+            "level": p.level.value,
+            "place": p.name,
+            "health_area": names.get(p.parent_id),
+            "site": names.get(p.served_by_id),
+            "values": {v.field: v.final_value for v in before.get(p.id, {}).values() if v.updated_by},
+        }
+        for p in tree.lost_places
+    ]
+    moved = [
+        {"change": "moved", "location_id": p.id, "place": p.name, "site": names.get(p.served_by_id)}
+        for p in tree.lost_moves
+    ]
+    return added + moved
+
+
 # ---------------------------------------------------------------- write
 _LEVELS = (LocationLevel.DISTRICT, LocationLevel.HEALTH_AREA, LocationLevel.SITE, LocationLevel.SETTLEMENT)
 
@@ -237,6 +271,8 @@ def _save_places(session: Session, microplan_id: str, tree: Tree) -> None:
                 "sheet_row_id",
                 "point",
                 "point_source",
+                "added_by",
+                "moved_by",
             )
         },
     )
@@ -258,7 +294,9 @@ def _place_row(microplan_id: str, place: Place) -> dict[str, Any]:
         "boundary_match_id": place.boundary_match_id,
         "sheet_row_id": place.sheet_row_id,
         "point": f"SRID=4326;POINT({place.point[1]} {place.point[0]})" if place.point else None,
-        "point_source": PointSource.FILE if place.point else None,
+        "point_source": (PointSource.USER if place.added_by else PointSource.FILE) if place.point else None,
+        "added_by": place.added_by,
+        "moved_by": place.moved_by,
     }
 
 

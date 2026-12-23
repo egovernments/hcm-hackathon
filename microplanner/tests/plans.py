@@ -83,6 +83,46 @@ class Plan:
     def choose(self, name: str, field: str, slot: str) -> Json:
         return dict(self._ok(self.patch(name, field, choose=slot)))
 
+    # -------------------------------------------------------- places
+    def post_village(self, name: str, area: str, site: str, population: Any, /, **more: Any) -> Any:
+        body = {
+            "name": name,
+            "health_area_id": self.place(area)["id"],
+            "served_by_id": self.place(site)["id"],
+            "population": population,
+            "reason": "test",
+        }
+        return self.client.post(f"{self.url}/plan/settlements", json=body | more, headers=ME)
+
+    def add_village(self, name: str, area: str, site: str, population: int, **more: Any) -> Json:
+        response = self.post_village(name, area, site, population, **more)
+        assert response.status_code == 201, response.text
+        return dict(response.json())
+
+    def post_site(self, name: str, area: str, **more: Any) -> Any:
+        body = {"name": name, "health_area_id": self.place(area)["id"], "reason": "test"}
+        return self.client.post(f"{self.url}/plan/sites", json=body | more, headers=ME)
+
+    def add_site(self, name: str, area: str, **more: Any) -> Json:
+        response = self.post_site(name, area, **more)
+        assert response.status_code == 201, response.text
+        return dict(response.json())
+
+    def patch_site_of(self, name: str, site: str, reason: str = "test") -> Any:
+        url = f"{self.url}/plan/locations/{self.place(name)['id']}"
+        body = {"served_by_id": self.place(site)["id"], "reason": reason}
+        return self.client.patch(url, json=body, headers=ME)
+
+    def move(self, name: str, site: str, reason: str = "test") -> Json:
+        return dict(self._ok(self.patch_site_of(name, site, reason)))
+
+    def remove(self, name: str, reason: str | None = "test") -> Any:
+        url = f"{self.url}/plan/locations/{self.place(name)['id']}"
+        return self.client.delete(url, params={"reason": reason} if reason else None, headers=ME)
+
+    def names(self, **params: Any) -> list[str]:
+        return [p["name"] for p in self.places(limit=500, **params)]
+
     # -------------------------------------------------------- rates and issues
     def rates(self) -> dict[tuple[str, str | None], Json]:
         """By key and health area; None: the whole plan."""

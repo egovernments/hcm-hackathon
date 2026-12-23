@@ -1,5 +1,7 @@
 """What a user can change in a built plan: numbers and rates (docs/database.md, Ch 8.7 and 9.5).
 
+Adding and moving places is in :mod:`.places`.
+
 Each command is one transaction: write the change, recalculate what depends on it, log both, run the
 checks again. File values are never touched.
 """
@@ -59,7 +61,7 @@ def set_override(
     issue_id: str | None = None,
 ) -> None:
     """The user's own number. It wins until they choose another version."""
-    reason = _need_reason(reason)
+    reason = need_reason(reason)
 
     def change(place: Location, fields: PlanFields, number: PlanValue) -> None:
         checked = fields.check_value(place.level, field, value)
@@ -89,7 +91,7 @@ def choose_value(
     reason: str,
 ) -> None:
     """Which version counts: the file's, the calculated or the user's own."""
-    reason = _need_reason(reason)
+    reason = need_reason(reason)
 
     def change(_: Location, __: PlanFields, number: PlanValue) -> None:
         if number.slot(slot) is None:
@@ -111,7 +113,7 @@ def choose_value(
     )
 
 
-def _need_reason(reason: str) -> str:
+def need_reason(reason: str) -> str:
     """Whoever reviews the plan must be able to see why a number is not the calculated one."""
     text = " ".join(reason.split())
     if not text:
@@ -131,7 +133,7 @@ def _change_number(
     reason: str,
     issue_id: str | None,
 ) -> None:
-    plan = _lock_for_review(session, microplan_id)
+    plan = lock_for_review(session, microplan_id)
     place = get_location(session, plan.id, location_id)
     fields = PlanFields(plan_profile(session, plan))
     fields.check_field(place.level, field)
@@ -159,7 +161,7 @@ def _change_number(
         payload={"chosen": number.chosen},
     )
     others = [c for c in changes if (c.location_id, c.field) != (place.id, field)]
-    _log_recalculated(session, plan.id, others, logged.seq)
+    log_recalculated(session, plan.id, others, logged.seq)
     check_numbers(session, plan.id, fields, rates)
 
 
@@ -217,11 +219,13 @@ def set_assumption(
         old = numbers.snapshot()
         numbers.calculate(fields, rates)
         changes = save_changes(session, plan.id, old, numbers.values)
-        _log_recalculated(session, plan.id, changes, logged.seq)
+        log_recalculated(session, plan.id, changes, logged.seq)
         check_numbers(session, plan.id, fields, rates)
 
 
 def _check_rate(key: str, value: float) -> None:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise InvalidInputError(f"{key} must be a number")
     if not SMALLEST_RATE <= value <= LARGEST:
         raise InvalidInputError(f"{key} must be between {SMALLEST_RATE} and {LARGEST}")
 
@@ -290,16 +294,14 @@ def get_location(session: Session, microplan_id: str, location_id: str) -> Locat
     return place
 
 
-def _lock_for_review(session: Session, microplan_id: str) -> Microplan:
+def lock_for_review(session: Session, microplan_id: str) -> Microplan:
     plan = lock_microplan(session, microplan_id)
     if plan.status is not MicroplanStatus.ISSUE_REVIEW:
-        raise ConflictError(
-            f"numbers can only be changed during issue_review; the plan is {plan.status.value}"
-        )
+        raise ConflictError(f"the plan can only be changed during issue_review; it is {plan.status.value}")
     return plan
 
 
-def _log_recalculated(session: Session, microplan_id: str, changes: list[Change], after_seq: int) -> None:
+def log_recalculated(session: Session, microplan_id: str, changes: list[Change], after_seq: int) -> None:
     if not changes:
         return
     record(

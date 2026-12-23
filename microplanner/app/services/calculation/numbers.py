@@ -112,8 +112,17 @@ def new_value(values: Values, name: str, unit: str | None) -> PlanValue:
     return values.setdefault(name, PlanValue(name, unit))
 
 
+def clear_calculated(values: Values, formulas: Iterable[FormulaDef]) -> None:
+    """A site without villages: ``max(1, ...)`` would still give it a team. What a user set stays."""
+    for formula in formulas:
+        if value := values.get(formula.output):
+            value.set_computed(None, None)
+            if value.final_value is None:
+                del values[formula.output]
+
+
 def sums_for(formulas: Iterable[FormulaDef], villages: Iterable[Values]) -> dict[str, float]:
-    """``sum_population``... over the villages a site serves. A site without villages has 0."""
+    """``sum_population``... over the villages a site serves."""
     wanted = {v.removeprefix(SUM) for f in formulas for v in variables(f.expression) if v.startswith(SUM)}
     totals: dict[str, float] = {SUM + name: 0 for name in wanted}
     for values in villages:

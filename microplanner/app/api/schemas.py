@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt, StrictStr, model_validator
 
@@ -18,6 +18,11 @@ CODE_PATTERN = r"^[A-Za-z0-9_.:-]+$"
 CODE_MAX = 64
 NAME_MAX = 200
 NOTE_MAX = 1000
+Id = Annotated[str, Field(max_length=CODE_MAX, pattern=CODE_PATTERN)]
+Name = Annotated[str, Field(min_length=1, max_length=NAME_MAX)]
+Reason = Annotated[str, Field(min_length=1, max_length=NOTE_MAX)]
+Latitude = Annotated[float, Field(ge=-90, le=90)]
+Longitude = Annotated[float, Field(ge=-180, le=180)]
 
 
 class _FromRow(BaseModel):
@@ -371,6 +376,8 @@ class LocationOut(_FromRow):
     served_by_id: str | None
     site_name: str | None = None
     boundary_code: str | None  # empty: a site, or HCM does not have it
+    added_by: str | None  # the user who added it; empty: from a file
+    moved_by: str | None  # the user who chose its site; empty: the file says so
     latitude: float | None = None
     longitude: float | None = None
     point_source: str | None
@@ -422,6 +429,29 @@ class LocationDetailOut(LocationOut):
             numbers[v.field] = NumberDetailOut.model_validate(v).model_copy(update={"source": source})
         update = cls._joined(detail.row) | {"numbers": numbers}
         return cls.model_validate(detail.row.place).model_copy(update=update)
+
+
+class AddSite(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: Name = Field(examples=["Site Alpha 2"])
+    health_area_id: Id
+    latitude: Latitude | None = None
+    longitude: Longitude | None = None
+    reason: Reason = Field(examples=["Dembe is too far from Site Alpha 1"])
+
+
+class AddSettlement(AddSite):
+    name: Name = Field(examples=["Tikem Sud"])
+    served_by_id: Id
+    population: StrictInt = Field(examples=[470])
+    boundary_code: Id | None = Field(default=None, examples=["TST_B_V3"])  # empty: HCM does not have it
+    reason: Reason = Field(examples=["Covered last campaign, missing in the file"])
+
+
+class MoveSettlement(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    served_by_id: Id
+    reason: Reason = Field(examples=["Closer to this site"])
 
 
 class ChangeValue(BaseModel):
