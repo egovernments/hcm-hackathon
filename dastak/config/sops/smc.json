@@ -51,9 +51,9 @@
         "_note": "Said when the child is known to be well or sick but the fever question was not answered. When neither was answered, the eligibility step's own line is said. Blocking for every child under five who is at home and not refused or referred."
       },
       "outcome": {
-        "spoken": "say if {child} was given today's dose, or why not.",
+        "spoken": "say when {child} has swallowed today's dose, or why {child} can't take it.",
         "draft": true,
-        "_note": "A child under five who is at home, with no dose, refusal or referral said. Blocking. Worded as a question to the worker, not an instruction to dose, so it is safe for a sick child."
+        "_note": "A child under five who is at home, with no dose, refusal or referral said. Blocking. Never said for a child known to be sick or to have fever: their referral line covers them."
       }
     },
     "summary": {
