@@ -1,0 +1,107 @@
+import json
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.main import create_app
+from app.settings import load_settings
+from tests.conftest import TENANT
+
+
+@pytest.fixture
+def client():
+    return TestClient(create_app(load_settings({})))
+
+
+def post(client, path, **body):
+    return client.post(path, json={"tenantId": TENANT, **body})
+
+
+def test_health_says_where_the_data_comes_from(client):
+    assert client.get("/health").json() == {
+        "status": "ok",
+        "dataFrom": "seed",
+        "cachedTrees": 0,
+        "cacheHits": 0,
+        "treeLoads": 0,
+    }
+
+
+def test_footprint_of_a_district(client):
+    response = post(client, "/footprint", subject={"hierarchyType": "HEALTH", "code": "D_EAST"})
+    assert response.status_code == 200
+    body = response.json()
+    assert (body["units"], body["source"], body["subject"]["boundaryType"]) == (
+        6,
+        "shared codes",
+        "DISTRICT",
+    )
+    assert "atoms" not in body
+
+
+def test_compare_three_subjects_from_three_trees(client):
+    subjects = [
+        {"hierarchyType": "HEALTH", "code": "D_EAST", "label": "district"},
+        {"hierarchyType": "LOGISTICS", "code": "HUB_2", "label": "hub"},
+        {"hierarchyType": "SCHOOLS", "code": "C_RIVER", "label": "school"},
+    ]
+    body = post(client, "/compare", subjects=subjects, includeAtoms=True).json()
+    everyone = next(z for z in body["zones"] if len(z["subjects"]) == 3)
+    assert everyone["atoms"] == ["V05"]
+    assert len(body["matrix"]) == 3
+    assert client.get("/health").json()["cachedTrees"] == 3
+
+
+def test_locate_and_translate(client):
+    located = post(client, "/locate", code="V09", hierarchyTypes="all").json()
+    parents = {t["hierarchyType"]: t["path"][-2]["code"] for t in located["trees"]}
+    assert parents == {"HEALTH": "HF_CEDAR", "LOGISTICS": "HUB_3", "SCHOOLS": "C_HILL"}
+    translated = post(
+        client,
+        "/translate",
+        subject={"hierarchyType": "LOGISTICS", "code": "HUB_3"},
+        target={"hierarchyType": "HEALTH", "boundaryType": "HEALTH_FACILITY"},
+    ).json()
+    assert [(u["code"], u["sharedUnits"]) for u in translated["units"]] == [
+        ("HF_DOVE", 3),
+        ("HF_BIRCH", 1),
+        ("HF_CEDAR", 1),
+    ]
+
+
+def test_errors_have_one_shape(client):
+    missing = post(client, "/footprint", subject={"hierarchyType": "HEALTH", "code": "NOPE"})
+    assert missing.status_code == 404
+    assert missing.json()["error"]["code"] == "NOT_FOUND"
+    assert post(client, "/compare", subjects=[]).status_code == 422
+    one = post(client, "/locate", code="V01", hierarchyTypes=["../x"])
+    assert one.status_code == 404
+
+
+def test_trees_with_no_common_codes_are_not_compared(tmp_path):
+    def tree(name, leaf):
+        node = {"code": "TOP", "boundaryType": "TOP", "children": [{"code": leaf, "children": []}]}
+        body = {"TenantBoundary": [{"hierarchyType": name, "boundary": [node]}]}
+        (tmp_path / "t" / f"relationships-{name}.json").write_text(json.dumps(body))
+        return {"hierarchyType": name, "boundaryHierarchy": []}
+
+    (tmp_path / "t").mkdir()
+    definitions = {"BoundaryHierarchy": [tree("ONE", "A1"), tree("TWO", "B1")]}
+    (tmp_path / "t" / "definitions.json").write_text(json.dumps(definitions))
+    client = TestClient(create_app(load_settings({"SEED_DIR": str(tmp_path)})))
+    subjects = [{"hierarchyType": "ONE", "code": "TOP"}, {"hierarchyType": "TWO", "code": "TOP"}]
+    body = client.post("/compare", json={"tenantId": "t", "subjects": subjects}).json()
+    assert body["comparable"] is False
+    assert "share no leaf codes" in body["reason"]
+    assert (body["zones"], body["matrix"]) == ([], [])
+    assert body["trees"][0]["commonWith"][0]["sharedLeaves"] == 0
+    target = {"hierarchyType": "TWO", "boundaryType": "TOP"}
+    request = {"tenantId": "t", "subject": subjects[0], "target": target}
+    assert client.post("/translate", json=request).json()["comparable"] is False
+
+
+def test_live_mode_asks_for_a_token_before_calling_hcm():
+    client = TestClient(create_app(load_settings({"HCM_URL": "https://<hcm-host>"})))
+    response = post(client, "/locate", code="V01", hierarchyTypes=["HEALTH"])
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "NOT_SIGNED_IN"
