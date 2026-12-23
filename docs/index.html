@@ -130,6 +130,24 @@ ul,ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:
 .lb.bronze .bars .max i{background:var(--maxed-bronze)}
 .bars em{display:block;font-size:8px;font-style:normal;opacity:.7;margin-top:3px;
  text-align:center;text-transform:uppercase;letter-spacing:.01em}
+/* The team name is the way into the work. Judges open the board with no
+   route to the code; this is that route. Underlined rather than coloured,
+   because the rows sit on four grounds across two themes. */
+.lb .tl{color:inherit;text-decoration:underline;text-underline-offset:2px;
+ text-decoration-thickness:1.5px;text-decoration-color:color-mix(in srgb,currentColor 45%,transparent)}
+.lb .tl:hover{text-decoration-color:currentColor}
+/* The use case each team claimed. Shown even when unclaimed -- seven of nine
+   teams have not picked one, and a blank space would read as "not needed". */
+.lb .uc{font-family:var(--mono);font-size:10px;font-weight:700;margin-left:7px;
+ border:1.5px solid currentColor;border-radius:5px;padding:0 5px;opacity:.75;
+ white-space:nowrap;vertical-align:middle}
+.lb .uc.none{border-style:dashed;opacity:.5}
+/* Scale, not score. It rides on the name line, where there is room: as its
+   own column it squeezed the next-step line until that truncated mid-sentence
+   and dropped the points it was worth. Mono and dimmed so it never reads as
+   one of the seven rubric bars beside it. */
+.lb .stat{font-family:var(--mono);font-size:10.5px;font-weight:700;opacity:.62;
+ margin-left:8px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .lb .flag{font-size:11px;font-weight:800;color:var(--hot);white-space:nowrap}
 /* A dark red vanished on the inverted rows: 1.06:1 on the new silver and
    2.29:1 on the lead. It was already unreadable on the old silver at
@@ -225,6 +243,13 @@ body.tv .lb.podium{border-width:calc(.3*var(--u))}
    they only competed with the nine team rows for a fixed height and every
    row lost its next-step line to the clip. They stay in the browser view. */
 body.tv .lb.shared{display:none}
+/* Nobody clicks a television, and the row height is already spoken for: all
+   nine teams have to fit one screen with nothing scrolling. The counts and
+   the link stay in the browser view, where judges actually read them. */
+body.tv .lb .stat{display:none}
+body.tv .lb .tl{text-decoration:none}
+body.tv .lb .uc{font-size:calc(.85*var(--u));border-width:calc(.11*var(--u));
+ border-radius:calc(.28*var(--u));padding:0 calc(.35*var(--u));margin-left:calc(.5*var(--u))}
 body.tv .bars{gap:calc(.4*var(--u));margin-right:calc(.9*var(--u))}
 body.tv .bars div{width:calc(3.4*var(--u))}
 body.tv .bars span,body.tv .bars i{height:calc(.5*var(--u))}
@@ -487,11 +512,18 @@ function renderBoard(){
   // row shows what is specific to that team.
   const freq = {};
   ranked.forEach(t => (t.next||[]).forEach(n => freq[n.do] = (freq[n.do]||0)+1));
+  // A majority, not unanimity. Requiring every team meant the lift never
+  // fired: "keep committing" sat on six of nine rows and the column that is
+  // supposed to say what THIS team should do next showed one sentence six
+  // times. Teams whose only remaining gap is the shared one still show it,
+  // because for them it is the specific advice.
   const shared = Object.entries(freq)
-                       .filter(([,c]) => ranked.length > 1 && c === ranked.length)
+                       .filter(([,c]) => ranked.length > 2 && c > ranked.length / 2)
                        .map(([d]) => d);
   const sharedSet = new Set(shared);
   const rubric = rubricOf(scores);
+  const repo = `https://github.com/${scores.repo}`;
+  const base = scores.base || "main";
 
   const rows = ranked.map(t => {
     const bars = rubric.map(({key:k, label}) => {
@@ -513,7 +545,25 @@ function renderBoard(){
         return `<i class="mv" title="${esc(`was #${t.was_rank} ${since}`)}">` +
                `${d > 0 ? "\u25b2" : "\u25bc"}${Math.abs(d)}</i>`;
       })()}</span>${logoOf(t.slug)}
-      <span class="nmwrap"><span class="nm">${esc(t.name)}</span>${
+      <span class="nmwrap"><span class="nm">${
+        `<a class="tl" href="${repo}/compare/${esc(base)}...${esc(t.slug)}"
+            title="${esc(`Open ${t.name}'s work: every commit and file on their branch`)}"
+           >${esc(t.name)}</a>`}${(() => {
+        // Shown for everyone, including the seven teams who have not claimed
+        // one. A blank would read as "no use case needed"; judges are about
+        // to ask every team which problem it solved.
+        const u = t.usecase;
+        return u
+          ? `<span class="uc" title="${esc(t.usecase_name || "")}">UC ${esc(u)}</span>`
+          : `<span class="uc none" title="No use case claimed — add one to your entry in hackathon/teams.yml">UC &mdash;</span>`;
+      })()}${(() => {
+        const a = t.stats.added;
+        return `<span class="stat" title="${esc(
+          `${t.stats.commits} commits, ${t.stats.files} files and `
+          + `${a.toLocaleString()} added lines on this branch. Scale, not `
+          + `score — none of these three are in the rubric.`)}"
+          >${t.stats.commits} commits &middot; ${a >= 1000 ? Math.round(a/1000)+"k" : a} lines</span>`;
+      })()}</span>${
         (() => {
           const n = (t.next||[]).find(x => !sharedSet.has(x.do)) || (t.next||[])[0];
           return n ? `<span class="next">↑ ${esc(n.do)} <b>+${n.worth}</b></span>` : "";

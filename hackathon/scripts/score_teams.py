@@ -549,10 +549,16 @@ def score_team(slug, name, usecase):
 def main():
     import yaml          # only main() needs it; see selfcheck.py
     teams = yaml.safe_load((HACK / "teams.yml").read_text())
+    # The board shows which use case a team claimed, and judges need its name
+    # rather than its id. Carrying the name here keeps the dashboard from
+    # holding a second copy of usecases.yml that would drift from this one.
+    cases = {u["id"]: u["name"]
+             for u in yaml.safe_load((HACK / "usecases.yml").read_text())}
     out = []
     for t in teams:
         r = score_team(t["slug"], t["name"], t.get("usecase"))
         if r:
+            r["usecase_name"] = cases.get(r.get("usecase"))
             out.append(r)
             print(f"  {t['name']:<20} "
                   f"{('#' + str(r['total'])) if r['ranked'] else 'unranked':>9}  "
