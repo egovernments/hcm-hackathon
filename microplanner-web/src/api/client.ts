@@ -34,8 +34,10 @@ import type {
   UploadedFile,
 } from "./types";
 
-const BASE = "/api";
-const USER_ID: string = import.meta.env.VITE_USER_ID ?? "u_demo";
+import { config } from "../config";
+
+const BASE = "/api"; // the dev server and a deployment forward /api to the microplanner API (vite.config.ts)
+const USER_ID = config.userId;
 
 export class ApiError extends Error {
   constructor(
