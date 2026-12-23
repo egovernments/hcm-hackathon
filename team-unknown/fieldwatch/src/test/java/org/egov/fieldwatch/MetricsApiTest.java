@@ -147,7 +147,7 @@ class MetricsApiTest {
 
     @Test
     void aNewRuleVersionKeepsOneRowWithTheNewestTitle() throws Exception {
-        db.sql("INSERT INTO rule_version VALUES (?, 2, '{\"title\":\"New title\",\"severity\":\"medium\"}')").param(RATE).update();
+        db.sql("INSERT INTO rule_version VALUES (?, 99, '{\"title\":\"New title\",\"severity\":\"medium\"}')").param(RATE).update();
         flag(RATE, DAY, "NEW", null, null);
         metrics("").andExpect(jsonPath("$.by_rule.length()").value(1)).andExpect(jsonPath("$.by_rule[0].flags").value(1))
                 .andExpect(jsonPath("$.by_rule[0].title").value("New title")).andExpect(jsonPath("$.by_rule[0].severity").value("medium"));
