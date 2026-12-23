@@ -38,6 +38,7 @@ docker run -p 8080:8080 six-pm-sharp
 | `GET /api/rules/config`, `PUT /api/rules/config/{rule}`, `POST /api/rules/config/reset` | The rule set of the campaign's type; switch a rule off or change a threshold for this campaign; back to the default |
 | `POST /api/days/{day}/check`, `GET /api/days/{day}/alerts` | The hourly check as of an hour, and the alerts it raised for the supervisor |
 | `POST /api/days/{day}/reset` | Start the day again, for repeating a demo. Always allowed on sample data; on real data only with `DEMO_RESET=1` |
+| `/team-plans.html` | One card a team for the next day: target, capacity and the ranked lines the team gets. `?day=N` shows the plan made on Day N. Reads `GET /api/days/N`: `plan.teams`, `plan.published` (with `not_synced`) and `plan.new_data` ([../docs/late-data-and-versions.md](../docs/late-data-and-versions.md)) |
 | `/plan.html`, `GET /api/plan` | The plan before Day 1: each team's people, capacity and stock, the open points with what to do, a suggested day plan and the planned schedule ([../docs/plan-before-day-1.md](../docs/plan-before-day-1.md)) |
 | `POST`, `DELETE /api/campaign/extension` | Add days to the campaign (`{"days", "reason"}`) or take the last extension back. The target stays; what is left is spread over the days left ([../docs/extension-and-handover.md](../docs/extension-and-handover.md)) |
 | `GET /api/days/{day}/notices?to=`, `POST /api/days/{day}/notices/seen` | The notices written when a plan is confirmed: one for the health facility supervisor and one for each team |

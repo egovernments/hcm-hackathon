@@ -21,6 +21,9 @@ Deployed, on real campaign data (counts only), and opened from inside the HCM Co
 - **Evening:** risks ranked by what is at stake, each with a suggested action; the supervisor decides, adds their own recommendations, changes and confirms tomorrow's plan. The plan is checked before it can be confirmed.
 - **Handover:** the district supervisor prepares; the health facility supervisor sees the confirmed plan; a notice is stored for that supervisor and for each team ([docs/extension-and-handover.md](docs/extension-and-handover.md)).
 - **Extension:** days can be added; the target stays and what is left is spread over the days left. Each day's target and result are kept together.
+- **One frame for every page:** a left menu with Day 0 (preparation), each day and the moments of the open day (morning meeting, during the day, end of day, day summary), and one headline that says where the day stands.
+- **Team plans:** one card a team with its target and what it does first, second, third, as a draft and as sent (`team-plans.html`).
+- **Late data:** a plan confirmed without a team's data says so; data that arrives later flags the plan and shows the confirmed version against the new figures. A new version is sent only when the supervisor confirms it ([docs/late-data-and-versions.md](docs/late-data-and-versions.md)).
 - **Rules:** a standard set, a set for each campaign type changed only by a system administrator, and changes for one campaign ([docs/rules-catalogue.md](docs/rules-catalogue.md)).
 - **Not done:** notices are stored and shown, not sent by SMS or push. Nothing is written back to HCM. The phone screens are still a mock.
 
