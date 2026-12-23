@@ -59,8 +59,8 @@ test("a group's line opens its page, with the sample first, and a lone flag link
   expect((await line(/Lone flag/)).getAttribute("href")).toBe("/flags/99");
   expect(screen.queryByText("Can wait")).toBeNull();
   expect(within(await line(/Lone flag/)).queryByText("Group")).toBeNull(); // only real groups are marked
-  expect(within(await line(/Lone flag/)).getByText("Review")).toBeTruthy();
-  expect(within(await line(/^Group Made-up rule/)).getByText("Review (21)")).toBeTruthy();
+  expect(within(await line(/Lone flag/)).getByText("Start review")).toBeTruthy();
+  expect(within(await line(/^Group Made-up rule/)).getByText("Start review (21)")).toBeTruthy();
   fireEvent.click(await line(/^Group Made-up rule/));
   expect(await screen.findByRole("heading", { level: 1, name: "Made-up rule" })).toBeTruthy();
   expect(screen.getByText("Look at these 5 of 21 first")).toBeTruthy();
@@ -106,6 +106,35 @@ test("flags that were left as before are named, with the reason", async () => {
   show("/groups/8");
   fireEvent.click(await screen.findByRole("button", { name: "Start review (2)" }));
   expect(await screen.findByText(/#1: changed while you were looking/)).toBeTruthy();
+});
+
+test("each step counts and sends only the flags that are at it", async () => {
+  S.group.mockResolvedValue({ ...OTHER, allowedActions: ["START_REVIEW", "CONFIRM", "DISMISS"], flags: [flags[0], { ...flags[1], status: "IN_REVIEW" }], sample: [1, 2] });
+  S.decideGroup.mockResolvedValue({ Decided: [1], Skipped: [], TakenOut: [], Case: null });
+  show("/groups/8");
+  const start = await screen.findByRole("button", { name: "Start review (1)" });
+  expect(screen.getByRole("button", { name: "Validate (1)" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Dismiss (2)" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Validate (1)" }));
+  expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Validate 1 flag" })).toBeTruthy();
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+  fireEvent.click(start);
+  await waitFor(() => expect(S.decideGroup.mock.calls[0]?.[0].flags.map((f) => f.id)).toEqual([1]));
+
+  // With the new flag unticked, there is nothing left to start.
+  fireEvent.click((await screen.findAllByRole("checkbox"))[0]);
+  expect((await screen.findByRole("button", { name: "Start review (0)" })).disabled).toBe(true);
+});
+
+test("a group of several workers names the worker of each flag; a group of one worker does not", async () => {
+  S.group.mockImplementation(async (id) => { const g = detail(id); return { ...g, flags: g.flags.map((f, i) => (i ? f : { ...f, workerName: "tester_one" })) }; });
+  show("/groups/7");
+  expect((await screen.findByText("Worker tester_one")).title).toBe("W-1");
+  expect(screen.getByText("Worker W-6")).toBeTruthy(); // no name: the code
+  cleanup();
+  show("/groups/8");
+  await screen.findByText("All 2 flags");
+  expect(screen.queryByText("Worker tester_one")).toBeNull();
 });
 
 test("a failed save keeps what was typed", async () => {

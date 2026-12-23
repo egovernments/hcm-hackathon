@@ -20,10 +20,11 @@
 import { ApiError } from "../services/errors.js";
 import {
   AREAS, AREA_NAMES, CAMPAIGN, DAY, DAY_END, DAY_PLUS_2, DAY_START, DEMO_START, FLAG_SCRIPT, OFFSET_MIN,
-  ROLE_LABEL, RULES, SIGNALS, USERS, at, supervisorOf,
+  ROLE_LABEL, RULES, SIGNALS, USERS, at, supervisorOf, workerName,
 } from "./seed.js";
 import { GROUP_FLAGS } from "./groupFlags.js";
 import { decideGroup, formGroups, searchGroups } from "./groups.js";
+import { dayAdvice, decideLearned, newLearning, searchLearning, startLearning } from "./learning.js";
 import { ACTORS, METRIC_LABELS, ROLES, RULE_INFO } from "../utils/constants.js";
 import { plural } from "../utils/format.js";
 
@@ -154,6 +155,7 @@ function createDb(startAt) {
     flags: new Map([...FLAG_SCRIPT, ...(ENGINE ? [] : GROUP_FLAGS)].map((def) => [def.id, newFlag(def)])),
     groups: new Map(),
     changed: new Map(),
+    learning: newLearning(),
   };
   advanceTo(startAt);
   db.changed.clear();
@@ -530,6 +532,15 @@ function evidence(f) {
       const visited = Math.round(expected * (1 - m / 100));
       return { children_target: target, children_expected: expected, children_visited: visited, round_day: roundDay, uncovered_pct: m };
     }
+    case "one_spot":
+      return {
+        homes_at_the_spot: m, homes_that_day: m + (h % 8), deliveries_at_the_spot: m * 2, first_at: iso(f.eventAt - m * 2 * MIN), last_at: iso(f.eventAt),
+        usual_share_in_block_pct: 22, minutes_between_homes: 2, homes_same_worker_registered_there: 0,
+      };
+    case "age_change":
+      return { changed_to_younger: m - 1, changed_to_older: 1, usual_seconds_from_change_to_dose: 40 + (h % 30), deliveries_today: 40 + (h % 20), first_at: iso(f.eventAt - 2 * HOUR) };
+    case "store_count":
+      return { packs_in_the_records: 240, packs_counted: 240 - m, fewer_than_recorded: true, records_below_zero: false, counts_that_day: 1 };
     case "duplicate_beneficiary":
       return { same_dose_again: m, repeats_of_own_record: m, repeats_of_another_worker: 0, possible_double_registrations: 0, beneficiaries_affected: m };
     default:
@@ -560,7 +571,7 @@ function allowedActions(user, f) {
 function listItem(f, user) {
   const item = {
     id: f.id, tenantId: TENANT, campaignNumber: CAMPAIGN.id, ruleId: f.ruleId, title: f.title, severity: f.severity,
-    status: f.status, level: f.level, workerRef: f.workerRef, areaPath: f.areaPath, eventAt: f.eventAt, ackDueAt: f.ackDue,
+    status: f.status, level: f.level, workerRef: f.workerRef, workerName: workerName(f.workerRef), areaPath: f.areaPath, eventAt: f.eventAt, ackDueAt: f.ackDue,
     rowVersion: f.rowVersion,
   };
   if (ENGINE) return item;
@@ -1014,6 +1025,9 @@ function dismissReasons(flags) {
 // are today's fields in camelCase. Names, supervisors, open counts per rule
 // and dismissal reasons are the full mock's proposals.
 function metrics(user, criteria = {}) {
+  // The engine refuses a field it does not know.
+  const unknown = Object.keys(criteria).filter((k) => !["fromDay", "toDay"].includes(k));
+  if (unknown.length) fail(400, "INVALID_ENTITY", INVALID, { fields: unknown.map((k) => `Metrics.${k}`) });
   const flags = visibleFlags(user).filter((f) => (!criteria.fromDay || f.day >= criteria.fromDay) && (!criteria.toDay || f.day <= criteria.toDay));
   const byRule = [...db.rules.values()].map((store) => {
     const mine = flags.filter((f) => f.ruleId === store.id);
@@ -1086,7 +1100,7 @@ const READY_MADE = {
   FIRST: { text: () => "What should I check first?", show: "FLAGS", what: "Open flags", keep: isOpen },
   OVERDUE: { text: () => "Which flags are overdue?", show: "FLAGS", what: "Open flags", by: "Overdue only", keep: isOverdue },
   SUPERVISORS: { text: () => "Which supervisors below me are falling behind?", show: "SUPERVISORS", what: "Open flags", by: "By supervisor below you", noun: "supervisor", keep: isOpen, key: nextLevel },
-  WORKER: { text: (w) => `What happened with ${w}?`, show: "FLAGS", what: "All flags", keep: (f, w) => f.workerRef === w },
+  WORKER: { text: (w) => `What happened with ${workerName(w) ?? w}?`, show: "FLAGS", what: "All flags", keep: (f, w) => f.workerRef === w },
   PROBLEM: { text: (r) => `Who has the most flags for "${currentOf(r)?.title ?? r}"?`, show: "WORKERS", what: "All flags", by: "By worker", noun: "worker", keep: (f, r) => f.ruleId === r, key: (f) => f.workerRef },
   AREA: { text: (a) => `What is open in ${a}?`, show: "FLAGS", what: "Open flags", keep: (f, a) => isOpen(f) && f.areaPath.startsWith(a) },
   DAYS: { text: () => "How many flags came up each day?", show: "DAYS", what: "All flags", by: "By day", noun: "day", keep: () => true, key: (f) => f.day },
@@ -1128,7 +1142,7 @@ function answerReadyMade(user, asked) {
   const answer = { sentToAi: null, hidden: [], show: q.show, understood: [q.what, q.by].filter(Boolean), flags: [], groups: [], next: [] };
   if (!q.key) {
     const rows = flags.slice(0, 10).map((f) => ({
-      id: f.id, title: f.title, severity: f.severity, status: f.status, level: f.level, workerRef: f.workerRef, areaPath: f.areaPath, day: f.day,
+      id: f.id, title: f.title, severity: f.severity, status: f.status, level: f.level, workerRef: f.workerRef, workerName: workerName(f.workerRef), areaPath: f.areaPath, day: f.day,
       measured: f.measured, threshold: f.threshold, innocentReason: f.innocentReason,
     }));
     const workers = kind === "WORKER" ? [] : [...new Set(rows.map((f) => f.workerRef).filter(Boolean))].slice(0, 3);
@@ -1141,7 +1155,7 @@ function answerReadyMade(user, asked) {
   const total = groups.reduce((n, g) => n + g.flags, 0);
   const text = groups.length ? `${plural(groups.length, q.noun)}, with ${plural(total, "matching flag")}.` : "Nothing matches in your areas.";
   const closer = { WORKERS: "WORKER", AREAS: "AREA" }[q.show];
-  return { ...answer, total: groups.length, text, groups: groups.slice(0, 10), next: closer ? groups.slice(0, 3).map((g) => question(closer, g.name)) : [] };
+  return { ...answer, total: groups.length, text, groups: groups.slice(0, 10).map((g) => ({ ...g, name: workerName(g.name) ?? g.name })), next: closer ? groups.slice(0, 3).map((g) => question(closer, g.name)) : [] };
 }
 
 // ---------------------------------------------------------------- router
@@ -1181,6 +1195,18 @@ call("/flag/v1/_update", (_, __, body) => updateFlag(requireUser(), body));
 if (!ENGINE) {
   call("/case/v1/_search", (_, q, body) => searchGroups(groupContext(requireUser()), body.Case, q));
   call("/case/v1/_update", (_, __, body) => decideGroup(groupContext(requireUser()), body));
+  const manager = () => {
+    const user = requireUser();
+    requireManager(user);
+    return user;
+  };
+  call("/suggestion/v1/_search", () => manager() && searchLearning(db.learning, { campaign: CAMPAIGN.id }));
+  call("/suggestion/v1/_create", () => manager() && startLearning(db.learning, { campaign: CAMPAIGN.id }));
+  call("/suggestion/v1/_update", (_, __, body) => decideLearned(db.learning, body, { fail, userId: manager().userId, now: db.now }));
+  call("/advice/v1/_search", () => {
+    const user = requireUser();
+    return dayAdvice({ day: CAMPAIGN.day, inAreas: (path) => inAreas(user, path) });
+  });
 }
 call("/flag/summary/v1/_search", () => ({ Summary: summary(requireUser()) }));
 call("/flag/activity/v1/_search", (_, __, body) => {

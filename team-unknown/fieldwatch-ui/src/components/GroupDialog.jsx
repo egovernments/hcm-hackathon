@@ -3,7 +3,8 @@
 
 import { useState } from "react";
 import { Button, Choices, Field, Modal, Notice } from "./ui.jsx";
-import { FORMS } from "./TransitionDialog.jsx";
+import { FORMS, withToday } from "./TransitionDialog.jsx";
+import { useCampaignToday } from "../hooks/fieldwatch/index.js";
 import { ACTIONS, NO_PERSONAL_DETAILS, REASON_DETAILS } from "../utils/constants.js";
 import { plural } from "../utils/format.js";
 
@@ -11,9 +12,11 @@ const NOTE_HINT = "Why these are false alarms. Campaign managers read this when 
 
 const fieldsOf = (action) => FORMS[action].map((f) => (f.name === "comments" ? { ...f, required: true, hint: NOTE_HINT } : f));
 
-export function GroupDialog({ action, count, sampleSize, needsSample, onSave, onClose }) {
+export function GroupDialog({ action, count, sampleSize, needsSample, tz, onSave, onClose }) {
   const form = fieldsOf(action);
-  const [values, setValues] = useState({});
+  const today = useCampaignToday(tz, form.some((f) => f.kind === "date"));
+  const [typedIn, setValues] = useState({});
+  const values = withToday(form, typedIn, today);
   const [checked, setChecked] = useState(false);
   const [errors, setErrors] = useState({});
   const [failed, setFailed] = useState(null);

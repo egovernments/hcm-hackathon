@@ -2,7 +2,7 @@
 // reason beside the rule's words, and never shows a worker's name next to a verdict
 // (guardrails). Steps come only from allowedActions, so workflow rules live in the API.
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { AiTag, Button, Notice, SeverityTag, StatusTag, useToast } from "./ui.jsx";
@@ -91,18 +91,32 @@ function Recorded({ flag }) {
  * The one thing to do now, or why there is none. Start review asks for nothing,
  * so it saves at once; the other buttons open a dialog with the fields of that
  * step. Buttons come only from allowedActions.
+ *
+ * With autoStart, a new flag the user may review starts by itself, once: the first
+ * time autoStart is true decides. A flag that escalates to the user later, while
+ * the page is open, waits for the button. So does one that could not start.
  */
-export function NextStep({ flag, tz, now }) {
+export function NextStep({ flag, tz, now, autoStart = false }) {
   const [open, setOpen] = useState(null); // the action whose dialog is open
   const heading = useRef(null);
   const toast = useToast();
   const start = useTransition(flag.id);
-  const startReview = () => start.mutate({ flag, workflow: { action: "START_REVIEW" } }, {
+  const startReview = (byItself) => start.mutate({ flag, workflow: { action: "START_REVIEW" } }, {
     onSuccess: () => {
       toast(`Review started on flag #${flag.id}. The start-review timer has stopped.`, "success");
-      heading.current?.focus(); // the button is gone; the heading now names the next step
+      if (!byItself) heading.current?.focus(); // the button is gone; the heading now names the next step
     },
   });
+  const decided = useRef(false);
+  useEffect(() => {
+    if (!autoStart || decided.current) return undefined;
+    // A timer, so that React's development double run of effects sends one request.
+    const timer = setTimeout(() => {
+      decided.current = true;
+      if (flag.status === "NEW" && flag.allowedActions?.includes("START_REVIEW")) startReview(true);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [autoStart]);
   const startError = start.error && (isCode(start.error, "MISMATCHED_ROW_VERSION") ? "Someone else changed this flag first. It has been reloaded: check it, then go on."
     : start.error instanceof ApiError ? start.error.message : "Could not start the review. Check your connection and try again.");
 
@@ -129,13 +143,13 @@ export function NextStep({ flag, tz, now }) {
         <div className="fw-next-foot">
           {actions.map((a) => (
             <Button key={a} variation={a === action ? "primary" : "secondary"} label={a === "START_REVIEW" && start.isPending ? "Starting…" : ACTIONS[a].label}
-              onClick={a === "START_REVIEW" ? startReview : () => setOpen(a)} disabled={start.isPending} />
+              onClick={a === "START_REVIEW" ? () => startReview(false) : () => setOpen(a)} disabled={start.isPending} />
           ))}
         </div>
       )}
       <Recorded flag={flag} />
       {/* On the body: the card sits in a sticky column, which would keep the dialog under the page header. */}
-      {open && createPortal(<TransitionDialog flag={flag} action={open} onClose={() => setOpen(null)} />, document.body)}
+      {open && createPortal(<TransitionDialog flag={flag} action={open} tz={tz} onClose={() => setOpen(null)} />, document.body)}
     </div>
   );
 }

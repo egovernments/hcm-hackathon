@@ -1,12 +1,13 @@
 // Data hooks over FieldWatchService. Query keys are shared so a change from
 // one screen (or a live event) refreshes every view that shows it.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { hashKey, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FieldWatchService as S } from "../../services/fieldwatch/FieldWatchService.js";
 import { openStream } from "../../services/fieldwatch/stream.js";
 import { CHANGED_CODES, isCode, isStatus, notBuilt } from "../../services/errors.js";
 import { USE_MOCK, apiBase } from "../../services/http.js";
+import { areaShort, isoDay } from "../../utils/format.js";
 
 export const keys = {
   me: ["me"],
@@ -32,6 +33,7 @@ export const keys = {
 };
 
 /**
+ * React Query hands a queryFn its own context, so a call that takes arguments is wrapped: () => S.metrics().
  * Calls the engine may not have built yet resolve to null instead of failing,
  * so a screen can say "not built yet" and carry on (see notBuilt).
  */
@@ -114,16 +116,39 @@ export function useLogout() {
 
 // ------------------------------------------------------------------ flags
 
+/** These flags with everything the engine knows. Give `rowVersion` too when it is known, so a changed flag is read again. */
+export const useFlagsInFull = (flags) => useQuery({
+  queryKey: ["flags-in-full", flags.map((f) => [f.id, f.rowVersion])],
+  queryFn: () => S.flagsInFull(flags.map((f) => f.id)),
+  enabled: flags.length > 0,
+  staleTime: 60_000,
+});
+
 /**
  * One page of the list. `filters` are Flag search criteria (see FieldWatchService.flags).
  * While another page loads the old one stays; the rows of another filter never do.
  */
 export function useFlagList(filters, offset = 0) {
-  return useQuery({
+  const list = useQuery({
     queryKey: [...keys.flags(filters), offset],
     queryFn: () => S.flags(filters, offset),
     placeholderData: (old, oldQuery) => (hashKey(oldQuery?.queryKey.slice(0, -1) ?? []) === hashKey(keys.flags(filters)) ? old : undefined),
   });
+  // The engine's list has no numbers and no closing deadline. A search by id has them, so ask once for the page.
+  const bare = (list.data?.Flags || []).filter((f) => f.measured == null);
+  const full = useFlagsInFull(bare);
+  const data = useMemo(() => {
+    if (!list.data || !full.data || !bare.length) return list.data;
+    const byId = new Map(full.data.map((f) => [f.id, f]));
+    return {
+      ...list.data,
+      Flags: list.data.Flags.map((f) => {
+        const { measured, threshold, closeDueAt } = byId.get(f.id) || {};
+        return measured == null ? f : { ...f, measured, threshold, closeDueAt };
+      }),
+    };
+  }, [list.data, full.data]);
+  return { ...list, data };
 }
 
 export const useFlag = (id) => useQuery({ queryKey: keys.flag(id), queryFn: () => S.flag(id), enabled: id != null });
@@ -146,7 +171,20 @@ export function useGroupDecision() {
     },
   });
 }
-export const useSummary = () => useQuery({ queryKey: keys.summary, queryFn: S.summary });
+export const useSummary = () => useQuery({ queryKey: keys.summary, queryFn: () => S.summary() });
+
+/** What to call the user's own areas and those with open flags: { path: name }, or the last part of the path when it has no name. */
+export function useAreaNames() {
+  const me = useQueryClient().getQueryData(keys.me);
+  const areas = useSummary().data?.areas;
+  return useMemo(() => Object.fromEntries([...(me?.areas || []), ...(areas || [])]
+    .map((a) => [a.areaPath, a.name || areaShort(a.areaPath)])), [me, areas]);
+}
+/** The name of an area, or the last part of its path when no name is known. */
+export function useAreaName() {
+  const names = useAreaNames();
+  return (path) => names[path] || areaShort(path);
+}
 export const useAreas = () => useQuery({ queryKey: keys.areas, queryFn: optional(S.areas), staleTime: Infinity });
 
 /** The flag changed under the user (or moved past them): reload it. */
@@ -197,6 +235,18 @@ export function useReplayControl() {
 
 /** Campaign "now" in epoch ms, from the replay clock (full mock only). */
 export const useCampaignNow = () => useReplay().data?.now || null;
+
+/**
+ * Today in the campaign (YYYY-MM-DD), whose clock may differ from the real one: by the replay, or else by the
+ * time on the engine's metrics. The real date when neither says; "" until it is known, or while not `enabled`.
+ */
+export function useCampaignToday(tz, enabled = true) {
+  const now = useCampaignNow();
+  const metrics = useQuery({ queryKey: keys.metrics, queryFn: optional(() => S.metrics()), ...missingStays, enabled: enabled && !now });
+  if (!enabled) return "";
+  const at = now || metrics.data?.asOf || (metrics.isPending ? null : Date.now());
+  return at ? isoDay(at, tz) : "";
+}
 
 /**
  * Listen to the flag stream (POST /fieldwatch/flag/v1/_stream) while signed in. Flag events refresh the views
@@ -309,5 +359,5 @@ export const useAnswer = () => useMutation({ mutationFn: (question) => S.answer(
 
 // ------------------------------------------------------------- scoreboard
 
-export const useMetrics = () => useQuery({ queryKey: keys.metrics, queryFn: optional(S.metrics), ...missingStays });
+export const useMetrics = () => useQuery({ queryKey: keys.metrics, queryFn: optional(() => S.metrics()), ...missingStays });
 export const useBrief = () => useQuery({ queryKey: keys.brief, queryFn: optional(() => S.brief()), ...missingStays });

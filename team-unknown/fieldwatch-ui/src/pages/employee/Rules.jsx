@@ -14,7 +14,7 @@ import {
   isMissing, useCreateRule, useDecideRule, useDraftRule, useMetrics, usePreviewRule, useRuleDrafts, useRuleVersions, useRules, useSignals,
 } from "../../hooks/fieldwatch/index.js";
 import { CHECKS, METRIC_LABELS, OPS, PARAM_LABELS, REASONS, RULE_INFO, RULE_STATUS, SEVERITY } from "../../utils/constants.js";
-import { conditionText, formatDateTime, formatPct, paramList, paramValue, plural, ruleChanges, ruleSentence } from "../../utils/format.js";
+import { conditionText, formatDateTime, formatPct, paramList, paramValue, plural, ruleChanges, ruleSentence, sameCondition, subjectText } from "../../utils/format.js";
 import { FIELD_CODES, isCode } from "../../services/errors.js";
 import { MOCK_PROFILE } from "../../services/http.js";
 
@@ -70,7 +70,7 @@ function RuleEditor({ rule, signal, preset, unitOf, onDone }) {
   const previewer = usePreviewRule();
   const start = preset || rule;
   const [params, setParams] = useState(() => ({ ...rule.params, ...(start.params || {}) }));
-  const [limits, setLimits] = useState(() => rule.when.map((c) => start.when?.find((x) => x.metric === c.metric)?.limit ?? c.limit));
+  const [limits, setLimits] = useState(() => rule.when.map((c) => start.when?.find((x) => sameCondition(x, c))?.limit ?? c.limit));
   const [severity, setSeverity] = useState(start.severity || rule.severity);
   const [reason, setReason] = useState(preset?.reason || "");
   const [errors, setErrors] = useState({});
@@ -172,8 +172,8 @@ function RuleEditor({ rule, signal, preset, unitOf, onDone }) {
           const unit = unitOf(c.metric);
           return (
             <Field
-              key={`when-${c.metric}`}
-              label={`${METRIC_LABELS[c.metric] || c.metric}, ${OPS[c.op] || c.op}`}
+              key={`when-${c.metric}-${c.subject || ""}`}
+              label={`${METRIC_LABELS[c.metric] || c.metric}${subjectText(c)}, ${OPS[c.op] || c.op}`}
               hint={`${spec?.min ?? "–"} to ${spec?.max ?? "–"}${unit ? ` ${unit}` : ""}, now ${c.limit}`}
               error={errors[`when[${i}].limit`]}
             >

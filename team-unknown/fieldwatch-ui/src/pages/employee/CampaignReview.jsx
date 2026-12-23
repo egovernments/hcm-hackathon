@@ -8,7 +8,7 @@
 import { Link } from "react-router-dom";
 import { AiTag, Button, Card, ErrorState, Loader, Notice, SeverityTag } from "../../components/ui.jsx";
 import { useSession } from "../../components/Shell.jsx";
-import { isMissing, useAreas, useMetrics, useReplay, useRuleDrafts, useRules, useSignals } from "../../hooks/fieldwatch/index.js";
+import { isMissing, useAreas, useMetrics, useReplay, useRuleDrafts, useRules, useSignals, useSummary } from "../../hooks/fieldwatch/index.js";
 import { RULE_INFO } from "../../utils/constants.js";
 import { formatDateTime, formatDuration, formatPct, plural, ruleChanges } from "../../utils/format.js";
 import {
@@ -234,8 +234,8 @@ function NextRound({ rows, nameOf, asOf }) {
     <Card aria-labelledby="cr-next-h">
       <Head id="cr-next-h" title="Areas to follow up next round" onCsv={list.length ? csv : null} />
       <p className="fw-small fw-muted">
-        Most confirmed problems first, then flags still open, coverage gaps and escalations. Coverage gaps are open “part of the area may
-        not have been reached” flags, so they are also counted as still open.
+        Most confirmed problems first, then flags still open, coverage gaps and escalations. Coverage gaps are open “families in this
+        area may have been missed” flags, so they are also counted as still open.
       </p>
       {list.length === 0 ? (
         <p className="fw-muted fw-small">No area has anything to follow up.</p>
@@ -301,6 +301,7 @@ function Report() {
   const drafts = useRuleDrafts();
   const signals = useSignals();
   const areas = useAreas();
+  const summary = useSummary();
   const replay = useReplay();
   const { data, isLoading, error, refetch } = metrics;
   if (isLoading) return <Loader label="Loading the campaign review" />;
@@ -318,7 +319,7 @@ function Report() {
   const mine = me.areas.map((a) => a.areaPath);
   const byArea = data.byArea || [];
   const byRule = data.byRule || [];
-  const nameOf = areaNamer({ mine: me.areas, rows: byArea, features: areas.data?.features || [] });
+  const nameOf = areaNamer({ mine: [...(summary.data?.areas || []), ...me.areas], rows: byArea, features: areas.data?.features || [] });
   const groups = byGroup(byArea, mine).sort((a, b) => nameOf(a.areaPath).localeCompare(nameOf(b.areaPath)));
   const haveReasons = byRule.some((r) => r.dismissReasons);
   const units = Object.fromEntries((signals.data || []).flatMap((s) => (s.metrics || []).map((m) => [m.name, m.unit])));

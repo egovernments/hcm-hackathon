@@ -22,7 +22,7 @@ import { DISMISS_RULES, dismissFacts } from "../../src/services/dismissFacts.js"
 const text = (v, max = 120) => (typeof v === "string" ? v.trim().slice(0, max) : null);
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const oneOf = (v, list) => (list.includes(v) ? v : null);
-const noWorker = (s) => (s ? s.replace(/\bW-[0-9A-F]{6,32}\b/gi, "the worker") : s);
+const noWorker = (s) => (s ? s.replace(/\b(?:W-[0-9A-F]{6,32}|distributor_\d+)\b/gi, "the worker") : s);
 /** Typed text without worker codes, emails and phone-like numbers (8 digits or more; dates stay). */
 const noContacts = (s) =>
   noWorker(s)

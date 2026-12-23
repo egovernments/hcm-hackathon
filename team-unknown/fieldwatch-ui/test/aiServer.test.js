@@ -96,7 +96,7 @@ test("dismiss suggestions: no user data reaches Claude, whatever the browser sen
   const ai = fieldwatchAi(KEY, { client });
   const flag = {
     id: 987654, tenantId: "TENANT-X", ruleId: "R-LOAD-01", severity: "high", measured: 18.5, threshold: 5,
-    title: "SECRET title", explanation: "SECRET W-00000000AB", innocentReason: "SECRET", workerRef: "W-00000000AB", areaPath: "SECRET/a1/", areaName: "SECRET ward",
+    title: "SECRET title", explanation: "SECRET W-00000000AB", innocentReason: "SECRET", workerRef: "W-00000000AB", workerName: "SECRET distributor", areaPath: "SECRET/a1/", areaName: "SECRET ward",
     eventAt: 1781230000000, context: { finding: "SECRET Asha" }, trail: [{ actorLabel: "SECRET Asha", comments: "SECRET" }],
     evidence: { given_out: 242, never_issued: false, product: "SECRET-P", last_given_at: "2026-06-12T04:28:00Z", received_accepted: "SECRET Asha", latitude: 17.123456, beneficiary_name: "SECRET Asha" },
   };
@@ -113,6 +113,6 @@ test("dismiss suggestions: no user data reaches Claude, whatever the browser sen
 });
 
 test("phone numbers, emails and worker codes are taken out of a typed comment", () => {
-  const sent = FEATURES.comment.input({ action: "DISMISS", comments: [{ field: "note", text: "Called +91 98765 43210 and a.b@c.org about W-00000000AB on 2026-06-12: 28 visits, 20 allowed." }] });
-  expect(sent.comments[0].text).toBe("Called [number removed] and [email removed] about the worker on 2026-06-12: 28 visits, 20 allowed.");
+  const sent = FEATURES.comment.input({ action: "DISMISS", comments: [{ field: "note", text: "Called +91 98765 43210 and a.b@c.org about W-00000000AB, distributor_07, on 2026-06-12: 28 visits, 20 allowed." }] });
+  expect(sent.comments[0].text).toBe("Called [number removed] and [email removed] about the worker, the worker, on 2026-06-12: 28 visits, 20 allowed.");
 });

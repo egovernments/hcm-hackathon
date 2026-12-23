@@ -31,11 +31,12 @@ test("shows the answer, what the AI read and which words were left out", async (
   S.answer.mockResolvedValue(ANSWER);
   show();
   fireEvent.click(await screen.findByRole("button", { name: "Ask FieldWatch" }));
-  const ready = screen.getByText("Ready-made questions").closest("details");
-  expect(ready.open).toBe(true);
+  // The questions start in the panel; once a talk has begun they are folded above the field.
+  expect(screen.getByRole("button", { name: INFO.Questions[0].text })).toBeTruthy();
+  expect(screen.queryByText("Ready-made questions")).toBeNull();
   type("Flags of W-TEST and Asha");
   expect(await screen.findByText("1 worker, with 3 matching flags.")).toBeTruthy();
-  expect(ready.open).toBe(false);
+  expect(screen.getByText("Ready-made questions").closest("details").open).toBe(false);
   expect(S.answer).toHaveBeenCalledWith({ text: "Flags of W-TEST and Asha" });
   expect(screen.getByText("Flags of {WORKER} and {HIDDEN}")).toBeTruthy();
   expect(screen.getByText(/^Asha:/)).toBeTruthy();
@@ -43,7 +44,8 @@ test("shows the answer, what the AI read and which words were left out", async (
   await vi.waitFor(() => expect(S.answer).toHaveBeenLastCalledWith({ text: "only the high ones", earlier: ["Flags of W-TEST and Asha"] }));
   fireEvent.click(screen.getByRole("button", { name: "New topic" }));
   expect(screen.queryByText("1 worker, with 3 matching flags.")).toBeNull();
-  expect(ready.open).toBe(true);
+  expect(screen.queryByText("Ready-made questions")).toBeNull();
+  expect(screen.getByRole("heading", { name: "What would you like to know?" })).toBeTruthy();
   type("Flags of W-TEST and Asha");
   await screen.findByText("1 worker, with 3 matching flags.");
   expect(S.answer).toHaveBeenLastCalledWith({ text: "Flags of W-TEST and Asha" });
