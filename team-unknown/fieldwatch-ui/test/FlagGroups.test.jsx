@@ -12,7 +12,7 @@ import { FieldWatchService as S } from "../src/services/fieldwatch/FieldWatchSer
 import { ApiError } from "../src/services/errors.js";
 
 vi.mock("../src/components/Shell.jsx", () => ({ useSession: () => ({ me: { userId: "sup" }, tz: "Asia/Kolkata" }) }));
-vi.mock("../src/services/fieldwatch/FieldWatchService.js", () => ({ FieldWatchService: { me: vi.fn(async () => ({ userId: "sup" })), groups: vi.fn(), group: vi.fn(), decideGroup: vi.fn() } }));
+vi.mock("../src/services/fieldwatch/FieldWatchService.js", () => ({ FieldWatchService: { me: vi.fn(async () => ({ userId: "sup" })), groups: vi.fn(), group: vi.fn(), decideGroup: vi.fn(), flagsInFull: vi.fn() } }));
 let aiOn = false;
 const askAi = vi.fn();
 vi.mock("../src/services/ai.js", () => ({
@@ -131,6 +131,21 @@ test("each step counts and sends only the flags that are at it", async () => {
   // With the new flag unticked, there is nothing left to start.
   fireEvent.click((await screen.findAllByRole("checkbox"))[0]);
   expect((await screen.findByRole("button", { name: "Start review (0)" })).disabled).toBe(true);
+});
+
+test("a group is validated without a finding, unless that would replace one that is already written", async () => {
+  const review = flags.slice(0, 2).map((f) => ({ ...f, status: "IN_REVIEW" }));
+  S.group.mockResolvedValue({ ...OTHER, status: "IN_REVIEW", allowedActions: ["CONFIRM", "DISMISS"], flags: review, sample: [1, 2] });
+  S.decideGroup.mockResolvedValue({ Decided: [1, 2], Skipped: [], TakenOut: [], Case: null });
+  S.flagsInFull.mockResolvedValueOnce([{ id: 1, context: { finding: "Early start" } }, { id: 2, context: {} }]).mockResolvedValue([{ id: 1, context: {} }, { id: 2 }]);
+  show("/groups/8");
+  fireEvent.click(await screen.findByRole("button", { name: "Validate (2)" }));
+  const save = () => fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Validate 2 flags" }));
+  save();
+  expect(await screen.findByText(/^“What you found” is already written on 1 flag of these/)).toBeTruthy();
+  expect(S.decideGroup).not.toHaveBeenCalled();
+  save();
+  await waitFor(() => expect(S.decideGroup.mock.calls[0]?.[0]).toMatchObject({ workflow: { action: "CONFIRM" }, context: { finding: "No details added." } }));
 });
 
 test("a group of several workers names the worker of each flag; a group of one worker does not", async () => {

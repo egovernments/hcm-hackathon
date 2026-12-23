@@ -32,9 +32,13 @@ import { CommentCheckNotice, useCommentCheck } from "./CommentCheck.jsx";
 // `ctx` fields go in Flag.context (their keys stay snake_case); the others
 // in workflow: reasonCode and comments. Only a dismissal has a note: the other
 // steps already ask for what was found, done or changed.
+// The engine refuses to validate a flag without a finding, or to close one
+// without an outcome. Both are optional here, so an empty one is saved as NO_DETAILS.
+export const NO_DETAILS = "No details added.";
+export const ENGINE_NEEDS = { CONFIRM: "finding", CLOSE: "outcome" };
 export const FORMS = {
   CONFIRM: [
-    { name: "finding", ctx: true, kind: "textarea", label: "What you found", required: true, hint: "Up to 500 characters. Facts only; this is not a verdict on the worker." },
+    { name: "finding", ctx: true, kind: "textarea", label: "What you found", hint: "Optional. Up to 500 characters. Facts only; this is not a verdict on the worker." },
     { name: "contact_made", ctx: true, kind: "select", label: "Contact made", options: CONTACT },
   ],
   RECORD_ACTION: [
@@ -42,7 +46,7 @@ export const FORMS = {
     { name: "action_due", ctx: true, kind: "date", label: "Finish by", hint: "Optional. Starts at today's campaign date." },
   ],
   CLOSE: [
-    { name: "outcome", ctx: true, kind: "textarea", label: "Outcome", required: true, hint: "What changed. Up to 500 characters." },
+    { name: "outcome", ctx: true, kind: "textarea", label: "Outcome", hint: "Optional. What changed. Up to 500 characters." },
   ],
   DISMISS: [
     { name: "reasonCode", kind: "choices", label: "Reason", required: true, options: REASONS },
@@ -121,6 +125,8 @@ export function TransitionDialog({ flag, action, tz, onClose }) {
       const value = typeof values[f.name] === "string" ? values[f.name].trim() : values[f.name];
       if (value && value !== (flag.context?.[f.name] ?? "")) context[f.name] = value;
     }
+    const needed = ENGINE_NEEDS[action];
+    if (needed && !context[needed] && !flag.context?.[needed]?.trim()) context[needed] = NO_DETAILS;
     const workflow = { action };
     if (values.comments?.trim()) workflow.comments = values.comments.trim();
     if (action === "DISMISS") workflow.reasonCode = values.reasonCode;

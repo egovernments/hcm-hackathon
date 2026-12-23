@@ -9,9 +9,11 @@ import { Button, Card, ErrorState, Loader, Notice, SeverityTag, StatusTag, useTo
 import { StepTrack } from "../../components/FlagCard.jsx";
 import { lastView, range, who } from "../../components/FlagGroups.jsx";
 import { GroupDialog } from "../../components/GroupDialog.jsx";
+import { ENGINE_NEEDS, NO_DETAILS } from "../../components/TransitionDialog.jsx";
+import { FieldWatchService as S } from "../../services/fieldwatch/FieldWatchService.js";
 import { useSession } from "../../components/Shell.jsx";
 import { useAreaName, useCampaignNow, useGroup, useGroupDecision, useGroups } from "../../hooks/fieldwatch/index.js";
-import { ACTIONS, ACTION_FROM, ACTION_ORDER, FINAL_STATUSES, RULE_INFO } from "../../utils/constants.js";
+import { ACTIONS, ACTION_FROM, ACTION_ORDER, CONTEXT_FIELDS, FINAL_STATUSES, RULE_INFO } from "../../utils/constants.js";
 import { formatDate, formatDateTime, plural, timerFor } from "../../utils/format.js";
 import "../../styles/groups.css";
 
@@ -32,6 +34,19 @@ const isFinal = (f) => FINAL_STATUSES.includes(f.status);
 function whyTogether(g) {
   if (g.kind === "WORKER") return "Several flags of one worker in the same area.";
   return `The same rule, area and day (${formatDate(g.day)}), for several workers.`;
+}
+
+/**
+ * The context for a step saved without the text the engine needs (`field`). One text is saved on all the flags,
+ * so NO_DETAILS is sent only when none has a text of its own, and nothing is sent when all have one.
+ */
+async function withoutText(field, flags, context) {
+  const written = [];
+  for (let i = 0; i < flags.length; i += 50) written.push(...(await S.flagsInFull(flags.slice(i, i + 50).map((f) => f.id))).filter((f) => f.context?.[field]?.trim()));
+  if (!written.length) return { ...context, [field]: NO_DETAILS };
+  if (written.length === flags.length) return context;
+  const one = written.length === 1;
+  throw new Error(`“${CONTEXT_FIELDS[field]}” is already written on ${plural(written.length, "flag")} of these. Write one for all of them, or do this step for ${one ? "that flag" : "those flags"} on ${one ? "its" : "their"} own page first.`);
 }
 
 /** The step the group is at. A finished group is dismissed only when all of its flags are. */
@@ -112,7 +127,10 @@ function Group({ group, tz, now }) {
   };
 
   const decide = async (step, notChecked) => {
-    const result = await decision.mutateAsync({ group, flags: ready(step.workflow.action), takeOut, ...step });
+    const flags = ready(step.workflow.action);
+    const needed = ENGINE_NEEDS[step.workflow.action];
+    const context = needed && !step.context?.[needed] ? await withoutText(needed, flags, step.context) : step.context;
+    const result = await decision.mutateAsync({ group, flags, takeOut, ...step, context });
     const parts = [`${DONE[step.workflow.action]} ${plural(result.Decided.length, "flag")}.`];
     if (result.TakenOut.length) parts.push(`${plural(result.TakenOut.length, "flag")} taken out and still open.`);
     if (notChecked) parts.push(`Your comments were not checked: ${notChecked}`);
