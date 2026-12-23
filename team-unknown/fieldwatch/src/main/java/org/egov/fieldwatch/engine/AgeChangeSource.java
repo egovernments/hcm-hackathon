@@ -16,6 +16,7 @@ import org.springframework.stereotype.Component;
 /**
  * Children whose age a worker changed just before giving the medicine. HCM keeps only the newest birth date, so an older dose tells what
  * the age was: the app offers only the medicine for the age it has. When the new birth date does not fit that older dose, the age was changed.
+ * When it fits a dose from another earlier round, the worker put the age back to what it was, and the child is not counted.
  * The age ranges come from the campaign's own project type in HCM ("3<=ageandage<=11" for SPAQ 1).
  * Birth dates are compared inside HCM's database and never selected.
  */
@@ -61,21 +62,25 @@ public class AgeChangeSource {
                 WHERE i.dateofbirth IS NOT NULL AND i.clientlastmodifiedtime > i.clientcreatedtime AND i.clientlastmodifiedby = t.worker
                   AND i.clientlastmodifiedtime BETWEEN t.given_at - :before::bigint AND t.given_at
             )
-            SELECT DISTINCT ON (c.worker, c.child) %s AS worker, c.projectid, age.months < range.low[1] AS younger, c.changed_at, c.given_at, c.arrived_at
+            SELECT DISTINCT ON (c.worker, c.child) %s AS worker, c.projectid, before.younger, c.changed_at, c.given_at, c.arrived_at
             FROM changed c
-            CROSS JOIN LATERAL (SELECT id, clientcreatedtime AS at FROM project_task
-                                WHERE projectbeneficiaryclientreferenceid = c.child AND status = 'ADMINISTRATION_SUCCESS'
-                                  AND clientcreatedtime < c.changed_at ORDER BY clientcreatedtime DESC LIMIT 1) AS earlier
-            CROSS JOIN LATERAL (SELECT productvariantid, quantity FROM task_resource
-                                WHERE taskid = earlier.id AND isdeleted IS NOT TRUE LIMIT 1) AS dose
-            CROSS JOIN LATERAL (SELECT extract(year FROM a) * 12 + extract(month FROM a) AS months
-                FROM age(to_timestamp(earlier.at / 1000) AT TIME ZONE 'UTC', c.dateofbirth::timestamp) AS a) AS age
-            CROSS JOIN LATERAL (
-                SELECT array_agg(a.low ORDER BY a.low) AS low, array_agg(a.high ORDER BY a.low) AS high FROM allowed a
-                WHERE a.product = dose.productvariantid AND (a.amount = dose.quantity
-                      OR NOT EXISTS (SELECT 1 FROM allowed n WHERE n.product = a.product AND n.amount = dose.quantity))) AS range
-            WHERE range.low IS NOT NULL AND NOT EXISTS (SELECT 1 FROM unnest(range.low, range.high) AS one(low, high)
-                              WHERE age.months BETWEEN one.low - :tolerance::int AND one.high + :tolerance::int)
+            CROSS JOIN LATERAL ( -- every earlier dose: whether the new age fits it, and which way the age went since the latest one
+                SELECT bool_or(fit.fits) AS fits, (array_agg(age.months < range.low[1] ORDER BY earlier.at DESC))[1] AS younger
+                FROM (SELECT id, clientcreatedtime AS at FROM project_task
+                      WHERE projectbeneficiaryclientreferenceid = c.child AND status = 'ADMINISTRATION_SUCCESS'
+                        AND clientcreatedtime < c.changed_at) AS earlier
+                CROSS JOIN LATERAL (SELECT productvariantid, quantity FROM task_resource
+                                    WHERE taskid = earlier.id AND isdeleted IS NOT TRUE LIMIT 1) AS dose
+                CROSS JOIN LATERAL (SELECT extract(year FROM a) * 12 + extract(month FROM a) AS months
+                    FROM age(to_timestamp(earlier.at / 1000) AT TIME ZONE 'UTC', c.dateofbirth::timestamp) AS a) AS age
+                CROSS JOIN LATERAL (
+                    SELECT array_agg(a.low ORDER BY a.low) AS low, array_agg(a.high ORDER BY a.low) AS high FROM allowed a
+                    WHERE a.product = dose.productvariantid AND (a.amount = dose.quantity
+                          OR NOT EXISTS (SELECT 1 FROM allowed n WHERE n.product = a.product AND n.amount = dose.quantity))) AS range
+                CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1 FROM unnest(range.low, range.high) AS one(low, high)
+                    WHERE age.months BETWEEN one.low - :tolerance::int AND one.high + :tolerance::int) AS fits) AS fit
+                WHERE range.low IS NOT NULL) AS before
+            WHERE NOT before.fits
             ORDER BY c.worker, c.child, c.given_at
             """.formatted(HcmDatabase.hashed("c.worker", "W"));
 

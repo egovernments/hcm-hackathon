@@ -168,9 +168,18 @@ class AgeChangeSourceTest {
         String refused = person("2025-08-15", "2026-01-15T11:59", "w1");
         dose(refused, "SPAQ2", 1, BEFORE, "BENEFICIARY_REFUSED", "v1");
         dose(refused, "SPAQ1", 1, NOON);
-        String latest = child("2025-08-15", "SPAQ1"); // the newest earlier dose fits
-        dose(latest, "SPAQ2", 1, "2025-11-15T13:00");
         assertThat(read(1)).isEmpty();
+    }
+
+    @Test
+    void puttingTheAgeBackIsNoChange() {
+        String wrongLastMonth = child("2025-06-15", "SPAQ2"); // 6 months last month, but got the medicine for 12 to 59
+        assertThat(read(1)).hasSize(1);
+        dose(wrongLastMonth, "SPAQ1", 1, "2025-11-15T13:00"); // the month before, the medicine did fit
+        assertThat(read(1)).isEmpty();
+        String alwaysOlder = child("2025-06-15", "SPAQ2");
+        dose(alwaysOlder, "SPAQ2", 1, "2025-11-15T13:00");
+        assertThat(read(1)).singleElement().extracting(AgeChange::younger).isEqualTo(true);
     }
 
     @Test
