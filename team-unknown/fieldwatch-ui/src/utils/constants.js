@@ -22,7 +22,7 @@ export const SEVERITY = {
 /** `title` and `help` head the dialog of a step; `ask` and `askHelp` head the card that offers it. */
 export const ACTIONS = {
   START_REVIEW: {
-    label: "Start review", title: "Start review", help: "You are looking into this flag. This stops the start-review timer.",
+    label: "Start review", // saves at once, without a dialog
     ask: "Look at this flag", askHelp: "Compare the numbers with the possible innocent reason. If it still looks unusual, start the review.",
   },
   CONFIRM: {

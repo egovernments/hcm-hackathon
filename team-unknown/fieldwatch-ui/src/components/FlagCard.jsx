@@ -2,14 +2,16 @@
 // reason beside the rule's words, and never shows a worker's name next to a verdict
 // (guardrails). Steps come only from allowedActions, so workflow rules live in the API.
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
-import { AiTag, Button, Notice, SeverityTag, StatusTag } from "./ui.jsx";
+import { AiTag, Button, Notice, SeverityTag, StatusTag, useToast } from "./ui.jsx";
 import { MeasureBar, noteText } from "./FlagParts.jsx";
 import { TransitionDialog } from "./TransitionDialog.jsx";
 import { ACTIONS, ACTION_ORDER, CONTEXT_FIELDS, FINAL_STATUSES, LEVELS, RULE_INFO, STATUS_ORDER, STATUS } from "../utils/constants.js";
 import { areaShort, formatDateTime, timerFor } from "../utils/format.js";
+import { useTransition } from "../hooks/fieldwatch/index.js";
+import { ApiError, isCode } from "../services/errors.js";
 
 /** Where the flag is on its way to closure. A dismissed flag stops the track. */
 export function StepTrack({ status }) {
@@ -86,11 +88,23 @@ function Recorded({ flag }) {
 }
 
 /**
- * The one thing to do now, or why there is none. Each button opens a dialog
- * with the fields of that step. Buttons come only from allowedActions.
+ * The one thing to do now, or why there is none. Start review asks for nothing,
+ * so it saves at once; the other buttons open a dialog with the fields of that
+ * step. Buttons come only from allowedActions.
  */
 export function NextStep({ flag, tz, now }) {
   const [open, setOpen] = useState(null); // the action whose dialog is open
+  const heading = useRef(null);
+  const toast = useToast();
+  const start = useTransition(flag.id);
+  const startReview = () => start.mutate({ flag, workflow: { action: "START_REVIEW" } }, {
+    onSuccess: () => {
+      toast(`Review started on flag #${flag.id}. The start-review timer has stopped.`, "success");
+      heading.current?.focus(); // the button is gone; the heading now names the next step
+    },
+  });
+  const startError = start.error && (isCode(start.error, "MISMATCHED_ROW_VERSION") ? "Someone else changed this flag first. It has been reloaded: check it, then go on."
+    : start.error instanceof ApiError ? start.error.message : "Could not start the review. Check your connection and try again.");
 
   const actions = ACTION_ORDER.filter((a) => (flag.allowedActions || []).includes(a));
   const action = actions[0]; // DISMISS is last in the order, so it leads only when it is all there is
@@ -105,15 +119,17 @@ export function NextStep({ flag, tz, now }) {
 
   return (
     <div className="fw-next">
-      <h2>{action ? ACTIONS[action].ask : final ? STATUS[flag.status].label : "Nothing for you to do yet"}</h2>
+      <h2 ref={heading} tabIndex={-1}>{action ? ACTIONS[action].ask : final ? STATUS[flag.status].label : "Nothing for you to do yet"}</h2>
       {deadline && <p className={`due ${late ? "late" : ""}`}>{deadline}</p>}
       {action && <p className="help">{ACTIONS[action].askHelp}</p>}
       {readOnly && <Notice tone="info" title="Read only">{readOnly}</Notice>}
       {!action && final && <p className="help">No further steps.</p>}
+      {startError && <Notice tone="error">{startError}</Notice>}
       {actions.length > 0 && (
         <div className="fw-next-foot">
           {actions.map((a) => (
-            <Button key={a} variation={a === action ? "primary" : "secondary"} label={ACTIONS[a].label} onClick={() => setOpen(a)} />
+            <Button key={a} variation={a === action ? "primary" : "secondary"} label={a === "START_REVIEW" && start.isPending ? "Starting…" : ACTIONS[a].label}
+              onClick={a === "START_REVIEW" ? startReview : () => setOpen(a)} disabled={start.isPending} />
           ))}
         </div>
       )}

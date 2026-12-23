@@ -1,10 +1,11 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { FlagSummary, NextStep } from "../src/components/FlagCard.jsx";
 import { Trail } from "../src/components/FlagParts.jsx";
 import { FieldWatchService as S } from "../src/services/fieldwatch/FieldWatchService.js";
+import { ApiError } from "../src/services/errors.js";
 
 afterEach(() => {
   cleanup();
@@ -61,12 +62,35 @@ test("the card names the step and shows what earlier steps recorded, without a f
   expect(document.querySelector("form")).toBeNull();
 });
 
-test.each([["Start review", 0], ["Dismiss", 1]])("%s opens a dialog, and Cancel leaves the flag as it is", (button, boxes) => {
+test("Start review saves on the first click, once, without a dialog", async () => {
+  let saved;
+  const send = vi.spyOn(S, "transition").mockReturnValue(new Promise((resolve) => { saved = resolve; }));
+  render(page({ allowedActions: ["START_REVIEW", "DISMISS"] }));
+  const button = screen.getByRole("button", { name: "Start review" });
+  fireEvent.click(button);
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(button.disabled).toBe(true)); // while it saves, a second click does nothing
+  expect(send.mock.calls[0][0]).toMatchObject({ id: 7, rowVersion: 1 });
+  expect(send.mock.calls[0][1]).toEqual({ action: "START_REVIEW" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  saved({ ...FLAG, status: "IN_REVIEW", rowVersion: 2 });
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading")));
+});
+
+test("a review that could not start says why, and can be tried again", async () => {
+  vi.spyOn(S, "transition").mockRejectedValue(new ApiError(403, { code: "NOT_ESCALATED", message: "Not your level." }));
+  render(page({ allowedActions: ["START_REVIEW", "DISMISS"] }));
+  fireEvent.click(screen.getByRole("button", { name: "Start review" }));
+  expect((await screen.findByRole("alert")).textContent).toBe("Not your level.");
+  expect(screen.getByRole("button", { name: "Start review" }).disabled).toBe(false);
+});
+
+test("Dismiss opens a dialog, and Cancel leaves the flag as it is", () => {
   const send = vi.spyOn(S, "transition");
   render(page({ allowedActions: ["START_REVIEW", "DISMISS"] }));
   expect(screen.queryByRole("dialog")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: button }));
-  expect(within(screen.getByRole("dialog")).queryAllByRole("textbox")).toHaveLength(boxes); // only a dismissal has a note
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+  expect(within(screen.getByRole("dialog")).getAllByRole("textbox")).toHaveLength(1); // the note
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(send).not.toHaveBeenCalled();
