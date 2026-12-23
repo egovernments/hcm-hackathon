@@ -4,6 +4,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Report Assistant in the HCM dashboard
+- Translation keys with English and French wording; messages from HCM's localisation service take priority.
+
 ### Report Assistant prototype (for UI and UX review)
 - The assistant now shows chat and preview side by side, takes a whole request in one sentence, shows what it understood as tags, changes the preview by chatting, shows progress steps and "How this was calculated", and fills the screen on a phone.
 - A stand-in for the conversation API (`frontend/src/assistant/mockConversation.js`) with simple phrase matching and tests; no AI is called.
