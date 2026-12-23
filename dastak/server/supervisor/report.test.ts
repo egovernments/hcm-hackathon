@@ -108,18 +108,13 @@ test('the revisit list: flagged visits, then other skips, then missed buildings 
       place: '12.92000, 77.61910',
       points: [{ words: 'The door was closed or nobody was home.', later: "Add to tomorrow's route." }],
     },
-    {
-      title: 'Building way/2',
-      place: '12.93700, 77.61920',
-      points: [
-        {
-          words: 'No door was recorded within 30 m of this building.',
-          later: "Check whether it is a home; if so, add to tomorrow's route.",
-        },
-      ],
-    },
   ]);
-  assert.equal(list.moreMissed, 0);
+  assert.deepEqual(list.missed, {
+    words: 'No door was recorded within 30 m of this building.',
+    later: "Check whether it is a home; if so, add to tomorrow's route.",
+    buildings: [{ id: 'way/2', place: '12.93700, 77.61920' }],
+    more: 0,
+  });
   assert.ok(!JSON.stringify(list).match(/Test|Child [A-Z]/), 'no names');
 });
 
@@ -157,6 +152,6 @@ test('the revisit list keeps the nearest missed buildings and points to the map 
   };
   const doors = [evidence({ visitId: 'only' })];
   const list = revisitList(doors, [], buildingStatus(many, doors, 30), capped);
-  assert.deepEqual(list.items.map((i) => [i.title, i.place]), [['Building way/near', '12.93685, 77.61920']]);
-  assert.equal(list.moreMissed, 1);
+  assert.deepEqual(list.missed.buildings, [{ id: 'way/near', place: '12.93685, 77.61920' }]);
+  assert.equal(list.missed.more, 1);
 });

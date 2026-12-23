@@ -148,19 +148,29 @@ export interface RevisitPoint {
   later: string;
 }
 
-/** One door or building to go back to. */
+/** One door to go back to. */
 export interface RevisitItem {
-  /** "10:35 · Visit 3f2a9c1e", or "Building way/123". */
+  /** "10:35 · Visit 3f2a9c1e". */
   title: string;
   /** "12.93712, 77.62201", or null with no location. */
   place: string | null;
   points: RevisitPoint[];
 }
 
+/** Buildings near the route with no door near them: one explanation, then the list. */
+export interface MissedOnRoute {
+  words: string;
+  later: string;
+  /** Nearest first, at most `maxMissedOnRevisit`. */
+  buildings: Array<{ id: string; place: string }>;
+  /** Left off the list by `maxMissedOnRevisit`: on the map only. */
+  more: number;
+}
+
 export interface RevisitList {
+  /** Flagged visits, then skips. */
   items: RevisitItem[];
-  /** Possibly missed buildings near the route left off the list by `maxMissedOnRevisit`. */
-  moreMissed: number;
+  missed: MissedOnRoute;
 }
 
 /**
@@ -206,14 +216,17 @@ export function revisitList(
   const near = buildings
     .filter((b) => b.missed && b.nearestM !== null && b.nearestM <= config.map.revisitWithinM)
     .sort((a, b) => a.nearestM! - b.nearestM!);
-  for (const building of near.slice(0, config.map.maxMissedOnRevisit)) {
-    items.push({
-      title: `Building ${building.feature.properties.id}`,
-      place: at(building.centre),
-      points: [{ words: fillWords(missed.words, values), later: fillWords(missed.later, values) }],
-    });
-  }
-  return { items, moreMissed: Math.max(0, near.length - config.map.maxMissedOnRevisit) };
+  return {
+    items,
+    missed: {
+      words: fillWords(missed.words, values),
+      later: fillWords(missed.later, values),
+      buildings: near
+        .slice(0, config.map.maxMissedOnRevisit)
+        .map((b) => ({ id: b.feature.properties.id, place: at(b.centre) })),
+      more: Math.max(0, near.length - config.map.maxMissedOnRevisit),
+    },
+  };
 }
 
 // ---------------------------------------------------------------------------

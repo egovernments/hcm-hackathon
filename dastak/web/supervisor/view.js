@@ -51,18 +51,20 @@ export function liveSummary(items) {
  * message to the team.
  */
 export function revisitText(day, list) {
-    if (list.items.length === 0)
+    const { items, missed } = list;
+    if (items.length === 0 && missed.buildings.length === 0)
         return `Revisit list for ${day}: nothing to revisit.`;
     const lines = [`Revisit list for ${day}:`];
-    list.items.forEach((item, i) => {
+    items.forEach((item, i) => {
         lines.push('', `${i + 1}. ${item.title}${item.place ? ` · ${item.place}` : ''}`);
         for (const point of item.points) {
             lines.push(`   What happened: ${point.words}`, `   If not sorted today: ${point.later}`);
         }
     });
-    if (list.moreMissed > 0) {
-        const buildings = list.moreMissed === 1 ? 'building' : 'buildings';
-        lines.push('', `…and ${list.moreMissed} more possibly missed ${buildings} near the route: see the map.`);
+    if (missed.buildings.length) {
+        lines.push('', `Possibly missed buildings near the route, nearest first:`, `   What happened: ${missed.words}`, `   If not sorted today: ${missed.later}`, ...missed.buildings.map((b) => `   - Building ${b.id} · ${b.place}`));
+        if (missed.more > 0)
+            lines.push(`   …and ${missed.more} more: see the map.`);
     }
     return lines.join('\n');
 }

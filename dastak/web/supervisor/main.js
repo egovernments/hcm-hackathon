@@ -186,8 +186,10 @@ function renderDay(answer) {
         extra.push(`${counts['notFiled']} visit(s) analysed but never filed.`);
     $('day-extra').textContent = extra.join(' ');
     $('revisit').value = revisitText(answer.day, answer.revisit);
+    const doors = answer.revisit.items.length;
+    const near = answer.revisit.missed.buildings.length + answer.revisit.missed.more;
     $('revisit-count').textContent =
-        answer.revisit.items.length === 1 ? '1 place to go back to.' : `${answer.revisit.items.length} places to go back to.`;
+        `${doors === 1 ? '1 door' : `${doors} doors`} and ${near === 1 ? '1 building' : `${near} buildings`} near the route.`;
     renderMap(answer);
 }
 function renderMap(answer) {

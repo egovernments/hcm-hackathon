@@ -56,7 +56,7 @@ test('worker and live summary words', () => {
 
 test('the revisit text gives each door what happened and what to do if not sorted today', () => {
   assert.equal(
-    revisitText('2026-12-23', { items: [], moreMissed: 0 }),
+    revisitText('2026-12-23', { items: [], missed: { words: 'w', later: 'l', buildings: [], more: 0 } }),
     'Revisit list for 2026-12-23: nothing to revisit.',
   );
   const list = {
@@ -68,7 +68,12 @@ test('the revisit text gives each door what happened and what to do if not sorte
       },
       { title: '10:35 · Skip s-1', place: null, points: [{ words: 'Closed.', later: 'Tomorrow.' }] },
     ],
-    moreMissed: 3,
+    missed: {
+      words: 'No door within 30 m.',
+      later: 'Check it.',
+      buildings: [{ id: 'way/1', place: '12.93700, 77.61920' }],
+      more: 3,
+    },
   };
   assert.equal(
     revisitText('2026-12-23', list),
@@ -83,7 +88,11 @@ test('the revisit text gives each door what happened and what to do if not sorte
       '   What happened: Closed.',
       '   If not sorted today: Tomorrow.',
       '',
-      '…and 3 more possibly missed buildings near the route: see the map.',
+      'Possibly missed buildings near the route, nearest first:',
+      '   What happened: No door within 30 m.',
+      '   If not sorted today: Check it.',
+      '   - Building way/1 · 12.93700, 77.61920',
+      '   …and 3 more: see the map.',
     ].join('\n'),
   );
 });
