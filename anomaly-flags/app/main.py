@@ -161,6 +161,14 @@ def campaign_detail(cid: str, u=Depends(current_user)):
     return out
 
 
+@app.get("/api/campaigns/{cid}/problems/{rule_id}")
+def campaign_problem(cid: str, rule_id: str, u=Depends(current_user)):
+    out = campaign_totals.problem(cid, rule_id, *_campaign_scope(u))
+    if not out:
+        raise HTTPException(404, "Problem not found")
+    return out
+
+
 @app.get("/api/campaigns/{cid}/teams/{tid}")
 def campaign_team(cid: str, tid: str, u=Depends(current_user)):
     out = campaign_totals.team(cid, tid, *_campaign_scope(u))

@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from app import config as C
 from app import main
-from app.campaigns import ALL_RULES, Snapshot
+from app.campaigns import ALL_RULES, Snapshot, _spread
 from db_support import login
 from helpers import build_main_day
 
@@ -97,7 +97,7 @@ def test_real_campaign_numbers(env, real):
     assert [c["id"] for c in get(env, "M-1", "")["campaigns"]] == [C.CAMPAIGN_ID, "real-1"]
     c = get(env, "M-1", "/real-1")
     assert (c["workers"], c["deliveries"], c["flags"], c["teams"], c["source"]) == (3, 1000, 17, 2, "hcm")
-    assert c["problems"] == [
+    assert [{k: p[k] for k in ("rule_id", "count", "workers", "workers_pct", "per_1000")} for p in c["problems"]] == [
         {"rule_id": "DUPLICATE_BENEFICIARY", "count": 10, "workers": 2, "workers_pct": 66.7, "per_1000": 10.0},
         {"rule_id": "ODD_HOURS", "count": 5, "workers": 1, "workers_pct": 33.3, "per_1000": 5.0},
         {"rule_id": "RATE", "count": 2, "workers": 1, "workers_pct": 33.3, "per_1000": 2.0}]
@@ -153,3 +153,62 @@ def test_a_reset_during_a_clock_tick_does_not_release_the_whole_day():
     t.join(10)
     assert not t.is_alive()
     assert main.db.one("SELECT COUNT(*) n FROM flags")["n"] == 0
+
+
+# ---- where a problem sits
+def rows(counts, areas=None):
+    """One worker per number, 100 deliveries each."""
+    return [{"id": f"w{i}", "area": (areas or ["A"] * len(counts))[i], "team": "T", "team_name": "T", "deliveries": 100, "counts": {"RATE": n} if n else {}}
+            for i, n in enumerate(counts)]
+
+
+AREAS = [f"D{i % 10}" for i in range(200)]          # ten areas of twenty workers
+
+
+@pytest.mark.parametrize("counts, pattern", [
+    ([29] + [0] * 199, "too_few"),
+    ([30] + [0] * 199, "few_workers"),
+    ([1] * 100 + [0] * 100, "most_workers"),
+    ([1] * 80 + [0] * 120, "spread"),
+    ([5 if i % 10 < 2 else 0 for i in range(200)], "few_areas"),
+])
+def test_where_a_problem_sits(counts, pattern):
+    assert _spread(rows(counts, AREAS), "RATE")["pattern"] == pattern
+
+
+def test_half_of_the_flags_and_the_areas_that_stand_out():
+    s = _spread(rows([5 if i % 10 < 2 else 0 for i in range(200)], AREAS), "RATE")
+    assert s["half_from"] == 20
+    assert [(a["name"], a["per_1000"]) for a in s["areas"] if a["high"]] == [("D0", 50.0), ("D1", 50.0)]
+    assert sum(a["count"] for a in s["areas"]) == 200
+    assert not any(a["high"] for a in _spread(rows([40, 0], ["A", "B"]), "RATE")["areas"])      # two areas are not a pattern
+
+
+def test_one_problem_adds_up_and_follows_access(env, real):
+    p = get(env, "M-1", "/real-1/problems/DUPLICATE_BENEFICIARY")
+    assert (p["count"], p["workers"], p["flagged_workers"], p["per_1000"], p["pattern"], p["rounds"]) == (10, 3, 2, 10.0, "too_few", [])
+    assert [(t["id"], t["count"]) for t in p["top_teams"]] == [("T2", 9), ("T1", 1)]
+    assert [(w["id"], w["count"], w["deliveries"]) for w in p["top_workers"]] == [("Worker 3", 9, 500), ("Worker 1", 1, 200)]
+    one = get(env, "M-1", "/real-1/problems/ODD_HOURS")
+    assert (one["count"], one["flagged_workers"]) == (5, 1)       # worker 3 has flags too, but not of this kind
+    get(env, "M-1", "/real-1/problems/GEOFENCE", 404)           # not checked there, so no page that could be read as "none"
+    get(env, "M-1", "/real-1/problems/NOPE", 404)
+    get(env, "S-1", "/real-1/problems/ODD_HOURS", 404)
+    assert env[0].get("/api/campaigns/real-1/problems/ODD_HOURS").status_code == 401
+    for who in ("S-1", "S-2"):
+        own = {w["id"] for w in main.db.all("SELECT w.id FROM workers w JOIN teams t ON t.id=w.team_id WHERE t.supervisor_id=?", (who,))}
+        for q in demo(env, who)["problems"]:
+            d = get(env, who, f"/{C.CAMPAIGN_ID}/problems/{q['rule_id']}")
+            assert {w["id"] for w in d["top_workers"]} <= own and d["count"] == q["count"]
+
+
+def test_rounds_compare_only_the_same_campaign(env, real):
+    base = snapshot()["campaigns"][0]
+    named = [("b", "Azt, round 2", "2026-02-01"), ("a", "Azt, round 1", "2025-02-01"), ("c", "Other, round 1", "2025-02-01"), ("d", "Azt", "2025-01-01")]
+    real.write_text(json.dumps(snapshot(campaigns=[{**base, "id": i, "name": n, "start": s} for i, n, s in named])), encoding="utf-8")
+    assert [(r["id"], r["name"], r["count"]) for r in get(env, "M-1", "/a/problems/ODD_HOURS")["rounds"]] == [("a", "Round 1", 5), ("b", "Round 2", 5)]
+    assert get(env, "M-1", "/c/problems/ODD_HOURS")["rounds"] == [] == get(env, "M-1", "/d/problems/ODD_HOURS")["rounds"]
+
+
+def test_workers_with_any_flag_are_counted_once(env, real):
+    assert get(env, "M-1", "/real-1")["flagged_workers"] == 2

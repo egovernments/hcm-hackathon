@@ -21,6 +21,7 @@ describe("route", () => {
       { page: "home", flag: null },
       { page: "campaigns", flag: null, campaign: "ka-azt-2025-02" },
       { page: "campaigns", flag: null, campaign: "SMC-2026-C1", team: "T-NORTH" },
+      { page: "campaigns", flag: null, campaign: "ka-azt-2025-02", problem: "ODD_HOURS" },
     ] as const) {
       expect(parse(hrefFor(r))).toEqual(r);
     }

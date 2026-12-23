@@ -8,6 +8,7 @@ Two sources, never mixed in one figure:
 """
 import json
 import logging
+import re
 import threading
 from collections import defaultdict
 from pathlib import Path
@@ -17,6 +18,58 @@ from .db import Db
 
 log = logging.getLogger("anomaly.campaigns")
 ALL_RULES = ("RATE", "LOAD_MISMATCH", "DUPLICATE_BENEFICIARY", "GEOFENCE", "COVERAGE_GAP", "ODD_HOURS", "DOWN_SYNC")
+
+
+# "Where it likely sits". Fixed limits, chosen for these pages; they are not engine rules.
+MIN_FLAGS = 30              # fewer than this says nothing about a pattern
+HIGH_AREA = 1.5             # an area this many times above the campaign's own rate stands out
+TOP = 10
+
+
+def _rate(n, deliveries):
+    return round(1000 * n / deliveries, 2) if deliveries else None
+
+
+def _groups(rows, rule, key, name):
+    """The problem per area or team, highest rate first."""
+    out = {}
+    for r in rows:
+        g = out.setdefault(r[key], {"id": r[key], "name": r[name], "count": 0, "deliveries": 0})
+        g["count"] += r["counts"].get(rule, 0)
+        g["deliveries"] += r["deliveries"]
+    for g in out.values():
+        g["per_1000"] = _rate(g["count"], g["deliveries"])
+    return sorted(out.values(), key=lambda g: (-(g["per_1000"] or 0), g["name"]))
+
+
+def _spread(rows, rule):
+    """Is this problem with most workers, a few of them, or a few areas? A signal for where to look, not a cause."""
+    by = defaultdict(int)
+    for r in rows:
+        by[r["id"]] += r["counts"].get(rule, 0)
+    total, running, half = sum(by.values()), 0, 0
+    for n in sorted(by.values(), reverse=True):
+        if running * 2 >= total:
+            break
+        running, half = running + n, half + 1
+    areas = _groups(rows, rule, "area", "area")
+    average = _rate(total, sum(r["deliveries"] for r in rows)) or 0
+    enough = total >= MIN_FLAGS
+    for a in areas:
+        a["high"] = enough and len(areas) > 2 and (a["per_1000"] or 0) >= HIGH_AREA * average
+    hit = sum(n > 0 for n in by.values())
+    high = [a for a in areas if a["high"]]
+    if not enough:
+        pattern = "too_few"
+    elif hit <= 0.1 * len(by) and half <= 0.01 * len(by):
+        pattern = "few_workers"
+    elif hit >= 0.5 * len(by):
+        pattern = "most_workers"
+    elif sum(a["count"] for a in high) >= 0.4 * total:
+        pattern = "few_areas"
+    else:
+        pattern = "spread"
+    return {"pattern": pattern, "half_from": half, "areas": areas}
 
 
 def _summary(workers, rules):
@@ -29,9 +82,9 @@ def _summary(workers, rules):
         if n:
             hit = len({w["id"] for w in workers if w["counts"].get(r)})
             problems.append({"rule_id": r, "count": n, "workers": hit, "workers_pct": round(100 * hit / len(everyone), 1),
-                             "per_1000": round(1000 * n / deliveries, 2) if deliveries else None})
+                             "per_1000": _rate(n, deliveries)})
     problems.sort(key=lambda p: (-p["count"], p["rule_id"]))
-    return {"workers": len(everyone), "deliveries": deliveries, "flags": sum(p["count"] for p in problems), "problems": problems}
+    return {"workers": len(everyone), "flagged_workers": len({w["id"] for w in workers if any(w["counts"].values())}), "deliveries": deliveries, "flags": sum(p["count"] for p in problems), "problems": problems}
 
 
 class Snapshot:
@@ -131,7 +184,36 @@ class Campaigns:
             by[r["team"]].append(r)
         teams = [{"id": k, "name": v[0]["team_name"], "area": v[0]["area"], **_summary(v, c["rules"])} for k, v in by.items()]
         teams.sort(key=lambda t: (-t["flags"], t["name"]))
-        return {**self._head(c), "team_list": teams}
+        head = self._head(c)
+        head["problems"] = [{**p, **_spread(c["rows"], p["rule_id"])} for p in head["problems"]]
+        return {**head, "team_list": teams}
+
+    def problem(self, cid, rule, team_ids, manager):
+        """One problem in one campaign: by area, team and worker, and in the other rounds of the same campaign."""
+        found = self._all(team_ids, manager)[0]
+        c = found.get(cid)
+        if not c or rule not in c["rules"]:
+            return None
+        rows, total = c["rows"], _summary(c["rows"], [rule])
+        by = {}
+        for r in rows:
+            w = by.setdefault(r["id"], {"id": r["id"], "count": 0, "deliveries": 0})
+            w["count"] += r["counts"].get(rule, 0)
+            w["deliveries"] += r["deliveries"]
+        workers = sorted((w for w in by.values() if w["count"]), key=lambda w: (-w["count"], w["id"]))
+        teams = sorted((t for t in _groups(rows, rule, "team", "team_name") if t["count"]), key=lambda t: (-t["count"], t["name"]))
+        series = re.fullmatch(r"(.+), round \d+", c["name"])
+        rounds = []
+        for o in found.values() if series else ():
+            if o["source"] == c["source"] and re.fullmatch(re.escape(series[1]) + r", round \d+", o["name"]):
+                n = _summary(o["rows"], [rule])
+                rounds.append({"id": o["id"], "name": o["name"][len(series[1]) + 2:].capitalize(), "start": o["start"], "count": n["flags"],
+                               "per_1000": _rate(n["flags"], n["deliveries"]) or 0})
+        rounds.sort(key=lambda o: o["start"])
+        return {"campaign": {k: c[k] for k in ("id", "name", "type", "source")}, "rule_id": rule, "count": total["flags"],
+                "workers": total["workers"], "flagged_workers": len(workers), "deliveries": total["deliveries"],
+                "per_1000": _rate(total["flags"], total["deliveries"]), **_spread(rows, rule), "top_teams": teams[:TOP], "teams_hit": len(teams),
+                "top_workers": workers[:TOP], "rounds": rounds if len(rounds) > 1 else []}
 
     def team(self, cid, tid, team_ids, manager):
         c = self._all(team_ids, manager)[0].get(cid)

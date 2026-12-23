@@ -35,7 +35,7 @@ function Pages() {
         </div>
       ) : (
         <>
-          {page === "campaigns" && <Campaigns campaign={route.campaign} team={route.team} />}
+          {page === "campaigns" && <Campaigns campaign={route.campaign} team={route.team} problem={route.problem} />}
           {page === "today" && <ManagerHome />}
           {page === "flags" && <Flags flag={route.flag} />}
           {page === "team" && <Team />}

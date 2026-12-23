@@ -2,16 +2,18 @@
 // are both shown, always labelled and never added together.
 import { useState, type ReactNode } from "react";
 import { api } from "../api/client";
-import type { CampaignSummary, CampaignTeam, Problem, TeamWorker } from "../api/types";
-import { Chip, Empty, ErrorNote, Skeleton, useLoad } from "../components/ui";
-import { suggested } from "../lib/actions";
-import { ruleName, teamName } from "../lib/explain";
+import type { CampaignSummary, CampaignTeam, Group, Problem, Spread, TeamWorker } from "../api/types";
+import { Chip, Disclosure, Empty, ErrorNote, Skeleton, useLoad } from "../components/ui";
+import { suggested, type ActionKind } from "../lib/actions";
+import { RULES, ruleName, teamName } from "../lib/explain";
 import { num, plural } from "../lib/format";
 import { useLive } from "../live";
 import { hrefFor } from "../route";
 
 const PAGE = 25;
 const link = (campaign: string, team?: string) => hrefFor({ page: "campaigns", flag: null, campaign, team });
+const problemLink = (campaign: string, problem: string) =>
+  hrefFor({ page: "campaigns", flag: null, campaign, problem });
 const day = (iso: string) =>
   new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-IN", {
     timeZone: "UTC",
@@ -30,6 +32,117 @@ const problemName = (rule: string, source: From) =>
 /** A share or rate that is above zero is never shown as 0. */
 const small = (n: number) => (n < 0.1 ? "under 0.1" : num(n, n < 10 ? 1 : 0));
 const shownTeam = (t: { id: string; name: string }) => (t.id.startsWith("T-") ? teamName(t.id) : t.name);
+
+/** One fixed colour per kind of campaign, so campaigns for the same disease read as one group. */
+const DISEASE: Record<string, string> = {
+  Azithromycin: "azithromycin",
+  "Seasonal malaria": "malaria",
+  "Bed nets": "nets",
+};
+const disease = (type: string) => `disease ${DISEASE[type] ?? "other"}`;
+const DiseaseName = ({ type }: { type: string }) => (
+  <span className={`${disease(type)} dname`}>
+    <i aria-hidden="true" />
+    {type}
+  </span>
+);
+const TONE: Record<ActionKind, "violet" | "blue" | "amber" | "green"> = {
+  Training: "violet",
+  Equipment: "amber",
+  Supervision: "blue",
+  Planning: "green",
+};
+function ActionTag({ rule }: { rule: string }) {
+  const a = suggested(rule);
+  return a && <Chip tone={TONE[a.kind]}>{a.kind}</Chip>;
+}
+
+/** Where a problem likely sits, in a few words. The limits are in app/campaigns.py. */
+function where(p: Spread): { title: string; note: string; next: string } {
+  const high = p.areas.filter((a) => a.high).length;
+  const areas = high ? `${plural(high, "district")} well above average` : "";
+  const half = `half the flags from ${plural(p.half_from, "worker")}`;
+  switch (p.pattern) {
+    case "few_workers":
+      return { title: "A few workers", note: half, next: "Speak to the workers at the top of the list first." };
+    case "most_workers":
+      return {
+        title: "Most workers",
+        note: areas,
+        next: "Look at the process or the timings, not at single workers.",
+      };
+    case "few_areas":
+      return { title: "A few districts", note: areas, next: "Start with the districts shown in orange." };
+    case "spread":
+      return {
+        title: "Spread out",
+        note: areas || half,
+        next: high ? "Start with the districts shown in orange." : "Start with the teams at the top of the list.",
+      };
+    default:
+      return { title: "Too few to tell", note: "", next: "Look at the flags one by one." };
+  }
+}
+
+/** One small bar per district, highest first. */
+function MiniBars({ areas, label }: { areas: Spread["areas"]; label: string }) {
+  const top = Math.max(...areas.map((a) => a.per_1000 ?? 0));
+  const high = areas.filter((a) => a.high).length;
+  return (
+    <span
+      className="mini"
+      role="img"
+      aria-label={`${label}: ${plural(areas.length, "district")}, ${high ? `${num(high)} well above average` : "none marked as well above average"}`}
+    >
+      {areas.map((a) => (
+        <span key={a.id} title={`${a.name}: ${rateText(a)} per 1,000 deliveries`}>
+          <i className={a.high ? "high" : ""} style={{ height: `${top ? (100 * (a.per_1000 ?? 0)) / top : 0}%` }} />
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** The rate of a group with `count` flags. The engine rounds it, so a few flags in a million deliveries arrive as 0. */
+const rateText = (g: { count: number; per_1000: number | null }) =>
+  g.per_1000 === null ? "-" : g.count === 0 ? "0" : small(g.per_1000);
+
+interface Bar {
+  key: string;
+  name: ReactNode;
+  value: number;
+  text: string;
+  high?: boolean;
+}
+function BarList({ bars, label }: { bars: Bar[]; label: string }) {
+  const top = Math.max(...bars.map((b) => b.value), 0);
+  return (
+    <ul className="barlist" aria-label={label}>
+      {bars.map((b) => (
+        <li key={b.key}>
+          <span>{b.name}</span>
+          <span className="pbar" aria-hidden="true">
+            <i className={b.high ? "high" : ""} style={{ width: `${top ? (100 * b.value) / top : 0}%` }} />
+          </span>
+          <b>{b.text}</b>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** A number with a bar behind it, compared with the highest in its column. Zero stays blank. */
+function BarCell({ n, top }: { n: number; top: number }) {
+  if (!n) return <span className="sr">0</span>;
+  return (
+    <span className="barcell">
+      <span>{num(n)}</span>
+      <span className="pbar" aria-hidden="true">
+        <i style={{ width: `${(100 * n) / top}%` }} />
+      </span>
+    </span>
+  );
+}
 
 function Source({ source }: { source: CampaignSummary["source"] }) {
   return source === "hcm" ? <Chip tone="green">HCM data</Chip> : <Chip tone="amber">Synthetic data</Chip>;
@@ -72,9 +185,6 @@ function Action({ problems, source }: { problems: Problem[]; source: From }) {
   return (
     <section className="c pad" aria-label="Suggested actions">
       <h2>What could reduce this</h2>
-      <p className="muted small">
-        General suggestions for the most common problems. Find out the cause before you act.
-      </p>
       {problems.length === 0 && <p>Nothing to suggest.</p>}
       <ol className="actions">
         {problems.slice(0, 3).map((p) => {
@@ -84,7 +194,7 @@ function Action({ problems, source }: { problems: Problem[]; source: From }) {
               <li key={p.rule_id}>
                 <div className="row tight">
                   <b>{problemName(p.rule_id, source)}</b>
-                  <Chip tone={a.kind === "Training" ? "green" : "blue"}>{a.kind}</Chip>
+                  <ActionTag rule={p.rule_id} />
                 </div>
                 <p>{a.text}</p>
               </li>
@@ -99,11 +209,13 @@ function Action({ problems, source }: { problems: Problem[]; source: From }) {
 function NotChecked({ rules, source }: { rules: string[]; source: CampaignSummary["source"] }) {
   if (!rules.length) return null;
   return (
-    <p className="note small">
-      <b>Not checked for this campaign:</b> {rules.map((r) => ruleName(r).toLowerCase()).join(", ")}.
-      {source === "hcm" &&
-        " The data is missing, or was left out to protect families. This does not mean there were no problems of this kind."}
-    </p>
+    <Disclosure summary={`Not checked for this campaign: ${plural(rules.length, "rule")}`}>
+      <p>
+        {rules.map((r) => ruleName(r)).join(", ")}.
+        {source === "hcm" &&
+          " The data is missing, or was left out to protect families. This does not mean there were no problems of this kind."}
+      </p>
+    </Disclosure>
   );
 }
 
@@ -116,8 +228,144 @@ const Loading = () => (
 // ---------------------------------------------------------------- all campaigns
 type Sort = "newest" | "rate";
 const rate = (c: Pick<CampaignSummary, "problems">) => c.problems.reduce((n, p) => n + (p.per_1000 ?? 0), 0);
+/** Four steps of one colour. The limits are flags per 1,000 deliveries. */
+const HEAT = ["under 1", "1 to 5", "5 to 20", "20 or more"];
+export const heat = (n: number) => (n < 1 ? 0 : n < 5 ? 1 : n < 20 ? 2 : 3);
 
-function List({ tick }: { tick: string | undefined }) {
+/** Campaigns of the same disease type together; the group with the first campaign in the chosen order comes first. */
+export function groupByType(rows: CampaignSummary[]): [string, CampaignSummary[]][] {
+  const groups = new Map<string, CampaignSummary[]>();
+  for (const c of rows) groups.set(c.type, [...(groups.get(c.type) ?? []), c]);
+  return [...groups];
+}
+
+function HeatTable({ rows }: { rows: CampaignSummary[] }) {
+  const rules = RULES.filter((r) => rows.some((c) => c.problems.some((p) => p.rule_id === r)));
+  return (
+    <div className="scroll">
+      <table className="t heat" aria-label="HCM campaigns">
+        <thead>
+          <tr>
+            <th scope="col">Campaign</th>
+            {rules.map((r) => (
+              <th scope="col" key={r}>
+                {problemName(r, "hcm")}
+              </th>
+            ))}
+            <th scope="col" className="r">
+              Workers with a flag
+            </th>
+            <th scope="col" className="r">
+              Deliveries
+            </th>
+          </tr>
+        </thead>
+        {groupByType(rows).map(([type, group]) => (
+          <tbody key={type} className={disease(type)}>
+            <tr className="dgroup">
+              <th scope="rowgroup" colSpan={rules.length + 3}>
+                <DiseaseName type={type} /> <span className="muted">{plural(group.length, "campaign")}</span>
+              </th>
+            </tr>
+            {group.map((c) => (
+              <tr key={c.id}>
+                <th scope="row">
+                  <a href={link(c.id)}>{c.name}</a>
+                  <div className="muted small">{dates(c)}</div>
+                </th>
+                {rules.map((r) => {
+                  const p = c.problems.find((x) => x.rule_id === r);
+                  return (
+                    <td key={r}>
+                      {p ? (
+                        <a
+                          className={`cell h${heat(p.per_1000 ?? 0)}`}
+                          href={problemLink(c.id, r)}
+                          title={`${plural(p.count, "flag")}, ${num(p.workers)} of ${plural(c.workers, "worker")}`}
+                          aria-label={`${c.name}, ${problemName(r, "hcm")}: ${rateText(p)} per 1,000 deliveries`}
+                        >
+                          {rateText(p)}
+                        </a>
+                      ) : (
+                        <span className="muted">None</span>
+                      )}
+                    </td>
+                  );
+                })}
+                <td className="r">{num((100 * c.flagged_workers) / c.workers)}%</td>
+                <td className="r">{num(c.deliveries)}</td>
+              </tr>
+            ))}
+          </tbody>
+        ))}
+      </table>
+    </div>
+  );
+}
+
+function Tile({ label, value, note, href }: { label: string; value: string; note: string; href?: string }) {
+  const inside = (
+    <>
+      <span className="d">{label}</span>
+      <span className={value.length > 12 ? "v words" : "v"}>{value}</span>
+      <span className="d">{note}</span>
+    </>
+  );
+  return href ? (
+    <a className="c tile solid" href={href}>
+      {inside}
+    </a>
+  ) : (
+    <div className="c tile">{inside}</div>
+  );
+}
+
+function Tiles({ real, waiting }: { real: CampaignSummary[]; waiting: number }) {
+  const sum = (f: (c: CampaignSummary) => number) => real.reduce((n, c) => n + f(c), 0);
+  const mains = real.map((c) => c.problems[0]?.rule_id).filter((x) => x !== undefined);
+  const times = (r: string) => mains.filter((x) => x === r).length;
+  const main = [...new Set(mains)].sort((a, b) => times(b) - times(a))[0];
+  return (
+    <div className="tiles">
+      <Tile
+        label="Deliveries checked"
+        value={num(sum((c) => c.deliveries))}
+        note={`${plural(real.length, "campaign")} from HCM`}
+      />
+      <Tile
+        label="Workers with a flag"
+        value={`${num((100 * sum((c) => c.flagged_workers)) / sum((c) => c.workers))}%`}
+        note="Counted in each campaign"
+      />
+      {main && (
+        <Tile
+          label="Most common main problem"
+          value={problemName(main, "hcm")}
+          note={`In ${num(times(main))} of ${plural(real.length, "campaign")}`}
+        />
+      )}
+      <Tile label="Flags waiting, demo day" value={num(waiting)} note="Synthetic data. Open today" href="#/today" />
+    </div>
+  );
+}
+
+/** The single highest rate, said in one sentence. */
+function Headline({ real }: { real: CampaignSummary[] }) {
+  const all = real.flatMap((c) => c.problems.map((p) => ({ c, p })));
+  const top = all.sort((a, b) => (b.p.per_1000 ?? 0) - (a.p.per_1000 ?? 0))[0];
+  if (!top) return null;
+  return (
+    <p className="lead">
+      <b>
+        {problemName(top.p.rule_id, "hcm")} stands out in {top.c.name}
+      </b>
+      : {rateText(top.p)} flags per 1,000 deliveries, the highest here.{" "}
+      <a href={problemLink(top.c.id, top.p.rule_id)}>See where it sits</a>
+    </p>
+  );
+}
+
+function List({ tick, waiting }: { tick: string | undefined; waiting: number }) {
   const q = useLoad(() => api.campaigns(), [], tick);
   const [sort, setSort] = useState<Sort>("newest");
   if (!q.data) return q.error ? <ErrorNote error={q.error} onRetry={() => void q.reload()} /> : <Loading />;
@@ -126,73 +374,12 @@ function List({ tick }: { tick: string | undefined }) {
     .filter((c) => c.source === "hcm")
     .sort((a, b) => (sort === "rate" ? rate(b) - rate(a) : b.start.localeCompare(a.start)));
   const demo = campaigns.filter((c) => c.source === "demo");
-  const table = (rows: CampaignSummary[], label: string) => (
-    <div className="scroll">
-      <table className="t" aria-label={label}>
-        <thead>
-          <tr>
-            <th scope="col">Campaign</th>
-            <th scope="col">Main problem</th>
-            <th scope="col">Next most common</th>
-            <th scope="col" className="r">
-              Deliveries
-            </th>
-            <th scope="col" className="r">
-              Workers
-            </th>
-            <th scope="col" className="r">
-              Flags per 1,000 deliveries
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((c) => (
-            <tr key={c.id}>
-              <th scope="row">
-                <a href={link(c.id)}>{c.name}</a>
-                <div className="muted small">
-                  {c.type}, {dates(c)}
-                </div>
-              </th>
-              <td>
-                {c.problems[0] ? (
-                  <>
-                    <b>{problemName(c.problems[0].rule_id, c.source)}</b>
-                    <div className="muted small">{plural(c.problems[0].count, "flag")}</div>
-                  </>
-                ) : (
-                  "None"
-                )}
-              </td>
-              <td>
-                {c.problems[1] ? (
-                  <>
-                    {problemName(c.problems[1].rule_id, c.source)}
-                    <div className="muted small">{plural(c.problems[1].count, "flag")}</div>
-                  </>
-                ) : (
-                  "None"
-                )}
-              </td>
-              <td className="r">{num(c.deliveries)}</td>
-              <td className="r">{num(c.workers)}</td>
-              <td className="r">
-                <b>{num(rate(c), 1)}</b>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
   return (
     <>
       <div className="headline">
-        <div>
-          <h1>Campaigns</h1>
-          <p className="muted">See which problems happen most in each campaign, then open one to find the teams.</p>
-        </div>
+        <h1>Campaigns</h1>
       </div>
+      {real.length > 0 && <Tiles real={real} waiting={waiting} />}
       <div className="stack">
         {hcm_error && (
           <p className="note err" role="alert">
@@ -213,28 +400,48 @@ function List({ tick }: { tick: string | undefined }) {
                 </select>
               </label>
             </div>
-            {table(real, "HCM campaigns")}
-            <p className="muted small">
-              Totals read from HCM
-              {hcm_taken
-                ? ` on ${new Date(hcm_taken).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" })}`
-                : ""}
-              . Three of our seven rules could be checked. No one has reviewed these flags, so they may include false
-              alarms.
+            <Headline real={real} />
+            <p className="heatkey small" aria-label="Colour key">
+              Flags per 1,000 deliveries:
+              {HEAT.map((h, i) => (
+                <span className={`cell h${i}`} key={h}>
+                  {h}
+                </span>
+              ))}
             </p>
+            <HeatTable rows={real} />
+            <Disclosure summary="How this works">
+              <p>
+                Totals read from HCM
+                {hcm_taken
+                  ? ` on ${new Date(hcm_taken).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" })}`
+                  : ""}
+                . Three of our seven rules could be checked. No one has reviewed these flags, so they may include false
+                alarms.
+              </p>
+            </Disclosure>
           </section>
         )}
-        {demo.length > 0 && (
-          <section className="c pad" aria-label="Demo campaign">
-            <h2 className="row tight">
-              Demo day <Source source="demo" />
-            </h2>
-            {table(demo, "Demo campaign")}
-            <p className="muted small">
-              All seven rules, with single flags that supervisors review. Flags dismissed as false alarms are left out.
-            </p>
+        {demo.map((c) => (
+          <section className={`c pad ${disease(c.type)} dcard`} aria-label="Demo campaign" key={c.id}>
+            <div className="row between">
+              <h2 className="flush row tight">
+                <a href={link(c.id)}>{c.name}</a> <Source source="demo" />
+              </h2>
+              <DiseaseName type={c.type} />
+            </div>
+            <BarList
+              label="Problems in the demo campaign"
+              bars={c.problems.map((p) => ({
+                key: p.rule_id,
+                name: <a href={problemLink(c.id, p.rule_id)}>{problemName(p.rule_id, c.source)}</a>,
+                value: p.count,
+                text: plural(p.count, "flag"),
+              }))}
+            />
+            {c.problems.length === 0 && <p className="muted">No flags that need action.</p>}
           </section>
-        )}
+        ))}
         {campaigns.length === 0 && <Empty title="No campaigns yet">They appear here once there is data.</Empty>}
       </div>
     </>
@@ -255,6 +462,7 @@ function OneCampaign({ id, tick }: { id: string; tick: string | undefined }) {
   const c = q.data;
   if (!c) return q.error ? <ErrorNote error={q.error} onRetry={() => void q.reload()} /> : <Loading />;
   const teams = rankTeams(c.team_list, rule);
+  const most = (r: string) => Math.max(...c.team_list.map((t) => t.problems.find((p) => p.rule_id === r)?.count ?? 0));
   return (
     <>
       <Trail>
@@ -265,21 +473,77 @@ function OneCampaign({ id, tick }: { id: string; tick: string | undefined }) {
           <h1>{c.name}</h1>
           <p className="muted row tight">
             <Source source={c.source} />
+            <DiseaseName type={c.type} />
             <span>
-              {c.type}, {dates(c)}. {plural(c.teams, "team")}, {plural(c.workers, "worker")}, {num(c.deliveries)}{" "}
-              deliveries.
+              {dates(c)}. {plural(c.teams, "team")}, {plural(c.workers, "worker")}, {num(c.deliveries)} deliveries.
             </span>
           </p>
         </div>
       </div>
       <div className="stack">
-        <div className="pairgrid">
-          <section className="c pad" aria-label="Problems in this campaign">
-            <h2>Which problems happen most</h2>
-            <ProblemBars problems={c.problems} workers={c.workers} source={c.source} />
-          </section>
-          <Action problems={c.problems} source={c.source} />
-        </div>
+        <section className="c pad" aria-label="Problems in this campaign">
+          <h2>Which problems happen most, and where</h2>
+          {c.problems.length === 0 ? (
+            <p className="muted">No flags that need action.</p>
+          ) : (
+            <>
+              <div className="scroll">
+                <table className="t">
+                  <thead>
+                    <tr>
+                      <th scope="col">Problem</th>
+                      <th scope="col" className="r">
+                        Flags
+                      </th>
+                      <th scope="col">Workers affected</th>
+                      <th scope="col">By district</th>
+                      <th scope="col">Where it likely sits</th>
+                      <th scope="col">Kind of action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {c.problems.map((p) => {
+                      const w = where(p);
+                      return (
+                        <tr key={p.rule_id}>
+                          <th scope="row">
+                            <a href={problemLink(c.id, p.rule_id)}>{problemName(p.rule_id, c.source)}</a>
+                          </th>
+                          <td className="r">
+                            <b>{num(p.count)}</b>
+                            <div className="muted small">{rateText(p)} per 1,000</div>
+                          </td>
+                          <td>
+                            <span className="row tight nowrap">
+                              <span className="pbar share" aria-hidden="true">
+                                <i style={{ width: `${p.workers_pct}%` }} />
+                              </span>
+                              {small(p.workers_pct)}%
+                            </span>
+                          </td>
+                          <td>
+                            <MiniBars areas={p.areas} label={problemName(p.rule_id, c.source)} />
+                          </td>
+                          <td>
+                            {w.title}
+                            {w.note && <div className="muted small">{w.note}</div>}
+                          </td>
+                          <td>
+                            <ActionTag rule={p.rule_id} />
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <p className="muted small">
+                Each bar is one district, highest rate first. <i className="key high" /> Orange: at least 1.5 times the
+                campaign average.
+              </p>
+            </>
+          )}
+        </section>
         <NotChecked rules={c.not_checked} source={c.source} />
         <section className="c pad" aria-label="Teams">
           <div className="row between">
@@ -308,7 +572,6 @@ function OneCampaign({ id, tick }: { id: string; tick: string | undefined }) {
               <thead>
                 <tr>
                   <th scope="col">Team</th>
-                  <th scope="col">Main problem</th>
                   {c.problems.map((p) => (
                     <th scope="col" className="r" key={p.rule_id}>
                       {problemName(p.rule_id, c.source)}
@@ -332,10 +595,12 @@ function OneCampaign({ id, tick }: { id: string; tick: string | undefined }) {
                       <a href={link(c.id, t.id)}>{shownTeam(t)}</a>
                       <div className="muted small">{t.area}</div>
                     </th>
-                    <td>{t.problems[0] ? problemName(t.problems[0].rule_id, c.source) : "None"}</td>
                     {c.problems.map((p) => (
                       <td className="r" key={p.rule_id}>
-                        {num(t.problems.find((x) => x.rule_id === p.rule_id)?.count ?? 0)}
+                        <BarCell
+                          n={t.problems.find((x) => x.rule_id === p.rule_id)?.count ?? 0}
+                          top={most(p.rule_id)}
+                        />
                       </td>
                     ))}
                     <td className="r">{num(rate(t), 1)}</td>
@@ -357,10 +622,12 @@ function OneCampaign({ id, tick }: { id: string; tick: string | undefined }) {
             </div>
           )}
           {c.source === "hcm" && (
-            <p className="muted small">
-              A team here is everyone who recorded deliveries under the same work site in HCM. Numbers replace the real
-              names of sites and districts.
-            </p>
+            <Disclosure summary="What is a team here?">
+              <p>
+                Everyone who recorded deliveries under the same work site in HCM. Numbers replace the real names of
+                sites and districts.
+              </p>
+            </Disclosure>
           )}
         </section>
       </div>
@@ -368,11 +635,154 @@ function OneCampaign({ id, tick }: { id: string; tick: string | undefined }) {
   );
 }
 
+// ---------------------------------------------------------------- one problem
+const bars = (groups: Group[], name: (g: Group) => ReactNode): Bar[] =>
+  groups.map((g) => ({ key: g.id, name: name(g), value: g.count, text: num(g.count) }));
+
+function OneProblem({ id, rule, tick }: { id: string; rule: string; tick: string | undefined }) {
+  const q = useLoad(() => api.campaignProblem(id, rule), [id, rule], tick);
+  const p = q.data;
+  if (!p) return q.error ? <ErrorNote error={q.error} onRetry={() => void q.reload()} /> : <Loading />;
+  const w = where(p);
+  const a = suggested(rule);
+  const known = p.pattern !== "too_few";
+  const high = p.areas.filter((x) => x.high).length;
+  const here = p.rounds.findIndex((r) => r.id === id);
+  const before = p.rounds[here - 1];
+  return (
+    <>
+      <Trail>
+        <a href={hrefFor({ page: "campaigns", flag: null })}>Campaigns</a>
+        <span aria-hidden="true">/</span>
+        <a href={link(id)}>{p.campaign.name}</a>
+      </Trail>
+      <div className="headline">
+        <div>
+          <h1>{problemName(rule, p.campaign.source)}</h1>
+          <p className="muted row tight">
+            <Source source={p.campaign.source} />
+            <DiseaseName type={p.campaign.type} />
+            <span>
+              {plural(p.count, "flag")}, {rateText(p)} per 1,000 deliveries
+            </span>
+          </p>
+        </div>
+      </div>
+      {p.count === 0 ? (
+        <Empty title="No flags of this kind">Nothing in this campaign needs action for this problem.</Empty>
+      ) : (
+        <div className="probgrid">
+          <section className="c pad" aria-label="By district">
+            <h2>By district</h2>
+            <p className="muted small">Flags per 1,000 deliveries</p>
+            <BarList
+              label="Flags per 1,000 deliveries by district"
+              bars={p.areas.map((x) => ({
+                key: x.id,
+                name: x.name,
+                value: x.per_1000 ?? 0,
+                text: rateText(x),
+                high: x.high,
+              }))}
+            />
+          </section>
+          <div className="stack">
+            {p.rounds.length > 0 && (
+              <section className="c pad" aria-label="By round">
+                <h2>By round</h2>
+                <p className="muted small">Flags per 1,000 deliveries</p>
+                <BarList
+                  label="Flags per 1,000 deliveries by round"
+                  bars={p.rounds.map((r) => ({
+                    key: r.id,
+                    name: r.id === id ? <b>{r.name}</b> : <a href={problemLink(r.id, rule)}>{r.name}</a>,
+                    value: r.per_1000,
+                    text: rateText(r),
+                  }))}
+                />
+              </section>
+            )}
+            <section className="c pad" aria-label="Teams with most flags">
+              <h2>Teams with most flags</h2>
+              <BarList
+                label="Flags by team"
+                bars={bars(p.top_teams, (g) => (
+                  <a href={link(id, g.id)}>{shownTeam(g)}</a>
+                ))}
+              />
+              {p.teams_hit > p.top_teams.length && (
+                <p className="muted small">
+                  Top {num(p.top_teams.length)} of {num(p.teams_hit)} teams with this problem
+                </p>
+              )}
+            </section>
+            <section className="c pad" aria-label="Workers with most flags">
+              <h2>Workers with most flags</h2>
+              <BarList
+                label="Flags by worker"
+                bars={p.top_workers.map((x) => ({ key: x.id, name: x.id, value: x.count, text: num(x.count) }))}
+              />
+            </section>
+          </div>
+          <div className="stack">
+            <section className="c pad" aria-label="Where it likely sits">
+              <h2>Where it likely sits</h2>
+              <dl className="kv">
+                <div>
+                  <dt>Workers with this problem</dt>
+                  <dd>
+                    {num(p.flagged_workers)} of {num(p.workers)}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Half the flags come from</dt>
+                  <dd>{plural(p.half_from, "worker")}</dd>
+                </div>
+                <div>
+                  <dt>Districts well above average</dt>
+                  <dd>{known && p.areas.length > 2 ? `${num(high)} of ${num(p.areas.length)}` : "Cannot tell"}</dd>
+                </div>
+                <div>
+                  <dt>Since the round before</dt>
+                  <dd>
+                    {before
+                      ? `${rateText(before)} to ${rateText(p)} per 1,000`
+                      : p.rounds.length > 0
+                        ? "First round"
+                        : "No other round"}
+                  </dd>
+                </div>
+              </dl>
+              <p>
+                <b>{w.title}.</b> {w.next}
+              </p>
+            </section>
+            {a && (
+              <section className="c pad" aria-label="Suggested action">
+                <h2 className="row tight">
+                  Suggested action <ActionTag rule={rule} />
+                </h2>
+                <p>{a.text}</p>
+                <Disclosure summary="How this works">
+                  <p>
+                    The suggestion is the same text for every campaign with this problem, not AI. No one has reviewed
+                    HCM flags, so find out the cause before you act.
+                  </p>
+                </Disclosure>
+              </section>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
 // ---------------------------------------------------------------- one team
-function FlagLinks({ w, rule }: { w: TeamWorker; rule: string }) {
+function FlagLinks({ w, rule, top }: { w: TeamWorker; rule: string; top: number }) {
   const n = w.counts[rule] ?? 0;
   const mine = w.flags.filter((f) => f.rule_id === rule);
-  if (!mine.length) return <>{num(n)}</>;
+  if (!mine.length) return <BarCell n={n} top={top} />;
   return (
     <>
       {mine.map((f, i) => (
@@ -442,7 +852,11 @@ function OneTeam({ id, team, tick }: { id: string; team: string; tick: string | 
                     <th scope="row">{w.id}</th>
                     {t.problems.map((p) => (
                       <td className="r" key={p.rule_id}>
-                        <FlagLinks w={w} rule={p.rule_id} />
+                        <FlagLinks
+                          w={w}
+                          rule={p.rule_id}
+                          top={Math.max(...t.worker_list.map((x) => x.counts[p.rule_id] ?? 0))}
+                        />
                       </td>
                     ))}
                     <td className="r">{num(w.deliveries)}</td>
@@ -457,10 +871,12 @@ function OneTeam({ id, team, tick }: { id: string; team: string; tick: string | 
             </button>
           )}
           {t.campaign.source === "hcm" && (
-            <p className="muted small">
-              Worker numbers were made for this page and cannot be traced to a person here. Single flags are not
-              available for HCM campaigns yet.
-            </p>
+            <Disclosure summary="Who are these workers?">
+              <p>
+                Worker numbers were made for this page and cannot be traced to a person here. Single flags are not
+                available for HCM campaigns yet.
+              </p>
+            </Disclosure>
           )}
         </section>
       </div>
@@ -468,11 +884,13 @@ function OneTeam({ id, team, tick }: { id: string; team: string; tick: string | 
   );
 }
 
-export function Campaigns({ campaign, team }: { campaign?: string; team?: string }) {
+export function Campaigns({ campaign, team, problem }: { campaign?: string; team?: string; problem?: string }) {
   const { state } = useLive();
   // The demo day moves on, so load again when its flags change.
   const tick = state?.flags.map((f) => `${f.id}${f.status}`).join();
+  if (campaign && problem)
+    return <OneProblem key={`${campaign}/${problem}`} id={campaign} rule={problem} tick={tick} />;
   if (campaign && team) return <OneTeam key={`${campaign}/${team}`} id={campaign} team={team} tick={tick} />;
   if (campaign) return <OneCampaign key={campaign} id={campaign} tick={tick} />;
-  return <List tick={tick} />;
+  return <List tick={tick} waiting={state?.flags.filter((f) => f.status === "OPEN").length ?? 0} />;
 }

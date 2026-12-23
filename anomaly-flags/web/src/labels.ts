@@ -1,7 +1,7 @@
 // Plain words for the codes the engine sends. One place, so every screen says the same thing.
 import type { Severity, Status } from "./api/types";
 
-export type Tone = "grey" | "blue" | "green" | "amber" | "red";
+export type Tone = "grey" | "blue" | "green" | "amber" | "red" | "violet";
 
 export const STATUS: Record<Status, { text: string; tone: Tone }> = {
   OPEN: { text: "Not started", tone: "amber" },

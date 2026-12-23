@@ -8,6 +8,7 @@ export interface Route {
   flag: number | null;
   campaign?: string;
   team?: string;
+  problem?: string;
 }
 const PAGES: Page[] = ["home", "campaigns", "today", "flags", "team", "rules", "feedback", "metrics", "alerts"];
 
@@ -35,6 +36,8 @@ export function parse(hash: string): Route {
   const parts = hash.replace(/^#\/?/, "").split("/").filter(Boolean);
   if (parts[0] === "flags" && /^\d{1,9}$/.test(parts[1] ?? "")) return { page: "flags", flag: Number(parts[1]) };
   const id = /^[\w-]{1,64}$/;
+  if (parts[0] === "campaigns" && id.test(parts[1] ?? "") && parts[2] === "problem" && id.test(parts[3] ?? ""))
+    return { page: "campaigns", flag: null, campaign: parts[1], problem: parts[3] };
   if (parts[0] === "campaigns" && id.test(parts[1] ?? ""))
     return {
       page: "campaigns",
@@ -47,6 +50,7 @@ export function parse(hash: string): Route {
 
 export function hrefFor(route: Route): string {
   if (route.flag !== null) return `#/flags/${route.flag}`;
+  if (route.campaign && route.problem) return `#/campaigns/${route.campaign}/problem/${route.problem}`;
   if (route.campaign) return `#/campaigns/${route.campaign}${route.team ? `/${route.team}` : ""}`;
   return route.page === "home" ? "#/" : `#/${route.page}`;
 }

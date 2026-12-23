@@ -17,6 +17,7 @@
   --slate: #35506b;
   --slate-soft: #e6eef6;
   --grey-soft: #eef1f4;
+  --stand-out: #c2410c;
 }
 
 * {
@@ -229,6 +230,10 @@ p {
 .k.amber {
   background: var(--amber-soft);
   color: var(--amber-ink);
+}
+.k.violet {
+  background: #eee8f8;
+  color: #4d2f86;
 }
 .k.red {
   background: var(--red-soft);
@@ -1559,4 +1564,175 @@ a.s {
 }
 th .small {
   font-weight: 400;
+}
+
+.lead {
+  margin: 12px 0;
+}
+.tile.solid {
+  background: var(--brand);
+  color: #fff;
+  text-decoration: none;
+}
+.tile.solid:hover {
+  background: var(--brand-dark);
+}
+
+/* One colour per disease type (checked for colour blindness). The name is always next to it. */
+.disease {
+  --d: #64707d;
+  --d-soft: #f0f2f4;
+}
+.disease.azithromycin {
+  --d: #2f6fd0;
+  --d-soft: #e9f0fb;
+}
+.disease.malaria {
+  --d: #a87900;
+  --d-soft: #fbf3dd;
+}
+.disease.nets {
+  --d: #b0418f;
+  --d-soft: #f9ebf5;
+}
+.dname {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.dname i {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: var(--d);
+}
+.dgroup th {
+  background: var(--d-soft);
+}
+.heat tbody.disease tr > th:first-child {
+  box-shadow: inset 5px 0 0 var(--d);
+  padding-left: 20px;
+}
+.dcard {
+  border-left: 5px solid var(--d);
+}
+
+/* Four steps of one colour: flags per 1,000 deliveries. */
+.cell {
+  display: inline-block;
+  min-width: 84px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  text-align: center;
+  font-weight: 600;
+  color: var(--ink);
+  text-decoration: none;
+}
+a.cell:hover {
+  outline: 2px solid var(--stand-out);
+}
+.cell.h0 {
+  background: #fdf5f1;
+}
+.cell.h1 {
+  background: #fbe0d3;
+}
+.cell.h2 {
+  background: #f6bd9f;
+}
+.cell.h3 {
+  background: #ee9468;
+}
+.heatkey {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.heatkey .cell {
+  font-weight: 400;
+}
+
+/* bars */
+.pbar i.high,
+.mini i.high,
+.key.high {
+  background: var(--stand-out);
+}
+.pbar.share {
+  width: 90px;
+  margin: 0;
+}
+.mini {
+  display: inline-flex;
+  align-items: flex-end;
+  height: 32px;
+}
+.mini > span {
+  display: flex;
+  align-items: flex-end;
+  width: 8px;
+  height: 100%;
+  padding-right: 2px;
+}
+.mini i {
+  width: 100%;
+  min-height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: #9aa5b1;
+}
+.key.high {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+.barlist {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.barlist li {
+  display: grid;
+  grid-template-columns: minmax(96px, 34%) 1fr minmax(56px, auto);
+  gap: 12px;
+  align-items: center;
+}
+.barlist .pbar {
+  margin: 0;
+}
+.barlist b {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.barcell {
+  display: inline-grid;
+  width: 100%;
+  min-width: 90px;
+}
+.barcell .pbar {
+  height: 6px;
+  margin: 2px 0 0;
+}
+.probgrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  align-items: start;
+}
+@media (max-width: 1180px) {
+  .probgrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.tile .v.words {
+  font-size: 20px;
+  padding: 4px 0;
+}
+.scroll + .disclosure,
+.gap-small + .disclosure,
+p + .disclosure {
+  margin-top: 16px;
 }

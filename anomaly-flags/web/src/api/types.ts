@@ -293,6 +293,7 @@ export interface Problem {
 }
 interface Totals {
   workers: number;
+  flagged_workers: number;
   deliveries: number;
   flags: number;
   problems: Problem[];
@@ -317,7 +318,36 @@ export interface CampaignList {
   hcm_taken: string | null;
   hcm_error: string | null;
 }
-export type CampaignDetail = CampaignSummary & { team_list: CampaignTeam[] };
+export type Pattern = "few_workers" | "most_workers" | "few_areas" | "spread" | "too_few";
+export interface Group {
+  id: string;
+  name: string;
+  count: number;
+  deliveries: number;
+  per_1000: number | null;
+}
+export interface Spread {
+  pattern: Pattern;
+  half_from: number;
+  areas: (Group & { high: boolean })[];
+}
+export type CampaignDetail = Omit<CampaignSummary, "problems"> & {
+  problems: (Problem & Spread)[];
+  team_list: CampaignTeam[];
+};
+export interface ProblemDetail extends Spread {
+  campaign: Pick<CampaignSummary, "id" | "name" | "type" | "source">;
+  rule_id: string;
+  count: number;
+  workers: number;
+  flagged_workers: number;
+  deliveries: number;
+  per_1000: number | null;
+  top_teams: Group[];
+  teams_hit: number;
+  top_workers: { id: string; count: number; deliveries: number }[];
+  rounds: { id: string; name: string; start: string; count: number; per_1000: number }[];
+}
 export interface TeamWorker {
   id: string;
   deliveries: number;

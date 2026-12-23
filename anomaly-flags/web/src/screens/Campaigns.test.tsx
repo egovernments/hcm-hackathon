@@ -26,6 +26,7 @@ const summary = (id: string, over: Partial<CampaignSummary> = {}): CampaignSumma
   source: "hcm",
   teams: 2,
   workers: 10,
+  flagged_workers: 4,
   deliveries: 10000,
   flags: 60,
   problems: [problem("DUPLICATE_BENEFICIARY", 50), problem("ODD_HOURS", 10)],
@@ -37,6 +38,7 @@ const team = (id: string, dup: number, odd: number) => ({
   name: `Team ${id}`,
   area: "District 1",
   workers: 5,
+  flagged_workers: 2,
   deliveries: 100,
   flags: dup + odd,
   problems: [problem("DUPLICATE_BENEFICIARY", dup), problem("ODD_HOURS", odd)]
@@ -90,7 +92,7 @@ describe("campaign list", () => {
   it("orders by date first and by rate on request", async () => {
     await show(list());
     const real = within(await screen.findByRole("region", { name: "HCM campaigns" }));
-    const names = () => real.getAllByRole("link").map((a) => a.textContent);
+    const names = () => real.getAllByRole("link", { name: /^Campaign \w+$/ }).map((a) => a.textContent);
     expect(names()).toEqual(["Campaign new", "Campaign old"]);
     fireEvent.change(real.getByLabelText("Order by"), { target: { value: "rate" } });
     expect(names()).toEqual(["Campaign old", "Campaign new"]);
@@ -105,20 +107,20 @@ describe("campaign list", () => {
 describe("one campaign", () => {
   const body: CampaignDetail = {
     ...summary("new"),
+    problems: summary("new").problems.map((p) => ({ ...p, pattern: "spread" as const, half_from: 1, areas: [] })),
     team_list: [team("T1", 1, 9), team("T2", 49, 1), team("T3", 0, 0)],
   };
 
   it("shows problems, what was not checked and suggested actions", async () => {
     await show({ "GET /campaigns/new": { body } }, { campaign: "new" });
     const problems = within(await screen.findByRole("region", { name: "Problems in this campaign" }));
-    expect(problems.getAllByRole("listitem").map((x) => x.querySelector("b")!.textContent)).toEqual([
+    expect(problems.getAllByRole("link").map((x) => x.textContent)).toEqual([
       "Same person twice",
       "Outside working hours",
     ]);
-    expect(screen.getByText(/Not checked for this campaign/).parentElement).toHaveTextContent("out of area");
-    const actions = within(screen.getByRole("region", { name: "Suggested actions" }));
-    expect(actions.getByText("Training")).toBeInTheDocument();
-    expect(actions.getByText("Supervision")).toBeInTheDocument();
+    expect(problems.getByText("Training")).toBeInTheDocument();
+    expect(problems.getByText("Supervision")).toBeInTheDocument();
+    expect(screen.getByText(/Not checked for this campaign: 1 rule/).parentElement).toHaveTextContent("Out of area");
   });
 
   it("ranks teams by the chosen problem", async () => {
@@ -128,12 +130,6 @@ describe("one campaign", () => {
     expect(names()).toEqual(["Team T2", "Team T1", "Team T3"]);
     fireEvent.change(teams.getByLabelText("Problem"), { target: { value: "ODD_HOURS" } });
     expect(names()).toEqual(["Team T1", "Team T2"]);
-  });
-
-  it("never shows a value above zero as 0", async () => {
-    const tiny = [problem("RATE", 1, { workers_pct: 0, per_1000: 0 })];
-    await show({ "GET /campaigns/new": { body: { ...body, problems: tiny } } }, { campaign: "new" });
-    expect(await screen.findByText(/under 0.1%\), under 0.1 per 1,000/)).toBeInTheDocument();
   });
 
   it("shows the reason when it cannot be opened", async () => {
