@@ -452,6 +452,8 @@ const sw = {
   SHCC_AC_WAY_CONNECT_HINT: "DHIS2, CommCare au Reveal. Ingia kisha uchague kampeni zako.",
   SHCC_AC_WAY_MANUAL: "Weka maelezo mwenyewe",
   SHCC_AC_WAY_MANUAL_HINT: "Jibu maswali machache: lini unaanza, ugonjwa, kampeni itachukua muda gani, na maelezo mengine machache.",
+  SHCC_AC_WAY_FILE: "Pakia faili ya CSV au Excel",
+  SHCC_AC_WAY_FILE_HINT: "Ongeza kampeni kadhaa kwa mara moja. Kila safu katika faili ni kampeni moja.",
   SHCC_AC_ERR_WAY: "Chagua jinsi unavyotaka kuongeza kampeni yako",
 
   // Manual: steps
@@ -633,6 +635,7 @@ const sw = {
   SHCC_AC_MSG_SEND: "Tuma ujumbe",
   SHCC_AC_MSG_SENDING: "Inatuma…",
   SHCC_AC_MSG_NO_CONTACT: "Shirika hili haliwezi kutumiwa ujumbe kuhusu kampeni hii.",
+  SHCC_AC_MSG_YOURS: "Wewe mwenyewe uliongeza kampeni hii.",
   SHCC_AC_MSG_ERR_ALREADY: "Tayari umetuma ujumbe kuhusu kampeni hii leo.",
   SHCC_AC_MSG_ERR_LIMIT: "Umetuma ujumbe mwingi leo. Jaribu tena kesho.",
   SHCC_AC_MSG_ERR_FAILED: "Hatukuweza kutuma ujumbe wako. Jaribu tena.",

@@ -298,6 +298,7 @@ export function createTools({ campaigns, today, syncState = () => null, verdicts
       if (!places.length) return 'they have no district in common';
       const days = overlap(a.start, a.end, b.start, b.end)?.days ?? 0;
       if (!days && extra(a).series && extra(a).series === extra(b).series) return 'they are rounds of the same series, so the calendar does not compare them';
+      if (!days && a.organisation && a.name && clean(a.organisation) === clean(b.organisation) && clean(a.name) === clean(b.name)) return 'they are rounds of one team’s campaign, so the calendar does not compare them';
       const gap = daysBetween(a.end < b.start ? a.end : b.end, a.end < b.start ? b.start : a.start);
       if (days) return `they share ${days} ${days === 1 ? 'day' : 'days'} in ${unique(places).slice(0, 3).join(', ')}, but too little in common for the calendar to flag them`;
       if (gap > CLOSE_DAYS) return `they are ${gap} days apart, more than the ${CLOSE_DAYS} days the calendar looks at`;

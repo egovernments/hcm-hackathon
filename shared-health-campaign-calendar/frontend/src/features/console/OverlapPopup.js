@@ -20,7 +20,6 @@ import { fmtRange, toDay } from "../calendar-view/dates";
 import { areasOf, mapCalendarCampaign } from "../calendar-view/mapCalendarCampaign";
 import { OrgBadge } from "../calendar-view/parts";
 import { AddIcon } from "./addIcons";
-import { placesOf } from "../calendar-view/places";
 import { diseaseGroupOf, typeOf } from "./addCampaign";
 import { deepestAreas, titleCase } from "./campaignEdit";
 import { useConsoleText } from "./useConsole";
@@ -45,13 +44,6 @@ const MAX_PLACES = 12;
 /** A boundary's own name from the service's key: "nigeria/kano/dala" is "Dala". Codes stay as they are. */
 export const placeName = (key) =>
   String(key).includes("/") ? titleCase(String(key).split("/").pop()) : String(key);
-/** The names of shared places ("Lucknow, Sitapur +3 more"); "" when the service has none. */
-const placeNames = (keys, most, t) => {
-  const { groups, more } = placesOf(keys || [], most);
-  const names = groups.flatMap((g) => g.names).join(", ");
-  return more ? `${names} ${t("SHCC_PLUS_MORE", { count: more })}` : names;
-};
-
 /** The nearest days with no overlap, looked for when asked. find() gives { before, after }; onDates takes one. */
 const FreeDates = ({ find, onDates }) => {
   const { t } = useConsoleText();
@@ -186,7 +178,7 @@ const OverlapPopup = ({ results, mine, busy, onEdit, onPublish, onSend, findDate
       mine: n(mine.boundaries, "SHCC_AC_N_BOUNDARIES"),
       // The check says how many boundaries are shared, not how many the other campaign has.
       theirs: shared
-        ? placeNames(r.sharedBoundaries, 3, t) || n(shared, "SHCC_AC_OV_IN_COMMON")
+        ? n(shared, "SHCC_AC_OV_IN_COMMON")
         : t("SHCC_AC_OV_NONE_IN_COMMON"),
       res: shared ? "part" : "diff",
       part: shared ? n(shared, "SHCC_AC_OV_BOUNDARIES_SAME") : "",
@@ -453,10 +445,9 @@ const OverlapPopup = ({ results, mine, busy, onEdit, onPublish, onSend, findDate
               <div>
                 <dt>{t("SHCC_AC_OV_SHARED_BOUNDARIES")}</dt>
                 <dd>
-                  {placeNames(r.sharedBoundaries, 8, t) ||
-                    (shared
-                      ? n(shared, "SHCC_AC_OV_IN_COMMON")
-                      : t("SHCC_AC_OV_NONE_IN_COMMON"))}
+                  {shared
+                    ? n(shared, "SHCC_AC_N_BOUNDARIES")
+                    : t("SHCC_AC_OV_NONE_IN_COMMON")}
                 </dd>
               </div>
               <div>
@@ -468,7 +459,9 @@ const OverlapPopup = ({ results, mine, busy, onEdit, onPublish, onSend, findDate
             </dl>
           </div>
           {onSend && !canMessage && (
-            <p className="ma-note">{t("SHCC_AC_MSG_NO_CONTACT")}</p>
+            <p className="ma-note">
+              {t(o.yours ? "SHCC_AC_MSG_YOURS" : "SHCC_AC_MSG_NO_CONTACT")}
+            </p>
           )}
         </div>
       </PopUp>

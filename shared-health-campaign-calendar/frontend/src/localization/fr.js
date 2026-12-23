@@ -453,6 +453,8 @@ const fr = {
   SHCC_AC_WAY_CONNECT_HINT: "DHIS2, CommCare ou Reveal. Connectez-vous et choisissez vos campagnes.",
   SHCC_AC_WAY_MANUAL: "Saisir les informations manuellement",
   SHCC_AC_WAY_MANUAL_HINT: "Répondez à quelques questions : la date de lancement, la maladie, la durée de la campagne et quelques informations complémentaires.",
+  SHCC_AC_WAY_FILE: "Importer un fichier CSV ou Excel",
+  SHCC_AC_WAY_FILE_HINT: "Ajoutez plusieurs campagnes à la fois. Chaque ligne du fichier correspond à une campagne.",
   SHCC_AC_ERR_WAY: "Choisissez comment ajouter votre campagne",
 
   // Manual: steps
@@ -636,6 +638,7 @@ const fr = {
   SHCC_AC_MSG_SEND: "Envoyer le message",
   SHCC_AC_MSG_SENDING: "Envoi en cours…",
   SHCC_AC_MSG_NO_CONTACT: "Cette organisation ne peut pas être contactée par message au sujet de cette campagne.",
+  SHCC_AC_MSG_YOURS: "Vous avez ajouté cette campagne vous-même.",
   SHCC_AC_MSG_ERR_ALREADY: "Vous avez déjà envoyé un message sur cette campagne aujourd'hui.",
   SHCC_AC_MSG_ERR_LIMIT: "Vous avez envoyé beaucoup de messages aujourd'hui. Réessayez demain.",
   SHCC_AC_MSG_ERR_FAILED: "Nous n'avons pas pu envoyer votre message. Réessayez.",

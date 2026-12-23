@@ -95,6 +95,23 @@ public class ClashService {
         return response;
     }
 
+    /** Marks the results that are the signed-in partner's own campaigns: there is nobody else to write to. */
+    public void markOwn(ClashCheckResponse response, String email) {
+        List<org.egov.calendar.web.models.OtherCampaign> others = response.getResults() == null || !StringUtils.hasText(email)
+                ? List.of() : response.getResults().stream().map(ClashResult::getOtherCampaign)
+                .filter(o -> o != null && Boolean.TRUE.equals(o.getContactable())).toList();
+        if (others.isEmpty()) {
+            return;
+        }
+        java.util.Set<String> own = campaignRepository.findByIds(others.stream().map(o -> UUID.fromString(o.getId())).distinct().toList())
+                .stream().filter(c -> c.getOwnerEmail() != null && c.getOwnerEmail().trim().equalsIgnoreCase(email.trim()))
+                .map(c -> c.getId().toString()).collect(java.util.stream.Collectors.toSet());
+        others.stream().filter(o -> own.contains(o.getId())).forEach(o -> {
+            o.setYours(true);
+            o.setContactable(false);
+        });
+    }
+
     /**
      * The places of a campaign: names from its area list (or its HCM codes looked up in the area list), at the
      * check level of its country. Codes with no area list are compared as codes.
@@ -157,7 +174,7 @@ public class ClashService {
                 trim(details.getSeriesId()), SourceKind.of(details.getSourceSystem()),
                 Stage.ownerChoice(details.getStage(), SourceKind.of(details.getSourceSystem())),
                 MatchEngine.day(days.start(), zone), MatchEngine.day(days.end(), zone),
-                typeCode, campaignTypes.nameOf(typeCode));
+                typeCode, campaignTypes.nameOf(typeCode), details.getOrganisationName());
         if (subject.lastDay().isBefore(today)) {
             warnings.add(warning(WARN_CAMPAIGN_COMPLETED, Map.of(),
                     "The campaign's last day has passed, so it is not compared (rules, step 1)."));
@@ -222,7 +239,7 @@ public class ClashService {
                 c.getSeriesId(), SourceKind.of(c.getSourceSystem()),
                 Stage.ownerChoice(c.getOwnerStage(), SourceKind.of(c.getSourceSystem())),
                 MatchEngine.day(c.getStartDate(), zone), MatchEngine.day(c.getEndDate(), zone), type,
-                typeName == null ? type : typeName);
+                typeName == null ? type : typeName, c.getOrganisationName());
     }
 
     /**

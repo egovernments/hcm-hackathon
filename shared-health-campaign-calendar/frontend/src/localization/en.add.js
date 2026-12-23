@@ -22,6 +22,9 @@ const enAdd = {
   SHCC_AC_WAY_MANUAL: "Add details manually",
   SHCC_AC_WAY_MANUAL_HINT:
     "Answer a few questions: when you go live, the disease, how long the campaign runs, and a few more details.",
+  SHCC_AC_WAY_FILE: "Upload a CSV or Excel file",
+  SHCC_AC_WAY_FILE_HINT:
+    "Add several campaigns at once. Each row in the file is one campaign.",
   SHCC_AC_ERR_WAY: "Choose how you want to add your campaign",
 
   // Manual: steps
@@ -213,6 +216,7 @@ const enAdd = {
   SHCC_AC_MSG_SEND: "Send Message",
   SHCC_AC_MSG_SENDING: "Sending…",
   SHCC_AC_MSG_NO_CONTACT: "This organisation cannot be reached by message about this campaign.",
+  SHCC_AC_MSG_YOURS: "You added this campaign yourself.",
   SHCC_AC_MSG_ERR_ALREADY: "You already sent a message about this campaign today.",
   SHCC_AC_MSG_ERR_LIMIT: "You have sent many messages today. Try again tomorrow.",
   SHCC_AC_MSG_ERR_FAILED: "We could not send your message. Try again.",

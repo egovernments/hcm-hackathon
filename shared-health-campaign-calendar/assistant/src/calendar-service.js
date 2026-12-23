@@ -11,6 +11,13 @@ const NOON = 43200000;
 const STATES = { OPEN: 'open', COMBINE_PROPOSED: 'proposed', COMBINED: 'agreed', CONFIRMED_CLASH: 'confirmed', RESOLVED: 'closed', ENDED: 'closed' };
 // The history also holds notes and who wrote them. Those stay in the calendar.
 const step = (h, ids) => ({ at: h.time ?? null, what: h.action, from: STATES[h.fromStatus] ?? null, to: STATES[h.toStatus] ?? null, side: ids.includes(h.actingCampaignId) ? ids.indexOf(h.actingCampaignId) : null });
+// The calendar reads an overlap as ended once a campaign is over, and writes that step down only at the campaign's next save.
+function stepsOf(k) {
+  const steps = (k.history ?? []).map((h) => step(h, k.campaigns.map((c) => c.id)));
+  const last = Math.min(...k.campaigns.map((c) => c.endDate ?? Infinity));
+  if (k.status === 'ENDED' && !steps.some((s) => s.what === 'ENDED')) steps.push({ at: k.resolvedTime ?? (Number.isFinite(last) ? last : null), what: 'ENDED', from: null, to: 'closed', side: null });
+  return steps;
+}
 
 async function eachOf(items, work) {
   const out = [];
@@ -155,7 +162,7 @@ export function createCalendarService({ url, token, districtLevels = ['DISTRICT'
             shares: k.campaigns.map((c) => { const s = k.match?.shares?.[c.id]; return s ? { days: s.daysOverlapPct ?? null, areas: s.areasSharedPct ?? null } : null; }), notes: k.match?.notes ?? [],
             canDecide: (k.allowedDecisions ?? []).map(lower), offeredBy: k.proposedByCampaignId ? k.campaigns.findIndex((c) => c.id === k.proposedByCampaignId) : null, changedAt: k.lastModifiedTime ?? null,
             stages: k.campaigns.map((c) => lower(k.match?.stages?.[c.id])), changedIn: k.campaigns.map((c) => k.match?.whereToChange?.[c.id] ?? null),
-            names: k.campaigns.map((c) => c.campaignName), foundAt: k.createdTime ?? null, closedAt: k.resolvedTime ?? null, steps: (k.history ?? []).map((h) => step(h, k.campaigns.map((c) => c.id))),
+            names: k.campaigns.map((c) => c.campaignName), foundAt: k.createdTime ?? null, closedAt: k.resolvedTime ?? null, steps: stepsOf(k),
           },
         };
       });

@@ -59,7 +59,7 @@ Before it starts, a campaign shows as planned when its team said that the dates 
 
 ## What happens inside a campaign
 Also asked as: steps, activities, rounds, house to house, day by day, agenda, series
-A team can add what happens in its campaign step by step, such as "14 to 18 December: vaccination at health centres". It can also mark campaigns as rounds of one series. Rounds of the same series are never shown as overlapping with each other. Ask "what happens in this campaign?" or "what is on this week in Moma?".
+A team can add what happens in its campaign step by step, such as "14 to 18 December: vaccination at health centres". It can also mark campaigns as rounds of one series. Rounds of one campaign are not shown as overlapping with each other, unless they share a day. Ask "what happens in this campaign?" or "what is on this week in Moma?".
 
 ## Who is on the calendar
 Also asked as: organisations, partners, ngos, who works where, who else is there

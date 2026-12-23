@@ -17,6 +17,8 @@ const MOST_KEPT = 60;
 const MOST_ROWS = 2000;
 const DECIDED = ['MARK_CLASH', 'ACCEPT_COMBINE'];
 const GONE = ['AUTO_RESOLVED', 'ENDED'];
+// The website asks why a campaign is changed or deleted. This is its answer for delivering it with another one, in the website's four languages.
+const TOGETHER = ['Delivering it together with another campaign', 'Mise en œuvre conjointe avec une autre campagne', 'Vamos realizá-la em conjunto com outra campanha', 'Kuitekeleza pamoja na kampeni nyingine'];
 // What can be chosen on the page. stage says how settled a campaign is. strength and state belong to an overlap, the others to a campaign. q looks through names.
 export const FILTERS = ['country', 'region', 'type', 'source', 'organisation', 'stage', 'strength', 'state', 'q'];
 const OF_CAMPAIGN = ['country', 'region', 'type', 'source', 'organisation', 'stage', 'q'];
@@ -131,7 +133,7 @@ export function createOverview({ config, today, campaigns, flags: readFlags, ser
     const listed = new Set(list.map((c) => c.id));
 
     // What was changed, and by which kind of person
-    const changes = (service ? audit?.entries.map((e) => ({ day: dayOf(e.time), at: e.time, what: e.action, by: e.actorKind?.toLowerCase() ?? null, c: byRef.get(e.entityId) ?? null, dates: e.changes?.startDate || e.changes?.endDate, areas: Object.keys(e.changes ?? {}).some((k) => /area|boundar/i.test(k)), status: e.changes?.status?.to ?? null, fields: e.action === 'CREATED' ? [] : Object.keys(e.changes ?? {}) })) ?? null
+    const changes = (service ? audit?.entries.map((e) => ({ day: dayOf(e.time), at: e.time, what: e.action, by: e.actorKind?.toLowerCase() ?? null, c: byRef.get(e.entityId) ?? null, dates: e.changes?.startDate || e.changes?.endDate, areas: Object.keys(e.changes ?? {}).some((k) => /area|boundar/i.test(k)), status: e.changes?.status?.to ?? null, together: TOGETHER.some((x) => String(e.changes?.reason ?? '').startsWith(x)), fields: e.action === 'CREATED' ? [] : Object.keys(e.changes ?? {}).filter((k) => k !== 'reason') })) ?? null
       : events.filter((e) => ['campaign_added', 'campaign_changed', 'campaign_removed'].includes(e.kind)).map((e) => ({ day: e.day, at: Date.parse(e.at), what: { campaign_added: 'CREATED', campaign_changed: 'UPDATED', campaign_removed: 'REMOVED' }[e.kind], by: 'system', c: byId.get(e.campaign) ?? { name: e.data?.name ?? null, organisation: e.organisation }, dates: null, areas: false, status: null, fields: [] })))?.filter((x) => !narrowed || listed.has(x.c?.id)) ?? null;
 
     // Overlaps
@@ -244,7 +246,7 @@ export function createOverview({ config, today, campaigns, flags: readFlags, ser
       districtDaysFreed: saved.filter((k) => k.how !== 'run together').reduce((n, k) => n + (k.f.districtDays ?? (k.f.sharedAreas ?? k.places.length) * (k.f.sharedDays ?? k.shared?.days ?? 0)), 0),
       closedForUnknownReason: known.filter((k) => k.f.state === 'closed' && !k.cause).length, days: eachDay.map((day) => ({ day, withCalendar: tally(day, true), withoutCalendar: tally(day, false) })),
     };
-    const combine = flags && { offered: both(known, step(['PROPOSE_COMBINE'])), accepted: both(known, step(['ACCEPT_COMBINE'])), declined: both(known, step(['DECLINE_COMBINE'])), waitingForAnswer: known.filter((k) => k.f.state === 'proposed').length };
+    const combine = flags && { offered: both(known, step(['PROPOSE_COMBINE'])), accepted: both(known, step(['ACCEPT_COMBINE'])), declined: both(known, step(['DECLINE_COMBINE'])), waitingForAnswer: known.filter((k) => k.f.state === 'proposed').length, saidTogether: service ? changed((x) => x.together) : null };
 
     // Country by country: what is there, what waits, what is used, and the rules its overlaps are found with
     const rule = (key) => { const r = rules.get(key); return r ? { flagFrom: r.flagFromPct, strongFrom: r.strongFromPct, daysApart: r.windowDays, comparedBy: r.checkBoundaryType, busyFrom: r.busyAreaCampaigns, weights: { place: r.placeWeight, dates: r.datesWeight, type: r.typeWeight }, own: key !== NO_COUNTRY && r.appliesFrom !== 'DEFAULT' } : null; };

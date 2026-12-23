@@ -1,6 +1,7 @@
 import { act, fireEvent, screen } from "@testing-library/react";
 import ProfilePage from "./ProfilePage";
 import { calendarApi } from "../../services/calendarApi";
+import { loadDraft, saveDraft } from "./draftStore";
 import { getToken, setToken } from "./session";
 import { ME_KEY } from "./useConsole";
 import { ME, renderAt } from "../../../tests/features/console/helpers";
@@ -98,9 +99,11 @@ describe("ProfilePage", () => {
     expect(screen.getByText("SHCC_CS_LOGO_BAD")).toBeInTheDocument();
   });
 
-  it("signs out", () => {
+  it("signs out, and leaves no started campaign behind", () => {
+    saveDraft({ start: "2099-03-01" });
     open();
     fireEvent.click(screen.getByRole("button", { name: "SHCC_CS_SIGN_OUT" }));
     expect(getToken()).toBeNull();
+    expect(loadDraft()).toBeNull();
   });
 });

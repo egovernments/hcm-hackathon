@@ -66,6 +66,19 @@ class ClashControllerTest {
     }
 
     @Test
+    void marksThePartnersOwnCampaigns_andAnExpiredSignInIsNobody() throws Exception {
+        when(clashService.check(any(), any())).thenReturn(ClashCheckResponse.builder().results(List.of()).build());
+        when(authService.userFrom("Bearer mine")).thenReturn(java.util.Optional.of(new org.egov.calendar.repository.UserRepository.User(
+                java.util.UUID.randomUUID(), "g", "me@example.org", "Me", "Org", 0L, 0L, null)));
+        when(authService.userFrom("Bearer old")).thenThrow(new org.egov.calendar.exception.CustomException("AUTH_TOKEN_INVALID", "expired"));
+        mvc.perform(post("/v1/clash/_check").header("Authorization", "Bearer mine").contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isOk());
+        verify(clashService).markOwn(any(), eq("me@example.org"));
+        mvc.perform(post("/v1/clash/_check").header("Authorization", "Bearer old").contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void explainIsStillAcceptedAndChangesNothing() throws Exception {
         when(clashService.check(any(), any())).thenReturn(ClashCheckResponse.builder().build());
         mvc.perform(post("/v1/clash/_check?explain=true").contentType(MediaType.APPLICATION_JSON).content(BODY))

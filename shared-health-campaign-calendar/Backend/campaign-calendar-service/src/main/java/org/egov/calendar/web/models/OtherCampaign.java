@@ -32,4 +32,6 @@ public class OtherCampaign {
     private Long endDate;
     /** Its owner can be written to (POST /v1/clash/_message). The address itself is never given. */
     private Boolean contactable;
+    /** True when the signed-in partner added it themselves. */
+    private Boolean yours;
 }

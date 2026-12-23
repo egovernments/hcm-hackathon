@@ -112,20 +112,20 @@ curl -s -o /dev/null -w "%{http_code}\n" https://console-exceptionhandlers.hack.
 
 ## The ten baseline items
 
-"Works" is used only for what was run on 22 or 23 December 2026. On 23 December the service's 365 unit tests and 128 Postman requests, the website's 619 tests and the assistant's 127 tests passed, and the steps above were run from a clean copy.
+"Works" is used only for what was run on 22 to 24 December 2026. On 24 December the service's 388 unit tests and 128 Postman requests, the website's 659 tests and the assistant's 134 tests passed, and the steps above were run on an empty database.
 
 | # | Item | State | How to see it, or what is missing |
 |---|---|---|---|
 | 1 | HCM campaigns appear by themselves | **Partly** | HCM Console asks whether to share a new campaign and sends it in HCM's own shape. Tested on our sandbox on 22 December 2026: a campaign created in HCM Console showed up in the live calendar. Older HCM campaigns are not read in |
-| 2 | Partners add campaigns easily | **Partly** | The website has a form and a CSV or Excel upload, both after Google sign-in. The upload's check was run on the service: it says row by row what is wrong. On 23 December the form was opened on the sandbox after a real Google sign-in and filled to its last step. The file upload was run on the service, not yet through its screen with a partner's account |
+| 2 | Partners add campaigns easily | **Partly** | The website has a form and a CSV or Excel upload. The form asks the dates and the disease first and Google sign-in after that; the upload is for signed-in partners. The upload's check was run on the service: it says row by row what is wrong. On 23 December the form was opened on the sandbox after a real Google sign-in and filled to its last step. The upload was run through its screen on a local copy, not yet on the sandbox with a partner's account |
 | 3 | Common record for every tool | **Works** | Campaigns from HCM, DHIS2, a file and the form are kept in one shape. Command B shows the ones from a file; the Postman collection adds the others |
 | 4 | One view, filters, district view | **Works** | The website shows day, week, month and year, by country, state, district, disease, organisation and platform. A district shows its own campaigns and those that run in its whole state |
-| 5 | Overlaps found and explained | **Works** | Commands C and D. On the website a mark shows them, and a campaign's details list the others with the days they share. When a partner adds a campaign that overlaps, the website says so before it is saved and finds the nearest free dates |
+| 5 | Overlaps found and explained | **Works** | Commands C and D. On the website a mark shows them, and a campaign's details list the others with the days they share. When a partner adds a campaign that overlaps, the website says so before it is saved, finds the nearest free dates and can send the other team a message |
 | 6 | Calendar file or feed | **Works** | Step 6 of the journey |
 | 7 | One notification | **Works** | With the test mailbox: when a flag starts, each owner gets one email about their campaign's best match. On the sandbox the service is set up with a real mail server |
 | 8 | Edit only your own campaigns | **Works** | The service refuses a change to another partner's campaign (`403 NOT_YOUR_CAMPAIGN`). On the website, My Campaigns lists only your own, each with Edit, Delete and a change log |
 | 9 | Telemetry | **Works** | `POST /v1/telemetry/_summary` with `{"country":"Nigeria"}`: campaigns added, flags, decisions, downloads, emails, share from outside HCM. A usage page shows the same for the team |
-| 10 | Runnable and reusable | **Partly** | README, a sample file and one start command. An open licence is missing |
+| 10 | Runnable and reusable | **Works** | README, a sample file, one start command and an MIT licence |
 
 ## How it fits HCM
 
@@ -164,14 +164,15 @@ flowchart LR
 | Order | Step | Done when |
 |---|---|---|
 | 1 | This version on the sandbox | A campaign made in HCM Console reaches an officer's inbox |
-| 2 | Close the baseline: older HCM campaigns, a licence | Every row above says "Works" |
+| 2 | Close the baseline: older HCM campaigns, the upload with a partner's account on the sandbox | Every row above says "Works" |
 | 3 | Rounds as one series from HCM itself | A campaign with four cycles in HCM shows as four linked rounds without anyone typing a series id |
 
 ## Where to look
 
 | For | Open |
 |---|---|
-| Every call, setting and error | `shared-health-campaign-calendar/Backend/campaign-calendar-service/README.md` |
+| Set-up and settings of the service | `shared-health-campaign-calendar/Backend/campaign-calendar-service/README.md` |
+| Every call and error, with examples | `docs/API.md` in that folder |
 | The website, its screens and start commands | `shared-health-campaign-calendar/frontend/README.md` |
 | The chat assistant and the usage page | `shared-health-campaign-calendar/assistant/README.md` |
 | All calls ready to run | `postman/campaign-calendar.postman_collection.json` in that folder |

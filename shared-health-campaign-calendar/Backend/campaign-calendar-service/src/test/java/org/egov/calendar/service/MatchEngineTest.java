@@ -138,6 +138,23 @@ class MatchEngineTest {
         assertThat(MatchEngine.evaluate(r1, round("HCM|ng", "smc-2027", "2027-03-14", "2027-03-18"), SAME_AREA, DEFAULT, TODAY)).isNotNull();
     }
 
+    private static Side named(String organisation, String name, String first, String last) {
+        return new Side(name, "MANUAL|", null, SourceKind.PAPER, Stage.PLANNED, LocalDate.parse(first), LocalDate.parse(last), "POLIO",
+                "Polio vaccination", organisation);
+    }
+
+    @Test
+    void aTeamsOwnNextRoundIsNotCompared_theSameDaysAre() {
+        Side r1 = named("Test Health", "Polio house visits", "2027-03-10", "2027-03-12");
+        assertThat(MatchEngine.evaluate(r1, named(" test  health", "Polio House Visits", "2027-03-22", "2027-03-24"), SAME_AREA, DEFAULT, TODAY)).isNull();
+        // the same days, another team, another name, or no organisation: compared like any others
+        assertThat(MatchEngine.evaluate(r1, named("Test Health", "Polio house visits", "2027-03-12", "2027-03-14"), SAME_AREA, DEFAULT, TODAY)).isNotNull();
+        assertThat(MatchEngine.evaluate(r1, named("Other Health", "Polio house visits", "2027-03-22", "2027-03-24"), SAME_AREA, DEFAULT, TODAY)).isNotNull();
+        assertThat(MatchEngine.evaluate(r1, named("Test Health", "Polio mop-up", "2027-03-22", "2027-03-24"), SAME_AREA, DEFAULT, TODAY)).isNotNull();
+        assertThat(MatchEngine.evaluate(named(null, "Polio house visits", "2027-03-10", "2027-03-12"),
+                named(null, "Polio house visits", "2027-03-22", "2027-03-24"), SAME_AREA, DEFAULT, TODAY)).isNotNull();
+    }
+
     @Test
     void theSameNameOnTheSameDaysIsAnOverlap() {
         // two people each added "Polio vaccination" in the calendar: 24-29 and 24-26

@@ -216,7 +216,7 @@ describe("OverlapPopup", () => {
       .find((el) => el.classList.contains("ma"));
     expect(side).toBeTruthy();
     expect(within(side).getByText("Another Org")).toBeInTheDocument();
-    expect(screen.getByText("North, South")).toBeInTheDocument();
+    expect(screen.getByText(/^SHCC_AC_N_BOUNDARIES_/)).toBeInTheDocument();
     expect(screen.getByText("SHCC_AC_STAGE_CONFIRMED")).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "SHCC_AC_OV_VIEW_THEIRS" }),
@@ -249,8 +249,16 @@ describe("OverlapPopup", () => {
     expect(all).not.toHaveTextContent("Place 13");
     expect(calendarApi.getCampaign).toHaveBeenCalledWith("o1");
     expect(document.querySelector(".ma-them-head img").getAttribute("src")).toContain("/v1/partners/p1/logo");
-    // The shared one is named too, not shown as the service's key.
-    expect(screen.getByText("Place 1")).toBeInTheDocument();
+    // The boundaries in common are a number, as in the design.
+    expect(screen.getByText(/^SHCC_AC_N_BOUNDARIES_/)).toBeInTheDocument();
+  });
+
+  it("has nobody to write to about the partner's own campaign", () => {
+    const r = result();
+    open([{ ...r, otherCampaign: { ...r.otherCampaign, contactable: false, yours: true } }]);
+    fireEvent.click(screen.getByRole("button", { name: "SHCC_AC_OV_VIEW_THEIRS" }));
+    expect(screen.queryByRole("button", { name: "SHCC_AC_MSG_OPEN" })).toBeNull();
+    expect(screen.getByText("SHCC_AC_MSG_YOURS")).toBeInTheDocument();
   });
 
   describe("Send a Message", () => {

@@ -17,8 +17,8 @@ import java.util.Map;
  * campaigns. No I/O: everything it needs is passed in, so each rule can be tested on its own.
  *
  * <ol>
- *   <li>Rounds of one campaign (one series id from one source, on different days) are never compared. The
- *       organisation and the campaign's name play no part.</li>
+ *   <li>Rounds of one campaign are never compared: one series id from one source, or one name from one
+ *       organisation, on different days. On the same days they are compared like any others.</li>
  *   <li>Completed campaigns are not checked.</li>
  *   <li>They must share at least one area.</li>
  *   <li>They must share a day, or have at most windowDays between the end of one and the start of the other.</li>
@@ -44,10 +44,16 @@ public final class MatchEngine {
      *
      * @param campaignType its type code from the fixed list (for example SMC)
      * @param typeName     how the type is shown (for example "SMC" or "Bednet distribution")
-     * @param origin       where it comes from (see {@link #origin}), for "rounds of one campaign"; never its organisation
+     * @param origin       where it comes from (see {@link #origin}), for a series id
+     * @param organisation who runs it, or null when not known; with the name it tells a team's own next round
      */
     public record Side(String name, String origin, String seriesId, SourceKind source, Stage ownerStage,
-                       LocalDate firstDay, LocalDate lastDay, String campaignType, String typeName) {
+                       LocalDate firstDay, LocalDate lastDay, String campaignType, String typeName, String organisation) {
+
+        public Side(String name, String origin, String seriesId, SourceKind source, Stage ownerStage,
+                    LocalDate firstDay, LocalDate lastDay, String campaignType, String typeName) {
+            this(name, origin, seriesId, source, ownerStage, firstDay, lastDay, campaignType, typeName, null);
+        }
     }
 
     /** How much area the two share, counted at the level they are compared at. */
@@ -305,15 +311,25 @@ public final class MatchEngine {
     }
 
     /**
-     * Rounds of one campaign: the same series id, from the same source, on different days. Who runs a campaign and
-     * what it is called never decide this: partners type their organisation's name themselves and their campaigns are
-     * named after the type, so two people can well plan the same campaign on the same days without knowing it.
+     * Rounds of one campaign: the same series id from the same source, or the same name from the same organisation,
+     * on different days. Two that share a day are always compared: campaigns are often named after their type, so two
+     * people of one organisation can well plan the same campaign on the same days without knowing it.
      */
     public static boolean sameCampaignSeries(Side a, Side b) {
+        boolean shareADay = !a.firstDay().isAfter(b.lastDay()) && !b.firstDay().isAfter(a.lastDay());
+        if (shareADay) {
+            return false;
+        }
         boolean sameSeries = notBlank(a.seriesId()) && notBlank(b.seriesId())
                 && a.seriesId().trim().equalsIgnoreCase(b.seriesId().trim());
-        boolean shareADay = !a.firstDay().isAfter(b.lastDay()) && !b.firstDay().isAfter(a.lastDay());
-        return sameSeries && a.origin() != null && a.origin().equals(b.origin()) && !shareADay;
+        return (sameSeries && a.origin() != null && a.origin().equals(b.origin()))
+                || (sameText(a.organisation(), b.organisation()) && sameText(a.name(), b.name()));
+    }
+
+    /** The same words, upper or lower case and spacing ignored; false when either is missing. */
+    private static boolean sameText(String a, String b) {
+        return notBlank(a) && notBlank(b)
+                && a.trim().replaceAll("\\s+", " ").equalsIgnoreCase(b.trim().replaceAll("\\s+", " "));
     }
 
     private static boolean notBlank(String s) {

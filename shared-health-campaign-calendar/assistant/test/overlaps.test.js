@@ -3,6 +3,7 @@ import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { scoreOf } from '../src/assistant/plan.js';
+import { createCalendarService } from '../src/calendar-service.js';
 import { up } from './helpers.js';
 
 const TODAY = '2026-12-22';
@@ -48,7 +49,7 @@ const server = createServer(async (req, res) => {
   if (path === '/v1/settings/_search') return send({ Settings: { flagFromPct: 60, strongFromPct: 80, windowDays: 14, checkBoundaryType: 'District', busyAreaCampaigns: 5, placeWeight: 40, datesWeight: 30, typeWeight: 30, appliesFrom: 'DEFAULT' } });
   if (path === '/v1/areas') return send({ Areas: [] });
   if (path === '/v1/telemetry/_summary') return send(JSON.parse(body).country === 'default' ? { emailsSent: 5, calendarFileDownloads: 3, campaignsAdded: 2, campaignsUpdated: 1, events: { PARTNER_SIGNED_IN: 4 } } : {});
-  if (path === '/v1/audit/_search') return send({ totalCount: 2, AuditEntries: [{ entityId: 'b', action: 'UPDATED', actorKind: 'PARTNER', actorUserId: 'secret-user', time: ms('2026-12-16'), changes: { startDate: { from: 1, to: 2 } } }, { entityId: 'c', action: 'CREATED', actorKind: 'HCM', time: ms('2026-12-10'), changes: {} }] });
+  if (path === '/v1/audit/_search') return send({ totalCount: 2 + (state.audit?.length ?? 0), AuditEntries: [...(state.audit ?? []), { entityId: 'b', action: 'UPDATED', actorKind: 'PARTNER', actorUserId: 'secret-user', time: ms('2026-12-16'), changes: { startDate: { from: 1, to: 2 } } }, { entityId: 'c', action: 'CREATED', actorKind: 'HCM', time: ms('2026-12-10'), changes: {} }] });
   if (path.endsWith('/history')) return send({ History: [{ kind: 'CAMPAIGN', time: ms('2026-12-16'), action: 'UPDATED', actorKind: 'PARTNER', changes: { startDate: { from: ms('2027-03-02'), to: ms('2027-03-04') }, planUrl: { from: 'a', to: 'b' } } }, { kind: 'FLAG', time: ms('2026-12-10'), action: 'FOUND', otherCampaignId: 'a', note: 'x' }] });
   const c = by(path.split('/').at(-1));
   return send({ areas: [], Boundaries: [{ code: 'MZ', type: 'Country' }, { code: c.code.split('_').slice(0, 2).join('_'), type: 'Province' }, { code: c.code, type: 'District' }] });
@@ -224,6 +225,14 @@ test('usage page: a pair that ran together stays settled after a campaign has en
     assert.deepEqual([impact.withCalendar.settled, impact.runTogether, overlaps.agreed.now], [1, 1, 1]);
   } finally { state.clashes[1] = kept; await app.sync.now(); }
 });
+test('an overlap the calendar reads as ended, with no ended step written down yet, still says a campaign ended', async () => {
+  const kept = state.clashes[1];
+  state.clashes[1] = { ...kept, status: 'ENDED', resolvedTime: null, history: kept.history.filter((h) => h.action === 'FOUND') };
+  try {
+    const c = (await createCalendarService({ url: `http://127.0.0.1:${server.address().port}` }).clashes())[1];
+    assert.deepEqual([c.closed, c.detail.steps.at(-1).what], [true, 'ENDED']);
+  } finally { state.clashes[1] = kept; }
+});
 test('usage page: the calendar’s counts, what was decided and when, and the same period before', async () => {
   const o = await page();
   assert.deepEqual([o.decide.open, o.decide.firstInDays, o.decide.rows[0].score, o.decide.rows[0].waitingDays], [1, 72, 88, 12]);
@@ -280,4 +289,16 @@ test('website events: only known ones are counted, and nothing about a person is
   assert.deepEqual([w.pageViews, w.campaignsOpened.now, w.filtersUsed.now, w.opened, w.filters.map((f) => f.name)], [{ now: 1, before: 0 }, 2, 2, [{ name: 'Measles first', count: 1 }], ['DHIS2', 'HCM']]);
   assert.equal(w.days.length, 30);
   assert.ok(!JSON.stringify(app.store.all('SELECT * FROM usage_website')).match(/secret|me@x/));
+});
+test('usage page: campaigns changed or deleted to deliver them together are counted, in any language of the website', async () => {
+  const entry = (action, reason) => ({ entityId: action === 'DELETED' ? 'gone' : 'b', action, actorKind: 'PARTNER', time: ms('2026-12-17'), changes: { status: { from: 'PLANNED', to: null }, ...(reason && { reason }) } });
+  state.audit = [entry('UPDATED', 'Delivering it together with another campaign. Found the other campaign on DIGIT Campaign Calendar: Yes'), entry('DELETED', 'Mise en œuvre conjointe avec une autre campagne. x'), entry('UPDATED', 'Our plans changed'), entry('UPDATED')];
+  // The figures of a period are kept for a few seconds: this one waits for fresh ones.
+  const real = Date.now;
+  Date.now = () => real() + 60000;
+  try {
+    const o = await page('?days=7');
+    assert.equal(o.combine.saidTogether.now, 2);
+    assert.ok(!o.partners.whatChanged.some((x) => x.name === 'other'));
+  } finally { Date.now = real; delete state.audit; }
 });

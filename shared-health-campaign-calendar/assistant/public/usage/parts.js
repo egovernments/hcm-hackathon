@@ -133,7 +133,7 @@ function overlaps(d) {
   const o = d.overlaps; const b = o.decidedBeforeStart; const c = d.combine;
   return [say(!b ? 'How many were decided before they began is not known.' : b.of ? `${num(b.decided)} of ${num(b.of)} were decided before the campaigns began.` : 'No overlap has reached its start yet.'),
     figures(d, [['Found', o.found], ['Decided by the owners', o.decided], ['Agreed to run together', o.agreed], ['Closed by the calendar itself', o.closedByItself]]),
-    facts([['Usual time to decide', known(o.medianDaysToDecide) ? count(o.medianDaysToDecide, 'day') : null], ['Usually found ahead of the start', known(o.foundDaysAhead) ? count(o.foundDaysAhead, 'day') : null], ...(c ? [['Offers to run together without an answer', c.waitingForAnswer]] : [])])];
+    facts([['Usual time to decide', known(o.medianDaysToDecide) ? count(o.medianDaysToDecide, 'day') : null], ['Usually found ahead of the start', known(o.foundDaysAhead) ? count(o.foundDaysAhead, 'day') : null], ...(c ? [['Offers to run together without an answer', c.waitingForAnswer], ...(c.saidTogether ? [['Campaigns changed or deleted to deliver together', c.saidTogether.now]] : [])] : [])])];
 }
 const TREND = [{ key: 'found', name: 'Found', colour: 'var(--soon-mark)' }, { key: 'decided', name: 'Decided by the owners', colour: 'var(--good)' }];
 const stretch = (x) => (x.from === x.to ? date(x.from, false) : `${date(x.from, false)} to ${date(x.to, false)}`);

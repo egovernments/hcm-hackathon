@@ -12,6 +12,7 @@ import { calendarApi } from "../../services/calendarApi";
 import { logoProblem, logoSrc, readLogo } from "../../services/logo";
 import { initials } from "./ConsoleShell";
 import { displayName } from "./profileStore";
+import { clearDraft } from "./draftStore";
 import { authed, signOut } from "./session";
 import { ME_KEY, useConsoleText } from "./useConsole";
 
@@ -74,6 +75,12 @@ const ProfilePage = () => {
     ["SHCC_CS_FIELD_COUNTRY", country],
   ];
 
+  // A campaign started here is not left behind for the next person on this computer.
+  const leave = () => {
+    clearDraft();
+    signOut();
+  };
+
   return (
     <div className="cs-profile-page">
       <header className="cs-band">
@@ -134,7 +141,7 @@ const ProfilePage = () => {
       </section>
 
       <div className="cs-profile-out">
-        <Button label={t("SHCC_CS_SIGN_OUT")} variation="secondary" size="medium" icon="Logout" onClick={signOut} />
+        <Button label={t("SHCC_CS_SIGN_OUT")} variation="secondary" size="medium" icon="Logout" onClick={leave} />
       </div>
       {toast && <Toast type={toast.type} label={toast.label} transitionTime={4000} onClose={hideToast} />}
     </div>

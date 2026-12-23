@@ -456,6 +456,9 @@ const pt = {
   SHCC_AC_WAY_MANUAL: "Adicionar os dados manualmente",
   SHCC_AC_WAY_MANUAL_HINT:
     "Responda a algumas perguntas: quando começa, a doença, quanto tempo dura a campanha e mais alguns detalhes.",
+  SHCC_AC_WAY_FILE: "Carregar um ficheiro CSV ou Excel",
+  SHCC_AC_WAY_FILE_HINT:
+    "Adicione várias campanhas de uma só vez. Cada linha do ficheiro é uma campanha.",
   SHCC_AC_ERR_WAY: "Escolha como pretende adicionar a sua campanha",
 
   // Manual: steps
@@ -647,6 +650,7 @@ const pt = {
   SHCC_AC_MSG_SEND: "Enviar mensagem",
   SHCC_AC_MSG_SENDING: "A enviar…",
   SHCC_AC_MSG_NO_CONTACT: "Não é possível enviar mensagens a esta organização sobre esta campanha.",
+  SHCC_AC_MSG_YOURS: "Foi você que adicionou esta campanha.",
   SHCC_AC_MSG_ERR_ALREADY: "Já enviou hoje uma mensagem sobre esta campanha.",
   SHCC_AC_MSG_ERR_LIMIT: "Enviou muitas mensagens hoje. Tente novamente amanhã.",
   SHCC_AC_MSG_ERR_FAILED: "Não foi possível enviar a sua mensagem. Tente novamente.",
