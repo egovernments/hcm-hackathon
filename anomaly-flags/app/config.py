@@ -1,8 +1,30 @@
 """Settings. Everything secret or environment-specific is read from env vars."""
 import datetime as dt
+import logging
 import os
+import zoneinfo
 
-IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
+log = logging.getLogger("anomaly.config")
+
+# ---- time model (T04 locked defaults) -------------------------------------------------------------------------------------
+# Every instant is stored as epoch SECONDS (UTC based, a float). The campaign has ONE named timezone, used wherever a local clock
+# time or a local date is needed (working-hours rules, shift times, labels). Asia/Kolkata has no daylight-saving time.
+# A campaign day is the half-open interval [start, end): the start instant belongs to it, the end instant does not.
+CAMPAIGN_TZ_NAME = "Asia/Kolkata"
+
+
+def _load_zone(name):
+    try:
+        return zoneinfo.ZoneInfo(name)
+    except Exception:                    # no tz database on this machine (for example a minimal image on Windows)
+        if name == "Asia/Kolkata":       # a fixed UTC+05:30 is exactly equivalent for this zone
+            log.warning("no tz database found for %s: using the equivalent fixed UTC+05:30 offset", name)
+            return dt.timezone(dt.timedelta(hours=5, minutes=30), name)
+        raise
+
+
+CAMPAIGN_TZ = _load_zone(CAMPAIGN_TZ_NAME)
+IST = CAMPAIGN_TZ                         # historical name, kept for existing callers
 SIM_DATE = dt.date(2026, 12, 22)  # the simulated campaign day
 
 
@@ -15,9 +37,20 @@ def hhmm_to_ts(s: str) -> float:
     return ist(int(h), int(m))
 
 
+def utc_offset_seconds(ts: float) -> float:
+    """The campaign timezone's offset from UTC at that instant, in seconds. Only for a valid timestamp (see records.valid_timestamp)."""
+    return CAMPAIGN_TZ.utcoffset(dt.datetime.fromtimestamp(ts, CAMPAIGN_TZ)).total_seconds()
+
+
 def local_minutes(ts: float) -> float:
-    """Minutes since local (IST) midnight."""
-    return ((ts + 19800) % 86400) / 60.0
+    """Minutes since local (campaign timezone) midnight."""
+    return ((ts + utc_offset_seconds(ts)) % 86400) / 60.0
+
+
+def in_campaign_window(ts: float, start: float = None, end: float = None) -> bool:
+    """Half-open: start <= ts < end. An event exactly at the start is inside; one exactly at the end is outside.
+    (A definition and a helper only: the engine does not yet refuse events outside the window; that policy is decided later.)"""
+    return (SIM_START if start is None else start) <= ts < (SIM_END if end is None else end)
 
 
 SIM_START, SIM_END = ist(5), ist(21)          # replay window

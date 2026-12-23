@@ -16,7 +16,7 @@ from .db import Db, jd, jl
 from .geo import haversine_m
 from .investigation_service import (InvestigationBusy, InvestigationCooldown, InvestigationDisabled,
                                     InvestigationService)
-from .records import has_position, is_number
+from .records import has_position, valid_timestamp
 from .replay import Replay, ResetRefused
 from .seed import DEFAULT_RULES, seed
 from .visibility import redact_evidence
@@ -143,7 +143,7 @@ def _track(worker_id):
     """GPS pings that can be drawn and measured: a ping with a missing or impossible value is left out."""
     return [{"lat": p["lat"], "lon": p["lon"], "ts": p["ts"]}
             for p in db.all("SELECT lat, lon, ts FROM events WHERE worker_id=? AND kind='GPS' ORDER BY ts", (worker_id,))
-            if is_number(p["ts"]) and has_position(p["lat"], p["lon"])]
+            if valid_timestamp(p["ts"]) and has_position(p["lat"], p["lon"])]
 
 
 def worker_activity(u, now):
@@ -188,7 +188,8 @@ def state(u=Depends(current_user)):
         counts[f["status"]] = counts.get(f["status"], 0) + 1
     return {"user": {k: u[k] for k in ("id", "name", "role")}, "campaign": C.CAMPAIGN_NAME, "sim_now": now,
             "sim_start": C.SIM_START, "sim_end": C.SIM_END, "shift": [C.SHIFT_START, C.SHIFT_END],
-            "speed": replay.speed, "finished": now >= C.SIM_END, "demo_reset": C.ALLOW_DEMO_RESET, "workers": workers, "flags": flags, "counts": counts,
+            "speed": replay.speed, "finished": now >= C.SIM_END, "demo_reset": C.ALLOW_DEMO_RESET,
+            "data_class": db.meta("data_class"), "timezone": C.CAMPAIGN_TZ_NAME, "workers": workers, "flags": flags, "counts": counts,
             "events_received": db.one(f"SELECT COUNT(*) n FROM events WHERE worker_id IN "
                                       f"(SELECT id FROM workers WHERE team_id IN ({ph}))", teams)["n"]}
 
@@ -359,7 +360,7 @@ def feedback(u=Depends(current_user)):
 
 @app.get("/api/metrics")
 def get_metrics(u=Depends(current_user)):
-    return metrics.compute(db, replay.now(), visible_team_ids(u))
+    return {**metrics.compute(db, replay.now(), visible_team_ids(u)), "data_class": db.meta("data_class"), "timezone": C.CAMPAIGN_TZ_NAME}
 
 
 @app.get("/api/outbox")

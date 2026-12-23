@@ -7,6 +7,15 @@ def is_number(x):
     return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
 
 
+# A valid event time is epoch SECONDS: after the epoch and not so large that it must be milliseconds (1e11 s is the year 5138; any
+# millisecond epoch after 1973 is above it). Zero is refused too: it is the usual "unset" value, never a campaign time.
+MAX_EPOCH_SECONDS = 1e11
+
+
+def valid_timestamp(x):
+    return is_number(x) and 0 < x <= MAX_EPOCH_SECONDS
+
+
 def has_position(lat, lon):
     return is_number(lat) and is_number(lon) and -90 <= lat <= 90 and -180 <= lon <= 180
 
@@ -19,7 +28,7 @@ def usable_events(rows, workers, issues=None):
     for e in rows:
         if e["worker_id"] not in workers:
             issues.add((e["id"], "unknown worker; record ignored"))
-        elif not is_number(e["ts"]):
+        elif not valid_timestamp(e["ts"]):
             issues.add((e["id"], "missing or invalid timestamp; record ignored"))
         else:
             if not has_position(e["lat"], e["lon"]):

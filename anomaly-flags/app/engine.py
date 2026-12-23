@@ -7,7 +7,7 @@ from collections import defaultdict
 from . import config as C
 from .db import Db, jd, jl
 from .geo import haversine_m
-from .records import is_number, unreadable_stock, usable_events
+from .records import unreadable_stock, usable_events, valid_timestamp
 
 log = logging.getLogger("anomaly.engine")
 ACTIVE = ("OPEN", "IN_REVIEW")
@@ -109,7 +109,7 @@ def check_duplicate(db, p, now, ctx):
 def check_load(db, p, now, ctx):
     for r in db.all("SELECT worker_id w, ts, id FROM events WHERE kind='LOAD_RETURNED'"):
         w = r["w"]
-        if w not in ctx["workers"] or not is_number(r["ts"]):
+        if w not in ctx["workers"] or not valid_timestamp(r["ts"]):
             ctx["issues"].add((r["id"], "stock return with unknown worker or invalid timestamp; not evaluated"))
             continue
         bad = [e for e in db.all("SELECT id, kind, qty, status FROM events WHERE worker_id=? AND kind IN "
@@ -135,7 +135,7 @@ def check_load(db, p, now, ctx):
 
 def _sync_gaps(db, w, now, max_gap_s):
     syncs = [r["ts"] for r in db.all("SELECT ts FROM events WHERE worker_id=? AND kind='SYNC' ORDER BY ts", (w,))
-             if is_number(r["ts"])]
+             if valid_timestamp(r["ts"])]
     pts = [C.SHIFT_START] + syncs
     end = min(now, C.SHIFT_END)
     gaps = []
@@ -151,7 +151,7 @@ def check_sync(db, p, now, ctx):
     gs = p["max_gap_minutes"] * 60
     for w, a in ctx["workers"].items():
         unreadable = [r for r in db.all("SELECT id, ts, received_ts FROM events WHERE worker_id=? AND kind='SYNC'", (w,))
-                      if not is_number(r["ts"])]
+                      if not valid_timestamp(r["ts"])]
         ctx["issues"].update((r["id"], "sync with invalid timestamp; gaps around its arrival are not claimed") for r in unreadable)
         for start, resumed in _sync_gaps(db, w, now, gs):
             ev_ts = start + gs
@@ -159,7 +159,7 @@ def check_sync(db, p, now, ctx):
                 continue
             stop = resumed if resumed is not None else now
             # The record's own time is unknown, but the server did hear from the device when it arrived.
-            if any(not is_number(r["received_ts"]) or start < r["received_ts"] <= stop for r in unreadable):
+            if any(not valid_timestamp(r["received_ts"]) or start < r["received_ts"] <= stop for r in unreadable):
                 ctx["undetermined"].add(("DOWN_SYNC", w))
                 continue
             last = db.one("SELECT lat, lon FROM events WHERE worker_id=? AND kind='GPS' AND ts<=? "
@@ -191,7 +191,7 @@ def check_coverage(db, p, now, ctx):
             if pct < cp["min_pct"]:
                 # visits that cannot be placed in time or at a household could have closed the gap: then do not claim one
                 lost = [r for r in db.all("SELECT id, ts, household_id FROM events WHERE worker_id=? AND kind='DELIVERY'", (w,))
-                        if not is_number(r["ts"]) or (r["ts"] <= cts and not r["household_id"])]
+                        if not valid_timestamp(r["ts"]) or (r["ts"] <= cts and not r["household_id"])]
                 ctx["issues"].update((r["id"], "delivery without usable time or household; not counted as a visit") for r in lost)
                 if 100.0 * (visited + len(lost)) / a["households_assigned"] >= cp["min_pct"]:
                     ctx["undetermined"].add(("COVERAGE_GAP", w))
