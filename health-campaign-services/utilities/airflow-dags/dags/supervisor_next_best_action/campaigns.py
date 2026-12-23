@@ -3,7 +3,7 @@
 The DAG runs every hour (NBA_SCHEDULE). A scheduled run picks a campaign when, in the campaign's own time zone:
   - today is one of its days (startDate .. startDate + totalDays - 1),
   - the time is inside the lead window: meetingTime - NBA_LEAD_MINUTES <= now < meetingTime,
-  - and today's list is not saved yet (no finished run of ours for that day in insights_run_finish).
+  - and today's list is not saved yet (no finished run for that day in nba.run).
 So a UTC+1 and a UTC+3 campaign with an 18:00 meeting each get their list about two hours before their own meeting,
 and a run that failed is tried again the next hour while the window is open.
 A manual run that names a campaign or a day skips the window, but not the "already saved" check: the first finished
@@ -32,8 +32,8 @@ def campaign_day(data: dict, day: dt.date) -> int:
 
 
 def pick(files: list[tuple[str, dict]], now_utc: dt.datetime, want: str | None = None, day_asked: str | None = None,
-         lead_minutes: int = 120, saved=lambda tenant, number, day: False) -> tuple[list[dict], list[str]]:
-    """files: (path, campaign file JSON). saved(tenant, number, campaign_day) -> True when that day's list is saved.
+         lead_minutes: int = 120, saved=lambda number, day: False) -> tuple[list[dict], list[str]]:
+    """files: (path, campaign file JSON). saved(number, day) -> True when that day's list is saved.
     Returns the campaigns to run and one line per campaign left out, saying why."""
     manual = bool(want or day_asked)
     out, skipped, seen = [], [], []
@@ -61,7 +61,7 @@ def pick(files: list[tuple[str, dict]], now_utc: dt.datetime, want: str | None =
             if not meeting - dt.timedelta(minutes=lead_minutes) <= local < meeting:
                 skipped.append(f"{number}: {local:%H:%M} is outside {lead_minutes} min before the {data['meetingTime']} meeting")
                 continue
-        if saved(data["tenantId"], number, n):
+        if saved(number, str(day)):
             if want:
                 raise Problem(f"{number} {day} (day {n}) is already saved; the first run of a day is the one shown")
             skipped.append(f"{number}: day {n} is already saved")

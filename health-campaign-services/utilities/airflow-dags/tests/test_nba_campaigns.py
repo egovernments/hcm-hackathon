@@ -33,7 +33,7 @@ def test_lead_minutes_is_a_setting():
 
 def test_a_saved_day_is_not_run_again_but_a_failed_one_is():
     files = [camp("LAGOS")]
-    out, skipped = campaigns.pick(files, at("16:00"), saved=lambda tenant, number, day: day == 3)
+    out, skipped = campaigns.pick(files, at("16:00"), saved=lambda number, day: day == "2026-12-22")
     assert out == [] and "already saved" in skipped[0]
     assert len(campaigns.pick(files, at("16:00"), saved=lambda *a: False)[0]) == 1
 

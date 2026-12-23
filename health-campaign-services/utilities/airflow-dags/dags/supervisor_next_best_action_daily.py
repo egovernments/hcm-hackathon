@@ -5,11 +5,10 @@
 - Engine: health-campaign-services/insights-engine, used as it is (python package `engine`).
   Rules: MDMS schema HCM-INSIGHTS.Ruleset, one record per campaign, else the DEFAULT record.
   sqlgen.py turns each rule into a ClickHouse query.
-- Results: one card per facility and rule in our table insights_recommendation (same columns as the recommendation engine's
-  card table), and our run log in insights_run, insights_run_rule and insights_run_finish. All in our own tables
-  (supervisor_next_best_action/tables.sql), inserted by run_engine straight into Postgres in one transaction
-  (supervisor_next_best_action/db_store.py, which keeps the earlier Kafka way as comments). Insert-only. Card ids are fixed per campaign,
-  day, facility, rule and version: the first finished run of a day is the one kept, and a saved day is not run again.
+- Results: the nba tables of recommendation-engine (recommendation, facility_day, signal, run), which the app service and
+  Superset read. run_engine inserts them straight into Postgres in one transaction (supervisor_next_best_action/db_store.py),
+  insert-only. The first finished run of a day is the one kept, and a saved day is not run again.
+  Do not run recommendation-engine's own job for the same campaign: it replaces the day's rows.
 - Campaigns: one JSON file per campaign in supervisor_next_best_action/campaigns/ (the engine's campaign file plus
   campaignType, e.g. AZT).
 - Schedule: every hour (UTC). Each campaign is picked by its own time zone and meeting time: in the two hours before
@@ -20,9 +19,9 @@
 - Manual run: trigger with conf {"campaign_number": "CMP-...", "day": "2026-12-22"}: no meeting-time window.
 
 Settings (env, see supervisor_next_best_action/.env.example): MDMS_SEARCH_URL, CLICKHOUSE_URL, CLICKHOUSE_USER,
-CLICKHOUSE_PASSWORD, CLICKHOUSE_DATABASE; Postgres (reads and inserts, tables insights_*):
-INSIGHTS_DB_HOST, INSIGHTS_DB_PORT, INSIGHTS_DB_NAME, INSIGHTS_DB_USER, INSIGHTS_DB_PASSWORD, or one INSIGHTS_DATABASE_URL; optional
-INSIGHTS_DB_SCHEMA (not set = nba, empty = the database's default), NBA_DEFAULT_TIMEZONE.
+CLICKHOUSE_PASSWORD, CLICKHOUSE_DATABASE; Postgres (reads and inserts, schema nba; the app service's database):
+INSIGHTS_DB_HOST, INSIGHTS_DB_PORT, INSIGHTS_DB_NAME, INSIGHTS_DB_USER, INSIGHTS_DB_PASSWORD, or one INSIGHTS_DATABASE_URL;
+optional NBA_DEFAULT_TIMEZONE. The tables come from recommendation-engine/engine/postgres_tables.sql, applied before the first run.
 The engine folder is deployed at /opt/airflow/insights-engine.
 Pool ch_analytics (made once): the team may run 4 ClickHouse queries at a time; the engine runs one at a time.
 """
@@ -157,7 +156,7 @@ def supervisor_next_best_action_daily():
         from supervisor_next_best_action.db_store import DbStore
 
         campaign = _campaign(c)
-        run_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"{get_current_context()['run_id']}|{c['campaign_number']}|{c['day']}"))
+        run_id = str(uuid.uuid4())      # a new one for every try: a failed try keeps its own row in nba.run
         reads = _reads()
         try:
             store = DbStore(run_id, reads, campaign.data["campaignType"], _database())
@@ -166,7 +165,7 @@ def supervisor_next_best_action_daily():
             reads.close()
         saved = store.save()            # a failed run is saved too: its rule rows say why, for the readiness log
         if status == "FAILED":
-            raise AirflowFailException(f"{campaign.number} {c['day']}: every rule failed; see insights_run_rule")
+            raise AirflowFailException(f"{campaign.number} {c['day']}: every rule failed; see nba.run")
         print(f"run {run_id}: {status}, {saved['cards']} cards from {saved['checks']} checks saved")
         return {**c, "run_id": run_id, **saved, **store.final}
 

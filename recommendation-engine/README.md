@@ -21,7 +21,7 @@ supervisor accepts, rejects or suggests -> app service -> Postgres -> penalty of
 | Save in Postgres, serve the app | `engine/store.py`, `engine/postgres_tables.sql`, `engine/app_api.py`, `engine/brief.py` |
 | Learn from the feedback: change the campaign's rules, suggest changes to the default rules | `engine/learn.py` |
 
-Postgres is the only place where our results are kept. Nothing is copied to ClickHouse or Kafka, so the dashboard, the app and the penalty always read the same rows. ClickHouse holds the campaign data and is only read.
+Postgres is the only place where our results are kept. The Airflow job `supervisor_next_best_action_daily` saves the results of `insights-engine` in the same tables; run only one of the two engines for a campaign, because `engine.run` replaces the rows of the day. Nothing is copied to ClickHouse or Kafka, so the dashboard, the app and the penalty always read the same rows. ClickHouse holds the campaign data and is only read.
 
 ## Priority and penalty
 

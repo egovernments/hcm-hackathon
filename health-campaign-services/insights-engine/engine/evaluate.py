@@ -40,6 +40,7 @@ def insights(rule, rows, campaign, yesterday):
             "facility_code": boundary["facilityCode"],
             "subject_key": login, "team": team,
             "triggered": triggered,
+            "over_threshold": bool(row["over_threshold"]),   # may be over and not triggered: a precondition is not met
             "days_flagged": before + 1 if triggered else 0,
             "cleared": bool(before) and not row["over_threshold"],
             "value": _show(row["value"]),

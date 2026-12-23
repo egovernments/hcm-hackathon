@@ -1,4 +1,4 @@
-"""Needs an empty ClickHouse (CLICKHOUSE_URL) and Postgres (INSIGHTS_DATABASE_URL).
+"""Needs an empty ClickHouse (CLICKHOUSE_URL).
 It drops and recreates tables, so never point it at a shared database."""
 import copy
 import os
@@ -10,10 +10,10 @@ from pathlib import Path
 from unittest.mock import patch
 
 from engine import clickhouse, ruleset, sqlgen
-from engine.brief import brief
 from engine.campaign import Campaign
 from engine.run import run
-from engine.store import Store
+
+from .memory_store import MemoryStore
 
 HERE = Path(__file__).resolve().parent.parent
 RULES = ruleset.from_file(HERE / "mdms/default-ruleset.json")
@@ -168,20 +168,18 @@ class Databases(unittest.TestCase):
             for statement in (HERE / "tests" / file).read_text(encoding="utf8").split(";\n"):
                 if statement.strip():
                     send(statement)
-        cls.store = Store(os.environ["INSIGHTS_DATABASE_URL"])
 
     def setUp(self):
-        self.store.db.execute("DROP VIEW IF EXISTS insights_cards, insights_current; DROP TABLE IF EXISTS insights, insights_run_finish, insights_run_rule, insights_run")
-        self.store.create_tables()
+        self.store = MemoryStore()
 
     def go(self, day, rules=RULES, query=clickhouse.query):
         return run(campaign(day), lambda: rules, query, self.store)
 
+    def checks(self, day=22):
+        return self.store.current(campaign(day).campaign_day)
+
     def fired(self, day=22):
-        return {(r["rule_id"], r["boundary_code"]): r
-                for r in self.store.db.execute(
-                    "SELECT * FROM insights_current WHERE triggered AND campaign_day=%s",
-                    (campaign(day).campaign_day,))}
+        return {(r["rule_id"], r["boundary_code"]): r for r in self.checks(day) if r["triggered"]}
 
 
 class EndToEnd(Databases):
@@ -200,69 +198,33 @@ class EndToEnd(Databases):
         self.assertEqual(fired["R09", "C29"]["value"], "15:00")
         self.assertEqual(fired["R12", "C29"]["value"], "09:47")
         self.assertEqual(fired["R11", "C29"]["evidence_summary"], "6 records by Team 07 in Team 08's carré")
-        cleared = self.store.db.execute(
-            "SELECT rule_id, boundary_code FROM insights_current WHERE cleared").fetchall()
-        self.assertEqual(cleared, [{"rule_id": "R03", "boundary_code": "C29"}])
-        result = brief(self.store, campaign(22), "CS1")
-        self.assertEqual(result["recommendations"][0]["ruleId"], "R01")
-        self.assertEqual(result["recommendations"][0]["team"], "Team 11")
+        self.assertEqual([(r["rule_id"], r["boundary_code"]) for r in self.checks() if r["cleared"]], [("R03", "C29")])
+        self.assertEqual(fired["R01", "C31"]["team"], "Team 11")
 
-    def test_rules_in_a_group_share_one_card(self):
-        self.go(21)
+    def test_a_rule_edited_without_a_new_version_is_refused_until_it_has_one(self):
         self.go(22)
-        cards = brief(self.store, campaign(22), "CS1")["recommendations"]
-        self.assertEqual(len(cards), 9)  # 10 rules fired; R03 and R04 share a card
-        card = next(c for c in cards if c["ruleId"] == "R03")
-        self.assertEqual([r["ruleId"] for r in card["rules"]], ["R03", "R04"])
-        self.assertEqual(card["daysFlagged"], 2)
-        raised = copy.deepcopy(RULES)
-        rule("R04", raised).update(severity="CRITICAL", version=2)
-        self.go(22, raised)
-        cards = brief(self.store, campaign(22), "CS1")["recommendations"]
-        card = next(c for c in cards if len(c["rules"]) == 2)
-        self.assertEqual((card["ruleId"], card["severity"]), ("R04", "critical"))
-
-    def count(self, table):
-        return self.store.db.execute(f"SELECT count(*) AS n FROM {table}").fetchone()["n"]
-
-    def test_rerun_shows_each_result_once_and_new_version_keeps_the_old_ones(self):
-        self.go(22)
-        shown, stored = self.count("insights_current"), self.count("insights")
-        self.go(22)
-        self.assertEqual(self.count("insights_current"), shown)  # only the last run is shown
-        self.assertEqual(self.count("insights"), 2 * stored)  # insert-only: the first run stays stored
         changed = copy.deepcopy(RULES)
         rule("R03", changed)["condition"]["threshold"] = 4
-        self.assertEqual(self.go(22, changed), "PARTIAL")  # version not raised
-        self.assertNotIn(("R03", "C29"), self.fired())
+        for _ in range(2):      # refused again the next time: a refused run does not make the edit accepted
+            self.assertEqual(self.go(22, changed), "PARTIAL")
+            self.assertNotIn(("R03", "C29"), self.fired())
         rule("R03", changed)["version"] = 2
         self.assertEqual(self.go(22, changed), "SUCCESS")
         self.assertEqual(self.fired()["R03", "C29"]["rule_version"], 2)
-        old = self.store.db.execute(
-            "SELECT count(*) AS n FROM insights WHERE rule_id='R03' AND rule_version=1").fetchone()
-        self.assertGreater(old["n"], 0)
 
-    def test_a_run_is_hidden_until_its_finish_row_is_saved(self):
-        with patch.object(self.store, "finish"):
-            self.go(22)
-        self.assertGreater(self.count("insights"), 0)
-        self.assertEqual(self.count("insights_current"), 0)
-
-    def test_failed_rule_keeps_its_last_good_result(self):
-        self.go(22)
+    def test_a_query_that_fails_stops_only_its_rule(self):
         def broken(sql, params):
             if "BENEFICIARY_REFUSED" in sql:
                 raise RuntimeError("database down")
             return clickhouse.query(sql, params)
         self.assertEqual(self.go(22, query=broken), "PARTIAL")
-        self.assertIn(("R03", "C28"), self.fired())
+        self.assertIn(("R08", "C28"), self.fired())
 
     def test_cleared_means_back_within_the_threshold(self):
         def days(*rows):
             for day, row in zip((21, 22), rows):
                 run(campaign(day), lambda: {"rules": [rule("R05")]}, lambda *_: [row], self.store)
-            return self.store.db.execute(
-                "SELECT cleared FROM insights_current WHERE campaign_day=3").fetchone()["cleared"]
+            return self.checks()[0]["cleared"]
         row = {"boundary_code": "C29", "value": 20.0, "coverage": 40.0, "plannedCoverage": 60.0,
                "over_threshold": 1, "triggered": 1}
         self.assertFalse(days(row, {**row, "triggered": 0}))  # still behind; nobody vaccinated
@@ -270,9 +232,8 @@ class EndToEnd(Databases):
 
     def test_visiting_team_rule_reports_zero(self):
         self.go(22)
-        rows = self.store.db.execute(
-            "SELECT boundary_code, value FROM insights_current WHERE rule_id='R11' ORDER BY 1").fetchall()
-        self.assertEqual([(r["boundary_code"], r["value"]) for r in rows], [("C28", "0"), ("C29", "6")])
+        rows = sorted((r["boundary_code"], r["value"]) for r in self.checks() if r["rule_id"] == "R11")
+        self.assertEqual(rows, [("C28", "0"), ("C29", "6")])
 
     def test_a_record_counts_where_its_gps_falls_not_where_the_app_was_set(self):
         cases = {  # selected carré, latitude, longitude, accuracy in metres -> counted in, placed by
@@ -333,7 +294,7 @@ class EndToEnd(Databases):
 
     def test_run_log_says_how_records_were_placed(self):
         self.go(22)
-        log = self.store.db.execute("SELECT placement FROM insights_run_finish").fetchone()["placement"]
+        log = self.store.runs[-1]["placement"]
         self.assertEqual(log, "placed by GPS: 67 (6 in a different carré than selected); by selected carré: 0 (0 because of poor GPS)")
 
     def test_without_outlines_every_record_counts_in_the_selected_carre(self):
@@ -342,7 +303,7 @@ class EndToEnd(Databases):
             del boundary["geometry"]
         status = run(Campaign(data, date(2026, 12, 22)), lambda: RULES, clickhouse.query, self.store)
         self.assertEqual(status, "SUCCESS")
-        log = self.store.db.execute("SELECT placement FROM insights_run_finish").fetchone()["placement"]
+        log = self.store.runs[-1]["placement"]
         self.assertEqual(log, "placed by GPS: 0 (0 in a different carré than selected); "
                               "by selected carré: 67 (0 because of poor GPS); 3 carrés have no outline")
         self.assertIn(("R03", "C28"), self.fired())
@@ -353,7 +314,7 @@ class EndToEnd(Databases):
         poor = """FROM (SELECT * REPLACE (if(longitude = 15.015 AND level_five_code = 'C28', 120, location_accuracy)
             AS location_accuracy) FROM project_task_entity FINAL)"""
         self.go(22, query=lambda sql, params: clickhouse.query(sql.replace("FROM project_task_entity FINAL", poor), params))
-        log = self.store.db.execute("SELECT placement FROM insights_run_finish").fetchone()["placement"]
+        log = self.store.runs[-1]["placement"]
         self.assertEqual(log, "placed by GPS: 61 (0 in a different carré than selected); by selected carré: 6 (6 because of poor GPS)")
         self.assertNotIn(("R11", "C29"), self.fired())
 
@@ -389,9 +350,8 @@ class Variations(Databases):
         change(rules)
         self.setUp()
         status = self.go(22, rules)
-        failed = self.store.db.execute(
-            "SELECT rule_id, message FROM insights_run_rule WHERE status = 'FAILED'").fetchall()
-        return status, set(self.fired()), {f["rule_id"]: f["message"] for f in failed}
+        failed = {k: r["message"] for k, r in self.store.runs[-1]["rules"].items() if r["status"] == "FAILED"}
+        return status, set(self.fired()), failed
 
     @staticmethod
     def put(rule_id, *path_and_value):
