@@ -71,9 +71,8 @@ NUMBER_RULES = (
 DISTANCE = "distance_to_site_km"
 KEPT_IN_EVIDENCE = 100
 RATE_TOLERANCE = 0.02  # rounding each village explains less than this
-# A cheaper vehicle is proposed when it saves this much transport cost (in the master data's currency), or the
-# template's ``min_trips_saved`` trips. The smallest saving worth it is a figure of the plan (``min_cost_saved``,
-# from the master data, in its currency), else the template's, else this.
+# A cheaper vehicle is proposed when it saves the template's ``min_trips_saved`` trips, or enough
+# transport cost: the plan's ``min_cost_saved`` (master data, its currency), else the template's, else this.
 MIN_COST_SAVED = 20
 
 
@@ -483,7 +482,9 @@ def _transport(session: Session, microplan_id: str, fields: PlanFields, rates: R
             site[TRIPS],
             site.get(COST),
             min_trips_saved=rule["min_trips_saved"],
-            min_cost_saved=rates.at(area_id).get("min_cost_saved", rule.get("min_cost_saved", MIN_COST_SAVED)),
+            min_cost_saved=rates.at(area_id).get(
+                "min_cost_saved", rule.get("min_cost_saved", MIN_COST_SAVED)
+            ),
         )
         if better is not None:
             found.append(_transport_issue(id_, name, site, better, options))
