@@ -42,7 +42,7 @@
 .pl-globe-count i{ width: 8px; height: 8px; border-radius: 50%; background: #00703c; box-shadow: 0 0 0 4px rgba(0, 112, 60, .15); animation: hcal-pulse 1.6s infinite; }
 
 /* the key: each item filters the globe */
-.pl .pl-key{ display: flex; flex-wrap: nowrap; justify-content: center; gap: 6px; width: max-content; max-width: 100%; margin-top: 12px; padding: 6px; border: 1px solid #d6d5d4; border-radius: 22px; background: #fff; }
+.pl .pl-key{ display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; width: max-content; max-width: 100%; margin-top: 12px; padding: 6px; border: 1px solid #d6d5d4; border-radius: 22px; background: #fff; }
 .pl-key button{ display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid transparent; border-radius: 16px; background: none; font: 500 14px "Roboto", sans-serif; color: #363636 !important; cursor: pointer; transition: background .15s, border-color .15s; white-space: nowrap; }
 .pl-key button:hover{ background: #f3f7f9; }
 .pl .pl-key button.is-on{ border-color: #f1c4ac; background: #fbeee8; font-weight: 700; color: #0b4b66 !important; }
@@ -314,5 +314,19 @@
 /* Follow form: DIGIT TextInput and Buttons in one row; only our wrappers are placed. */
 .hcal-follow-row { align-items: flex-start; }
 .hcal-follow-input { flex: 1; min-width: 0; }
+
+/* Overlaps with other campaigns: a mark on the calendar, a list in the details. */
+.hcal-ov-mark{ flex: none; display: inline-grid; place-items: center; color: #9e5f00; }
+.hcal .hcal-ov-text{ font-size: 13px; font-weight: 500; color: #9e5f00; }
+.hcal-ov-lead{ margin: 0 0 4px; font-size: 14px; color: #505a5f; }
+.hcal-ov ul{ list-style: none; margin: 0; padding: 0; }
+.hcal-ov li{ display: grid; justify-items: start; gap: 4px; padding: 12px 0; font-size: 14px; color: #505a5f; }
+.hcal-ov li + li{ border-top: 1px solid #eef0f1; }
+.hcal-ov li:last-child{ padding-bottom: 0; }
+.hcal-ov-top{ display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; width: 100%; }
+.hcal-ov-top strong{ min-width: 0; overflow-wrap: anywhere; font-size: 15px; color: #0b4b66; }
+/* The match tag keeps its size beside a long name (its place in the row, not its look). */
+.hcal-ov-top .digit-tag-wrapper{ flex: none; }
+.hcal-ov-when{ font-weight: 500; color: #363636; }
 
 /* Day view: "The next campaign is on <date>". */

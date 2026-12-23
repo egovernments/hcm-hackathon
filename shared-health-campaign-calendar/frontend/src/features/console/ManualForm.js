@@ -146,6 +146,7 @@ const ManualForm = ({ organisation = "", onBack }) => {
       track(EVENTS.CAMPAIGN_ADDED, { source: "manual", campaign_type: d.type });
       await queryClient.invalidateQueries({ queryKey: MINE_KEY });
       await queryClient.invalidateQueries({ queryKey: ["calendar-campaigns"] });
+      await queryClient.invalidateQueries({ queryKey: ["calendar-overlaps"] });
       navigate(ROUTES.MY_CAMPAIGNS, {
         state: {
           added: typeOf(d.type)?.name || d.type,

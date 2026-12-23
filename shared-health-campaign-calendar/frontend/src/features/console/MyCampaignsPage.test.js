@@ -2,7 +2,6 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import MyCampaignsPage, { editElsewhere, PlatformMark } from "./MyCampaignsPage";
 import { useMyCampaigns } from "./useConsole";
 import { calendarApi } from "../../services/calendarApi";
-import { useCampaigns } from "../calendar-view/useCalendarData";
 import { mine, renderAt } from "../../../tests/features/console/helpers";
 
 jest.mock("../../services/calendarApi", () => ({
@@ -16,10 +15,8 @@ jest.mock("../../services/calendarApi", () => ({
 }));
 jest.mock("../../components/Assistant", () => ({
   __esModule: true,
-  // Shows what Kalenda is given: the place, how many campaigns (or why none) and countries.
-  default: ({ place, here, campaigns, countries, notYetKey }) => (
-    <p data-testid="kalenda">{[place || "everywhere", here || "-", campaigns ? campaigns.length : notYetKey, countries.length].join(" | ")}</p>
-  ),
+  // Shows the place Kalenda is told about: the partner's country, or everywhere.
+  default: ({ place }) => <p data-testid="kalenda">{place || "everywhere"}</p>,
 }));
 jest.mock("../calendar-view/useCalendarData", () => ({
   useCampaigns: jest.fn(() => ({ campaigns: [], isLoading: false, isError: false })),
@@ -252,11 +249,9 @@ describe("MyCampaignsPage", () => {
     delete window.globalConfigs;
   });
 
-  it("lets Kalenda answer from the calendar's campaigns, about the partner's country", () => {
-    useCampaigns.mockReturnValue({ campaigns: [one, mine({ id: "k", countryKey: "kenya" })], isLoading: false, isError: false });
+  it("tells Kalenda about the partner's country", () => {
     open({ profile: { country: "KEN" } });
-    expect(screen.getByTestId("kalenda")).toHaveTextContent("Kenya | kenya | 2 | 2");
-    useCampaigns.mockReturnValue({ campaigns: [], isLoading: false, isError: false });
+    expect(screen.getByTestId("kalenda")).toHaveTextContent("Kenya");
   });
 
   it("knows no address for other platforms", () => {

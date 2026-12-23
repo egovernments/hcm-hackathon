@@ -2,7 +2,7 @@
  * One country's calendar (/country/:countryKey), every country's (/all), and one campaign opened in the
  * all-countries calendar (/campaigns/:campaignId). Design prototype "#/view/country/…" and "#/view/all".
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { Button } from "@egovernments/digit-ui-components";
 import Assistant from "../../components/Assistant";
@@ -15,7 +15,7 @@ import { todayDay } from "./dates";
 import { isRunningOn } from "./model";
 import SiteHeader from "./SiteHeader";
 import { useCalendarText } from "./text";
-import { useCampaigns, useCountries } from "./useCalendarData";
+import { useCampaigns, useCountries, useOverlaps } from "./useCalendarData";
 import "./calendarView.css";
 import "./planner.css";
 
@@ -32,7 +32,11 @@ const CalendarPage = () => {
   // One or more countries: /country/nigeria or /country/nigeria,kenya; none is every country.
   const keys = countryKey.split(",").filter(Boolean);
   const name = keys.length ? keys.map((k) => resolve(k).name).join(", ") : t("SHCC_ALL_COUNTRIES_TITLE");
-  const mine = keys.length ? campaigns.filter((c) => keys.includes(c.countryKey)) : campaigns;
+  const overlaps = useOverlaps();
+  const mine = useMemo(() => {
+    const only = countryKey.split(",").filter(Boolean);
+    return (only.length ? campaigns.filter((c) => only.includes(c.countryKey)) : campaigns).map((c) => ({ ...c, overlaps: overlaps.get(c.id) || [] }));
+  }, [campaigns, countryKey, overlaps]);
   const running = mine.filter((c) => isRunningOn(c, today)).length;
 
   useEffect(() => {
@@ -95,13 +99,7 @@ const CalendarPage = () => {
         // page (My Campaigns' "See It on the Calendar").
         openId={campaignId || location.state?.openId || null}
       />
-      <Assistant
-        place={keys.length === 1 ? name : null}
-        here={keys.length === 1 ? keys[0] : null}
-        campaigns={isLoading || isError ? null : campaigns}
-        countries={countries}
-        notYetKey={isError ? "SHCC_KALENDA_NO_DATA" : "SHCC_KALENDA_STILL_LOADING"}
-      />
+      <Assistant place={keys.length === 1 ? name : null} />
     </div>
   );
 };

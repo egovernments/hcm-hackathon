@@ -113,6 +113,16 @@ describe("Globe", () => {
     act(() => runFrames(40));
   });
 
+  it("lets go when the browser takes a swipe over to scroll the page", () => {
+    const { canvas, onHover } = renderGlobe({ picked: "AAA" });
+    act(() => runFrames(80));
+    fireEvent.pointerDown(canvas, { clientX: 100, clientY: 100, pointerId: 1 });
+    fireEvent.pointerCancel(canvas, { pointerId: 1 });
+    // Not dragging any more: moving over a country names it again.
+    fireEvent.pointerMove(canvas, { clientX: 100, clientY: 100 });
+    expect(onHover).toHaveBeenLastCalledWith("AAA");
+  });
+
   it("turns with a trackpad swipe, but leaves mouse wheels and pinch zoom to the page", () => {
     const { canvas } = renderGlobe();
     const swipe = new WheelEvent("wheel", { deltaX: 12, deltaY: 3, deltaMode: 0, cancelable: true });

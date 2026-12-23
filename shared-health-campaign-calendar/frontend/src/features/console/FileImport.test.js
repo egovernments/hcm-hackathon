@@ -147,4 +147,17 @@ describe("FileImport", () => {
     click("SHCC_AC_BACK");
     expect(onBack).toHaveBeenCalled();
   });
+
+  it("empties the file box, so the same file can be chosen again after a correction", async () => {
+    calendarApi.validateCampaignFile.mockResolvedValue(CHECKED);
+    open();
+    const input = screen.getByLabelText("SHCC_AC_FILE_INPUT");
+    const setValue = jest.fn();
+    Object.defineProperty(input, "value", { configurable: true, get: () => "C:\\fakepath\\campaigns.csv", set: setValue });
+    const file = csv();
+    choose(file);
+    expect(await screen.findByText("SHCC_AC_FILE_FOUND")).toBeInTheDocument();
+    expect(setValue).toHaveBeenCalledWith("");
+    expect(calendarApi.validateCampaignFile).toHaveBeenLastCalledWith(file, "tok");
+  });
 });

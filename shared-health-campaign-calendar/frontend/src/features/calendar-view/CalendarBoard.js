@@ -373,7 +373,17 @@ const CalendarBoard = ({ campaigns, status, heading, countries = null, pickedCou
       {tip && tipC && <HoverCard c={tipC} x={tip.x} y={tip.y} today={today} countryName={countryName} />}
       {sel && <div className="hcal-scrim" onClick={close} aria-hidden="true" />}
       {sel && (
-        <DetailsPanel key={sel.id} c={sel} today={today} countryName={countryName} closeRef={closeBtn} onClose={close} onToast={showToast} />
+        <DetailsPanel
+          key={sel.id}
+          c={sel}
+          today={today}
+          countryName={countryName}
+          closeRef={closeBtn}
+          onClose={close}
+          onToast={showToast}
+          canOpen={(id) => campaigns.some((c) => c.id === id)}
+          onOpen={(id) => open(id, lastFocus.current)}
+        />
       )}
       {toast && (
         <div className="hcal-toast-layer">

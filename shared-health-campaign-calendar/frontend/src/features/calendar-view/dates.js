@@ -11,7 +11,10 @@ export const mk = (y, m, d) => Math.round(Date.UTC(y, m, d) / DAY_MS);
 /**
  * Day number of a date given as:
  *  - an ISO date "2027-03-01" (a calendar date, no time zone), or
- *  - epoch milliseconds, read as the local calendar date in this browser.
+ *  - epoch milliseconds. The calendar's own forms save a day as its midday UTC (dayMs in console/addCampaign.js),
+ *    which is that day. Other systems save a whole day as its first or last moment where it was entered, and
+ *    that is not always this browser's time zone, so midnight anywhere gives the day that was meant. Any other
+ *    moment is the local calendar date in this browser.
  * Returns null for anything else.
  */
 export const toDay = (value) => {
@@ -20,6 +23,14 @@ export const toDay = (value) => {
   }
   const ms = typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value;
   if (typeof ms !== "number" || !Number.isFinite(ms)) return null;
+  // Midday UTC, as the calendar's forms save it. (Midnight at UTC+12 is the same moment; no country on the calendar is there.)
+  if (ms % DAY_MS === 12 * 3_600_000) return Math.floor(ms / DAY_MS);
+  const lastMoment = Math.floor(ms / 1000) % 900 === 899;
+  const midnight = lastMoment ? (Math.floor(ms / 1000) + 1) * 1000 : ms;
+  if (midnight % 900_000 === 0) {
+    const day = Math.floor(midnight / DAY_MS) + (midnight % DAY_MS >= 11 * 3_600_000 ? 1 : 0);
+    return lastMoment ? day - 1 : day;
+  }
   const d = new Date(ms);
   return mk(d.getFullYear(), d.getMonth(), d.getDate());
 };

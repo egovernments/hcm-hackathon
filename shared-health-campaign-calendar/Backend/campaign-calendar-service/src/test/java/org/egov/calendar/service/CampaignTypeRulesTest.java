@@ -49,7 +49,7 @@ class CampaignTypeRulesTest {
     }
 
     private static MatchEngine.Side side(String name, String owner, String type, String first, String last) {
-        return new MatchEngine.Side(name, owner, null, SourceKind.OTHER_PLATFORM, Stage.PLANNED,
+        return new MatchEngine.Side(name, owner, null, SourceKind.OTHER_PLATFORM, Stage.CONFIRMED,
                 LocalDate.parse(first), LocalDate.parse(last), type, type);
     }
 

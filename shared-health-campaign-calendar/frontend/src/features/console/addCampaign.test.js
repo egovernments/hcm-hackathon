@@ -3,6 +3,7 @@ import {
   checkConnection,
   checkPrograms,
   checkStep,
+  dayMs,
   daysBetween,
   deepest,
   diseaseGroups,
@@ -28,6 +29,7 @@ import {
   todayIso,
   typesFor,
 } from "./addCampaign";
+import { isoOf, toDay } from "../calendar-view/dates";
 
 const TODAY = "2027-03-01";
 const area = (key, path) => ({ key, name: path.split(" / ").pop(), path });
@@ -233,6 +235,12 @@ describe("checkStep", () => {
     expect(checkStep("stage", draft({ start: "2027-02-01" }), TODAY)).toEqual(
       {},
     );
+  });
+});
+
+describe("dates sent to the calendar", () => {
+  it("come back as the same days on the calendar", () => {
+    ["2027-01-01", "2027-03-28", "2027-10-31", "2027-12-31"].forEach((iso) => expect(isoOf(toDay(dayMs(iso)))).toBe(iso));
   });
 });
 

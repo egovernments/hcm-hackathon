@@ -199,6 +199,9 @@
 }
 @media (prefers-reduced-motion: reduce) { .cs-camp, .cs-metrics li { transition: none; } .cs-camp:hover, .cs-metrics li:hover { transform: none; } .is-flash { animation: none; } }
 
+/* Cards never grow wider than their column, even with a long name in them. */
+.cs-cards > li, .cs-camp { min-width: 0; }
+
 /* ---------- shared by every console page (design prototype .pk-head and .ac-crumbs) ---------- */
 /* The page's title band: a peach wash from the top of the content area. Use <header className="cs-band"> with an
    optional DIGIT BreadCrumb (in a <div className="cs-crumbs"> wrapper; the BreadCrumb itself is not restyled), the h1, a lead <p>, and optional actions in .cs-band-actions. */

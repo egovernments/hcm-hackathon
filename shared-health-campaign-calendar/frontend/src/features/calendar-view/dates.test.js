@@ -21,10 +21,22 @@ describe("day numbers", () => {
     expect(toDay("2027-03-01T10:00:00Z")).toBe(mk(2027, 2, 1));
   });
 
-  it("reads epoch milliseconds as the local calendar date", () => {
-    const ms = new Date(2027, 2, 1, 23, 30).getTime();
-    expect(isoOf(toDay(ms))).toBe("2027-03-01");
-    expect(isoOf(toDay(String(ms)))).toBe("2027-03-01");
+  it("reads a whole day as the day that was entered, whatever this browser's time zone", () => {
+    const day = (moment) => isoOf(toDay(Date.parse(moment)));
+    expect(day("2027-02-01T00:00:00.000Z")).toBe("2027-02-01");
+    expect(day("2027-03-05T23:59:59.999Z")).toBe("2027-03-05");
+    expect(day("2026-12-24T18:30:00.000Z")).toBe("2026-12-25"); // midnight in India
+    expect(day("2026-12-31T18:29:59.999Z")).toBe("2026-12-31");
+    expect(day("2027-01-31T22:00:00.000Z")).toBe("2027-02-01"); // midnight in Mozambique
+  });
+
+  it("reads midday UTC, as the calendar's own forms save a day, as that day", () => {
+    expect(isoOf(toDay(Date.parse("2027-01-10T12:00:00.000Z")))).toBe("2027-01-10");
+    expect(isoOf(toDay(String(Date.parse("2026-12-31T12:00:00.000Z"))))).toBe("2026-12-31");
+  });
+
+  it("reads any other moment as the local calendar date", () => {
+    expect(toDay(new Date(2027, 2, 1, 10, 7, 3).getTime())).toBe(mk(2027, 2, 1));
   });
 
   it("returns null for anything that is not a date", () => {

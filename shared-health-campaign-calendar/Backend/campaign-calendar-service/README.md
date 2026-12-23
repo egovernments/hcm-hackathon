@@ -28,7 +28,7 @@ Check it works: run the Postman collection below against it (all 106 requests pa
 ```bash
 mvn clean package
 SPRING_PROFILES_ACTIVE=demo \
-DB_URL=jdbc:postgresql://localhost:5432/campaign_calendar DB_USER=postgres DB_PASSWORD=postgres \
+DB_URL=jdbc:postgresql://localhost:5432/campaign_calendar DB_USER=postgres DB_PASSWORD=<your local password> \
 java -jar target/campaign-calendar-service-0.1.0-SNAPSHOT.jar
 ```
 
@@ -37,7 +37,7 @@ Leave out `SPRING_PROFILES_ACTIVE=demo` to get the schema and default rules with
 ## Postman
 
 Import `postman/campaign-calendar.postman_collection.json` and set the collection variable `baseUrl`
-(default `http://localhost:8080/campaign-calendar`). It needs the demo data and `CALENDAR_ADMIN_KEY=demo-admin-key`.
+(default `http://localhost:8080/campaign-calendar`) and `adminKey` (the `CALENDAR_ADMIN_KEY` from your `.env`). It needs the demo data.
 There are 106 requests in 13 folders, each with tests: the area list (it uploads `postman/demo-area-list.csv`:
 pick that file if Postman asks), the check with scores, add and sync, partner campaigns by name, the flag
 journey (found, suggest, accept, closed), calendar files, settings per country, the re-check, usage numbers,
@@ -96,7 +96,7 @@ already has. Unknown fields are ignored.
 | `startDate`, `endDate` | yes | epoch milliseconds; exact days are required (a month alone is not accepted) |
 | `boundaries[]` `{code, type}` **or** `areas[]` `{path}` | yes | HCM sends codes; partners send names, for example `{"path": ["Nigeria", "Plateau", "Jos North"]}`. Codes are looked up in the area list for `hierarchyType`. |
 | `hierarchyType` | with codes | for example `NIGERIA` or `ADMIN`; codes of the same place differ between hierarchies and clusters, names do not |
-| `stage` | no | `PLANNED` (dates may still change, default) or `CONFIRMED` (dates settled). Ongoing and completed are worked out from the dates. |
+| `stage` | no | Not needed: every campaign is `CONFIRMED` until it starts, then ongoing and completed from the dates. `PLANNED` is still accepted and counts as `CONFIRMED`. |
 | `seriesId` | no | rounds of one campaign share it and are never compared with each other (same owner only) |
 | `deliveryRules` (and their `cycles`) | no | accepted as HCM sends them and **ignored**. Only the campaign's start and end dates count. |
 | `id`, `sourceSystem` | on edit | leave the campaign itself out of the check; `sourceSystem` default `HCM` |
@@ -229,7 +229,7 @@ Both return:
 - `closedClashIds`: the flags this change closed.
 - `ClashCheck`: as `_check`; each result also carries a `clashId` and a `status`.
 
-`Campaign` includes `campaignType` and `campaignTypeName`, `stage` (PLANNED, CONFIRMED, ONGOING or COMPLETED on today's date),
+`Campaign` includes `campaignType` and `campaignTypeName`, `stage` (CONFIRMED before it starts, then ONGOING and COMPLETED, from today's date),
 `seriesId`, `country` (from the area list), `sourceKind` (`HCM`, `OTHER_PLATFORM`, `PAPER`) and `selfReported`.
 
 How HCM's status is read. **The action decides first**, because HCM Console's final Create sends
@@ -316,9 +316,12 @@ Each result gives the program, its places, dates, `campaignType` or `typeChoices
 the same checks and the same save as `addToCalendar`, so overlaps are flagged and emailed the same way. Totals:
 `programs`, `added`, `alreadyInCalendar`, `needsChoice`, `failed`.
 
-Try it on the public DHIS2 demo (`https://play.im.dhis2.org/dev`, user `admin`, password `district`; it is reset
-from time to time). Its programs are health programs, not campaigns, so most need a type. Its upcoming events are in
-December 2026.
+Try it on the public DHIS2 demo (`https://play.im.dhis2.org/dev`, user `admin`, password `district`; there is no
+sign-up, and it is reset from time to time). Its programs are health programs, not campaigns, so most need a type.
+Its upcoming events are in December 2026 (use `fromDate` 20 Dec and `toDate` 31 Dec 2026). The demo's country,
+Sierra Leone, and its 13 districts (as DHIS2 names them) are loaded at start, so its campaigns get country
+`sierra leone` and are compared with HCM's and partners' campaigns there. Set the partner's organisation in their
+profile (`POST /v1/auth/me`) first: it is the campaign's "run by".
 
 ### `POST /v1/campaign/_search`
 
@@ -513,11 +516,26 @@ codes are then looked up, and partners pick names. Without an area list, campaig
 | `GET /v1/areas/matches?country=Nigeria&status=NEEDS_MATCHING,CORRECTED` (header `X-Admin-Key`) | Place names from campaigns for the administrator to check (see below). |
 | `POST /v1/areas/matches/_decide` `{"id", "areaPath"? \| "areaKey"? \| "accept": true}` (header `X-Admin-Key`) | The administrator's decision on a name; it is remembered. |
 
+### Which countries the calendar shows
+
+`calendar.countries` (env `CALENDAR_COUNTRIES`, default `india,nigeria`; names or ISO codes, comma separated) is the
+list of countries the calendar shows: `GET /v1/areas` with no `parent` returns only these. Empty shows every country
+in the area list. Nothing else changes: campaigns in other countries are still matched, saved and searchable.
+
+At start, each listed country that has no places yet is loaded from OpenStreetMap in the background, with the levels
+in `calendar.osm.levels.<ISO code>` (`IN=4:State,5:LGA`, `NG=4:Province,6:District`; others `4:Province,6:District`).
+A country that already has places (from a migration, an HCM upload or an earlier load) is left as it is, so nothing
+is loaded twice. If OpenStreetMap can't be reached the service still starts; the log says so and the next start
+tries again. Turn it off with `OSM_LOAD_ON_STARTUP=false`. Later this list is meant to come from MDMS.
+
 ### A country's places from OpenStreetMap
 
 The area list can come from OpenStreetMap instead of an HCM upload, so external partners can pick places for any
 country and campaigns from HCM and from partners land on the same places. **Nigeria is loaded at start** (database
 migration): the country, its 37 states as `Province` and its 773 LGAs as `District`, fetched on 2026-12-23.
+Two more countries load at start: **India**, with its 36 states and union territories (`State`) and their districts
+(`LGA`) from OpenStreetMap, except Karnataka, which keeps the 21 LGAs from HCM's boundary export for tenant `kb` (with
+HCM's codes); and **Sierra Leone** and its 13 districts as the DHIS2 demo names them (for DHIS2 campaigns).
 
 - `POST /v1/areas/_fetchOsm` `{"countryCode": "KE", "levels": [{"adminLevel": 4, "name": "County"}, {"adminLevel": 6,
   "name": "Sub-county"}]}` reads the country (OSM admin level 2) and the levels asked, each place inside its parent,
@@ -576,8 +594,8 @@ without its own values; `tenantId` is still accepted as its older name). A chang
 now on; saved flags follow at the nightly re-check or with `POST /v1/clash/_recheck`. Reading is open. **Until
 login exists, changes need the shared admin key** in the `X-Admin-Key` header (set it with `CALENDAR_ADMIN_KEY`):
 a missing or wrong key gives `401 ADMIN_KEY_REQUIRED`. With no key configured on the server, changes are
-switched off (`403 SETTINGS_CHANGES_OFF`). The demo `docker compose` uses `demo-admin-key`: change it for any
-shared environment.
+switched off (`403 SETTINGS_CHANGES_OFF`). The local `docker compose` takes it from `.env` (copy `.env.example`;
+`.env` is never committed), and the sandbox from `~/secrets/calendar.env` on the server.
 
 | API | Body | What it does |
 |---|---|---|
@@ -691,7 +709,8 @@ GET /v1/campaign/audit-hcm-1/history
 
 ## Demo data (profile `demo`)
 
-Dates in 2027 (UTC), places by made-up HCM codes (no area list, so compared by code). See
+Dates in 2027, the same days in any `CALENDAR_TIMEZONE`. Places are made-up HCM codes for real places in Mozambique's
+area list. See
 `src/main/resources/db/migration/seed/`. Flags are worked out by the rules at startup.
 
 | Campaign (type) | District(s) | Dates | Shows |
@@ -780,6 +799,7 @@ hack-logs calendar   # startup log: Flyway migrations, then "Started"
 | `CONNECTORS_ALLOWED_HOSTS` | empty (any public address) | only these DHIS2 server names, comma separated |
 | `CONNECTORS_ALLOW_HTTP`, `CONNECTORS_ALLOW_PRIVATE_ADDRESSES` | false, false | only for testing with a DHIS2 on your own network |
 | `CONNECTORS_TIMEOUT_SECONDS`, `CONNECTORS_DHIS2_AREA_LEVEL` | 30, 2 | wait per DHIS2 call; the level places are rolled up to |
+| `CALENDAR_COUNTRIES` | `india,nigeria` | the countries shown; each with no places yet is loaded from OpenStreetMap at start |
 | `OSM_OVERPASS_URL`, `OSM_TIMEOUT_SECONDS` | `https://overpass-api.de/api/interpreter`, 180 | where a country's places are fetched from OpenStreetMap |
 | `CALENDAR_TIMEZONE` | UTC | zone HCM Console users work in (for example `Africa/Maputo`); campaign dates are stored and compared as whole days in this zone; also used in calendar files and AI prompts |
 

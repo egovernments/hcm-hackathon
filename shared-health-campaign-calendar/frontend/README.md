@@ -43,7 +43,8 @@ Runtime settings live in [public/globalConfigs.js](public/globalConfigs.js). The
 | `GA_MEASUREMENT_ID` | Google Analytics 4 ID (`G-…`). Empty turns Google Analytics off. Use this or `GTM_CONTAINER_ID`, not both. |
 | `GTM_CONTAINER_ID` | Google Tag Manager container ID (`GTM-…`). Empty turns Tag Manager off. The container's Google Analytics tag counts page views; app events are pushed to the dataLayer under their names in `telemetry/events.js`. |
 | `TELEMETRY_REQUIRE_CONSENT` | `false` (the default): analytics is always on and no banner is shown. `true`: Google Analytics and Tag Manager load only after the person accepts the banner, and the privacy page lets them change their choice. |
-| `TELEMETRY_BACKEND_URL` | Optional first-party sink for anonymous events. |
+| `TELEMETRY_BACKEND_URL` | Optional first-party sink for anonymous events (deployed: the assistant service's usage page, `/kalenda/dashboard/v1/website`). |
+| `ASSISTANT_URL` | Address of the assistant service ([../assistant](../assistant)), which serves Kalenda, the chat on the calendar and console pages. Deployed: `/kalenda`. Empty (the local default): no chat is shown. |
 | `TELEMETRY_DEBUG` | Logs events to the console and turns on GA4 DebugView. |
 
 ## Layout

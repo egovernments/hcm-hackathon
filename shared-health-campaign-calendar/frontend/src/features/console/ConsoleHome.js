@@ -54,8 +54,8 @@ const ConsoleHome = () => {
   const h1 = useRef(null);
   const today = useMemo(() => todayDay(), []);
   const { mine, isLoading: mineLoading } = useMyCampaigns();
-  const { campaigns, isLoading: campaignsLoading, isError: campaignsFailed } = useCampaigns();
-  const { resolve, countries } = useCountries(campaigns);
+  const { campaigns } = useCampaigns();
+  const { resolve } = useCountries(campaigns);
   const countryName = (key) => (key ? resolve(key).name : t("SHCC_CS_NO_COUNTRY"));
 
   useEffect(() => {
@@ -283,14 +283,7 @@ const ConsoleHome = () => {
         )}
       </section>
 
-      {/* Kalenda answers from the calendar's campaigns, about the partner's country when they chose one. */}
-      <Assistant
-        place={where || null}
-        here={countryKeys[0] || null}
-        campaigns={campaignsLoading || campaignsFailed ? null : campaigns}
-        countries={countries}
-        notYetKey={campaignsFailed ? "SHCC_KALENDA_NO_DATA" : "SHCC_KALENDA_STILL_LOADING"}
-      />
+      <Assistant place={where || null} />
     </div>
   );
 };

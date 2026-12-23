@@ -4,6 +4,7 @@
 #             No database, secrets or network services are needed; dependencies come from Maven Central.
 #   ui      - the campaign-manager shared-calendar code (HCM Console): lint and Jest tests. They live in an
 #             isolated test folder with its own package.json, so the workspace yarn.lock is not touched.
+#   assistant - the chat and the usage page (Node 24): unit tests, no key and no network services needed.
 #   security - looks for committed keys (gitleaks) and for libraries with known security issues (osv-scanner).
 #
 # Follows the health-campaign-services workflow conventions: read-only token, actions pinned to a commit
@@ -16,6 +17,7 @@ on:
     branches: [ "exception-handlers", "exception-handler-backend", "exception-handlers-*" ]
     paths:
       - "shared-health-campaign-calendar/Backend/**"
+      - "shared-health-campaign-calendar/assistant/**"
       - "shared-health-campaign-calendar/frontend/**"
       - "DIGIT-Frontend/health/micro-ui-react19/web/packages/modules/campaign-manager/**"
       - ".github/workflows/shared-calendar-ci.yml"
@@ -23,6 +25,7 @@ on:
     branches: [ "exception-handlers", "exception-handler-backend" ]
     paths:
       - "shared-health-campaign-calendar/Backend/**"
+      - "shared-health-campaign-calendar/assistant/**"
       - "shared-health-campaign-calendar/frontend/**"
       - "DIGIT-Frontend/health/micro-ui-react19/web/packages/modules/campaign-manager/**"
       - ".github/workflows/shared-calendar-ci.yml"
@@ -67,15 +70,30 @@ jobs:
           cache: maven
           cache-dependency-path: shared-health-campaign-calendar/Backend/campaign-calendar-service/pom.xml
 
-      # Downloads only, tried up to 3 times a minute apart, so a rate limit never fails the build. Test failures
-      # are not retried: they only happen in the next step.
+      # Downloads only. Maven Central sometimes refuses GitHub's runners (429, or 403 for a while). The next tries, and
+      # the build after them, then use Google's public mirror of Maven Central. Test failures are not retried: they
+      # only happen in the next step.
       - name: Download dependencies
         run: |
           mvn -v
+          mvn dependency:go-offline && exit 0
+          echo "Maven Central refused the download; using Google's mirror of it"
+          mkdir -p ~/.m2
+          cat > ~/.m2/settings.xml <<'XML'
+          <settings>
+            <mirrors>
+              <mirror>
+                <id>google-maven-central</id>
+                <mirrorOf>central</mirrorOf>
+                <url>https://maven-central.storage-download.googleapis.com/maven2/</url>
+              </mirror>
+            </mirrors>
+          </settings>
+          XML
           for attempt in 1 2 3; do
             mvn dependency:go-offline && exit 0
-            echo "Download attempt $attempt failed; trying again in 60 s"
-            sleep 60
+            echo "Mirror attempt $attempt failed; trying again in 20 s"
+            sleep 20
           done
           exit 1
 
@@ -109,6 +127,30 @@ jobs:
       - name: Unit tests
         run: npm test
 
+  assistant:
+    name: Assistant (chat and usage page)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: shared-health-campaign-calendar/assistant
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Node 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Unit tests
+        run: npm test
+
   security:
     name: Security (keys and libraries)
     runs-on: ubuntu-latest
@@ -136,6 +178,9 @@ jobs:
 
       - name: No keys or passwords in the code
         run: '"$RUNNER_TEMP/gitleaks" dir shared-health-campaign-calendar --no-banner --redact -v'
+
+      - name: Assistant libraries have no known security issues
+        run: '"$RUNNER_TEMP/osv-scanner" scan source -L shared-health-campaign-calendar/assistant/package-lock.json'
 
       # Shown, not blocking yet: the website builds on older DIGIT libraries, and these need their own upgrade.
       - name: Website and backend libraries (report only)

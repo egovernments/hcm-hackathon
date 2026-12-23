@@ -6,8 +6,9 @@ Each service's public address is `https://<service>-exceptionhandlers.hack.digit
 
 | Service | Folder | Path on its public address | From other services |
 |---|---|---|---|
-| `console` | `console/` | `/console/`, and the shared calendar view at `/shared-calendar/` | `http://console:8080` |
+| `console` | `console/` | `/console/`, the shared calendar view at `/shared-calendar/`, Kalenda (the chat) at `/kalenda/` and its usage dashboard at `/kalenda/dashboard/` | `http://console:8080` |
 | `calendar` | `Backend/campaign-calendar-service/` | `/campaign-calendar/` (health: `/campaign-calendar/actuator/health`) | `http://calendar:8080` |
+| `assistant` | `assistant/` | `/assistant/` (health: `/assistant/v1/health`) and the usage page `/usage/` | `http://assistant:8080` |
 | `calendar-db` | stock image `postgres:15-alpine` | none (database only) | `calendar-db:5432` |
 
 **Calendar backend** (`calendar`, Ritik's Java service) and its database (`calendar-db`):
@@ -17,9 +18,39 @@ Each service's public address is `https://<service>-exceptionhandlers.hack.digit
 ssh hcm-sandbox 'hack-deploy calendar-db --image postgres:15-alpine --port 5432 --mem 512Mi --env-file secrets/calendar-db.env'
 ```
 
-- Their settings are on the server in `~/secrets/calendar.env` and `~/secrets/calendar-db.env` (made there, readable only by the team user; the database password and `CALENDAR_ADMIN_KEY` are generated, so read them with `./deploy.sh ssh`, never copy them into git or chat). It runs with `SPRING_PROFILES_ACTIVE=demo`, `CALENDAR_TIMEZONE=Asia/Kolkata`, and `CALENDAR_AI_ENABLED=false` (AI stays off). Email and Google sign-in are off because their settings are not set. `MANAGEMENT_HEALTH_MAIL_ENABLED=false` stops `/actuator/health` from trying the placeholder mail server (`localhost:1025`), which otherwise makes it report DOWN; remove it once real SMTP settings are added.
+- Their settings are on the server in `~/secrets/calendar.env` and `~/secrets/calendar-db.env` (made there, readable only by the team user; the database password and `CALENDAR_ADMIN_KEY` are generated, so read them with `./deploy.sh ssh`, never copy them into git or chat). It runs with `SPRING_PROFILES_ACTIVE=demo`, and `CALENDAR_TIMEZONE=Asia/Kolkata`. Claude suggestions are on (`CALENDAR_AI_ENABLED=true` with `ANTHROPIC_API_KEY`) for clash checks sent with `?explain=true`: campaign names, types, organisations and dates go to the Claude API, and usage is billed to the key's account. To turn them off, set `CALENDAR_AI_ENABLED=false` and redeploy `calendar`. `MANAGEMENT_HEALTH_MAIL_ENABLED=false` keeps the mail server out of `/actuator/health`, so a mail problem does not make the service report DOWN.
+- **Email is on and real** (`CALENDAR_MAIL_ENABLED=true`, Gmail SMTP on port 587, the `MAIL_*` settings). Use only your own or made-up addresses in demos, and do not run the Postman collection against the sandbox: it creates campaigns and sign-ups that send emails. Links in emails use `CALENDAR_PUBLIC_BASE_URL`. To stop emails, set `CALENDAR_MAIL_ENABLED=false` and redeploy `calendar`.
+- **Google sign-in for partners is on.** `GOOGLE_CLIENT_IDS` in `calendar.env` and `GOOGLE_CLIENT_ID` in `console/shared-calendar/globalConfigs.js` must be the same client id (it is public; no client secret is needed). In Google Cloud Console, the OAuth client's **Authorized JavaScript origins** must include `https://console-exceptionhandlers.hack.digit.org`, or Google refuses the sign-in.
+- `CALENDAR_AUTH_TOKEN_SECRET` and `CALENDAR_MAIL_TOKEN_SECRET` were generated on the server. Keep them: changing the first signs partners out, and changing the second breaks the links in emails already sent.
 - The database has no permanent disk: a restart of `calendar-db` empties it, and the next start of `calendar` creates the tables and demo data again (Flyway). After restarting `calendar-db`, redeploy `calendar`.
 - Deploy `calendar-db` before `calendar`.
+
+**Assistant** (`assistant`, Shivam's service: Kalenda, the chat on the calendar page, and its usage dashboard). People reach it through the console's address, at `/kalenda/` and `/kalenda/dashboard/`:
+
+```bash
+./deploy.sh secrets assistant assistant     # once: sends assistant/.env.sandbox (below)
+./deploy.sh assistant assistant
+```
+
+`assistant/.env.sandbox` (gitignored; make it on the laptop that deploys):
+
+```
+CALENDAR_SERVICE_URL=http://calendar:8080/campaign-calendar
+CALENDAR_PUBLIC_URL=https://calendar-exceptionhandlers.hack.digit.org/campaign-calendar
+ASSISTANT_ALLOWED_ORIGINS=https://console-exceptionhandlers.hack.digit.org,http://localhost:3001
+ASSISTANT_PROXIES=1
+HCM_TIME_ZONE=Asia/Kolkata
+USAGE_PAGE=on
+USAGE_KEY=<an access code for the usage page>
+ANTHROPIC_API_KEY=<the Claude key; without it only plain English questions are answered>
+```
+
+- On the sandbox its settings were made on the server in `~/secrets/assistant.env` (the `USAGE_KEY` access code was generated there: read it with `./deploy.sh ssh`, never copy it into git or chat). Its `ANTHROPIC_API_KEY` is the team's Claude key (it was copied there from a laptop's `.env` without being shown), so Claude answers the chat; after `ASSISTANT_DAILY_CENTS` (100, one dollar) in a day it answers without AI. Without the key it answers only short English questions. It also sets `CALENDAR_URL`, `CALENDAR_ADD_URL` and `HCM_CONSOLE_URL` (the buttons under answers), and no `REACH_OUT_EMAIL`, so "Reach out to us" is not shown.
+- **The sandbox always sets `HCM_URL`** and does not let a service change it, and the assistant refuses to start when `HCM_URL` and `CALENDAR_SERVICE_URL` are both set. `assistant.env` therefore has `NODE_OPTIONS=--import=data:text/javascript;base64,ZGVsZXRlIHByb2Nlc3MuZW52LkhDTV9VUkw7` (decoded: `delete process.env.HCM_URL;`), which removes it before the app reads its settings.
+- The console's nginx sends `/kalenda/` to the assistant's `/assistant/`, and `/kalenda/dashboard/` to its `/usage/` (rewriting the dashboard's `/assistant/...` file addresses to `/kalenda/...`). `ASSISTANT_URL` in `console/shared-calendar/globalConfigs.js` is `/kalenda`, and `TELEMETRY_BACKEND_URL` is `/kalenda/dashboard/v1/website`, so the browser stays on the console's address. Empty `ASSISTANT_URL` switches the chat off.
+- nginx looks up `assistant` once, at start-up, like `calendar`: deploy `assistant` before `console`, or the console does not start.
+- It only reads the calendar. Its own file (questions with personal details removed, ratings, usage counts) is lost on a redeploy.
+- The first `console` deploy with the chat needs `./console/build-shared-calendar.sh` again.
 
 ## Day to day
 
@@ -57,7 +88,7 @@ Sign in with the team's HCM login, as on the shared console. Campaigns, users an
 ./deploy.sh --local console console     # always --local: the builds are not in git
 ```
 
-The console image needs both builds. `build-shared-calendar.sh` leaves the app's code as it is: it builds `frontend/` with `PUBLIC_PATH=/shared-calendar/` and swaps in `console/shared-calendar/globalConfigs.js`, the sandbox settings (tenant `kb`, the calendar backend and our console on the same host; no secrets).
+The console image needs both builds. `build-shared-calendar.sh` leaves the app's code as it is: it builds `frontend/` with `PUBLIC_PATH=/shared-calendar/` and swaps in `console/shared-calendar/globalConfigs.js`, the sandbox settings (tenant `kb`, the calendar backend and our console on the same host, the Google client id; no secrets).
 
 Deploy `calendar` before `console`: nginx looks up `calendar` when it starts and does not start without it.
 

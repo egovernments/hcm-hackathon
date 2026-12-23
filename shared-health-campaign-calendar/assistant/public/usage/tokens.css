@@ -1,0 +1,14 @@
+/* The colours of DIGIT (theme-variables.css) and the corners of the calendar website. The page uses only these. */
+:root {
+  --text: #363636; --muted: #505a5f; --head: #0b4b66; --teal: #0b4b66; --action: #c84c0e; --action-dark: #a33e0b;
+  --page: #fff; --ground: #f4f4f4; --soft: #f4f4f4; --hover: #fafafa; --chosen: #e6eef5; --peach: #fbeee8; --line: #d6d5d4; --edge: #d6d5d4; --control: #505a5f;
+  /* Red is for what cannot wait, yellow for what comes soon. */
+  --now: #b91900; --now-soft: #fff5f4; --soon: #9e5f00; --soon-soft: #fff9f0; --soon-mark: #c07a12; --good: #00703c; --good-soft: #f1fff8;
+  --stage-planned: #c07a12; --stage-confirmed: #2c6693; --stage-ongoing: #00703c; --stage-completed: #8a9093; --stage-unknown: #b4babd;
+  /* How busy a place is, as on the website's year view. */
+  --heat-1: #e1edf2; --heat-2: #b8d3df; --heat-3: #84b2c6; --heat-4: #0b4b66; --heat-text: #0b2f40;
+  --t-small: .8125rem; --t-text: .9375rem; --t-title: 1.125rem; --t-head: 1.75rem;
+  --r-control: 4px; --r-box: 4px; --r-panel: 8px;
+  --float: 0 2px 4px rgba(11, 61, 94, .06), 0 12px 28px rgba(11, 61, 94, .14);
+  --out: cubic-bezier(.2, .8, .2, 1);
+}

@@ -217,11 +217,7 @@ const HomePage = () => {
           </div>
         </section>
       </main>
-      <Assistant
-        campaigns={isLoading || isError ? null : campaigns}
-        countries={countries}
-        notYetKey={isError ? "SHCC_KALENDA_NO_DATA" : "SHCC_KALENDA_STILL_LOADING"}
-      />
+      <Assistant />
     </div>
   );
 };

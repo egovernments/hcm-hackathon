@@ -242,6 +242,12 @@ const Globe = ({ world, countries, info, picked, hover, onHover, onPick, tip, tu
       const ll = toLonLat(e);
       if (ll && !Number.isNaN(ll[0])) state.current.aim = [-ll[0], -Math.max(-40, Math.min(40, ll[1]))];
     };
+    // On a phone an up or down swipe that starts on the globe scrolls the page, and the browser ends the touch with a
+    // cancel instead of an up.
+    const cancel = () => {
+      state.current.drag = null;
+      state.current.vel = [0, 0];
+    };
     const leave = () => props.current.onHover(null);
     // Two-finger trackpad swipes turn the globe; a mouse wheel still scrolls the page.
     const wheel = (e) => {
@@ -259,6 +265,7 @@ const Globe = ({ world, countries, info, picked, hover, onHover, onPick, tip, tu
     cv.addEventListener("pointerdown", down);
     cv.addEventListener("pointermove", move);
     cv.addEventListener("pointerup", up);
+    cv.addEventListener("pointercancel", cancel);
     cv.addEventListener("pointerleave", leave);
     cv.addEventListener("wheel", wheel, { passive: false });
     return () => {
@@ -267,6 +274,7 @@ const Globe = ({ world, countries, info, picked, hover, onHover, onPick, tip, tu
       cv.removeEventListener("pointerdown", down);
       cv.removeEventListener("pointermove", move);
       cv.removeEventListener("pointerup", up);
+      cv.removeEventListener("pointercancel", cancel);
       cv.removeEventListener("pointerleave", leave);
       cv.removeEventListener("wheel", wheel);
     };

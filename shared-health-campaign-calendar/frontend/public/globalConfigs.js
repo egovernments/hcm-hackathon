@@ -25,6 +25,8 @@ var globalConfigs = (function () {
     CALENDAR_DATA_SOURCE: "api",
     // HCM Console address that a campaign's "Open in HCM" link opens (its home page, as is).
     HCM_CONSOLE_URL: "https://console-exceptionhandlers.hack.digit.org/console",
+    // Address of the assistant service (../assistant), up to /assistant. Empty: no chat on the page.
+    ASSISTANT_URL: "",
     // Google OAuth client id for partner sign-in (the same one the calendar service has in GOOGLE_CLIENT_IDS).
     // Add this site's address to its authorised JavaScript origins. Empty turns partner sign-in off.
     // The sandbox client id (public, not a secret); the same one the deployed calendar uses.

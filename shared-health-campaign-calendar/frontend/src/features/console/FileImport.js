@@ -111,6 +111,7 @@ const FileImport = ({ onBack }) => {
       track(EVENTS.CAMPAIGN_FILE_IMPORTED, { outcome: "added" });
       await queryClient.invalidateQueries({ queryKey: MINE_KEY });
       await queryClient.invalidateQueries({ queryKey: ["calendar-campaigns"] });
+      await queryClient.invalidateQueries({ queryKey: ["calendar-overlaps"] });
       const added = (res?.results || []).filter((r) => r.action === "ADDED");
       navigate(ROUTES.MY_CAMPAIGNS, {
         state: {
@@ -182,7 +183,12 @@ const FileImport = ({ onBack }) => {
             className="ma-sr"
             tabIndex={-1}
             aria-label={t("SHCC_AC_FILE_INPUT")}
-            onChange={(e) => pick(e.target.files?.[0])}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              // Emptied, so that choosing the same file again after correcting it checks it again.
+              e.target.value = "";
+              pick(f);
+            }}
           />
           <Button
             variation="secondary"

@@ -7,6 +7,7 @@ import { fmtRange, isoOf } from "./dates";
 import { isFollowing, rememberFollowing } from "./following";
 import { DiseaseIcon, Ico } from "./icons";
 import { boundariesCsv, diseaseOf, download, googleCalendarUrl, outlookCalendarUrl, span, statusOf, titleOf, toIcs } from "./model";
+import OverlapList from "./OverlapList";
 import { OrgBadge, SourceTag, StatusTag } from "./parts";
 import { useCalendarText } from "./text";
 import { useCampaignAreas } from "./useCalendarData";
@@ -23,7 +24,7 @@ export const openLink = (c) => {
 };
 
 /** Side panel with everything about one campaign (prototype "Details"). Esc or the close button closes it. */
-const DetailsPanel = ({ c, today, countryName, closeRef, onClose, onToast }) => {
+const DetailsPanel = ({ c, today, countryName, closeRef, onClose, onToast, canOpen = () => false, onOpen }) => {
   const { t, n, locale, organisation, disease, source, sourceShort } = useCalendarText();
   const { areas, isLoading: areasLoading } = useCampaignAreas(c);
   const d = diseaseOf(c.disease);
@@ -257,6 +258,8 @@ const DetailsPanel = ({ c, today, countryName, closeRef, onClose, onToast }) => 
             </form>
           )}
         </div>
+
+        <OverlapList overlaps={c.overlaps} canOpen={canOpen} onOpen={onOpen} />
 
         <section className="hcal-dx-sec" aria-labelledby="hcal-about-h">
           <h3 id="hcal-about-h">{t("SHCC_ABOUT_CAMPAIGN")}</h3>

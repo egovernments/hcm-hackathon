@@ -16,7 +16,6 @@ import { fmtRange, todayDay, toLocale } from "../calendar-view/dates";
 import { diseaseOf, sourceOf, span, statusOf, STATUS_LABEL } from "../calendar-view/model";
 import { masterData } from "../../config/masterData";
 import { useCampaigns, useCountries } from "../calendar-view/useCalendarData";
-import { keysForCountry } from "./homeData";
 import EditDialog from "./EditDialog";
 import { PencilIcon } from "./myIcons";
 import ReasonDialog from "./ReasonDialog";
@@ -113,11 +112,10 @@ const MyCampaignsPage = () => {
   const today = todayDay();
   const { mine, isLoading, isError, refetch } = useMyCampaigns();
   const { profile } = useOutletContext() || {};
-  const { campaigns, isLoading: campaignsLoading, isError: campaignsFailed } = useCampaigns();
-  const { resolve, countries } = useCountries(campaigns);
+  const { campaigns } = useCampaigns();
+  const { resolve } = useCountries(campaigns);
   // Kalenda answers about the country chosen at first sign-in, when there is one.
   const myCountry = masterData.Countries.find((c) => c.code === profile?.country);
-  const here = myCountry ? keysForCountry(myCountry.code, campaigns, resolve)[0] : null;
   const countryName = (key) => (key ? resolve(key).name : t("SHCC_MY_NO_COUNTRY"));
   const [layout, setLayout] = useState("list");
   const [added, setAdded] = useState(location.state?.added || "");
@@ -387,13 +385,7 @@ const MyCampaignsPage = () => {
       )}
       {toast && <Toast type="success" label={toast} onClose={hideToast} />}
       {/* Kalenda, as on Home (design prototype: on Home and My Campaigns). */}
-      <Assistant
-        place={myCountry?.name || null}
-        here={here}
-        campaigns={campaignsLoading || campaignsFailed ? null : campaigns}
-        countries={countries}
-        notYetKey={campaignsFailed ? "SHCC_KALENDA_NO_DATA" : "SHCC_KALENDA_STILL_LOADING"}
-      />
+      <Assistant place={myCountry?.name || null} />
     </div>
   );
 };

@@ -22,6 +22,10 @@ var globalConfigs = (function () {
     CALENDAR_DATA_SOURCE: "api",
     // "Open in HCM Console" goes to our console build on the same host.
     HCM_CONSOLE_URL: "/console",
+    // Partners sign in with Google. A client id is public, not a secret; the calendar service must accept the same one.
+    GOOGLE_CLIENT_ID: "209993281405-kg29dk40kea3g8vgpmep5fvm81kbh4l4.apps.googleusercontent.com",
+    // The chat, Kalenda (assistant/). The console's nginx sends /kalenda/ to it. Empty: no chat on the page.
+    ASSISTANT_URL: "/kalenda",
 
     // --- Telemetry ---
     // Google Tag Manager container; its Google Analytics tag (G-H62L9W4QK7) counts the visits.
@@ -30,7 +34,8 @@ var globalConfigs = (function () {
     GTM_CONTAINER_ID: "GTM-W8NM265Q",
     // false: analytics is always on and no consent banner is shown.
     TELEMETRY_REQUIRE_CONSENT: false,
-    TELEMETRY_BACKEND_URL: "",
+    // Website counts for the usage page (assistant/): no cookie, no visitor id.
+    TELEMETRY_BACKEND_URL: "/kalenda/dashboard/v1/website",
     TELEMETRY_DEBUG: false,
   };
 

@@ -8,10 +8,8 @@ import { ME, mine, renderAt } from "../../../tests/features/console/helpers";
 jest.mock("../../services/calendarApi", () => ({ calendarApi: { getCampaignHistory: jest.fn() } }));
 jest.mock("../../components/Assistant", () => ({
   __esModule: true,
-  // Shows what Kalenda is given: the place, how many campaigns (or why none) and countries.
-  default: ({ place, here, campaigns, countries, notYetKey }) => (
-    <p data-testid="kalenda">{[place || "everywhere", here || "-", campaigns ? campaigns.length : notYetKey, countries.length].join(" | ")}</p>
-  ),
+  // Shows the place Kalenda is told about: the partner's country, or everywhere.
+  default: ({ place }) => <p data-testid="kalenda">{place || "everywhere"}</p>,
 }));
 jest.mock("../calendar-view/useCalendarData", () => ({
   useCampaigns: jest.fn(),
@@ -186,18 +184,13 @@ describe("ConsoleHome", () => {
     expect(screen.getByText("SHCC_CS_MY_CAMPAIGNS_LEAD")).toBeInTheDocument();
   });
 
-  it("lets Kalenda answer from the calendar's campaigns, about the partner's country", () => {
+  it("tells Kalenda about the partner's country", () => {
     open({ profile: { country: "MOZ" } });
-    expect(screen.getByTestId("kalenda")).toHaveTextContent("Mozambique | mozambique | 3 | 1");
+    expect(screen.getByTestId("kalenda")).toHaveTextContent("Mozambique");
   });
 
-  it("has Kalenda say so while the campaigns load", () => {
-    open({ calendar: { isLoading: true } });
-    expect(screen.getByTestId("kalenda")).toHaveTextContent("everywhere | - | SHCC_KALENDA_STILL_LOADING");
-  });
-
-  it("has Kalenda say when the campaigns could not be loaded", () => {
-    open({ calendar: { isError: true } });
-    expect(screen.getByTestId("kalenda")).toHaveTextContent("SHCC_KALENDA_NO_DATA");
+  it("lets Kalenda answer about every country when the partner chose none", () => {
+    open();
+    expect(screen.getByTestId("kalenda")).toHaveTextContent("everywhere");
   });
 });

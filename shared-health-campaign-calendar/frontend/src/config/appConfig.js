@@ -10,6 +10,8 @@ const DEFAULTS = {
   CALENDAR_API_URL: "/campaign-calendar",
   CALENDAR_DATA_SOURCE: "api",
   HCM_CONSOLE_URL: "",
+  // Address of the assistant service, up to /assistant. Empty: no chat on the page.
+  ASSISTANT_URL: "",
   // Google OAuth client id (type "Web application") for partner sign-in. Empty: sign-in is off.
   GOOGLE_CLIENT_ID: "",
   GA_MEASUREMENT_ID: "",

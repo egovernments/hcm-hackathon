@@ -28,3 +28,6 @@ export const changesPath = (campaignId) => `/my/changes/${encodeURIComponent(cam
 /** Address of one or more countries' calendar ("nigeria" or "nigeria,kenya": the calendar service's country keys), or "" for all. */
 export const countryPath = (countryKey) =>
   countryKey ? `/country/${String(countryKey).split(",").map(encodeURIComponent).join(",")}` : ROUTES.ALL;
+
+/** Address of one campaign, opened in the calendar of every country. */
+export const campaignPath = (id) => `/campaigns/${encodeURIComponent(id)}`;

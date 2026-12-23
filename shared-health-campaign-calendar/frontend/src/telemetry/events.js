@@ -23,9 +23,6 @@ export const EVENTS = Object.freeze({
   CALENDAR_LINK_OPENED: "calendar_link_opened",
   SUBSCRIPTION_CREATED: "subscription_created",
 
-  // Kalenda, the calendar's helper: was an answer helpful?
-  KALENDA_FEEDBACK: "kalenda_feedback",
-
   // Partners' console (signed in)
   LOGIN: "login",
   CAMPAIGN_ADDED: "campaign_added",
@@ -48,8 +45,6 @@ export const EVENT_PARAMS = Object.freeze({
   [EVENTS.CALENDAR_FILE_DOWNLOADED]: ["campaign_id", "scope"], // scope: campaign | all
   [EVENTS.CALENDAR_LINK_OPENED]: ["provider", "campaign_id"], // provider: google | outlook
   [EVENTS.SUBSCRIPTION_CREATED]: ["scope"], // area
-
-  [EVENTS.KALENDA_FEEDBACK]: ["outcome"], // helpful | not_helpful; never the question or the answer
 
   [EVENTS.LOGIN]: ["method"], // google
   [EVENTS.CAMPAIGN_ADDED]: ["source", "campaign_type"], // source: how it was added (manual, dhis2, ...)
