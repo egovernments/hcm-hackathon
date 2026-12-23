@@ -16,7 +16,7 @@
 // The chosen dismiss reason shows a line about this flag, written by Claude. It
 // is told the rule and counts only (services/dismissFacts), and it chooses
 // nothing and never fills the note. "Other" has no such line: there the person
-// has to explain in the note.
+// can explain in the note.
 
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -30,26 +30,24 @@ import { dismissFacts } from "../services/dismissFacts.js";
 import { VERDICT_LABELS, checkComments, remember } from "../services/commentCheck.js";
 
 // `ctx` fields go in Flag.context (their keys stay snake_case); the others
-// in workflow: reasonCode and comments.
+// in workflow: reasonCode and comments. Only a dismissal has a note: the other
+// steps already ask for what was found, done or changed.
 const FORMS = {
-  START_REVIEW: [{ name: "comments", kind: "textarea", label: "Note", hint: "Optional. What you are going to check first." }],
+  START_REVIEW: [], // nothing to fill in, only to confirm
   CONFIRM: [
     { name: "finding", ctx: true, kind: "textarea", label: "What you found", required: true, hint: "Up to 500 characters. Facts only; this is not a verdict on the worker." },
     { name: "contact_made", ctx: true, kind: "select", label: "Contact made", options: CONTACT },
-    { name: "comments", kind: "textarea", label: "Note", hint: "Optional." },
   ],
   RECORD_ACTION: [
     { name: "action_type", ctx: true, kind: "choices", label: "Action", required: true, options: ACTION_TYPES },
     { name: "action_due", ctx: true, kind: "date", label: "Finish by", hint: "Optional." },
-    { name: "comments", kind: "textarea", label: "Note", hint: "Optional." },
   ],
   CLOSE: [
     { name: "outcome", ctx: true, kind: "textarea", label: "Outcome", required: true, hint: "What changed. Up to 500 characters." },
-    { name: "comments", kind: "textarea", label: "Note", hint: "Optional." },
   ],
   DISMISS: [
     { name: "reasonCode", kind: "choices", label: "Reason", required: true, options: REASONS },
-    { name: "comments", kind: "textarea", label: "Note", requiredIf: (v) => v.reasonCode === "OTHER", hint: "Required for Other, optional for the rest. Why this is a false alarm. Campaign managers read these when tuning thresholds." },
+    { name: "comments", kind: "textarea", label: "Note", hint: "Optional. Why this is a false alarm. Campaign managers read these when tuning thresholds." },
   ],
 };
 
@@ -65,8 +63,6 @@ function useAiReasons(flag, enabled) {
   });
   return data?.reasons || {};
 }
-
-const isRequired = (f, values) => f.required || !!f.requiredIf?.(values);
 
 export function TransitionDialog({ flag, action, onClose }) {
   const form = FORMS[action];
@@ -95,8 +91,7 @@ export function TransitionDialog({ flag, action, onClose }) {
 
   const set = (name, value) => {
     setValues((v) => ({ ...v, [name]: value }));
-    // The reason also decides whether the note is required.
-    setErrors((e) => ({ ...e, [name]: undefined, ...(name === "reasonCode" && { comments: undefined }) }));
+    setErrors((e) => ({ ...e, [name]: undefined }));
     setWarnings((w) => ({ ...w, [name]: undefined }));
   };
 
@@ -115,7 +110,7 @@ export function TransitionDialog({ flag, action, onClose }) {
     e.preventDefault();
     const missing = {};
     for (const f of form) {
-      if (isRequired(f, values) && !String(values[f.name] ?? "").trim()) missing[f.name] = `${f.label} is required.`;
+      if (f.required && !String(values[f.name] ?? "").trim()) missing[f.name] = `${f.label} is required.`;
     }
     if (Object.keys(missing).length) {
       setErrors(missing);
@@ -180,7 +175,7 @@ export function TransitionDialog({ flag, action, onClose }) {
   return (
     <Modal
       title={meta.title}
-      description={meta.help}
+      description={form.length ? meta.help : undefined}
       onClose={onClose}
       footer={
         <>
@@ -205,7 +200,8 @@ export function TransitionDialog({ flag, action, onClose }) {
             </Notice>
           )}
         </div>
-        {ai && !anyway && <p className="fw-small fw-muted">Before saving, Claude checks that each comment fits this flag. You can still save if you disagree.</p>}
+        {!form.length && <p>{meta.help}</p>}
+        {ai && !anyway && form.some((f) => f.kind === "textarea") && <p className="fw-small fw-muted">Before saving, Claude checks that each comment fits this flag. You can still save if you disagree.</p>}
         {form.map((f) => {
           if (f.kind === "choices") {
             return (
@@ -220,8 +216,8 @@ export function TransitionDialog({ flag, action, onClose }) {
               label={f.label}
               hint={f.kind === "textarea" ? [f.hint, NO_PERSONAL_DETAILS].filter(Boolean).join(" ") : f.hint}
               error={errors[f.name]}
-              warning={warnings[f.name] && { title: VERDICT_LABELS[warnings[f.name].verdict], text: warnings[f.name].reason }}
-              required={isRequired(f, values)}
+              warning={warnings[f.name] && { title: VERDICT_LABELS[warnings[f.name].verdict], text: warnings[f.name].reason, ai: warnings[f.name].verdict !== "reused" }}
+              required={f.required}
             >
               {(props) =>
                 f.kind === "textarea" ? (

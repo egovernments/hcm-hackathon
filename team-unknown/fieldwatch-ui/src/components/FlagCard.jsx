@@ -1,108 +1,146 @@
-// The parts of a flag's page. The page opens with "Worth checking" and one innocent
-// reason, and never shows a worker's name next to a verdict (guardrails).
-// Buttons come only from allowedActions, so workflow rules live in the API.
+// The parts of a flag's page. The page asks for one step at a time, gives one innocent
+// reason beside the rule's words, and never shows a worker's name next to a verdict
+// (guardrails). Steps come only from allowedActions, so workflow rules live in the API.
 
 import { useState } from "react";
+import { createPortal } from "react-dom";
+import { Link } from "react-router-dom";
 import { AiTag, Button, Notice, SeverityTag, StatusTag } from "./ui.jsx";
-import { MeasureBar } from "./FlagParts.jsx";
+import { MeasureBar, noteText } from "./FlagParts.jsx";
 import { TransitionDialog } from "./TransitionDialog.jsx";
-import { ACTIONS, ACTION_ORDER, CHECKS, FINAL_STATUSES, LEVELS, RULE_INFO, STATUS_ORDER, STATUS } from "../utils/constants.js";
-import { formatDateTime, timerFor } from "../utils/format.js";
+import { ACTIONS, ACTION_ORDER, CONTEXT_FIELDS, FINAL_STATUSES, LEVELS, RULE_INFO, STATUS_ORDER, STATUS } from "../utils/constants.js";
+import { areaShort, formatDateTime, timerFor } from "../utils/format.js";
 
 /** Where the flag is on its way to closure. A dismissed flag stops the track. */
-function StepTrack({ status }) {
+export function StepTrack({ status }) {
   const dismissed = status === "DISMISSED";
   const current = STATUS_ORDER.indexOf(status);
   return (
     <ol className={`fw-steps ${dismissed ? "dismissed" : ""}`} aria-label="Flag steps">
       {STATUS_ORDER.map((s, i) => {
-        const state = dismissed ? "" : i < current || (s === "CLOSED" && i === current) ? "done" : i === current ? "current" : "";
+        const done = !dismissed && (i < current || (s === "CLOSED" && i === current));
+        const state = dismissed ? "" : done ? "done" : i === current ? "current" : "";
         return (
-          <li key={s} className={state} aria-current={!dismissed && i === current ? "step" : undefined} title={STATUS[s].hint}>
-            {state === "done" ? "✓ " : ""}
-            {STATUS[s].label}
+          <li key={s} className={state} aria-current={!dismissed && i === current ? "step" : undefined}>
+            <span className="mark" aria-hidden="true">{done ? "✓" : i + 1}</span>
+            <span className="text">
+              {STATUS[s].label}
+              {done && <span className="fw-sr"> (done)</span>}
+              <small>{STATUS[s].hint}</small>
+            </span>
           </li>
         );
       })}
-      {dismissed && <li className="dismissed" aria-current="step">Dismissed</li>}
+      {dismissed && (
+        <li className="stopped" aria-current="step">
+          <span className="mark" aria-hidden="true">×</span>
+          <span className="text">
+            {STATUS.DISMISSED.label}
+            <small>{STATUS.DISMISSED.hint}</small>
+          </span>
+        </li>
+      )}
     </ol>
   );
 }
 
-/** The flag in one line: what, how serious, where it stands, who and where. */
-export function FlagStrip({ flag, tz, now }) {
-  const timer = timerFor(flag, now, tz);
+/** One line under the title: how serious, where it went, who, where and when. */
+export function FlagMeta({ flag, tz }) {
   return (
-    <dl className="fw-kv">
-      <div>
-        <dt>Flag</dt>
-        <dd className="fw-num">#{flag.id}</dd>
-      </div>
-      <div>
-        <dt>Severity</dt>
-        <dd><SeverityTag severity={flag.severity} /></dd>
-      </div>
-      <div>
-        <dt>Status</dt>
-        <dd className="fw-tags">
-          <StatusTag status={flag.status} />
-          {flag.level > 1 && <span className="fw-tag escalated">Escalated to {LEVELS[flag.level].toLowerCase()}</span>}
-        </dd>
-      </div>
-      <div>
-        <dt>Area</dt>
-        <dd>{flag.areaName || flag.areaPath}</dd>
-      </div>
-      <div>
-        <dt>Worker</dt>
-        <dd>{flag.workerRef || "Whole area (no single worker)"}</dd>
-      </div>
-      {timer && (
-        <div>
-          <dt>Due</dt>
-          <dd className={`fw-timer ${timer.tone}`}>{timer.text}</dd>
-        </div>
-      )}
-    </dl>
+    <ul className="fw-flag-meta" aria-label="Flag at a glance">
+      <li className="fw-tags">
+        <SeverityTag severity={flag.severity} />
+        {FINAL_STATUSES.includes(flag.status) && <StatusTag status={flag.status} />}
+        {flag.level > 1 && <span className="fw-tag escalated">Escalated to {LEVELS[flag.level].toLowerCase()}</span>}
+      </li>
+      <li>Area <b title={flag.areaPath}>{flag.areaName || areaShort(flag.areaPath)}</b></li>
+      <li>{flag.workerRef ? <>Worker <b>{flag.workerRef}</b></> : <b>Whole area, no single worker</b>}</li>
+      <li>Happened <b>{formatDateTime(flag.eventAt, tz)}</b></li>
+    </ul>
   );
 }
 
-/** What the user can do next. Buttons come only from allowedActions. */
-export function FlagDecision({ flag }) {
-  const [action, setAction] = useState(null);
-  const actions = ACTION_ORDER.filter((a) => (flag.allowedActions || []).includes(a));
-  // The engine sends no reason: an open flag without actions has not reached the user's level.
-  const readOnly = flag.readOnlyReason || (!actions.length && !FINAL_STATUSES.includes(flag.status)
-    ? "This flag has not been escalated to your level. You can read it, and act on it once it is." : null);
+/** What people wrote on the flag at earlier steps. */
+function Recorded({ flag }) {
+  const notes = Object.keys(CONTEXT_FIELDS)
+    .map((key) => [key, flag.context?.[key]])
+    .filter(([key, v]) => v != null && v !== "" && !(Array.isArray(v) && !v.length));
+  if (!notes.length) return null;
   return (
-    <div className="fw-decision">
-      {readOnly && <Notice tone="info" title="Read only">{readOnly}</Notice>}
-      {actions.length > 0 && (
-        <div className="fw-btn-row">
-          {actions.map((a) => (
-            <Button key={a} variation={ACTIONS[a].primary ? "primary" : "secondary"} label={ACTIONS[a].label} onClick={() => setAction(a)} />
-          ))}
-        </div>
-      )}
-      {!actions.length && !readOnly && (
-        <p className="fw-small fw-muted">{STATUS[flag.status].label}. No further steps.</p>
-      )}
-      {action && <TransitionDialog flag={flag} action={action} onClose={() => setAction(null)} />}
+    <div className="fw-recorded">
+      <h3>{FINAL_STATUSES.includes(flag.status) ? "What was recorded" : "Recorded so far"}</h3>
+      <dl>
+        {notes.map(([key, value]) => (
+          <div key={key}>
+            <dt>{CONTEXT_FIELDS[key]}</dt>
+            <dd>
+              {key === "linked_flag_ids"
+                ? value.map((id) => <Link key={id} to={`/flags/${id}`}>#{id}</Link>)
+                : noteText(key, value)}
+            </dd>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }
 
-/** Why the flag was raised: the rule's words, one innocent reason, and the numbers. */
-export function FlagSummary({ flag, tz }) {
-  // The engine's flag carries the rule id only; the check and unit come from the rule list.
-  const info = RULE_INFO[flag.ruleId] || {};
-  const check = flag.check || info.check;
+/**
+ * The one thing to do now, or why there is none. Each button opens a dialog
+ * with the fields of that step. Buttons come only from allowedActions.
+ */
+export function NextStep({ flag, tz, now }) {
+  const [open, setOpen] = useState(null); // the action whose dialog is open
+
+  const actions = ACTION_ORDER.filter((a) => (flag.allowedActions || []).includes(a));
+  const action = actions[0]; // DISMISS is last in the order, so it leads only when it is all there is
+  const final = FINAL_STATUSES.includes(flag.status);
+  // The engine sends no reason: an open flag without actions has not reached the user's level.
+  const readOnly = flag.readOnlyReason || (!actions.length && !final
+    ? "This flag has not been escalated to your level. You can read it, and act on it once it is." : null);
+  const timer = timerFor(flag, now, tz);
+  const late = timer?.tone === "overdue";
+  const due = flag.status === "NEW" && flag.ackDueAt ? ["Start by", flag.ackDueAt] : ["Close by", flag.closeDueAt];
+  const deadline = timer && (late ? timer.text : `${due[0]} ${formatDateTime(due[1], tz)}`);
+
+  return (
+    <div className="fw-next">
+      <h2>{action ? ACTIONS[action].ask : final ? STATUS[flag.status].label : "Nothing for you to do yet"}</h2>
+      {deadline && <p className={`due ${late ? "late" : ""}`}>{deadline}</p>}
+      {action && <p className="help">{ACTIONS[action].askHelp}</p>}
+      {readOnly && <Notice tone="info" title="Read only">{readOnly}</Notice>}
+      {!action && final && <p className="help">No further steps.</p>}
+      {actions.length > 0 && (
+        <div className="fw-next-foot">
+          {actions.map((a) => (
+            <Button key={a} variation={a === action ? "primary" : "secondary"} label={ACTIONS[a].label} onClick={() => setOpen(a)} />
+          ))}
+        </div>
+      )}
+      <Recorded flag={flag} />
+      {/* On the body: the card sits in a sticky column, which would keep the dialog under the page header. */}
+      {open && createPortal(<TransitionDialog flag={flag} action={open} onClose={() => setOpen(null)} />, document.body)}
+    </div>
+  );
+}
+
+/** Why the flag was raised: the rule's words, the numbers, and one innocent reason. */
+export function FlagSummary({ flag }) {
+  // The engine's flag carries the rule id only; the unit comes from the rule list.
+  const unit = flag.unit || RULE_INFO[flag.ruleId]?.unit;
   return (
     <div className="fw-flagcard">
-      <StepTrack status={flag.status} />
       <p className="explain">{flag.explanation}</p>
+      <MeasureBar
+        measured={flag.measured}
+        threshold={flag.threshold}
+        unit={unit}
+        who={flag.workerRef ? "This worker" : "This area"}
+        usual={flag.evidence?.others_usual}
+        compared={flag.evidence?.others_compared}
+      />
       {flag.aiExplanation?.text && (
-        <div className="ai-note" role="note" aria-label="AI suggestion">
+        <div className="ai-note" role="note" aria-label="AI Generated">
           <AiTag title="Made by AI from the flag's facts. The rule's sentence above raised the flag; you decide what to do." />
           <p>{flag.aiExplanation.text}</p>
           {flag.aiExplanation.nextStep && (
@@ -115,30 +153,6 @@ export function FlagSummary({ flag, tz }) {
       <p className="innocent">
         <b>Possible innocent reason:</b> {flag.innocentReason}
       </p>
-      <MeasureBar measured={flag.measured} threshold={flag.threshold} unit={flag.unit || info.unit} />
-      <dl className="fw-facts">
-        <dt>Rule</dt>
-        <dd>
-          <span className="fw-mono">{flag.ruleId}</span> version {flag.ruleVersion}
-          {check && <span className="fw-muted"> · {CHECKS[check] || check}</span>}
-        </dd>
-        <dt>Happened</dt>
-        <dd>{formatDateTime(flag.eventAt, tz)}</dd>
-        <dt>Flagged</dt>
-        <dd>{formatDateTime(flag.detectedAt, tz)}</dd>
-        {flag.ackDueAt && (
-          <>
-            <dt>Start review by</dt>
-            <dd>{formatDateTime(flag.ackDueAt, tz)}</dd>
-          </>
-        )}
-        {flag.closeDueAt && (
-          <>
-            <dt>Close by</dt>
-            <dd>{formatDateTime(flag.closeDueAt, tz)}</dd>
-          </>
-        )}
-      </dl>
     </div>
   );
 }

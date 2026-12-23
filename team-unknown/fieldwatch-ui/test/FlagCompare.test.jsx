@@ -1,0 +1,36 @@
+// What the engine compares: the workers nearby, and the button of each row in the list.
+import { afterEach, expect, test } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { ActivityChart, MeasureBar } from "../src/components/FlagParts.jsx";
+import { FlagList } from "../src/components/FlagList.jsx";
+
+afterEach(cleanup);
+
+test("the usual value nearby is shown only when the engine sends it, zero included", () => {
+  const { rerender } = render(<MeasureBar measured={21} threshold={20} unit="deliveries" />);
+  expect(screen.queryByText("Usual nearby")).toBeNull();
+  rerender(<MeasureBar measured={21} threshold={20} unit="deliveries" usual={0} compared={6} />);
+  expect(screen.getByText("Usual nearby").parentElement.textContent).toBe("Usual nearby0");
+  expect(screen.getByText(/middle value of 6 other workers/)).toBeTruthy();
+});
+
+test("the day has the usual line, its legend and its table column only with usual hours", () => {
+  const day = { workerRef: "W-1", hours: [{ hour: 9, deliveries: 3 }, { hour: 10, deliveries: 8 }] };
+  const { container, rerender } = render(<ActivityChart activity={day} tz="UTC" />);
+  expect(container.querySelector("line.usual")).toBeNull();
+  expect(screen.queryByText("Usual for other workers nearby")).toBeNull();
+  rerender(<ActivityChart activity={{ ...day, usualHours: [{ hour: 9, deliveries: 5 }] }} tz="UTC" />);
+  expect(container.querySelectorAll("line.usual")).toHaveLength(2);
+  expect(screen.getByText("Usual for other workers nearby")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Show as table" }));
+  expect(screen.getAllByRole("row").map((r) => r.textContent)).toEqual(["HourDeliveriesUsual nearby", "09:0035", "10:0080"]);
+});
+
+test("a new flag says Review, a started one Open, and one you cannot change View", () => {
+  const item = (id, status, more) => ({ id, status, title: "t", severity: "high", level: 1, areaPath: "d1/", eventAt: 0, ...more });
+  const Flags = [item(1, "NEW"), item(2, "IN_REVIEW"), item(3, "VALIDATED"), item(4, "CLOSED"), item(5, "NEW", { canAct: false })];
+  render(<MemoryRouter><FlagList query={{ data: { pages: [{ Flags, TotalCount: 5 }] } }} now={0} tz="UTC" /></MemoryRouter>);
+  expect(screen.getAllByRole("link").map((l) => l.getAttribute("aria-label")).sort()).toEqual(
+    ["Open flag #2", "Open flag #3", "Review flag #1", "View flag #4", "View flag #5"]);
+});
