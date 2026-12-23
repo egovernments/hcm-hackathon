@@ -94,6 +94,10 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - At startup, run directories and `db` store files left behind by an instance that died are deleted once they are older than `report.run.leftover-age`.
 - Each claim of a run writes an attempt id that every later change needs, so a worker that lost its claim can no longer change or finish the run.
 - Fix: datasets on the marts filter on the campaign number, which is the root project's reference id, not on `contextId`; the server binds both ids from the resolved scope.
+- `templates/_create` saves a report setup as a user or team template; `_search` and `_get` return the caller's own and team templates while the caller may still run the base template. The idempotency hash and conflict answer are shared by both create calls.
+- Every completed run carries a short summary: row count, overall value, rows past the alert threshold, lowest and highest area, and the trend between cycles. All figures are computed from the rows of the file; no model is used yet.
+- A run's summary is shown only to callers whose present scope is the one the report was made in, the same rule as for downloads.
+- Reports can be downloaded as PDF (OpenPDF): a landscape table with the header and page number on every page, one file per sheet or split value, within the template's PDF row limit.
 
 ### Contract and mock for the UI developer
 - `openapi/report-service.yaml`: the API contract, DIGIT style, with a named example on every request and response and a fixed error-code catalogue. `openapi/redocly.yaml` makes a wrong example a lint error.
