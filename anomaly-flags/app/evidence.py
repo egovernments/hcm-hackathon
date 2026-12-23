@@ -423,23 +423,33 @@ def build_duplicate(b: Builder):
            f"Beneficiary {b.ev['beneficiary']} has {len(rows)} successful deliveries in cycle {b.ev['cycle']}: " +
            "; ".join(f"{i['worker']} at {i['time']} (household {i['household']})" for i in info) + ".",
            {"beneficiary": b.ev["beneficiary"], "cycle": b.ev["cycle"], "deliveries": info}, "events", ids, f"beneficiary_id={b.ev['beneficiary']} kind=DELIVERY")
+    n = len(rows)
     gap = (rows[-1]["ts"] - rows[0]["ts"]) / 60
     dist = haversine_m(rows[0]["lat"], rows[0]["lon"], rows[-1]["lat"], rows[-1]["lon"])
+    households = [r["household_id"] for r in rows]
+    known = [h for h in households if h]
+    same = False if len(set(known)) > 1 else True if len(known) == n else None      # None: not recorded, so unknown
     b.fact("gap_and_distance",
-           f"The deliveries are {gap / 60:.1f} hours ({round(gap)} minutes) apart and {int(dist)} m apart; "
-           f"{'the same household is' if rows[0]['household_id'] == rows[-1]['household_id'] else 'different households are'} recorded.",
-           {"minutes_apart": round(gap), "metres_apart": int(dist), "same_household": rows[0]["household_id"] == rows[-1]["household_id"]},
-           "events", ids, "ts and lat/lon of the two deliveries")
-    ages = [i["age_months"] for i in info]
+           f"The {'deliveries' if n == 2 else 'first and last deliveries'} are {gap / 60:.1f} hours ({round(gap)} minutes) apart "
+           f"and {int(dist)} m apart; "
+           + {True: "the same household is recorded.", False: "different households are recorded.",
+              None: "the household is not recorded for every delivery."}[same],
+           {"minutes_apart": round(gap), "metres_apart": int(dist), "same_household": same},
+           "events", ids, f"ts and lat/lon of the {'two' if n == 2 else 'first and last'} deliveries")
+    ages = [i["age_months"] for i in info if i["age_months"] is not None]
+    match = False if len(set(ages)) > 1 else True if len(ages) == n else None
     b.fact("age_consistency",
-           f"Recorded ages are {' and '.join(str(a) for a in ages)} months, " + ("which match." if len(set(ages)) == 1 else "which differ."),
-           {"ages_months": ages, "ages_match": len(set(ages)) == 1}, "events", ids, "extra.age_months")
-    own = b.db.one("SELECT COUNT(*) n FROM events e WHERE e.worker_id=? AND e.kind='DELIVERY' AND EXISTS (SELECT 1 FROM events x "
-                   "WHERE x.beneficiary_id=e.beneficiary_id AND x.kind='DELIVERY' AND x.id!=e.id)", (b.wid,))["n"]
+           "Age is not recorded for every delivery, so the ages cannot be compared." if match is None else
+           f"Recorded ages are {' and '.join(str(a) for a in ages)} months, " + ("which match." if match else "which differ."),
+           {"ages_months": ages, "ages_match": match}, "events", ids, "extra.age_months")
+    own = b.db.one("SELECT COUNT(*) n FROM events e WHERE e.worker_id=? AND e.kind='DELIVERY' AND e.status='ADMINISTRATION_SUCCESS' "
+                   "AND EXISTS (SELECT 1 FROM events x WHERE x.beneficiary_id=e.beneficiary_id AND x.cycle=e.cycle "
+                   "AND x.kind='DELIVERY' AND x.status='ADMINISTRATION_SUCCESS' AND x.worker_id!=e.worker_id)", (b.wid,))["n"]
     b.fact("duplicates_by_this_worker", f"{b.wid} has {own} {'delivery' if own == 1 else 'deliveries'} to beneficiaries that were also served by someone else.",
            {"count": own}, "events", [], f"worker={b.wid}", count=own)
-    b.fact("dose_note", f"Two successful doses are recorded for the same beneficiary in the same cycle, {round(gap)} minutes apart.",
-           {"doses": len(rows), "minutes_apart": round(gap)}, "events", ids, "successful deliveries in the cycle")
+    b.fact("dose_note", f"{'Two' if n == 2 else n} successful doses are recorded for the same beneficiary in the same cycle, "
+           f"{round(gap)} minutes {'apart' if n == 2 else 'between the first and the last'}.",
+           {"doses": n, "minutes_apart": round(gap)}, "events", ids, "successful deliveries in the cycle")
 
 
 def build_sync(b: Builder):

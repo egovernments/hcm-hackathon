@@ -81,6 +81,10 @@ def check_duplicate(db, p, now, ctx):
     for e in rows:
         by[(e["beneficiary_id"], e["cycle"])].append(e)
     for (b, cyc), es in by.items():
+        # The query returns every cycle of a beneficiary with a duplicate in any one, so judge each cycle on its own rows.
+        # An unknown cycle cannot establish "twice in the same cycle".
+        if cyc is None or len(es) < 2:
+            continue
         if not p.get("include_same_worker", True) and len({e["worker_id"] for e in es}) == 1:
             continue
         last = es[-1]

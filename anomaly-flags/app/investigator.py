@@ -486,32 +486,47 @@ def t_duplicate(c):
     match = c.d("age_consistency", "ages_match")
     ages = c.d("age_consistency", "ages_months", [])
     who = " and ".join(sorted({x["worker"] for x in dd["deliveries"]}))
+    n = len(dd["deliveries"])
+    two = n == 2                       # with three or more, "two" and "both" would misstate the records
+    mins = _v(c.d("dose_note", "minutes_apart", g))
     if match is False or same_hh is False:
         c.hyp("idclash", "data_quality", "Wrong or reused beneficiary ID",
-              f"A wrong or reused beneficiary ID may have been entered for one record, so that two different children share {dd['beneficiary']}: "
+              f"A wrong or reused beneficiary ID may have been entered for {'one record' if two else 'a record'}, so that "
+              f"{'two ' if two else ''}different children share {dd['beneficiary']}: "
               + (f"the recorded ages are {' and '.join(_v(a) for a in ages)} months" if match is False else "the households differ")
-              + (f" and the deliveries are {_v(dist)} m apart in different households." if same_hh is False and dist is not None else "."),
+              + ((f" and the deliveries are {_v(dist)} m apart in different households." if two else " and more than one household is recorded.")
+                 if same_hh is False and dist is not None else "."),
               "HIGH" if match is False and same_hh is False else "MEDIUM", ["age_consistency", "gap_and_distance"])
     if same_hh:
-        c.hyp("dupentry", "data_quality", "Same visit recorded twice",
-              f"The same visit may have been recorded twice: both deliveries are for the same household, {_v(g)} minutes apart.",
+        c.hyp("dupentry", "data_quality", "Same visit recorded twice" if two else "Same visit recorded more than once",
+              f"The same visit may have been recorded {'twice' if two else 'more than once'}: "
+              + (f"both deliveries are for the same household, {_v(g)} minutes apart." if two else
+                 f"all {n} deliveries are for the same household, {_v(g)} minutes between the first and the last."),
               "MEDIUM", ["gap_and_distance", "duplicate_deliveries"])
     if dist is not None and same_hh is False:
-        c.hyp("moved", "benign", "Child seen in two places",
-              f"The child may have been present at two places on the same day (for example travelling with family): the deliveries are {_v(dist)} m apart "
-              f"and {_v(g)} minutes apart.", "LOW", ["gap_and_distance"], ["age_consistency"] if match is False else [])
+        c.hyp("moved", "benign", "Child seen in two places" if two else "Child seen in more than one place",
+              f"The child may have been present at {'two places' if two else 'more than one place'} on the same day "
+              f"(for example travelling with family): "
+              + (f"the deliveries are {_v(dist)} m apart and {_v(g)} minutes apart." if two else
+                 f"more than one household is recorded across the {n} deliveries."),
+              "LOW", ["gap_and_distance"], ["age_consistency"] if match is False else [])
     if match is True or same_hh:
-        c.hyp("twodoses", "concerning", "Two doses in the same cycle",
-              f"The child may have received two doses in cycle {_v(dd['cycle'])}, which needs verification because of the dose-safety implication: "
-              f"two successful deliveries are recorded {_v(c.d('dose_note', 'minutes_apart', g))} minutes apart.", "MEDIUM",
-              ["dose_note", "gap_and_distance"] + (["age_consistency"] if match is True else []))
-    c.chk(f"Look up both records for {dd['beneficiary']} in the register",
-          "Compare name, age and household on both records to see whether they describe one child or two.", ["idclash", "dupentry", "twodoses"], ["duplicate_deliveries"])
-    c.chk("Confirm with the households whether the child was dosed twice",
-          f"Contact the households recorded by {who} and ask about the child and the doses received; follow the clinical safety guidance if two doses were given.",
+        c.hyp("twodoses", "concerning", "Two doses in the same cycle" if two else "More than one dose in the same cycle",
+              f"The child may have received {'two doses' if two else 'more than one dose'} in cycle {_v(dd['cycle'])}, "
+              f"which needs verification because of the dose-safety implication: "
+              + (f"two successful deliveries are recorded {mins} minutes apart." if two else
+                 f"{n} successful deliveries are recorded, {mins} minutes between the first and the last."),
+              "MEDIUM", ["dose_note", "gap_and_distance"] + (["age_consistency"] if match is True else []))
+    c.chk(f"Look up {'both records' if two else 'every record'} for {dd['beneficiary']} in the register",
+          f"Compare name, age and household on {'both records' if two else 'each record'} to see whether they describe "
+          f"one child or {'two' if two else 'several'}.", ["idclash", "dupentry", "twodoses"], ["duplicate_deliveries"])
+    c.chk(f"Confirm with the households whether the child was dosed {'twice' if two else 'more than once'}",
+          f"Contact the households recorded by {who} and ask about the child and the doses received; follow the clinical safety "
+          f"guidance if {'two doses were' if two else 'more than one dose was'} given.",
           ["twodoses", "moved"], ["dose_note"])
     c.chk("Correct the record if an ID was entered wrongly",
-          "If two children share the ID, correct the wrong record through the normal data-correction process.", ["idclash"], ["age_consistency"])
+          f"If {'two' if two else 'different'} children share the ID, correct the wrong record through the normal data-correction process.",
+          ["idclash"], ["age_consistency"])
 
 
 def t_coverage(c):
