@@ -40,15 +40,13 @@ One meaning per name, and the formula always beside the number: "coverage" is ea
 - **Only facilities with a target count in a percentage of target**, above and below the line. The rest is `treated_without_target`. A place with a target and no records stays below the line; `target_without_records` says how much that is. Show both beside the percentage.
 - **Coverage where started** leaves out places that are postponed, not started or starting later, in both parts. A place without login information stays in.
 - **Over 100%** usually means a low target or duplicates. Show it; don't cap it.
-- **DIGIT's own dashboard** counts SMC children as distinct enrolments with a successful result. For nets it adds up quantities, and some of its charts keep only delivered lines while others don't, so two official charts can disagree.
 
 ### No records is not 0%
 
 - A place with a target but no visit records has no coverage of its own. Show "No records", never 0%, and never say that it fell. A real 0% is a place with records but no treatments.
 - Its target still counts in every area above it, as not reached. Check syncs before blaming the area.
-- The data service answers with nothing, not 0, for `target_achievement`, `target_achievement_once`, `population_coverage`, `coverage_of_day_target`, `coverage_where_started`, `net_coverage`, `household_coverage`, `people_coverage` and `achievement_cycle_1` to `_3`.
 - **Still 0 without records:** `coverage_of_whole_target_so_far` and `net_coverage_of_whole_target_so_far`. Ask for `records` in the same question: empty or 0 means no records.
-- `achievement_change` and the `dropoff_…` measures are empty if either cycle has no records; `full_course_rate` if any cycle has none. Say "No records in Cycle 3", never a loss.
+- A change or drop-off is empty if one of its cycles has no records: say "No records in Cycle 3", never a loss.
 - An empty share has two possible reasons, no records or no target. Ask for `records` and `target` to say which. The answer's own `count` counts table rows, not visits.
 
 **Why a place has no records** (`app/catalogue/place-state.mjs`, for every screen and message). The rule is our expert's: a login from a place means the campaign has started there. States: started, no data synced yet · postponed · not started yet, as far as we can tell · starts later (ours) · reason unknown. Without login information we never say "not started". Never say how many people signed in where fewer than 5 are assigned.
@@ -82,10 +80,7 @@ Check in this order; the first that fits wins. SMC uses treated ÷ target, bed n
 | Sync rate | days with a sync ÷ (distributors × campaign days) | Someone who did no work also counts as not synced |
 | Synced by 17:00, by end of day | phones with a sync by then ÷ phones expected | Never "synced" alone: say which, with the count and the number expected |
 | Stopped syncing | no sync for 3 campaign days or more (**ours**) | "Low sync" is under half the days (**ours**) |
-| Sync delay | time arrived − time recorded | Median: one lost phone distorts an average |
 | Duplicates | records after the first for the same person or household and cycle | Shown apart. Say whether coverage includes them |
-| Days of stock left | stock left ÷ average used per day, over the last 3 days (**ours**) | Not in our data. "Not known" when nothing was used |
-| Attendance; referral completion | staff present ÷ enrolled, per day; referrals seen at a facility ÷ referrals | Not in our data. DIGIT counts exit marks; referral codes may be blank |
 
 ### Procedure checks
 
@@ -105,12 +100,8 @@ Check in this order; the first that fits wins. SMC uses treated ÷ target, bed n
 - Percentages for a bigger area are total ÷ total, never the average of the smaller areas. An average per day divides by campaign days: SMC has idle weeks.
 - State the dates, "data up to", and the clock. We use the time of the work, not of its arrival; the two can fall on different days.
 - A written conclusion must pass the rules in `platform/writer/claims/src/claims/claims.ts` before it is sent.
-
-### Place names
-
-- **One place, one name.** Match by code. With no code, compare names without capitals, accents, punctuation or extra spaces, inside the area above. Add the variants together before working out percentages, and show the official spelling.
-- A different spelling ("Ogu") is only a suggestion to a person, never merged automatically. Two places in different districts can share a name: show the district.
-- **Never "Unknown" alone.** Say "Place not recorded: 120 records did not say where they were made. They count in the total but in no area." That row has no target and is never the best or worst area. `app/catalogue/validate.mjs` fails on a bare "Unknown" and on two spellings of one place.
+- **One place, one name.** Match by code; without one, ignore capitals, accents and spaces inside the area above. A different spelling is only a suggestion to a person. Two districts can have places of the same name, so show the district.
+- **Never "Unknown" alone:** "Place not recorded: 120 records did not say where they were made." It counts in the total, but it is never the best or worst area.
 
 ## What partners may see
 
@@ -120,28 +111,15 @@ Check in this order; the first that fits wins. SMC uses treated ÷ target, bed n
 - **No:** duplicates, missing or wrong fields, sync, anything per staff member, stock that was lost or doesn't add up, side effects, and records of a single home.
 - **Small groups:** "1 death in this community" can identify a family. Say "Not shown to partners", with no number and no reason beside it.
 
-## The tables, in short
+## Traps in real data
 
-Our made-up tables copy the shape of [DIGIT's public health services](https://github.com/egovernments/health-campaign-services/tree/7176989a28ae3932fbcd22562e2e7a22ab6754e7). A campaign (`project`) is split into areas. Teams register households and people, enrol them, and visit them.
+Our tables copy the shape of [DIGIT's public health services](https://github.com/egovernments/health-campaign-services/tree/7176989a28ae3932fbcd22562e2e7a22ab6754e7); our reporting tables start with `fact_`. Each trap is handled in `app/sql/facts.sql`, or must be when real data is loaded.
 
-| Table | One row is | Links |
-|---|---|---|
-| `project`, `project_target` | A campaign or its share in one place; a target | `parent`; `projectid`, `beneficiarytype` |
-| `household`, `household_member`, `individual` | A household; a person in it; a person | `householdid`, `individualid`. Names and phones are personal data |
-| `project_beneficiary` | An enrolment | `beneficiaryid` is a household for bed nets and a person for SMC |
-| `project_task`, `task_resource` | A visit; a product line on it | `projectbeneficiaryid`; `taskid` |
-| `stock`, `stock_reconciliation_log` | One side of a movement; a count | `senderid` and `receiverid` can be a facility or a person |
-| `side_effect`, `referral`, `hf_referral` | A report; a person sent on; that person seen | `taskid`; `referralcode`, may be blank |
-
-Our reporting tables start with `fact_` (`app/sql/facts.sql`). Traps in real data, each handled there or to be handled when real data is loaded:
-
-- **Two clocks.** `clientcreatedtime` is when the work was done, `createdtime` when it arrived, both in UTC milliseconds. Use the first and convert to the campaign's time zone before cutting into days.
-- **Counting twice.** Joining visits to items or households to members repeats rows. Targets repeat at each place level, so add up one level only. A stock transfer has two rows: take one store's view.
-- **Rows that shouldn't count.** Deleted rows stay with `isdeleted = true`: filter every table in a join. The database declares almost no foreign keys: count rows that link to nothing. Records made offline link by `…clientreferenceid`; the server `id` can be empty.
-- **No sync table.** DIGIT works out who synced from what arrived, so a person who did nothing and a phone that never synced look the same.
-- **ClickHouse.** `ReplacingMergeTree` keeps old versions until it merges: count with `FINAL`. In flattened tables, find what one row is before adding up. In DIGIT's visit index one document is one product line, not one visit.
-- **Ids can show the order of visits.** Never show an id where the time is hidden, and keep a real source's random ids.
-- **Free text** (checklist answers, comments, `additionaldetails`) can hold names. Never show it raw. Work out age on the visit date, not today.
+- **Two clocks:** `clientcreatedtime` is when the work was done, `createdtime` when it arrived. Use the first, in the campaign's time zone.
+- **Counting twice:** joins to items or members repeat rows, targets repeat at each place level, and a stock transfer has two rows.
+- **Rows that shouldn't count:** filter `isdeleted` in every table. Records made offline link by `…clientreferenceid`; the server `id` can be empty. In ClickHouse count with `FINAL`. In DIGIT's visit index one document is one product line.
+- **No sync table:** a person who did nothing and a phone that never synced look the same.
+- **Never show** free text (`additionaldetails`, comments), which can hold names. Age is the age on the visit date.
 
 ## The made-up campaigns
 
@@ -156,22 +134,7 @@ Version `demo-1`, frozen. Coordinates are a random scatter, not a real country; 
 
 It has 15 LGAs or districts, 60 wards, 135 facilities, 1,086 distributor codes and 161,742 visit records, 597 of them repeats. `app/scripts/check-stories.mjs` runs in every build and fails if a planted story can't be found or a clean area is flagged; `app/scripts/test-coverage.mjs` tests the coverage rules at every place level.
 
-| Planted | Where | What to see |
-|---|---|---|
-| Behind target | LGA Dovavimi | Low on every day of Cycle 3, worse each cycle |
-| Refusals | Ward Bruagale | Refusal rate far above other wards |
-| Stock-out | Galeridor Primary Health Centre | Out of stock from Day 02 of Cycle 3; coverage 86%, 86%, 39%. Its ward Belozu is flagged as a result |
-| Team stopped syncing | TEAM-037, Wexunarno Health Post | Silent from Day 03 of Cycle 3, known on Day 05 |
-| Over target | Kraolugale Primary Health Centre | 138%, 135%, 130% |
-| Duplicates | Velunatte Clinic, 2 August | A burst of repeated records |
-| Not reported | Fliezu Primary Health Centre, Cycle 3 | Target 550, no records: 6 communities not started, 2 (Tovidor, Mavunalla) postponed to 5 September |
-| Low activity | Kraarazu Clinic | Fewer than 10 records; 4 communities started without data. One more each at Dovuxa and Lumugale |
-| No target | Triumbo Health Post | 1,577 treated without a target. With them LGA Kraitte would show 99.5%; right is 88.1%, Moderate |
-| Net codes not scanned; stock does not add up | Umbunami Clinic; Dreeritte Primary Health Centre | Codes typed in or missing; counted differs from expected |
-| Never synced | CDD-0351, CDD-0360 | Expected, but nothing arrived |
-| Not possible live | TEAM-039 (Dovoluka Clinic), TEAM-075 (Pluarami Health Post) | Bursts; a batch typed in later. "Three in a minute, twice" also marks 67 of 2,608 rounds, some of them ordinary |
-| Other procedure checks | TEAM-207 (Ravavek), TEAM-095 (Velunaka), TEAM-139 (Griolurno) | Shared handover point; no location; evening work |
-| Innocent lookalikes, a note at most | CDD-0011 and CDD-0111 (nomadic camps), CDD-0026 and CDD-0173 (seven children), CDD-0039 (synced late) | Must not be flagged |
+**Planted, to be found:** behind target (LGA Dovavimi) · refusals (ward Bruagale) · stock-out (Galeridor, 39% in cycle 3) · stopped syncing (TEAM-037) · over target (Kraolugale) · duplicates (Velunatte, 2 August) · no records (Fliezu, cycle 3; Tovidor and Mavunalla postponed) · low activity (Kraarazu) · **no target (Triumbo, 1,577 treated: LGA Kraitte is 88.1%, not 99.5%)** · net codes (Umbunami) · stock doesn't add up (Dreeritte) · never synced (CDD-0351, CDD-0360) · not possible live (TEAM-039, TEAM-075) · shared spot (TEAM-207) · no location (TEAM-095) · evening work (TEAM-139). **Must not be flagged:** CDD-0011, 0111, 0026, 0173, 0039.
 
 - **Coverage where started**, SMC: 85.5% overall against 85.2%; Cycle 3 81.6% against 80.7%. Logins and moved dates are made up too.
 - **Bed nets 2025** (`fact_past_day`) has coverage only, for five districts. Dreador, Tovaranda and Yarerisho did better in 2026, Pluaka and Quoirno worse. Quoirno had a smaller target; Tovaranda had 8 days and 45 field users, not 10 and 60. Compare with `app/catalogue/compare-years.mjs`: same campaign day, same definition.
