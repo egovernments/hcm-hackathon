@@ -1,6 +1,6 @@
 #!/bin/bash
 # The tests that need no running service, one part at a time: ci/test.sh data|field|access|share|writer|export|app
-# What it leaves out, and why: ci/README.md.
+# Used by the workflow and by people. What it leaves out, and why: ci/README.md.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

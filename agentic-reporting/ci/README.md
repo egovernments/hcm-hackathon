@@ -1,6 +1,6 @@
 # Checks
 
-Run these by hand, from `agentic-reporting/`:
+`.github/workflows/agentic-reporting.yml` runs these on each push to our branch that changes this folder. Any finding fails the run. By hand, from `agentic-reporting/`:
 
 | Check | Command |
 |---|---|

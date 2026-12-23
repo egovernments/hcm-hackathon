@@ -57,4 +57,4 @@ Pick a person at the top right. There is no password: this is a simulation of ro
 
 ## More
 
-[Architecture](docs/ARCHITECTURE.md) · [The AI layer](docs/AGENTIC-LAYER.md) · [Privacy](PRIVACY.md) · [Settings](docs/SETTINGS.md) · [Tests](README.md#tests) · [Checks](ci/README.md) · [Other people's work](THIRD-PARTY.md)
+[Architecture](docs/ARCHITECTURE.md) · [The AI layer](docs/AGENTIC-LAYER.md) · [Privacy](PRIVACY.md) · [Settings](docs/SETTINGS.md) · [Tests](README.md#tests) · [Automatic checks](ci/README.md) · [Other people's work](THIRD-PARTY.md)

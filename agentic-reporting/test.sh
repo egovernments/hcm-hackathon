@@ -1,6 +1,6 @@
 #!/bin/bash
 # All tests that need no running service, or only the parts you name: ./test.sh [data] [field] [access] [share] [writer] [export] [app]
-# The parts and their tests stand in ci/test.sh. Needs Node 24 and Python 3.12.
+# The parts and their tests stand in ci/test.sh, which the workflow on GitHub uses too. Needs Node 24 and Python 3.12.
 cd "$(dirname "$0")" || exit 1
 parts=("$@")
 [ $# -gt 0 ] || mapfile -t parts < <(sed -nE 's/^([a-z]+)\)$/\1/p' ci/test.sh)
