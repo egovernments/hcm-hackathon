@@ -40,6 +40,12 @@ KEY_MISMATCH_SQLSTATE = "NK001"
 SCOPE_CONFLICT_SQLSTATE = "NK003"
 SCOPE_CONFLICT_CODE = "snapshot_scope_conflict"
 MAX_TEXT = 1000
+# Text is stored only if it can be streamed to psql faithfully. TAB, LF and CR are escaped by copy_field; every OTHER C0 control
+# (0x01-0x08, 0x0B, 0x0C, 0x0E-0x1F; NUL is already rejected as bad_type) is unsupported and the row is quarantined with a fixed reason, never altered or stripped.
+# U+001A in particular is END-OF-FILE for a Windows text-mode stdin: psql would silently stop reading the COPY stream there.
+UNSUPPORTED_CONTROL = re.compile(r"[\x01-\x08\x0b\x0c\x0e-\x1f]")
+STDIN_EOF_BYTE = b"\x1a"
+ACK_PREFIX = "NMT-COMMITTED "
 CHUNK = 400
 NOTE_RE = re.compile(r"^[A-Za-z0-9 _.,:;()\-]{0,200}$")
 
@@ -94,6 +100,17 @@ def sql_literal(v) -> str:
     return "'" + s.replace("'", "''") + "'"
 
 
+def ack_line(batch: str) -> str:
+    """The one line psql prints AFTER the batch was committed and read back as COMPLETE. Its absence means: not proven committed."""
+    return f"{ACK_PREFIX}{batch} COMPLETE"
+
+
+def guard_stdin_bytes(data: bytes) -> None:
+    """Last line of defence for everything sent to psql: the Windows end-of-file byte must never reach it (fail closed)."""
+    if STDIN_EOF_BYTE in data:
+        raise LoaderError("unsupported_control_character")
+
+
 def _valid_for_type(ctype: str, v) -> bool:
     if v is None:
         return True
@@ -121,7 +138,10 @@ def _utf8_ok(s: str) -> bool:
 def validate_row(table: Table, row: dict) -> None:
     """Raise QuarantineRow (fixed reason code) if a transformed row cannot be stored faithfully."""
     for c in table.columns:
-        if not _valid_for_type(c.type, row.get(c.target)):
+        v = row.get(c.target)
+        if c.type == "text" and isinstance(v, str) and UNSUPPORTED_CONTROL.search(v):
+            raise QuarantineRow(f"{table.name}.{c.target}:control_char")      # reason code only, never the value
+        if not _valid_for_type(c.type, v):
             raise QuarantineRow(f"{table.name}.{c.target}:bad_type")
     pk = next(c.target for c in table.columns if c.name == table.pk)
     if row.get(pk) in (None, ""):
@@ -182,6 +202,7 @@ class PsqlTransport:
         )
 
     def send(self, data: bytes) -> None:
+        guard_stdin_bytes(data)
         try:
             self.proc.stdin.write(data)
         except (BrokenPipeError, OSError):
@@ -229,7 +250,9 @@ class Loader:
 
     # single egress for every byte that leaves this process towards the database (tests tap this)
     def _send(self, text: str) -> None:
-        self._t.send(text.encode("utf-8"))
+        data = text.encode("utf-8")
+        guard_stdin_bytes(data)
+        self._t.send(data)
 
     def _run_once(self, sql: str) -> str:
         t = self._factory()
@@ -329,6 +352,10 @@ class Loader:
             rc, out, err = self._t.finish()
             if rc != 0:
                 raise LoaderError(_sqlstate(err))
+            # An exit code is NOT proof of commit: a truncated or interrupted script can end with status 0 and no COMMIT. Only the
+            # marker printed after COMMIT (and a read-back of the COMPLETE row) proves it.
+            if ack_line(batch) not in {l.strip() for l in out.splitlines()}:
+                raise LoaderError("commit_unacknowledged")
             completed = True
         except Exception as exc:  # noqa: BLE001
             # Never re-raise or chain the original: it may carry row content (e.g. from the caller's iterator).
@@ -460,10 +487,12 @@ class Loader:
             f"SELECT row_counts::text FROM src.import_batch WHERE batch_id = {b}::uuid;\n"
             f"SELECT orphan_report::text FROM src.import_batch WHERE batch_id = {b}::uuid;\n"
             "COMMIT;\n"
+            f"SELECT '{ACK_PREFIX}' || batch_id::text || ' ' || status FROM src.import_batch "
+            f"WHERE batch_id = {b}::uuid AND status = 'COMPLETE';\n"
         )
 
     def _manifest(self, out: str) -> dict:
-        lines = [l for l in out.splitlines() if l.strip()]
+        lines = [l for l in out.splitlines() if l.strip() and not l.startswith(ACK_PREFIX)]
         m = dict(self._py)
         m["row_counts"] = json.loads(lines[0]) if lines else {}
         m["orphan_report"] = json.loads(lines[1]) if len(lines) > 1 else {}

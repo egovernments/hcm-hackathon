@@ -85,7 +85,7 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None,
     except (SourceError, PipelineError, LoaderError) as e:
         refused = e.code in ("stock_extraction_disabled", "pseudonym_key_invalid", "destination_not_configured",
                              "source_config_invalid", "scope_invalid", "scope_required",
-                             "source_tls_required", "snapshot_scope_conflict", "source_tls_ca_certificate_missing",
+                             "source_tls_required", "snapshot_scope_conflict", "key_fingerprint_mismatch", "source_tls_ca_certificate_missing",
                              "source_tls_ca_certificate_unreadable", "source_tls_ca_certificate_invalid")
         out = {"status": "REFUSED" if refused else "FAILED", "code": e.code}
         if explain(e.code) or e.code in LOADER_MESSAGES:

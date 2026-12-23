@@ -75,7 +75,7 @@ def test_a_full_extraction_is_streamed_into_one_loader_batch_with_provenance_in_
     assert m["scope"] == {"project_ids": [fx.P1, fx.P2], "from_ms": fx.T0, "to_ms": fx.T0 + 10**9} and m["max_rows"] == 200_000
     assert all(re.fullmatch(r"[0-9a-f]{64}", d["id_checksum_sha256sum"]) for d in m["tables"].values())
     script = main_script(df)
-    assert script.count("BEGIN;") == 1 and script.rstrip().endswith("COMMIT;")
+    assert script.count("BEGIN;") == 1 and script.count("COMMIT;") == 1 and script.rstrip().endswith("AND status = 'COMPLETE';")
     assert "15.17 (Debian 15.17-1.pgdg13+1)" in script and "first snapshot" in script          # batch row carries version and note
     assert src.closed and src.polite_close
 

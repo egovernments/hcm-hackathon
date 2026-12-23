@@ -77,7 +77,7 @@ def test_the_loader_and_the_snapshot_readers_agree_on_what_a_scope_is():
 def test_an_identical_scope_may_be_run_again():
     f = factory(precheck_out="0\n")
     m = loader(f).load(fx.rows(), A)
-    assert m["scope"]["project_ids"] == [fx.P1, fx.P2] and f.made[1].script.rstrip().endswith("COMMIT;")
+    assert m["scope"]["project_ids"] == [fx.P1, fx.P2] and f.made[1].script.count("COMMIT;") == 1 and f.made[1].script.rstrip().endswith("AND status = 'COMPLETE';")
 
 
 def test_a_different_scope_is_refused_by_load_itself_before_any_row_is_read_and_nothing_is_written():

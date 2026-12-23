@@ -25,9 +25,10 @@ class Fake:
     """Stands in for psql. `out` is what finish() returns."""
     instances: list = []
 
-    def __init__(self, out="", rc=0, err="", fail_on_send_after=None):
+    def __init__(self, out="", rc=0, err="", fail_on_send_after=None, ack=True):
         self.out, self.rc, self.err, self.chunks, self.aborted = out, rc, err, [], False
         self.fail_after = fail_on_send_after
+        self.ack = ack                                  # a real psql prints the acknowledgement once the script reached it
 
     def start(self): pass
 
@@ -36,7 +37,12 @@ class Fake:
             raise ld.LoaderError("23505")
         self.chunks.append(data)
 
-    def finish(self): return self.rc, self.out, self.err
+    def finish(self):
+        out = self.out
+        m = re.search(r"WHERE batch_id = '([0-9a-f-]{36})'::uuid AND status = 'COMPLETE';", self.script)
+        if self.ack and m and self.rc == 0:
+            out += ld.ack_line(m.group(1)) + "\n"
+        return self.rc, out, self.err
 
     def abort(self): self.aborted = True
 
@@ -70,7 +76,8 @@ def test_script_shape_and_role_and_transaction():
     pre, main = f.made[0].script, f.made[1].script
     assert "SET ROLE anomaly_loader" in pre and "BEGIN" not in pre          # the key pre-check is a read-only query
     assert main.index("BEGIN;") < main.index("SET ROLE anomaly_loader;") < main.index("COPY _stg_project")
-    assert main.rstrip().endswith("COMMIT;")
+    assert main.index("COMMIT;") < main.index(ld.ACK_PREFIX) and main.rstrip().endswith("AND status = 'COMPLETE';")   # ack read-back AFTER the commit
+    assert "COMMIT;" not in main[main.index(ld.ACK_PREFIX):]
     assert main.count("COPY _stg_") == len(ALLOW.tables) and main.count("\n\\.\n") == len(ALLOW.tables)
     assert "pg_advisory_xact_lock" in main and "ON CONFLICT (id) DO UPDATE" in main
     assert "\\set VERBOSITY sqlstate" in main
