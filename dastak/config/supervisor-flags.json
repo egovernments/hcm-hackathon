@@ -71,6 +71,7 @@
     "overpassTimeoutMs": 8000,
     "cacheMinutes": 360,
     "missedRadiusM": 30,
+    "revisitWithinM": 100,
     "fallbackGeoJson": "supervisor-buildings.geojson"
   }
 }
