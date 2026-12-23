@@ -40,7 +40,7 @@ penalty of a plan     = 10 x (1 - suitability) + shown again (0, 2 or 5) + wrong
 ```
 
 - The plan with the best score is used. Problems of one severity are sorted by score. Without feedback every plan has the same suitability (0.8), so the rules decide.
-- Each supervisor answers a version of a rule once, so one supervisor counts once per version.
+- Each supervisor answers a version of a rule once, so one supervisor counts once per version. An action that the AI wrote is answered on its own card. Those answers go to the AI only: they do not count in the penalty or for a rule change.
 - Only the reason `UNSUITABLE_ACTION` counts against a plan. `NO_RESOURCES` leaves the plan out for one day, `WRONG_TIME` costs points for one day. The points for "shown again" and "wrong time" are not used for critical problems. The AI sees all reasons.
 - A plan is left out when its own facility just rejected it as unsuitable, or when suitability falls below 0.5. If no other plan fits, it stays with a warning for the AI, so a problem is never hidden.
 - Feedback never changes that day's list, and a supervisor cannot change a rule. A plan with a new text in MDMS starts without a penalty.
@@ -122,14 +122,14 @@ Three calls, as written in the team's contract (`health-campaign-services/insigh
 | Call | Body | What it does |
 |---|---|---|
 | `POST /insights/v1/_search` | `campaignNumber`, `boundaryCode` | The newest list of a health facility, or only the cards of one community |
-| `POST /insights/v1/decision/_create` | `insightId`, `decision` (`ACCEPTED`, `REJECTED`), `reason`, `reasonCode` | Saves the answer, once per supervisor, rule and version of the rule. It is final |
+| `POST /insights/v1/decision/_create` | `insightId`, `decision` (`ACCEPTED`, `REJECTED`), `reason`, `reasonCode` | Saves the answer, once per supervisor, rule and version of the rule, or once per card when the AI wrote its action. It is final |
 | `POST /insights/v1/suggestion/_create` | `insightId`, `suggestion`, `id` | Saves the supervisor's own idea, as often as wanted after the answer |
 
 - The service has no home page: `/` answers 404. `/health` tells if it and its database work, `/docs` lists the calls.
 - `campaignDay` is `null`: the list is not ready yet. `insights` is empty and `campaignDay` is set: no issues.
 - A rejection needs a `reasonCode`, or words in `reason`. **The penalty counts only codes**; words reach only the AI. Codes: `UNSUITABLE_ACTION`, `NO_RESOURCES`, `WRONG_TIME`, `INACCURATE_EVIDENCE`, `ALREADY_DONE`, `DUPLICATE`, `OUTSIDE_RESPONSIBILITY`, `OTHER_PRIORITY`, `OTHER` (needs words too).
 - `insights` starts with the most severe card. Each rule in `rules` has its own `evidence` and `action`.
-- `team` is the team's login name, also in the texts of the card and in Superset. Where the campaign data keeps the login encrypted, it is a short label (`Team 1a2b3c4d`); we do not decrypt it. It is empty when the problem is about a place.
+- `team` is the team's login name, also in the texts of the card and in Superset. Where the campaign data keeps the login encrypted, it is the short code of the Superset dashboards (`TM-1A2B3C4D`); we do not decrypt it. It is empty when the problem is about a place.
 - `id` of a suggestion is a UUID that the phone makes, so sending twice saves it once. Without it the service makes one.
 - Errors: `{"Errors": [{"code": "...", "message": "..."}]}` with `INVALID_REQUEST` or `REASON_REQUIRED` (400), `UNAUTHORIZED` (401), `FORBIDDEN` (403), `BOUNDARY_NOT_FOUND` or `INSIGHT_NOT_FOUND` (404), `ALREADY_DECIDED` or `DECISION_REQUIRED` (409), `SERVICE_UNAVAILABLE` (503). The same decision sent again is not an error.
 - Which role may call which API is checked as the DIGIT gateway does it for the health campaign services: the exact address and role in the access list of MDMS (`ACCESSCONTROL-ACTIONS-TEST`, `ACCESSCONTROL-ROLEACTIONS`), read again every five minutes. Until our three APIs are in that list, only `HEALTH_FACILITY_SUPERVISOR` may call them.

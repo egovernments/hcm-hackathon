@@ -31,18 +31,18 @@ CREATE TABLE IF NOT EXISTS nba.recommendation (
   children int NOT NULL, issue text NOT NULL, detail text NOT NULL, evidence jsonb NOT NULL,
   action text NOT NULL, standard_action text NOT NULL, action_by text NOT NULL, ai_reason text, ai_model text, prompt_version text,
   source text NOT NULL,
-  question text NOT NULL GENERATED ALWAYS AS (CASE WHEN source = 'rule' THEN rule_id || ' v' || rule_version::text ELSE recommendation_id::text END) STORED,      -- what the supervisor accepts or rejects: a version of a rule, or one idea of the AI
+  question text NOT NULL GENERATED ALWAYS AS (CASE WHEN source = 'rule' THEN rule_id || ' v' || rule_version::text ELSE recommendation_id::text END) STORED,      -- what the supervisor accepts or rejects: a version of a rule, or one idea of the AI. When the AI wrote the action (action_by), the app service asks about this card only
   plan_id text NOT NULL, priority real, penalty real NOT NULL, score real, score_parts jsonb NOT NULL, days_in_a_row int NOT NULL, run_id uuid NOT NULL,
   is_current boolean NOT NULL DEFAULT true,       -- false: a later run of the same day no longer has it
   saved_at timestamptz NOT NULL DEFAULT now());
 ALTER TABLE nba.recommendation ADD COLUMN IF NOT EXISTS rule_limit text NOT NULL DEFAULT '';      -- the limit of the rule in words, for the reader. Empty: an idea of the AI
-ALTER TABLE nba.recommendation ADD COLUMN IF NOT EXISTS team_names text[] NOT NULL DEFAULT '{}';      -- login names of the workers, in the same order; "Team " and the start of the id where the source keeps the login encrypted
+ALTER TABLE nba.recommendation ADD COLUMN IF NOT EXISTS team_names text[] NOT NULL DEFAULT '{}';      -- login names of the workers, in the same order; a TM- code where the source keeps the login encrypted (sql/teams.sql)
 CREATE INDEX IF NOT EXISTS recommendation_day ON nba.recommendation (campaign_number, day, facility);
--- Accept or reject: each supervisor answers a rule once per version of the rule. Feedback never changes the rules or that day's list.
+-- Accept or reject: each supervisor answers a rule once per version of the rule, or once per card when the AI wrote the action. Feedback never changes the rules or that day's list.
 CREATE TABLE IF NOT EXISTS nba.decision (
   decision_id uuid PRIMARY KEY,
   recommendation_id uuid NOT NULL REFERENCES nba.recommendation,      -- the card on which it was answered
-  campaign_number text NOT NULL, question text NOT NULL,              -- copied from the recommendation
+  campaign_number text NOT NULL, question text NOT NULL,              -- what was answered, see app_api.py: ASKED
   decision text NOT NULL CHECK (decision IN ('ACCEPTED', 'REJECTED')),
   shown_action text NOT NULL,                     -- the text of the card at that moment
   reason_code text CHECK (reason_code IN ('UNSUITABLE_ACTION', 'NO_RESOURCES', 'WRONG_TIME', 'INACCURATE_EVIDENCE', 'ALREADY_DONE', 'DUPLICATE', 'OUTSIDE_RESPONSIBILITY', 'OTHER_PRIORITY', 'OTHER')),

@@ -1,6 +1,6 @@
 """What supervisors said about earlier recommendations, and how suitable a plan is because of it.
 Without feedback every plan is equally suitable, so the campaign's rules decide alone. Only "this action is not suitable" counts against a plan:
-no vehicle, wrong time or wrong data says nothing about the plan itself."""
+no vehicle, wrong time or wrong data says nothing about the plan itself. An answer to a text of the AI is only for the AI."""
 import re
 from collections import Counter
 from datetime import date, timedelta
@@ -44,14 +44,14 @@ class Feedback:
         """Share of supervisors who find the plan suitable. startGood and startBad are what we assume before the first answer."""
         good, bad = self.set["startGood"], self.set["startBad"]
         for r in self.by_rule.get(rule, []):
-            if r["plan_id"] == plan and (r["decision"] == "ACCEPTED" or r["reason_code"] == "UNSUITABLE_ACTION"):
+            if r["plan_id"] == plan and r["action_by"] == "rule" and (r["decision"] == "ACCEPTED" or r["reason_code"] == "UNSUITABLE_ACTION"):
                 w, b = NEAR[self._near(r, facility)], r["decision"] == "REJECTED"
                 good += w * (1 - b); bad += w * b
         return good / (good + bad)
 
     def last(self, rule, facility, plan) -> dict | None:
         """The newest answer of this facility about this plan. A suggestion alone neither accepts nor rejects it."""
-        return next((r for r in self.by_rule.get(rule, []) if r["plan_id"] == plan and r["facility"] == facility and r["decision"] != "SUGGESTED"), None)
+        return next((r for r in self.by_rule.get(rule, []) if r["plan_id"] == plan and r["action_by"] == "rule" and r["facility"] == facility and r["decision"] != "SUGGESTED"), None)
 
     def for_ai(self, rule, facility) -> dict | None:
         rows = self.by_rule.get(rule)
@@ -70,5 +70,5 @@ class Feedback:
 def load(pg, campaign_type: str, day: str, settings: dict) -> Feedback:
     """Only days before this one: a replay must not see the future."""
     return Feedback(pg.execute(
-        "SELECT rule_id, plan_id, facility, day, decision, recommended_action, final_action, reason_code, reason, solved_next_day, team_names FROM nba.penalty_input "
+        "SELECT rule_id, plan_id, facility, day, decision, recommended_action, final_action, reason_code, reason, solved_next_day, team_names, action_by FROM nba.penalty_input "
         "WHERE campaign_type = %s AND day < %s AND decision <> 'NO_RESPONSE' ORDER BY day DESC, decided_at DESC LIMIT 20000", (campaign_type, day)).fetchall(), settings, day)

@@ -173,6 +173,12 @@ def suggestions(records, changes) -> list[dict]:
     return [{**b, "campaigns": len(where[k])} for k, b in sorted(best.items())]
 
 
+def answers(pg, campaign, day) -> list[dict]:
+    """The cards of the campaign before this day with their answers. Not the ones with a text of the AI: those answers say nothing about the rule's own text."""
+    return pg.execute("SELECT rule_id, rule_version, plan_id, facility, day, decision, recommended_action, final_action, reason_code, reason, solved_next_day, team_names FROM nba.penalty_input "
+                      "WHERE campaign_number = %s AND day < %s AND source = 'rule' AND action_by = 'rule' ORDER BY day DESC, decided_at DESC NULLS LAST", (campaign, day)).fetchall()
+
+
 def learn(mdms, pg, campaign, day, model, client, dry_run=False) -> dict:
     results = store.Results(pg)
     rec = [r["data"] for r in mdms.records(campaignNumber=campaign)]
@@ -185,8 +191,7 @@ def learn(mdms, pg, campaign, day, model, client, dry_run=False) -> dict:
         raise ruleset.RuleError(f"MDMS has no default rules for {kind}")
     history = pg.execute("SELECT * FROM nba.rule_change WHERE campaign_number = %s ORDER BY change_id", (campaign,)).fetchall()
     out = {"day": day, "version": rules["version"], "changed": [], "refused": [], "usd": 0}
-    rows = pg.execute("SELECT rule_id, rule_version, plan_id, facility, day, decision, recommended_action, final_action, reason_code, reason, solved_next_day, team_names FROM nba.penalty_input "
-                      "WHERE campaign_number = %s AND day < %s AND source = 'rule' ORDER BY day DESC, decided_at DESC NULLS LAST", (campaign, day)).fetchall()
+    rows = answers(pg, campaign, day)
     seen = {} if any(str(c["day"]) == day for c in history) else evidence(rows, rules)        # once a day: a second run of the job must not push a rule further
     if seen:
         key = hashlib.sha256(json.dumps([rules, seen], sort_keys=True, default=str).encode()).hexdigest()[:16]
