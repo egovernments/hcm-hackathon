@@ -57,7 +57,7 @@ public class ChatTools {
             - An empty list or null means "use the default". Set only what the user asked for.
             - For a separate sheet for each area, set that sheet's "split_by" to "boundary". Otherwise "split_by" is null.
             - Filters compare exact values only. To keep only rows above or below a number, such as coverage below 80, set that sheet's "row_filter": a number column of the sheet, LT, LE, GT or GE, and the number. Otherwise "row_filter" is null.
-            - "savedReports" are the reports this user or their team saved. When the user asks whether one exists, or to open one, use open_saved.
+            - "savedReports" are the reports this user or their team saved. Whenever the user asks whether a report exists or is saved, or to open a saved one, use open_saved, whatever came before in the conversation.
             - Reports are tables: there are no charts or trend lines. For a trend, offer to show each cycle.
             - When the user refines the report on screen, start from "currentSpec" and change only what they asked for.
             - "problems" lists why your earlier calls for this message were rejected. Correct them.

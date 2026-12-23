@@ -26,12 +26,13 @@ class SummaryWording {
     }
 
     RunSummary reword(RunSummary summary) {
-        if (!llm.available() || summary.getText().isBlank()) {
+        // One sentence has nothing to reword, and a model given only that answers about it instead.
+        if (!llm.available() || !summary.getText().contains(". ")) {
             return summary;
         }
         try {
             String text = Grounding.plain(llm.ask(Task.WORDING, SYSTEM, summary.getText(), List.of()).text(), Integer.MAX_VALUE);
-            if (!text.isEmpty() && text.length() <= RunSummarizer.MAX_LENGTH
+            if (!text.isEmpty() && text.length() <= Math.min(RunSummarizer.MAX_LENGTH, 2 * summary.getText().length())
                     && Grounding.numbers(text).equals(Grounding.numbers(summary.getText()))) {
                 return new RunSummary(text, SourceEnum.MODEL);
             }

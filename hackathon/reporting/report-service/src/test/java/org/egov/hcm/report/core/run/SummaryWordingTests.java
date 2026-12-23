@@ -1,5 +1,7 @@
 package org.egov.hcm.report.core.run;
 
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -36,6 +38,15 @@ class SummaryWordingTests {
         for (String text : new String[] {"The report has 13 rows, lowest 62.50%.", "Area A is at 62.50% in 12 rows.", "Area A is lowest.", "", "12 62.50 " + "x".repeat(1300)}) {
             assertThat(worded(text)).isSameAs(TEMPLATE);
         }
+    }
+
+    @Test
+    void oneSentenceIsNotSentToTheModel() {
+        LlmPort llm = mock(LlmPort.class);
+        when(llm.available()).thenReturn(true);
+        RunSummary rows = new RunSummary("Rows in the report: 495.", SourceEnum.TEMPLATE);
+        assertThat(new SummaryWording(llm).reword(rows)).isSameAs(rows);
+        verify(llm, never()).ask(any(), any(), any(), any());
     }
 
     @Test
