@@ -28,7 +28,10 @@ export interface VoiceEvents {
   error: string;
   /** Words not yet committed. For display only. */
   partial: string;
-  /** A committed segment exactly as recognised, command words included. For testing. */
+  /**
+   * A committed segment exactly as recognised, command words included. For
+   * testing. Not sent while idling; the segment that ends it is sent from its "Dastak".
+   */
   heard: string;
   status: VoiceStatus;
   /** After each message passed to speak(), unless stop() dropped it. */
@@ -40,6 +43,7 @@ type Listener<K extends keyof VoiceEvents> = (value: VoiceEvents[K]) => void;
 export abstract class VoiceEngine {
   private readonly listeners: { [K in keyof VoiceEvents]?: Set<Listener<K>> } = {};
   private kept: string[] = [];
+  private closed = false;
 
   /** Returns a function that removes the listener. */
   on<K extends keyof VoiceEvents>(name: K, listener: Listener<K>): () => void {
@@ -57,7 +61,24 @@ export abstract class VoiceEngine {
     this.kept = [];
   }
 
+  /**
+   * Call between visits. The mic and the line stay open, but nothing heard is
+   * kept or reported: no transcript, partial or heard, and no command but a
+   * bare "dastak". That "dastak" ends idling with an empty transcript, so words
+   * after it in the same segment start the new visit and words before it are lost.
+   */
+  idle(): void {
+    this.closed = true;
+    this.kept = [];
+  }
+
+  /** True between idle() and the next "dastak". */
+  get idling(): boolean {
+    return this.closed;
+  }
+
   protected keep(text: string): void {
+    if (this.closed) return;
     const trimmed = text.trim();
     if (!trimmed) return;
     this.kept.push(trimmed);
@@ -65,6 +86,14 @@ export abstract class VoiceEngine {
   }
 
   protected emit<K extends keyof VoiceEvents>(name: K, value: VoiceEvents[K]): void {
+    if (this.closed) {
+      if (name === 'transcript' || name === 'partial' || name === 'heard') return;
+      if (name === 'command') {
+        if (value !== 'dastak') return;
+        this.closed = false;
+        this.kept = [];
+      }
+    }
     for (const listener of (this.listeners[name] as Set<Listener<K>> | undefined) ?? []) {
       // One broken listener must not stop the ears.
       try {

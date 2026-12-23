@@ -154,6 +154,20 @@
         "draft": true
       }
     },
+    "close": {
+      "saved": {
+        "spoken": "Saved. Say Dastak at the next door.",
+        "draft": true
+      },
+      "cancelled": {
+        "spoken": "Visit cancelled. Nothing recorded. Say Dastak at the next door.",
+        "draft": true
+      },
+      "cancelledAfterFailedSave": {
+        "spoken": "Visit cancelled. Part of it may already be saved. Say Dastak at the next door.",
+        "draft": true
+      }
+    },
     "couldNotProcess": {
       "spoken": "I could not process this visit. Please say Dastak done again.",
       "draft": true

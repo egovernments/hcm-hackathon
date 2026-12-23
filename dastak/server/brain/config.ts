@@ -98,6 +98,8 @@ export interface SpokenLines {
   couldNotProcess: SpokenLine;
   /** The visit route's own answers, before filing. */
   visit: Record<'askAge' | 'notClear' | 'analyseFailed', SpokenLine>;
+  /** Said by the phone when a visit closes (web/visit `SAY`, kept equal by its test). */
+  close: Record<'saved' | 'cancelled' | 'cancelledAfterFailedSave', SpokenLine>;
   /** The duplicate check's answers at the door. */
   duplicate: Record<'match' | 'clear' | 'couldNotCheck' | 'noLocation', SpokenLine>;
   /** A sick child who was dosed, until the referral is recorded. */

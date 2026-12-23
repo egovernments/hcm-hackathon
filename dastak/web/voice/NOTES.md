@@ -20,6 +20,7 @@ voice.on('transcript', (text) => { /* everything kept, command words removed */ 
 voice.on('error', (sentence) => voice.speak(sentence));
 
 startButton.onclick = () => voice.start();   // once per shift, from a tap
+voice.idle();                                // when a visit closes, and before start()
 voice.clearTranscript();                     // at "dastak"
 capture.transcript = voice.transcript;       // at "dastak done"
 await voice.speak(result.summarySpoken);
@@ -36,6 +37,12 @@ voice.stop();                                // end of shift
 - Text spoken before a command in the same segment arrives before the command,
   and text after it arrives after, so `clearTranscript()` inside the `dastak`
   handler keeps what follows.
+- `idle()` is for between visits. The mic and the line stay open, but no
+  word, `partial` or `heard` gets out and no command but a bare `dastak`.
+  That `dastak` ends idling with an empty transcript: words after it in the
+  same segment are kept (and `heard` starts at "Dastak"), words before it are
+  lost. While idling, a segment is never held back waiting for its scores, so
+  it cannot reach the next visit late. `idling` says which mode it is in.
 - Extra events beyond the basic three: `partial` and `heard` (raw text, for the
   test page) and `status` (`connecting`, `listening`, `reconnecting`,
   `stopped`).

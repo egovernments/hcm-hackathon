@@ -144,7 +144,7 @@ test('no nearby household: one visit, done, confirm', async (t) => {
   await s.run('dastak', say(TALK), 'dastak_done', 'dastak_confirm');
 
   assert.deepEqual(s.calls, [DUPLICATE, analyse(), confirm({}, good)]);
-  assert.deepEqual(s.voice.spoken, [SAY.ready, SAY.checking, good.summarySpoken]);
+  assert.deepEqual(s.voice.spoken, [SAY.ready, SAY.checking, good.summarySpoken, SAY.saved]);
   assert.deepEqual(s.voice.tones, ['start', 'briefing_done', 'briefing_done', 'saved']);
   assert.equal(s.flow.screen.state, 'idle');
   assert.equal(s.flow.screen.lastSave, 'Visit saved');
@@ -205,7 +205,7 @@ test('possible match, then new house: a normal visit', async (t) => {
   await s.run('dastak', 'dastak_new_house', say(TALK), 'dastak_done', 'dastak_confirm');
 
   assert.deepEqual(s.calls, [DUPLICATE, analyse(), confirm({}, good)]);
-  assert.deepEqual(s.voice.spoken, [SAY.ready, MATCH, SAY.checking, good.summarySpoken]);
+  assert.deepEqual(s.voice.spoken, [SAY.ready, MATCH, SAY.checking, good.summarySpoken, SAY.saved]);
   assert.deepEqual(s.voice.tones, ['start', 'briefing_done', 'briefing_done', 'saved']);
 });
 
@@ -245,6 +245,7 @@ test('three correction rounds, then all clear and confirm', async (t) => {
     'Ask about fever.',
     SAY.checking,
     good.summarySpoken,
+    SAY.saved,
   ]);
   // One camera run to prime, one per round.
   assert.equal(s.camera.starts, 1 + 5);
@@ -269,7 +270,7 @@ test('confirm: a 502 twice, then success, resends the same request', async (t) =
 
   const sent = confirm({}, good);
   assert.deepEqual(s.calls, [DUPLICATE, analyse(), sent, sent, sent]);
-  assert.deepEqual(s.voice.spoken, [SAY.ready, SAY.checking, good.summarySpoken, HCM_DOWN]);
+  assert.deepEqual(s.voice.spoken, [SAY.ready, SAY.checking, good.summarySpoken, HCM_DOWN, SAY.saved]);
   assert.equal(s.voice.tones.at(-1), 'saved');
   assert.equal(s.flow.screen.state, 'idle');
 });
@@ -355,7 +356,7 @@ test('skip with the head of household named: no questions', async (t) => {
     DUPLICATE,
     skip({ reason: 'closed', spokenReason: words, headName: 'Fernandes' }),
   ]);
-  assert.deepEqual(s.voice.spoken, [SAY.ready]);
+  assert.deepEqual(s.voice.spoken, [SAY.ready, SAY.saved]);
   assert.deepEqual(s.voice.tones, ['start', 'saved']);
   assert.equal(s.flow.screen.state, 'idle');
   assert.equal(s.flow.screen.lastSave, 'Skip saved');
@@ -369,7 +370,7 @@ test('skip without the head of household asks, and takes the next thing said', a
     DUPLICATE,
     skip({ reason: 'refused', spokenReason: "We don't want it.", headName: 'Kumar' }),
   ]);
-  assert.deepEqual(s.voice.spoken, [SAY.ready, SAY.askHead]);
+  assert.deepEqual(s.voice.spoken, [SAY.ready, SAY.askHead, SAY.saved]);
   assert.deepEqual(s.voice.tones, ['start', 'saved']);
 });
 
@@ -381,7 +382,7 @@ test('skip with no reason spoken asks for it, then the name', async (t) => {
     DUPLICATE,
     skip({ reason: 'closed', spokenReason: 'The door is locked.', headName: '' }),
   ]);
-  assert.deepEqual(s.voice.spoken, [SAY.ready, SAY.askReason, SAY.askHead]);
+  assert.deepEqual(s.voice.spoken, [SAY.ready, SAY.askReason, SAY.askHead, SAY.saved]);
 });
 
 test('a skip that cannot be saved is resent unchanged on the next skip', async (t) => {
@@ -555,12 +556,13 @@ test('"done" with nothing heard sends nothing', async (t) => {
   assert.deepEqual(s.voice.spoken, [SAY.ready, SAY.nothingHeard]);
 });
 
-test('commands with no visit open say so', async (t) => {
+test('with no visit open, every command but "Dastak" is ignored', async (t) => {
   const s = await shift(t);
-  await s.run('dastak_confirm', 'dastak_cancel');
+  await s.run('dastak_confirm', 'dastak_cancel', 'dastak_done', 'dastak_skip', 'dastak_revisit', 'dastak_new_house');
 
   assert.deepEqual(s.calls, []);
-  assert.deepEqual(s.voice.spoken, [SAY.ready, SAY.noVisit, SAY.noVisit]);
+  assert.deepEqual(s.voice.spoken, [SAY.ready]);
+  assert.equal(s.flow.screen.state, 'idle');
 });
 
 test('a camera problem mid-visit is held until the worker has finished talking', async (t) => {
@@ -673,4 +675,98 @@ test('a line the earphone could not say is marked on the screen and listed in th
   assert.equal(s.flow.screen.saidHeard, true);
   await s.run('dastak_confirm');
   assert.deepEqual(filed[0].unheard, [SAY.checking]);
+});
+
+// --- Between visits: the mic stays open, nothing is kept. ---
+
+/** Made-up, as in every fixture: said in the street after a visit closed. */
+const STREET = 'Ravi Menon next door has had a fever since Monday.';
+
+/** Everything that left the flow: server calls, test-log entries, screens and the engine's buffer. */
+function watch(s) {
+  const log = { events: [], filed: [] };
+  s.flow.deps.log = {
+    start: () => log.events.push('start'),
+    dropped: () => log.events.push('dropped'),
+    filed: (entry) => (log.events.push('filed'), log.filed.push(entry)),
+  };
+  const screens = [];
+  s.flow.deps.onChange = (screen) => screens.push(screen);
+  const leaked = () =>
+    [JSON.stringify(s.calls), JSON.stringify(log.filed), JSON.stringify(screens), s.voice.transcript].some(
+      (text) => /fever|Ravi/.test(text),
+    );
+  return { log, screens, leaked };
+}
+
+const CLOSES = {
+  confirm: { steps: ['dastak', say(TALK), 'dastak_done', 'dastak_confirm'], closing: SAY.saved, logged: 'filed' },
+  skip: { steps: ['dastak', ['dastak_skip', say('Nobody home. The head is Fernandes.')]], closing: SAY.saved, logged: 'filed' },
+  cancel: { steps: ['dastak', say(TALK), 'dastak_cancel'], closing: SAY.cancelled, logged: 'dropped' },
+};
+
+for (const [how, close] of Object.entries(CLOSES)) {
+  test(`after ${how}, words said before the next "Dastak" reach nothing`, async (t) => {
+    const good = result();
+    const s = await shift(t, {
+      '/api/visit/analyse': [[200, good], [200, good]],
+      '/api/visit/confirm': [SAVED, SAVED],
+      '/api/visit/skip': [SAVED],
+    });
+    const { log, leaked } = watch(s);
+
+    await s.run(...close.steps);
+    assert.equal(s.flow.screen.state, 'idle');
+    assert.equal(s.flow.screen.heard, '', 'the closed visit is off the screen');
+    assert.equal(s.voice.spoken.at(-1), close.closing);
+    assert.deepEqual(log.events, ['start', close.logged], 'the test-log recording stopped');
+    const { starts, stops } = s.camera;
+    assert.equal(stops, starts, 'photo capture stopped');
+
+    // In the street, and a stray command: neither opens, keeps or says anything.
+    const spoken = s.voice.spoken.length;
+    const calls = s.calls.length;
+    await s.run(say(STREET), 'dastak_done', ['dastak_confirm', say(STREET)]);
+    assert.equal(s.voice.spoken.length, spoken);
+    assert.equal(s.calls.length, calls);
+    assert.equal(s.camera.starts, starts);
+    assert.deepEqual(log.events, ['start', close.logged]);
+    assert.equal(leaked(), false);
+
+    // The next door starts empty: its own words, its own photos.
+    const next = 'Namaste, who lives here?';
+    await s.run('dastak', say(next), 'dastak_done', 'dastak_confirm');
+    assert.deepEqual(log.events, ['start', close.logged, 'start', 'filed']);
+    const filed = log.filed.at(-1);
+    assert.equal(filed.transcript, next);
+    assert.equal(filed.frames.length, 10, 'one round of photos, none from the last door');
+    assert.deepEqual(s.calls.at(-2), analyse({ id: 'visit-2', transcript: next }));
+    assert.equal(leaked(), false);
+  });
+}
+
+test('"Dastak, who lives here?": words after "Dastak" open the visit, words before it are dropped', async (t) => {
+  const s = await shift(t, { '/api/visit/analyse': [[200, result()]] });
+  const { leaked } = watch(s);
+  await s.run([say(STREET), 'dastak', say('who lives here?')], 'dastak_done');
+
+  assert.deepEqual(s.calls.at(-1), analyse({ transcript: 'who lives here?' }));
+  assert.equal(leaked(), false);
+});
+
+test('revisit and new house start the visit, so its words are kept', async (t) => {
+  for (const choice of ['dastak_revisit', 'dastak_new_house']) {
+    const s = await shift(t, { '/api/duplicate/check': [POSSIBLE], '/api/visit/analyse': [[200, result()]] });
+    await s.run('dastak', choice, say(TALK), 'dastak_done');
+    assert.equal(s.flow.screen.heard, TALK);
+    assert.equal(s.calls.at(-1)[1].transcript, TALK);
+  }
+});
+
+test('the closing lines are the ones in config/sops/smc.json', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const smc = JSON.parse(await readFile(new URL('../../config/sops/smc.json', import.meta.url), 'utf8'));
+  for (const key of ['saved', 'cancelled', 'cancelledAfterFailedSave']) {
+    assert.equal(SAY[key], smc.lines.close[key].spoken, key);
+  }
 });
