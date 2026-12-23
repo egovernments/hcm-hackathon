@@ -20,10 +20,10 @@ def lit(v) -> str:
 
 
 class ClickHouse:
-    """prefix CH = the organisers' read-only data; OUT_CH = our own server for the results."""
+    """The campaign data. Only read, never written."""
 
-    def __init__(self, env=os.environ, prefix="CH"):
-        g = lambda k, d=None: env.get(f"{prefix}_{k}", d) if d is not None else env[f"{prefix}_{k}"]
+    def __init__(self, env=os.environ):
+        g = lambda k, d=None: env.get(f"CH_{k}", d) if d is not None else env[f"CH_{k}"]
         self.url = f"{g('SCHEME', 'https')}://{g('HOST')}:{g('PORT')}/?database={g('DATABASE')}&default_format=JSONEachRow&output_format_json_quote_64bit_integers=0"
         self.headers = {"X-ClickHouse-User": g("USER"), "X-ClickHouse-Key": g("PASSWORD")}
 
@@ -37,12 +37,6 @@ class ClickHouse:
                 if "TOO_MANY_SIMULTANEOUS_QUERIES" not in text or not left:      # the limit is shared by the whole team: wait for a free place
                     raise RuntimeError(f"ClickHouse: {text}") from None
                 time.sleep(2)
-
-    def command(self, sql: str) -> None:
-        self.query(sql)
-
-    def insert(self, table: str, rows: list[dict]) -> None:
-        self.query(f"INSERT INTO {table} FORMAT JSONEachRow\n" + "\n".join(json.dumps(r, ensure_ascii=False) for r in rows))
 
 
 def render(name: str, values: dict) -> str:

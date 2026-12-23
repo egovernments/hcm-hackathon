@@ -256,3 +256,10 @@ def test_bad_rule_record_stops_the_run(break_it):
 
 def test_sql_text_from_rules_is_escaped():
     assert facts.lit("a' OR 1=1 --") == "'a\\' OR 1=1 --'"
+
+
+def test_what_counts_as_checked():
+    rules = {"rules": [{"ruleId": "COVERAGE_BELOW_PLAN"}, {"ruleId": "LATE_SYNC"}, {"ruleId": "STOCK_WASTAGE", "enabled": False}]}
+    look = lambda judged, partial: evaluate.checked({"judged": judged}, {"partial": partial}, rules, DAY)
+    assert look(True, False) == {"COVERAGE_BELOW_PLAN": "2026-02-14", "LATE_SYNC": "2026-02-14"}
+    assert look(True, True) == {"COVERAGE_BELOW_PLAN": "2026-02-13", "LATE_SYNC": "2026-02-14"} and look(False, True) == {}

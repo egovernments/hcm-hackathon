@@ -4,6 +4,7 @@ from types import SimpleNamespace as NS
 
 import pytest
 from conftest import DAY, FAC, RULES, data, worker
+
 from engine import ai, facts, run
 
 SHEET = {"facility": "IN_1_1_1_1", "coverage_percent": 61.4, "given_total": 1250, "extra_team_days_needed": 7, "issues": [
@@ -45,34 +46,34 @@ ANSWER = {"summary": "Check Team A first.", "actions": [{"rank": 1, "action": "C
           "suggestions": [{"issue": "Extra", "action": "Go to " + FAC + ".", "reason": "Because.", "severity": "medium", "areas": []}]}
 
 
-def go(ch, monkeypatch, client, calls=5, facilities=(FAC,)):
+def go(results, monkeypatch, client, calls=5, facilities=(FAC,)):
     monkeypatch.setattr(facts, "load", lambda *a: copy.deepcopy(BURST))
-    run.run_day(None, ch, RULES, "file", DAY, None, "claude-opus-5-6", facilities, [calls], lambda: client)
-    return [tuple(r.values()) for r in ch.ch.query(f"SELECT `Team`, `Action for tomorrow`, source, action_by FROM {ch.db}.action_list ORDER BY rank")]
+    run.run_day(None, results, RULES, "file", DAY, None, "claude-opus-5-6", facilities, [calls], lambda: client)
+    return [tuple(r.values()) for r in results.pg.execute('SELECT "Team", "Action for tomorrow", source, action_by FROM nba.action_list ORDER BY rank').fetchall()]
 
 
-def test_ai_action_is_saved_with_names_and_reused(ch, monkeypatch):
+def test_ai_action_is_saved_with_names_and_reused(results, monkeypatch):
     c = Client(ANSWER)
     for _ in range(2):
-        assert go(ch, monkeypatch, c) == [("aaaaaaaa", "Check Team aaaaaaaa.", "rule", "ai"), ("", "Go to Old Town.", "ai_suggestion", "ai")]
+        assert go(results, monkeypatch, c) == [("aaaaaaaa", "Check Team aaaaaaaa.", "rule", "ai"), ("", "Go to Old Town.", "ai_suggestion", "ai")]
     assert len(c.sent) == 1 and "aaaaaaaa" not in json.dumps(c.sent)
-    assert ch.ch.query(f"SELECT summary, summary_by FROM {ch.db}.facility_list") == [{"summary": "Check Team aaaaaaaa first.", "summary_by": "ai"}]
+    assert results.pg.execute("SELECT summary, summary_by FROM nba.facility_list").fetchall() == [{"summary": "Check Team aaaaaaaa first.", "summary_by": "ai"}]
 
 
-def test_wrong_fact_gets_one_more_try(ch, monkeypatch):
+def test_wrong_fact_gets_one_more_try(results, monkeypatch):
     wrong = {**ANSWER, "summary": "777 houses"}
     c = Client(wrong, ANSWER)
-    assert go(ch, monkeypatch, c)[0][3] == "ai" and len(c.sent) == 2 and "777" in c.sent[1]["messages"][0]["content"]
+    assert go(results, monkeypatch, c)[0][3] == "ai" and len(c.sent) == 2 and "777" in c.sent[1]["messages"][0]["content"]
     c = Client(wrong)
-    ch.ch.command(f"TRUNCATE TABLE {ch.db}.ai_answer")
+    results.pg.execute("TRUNCATE nba.ai_answer")
     for _ in range(2):
-        assert go(ch, monkeypatch, c)[0][3] == "rule"
+        assert go(results, monkeypatch, c)[0][3] == "rule"
     assert len(c.sent) == 2
 
 
 @pytest.mark.parametrize("client,calls,facilities", [(Client(ANSWER, stop="refusal"), 1, (FAC,)), (Client(ANSWER), 0, (FAC,)), (Client(ANSWER), 1, ("OTHER",))])
-def test_plan_from_the_rules_stays_when_ai_fails_or_is_not_asked(ch, monkeypatch, client, calls, facilities):
-    r = go(ch, monkeypatch, client, calls, facilities)
+def test_plan_from_the_rules_stays_when_ai_fails_or_is_not_asked(results, monkeypatch, client, calls, facilities):
+    r = go(results, monkeypatch, client, calls, facilities)
     assert len(r) == 1 and r[0][1].startswith("Visit a few of the households") and r[0][3] == "rule"
 
 

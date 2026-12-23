@@ -61,13 +61,8 @@ class Feedback:
                               "problem_gone_next_day": r["solved_next_day"]} for r in told[:int(self.set["examplesForAi"])]]}
 
 
-def load(pg_url: str, campaign_type: str, day: str, settings: dict) -> Feedback:
+def load(pg, campaign_type: str, day: str, settings: dict) -> Feedback:
     """Only days before this one: a replay must not see the future."""
-    import psycopg
-    from psycopg.rows import dict_row
-    with psycopg.connect(pg_url, row_factory=dict_row, connect_timeout=10) as pg:
-        if not pg.execute("SELECT to_regclass('nba.penalty_input') AS t").fetchone()["t"]:
-            return Feedback([], settings)                  # the app service has not started yet: no feedback so far
-        return Feedback(pg.execute(
-            "SELECT rule_id, plan_id, facility, day, decision, recommended_action, final_action, reason_code, reason, solved_next_day FROM nba.penalty_input "
-            "WHERE campaign_type = %s AND day < %s AND decision <> 'NO_RESPONSE' ORDER BY day DESC, decided_at DESC LIMIT 20000", (campaign_type, day)).fetchall(), settings, day)
+    return Feedback(pg.execute(
+        "SELECT rule_id, plan_id, facility, day, decision, recommended_action, final_action, reason_code, reason, solved_next_day FROM nba.penalty_input "
+        "WHERE campaign_type = %s AND day < %s AND decision <> 'NO_RESPONSE' ORDER BY day DESC, decided_at DESC LIMIT 20000", (campaign_type, day)).fetchall(), settings, day)
