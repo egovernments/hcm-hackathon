@@ -109,10 +109,14 @@ a phone. See `docs/reports/2026-12-23-brain-fixes.md`.
   was neither heard nor seen is recorded as the one due for the age.
 - A name the recogniser writes differently from the AI is treated as not said,
   and is asked for again.
-- Latency: max 11.5 to 12.5 s against the 8 s target (average is inside it).
-  The wait is the Claude call writing its answer, about 1.2 s plus 5.5 ms per
-  output token; caching and fewer photos did not shorten it. See
-  `docs/reports/2026-12-23-speed.md`.
+- Latency: about 6 s average, about 9 s worst (the four-child household)
+  against the 8 s target, after the compact answer. The wait is the Claude
+  call, about 1.2 s plus 5.5 ms per output token, thinking included; Sonnet
+  5.6 cannot run without thinking. See `docs/reports/2026-12-23-speed.md`.
+- A two-engine verify mode (fast Haiku 5.5 answer first, Sonnet 5.6 check at
+  confirm) was tried and failed the eval gate: the fast engine scored 11/13.
+  It is not in this code. It is parked on branch `dastak-two-engine`, issue
+  #176, which lists what must be fixed before it is used.
 - The household-level `HcmOutcome` has no `absent`: an absent-only visit
   summarises as `closed` and the hcm layer writes Unable to Deliver: absent
   from the per-child line (see kb.json `_hcmOutcomesComment`).
