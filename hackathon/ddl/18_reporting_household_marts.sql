@@ -243,13 +243,21 @@ task_fields AS (
         last_modified_time,
         arrayFilter(x -> x != '', arrayMap(x -> replaceRegexpAll(x, '^[\\x00-\\x20]+|[\\x00-\\x20]+$', ''),
                                           splitByChar(',', anyIf(value_string, key = 'scanner')))) AS scanner_codes,
-        toInt64(sumIf(if(value_type = 'number', value_number, toFloat64OrZero(value_string)), key = 'codesScanned'))
+        toInt64(maxIf(if(value_type = 'number', value_number, toFloat64OrZero(value_string)), key = 'codesScanned'))
             + toInt64(length(arrayFilter(x -> NOT startsWith(x, '(manual)'), scanner_codes))) AS codes_scanned,
-        toInt64(sumIf(if(value_type = 'number', value_number, toFloat64OrZero(value_string)), key = 'manualCodes'))
+        toInt64(maxIf(if(value_type = 'number', value_number, toFloat64OrZero(value_string)), key = 'manualCodes'))
             + toInt64(length(arrayFilter(x -> startsWith(x, '(manual)'), scanner_codes)))     AS manual_codes,
         toUInt8(anyIf(if(value_type = 'number', value_number, toFloat64OrZero(value_string)), key = 'cycleIndex')) AS cycle_index
-    FROM project_task_campaign_field FINAL
-    WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String}
+    -- No FINAL: the join below matches the task's exact version
+    -- (id, last_modified_time), so old versions never match, and max/any per
+    -- key ignore exact duplicates of a version. FINAL here would merge the
+    -- whole table (about 4 billion rows, sorted by (id, key), not by tenant).
+    -- The id list narrows the read to this campaign's household tasks.
+    FROM project_task_campaign_field
+    WHERE id IN (SELECT id FROM project_task_entity
+                 WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String}
+                   AND delivered_to = 'HOUSEHOLD')
+      AND tenant_id = {tenant:String} AND campaign_number = {campaign:String}
       AND key IN ('codesScanned', 'manualCodes', 'cycleIndex', 'scanner')
     GROUP BY id, last_modified_time
 ),
