@@ -20,6 +20,7 @@ from app.adapters.db.models import (
 )
 from app.adapters.hcm.boundary import StaticBoundarySource
 from app.core.config import get_settings
+from app.services.mapping.personal_data import looks_like_contact
 from app.utils.ids import sha256_bytes
 from tests.api import ME, create_plan, post_file, set_status, upload
 from tests.conftest import FIXTURES
@@ -72,8 +73,7 @@ def test_story_file_sheet_and_rows(client: TestClient, plan_id: str) -> None:
         "E": "Urban",
         "F": "0",
         "G": "Motorbike",
-        "H": "Test Person",
-    }
+    }  # H4 is a name below "Contact Person": stored, but not shown before the mapping (D8)
     assert rows[5]["id"] == f"{sheet['id']}:5"
     assert rows[5]["raw_cells"] == {"C": "Kalgoa 2", "D": "831", "F": "2"}
     assert rows[7]["raw_cells"] == {"B": "Total Site Alpha 1", "D": "2331"}
@@ -122,6 +122,52 @@ def test_rows_come_in_pages(client: TestClient, plan_id: str) -> None:
     assert seen == list(range(1, 12))
     assert client.get(url, params={"limit": 501}).status_code == 422
     assert client.get(url, params={"after": 11}).json()["rows"] == []
+
+
+# ---------------------------------------------------------------- personal data before the mapping (D8)
+def _shown(client: TestClient, plan_id: str, sheet_id: str, **page: int) -> dict[int, dict[str, Any]]:
+    body = client.get(f"/microplans/{plan_id}/sheets/{sheet_id}/rows", params=page).json()
+    return {r["row_number"]: r["raw_cells"] for r in body["rows"]}
+
+
+def test_personal_cells_are_not_shown_before_the_mapping(client: TestClient, plan_id: str) -> None:
+    lines = [
+        "Plan 2026,,,",
+        "Village,Population,Name of the site manager,Remarks",
+        "Kalgoa 1,900,Test Person,+00 000 000-0001",
+        "Kalgoa 2,831,Other Person,someone@example.org",
+        *["Kalgoa 3,470,Third Person,by road"] * 40,
+    ]
+    sheet_id = upload(client, plan_id, "plan.csv", "\n".join(lines).encode())["sheets"][0]["id"]
+    rows = _shown(client, plan_id, sheet_id)
+    assert rows[2]["C"] == "Name of the site manager"  # the header stays: the user sees what is hidden
+    assert rows[3] == {"A": "Kalgoa 1", "B": "900"}
+    assert rows[4] == {"A": "Kalgoa 2", "B": "831"}
+    last = _shown(client, plan_id, sheet_id, after=40)  # the header is not on this page
+    assert set(last) == {41, 42, 43, 44}
+    assert all(cells == {"A": "Kalgoa 3", "B": "470", "D": "by road"} for cells in last.values())
+
+
+def test_a_sheet_without_a_header_stays_hidden_after_the_mapping(client: TestClient, plan_id: str) -> None:
+    data = b"Phone numbers,x\n0000000001,1\nContact person,y\nTest Person,2\n"
+    sheet = upload(client, plan_id, "list.csv", data)["sheets"][0]
+    assert client.post(f"/microplans/{plan_id}/mapping", headers=ME).status_code == 200
+    [sheet] = client.get(f"/microplans/{plan_id}/files").json()[0]["sheets"]
+    assert (sheet["status"], sheet["header_row_number"]) == ("ignored", None)
+    text = str(_shown(client, plan_id, sheet["id"]))
+    assert "Test Person" not in text and "0000000001" not in text
+
+
+@pytest.mark.parametrize("value", ["+00 000 000 001", "(000) 000-0001", 9000000001, 9000000001.0, "a@b.org"])
+def test_contacts_are_recognised_in_any_column(value: Any) -> None:
+    assert looks_like_contact(value)
+
+
+@pytest.mark.parametrize(
+    "value", ["24.9876543210", 83.123456789, 1200, "12 500", "2026-12-23", "Kalgoa 1", ""]
+)
+def test_numbers_places_and_dates_are_not_contacts(value: Any) -> None:
+    assert not looks_like_contact(value)
 
 
 # ---------------------------------------------------------------- F2: files that cannot be used

@@ -3,13 +3,25 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.adapters.db.models import NOT_A_FIELD, ColumnMapping, FileSheet, Microplan, SheetStatus, ValueMapping
+from app.adapters.db.models import (
+    NOT_A_FIELD,
+    ColumnMapping,
+    FileSheet,
+    Microplan,
+    SheetRow,
+    SheetStatus,
+    ValueMapping,
+)
+from app.core.config import Settings
 from app.domain.profile import ColumnDef
-from app.services.mapping.matching import missing_required
+from app.services.mapping.matching import HEADER_SCAN_ROWS, GridRow, missing_required
+from app.services.mapping.personal_data import without_personal_cells
 from app.services.mapping.sheets import (
     active_sheets,
     columns_by_sheet,
@@ -20,6 +32,7 @@ from app.services.mapping.sheets import (
     usage_of,
     value_rows,
 )
+from app.services.upload.queries import list_rows
 
 
 @dataclass(frozen=True)
@@ -80,3 +93,19 @@ def _competing(columns: list[ColumnMapping], auto_accept: float) -> dict[str, li
             assert f is not None
             claims[f].add(c.column_letter)
     return {f: sorted(x, key=lambda s: (len(s), s)) for f, x in sorted(claims.items()) if len(x) > 1}
+
+
+def shown_cells(
+    session: Session, settings: Settings, plan: Microplan, sheet: FileSheet, rows: Sequence[SheetRow]
+) -> dict[str, dict[str, Any]]:
+    """Row id -> the cells that may be shown. The mapping has removed the personal ones; before it, and
+    when it found no header, they are still stored and are left out here."""
+    if sheet.header_row_number is not None:
+        return {r.id: r.raw_cells for r in rows}
+    shown = without_personal_cells(
+        [GridRow(r.row_number, r.raw_cells) for r in list_rows(session, sheet.id, limit=HEADER_SCAN_ROWS)],
+        [GridRow(r.row_number, r.raw_cells) for r in rows],
+        plan_profile(session, plan),
+        auto_accept=settings.column_auto_accept,
+    )
+    return {r.id: dict(grid.cells) for r, grid in zip(rows, shown, strict=True)}

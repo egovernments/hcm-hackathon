@@ -81,3 +81,28 @@ jobs:
         run: uv build --out-dir "$RUNNER_TEMP/dist"
       - name: Layer demos
         run: for demo in scripts/demo_L*.py; do uv run python "$demo"; done
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: microplanner
+    steps:
+      - uses: actions/checkout@v4
+      - name: Image builds
+        run: docker build -t microplanner-api .
+      - name: It starts next to an empty database and asks for the password
+        run: |
+          db_password=$(openssl rand -hex 24); access=$(openssl rand -hex 24)
+          sed "s/change-me/$db_password/" deploy/db.env.example > "$RUNNER_TEMP/db.env"
+          sed -e "s/^MP_ACCESS_PASSWORD=.*/MP_ACCESS_PASSWORD=$access/" -e "s/change-me/$db_password/" \
+            deploy/api.env.example > "$RUNNER_TEMP/api.env"
+          docker network create microplanner
+          docker run -d --name db --network microplanner --env-file "$RUNNER_TEMP/db.env" postgis/postgis:16-3.4
+          docker run -d --name api --network microplanner --env-file "$RUNNER_TEMP/api.env" -p 8080:8080 microplanner-api
+          curl -sf --retry 30 --retry-delay 2 --retry-all-errors http://localhost:8080/health \
+            || { docker logs api; exit 1; }
+          code() { curl -s -o /dev/null -w "%{http_code}" "$@" http://localhost:8080/campaign-templates; }
+          test "$(code)" = 401
+          test "$(code -u "team:$access")" = 200
