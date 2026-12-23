@@ -409,6 +409,8 @@ class IntegratedCampaignConfig {
     return parsed.millisecondsSinceEpoch;
   }
 
-  /// 1e11 ms is in 1973; the same digits in seconds reach the year 5138.
-  static int? _epochMillis(int value) => value < 100000000000 ? null : value;
+  /// No campaign is this old, and a time written in seconds always falls below.
+  static final _earliest = DateTime.utc(1980).millisecondsSinceEpoch;
+
+  static int? _epochMillis(int value) => value < _earliest ? null : value;
 }
