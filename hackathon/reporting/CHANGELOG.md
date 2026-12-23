@@ -34,6 +34,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ### Report service on Java
 - Chat: sessions and messages. The model proposes in one strict call per step; the server checks scope, works out every figure and audits every turn.
+- Every ClickHouse query is sent read-only, whatever the account may do.
 - A chat session closes when its owner's area or role changes, so answers made under the old scope are no longer shown.
 - Run summaries are worded by a model when a key is set; if a number differs, the template text is kept.
 - Threshold alerts: create, search and cancel. They fire once per crossing and only tell recipients who may see the area.

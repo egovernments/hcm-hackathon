@@ -201,7 +201,7 @@ public class ClickHouseAnalyticsStore implements AnalyticsStorePort, AutoCloseab
 
     private long send(String queryId, String sql, Map<String, Object> params, Predicate<Map<String, Object>> row) {
         QuerySettings settings = new QuerySettings().setQueryId(queryId)
-                .setMaxExecutionTime(Math.toIntExact(queryTimeout.toSeconds()));
+                .setMaxExecutionTime(Math.toIntExact(queryTimeout.toSeconds())).serverSetting("readonly", "2");
         long count = 0;
         try (QueryResponse response = client.query(sql, params, settings).get(waitTimeout.toMillis(), TimeUnit.MILLISECONDS);
                 ClickHouseBinaryFormatReader reader = client.newBinaryFormatReader(response)) {
