@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 
 import { currentTenantId } from '../config';
 import { pgConfigFor } from './db/pgConfig';
+import { pingTeamDb } from './db/backend';
 import { visitStoreError } from './db/visits';
 import { getHcmClient, hcmClientReason, hcmHost, HcmError } from './hcm';
 
@@ -123,6 +124,15 @@ export async function probeVisitStore(): Promise<DepStatus> {
   return (await visitStoreError()) ? 'unreachable' : 'ok';
 }
 
+/**
+ * The team's permanent Postgres (`TEAMDB_URL`), where Dastak's own record
+ * lives when deployed. `not set` on a laptop, where the record is SQLite.
+ * Status only: no host, user or error text.
+ */
+export function probeTeamDb(): Promise<DepStatus> {
+  return pingTeamDb(PROBE_TIMEOUT_MS);
+}
+
 function describe(err: unknown): string {
   if (err instanceof Error) {
     // TimeoutError is what AbortSignal.timeout raises; say so plainly.
@@ -133,9 +143,10 @@ function describe(err: unknown): string {
 
 export async function healthHandler(_req: Request, res: Response): Promise<void> {
   try {
-    const [hcm, database, dastakRecord] = await Promise.all([
+    const [hcm, database, teamDb, dastakRecord] = await Promise.all([
       probeHcm(process.env.HCM_URL),
       probeDatabase(process.env.DATABASE_URL),
+      probeTeamDb(),
       probeVisitStore(),
     ]);
 
@@ -148,6 +159,7 @@ export async function healthHandler(_req: Request, res: Response): Promise<void>
       dependencies: {
         hcm: { status: hcm.status },
         database: { status: database.status },
+        teamDb: { status: teamDb },
         dastakRecord: { status: dastakRecord },
       },
     });
