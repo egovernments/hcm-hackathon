@@ -52,7 +52,7 @@ QUERIES = dict(
         GROUP BY 1, 2""",
 )
 NOT_READ = dict(
-    villages="Missed children: marts.missed_children_daily has no rows for this campaign.",
+    villages="Missed children: no figures have been received for this campaign yet.",
     other_team="Another team working here: not checked yet.",
 )
 

@@ -72,7 +72,7 @@
     const n = v.plan.versions.length;
     // the supervisor's own recommendations, as the service keeps them; a viewer sees them once the plan is confirmed
     const own = v.recommendations.filter((r) => r.rule_id === 'own' && r.decision).map((r) => { const a = r.actions[0] || {}; return {to: a.team || (a.up === 'campaign_manager' ? 'up2' : 'up1'), text: r.what, key: r.key}; });
-    return {own, ownTo: 'up1', ownText: '', step: v.editable ? 0 : v.role === 'viewer' && v.day === v.today && !v.plan.waiting ? 3 : 1, open: null, dec, rm, refreshed: v.run.include_late, notified: [],
+    return {own, ownTo: 'up2', ownText: '', step: v.editable ? 0 : v.role === 'viewer' && v.day === v.today && !v.plan.waiting ? 3 : 1, open: null, dec, rm, refreshed: v.run.include_late, notified: [],
       confirmed: v.plan.confirmed, adj: v.plan.changes.adjust, mv: v.plan.changes.moves, ver: n + (v.plan.confirmed ? 0 : 1), tried: {},
       log: [[clock(v.run.at), 'Daily run ' + v.run.number + ' · ' + recs.length + ' risks generated · rules v' + v.run.rules_version]]};
   }
@@ -226,6 +226,7 @@
     const want = Number(new URLSearchParams(location.search).get('day'));
     show(days.includes(want) ? want : DAY);
     if (S.view === 'live' && !liveOn) S.view = 'close';
+    if (new URLSearchParams(location.search).get('view') === 'close') { S.view = 'close'; S.step = 2; } // a link that asks for End of day
     document.getElementById('days').innerHTML = days.map((d) => '<button data-d="' + d + '">Day ' + d + '</button>').join('');
     const label = document.querySelector('#daywrap .small');
     if (label) label.textContent = 'Day';
@@ -254,7 +255,7 @@
     const msg = '<div class="pb"><div class="warn"><span>The district supervisor has not confirmed the plan for Day ' + (DAY + 1) + ' yet. It appears here when it is confirmed.</span></div></div>';
     const plan = document.getElementById('plan'), stage = document.getElementById('stage'), state = document.getElementById('planstate');
     if (plan) plan.innerHTML = msg;
-    if (stage && S.step === 3) stage.innerHTML = '<div class="ph"><h3 class="grow">Step 4 · Plan for tomorrow (Day ' + (DAY + 1) + ')</h3></div>' + msg;
+    if (stage && S.step === 3) stage.innerHTML = '<div class="ph"><h3 class="grow">Change the plan for tomorrow (Day ' + (DAY + 1) + ')</h3></div>' + msg;
     if (state) { state.textContent = 'Not confirmed yet'; state.className = 'pill p-low'; }
   }
   const extend = (method, body) => call(method, '/api/campaign/extension', body).then(() => location.reload(), (e) => say('Not changed: ' + e.message, true));

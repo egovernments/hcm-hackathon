@@ -1,10 +1,17 @@
 // Inside the HCM Console the pages are shown in a frame (?embed=1). There the page's own side menu is hidden, so this
 // puts one navigation bar on top of every page and keeps each link between the pages in the framed form.
 (() => {
-  const q = new URLSearchParams(location.search);
-  if (!q.has('embed')) return;
+  const q = new URLSearchParams(location.search), asked = (q.get('c') || '').replace(/[^a-z0-9-]/g, '');
+  const adminPage = /(campaigns|rule-sets)\.html$/.test(location.pathname);
+  // The administrator pages belong to no campaign, so the campaign last looked at is kept for the way back.
+  try { if (!adminPage) sessionStorage.setItem('sps-camp', asked); } catch (e) { /* storage switched off: the way back opens the main campaign */ }
+  const last = () => { try { return adminPage ? sessionStorage.getItem('sps-camp') || '' : ''; } catch (e) { return ''; } };
+  if (!q.has('embed')) {
+    document.addEventListener('DOMContentLoaded', () => { const b = document.getElementById('sps-back'); if (b && last()) b.href = './?c=' + last(); });
+    return;
+  }
   document.documentElement.classList.add('embed');
-  const dir = location.pathname.replace(/[^/]*$/, ''), camp = (q.get('c') || '').replace(/[^a-z0-9-]/g, '');
+  const dir = location.pathname.replace(/[^/]*$/, ''), camp = asked || last();
   const here = location.pathname.slice(dir.length) || 'index.html';
   const withCamp = (page) => page + '?embed=1' + (camp ? '&c=' + camp : '');
   const items = [['index.html', 'Supervisor screen', withCamp('./')], ['plan.html', 'Campaign plan', withCamp('plan.html')], ['campaigns.html', 'Campaigns', 'campaigns.html?embed=1'],

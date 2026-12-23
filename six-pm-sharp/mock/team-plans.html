@@ -65,7 +65,7 @@ h1 em{font-style:normal;color:#C2500F}
   const fmt = (n) => Math.round(n).toLocaleString('en-US');
   const api = (path) => ROOT + (CAMP ? path.replace(/^api\//, 'api/c/' + CAMP + '/') : path);
   const get = async (path) => { const r = await fetch(api(path)); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'status ' + r.status); return r.json(); };
-  const back = (day, view) => './?' + new URLSearchParams(Object.assign(EMBED ? {embed: '1'} : {}, CAMP ? {c: CAMP} : {}, {day})).toString();
+  const back = (day, view) => './?' + new URLSearchParams(Object.assign(EMBED ? {embed: '1'} : {}, CAMP ? {c: CAMP} : {}, {day}, view ? {view} : {})).toString();
   const clock = (at) => { const d = new Date(at); return isNaN(d) ? String(at || '') : d.toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'}); };
 
   function order(lines) { // what a team does first: sync before anything, then who joins or leaves, then the day's target
@@ -97,11 +97,11 @@ h1 em{font-style:normal;color:#C2500F}
     const notes = [];
     if (nodata) notes.push('<div class="strip warn"><span><b>Built on ' + (teams.length - nodata) + ' of ' + teams.length + ' teams.</b> ' + (nodata === 1 ? 'One team has' : nodata + ' teams have') +
       ' not synced. They keep their planned day, and the plan is worked out again when their data arrives.</span></div>');
-    if (!sent && !viewer && !past) notes.push('<div class="strip"><span>' + v.open + ' of ' + v.recommendations.length + ' risks still have no next action.</span><a href="' + back(v.day) + '">Go to End of day to decide and confirm</a></div>');
+    if (!sent && !viewer && !past) notes.push('<div class="strip"><span>' + v.open + ' of ' + v.recommendations.length + ' risks still have no next action.</span><a href="' + back(v.day, 'close') + '">Go to End of day to decide and confirm</a></div>');
     $('note').innerHTML = notes.join('');
     $('cards').innerHTML = teams.map((t) => {
       const over = t.target > t.capacity, gap = t.sync === 'none' ? 0 : t.planned - t.done, lines = order(t.next || []).map((l) => past ? l.replace(/\btoday\b/g, 'on Day ' + v.day) : l);
-      if (gap > t.planned * 0.05) lines.push('Start with the households missed on Day ' + v.day + ': ' + fmt(gap) + ' children were not reached.');
+      if (gap > t.planned * 0.05 && !lines.some((l) => l.includes(fmt(gap)) && /not reached/.test(l))) lines.push('Start with the households missed on Day ' + v.day + ': ' + fmt(gap) + ' children were not reached.');
       if (over) lines.push('Tell the supervisor by midday if the target will not be reached: it is above what a team usually does.');
       lines.push('Sync every device before leaving the field, so the evening run counts the day.');
       return '<article class="tplan"><header><h2>' + esc(t.name) + '</h2><span class="tag ' + (sent ? 'good' : '') + '">' + (sent ? 'Sent, version ' + pub.version : past ? 'Not sent as a notice' : 'Not sent yet') + '</span></header>' +

@@ -35,7 +35,7 @@ let bad = 0; const ok = (c, t, x) => { console.log((c ? 'PASS ' : 'FAIL ') + t +
   const rowText = await p.evaluate((n) => [...document.querySelectorAll('#stage tbody tr')].find((r) => r.innerText.includes(n)).innerText.replace(/\s+/g, ' '), t3.name);
   ok(/Nothing received/.test(rowText), 'step 1 lists it: ' + rowText);
   await p.evaluate((n) => { const r = [...document.querySelectorAll('#stage tbody tr')].find((x) => x.innerText.includes(n)); r.style.outline = '4px solid #F47738'; }, t3.name);
-  await cap('Step 1 · Is the data complete? ' + t3.name + ': nothing received. The other teams sent data, some of it late.'); await wait(8000);
+  await cap('Teams and data. ' + t3.name + ': nothing received. The other teams sent data, some of it late.'); await wait(8000);
   const btn = p.locator('#stage [data-notify="' + t3.id + '"]');
   ok(await btn.count() === 1, 'a "notify" button is offered for that team');
   await cap('The first action is right here: notify the team to sync.'); await wait(3500);
