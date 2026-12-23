@@ -205,12 +205,12 @@ def plan_id(plan: dict) -> str:
 
 def actions(sig: list[dict], F: dict, rules: dict, previous: dict, feedback: Feedback | None = None, shown: dict | None = None) -> list[dict]:
     """First the priority of every problem, then the best plan for it (engine/score.py). One row per facility + rule + place; more than groupAbove places of one rule become one row.
-    previous: (facility, rule, area, worker) -> days in a row up to yesterday. shown: (facility, rule, plan) -> on how many of the last two days it was proposed."""
+    previous: (facility, rule, area, worker, product) -> days in a row up to the list before. shown: (facility, rule, plan) -> on how many of the last two days it was proposed."""
     R, run, S = {r["ruleId"]: r for r in rules["rules"]}, F["_run"], rules["penalty"]
     feedback, shown = feedback or Feedback([], S), shown or {}
     groups, everyone = defaultdict(list), len(F) - 1
     for s in sig:
-        s["days_in_a_row"] = previous.get((s["facility"], s["rule"], s["area"], s["worker"]), 0) + 1
+        s["days_in_a_row"] = previous.get((s["facility"], s["rule"], s["area"], s["worker"], s["evidence"].get("product", "")), 0) + 1
         groups[(s["facility"], s["rule"])].append(s)
     seen_in = Counter(rid for _, rid in groups)
     by = defaultdict(list)

@@ -25,8 +25,8 @@ def setup(pg):
 
 
 def rec_id(campaign, day, rules_hash, r) -> str:
-    """Same facility, rule and places = same id. An AI suggestion has no fixed rule, so its text is part of the id."""
-    extra = r["issue"] if r["source"] == "ai_suggestion" else ""
+    """Same facility, rule, places and product = same id. An AI suggestion has no fixed rule, so its text is part of the id."""
+    extra = r["issue"] if r["source"] == "ai_suggestion" else ", ".join(sorted({s["evidence"].get("product", "") for s in r["evidence"]} - {""}))
     return str(uuid.uuid5(NS, json.dumps([campaign, day, rules_hash, r["facility"], r["rule"], r["areas"], r["workers"], extra])))
 
 
@@ -47,14 +47,15 @@ class Results:
         self.pg = pg
 
     def previous(self, rules, day) -> dict:
-        """Days in a row up to yesterday, from yesterday's newest list. Only a rule whose limits were changed since then starts a new count."""
-        run = self.pg.execute("SELECT run_id, rules FROM nba.run WHERE status = 'success' AND campaign_number = %s AND day = %s::date - 1 ORDER BY finished_at DESC LIMIT 1", (rules["campaignNumber"], day)).fetchone()
+        """Days in a row up to the list before this one: yesterday's, or, when yesterday has no list, the one of the day before. So one missed run does not make every problem new.
+        Only a rule whose limits were changed since then starts a new count. The key has the product, because a facility can have a stock problem with two products."""
+        run = self.pg.execute("SELECT run_id, rules FROM nba.run WHERE status = 'success' AND campaign_number = %s AND day BETWEEN %s::date - 2 AND %s::date - 1 ORDER BY day DESC, finished_at DESC LIMIT 1", (rules["campaignNumber"], day, day)).fetchone()
         if not run:
             return {}
         limits = lambda d: {r["ruleId"]: r["params"] for r in d["rules"]}
         old, new = limits(run["rules"]), limits(rules)
-        rows = self.pg.execute("SELECT facility, rule_id, area, worker_id, max(days_in_a_row) AS n FROM nba.signal WHERE run_id = %s GROUP BY facility, rule_id, area, worker_id", (run["run_id"],)).fetchall()
-        return {(r["facility"], r["rule_id"], r["area"], r["worker_id"]): r["n"] for r in rows if old.get(r["rule_id"]) == new.get(r["rule_id"])}
+        rows = self.pg.execute("SELECT facility, rule_id, area, worker_id, coalesce(evidence ->> 'product', '') AS product, max(days_in_a_row) AS n FROM nba.signal WHERE run_id = %s GROUP BY 1, 2, 3, 4, 5", (run["run_id"],)).fetchall()
+        return {(r["facility"], r["rule_id"], r["area"], r["worker_id"], r["product"]): r["n"] for r in rows if old.get(r["rule_id"]) == new.get(r["rule_id"])}
 
     def shown(self, campaign, day) -> dict:
         """(facility, rule, plan) -> on how many of the last two days it was proposed."""
