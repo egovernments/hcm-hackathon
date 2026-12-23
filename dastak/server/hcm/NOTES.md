@@ -151,10 +151,22 @@ order the writes happen in. So the same child always lands in the same place,
 whether it is the only one at the door or the third of four, and whether the
 first attempt died before or after the beneficiary.
 
-`DUPLICATE_ENTITY` is read as **success**, not as an error. A transient
-failure (timeout, 5xx, `Failed to obtain JDBC Connection`) is retried once —
-safe only because the ids are deterministic: a write we gave up on still
-lands, so the retry meets its own record.
+**A resend looks before it writes.** `writeVisit` and `writeSkip` first call
+`findVisit`, which searches every reference the visit could hold (household,
+individuals, members, beneficiaries, tasks, referrals). A record already
+there is used as it is, with its real id, and the write continues from the
+first record not yet saved. This is needed because the household service
+does not answer a second create with `DUPLICATE_ENTITY`: it answers
+`HTTP 400 An unhandled exception occurred on the server`, which used to stop
+every resend at the household.
+
+If a create still fails, the plan looks once more before giving up: a write
+we abandoned may have landed since. If the first lookup itself fails, every
+step is sent as before, and the receipt says so in `notes`.
+
+`DUPLICATE_ENTITY` is still read as **success**. A transient failure
+(timeout, 5xx, `Failed to obtain JDBC Connection`) is retried once, if the
+deadline below leaves time for it.
 
 ## What the sandbox does that the models do not predict
 
@@ -217,10 +229,13 @@ different ids), `AZT`, `POLIO` and `Bednet`.
 
 ## Known issues
 
-- **Writes are slow and the timeout is generous because of it.** A first write
-  against a cold service can take 20–30 s, and one write genuinely timed out
-  at 60 s during this pass. A write we gave up on still lands, so the timeout
-  is 60 s and the retry relies on the deterministic `clientReferenceId`.
+- **Writes are slow, so every call has its own timeout and a confirm has a
+  budget.** A first write against a cold service can take 20–30 s, and a
+  household member write has hung past 60 s. Each create gets 25 s and each
+  search 10 s (`http.ts`), and one confirm or skip gets 50 s for all its calls
+  together (`SAVE_BUDGET_MS` in `live.ts`), so the server answers before the
+  phone's own 60 s wait runs out. A write we gave up on still lands; the
+  phone's resend finds it by `clientReferenceId` and carries on from there.
 - **The sandbox is unstable under load.** `Failed to obtain JDBC Connection`
   came back as an HTTP 400 mid-run, with nothing wrong with the payload. The
   single retry in `write.ts` covers it; a demo should know it happens.
