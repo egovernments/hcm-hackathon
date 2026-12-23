@@ -31,6 +31,7 @@ import org.egov.fieldwatch.checks.RuleBook;
 import org.egov.fieldwatch.checks.RunContext;
 import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.egov.fieldwatch.store.CaseStore;
+import org.egov.fieldwatch.store.DemoTeam;
 import org.egov.fieldwatch.store.FindingStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -54,7 +55,8 @@ class EngineRunnerTest {
     private final CaseStore cases = mock(CaseStore.class);
     private final DemoSupervisors demo = mock(DemoSupervisors.class);
     private final HcmDatabase hcm = mock(HcmDatabase.class);
-    private final EngineRunner runner = new EngineRunner(properties, source, hcm, day, rules, store, cases, demo, TestSettings.TUNING);
+    private final DemoTeam team = mock(DemoTeam.class, call -> call.getArgument(0)); // no team, so every finding stays
+    private final EngineRunner runner = new EngineRunner(properties, source, hcm, day, rules, store, cases, demo, team, TestSettings.TUNING);
 
     private static Rule rule(String id) {
         return Rule.builder().id(id).version(1).severity("high").enabled(true).build();
@@ -177,7 +179,7 @@ class EngineRunnerTest {
 
     @Test
     void waitsQuietlyUntilADatabaseIsSet() {
-        EngineRunner idle = new EngineRunner(settings(""), source, hcm, day, rules, store, cases, demo, TestSettings.TUNING);
+        EngineRunner idle = new EngineRunner(settings(""), source, hcm, day, rules, store, cases, demo, team, TestSettings.TUNING);
         idle.tick();
         assertThat(idle.state()).isEqualTo("not_configured");
         verify(source, never()).loadDay();
