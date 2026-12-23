@@ -11,6 +11,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Design: preview returns the chosen columns and a few made-up sample rows; a report request carries an ordered column list; a repeating schedule stops at the campaign end or at an earlier date the user sets; a chat button `ref` travels as `spec.specRef`.
 - Contract security: download links are bound to the user and hide the file store id; a failed share recipient shows no channel detail; request sizes are bounded; internal calls have their own base path.
 - Contract shape: preview answers `{ResponseInfo, preview}`; the list of boundary codes is `boundaryCodes`; a run always carries its `spec`; repeated enums are named.
+- A preview carries the resolved `spec` and `explainCode`; a chat message can send back the spec the user edited.
 
 ### Shared documents for the report service
 - `docs/RULEBOOK.md`: rules for security, data, API, configuration, LLM, mocks, tests, git and scoring, with the assumptions register.

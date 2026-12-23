@@ -107,6 +107,21 @@ paths:
                   value:
                     ResponseInfo: { apiId: hcm-report-ui, ver: '1.0', msgId: msg-preview-01, resMsgId: res-preview-01, status: successful }
                     preview:
+                      spec:
+                        tenantId: demo
+                        contextId: CMP-DEMO-01
+                        templateCode: COVERAGE_BY_BOUNDARY
+                        boundaryCodes: [BND_PROVINCE_A]
+                        filters:
+                          boundary_level: { values: [DISTRICT] }
+                          cycle: { values: [1] }
+                          date_range: { from: '2026-12-01', to: '2026-12-20' }
+                        sheets:
+                          - key: coverage
+                            columns: [boundary, cycle, reached, target, coverage_pct]
+                        format: XLSX
+                        locale: en_IN
+                        timezone: UTC
                       sheetKey: coverage
                       columns:
                         - { code: boundary, labelCode: HCM_REPORT_COLUMN_BOUNDARY, type: string, masked: false, repeatValue: PROVINCE }
@@ -129,6 +144,20 @@ paths:
                   value:
                     ResponseInfo: { apiId: hcm-report-ui, ver: '1.0', msgId: msg-preview-02, resMsgId: res-preview-02, status: successful }
                     preview:
+                      spec:
+                        tenantId: demo
+                        contextId: CMP-DEMO-01
+                        templateCode: STOCK_MOVEMENTS
+                        boundaryCodes: [BND_PROVINCE_A]
+                        filters:
+                          boundary_level: { values: [DISTRICT] }
+                          date_range: { from: '2026-11-01', to: '2026-12-20' }
+                        sheets:
+                          - key: data
+                            columns: [boundary, record_date, transaction_type, product_name, quantity, sender_type, sender_name, username]
+                        format: CSV
+                        locale: en_IN
+                        timezone: UTC
                       sheetKey: data
                       columns:
                         - { code: boundary, labelCode: HCM_REPORT_COLUMN_BOUNDARY, type: string, masked: false, repeatValue: PROVINCE }
@@ -1353,6 +1382,21 @@ paths:
                       type: preview
                       text: This report has 12 rows in one Excel file.
                       preview:
+                        spec:
+                          tenantId: demo
+                          contextId: CMP-DEMO-01
+                          templateCode: COVERAGE_BY_BOUNDARY
+                          boundaryCodes: [BND_PROVINCE_A]
+                          filters:
+                            boundary_level: { values: [DISTRICT] }
+                            cycle: { values: [1] }
+                            date_range: { from: '2026-12-01', to: '2026-12-20' }
+                          sheets:
+                            - key: coverage
+                              columns: [boundary, cycle, reached, target, coverage_pct]
+                          format: XLSX
+                          locale: en_IN
+                          timezone: UTC
                         sheetKey: coverage
                         columns:
                           - { code: boundary, labelCode: HCM_REPORT_COLUMN_BOUNDARY, type: string, masked: false, repeatValue: DISTRICT }
@@ -2495,8 +2539,13 @@ components:
           items: { $ref: '#/components/schemas/Suggestion' }
     PreviewResult:
       type: object
-      required: [sheetKey, columns, sampleRows, synthetic, estimate, filePlan]
+      required: [spec, sheetKey, columns, sampleRows, synthetic, estimate, filePlan]
       properties:
+        spec:
+          description: The resolved spec this preview shows, with template defaults filled in and any `specRef` replaced by its content. Use it to fill the editor and to list the filters and columns in use; send it back, edited, to preview again.
+          allOf:
+            - $ref: '#/components/schemas/ReportSpec'
+        explainCode: { type: string, description: "Label code of the plain-language logic of the report." }
         sheetKey: { type: string, description: "The sheet shown; the first sheet unless the request names one." }
         columns:
           type: array
@@ -3082,13 +3131,17 @@ components:
     ChatMessageCreateRequest:
       type: object
       required: [RequestInfo, idempotencyKey, tenantId, sessionId]
-      description: Send `text` or `reply`. A message with neither answers `INVALID_REQUEST`.
+      description: Send `text` or `reply`, with `spec` when the user changed the preview by hand. A message with neither `text` nor `reply` answers `INVALID_REQUEST`.
       properties:
         RequestInfo: { $ref: '#/components/schemas/RequestInfo' }
         idempotencyKey: { $ref: '#/components/schemas/IdempotencyKey' }
         tenantId: { $ref: '#/components/schemas/TenantId' }
         sessionId: { $ref: '#/components/schemas/Uuid' }
         text: { type: string, minLength: 1, maxLength: 2000, description: "Free text from the user. Treated as data, never as instructions." }
+        spec:
+          description: The spec as the user edited it in the preview editor, so the chat continues from it. Validated against the caller's scope like any other spec.
+          allOf:
+            - $ref: '#/components/schemas/ReportSpec'
         reply:
           type: object
           description: Answer to an earlier choice or form action.
