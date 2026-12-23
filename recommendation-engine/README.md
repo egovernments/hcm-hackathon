@@ -97,7 +97,10 @@ GRANT USAGE ON SCHEMA nba TO superset_read;
 GRANT SELECT ON nba.action_list, nba.facility_list, nba.rule_change, nba.rule_suggestion TO superset_read;
 ```
 
-- `nba.action_list`: the meeting table (Severity, Team, Locality, Issue, Detail, Action for tomorrow) and filters
+- `nba.action_list`: the meeting table (Severity, Team, Locality, Issue, Detail, Action for tomorrow), the `Limit` of the rule, a `status`, and filters
+  - `status` is `new`, `repeated` (also in the list of the day before) or `solved`. Sort by `severity_rank`, `rank`: solved problems come last and have no rank.
+  - Solved: the problem was in a list of the last two days, and the first newer check of the same rule does not find it. A rule that was not checked again, or got other limits, does not solve anything. It is worked out in the view, not saved, so the app and the penalty never see it.
+  - `level_five_code` is the health facility. In the tables of `insights-engine` it is the area below the facility.
 - `nba.facility_list`: opening lines and main numbers of each facility, also of those without a problem
 - `nba.rule_suggestion`: suggested changes to the default rules of a campaign type; `nba.rule_change`: what the AI changed in a campaign
 
