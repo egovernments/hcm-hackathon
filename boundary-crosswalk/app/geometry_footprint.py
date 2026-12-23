@@ -13,7 +13,7 @@ from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 
-from app.errors import invalid
+from app.errors import CrosswalkError, invalid
 from app.footprint import ATOM_CELL, Finding, Footprint
 from app.geometry import (
     CENTROID_CELL,
@@ -85,8 +85,12 @@ class LeafCells:
 def place(
     raws: dict[str, object], codes, settings: Settings, radius_metres: float | None = None
 ) -> LeafCells:
-    """Cells for each code that has usable geometry; the reason for each that does not."""
+    """Cells for each code that has usable geometry; the reason for each that does not.
+
+    The cell cap is one allowance for all the codes together, counted as cells are made and
+    not after: each boundary may only use what the ones before it left."""
     cells, labels, problems = {}, {}, {}
+    most = left = settings.geometry_max_cells
     for code in codes:
         try:
             shape = read_shape(raws.get(code), settings.geometry_max_vertices)
@@ -95,9 +99,17 @@ def place(
             continue
         if shape is None:
             continue
-        placed = cells_of(
-            shape, settings.geometry_cell_resolution, settings.geometry_max_cells, radius_metres
-        )
+        if left <= 0:
+            raise invalid(
+                f"these boundaries cover more than {most} cells; ask about a smaller area"
+            )
+        try:
+            placed = cells_of(shape, settings.geometry_cell_resolution, left, radius_metres)
+        except CrosswalkError:
+            raise invalid(
+                f"these boundaries cover more than {most} cells; ask about a smaller area"
+            ) from None
+        left -= len(placed.cells)
         cells[code] = placed.cells
         if placed.label:
             labels[code] = placed.label

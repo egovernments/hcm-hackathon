@@ -96,6 +96,26 @@ def test_a_subject_with_too_many_cells_is_refused(seed, trees):
         by_geometry(seed, trees["HEALTH"], "V01", {"GEOMETRY_MAX_VERTICES": "4"})
 
 
+def test_the_cell_cap_is_one_allowance_for_all_the_boundaries_together(seed, monkeypatch):
+    """Each village has seven cells. With a cap of twenty the third must be refused when it
+    is reached, not after every boundary has been filled."""
+    import app.geometry_footprint as module
+
+    filled = []
+    real = module.cells_of
+    monkeypatch.setattr(
+        module, "cells_of", lambda shape, *rest: filled.append(rest[1]) or real(shape, *rest)
+    )
+    settings = load_settings({"GEOMETRY_MAX_CELLS": "20"})
+    codes = ["V01", "V02", "V03", "V04", "V11"]
+    raws = {b["code"]: b["geometry"] for b in seed.boundaries(TENANT, codes, {})}
+    with pytest.raises(CrosswalkError, match="more than 20 cells") as error:
+        place(raws, codes, settings)
+    assert error.value.status == 422
+    assert filled == [20, 13, 6]  # what each boundary was allowed; the fourth was never filled
+    assert len(place(raws, codes[:2], settings).cells) == 2
+
+
 class Counting:
     def __init__(self, seed):
         self.seed, self.asked = seed, []
