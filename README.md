@@ -59,6 +59,12 @@ Several campaigns become one, so a family gets one visit for everything planned 
 | Demo web app, runs without a backend | `integrated-campaign-app/` |
 | Synthetic data, demo videos, privacy note | `integrated-campaign-data/` |
 
+Before you use it:
+
+- **Campaign admins:** merge campaigns while they are drafts. A source that has already created projects keeps them, next to the merged ones.
+- **Field workers:** deliver from the Integrated Visit screen. After a delivery there, the normal delivery screens can show a person as done for everything.
+- **Everyone:** the field app part has not yet been run on a phone against a live server.
+
 ## Working here
 
 Clone once and everything is present — no bootstrap step:
