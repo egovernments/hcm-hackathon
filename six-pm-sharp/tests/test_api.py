@@ -46,7 +46,7 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual((len(d["recommendations"]), d["open"], d["editable"], d["source"]), (9, 9, True, "sample"))
         self.assertEqual(d["run"]["number"], 1)
-        self.assertEqual(d["plan"]["check"]["total"], 2462)
+        self.assertEqual(d["plan"]["check"]["total"], 2592)
         self.assertFalse(d["plan"]["confirmed"])
 
     def test_day_view_carries_what_the_screen_draws(self):
@@ -126,7 +126,7 @@ class ApiTest(unittest.TestCase):
         self.call("PUT", "/api/days/2/plan", good)
         status, d = self.call("POST", "/api/days/2/plan/confirm", {})
         self.assertEqual((status, [v["version"] for v in d["plan"]["versions"]], d["plan"]["confirmed"]), (200, [1], True))
-        self.assertEqual(d["plan"]["versions"][0]["total"], 2462)
+        self.assertEqual(d["plan"]["versions"][0]["total"], 2592)
         d = self.call("PUT", "/api/days/2/plan", dict(adjust={"T2": 10}, moves=good["moves"]))[1]
         self.assertFalse(d["plan"]["confirmed"])  # an edit after confirming needs a new version
         d = self.call("POST", "/api/days/2/plan/confirm", {})[1]

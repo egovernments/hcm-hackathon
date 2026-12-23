@@ -157,6 +157,11 @@ class Days:
                 owed[t["id"]] = owed.get(t["id"], 0) + t["planned"] - t["done"]
         return {tid: max(0, n) for tid, n in owed.items()}
 
+    def _owed(self, day, facts):
+        """For tomorrow's plan: what each team still owes from the days before this one, and the days left after it."""
+        left = (facts.get("total_days") or 0) - day
+        return {tid: dict(arrears=n, days=left) for tid, n in self._arrears(day).items()} if left > 0 else None
+
     def _spread(self, day):
         """After an extension: each team's children still to reach, spread evenly over the days left after this day."""
         ext = self.store.extension_for(day)
@@ -260,7 +265,7 @@ class Days:
         spread, ext = self._spread(day), self.store.extension_for(day)
         current = bool(last) and last.get("total_days", facts.get("total_days")) == facts.get("total_days")
         shown = [dict(r, decision=decisions.get(r["key"]), follow_up=_follow_up(r, decisions.get(r["key"]), run["run_no"])) for r in recs]
-        teams = plan_mod.build(facts, recs, decisions, changes, spread=spread)
+        teams = plan_mod.build(facts, recs, decisions, changes, spread=spread, owed=self._owed(day, facts))
         same = current and last["changes"] == changes and last["decisions"] == _acts(decisions)
         # Data that arrived after the plan was confirmed can move a target. The confirmed version is then not what the
         # figures say any more: it stays with the teams, and the difference is shown until a new version is confirmed.
@@ -285,7 +290,7 @@ class Days:
             resolved=self._resolved(day, recs, decisions),
             came_back=sum(1 for r in shown if r["state"] == "came_back"),
             plan=dict(teams=teams, changes=changes,
-                      check=plan_mod.check(facts, recs, decisions, changes, spread=spread),
+                      check=plan_mod.check(facts, recs, decisions, changes, spread=spread, owed=self._owed(day, facts)),
                       spread=spread,
                       versions=[dict(version=v["version"], at=v["at"], total=v["total"]) for v in versions],
                       # A plan confirmed before the campaign was extended no longer holds: its targets were worked out for the old end.
@@ -474,8 +479,8 @@ class Days:
         if body is not None:
             changes = self._clean(run["facts"], body)
         spread = self._spread(day)
-        return dict(teams=plan_mod.build(run["facts"], recs, decisions, changes, spread=spread), changes=changes,
-                    check=plan_mod.check(run["facts"], recs, decisions, changes, spread=spread))
+        return dict(teams=plan_mod.build(run["facts"], recs, decisions, changes, spread=spread, owed=self._owed(day, run["facts"])), changes=changes,
+                    check=plan_mod.check(run["facts"], recs, decisions, changes, spread=spread, owed=self._owed(day, run["facts"])))
 
     def set_plan(self, day, body):
         self._editable(day)
@@ -489,10 +494,10 @@ class Days:
         self._editable(day)
         run, recs, decisions, changes = self._state(day)
         spread = self._spread(day)
-        check = plan_mod.check(run["facts"], recs, decisions, changes, spread=spread)
+        check = plan_mod.check(run["facts"], recs, decisions, changes, spread=spread, owed=self._owed(day, run["facts"]))
         if check["problems"]:
             raise Refused("The plan has a problem that must be fixed before it can be confirmed.", 409, check=check)
-        teams = plan_mod.build(run["facts"], recs, decisions, changes, spread=spread)
+        teams = plan_mod.build(run["facts"], recs, decisions, changes, spread=spread, owed=self._owed(day, run["facts"]))
         version = self.store.add_version(day, dict(
             total=check["total"], warnings=check["warnings"], changes=changes, decisions=_acts(decisions), by=by,
             total_days=run["facts"].get("total_days"), run=run["run_no"],

@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from service import rules, settings
+from service import plan, rules, settings
 from service.days import Days
 from service.store import Store
 
@@ -30,6 +30,37 @@ class ArrearsTest(unittest.TestCase):
 
     def test_arrears_are_never_negative(self):
         self.assertTrue(all(n >= 0 for n in self.days.view(2)["arrears"].values()))
+
+
+def _facts(planned=300, done=300, capacity=460):
+    return dict(day=2, total_days=4, teams=[dict(id="T1", name="Team 1", planned=planned, done=done, capacity=capacity, sync="ok")])
+
+
+class ArrearsInTomorrowTest(unittest.TestCase):
+    """Earlier arrears go into tomorrow's target in equal shares over the days left, never above what a team can do."""
+
+    def test_an_equal_share_is_added_and_said_in_words(self):
+        t = plan.build(_facts(), [], {}, owed=dict(T1=dict(arrears=101, days=2)))[0]
+        self.assertEqual(t["target"], 300 + 51)
+        self.assertIn("+51 arrears", t["parts"])
+        self.assertIn("51 of the 101 still owed from earlier days", t["next"][0])
+        self.assertEqual(t["owed"]["short"], 0)
+
+    def test_the_share_stops_at_capacity_and_the_rest_is_short(self):
+        t = plan.build(_facts(planned=400, done=400), [], {}, owed=dict(T1=dict(arrears=500, days=2)))[0]
+        self.assertEqual(t["target"], 460)
+        self.assertEqual(t["owed"], dict(arrears=500, days=2, taken=60, short=500 - 60 - 60))
+        c = plan.check(_facts(planned=400, done=400), [], {}, dict(adjust={}, moves=[]), owed=dict(T1=dict(arrears=500, days=2)))
+        self.assertTrue(any(i.get("needs_days") and "extend the campaign" in i["text"] for i in c["items"]))
+
+    def test_no_arrears_or_no_data_changes_nothing(self):
+        self.assertEqual(plan.build(_facts(), [], {}, owed=dict(T1=dict(arrears=0, days=2)))[0]["target"], 300)
+        quiet = _facts()
+        quiet["teams"][0]["sync"] = "none"
+        self.assertEqual(plan.build(quiet, [], {}, owed=dict(T1=dict(arrears=200, days=2)))[0]["target"], 300)
+
+    def test_the_last_day_has_no_tomorrow_to_add_to(self):
+        self.assertEqual(plan.build(_facts(), [], {}, owed=dict(T1=dict(arrears=200, days=0)))[0]["target"], 300)
 
 
 if __name__ == "__main__":

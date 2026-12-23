@@ -90,7 +90,7 @@ class SummaryTest(unittest.TestCase):
         self.assertEqual([(d["key"], d["action"], d["note"]) for d in s["decided"]],
                          [("coverage_below_plan:T4", "Move part of its area to a team that is ahead", "agreed")])
         self.assertEqual(len(s["still_open"]) + len(s["decided"]), 9)
-        self.assertEqual(s["plan"], dict(confirmed=False, version=None, total=2462))
+        self.assertEqual(s["plan"], dict(confirmed=False, version=None, total=2592))
 
     def test_campaign_summary_adds_up(self):
         c = self.days.campaign()

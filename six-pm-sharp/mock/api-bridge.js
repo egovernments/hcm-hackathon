@@ -132,6 +132,9 @@
     RX = {
       viewer: v.role === 'viewer', // the health facility supervisor: sees the confirmed plan, changes nothing
       target() { return views[S.day].campaign_target || 0; }, // after an extension the target stays what it was; only the days grow
+      owed(t) { // the share of earlier arrears the service put into tomorrow for this team
+        return (((views[S.day].plan || {}).teams || []).find((x) => x.id === t.id) || {}).owed || null;
+      },
       spread(t) { // after an extension the service gives each team its share of what is left
         const sp = ((views[S.day].plan || {}).spread || {})[t.id];
         return sp ? {target: sp.target, part: fmt(sp.pending) + ' left over ' + sp.days + (sp.days === 1 ? ' day' : ' days')} : null;

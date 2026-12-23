@@ -1,4 +1,6 @@
 """Tomorrow's plan from today's result and the decisions, and the check before it goes out."""
+import math
+
 BUFFER = 0.05          # within 5% of target counts as achieved (assumed)
 MISTAKE_FACTOR = 1.5   # above this share of capacity a target is treated as a mistake (assumed)
 UNUSUAL = 0.30         # a change of more than 30% from the suggested figure is flagged (assumed)
@@ -11,13 +13,15 @@ def _chosen(recs, decisions):
             yield r, r["actions"][d["action"]]
 
 
-def build(facts, recs, decisions, changes=None, with_changes=True, spread=None):
+def build(facts, recs, decisions, changes=None, with_changes=True, spread=None, owed=None):
     """Per team: target, the parts it is made of, capacity, instructions, and `next`: what the team does tomorrow.
 
     Every team has a `next` list, also one with no risk: first its target and why, then what it was told by the
     decisions taken, in the order the recommendations are ranked.
     `spread` is given once the campaign has been extended: for each team the children still to reach and the days
     left. The target then starts from that share and not from the day's plan with today's gap on top.
+    `owed` is for each team what it still owes from the days before today and the days left. An equal share of it
+    is added to tomorrow, as far as the team's capacity allows; what cannot fit in the days left is `short`.
     """
     changes = changes if (changes and with_changes) else dict(adjust={}, moves=[])
     names = {t["id"]: t["name"] for t in facts["teams"]}
@@ -45,6 +49,15 @@ def build(facts, recs, decisions, changes=None, with_changes=True, spread=None):
             v += gap
             parts.append(f"-{-gap} ahead")
             why = f"{t['planned']} planned, {-gap} already done ahead of plan"
+        ow, debt = (owed or {}).get(t["id"]), None
+        if ow and ow["arrears"] > 0 and ow["days"] > 0 and not sp and t["sync"] != "none":
+            take = min(math.ceil(ow["arrears"] / ow["days"]), max(0, cap - v))
+            later = (ow["days"] - 1) * max(0, cap - t["planned"])  # room on the days after tomorrow
+            debt = dict(arrears=ow["arrears"], days=ow["days"], taken=take, short=max(0, ow["arrears"] - take - later))
+            if take:
+                v += take
+                parts.append(f"+{take} arrears")
+                why += f", plus {take} of the {ow['arrears']} still owed from earlier days"
         then = []  # what changes the target after that, in words a team lead can read
         for r, a in _chosen(recs, decisions):
             fx = (a.get("fx") or {}).get(t["id"])
@@ -73,14 +86,14 @@ def build(facts, recs, decisions, changes=None, with_changes=True, spread=None):
         first = f"Reach {target} children: {why}" + (f". Then {', '.join(then)}." if then else ".")
         sync_first = ["Sync your devices before starting."] if t["sync"] == "none" else []
         out.append(dict(id=t["id"], name=t["name"], planned=t["planned"], done=t["done"], sync=t["sync"],
-                        raw=v, target=target, parts=parts, capacity=cap, tell=tell, next=[first, *sync_first, *tell]))
+                        raw=v, target=target, parts=parts, capacity=cap, tell=tell, owed=debt, next=[first, *sync_first, *tell]))
     return out
 
 
-def check(facts, recs, decisions, changes, spread=None):
+def check(facts, recs, decisions, changes, spread=None, owed=None):
     """Problems block confirmation. Warnings do not. Tips offer a better split."""
-    teams = build(facts, recs, decisions, changes, spread=spread)
-    suggested = {t["id"]: t["target"] for t in build(facts, recs, decisions, changes, with_changes=False, spread=spread)}
+    teams = build(facts, recs, decisions, changes, spread=spread, owed=owed)
+    suggested = {t["id"]: t["target"] for t in build(facts, recs, decisions, changes, with_changes=False, spread=spread, owed=owed)}
     moves = (changes or {}).get("moves", [])
     items = []
     for t in teams:
@@ -112,6 +125,12 @@ def check(facts, recs, decisions, changes, spread=None):
         items.append(dict(level="warning", fix=dict(kind="reset_all"), text=f"Your changes leave {sug - total} children out of tomorrow's plan. No team has them."))
     if total > sug:
         items.append(dict(level="warning", text=f"Your changes add {total - sug} children more than the suggested plan."))
+    short = [t for t in teams if t.get("owed") and t["owed"]["short"] > 0]
+    if short:
+        n, d = sum(t["owed"]["short"] for t in short), short[0]["owed"]["days"]
+        items.append(dict(level="warning", needs_days=True,
+                          text=f"{n} children owed from earlier days do not fit in the {d} day{'' if d == 1 else 's'} left, even with "
+                               f"every team at the most it can do ({', '.join(t['name'] for t in short)}). This needs more days: extend the campaign."))
     open_critical = sum(1 for r in recs if r["severity"] == "critical" and r["key"] not in decisions)
     if open_critical:
         items.append(dict(level="warning", text=f"{open_critical} critical risk has no decision yet. The plan can be confirmed, but it is marked incomplete."))

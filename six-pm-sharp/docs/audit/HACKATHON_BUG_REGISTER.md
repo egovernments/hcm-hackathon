@@ -52,3 +52,11 @@ or a confusing step. P3 is minor.
 
 Wrong device dates, themes, Day 0 charts and suggested day, mid-day refresh that keeps finished work, old and new
 targets side by side in the plan table, health facilities by name. See the feature inventory, F-52 to F-57.
+
+## Fixed since the audit (23 Dec)
+
+| Bug | Fixed in | Checked by |
+|---|---|---|
+| B-03 | browser checks are in `tests/browser/`, two of them run in CI | the CI run "Six PM Sharp browser checks" |
+| B-04 | an equal share of earlier arrears goes into tomorrow for each day left, up to team capacity; what does not fit is raised as needing more days | `tests/test_arrears.py`, `tests/browser/next-check.js` |
+| B-06, B-07, B-08, B-14, B-18, B-19, B-26, B-27 | wording and links | `tests/browser/joins-check.js` |
