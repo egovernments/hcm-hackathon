@@ -69,7 +69,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     process.exit();
   }
   const orgs = await seed(store, { live: hcmConfigured(), today: dayInZone(Date.now(), config.timeZone) });
-  console.log("Demo organisations. Access codes are shown only once:");
+  console.log("Sample organisations. Sign in with the name and this password, which is shown only once:");
   orgs.forEach((o) => console.log(`  ${o.name} (${o.role}): ${o.code || "already exists"}`));
   store.close();
 }
