@@ -34,6 +34,12 @@ public class CalendarProperties {
 
     private Osm osm = new Osm();
 
+    /**
+     * The countries the calendar shows (GET /v1/areas with no parent) and loads from OpenStreetMap at start when they
+     * have no places yet: names (india, nigeria) or ISO codes (IN, NG). Empty: every country in the area list.
+     */
+    private List<String> countries = new ArrayList<>();
+
     /** Fetching a country's area list from OpenStreetMap (Overpass API), once per country. */
     @Data
     public static class Osm {
@@ -45,6 +51,13 @@ public class CalendarProperties {
         private int maxResponseMb = 50;
         /** Seconds to wait before asking a busy server again (doubled on the third try). */
         private int retryWaitSeconds = 5;
+        /** Load the countries in calendar.countries from OpenStreetMap at start, when they have no places yet. */
+        private boolean loadOnStartup = true;
+        /**
+         * OSM admin levels to load per country (ISO code), with the country's own level names: IN=4:State,5:LGA.
+         * Not listed: 4:Province,6:District.
+         */
+        private java.util.Map<String, String> levels = new java.util.LinkedHashMap<>();
     }
 
     /**

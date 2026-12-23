@@ -35,6 +35,7 @@ public class AreaService {
 
     private final AreaRepository repository;
     private final org.egov.calendar.service.audit.AuditLog auditLog;
+    private final ShownCountries shownCountries;
 
     /** Loads an HCM boundary export for one hierarchy type. Uploading again updates; nothing is duplicated. */
     @Transactional
@@ -117,9 +118,11 @@ public class AreaService {
         return hierarchyType == null ? null : hierarchyType.trim().toUpperCase(Locale.ROOT);
     }
 
-    /** Countries in the list, or the places right under a place. */
+    /** The countries shown (calendar.countries), or the places right under a place. */
     public List<AreaInfo> children(String parentKey) {
-        List<AreaRow> rows = StringUtils.hasText(parentKey) ? repository.children(key(parentKey)) : repository.countries();
+        // no parent: the countries the calendar shows (calendar.countries), or all when that is empty
+        List<AreaRow> rows = StringUtils.hasText(parentKey) ? repository.children(key(parentKey))
+                : repository.countries().stream().filter(c -> shownCountries.shows(c.key())).toList();
         return rows.stream().map(AreaService::toInfo).toList();
     }
 
