@@ -94,7 +94,7 @@ function FlagRow({ item, now, tz }) {
         <b className="fw-num">#{item.id}</b>
         <span className="sub">{formatDateTime(item.eventAt, tz)}</span>
       </td>
-      <td data-label="Issue" className="issue">
+      <td data-label="Description" className="issue">
         <b>{item.title}</b>
         {m && <span className="sub">{m.value} · {m.limit}</span>}
         {item.priority && item.priority !== "NORMAL" && item.because?.length > 0 && (
@@ -152,7 +152,7 @@ export function FlagList({ query, now, tz, empty, order, onOrder, onPage }) {
             <thead>
               <tr>
                 <th scope="col">Flag</th>
-                <th scope="col">Issue</th>
+                <th scope="col">Description</th>
                 <th scope="col">Severity</th>
                 <th scope="col">Status</th>
                 <th scope="col">Area</th>
