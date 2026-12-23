@@ -69,7 +69,8 @@ from raw_event_bronze_config import RAW_EVENT_BRONZE_TABLES  # noqa: E402
 log = logging.getLogger(__name__)
 
 # --- settings -------------------------------------------------------------------------------------
-DB = "analytics"
+# The ClickHouse database of the pipeline (bronze, silver and gold); the Connection's database must match.
+DB = os.environ.get("HCM_CH_DATABASE", "analytics")
 DDL_DIR = os.environ.get("PIPELINE_DDL_DIR", "/opt/airflow/ddl")
 DEFAULT_SCHEMA = "kb"
 DEFAULT_CAMPAIGNS: list[str] = []  # only the checklist loader (off by default) uses pg_campaigns
@@ -98,7 +99,13 @@ ACTIVITY_TABLES = {
     "eg_push_device_tokens", "eg_service", "eg_service_attribute_value",
 }
 
-CONFIG = {entry["name"]: entry for entry in RAW_EVENT_BRONZE_TABLES}
+def _in_db(table: str) -> str:
+    """The table name moved into DB (the upstream mapping names its bronze tables analytics.stg_*)."""
+    return f"{DB}.{table.split('.', 1)[-1]}"
+
+
+CONFIG = {entry["name"]: {**entry, "bronze_table": _in_db(entry["bronze_table"])}
+          for entry in RAW_EVENT_BRONZE_TABLES}
 
 # Tables that are not in the Kafka mapping but are needed here.
 EXTRA_TABLES = {
@@ -269,6 +276,7 @@ def _admin_client(database: str):
     conn = BaseHook.get_connection("clickhouse_default")
     return clickhouse_connect.get_client(host=conn.host, port=conn.port or 8123, username=conn.login,
                                          password=conn.password or "", database=database,
+                                         secure=str(conn.extra_dejson.get("secure", "")).lower() == "true",
                                          settings={"max_query_size": 10_000_000})
 
 

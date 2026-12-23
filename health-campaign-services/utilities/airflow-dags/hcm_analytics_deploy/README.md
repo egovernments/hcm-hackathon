@@ -65,6 +65,14 @@ AIRFLOW_ENV_FILE=<path> bash build.sh     # AIRFLOW_ENV_FILE optional: runtime s
 (see `../dags/supervisor_next_best_action/.env.example`). Without them that DAG's tasks fail with
 "setting X is missing"; the pipeline DAGs do not need them.
 
+To run the pipeline on another ClickHouse (for example a shared one with a single writable database), put
+these in the same file; the file overrides the image's defaults:
+
+- `AIRFLOW_CONN_CLICKHOUSE_DEFAULT`: the connection as JSON, with `"schema"` = the database and
+  `"extra": {"secure": true}` for HTTPS on port 443
+- `HCM_CH_DATABASE`: the database `pg_to_bronze` writes bronze into (default `analytics`); must match `"schema"`
+- `AIRFLOW__DATABASE__SQL_ALCHEMY_CONN`: a Postgres URL, so DAG runs, pools and pauses survive a redeploy
+
 To resize ClickHouse on a stack without a persistent volume, pause the pipeline DAGs, run DAG
 `clickhouse_dump` (copies every table, view, user and row policy into this container, each file checked by
 parsing it back), redeploy ClickHouse, then run `clickhouse_restore`. A redeploy of Airflow deletes the dump.
