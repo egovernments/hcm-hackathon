@@ -140,7 +140,7 @@ To turn it on, set `ANTHROPIC_API_KEY`. On your own computer you can instead run
 
 ## Ask from an AI assistant
 
-`mcp.js` is a Model Context Protocol server with two read-only tools: `whats_coming` (campaigns and overlaps in a district) and `check_dates` (would these dates clash or combine?). For Claude Code:
+`mcp.js` is a Model Context Protocol server with four read-only tools: `whats_coming` (campaigns and overlaps in a district), `check_dates` (would these dates clash or combine?), `find_free_dates` (the next clear dates) and `list_open_clashes` (what still needs a decision or a date change). To connect another system, see [INTEGRATION.md](INTEGRATION.md). For Claude Code:
 
 ```bash
 claude mcp add campaign-calendar -e CALENDAR_URL=http://localhost:8080 -- node /path/to/campaign-calendar/mcp.js
@@ -153,8 +153,8 @@ Then ask, for example, "What is coming to Bellary in January?"
 A coordinator can open **Who to tell** in the details of a campaign that is in HCM. It lists workers by the campaigns they were assigned to before. Partners see HCM campaigns, but never this button or a worker's name, and the server refuses them too. Partner campaigns do not have it, because their workers are not in HCM.
 
 1. Nothing has to be typed: the campaign already has its districts and type. The same type of campaign comes first, then the same **kind of work**: giving medicine by mouth, giving injections, handing out items, or checking children. So someone from a malaria medicine (SMC) round is also suggested for deworming. The table is in `lib/workers.js`, and a health expert should check it.
-2. Fixed rules pick the workers, not AI, and each one has a reason. Someone who ran the store gave no medicine, so they are listed as having managed supplies. Everyone else in the area is still listed. Workers from other districts with the same or similar work come below: nearby first, then further away, with the same type before similar work and then by distance. Nearby means within 100 km, which the person can change to 50 or 200. It is a straight line between approximate map points, so roads are longer. A district without a map point shows no distance, and those in the same state come first.
-3. For a campaign type the calendar does not know, such as paracetamol, the coordinator chooses its kind of work once.
+2. Fixed rules pick the workers, and each one has a reason. Claude never sees a worker. Someone who ran the store gave no medicine, so they are listed as having managed supplies. Everyone else in the area is still listed. Workers from other districts with the same or similar work come below: nearby first, then further away, with the same type before similar work and then by distance. Nearby means within 100 km. A bar shows how many workers are within 50, 100 and 200 km, and a click changes the distance. It is a straight line between approximate map points, so roads are longer. A district without a map point shows no distance, and those in the same state come first.
+3. For a campaign type the calendar does not know, such as paracetamol, Claude works out its kind of work. It is sent the campaign type and nothing else, once for each type. The heading says what was understood, such as "assigned to give medicine by mouth", and the coordinator checks the names. When Claude is not sure or not set up, everyone in the area is listed and nobody is ticked. To correct a type for good, add it to the list in `lib/workers.js`, which always wins.
 4. A person ticks the names, checks the message and saves it. If the dates change later, the campaign shows how many workers have the old ones.
 
 An assignment does not prove that someone took part, and past work does not prove training. The screen says so.

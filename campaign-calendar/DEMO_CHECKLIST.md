@@ -74,8 +74,9 @@ Tick a point when it is in the demo, on a slide, or ready as an answer.
 - [ ] **Ask AI fills the form:** type "Add a polio campaign in Bellary 5 to 9 April 2027". It opens the form filled in; a person saves it.
 - [ ] **Ask AI compares:** type "Which campaigns could be combined in January?"
 - [ ] **Who to tell:** sign in as a coordinator, open an HCM campaign and choose **Who to tell**. Workers in the area who were assigned to the same type of campaign come first, then similar work, each with a reason; open the lists below to see the others. **Say:** "We don't ask for skills. Past campaigns show who has done this work. Someone from a malaria medicine round is also suggested for deworming, because both give medicine by mouth. Our rules pick, and a person decides. These are sample workers. The message is saved, and emailed to a worker who has an address."
+- [ ] **Who to tell, a new campaign type:** needs an HCM campaign of a type the calendar does not know, such as paracetamol. Nothing has to be filled in: AI works out that it means giving medicine by mouth, and the matching workers appear. **Say:** "AI understands the new medicine, our rules pick the people, and the coordinator decides who is told."
 - [ ] **Who to tell, partners:** open the same campaign as a partner. The campaign is there; the button and the names are not. **Say:** "Health workers' names stay with the HCM team."
-- [ ] **Who to tell, nearby first:** open the **nearby** list. Workers from other districts are shown with their distance, the same type of campaign first and then the nearest; change 100 km to 50 or 200. **Say:** "If the district has too few people, help comes from next door, not from the other end of the state." Distances are approximate and in a straight line.
+- [ ] **Who to tell, nearby first:** scroll to **Nearby workers**. The bar shows how many are within 50, 100 and 200 km; click 200 km and the list grows. The same type of campaign comes first, then the nearest. **Say:** "If the district has too few people, help comes from next door, not from the other end of the state." Distances are approximate and in a straight line.
 - [ ] **District load:** how busy each district is, week by week, and which districts have no time to recover.
 - [ ] **People affected, shared workers, shared stores, running late:** on the overlap card. They need HCM connected and campaigns launched there, so check first which ones have data.
 - [ ] **Reminder email:** a partner presses **Still correct**, or changes the dates, without signing in.
@@ -87,7 +88,8 @@ Tick a point when it is in the demo, on a slide, or ready as an answer.
 
 ## Keep ready for questions
 
-- [ ] **AI assistants:** `mcp.js` lets an assistant such as Claude Code ask what is coming and check dates. It is read-only.
+- [ ] **AI assistants:** `mcp.js` lets an assistant such as Claude Code ask what is coming, check dates, find free dates and list open clashes. It is read-only.
+- [ ] **Other systems:** [INTEGRATION.md](INTEGRATION.md) shows a developer how to read the calendar and send campaigns to it, with a script that works as written.
 - [ ] **Inside HCM too:** the HCM web app has its own **Campaign calendar** page, for people who create campaigns there.
 - [ ] **What the AI sees:** a question or a plan, today's date, and the names of districts and campaign types, plus for questions the last few questions and the district on screen. Never the calendar's campaigns, organisations or emails.
 - [ ] **AI switched off:** the calendar, overlaps, alerts and the import template still work.
