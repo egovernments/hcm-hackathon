@@ -50,8 +50,8 @@ export const ACTION_FROM = {
   START_REVIEW: ["NEW"], CONFIRM: ["IN_REVIEW"], RECORD_ACTION: ["VALIDATED"], CLOSE: ["ACTION"], DISMISS: ["NEW", "IN_REVIEW", "VALIDATED"],
 };
 export const ACTION_ORDER = ["START_REVIEW", "CONFIRM", "RECORD_ACTION", "CLOSE", "DISMISS"];
-/** A list row's button: Start review on a new flag the user may review, Open on every other. */
-export const rowLabel = (status, canAct) => (status === "NEW" && canAct !== false ? ACTIONS.START_REVIEW.label : "Open");
+/** A list row's button: Start review on a new flag the user may review, View on a finished one, Open on every other. */
+export const rowLabel = (status, canAct) => (status === "NEW" && canAct !== false ? ACTIONS.START_REVIEW.label : FINAL_STATUSES.includes(status) ? "View" : "Open");
 
 export const TRAIL_ACTION = {
   CREATED: "Raised",

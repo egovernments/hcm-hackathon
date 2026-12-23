@@ -86,12 +86,12 @@ test("a worker is shown by name when the engine has one, and by code otherwise",
   expect([...container.querySelectorAll('[data-label="Worker"]')].map((td) => td.textContent)).toEqual(["distributor_01", "W-2", "Whole area"]);
 });
 
-test("a row's button is Start review on a new flag the user may review, and Open on every other", () => {
+test("a row's button is Start review on a new flag the user may review, View on a finished one, and Open on every other", () => {
   const item = (id, status, more) => ({ id, status, title: "t", severity: "high", level: 1, areaPath: "d1/", eventAt: 0, ...more });
-  const Flags = [item(1, "NEW"), item(2, "IN_REVIEW"), item(3, "VALIDATED"), item(4, "CLOSED"), item(5, "NEW", { canAct: false }), item(6, "ACTION")];
-  render(<MemoryRouter><FlagList query={{ data: { Flags, TotalCount: 6 } }} now={0} tz="UTC" /></MemoryRouter>);
+  const Flags = [item(1, "NEW"), item(2, "IN_REVIEW"), item(3, "VALIDATED"), item(4, "CLOSED"), item(5, "NEW", { canAct: false }), item(6, "ACTION"), item(7, "DISMISSED")];
+  render(<MemoryRouter><FlagList query={{ data: { Flags, TotalCount: 7 } }} now={0} tz="UTC" /></MemoryRouter>);
   expect(screen.getAllByRole("link").map((l) => l.getAttribute("aria-label")).sort()).toEqual(
-    ["Open: flag #2", "Open: flag #3", "Open: flag #4", "Open: flag #5", "Open: flag #6", "Start review: flag #1"]);
+    ["Open: flag #2", "Open: flag #3", "Open: flag #5", "Open: flag #6", "Start review: flag #1", "View: flag #4", "View: flag #7"]);
 });
 
 test("a click anywhere on a row opens its flag, but not while text is being selected", () => {
