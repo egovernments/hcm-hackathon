@@ -27,6 +27,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - The container runs read-only, with no extra privileges.
 
 ### Fixed
+- `rpt_household_distribution` (`ddl/18`) no longer reads the whole of `project_task_campaign_field` with `FINAL`: it reads only the campaign's household tasks, without `FINAL`, and takes the largest value per field so duplicate rows are not counted twice. Same result on the server, with far less data read and under half the time.
 - Reports added to the report map can be chosen in chat and generated; two places still had a fixed list.
 - Request fields and chat length are limited.
 - Large children lists no longer exceed the database's query size limit.
