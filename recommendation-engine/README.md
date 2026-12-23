@@ -124,5 +124,5 @@ Three calls, as written in the team's contract (`health-campaign-services/insigh
 - Only the AZT default rules are tuned with data. Another campaign type needs its own default record.
 - In the evening many records are still on the phones (on one past day only 37% had arrived at 18:00). So a live run judges coverage, unreached communities and missed children up to yesterday, and only where at least 75% of the teams have synced today (`TEAMS_NOT_SYNCED`, limit in MDMS). Other facilities are first told which teams must sync. Run it several times in the evening, for example every 30 minutes, so the list gets complete as teams sync.
 - At 18:00 most lists are therefore only partly complete. What they show agreed with the complete data in about 6 to 9 of 10 cases on two past days.
-- The app service checks who the user is, but not yet whether the facility is theirs.
+- A supervisor login without a project in the campaign gets 403 from the app service, because it checks that the facility is theirs.
 - Tables from before 23 December have no place for the new answers. Drop the schema `nba` and run the job again; there was no real feedback yet.
