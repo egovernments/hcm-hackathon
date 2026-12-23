@@ -3,6 +3,7 @@ package org.egov.hcm.report.api;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import org.egov.hcm.report.core.alert.AlertChecker;
 import org.egov.hcm.report.core.insight.InsightRefresher;
 import org.egov.hcm.report.core.run.RunExecutor;
 import org.egov.hcm.report.core.run.RunMapper;
@@ -26,10 +27,12 @@ public class InternalController implements InternalApi {
     private final ScheduleDispatcher dispatcher;
     private final RunNotifier notifier;
     private final InsightRefresher insights;
+    private final AlertChecker alerts;
     private final Clock clock;
 
     public InternalController(RunExecutor executor, RunMapper mapper, ScheduleDispatcher dispatcher, RunNotifier notifier,
-            InsightRefresher insights, Clock clock) {
+            InsightRefresher insights, AlertChecker alerts, Clock clock) {
+        this.alerts = alerts;
         this.insights = insights;
         this.clock = clock;
         this.notifier = notifier;
@@ -56,6 +59,7 @@ public class InternalController implements InternalApi {
 
     @Override
     public ResponseEntity<InsightRefreshResponse> refreshInsights(InsightRefreshRequest request) {
+        alerts.check(request.getTenantId(), request.getContextId());
         InsightRefresher.Result result = insights.refresh(request.getTenantId(), request.getContextId(), request.getBoundaryCode());
         return ResponseEntity.ok(new InsightRefreshResponse(Responses.ok(request.getRequestInfo()), result.computed(), result.stale(),
                 clock.instant().atOffset(ZoneOffset.UTC)));

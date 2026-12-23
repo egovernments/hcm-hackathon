@@ -27,6 +27,9 @@ public class RunAccess {
     private static final Set<ErrorCode> NOT_COVERED = Set.of(ErrorCode.SCOPE_DENIED, ErrorCode.OUT_OF_SCOPE,
             ErrorCode.FEATURE_NOT_ALLOWED, ErrorCode.INVALID_SPEC, ErrorCode.INVALID_REQUEST, ErrorCode.NOT_FOUND);
 
+    public record Subject(String tenantId, String contextId, String roleCode, String scopeKey, ReportSpec spec) {
+    }
+
     public record Seen(Run run, boolean shared) {
     }
 
@@ -57,11 +60,15 @@ public class RunAccess {
             return visible.map(run -> new Seen(run, false));
         }
         return runs.findForExecution(runId, scope.tenantId())
-                .filter(run -> shares.sharedWith(scope.tenantId(), runId, caller) && covers(scope, run))
+                .filter(run -> shares.sharedWith(scope.tenantId(), runId, caller) && covers(scope, subject(run)))
                 .map(run -> new Seen(run, true));
     }
 
     public boolean covers(String tenantId, UUID user, Run run) {
+        return covers(tenantId, user, subject(run));
+    }
+
+    public boolean covers(String tenantId, UUID user, Subject run) {
         List<String> roles = directory.roles(tenantId, user.toString());
         if (roles.isEmpty()) {
             return false;
@@ -73,11 +80,15 @@ public class RunAccess {
         }
     }
 
-    private boolean covers(ResolvedScope scope, Run run) {
+    private Subject subject(Run run) {
+        return new Subject(run.tenantId(), run.contextId(), run.roleCode(), run.scopeKey(), json.treeToValue(run.spec(), ReportSpec.class));
+    }
+
+    private boolean covers(ResolvedScope scope, Subject run) {
         if (!scope.tenantId().equals(run.tenantId()) || !scope.contextId().equals(run.contextId())) {
             return false;
         }
-        ReportSpec spec = json.treeToValue(run.spec(), ReportSpec.class);
+        ReportSpec spec = run.spec();
         List<String> codes = spec.getBoundaryCodes() == null || spec.getBoundaryCodes().isEmpty()
                 ? ownerCodes(run.scopeKey()) : spec.getBoundaryCodes();
         if (codes.isEmpty()) {
@@ -91,7 +102,7 @@ public class RunAccess {
         }
     }
 
-    private boolean madeWithPersonalData(Run run, ResolvedSpec spec) {
+    private boolean madeWithPersonalData(Subject run, ResolvedSpec spec) {
         return config.role(run.roleCode()).map(RoleAccess::personalData).orElse(true) && spec.sheets().stream()
                 .flatMap(sheet -> sheet.columns().stream()).anyMatch(column -> column.definition().personalData() != null);
     }
