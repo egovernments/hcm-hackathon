@@ -121,6 +121,15 @@ class Plan:
     def move(self, name: str, site: str, reason: str = "test") -> Json:
         return dict(self._ok(self.patch_site_of(name, site, reason)))
 
+    def patch_position(self, name: str, /, *, village: str | None = None, **body: Any) -> Any:
+        url = f"{self.url}/plan/locations/{self.place(name)['id']}/position"
+        inside = {"located_in_id": self.place(village)["id"]} if village else {}
+        return self.client.patch(url, json={"reason": "test"} | inside | body, headers=ME)
+
+    def put(self, name: str, /, **where: Any) -> Json:
+        """Say where a site or village is: ``village="Dembe"``, or ``latitude`` and ``longitude``."""
+        return dict(self._ok(self.patch_position(name, **where)))
+
     def remove(self, name: str, reason: str | None = "test") -> Any:
         url = f"{self.url}/plan/locations/{self.place(name)['id']}"
         return self.client.delete(url, params={"reason": reason} if reason else None, headers=ME)

@@ -12,7 +12,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from app.adapters.db.models import LocationLevel
+from app.adapters.db.models import LocationLevel, PointSource
 from app.services.boundary_matching.names import HEALTH_AREA, SETTLEMENT
 from app.services.planning.fields import PlanFields
 from app.utils.ids import row_id
@@ -58,6 +58,9 @@ class Place:
     point: tuple[float, float] | None = None  # latitude, longitude
     added_by: str | None = None  # a user, not a file
     moved_by: str | None = None  # the user who chose served_by_id
+    point_source: PointSource | None = None
+    located_in_id: str | None = None  # a site: the village it stands in
+    is_temporary: bool = False
 
 
 @dataclass
@@ -131,6 +134,7 @@ def build_tree(
     tree = _Builder(matches, fields, root, _Known(known, {r.id for r in rows})).build(rows)
     _keep_added(tree, known)
     _keep_moves(tree, known)
+    _keep_positions(tree, known)
     return tree
 
 
@@ -158,6 +162,23 @@ def _keep_moves(tree: Tree, known: list[Place]) -> None:
             place.served_by_id, place.moved_by = before.served_by_id, before.moved_by
         else:
             tree.lost_moves.append(before)
+
+
+def _keep_positions(tree: Tree, known: list[Place]) -> None:
+    """Where the user put a place, and which sites are camps: no file says that."""
+    for before in known:
+        place = tree.places.get(before.id)
+        if place is None:
+            continue
+        place.is_temporary = before.is_temporary
+        if before.located_in_id or before.point_source is PointSource.USER:
+            place.point, place.point_source = before.point, before.point_source
+            place.located_in_id = before.located_in_id
+            if place.point and place.id in tree.bad_points:
+                tree.bad_points.remove(place.id)
+        if place.located_in_id is not None and place.located_in_id not in tree.places:
+            # The village is gone, not the site.
+            place.located_in_id, place.point_source = None, PointSource.USER
 
 
 class _Builder:
@@ -250,6 +271,8 @@ class _Builder:
             village.point = usable_point(latitude, longitude)
             if village.point is None:
                 self._tree.bad_points.append(village.id)
+            else:
+                village.point_source = PointSource.FILE
         return village
 
     def _cells(self, level: LocationLevel, row: FileRow) -> dict[str, FileCell]:

@@ -374,6 +374,7 @@ class Location(Base):
         CheckConstraint("(point IS NULL) = (point_source IS NULL)", name="point_has_source"),
         CheckConstraint("added_by IS NULL OR sheet_row_id IS NULL", name="added_or_from_file"),
         CheckConstraint("moved_by IS NULL OR level = 'settlement'", name="only_villages_move"),
+        CheckConstraint("NOT is_temporary OR level = 'site'", name="only_sites_are_temporary"),
     )
 
     id: Mapped[str] = mapped_column(Text, primary_key=True, default=lambda: row_id("loc"))
@@ -382,12 +383,15 @@ class Location(Base):
     name: Mapped[str] = mapped_column(Text)  # as written in the file
     parent_id: Mapped[str | None] = mapped_column(ForeignKey("location.id"), index=True)  # where is it?
     served_by_id: Mapped[str | None] = mapped_column(ForeignKey("location.id"), index=True)  # who delivers?
-    located_in_id: Mapped[str | None] = mapped_column(ForeignKey("location.id"), index=True)  # sites, L7
+    # A site: the village it stands in.
+    located_in_id: Mapped[str | None] = mapped_column(ForeignKey("location.id"), index=True)
     boundary_code: Mapped[str | None] = mapped_column(Text)  # empty: a site, or HCM does not know it
     boundary_match_id: Mapped[str | None] = mapped_column(ForeignKey("boundary_match.id"), index=True)
     sheet_row_id: Mapped[str | None] = mapped_column(ForeignKey("sheet_row.id"), index=True)
     point: Mapped[Any | None] = mapped_column(Geometry("POINT", srid=4326))
     point_source: Mapped[PointSource | None] = mapped_column(text_enum(PointSource, "point_source"))
+    # A camp for this campaign, so it could stand elsewhere. False: a health centre, or nobody said.
+    is_temporary: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
     # HCM user ids. A rebuild follows the files, except for what a user added or moved.
     added_by: Mapped[str | None] = mapped_column(Text)  # empty: from a file
     moved_by: Mapped[str | None] = mapped_column(

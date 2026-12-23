@@ -18,10 +18,12 @@ from app.services.planning.commands import set_assumption, set_override
 from app.services.planning.places import (
     NewSettlement,
     NewSite,
+    Position,
     add_settlement,
     add_site,
     hcm_area,
     move_settlement,
+    set_position,
 )
 
 # What Edit may change. The rest says what the issue is about: another place would be another change.
@@ -30,6 +32,7 @@ EDITABLE = {
     "set_assumption": {"value"},
     "add_settlement": {"name", "served_by_id", "population", "latitude", "longitude"},
     "add_site": {"name", "latitude", "longitude"},
+    "set_position": {"latitude", "longitude"},
     "move_settlement": {"served_by_id"},
 }
 
@@ -73,6 +76,8 @@ def _edited(fix: dict[str, Any] | None, edit: Mapping[str, Any]) -> dict[str, An
     allowed = EDITABLE.get(fix["command"], set())
     if not edit or not edit.keys() <= allowed:
         raise InvalidInputError(f"this fix can be edited with: {', '.join(sorted(allowed))}")
+    if edit.keys() & {"latitude", "longitude"}:
+        fix = {k: v for k, v in fix.items() if k != "located_in_id"}  # a pin instead of the village
     return fix | dict(edit)
 
 
@@ -91,6 +96,18 @@ def _run(
             add_settlement(session, plan_id, actor, new, reason=reason, hcm=hcm, issue_id=issue.id)
         case "add_site":
             add_site(session, plan_id, actor, NewSite(**values), reason=reason, issue_id=issue.id)
+        case "set_position":
+            place_id = values.pop("location_id")
+            position = Position(**values)
+            set_position(
+                session,
+                plan_id,
+                actor,
+                location_id=place_id,
+                position=position,
+                reason=reason,
+                issue_id=issue.id,
+            )
         case "move_settlement":
             move_settlement(session, plan_id, actor, **values, reason=reason, issue_id=issue.id)
         case _:

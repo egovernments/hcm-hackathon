@@ -11,7 +11,7 @@ from collections.abc import Mapping
 from copy import copy
 from typing import Any
 
-from sqlalchemy import case, delete, func, select
+from sqlalchemy import Text, case, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -41,7 +41,7 @@ from app.services.outside_data.compare import Outside, refresh_values
 from app.services.planning.fields import PlanFields
 from app.services.planning.issues import check_numbers, check_tree, report_lost_changes, report_lost_numbers
 from app.services.planning.rates import RateBook, add_missing_rates, rate_rows
-from app.services.planning.store import Numbers, load_values, one_of, save_changes, write_rows
+from app.services.planning.store import Numbers, as_table, load_values, one_of, save_changes, write_rows
 from app.services.planning.tree import FileCell, FileRow, Match, MatchKey, Place, Tree, build_tree
 
 
@@ -150,6 +150,9 @@ def _known_places(session: Session, microplan_id: str) -> list[Place]:
             Location.sheet_row_id,
             Location.added_by,
             Location.moved_by,
+            Location.point_source,
+            Location.located_in_id,
+            Location.is_temporary,
             # A position from the golden set is not of the file or the user: it is looked up again.
             *(
                 case((Location.point_source != PointSource.GOLDEN_SET, axis(Location.point)))
@@ -162,7 +165,13 @@ def _known_places(session: Session, microplan_id: str) -> list[Place]:
     )
     return [
         Place(
-            *row[:8], point=None if row[10] is None else (row[10], row[11]), added_by=row[8], moved_by=row[9]
+            *row[:8],
+            added_by=row[8],
+            moved_by=row[9],
+            point_source=row[10],
+            located_in_id=row[11],
+            is_temporary=row[12],
+            point=None if row[13] is None else (row[13], row[14]),
         )
         for row in session.execute(stmt)
     ]
@@ -285,6 +294,7 @@ def _save_places(session: Session, microplan_id: str, tree: Tree) -> None:
                 "point_source",
                 "added_by",
                 "moved_by",
+                "is_temporary",
             )
         },
     )
@@ -292,6 +302,17 @@ def _save_places(session: Session, microplan_id: str, tree: Tree) -> None:
     # The root first, also when it is a health area itself.
     places = sorted(tree.places.values(), key=lambda p: (p.parent_id is not None, order[p.level]))
     write_rows(session, stmt, (_place_row(microplan_id, p) for p in places))
+    # Now the villages exist. Also for sites whose village is gone, before that one is deleted.
+    sites = [p for p in tree.places.values() if p.level is LocationLevel.SITE]
+    stands = as_table(
+        site=(Text(), [p.id for p in sites]), village=(Text(), [p.located_in_id for p in sites])
+    )
+    session.execute(
+        update(Location)
+        .where(Location.id == stands.c.site)
+        .values(located_in_id=stands.c.village)
+        .execution_options(synchronize_session=False)
+    )
 
 
 def _place_row(microplan_id: str, place: Place) -> dict[str, Any]:
@@ -306,9 +327,10 @@ def _place_row(microplan_id: str, place: Place) -> dict[str, Any]:
         "boundary_match_id": place.boundary_match_id,
         "sheet_row_id": place.sheet_row_id,
         "point": f"SRID=4326;POINT({place.point[1]} {place.point[0]})" if place.point else None,
-        "point_source": (PointSource.USER if place.added_by else PointSource.FILE) if place.point else None,
+        "point_source": place.point_source if place.point else None,
         "added_by": place.added_by,
         "moved_by": place.moved_by,
+        "is_temporary": place.is_temporary,
     }
 
 

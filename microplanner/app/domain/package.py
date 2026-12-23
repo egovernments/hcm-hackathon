@@ -11,7 +11,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-PACKAGE_VERSION = "2.1"  # 2.1: quality.outside_data
+PACKAGE_VERSION = "2.2"  # 2.1: quality.outside_data. 2.2: where a site stands and if it is a camp
 
 Origin = Literal["file", "computed", "user"]
 
@@ -104,6 +104,8 @@ class Place(_Part):
 
 
 class Site(Place):
+    located_in_id: str | None  # the settlement it stands in; empty: a pin, or nobody said where it is
+    is_temporary: bool  # a camp for this campaign
     serves: list[str]  # settlement ids
     attributes: dict[str, Value]
 

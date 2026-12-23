@@ -400,6 +400,8 @@ class LocationOut(_FromRow):
     latitude: float | None = None
     longitude: float | None = None
     point_source: str | None
+    located_in_id: str | None  # a site: the village it stands in
+    is_temporary: bool  # a site: a camp for this campaign, not a health centre
     numbers: dict[str, NumberOut] = {}
 
     @staticmethod
@@ -450,16 +452,23 @@ class LocationDetailOut(LocationOut):
         return cls.model_validate(detail.row.place).model_copy(update=update)
 
 
-class AddSite(BaseModel):
+class _AddPlace(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    name: Name = Field(examples=["Site Alpha 2"])
+    name: Name
     health_area_id: Id
     latitude: Latitude | None = None
     longitude: Longitude | None = None
+    reason: Reason
+
+
+class AddSite(_AddPlace):
+    name: Name = Field(examples=["Site Alpha 2"])
+    located_in_id: Id | None = None  # the village it stands in, instead of latitude and longitude
+    is_temporary: bool = False  # a camp for this campaign
     reason: Reason = Field(examples=["Dembe is too far from Site Alpha 1"])
 
 
-class AddSettlement(AddSite):
+class AddSettlement(_AddPlace):
     name: Name = Field(examples=["Tikem Sud"])
     served_by_id: Id
     population: StrictInt = Field(examples=[470])
@@ -471,6 +480,17 @@ class MoveSettlement(BaseModel):
     model_config = ConfigDict(extra="forbid")
     served_by_id: Id
     reason: Reason = Field(examples=["Closer to this site"])
+
+
+class SetPosition(BaseModel):
+    """A site: ``located_in_id`` or a pin. A village: a pin. What is left out stays as it is."""
+
+    model_config = ConfigDict(extra="forbid")
+    located_in_id: Id | None = None
+    latitude: Latitude | None = None
+    longitude: Longitude | None = None
+    is_temporary: bool | None = None
+    reason: Reason = Field(examples=["The health centre stands in Kalgoa 1"])
 
 
 class ChangeValue(BaseModel):

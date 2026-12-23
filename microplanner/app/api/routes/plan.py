@@ -20,6 +20,7 @@ from app.api.schemas import (
     MoveSettlement,
     PlanOut,
     RateOut,
+    SetPosition,
     SetRate,
 )
 from app.services.outside_data.commands import collect
@@ -28,11 +29,13 @@ from app.services.planning.commands import choose_value, reopen_plan, set_assump
 from app.services.planning.places import (
     NewSettlement,
     NewSite,
+    Position,
     add_settlement,
     add_site,
     hcm_area,
     move_settlement,
     remove_place,
+    set_position,
 )
 from app.services.planning.queries import list_places, list_rates, place_detail, plan_view
 
@@ -122,6 +125,16 @@ def move(
     move_settlement(
         db, plan.id, user, location_id=location_id, served_by_id=body.served_by_id, reason=body.reason
     )
+    return LocationDetailOut.from_detail(place_detail(db, plan.id, location_id))
+
+
+@router.patch("/plan/locations/{location_id}/position", response_model=LocationDetailOut)
+def position(
+    plan: TenantPlan, location_id: LocationId, body: SetPosition, db: Db, user: CurrentUser
+) -> LocationDetailOut:
+    """Where a site or a village is. It stays when the plan is built again, whatever the files say."""
+    where = Position(**body.model_dump(exclude={"reason"}))
+    set_position(db, plan.id, user, location_id=location_id, position=where, reason=body.reason)
     return LocationDetailOut.from_detail(place_detail(db, plan.id, location_id))
 
 

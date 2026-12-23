@@ -21,6 +21,7 @@ from app.domain.profile import RateCheck
 from app.services.issues.commands import NOT_CALCULATED, NewIssue, raise_issue, sync_issues
 from app.services.outside_data.checks import check_sources
 from app.services.planning.fields import LEVELS_WITH_NUMBERS, PlanFields
+from app.services.planning.positions import follow_villages
 from app.services.planning.rates import RateBook
 from app.services.planning.store import as_number
 from app.services.planning.tree import Tree
@@ -202,6 +203,7 @@ def check_numbers(session: Session, microplan_id: str, fields: PlanFields, rates
     ]
     sync_issues(session, microplan_id, found, rules=NUMBER_RULES)
     check_sources(session, microplan_id)
+    follow_villages(session, microplan_id)
 
 
 def _not_positive(session: Session, microplan_id: str) -> list[NewIssue]:
