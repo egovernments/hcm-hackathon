@@ -1,10 +1,10 @@
-"""The app reads HCM's own tables: boundaries and the search for an area."""
+"""The app reads HCM's own tables: boundaries, area search, and a build that takes the rest by itself."""
 
 from __future__ import annotations
 
 import csv
 from collections.abc import Iterator
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -15,12 +15,17 @@ from sqlalchemy import Connection, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.adapters.hcm.boundary import StaticBoundarySource
-from app.adapters.hcm.tables import HcmTables
+from app.adapters.hcm.tables import HcmTables, RegisteredHousehold
 from app.adapters.llm.fake import FakeLLM
 from app.adapters.storage import LocalFileStore
 from app.api.main import create_app
 from app.core.config import ConfigurationError, get_settings
+from app.services.outside_data.from_hcm import HOUSEHOLDS_LABEL, OUTLINES_LABEL, last_campaign
+from app.services.outside_data.households import UNREADABLE
+from tests.api import ME
 from tests.conftest import FIXTURES
+from tests.plans import Plan
+from tests.shapes import squares
 
 VILLAGES = [f"TST_{area}_V{n}" for area in "AB" for n in (1, 2, 3)]
 
@@ -76,6 +81,16 @@ def app_client(
     with TestClient(app) as client:
         app.state.population_grid = app.state.roofs = None
         yield client
+
+
+@pytest.fixture
+def plan(app_client: TestClient) -> Plan:
+    templates = app_client.get("/campaign-templates").json()
+    [template] = [t for t in templates if t["code"] == "llin_mass_campaign"]
+    body = {"name": "LLIN 2026", "campaign_template_id": template["id"], "boundary_code": "TST_DIST"}
+    response = app_client.post("/microplans", json=body, headers=ME)
+    assert response.status_code == 201, response.text
+    return Plan(app_client, response.json()["id"]).story()
 
 
 # ---------------------------------------------------------------- boundaries
@@ -170,3 +185,82 @@ def test_a_result_says_where_it_is(app_client: TestClient) -> None:
 def test_search_also_works_with_a_boundary_file(client: TestClient) -> None:
     [found] = client.get("/boundaries/search", params={"q": "beta"}).json()
     assert (found["code"], found["path"]) == ("TST_HA_B", ["Test District"])
+
+
+# ---------------------------------------------------------------- the build
+def test_a_build_takes_everything_from_hcm(plan: Plan) -> None:
+    """The same gaps as with uploaded files (test_l6_compare.py), and nobody uploaded any."""
+    assert plan.datasets() == {}
+    plan.build()
+    sets = plan.datasets()
+    golden, outlines = sets["hcm_golden_set"], sets["boundary_shapes"]
+    assert (golden["label"], golden["data_year"], golden["record_count"], golden["loaded_by"]) == (
+        HOUSEHOLDS_LABEL, 2025, 924, "engine",
+    )  # fmt: skip
+    assert (outlines["label"], outlines["record_count"]) == (OUTLINES_LABEL, 6)
+    assert plan.gaps("hcm_golden_set")["Kalgoa 1"] == (1040, 15.6)
+    assert {"source_gap_golden", "missing_from_file"} <= plan.open_issues()
+
+
+def test_only_changed_data_is_loaded_again(plan: Plan, connection: Connection) -> None:
+    plan.build()
+    before = plan.datasets()
+    plan.reopen()
+    plan.build()
+    assert {s: d["id"] for s, d in plan.datasets().items()} == {s: d["id"] for s, d in before.items()}
+    plan.reopen()
+    connection.execute(text("UPDATE hcm.household SET numberofmembers = 9 WHERE id = 'H00000'"))
+    plan.build()
+    after = plan.datasets()
+    assert after["hcm_golden_set"]["id"] != before["hcm_golden_set"]["id"]
+    assert after["boundary_shapes"]["id"] == before["boundary_shapes"]["id"]
+
+
+def test_what_hcm_no_longer_has_goes(plan: Plan, connection: Connection) -> None:
+    plan.build()
+    plan.reopen()
+    connection.execute(text("UPDATE hcm.household SET isdeleted = true"))
+    connection.execute(text("UPDATE hcm.boundary SET geometry = NULL"))
+    plan.build()
+    assert plan.datasets() == {}
+    assert "source_gap_golden" not in plan.open_issues()
+
+
+def test_a_file_of_a_user_is_not_replaced(plan: Plan) -> None:
+    plan.golden(b"boundary_code,latitude,longitude,people\nTST_A_V1,,,5\n", label="My own list")
+    plan.shapes(squares(TST_A_V1=(10.10, 15.20, 2)))
+    plan.build()
+    sets = plan.datasets()
+    assert (sets["hcm_golden_set"]["label"], sets["hcm_golden_set"]["record_count"]) == ("My own list", 1)
+    assert sets["boundary_shapes"]["record_count"] == 1
+
+
+def test_too_many_households(plan: Plan, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(get_settings(), "max_household_rows", 923)
+    response = plan.post_build()
+    assert response.status_code == 422 and "MP_MAX_HOUSEHOLD_ROWS" in response.json()["detail"]
+
+
+def test_a_refused_build_loads_nothing(plan: Plan) -> None:
+    plan.build()
+    rows = len(plan.log())
+    assert plan.post_build().status_code == 409  # reopen it first
+    assert len(plan.log()) == rows
+
+
+# ---------------------------------------------------------------- one campaign, not all of them
+NEWEST = datetime(2025, 6, 30, tzinfo=UTC)
+
+
+def registered(days_ago: int, people: int | None = 4) -> RegisteredHousehold:
+    return RegisteredHousehold("TST_A_V1", people, 10.1, 15.2, NEWEST - timedelta(days=days_ago))
+
+
+def test_households_of_an_earlier_campaign_do_not_count_twice() -> None:
+    households, year = last_campaign([registered(0), registered(365), registered(366), registered(1, None)])
+    assert (len(households.used), year) == (2, 2025)
+    assert households.skipped == {"of_an_earlier_campaign": 1, UNREADABLE: 1}
+
+
+def test_no_households() -> None:
+    assert last_campaign([])[0].used == []

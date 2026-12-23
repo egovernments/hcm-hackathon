@@ -92,8 +92,12 @@ def _columns(header: list[Any]) -> dict[str, int]:
 
 def _household(cells: dict[str, Any]) -> Household | None:
     code, people = str(cells["boundary_code"] or "").strip(), to_number(cells["people"])
+    return usable_household(code, people, to_number(cells["latitude"]), to_number(cells["longitude"]))
+
+
+def usable_household(code: str, people: Any, latitude: Any, longitude: Any) -> Household | None:
     if not code or not isinstance(people, int) or not 0 < people <= LARGEST_HOUSEHOLD:
         return None
-    point = usable_point(to_number(cells["latitude"]), to_number(cells["longitude"]))
+    point = usable_point(latitude, longitude)
     # Without a position the people still count for their village.
     return Household(code, people, point and (round(point[0], DECIMALS), round(point[1], DECIMALS)))
