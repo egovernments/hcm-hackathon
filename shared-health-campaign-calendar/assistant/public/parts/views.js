@@ -1,14 +1,13 @@
 // The cards under an answer: campaigns, overlaps, checked dates, free days and changes.
 // Scores, strengths and reasons are the calendar's own. Nothing here works out a score.
 import { el } from './dom.js';
-import { badge, bar, iso, mark, num, rail, scale } from './time.js';
+import { badge, num } from './time.js';
 
 // Day, short month, year, in this order in every language here. Portuguese would give "5/03" by itself.
 const month = (t, d) => new Date(`${d}T00:00:00Z`).toLocaleDateString(t.dates, { month: 'short', timeZone: 'UTC' });
 const show = (t, d, year) => `${Number(d.slice(8))} ${month(t, d)}${year ? ` ${d.slice(0, 4)}` : ''}`;
 // "5 to 9 Mar 2027", "28 Mar to 1 Apr 2027", "20 Dec 2026 to 4 Jan 2027"
 export const span = (t, a, b) => (a === b ? show(t, a, true) : `${a.slice(0, 7) === b.slice(0, 7) ? Number(a.slice(8)) : show(t, a, a.slice(0, 4) !== b.slice(0, 4))}${t.to}${show(t, b, true)}`);
-const ends = (t, z) => el('div', { class: 'ends', 'aria-hidden': 'true' }, el('span', { text: show(t, iso(z.a), true) }), el('span', { text: show(t, iso(z.b - 1), true) }));
 const card = (title, right, ...rest) => el('section', { class: 'view', 'aria-label': [title, right].filter(Boolean).join(', ') }, el('div', { class: 'top' }, el('b', { text: title }), right && el('span', { text: right })), rest);
 const place = (t, v) => (v.title === 'Everywhere' ? t.everywhere : v.title);
 
@@ -34,16 +33,15 @@ const campaign = (t, open) => (r) => el('div', { class: 'item who' }, badge(r), 
 
 const score = (t, k) => (Number.isFinite(k.score) ? el('b', { class: 'score', text: t.match(k.score, k.strength) }) : null);
 const reason = (t, k) => (k.reason ? el('details', { class: 'why' }, el('summary', { text: t.whyScore }), el('p', { class: 'm', lang: 'en', text: k.reason }), k.easierToMove && el('p', { class: 'm', text: t.easier(k.easierToMove) })) : null);
-const lane = (t, z, c, open, shared) => el('div', { class: 'lane' }, badge(c, 16), name(t, c, open), el('span', { class: 'm', text: span(t, c.start, c.end) }), rail(bar(z, c), shared && mark(z, shared.start, shared.end, 'shared')));
+const lane = (t, c, open) => el('div', { class: 'lane' }, badge(c, 16), name(t, c, open), el('span', { class: 'm', text: span(t, c.start, c.end) }));
 
 function pair(t, k, open) {
   const [a, b] = [...k.campaigns].sort((x, y) => x.start.localeCompare(y.start));
-  const z = scale([a.start, a.end, b.start, b.end]);
   const apart = k.gapDays > 0 || !k.start;
   const days = apart ? t.apart(k.gapDays) : `${t.together(num(k.end) - num(k.start) + 1)}, ${span(t, k.start, k.end)}`;
   const at = where(t, { districts: [...new Set((k.districts ?? []).map((d) => d.district ?? d.name ?? d))] });
   return el('div', { class: 'item' }, el('div', { class: 'head' }, score(t, k), k.state && el('span', { class: 'm', text: t.state[k.state] })), el('div', { text: days }), at && el('div', { class: 'm', text: at }),
-    el('div', { class: 'both' }, lane(t, z, a, open, !apart && k), lane(t, z, b, open, !apart && k)), reason(t, k));
+    el('div', { class: 'both' }, lane(t, a, open), lane(t, b, open)), reason(t, k));
 }
 
 const line = (left, right) => el('div', { class: 'line2' }, el('span', { class: 'n', text: left }), el('span', { class: 'm', text: right }));
@@ -98,21 +96,15 @@ const VIEWS = {
     const own = v.checkedBy === 'calendar';
     const meets = v.overlaps ?? v.rows ?? [];
     const also = v.overlaps ? v.alsoHere ?? [] : [];
-    const near = (d, k) => iso(num(d) + k);
-    const z = scale([near(asked.from, -10), near(asked.to, 10)]);
     const one = (o) => {
       const shared = o.sharedDays > 0 ? t.together(o.sharedDays) : o.gapDays > 0 ? t.apart(o.gapDays) : null;
-      return el('div', { class: 'item who' }, badge(o), el('div', {}, name(t, o, open), score(t, o), shared && el('div', { text: shared }), el('div', { class: 'm', text: [span(t, o.start, o.end), o.organisation].filter(Boolean).join('. ') }),
-        rail(bar(z, o), mark(z, asked.from, asked.to, 'yours')), reason(t, o)));
+      return el('div', { class: 'item who' }, badge(o), el('div', {}, name(t, o, open), score(t, o), shared && el('div', { text: shared }), el('div', { class: 'm', text: [span(t, o.start, o.end), o.organisation].filter(Boolean).join('. ') }), reason(t, o)));
     };
-    // The rounds that would wait, before and after. Grey is the plan, colour is where the round would go.
-    const waits = (m) => {
-      const days = scale([...m.moved.flatMap((r) => [r.planned, r.plannedEnd, r.start, r.end]), asked.from, asked.to]);
-      return el('div', { class: 'item' }, el('b', { class: 'n', text: t.ifWaits(m.moved.length) }), el('div', { class: 'm', text: m.name }),
+    // The rounds that would wait, with the planned day and the day each would go to.
+    const waits = (m) => el('div', { class: 'item' }, el('b', { class: 'n', text: t.ifWaits(m.moved.length) }), el('div', { class: 'm', text: m.name }),
         m.moved.map((r) => el('div', { class: 'later' }, el('div', { class: 'line2' }, el('span', { class: 'n', text: t.round(r.round) }), el('span', { class: 'm', text: t.daysLater(r.late) })),
-          el('div', { class: 'm', text: t.fromTo(show(t, r.planned), show(t, r.start, true)) }), rail(mark(days, r.planned, r.plannedEnd, 'bar busy'), bar(days, { ...r, type: m.type }), mark(days, asked.from, asked.to, 'yours')))),
+          el('div', { class: 'm', text: t.fromTo(show(t, r.planned), show(t, r.start, true)) }))),
         m.apart && el('div', { class: 'm', text: t.roundsApart(m.apart) }));
-    };
     const free = (label, x) => el('div', { class: x ? 'free' : 'free none' }, el('span', { class: 'm', text: label }), el('b', { text: x ? span(t, x.start, x.end) : t.noneNear }));
     return el('section', { class: 'view', 'aria-label': t.planTitle },
       el('div', { class: 'verdict' }, el('b', { class: v.free ? 'ok' : 'hit', text: v.moves?.length ? t.onRound(v.moves[0].hit) : v.free ? t.noOverlap : t.overlapsWith(meets.length) }), el('div', { class: 'm', text: [asked.type, asked.place, span(t, asked.from, asked.to)].filter(Boolean).join(', ') })),
@@ -120,7 +112,6 @@ const VIEWS = {
       v.maybeSame?.length > 0 && el('div', { class: 'item' }, el('div', { class: 'n', text: t.maybeSame }), el('div', { class: 'm', text: v.maybeSame.slice(0, 3).join(', ') })),
       (v.moves ?? []).map(waits),
       some(t, meets, one),
-      meets.length > 0 && el('div', { class: 'item m keyed' }, el('span', { class: 'dash', 'aria-hidden': 'true' }), t.yourDays),
       !v.free && (v.before || v.after || own) && el('div', { class: 'item' }, el('b', { class: 'n', text: t.nearest }), el('div', { class: 'two' }, free(t.before, v.before), free(t.after, v.after))),
       v.crowded?.length > 0 && el('div', { class: 'item' }, v.crowded.slice(0, 2).map((b) => el('div', { text: t.crowded(b.place, monthName(t, b.month), b.campaigns) }))),
       also.length > 0 && el('details', { class: 'fold' }, el('summary', { text: t.alsoHere(also.length) }), some(t, also, campaign(t, open), 10)),
@@ -128,9 +119,8 @@ const VIEWS = {
   },
   free(t, v) {
     if (!v.windows.length) return null;
-    const z = scale([v.from, v.to]);
-    return card(place(t, v), t.stretches(v.total), el('div', { class: 'item' }, rail(v.busy.map((b) => mark(z, b.start, b.end, 'bar busy')), v.windows.map((w) => mark(z, w.start, w.end, 'bar spare'))), el('div', { class: 'm', text: t.key })), v.checkedBy === 'dates' && el('div', { class: 'item m', text: t.sayType }),
-      some(t, v.windows, (w) => el('div', { class: 'item line2' }, el('span', { class: 'n', text: span(t, w.start, w.end) }), el('span', { class: 'm', text: t.days(w.days) }))), ends(t, z));
+    return card(place(t, v), t.stretches(v.total), v.checkedBy === 'dates' && el('div', { class: 'item m', text: t.sayType }),
+      some(t, v.windows, (w) => el('div', { class: 'item line2' }, el('span', { class: 'n', text: span(t, w.start, w.end) }), el('span', { class: 'm', text: t.days(w.days) }))));
   },
   changes(t, v) {
     if (!v.items.length) return null;

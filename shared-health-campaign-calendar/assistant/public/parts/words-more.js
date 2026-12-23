@@ -31,14 +31,14 @@ export const hi = {
   planTitle: 'आपकी तारीखें', overlapsWith: (x) => `${x} अभियान से टकराव`, noOverlap: 'कोई टकराव नहीं मिला', nearest: 'बिना टकराव की सबसे नज़दीकी तारीखें', noneNear: 'कोई नहीं मिली', alsoHere: (x) => `इन दिनों वहाँ और भी अभियान, टकराव नहीं (${x})`,
   daysOnly: 'सिर्फ़ साझा दिन मिलाए गए। कैलेंडर की अपनी जाँच नहीं हो सकी।', sayType: 'सिर्फ़ साझा दिन मिलाए गए। पूरी जाँच के लिए बताएँ कि अभियान किस बीमारी का है।', notApproval: 'फ़ैसला टीमें करती हैं। यह मंज़ूरी नहीं है।',
   checkedBy: 'किससे जाँचा', checker: { calendar: 'कैलेंडर के अपने नियम', dates: 'सिर्फ़ साझा दिन' }, seeMonth: (m) => `कैलेंडर में ${m} देखें`, oldData: (d) => `कैलेंडर आखिरी बार ${d} को पढ़ा गया। अभी नहीं पढ़ा जा सका।`,
-  before: 'पहले', after: 'बाद में', key: 'किनारे वाला: खाली। स्लेटी: अभियान तय है।',
+  before: 'पहले', after: 'बाद में',
   moved: (a, b) => `${a} से बदलकर ${b}`, added: 'जोड़ा गया', gone: 'अब कैलेंडर में नहीं है', areas: 'ज़िले या उनकी तारीखें बदलीं', seen: (d, who) => `${d} को देखा गया${who ? `, ${who} ने बदला` : ''}`,
   who: { hcm: 'HCM', partner: 'पार्टनर', admin: 'एडमिन', email_link: 'मालिक, ईमेल से' }, cancelled: 'रद्द', stepsChanged: 'अभियान के चरण बदले', details: 'जानकारी बदली',
   begins: 'शुरू', lastDay: 'आखिरी दिन', untilDay: (d) => `, ${d} तक`, all: (x) => (x === 1 ? 'अभियान' : `सभी ${x} अभियान`), organisations: n('संस्था', 'संस्थाएँ'), nextIs: (c, d) => `अगला: ${c}, ${d}`, waiting: (x) => `${x} टकराव पर फ़ैसला बाकी`,
   freeOf: (x, of) => `${of} में से ${x} ज़िले खाली`, takenPlaces: (x) => `${x} ज़िलों में अभियान हैं`, andOthers: (x) => `और ${x} अन्य`, and: ' और ', overOnes: n('बीता हुआ टकराव', 'बीते हुए टकराव'),
   ended: { together: 'दोनों टीमों ने इन्हें साथ किया', ended: 'फ़ैसले से पहले एक अभियान खत्म हो गया', apart: 'अब टकराव नहीं: तारीख, जगह या स्थिति बदली' }, inside: 'इस दौरान क्या होता है', tagsAre: 'टैग:',
   maybeSame: 'यह शायद पहले से कैलेंडर में है', crowded: (p, m, x) => `${m} में ${p} व्यस्त है: इसे मिलाकर ${x} अभियान।`,
-  yourDays: 'आपकी तारीखें', role: 'आपका कैलेंडर सहायक', askName: (name) => `${name} से पूछें`,
+  role: 'आपका कैलेंडर सहायक', askName: (name) => `${name} से पूछें`,
 };
 
 export const sw = {
@@ -69,14 +69,14 @@ export const sw = {
   planTitle: 'Tarehe zako', overlapsWith: (x) => `Zinagongana na kampeni ${x}`, noOverlap: 'Hakuna mgongano uliopatikana', nearest: 'Tarehe za karibu zisizo na mgongano', noneNear: 'Hakuna iliyopatikana', alsoHere: (x) => `Nyingine zilizopo siku hizo, si mgongano (${x})`,
   daysOnly: 'Siku za pamoja pekee ndizo zilizolinganishwa. Ukaguzi wa kalenda yenyewe haukuweza kutumika.', sayType: 'Siku za pamoja pekee ndizo zilizolinganishwa. Taja ugonjwa wa kampeni ili kupata ukaguzi kamili wa kalenda.', notApproval: 'Timu ndizo zinazoamua. Hii si idhini.',
   checkedBy: 'Imekaguliwa kwa', checker: { calendar: 'Kanuni za kalenda yenyewe', dates: 'Siku za pamoja pekee' }, seeMonth: (m) => `Ona ${m} kwenye kalenda`, oldData: (d) => `Kalenda ilisomwa mara ya mwisho ${d}. Haikuweza kusomwa sasa hivi.`,
-  before: 'Kabla', after: 'Baada', key: 'Yenye mstari: huru. Kijivu: kuna kampeni iliyopangwa.',
+  before: 'Kabla', after: 'Baada',
   moved: (a, b) => `Imehamishwa kutoka ${a} hadi ${b}`, added: 'Imeongezwa', gone: 'Haipo tena kwenye kalenda', areas: 'Wilaya, au tarehe zake, zimebadilika', seen: (d, who) => `Ilionekana ${d}${who ? `, na ${who}` : ''}`,
   who: { hcm: 'HCM', partner: 'mshirika', admin: 'msimamizi', email_link: 'mmiliki, kupitia barua pepe' }, cancelled: 'Imeghairiwa', stepsChanged: 'Hatua za kampeni zimebadilika', details: 'Maelezo yamebadilika',
   begins: 'Inaanza', lastDay: 'Siku ya mwisho', untilDay: (d) => `, hadi ${d}`, all: (x) => (x === 1 ? 'Kampeni' : `Kampeni zote ${x}`), organisations: (x) => (x === 1 ? 'Shirika 1' : `Mashirika ${x}`), nextIs: (c, d) => `Inayofuata: ${c}, ${d}`, waiting: (x) => (x === 1 ? 'Mgongano 1 unasubiri uamuzi' : `Migongano ${x} inasubiri uamuzi`),
   freeOf: (x, of) => `Wilaya huru: ${x} kati ya ${of}`, takenPlaces: (x) => `Wilaya zenye kampeni: ${x}`, andOthers: (x) => `na ${x} zaidi`, and: ' na ', overOnes: (x) => (x === 1 ? 'Mgongano 1 uliopita' : `Migongano ${x} iliyopita`),
   ended: { together: 'Timu zote mbili zilizifanya pamoja', ended: 'Kampeni moja iliisha kabla ya uamuzi', apart: 'Hazikutani tena: tarehe, mahali au hali imebadilika' }, inside: 'Kinachofanyika wakati wa kampeni', tagsAre: 'Lebo:',
   maybeSame: 'Huenda tayari ipo kwenye kalenda', crowded: (p, m, x) => `${p} ina shughuli nyingi ${m}: kampeni ${x}, pamoja na hii.`,
-  yourDays: 'Tarehe zako', role: 'Msaidizi wako wa kalenda', askName: (name) => `Uliza ${name}`,
+  role: 'Msaidizi wako wa kalenda', askName: (name) => `Uliza ${name}`,
 };
 
 export const ar = {
@@ -107,14 +107,14 @@ export const ar = {
   planTitle: 'تواريخك', overlapsWith: (x) => `الحملات المتداخلة مع تواريخك: ${x}`, noOverlap: 'لم يُعثر على تداخل', nearest: 'أقرب تواريخ بلا تداخل', noneNear: 'لم يُعثر على شيء', alsoHere: (x) => `حملات أخرى هناك في هذه الأيام، ليست تداخلًا (${x})`,
   daysOnly: 'قورنت الأيام المشتركة فقط. تعذّر استخدام فحص التقويم نفسه.', sayType: 'قورنت الأيام المشتركة فقط. اذكر المرض الذي تستهدفه الحملة للحصول على فحص التقويم الكامل.', notApproval: 'القرار للفرق. هذه ليست موافقة.',
   checkedBy: 'طريقة الفحص', checker: { calendar: 'قواعد التقويم نفسه', dates: 'الأيام المشتركة فقط' }, seeMonth: (m) => `عرض ${m} في التقويم`, oldData: (d) => `آخر قراءة للتقويم ${d}. تعذّرت قراءته الآن.`,
-  before: 'قبل', after: 'بعد', key: 'بإطار: خالٍ. رمادي: توجد حملة.',
+  before: 'قبل', after: 'بعد',
   moved: (a, b) => `نُقلت من ${a} إلى ${b}`, added: 'أُضيفت', gone: 'لم تعد في التقويم', areas: 'تغيّرت المناطق أو تواريخها', seen: (d, who) => `لوحظ في ${d}${who ? `، بواسطة ${who}` : ''}`,
   who: { hcm: 'HCM', partner: 'الشريك', admin: 'المسؤول', email_link: 'صاحب الحملة، من البريد' }, cancelled: 'ملغاة', stepsChanged: 'تغيّرت خطوات الحملة', details: 'تغيّرت التفاصيل',
   begins: 'تبدأ', lastDay: 'اليوم الأخير', untilDay: (d) => `، حتى ${d}`, all: (x) => (x === 1 ? 'الحملة' : `كل الحملات (${x})`), organisations: count('المنظمات'), nextIs: (c, d) => `التالية: ${c}، ${d}`, waiting: count('تداخلات تنتظر قرارًا'),
   freeOf: (x, of) => `المناطق الخالية: ${x} من ${of}`, takenPlaces: count('مناطق فيها حملات'), andOthers: (x) => `و${x} غيرها`, and: ' و', overOnes: count('تداخلات انتهت'),
   ended: { together: 'نفّذها الفريقان معًا', ended: 'انتهت إحدى الحملتين قبل اتخاذ قرار', apart: 'لم تعودا تلتقيان: تغيّرت التواريخ أو الأماكن أو الحالة' }, inside: 'ما يجري خلالها', tagsAre: 'الوسوم:',
   maybeSame: 'قد تكون موجودة في التقويم بالفعل', crowded: (p, m, x) => `${p} مزدحمة في ${m}. عدد الحملات مع هذه: ${x}.`,
-  yourDays: 'تواريخك', role: 'مساعدك في التقويم', askName: (name) => `اسأل ${name}`,
+  role: 'مساعدك في التقويم', askName: (name) => `اسأل ${name}`,
 };
 
 export const es = {
@@ -145,12 +145,12 @@ export const es = {
   planTitle: 'Sus fechas', overlapsWith: (x) => `Coincide con ${x} ${x === 1 ? 'campaña' : 'campañas'}`, noOverlap: 'No se encontró ninguna coincidencia', nearest: 'Fechas más cercanas sin coincidencia', noneNear: 'No se encontró ninguna', alsoHere: (x) => `También allí esos días, sin coincidencia (${x})`,
   daysOnly: 'Solo se compararon los días en común. No se pudo usar la comprobación del calendario.', sayType: 'Solo se compararon los días en común. Diga para qué enfermedad es la campaña para obtener la comprobación completa del calendario.', notApproval: 'Deciden los equipos. Esto no es una autorización.',
   checkedBy: 'Comprobado con', checker: { calendar: 'Las reglas del calendario', dates: 'Solo días en común' }, seeMonth: (m) => `Ver ${m} en el calendario`, oldData: (d) => `Calendario leído por última vez el ${d}. Ahora mismo no se pudo leer.`,
-  before: 'Antes', after: 'Después', key: 'Con borde: libre. Gris: hay una campaña prevista.',
+  before: 'Antes', after: 'Después',
   moved: (a, b) => `Cambió: antes ${a}, ahora ${b}`, added: 'Añadida', gone: 'Ya no está en el calendario', areas: 'Cambiaron los distritos o sus fechas', seen: (d, who) => `Visto el ${d}${who ? `, por ${who}` : ''}`,
   who: { hcm: 'HCM', partner: 'el socio', admin: 'un administrador', email_link: 'el responsable, desde un correo' }, cancelled: 'Cancelada', stepsChanged: 'Cambió lo que ocurre durante la campaña', details: 'Cambiaron algunos datos',
   begins: 'Empieza', lastDay: 'Último día', untilDay: (d) => `, hasta el ${d}`, all: (x) => (x === 1 ? 'La campaña' : `Las ${x} campañas`), organisations: n('organización', 'organizaciones'), nextIs: (c, d) => `Próxima: ${c}, ${d}`, waiting: (x) => `${x} ${x === 1 ? 'coincidencia espera' : 'coincidencias esperan'} una decisión`,
   freeOf: (x, of) => `${x} de ${of} distritos ${x === 1 ? 'libre' : 'libres'}`, takenPlaces: (x) => `${x} ${x === 1 ? 'distrito tiene' : 'distritos tienen'} campañas`, andOthers: (x) => `y ${x} más`, and: ' y ', overOnes: n('coincidencia pasada', 'coincidencias pasadas'),
   ended: { together: 'Ambos equipos las hicieron juntas', ended: 'Una campaña terminó sin decisión', apart: 'Ya no coinciden: cambiaron las fechas, los lugares o el estado' }, inside: 'Qué ocurre durante la campaña', tagsAre: 'Etiquetas:',
   maybeSame: 'Puede que ya esté en el calendario', crowded: (p, m, x) => `${p} tiene muchas campañas en ${m}: ${x}, contando esta.`,
-  yourDays: 'Sus fechas', role: 'Su ayuda para el calendario', askName: (name) => `Preguntar a ${name}`,
+  role: 'Su ayuda para el calendario', askName: (name) => `Preguntar a ${name}`,
 };

@@ -32,14 +32,14 @@ const en = {
   planTitle: 'Your dates', overlapsWith: (x) => `Overlaps with ${x} ${x === 1 ? 'campaign' : 'campaigns'}`, noOverlap: 'No overlap found', nearest: 'Nearest dates with no overlap', noneNear: 'None found', alsoHere: (x) => `Also there on these days, not an overlap (${x})`,
   daysOnly: 'Only shared days were compared. The calendar’s own check could not be used.', sayType: 'Only shared days were compared. Say which disease the campaign is for to get the calendar’s full check.', notApproval: 'The teams decide. This is not an approval.',
   checkedBy: 'Checked by', checker: { calendar: 'The calendar’s own rules', dates: 'Shared days only' }, seeMonth: (m) => `See ${m} on the calendar`, oldData: (d) => `Calendar last read ${d}. It could not be read just now.`,
-  before: 'Before', after: 'After', key: 'Outlined: free. Grey: a campaign is planned.',
+  before: 'Before', after: 'After',
   moved: (a, b) => `Moved from ${a} to ${b}`, added: 'Added', gone: 'No longer in the calendar', areas: 'Districts, or their dates, changed', seen: (d, who) => `Seen on ${d}${who ? `, by ${who}` : ''}`,
   who: { hcm: 'HCM', partner: 'the partner', admin: 'an administrator', email_link: 'the owner, from an email' }, cancelled: 'Cancelled', stepsChanged: 'What happens during it changed', details: 'Details changed',
   begins: 'Begins', lastDay: 'Last day', untilDay: (d) => `, until ${d}`, all: (x) => (x === 1 ? 'The campaign' : `All ${x} campaigns`), organisations: n('organisation', 'organisations'), nextIs: (c, d) => `Next: ${c}, ${d}`, waiting: (x) => `${x} ${x === 1 ? 'overlap waits' : 'overlaps wait'} for a decision`,
   freeOf: (x, of) => `${x} of ${of} districts free`, takenPlaces: (x) => `${x} ${x === 1 ? 'district has' : 'districts have'} campaigns`, andOthers: (x) => `and ${x} more`, and: ' and ', overOnes: n('overlap that is over', 'overlaps that are over'),
   ended: { together: 'Both teams ran them together', ended: 'One campaign ended while it was still open', apart: 'They no longer meet: dates, places or status changed' }, inside: 'What happens during it', tagsAre: 'Tags:',
   maybeSame: 'This may already be in the calendar', crowded: (p, m, x) => `${p} is busy in ${m}: ${x} campaigns, this one counted.`,
-  yourDays: 'Your dates', role: 'Your campaign calendar helper', askName: (name) => `Ask ${name}`,
+  role: 'Your campaign calendar helper', askName: (name) => `Ask ${name}`,
 };
 const fr = {
   title: 'Interroger le calendrier', greet: ['Bonjour', 'Bon après-midi', 'Bonsoir'],
@@ -69,14 +69,14 @@ const fr = {
   planTitle: 'Vos dates', overlapsWith: (x) => `Chevauche ${x} ${x === 1 ? 'campagne' : 'campagnes'}`, noOverlap: 'Aucun chevauchement trouvé', nearest: 'Dates les plus proches sans chevauchement', noneNear: 'Aucune trouvée', alsoHere: (x) => `Aussi sur place ces jours-là, sans chevauchement (${x})`,
   daysOnly: 'Seuls les jours communs ont été comparés. La vérification du calendrier n’a pas pu être utilisée.', sayType: 'Seuls les jours communs ont été comparés. Indiquez la maladie visée pour obtenir la vérification complète du calendrier.', notApproval: 'La décision revient aux équipes. Ceci n’est pas une autorisation.',
   checkedBy: 'Vérifié par', checker: { calendar: 'Les règles du calendrier', dates: 'Jours communs seulement' }, seeMonth: (m) => `Voir ${m} dans le calendrier`, oldData: (d) => `Calendrier lu pour la dernière fois le ${d}. Il est illisible pour le moment.`,
-  before: 'Avant', after: 'Après', key: 'Contour : libre. Gris : une campagne est prévue.',
+  before: 'Avant', after: 'Après',
   moved: (a, b) => `Déplacée : avant ${a}, maintenant ${b}`, added: 'Ajoutée', gone: 'N’est plus dans le calendrier', areas: 'Les districts, ou leurs dates, ont changé', seen: (d, who) => `Vu le ${d}${who ? `, par ${who}` : ''}`,
   who: { hcm: 'HCM', partner: 'le partenaire', admin: 'un administrateur', email_link: 'le responsable, depuis un e-mail' }, cancelled: 'Annulée', stepsChanged: 'Son déroulement a changé', details: 'Des détails ont changé',
   begins: 'Début', lastDay: 'Dernier jour', untilDay: (d) => `, jusqu’au ${d}`, all: (x) => (x === 1 ? 'La campagne' : `Les ${x} campagnes`), organisations: n('organisation', 'organisations'), nextIs: (c, d) => `Prochaine : ${c}, ${d}`, waiting: (x) => `${x} ${x === 1 ? 'chevauchement attend' : 'chevauchements attendent'} une décision`,
   freeOf: (x, of) => `${x} ${x === 1 ? 'district libre' : 'districts libres'} sur ${of}`, takenPlaces: (x) => `${x} ${x === 1 ? 'district a' : 'districts ont'} des campagnes`, andOthers: (x) => `et ${x} de plus`, and: ' et ', overOnes: n('chevauchement passé', 'chevauchements passés'),
   ended: { together: 'Les deux équipes les ont menées ensemble', ended: 'Une campagne s’est terminée sans décision', apart: 'Elles ne se croisent plus : dates, lieux ou statut modifiés' }, inside: 'Son déroulement', tagsAre: 'Étiquettes :',
   maybeSame: 'Elle est peut-être déjà dans le calendrier', crowded: (p, m, x) => `${p} est chargé en ${m} : ${x} campagnes, celle-ci comprise.`,
-  yourDays: 'Vos dates', role: 'Votre aide pour le calendrier', askName: (name) => `Demander à ${name}`,
+  role: 'Votre aide pour le calendrier', askName: (name) => `Demander à ${name}`,
 };
 const pt = {
   title: 'Perguntar ao calendário', greet: ['Bom dia', 'Boa tarde', 'Boa noite'],
@@ -106,14 +106,14 @@ const pt = {
   planTitle: 'As suas datas', overlapsWith: (x) => `Sobrepõe-se a ${x} ${x === 1 ? 'campanha' : 'campanhas'}`, noOverlap: 'Nenhuma sobreposição encontrada', nearest: 'Datas mais próximas sem sobreposição', noneNear: 'Nenhuma encontrada', alsoHere: (x) => `Também lá nesses dias, sem sobreposição (${x})`,
   daysOnly: 'Só foram comparados os dias em comum. A verificação do calendário não pôde ser usada.', sayType: 'Só foram comparados os dias em comum. Diga a que doença se destina a campanha para ter a verificação completa do calendário.', notApproval: 'A decisão é das equipas. Isto não é uma autorização.',
   checkedBy: 'Verificado por', checker: { calendar: 'As regras do calendário', dates: 'Só dias em comum' }, seeMonth: (m) => `Ver ${m} no calendário`, oldData: (d) => `Calendário lido pela última vez em ${d}. De momento não é possível lê-lo.`,
-  before: 'Antes', after: 'Depois', key: 'Contorno: livre. Cinzento: há uma campanha prevista.',
+  before: 'Antes', after: 'Depois',
   moved: (a, b) => `Mudou: antes ${a}, agora ${b}`, added: 'Juntada', gone: 'Já não está no calendário', areas: 'Os distritos, ou as suas datas, mudaram', seen: (d, who) => `Visto a ${d}${who ? `, por ${who}` : ''}`,
   who: { hcm: 'HCM', partner: 'o parceiro', admin: 'um administrador', email_link: 'o responsável, a partir de um email' }, cancelled: 'Cancelada', stepsChanged: 'O que acontece durante a campanha mudou', details: 'Alguns detalhes mudaram',
   begins: 'Início', lastDay: 'Último dia', untilDay: (d) => `, até ${d}`, all: (x) => (x === 1 ? 'A campanha' : `As ${x} campanhas`), organisations: n('organização', 'organizações'), nextIs: (c, d) => `Próxima: ${c}, ${d}`, waiting: (x) => `${x} ${x === 1 ? 'sobreposição espera' : 'sobreposições esperam'} uma decisão`,
   freeOf: (x, of) => `${x} de ${of} distritos ${x === 1 ? 'livre' : 'livres'}`, takenPlaces: (x) => `${x} ${x === 1 ? 'distrito tem' : 'distritos têm'} campanhas`, andOthers: (x) => `e mais ${x}`, and: ' e ', overOnes: n('sobreposição passada', 'sobreposições passadas'),
   ended: { together: 'As duas equipas fizeram-nas juntas', ended: 'Uma campanha terminou sem decisão', apart: 'Já não se cruzam: datas, lugares ou estado mudaram' }, inside: 'O que acontece durante a campanha', tagsAre: 'Etiquetas:',
   maybeSame: 'Pode já estar no calendário', crowded: (p, m, x) => `${p} tem muitas campanhas em ${m}: ${x}, contando esta.`,
-  yourDays: 'As suas datas', role: 'A sua ajuda para o calendário', askName: (name) => `Perguntar a ${name}`,
+  role: 'A sua ajuda para o calendário', askName: (name) => `Perguntar a ${name}`,
 };
 const ALL = { en, fr, pt, hi, sw, ar, es };
 const DATES = { en: 'en-GB', fr: 'fr-FR', pt: 'pt-PT', hi: 'hi-IN', sw: 'sw-KE', ar: 'ar-EG-u-nu-latn', es: 'es-ES' };
