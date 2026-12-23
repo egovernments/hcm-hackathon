@@ -224,6 +224,7 @@ Gotchas:
 | NBA metric SQL uses assumed table and column names (section 8) | `insights-engine/metrics/` |
 | Silver defaults `hierarchy_type` to `'ADMIN'` when a project has none (differs from `airflow-godeep`) | `hcm_analytics_deploy/hcm_analytics.patch` |
 | Builds fetch upstream files from GitHub; a new upstream SHA must still take the patch | `hcm_analytics_deploy/build.sh --stage-only` |
+| A shared ClickHouse rejects `max_execution_time` above its cap (300 s on the organisers' one), so silver asks for 300 s, not 900 | `CLICKHOUSE_INSERT_SETTINGS` in `hcm_analytics_deploy/hcm_analytics.patch` |
 | Superset import does not restore roles, RLS, users or map layer links; run `build_dashboard.py` | `utilities/superset-dashboards/azt_supervisor_eod/README.md` |
 
 ## 11. HCM analytics pipeline and AZT supervisor dashboard, added on `the-daily-dozen-pipeline`
