@@ -179,3 +179,4 @@
 #sps-inbox .st{flex:none;font-size:12px;color:var(--muted,#4A5578)}
 #sps-inbox .sps-tag{display:none}
 .sps-shell .arr{color:#B3401A;font-weight:600}
+#sps-tree .sps-node[hidden]{display:none!important}

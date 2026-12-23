@@ -317,7 +317,7 @@
       rows.push(row('warn', 'Version ' + pub.version + ' was confirmed before the extension.', 'Its targets no longer hold. Check the new targets and confirm the plan again.'));
     } else if (p.confirmed && pub) {
       rows.push(row('strip', 'Version ' + pub.version + ' confirmed at ' + clock(pub.at) + '.', 'The health facility supervisor now sees it. Notices kept: ' + p.sent.facility + ' to the health facility supervisor, ' + p.sent.teams + ' to the teams, ' + p.sent.read + ' read.'));
-    } else {
+    } else if (!p.last_day) {
       rows.push(row('strip', 'You prepare the plan for Day ' + next + '.', 'The health facility supervisor sees it once you confirm it. A notice then goes to that supervisor and to every team.'));
     }
     // version 0: a message the district supervisor sent during the day, outside a confirmed plan

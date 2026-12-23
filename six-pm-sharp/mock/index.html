@@ -259,7 +259,7 @@ details .log{padding:0 16px 12px}
 .ro input:disabled,.ro select:disabled{opacity:.6}
 .ro #stage .own{display:none}
 /* the last day of the campaign: there is no tomorrow to confirm a plan for */
-.sps-last #confirm,.sps-last #stage [data-confirm]{display:none}
+.sps-last #confirm,.sps-last #stage [data-confirm],.sps-last #tomorrow,.sps-last #sps-teams{display:none}
 .say{padding:16px;display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--line)}
 .vbox{border-radius:16px;box-shadow:inset 0 0 0 1px var(--line);padding:14px 16px;display:flex;flex-direction:column;gap:9px}
 .vi{display:flex;gap:10px;align-items:center;border-radius:12px;padding:9px 12px;font-size:13px;border-left:4px solid var(--brand);background:var(--brand-soft)}
@@ -334,7 +334,7 @@ details .log{padding:0 16px 12px}
         <div class="cols" id="closecols">
           <div class="panel" id="stage"></div>
           <div style="display:flex;flex-direction:column;gap:12px">
-            <div class="panel">
+            <div class="panel" id="tomorrow">
               <div class="ph"><h3 class="grow" id="planh">Tomorrow · Day 3 · targets and actions</h3><span class="pill p-info" id="planstate">Draft</span></div>
               <div class="pb" id="plan"></div>
               <div class="foot"><button class="btn pri grow" id="confirm">Confirm plan and notify teams</button></div>
