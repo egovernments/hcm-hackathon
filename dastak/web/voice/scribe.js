@@ -20,7 +20,8 @@ export function limitKeyTerms(terms) {
     }
     return kept;
 }
-export function scribeUrl(token, keyTerms) {
+/** `scores`: follow each commit with its words, a confidence each. */
+export function scribeUrl(token, keyTerms, scores = false) {
     const query = new URLSearchParams({
         model_id: MODEL_ID,
         token,
@@ -31,6 +32,8 @@ export function scribeUrl(token, keyTerms) {
         vad_silence_threshold_secs: String(VAD_SILENCE_SECS),
         keepalive_interval_ms: String(KEEPALIVE_MS),
     });
+    if (scores)
+        query.set('include_timestamps', 'true');
     for (const term of limitKeyTerms(keyTerms))
         query.append('keyterms', term);
     return `${SCRIBE_URL}?${query}`;
@@ -48,8 +51,11 @@ export function audioMessage(pcm, commit = false) {
         sample_rate: SAMPLE_RATE,
     });
 }
-/** Messages that leave the session open. */
-const HARMLESS = new Set(['commit_throttled', 'warning', 'keyterms_update_rejected']);
+/**
+ * Messages that leave the session open. `commit_throttled` is not one: a live
+ * test on 23 Dec 2026 showed the server closing the session right after it.
+ */
+const HARMLESS = new Set(['warning', 'keyterms_update_rejected']);
 export function readMessage(data) {
     let message;
     try {
@@ -66,8 +72,21 @@ export function readMessage(data) {
         return { type: 'partial', text };
     if (kind === 'committed_transcript')
         return { type: 'committed', text };
+    if (kind === 'committed_transcript_with_timestamps')
+        return { type: 'scored', text, words: scoredWords(message.words) };
     // Every error type carries `error`; new ones should be treated the same way.
     if (typeof message?.error === 'string' && !HARMLESS.has(kind))
         return { type: 'failed', reason: kind };
     return { type: 'ignore' };
+}
+/** Words only, not the spaces between them. A word without a usable score keeps none. */
+function scoredWords(words) {
+    if (!Array.isArray(words))
+        return [];
+    return words.flatMap((word) => {
+        if (word?.type !== 'word' || typeof word.text !== 'string')
+            return [];
+        const logprob = typeof word.logprob === 'number' && Number.isFinite(word.logprob) ? word.logprob : undefined;
+        return [{ text: word.text, ...(logprob === undefined ? {} : { logprob }) }];
+    });
 }

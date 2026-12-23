@@ -1,6 +1,6 @@
 /**
- * Finds commands in committed transcript text. Every command starts with
- * "dastak", so "okay", "same", "done", "new" or "cancel" alone are never one.
+ * Finds commands in transcript text. Every command starts with "dastak", so
+ * "okay", "same", "done", "new" or "cancel" alone are never one.
  */
 
 import type { Command } from './engine.js';
@@ -60,7 +60,16 @@ function length(words: Word[], from: number, phrase: string): number {
   return wanted.every((word, i) => words[from + i]?.text === word) ? wanted.length : 0;
 }
 
-function commandAt(words: Word[], from: number): { command: Command; count: number } | null {
+interface Found {
+  command: Command;
+  count: number;
+  /** Matched through a mishearing that is also ordinary English. */
+  risky: boolean;
+  /** "Dastak" with nothing after it that makes a longer command. */
+  bare: boolean;
+}
+
+function commandAt(words: Word[], from: number): Found | null {
   for (const risky of [false, true]) {
     for (const wake of risky ? RISKY_WAKE : WAKE) {
       const woke = length(words, from, wake);
@@ -77,7 +86,7 @@ function commandAt(words: Word[], from: number): { command: Command; count: numb
       const alone =
         from + count === words.length && words.slice(0, from).every((word) => FILLERS.has(word.text));
       if (risky && !alone) continue;
-      return { command, count };
+      return { command, count, risky, bare: count === woke };
     }
   }
   return null;
@@ -111,6 +120,44 @@ export function parseSegment(segment: string): Part[] {
   }
   keep(segment.length);
   return parts;
+}
+
+/**
+ * How many of the commands at the start of a partial (not yet committed)
+ * transcript are safe to act on now, in order. A command with its ending
+ * ("done", "skip") is final. A bare "Dastak" could still become "Dastak done",
+ * so it waits for two more words or for the partial to settle. A risky
+ * mishearing waits for the commit, which tells whether it was said alone.
+ */
+export function settledCommands(partial: string, settled: boolean): number {
+  const words = wordsOf(partial);
+  let ready = 0;
+  for (let i = 0; i < words.length; ) {
+    const found = commandAt(words, i);
+    if (!found) {
+      i++;
+      continue;
+    }
+    const after = words.length - (i + found.count);
+    if (found.risky || (found.bare && after < 2 && !settled)) break;
+    ready++;
+    i += found.count;
+  }
+  return ready;
+}
+
+/** The parts after the first `skip` commands, which have already been acted on. */
+export function partsAfter(parts: readonly Part[], skip: number): Part[] {
+  if (skip <= 0) return [...parts];
+  let seen = 0;
+  let from = 0;
+  parts.forEach((part, i) => {
+    if ('command' in part && seen < skip) {
+      seen++;
+      from = i + 1;
+    }
+  });
+  return seen === 0 ? [...parts] : parts.slice(from);
 }
 
 export const findCommands = (segment: string): Command[] =>

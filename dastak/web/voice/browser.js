@@ -73,7 +73,7 @@ function openSocket(url, handlers) {
     const offline = () => handlers.closed();
     window.addEventListener('offline', offline);
     socket.onmessage = (event) => handlers.message(String(event.data));
-    socket.onclose = () => handlers.closed();
+    socket.onclose = (event) => handlers.closed(event.code);
     return {
         send(data) {
             if (socket.readyState === WebSocket.OPEN)
