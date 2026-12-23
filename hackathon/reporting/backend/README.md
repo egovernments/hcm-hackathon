@@ -32,6 +32,9 @@ From the repository root: `git checkout unifyhack && git pull`, then `cd hackath
 ./run.sh test
 ruff check app tests && ruff format --check app tests
 ```
+`./run.sh` also builds the screen in `../frontend`, and `./run.sh test` lints and tests it. The first build downloads
+the Node image and packages, so it takes a few minutes.
+
 Without an API key, "Start without chat" still previews and generates the report.
 
 ## Testing the reports
@@ -58,7 +61,7 @@ Leave names, campaign numbers and real figures out of anything written in this p
 | `app/stock.py` | Stock in hand by health facility or user |
 | `app/export.py` | CSV and Excel files |
 | `app/agent.py` | Claude chat: ask, refuse or propose |
-| `app/main.py` | API |
+| `app/main.py` | API, and serves the screen built from [`../frontend`](../frontend/README.md) |
 
 ## Not done yet
 Sign-in and area permissions, background jobs, templates, summary, audit, email.

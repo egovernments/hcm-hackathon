@@ -1,0 +1,282 @@
+/* Page layout. Controls are DIGIT components; only what they do not cover is styled here. */
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--text);
+  font-family: var(--font);
+}
+h1,
+h2,
+h3 {
+  margin: 0;
+  color: var(--heading);
+  font-family: var(--font-heading);
+}
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.app-header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 1.25rem;
+  background: var(--heading);
+}
+.app-header h1 {
+  color: #fff;
+  font-size: 1.35rem;
+}
+.app-main {
+  max-width: 62rem;
+  margin: 0 auto;
+  padding: 1rem 1rem 8rem;
+}
+
+/* Shared helpers */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+/* Table */
+.data-table-scroll {
+  max-height: 26rem;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+.data-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+.data-table th,
+.data-table td {
+  padding: 0.6rem 0.9rem;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  white-space: nowrap;
+}
+.data-table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--brand-soft);
+  color: var(--heading);
+  font-weight: 700;
+}
+.data-table tbody tr:nth-child(even) {
+  background: var(--page);
+}
+.data-table tbody tr:hover {
+  background: var(--brand-soft);
+}
+.col-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.col-arrow {
+  padding: 0 0.2rem;
+  border: 0;
+  background: none;
+  color: var(--brand);
+  cursor: pointer;
+}
+.col-arrow:disabled {
+  color: var(--line);
+  cursor: default;
+}
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding-top: 0.75rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+/* Column picker */
+.column-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: 0 1rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+pre {
+  overflow-x: auto;
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--page);
+  font-size: 0.75rem;
+  white-space: pre-wrap;
+}
+
+/* Campaign */
+.campaign-panel {
+  margin-bottom: 1rem;
+}
+.campaign-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.campaign-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 1rem;
+}
+.campaign-form label,
+.campaign-form .field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-weight: 500;
+}
+.campaign-field {
+  flex: 1;
+  min-width: 16rem;
+}
+.campaign-form p {
+  width: 100%;
+  margin: 0;
+}
+.plain-input {
+  height: 2.5rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--muted);
+  border-radius: 0.25rem;
+  font: inherit;
+}
+.muted {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+/* Welcome */
+.suggestions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 0.75rem;
+  margin: 0.75rem 0;
+}
+.suggestion {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.suggestion strong {
+  color: var(--brand);
+}
+.suggestion:hover:not(:disabled) {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+.suggestion:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Conversation */
+.thread-item {
+  margin: 1rem 0;
+}
+.thread-item {
+  scroll-margin: 4.5rem 0 7rem; /* stay clear of the header and the question box */
+}
+.message {
+  padding: 0.9rem 1.1rem;
+  border-radius: var(--radius);
+}
+.message p {
+  margin: 0 0 0.5rem;
+}
+.message.user {
+  width: fit-content;
+  max-width: 80%;
+  margin-left: auto;
+  background: var(--heading);
+  color: #fff;
+}
+.message.assistant,
+.message.progress {
+  border: 1px solid var(--line);
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+.report-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.report-card p {
+  margin: 0;
+}
+.logic {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+/* Question box */
+.composer {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 5;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--line);
+  background: var(--card);
+  box-shadow: 0 -2px 8px rgb(11 75 102 / 8%);
+}
+.composer-inner {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  max-width: 62rem;
+  margin: 0 auto;
+}
+/* Let the DIGIT text box take the room left by the button. */
+.composer-inner .digit-text-input-field {
+  flex: 1;
+  width: auto;
+  max-width: none;
+  margin: 0;
+}
+.composer-inner .input-container,
+.composer-inner input {
+  width: 100%;
+  max-width: none;
+}

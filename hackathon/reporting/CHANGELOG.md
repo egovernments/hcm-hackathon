@@ -4,6 +4,15 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Added (frontend)
+- React project in `frontend/`, set up with the DIGIT UI components, lint, formatting and tests. See `frontend/README.md`.
+- One API client and hooks for the campaign and the conversation, with tests.
+- Reusable table (50 rows a page), column picker, progress bar, calculation panel and download buttons.
+- Animations for new messages, suggestions, table rows, typing and report generation; off when reduced motion is asked for.
+- On phones the column tick boxes sit two to a row, and a half-typed campaign number is no longer cleared.
+- The backend serves the built screen; the old test page is removed. Docker builds both, and `./run.sh test` also lints and tests the screen.
+- New chat screen: campaign summary, suggested questions, preview and report cards, and a fixed question box.
+
 ### Added (data)
 - Draft reporting marts in `hackathon/ddl/17`–`19`, built once per campaign: stock movements and holder totals (same rules as the stock in hand report), bednet household registration and distribution, users, work per user per day, last sync per user, and registrations per minute and per 5 m square for the anomalies report. Checked on an empty local ClickHouse with tables made from the data dictionary; not yet built on the server.
 
@@ -20,7 +29,8 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 ### Changed
 - Tests are split into one file per module, with new tests for the database client, scope and lookups.
 - List reports (children, stock transactions) are described in `report_map.yaml` and built by one engine, so a new report is a new entry in the map.
-- Code is formatted and linted with Ruff (`backend/pyproject.toml`); the page has light and dark themes.
+- Code is formatted and linted with Ruff (`backend/pyproject.toml`).
+- The screen follows DIGIT's colours and is light only; the dark theme of the test page is gone.
 - Data notes: prefer `*_entity` tables for detail reports, and link stock to a campaign through its project.
 - Moved the reporting layer from `reporting/` to `hackathon/reporting/`.
 

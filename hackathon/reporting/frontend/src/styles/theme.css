@@ -1,0 +1,16 @@
+/* DIGIT's colours and type, named once so the app's own styles stay consistent with the components. */
+:root {
+  --brand: #c84c0e;
+  --brand-soft: #fbeee8;
+  --heading: #0b4b66;
+  --text: #363636;
+  --muted: #5c6470;
+  --line: #d6d5d4;
+  --page: #f4f5f7;
+  --card: #ffffff;
+  --warn: #9e5f00;
+  --radius: 0.75rem;
+  --shadow: 0 1px 3px rgb(11 75 102 / 10%), 0 1px 2px rgb(11 75 102 / 8%);
+  --font: "Roboto", system-ui, sans-serif;
+  --font-heading: "Roboto Condensed", "Roboto", system-ui, sans-serif;
+}

@@ -1,4 +1,4 @@
-"""HTTP API and the test chat page. Stage 1: no sign-in, so run it on localhost only."""
+"""HTTP API, and the screen built from ../frontend. Stage 1: no sign-in, so run it on localhost only."""
 
 import threading
 import uuid
@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, Header, HTTPException, Response
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -17,9 +18,13 @@ from . import agent, catalog, config, export, report, scope
 from .clickhouse import ClickHouseError
 from .spec import ReportSpec
 
-STATIC = Path(__file__).parent / "static"
+STATIC = Path(__file__).parent / "static"  # filled by the Docker build
 SECURITY_HEADERS = {
-    "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+    # The DIGIT components add their own style tags and inline images; scripts stay same-origin only.
+    "Content-Security-Policy": (
+        "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; "
+        "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    ),
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
 }
@@ -27,7 +32,10 @@ SECURITY_HEADERS = {
 app = FastAPI(title="Agentic Reporting Layer", docs_url=None, redoc_url=None, openapi_url=None)
 # Refuse other host names, so a web page cannot reach this server by DNS rebinding.
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=config.ALLOWED_HOSTS)
-app.mount("/static", StaticFiles(directory=STATIC), name="static")
+# The screen's script is large; compressed it is about a third of the size.
+app.add_middleware(GZipMiddleware, minimum_size=1024)
+# The folder is absent when the tests run without a build.
+app.mount("/static", StaticFiles(directory=STATIC, check_dir=False), name="static")
 
 
 @app.middleware("http")
