@@ -104,7 +104,7 @@ export function fetchData(q: Query, urgent = false): Promise<Result> {
   const id = mine(k); let p = results.get(id);
   if (!p) {
     p = ask(k, urgent)
-      .catch(() => ({ ok: false, code: "DOWN", error: "Studio's server did not answer." }) as Refusal)
+      .catch(() => ({ ok: false, code: "DOWN", error: "The server did not answer. Try again." }) as Refusal)
       .then((v: Result) => { if (!v.ok && (v.code === "DOWN" || v.code === "BUSY")) results.delete(id); else settled.set(id, v); return v; });
     results.set(id, p);
   }
