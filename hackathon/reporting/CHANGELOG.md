@@ -4,6 +4,12 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Chat: narrowing large reports, one sheet per area
+- The chat now asks the user to narrow a large report down, with the row count.
+- The chat can put each area on its own sheet (`split_by` on a sheet of a proposal).
+- Fixed: area names and headings fell back to codes when a report had many areas, because one label query was too long for the store. The default `REPORT_LOCALIZATION_BATCH_SIZE` is now 200.
+- Fixed: an area type with no wording headed its column with the code; it now reads as words.
+
 ### Readable report headings
 - Files no longer show message codes as column headings or sheet names when a message is missing.
 

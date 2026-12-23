@@ -176,6 +176,15 @@ class ChatTests {
     }
 
     @Test
+    void aSheetCanBeSplitByAreaFromTheChat() throws Exception {
+        String session = open(national);
+        Map<String, Object> sheet = new HashMap<>(Map.of("key", "coverage", "columns", List.of(), "sort", List.of(), "split_by", "boundary"));
+        model("propose_report", coverage("sheets", List.of(sheet), "format", "XLSX"));
+        JsonNode message = say(national, session, "coverage with one sheet per area");
+        assertThat(message.at("/preview/spec/sheets/0/splitBy").asString()).isEqualTo("boundary");
+    }
+
+    @Test
     void anAreaOutsideTheScopeIsRefusedByTheServer() throws Exception {
         String session = open(district);
         model("propose_report", coverage("area_codes", List.of("N_D2"), "sheets", List.of(), "format", "CSV"));

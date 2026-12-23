@@ -371,8 +371,9 @@ public class RunExecutor {
 
     private static ReportWriter.Sheet header(ResolvedSpec spec, Unit unit, List<OutputColumn> shown, Map<String, String> labels) {
         List<ReportWriter.Column> columns = shown.stream().map(c -> {
-            String label = label(labels, c.labelCode());
-            boolean numbered = c.repeatValue() != null && !SpecResolver.BOUNDARY.equals(c.code());
+            boolean area = SpecResolver.BOUNDARY.equals(c.code());
+            String label = area ? areaHeading(labels, c.labelCode()) : label(labels, c.labelCode());
+            boolean numbered = c.repeatValue() != null && !area;
             return new ReportWriter.Column(c.code(), numbered ? label + " " + c.repeatValue() : label,
                     PreviewService.type(c.type()), c.format());
         }).toList();
@@ -394,6 +395,12 @@ public class RunExecutor {
             return label;
         }
         return code == null || !code.startsWith("HCM_REPORT_") ? code : words(code);
+    }
+
+    /** An area column is headed by its area type, which reads as words when there is no wording for it. */
+    static String areaHeading(Map<String, String> labels, String type) {
+        String label = label(labels, type);
+        return label.equals(type) ? words(type) : label;
     }
 
     private static String words(String code) {

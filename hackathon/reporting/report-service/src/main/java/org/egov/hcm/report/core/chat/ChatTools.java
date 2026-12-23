@@ -54,6 +54,7 @@ public class ChatTools {
             - Use only template codes, sheet keys, column codes, filter codes and area codes given to you. Never invent one.
             - Never state a figure. You do not have any.
             - An empty list or null means "use the default". Set only what the user asked for.
+            - For a separate sheet for each area, set that sheet's "split_by" to "boundary". Otherwise "split_by" is null.
             - Filters compare exact values only. A report cannot be limited to rows above or below a number; use UNSUPPORTED and say that sorting is possible.
             - When the user refines the report on screen, start from "currentSpec" and change only what they asked for.
             - "problems" lists why your earlier calls for this message were rejected. Correct them.
@@ -135,7 +136,8 @@ public class ChatTools {
                         properties("area_type", choice(config.boundaryTypes()), "name", text)),
                 new Tool(PROPOSE, "Show the user a preview of one report.", properties("template_code", code, "area_codes", texts,
                         "filters", filters, "sheets", list(object("key", text, "columns", texts,
-                                "sort", list(object("key", text, "dir", choice(List.of("asc", "desc")))))),
+                                "sort", list(object("key", text, "dir", choice(List.of("asc", "desc")))),
+                                "split_by", Map.of("anyOf", List.of(choice(List.of(SpecResolver.BOUNDARY)), Map.of("type", "null"))))),
                         "format", Map.of("anyOf", List.of(choice(List.of("XLSX", "CSV", "PDF")), Map.of("type", "null"))))),
                 new Tool(ANSWER, "Have the server answer a question about one number of one report.", properties("template_code", code,
                         "area_codes", texts, "filters", filters, "column", text, "ask", choice(List.of("LOWEST", "HIGHEST", "OVERALL")))),
@@ -176,6 +178,9 @@ public class ChatTools {
             }
             if (!sheet.path("sort").isEmpty()) {
                 made.put("sort", sheet.path("sort"));
+            }
+            if (sheet.path("split_by").isString()) {
+                made.put("splitBy", sheet.path("split_by").asString());
             }
             sheets.add(json.convertValue(made, SheetSpec.class));
         }
