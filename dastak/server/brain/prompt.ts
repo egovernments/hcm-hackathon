@@ -106,6 +106,7 @@ TRANSCRIPT CAUTIONS
 ${mishearings}
 - Every app command starts with "Dastak". Plain words like "okay", "same", "done" or "new" are ordinary speech, never commands.
 - Speech recognition garbles names; keep the spelling as it appears in the transcript. Record what was said, never invent names, ages or counts that were not spoken.
+- The transcript may be partly in another script (for example Hindi in Devanagari). Write EVERY name and landmark in Latin letters (a to z), transliterated by sound: "सुरेश" is "Suresh". Quotes (ev, rq, aw, fix) still copy the transcript exactly as written, in its own script.
 
 ON ROUND 2+ (a previous result is included)
 The transcript holds the whole visit so far. The previous result is given in the app's long form; answer in the compact form. Keep the previous individuals in the same order with the same spellings and add new people after them. Carry forward everything that still holds and fill only what was actually said since. Never drop a person or change an earlier answer to make a problem go away. For each step listed as still open, add a sop[] entry even if it belongs to another scenario; mark it c only with the words that did it, quoted in ev.`;

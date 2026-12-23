@@ -7,6 +7,7 @@
 import type { VisitResult } from '../../contracts';
 import type { BrainTenantConfig, SopStep } from './config';
 import type { RawIndividual, RawModelResult } from './schema';
+import { nameInOtherScript } from './latin';
 import { numberWord } from './wording';
 
 export function normWords(s: string): string {
@@ -96,7 +97,9 @@ export function mergeWithPrevious(
   const correction = correctedCount(raw, transcript);
   const before = previous?.individuals ?? [];
   const known = new Set(before.map((p) => normWords(p.name)).filter(Boolean));
-  const heard = (name: string) => known.has(normWords(name)) || nameSaid(words, name);
+  // A name the recogniser wrote in another script is matched by its sound.
+  const said = (name: string) => nameSaid(words, name) || nameInOtherScript(transcript, name);
+  const heard = (name: string) => known.has(normWords(name)) || said(name);
 
   let individuals: RawIndividual[] = raw.individuals.map((p) => ({
     ...p,
@@ -132,7 +135,7 @@ export function mergeWithPrevious(
   const delivery = raw.delivery.map((line) => ({
     ...line,
     recipientName:
-      line.recipientName && nameSaid(words, line.recipientName) ? line.recipientName : null,
+      line.recipientName && said(line.recipientName) ? line.recipientName : null,
   }));
   for (const old of previous?.delivery ?? []) {
     const index = matched.get(old.individualIndex);

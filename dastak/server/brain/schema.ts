@@ -84,7 +84,7 @@ const REFERRAL_REASONS = ['child_sick', 'child_vomiting', 'allergic_reaction'] a
 export class ParseError extends Error {
   constructor(
     message: string,
-    readonly code: 'INVALID_JSON' | 'BAD_SHAPE' | 'UNKNOWN_SCENARIO' = 'BAD_SHAPE',
+    readonly code: 'INVALID_JSON' | 'BAD_SHAPE' | 'UNKNOWN_SCENARIO' | 'NON_LATIN_NAME' = 'BAD_SHAPE',
   ) {
     super(message);
   }

@@ -15,6 +15,7 @@ import { buildSystemPrompt, buildUserContent, cachedSystem } from './prompt';
 import { buildCompactSchema, parseCompactOutput } from './compact';
 import { ParseError, type RawModelResult } from './schema';
 import { safeFallbackResult, toVisitResult } from './rules';
+import { devanagariToLatin, latinName } from './latin';
 import { analyseLogDetail } from './log';
 import { reportTiming, type CallMeter } from './timing';
 
@@ -103,7 +104,35 @@ export function validateRaw(text: string, config: BrainTenantConfig): RawModelRe
       'UNKNOWN_SCENARIO',
     );
   }
-  return raw;
+  return withLatinNames(raw);
+}
+
+/**
+ * Every name in Latin letters before anything is built from it: HCM and the
+ * earphone get the same spelling. Devanagari is transliterated; a name in
+ * another script is refused, so the model is asked again.
+ */
+function withLatinNames(raw: RawModelResult): RawModelResult {
+  const latin = (name: string): string => {
+    const written = latinName(name);
+    if (written === null) {
+      throw new ParseError('every name must be written in Latin letters (a to z), transliterated', 'NON_LATIN_NAME');
+    }
+    return written;
+  };
+  return {
+    ...raw,
+    household: {
+      ...raw.household,
+      headName: latin(raw.household.headName),
+      landmark: devanagariToLatin(raw.household.landmark),
+    },
+    individuals: raw.individuals.map((p) => ({ ...p, name: latin(p.name) })),
+    delivery: raw.delivery.map((d) => ({
+      ...d,
+      recipientName: d.recipientName === null ? null : latin(d.recipientName),
+    })),
+  };
 }
 
 export async function analyseVisitWithModel(
