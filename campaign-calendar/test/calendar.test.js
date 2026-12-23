@@ -27,6 +27,8 @@ import { openStore } from "../lib/store.js";
 import { seed, seedWorkers } from "../seed/seed.js";
 import { findWorkers, kindOf, kmBetween } from "../lib/workers.js";
 import { SheetProblem, fetchSheet, isPublic, sheetUrl } from "../lib/sheet.js";
+import { isCalendar, readEvents } from "../lib/events.js";
+import { toHtml } from "../lib/guide.js";
 
 const TODAY = "2026-12-22";
 const NOW = Date.parse(`${TODAY}T06:00:00Z`);
@@ -1404,7 +1406,7 @@ test("a district says that dates will not work; the planner answers or moves, an
   assert.match((await post(base, page, { campaign: id, reason: "school", note: "<b>Exams</b> until 20 March" })).text, /&#60;b&#62;Exams/);
   await notifier.run();
   assert.match(inbox.at(-1).subject, /the dates of School round will not work/);
-  assert.match(inbox.at(-1).text, /someone who follows \S+ says: school exams or holidays/);
+  assert.match(inbox.at(-1).text, /someone who gets alerts for \S+ says: school exams or holidays/);
   assert.doesNotMatch(inbox.at(-1).text, /officer@/);
   const list = async () => (await client()("GET", "/api/replies")).json.replies;
   const [said] = await list();
@@ -1742,6 +1744,108 @@ test("a linked sheet is read every day, and many changes at once wait for the ow
   await trust("POST", "/api/sheet", { action: "remove" });
   assert.equal(await linked(), null);
   assert.equal(mine().length, 8); // the campaigns stay
+});
+
+test("with a confirmed email, one click follows a district", async (t) => {
+  const { client, signedIn, store, inbox } = await start(t), trust = await signedIn("Child Health Trust"), district = "DEMO_SAGARA";
+  const me = async () => (await trust("GET", "/api/bootstrap")).json.org;
+  assert.equal((await trust("POST", "/api/subscriptions", { district })).status, 409); // no confirmed address yet
+  alertsFor(store, "Child Health Trust");
+  assert.deepEqual([(await me()).alertEmail, (await me()).follows], ["org@example.org", []]);
+  inbox.length = 0;
+  assert.equal((await trust("POST", "/api/subscriptions", { district })).json.email, "org@example.org");
+  assert.ok(!inbox.some((m) => /confirm/i.test(m.subject)));
+  assert.equal((await trust("POST", "/api/subscriptions", { district })).status, 200); // twice is the same as once
+  assert.deepEqual((await me()).follows, [district]);
+  assert.equal((await client()("POST", "/api/subscriptions", { district })).status, 400); // a visitor still gives an address
+  assert.equal((await client()("POST", "/api/subscriptions/stop", { district })).status, 401);
+  await trust("POST", "/api/subscriptions/stop", { district });
+  assert.deepEqual((await me()).follows, []);
+});
+
+/* ---------- an organisation's own online calendar ---------- */
+const ics = (...events) => ["BEGIN:VCALENDAR", "VERSION:2.0", ...events.flatMap((e) => ["BEGIN:VEVENT", ...Object.entries(e).map(([k, v]) => `${k}:${v}`.replace(/^(\S+?;\S+?):/, "$1:")), "BEGIN:VALARM", "DESCRIPTION:Reminder", "END:VALARM", "END:VEVENT"]), "END:VCALENDAR", ""].join("\r\n");
+const allDay = (UID, SUMMARY, from, until, more = {}) => ({ UID, SUMMARY, "DTSTART;VALUE=DATE": from, "DTEND;VALUE=DATE": until, ...more });
+
+test("events are read with the right days, and only real days count", () => {
+  const districts = [{ code: "A", name: "Bellary" }, { code: "B", name: "Bengaluru" }], read = (...events) => readEvents(ics(...events), { timeZone: "Asia/Kolkata", districts, findDistrict: (n) => districts.find((d) => d.name === n)?.code ?? null });
+  const days = (e) => { const [x] = read({ UID: "1", SUMMARY: "Polio", ...e }); return [x.start, x.end]; };
+  assert.deepEqual(days({ "DTSTART;VALUE=DATE": "20270112", "DTEND;VALUE=DATE": "20270117" }), ["2027-01-12", "2027-01-16"]); // the end is not included
+  assert.deepEqual(days({ "DTSTART;VALUE=DATE": "20270112" }), ["2027-01-12", "2027-01-12"]);
+  assert.deepEqual(days({ DTSTART: "20270112T200000Z", DTEND: "20270112T210000Z" }), ["2027-01-13", "2027-01-13"]); // already the 13th in India
+  assert.deepEqual(days({ 'DTSTART;TZID="Asia/Kolkata"': "20270112T080000", 'DTEND;TZID="Asia/Kolkata"': "20270114T000000" }), ["2027-01-12", "2027-01-13"]);
+  assert.deepEqual(days({ "DTSTART;VALUE=DATE": "20270112", DURATION: "P5D" }), ["2027-01-12", "2027-01-16"]);
+  const [x] = read(allDay("2", "Vit A round\\, north", "20270112", "20270114", { LOCATION: "Bellary\\; town hall", DESCRIPTION: "A long line that is\r\n  folded" }));
+  assert.deepEqual([x.name, x.category, x.districts, x.note, x.likely], ["Vit A round, north", "Vitamin A", ["A"], "Bellary; town hall. A long line that is folded", true]);
+  const left = read(allDay("3", "Weekly", "20270112", "20270113", { RRULE: "FREQ=WEEKLY" }), allDay("x@campaign-calendar", "Ours", "20270112", "20270114"), allDay("4", "Bad", "20271345", "20271346"), { UID: "5", SUMMARY: "Polio meeting in Bellary", DTSTART: "20270112T100000", DTEND: "20270112T110000" });
+  assert.deepEqual(left.map((e) => [e.name, e.likely]), [["Polio meeting in Bellary", false]]);
+  assert.equal(isCalendar(Buffer.from("\uFEFFBEGIN:VCALENDAR\r\n")), true);
+  assert.equal(isCalendar(Buffer.from("name,category\n")), false);
+});
+
+test("a link to a calendar page leads to the calendar itself", () => {
+  const file = "https://calendar.google.com/calendar/ical/team%40group.calendar.google.com/public/basic.ics";
+  assert.equal(sheetUrl("https://calendar.google.com/calendar/embed?src=team%40group.calendar.google.com&ctz=Asia%2FKolkata"), file);
+  assert.equal(sheetUrl(`https://calendar.google.com/calendar/u/0?cid=${Buffer.from("team@group.calendar.google.com").toString("base64url")}`), file);
+  assert.equal(sheetUrl("webcal://example.org/plan.ics"), "https://example.org/plan.ics");
+  assert.equal(sheetUrl("webcal://127.0.0.1/plan.ics"), null);
+});
+
+test("a linked calendar publishes only what its owner chose, and follows its dates", async (t) => {
+  const polio = (from = "20270801", until = "20270804", more) => allDay("p", "Polio round", from, until, more), dentist = allDay("d", "Family holiday", "20270810", "20270815");
+  let file = ics(polio(), dentist, { UID: "m", SUMMARY: "Budget meeting", DTSTART: "20270801T100000", DTEND: "20270801T110000" });
+  const { signedIn, client, store, server, notifier, inbox } = await start(t, { fetchSheet: async () => Buffer.from(file) }), trust = await signedIn("Child Health Trust"), url = "https://example.org/plan.ics";
+  const org = idOf(store, "Child Health Trust"), before = store.campaigns().filter((c) => c.orgId === org).length, mine = () => store.campaigns().filter((c) => c.orgId === org).slice(0), named = (n) => mine().find((c) => c.name === n);
+  const linked = async () => (await trust("GET", "/api/bootstrap")).json.org.sheet, nextDay = async () => { store.run("UPDATE sheets SET checked = 0"); await server.readSheets(); };
+  const look = async () => (await trust("POST", "/api/sheet", { url })).json, answer = (r, x = {}) => ({ reference: r.entry.reference, category: "Polio", districts: ["DEMO_SAGARA"], status: "planned", skip: false, ...x });
+  const seen = await look();
+  assert.equal(seen.kind, "calendar");
+  assert.deepEqual(seen.rows.map((r) => [r.entry.name, r.on]), [["Polio round", true], ["Family holiday", true], ["Budget meeting", false]]);
+  assert.equal(seen.rows[0].entry.category, "Polio");
+  assert.match(seen.rows[0].errors.join(), /district is needed/);
+  assert.equal(mine().length, before); // looking saves nothing
+
+  const [p, holiday, meeting] = seen.rows;
+  assert.equal((await trust("POST", "/api/sheet", { action: "link", url, rows: [answer(p), answer(holiday, { skip: true }), answer(meeting, { skip: true })] })).status, 200);
+  assert.equal(mine().length, before + 1);
+  assert.deepEqual([(await linked()).kind, (await linked()).state, (await linked()).waiting], ["calendar", "ok", 0]);
+  assert.doesNotMatch(JSON.stringify((await client()("GET", "/api/campaigns")).json), /holiday|Budget/i); // private events stay private
+
+  // The owner changes the type here and the dates there. Both hold. A new event waits
+  const c = named("Polio round");
+  await trust("PUT", `/api/campaigns/${c.id}`, { ...c, category: "Vitamin A", status: "confirmed" });
+  file = ics(polio("20270805", "20270808"), dentist, allDay("n", "Cholera round", "20270901", "20270904", { LOCATION: "Sagara" }));
+  alertsFor(store, "Child Health Trust"); await notifier.run(); inbox.length = 0;
+  await nextDay();
+  assert.deepEqual([named("Polio round").start, named("Polio round").end, named("Polio round").category, named("Polio round").status], ["2027-08-05", "2027-08-07", "Vitamin A", "confirmed"]);
+  assert.equal(named("Cholera round"), undefined);
+  assert.match((await linked()).note, /1 changed\. Published\. 1 event waits for your answer: Cholera round\./);
+  await notifier.run();
+  assert.ok(inbox.some((m) => /Your calendar needs a look/.test(m.subject) || /YOUR CALENDAR/.test(m.text)));
+
+  // Answering it keeps the earlier answers
+  const again = await look(), fresh = again.rows.find((r) => r.entry.name === "Cholera round");
+  assert.deepEqual(again.rows.map((r) => [r.entry.name, r.on]).sort(), [["Cholera round", true], ["Family holiday", false], ["Polio round", true]]);
+  await trust("POST", "/api/sheet", { action: "link", url, rows: [answer(fresh, { category: "Cholera vaccination" })] });
+  assert.equal(named("Cholera round").category, "Cholera vaccination");
+  assert.equal(named("Polio round").category, "Vitamin A");
+  assert.equal((await linked()).waiting, 0);
+
+  // Cancelled there is cancelled here. A deleted event is only reported
+  file = ics(polio("20270805", "20270808", { STATUS: "CANCELLED" }), dentist);
+  await nextDay();
+  assert.equal(named("Polio round").status, "cancelled");
+  assert.equal(named("Cholera round").status, "planned");
+  assert.match((await linked()).note, /No longer in the calendar: Cholera round/);
+  file = ics();
+  assert.equal((await trust("POST", "/api/sheet", { url })).status, 400);
+});
+
+test("the guide for developers is a page, with this calendar's address", async (t) => {
+  const { client } = await start(t), { text } = await client()("GET", "/connect");
+  assert.match(text, /<h2 id="send-your-campaigns">/);
+  assert.doesNotMatch(text, /localhost:8080|mcp\.js|README/);
+  assert.equal(toHtml("a **`b` b** `<c>` [d](#e) [f](g.md)"), '<p>a <strong><code>b</code> b</strong> <code>&lt;c&gt;</code> <a href="#e">d</a> f</p>');
 });
 
 /* ---------- merging two campaigns into one bar ---------- */
