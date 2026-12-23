@@ -1,0 +1,34 @@
+# Airflow 3.0.6 (the version the pipeline DAGs are written for), single container, SQLite metadata.
+# Built by build.sh: __PLACEHOLDERS__ are filled from secrets.env; the result is Dockerfile (mode 600, never commit it).
+# dags/ is a copy of ../dags/hcm_analytics made by build.sh; ddl/ holds the ClickHouse DDL that
+# pg_to_bronze.ensure_schema applies when ClickHouse is empty (PIPELINE_DDL_DIR).
+FROM apache/airflow:3.0.6-python3.12
+RUN pip install --no-cache-dir "clickhouse-connect>=0.8,<0.9" psycopg2-binary
+COPY --chown=airflow:root dags/ /opt/airflow/dags/
+COPY --chown=airflow:root ddl/ /opt/airflow/ddl/
+COPY --chown=airflow:root start.sh /opt/airflow/start.sh
+ENV AIRFLOW__CORE__LOAD_EXAMPLES=False \
+    AIRFLOW__CORE__EXECUTOR=LocalExecutor \
+    AIRFLOW__CORE__PARALLELISM=1 \
+    AIRFLOW__CORE__MAX_ACTIVE_TASKS_PER_DAG=1 \
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION=False \
+    AIRFLOW__CORE__DAG_IGNORE_FILE_SYNTAX=glob \
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_USERS=admin:admin \
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_PASSWORDS_FILE=/opt/airflow/simple_auth_passwords.json \
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL=http://localhost:8080/execution/ \
+    AIRFLOW__API__BASE_URL=__AIRFLOW_BASE_URL__ \
+    AIRFLOW__API__WORKERS=1 \
+    AIRFLOW__API__SECRET_KEY=__AIRFLOW_SECRET_KEY__ \
+    AIRFLOW__API_AUTH__JWT_SECRET=__AIRFLOW_SECRET_KEY__ \
+    AIRFLOW__DAG_PROCESSOR__REFRESH_INTERVAL=60 \
+    AIRFLOW__LOGGING__LOGGING_LEVEL=INFO \
+    AIRFLOW_ADMIN_PASSWORD=__AIRFLOW_ADMIN_PASSWORD__ \
+    AIRFLOW_CONN_CLICKHOUSE_DEFAULT=http://admin:__CH_PASSWORD__@clickhouse:8123/analytics \
+    AIRFLOW_VAR_TASK_ORCHESTRATOR_SCHEDULE=None \
+    AIRFLOW_VAR_TASK_ORCHESTRATOR_MAX_ACTIVE_TASKS=1 \
+    AIRFLOW_VAR_TASK_ORCHESTRATOR_TASK_TIMEOUT_MINUTES=300 \
+    BOUNDARY_LEVELS_FROM_CLICKHOUSE=1 \
+    EGOV_MDMS_SEARCH_PATH=/mdms-v2/v1/_search \
+    PIPELINE_DDL_DIR=/opt/airflow/ddl
+EXPOSE 8080
+CMD ["bash", "/opt/airflow/start.sh"]
