@@ -22,8 +22,9 @@ import java.util.Map;
  *   <li>Completed campaigns are not checked.</li>
  *   <li>They must share at least one area.</li>
  *   <li>They must share a day, or have at most windowDays between the end of one and the start of the other.</li>
- *   <li>Two ongoing campaigns with no shared day: nothing.</li>
- *   <li>Score = place 40 x shared / together + dates 30 x shared days / days together (no shared day: windowDays + 1
+ *   <li>Two settled campaigns (both Confirmed, or both Ongoing) with no shared day: nothing.</li>
+ *   <li>Score = place 40 x shared / areas of the smaller campaign (so a small campaign inside a big one gets all 40)
+ *       + dates 30 x shared days / days together (no shared day: windowDays + 1
  *       minus the gap, at least 1) + campaign type 30 when the types are the same, else 0. The weights are country
  *       settings.</li>
  *   <li>A flag from flagFromPct (60), "Strong match" from strongFromPct (80), else "Good match". The cut-offs are
@@ -100,6 +101,7 @@ public final class MatchEngine {
             p.put("gapDays", gapDays);
             p.put("sharedAreas", place.shared());
             p.put("areasTogether", place.together());
+            p.put("areasOfSmaller", smallerOf(place));
             p.put("areaLevel", place.level());
             return p;
         }
@@ -136,7 +138,7 @@ public final class MatchEngine {
             return null;
         }
         // 3. same area
-        if (place.shared() <= 0 || place.together() <= 0) {
+        if (place.shared() <= 0 || smallerOf(place) <= 0) {
             return null;
         }
         // 4. close in time
@@ -149,13 +151,14 @@ public final class MatchEngine {
         if (shared == 0 && gap > settings.windowDays()) {
             return null;
         }
-        // 5. both ongoing and no shared day
-        if (shared == 0 && stageA == Stage.ONGOING && stageB == Stage.ONGOING) {
+        // 5. both settled (both Confirmed, or both Ongoing) and no shared day: nothing to change
+        if (shared == 0 && stageA == stageB && (stageA == Stage.CONFIRMED || stageA == Stage.ONGOING)) {
             return null;
         }
         // 6. score
         boolean sameType = a.campaignType() != null && a.campaignType().equalsIgnoreCase(b.campaignType());
-        double placePts = (double) settings.placeWeight() * place.shared() / place.together();
+        int smaller = smallerOf(place);
+        double placePts = (double) settings.placeWeight() * place.shared() / smaller;
         int daysTogether = daysA + daysB - shared;
         double datesPts = shared > 0
                 ? (double) settings.datesWeight() * shared / daysTogether
@@ -182,7 +185,7 @@ public final class MatchEngine {
 
         String calculation = String.format(Locale.ENGLISH,
                 "Place %d x %d/%d = %s. Dates %s. Type %s. (%s+%s+%s) / 100 = %d%%.",
-                settings.placeWeight(), place.shared(), place.together(), num(placePts),
+                settings.placeWeight(), place.shared(), smaller, num(placePts),
                 shared > 0 ? settings.datesWeight() + " x " + shared + "/" + daysTogether + " = " + num(datesPts)
                         : (settings.windowDays() + 1) + " - " + gap + " = " + num(datesPts),
                 sameType ? num(typePts) + " (same type)" : "0 (different types)",
@@ -218,7 +221,7 @@ public final class MatchEngine {
                   + "or run one after the other.");
 
         switch (m.room()) {
-            case EITHER -> lines.add("Neither campaign has started yet (they start on " + DATE.format(a.firstDay())
+            case EITHER -> lines.add("Both campaigns are still being planned (they start on " + DATE.format(a.firstDay())
                     + " and " + DATE.format(b.firstDay()) + "), so either team can change. You may like to agree on "
                     + "dates and areas together. " + whereEither(a, b));
             case CAMPAIGN_A -> {
@@ -238,7 +241,8 @@ public final class MatchEngine {
             }
         }
         if (a.source() == SourceKind.HCM && b.source() == SourceKind.HCM) {
-            lines.add("Both campaigns are in HCM. HCM Console may have a template to set them up as one.");
+            lines.add("Both campaigns are in HCM. You may like to use the co-delivery template in HCM Console to set "
+                    + "them up together.");
         }
         return lines;
     }
@@ -267,14 +271,22 @@ public final class MatchEngine {
     }
 
     static Room room(Stage a, Stage b) {
-        // two campaigns that have not started can both still change (the sheet's "planned" rows)
-        if (a == Stage.CONFIRMED && b == Stage.CONFIRMED) {
+        // two planned campaigns: either team can change; two confirmed or two ongoing: a heads-up only
+        if (a == Stage.PLANNED && b == Stage.PLANNED) {
             return Room.EITHER;
         }
         if (a.settled == b.settled) {
             return Room.NEITHER;
         }
         return a.settled < b.settled ? Room.CAMPAIGN_A : Room.CAMPAIGN_B;
+    }
+
+    /**
+     * Areas of the smaller campaign, at the level they are compared at (Score parts 1): place is measured against
+     * it, so a district campaign inside a region-wide one shares all of its area.
+     */
+    static int smallerOf(Place place) {
+        return Math.min(place.areasA(), place.areasB());
     }
 
     /** Rounds of one campaign: the same owner, and either the same series or the same name. */

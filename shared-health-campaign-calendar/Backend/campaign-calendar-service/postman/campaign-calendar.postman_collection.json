@@ -439,7 +439,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"RequestInfo\": {},\n  \"CampaignDetails\": {\n    \"id\": \"manual-pm-polio-02-{{runId}}\",\n    \"campaignName\": \"Polio vaccination - Zaria (partner)\",\n    \"projectType\": \"POLIO\",\n    \"organisationName\": \"Rotary volunteers\",\n    \"startDate\": 1801872000000,\n    \"endDate\": 1802476799999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kaduna\",\n          \"Zaria\"\n        ]\n      },\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kaduna\",\n          \"Kauru\"\n        ]\n      }\n    ],\n    \"sourceSystem\": \"MANUAL\",\n    \"tags\": [\n      \"immunisation\"\n    ]\n  }\n}",
+              "raw": "{\n  \"RequestInfo\": {},\n  \"CampaignDetails\": {\n    \"id\": \"manual-pm-polio-02-{{runId}}\",\n    \"stage\": \"PLANNED\",\n    \"campaignName\": \"Polio vaccination - Zaria (partner)\",\n    \"projectType\": \"POLIO\",\n    \"organisationName\": \"Rotary volunteers\",\n    \"startDate\": 1801872000000,\n    \"endDate\": 1802476799999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kaduna\",\n          \"Zaria\"\n        ]\n      },\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kaduna\",\n          \"Kauru\"\n        ]\n      }\n    ],\n    \"sourceSystem\": \"MANUAL\",\n    \"tags\": [\n      \"immunisation\"\n    ]\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -884,7 +884,8 @@
                   "pm.test(\"every result is scored from 60 and explained\", () => pm.response.json().results.forEach(r => { pm.expect(r.matchScore).to.be.within(60, 100); pm.expect(r.strength).to.be.oneOf([\"STRONG\",\"GOOD\"]); pm.expect(r.match.calculation).to.include(\"/ 100 =\"); pm.expect(r.match.suggestion.length).to.be.above(0); pm.expect(Object.keys(r.match.messages)).to.have.length(2); }));",
                   "pm.test(\"nothing with hcm-pm-polio-nid\", () => pm.expect(pm.response.json().results.some(r => r.otherCampaign.externalId === (\"hcm-pm-polio-nid-\" + pm.collectionVariables.get(\"runId\")))).to.be.false);",
                   "pm.test(\"OVERLAP with manual-pm-polio-02 at 77% (GOOD)\", () => pm.expect(pm.response.json().results.some(r => r.otherCampaign.externalId === (\"manual-pm-polio-02-\" + pm.collectionVariables.get(\"runId\")) && r.type === \"OVERLAP\" && r.matchScore === 77 && r.strength === \"GOOD\")).to.be.true);",
-                  "pm.test(\"the gap is used for dates\", () => pm.expect(pm.response.json().results.find(r => r.otherCampaign.externalId === (\"manual-pm-polio-02-\" + pm.collectionVariables.get(\"runId\"))).gapDays).to.eql(8));"
+                  "pm.test(\"the gap is used for dates\", () => pm.expect(pm.response.json().results.find(r => r.otherCampaign.externalId === (\"manual-pm-polio-02-\" + pm.collectionVariables.get(\"runId\"))).gapDays).to.eql(8));",
+                  "pm.test(\"the partner's campaign is still being planned, so it has more room to change\", () => pm.expect(pm.response.json().results.find(r => r.otherCampaign.externalId === (\"manual-pm-polio-02-\" + pm.collectionVariables.get(\"runId\"))).match.suggestion.join(\" \")).to.include(\"is still being planned\"));"
                 ]
               }
             }
@@ -4216,7 +4217,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"RequestInfo\": {},\n  \"CampaignDetails\": {\n    \"id\": \"manual-pm-polio-02-{{runId}}\",\n    \"campaignName\": \"Polio vaccination - Zaria (partner)\",\n    \"projectType\": \"POLIO\",\n    \"organisationName\": \"Rotary volunteers\",\n    \"startDate\": 1801872000000,\n    \"endDate\": 1802476799999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kaduna\",\n          \"Zaria\"\n        ]\n      },\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kaduna\",\n          \"Kauru\"\n        ]\n      }\n    ],\n    \"sourceSystem\": \"MANUAL\",\n    \"tags\": [\n      \"immunisation\"\n    ],\n    \"status\": \"cancelled\"\n  }\n}",
+              "raw": "{\n  \"RequestInfo\": {},\n  \"CampaignDetails\": {\n    \"id\": \"manual-pm-polio-02-{{runId}}\",\n    \"stage\": \"PLANNED\",\n    \"campaignName\": \"Polio vaccination - Zaria (partner)\",\n    \"projectType\": \"POLIO\",\n    \"organisationName\": \"Rotary volunteers\",\n    \"startDate\": 1801872000000,\n    \"endDate\": 1802476799999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kaduna\",\n          \"Zaria\"\n        ]\n      },\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kaduna\",\n          \"Kauru\"\n        ]\n      }\n    ],\n    \"sourceSystem\": \"MANUAL\",\n    \"tags\": [\n      \"immunisation\"\n    ],\n    \"status\": \"cancelled\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"

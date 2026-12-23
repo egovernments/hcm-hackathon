@@ -37,6 +37,8 @@ public class MatchDetail {
     private String calculation;
     private Integer sharedAreas;
     private Integer areasTogether;
+    /** Areas of the smaller campaign: the place points are 40 x sharedAreas / areasOfSmaller. */
+    private Integer areasOfSmaller;
     /** The level the areas were compared at, e.g. District or Village. */
     private String areaLevel;
     /** True when the area list had nothing finer, so the area match is rough. */

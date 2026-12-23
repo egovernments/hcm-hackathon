@@ -2,6 +2,8 @@ package org.egov.calendar.service.notify;
 
 import lombok.RequiredArgsConstructor;
 import org.egov.calendar.config.CalendarProperties;
+import org.egov.calendar.domain.SourceKind;
+import org.egov.calendar.domain.Stage;
 import org.egov.calendar.domain.StoredCampaign;
 import org.egov.calendar.repository.CampaignRepository;
 import org.egov.calendar.repository.ClashRepository;
@@ -19,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -79,16 +82,19 @@ public class NotificationService {
      */
     public void onFlags(List<UUID> started, List<UUID> rose, List<UUID> cleared) {
         emailRepository.forget(cleared);
-        if (started.isEmpty() && rose.isEmpty()) {
+        if (started.isEmpty() && rose.isEmpty() && cleared.isEmpty()) {
             return;
         }
-        Map<UUID, ClashRecord> clashes = clashRepository.findByIds(distinct(started, rose)).stream()
+        Map<UUID, ClashRecord> clashes = clashRepository.findByIds(distinct(distinct(started, rose), cleared)).stream()
                 .collect(Collectors.toMap(ClashRecord::id, Function.identity()));
-        Map<UUID, StoredCampaign> campaigns = campaignsOf(clashes.values());
         long now = System.currentTimeMillis();
-        ownerEmails(STARTED, started.stream().map(clashes::get).filter(java.util.Objects::nonNull).toList(), campaigns, now);
-        ownerEmails(STRONG, rose.stream().map(clashes::get).filter(java.util.Objects::nonNull).toList(), campaigns, now);
-        areaEmails(started.stream().map(clashes::get).filter(java.util.Objects::nonNull).toList(), campaigns, now);
+        // owners hear about each campaign's best match only (rules, step 9): a new flag, a stronger one, or one that
+        // cleared can each change which match is best, and when the best clears the next best is sent
+        ownerEmails(STARTED, sidesOf(clashes.values()), Set.of(), now);
+        List<ClashRecord> roseFlags = rose.stream().map(clashes::get).filter(java.util.Objects::nonNull).toList();
+        ownerEmails(STRONG, sidesOf(roseFlags), Set.copyOf(rose), now);
+        List<ClashRecord> startedFlags = started.stream().map(clashes::get).filter(java.util.Objects::nonNull).toList();
+        areaEmails(startedFlags, campaignsOf(startedFlags), now);
     }
 
     /** A campaign now in the calendar (added, or published from a draft): tell people signed up for its places. */
@@ -135,35 +141,55 @@ public class NotificationService {
         if (due.isEmpty()) {
             return 0;
         }
-        return ownerEmails(REMINDER, due, campaignsOf(due), System.currentTimeMillis());
+        return ownerEmails(REMINDER, sidesOf(due), due.stream().map(ClashRecord::id).collect(Collectors.toSet()),
+                System.currentTimeMillis());
     }
 
     // ---------------------------------------------------------------------------------------------- owners
 
-    private int ownerEmails(String notice, List<ClashRecord> flags, Map<UUID, StoredCampaign> campaigns, long now) {
-        // one email per owner address, across all their campaigns (sheet: "The owner gets one email, since both
-        // belong to one account"), listing what they have not been told yet
+    /**
+     * Owner emails (rules, step 9): each campaign's owner hears about its best open match only, best being the
+     * highest score, then the other campaign still being planned, then the one that starts sooner. Other matches
+     * are not listed; one becomes the best when the best clears, and is sent then. One email per owner address,
+     * across all their campaigns.
+     *
+     * @param campaignIds campaigns whose best match may be news
+     * @param only        when not empty, a best match is sent only if it is one of these (strong or due flags)
+     */
+    private int ownerEmails(String notice, Collection<UUID> campaignIds, Set<UUID> only, long now) {
+        if (campaignIds.isEmpty()) {
+            return 0;
+        }
+        List<ClashRecord> open = clashRepository.findOpenForCampaigns(new ArrayList<>(campaignIds));
+        if (open.isEmpty()) {
+            return 0;
+        }
+        Map<UUID, StoredCampaign> campaigns = campaignsOf(open);
+        LocalDate today = LocalDate.now(zone());
         Map<String, List<OwnerItem>> byOwner = new LinkedHashMap<>();
-        for (ClashRecord f : flags) {
-            for (UUID mine : List.of(f.lowId(), f.highId())) {
-                StoredCampaign c = campaigns.get(mine);
-                if (c == null || c.getOwnerEmail() == null || c.isOwnerEmailOptout()) {
-                    continue;
-                }
-                String to = EmailTokens.normalise(c.getOwnerEmail());
-                String hash = EmailTokens.recipientHash(to);
-                if (byOwner.getOrDefault(to, List.of()).stream().anyMatch(i -> i.clash().id().equals(f.id()))) {
-                    continue; // both sides of one flag belong to this owner: one line is enough
-                }
-                if (!emailRepository.markNoticed(f.id(), hash, notice, now)) {
-                    continue;
-                }
-                if (notice.equals(STARTED) && "STRONG".equals(f.strength())) {
-                    // already strong: there is no later "now strong" email
-                    emailRepository.markNoticed(f.id(), hash, STRONG, now);
-                }
-                byOwner.computeIfAbsent(to, k -> new ArrayList<>()).add(new OwnerItem(f, mine));
+        for (UUID mine : campaignIds) {
+            StoredCampaign c = campaigns.get(mine);
+            if (c == null || c.getOwnerEmail() == null || c.isOwnerEmailOptout()) {
+                continue;
             }
+            ClashRecord f = open.stream().filter(x -> x.lowId().equals(mine) || x.highId().equals(mine))
+                    .min(bestFirst(mine, campaigns, today)).orElse(null);
+            if (f == null || (!only.isEmpty() && !only.contains(f.id()))) {
+                continue;
+            }
+            String to = EmailTokens.normalise(c.getOwnerEmail());
+            String hash = EmailTokens.recipientHash(to);
+            if (byOwner.getOrDefault(to, List.of()).stream().anyMatch(i -> i.clash().id().equals(f.id()))) {
+                continue; // both sides of one flag belong to this owner: one line is enough
+            }
+            if (!emailRepository.markNoticed(f.id(), hash, notice, now)) {
+                continue;
+            }
+            if (notice.equals(STARTED) && "STRONG".equals(f.strength())) {
+                // already strong: there is no later "now strong" email
+                emailRepository.markNoticed(f.id(), hash, STRONG, now);
+            }
+            byOwner.computeIfAbsent(to, k -> new ArrayList<>()).add(new OwnerItem(f, mine));
         }
         int written = 0;
         int max = Math.max(1, properties.getMail().getMaxFlagsPerEmail());
@@ -259,6 +285,35 @@ public class NotificationService {
     }
 
     // ---------------------------------------------------------------------------------------------- helpers
+
+    /** Best match first for one campaign: highest score, then the other one still planned, then it starts sooner. */
+    private Comparator<ClashRecord> bestFirst(UUID mine, Map<UUID, StoredCampaign> campaigns, LocalDate today) {
+        return Comparator.comparingInt((ClashRecord f) -> f.matchScore() == null ? 0 : -f.matchScore())
+                .thenComparingInt(f -> stillPlanned(campaigns.get(other(f, mine)), today) ? 0 : 1)
+                .thenComparingLong(f -> {
+                    StoredCampaign o = campaigns.get(other(f, mine));
+                    return o == null ? Long.MAX_VALUE : o.getStartDate();
+                })
+                .thenComparing(ClashRecord::id);
+    }
+
+    private boolean stillPlanned(StoredCampaign c, LocalDate today) {
+        if (c == null) {
+            return false;
+        }
+        ZoneId zone = zone();
+        Stage owner = Stage.ownerChoice(c.getOwnerStage(), SourceKind.of(c.getSourceSystem()));
+        return owner == Stage.PLANNED && MatchEngine.day(c.getStartDate(), zone).isAfter(today);
+    }
+
+    private static List<UUID> sidesOf(Collection<ClashRecord> flags) {
+        Set<UUID> out = new LinkedHashSet<>();
+        flags.forEach(f -> {
+            out.add(f.lowId());
+            out.add(f.highId());
+        });
+        return new ArrayList<>(out);
+    }
 
     private String unsubscribeLink(UUID subscriptionId) {
         return outbox.link("/v1/subscriptions/_unsubscribe?s=" + subscriptionId + "&t="
