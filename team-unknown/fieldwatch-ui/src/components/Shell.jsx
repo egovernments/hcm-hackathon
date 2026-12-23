@@ -123,6 +123,7 @@ function Header({ me, live }) {
       <nav className="fw-nav" aria-label="Main">
         <NavLink to="/" end>Flags</NavLink>
         <NavLink to="/rules">Rules</NavLink>
+        {me.level >= 3 && <NavLink to="/learned-rules">Learned rules</NavLink>}
         <NavLink to="/scoreboard">Scoreboard</NavLink>
       </nav>
       <div className="fw-header-status">

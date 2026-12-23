@@ -1,7 +1,8 @@
 import { useRef } from "react";
 import { SeverityTag, StatusTag, Loader, ErrorState, Button } from "./ui.jsx";
 import { timerFor, areaShort } from "../utils/format.js";
-import { LEVELS, OPEN_STATUSES, RULE_INFO } from "../utils/constants.js";
+import "../styles/agent.css";
+import { BECAUSE, LEVELS, OPEN_STATUSES, RULE_INFO } from "../utils/constants.js";
 
 export const VIEWS = {
   open: { label: "Open", status: OPEN_STATUSES },
@@ -30,6 +31,7 @@ export function toQuery(filters) {
     rule_id: filters.rule_id || undefined,
     area: filters.area || undefined,
     escalated: filters.escalated ? "true" : undefined,
+    sort: filters.order === "suggested" ? "suggested" : undefined,
   };
 }
 
@@ -104,6 +106,12 @@ export function FlagRow({ item, selected, onSelect, onKeyDown, now, tz }) {
             <b className="fw-num">{m.value}</b> <span className="fw-muted">· {m.limit}</span>
           </span>
         )}
+        {item.priority && item.priority !== "NORMAL" && item.because?.length > 0 && (
+          <span className="suggested">
+            {item.priority === "FIRST" ? <span className="fw-tag first">Look at first</span> : <span className="fw-muted">Can come later:</span>}
+            <span className="fw-muted">{item.because.map((b) => BECAUSE[b]).filter(Boolean).join(" · ")}</span>
+          </span>
+        )}
         <span className="meta">
           <StatusTag status={item.status} />
           <span>{item.worker_ref || "Whole area"}</span>
@@ -124,13 +132,16 @@ export function FlagRow({ item, selected, onSelect, onKeyDown, now, tz }) {
   );
 }
 
-export function FlagList({ query, selectedId, onSelect, now, tz, emptyText = "No flags match these filters." }) {
+export function FlagList({ query, selectedId, onSelect, now, tz, emptyText = "No flags match these filters.", order, onOrder }) {
   const { data, error, isLoading, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } = query;
   const listRef = useRef(null);
   if (isLoading) return <Loader label="Loading flags" />;
   if (error) return <ErrorState error={error} onRetry={refetch} />;
   const items = data.pages.flatMap((p) => p.items);
   const total = data.pages[0]?.total ?? 0;
+  // The engine offers an order only while its AI agent is connected.
+  const offered = !!data.pages[0]?.suggested_order && !!onOrder;
+  const suggested = offered && order === "suggested";
 
   // Up and down arrows move through the list and open the flag they land on.
   const onKeyDown = (e) => {
@@ -150,7 +161,7 @@ export function FlagList({ query, selectedId, onSelect, now, tz, emptyText = "No
       <div aria-live="polite">
         {total > 0 ? (
           <div className="fw-list-head">
-            <p className="fw-small fw-muted">{`${total} flag${total === 1 ? "" : "s"}, most urgent first`}</p>
+            <p className="fw-small fw-muted">{`${total} flag${total === 1 ? "" : "s"}, ${suggested ? "in the order AI suggests" : "most urgent first"}`}</p>
             {total > 1 && <span className="fw-tiny fw-muted fw-kbd-hint" aria-hidden="true">↑↓ to move</span>}
           </div>
         ) : (
@@ -160,6 +171,15 @@ export function FlagList({ query, selectedId, onSelect, now, tz, emptyText = "No
           </div>
         )}
       </div>
+      {offered && total > 1 && (
+        <div className="fw-list-order">
+          <div className="fw-segment" role="group" aria-label="Order of flags">
+            <button type="button" aria-pressed={suggested} onClick={() => onOrder("suggested")}>Suggested</button>
+            <button type="button" aria-pressed={!suggested} onClick={() => onOrder("urgent")}>By severity</button>
+          </div>
+          <span className="fw-tiny fw-muted">Overdue flags are always on top. No flag is hidden.</span>
+        </div>
+      )}
       {items.length > 0 && (
         <ul className="fw-flaglist" aria-label="Flags" ref={listRef}>
           {items.map((item) => (

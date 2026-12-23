@@ -1,0 +1,10 @@
+.fw-advice { margin-bottom: 16px; border-left: 4px solid var(--fw-header); }
+.fw-advice h2 { margin: 0; }
+.fw-advice > p { margin: 4px 0 0; }
+.fw-advice-list { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
+.fw-advice-list li { border: 1px solid var(--fw-line); border-radius: var(--fw-radius); padding: 12px; }
+.fw-advice-list h3 { margin: 0 0 6px; font-size: 16px; }
+.fw-advice-list p { margin: 0 0 8px; overflow-wrap: anywhere; }
+.fw-flagrow .suggested { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }
+.fw-tag.first { background: var(--fw-info-bg); border-color: var(--fw-seq-300); color: var(--fw-seq-650); }
+.fw-list-order { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

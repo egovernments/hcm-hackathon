@@ -42,6 +42,14 @@ export const FieldWatchService = {
   suggestions: (decision = "PENDING") => api("GET", `/api/suggestions${query({ decision })}`),
   decideSuggestion: (id, decision, note) => api("POST", `/api/suggestions/${id}/decision`, { decision, note }),
 
+  // Rules learned from a campaign
+  learning: () => api("GET", "/api/learning"),
+  learn: () => api("POST", "/api/learning/run"),
+  decideLearned: (id, body) => api("POST", `/api/learning/${id}/decision`, body),
+
+  // Advice for the start of the day
+  dayAdvice: () => api("GET", "/api/day-advice"),
+
   // Scoreboard
   metrics: () => api("GET", "/api/metrics"),
   brief: (date) => api("GET", `/api/brief${query({ date })}`),

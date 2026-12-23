@@ -23,6 +23,7 @@ export const keys = {
   suggestions: ["suggestions"],
   metrics: ["metrics"],
   brief: ["brief"],
+  dayAdvice: ["day-advice"],
 };
 
 /**
@@ -248,6 +249,17 @@ export const useCreateRuleVersion = () => useRuleChange(({ ruleId, change }) => 
 export const useDecideSuggestion = () => useRuleChange(({ id, decision, note }) => S.decideSuggestion(id, decision, note));
 export const usePreviewRule = () => useMutation({ mutationFn: ({ ruleId, params }) => S.previewRule(ruleId, params) });
 export const useDraftRule = () => useMutation({ mutationFn: (text) => S.draftRule(text) });
+
+// -------------------------------------------------------- advice for the day
+
+/** Made in the background, so ask again each minute until it is there. */
+export const useDayAdvice = () =>
+  useQuery({
+    queryKey: keys.dayAdvice,
+    queryFn: optional(S.dayAdvice),
+    staleTime: (query) => (query.state.data === null || query.state.data?.for_day ? Infinity : 0),
+    refetchInterval: (query) => (query.state.data && !query.state.data.for_day ? 60_000 : false),
+  });
 
 // ------------------------------------------------------------- scoreboard
 
