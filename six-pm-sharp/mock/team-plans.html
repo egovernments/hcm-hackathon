@@ -11,36 +11,36 @@
 :root{--ink:#1A2550;--muted:#4A5578;--line:#D3DAE6;--surface:#fff;--accent:#F58522;--ok-soft:#E3F5E6;--info-soft:#E1E8F7;--med-soft:#FEF3D9}
 *{box-sizing:border-box}
 html,body{margin:0}
-body{background:#fff;color:var(--ink);font:400 15px/1.5 "DM Sans","Segoe UI",system-ui,sans-serif;padding:28px 20px 64px}
+body{background:var(--sunk);color:var(--ink);font:var(--t-body);padding:28px 20px 64px}
 .embed body{padding:0}
 .wrap{display:flex;flex-direction:column;gap:6px}
-.when{margin:0;font-size:13.5px;color:var(--muted)}
-h1{margin:4px 0 0;font:700 27px/1.25 "DM Sans","Segoe UI",system-ui,sans-serif;letter-spacing:-.015em;max-width:28em}
-h1 em{font-style:normal;color:#C2500F}
+.when{margin:0;font:var(--t-small);color:var(--muted)}
+h1{margin:4px 0 0;font:var(--t-title);letter-spacing:-.01em;max-width:28em}
+h1 em{font-style:normal;color:var(--serious-text)}
 .sub{margin:8px 0 0;color:var(--muted);max-width:72ch}
-.strip{margin-top:14px;padding:11px 14px;border-radius:10px;background:var(--info-soft);font-size:14px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.strip{margin-top:14px;padding:10px 14px;border-radius:var(--r-field);background:var(--brand-soft);font:var(--t-small);display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .strip.warn{background:var(--med-soft)}
 .strip a{color:var(--ink);font-weight:600}
 .tplans{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;margin-top:18px}
-.tplan{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column}
+.tplan{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-panel);box-shadow:var(--shadow);padding:16px 18px;display:flex;flex-direction:column}
 .tplan header{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.tplan h2{margin:0;font-size:17px;font-weight:700}
-.tag{display:inline-block;border-radius:6px;padding:2px 8px;font-size:12.5px;font-weight:600;white-space:nowrap;background:#EEF0F5;color:var(--ink)}
-.tag.good{background:var(--ok-soft);color:#12592F}
+.tplan h2{margin:0;font:var(--t-head)}
+.tag{display:inline-block;border-radius:var(--r-pill);padding:3px 10px;font:var(--t-tiny);white-space:nowrap;background:var(--sunk);color:var(--muted)}
+.tag.good{background:var(--ok-soft);color:var(--ok-text)}
 .tag.none{background:#fff;border:1px dashed #8D95AA;color:var(--muted)}
 .tnum{display:grid;grid-template-columns:1fr 1fr 1.3fr;margin-top:12px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 .tnum div{padding:9px 10px 9px 0}
 .tnum div+div{border-left:1px solid var(--line);padding-left:12px}
-.tnum b{display:block;font-size:19px;font-weight:700;line-height:1.25;white-space:nowrap;font-variant-numeric:tabular-nums}
-.tnum div:last-child b{font-size:15px;line-height:1.6}
-.tnum span{font-size:12.5px;color:var(--muted)}
-.tnum b.over{color:#C2500F}
+.tnum b{display:block;font:var(--t-figure);white-space:nowrap;font-variant-numeric:tabular-nums}
+.tnum div:last-child b{font:700 14px/26px var(--font)}
+.tnum span{font:var(--t-small);color:var(--muted)}
+.tnum b.over{color:var(--serious-text)}
 .tplan ol{list-style:none;counter-reset:s;padding:0;margin:12px 0 0;display:grid;gap:10px;flex:1;align-content:start}
-.tplan ol li{counter-increment:s;display:grid;grid-template-columns:26px 1fr;font-size:14.5px}
+.tplan ol li{counter-increment:s;display:grid;grid-template-columns:26px 1fr;font:var(--t-body)}
 .tplan ol li::before{content:counter(s);width:20px;height:20px;border-radius:50%;background:#F6F7FA;border:1px solid var(--line);font-size:12px;font-weight:700;display:grid;place-items:center;margin-top:1px}
 .tplan ol li:first-child::before{background:var(--ink);border-color:var(--ink);color:#fff}
 .tplan ol li:first-child{font-weight:600}
-.tplan footer{margin-top:14px;padding-top:10px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted)}
+.tplan footer{margin-top:14px;padding-top:10px;border-top:1px solid var(--line);font:var(--t-small);color:var(--muted)}
 #msg{margin-top:14px;color:var(--muted)}
 @media print{#sps-rail,#sps-nav,.strip a{display:none!important}.sps-shell{display:block!important;border:0!important}.tplan{break-inside:avoid}}
 </style>
