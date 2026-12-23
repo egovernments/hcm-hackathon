@@ -93,6 +93,9 @@ export const HCM_PATHS = {
   boundaryRelationships: '/boundary-service/boundary-relationships/_search',
   boundaryHierarchy: '/boundary-service/boundary-hierarchy-definition/_search',
   mdmsSearch: '/mdms-v2/v2/_search',
+  /** Checklist answers. Context path probed live: `/health-service-request/...` is a 404 on the sandbox. */
+  serviceSearch: '/service-request/service/v1/_search',
+  serviceDefinitionSearch: '/service-request/service/definition/v1/_search',
 } as const;
 
 /**
