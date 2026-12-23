@@ -55,9 +55,9 @@ It covers the 175 measures of the report templates, for 13 choices: both campaig
 
 | Finding | Example | State in this folder |
 |---|---|---|
-| Rounded up over a limit | Household coverage 94.96% printed as 95.0%, which would be "High" | Open |
+| Rounded up over a limit | Household coverage 94.96% printed as 95.0%, which would be "High" | Fixed |
 | "No records" shown as 0 | One measure for a clinic without records | Open |
-| Rounding | 25 shares: 85% on the report page, 85.2% in the files | Open |
+| Rounding | 25 shares: 85% on the report page, 85.2% in the files | Fixed |
 | Names | "Coverage" and "Target achievement" for the same share | Open, accepted until the date in `known.json` |
 | Time of the last data | 5 of 12 PDFs named the last visit of the whole campaign instead of the report's own place | Fixed |
 

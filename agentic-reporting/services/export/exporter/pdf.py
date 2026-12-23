@@ -12,7 +12,7 @@ from reportlab.platypus.tableofcontents import TableOfContents
 
 from . import charts, columns
 from .charts import BLUE, INK, MUTED, NAVY, PALE, TONE, runs, status_tone
-from .fmt import cell, number, rich, status_cell
+from .fmt import cell, rich, status_cell, tenths
 from .model import asked, below, chart_data, chartable, footline, meta, table_of, tone, totals
 
 M = 16 * mm
@@ -142,7 +142,7 @@ def kpi(sec):
     words, t = "", None
     if ch is not None and isinstance(r[ch], (int, float)):
         v = r[ch]
-        words = f"{'▲' if v > 0 else '▼'} {number(abs(v), 'percent')} {'higher' if v > 0 else 'lower'} than {sec.get('before', 'the period before')}" if v else f"= same as {sec.get('before', 'the period before')}"
+        words = f"{'▲' if v > 0 else '▼'} {tenths(abs(v), False)}% {'higher' if v > 0 else 'lower'} than {sec.get('before', 'the period before')}" if v else f"= same as {sec.get('before', 'the period before')}"
         if v and sec["good"] in ("up", "down"):
             t = "good" if (v > 0) == (sec["good"] == "up") else "bad"
     return cell(r[i], cols[i]), cols[i]["label"], words, t

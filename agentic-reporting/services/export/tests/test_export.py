@@ -14,6 +14,7 @@ from pptx import Presentation
 from exporter import charts as chart
 from exporter import fmt, model, policy, ranges, small, superset_out
 from exporter.lens import Lens, Person
+from tests.kinds import kinds
 
 SERVICE, LENS = os.environ.get("EXPORT_URL", "http://127.0.0.1:8514"), policy.LENS
 PROJECT = policy.CATALOGUE.parents[2]
@@ -116,8 +117,7 @@ def pdf_text(b):
 
 def shown(spec, api_):
     """The figures a reader should find, written as the files write them."""
-    cat = {m["key"]: m.get("format", "number") for m in json.loads(urllib.request.urlopen(urllib.request.Request(f"{LENS}/api/campaign", headers=WHO)).read())["catalogue"]["measures"]}
-    return {fmt.number(v, cat.get(m, "number")) for a in api_.values() for m, vs in a["m"].items() for v in vs if v is not None}
+    return {fmt.number(v, kinds(LENS).get(m, "number")) for a in api_.values() for m, vs in a["m"].items() for v in vs if v is not None}
 
 
 class Formats(unittest.TestCase):
@@ -159,10 +159,10 @@ class Formats(unittest.TestCase):
             self.assertTrue(all(w.freeze_panes and w.auto_filter.ref for w in data))
             z = zipfile.ZipFile(io.BytesIO(b))
             self.assertTrue(any("/charts/chart" in n for n in z.namelist()))
-            # The sheets people work in hold the same numbers as the Data sheet.
+            # The sheets people work in hold the same numbers as the Data sheet, but a share just under a limit is held under it, or Excel would print the limit.
             for i, x in a.items():
                 if x["q"]["kind"] == "breakdown" and not x["q"].get("by") and x["m"]:
-                    main = nums(x["m"][x["q"]["measure"]])
+                    main = nums(fmt.held(v, {"key": x["q"]["measure"], "format": kinds(LENS).get(x["q"]["measure"], "number")}) for v in x["m"][x["q"]["measure"]])
                     self.assertTrue(any(near([v for v in nums(c.value for c in col[2:2 + len(x["rows"])])], main) for w in data for col in w.iter_cols()), title[i])
 
     def test_xlsx_one_sheet_per_status(self):
@@ -1424,9 +1424,9 @@ class DateRanges(unittest.TestCase):
                 self.assertIn(f"{value} {noun}" if f == "docx" else f"One {noun}: {value}", d["subtitle"] if f == "docx" else " ".join(d["under"]))
 
     def test_the_unit_comes_from_the_catalogue(self):
-        """Something counted again in every cycle says so: in its name (rounds), or after it."""
+        """Something counted again in every cycle says so: in its name (rounds), or in the note beside it."""
         k = lambda title, m: self.build({"title": "t", "campaign": "SMC 2026", "filters": self.C, "sections": [{"title": title, "show": "kpi", "query": {"kind": "value", "measure": m}}]}, "national")
-        self.assertEqual(k("Communities", "places")["sections"][0]["title"], "Communities, once per cycle")
+        s = k("Communities", "places")["sections"][0]; self.assertEqual(s["title"], "Communities"); self.assertIn("counted once per cycle", s["note"])
         d = k("Rounds worth checking", "distributors_to_check"); self.assertEqual(d["sections"][0]["title"], "Rounds worth checking"); self.assertEqual(d["sections"][0]["columns"][0]["label"], "Rounds worth checking")
 
     def test_dates_over_the_whole_campaign_are_no_dates(self):

@@ -3,7 +3,7 @@ import json, re
 from datetime import datetime, timedelta, timezone
 
 from . import answer, dashboard, fmt as words_, maps, places, policy, ranges, small, supplied
-from .fmt import at, cell, clean, day, label_value, number, one_line, parse_time, printed, status_word, time_words, upto, when
+from .fmt import at, cell, clean, day, held, label_value, number, one_line, parse_time, printed, status_word, time_words, upto, when
 from .silent import CHANGE, COMPARED, COUNTS as RECORDS, CYCLE, FEW, LOST, NONE_SENT, SILENT, few_out
 from .lastdata import last_data, of_places
 from .lens import Denied, Lens, Listing, NotAsked, Refused, Unavailable
@@ -104,7 +104,7 @@ class Words:
 
     def label(self, k):
         x = self.measures.get(k) or self.dims.get(k)
-        return one_line(x["label"], 120) + (", once per cycle" if self.per_cycle(k) else "") if x else one_line(k, 80)
+        return one_line(x["label"], 120) if x else one_line(k, 80)
 
     def noun(self, k):
         """The word for one place of this kind in this campaign: SMC 2026 has states, Bed nets 2026 has counties. Not known: place."""
@@ -631,7 +631,7 @@ def takeaway(sec, w):
             return f"Most {low(c['label'])}: {cell(g[0], cols[0])}, {number(sum(x or 0 for x in g[1:]), c['format'])}"
         if picked(q, w) or sec.get("maybe_more") or sec.get("cut") or k == "breakdown" and len(grid["rows"]) >= q.get("limit", 12):
             return ""  # a share of the rows on show is not a share of everything
-        return f"{grid['columns'][i]['label']} makes up {tot[i]/s*100:.0f}% of {low(c['label'])}{' shown' if k=='breakdown' and len(grid['rows'])>=q.get('limit',12) else ''}" if s else ""
+        return f"{grid['columns'][i]['label']} makes up {number(tot[i] / s, 'percent')} of {low(c['label'])}{' shown' if k=='breakdown' and len(grid['rows'])>=q.get('limit',12) else ''}" if s else ""
     pts = [r for r in rows if isinstance(r[vi], (int, float))]
     if not pts or any(small.hidden(r[vi]) for r in rows):  # with hidden figures, "highest" may not be true
         return ""
@@ -1015,8 +1015,8 @@ def write_out(spec, role, lens, fmt, now=None):
     area = own_area(lens, w, now_s, getattr(getattr(lens, "who", None), "role", None) or getattr(getattr(getattr(lens, "lens", None), "who", None), "role", None)) if role != "national" else None
     doc["area"] = f"{area[1]} ({w.label(area[0])}). This person sees no other area" if area else None
     for s in todo:
-        if s["query"].get("kind") == "value" and w.per_cycle(s["query"].get("measure")) and "cycle" not in s["title"].lower():
-            s["title"] += ", once per cycle"
+        if (again := [c["label"] for c in s["columns"] if c["kind"] == "measure" and w.per_cycle(c["key"])]) and "per cycle" not in s["note"].lower():  # beside the name, never in it: a measure has one name everywhere
+            s["note"] = f"{s['note']} {' and '.join(', '.join(again).rsplit(', ', 1))}: counted once per cycle, so over several cycles the same one can count more than once.".strip()
     if dates.mixed or dates.span:
         # Every part says which dates it covers, in the shared words.
         for s, sec in placed:
@@ -1242,13 +1242,14 @@ def band_of(v):
 
 def stored_as_printed(doc):
     """Partner versions: what a file stores is what it prints, so all formats agree. Done once, here, for every format: the cell behind 83.5%
-    holds 0.835, and so do charts, hidden sheets, workbooks inside Word and PowerPoint, CSV and Superset."""
+    holds 0.835, and so do charts, hidden sheets, workbooks inside Word and PowerPoint, CSV and Superset. Order, status and colour are
+    settled before, on the exact share: 94.96% stays Moderate, in the colour of Moderate, and is printed 94.9%."""
     for s in doc["sections"]:
         # One list per column, not a dict: the document goes to the drawing process as JSON, where a number as a key would turn into text.
         s["tones"] = [[band_of(r[i]) for r in s["rows"]] if c.get("format") == "percent" and c["kind"] == "measure" else None for i, c in enumerate(s["columns"])]
         for t in (s, s.get("grid")):
             if t:
-                t["rows"] = [[printed(v, c.get("format", "number")) if c["kind"] == "measure" else v for v, c in zip(r, t["columns"])] for r in t["rows"]]
+                t["rows"] = [[printed(v, c.get("format", "number"), c["key"] == "change") if c["kind"] == "measure" else v for v, c in zip(r, t["columns"])] for r in t["rows"]]
     return doc
 
 
@@ -1327,7 +1328,7 @@ def chart_data(sec, max_groups=20):
         vi = next(i for i, c in enumerate(cols) if c["key"] == sec["query"]["measure"])
         idx = [vi]
     shown = rows if sec["query"]["kind"] == "series" else rows[:max_groups]
-    return {"cats": [cell(r[0], cols[0], short=True) for r in shown], "series": [(cols[i]["label"], [None if isinstance(r[i], str) else r[i] for r in shown]) for i in idx],
+    return {"cats": [cell(r[0], cols[0], short=True) for r in shown], "series": [(cols[i]["label"], [None if isinstance(r[i], str) else held(r[i], cols[i]) for r in shown]) for i in idx],
             "words": [[r[i] if isinstance(r[i], str) else "" for r in shown] for i in idx],
             "few": [str(r[sec["band"]["col"]]).upper() == "LOW ACTIVITY" for r in shown] if (sec.get("band") or {}).get("derived") and not sec.get("grid") else [False] * len(shown),
             "tones": sec["tones"][idx[0]][:len(shown)] if not sec.get("grid") and sec.get("tones") and sec["tones"][idx[0]] else [None if isinstance(r[idx[0]], str) else band_of(r[idx[0]]) for r in shown],

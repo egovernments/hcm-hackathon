@@ -1,6 +1,6 @@
 {
- "services/export/tests/test_export.py": 2468,
- "services/export/exporter/model.py": 1434,
+ "services/export/tests/test_export.py": 2470,
+ "services/export/exporter/model.py": 1437,
  "services/share/engine.mjs": 1220,
  "platform/writer/tests/test_writer.py": 999,
  "ui/app/server/read.mjs": 975,
@@ -36,5 +36,5 @@
  "ui/app/src/lib.ts": 432,
  "platform/access/console/ui/app.js": 431,
  "platform/writer/writer/outline.py": 424,
- "services/export/exporter/xlsx_out.py": 419
+ "services/export/exporter/xlsx_out.py": 420
 }

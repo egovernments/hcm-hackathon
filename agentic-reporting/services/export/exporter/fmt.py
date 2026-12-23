@@ -2,6 +2,7 @@
 import math, re, unicodedata
 import threading
 from datetime import datetime, timezone, timedelta
+from decimal import ROUND_HALF_UP, Decimal
 from zoneinfo import ZoneInfo
 
 LONG = "January February March April May June July August September October November December".split()
@@ -159,6 +160,25 @@ def verdict(p):
     return [x for x in (p["value"], "" if p["status"] == "NO RECORDS" else status_word(p["status"]), p["text"]) if x]
 
 
+LIMITS = (70, 95, 100)  # formats.percent in app/catalogue/definitions.json
+
+
+def tenths(v, limits=True):
+    """A share as the percentage people read: one decimal, halves up. One that is under a limit never rounds up to it: 94.96% is 94.9%.
+    A difference between two shares has no limits."""
+    exact = Decimal(f"{v:.12f}") * 100
+    p = exact.quantize(Decimal("0.1"), ROUND_HALF_UP) + 0  # + 0: no "-0.0"
+    return next((Decimal(x) - Decimal("0.1") for x in LIMITS if limits and exact < x <= p), p)
+
+
+def held(v, col):
+    """The value for a cell or chart that a program rounds by itself: the exact one, unless that would show a limit the share is still under."""
+    if col.get("format") != "percent" or col.get("key") == "change" or isinstance(v, bool) or not isinstance(v, (int, float)):
+        return v
+    p = tenths(v)
+    return v if p == tenths(v, False) else float(p / 100)
+
+
 def number(v, kind="number", signed=False):
     if v is None or v == "":
         return "–"
@@ -166,7 +186,7 @@ def number(v, kind="number", signed=False):
         return v
     sign = "+" if signed and v > 0 else ""
     if kind == "percent":
-        return f"{sign}{v*100:,.1f}%"
+        return f"{sign}{tenths(v, not signed):,}%"
     if kind == "duration":
         return f"{sign}{v:,.1f}"
     if float(v).is_integer():
@@ -176,12 +196,12 @@ def number(v, kind="number", signed=False):
     return f"{sign}{v:,.1f}" if abs(v) >= 10 else f"{sign}{v:,.2f}"
 
 
-def printed(v, kind="number"):
+def printed(v, kind="number", signed=False):
     """The number that `number` prints, as a number: 0.8353607 is printed 83.5%, so 0.835."""
     if not isinstance(v, float) or not math.isfinite(v):
         return v
     if kind == "percent":
-        return round(float(f"{v * 100:.1f}") / 100, 4)
+        return float(tenths(v, not signed) / 100)
     if kind == "geo":
         return round(v, 2)  # about 1 km
     return v if v.is_integer() else float(number(v, kind).replace(",", ""))

@@ -70,13 +70,13 @@ class PartnerDocuments(unittest.TestCase):
 class Figures(unittest.TestCase):
     def test_numbers(self):
         for v, kind, want in ((149040, "number", "149,040"), (149040.0, "number", "149,040"), (0, "number", "0"), (None, "number", "–"), ("", "number", "–"), ("Under 10", "number", "Under 10"), (1234.5, "number", "1,234"), (45.67, "number", "45.7"), (4.567, "number", "4.57"),
-                              (0.8353607, "percent", "83.5%"), (0.9496, "percent", "95.0%"), (0.0, "percent", "0.0%"), (1.0, "percent", "100.0%"), (12.5, "percent", "1,250.0%"), (None, "percent", "–"), ("Too few to show", "percent", "Too few to show"), (12, "duration", "12.0"), (-0.051, "percent", "-5.1%")):
+                              (0.8353607, "percent", "83.5%"), (0.9496, "percent", "94.9%"), (0.0, "percent", "0.0%"), (1.0, "percent", "100.0%"), (12.5, "percent", "1,250.0%"), (None, "percent", "–"), ("Too few to show", "percent", "Too few to show"), (12, "duration", "12.0"), (-0.051, "percent", "-5.1%")):
             with self.subTest(v=v, kind=kind):
                 self.assertEqual(fmt.number(v, kind), want)
         self.assertEqual([fmt.number(v, "percent", True) for v in (0.051, -0.051, 0)], ["+5.1%", "-5.1%", "0.0%"])
 
     def test_the_stored_number_is_the_printed_one(self):
-        for v, kind, want in ((0.8353607732044659, "percent", 0.835), (0.9496, "percent", 0.95), (1234.5678, "number", 1235), (45.67, "number", 45.7), (4.567, "number", 4.57), (12.34, "duration", 12.3), (9.0765432, "geo", 9.08), (149040, "number", 149040), (None, "percent", None), ("Not shown", "percent", "Not shown")):
+        for v, kind, want in ((0.8353607732044659, "percent", 0.835), (0.9496, "percent", 0.949), (1234.5678, "number", 1235), (45.67, "number", 45.7), (4.567, "number", 4.57), (12.34, "duration", 12.3), (9.0765432, "geo", 9.08), (149040, "number", 149040), (None, "percent", None), ("Not shown", "percent", "Not shown")):
             self.assertEqual(fmt.printed(v, kind), want, (v, kind))
 
     def test_status_words(self):

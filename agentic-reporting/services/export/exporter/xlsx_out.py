@@ -7,7 +7,7 @@ from xlsxwriter.utility import xl_col_to_name
 
 from . import charts
 from .charts import BLUE, NAVY, PALE, SERIES, TONE, bar_fill, TONE_FILL
-from .fmt import cell, local, number, plain, status_cell, status_word, verdict
+from .fmt import cell, held, local, number, plain, status_cell, status_word, verdict
 from .model import below, chart_data, chartable, footline, meta, table_of, tone, totals
 
 NUM = {"number": "#,##0", "percent": "0.0%", "duration": "#,##0.0", "geo": "0.00000"}
@@ -111,7 +111,7 @@ def render(doc):
                 if c["kind"] == "measure":
                     if isinstance(v, (int, float)):
                         # A partner version is rounded, so its colour comes with the row; elsewhere a rule in the sheet sets it.
-                        ws.write_number(ri + 2, i + 1, v, F(num_format=fm[i], **x, **({"font_color": TONE[tones[ri]][0], "bold": True} if tones and i == main and tones[ri] else {})))
+                        ws.write_number(ri + 2, i + 1, held(v, c), F(num_format=fm[i], **x, **({"font_color": TONE[tones[ri]][0], "bold": True} if tones and i == main and tones[ri] else {})))
                     else:
                         ws.write_string(ri + 2, i + 1, "–" if v is None else str(v), F(align="right", **x))
                 elif c["kind"] == "time" and v:
@@ -273,7 +273,7 @@ def render(doc):
                 c, v = cols[i], row[i]
                 ws.write_string(r, 0, s["title"] if len(main) == 1 else f"{s['title']}: {c['label']}", F(bold=True, bottom=1, bottom_color="#DDE2E5", text_wrap=True))
                 f = F(bold=True, font_size=12, num_format=num_format(c, [v]), bottom=1, bottom_color="#DDE2E5", align="right")
-                ws.write_number(r, 1, v, f) if isinstance(v, (int, float)) else ws.write_string(r, 1, v or "–", f)
+                ws.write_number(r, 1, held(v, c), f) if isinstance(v, (int, float)) else ws.write_string(r, 1, v or "–", f)
                 g = F(num_format='▲ 0.0%;▼ 0.0%;"No change"', bottom=1, bottom_color="#DDE2E5", align="left", indent=1)
                 if i == main[0] and ch is not None and row[ch] is not None:
                     ws.write_number(r, 2, row[ch], g)
