@@ -244,7 +244,7 @@ test('2 reminders are spoken at a time, after every must-fix line', () => {
 // ---------------------------------------------------------------------------
 
 /** Five advisory steps missed at a healthy, dosed door: five reminders, nothing blocks. */
-const FIVE = ['normal.health_talk', 'normal.msg_fever', 'normal.msg_share', 'normal.msg_blister', 'normal.msg_next_visit'];
+const FIVE = ['normal.health_talk', 'normal.msg_fever', 'normal.msg_share', 'normal.msg_blister', 'normal.msg_vomiting'];
 /** A step's spoken line as a reminder starts it, to tell which step a line is. */
 const capitalised = (id: string) => {
   const line = allSteps.find((s) => s.id === id)!.spoken;
@@ -301,14 +301,14 @@ test('two reminders: no "more" line', () => {
 
 test('reminders read in a round that named nobody are not read again', async () => {
   // Nobody named yet, so the phone has no `previous` to send: only the lines read so far.
-  const FOUR = ['normal.ask_household', 'normal.health_talk', 'normal.msg_fever', 'normal.msg_next_visit'];
-  const nameless = makeRaw({ sop: missed(...FOUR), individuals: [], delivery: [], eligibility: [] });
+  const THREE = ['normal.ask_household', 'normal.health_talk', 'normal.msg_fever'];
+  const nameless = makeRaw({ sop: missed(...THREE), individuals: [], delivery: [], eligibility: [] });
   const first = run(nameless);
   assert.equal(first.individuals.length, 0);
   const heard = (first as { remindersHeard?: string[] }).remindersHeard!;
   assert.equal(heard.length, 2);
   const second = toVisitResult(nameless, makeCapture(), config, undefined, heard);
-  assert.equal(reminderLines(second).length, 2);
+  assert.equal(reminderLines(second).length, 1);
   assert.ok(reminderLines(second).every((line) => !heard.includes(line)), 'none read twice');
 
   // A "could not process" round hands the list back, so the round after it skips them too.
@@ -704,7 +704,7 @@ test('the confirm route refuses more members than names, and writes nothing', as
 // A child's outcome: absent needs the words, and no outcome blocks
 // ---------------------------------------------------------------------------
 
-const OUTCOME_LINE = "Must fix: say if Aarav was given today's dose, or why not.";
+const OUTCOME_LINE = "Must fix: say when Aarav has swallowed today's dose, or why Aarav can't take it.";
 const withLine = (line: Partial<RawModelResult['delivery'][number]>): RawModelResult => {
   const raw = makeRaw({ hcmOutcome: 'closed' });
   Object.assign(raw.delivery[0]!, line);
@@ -754,6 +754,56 @@ test('a child under five with no delivery line at all blocks, in the brain and a
   // A result that reaches confirm claiming to be clear is still refused.
   const forged = { ...result, gaps: [], allClear: true };
   assert.deepEqual(filingBlockers(forged, config), [OUTCOME_LINE]);
+});
+
+// ---------------------------------------------------------------------------
+// A sick child with no outcome: the referral must-fix, never a dose line
+// ---------------------------------------------------------------------------
+
+const REFER_LINE = 'Must fix: record the referral for Aarav, with the reason.';
+const DOSE_WORDS = /swallow|dose|take it|\bgive\b|medicine/i;
+const feverish = { individualIndex: 1, sick: null, fever: true, spaqRecently: null };
+
+test('a feverish child with nothing said gets the referral must-fix, not the dose line', () => {
+  for (const scenario of ['normal_delivery', 'health_referral']) {
+    const raw = withLine({ status: 'pending' });
+    raw.scenario = { id: scenario, confidence: 0.8 };
+    raw.eligibility = [feverish];
+    raw.sop = [];
+    const result = run(raw);
+    assert.equal(result.allClear, false, scenario);
+    assert.deepEqual(spokenOf(result), ['One thing to fix.', REFER_LINE], scenario);
+    for (const line of [...spokenOf(result), result.summarySpoken]) assert.doesNotMatch(line, DOSE_WORDS);
+  }
+});
+
+test('the referral line is said once when the SOP list already holds it open', () => {
+  const raw = withLine({ status: 'pending' });
+  raw.scenario = { id: 'health_referral', confidence: 0.9 };
+  raw.eligibility = [{ ...feverish, sick: true }];
+  raw.sop = missed('referral.record');
+  const result = run(raw);
+  assert.deepEqual(spokenOf(result).filter((l) => l.startsWith('Must fix')), [REFER_LINE]);
+  assert.ok(!spokenOf(result).includes(OUTCOME_LINE));
+});
+
+test('a well child with nothing said still gets the dose line beside a sick sibling', () => {
+  const raw = withLine({ status: 'pending' });
+  raw.individuals.push({ name: 'Riya', isHead: false, ageYears: 2, gender: 'FEMALE', relationship: 'daughter' });
+  raw.household.memberCount = 3;
+  raw.delivery.push({ ...raw.delivery[0]!, individualIndex: 2 });
+  raw.eligibility = [feverish, { individualIndex: 2, sick: false, fever: false, spaqRecently: null }];
+  raw.sop = [];
+  const lines = spokenOf(run(raw, undefined, 'Sunita Devi and our son Aarav and Riya'));
+  assert.ok(lines.includes(REFER_LINE));
+  assert.ok(lines.includes("Must fix: say when Riya has swallowed today's dose, or why Riya can't take it."));
+  assert.ok(!lines.includes(OUTCOME_LINE));
+});
+
+test('confirm asks a sick child with no delivery line for the referral, not the dose', () => {
+  const raw = makeRaw({ delivery: [], hcmOutcome: 'closed', eligibility: [feverish] });
+  const forged = { ...run(raw), gaps: [], allClear: true };
+  assert.deepEqual(filingBlockers(forged, config), [REFER_LINE]);
 });
 
 // ---------------------------------------------------------------------------
@@ -849,6 +899,47 @@ test('a dose step stays in the list when a child was dosed', () => {
   const result = run(makeRaw({ sop: missed('normal.watch_dose') }));
   assert.equal(result.sop[0]!.item, stepItem('normal.watch_dose'));
   assert.equal(sopContradictsDelivery(result, config), false);
+});
+
+// ---------------------------------------------------------------------------
+// A dose shown in the photos: delivered, and "watched" is partial
+// ---------------------------------------------------------------------------
+
+const partly = (id: string) => [{ id, status: 'partial' as const, quote: '' }];
+
+test('a dose seen handed over but not heard swallowed: delivered, with a reminder to confirm', () => {
+  const result = run(makeRaw({ sop: partly('normal.watch_dose') }));
+  assert.equal(result.allClear, true);
+  assert.equal(result.delivery[0]!.status, 'delivered');
+  assert.deepEqual(spokenOf(result), ['Reminders:', "Confirm Aarav swallowed today's dose."]);
+  assert.ok(result.gaps.every((g) => !g.blocking));
+  assert.equal(result.sop[0]!.status, 'partial');
+  assert.equal(sopContradictsDelivery(result, config), false);
+});
+
+test('the confirm-swallowed reminder is the SOP file line, and silent for a sick child', () => {
+  const step = allSteps.find((s) => s.id === 'normal.watch_dose')!;
+  assert.equal(step.partialSpoken, "confirm {child} swallowed today's dose.");
+  assert.equal(step.ifMissed, 'advisory');
+  const sick = run(
+    makeRaw({
+      sop: partly('normal.watch_dose'),
+      eligibility: [{ individualIndex: 1, sick: true, fever: false, spaqRecently: false }],
+    }),
+  );
+  assert.ok(spokenOf(sick).every((line) => !/swallowed today/.test(line)));
+});
+
+test('a partial step with no line of its own stays silent', () => {
+  const result = run(makeRaw({ sop: partly('normal.health_talk') }));
+  assert.deepEqual(spokenOf(result), []);
+});
+
+test('the prompt takes a clear handover photo and the worker asking for the dose as delivered', () => {
+  const prompt = buildSystemPrompt(config);
+  assert.match(prompt, /photos clearly show the pack[^.]*handed over[^.]*AND the worker asks for the dose/);
+  assert.match(prompt, /is p \(partial\) when a child's d rests on the photo/);
+  assert.doesNotMatch(prompt, /next visit date/i);
 });
 
 test('toVisitResult normalises products to the configured names and keeps eligibility', () => {
