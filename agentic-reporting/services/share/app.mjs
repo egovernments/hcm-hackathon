@@ -212,8 +212,8 @@ export async function makeApp(cfg = {}) {
       if (path === "/health" && req.method === "GET") return send(200, { ok: true, askedOfData: lens.asked?.() });
       if (path === "/roles" && req.method === "GET") return send(200, { signIn: signIn.mode, roles: Object.entries(P.roles()).map(([key, r]) => ({ key, label: r.label, plain: r.plain, can: r.can, people: signIn.demo && !req.headers.authorization ? P.demoMenu(key) : [] })) });
       const landing = /^\/r\/([a-z]_[a-z0-9_-]{1,130})$/i.exec(path);
-      if (landing && req.method === "GET") {
-        // Older emails point here. The report page is on another port now.
+      if (landing && req.method === "GET" && !req.headers["x-app"]) {
+        // Older emails point here. The report page is on another port now. Our apps don't use it.
         res.writeHead(302, { location: `${insideUrl}/r/${landing[1]}${url.search}`, "cache-control": "no-store" });
         return res.end();
       }

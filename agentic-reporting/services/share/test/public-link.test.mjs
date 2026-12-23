@@ -14,3 +14,12 @@ async function links(t, publicUrl) {
 }
 test("people with a real sign-in get the public address, made-up people the inside one", async (t) => { assert.deepEqual(await links(t, PUBLIC), [`${INSIDE}/r/ID`, `${PUBLIC}/r/ID`]); });
 test("without a public address everybody has the inside one, as before", async (t) => { assert.deepEqual(await links(t), [`${INSIDE}/r/ID`, `${INSIDE}/r/ID`]); });
+test("the old report address answers a browser that comes here itself, not one of our apps", async (t) => {
+  const app = await makeApp({ signIn: "both", people: async () => [], verify: async () => null, dbPath: join(mkdtempSync(join(tmpdir(), "share-old-")), "t.db"), cataloguePath: "/none", mailer: { async send() {} }, tickets: null, log: () => {} });
+  await new Promise((ok) => app.server.listen(0, "127.0.0.1", ok)); t.after(() => { app.server.close(); app.db.close(); });
+  const get = (path, headers = {}) => fetch(`http://127.0.0.1:${app.server.address().port}${path}`, { headers, redirect: "manual" });
+  const direct = await get("/r/r_12345678?v=2"); assert.equal(direct.status, 302); assert.equal(direct.headers.get("location"), `${INSIDE}/r/r_12345678?v=2`);
+  for (const path of ["/r/r_12345678", "/r/r_12345678?as=state", "/%72/r_12345678/"]) for (const who of [{}, { "x-demo-role": "state" }]) {
+    const r = await get(path, { "x-app": "v1", ...who }), text = await r.text(); assert.equal(r.status, who["x-demo-role"] ? 404 : 401, path); assert.equal(r.headers.get("location"), null); assert.doesNotMatch(text, /127\.0\.0\.1|:85\d\d/);
+  }
+});
