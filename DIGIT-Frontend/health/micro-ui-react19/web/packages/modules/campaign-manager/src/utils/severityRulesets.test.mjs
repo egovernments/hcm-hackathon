@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { I18N_KEYS } from "./i18nKeyConstants.js";
 import * as page from "./severityRulesets.js";
 
-const { applyForm, copyForCampaign, errorOf, FACTS, LIMITS, limitsOf, plansOf, SCHEMA_CODE, sentenceOf, SEVERITIES, toForm } = page;
+const { applyForm, CAUSE_CONDITIONS, copyForCampaign, errorOf, FACTS, freeSeverities, LEVEL_CONDITION, LIMITS, limitsOf, newCause, newLevel, partsOf, SCHEMA_CODE, sentenceOf, SEVERITIES, toForm } = page;
 
 const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
 const texts = read("../../severity-rulesets-i18n-en.json");
@@ -21,7 +21,8 @@ const edit = (id, change) => {
   return form;
 };
 const limit = (name, value) => (f) => ({ limits: { ...f.limits, [name]: value } });
-const action = (id, text) => (f) => ({ actions: { ...f.actions, [id]: text } });
+const action = (text) => () => ({ action: text });
+const cause = (i, part) => (f) => ({ causes: f.causes.map((c, j) => (j === i ? { ...c, ...part } : c)) });
 
 test("the schema code is the engine's", () => assert.equal(SCHEMA_CODE, read(`${ENGINE}HCM.NBA_RULES.schema.json`).code));
 
@@ -64,15 +65,6 @@ test("a sentence shows the values, leaves out a part that says nothing at 0, and
   assert.equal(sentenceOf(text, { a: "", b: "" }), "At least \u2013 refusals, and at least \u2013% of the visits.");
 });
 
-test("the checks and their facts are the engine's", () => {
-  const python = readFileSync(new URL("../../../../../../../../../recommendation-engine/engine/ruleset.py", import.meta.url), "utf8");
-  const words = (text) => [...text.matchAll(/"(\w+)"/g)].map((m) => m[1]).sort();
-  const engine = Object.fromEntries([...python.match(/^RULES = \{([\s\S]*?)^\}/m)[1].matchAll(/"(\w+)": \(\{[^}]*\},\s*\{([^}]*)\}\)/g)].map(([, id, facts]) => [id, words(facts)]));
-  assert.deepEqual(Object.fromEntries(Object.entries(FACTS).map(([id, facts]) => [id, [...facts].sort()])), engine);
-  assert.deepEqual([...page.COMMON_FACTS].sort(), words(python.match(/^COMMON = \{(.*?)\}/m)[1]));
-  assert.deepEqual([...page.TEXT_FACTS].sort(), words(python.match(/^TEXT = \{(.*?)\}/m)[1]));
-});
-
 test("only the changed rule changes, and gets a new version", () => {
   const saved = applyForm(base, edit("REFUSALS_TODAY", () => ({ severity: "high", enabled: false })));
   assert.deepEqual(byId("REFUSALS_TODAY", saved), { ...byId("REFUSALS_TODAY"), severity: "high", enabled: false, version: 2 });
@@ -88,10 +80,53 @@ test("the same number typed in another way is not a change", () => {
 
 test("the action for one cause changes without the others", () => {
   const rule = byId("NO_DELIVERIES");
-  const [standard, first, second] = plansOf(rule);
-  const saved = byId("NO_DELIVERIES", applyForm(base, edit("NO_DELIVERIES", action(second.id, "Go to {places} first."))));
-  assert.equal(saved.planOfAction, standard.plan.planOfAction);
-  assert.deepEqual(saved.plansByCause, [first.plan, { ...second.plan, planOfAction: "Go to {places} first." }]);
+  const [first, second] = rule.plansByCause;
+  const saved = byId("NO_DELIVERIES", applyForm(base, edit("NO_DELIVERIES", cause(1, { action: "Go to {places} first." }))));
+  assert.deepEqual(saved, { ...rule, version: 2, plansByCause: [first, { ...second, planOfAction: "Go to {places} first." }] });
+});
+
+test("the numbers of a cause and of a severity change alone, and are saved as numbers", () => {
+  const rule = byId("NO_DELIVERIES");
+  const [first, second] = rule.plansByCause;
+  const spare = (value) => applyForm(base, edit("NO_DELIVERIES", (f) => cause(0, { when: { ...f.causes[0].when, spare_min: value } })(f)));
+  assert.deepEqual(byId("NO_DELIVERIES", spare("15")), { ...rule, version: 2, plansByCause: [{ ...first, when: { ...first.when, spare_min: 15 } }, second] });
+  assert.equal(spare("0.0"), base);
+  const level = byId("NO_DELIVERIES", applyForm(base, edit("NO_DELIVERIES", (f) => ({ levels: [{ ...f.levels[0], when: { ...f.levels[0].when, day_min: "5" } }, ...f.levels.slice(1)] }))));
+  assert.deepEqual(level, { ...rule, version: 2, levels: [{ ...rule.levels[0], when: { ...rule.levels[0].when, day_min: 5 } }, ...rule.levels.slice(1)] });
+});
+
+test("the checks and their facts are the engine's", () => {
+  const python = readFileSync(new URL("../../../../../../../../../recommendation-engine/engine/ruleset.py", import.meta.url), "utf8");
+  const words = (text) => [...text.matchAll(/"(\w+)"/g)].map((m) => m[1]).sort();
+  const engine = Object.fromEntries([...python.match(/^RULES = \{([\s\S]*?)^\}/m)[1].matchAll(/"(\w+)": \(\{[^}]*\},\s*\{([^}]*)\}\)/g)].map(([, id, facts]) => [id, words(facts)]));
+  assert.deepEqual(Object.fromEntries(Object.entries(FACTS).map(([id, facts]) => [id, [...facts].sort()])), engine);
+  assert.deepEqual([...page.COMMON_FACTS].sort(), words(python.match(/^COMMON = \{(.*?)\}/m)[1]));
+  assert.deepEqual([...page.TEXT_FACTS].sort(), words(python.match(/^TEXT = \{(.*?)\}/m)[1]));
+});
+
+test("a rule varies what it already varies, and its severity when it varies nothing", () => {
+  const level = [{ severity: "high", when: { day_min: 1 } }];
+  assert.deepEqual(partsOf({}), { levels: true, causes: false });
+  assert.deepEqual(partsOf({ levels: level }), { levels: true, causes: false });
+  assert.deepEqual(partsOf({ plansByCause: level }), { levels: false, causes: true });
+  assert.deepEqual(partsOf({ levels: level, plansByCause: level }), { levels: true, causes: true });
+});
+
+test("a new action for a cause is saved as the engine reads it, and the last one can be deleted", () => {
+  const rule = byId("LATE_SYNC");
+  const added = { ...newCause("LATE_SYNC", []), when: { hours_min: "48", day_max: "3" }, action: "Ask {who} to sync at the office." };
+  const saved = applyForm(base, edit("LATE_SYNC", () => ({ causes: [added] })));
+  assert.deepEqual(byId("LATE_SYNC", saved).plansByCause, [{ id: "cause-1", when: { hours_min: 48, day_max: 3 }, planOfAction: added.action, effect: Number((rule.effect + 0.1).toFixed(6)), teamHours: rule.teamHours }]);
+  assert.equal(newCause("LATE_SYNC", [added]).id, "cause-2");
+  const form = toForm(saved.rules);
+  form.LATE_SYNC.causes = [];
+  assert.deepEqual(byId("LATE_SYNC", applyForm(saved, form)), { ...rule, version: rule.version + 2 });
+});
+
+test("severities are saved with the most severe first, because the engine takes the first that fits", () => {
+  const level = (severity, hours) => ({ severity, when: { hours_min: hours } });
+  const saved = byId("LATE_SYNC", applyForm(base, edit("LATE_SYNC", () => ({ levels: [level("medium", "30"), level("critical", "72")] }))));
+  assert.deepEqual(saved.levels, [{ severity: "critical", when: { hours_min: 72 } }, { severity: "medium", when: { hours_min: 30 } }]);
 });
 
 test("mistakes the engine would reject are found", () => {
@@ -99,9 +134,41 @@ test("mistakes the engine would reject are found", () => {
   for (const value of ["", " ", "0", "-1", "2.5", "abc"]) assert.equal(check("REFUSALS_TODAY", limit("min_count", value)), "INVALID_VALUE", value);
   assert.equal(check("REFUSALS_TODAY", limit("min_rate", "101")), "INVALID_VALUE");
   assert.equal(check("LATE_FIRST_DELIVERY", limit("latest_start", "25:00")), "INVALID_VALUE");
-  assert.equal(check("REFUSALS_TODAY", action("standard", "  ")), "ACTION_REQUIRED");
-  for (const text of ["Go to {spare_team}", "Go to {places", "Go to {}"]) assert.equal(check("REFUSALS_TODAY", action("standard", text)), "UNKNOWN_PLACEHOLDER", text);
-  assert.equal(check("REFUSALS_TODAY", action("standard", "Go to {places} now")), null);
+  for (const when of [{}, { given_max: "" }, { given_max: "-1" }, { given_max: "abc" }]) {
+    assert.equal(check("NO_DELIVERIES", cause(1, { when })), "INVALID_CONDITION", JSON.stringify(when));
+    assert.equal(check("NO_DELIVERIES", () => ({ levels: [{ severity: "high", when }] })), "INVALID_CONDITION", JSON.stringify(when));
+  }
+  assert.equal(check("REFUSALS_TODAY", () => ({ levels: [{ severity: "", when: { refused_min: "9" } }] })), "SEVERITY_REQUIRED");
+  assert.equal(check("REFUSALS_TODAY", action("  ")), "ACTION_REQUIRED");
+  assert.equal(check("NO_DELIVERIES", cause(1, { action: "" })), "ACTION_REQUIRED");
+  for (const text of ["Go to {spare_team}", "Go to {village}", "Go to {places", "Go to {}", "{{places}}"]) assert.equal(check("NO_DELIVERIES", action(text)), "UNKNOWN_PLACEHOLDER", text);
+  assert.equal(check("NO_DELIVERIES", action("Go to {places} with {who}")), null);
+  assert.equal(check("NO_DELIVERIES", cause(1, { action: "Ask {spare_team}." })), "UNKNOWN_PLACEHOLDER");
+  assert.equal(check("NO_DELIVERIES", cause(1, { action: "Ask {spare_team}.", when: { spare_min: "0" } })), null);
+});
+
+test("each severity is used once, and the last free one is filled in", () => {
+  const form = { severity: "low", levels: [{ severity: "critical" }, { severity: "" }] };
+  assert.deepEqual(freeSeverities(form), ["high", "medium"]);
+  const almost = { severity: "low", levels: [{ severity: "critical" }, { severity: "medium" }] };
+  assert.equal(newLevel("LATE_SYNC", almost).severity, "high");
+  assert.deepEqual(freeSeverities({ ...almost, levels: [...almost.levels, newLevel("LATE_SYNC", almost)] }), []);
+});
+
+test("a further severity has the rule's own measure, and a new action a cause, each in one direction only", () => {
+  assert.deepEqual(newLevel("LATE_SYNC", { severity: "low", levels: [] }), { severity: "", when: { hours_min: "" } });
+  assert.deepEqual(newCause("STOCK_WASTAGE", []).when, { pct_min: "" });
+  assert.deepEqual(newCause("COVERAGE_BELOW_PLAN", []).when, {});
+  assert.deepEqual(Object.keys(LEVEL_CONDITION).sort(), Object.keys(FACTS).sort());
+  const K = I18N_KEYS.SEVERITY_RULESETS;
+  Object.keys(FACTS).forEach((id) =>
+    [LEVEL_CONDITION[id], ...(CAUSE_CONDITIONS[id] || [])].forEach((key) => {
+      assert.ok([...FACTS[id], ...page.COMMON_FACTS].includes(key.replace(/_(min|max)$/, "")), `${id} ${key}`);
+      assert.equal(texts[K[`IF_${key.toUpperCase()}`]].split("{value}").length, 2, key);
+    })
+  );
+  const facts = Object.keys(K).filter((key) => key.startsWith("IF_")).map((key) => key.replace(/_(MIN|MAX)$/, ""));
+  assert.equal(new Set(facts).size, facts.length);
 });
 
 test("a campaign's copy is the one autofill makes", () => {
@@ -119,7 +186,7 @@ test("a campaign's copy is the one autofill makes", () => {
 test("every text of the screen and its card has a key and an English text", () => {
   const K = I18N_KEYS.SEVERITY_RULESETS;
   const names = [...SEVERITIES, ...Object.keys(LIMITS)].map((name) => name.toUpperCase());
-  [...names, "INVALID_VALUE", "ACTION_REQUIRED", "UNKNOWN_PLACEHOLDER"].forEach((name) => assert.ok(K[name], `no key ${name}`));
+  [...names, "SEVERITY_REQUIRED", "INVALID_VALUE", "INVALID_CONDITION", "ACTION_REQUIRED", "UNKNOWN_PLACEHOLDER"].forEach((name) => assert.ok(K[name], `no key ${name}`));
   Object.keys(FACTS).forEach((id) => assert.ok(K[`WHEN_${id}`], `no key WHEN_${id}`));
   const card = Object.keys(I18N_KEYS.CAMPAIGN_CREATE).filter((k) => k.startsWith("HCM_SEVERITY_RULESETS_"));
   assert.deepEqual(Object.keys(texts).sort(), [...Object.values(K), ...card].sort());
