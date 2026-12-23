@@ -9,28 +9,21 @@ The engine (health-campaign-services/insights-engine/engine/run.py) takes its st
   insights_run_rule   one row per rule of a run: OK, DISABLED, BLOCKED or FAILED and why, and the rule as used;
                       the next run reads it to catch a rule changed without a new version (nba_reads)
   insights_run_finish one row when the run is finished: the readiness log, and the mark that the day is saved
-egov-persister inserts them (persister/supervisor-nba-recommendation-persister.yml). Insert-only: no UPDATE, no DELETE.
-
-One Kafka topic, every message of a run keyed by its run_id, so Kafka keeps them in order:
-  card messages   up to CHUNK cards each
-  last message    the run log. insights_run_finish is written last, so a day counts as saved only when its cards are in.
+The DAG inserts them itself, straight into Postgres, all in one transaction: a run is saved whole or not at all, so a
+day counts as saved only when its cards are in. Insert-only: no UPDATE, no DELETE.
+The earlier way, through Kafka and egov-persister, is kept as comments at the end of this file.
 Card ids are fixed by campaign, day, facility, rule and version, so a second run of the same day adds nothing:
 the first finished run of a day is the one kept.
 """
 from __future__ import annotations
 
 import json
-import os
 import uuid
 from datetime import UTC, datetime
 
-TOPIC = "nba-recommendation"
-CHUNK = 200                      # cards per message: a card holds one facility's carrés, so this stays under 1 MB
-PRODUCER = {"acks": "all", "enable.idempotence": True, "compression.type": "lz4", "message.timeout.ms": 30000}
 NS = uuid.UUID("2b6f0d1e-4c3a-5e8f-9a1b-7c6d5e4f3a2b")
 SEVERITY = ("critical", "high", "medium", "low")
 LEVELS = ("level_two_code", "level_three_code", "level_four_code", "level_five_code")   # state, LGA, ward, facility
-LOG = ("insightsRuns", "insightsRunRules", "insightsRunFinish")   # the run log: in the last message only
 CHILDREN_RULES = {"R03", "R04", "R08"}   # rules whose value is a number of children (refusals, missed children)
 
 
@@ -63,19 +56,39 @@ def number(text) -> float:
         return 0
 
 
-class KafkaStore:
-    def __init__(self, run_id: str, reads, campaign_type: str, bootstrap: str | None = None):
-        """reads: the earlier days' answers (supervisor_next_best_action.nba_reads)."""
-        from confluent_kafka import Producer
+def insert_sql(table: str, row: dict) -> str:
+    """Names come from this file's own rows, never from data; every value is a bound parameter."""
+    return (f"INSERT INTO {table} ({', '.join(row)}) VALUES ({', '.join(f'%({k})s' for k in row)}) "
+            "ON CONFLICT DO NOTHING")
 
-        self.run_id, self.reads, self.campaign_type = run_id, reads, campaign_type
+
+def bound(row: dict) -> dict:
+    """The row as query values: a dict or list goes in as JSON text, which Postgres reads into its jsonb column."""
+    return {k: json.dumps(v, ensure_ascii=False, default=str) if isinstance(v, (dict, list)) else v for k, v in row.items()}
+
+
+def connection(env) -> dict:
+    """How to reach Postgres, as arguments of psycopg.connect: INSIGHTS_DATABASE_URL if it is set, else the separate
+    INSIGHTS_DB_* settings, where a password needs no encoding."""
+    if env.get("INSIGHTS_DATABASE_URL"):
+        return {"conninfo": env["INSIGHTS_DATABASE_URL"]}
+    names = {"host": "INSIGHTS_DB_HOST", "dbname": "INSIGHTS_DB_NAME", "user": "INSIGHTS_DB_USER", "password": "INSIGHTS_DB_PASSWORD"}
+    missing = [name for name in names.values() if not env.get(name)]
+    if missing:
+        raise ValueError(f"settings missing: {', '.join(missing)}")
+    return {**{k: env[name] for k, name in names.items()}, "port": env.get("INSIGHTS_DB_PORT") or "5432"}
+
+
+class DbStore:
+    def __init__(self, run_id: str, reads, campaign_type: str, db: dict):
+        """reads: the earlier days' answers (supervisor_next_best_action.nba_reads). db: see connection()."""
+        self.run_id, self.reads, self.campaign_type, self.db = run_id, reads, campaign_type, db
         self.campaign = None
         self.started_at = None
         self.final = None                          # (status, error, placement) from the engine
         self.fired = {}                            # (facility, rule_id, cleared) -> (rule, [checks])
         self.rule_rows = []                        # every rule of the run with its status: insights_run_rule
-        self.sent, self.cards, self.checks, self.failed = 0, 0, 0, []
-        self.producer = Producer({"bootstrap.servers": bootstrap or os.environ["KAFKA_BOOTSTRAP"], **PRODUCER})
+        self.checks = 0
 
     # ---- called by engine.run.run ------------------------------------------------------------
     def start(self, c):
@@ -92,7 +105,9 @@ class KafkaStore:
         return self.reads.changed_without_new_version(c, rule)
 
     def save_rule(self, run_id, c, rule, status, message=None, found=()):
-        self.rule_rows.append({"run_id": run_id, "rule_id": str(rule.get("ruleId")), "rule_version": rule.get("version"),
+        version = rule.get("version")              # not a number in a rule with a mistake: that must not stop the save
+        self.rule_rows.append({"run_id": run_id, "rule_id": str(rule.get("ruleId")),
+                               "rule_version": version if isinstance(version, int) else None,
                                "status": status, "message": message or "", "rule": rule})
         self.checks += len(found)
         for f in found:
@@ -101,8 +116,8 @@ class KafkaStore:
                 self.fired.setdefault(key, (rule, []))[1].append(f)
 
     # ---- called by the DAG -------------------------------------------------------------------
-    def publish(self) -> dict:
-        """Sends the cards, then the run log last. Call after engine.run.run."""
+    def save(self) -> dict:
+        """Inserts the cards and the run log. Call after engine.run.run."""
         cards = [self._card(rule, rows) for (rule, rows) in (self.fired[k] for k in sorted(self.fired))]
         by_facility = {}
         for card in cards:
@@ -112,18 +127,18 @@ class KafkaStore:
                                                -k["days_in_a_row"], -len(k["evidence"]["checks"]), k["rule_id"]))
             for n, card in enumerate(facility_cards, 1):
                 card["rank"] = n
-        for start in range(0, len(cards), CHUNK):
-            self._send({"recommendations": cards[start:start + CHUNK], **{k: [] for k in LOG}})
-        self._send({"recommendations": [], **self._log()})
-        self.cards = sum(not k["cleared"] for k in cards)
-        self.flush()
-        return {"cards": self.cards, "cleared": len(cards) - self.cards, "checks": self.checks, "messages": self.sent}
+        self._insert({"recommendation": cards, **self._log()})
+        fired = sum(not k["cleared"] for k in cards)
+        return {"cards": fired, "cleared": len(cards) - fired, "checks": self.checks}
 
-    def flush(self) -> int:
-        left = self.producer.flush(60)
-        if self.failed or left:
-            raise RuntimeError(f"Kafka: {len(self.failed) + left} of {self.sent} messages not saved {self.failed[:1]}")
-        return self.sent
+    def _insert(self, tables: dict) -> None:
+        """One transaction: committed when the block ends, rolled back when anything in it fails."""
+        import psycopg
+
+        with psycopg.connect(**self.db, connect_timeout=10) as db, db.cursor() as cur:
+            for table, rows in tables.items():
+                if rows:
+                    cur.executemany(insert_sql(table, rows[0]), [bound(r) for r in rows])
 
     # ---- rows --------------------------------------------------------------------------------
     def _card(self, rule, rows):
@@ -158,17 +173,48 @@ class KafkaStore:
         }
 
     def _log(self):
-        """Our run log: insights_run first, as insights_run_rule points to it; the persister writes them in this order."""
+        """Our run log, by table, in the order they are inserted: insights_run first, as insights_run_rule points to it."""
         c, f = self.campaign, self.final
-        return {"insightsRuns": [{"run_id": self.run_id, "tenant_id": c.tenant, "campaign_number": c.number,
+        return {"insights_run": [{"run_id": self.run_id, "tenant_id": c.tenant, "campaign_number": c.number,
                                   "campaign_day": c.campaign_day, "started_at": self.started_at,
                                   "meeting_at": c.meeting_at.isoformat(), "status": f["status"]}],
-                "insightsRunRules": self.rule_rows,
-                "insightsRunFinish": [{"run_id": self.run_id, "finished_at": f["finished_at"], "status": f["status"],
+                "insights_run_rule": self.rule_rows,
+                "insights_run_finish": [{"run_id": self.run_id, "finished_at": f["finished_at"], "status": f["status"],
                                        "error": f["error"], "placement": f["placement"]}]}
 
-    def _send(self, msg):
-        self.producer.produce(TOPIC, json.dumps(msg, ensure_ascii=False, default=str).encode(), self.run_id.encode(),
-                              on_delivery=lambda err, m: err and self.failed.append(str(err)))
-        self.producer.poll(0)
-        self.sent += 1
+
+# ---- not used now: the same rows through Kafka and egov-persister ---------------------------------
+# Why Kafka is not used: on the hackathon server we cannot access the core services (Kafka, egov-persister) to add our
+# topic and mapping, so the DAG writes to Postgres itself. Writing directly also helps here:
+#   - This DAG is the only writer of these tables and sends a few cards per campaign and day, so a queue adds nothing.
+#   - Cards and run log are saved in one transaction: whole or not at all. Through Kafka they were separate messages.
+#   - A failed save fails the task at once. Through Kafka the task was green even if egov-persister could not save.
+#   - Two services less to deploy and run: Kafka and egov-persister.
+# When it is worth going back: other services need these cards as events, or Postgres may only be written by egov-persister.
+# To use it again: uncomment this block, call publish_rows(self.run_id, {"recommendation": cards, **self._log()}, bootstrap)
+# in DbStore.save instead of self._insert(...), set KAFKA_BOOTSTRAP, and register
+# persister/supervisor-nba-recommendation-persister.yml with egov-persister (it inserts into the same tables).
+#
+# TOPIC = "nba-recommendation"
+# CHUNK = 200                      # cards per message: a card holds one facility's carrés, so this stays under 1 MB
+# PRODUCER = {"acks": "all", "enable.idempotence": True, "compression.type": "lz4", "message.timeout.ms": 30000}
+# LOG = {"insightsRuns": "insights_run", "insightsRunRules": "insights_run_rule", "insightsRunFinish": "insights_run_finish"}
+#
+#
+# def publish_rows(run_id: str, tables: dict, bootstrap: str) -> int:
+#     """Card messages of up to CHUNK cards, then the run log in the last message, so a day counts as saved only when its
+#     cards are in. Every message is keyed by run_id, so Kafka keeps them in order. Returns the number of messages."""
+#     from confluent_kafka import Producer
+#
+#     failed, cards = [], tables["recommendation"]
+#     producer = Producer({"bootstrap.servers": bootstrap, **PRODUCER})
+#     messages = [{"recommendations": cards[n:n + CHUNK], **{k: [] for k in LOG}} for n in range(0, len(cards), CHUNK)]
+#     messages.append({"recommendations": [], **{k: tables[table] for k, table in LOG.items()}})
+#     for msg in messages:
+#         producer.produce(TOPIC, json.dumps(msg, ensure_ascii=False, default=str).encode(), run_id.encode(),
+#                          on_delivery=lambda err, m: err and failed.append(str(err)))
+#         producer.poll(0)
+#     left = producer.flush(60)
+#     if failed or left:
+#         raise RuntimeError(f"Kafka: {len(failed) + left} of {len(messages)} messages not saved {failed[:1]}")
+#     return len(messages)

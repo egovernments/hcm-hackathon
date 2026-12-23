@@ -6,9 +6,9 @@
   Rules: MDMS schema HCM-INSIGHTS.Ruleset, one record per campaign, else the DEFAULT record.
   sqlgen.py turns each rule into a ClickHouse query.
 - Results: one card per facility and rule in our table recommendation (same columns as the recommendation engine's
-  card table), and our run log in insights_run, insights_run_rule and insights_run_finish, sent last. All in our own
-  tables (insights-engine/schema.sql). All through Kafka (topic nba-recommendation) and
-  egov-persister (persister/supervisor-nba-recommendation-persister.yml). Insert-only. Card ids are fixed per campaign,
+  card table), and our run log in insights_run, insights_run_rule and insights_run_finish. All in our own tables
+  (insights-engine/schema.sql), inserted by run_engine straight into Postgres in one transaction
+  (supervisor_next_best_action/db_store.py, which keeps the earlier Kafka way as comments). Insert-only. Card ids are fixed per campaign,
   day, facility, rule and version: the first finished run of a day is the one kept, and a saved day is not run again.
 - Campaigns: one JSON file per campaign in supervisor_next_best_action/campaigns/ (the engine's campaign file plus
   campaignType, e.g. AZT).
@@ -20,8 +20,8 @@
 - Manual run: trigger with conf {"campaign_number": "CMP-...", "day": "2026-12-22"}: no meeting-time window.
 
 Settings (env, see supervisor_next_best_action/.env.example): MDMS_SEARCH_URL, CLICKHOUSE_URL, CLICKHOUSE_USER,
-CLICKHOUSE_PASSWORD, CLICKHOUSE_DATABASE, KAFKA_BOOTSTRAP, INSIGHTS_DATABASE_URL (read only, tables recommendation
-and insights_run*: saved days, yesterday's cards, the rules of earlier runs; to be replaced by a search API); optional NBA_DEFAULT_TIMEZONE.
+CLICKHOUSE_PASSWORD, CLICKHOUSE_DATABASE; Postgres (reads and inserts, tables recommendation and insights_run*):
+INSIGHTS_DB_HOST, INSIGHTS_DB_PORT, INSIGHTS_DB_NAME, INSIGHTS_DB_USER, INSIGHTS_DB_PASSWORD, or one INSIGHTS_DATABASE_URL; optional NBA_DEFAULT_TIMEZONE.
 The engine folder is deployed at /opt/airflow/insights-engine.
 Pool ch_analytics (made once): the team may run 4 ClickHouse queries at a time; the engine runs one at a time.
 """
@@ -49,18 +49,20 @@ SCHEDULE = "0 * * * *"            # every hour, UTC: each campaign is picked by 
 LEAD_MINUTES = 120                # run each campaign in the two hours before its own meetingTime
 
 
-def _setting(name: str) -> str:
-    """A required setting, with a clear error when it is missing."""
-    value = os.environ.get(name)
-    if not value:
-        raise AirflowFailException(f"setting {name} is missing")
-    return value
+def _database() -> dict:
+    """The Postgres to read from and insert into, with a clear error when a setting is missing."""
+    from supervisor_next_best_action.db_store import connection
+
+    try:
+        return connection(os.environ)
+    except ValueError as exc:
+        raise AirflowFailException(str(exc)) from exc
 
 
 def _reads():
     from supervisor_next_best_action.nba_reads import NbaReads
 
-    return NbaReads(_setting("INSIGHTS_DATABASE_URL"))
+    return NbaReads(_database())
 
 
 def _engine():
@@ -146,26 +148,26 @@ def supervisor_next_best_action_daily():
 
     @task(pool="ch_analytics", retries=0)
     def run_engine(c: dict) -> dict:
-        """The engine's daily run: one ClickHouse query per rule; the cards go to Kafka, the run log last."""
+        """The engine's daily run: one ClickHouse query per rule; the cards and the run log go into Postgres together."""
         _engine()
         from engine import clickhouse, ruleset
         from engine.run import run
         from supervisor_next_best_action.clickhouse_retry import retrying
-        from supervisor_next_best_action.kafka_store import KafkaStore
+        from supervisor_next_best_action.db_store import DbStore
 
         campaign = _campaign(c)
         run_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"{get_current_context()['run_id']}|{c['campaign_number']}|{c['day']}"))
         reads = _reads()
         try:
-            store = KafkaStore(run_id, reads, campaign.data["campaignType"], _setting("KAFKA_BOOTSTRAP"))
+            store = DbStore(run_id, reads, campaign.data["campaignType"], _database())
             status = run(campaign, lambda: ruleset.from_mdms(campaign.tenant, campaign.number), retrying(clickhouse.query), store)
         finally:
             reads.close()
-        sent = store.publish()          # a failed run is sent too: its rule rows say why, for the readiness log
+        saved = store.save()            # a failed run is saved too: its rule rows say why, for the readiness log
         if status == "FAILED":
             raise AirflowFailException(f"{campaign.number} {c['day']}: every rule failed; see insights_run_rule")
-        print(f"run {run_id}: {status}, {sent['cards']} cards from {sent['checks']} checks in {sent['messages']} Kafka messages")
-        return {**c, "run_id": run_id, **sent, **store.final}
+        print(f"run {run_id}: {status}, {saved['cards']} cards from {saved['checks']} checks saved")
+        return {**c, "run_id": run_id, **saved, **store.final}
 
     @task(trigger_rule="all_done")
     def run_summary(found, done) -> None:

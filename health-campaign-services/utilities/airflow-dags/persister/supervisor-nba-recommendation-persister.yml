@@ -1,8 +1,10 @@
+# NOT USED NOW: the DAG inserts into Postgres itself (dags/supervisor_next_best_action/db_store.py). Kept for the Kafka way,
+# whose code is commented at the end of that file.
 # egov-persister mapping: the insights DAG's cards (recommendation) and its run log (insights_run, insights_run_rule,
 # insights_run_finish). Tables: health-campaign-services/insights-engine/schema.sql.
 # Insert-only: no UPDATE and no DELETE.
 #
-# Topic nba-recommendation (dags/supervisor_next_best_action/kafka_store.py), every message of a run keyed by its run_id:
+# Topic nba-recommendation (dags/supervisor_next_best_action/db_store.py), every message of a run keyed by its run_id:
 #   {"recommendations": [...], "insightsRuns": [...], "insightsRunRules": [...], "insightsRunFinish": [...]}
 #   Card messages carry only recommendations; the run's last message carries the run log, in table order
 #   (insights_run_rule points to insights_run). insights_run_finish comes last, so it means the day's cards are in.
