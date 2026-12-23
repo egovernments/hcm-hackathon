@@ -5,7 +5,7 @@
 | Rule | How it is enforced |
 |---|---|
 | No secrets in the repo | `.env` is gitignored; `.env.example` holds placeholders and the local Docker database only. CI runs a gitleaks secret scan. |
-| Secrets never printed | `ANTHROPIC_API_KEY`, `MP_DATABASE_URL` and `MP_TEST_DATABASE_URL` are `SecretStr`: they show as `**********` in logs and reprs (tested). Startup errors name the host and port, never the password. |
+| Secrets never printed | `ANTHROPIC_API_KEY`, `MP_HCM_AUTH_TOKEN`, `MP_DATABASE_URL` and `MP_TEST_DATABASE_URL` are `SecretStr`: they show as `**********` in logs and reprs (tested). Startup errors name the host and port, never the password. |
 | No data about people (D8) | A column with names or phone numbers is recognised by Claude or by code, also with the AI off. Its cells are removed from `sheet_row` and never returned again; the header stays (tested). |
 | Claude sees as little as possible | It gets the headers and the distinct values of category columns (e.g. "Motor bike"), never village names, numbers or cells of personal columns (tested). Its answers can only choose existing fields and codes, so text in a file can't make it do anything else. |
 | Users are ids (D8) | Users are stored as HCM ids. The `X-User-Id` header must match `^[A-Za-z0-9_.:-]+$`, so names and e-mail addresses are refused (tested). |
@@ -16,6 +16,7 @@
 | Bytes of failed files are not kept | A photo of a register could show names, so only its name, size, fingerprint and the reason are recorded (tested). |
 | No SQL built from input | All queries go through SQLAlchemy with bound parameters. The one f-string SQL (`recreate_database`) only accepts names matching `*_test` / `*_demo`. |
 | Errors don't leak internals | Validation errors name the field and the rule but never echo the rejected value (tested). Domain errors return a short message; unexpected errors return FastAPI's generic 500; HCM failures return "The HCM request failed" and are logged server-side only. |
+| HCM's answers are not trusted | They are checked against the expected shape before use; anything else is a 502 (tested). Place names go to HCM in no request: the tree is fetched by the plan's boundary code and compared here. |
 | History can't be rewritten | `change_log` refuses `UPDATE` with a database trigger (tested). |
 | Dependencies checked | CI runs `pip-audit` on the locked versions. Ruff's `S` (bandit) rules run on every change. |
 

@@ -5,6 +5,9 @@
 > side without asking. Changing the hand-off (or any shared file, §4) needs both approvals.
 >
 > Contract version: **1.0** · Change log at the bottom.
+>
+> This describes the in-memory pipeline, which runs until L5 replaces it. In the database the hand-off is
+> `sheet_row`, `value_mapping` and `boundary_match` ([docs/database.md](docs/database.md), Ch 3, 5 and 6).
 
 ---
 

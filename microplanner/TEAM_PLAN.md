@@ -71,4 +71,4 @@ git show <commit>                               # one commit's change
    `Event` → `change_log`, `profile` → `campaign_template`. Each layer renames only what it touches.
 
 [CONTRACT.md](CONTRACT.md) describes the old two-owner hand-off. As the layers land, the database
-tables replace that hand-off; CONTRACT.md will be updated when L3 is merged.
+tables replace that hand-off: since L3 the hand-off is `sheet_row`, `value_mapping` and `boundary_match`.

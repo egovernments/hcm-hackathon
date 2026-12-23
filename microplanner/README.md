@@ -21,7 +21,7 @@ docker compose up -d db          # Postgres + PostGIS on localhost:5433
 uv run alembic upgrade head      # create the tables
 
 uv run pytest                    # uses its own database, microplanner_test
-uv run python scripts/demo_L2.py # the current layer's demo (its own database, microplanner_demo)
+uv run python scripts/demo_L3.py # the current layer's demo (its own database, microplanner_demo)
 
 uv run uvicorn app.api.main:app --reload   # http://localhost:8000/docs
 ```
@@ -43,6 +43,19 @@ curl -X PATCH -H "X-User-Id: u_91c2" -H "Content-Type: application/json" \
     -d '{"field": "population"}' $API/sheets/<sheet id>/columns/D
 curl -X POST -H "X-User-Id: u_91c2" $API/sheets/<sheet id>/confirm   # builds the clean rows
 ```
+
+When every sheet is confirmed or ignored, link the places to HCM boundaries. Clear matches are made by the tool,
+the rest is yours: pick a boundary, or say with `null` that HCM does not have it.
+
+```bash
+curl -X POST -H "X-User-Id: u_91c2" $API/boundaries             # match; answers with the open places first
+curl "$API/boundaries/search?level=settlement&q=tikem"          # search the HCM tree
+curl -X PATCH -H "X-User-Id: u_91c2" -H "Content-Type: application/json" \
+    -d '{"boundary_code": null, "note": "New village"}' $API/boundaries/<place id>
+```
+
+HCM is reached at `MP_HCM_BASE_URL` (see `.env.example`). Without a running HCM, use the demo or the tests: they
+read the sample tree in `tests/fixtures/boundaries.json`.
 
 Claude proposes the mapping when `MP_LLM_PROVIDER=claude` and `ANTHROPIC_API_KEY` are set in `.env`. Without it,
 code alone proposes what it is sure of. `scripts/demo_L2.py --live` tries it on synthetic files and prints the cost.

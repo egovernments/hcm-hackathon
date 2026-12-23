@@ -11,7 +11,7 @@
 > | L0 Foundation | Ch 1 `campaign_template`, `microplan` · Ch 11 `issue` · Ch 12 `change_log` | built |
 > | L1 Upload | Ch 2 `uploaded_file`, `file_sheet` · Ch 3 `sheet_row` (raw) | built |
 > | L2 Mapping | Ch 3 `sheet_row` (clean) · Ch 4 `column_mapping` · Ch 5 `value_mapping` | built |
-> | L3 Boundaries | Ch 6 `boundary_match` (and `microplan.level_map`) | |
+> | L3 Boundaries | Ch 6 `boundary_match` (and `microplan.level_map`) | built |
 > | L4 Plan | Ch 7 `location` · Ch 8 `location_value` · Ch 9 `plan_assumption` | |
 > | L5 Review + output | Ch 13 `integrity_check`, `microplan_output` (and running issue fixes) | |
 > | L6 Outside data | Ch 10 `reference_dataset`, `reference_point`, `reference_value` | |
@@ -919,11 +919,25 @@ The engine fetches the boundary tree **below the plan's area only**, which is `m
 
 | Best score | Outcome | Who decides |
 |---|---|---|
-| ≥ 92 | `matched` | Automatic |
-| 70 – 92 | `suggested`: the top 3 are shown | The user picks one |
+| ≥ 92, and the names don't differ (see below) | `matched` | Automatic |
+| ≥ 70 | `suggested`: the top 3 are shown | The user picks one |
 | < 70 | `unmatched` | The user searches the tree, or marks it as a **new settlement** |
 
-Before comparing, names are **normalised**: lowercased, accents removed, punctuation turned into spaces. So *"Dembe"* = *"Dembé"* and *"Tikem Nord"* = *"Tikem-Nord"* both score 100.
+Before comparing, names are **normalised**: lowercased, accents removed, punctuation turned into spaces. So *"Dembe"* = *"Dembé"* and *"Tikem Nord"* = *"Tikem-Nord"* both score 100. Words that say what **kind** of place it is are left out too: PHC, CHC, FHC, HA (also written out) and Ward for health areas, only Ward for villages. So *"Bilikere PHC"* = *"Bilikere"*.
+
+**A high score alone is not enough.** These are never matched without a person, and the candidate says why in `differs`:
+
+| `differs` | Example | Score |
+|---|---|---|
+| `number` | Kalgoa 1 / Kalgoa 11: other numbers | 94.1 |
+| `kind` | Bilikere PHC / Bilikere CHC: two kinds of health centre | 100 |
+| `words` | New Mouroumba / Mouroumba: a word without a partner on the other side | 95 |
+
+The same goes for two HCM places that fit equally well: the user chooses.
+
+**When the health area isn't known in HCM,** its villages are compared with every village of the plan's area, but only as suggestions: a village with the same name could be another one. As soon as the user links the health area, its villages are matched again. If the user says the health area is not in HCM, its villages that look like nothing in HCM become `new_settlement` too, and the others stay suggestions.
+
+Matching starts when every sheet is confirmed or ignored, and can run again at any time during `mapping_review`: what a **user** decided stays, unless HCM no longer has that boundary. The plan stays in `mapping_review` until Chapter 7 builds the tree.
 
 **Why code and not AI here:** matching names is about spelling, not meaning. A fuzzy score is exact, cheap and explainable, so the AI isn't needed. It can be added later as a tie-breaker between two close candidates (pointers only, D2), but the user still decides.
 
@@ -953,7 +967,7 @@ HCM tenants name their levels differently. The plan stores the link once:
 | mp_7f3a (test) | `{"district": "District", "health_area": "HealthArea", "settlement": "Village"}` |
 | mp_ka (Karnataka) | `{"district": "District", "block": "Taluk", "health_area": "PHC", "settlement": "Village"}` |
 
-It's filled automatically from the tenant's HCM hierarchy definition (its ordered list of boundary types), and the user confirms it once. (Today's code skips this: it matches health areas against "any middle node" and villages against "any leaf". `level_map` makes it exact.)
+It's filled at the first matching from the tenant's HCM hierarchy definition (its ordered list of boundary types). A type is recognised by the words the template knows for a level ("PHC" is a health area); otherwise villages are the lowest type and health areas the one above. The screen shows it, and the user can send another one. Both types must be inside the plan's area, health areas above villages.
 
 #### Real example: one Karnataka row with 5 name columns
 
@@ -969,6 +983,8 @@ It's filled automatically from the tenant's HCM hierarchy definition (its ordere
 | Booth | site | *(not a boundary)* | — | ✘ Becomes a site in Ch 7 |
 | Village Name | settlement | `settlement` | `Village` under Bilikere PHC | ✔ Hanagodu → `KA_V_0102` |
 | 0-5 Yrs | target_children | *(a number)* | — | ✘ A value in Ch 8 |
+
+**Built so far:** `health_area` and `settlement`. `district` and `block` columns are kept in `clean_values` but not matched yet; the plan's area already limits the search.
 
 Each match searches **only under the match above it**. That's the top-down rule, and `parent_match_id` records it.
 
@@ -1001,10 +1017,10 @@ Each match searches **only under the match above it**. That's the top-down rule,
 | `status` | enum | `matched` | `matched` / `suggested` / `unmatched` / `user_matched` / `new_settlement` |
 | `boundary_code` | text | `TST_A_V3` | The HCM code. Empty unless matched |
 | `boundary_name` | text | Dembé | HCM's spelling, for display |
-| `score` | numeric 0–100 | 100 | Best candidate's score |
-| `candidates` | jsonb | `[{"code":"TST_A_V3","name":"Dembé","score":100}, …]` | Top 3, shown to the user |
-| `decided_by` / `decided_at` | text / timestamp | | Set when a person decided |
-| `row_count` | int | 1 | Kept rows with this place |
+| `score` | numeric 0–100 | 100 | Best candidate's score, also after the user picked another one |
+| `candidates` | jsonb | `[{"code":"TST_A_V3","name":"Dembé","score":100,"under":"HA Alpha"}, …]` | Top 3, shown to the user. `under`: the place above it in HCM. `differs`: why it is not matched automatically (6.1) |
+| `decided_by` / `decided_at` | text / timestamp | | Set when a person decided. Empty = the engine |
+| `row_count` | int | 1 | Kept rows with this place. 0 = no longer in the files; the row stays, so the decision isn't lost |
 | `created_at` | timestamp | | |
 
 **Unique:** (`microplan_id`, `level`, `parent_match_id`, `name_in_file`). The same village name under two different health areas is two places.
@@ -1013,11 +1029,11 @@ Each match searches **only under the match above it**. That's the top-down rule,
 
 | id | level | name_in_file | parent | status | boundary_code | boundary_name | score | 2nd candidate |
 |---|---|---|---|---|---|---|---|---|
-| bm_01 | health_area | HA Alpha | | matched | TST_HA_A | HA Alpha | 100 | HA Beta (53.3) |
+| bm_01 | health_area | HA Alpha | | matched | TST_HA_A | HA Alpha | 100 | HA Beta (22.2) |
 | **bm_02** | settlement | **Kalgoa 1** | bm_01 | **matched** | **TST_A_V1** | Kalgoa 1 | 100 | Kalgoa 2 (87.5) |
 | bm_03 | settlement | Kalgoa 2 | bm_01 | matched | TST_A_V2 | Kalgoa 2 | 100 | Kalgoa 1 (87.5) |
 | bm_04 | settlement | Dembe | bm_01 | matched | TST_A_V3 | Dembé | 100 | — |
-| bm_05 | health_area | HA Beta | | matched | TST_HA_B | HA Beta | 100 | HA Alpha (53.3) |
+| bm_05 | health_area | HA Beta | | matched | TST_HA_B | HA Beta | 100 | HA Alpha (22.2) |
 | bm_06 | settlement | Mouroum | bm_05 | matched | TST_B_V1 | Mouroum | 100 | Tikem-Nord (35.3) |
 | bm_07 | settlement | Tikem Nord | bm_05 | matched | TST_B_V2 | Tikem-Nord | 100 | Tikem Sud (73.7) |
 | **bm_08** | settlement | **New Settlement** | bm_05 | **unmatched** | | | **39.6** | Tikem-Nord (39.6) |
@@ -1035,7 +1051,7 @@ The screen shows *"New Settlement (HA Beta) – no HCM boundary found. Best gues
 | Choice | Row becomes | Effect later |
 |---|---|---|
 | Pick a candidate, or search the tree | `user_matched`, with that `boundary_code` | Treated like any matched village |
-| **Mark as new settlement** | `new_settlement`, no code | Still planned (nets, bales). Kept under HA Beta. Flagged in the export as *"not in HCM yet"* (Ch 11, 13) |
+| **Mark as not in HCM** (also possible for a health area) | `new_settlement`, no code | Still planned (nets, bales). Kept under HA Beta. Flagged in the export as *"not in HCM yet"* (Ch 11, 13) |
 | Leave it | stays `unmatched` | An open issue blocks `final` (Ch 11) |
 
 For our example, the user picks **new settlement**:
@@ -1050,19 +1066,19 @@ For our example, the user picks **new settlement**:
 |---|---|---|---|---|---|---|---|
 | bm_31 | settlement | Tikem | suggested | 85.7 | Tikem-Nord (85.7), Tikem Sud (80.0), Mouroum (20.0) | **user_matched → TST_B_V3** (Tikem Sud) | u_91c2 |
 
-The best score pointed to Tikem-Nord, but the user knew better. Their choice wins, and it becomes an alias for next time.
+The best score pointed to Tikem-Nord, but the user knew better. Their choice wins, and later it can become an alias for next time.
 
 ### 6.7 What you can now answer
 
 ```sql
 -- Places that still need the user
 SELECT level, name_in_file, score, candidates FROM boundary_match
-WHERE microplan_id = 'mp_7f3a' AND status IN ('suggested', 'unmatched');
+WHERE microplan_id = 'mp_7f3a' AND status IN ('suggested', 'unmatched') AND row_count > 0;
 
 -- HCM villages under the plan's area that no file row matched (possible missing villages)
 -- (the tree comes from HCM; compare its leaf codes with:)
 SELECT boundary_code FROM boundary_match
-WHERE microplan_id = 'mp_7f3a' AND level = 'settlement' AND boundary_code IS NOT NULL;
+WHERE microplan_id = 'mp_7f3a' AND level = 'settlement' AND boundary_code IS NOT NULL AND row_count > 0;
 ```
 
 ### 6.8 Not here (on purpose)
@@ -1072,7 +1088,8 @@ WHERE microplan_id = 'mp_7f3a' AND level = 'settlement' AND boundary_code IS NOT
 | The HCM tree itself | Stays in HCM (Ch 0). We fetch the part under `TST_DIST` when matching |
 | Sites ("Site Alpha 1") | Ch 7 `location` |
 | Village GPS points | Ch 7 `location.point` (from HCM, golden set or the file) |
-| Possible duplicates (two file villages → the same code) | Ch 11 `issue` |
+| Possible duplicates (two file villages → the same code) | Both are kept; Ch 11 `issue` `same_boundary` warns |
+| Remembering the user's choices for the next plan (aliases) | Later |
 
 ### 6.9 The database so far
 
@@ -1857,7 +1874,8 @@ Every check in every chapter writes into this **one table**, so the user has one
 | Ch 3 clean rows | `unreadable_number` | Cell C3 says "about 900" | problem |
 | Ch 3 clean rows | `repeated_settlements` | The same villages are in two sheets in use | problem |
 | Ch 5 values | `value_no_code` | "bicycle" has no transport code (old plan) | problem |
-| Ch 6 matching | `boundary_unmatched` | New Settlement isn't in HCM | problem |
+| Ch 6 matching | `boundary_unmatched` | 1 place is not linked to an HCM boundary yet: New Settlement. One issue per plan (blocking) | problem |
+| Ch 6 matching | `same_boundary` | Kalgoa 1 and Kalgoa 2 of the file both have `TST_A_V2` | problem |
 | Ch 7 tree | `duplicate_settlement` | the same village twice in a file | problem |
 | Ch 8 numbers | `population_not_positive` | a village with 0 people | problem |
 | Ch 10 golden set | `source_gap_golden` | Kalgoa 1 +15.6% | source_gap |
@@ -1929,11 +1947,13 @@ After any command: recalculate (Ch 8), log it (Ch 12), and run the checks again.
 
 When a problem is gone (the user picks another code, or ignores the sheet), the engine closes the open issue itself, with `decided_by = engine`. If the problem comes back, the engine opens that same issue again. It never reopens what a **user** decided.
 
+`boundary_unmatched` has no buttons: it stands for many places, so it closes when each of them is decided in Ch 6. Accepting it by hand would also hide the places that come later.
+
 ### 11.6 Sample rows: our plan `mp_7f3a`
 
 | id | type | severity | rule | location | message (short) | suggested_fix | status |
 |---|---|---|---|---|---|---|---|
-| iss_01 | problem | blocking | boundary_unmatched | loc_new | New Settlement isn't in HCM | *(user chose `new_settlement` in Ch 6)* | **accepted** |
+| iss_01 | problem | blocking | boundary_unmatched | | New Settlement isn't linked to HCM | *(user chose `new_settlement` in Ch 6)* | **accepted** |
 | **iss_02** | source_gap | warning | source_gap_golden | loc_kal1 | Kalgoa 1: 900 vs 1 040 (+15.6%) | set_override population = 1040 | **accepted** |
 | iss_03 | problem | **blocking** | missing_from_file | loc_ha_b | Tikem Sud: 470 people last campaign, not in file | add_settlement Tikem Sud (TST_B_V3, 470, Site Beta 1) | open |
 | iss_04 | source_gap | info | area_gap_worldpop | loc_ha_b | HA Beta: 1 950 vs WorldPop ≈ 2 380 (+22.1%) | *(none)* | open |
@@ -2070,7 +2090,7 @@ The other tables hold the plan **as it is now**. `change_log` holds **how it got
 | 2 | user u_91c2 | receive_files | uploaded_file F1 | | → messy_microplan.csv | | |
 | 3 | agent claude | map_column, then map_value | file_sheet S1, value_mapping | | → 8 columns, → 4 values | | |
 | 4 | user u_91c2 | confirm_mapping | file_sheet S1 | | 8 columns, 4 values | | |
-| 5 | system engine | resolve_boundary | boundary_match bm_02 | boundary_code | → TST_A_V1 | | score 100 |
+| 5 | system engine | resolve_boundary | boundary_match | | → 8 places | | |
 | 6 | user u_91c2 | resolve_boundary | boundary_match bm_08 | status | unmatched → new_settlement | iss_01 | "New village, not in HCM yet" |
 | 7 | system engine | create_plan_from_ingest | location ×11, location_value ×48 | | | | |
 | 8 | system engine | compare_sources | issue ×4 | | | | |
@@ -2088,6 +2108,8 @@ seq 2). Those rows are left out of the table above to keep the story short.
 This matches what the code's pipeline records today: `receive_files → resolve_boundary → create_plan_from_ingest → recalculate → decide_issue → set_override → … → recalculate`.
 
 A proposal is one `map_column` row per sheet and one `map_value` row, with the details in `payload`. (They are two rows in the real table; the story counts them as one.) What a user changes is one row per column or value, with before and after. Without the AI, the actor is `engine`.
+
+Matching is one `resolve_boundary` row per run, by the engine; `payload` holds the counts per status, the `level_map`, which places got another code, and who asked for it (`requested_by`). A place the user decides is one row of its own.
 
 A `recalculate` row summarises what it changed rather than adding one row per number. The detail is in `payload`: `{"changed": [{"location": "loc_site_a1", "field": "bales", "before": 24, "after": 25}, …]}`.
 
@@ -2441,7 +2463,7 @@ Result: rows 3–5 **kept**, rows 1, 2, 6 **skipped** (`above_header`, `header`,
 
 | level | name_in_file | HCM name | score | status |
 |---|---|---|---|---|
-| health_area | Bilikere PHC | Bilikere | 90.0 | suggested: the "PHC" suffix costs points |
+| health_area | Bilikere PHC | Bilikere | 100 | matched: "PHC" is not compared |
 | settlement | Bilikere | Bilikere | 100 | matched |
 | settlement | Hanagodu | Hanagodu | 100 | matched |
 | settlement | **Hosa Colony** | *(nothing close)* | < 70 | **unmatched** → a new place (see Ch 6) |
@@ -2449,5 +2471,5 @@ Result: rows 3–5 **kept**, rows 1, 2, 6 **skipped** (`above_header`, `header`,
 
 Lessons from Indian names:
 - **Old and new names** (Mysore → Mysuru, Manantoddy → Mananthavady, 72.7) need **alias memory**.
-- **Suffixes** (PHC, FHC, CHC, Ward) should be stripped before matching.
+- **Suffixes** (PHC, FHC, CHC, Ward) are left out when comparing, but a PHC is never matched to a CHC without a person.
 - **The AI is needed** for meanings: pucca, kutcha, auto, FHC.

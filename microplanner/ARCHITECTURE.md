@@ -86,7 +86,7 @@ Full discussion is in `docs/LAYER_DESIGN.md` (kept locally, not in git; ask Vans
 | D8 | **Drop PII** (names, phones) as soon as a column is recognised as personal. Its cells are removed from the stored rows. | `services/mapping/personal_data.py`; in the in-memory pipeline `services/ingestion/record_extraction.py` |
 | D9 | Synthetic test data only. Real microplans never enter git. | `tests/fixtures/` |
 | D10 | Uploaded files contain **only ground data**. Strategy (assumptions, formulas) comes from the profile + the user. | `profiles/*.json`, `set_assumption` command |
-| D11 | Boundary matching: user picks a scope → fuzzy match top-down inside it → human resolves the rest. | `services/boundary_matching/matcher.py`, `resolve_boundaries` |
+| D11 | Boundary matching: user picks a scope → fuzzy match top-down inside it → human resolves the rest. Names with other numbers, kinds or extra words are never matched without a person. | `services/boundary_matching/names.py` (rules), `commands.py` |
 | D12 | **HCM-specific for now.** Use eGov/HCM services directly. The engine keeps its own internal format; only the export is HCM-shaped. | `integrations/hcm/`, `export/` |
 | D13 | Product flow above; our package is the primary goal. | §2 |
 | D14 | **LangGraph** orchestrates; nodes call plain functions (no lock-in). | `pipeline/` |
@@ -302,7 +302,7 @@ microplanner/
 │   ├── services/                  ← BUSINESS LOGIC (pure)
 │   │   ├── mapping/               ← what columns and values mean (AI-first + code check), clean rows, confirm
 │   │   ├── ingestion/             ← the in-memory pipeline's entry to the same mapping rules
-│   │   ├── boundary_matching/     ← matcher (fuzzy, top-down inside the scope)
+│   │   ├── boundary_matching/     ← place names → HCM codes: rules, top-down matching, the user's decisions
 │   │   ├── planning/              ← build_plan (records → entities + field values)
 │   │   ├── calculation/           ← formulas (safe evaluator), recalculate
 │   │   ├── validation/            ← rules (registry), gate (D2 proof)
@@ -311,7 +311,7 @@ microplanner/
 │   ├── adapters/                  ← OUTSIDE WORLD
 │   │   ├── file_readers/          ← base (RawSheet, FileReader), csv_reader, xlsx_reader, registry
 │   │   ├── llm/                   ← LLMProvider, ClaudeProvider, FakeLLM, prompts/, get_context
-│   │   └── hcm/                   ← boundary client (later MDMS, project-factory)
+│   │   └── hcm/                   ← boundary client: tree, names, levels (later MDMS, project-factory)
 │   ├── domain/                    ← models, commands, profile, package
 │   ├── utils/                     ← text (norm, slug), ids (new_id, stable_id), numbers (to_number)
 │   ├── core/                      ← config (Settings, env vars MP_* + ANTHROPIC_API_KEY)
@@ -452,7 +452,7 @@ One owner per layer. The owner reviews every PR touching that layer. Look for `T
 | Layer | Nodes / modules | Owner | Next tasks |
 |---|---|---|---|
 | L1 Ingest | `receive, read_files, map_columns, confirm_mapping, extract_records` · `services/ingestion/`, `adapters/file_readers/` | _TBD_ | multi-sheet xlsx, merged cells, LLM mapping prompt tuning, multi-file merge |
-| L4 Boundaries | `match_boundaries, resolve_boundaries` · `services/boundary_matching/`, `adapters/hcm/` | _TBD_ | localization names, real HCM call, map / lat-long resolution, phonetic matching |
+| L4 Boundaries | `match_boundaries, resolve_boundaries` · `services/boundary_matching/`, `adapters/hcm/` | _TBD_ | run against a real HCM, map / lat-long resolution, aliases |
 | L2/L3 Plan & engine | `build_plan, run_checks, gate, recalculate` · `services/planning/ calculation/ validation/` | _TBD_ | more rules, gate on all measures, assumptions UI commands, scenarios |
 | L5–L7 Insights & export | `compare_sources, suggest, review, export_package` · `services/suggestions/ export/` | _TBD_ | external comparison (Layer 6), more suggestions, HCM export (option A) |
 | Platform | `api/ cli.py core/ pipeline/builder.py adapters/db/` · CI · DB | _TBD_ | Postgres checkpointer, persistence, auth, UI endpoints |

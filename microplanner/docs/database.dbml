@@ -33,7 +33,7 @@ Table microplan {
   boundary_type text [not null]
   boundary_name text [not null, note: 'display copy; HCM owns it']
   status text [not null, note: 'draft | mapping_review | engine_running | issue_review | final']
-  level_map jsonb [note: 'our level -> HCM boundaryType (Ch 6, filled in L3)']
+  level_map jsonb [note: 'our level -> HCM boundaryType (Ch 6, filled at the first matching)']
   reference_sources "text[]" [not null, default: '{hcm_golden_set,worldpop}', note: 'add google_open_buildings to switch on building suggestions']
   created_by text [not null, note: 'HCM user id, never a name']
   created_at timestamptz [not null, default: `now()`]
@@ -144,11 +144,11 @@ Table boundary_match {
   status text [not null, note: 'matched | suggested | unmatched | user_matched | new_settlement']
   boundary_code text
   boundary_name text
-  score numeric [note: '0-100']
-  candidates jsonb [note: 'top 3']
-  decided_by text
+  score numeric [note: '0-100, of the best candidate']
+  candidates jsonb [not null, note: 'top 3: code, name, score, under, differs']
+  decided_by text [note: 'empty: the engine']
   decided_at timestamptz
-  row_count int [not null]
+  row_count int [not null, note: '0: no longer in the files']
   created_at timestamptz [not null, default: `now()`]
   indexes { (microplan_id, level, parent_match_id, name_in_file) [unique] }
 }
