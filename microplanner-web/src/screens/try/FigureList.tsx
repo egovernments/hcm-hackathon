@@ -4,11 +4,14 @@
 import { useState } from "react";
 import type { Location, Rate } from "../../api/types";
 import { useCurrency } from "../../components/Currency";
-import { GROUP_WORDS, groupRates, workersPer100 } from "../../lib/figures";
+import { GROUP_WORDS, groupRates, workersPer100, type FigureGroup } from "../../lib/figures";
 import { formatAmount } from "../../lib/money";
 import { parseNumber } from "../../lib/parse";
 import { canGoBack, currentValue, type Edit } from "../../lib/tryOut";
-import { formatNumber, rateLabel, unitLabel } from "../../labels";
+import { formatNumber, plural, rateLabel, unitLabel } from "../../labels";
+
+/** Open at first: the figures planners change most. A group with a tried figure opens too. */
+const OPEN_AT_FIRST: FigureGroup[] = ["area_norm", "cost"];
 
 export function FigureList({
   rates,
@@ -24,26 +27,66 @@ export function FigureList({
   onDrop: (edit: Edit) => void;
 }) {
   const agents = currentValue(rates, "agents_per_team", null);
+  const groups = groupRates(rates);
+  const [open, setOpen] = useState<Set<FigureGroup>>(() => new Set(OPEN_AT_FIRST));
+  // A field typed empty again is not a figure tried.
+  const triedIn = (inGroup: Rate[]) =>
+    edits.filter((e) => (e.toDefault || e.text.trim() !== "") && inGroup.some((r) => r.key === e.key)).length;
+  const allOpen = groups.every((g) => open.has(g.group));
+  const toggle = (group: FigureGroup, isOpen: boolean) =>
+    setOpen((now) => {
+      const next = new Set(now);
+      if (isOpen) next.add(group);
+      else next.delete(group);
+      return next;
+    });
+
   return (
-    <div className="stack">
-      {groupRates(rates).map(({ group, rates: inGroup }) => (
-        <section key={group} className="c pad" aria-label={GROUP_WORDS[group].title}>
-          <h3 className="flush">{GROUP_WORDS[group].title}</h3>
-          <p className="muted small sub">{GROUP_WORDS[group].hint}</p>
-          {inGroup.map((rate) => (
-            <FigureRow
-              key={rate.key}
-              rate={rate}
-              rates={rates}
-              areas={areas}
-              edits={edits.filter((e) => e.key === rate.key)}
-              agentsPerTeam={agents}
-              onEdit={onEdit}
-              onDrop={onDrop}
-            />
-          ))}
-        </section>
-      ))}
+    <div className="stack tight">
+      <div className="row tight">
+        <span className="muted small grow">Open a group to change its figures.</span>
+        <button
+          type="button"
+          className="q small"
+          onClick={() => setOpen(allOpen ? new Set() : new Set(groups.map((g) => g.group)))}
+        >
+          {allOpen ? "Close all" : "Open all"}
+        </button>
+      </div>
+      {groups.map(({ group, rates: inGroup }) => {
+        const tried = triedIn(inGroup);
+        return (
+          <details
+            key={group}
+            className="c figure-group"
+            open={open.has(group) || tried > 0}
+            onToggle={(e) => toggle(group, (e.currentTarget as HTMLDetailsElement).open)}
+          >
+            <summary>
+              <span className="grow">
+                <strong>{GROUP_WORDS[group].title}</strong>
+                <span className="muted small"> · {plural(inGroup.length, "figure")}</span>
+              </span>
+              {tried > 0 && <span className="k amber">{tried} tried</span>}
+            </summary>
+            <div className="pad-inner" aria-label={GROUP_WORDS[group].title} role="group">
+              <p className="muted small sub flush">{GROUP_WORDS[group].hint}</p>
+              {inGroup.map((rate) => (
+                <FigureRow
+                  key={rate.key}
+                  rate={rate}
+                  rates={rates}
+                  areas={areas}
+                  edits={edits.filter((e) => e.key === rate.key)}
+                  agentsPerTeam={agents}
+                  onEdit={onEdit}
+                  onDrop={onDrop}
+                />
+              ))}
+            </div>
+          </details>
+        );
+      })}
     </div>
   );
 }
@@ -88,22 +131,14 @@ function FigureRow({
           onChange={(e) => onEdit({ key: rate.key, areaId: null, text: e.target.value })}
         />
       </div>
-      {canGoBack(rates, rate.key, null) &&
-        (plan?.toDefault ? (
-          <p className="small flush">
-            Back to the usual {formatAmount(rate.default_value, rate.unit, currency)}{" "}
-            <button className="q small" onClick={() => onDrop(plan)}>
-              Undo
-            </button>
-          </p>
-        ) : (
-          <button
-            className="q small"
-            onClick={() => onEdit({ key: rate.key, areaId: null, text: "", toDefault: true })}
-          >
-            Back to the usual {formatAmount(rate.default_value, rate.unit, currency)}
+      {plan?.toDefault && (
+        <p className="small flush">
+          Back to the usual {formatAmount(rate.default_value, rate.unit, currency)}{" "}
+          <button className="q small" onClick={() => onDrop(plan)}>
+            Undo
           </button>
-        ))}
+        </p>
+      )}
       <div className="muted small">
         Now {formatAmount(rate.value, rate.unit, currency)}
         {rate.unit !== "money" && rate.unit ? ` ${unitLabel(rate.unit)}` : ""}
@@ -123,6 +158,25 @@ function FigureRow({
             )}
           </span>
         ))}
+        {canGoBack(rates, rate.key, null) && !plan?.toDefault && (
+          <>
+            {" · "}
+            <button
+              className="q small"
+              onClick={() => onEdit({ key: rate.key, areaId: null, text: "", toDefault: true })}
+            >
+              back to the usual
+            </button>
+          </>
+        )}
+        {free.length > 0 && !addingArea && (
+          <>
+            {" · "}
+            <button className="q small" onClick={() => setAddingArea(true)}>
+              only for one health area…
+            </button>
+          </>
+        )}
       </div>
       {forAreas.map((edit) => (
         <AreaEdit key={edit.areaId} edit={edit} areas={areas} label={label} onEdit={onEdit} onDrop={onDrop} />
@@ -146,13 +200,7 @@ function FigureRow({
             </option>
           ))}
         </select>
-      ) : (
-        free.length > 0 && (
-          <button className="q small" onClick={() => setAddingArea(true)}>
-            Only for one health area…
-          </button>
-        )
-      )}
+      ) : null}
     </div>
   );
 }

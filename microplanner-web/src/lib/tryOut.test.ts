@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
+import type { Tried } from "../api/types";
 import { makeRate, makeTried } from "../test/fixtures";
 import {
   areasThatChangeMost,
   changesOf,
+  changeTone,
+  cheapestScenario,
   compareRows,
   currentValue,
   dropEdit,
@@ -117,5 +120,28 @@ describe("what changes most", () => {
       changes: [{ field: "transport_cost", before, after }],
     });
     expect(sitesThatChangeMost([site("S1", 10, 20), site("S2", 10, 500)]).map((s) => s.name)).toEqual(["S2", "S1"]);
+  });
+});
+
+describe("comparing scenarios", () => {
+  const tried = (before: number, after: number) =>
+    ({
+      totals: [{ field: "total_cost", label: "Total cost", unit: "money", before, after }],
+      areas: [],
+      sites: [],
+      currency: "USD",
+    }) as Tried;
+
+  it("marks the scenario with the lowest total cost, only if it costs less than now", () => {
+    expect(cheapestScenario([tried(5000, 5200), tried(5000, 4800), tried(5000, 4900)])).toBe(1);
+    expect(cheapestScenario([tried(5000, 5200), tried(5000, 5000)])).toBeNull();
+    expect(cheapestScenario([])).toBeNull();
+  });
+
+  it("colours a cost that goes down as good, up as bad, and counts as neither", () => {
+    expect(changeTone("money", -50)).toBe("good");
+    expect(changeTone("money", 50)).toBe("bad");
+    expect(changeTone("money", 0)).toBeNull();
+    expect(changeTone("trips", -3)).toBeNull();
   });
 });

@@ -5,10 +5,12 @@ import { useState } from "react";
 import { api } from "../../api/client";
 import type { Rate } from "../../api/types";
 import { useCurrency } from "../../components/Currency";
-import { ErrorNote, Spinner, useLoad } from "../../components/ui";
+import { ReasonForm } from "../../components/ReasonForm";
+import { ErrorNote, Spinner, useAction, useLoad } from "../../components/ui";
 import { costFirst, formatAmount, formatChange, formatMoneyChange, isMoney } from "../../lib/money";
-import { changesOf, compareRows, MAX_SCENARIOS, type Scenario } from "../../lib/tryOut";
-import { plural } from "../../labels";
+import { parseNumber } from "../../lib/parse";
+import { changesOf, changeTone, cheapestScenario, compareRows, MAX_SCENARIOS, type Scenario } from "../../lib/tryOut";
+import { plural, rateLabel } from "../../labels";
 
 export function Scenarios({
   scenarios,
@@ -71,17 +73,22 @@ export function Scenarios({
   );
 }
 
-/** The totals now next to every scenario: the server works each one out, in memory. */
+/** The totals now next to every scenario, worked out by the server in memory. Each column says what the scenario
+ * changes; the cheapest is marked; "Go ahead with this one" applies it with a reason. */
 export function CompareScenarios({
   planId,
   rates,
   scenarios,
+  onApplied,
 }: {
   planId: string;
   rates: Rate[];
   scenarios: Scenario[];
+  onApplied: () => Promise<void>;
 }) {
   const currency = useCurrency();
+  const action = useAction();
+  const [goingWith, setGoingWith] = useState<Scenario | null>(null);
   const results = useLoad(
     () => Promise.all(scenarios.map((s) => api.tryRates(planId, changesOf(s.edits, rates)))),
     [planId, scenarios, rates],
@@ -89,40 +96,131 @@ export function CompareScenarios({
   if (results.error) return <ErrorNote error={results.error} />;
   if (!results.data) return <Spinner label="Working out every scenario…" />;
   const rows = costFirst(compareRows(results.data));
+  const best = cheapestScenario(results.data);
+  const goAhead = async (reason: string) => {
+    if (!goingWith) return;
+    const done = await action.run(() => api.applyRates(planId, changesOf(goingWith.edits, rates), reason));
+    if (done) await onApplied();
+  };
+
   return (
-    <div className="c scroll">
-      <table className="t" aria-label="Scenarios side by side">
-        <thead>
-          <tr>
-            <th>Total</th>
-            <th className="r">Now</th>
-            {scenarios.map((s) => (
-              <th key={s.name} className="r">
-                {s.name}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.field}>
-              <th scope="row">{row.label}</th>
-              <td className="r">{formatAmount(row.now, row.unit, currency)}</td>
-              {row.tried.map((v, i) => (
-                <td key={scenarios[i]?.name ?? i} className="r">
-                  {v === null ? "—" : formatAmount(v, row.unit, currency)}
-                  {v !== null && v !== row.now && (
-                    <span className="muted small block">
-                      {isMoney(row.unit) ? formatMoneyChange(v - row.now, currency) : formatChange(v - row.now)}
+    <div className="c">
+      <div className="scroll">
+        <table className="t compare" aria-label="Scenarios side by side">
+          <thead>
+            <tr>
+              <th>Total</th>
+              <th className="r">Now</th>
+              {scenarios.map((s, i) => (
+                <th key={s.name} className={`r${i === best ? " best" : ""}`}>
+                  {s.name}
+                  {i === best && (
+                    <span className="k green small block-chip" aria-label="lowest cost">
+                      Lowest cost
                     </span>
                   )}
+                </th>
+              ))}
+            </tr>
+            <tr className="what-changes">
+              <td className="muted small">What it changes</td>
+              <td />
+              {scenarios.map((s) => (
+                <td key={s.name} className="r small">
+                  <ScenarioChanges scenario={s} rates={rates} currency={currency} />
                 </td>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.field} className={isMoney(row.unit) ? "money-row" : undefined}>
+                <th scope="row">{row.label}</th>
+                <td className="r">{formatAmount(row.now, row.unit, currency)}</td>
+                {row.tried.map((v, i) => {
+                  const diff = v === null ? 0 : v - row.now;
+                  const tone = changeTone(row.unit, diff);
+                  return (
+                    <td key={scenarios[i]?.name ?? i} className={`r${i === best ? " best" : ""}`}>
+                      {v === null ? "—" : formatAmount(v, row.unit, currency)}
+                      {v !== null && diff !== 0 && (
+                        <span className={`small block${tone ? ` ${tone}` : " muted"}`}>
+                          {isMoney(row.unit) ? formatMoneyChange(diff, currency) : formatChange(diff)}
+                        </span>
+                      )}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td />
+              <td />
+              {scenarios.map((s) => (
+                <td key={s.name} className="r">
+                  <button
+                    className={goingWith?.name === s.name ? "b small" : "s small"}
+                    disabled={action.busy}
+                    onClick={() => setGoingWith(s)}
+                  >
+                    Go ahead with this one
+                  </button>
+                </td>
+              ))}
+            </tr>
+          </tfoot>
+        </table>
+      </div>
       {!rows.length && <p className="muted pad flush">None of them changes a total.</p>}
+      {goingWith && (
+        <div className="pad">
+          <p className="flush">
+            Apply <strong>{goingWith.name}</strong> to the plan: its{" "}
+            {goingWith.edits.length === 1 ? "figure becomes" : `${goingWith.edits.length} figures become`} the
+            plan&apos;s own, logged with your reason. The other scenarios are dropped.
+          </p>
+          <ReasonForm
+            placeholder="Why this one? e.g. the programme confirmed these rates"
+            submitLabel={action.busy ? "Applying…" : `Go ahead with ${goingWith.name}`}
+            busy={action.busy}
+            error={action.error}
+            onSubmit={goAhead}
+            onCancel={() => setGoingWith(null)}
+          />
+        </div>
+      )}
     </div>
+  );
+}
+
+/** "One net, delivered: $2.40 · Urban (HA Beta): 60": the figures a scenario changes, in short. */
+function ScenarioChanges({
+  scenario,
+  rates,
+  currency,
+}: {
+  scenario: Scenario;
+  rates: Rate[];
+  currency: string | null;
+}) {
+  return (
+    <ul className="list flush">
+      {scenario.edits.map((e) => {
+        const rate = rates.find((r) => r.key === e.key);
+        const value = parseNumber(e.text);
+        const shown = e.toDefault
+          ? "back to the usual"
+          : value === null
+            ? e.text
+            : formatAmount(value, rate?.unit ?? null, currency);
+        return (
+          <li key={`${e.key}:${e.areaId ?? ""}`}>
+            {rateLabel(e.key)}: <strong>{shown}</strong>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

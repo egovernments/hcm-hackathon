@@ -2,7 +2,7 @@
 // browser only, and what the server says they would give. Nothing here is stored anywhere. No UI here.
 
 import type { AreaTried, Rate, RateChange, SiteTried, TotalChange, Tried } from "../api/types";
-import { COST_FIELDS } from "./money";
+import { COST_FIELDS, MONEY } from "./money";
 import { parseNumber } from "./parse";
 
 /** A figure as the user typed it. `areaId` empty: the whole plan. `toDefault`: back to the usual figure
@@ -122,4 +122,21 @@ export function sitesThatChangeMost(sites: SiteTried[], most = 5): SiteTried[] {
     .filter((s) => s.changes.length > 0)
     .sort((a, b) => siteWeight(b) - siteWeight(a))
     .slice(0, most);
+}
+
+/** The scenario with the lowest total cost, if the totals have a cost and one is lower than now. */
+export function cheapestScenario(results: Tried[]): number | null {
+  let best: number | null = null;
+  let lowest = Infinity;
+  results.forEach((r, i) => {
+    const total = r.totals.find((t) => t.field === "total_cost");
+    if (total && total.after < total.before && total.after < lowest) [best, lowest] = [i, total.after];
+  });
+  return best;
+}
+
+/** "Good", "bad" or nothing: a cost that goes down is good; counts are neither. */
+export function changeTone(unit: string | null, diff: number): "good" | "bad" | null {
+  if (unit !== MONEY || diff === 0) return null;
+  return diff < 0 ? "good" : "bad";
 }

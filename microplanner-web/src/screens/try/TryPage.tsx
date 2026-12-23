@@ -6,7 +6,6 @@
 import { useMemo, useState } from "react";
 import { api } from "../../api/client";
 import type { Microplan } from "../../api/types";
-import { useMasterData } from "../../components/Currency";
 import { ReasonForm } from "../../components/ReasonForm";
 import { ErrorNote, Spinner, useAction, useLoad } from "../../components/ui";
 import { changesOf, dropEdit, keepScenario, setEdit, type Edit, type Scenario } from "../../lib/tryOut";
@@ -41,8 +40,11 @@ export function TryPage({
         <div className="grow">
           <h1 className="big">Try it out</h1>
           <p className="lead flush">
-            Try other figures for this plan: a team covers fewer households, a truck costs more, a net is cheaper. The
-            plan is worked out again at once. <strong>Nothing is stored until you apply.</strong>
+            Change the plan&apos;s figures and see the result at once. Keep a few as scenarios, compare them, and go
+            ahead with one. <strong>Nothing is stored until you apply.</strong>
+          </p>
+          <p className="muted small flush">
+            Area types, roads and places are facts about each place, not figures: correct them on the site cards.
           </p>
         </div>
         <button className="q" onClick={leave}>
@@ -70,10 +72,10 @@ export function TryPage({
 
 function Sandbox({ plan, onApplied }: { plan: Microplan; onApplied: () => Promise<void> }) {
   const figures = useLoad(() => loadFigures(plan.id), [plan.id]);
-  const masterData = useMasterData();
   const [edits, setEdits] = useState<Edit[]>([]);
   const [scenarios, setScenarios] = useState<Scenario[]>([]);
-  const [comparing, setComparing] = useState(false);
+  // null: open by itself once there are two scenarios to compare; then as the user leaves it
+  const [comparing, setComparing] = useState<boolean | null>(null);
   const [applying, setApplying] = useState(false);
   const action = useAction();
   const rates = figures.data?.rates;
@@ -92,11 +94,6 @@ function Sandbox({ plan, onApplied }: { plan: Microplan; onApplied: () => Promis
 
   return (
     <>
-      {masterData?.note && <p className="note spaced">{masterData.note}</p>}
-      <p className="muted small">
-        Area types, roads and places are facts about each place, not figures to try: correct them on the site cards,
-        with a reason.
-      </p>
       <Scenarios
         scenarios={scenarios}
         canKeep={changes.length > 0}
@@ -109,16 +106,17 @@ function Sandbox({ plan, onApplied }: { plan: Microplan; onApplied: () => Promis
         onDelete={(s) => setScenarios(scenarios.filter((x) => x.name !== s.name))}
       />
       {scenarios.length > 0 && (
-        <div className="gap-above">
-          <button className="s" aria-expanded={comparing} onClick={() => setComparing(!comparing)}>
-            {comparing ? "Hide the comparison" : `Compare ${plural(scenarios.length, "scenario")} side by side`}
-          </button>
-          {comparing && (
-            <div className="gap-above">
-              <CompareScenarios planId={plan.id} rates={allRates} scenarios={scenarios} />
-            </div>
-          )}
-        </div>
+        <details
+          className="c figure-group gap-above"
+          open={comparing ?? scenarios.length > 1}
+          onToggle={(e) => setComparing((e.currentTarget as HTMLDetailsElement).open)}
+        >
+          <summary>
+            <strong className="grow">Compare {plural(scenarios.length, "scenario")} side by side</strong>
+            <span className="muted small">and go ahead with one</span>
+          </summary>
+          <CompareScenarios planId={plan.id} rates={allRates} scenarios={scenarios} onApplied={onApplied} />
+        </details>
       )}
 
       <div className="try-grid gap-above-lg">

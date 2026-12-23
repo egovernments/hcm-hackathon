@@ -39,8 +39,8 @@ const lastChanges = () => (vi.mocked(api.tryRates).mock.calls.at(-1)?.[1] ?? [])
 describe("Try it out", () => {
   it("groups the plan's figures and leaves the facts out", async () => {
     show();
-    expect(await screen.findByRole("region", { name: "Unit costs" })).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Workforce by area type" })).toHaveTextContent(
+    expect(await screen.findByRole("group", { name: "Unit costs" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Workforce by area type" })).toHaveTextContent(
       "≈ 2.2 workers per 100 households a day",
     );
     expect(screen.queryByText(/Buildings per km²/)).not.toBeInTheDocument();
@@ -64,7 +64,7 @@ describe("Try it out", () => {
     const user = userEvent.setup();
     show();
     const row = (await screen.findByLabelText("One net, delivered")).closest(".divided") as HTMLElement;
-    await user.click(within(row).getByRole("button", { name: "Only for one health area…" }));
+    await user.click(within(row).getByRole("button", { name: "only for one health area…" }));
     await user.selectOptions(within(row).getByLabelText(/for which health area/), "loc_ha_a");
     const own = within(row).getByLabelText("One net, delivered, HA Alpha only");
     await user.clear(own);
@@ -104,18 +104,47 @@ describe("Try it out", () => {
     const list = screen.getByRole("list", { name: "Scenarios" });
     expect(within(list).getByText("Dear nets")).toBeInTheDocument();
 
-    vi.mocked(api.tryRates).mockClear();
-    await user.click(screen.getByRole("button", { name: "Compare 2 scenarios side by side" }));
+    // with two scenarios the comparison opens by itself
     const table = await screen.findByRole("table", { name: "Scenarios side by side" });
     expect(within(table).getByText("Cheap nets")).toBeInTheDocument();
     const asked = vi.mocked(api.tryRates).mock.calls.map((c) => c[1]);
     expect(asked).toContainEqual([{ key: "net_cost", location_id: null, value: 1500 }]);
     expect(asked).toContainEqual([{ key: "net_cost", location_id: null, value: 900 }]);
 
+    expect(within(table).getByText("Lowest cost")).toBeInTheDocument(); // the fake API: every try saves the same
+
     await user.click(within(list).getByRole("button", { name: "Delete Dear nets" }));
     expect(within(list).queryByText("Dear nets")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Reset" }));
     expect(net).toHaveValue("");
+  });
+
+  it("goes ahead with one scenario of the comparison, with a reason", async () => {
+    const user = userEvent.setup();
+    const onChange = show();
+    const net = await screen.findByLabelText("One net, delivered");
+    for (const [value, name] of [
+      ["1500", "Dear nets"],
+      ["900", "Cheap nets"],
+    ] as const) {
+      await user.clear(net);
+      await user.type(net, value);
+      await user.type(screen.getByLabelText("Scenario name"), name);
+      await user.click(screen.getByRole("button", { name: "Keep these figures" }));
+    }
+    const table = await screen.findByRole("table", { name: "Scenarios side by side" });
+    expect(within(table).getAllByText(/One net, delivered:/)).toHaveLength(2); // what each one changes
+    await user.click(within(table).getAllByRole("button", { name: "Go ahead with this one" })[1] as HTMLElement);
+    await user.type(screen.getByLabelText("Why?"), "The cheaper supplier signed");
+    await user.click(screen.getByRole("button", { name: "Go ahead with Cheap nets" }));
+    await waitFor(() =>
+      expect(api.applyRates).toHaveBeenCalledWith(
+        "mp_test",
+        [{ key: "net_cost", location_id: null, value: 900 }],
+        "The cheaper supplier signed",
+      ),
+    );
+    expect(onChange).toHaveBeenCalled();
   });
 
   it("is closed for a final plan", () => {
