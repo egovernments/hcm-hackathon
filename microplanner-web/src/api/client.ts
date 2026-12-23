@@ -27,12 +27,14 @@ import type {
   PlanOutput,
   Places,
   PlanSummary,
+  Preview,
   Outline,
   Rate,
   ReferenceSource,
   SetPosition,
   Rows,
   Slot,
+  StoryEntry,
   Template,
   UploadedFile,
   WithoutPastData,
@@ -166,6 +168,14 @@ export const api = {
       note: note || null,
       edit: edit ?? null,
     }),
+
+  /** What an answer would change. Changes nothing. */
+  previewDecision: (id: string, issueId: string, decision: "accepted" | "edited" | "rejected", edit?: EditFix) =>
+    request<Preview>("POST", `${plan(id)}/issues/${issueId}/preview`, { decision, edit: edit ?? null }),
+  /** Take an answer back, with everything it changed. The question is open again. */
+  undoDecision: (id: string, issueId: string) => request<Issue>("POST", `${plan(id)}/issues/${issueId}/undo`),
+  /** What people decided and changed, newest first, with the numbers that followed. */
+  story: (id: string) => request<StoryEntry[]>("GET", `${plan(id)}/story`),
 
   /** The same answer to every open issue of one kind, all or nothing. */
   decideAll: (id: string, rule: string, decision: "accepted" | "rejected", note?: string) =>

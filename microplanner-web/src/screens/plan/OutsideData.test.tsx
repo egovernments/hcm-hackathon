@@ -30,6 +30,7 @@ function makeComparison(overrides: Partial<Comparison> = {}): Comparison {
     location_id: "loc_1",
     location_name: "Kalgoa 1",
     field: "target.households",
+    plan_value: 40,
     value: 40,
     gap_percent: 2,
     method: "sum",

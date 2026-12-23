@@ -222,6 +222,60 @@ export interface PlanSummary {
   places: Record<string, number>;
   totals: Total[];
   areas: AreaTotals[];
+  /** The plan as the files gave it, before anybody changed it. Empty: built by an older server. */
+  first: { places: Record<string, number>; totals: Record<string, number> } | null;
+}
+
+// ---------------------------------------------------------------- what people changed, and what came of it
+
+/** One thing that was done: a number or a rate changed, a place was added, moved, put somewhere or removed. */
+export interface Action {
+  command: string;
+  location_id: string | null; // empty: a rate of the whole plan
+  place: string | null;
+  field: string | null;
+  before: unknown; // for a village that moved: the names of the two sites
+  after: unknown;
+}
+
+export interface NumberChange {
+  location_id: string;
+  place: string;
+  level: LocationLevel;
+  field: string;
+  before: unknown;
+  after: unknown;
+}
+
+/** An answer to a question, or a change by hand (`issue_id` empty). */
+export interface StoryEntry {
+  seq: number;
+  at: string;
+  issue_id: string | null;
+  rule: string | null;
+  question: string | null;
+  decision: "accepted" | "edited" | "rejected" | string | null;
+  reason: string | null;
+  actions: Action[]; // empty: nothing was changed
+  numbers: NumberChange[]; // the first of them, only what the plan shows
+  numbers_changed: number;
+  can_undo: boolean;
+}
+
+export interface TotalChange {
+  field: string;
+  label: string;
+  unit: string | null;
+  before: number;
+  after: number;
+}
+
+/** What an answer would change. The server tries it and takes it back, so it is exact. */
+export interface Preview {
+  totals: TotalChange[];
+  entry: StoryEntry;
+  closes: string[]; // ids of other questions this answers too
+  opens: string[]; // what the plan would ask next
 }
 
 export type Slot = "file" | "computed" | "user";
@@ -386,6 +440,7 @@ export interface Comparison {
   location_id: string | null; // empty: the plan does not have this place
   location_name: string | null;
   field: string;
+  plan_value: number | null; // what the plan has now; empty: it does not have this place
   value: number;
   gap_percent: number | null;
   method: string;
