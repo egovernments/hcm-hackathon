@@ -276,4 +276,41 @@ void main() {
       expect(result.problems, hasLength(2));
     });
   });
+
+  group('the campaign an entry came from', () {
+    test('a list from the server has none', () {
+      final config = IntegratedCampaignConfig.parse(sampleConfigJson()).config!;
+
+      expect(
+          config.interventions.map((e) => e.projectId), everyElement(isNull));
+      expect(config.toJson().first.containsKey('projectId'), isFalse);
+    });
+
+    test('a list merged on the phone keeps it when stored and read again', () {
+      final json = sampleConfigJson();
+      first(json)
+        ..['projectId'] = 'P-MALARIA'
+        ..['projectName'] = 'Malaria Campaign';
+
+      final polio = IntegratedCampaignConfig.parse(
+        IntegratedCampaignConfig.parse(json).config!.toJson(),
+      ).config!.intervention('POLIO')!;
+
+      expect(polio.projectId, 'P-MALARIA');
+      expect(polio.projectName, 'Malaria Campaign');
+    });
+
+    test('a blank value counts as none', () {
+      final json = sampleConfigJson();
+      first(json)['projectId'] = '  ';
+
+      expect(
+        IntegratedCampaignConfig.parse(json)
+            .config!
+            .intervention('POLIO')!
+            .projectId,
+        isNull,
+      );
+    });
+  });
 }

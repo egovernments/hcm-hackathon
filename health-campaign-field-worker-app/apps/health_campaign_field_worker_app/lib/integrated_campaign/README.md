@@ -187,6 +187,10 @@ list shows each campaign and, below those of a shared locality, one more entry t
   enrolled in each campaign, and each delivery is saved under its own project, so the server sees
   ordinary records of separate projects.
 - An entry both campaigns have (same `code`) is kept once, under the campaign listed first.
+- It works whether the campaigns enrol each person or the household: one enrolment is made in each
+  campaign either way.
+- A delivery saved on the enrolment of a head who was later removed from the family is still found,
+  in whichever of the merged campaigns it was made.
 - Checks: `test/integrated_campaign/integrated_merge_test.dart`.
 - Not done: the app's real project screen (`lib/pages/project_selection.dart`) does not show the
   merged entry yet. The video uses the look-alike project screen with the real grouping, download,

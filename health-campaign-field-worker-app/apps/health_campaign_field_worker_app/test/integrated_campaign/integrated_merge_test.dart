@@ -98,6 +98,26 @@ void main() {
       expect(after.toJson()['doseCriteria'], before.toJson()['doseCriteria']);
     });
 
+    test('three campaigns of one locality give one list', () {
+      const third = MergeSource(
+        projectId: 'P-THIRD',
+        name: 'Vitamin Drive',
+        boundaryCode: 'RAMPUR',
+      );
+      final all = lists()
+        ..['P-THIRD'] =
+            IntegratedCampaignConfig.parse(madhopurConfigJson()).config!;
+
+      final result = IntegratedMerge.merge([malaria, nutrition, third], all);
+
+      expect(IntegratedMerge.refusal([malaria, nutrition, third]), isNull);
+      expect(result.config.interventions.map((e) => e.code),
+          ['POLIO', 'SMC', 'BEDNET', 'VITA']);
+      // Polio is in all three and Vitamin A in two: each is kept once.
+      expect(result.keptOnce, ['Polio', 'Polio', 'Vitamin A']);
+      expect(result.config.intervention('VITA')!.projectId, 'P-NUTRITION');
+    });
+
     test('has the same key whatever the order', () {
       expect(
         IntegratedMerge.mergedId(['P-B', 'P-A']),
@@ -288,6 +308,150 @@ void main() {
       final line = merged.lines.firstWhere(
           (l) => l.intervention.code == 'VITA' && l.subjectId == 'IND-CHILD');
       expect(line.status, VisitLineStatus.done);
+    });
+  });
+
+  group('campaigns that enrol the household, not each person', () {
+    test('one enrolment of the household in each campaign is enough', () async {
+      final data = FakeIntegratedDataSource()
+        ..addHousehold(
+          'HH-1',
+          village: 'RAMPUR',
+          memberCount: 4,
+          people: [
+            (
+              id: 'IND-MOTHER',
+              name: 'Sunita',
+              dob: '01/05/1996',
+              gender: Gender.female
+            ),
+            (
+              id: 'IND-CHILD',
+              name: 'Ravi',
+              dob: '30/11/2024',
+              gender: Gender.male
+            ),
+          ],
+        );
+      final service = IntegratedVisitService(
+        config: IntegratedMerge.merge([malaria, nutrition], lists()).config,
+        data: data,
+        context: const IntegratedContext(
+          projectId: 'P-MALARIA',
+          tenantId: 'mz',
+          userUuid: 'USER-ASHA',
+          beneficiaryType: BeneficiaryType.household,
+          boundaryCode: 'RAMPUR',
+        ),
+        clock: () => DateTime(2027, 2, 1, 10),
+      );
+
+      final visit = (await service.loadHousehold('HH-1'))!;
+      expect(visit.unenrolledSubjectIds, ['HH-1']);
+      expect(await service.ensureEnrolled(visit), 2);
+      expect(
+        {
+          for (final e in data.enrolmentRecords)
+            e.projectId: e.beneficiaryClientReferenceId,
+        },
+        {'P-MALARIA': 'HH-1', 'P-NUTRITION': 'HH-1'},
+      );
+
+      // The child's Vitamin A hangs on the household's Nutrition enrolment.
+      final enrolled = (await service.loadHousehold('HH-1'))!;
+      final vita = enrolled.lines.firstWhere((l) =>
+          l.intervention.code == 'VITA' && l.status == VisitLineStatus.due);
+      final task = await service.recordDelivery(
+        enrolled,
+        vita,
+        DeliveryEntry(quantities: {
+          for (final p in vita.products) p.productVariantId: p.quantity,
+        }),
+      );
+      expect(task.projectId, 'P-NUTRITION');
+      expect(
+        data.enrolmentRecords
+            .firstWhere((e) =>
+                e.clientReferenceId == task.projectBeneficiaryClientReferenceId)
+            .projectId,
+        'P-NUTRITION',
+      );
+    });
+  });
+
+  group('when the head is removed from a family in merged campaigns', () {
+    late FakeIntegratedDataSource data;
+    late IntegratedVisitService service;
+
+    setUp(() {
+      data = FakeIntegratedDataSource()
+        ..addHousehold(
+          'HH-1',
+          village: 'RAMPUR',
+          memberCount: 4,
+          people: [
+            (
+              id: 'IND-MOTHER',
+              name: 'Sunita',
+              dob: '01/05/1996',
+              gender: Gender.female
+            ),
+            (
+              id: 'IND-CHILD',
+              name: 'Ravi',
+              dob: '30/11/2024',
+              gender: Gender.male
+            ),
+          ],
+        );
+      // Nutrition first, so Bed nets belong to the second campaign read.
+      service = IntegratedVisitService(
+        config: IntegratedMerge.merge([nutrition, malaria], lists()).config,
+        data: data,
+        context: const IntegratedContext(
+          projectId: 'P-NUTRITION',
+          tenantId: 'mz',
+          userUuid: 'USER-ASHA',
+          beneficiaryType: BeneficiaryType.individual,
+          boundaryCode: 'RAMPUR',
+        ),
+        clock: () => DateTime(2027, 2, 1, 10),
+      );
+    });
+
+    test('nets given under the second campaign are not offered again',
+        () async {
+      await service.ensureEnrolled((await service.loadHousehold('HH-1'))!);
+      final before = (await service.loadHousehold('HH-1'))!;
+      final nets =
+          before.lines.firstWhere((l) => l.intervention.code == 'BEDNET');
+      await service.recordDelivery(
+        before,
+        nets,
+        DeliveryEntry(quantities: {
+          for (final p in nets.products) p.productVariantId: p.quantity,
+        }),
+      );
+      expect(data.taskRecords.single.projectId, 'P-MALARIA');
+
+      // The mother leaves the family: her membership and both enrolments go.
+      final member = data.members
+          .indexWhere((m) => m.individualClientReferenceId == 'IND-MOTHER');
+      data.members[member] = data.members[member].copyWith(isDeleted: true);
+      for (var i = 0; i < data.enrolmentRecords.length; i++) {
+        final enrolment = data.enrolmentRecords[i];
+        if (enrolment.beneficiaryClientReferenceId == 'IND-MOTHER') {
+          data.enrolmentRecords[i] = enrolment.copyWith(isDeleted: true);
+        }
+      }
+
+      final after = (await service.loadHousehold('HH-1'))!;
+      expect(after.planned.members.map((m) => m.id),
+          isNot(contains('IND-MOTHER')));
+      expect(
+        after.lines.firstWhere((l) => l.intervention.code == 'BEDNET').status,
+        VisitLineStatus.done,
+      );
     });
   });
 
