@@ -41,6 +41,7 @@ All settings live in `src/main/resources/application.yml` and can be overridden 
 | HTTP port | `SERVER_PORT` | `8080` |
 | Public base path | `REPORT_API_BASE_PATH` | `/report-service/v1` |
 | Internal base path | `REPORT_API_INTERNAL_BASE_PATH` | `/report-service-internal/v1` |
+| Notification poll interval sent to the UI, seconds | `REPORT_NOTIFICATIONS_POLL_SECONDS` | `60` |
 
 Tenant configuration is read from files at start-up. Each path has no default: an unset path, an unreadable file or a file that fails validation stops the service. Error messages name the file, the field and the template, never the file contents.
 
@@ -112,6 +113,12 @@ Resolution (`ScopeResolver`, DESIGN section 6):
 - The caller of `narrow` writes the `SCOPE_REFUSED` audit row from those params and its identity. That write is added when the audit repository is merged.
 - Cache: assignments per (tenant, user, campaign) and campaign lists per (tenant, user) are kept in memory. An entry younger than `refresh-after` is served without asking the source. Otherwise the source is asked; if it is down (`ANALYTICS_UNAVAILABLE`), an entry younger than `lifetime` is served, and without one the answer is `SCOPE_SOURCE_UNAVAILABLE` (503) with `params.retryAfterSeconds` from `report.scope.retry-after`. Empty results (no assignment, no campaign) are never cached, so requests for unknown campaigns cannot evict real entries; they are denied each time. The least recently used entry is dropped above `max-entries`. Narrowing is not cached; with the source down it answers `SCOPE_SOURCE_UNAVAILABLE`.
 - `ResolvedScope` can only be built by `ScopeResolver` (package-private constructor). It is the object the analytics client binds tenant, campaign and scope codes from.
+
+`meta/context/_search`:
+
+- With `contextId`: the resolved scope of that campaign, or the error of the resolution.
+- Without `contextId`: one entry per campaign the user has a staff assignment in. A campaign that resolves to `SCOPE_DENIED` is left out; any other error fails the call. No campaign gives an empty list.
+- Each entry: role mapping fields, boundary roots with the role's boundary type, the role's features and templates, the default formats, channels and schedule types of the templates file, and the limits.
 
 ## Analytics store
 

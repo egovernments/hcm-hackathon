@@ -39,3 +39,5 @@ report:
       refresh-after: ${REPORT_SCOPE_CACHE_REFRESH_AFTER:PT5M}
       lifetime: ${REPORT_SCOPE_CACHE_LIFETIME:PT1H}
       max-entries: ${REPORT_SCOPE_CACHE_MAX_ENTRIES:10000}
+  notifications:
+    poll-seconds: ${REPORT_NOTIFICATIONS_POLL_SECONDS:60}

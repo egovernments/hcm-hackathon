@@ -2,6 +2,7 @@ package org.egov.hcm.report;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.io.InputStream;
@@ -52,6 +53,17 @@ class ReportServiceApplicationTests {
         mvc.perform(post("/report-service/v1/internal/runs/_execute")
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void contextSearchWithTheScopeSourceDownAndNoCacheAnswers503() throws Exception {
+        mvc.perform(post("/report-service/v1/meta/context/_search")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(ContextSearchTests.request(ContextSearchTests.NATIONAL,
+                                "NATIONAL_SUPERVISOR", "tenant.a", "CTX-A"))))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.Errors[0].code").value("SCOPE_SOURCE_UNAVAILABLE"))
+                .andExpect(jsonPath("$.Errors[0].params.retryAfterSeconds").value("30"));
     }
 
     static Stream<Arguments> examples() {

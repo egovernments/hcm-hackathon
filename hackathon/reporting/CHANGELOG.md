@@ -15,6 +15,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Scope source: staff assignments and boundary paths from the analytics store, with an optional assignment fixture that fills a missing boundary and never creates access.
 - Scope resolver: a role on the token counts only when a staff row names it; a request can only narrow; anything else is denied. Scope matrix test for national and district users.
 - Scope cache with a configured lifetime; when the source is down and there is no entry, the caller is denied with `SCOPE_SOURCE_UNAVAILABLE`.
+- `meta/context/_search` answers with the caller's role, boundary roots, features, limits and allowed templates.
 
 ### Contract and mock for the UI developer
 - `openapi/report-service.yaml`: the API contract, DIGIT style, with a named example on every request and response and a fixed error-code catalogue. `openapi/redocly.yaml` makes a wrong example a lint error.
