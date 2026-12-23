@@ -17,6 +17,10 @@ npm run check    # lint, format check, tests and build
 
 `../backend/run.sh test` runs the backend tests and this folder's lint and tests in Docker.
 
+## Report Assistant prototype
+
+A second page with made-up data, for UI and UX review: see [the prototype note](../docs/report-assistant-prototype.md).
+
 ## Layout
 
 | Folder               | What it holds                                                                           |
