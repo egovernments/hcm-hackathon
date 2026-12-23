@@ -72,22 +72,23 @@ export const applyForm = (data, form) => {
   const rules = data.rules.map((rule) => {
     const before = formOf(rule);
     const { enabled, severity, limits, actions } = form[rule.ruleId];
-    if (JSON.stringify(before) === JSON.stringify({ enabled, severity, limits, actions })) return rule;
     const params = { ...rule.params };
     limitsOf(rule).forEach((name) => {
       const { scale } = LIMITS[name];
       if (limits[name] !== before.limits[name]) params[name] = scale ? round(Number(limits[name]) / scale) : limits[name];
     });
-    return {
+    const next = {
       ...rule,
       enabled,
       severity,
       params,
       planOfAction: actions.standard,
       ...(rule.plansByCause && { plansByCause: rule.plansByCause.map((plan) => ({ ...plan, planOfAction: actions[plan.id] })) }),
-      // An engine from before rules had versions refuses a rule with one.
-      ...("version" in rule && { version: rule.version + 1 }),
     };
+    // Compares what would be saved, not what was typed: 7.0 instead of 7 is no change.
+    if (JSON.stringify(formOf(next)) === JSON.stringify(before)) return rule;
+    // An engine from before rules had versions refuses a rule with one.
+    return "version" in rule ? { ...next, version: rule.version + 1 } : next;
   });
   return rules.every((rule, i) => rule === data.rules[i]) ? data : { ...data, rules };
 };

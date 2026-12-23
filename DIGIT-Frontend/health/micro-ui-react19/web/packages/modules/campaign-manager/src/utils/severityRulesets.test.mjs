@@ -53,6 +53,10 @@ test("only the changed rule changes, and gets a new version", () => {
   assert.equal("version" in plain.rules[0], false);
 });
 
+test("the same number typed in another way is not a change", () => {
+  for (const value of ["10.0", "010", "1e1"]) assert.equal(applyForm(base, edit("REFUSALS_TODAY", limit("min_rate", value))), base, value);
+});
+
 test("the action for one cause changes without the others", () => {
   const rule = byId("NO_DELIVERIES");
   const [standard, first, second] = plansOf(rule);
