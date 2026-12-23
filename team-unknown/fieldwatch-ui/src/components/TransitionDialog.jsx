@@ -1,4 +1,4 @@
-// One dialog for the five moves, sent as /flag/v1/_update with `workflow`
+// One dialog for the moves that ask for something (all but Start review), sent as /flag/v1/_update with `workflow`
 // { action, reasonCode, comments } and the context fields that change.
 // Required fields mirror the engine design (section 2); the API stays the
 // judge, and the fields in a MISSING_FIELD or INVALID_ENTITY answer are
@@ -33,7 +33,6 @@ import { VERDICT_LABELS, checkComments, remember } from "../services/commentChec
 // in workflow: reasonCode and comments. Only a dismissal has a note: the other
 // steps already ask for what was found, done or changed.
 const FORMS = {
-  START_REVIEW: [], // nothing to fill in, only to confirm
   CONFIRM: [
     { name: "finding", ctx: true, kind: "textarea", label: "What you found", required: true, hint: "Up to 500 characters. Facts only; this is not a verdict on the worker." },
     { name: "contact_made", ctx: true, kind: "select", label: "Contact made", options: CONTACT },
@@ -175,7 +174,7 @@ export function TransitionDialog({ flag, action, onClose }) {
   return (
     <Modal
       title={meta.title}
-      description={form.length ? meta.help : undefined}
+      description={meta.help}
       onClose={onClose}
       footer={
         <>
@@ -200,7 +199,6 @@ export function TransitionDialog({ flag, action, onClose }) {
             </Notice>
           )}
         </div>
-        {!form.length && <p>{meta.help}</p>}
         {ai && !anyway && form.some((f) => f.kind === "textarea") && <p className="fw-small fw-muted">Before saving, Claude checks that each comment fits this flag. You can still save if you disagree.</p>}
         {form.map((f) => {
           if (f.kind === "choices") {
