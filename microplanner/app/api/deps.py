@@ -11,11 +11,13 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.adapters.db.models import Microplan
 from app.adapters.db.session import transaction
 from app.adapters.hcm.boundary import BoundarySource
+from app.adapters.llm import LLMProvider
 from app.adapters.storage import FileStore
 from app.api.schemas import CODE_MAX, CODE_PATTERN
 from app.core.config import get_settings
 from app.core.errors import NotFoundError
 from app.domain.actor import Actor
+from app.services.mapping.propose import MappingTools
 from app.services.microplans.commands import get_microplan
 
 
@@ -53,9 +55,11 @@ def current_user(user_id: Annotated[str, UserIdHeader]) -> Actor:
 Db = Annotated[Session, Depends(get_db, scope="function")]
 
 
-def tenant_plan(
-    microplan_id: Annotated[str, Path(max_length=CODE_MAX, pattern=CODE_PATTERN)], db: Db
-) -> Microplan:
+PlanId = Annotated[str, Path(max_length=CODE_MAX, pattern=CODE_PATTERN)]
+SheetId = Annotated[str, Path(max_length=CODE_MAX, pattern=CODE_PATTERN)]
+
+
+def tenant_plan(microplan_id: PlanId, db: Db) -> Microplan:
     """The plan in the URL, only if it belongs to this server's tenant.
 
     A plan of another tenant answers 404, like a missing one, so its existence is not revealed.
@@ -66,7 +70,24 @@ def tenant_plan(
     return plan
 
 
+def tenant_plan_id(microplan_id: PlanId, request: Request) -> str:
+    """The same check in its own short transaction, for routes that then wait for the AI."""
+    factory: sessionmaker[Session] = request.app.state.session_factory
+    with transaction(factory) as session:
+        return tenant_plan(microplan_id, session).id
+
+
+def get_mapping_tools(request: Request) -> MappingTools:
+    state = request.app.state
+    llm: LLMProvider = state.llm
+    return MappingTools(
+        sessions=state.session_factory, store=state.file_store, settings=get_settings(), llm=llm
+    )
+
+
 TenantPlan = Annotated[Microplan, Depends(tenant_plan)]
 Boundaries = Annotated[BoundarySource, Depends(get_boundaries)]
 Files = Annotated[FileStore, Depends(get_file_store)]
+TenantPlanId = Annotated[str, Depends(tenant_plan_id)]
+Tools = Annotated[MappingTools, Depends(get_mapping_tools)]
 CurrentUser = Annotated[Actor, Depends(current_user)]

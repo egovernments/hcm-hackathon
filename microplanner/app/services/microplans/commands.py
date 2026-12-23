@@ -88,6 +88,15 @@ def get_microplan(session: Session, microplan_id: str) -> Microplan:
     return plan
 
 
+def lock_microplan(session: Session, microplan_id: str) -> Microplan:
+    """Locked until the transaction ends, so commands on one plan are handled one after another."""
+    stmt = select(Microplan).where(Microplan.id == microplan_id).with_for_update()
+    plan = session.scalar(stmt, execution_options={"populate_existing": True})
+    if plan is None:
+        raise NotFoundError(f"microplan {microplan_id!r} not found")
+    return plan
+
+
 def list_microplans(session: Session, *, tenant_id: str, created_by: str) -> list[Microplan]:
     """My plans, newest first (Ch 1.4)."""
     stmt = (

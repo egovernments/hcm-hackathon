@@ -23,6 +23,7 @@ from app.pipeline.builder import build_graph
 from app.pipeline.deps import Deps
 from app.services.templates.sync import active_templates, sync_templates
 from tests.api import create_plan
+from tests.screen import Screen
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -135,8 +136,10 @@ def client(
     session_factory: sessionmaker[Session],
     boundaries: StaticBoundarySource,
     file_store: LocalFileStore,
+    fake_llm: FakeLLM,
 ) -> Iterator[TestClient]:
-    with TestClient(create_app(session_factory, boundaries, file_store)) as test_client:
+    """The AI is "unavailable" until a test gives ``fake_llm`` its answers."""
+    with TestClient(create_app(session_factory, boundaries, file_store, fake_llm)) as test_client:
         yield test_client
 
 
@@ -146,3 +149,8 @@ def plan_id(
 ) -> str:
     with session_factory() as db:
         return create_plan(db, boundaries, get_settings().hcm_tenant_id)
+
+
+@pytest.fixture
+def screen(client: TestClient, plan_id: str) -> Screen:
+    return Screen(client, plan_id)

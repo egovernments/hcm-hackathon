@@ -14,6 +14,9 @@ class FileStore(Protocol):
     def save(self, key: str, data: bytes) -> None:
         """Store new bytes. An existing key is never overwritten."""
 
+    def read(self, key: str) -> bytes:
+        """The stored bytes. Raises FileNotFoundError."""
+
     def delete(self, key: str) -> None:
         """Remove the bytes; a missing key is fine."""
 
@@ -33,6 +36,9 @@ class LocalFileStore:
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("xb") as fh:
             fh.write(data)
+
+    def read(self, key: str) -> bytes:
+        return self._path(key).read_bytes()
 
     def delete(self, key: str) -> None:
         self._path(key).unlink(missing_ok=True)

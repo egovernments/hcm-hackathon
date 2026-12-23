@@ -20,7 +20,6 @@ from app.adapters.db.models import (
     FileType,
     IssueSeverity,
     IssueType,
-    Microplan,
     MicroplanStatus,
     RowStatus,
     SheetRow,
@@ -34,7 +33,9 @@ from app.core.errors import ConflictError, InvalidInputError, NotFoundError, Too
 from app.domain.actor import Actor
 from app.services.history.change_log import record
 from app.services.issues.commands import NewIssue, raise_issue, sync_issues
-from app.services.microplans.commands import change_status
+from app.services.mapping.issues import close_sheet_issues
+from app.services.mapping.sheets import plan_profile, refresh_plan
+from app.services.microplans.commands import change_status, get_microplan, lock_microplan
 from app.services.upload.queries import first_file_with, replacement_of
 from app.utils.ids import row_id, sha256_bytes
 
@@ -59,7 +60,7 @@ def receive_file(
 ) -> UploadedFile:
     if len(data) > settings.max_upload_bytes:
         raise TooLargeError(f"the file is larger than {settings.max_upload_bytes // (1024 * 1024)} MB")
-    plan = _lock_plan(session, microplan_id)
+    plan = lock_microplan(session, microplan_id)
     if plan.status not in ACCEPTS_FILES:
         raise ConflictError(f"files cannot be added while the plan is {plan.status.value}")
     if replaces_file_id is not None:
@@ -111,21 +112,12 @@ def receive_file(
         return file
 
     if replaces_file_id is not None:
-        _close_formula_issues(session, microplan_id, replaces_file_id, name)
+        _retire_sheets(session, microplan_id, replaces_file_id, name)
     if plan.status is not MicroplanStatus.MAPPING_REVIEW:
         change_status(session, microplan_id, MicroplanStatus.MAPPING_REVIEW, actor)
     undo_on_failure(session, partial(store.delete, file.storage_path))
     store.save(file.storage_path, data)
     return file
-
-
-def _lock_plan(session: Session, microplan_id: str) -> Microplan:
-    """Locked until the transaction ends, so uploads to one plan are handled one after another."""
-    stmt = select(Microplan).where(Microplan.id == microplan_id).with_for_update()
-    plan = session.scalar(stmt, execution_options={"populate_existing": True})
-    if plan is None:
-        raise NotFoundError(f"microplan {microplan_id!r} not found")
-    return plan
 
 
 def _check_replaceable(session: Session, microplan_id: str, file_id: str) -> None:
@@ -233,13 +225,13 @@ def _report_formulas(session: Session, file: UploadedFile, sheets: list[tuple[Fi
     )
 
 
-def _close_formula_issues(session: Session, microplan_id: str, old_file_id: str, new_name: str) -> None:
-    """The user did what the warning asked for. If the new file has the same problem, it raises its own."""
+def _retire_sheets(session: Session, microplan_id: str, old_file_id: str, new_name: str) -> None:
+    """Close the issues about the replaced file. If the new file has the same problem, it raises its own."""
+    note = f"The file was replaced by {new_name}"
     sync_issues(
-        session,
-        microplan_id,
-        [],
-        rules=(FORMULA_RULE,),
-        about={"uploaded_file_id": old_file_id},
-        note=f"The file was replaced by {new_name}",
+        session, microplan_id, [], rules=(FORMULA_RULE,), about={"uploaded_file_id": old_file_id}, note=note
     )
+    for sheet in session.scalars(select(FileSheet).where(FileSheet.uploaded_file_id == old_file_id)).all():
+        close_sheet_issues(session, sheet, note)
+    plan = get_microplan(session, microplan_id)
+    refresh_plan(session, plan, plan_profile(session, plan))

@@ -24,8 +24,9 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.adapters.db.migrate import ensure_schema_current
 from app.adapters.db.session import make_session_factory, transaction
 from app.adapters.hcm.boundary import BoundarySource, HcmBoundarySource
+from app.adapters.llm import LLMProvider, build_llm
 from app.adapters.storage import FileStore, LocalFileStore
-from app.api.routes import microplans, pipeline_legacy, uploads
+from app.api.routes import mapping, microplans, pipeline_legacy, uploads
 from app.core.config import ConfigurationError, get_settings
 from app.core.errors import ConflictError, DomainError, InvalidInputError, NotFoundError, TooLargeError
 from app.services.templates.sync import sync_templates
@@ -65,8 +66,9 @@ def create_app(
     session_factory: sessionmaker[Session] | None = None,
     boundaries: BoundarySource | None = None,
     file_store: FileStore | None = None,
+    llm: LLMProvider | None = None,
 ) -> FastAPI:
-    """Tests pass their own session factory (test database), a static boundary tree and a temporary store.
+    """Tests pass their own session factory (test database), boundary tree, temporary store and fake AI.
 
     The database connection is made on startup, not on import, so importing the app needs no database.
     """
@@ -89,6 +91,7 @@ def create_app(
     app.state.session_factory = session_factory
     app.state.boundaries = boundaries or _hcm_boundaries()
     app.state.file_store = file_store or LocalFileStore(settings.storage_dir)
+    app.state.llm = llm or build_llm()
 
     @app.exception_handler(DomainError)
     async def domain_error(_: Request, exc: DomainError) -> JSONResponse:
@@ -113,6 +116,7 @@ def create_app(
 
     app.include_router(microplans.router)
     app.include_router(uploads.router)
+    app.include_router(mapping.router)
     app.include_router(pipeline_legacy.router)
     return app
 

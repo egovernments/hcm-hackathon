@@ -7,6 +7,7 @@ from typing import Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.services.mapping.queries import MappingView, SheetMappingView
 from app.services.upload.queries import FileView
 
 # Limits for untrusted input. Codes and ids are short tokens; free text is bounded.
@@ -137,8 +138,11 @@ class FileOut(_FromRow):
 class SheetRowOut(_FromRow):
     id: str
     row_number: int
-    raw_cells: dict[str, Any]
+    raw_cells: dict[str, Any]  # without the cells of personal_data columns
     status: str
+    skip_reason: str | None
+    clean_values: dict[str, Any] | None
+    filled_down: dict[str, str] | None
 
 
 class RowsOut(BaseModel):
@@ -146,3 +150,86 @@ class RowsOut(BaseModel):
     total_rows: int
     rows: list[SheetRowOut]
     next_after: int | None  # None: this was the last page
+
+
+# ---------------------------------------------------------------- mapping (Ch 4 and 5)
+class MapSheet(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    # Empty: the tool looks for the header itself.
+    header_row_number: int | None = Field(default=None, ge=1, le=2**31 - 1)
+
+
+class ColumnMappingOut(_FromRow):
+    column_letter: str
+    header_text: str | None
+    field: str
+    ai_field: str | None
+    ai_confidence: float | None
+    ai_reason: str | None
+    rule_field: str | None
+    rule_score: float | None
+    method: str
+    is_confirmed: bool
+    confirmed_by: str | None
+    confirmed_at: datetime | None
+
+
+class ValueMappingOut(_FromRow):
+    id: str
+    field: str
+    raw_value: str
+    code: str | None
+    ai_code: str | None
+    ai_confidence: float | None
+    rule_code: str | None
+    rule_score: float | None
+    method: str
+    is_confirmed: bool
+    confirmed_by: str | None
+    confirmed_at: datetime | None
+    row_count: int
+
+
+class SheetMappingOut(SheetOut):
+    uploaded_file_id: str
+    columns: list[ColumnMappingOut] = []
+    missing_required: list[str] = []
+    competing_columns: dict[str, list[str]] = {}  # field -> letters of the columns that seem to mean it
+    open_points: list[str] = []  # empty on a pending sheet: it can be confirmed
+
+    @classmethod
+    def from_view(cls, view: SheetMappingView) -> Self:
+        return cls.model_validate(view.sheet).model_copy(
+            update={
+                "columns": [ColumnMappingOut.model_validate(c) for c in view.columns],
+                "missing_required": view.missing_required,
+                "competing_columns": view.competing_columns,
+                "open_points": view.open_points,
+            }
+        )
+
+
+class FieldOut(BaseModel):
+    field: str
+    description: str
+    type: str
+    codes: list[str]  # only for category fields
+
+
+class MappingOut(BaseModel):
+    ready: bool  # at least one sheet is in use and none is waiting
+    sheets: list[SheetMappingOut]
+    values: list[ValueMappingOut]
+    fields: list[FieldOut]
+
+    @classmethod
+    def from_view(cls, view: MappingView) -> Self:
+        return cls(
+            ready=view.ready,
+            sheets=[SheetMappingOut.from_view(s) for s in view.sheets],
+            values=[ValueMappingOut.model_validate(v) for v in view.values],
+            fields=[
+                FieldOut(field=key, description=c.description, type=c.type, codes=c.values)
+                for key, c in view.fields.items()
+            ],
+        )

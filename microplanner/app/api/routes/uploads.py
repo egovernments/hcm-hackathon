@@ -1,19 +1,18 @@
-"""Upload files to a microplan and look at their sheets and raw rows (Ch 2, Ch 3 moment A)."""
+"""Upload files to a microplan and look at their sheets and rows (Ch 2 and 3)."""
 
 from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Form, Path, Query, UploadFile, status
+from fastapi import APIRouter, Form, Query, UploadFile, status
 
-from app.api.deps import CurrentUser, Db, Files, TenantPlan
+from app.api.deps import CurrentUser, Db, Files, SheetId, TenantPlan
 from app.api.schemas import CODE_MAX, CODE_PATTERN, FileOut, RowsOut, SheetRowOut
 from app.core.config import get_settings
 from app.services.upload.queries import get_file, get_sheet, list_files, list_rows
 from app.services.upload.receive import receive_file
 
 router = APIRouter(prefix="/microplans/{microplan_id}", tags=["files"])
-SheetId = Annotated[str, Path(max_length=CODE_MAX, pattern=CODE_PATTERN)]
 ReplacesFileId = Annotated[str | None, Form(max_length=CODE_MAX, pattern=CODE_PATTERN)]
 
 
@@ -58,7 +57,8 @@ def rows(
     after: Annotated[int, Query(ge=0, le=2**31 - 1)] = 0,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
 ) -> RowsOut:
-    """Raw rows in file order. For the next page, pass ``next_after`` as ``after``."""
+    """Rows in file order: as typed, and once the sheet is confirmed also the clean values or the reason
+    a row was skipped. For the next page, pass ``next_after`` as ``after``."""
     sheet = get_sheet(db, plan.id, sheet_id)
     page = [SheetRowOut.model_validate(r) for r in list_rows(db, sheet.id, after=after, limit=limit)]
     more = bool(page) and page[-1].row_number < sheet.total_rows

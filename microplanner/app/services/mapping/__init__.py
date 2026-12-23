@@ -3,4 +3,9 @@
 * ``matching``: the rules, without AI or database: header row, column and value matching, who wins
 * ``clean_rows``: raw rows -> kept rows with clean values, or skipped with a reason (moment B)
 * ``ai``: the two questions we ask Claude
+* ``propose``: proposes a mapping for the stored sheets (AI first, code as the quiet check)
+* ``queries``: what the mapping screen shows
+* ``sheets``: shared by the ones above: sheets in use, clean rows, value counts, what is still open
+* ``issues``: the problems a mapping can cause, raised and closed
+* ``personal_data``: removes the cells of personal columns, and brings them back after a wrong mark
 """
