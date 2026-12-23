@@ -86,6 +86,26 @@ are skipped, because the engine allows other origins on `/api` only.
 | `VITE_CAMPAIGN_TIMEZONE` | `Asia/Kolkata` | Time zone for showing times; the engine does not send it |
 | `VITE_API_BASE` | (empty) | Call the engine on another origin |
 | `VITE_MAP_TILE_URL` | OpenStreetMap | Street tiles; off by default in the UI, needs internet |
+| `FIELDWATCH_ANTHROPIC_API_KEY` | (empty) | Claude API key for the comment check. Read by the dev server only, never bundled |
+| `FIELDWATCH_AI_REAL_COMMENTS` | (empty) | `on` lets the check send engine comments to Claude. Leave empty until that is approved |
+| `FIELDWATCH_AI_MODEL` | `claude-opus-5-5` | Claude model for the comment check |
+
+### Comment check
+
+Before a flag step is saved, each comment the supervisor typed is checked,
+one by one; nothing is scored and **"… anyway"** always saves it as written.
+
+- **Used before**: the same text this user wrote on another flag (case,
+  spacing and punctuation ignored). Runs in every mode. Only a hash of each
+  saved comment is kept, in the tab's `sessionStorage`.
+- **Doesn't fit this flag / Too vague**: Claude (`server/ai`) reads the
+  comment with the rule, the measured value and the chosen reason, never the
+  worker, area or evidence. Only `npm run dev` with
+  `FIELDWATCH_ANTHROPIC_API_KEY` set answers it; with `VITE_USE_MOCK=false`
+  it is off unless `FIELDWATCH_AI_REAL_COMMENTS=on`. A built site skips it. If
+  Claude does not answer, the step is saved and the toast says the comments
+  were not checked. Each check costs about US$0.002 to 0.01 and is logged in
+  the dev server's terminal.
 
 ## The mock
 
@@ -139,6 +159,8 @@ src/
       engineSession.js        sign-in against the engine, and its health check
       localSession.js         the tab-only demo sign-in of the engine-today mock
       stream.js               Server-Sent Events, the mock's subscription, or polling
+    ai.js                     the dev server's AI helper: status and calls
+    commentCheck.js           the comment check: used before, then Claude
   hooks/fieldwatch/index.js   React Query hooks, cache keys, live updates, not-built handling
   mock/
     seed.js                   synthetic day: wards, users, rules, scripted flags
@@ -152,6 +174,7 @@ src/
   components/                 DIGIT-styled UI pieces (ui.jsx) and flag parts
   utils/                      labels and codes (rule info, checks), time and number formatting
   styles/fieldwatch.css       DIGIT tokens (colours, type) and layout
+server/ai/                    dev-server plugin that asks Claude to check comments (key stays in Node)
 ```
 
 ## Design choices
