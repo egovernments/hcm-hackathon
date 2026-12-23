@@ -157,6 +157,7 @@
     "overpassUrl": "https://overpass-api.de/api/interpreter",
     "overpassTimeoutMs": 20000,
     "cacheMinutes": 360,
+    "groupWithinM": 6,
     "missedRadiusM": 30,
     "revisitWithinM": 60,
     "maxMissedOnRevisit": 20,

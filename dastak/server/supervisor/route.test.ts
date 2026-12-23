@@ -149,8 +149,10 @@ test('day filter: each day holds its own visits by local date, and no date is to
   assert.deepEqual(ids(await live('?date=2026-11-05')), ['d5-early']);
   const map = (await (await get('/api/supervisor/day?date=2026-11-05', PASSCODE)).json()) as {
     doors: Array<{ visitId: string }>;
+    map: { groupWithinM: number };
   };
   assert.deepEqual(map.doors.map((d) => d.visitId), ['d5-early']);
+  assert.ok(map.map.groupWithinM > 0);
 
   const today = await live('');
   assert.equal(today.day, localDay(new Date(), timezone));
