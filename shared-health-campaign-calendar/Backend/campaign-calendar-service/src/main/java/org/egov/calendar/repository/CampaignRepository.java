@@ -124,6 +124,22 @@ public class CampaignRepository {
     }
 
     /** Makes saves wait for each other until the end of the transaction, so two campaigns saved together meet. */
+    /** Overlap flags this campaign is a side of. */
+    public int countFlags(UUID campaignId) {
+        Integer n = jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM calendar_clash WHERE campaign_low_id = ? OR campaign_high_id = ?",
+                Integer.class, campaignId, campaignId);
+        return n == null ? 0 : n;
+    }
+
+    /**
+     * Deletes the campaign. Its boundary codes, listed areas, lookup keys, flags and the flags' history go with it
+     * (ON DELETE CASCADE). Returns false when it was already gone.
+     */
+    public boolean delete(UUID campaignId) {
+        return jdbcTemplate.update("DELETE FROM calendar_campaign WHERE id = ?", campaignId) > 0;
+    }
+
     public void lockForSave() {
         jdbcTemplate.query("SELECT pg_advisory_xact_lock(hashtext(?))", rs -> {
         }, "campaign-calendar-save");

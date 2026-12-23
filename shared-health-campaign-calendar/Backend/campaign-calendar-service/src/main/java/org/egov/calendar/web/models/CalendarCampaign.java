@@ -33,6 +33,11 @@ public class CalendarCampaign {
     private String campaignType;
     /** How the type is shown, for example "Seasonal malaria chemoprevention (SMC)". */
     private String campaignTypeName;
+    /**
+     * The disease its type addresses, for the disease tabs and colours: MALARIA, NTD, POLIO, MEASLES_RUBELLA, VITAMIN_A
+     * or OTHER. Null when the type is not on the list (an HCM type nobody added yet).
+     */
+    private String disease;
     /** PLANNED or CONFIRMED (owner's choice), or ONGOING / COMPLETED worked out from the dates. */
     private String stage;
     private String seriesId;

@@ -53,6 +53,16 @@ public final class ErrorCodes {
 
     public static final String CAMPAIGN_NOT_FOUND = "CAMPAIGN_NOT_FOUND";
     public static final String NOT_YOUR_CAMPAIGN = "NOT_YOUR_CAMPAIGN";
+    public static final String INVALID_ORGANISATION_TYPE = "INVALID_ORGANISATION_TYPE";
+    public static final String INVALID_USES = "INVALID_USES";
+    public static final String INVALID_DISEASE = "INVALID_DISEASE";
+    public static final String PLATFORM_NOT_SUPPORTED = "PLATFORM_NOT_SUPPORTED";
+    public static final String CONNECTOR_DISABLED = "CONNECTOR_DISABLED";
+    public static final String INVALID_CONNECTION = "INVALID_CONNECTION";
+    public static final String INVALID_PROGRAMS = "INVALID_PROGRAMS";
+    public static final String CONNECTOR_SIGN_IN_FAILED = "CONNECTOR_SIGN_IN_FAILED";
+    public static final String CONNECTOR_UNREACHABLE = "CONNECTOR_UNREACHABLE";
+    public static final String NO_EVENTS = "NO_EVENTS";
     public static final String CAMPAIGN_ALREADY_IN_CALENDAR = "CAMPAIGN_ALREADY_IN_CALENDAR";
     public static final String INVALID_AREA_CODE = "INVALID_AREA_CODE";
 

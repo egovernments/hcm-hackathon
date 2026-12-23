@@ -35,7 +35,7 @@ public class CampaignTypeController {
                 "CampaignTypes", service.all().stream().map(CampaignTypeController::view).toList()));
     }
 
-    /** {"CampaignType": {"code": "SMC", "name": "...", "aliases": ["MR-DN", ...]}} (header X-Admin-Key). */
+    /** {"CampaignType": {"code": "SMC", "name": "...", "aliases": ["MR-DN", ...], "disease": "MALARIA"}} (header X-Admin-Key). */
     @PostMapping(value = "/_upsert", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     @SuppressWarnings("unchecked")
     public ResponseEntity<Map<String, Object>> upsert(@RequestBody(required = false) Map<String, Object> body,
@@ -48,7 +48,8 @@ public class CampaignTypeController {
         Object aliases = m.get("aliases");
         CampaignTypeRow row = service.upsert(m.get("code") == null ? null : String.valueOf(m.get("code")),
                 m.get("name") == null ? null : String.valueOf(m.get("name")),
-                aliases instanceof List<?> l ? l.stream().map(String::valueOf).toList() : List.of());
+                aliases instanceof List<?> l ? l.stream().map(String::valueOf).toList() : List.of(),
+                m.get("disease") == null ? null : String.valueOf(m.get("disease")));
         return ResponseEntity.ok(Map.of("ResponseInfo", ResponseInfoFactory.create(null, true), "CampaignType", view(row)));
     }
 
@@ -57,6 +58,7 @@ public class CampaignTypeController {
         m.put("code", r.code());
         m.put("name", r.name());
         m.put("aliases", r.aliases());
+        m.put("disease", r.disease());
         return m;
     }
 }

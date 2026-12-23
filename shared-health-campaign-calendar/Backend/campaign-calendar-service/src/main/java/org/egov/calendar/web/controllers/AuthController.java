@@ -54,14 +54,24 @@ public class AuthController {
                 "User", view(auth.required(authorization))));
     }
 
-    /** Sets the partner's organisation: {"organisation": "Helping Hands"}. Used as the organisation of their campaigns. */
+    /**
+     * Updates the partner's profile: {"organisation": "Helping Hands", "organisationType": "NGO", "uses": ["ADD", "SEE"]}
+     * (any of them; a field left out is kept).
+     * The organisation is used as the organisation of their campaigns.
+     */
     @PostMapping(value = "/me", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Map<String, Object>> update(@RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorization,
                                                       @RequestBody(required = false) Map<String, Object> body) {
         User user = auth.required(authorization);
         Object org = body == null ? null : body.get("organisation");
+        Object type = body == null ? null : body.get("organisationType");
+        Object uses = body == null ? null : body.get("uses");
+        // a list of codes; a single code is read as a list of one; anything else is checked and refused
+        java.util.List<String> useList = uses == null ? null : uses instanceof java.util.List<?> l
+                ? l.stream().map(x -> x == null ? "" : String.valueOf(x)).toList() : java.util.List.of(String.valueOf(uses));
         return ResponseEntity.ok(Map.of("ResponseInfo", ResponseInfoFactory.create(null, true),
-                "User", view(auth.setOrganisation(user, org instanceof String s ? s : null))));
+                "User", view(auth.updateProfile(user, org instanceof String s ? s : null, type instanceof String t ? t : null,
+                        useList))));
     }
 
     /** The partner's own details; only they see their email here. */
@@ -71,6 +81,8 @@ public class AuthController {
         m.put("email", u.email());
         m.put("name", u.name());
         m.put("organisation", u.organisation());
+        m.put("organisationType", u.organisationType());
+        m.put("uses", u.uses());
         return m;
     }
 }

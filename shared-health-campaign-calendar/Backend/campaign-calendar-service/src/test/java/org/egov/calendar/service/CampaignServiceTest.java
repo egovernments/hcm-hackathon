@@ -100,7 +100,7 @@ class CampaignServiceTest {
         verify(clashService).run(any(), any(), eq(resolved), eq(SAVED), eq(false), eq(Integer.MAX_VALUE));
         verify(notifications).onCampaignListed(any(), eq(List.of("nigeria/plateau/jos north")), any());
         verify(telemetry).record(any(), eq(TelemetryService.CAMPAIGN_ADDED), eq(SAVED), any(), eq("HCM"), any());
-        verify(auditLog).campaignSaved(eq(SAVED), eq(null), any(), any(), eq("HCM"), eq("nigeria"));
+        verify(auditLog).campaignSaved(eq(SAVED), eq(null), any(), any(), eq("HCM"), eq("nigeria"), eq(null));
     }
 
     @Test

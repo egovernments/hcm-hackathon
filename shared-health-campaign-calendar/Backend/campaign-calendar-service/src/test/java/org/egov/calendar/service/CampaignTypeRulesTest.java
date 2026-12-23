@@ -29,6 +29,9 @@ class CampaignTypeRulesTest {
         assertThat(CampaignTypeService.key(" mr dn ")).isEqualTo("MR_DN");
         assertThat(CampaignTypeService.key("LLIN-mz")).isEqualTo("LLIN_MZ");
         assertThat(CampaignTypeService.key("--")).isEmpty();
+        // the UI prototype's type keys
+        assertThat(CampaignTypeService.key("ntd-trachoma")).isEqualTo("NTD_TRACHOMA");
+        assertThat(CampaignTypeService.key("Trachoma MDA")).isEqualTo("TRACHOMA_MDA");
     }
 
     @Test
