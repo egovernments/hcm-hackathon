@@ -3,7 +3,7 @@
 
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button, Card, ErrorState, Field, Loader, Modal, Notice, SeverityTag, useToast } from "../../components/ui.jsx";
+import { AiTag, Button, Card, ErrorState, Field, Loader, Modal, Notice, SeverityTag, useToast } from "../../components/ui.jsx";
 import { FieldWatchService as S } from "../../services/fieldwatch/FieldWatchService.js";
 import { isStatus, notBuilt } from "../../services/errors.js";
 import { plural } from "../../utils/format.js";
@@ -27,7 +27,7 @@ function Suggestion({ s, onDecide, busy, aiUsed }) {
     <Card className="fw-learned" aria-labelledby={`fw-learned-${s.id}`}>
       <div className="fw-card-head">
         <h3 id={`fw-learned-${s.id}`}>{s.title}</h3>
-        <div className="tags"><span className="fw-tag">{KIND[s.kind]}</span> <SeverityTag severity={s.severity} /></div>
+        <div className="tags">{s.source === "AI" && <AiTag />} <span className="fw-tag">{KIND[s.kind]}</span> <SeverityTag severity={s.severity} /></div>
       </div>
       <p>{s.reason}</p>
       <p className="fw-small fw-muted">{s.source === "AI" ? "Chosen and explained by AI, which can be wrong. The numbers below are counted by the engine."

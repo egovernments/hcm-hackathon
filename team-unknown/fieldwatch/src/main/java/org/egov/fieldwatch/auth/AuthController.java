@@ -11,7 +11,6 @@ import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.List;
 import org.egov.fieldwatch.api.Dto;
-import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -30,18 +29,16 @@ class AuthController {
     /** One area the user supervises, with its level and the matching HCM role code. */
     record Assignment(String areaPath, int level, String role) {}
 
-    record LoginResponse(String token, String userId, String tenant, Instant expiresAt, List<String> areas, List<Assignment> assignments) {}
+    record LoginResponse(String token, String userId, Instant expiresAt, List<String> areas, List<Assignment> assignments) {}
 
-    record Me(String userId, String tenant, List<String> areas, List<Assignment> assignments) {}
+    record Me(String userId, List<String> areas, List<Assignment> assignments) {}
 
     private final SignIn signIn;
     private final AuthProperties properties;
-    private final String tenant;
 
-    AuthController(SignIn signIn, AuthProperties properties, FieldWatchProperties engine) {
+    AuthController(SignIn signIn, AuthProperties properties) {
         this.signIn = signIn;
         this.properties = properties;
-        this.tenant = engine.tenant();
     }
 
     @PostMapping(SignInFilter.LOGIN)
@@ -52,7 +49,7 @@ class AuthController {
             SignIn.Opened opened = signIn.open(request.userId(), request.password());
             Viewer viewer = opened.viewer();
             return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                    .body(new LoginResponse(opened.token(), viewer.userId(), tenant, opened.expiresAt(), viewer.areas(), describe(viewer)));
+                    .body(new LoginResponse(opened.token(), viewer.userId(), opened.expiresAt(), viewer.areas(), describe(viewer)));
         } catch (SignIn.Refused e) {
             return e.lockedOut ? failure(HttpStatus.TOO_MANY_REQUESTS, "TOO_MANY_ATTEMPTS", e.getMessage())
                     : failure(HttpStatus.UNAUTHORIZED, "SIGN_IN_FAILED", e.getMessage());
@@ -69,7 +66,7 @@ class AuthController {
     @GetMapping("/api/me")
     @Operation(summary = "Who is signed in, and which areas they see")
     Me me(@Parameter(hidden = true) @RequestAttribute(Viewer.ATTRIBUTE) Viewer viewer) {
-        return new Me(viewer.userId(), tenant, viewer.areas(), describe(viewer));
+        return new Me(viewer.userId(), viewer.areas(), describe(viewer));
     }
 
     private List<Assignment> describe(Viewer viewer) {

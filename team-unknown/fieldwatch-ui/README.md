@@ -2,14 +2,17 @@
 
 The supervisor dashboard for **FieldWatch**, hackathon use case 05 (Field
 Activity & Anomaly Flags), Team Unknown. It shows flags worth checking, walks
-each flag from *New* to *Closed* or *Dismissed* with an audit trail, lets rules
-owners tune thresholds without code, and shows how fast flags are handled.
+each flag from *New* to *Closed* or *Dismissed* with an audit trail, lets the
+campaign manager change rules without code, and shows how fast flags are handled.
 
 The engine (Spring Boot and Postgres, reading ClickHouse) is in
-[`../fieldwatch`](../fieldwatch/README.md). It has built sign-in and the flag calls; the
-stream, replay, rules, suggestions and metrics are still to come. The
-dashboard calls the engine's API (the engine lists the calls it has at `/docs`)
-and copes with the calls that are not built yet.
+[`../fieldwatch`](../fieldwatch/README.md). The dashboard calls the engine's
+v1 API, in the HCM style of the engine design's API reference: every call is
+`POST /fieldwatch/<thing>/v1/_search|_create|_update|_preview?tenantId=`, with
+`RequestInfo` (and the token) in the body, and errors come back as
+`Errors[{code, message, params}]`. Sign-in is `POST /fieldwatch/user/oauth/token`
+with a form, as in HCM's user service. Until the engine has a call, the
+dashboard says that part is not built yet.
 
 ## Run it
 
@@ -28,8 +31,8 @@ it works offline with no backend.
 
 | Mode | Set in `.env.local` | Header shows | What answers |
 |---|---|---|---|
-| Mock (default) | nothing | Mock API | Every call the dashboard uses, mocked: replay clock, access by area and level, escalation, emails, rules, suggestions, scoreboard |
-| Mock: engine today | `VITE_MOCK_PROFILE=engine` | Mock: engine today | Only the engine's flag calls, with their exact fields and error codes. No passwords or access by area |
+| Mock (default) | nothing | Mock API | Every call the dashboard uses, mocked: replay clock, map, access by area and level, escalation, emails, rules and drafts, scoreboard, brief |
+| Mock: engine calls | `VITE_MOCK_PROFILE=engine` | Mock: engine calls | Only the engine's v1 calls, with the contract's fields and error codes. No map, replay, brief, AI drafts or per-person numbers; demo users have no password |
 | Engine | `VITE_USE_MOCK=false` | Engine | The FieldWatch engine, through the dev server's proxy |
 
 Copy `.env.example` to `.env.local` to set these. `.env` and `.env.local` are
@@ -59,30 +62,40 @@ address is the engine and not another program on the same port. After sign-in
 it warns when the campaign day is not loaded, so an empty list is not mistaken
 for "nothing to check".
 
-While the engine has only sign-in and the flag calls:
+The calls the dashboard uses:
 
-- **No map:** areas with open flags are listed in a table until the engine
-  serves `GET /api/areas`.
-- **No replay bar or live stream:** screens refresh every 15 seconds, and
-  timers show the deadline time ("Start review by 12 Jun, 11:12").
-- **Rules** lists the nine rules from the engine's `rules.yaml` (seven are
-  switched on); changing them needs the rules API.
-- **Scoreboard** and the day's brief say they are not built yet.
+| Screen | Calls |
+|---|---|
+| Sign-in, header | `user/oauth/token`, `user/_logout`, `supervisor/v1/_search` |
+| Flags, flag card | `flag/v1/_search` (list, and one flag by id), `flag/summary/v1/_search`, `flag/activity/v1/_search`, `flag/v1/_update` (a move with `workflow`, or notes alone), `flag/v1/_stream` |
+| Rules | `rule/v1/_search`, `signal/v1/_search`, `rule/v1/_create` (a draft), `rule/v1/_preview`, `rule/v1/_update` (ACTIVATE, PAUSE, REJECT) |
+| Scoreboard, campaign review | `metrics/v1/_search` |
 
-The dashboard tells "not built yet" from a real answer by the status: a 404
-without a `code` is Spring's answer for a path the engine does not have.
+Only the mock has these, and against the engine the screens do without them:
+
+- **No map:** areas with open flags are listed in a table (`GET /api/areas`).
+- **No replay bar:** timers show the deadline time ("Start review by 12 Jun,
+  11:12"). Without the live stream (`503 TOO_MANY_OPEN`, or not built),
+  screens refresh every 15 seconds.
+- **No day's brief** on the scoreboard, and no rule drafting from a sentence.
+- **Rules** lists the rules from the engine's `rules.yaml` while
+  `rule/v1/_search` is not built.
+
+The dashboard decides by the error's `code`, not the HTTP status. A 404 with
+no `Errors` is Spring's answer for a path the engine does not have, so it
+reads as "not built yet".
 
 `VITE_API_BASE` calls the engine on another origin. The engine must allow the
 dashboard's address in `FIELDWATCH_ALLOWED_ORIGINS`, and the `/health` checks
-are skipped, because the engine allows other origins on `/api` only.
+are skipped, because the engine allows other origins on its API calls only.
 
 ### All variables
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `VITE_USE_MOCK` | `true` | `false` calls the engine instead of the mock |
-| `VITE_MOCK_PROFILE` | `full` | `engine`: mock only what the engine has built |
-| `VITE_API_PROXY` | `http://localhost:8080` | Where the dev server proxies `/api` and `/health` |
+| `VITE_MOCK_PROFILE` | `full` | `engine`: mock only the engine's v1 calls |
+| `VITE_API_PROXY` | `http://localhost:8080` | Where the dev server proxies `/fieldwatch`, `/api` and `/health` |
 | `VITE_CAMPAIGN_TIMEZONE` | `Asia/Kolkata` | Time zone for showing times; the engine does not send it |
 | `VITE_API_BASE` | (empty) | Call the engine on another origin |
 | `VITE_MAP_TILE_URL` | OpenStreetMap | Street tiles; off by default in the UI, needs internet |
@@ -115,18 +128,18 @@ Demo users in the full mock:
 |---|---|---|---|
 | Aisha Bello | Field supervisor (level 1) | Wards 1–3 | Act on level-1 flags in her wards |
 | Ravi Teja | Field supervisor (level 1) | Wards 4–5 | Act on level-1 flags in his wards |
-| Meera Nair | District supervisor (level 2) | All wards | Act once a flag escalates to district; change rules |
-| Samuel Mensah | Campaign manager (level 3) | All wards | Act once a flag escalates to campaign; change rules |
+| Meera Nair | District supervisor (level 2) | All wards | Act once a flag escalates to district |
+| Samuel Mensah | Campaign manager (level 3) | All wards | Act once a flag escalates to campaign; change rules; campaign review |
 
 The day is 12 June 2026 (synthetic, shown in IST). The full mock opens at 11:00
 with some flags already handled. Use **Play** in the replay bar to run the
 clock (up to 15 campaign minutes per second); escalations and new flags arrive
-as it runs. **Reset day** goes back to 05:00. The engine-today mock starts with
+as it runs. **Reset day** goes back to 05:00. The engine-calls mock starts with
 the whole day processed. Both mocks switch rules on and off as the engine's
 `rules.yaml` does, so the sample day has no flags from R-AREA-01 or R-DUP-01.
 
-Both mocks use the engine's rule ids, checks, explanations, error codes and
-their order, UTC times and worker pseudonyms (`W-` and 10 hex digits). All the
+Both mocks use the engine's rule ids, signals, explanations, error codes and
+their order, times in milliseconds and worker pseudonyms (`W-` and 10 hex digits). All the
 data is made up.
 
 Mock limits worth knowing:
@@ -134,7 +147,7 @@ Mock limits worth knowing:
 - State lives in the page. **A full page reload starts the day again** (you
   stay signed in); moving between pages inside the app keeps it.
 - Each browser tab has its own copy, so two tabs never see each other's changes
-  and a `409` conflict can't be produced across tabs.
+  and a `MISMATCHED_ROW_VERSION` conflict can't be produced across tabs.
 - AI wording is canned text and the rule drafter is a pattern matcher; both are
   labelled as AI output in the UI, as the real ones will be.
 
@@ -143,8 +156,10 @@ Other scripts: `npm run build` (production build in `dist/`), `npm run preview`.
 ## Tests
 
 `npm test` runs the tests in `test/`. They fake the engine and need no backend.
-They cover sign-in and the token, the fields each move asks for, stale flags,
-hidden evidence and the hourly counts.
+They cover sign-in and the token, the shape of each v1 call and its error
+codes, the live stream reader, the fields each move asks for, stale flags,
+rule drafts and who may decide them, the campaign review's sums, hidden
+evidence and the hourly counts.
 
 ## What's where
 
@@ -152,13 +167,12 @@ hidden evidence and the hourly counts.
 src/
   main.jsx, App.jsx           React Query client, router, routes
   services/
-    http.js                   one api() call: mock or fetch; the mode flags
-    errors.js                 ApiError, notBuilt()
+    http.js                   digit() for the v1 calls, oauthToken(), api() for mock-only calls; the mode flags
+    errors.js                 ApiError, isCode(), the codes that reload or mark fields, notBuilt()
     fieldwatch/
       FieldWatchService.js    one function per API call
-      engineSession.js        sign-in against the engine, and its health check
-      localSession.js         the tab-only demo sign-in of the engine-today mock
-      stream.js               Server-Sent Events, the mock's subscription, or polling
+      session.js              sign-in, who am I (supervisor search), sign-out, health check
+      stream.js               the flag stream (fetch POST, server-sent events), the mock's subscription, or polling
     ai.js                     the dev server's AI helper: status and calls
     commentCheck.js           the comment check: used before, then Claude
   hooks/fieldwatch/index.js   React Query hooks, cache keys, live updates, not-built handling
@@ -169,7 +183,8 @@ src/
     SignIn.jsx                demo user picker
     Home.jsx                  counters, flag list, area map or table, flag panel
     FlagDetails.jsx           full flag card: evidence, the day's activity, notes, trail
-    Rules.jsx                 rules, threshold editor + preview, suggestions, drafting
+    Rules.jsx                 rules, editor + preview, drafts waiting, pause and switch on, version history
+    CampaignReview.jsx        campaign manager's look back: outcome, rule review, areas for next round, CSV
     Scoreboard.jsx            response numbers, by rule, by area, brief
   components/                 DIGIT-styled UI pieces (ui.jsx) and flag parts
   utils/                      labels and codes (rule info, checks), time and number formatting
@@ -180,7 +195,7 @@ server/ai/                    dev-server plugin that asks Claude to check commen
 ## Design choices
 
 - **The server decides permissions.** Buttons come from the flag's
-  `allowed_actions`; the dashboard never works out who may act.
+  `allowedActions`; the dashboard never works out who may act.
 - **Flags are signals, not verdicts.** Every card starts "Worth checking", shows
   a possible innocent reason, and says nothing about the worker beyond a
   pseudonym. A flag about a whole area shows no worker at all. The map shades
@@ -188,8 +203,9 @@ server/ai/                    dev-server plugin that asks Claude to check commen
 - **Response numbers, not accuracy.** Real data has no confirmed anomalies, so
   the scoreboard shows how fast flags are raised, reviewed and closed and how
   many are dismissed; subject-matter experts review a sample instead.
-- **Writes are safe to retry and to race.** Every write sends `row_version`; on a
-  `409` the flag reloads and the user's text is kept.
+- **Writes are safe to retry and to race.** Every flag write sends its
+  `rowVersion`; on `MISMATCHED_ROW_VERSION` the flag reloads and the user's text
+  is kept. A rule draft names the version it is `basedOnVersion`.
 - **Private data is held back twice.** The engine should send none; the evidence
   table also hides nested values and keys that suggest a name, GPS point or
   child data, and says how many items it hid.

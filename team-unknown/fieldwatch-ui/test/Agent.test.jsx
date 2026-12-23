@@ -20,12 +20,12 @@ const showAdvice = (props) => render(<QueryClientProvider client={new QueryClien
 test("shows the most important advice, and the rest on request", async () => {
   S.dayAdvice.mockResolvedValue(DAY);
   const onSelectArea = vi.fn();
-  showAdvice({ areas: [{ area_path: "d1/b1/", name: "Made-up block" }], onSelectArea });
+  showAdvice({ areas: [{ areaPath: "d1/b1/", name: "Made-up block" }], onSelectArea });
   expect(await screen.findByText("Title 1")).toBeTruthy();
   expect(screen.getByText(/14 January, compared with the last campaign/)).toBeTruthy();
   expect(screen.queryByText("Title 4")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Show all 4" }));
-  expect(screen.getByText("Title 4").textContent).not.toContain("AI-written");
+  expect(screen.getByText("Title 4").textContent).not.toContain("AI suggestion");
   fireEvent.click(screen.getByRole("button", { name: "Show flags in Made-up block" }));
   expect(onSelectArea).toHaveBeenCalledWith("d1/b1/");
 });
@@ -51,24 +51,24 @@ test("shows nothing on the first day or with an older engine", async () => {
   }
 });
 
-const flag = (id, more) => ({ id, title: `Flag ${id}`, severity: "high", status: "NEW", level: 1, area_path: "d1/", ...more });
+const flag = (id, more) => ({ id, title: `Flag ${id}`, severity: "high", status: "NEW", level: 1, areaPath: "d1/", ...more });
 const list = (page, props) => render(<FlagList query={{ data: { pages: [page] } }} onSelect={() => {}} tz="Asia/Kolkata" {...props} />);
 
 test("says why a flag comes first, and lets the user switch back", () => {
   const onOrder = vi.fn();
-  list({ total: 2, suggested_order: true, items: [flag(1, { priority: "FIRST", because: ["FAR_ABOVE_LIMIT", "OFTEN_CONFIRMED"] }), flag(2, { priority: "NORMAL", because: [] })] },
+  list({ TotalCount: 2, suggestedOrder: true, Flags: [flag(1, { priority: "FIRST", because: ["FAR_ABOVE_LIMIT", "OFTEN_CONFIRMED"] }), flag(2, { priority: "NORMAL", because: [] })] },
     { order: "suggested", onOrder });
   expect(screen.getByText("Look at first")).toBeTruthy();
   expect(screen.getByText("far above the limit · flags like this were often confirmed")).toBeTruthy();
-  expect(screen.getByText(/in the order AI suggests/)).toBeTruthy();
+  expect(screen.getByText(/in the suggested order/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "By severity" }));
   expect(onOrder).toHaveBeenCalledWith("urgent");
-  expect(toQuery({ view: "open", order: "suggested" }).sort).toBe("suggested");
-  expect(toQuery({ view: "open", order: "urgent" }).sort).toBeUndefined();
+  expect(toQuery({ view: "open", order: "suggested" }).sortBy).toBe("SUGGESTED");
+  expect(toQuery({ view: "open", order: "urgent" }).sortBy).toBeUndefined();
 });
 
 test("without the agent the list looks as before", () => {
-  list({ total: 2, items: [flag(1), flag(2)] }, { order: "suggested", onOrder: () => {} });
+  list({ TotalCount: 2, Flags: [flag(1), flag(2)] }, { order: "suggested", onOrder: () => {} });
   expect(screen.queryByRole("button", { name: "Suggested" })).toBeNull();
   expect(screen.getByText(/most urgent first/)).toBeTruthy();
 });
