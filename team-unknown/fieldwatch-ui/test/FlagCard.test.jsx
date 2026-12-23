@@ -176,7 +176,7 @@ test("a live change under an open dialog keeps the typed text and stops the step
   expect(dialog.getByRole("button", { name: "Validate" }).disabled).toBe(true);
 });
 
-test("history is newest first, hides a step that goes nowhere, and folds the older part", () => {
+test("history is newest first, names each step once, and folds the older part", () => {
   const trail = [
     { at: 1, action: "RAISED", actor: "engine", toStatus: "NEW" },
     { at: 2, action: "ESCALATED", actor: "engine", fromStatus: "NEW", toStatus: "NEW" },
@@ -185,9 +185,11 @@ test("history is newest first, hides a step that goes nowhere, and folds the old
   render(<Trail trail={trail} limit={2} />);
   const items = () => screen.getAllByRole("listitem").map((li) => li.textContent);
   expect(items()).toHaveLength(2);
-  expect(items()[0]).toContain("Raised → In review");
+  expect(items()[0]).toMatch(/^Review started .*by u$/);
   expect(items()[1]).toContain("Escalated");
   expect(items()[1]).not.toContain("Raised → Raised");
-  fireEvent.click(screen.getByRole("button", { name: "Show all 3 entries" }));
+  fireEvent.click(screen.getByRole("button", { name: "Show 1 earlier" }));
   expect(items()[2]).toContain("Raised");
+  fireEvent.click(screen.getByRole("button", { name: "Show less" }));
+  expect(items()).toHaveLength(2);
 });

@@ -131,7 +131,8 @@ export function noteText(key, value) {
 }
 
 /**
- * The audit trail, newest first; the older part waits behind a button.
+ * The audit trail, newest first; the older part waits behind a button. A step's name says where the flag
+ * went, so its statuses are not repeated.
  * `changes` holds the context fields a step set, with their new values.
  */
 export function Trail({ trail = [], tz, limit = 6 }) {
@@ -143,17 +144,18 @@ export function Trail({ trail = [], tz, limit = 6 }) {
     <ol className="fw-trail">
       {items.map((e, i) => {
         const cls = MOVES.has(e.action) ? "move" : e.action === "EMAIL_FAILED" ? "failed" : ["EMAIL_SENT", "ESCALATED"].includes(e.action) ? "alert" : "";
-        const step = e.fromStatus && e.toStatus && e.fromStatus !== e.toStatus ? ` · ${STATUS[e.fromStatus]?.label} → ${STATUS[e.toStatus]?.label}` : "";
+        const step = !MOVES.has(e.action) && e.fromStatus && e.toStatus && e.fromStatus !== e.toStatus ? ` · ${STATUS[e.fromStatus]?.label} → ${STATUS[e.toStatus]?.label}` : "";
         const changes = e.changes ? Object.keys(e.changes) : [];
         return (
-          <li key={`${e.at}-${newest.length - i}`} className={cls}>
-            <div className="what">
-              {TRAIL_ACTION[e.action] || e.action}
-              <span className="step">{step}</span>
+          <li key={`${e.at}-${newest.length - i}`} className={`${cls} ${i === 0 ? "latest" : ""}`}>
+            <div className="head">
+              <span className="what">
+                {TRAIL_ACTION[e.action] || e.action}
+                {step && <span className="step">{step}</span>}
+              </span>{" "}
+              <span className="when">{formatDateTime(e.at, tz)}</span>
             </div>
-            <div className="when">
-              {formatDateTime(e.at, tz)} · {e.actorLabel || ACTORS[e.actor] || e.actor}
-            </div>
+            <div className="who">by {e.actorLabel || ACTORS[e.actor] || e.actor}</div>
             {e.reasonCode && <div className="note">Reason: {REASONS[e.reasonCode] || e.reasonCode}</div>}
             {e.comments && <div className="note">{e.comments}</div>}
             {changes.length > 0 && (
@@ -170,7 +172,10 @@ export function Trail({ trail = [], tz, limit = 6 }) {
       })}
     </ol>
     {newest.length > limit && (
-      <Button variation="link" size="small" className="fw-mt" label={all ? "Show the latest only" : `Show all ${newest.length} entries`} aria-expanded={all} onClick={() => setAll((v) => !v)} />
+      <button type="button" className="fw-trail-more" aria-expanded={all} onClick={() => setAll((v) => !v)}>
+        {all ? "Show less" : `Show ${newest.length - limit} earlier`}
+        <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4" /></svg>
+      </button>
     )}
     </>
   );
