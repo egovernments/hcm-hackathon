@@ -19,12 +19,31 @@ export const SEVERITY = {
   low: { label: "Low", icon: "●" },
 };
 
+/** Flags per page of the list. */
+export const PAGE_SIZE = 20;
+
+/** `title` and `help` head the dialog of a step; `ask` and `askHelp` head the card that offers it. */
 export const ACTIONS = {
-  START_REVIEW: { label: "Start review", title: "Start review", primary: true, help: "You are looking into this flag. This stops the start-review timer." },
-  CONFIRM: { label: "Confirm", title: "Confirm what you found", primary: true, help: "The data checks out and something needs following up." },
-  RECORD_ACTION: { label: "Record action", title: "Record the action you are taking", primary: true, help: "Say what you are doing about it and by when." },
-  CLOSE: { label: "Close", title: "Close the flag", primary: true, help: "Say what changed. A closed flag is final." },
-  DISMISS: { label: "Dismiss", title: "Dismiss as a false alarm", primary: false, help: "Dismissals feed threshold suggestions, so pick the reason that fits best. A dismissed flag is final." },
+  START_REVIEW: {
+    label: "Start review", // saves at once, without a dialog
+    ask: "Look at this flag", askHelp: "Compare the numbers with the possible innocent reason. If it still looks unusual, start the review.",
+  },
+  CONFIRM: {
+    label: "Confirm", title: "Confirm what you found", help: "The data checks out and something needs following up.",
+    ask: "What did you find?", askHelp: "Confirm when the data checks out and something needs following up.",
+  },
+  RECORD_ACTION: {
+    label: "Record action", title: "Record the action you are taking", help: "Say what you are doing about it and by when.",
+    ask: "What will you do about it?", askHelp: "Record what you are doing about it and by when.",
+  },
+  CLOSE: {
+    label: "Close", title: "Close the flag", help: "Say what changed. A closed flag is final.",
+    ask: "What changed?", askHelp: "Close the flag when you know how it turned out.",
+  },
+  DISMISS: {
+    label: "Dismiss", title: "Dismiss as a false alarm", help: "Dismissals feed threshold suggestions, so pick the reason that fits best. A dismissed flag is final.",
+    ask: "Is it a false alarm?", askHelp: "You can dismiss this flag with a reason.",
+  },
 };
 export const ACTION_ORDER = ["START_REVIEW", "CONFIRM", "RECORD_ACTION", "CLOSE", "DISMISS"];
 
@@ -262,6 +281,8 @@ export const EVIDENCE_LABELS = {
   hours_without_sync: "Hours without a sync",
   last_sync_before_day: "Last sync before the day",
   came_back_at: "Next sync",
+  others_usual: "Usual for other workers nearby",
+  others_compared: "Other workers compared",
   others_working_in_block: "Others working in the block",
   children_target: "Target children",
   children_expected: "Children expected by this day",

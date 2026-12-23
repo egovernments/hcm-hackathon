@@ -37,12 +37,12 @@ export function StatusTag({ status }) {
 }
 
 /**
- * The one label for anything AI made, as the AI design asks: "AI suggestion".
+ * The one label for anything AI made: "AI Generated".
  * Show the rule's own words beside it; a person decides.
  */
 export const AiTag = ({ suffix = "", title = "Made by AI. It decides nothing: a person does." }) => (
   <span className="fw-tag ai" title={title}>
-    AI suggestion{suffix}
+    AI Generated{suffix}
   </span>
 );
 
@@ -77,7 +77,7 @@ export function ErrorState({ error, onRetry }) {
 
 /**
  * Label, hint and error around one control. `children` gets the control's id.
- * `warning` ({ title, text }) is advice that does not block saving.
+ * `warning` ({ title, text, ai }) is advice that does not block saving; `ai` when Claude wrote it.
  */
 export function Field({ label, hint, error, warning, required, children }) {
   const id = useId();
@@ -92,6 +92,7 @@ export function Field({ label, hint, error, warning, required, children }) {
       {warning && !error && (
         <span className="warn-text" id={`${id}-warn`}>
           <b>{warning.title}.</b> {warning.text}
+          {warning.ai && <> <AiTag title="Claude checked this comment and can be wrong. You decide." /></>}
         </span>
       )}
       {children({
@@ -103,12 +104,6 @@ export function Field({ label, hint, error, warning, required, children }) {
   );
 }
 
-/** A radio group drawn as cards. */
-/** Says that Claude wrote the details about the choices. */
-const AiGenerated = () => (
-  <span className="fw-tag ai" title="The details about each reason, except Other, are written by Claude from the flag's numbers. Nobody has checked them.">AI Generated</span>
-);
-
 /** Radio choices. detail: { text, ai, foot } about the chosen one is shown under the list, tinted when `ai`; `tag` marks the legend as AI Generated. */
 export function Choices({ legend, name, options, value, onChange, error, required, hint, detail }) {
   const id = useId();
@@ -117,7 +112,7 @@ export function Choices({ legend, name, options, value, onChange, error, require
       <legend>
         {legend}
         {required && <span className="fw-muted"> (required)</span>}
-        {detail?.tag && <> <AiGenerated /></>}
+        {detail?.tag && <> <AiTag title="The details about each reason, except Other, are written by Claude from the flag's numbers. Nobody has checked them." /></>}
       </legend>
       {hint && <span className="hint">{hint}</span>}
       {error && <span className="error-text" id={`${id}-err`}>{error}</span>}

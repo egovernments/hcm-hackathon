@@ -163,6 +163,35 @@ export function conditionText(c, unit = "") {
   return `${METRIC_LABELS[c.metric] || words(c.metric)} ${OPS[c.op] || c.op} ${limit}`;
 }
 
+// What a condition measures, to follow "More than 20" or "At least 3%".
+const hourOf = (h) => paramValue({ value: h, unit: "hour" });
+const PHRASES = {
+  deliveries_in_window: (p) => `deliveries in ${p.window_minutes} minutes`,
+  deliveries_outside_hours: (p) => `deliveries outside ${hourOf(p.start_hour)} to ${hourOf(p.end_hour)}`,
+  given_over_received_pct: () => "over what was received",
+  not_returned_pct: () => "of the stock not given out or returned",
+  packs: () => "packs",
+  days_open: () => "days without confirmation",
+  hours_without_sync: () => "hours without a sync",
+  uncovered_pct: () => "of expected visits missing",
+  repeats: () => "repeats in one day",
+};
+
+/**
+ * When a rule flags, in one short sentence: "More than 20 deliveries in 10 minutes."
+ * A condition without a phrase of its own keeps its label and limit.
+ */
+export function ruleSentence(rule, unitOf = () => "") {
+  if (!rule.when?.length) return "Nothing to measure yet.";
+  const parts = rule.when.map((c) => {
+    const phrase = PHRASES[c.metric]?.(rule.params || {});
+    if (!phrase || !["GT", "GTE"].includes(c.op) || phrase.includes("undefined")) return conditionText(c, unitOf(c.metric));
+    if (c.op === "GT" && c.limit === 0) return `Any ${phrase}`;
+    return `${c.op === "GT" ? "More than" : "At least"} ${c.limit}${c.metric.endsWith("_pct") ? "%" : ""} ${phrase}`;
+  });
+  return `${parts.map((t, i) => (i ? t[0].toLowerCase() + t.slice(1) : t)).join(", and ")}.`;
+}
+
 /** "AB" for "Aisha Bello". */
 export const initials = (name = "") =>
   name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("") || "?";

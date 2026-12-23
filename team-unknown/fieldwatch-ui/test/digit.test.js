@@ -28,7 +28,7 @@ test("the flag list sends its criteria in the body, and page and size in the add
   const page = await S.flags({ status: ["NEW", "IN_REVIEW"], areaPath: "d1/b1/" }, 50);
   expect(page).toMatchObject({ TotalCount: 61, Flags: [{ id: 1 }], offset: 50 });
   const { url, body } = last();
-  expect(url).toBe("/fieldwatch/flag/v1/_search?limit=50&offset=50");
+  expect(url).toBe("/fieldwatch/flag/v1/_search?limit=20&offset=50");
   expect(body.Flag).toEqual({ status: ["NEW", "IN_REVIEW"], areaPath: "d1/b1/" });
   expect(body.RequestInfo).toMatchObject({ apiId: "fieldwatch", ver: "1.0" });
 });

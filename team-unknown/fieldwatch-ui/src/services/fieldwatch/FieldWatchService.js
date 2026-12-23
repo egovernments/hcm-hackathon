@@ -7,9 +7,7 @@
 import { api, digit } from "../http.js";
 import { ApiError } from "../errors.js";
 import * as session from "./session.js";
-
-/** Flags per page of the list. */
-export const PAGE_SIZE = 50;
+import { PAGE_SIZE } from "../../utils/constants.js";
 
 const oneFlag = async (id) => {
   const { Flags } = await digit("/flag/v1/_search", { Flag: { id: [Number(id)] } }, { limit: 1, offset: 0 });
@@ -35,6 +33,8 @@ export const FieldWatchService = {
     ...(await digit("/flag/v1/_search", { Flag: filters }, { limit: PAGE_SIZE, offset })),
     offset,
   }),
+  /** How many flags match: the search's own total, without the rows. */
+  countFlags: async (filters) => (await digit("/flag/v1/_search", { Flag: filters }, { limit: 1, offset: 0 })).TotalCount,
   flag: oneFlag,
   summary: async () => (await digit("/flag/summary/v1/_search")).Summary,
   activity: async (id) => (await digit("/flag/activity/v1/_search", { Activity: { flagId: Number(id) } })).Activity,
@@ -43,6 +43,17 @@ export const FieldWatchService = {
   transition: async (flag, workflow, context) =>
     (await digit("/flag/v1/_update", { Flag: { ...flagKey(flag), ...(context ? { context } : {}) }, workflow })).Flag,
   updateContext: async (flag, context) => (await digit("/flag/v1/_update", { Flag: { ...flagKey(flag), context } })).Flag,
+
+  // Groups: flags that belong together, decided at once. The engine calls them cases. `areaPath` narrows the list.
+  groups: (areaPath) => digit("/case/v1/_search", { Case: areaPath ? { areaPath } : {} }, { limit: 200, offset: 0 }),
+  /** One group with its flags and a sample to look at. */
+  group: async (id) => (await digit("/case/v1/_search", { Case: { id: [id] } }, { limit: 1, offset: 0 })).Cases[0] ?? null,
+  /** `flags` are the ones the user saw and decided about; `takeOut` holds the ids that leave the group. */
+  decideGroup: ({ group, flags, takeOut, sampleChecked, context, workflow }) =>
+    digit("/case/v1/_update", {
+      Case: { id: group.id, tenantId: group.tenantId, flags: flags.map(({ id, rowVersion }) => ({ id, rowVersion })), takeOut, sampleChecked, context },
+      workflow,
+    }),
 
   // Map (mock only)
   areas: () => api("GET", "/api/areas"),

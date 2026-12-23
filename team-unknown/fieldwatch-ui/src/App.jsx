@@ -5,6 +5,7 @@ import { useMe } from "./hooks/fieldwatch/index.js";
 import SignIn from "./pages/employee/SignIn.jsx";
 import Home from "./pages/employee/Home.jsx";
 import FlagDetails from "./pages/employee/FlagDetails.jsx";
+import GroupDetails from "./pages/employee/GroupDetails.jsx";
 import Rules from "./pages/employee/Rules.jsx";
 import LearnedRules from "./pages/employee/LearnedRules.jsx";
 import Scoreboard from "./pages/employee/Scoreboard.jsx";
@@ -31,6 +32,7 @@ export default function App() {
       <Route element={<SignedInShell />}>
         <Route index element={<Home />} />
         <Route path="flags/:id" element={<FlagDetails />} />
+        <Route path="groups/:id" element={<GroupDetails />} />
         <Route path="rules" element={<Rules />} />
         <Route path="learned-rules" element={<LearnedRules />} />
         <Route path="scoreboard" element={<Scoreboard />} />
