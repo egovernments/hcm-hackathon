@@ -70,7 +70,7 @@ def may_change(rule, default) -> dict:
 
 def evidence(rows, rules) -> dict:
     """Per rule: the answers about its present version, so one answer never pushes a rule twice."""
-    out = {}
+    out, teams = {}, feedback.logins(rows)
     for r in rules["rules"]:
         rid = r["ruleId"]
         mine = [x for x in rows if x["rule_id"] == rid and x["rule_version"] == r["version"]]
@@ -82,8 +82,8 @@ def evidence(rows, rules) -> dict:
         out[rid] = {"answers": len(said), "facilities": len({x["facility"] for x in said}), "facilities_without_answer": len({x["facility"] for x in mine} - {x["facility"] for x in said}),
                     "by_plan": [{"plan": f, "decisions": dict(Counter(x["decision"].lower() for x in said if x["plan_id"] == p)), "reasons": dict(Counter(x["reason_code"] for x in said if x["plan_id"] == p and x["reason_code"]))}
                                 for p, f in fields.items() if any(x["plan_id"] == p for x in said)],
-                    "examples": [{"plan": fields.get(x["plan_id"], "an earlier text"), "decision": x["decision"].lower(), "reason_code": x["reason_code"], "reason": feedback.clean(x["reason"]),
-                                  "supervisor_suggests": feedback.clean(x["final_action"]) if x["final_action"] != x["recommended_action"] else "", "problem_gone_next_day": x["solved_next_day"]} for x in told]}
+                    "examples": [{"plan": fields.get(x["plan_id"], "an earlier text"), "decision": x["decision"].lower(), "reason_code": x["reason_code"], "reason": feedback.clean(x["reason"], teams=teams),
+                                  "supervisor_suggests": feedback.clean(x["final_action"], teams=teams) if x["final_action"] != x["recommended_action"] else "", "problem_gone_next_day": x["solved_next_day"]} for x in told]}
     return out
 
 
@@ -185,7 +185,7 @@ def learn(mdms, pg, campaign, day, model, client, dry_run=False) -> dict:
         raise ruleset.RuleError(f"MDMS has no default rules for {kind}")
     history = pg.execute("SELECT * FROM nba.rule_change WHERE campaign_number = %s ORDER BY change_id", (campaign,)).fetchall()
     out = {"day": day, "version": rules["version"], "changed": [], "refused": [], "usd": 0}
-    rows = pg.execute("SELECT rule_id, rule_version, plan_id, facility, day, decision, recommended_action, final_action, reason_code, reason, solved_next_day FROM nba.penalty_input "
+    rows = pg.execute("SELECT rule_id, rule_version, plan_id, facility, day, decision, recommended_action, final_action, reason_code, reason, solved_next_day, team_names FROM nba.penalty_input "
                       "WHERE campaign_number = %s AND day < %s AND source = 'rule' ORDER BY day DESC, decided_at DESC NULLS LAST", (campaign, day)).fetchall()
     seen = {} if any(str(c["day"]) == day for c in history) else evidence(rows, rules)        # once a day: a second run of the job must not push a rule further
     if seen:
