@@ -64,7 +64,7 @@ class OwnerMessageServiceTest {
     }
 
     private void overlapsWith(UUID id) {
-        when(clashService.check(any(), any(), anyBoolean())).thenReturn(ClashCheckResponse.builder().results(List.of(
+        when(clashService.check(any(), any())).thenReturn(ClashCheckResponse.builder().results(List.of(
                 ClashResult.builder().otherCampaign(OtherCampaign.builder().id(id.toString()).build())
                         .sharedBoundaries(List.of("nigeria/kano/dala"))
                         .match(MatchDetail.builder().messages(Map.of(id.toString(),
@@ -108,7 +108,7 @@ class OwnerMessageServiceTest {
     void bothConsentsAreNeeded() {
         assertThat(refusal(new Message(OTHER.toString(), "", true, false))).isEqualTo(ErrorCodes.CONSENT_REQUIRED);
         assertThat(refusal(new Message(OTHER.toString(), "", false, true))).isEqualTo(ErrorCodes.CONSENT_REQUIRED);
-        verify(clashService, never()).check(any(), any(), anyBoolean());
+        verify(clashService, never()).check(any(), any());
     }
 
     @Test

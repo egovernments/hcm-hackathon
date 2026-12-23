@@ -51,14 +51,17 @@ public class ClashController {
         return ResponseEntity.ok(result);
     }
 
-    /** Preview check for HCM Console (workbench-ui) while a campaign is being created or edited. Saves nothing. */
+    /**
+     * Preview check for HCM Console (workbench-ui) while a campaign is being created or edited. Saves nothing.
+     * {@code explain} is still accepted so older callers keep working; it no longer adds anything.
+     */
     @PostMapping(value = "/_check", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ClashCheckResponse> check(@RequestBody(required = false) ClashCheckRequest request,
                                                     @RequestParam(name = "explain", defaultValue = "false") boolean explain) {
         if (request == null) {
             throw new CustomException(ErrorCodes.MISSING_CAMPAIGN_DETAILS, "CampaignDetails is required");
         }
-        return ResponseEntity.ok(clashService.check(request.getRequestInfo(), request.getCampaignDetails(), explain));
+        return ResponseEntity.ok(clashService.check(request.getRequestInfo(), request.getCampaignDetails()));
     }
 
     /** Lists saved clashes. */

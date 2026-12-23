@@ -23,7 +23,6 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -49,7 +48,7 @@ class CampaignImportServiceTest {
         CalendarCampaign saved = new CalendarCampaign();
         saved.setId("saved-id");
         when(repository.findIdBySource(anyString(), anyString())).thenReturn(Optional.empty());
-        when(clashes.check(any(), any(), anyBoolean())).thenReturn(none);
+        when(clashes.check(any(), any())).thenReturn(none);
         when(campaigns.prepare(any(), any())).thenReturn(new CampaignService.Unsaved(StoredCampaign.builder().name("A").campaignType("SMC").build(), null));
         when(campaigns.addToCalendar(any(), any(), any()))
                 .thenReturn(CampaignCalendarResponse.builder().campaign(saved).clashCheck(none).build());

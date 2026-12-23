@@ -53,6 +53,9 @@ public final class IcsWriter {
         line(out, "X-PUBLISHED-TTL:PT" + refreshHours + "H");
         String stamp = STAMP.format(now);
         for (Event e : events) {
+            if (!printable(e)) {
+                continue; // a date the format cannot hold must not break the whole file
+            }
             line(out, "BEGIN:VEVENT");
             line(out, "UID:" + text(e.uid()));
             line(out, "DTSTAMP:" + stamp);
@@ -75,6 +78,11 @@ public final class IcsWriter {
         }
         line(out, "END:VCALENDAR");
         return out.toString();
+    }
+
+    /** Whether an event's days fit the format's four-digit years (the end written is the day after the last day). */
+    static boolean printable(Event e) {
+        return e.firstDay() != null && e.lastDay() != null && e.firstDay().getYear() >= 1 && e.lastDay().getYear() < 9999;
     }
 
     /** Escapes text the way the format requires: backslash, semicolon, comma and line breaks. */

@@ -76,7 +76,7 @@ public class OwnerMessageService {
         // the sender's own organisation, whatever the request says
         details.setOrganisationName(sender.organisation());
         String otherId = message.getOtherCampaignId().trim();
-        ClashResult match = clashService.check(null, details, false).getResults().stream()
+        ClashResult match = clashService.check(null, details).getResults().stream()
                 .filter(r -> r.getOtherCampaign() != null && otherId.equals(r.getOtherCampaign().getId()))
                 .findFirst().orElseThrow(() -> new CustomException(ErrorCodes.NOT_OVERLAPPING,
                         "That campaign does not overlap with yours (any more). Check your campaign again."));
