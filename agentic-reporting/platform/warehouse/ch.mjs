@@ -8,7 +8,8 @@ export async function ch(sql, { as = admin, settings = {}, format, signal } = {}
   const q = new URLSearchParams({ ...settings, ...(format ? { default_format: format } : {}) });
   const r = await fetch(`${url}/?${q}`, { method: "POST", body: sql, signal, headers: { "X-ClickHouse-User": as.user, "X-ClickHouse-Key": as.password } });
   const text = await r.text();
-  if (!r.ok || r.headers.get("x-clickhouse-exception-code")) throw Object.assign(new Error(text.trim().split("\n")[0].slice(0, 600)), { code: Number(r.headers.get("x-clickhouse-exception-code")), status: r.status });
+  const said = () => { try { return JSON.parse(text).exception ?? text; } catch { return text; } }; // with a JSON format, ClickHouse writes its error as JSON too
+  if (!r.ok || r.headers.get("x-clickhouse-exception-code")) throw Object.assign(new Error(said().trim().split("\n")[0].slice(0, 600)), { code: Number(r.headers.get("x-clickhouse-exception-code")), status: r.status });
   return text;
 }
 export const rows = async (sql, o) => JSON.parse(await ch(sql, { ...o, format: "JSONCompact", settings: { output_format_json_quote_64bit_integers: "0", ...o?.settings } }));

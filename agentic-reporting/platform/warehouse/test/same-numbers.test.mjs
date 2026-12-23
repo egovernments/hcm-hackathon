@@ -44,7 +44,7 @@ test("every stored measure is the same by campaign and state, and in total", asy
       const one = `${A[m.per.agg](m.per.field)} AS one`; return `SELECT campaign, state, ${A[m.agg]("one")} AS v FROM (SELECT ${C} AS campaign, state, ${m.per.key} AS k, ${one} FROM ${from} GROUP BY ${C}, state, ${m.per.key}) AS a GROUP BY campaign, state UNION ALL SELECT NULL, NULL, ${A[m.agg]("one")} FROM (SELECT ${m.per.key} AS k, ${one} FROM ${from} GROUP BY ${m.per.key}) AS b`; };
     const key = (c, s) => `${c ?? "-"} / ${s ?? "-"}`;
     const a = Object.fromEntries((await db.rows(sql("duck"))).map((r) => [key(r.campaign, r.state), r.v]));
-    const b = Object.fromEntries((await ch(sql("ch"), { settings: { group_by_use_nulls: "1" } })).data.map(([c, s, v]) => [key(c, s), v]));
+    const b = Object.fromEntries((await ch(sql("ch"), { settings: { group_by_use_nulls: "1", database: "campaign" } })).data.map(([c, s, v]) => [key(c, s), v]));
     assert.deepEqual(Object.keys(b).sort(), Object.keys(a).sort(), m.key);
     for (const k in a) {
       figures++;

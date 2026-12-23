@@ -16,7 +16,7 @@ for (const t of manifests[0].tables) {
   if (only.length && !only.includes(t.name)) continue;
   const t0 = Date.now(), want = manifests.reduce((a, m) => a + (m.tables.find((x) => x.name === t.name)?.rows ?? 0), 0);
   const type = (c) => { const b = TYPES[c.type]; if (!b) throw new Error(`${t.name}.${c.name}: no ClickHouse type for ${c.type}`); return FEW.has(c.name) && b === "String" ? "LowCardinality(Nullable(String))" : `Nullable(${b})`; };
-  const names = t.columns.map((c) => c.name), order = ["tenantid", "campaign", "past_campaign", "state", "lga", "ward", "facility", "date", "id"].filter((c) => names.includes(c));
+  const names = t.columns.map((c) => c.name), order = ["tenantid", "campaign", "past_campaign", "state", "lga", "ward", "facility", "date", ...(t.mixed ? [] : ["id"])].filter((c) => names.includes(c)); // mixed: see storage/export.mjs. The id would put the visits back in order
   await ch(`DROP TABLE IF EXISTS staging.${q(t.name)}`);
   await ch(`CREATE TABLE staging.${q(t.name)} (${t.columns.map((c) => `${q(c.name)} ${type(c)} COMMENT ${lit(c.plain + (c.unit ? ` (${c.unit})` : ""))}`).join(", ")})
     ENGINE = MergeTree ORDER BY (${order.map(q).join(", ")}) SETTINGS allow_nullable_key = 1 COMMENT ${lit(`${t.label}. ${t.one_row_is ?? ""} Made-up data.`)}`);

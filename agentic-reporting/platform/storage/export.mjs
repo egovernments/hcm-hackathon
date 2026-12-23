@@ -6,7 +6,7 @@
 // No policy folder covers warehouse/, so no person can get a link to it.
 // `part_` keeps the folder names from clashing with the file's own `campaign` and `cycle` columns.
 import { copyFileSync, createReadStream, existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { open, id, lit } from "./lib/duck.mjs";
@@ -15,7 +15,7 @@ import { loadPolicy } from "../access/lib/policy.mjs";
 import { columnsMark, fileColumns } from "./lib/decide.mjs";
 import yaml from "yaml";
 
-const root = join(import.meta.dirname, "../.."), src = process.argv[2] ?? join(root, "app/data/reporting.duckdb"), t0 = Date.now();
+const root = join(import.meta.dirname, "../.."), src = process.argv[2] ?? join(root, "app/data/reporting.duckdb"), t0 = Date.now(), word = randomBytes(24).toString("hex");
 if (existsSync(src + ".wal")) throw new Error("The data file is being written (it has a .wal). Try again when the build has finished.");
 const work = mkdtempSync(join(tmpdir(), "hack-export-")), say = (s) => console.log(`${((Date.now() - t0) / 1000).toFixed(1)}s  ${s}`);
 const sha = async (f) => { const h = createHash("sha256"); for await (const b of createReadStream(f)) h.update(b); return h.digest("hex"); };
@@ -34,7 +34,8 @@ try {
        cyc = has("cycleid") ? "cycleid" : has("cycle") ? "cycle" : null;
     // DuckDB would write a HUGEINT as a decimal number (DOUBLE), so whole numbers stay whole
     const pick = (list) => list.map((c) => c.column_type === "HUGEINT" ? `CAST(${id(c.column_name)} AS BIGINT) AS ${id(c.column_name)}` : id(c.column_name)).join(", ");
-    const sort = ["lga", "ward", "facility", "date", "id"].filter(has).map(id).join(", ");
+    // Visits: the ids are numbered in the order of the visits, and the time is closed. So within a day the rows are mixed, by a random word that is not kept.
+    const mixed = !!P.data.columns.visit_tables?.includes(table), sort = [...["lga", "ward", "facility", "date", ...(mixed ? [] : ["id"])].filter(has).map(id), ...(mixed ? [`md5(${lit(word)} || ${id("id")})`] : [])].join(", ");
     const parts = await db.rows(`SELECT tenantid, state, ${id(camp)} AS campaign, ${cyc ? id(cyc) : "'all'"} AS cycle, any_value(${id(name)}) AS campaign_name, count(*) AS rows FROM ${id(table)} GROUP BY ALL ORDER BY ALL`);
     const files = [], full = [], names = cols.map((c) => c.column_name), cut = {};
     for (const p of parts) {
@@ -56,7 +57,7 @@ try {
       if (list.length < names.length) full.push(await write(`warehouse/${table}/${p.state ?? "_national"}`, names));
     }
     for (const c of cols) if (!words.columns[c.column_name]) missing.add(`${table}.${c.column_name}`);
-    tables.push({ name: table, label: t.label, one_row_is: grain[table] ?? null, rows: parts.reduce((a, f) => a + f.rows, 0), cut, full, bytes: files.reduce((a, f) => a + f.bytes, 0), sorted_by: sort.replaceAll('"', ""),
+    tables.push({ name: table, label: t.label, one_row_is: grain[table] ?? null, rows: parts.reduce((a, f) => a + f.rows, 0), cut, full, bytes: files.reduce((a, f) => a + f.bytes, 0), sorted_by: mixed ? "lga, ward, facility, date; mixed within a day" : sort.replaceAll('"', ""), mixed,
       columns: cols.map((c) => ({ name: c.column_name, type: c.column_type === "HUGEINT" ? "BIGINT" : c.column_type, plain: words.columns[c.column_name] ?? c.column_name.replaceAll("_", " "), ...(words.epoch_ms.includes(c.column_name) ? { unit: "milliseconds since 1970, UTC" } : {}) })), files });
   }
   db.close();

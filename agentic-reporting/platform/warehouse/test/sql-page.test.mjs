@@ -25,7 +25,7 @@ test("the table list holds only what they may read", async () => {
 test("time, row and write limits hold", async () => {
   const many = await ask(analyst, "SELECT number FROM numbers(1000000)"); assert.ok(many.status === 200 ? many.rows.length <= 5000 && many.more : many.status === 400);
   for (const sql of ["SELECT 1 SETTINGS max_execution_time = 0", "SELECT 1 SETTINGS max_result_rows = 0", "SELECT 1 SETTINGS max_memory_usage = 0", "DROP TABLE fact_task", "SELECT 1; SELECT 2", "SELECT 1 FORMAT CSV"]) assert.equal((await ask(analyst, sql)).status, 400, sql);
-  const t0 = Date.now(), slow = await ask(analyst, "SELECT count() FROM fact_task a, fact_task b, fact_task c WHERE cityHash64(a.id, b.id, c.id) = 1");
+  const t0 = Date.now(), slow = await ask(analyst, "SELECT count() FROM fact_task a, fact_task b, fact_task c WHERE cityHash64(a.distributor, b.distributor, c.community, a.date) = 1");
   assert.equal(slow.status, 400); assert.ok(Date.now() - t0 < 25_000); console.log(`a runaway query: "${slow.error.message}" after ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 });
 test("a page on another address can't use the session", async () => assert.equal((await ask(analyst, "SELECT 1", { origin: "http://evil.example" })).status, 403));
