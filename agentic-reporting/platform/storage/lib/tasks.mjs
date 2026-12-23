@@ -218,7 +218,8 @@ export function taskRoutes({ tasks, signIn, login, pages }) {
     const beat = setInterval(async () => {
       res.write(": still here\n\n");
       // Somebody who has signed out, or lost their access, stops hearing within a minute.
-      if (++n % 3 === 0) { let ok = false; try { const s = await signIn.current({ headers: req.headers }); ok = !!s && ownerOf(s.person) === who.owner && !!person(s.person); } catch {} if (!ok) { send("signed_out", {}); stop(); res.end(); } }
+      // If Keycloak can't be asked, the line is closed without a word: the browser comes back by itself, and gets in once it can be.
+      if (++n % 3 === 0) { let ok = false; try { const s = await signIn.current({ headers: req.headers }); ok = !!s && ownerOf(s.person) === who.owner && !!person(s.person); } catch (e) { if (e.status === 503) { stop(); return res.end(); } } if (!ok) { send("signed_out", {}); stop(); res.end(); } }
     }, 20_000);
     res.on("close", stop);
   }

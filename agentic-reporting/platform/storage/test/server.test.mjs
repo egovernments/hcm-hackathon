@@ -23,6 +23,10 @@ test("without a sign-in nothing is given, and no link is made", async () => {
   assert.deepEqual((await ask(null, "/api/me")).j.signedIn, false); assert.equal(T.signed.length, 0);
 });
 test("when the sign-in can't be asked, nobody gets in", async () => { T.away = true; assert.equal((await link("state")).status, 503); assert.equal((await ask("state", "/api/me")).status, 503); assert.equal(T.signed.length, 0); });
+test("somebody who opens an address reads a sentence, a program still gets JSON", async () => {
+  T.away = true; const page = await ask("state", "/api/me", { headers: { accept: "text/html" } }), data = await ask("state", "/api/me", { headers: { accept: "application/json" } });
+  assert.equal(page.status, 503); assert.match(page.text, /<h1[^>]*>That did not work<\/h1><p>[A-Z][^<{]+<\/p>/); assert.equal(data.status, 503); assert.ok(data.j.error.message);
+});
 test("a state officer gets links to their own state's files, for the policy's time only", async () => {
   const r = await link("state"); assert.equal(r.status, 200); assert.equal(r.j.kind, "original");
   assert.deepEqual(T.signed.map((x) => [x.how, x.at, x.seconds]), [1, 2].map((c) => ["get", `datasets/ng.state/internal/Zemebodor/c${c}.parquet`, 900])); assert.equal(r.j.minutes, 15);

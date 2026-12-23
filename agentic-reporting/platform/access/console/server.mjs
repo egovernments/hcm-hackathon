@@ -187,6 +187,7 @@ for (const c of store.list) if (c.state === "applying") { c.state = "applied in 
 
 const TYPE = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".woff2": "font/woff2", ".svg": "image/svg+xml" };
 const SAFE = { "x-content-type-options": "nosniff", "referrer-policy": "same-origin", "x-frame-options": "DENY", "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" };
+const AWAY = `<!doctype html><html lang="en" data-theme="digit"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Access</title><link rel="stylesheet" href="/shared/tokens.css"><link rel="stylesheet" href="/shared/digit.css"><link rel="stylesheet" href="/app.css"></head><body class="dg-page"><main class="dg-main"><h1 class="dg-title">Access</h1><div class="dg-alert" data-kind="error"><strong>Your sign-in can't be checked right now</strong><p>Nothing is shown until it can be. Try again in a minute.</p></div><p><a class="dg-link" href="/">Try again</a></p></main></body></html>`;
 const send = (res, status, body, more = {}) => res.writeHead(status, { ...SAFE, "cache-control": "no-store", "content-type": "application/json", ...more }).end(typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body));
 function file(res, dir, path) { const f = normalize(join(dir, path)); if (!f.startsWith(dir + "/") || !TYPE[extname(f)] || !existsSync(f) || !statSync(f).isFile()) return send(res, 404, { error: "Not found." }); return send(res, 200, readFileSync(f), { "content-type": TYPE[extname(f)], "cache-control": dir === SHARED ? "max-age=300" : "no-cache" }); }
 const body = (req) => new Promise((ok, no) => { let s = ""; req.on("data", (x) => { s += x; if (s.length > 20_000) { no(new No(413, "That is too much.")); req.destroy(); } }); req.on("end", () => { try { ok(s ? JSON.parse(s) : {}); } catch { no(new No(400, "That request can't be read.")); } }); });
@@ -207,9 +208,11 @@ const server = createServer(async (req, res) => {
     if (path.startsWith("/api/")) { const run = routes[`${req.method} ${path}`]; const m = await me(req); if (!run) throw new No(404, "There is no such address."); return send(res, 200, await noted(req, path, url.searchParams, m, run)); }
     if (req.method !== "GET") throw new No(405, "Only reading is possible here.");
     if (/^\/[\w-]+\.(js|css)$/.test(path)) return file(res, UI, path.slice(1));
-    if (!await signIn.person(req).catch(() => null)) return res.writeHead(302, { ...SAFE, location: signIn.loginUrl(path + url.search) }).end();
+    // Keycloak away: say so. Sending the person on to sign in would only lead them to the same Keycloak.
+    if (!await signIn.person(req).catch((e) => { if (e.status === 503) throw e; return null; })) return res.writeHead(302, { ...SAFE, location: signIn.loginUrl(path + url.search) }).end();
     return file(res, UI, "index.html");
   } catch (e) {
+    if (e?.status === 503 && !(req.url ?? "").startsWith("/api/")) return send(res, 503, AWAY, { "content-type": "text/html; charset=utf-8", "retry-after": "10" });
     const known = e instanceof No || e instanceof ChangeError || typeof e.status === "number"; if (!known && !(e instanceof PolicyError)) console.error(e);
     send(res, e instanceof ChangeError ? 422 : e instanceof PolicyError ? 503 : known ? e.status : 500, { error: e instanceof PolicyError ? "The access policy can't be read right now, so nobody has access." : known ? e.message : "Something went wrong here. Nothing was changed." });
   }

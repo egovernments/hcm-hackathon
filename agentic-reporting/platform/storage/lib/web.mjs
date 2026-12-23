@@ -23,6 +23,9 @@ export function files(res, folders, path) {
   return false;
 }
 export const audit = (file) => { mkdirSync(dirname(file), { recursive: true, mode: 0o700 }); return (o) => appendFileSync(file, JSON.stringify({ at: new Date().toISOString(), ...o }) + "\n", { mode: 0o600 }); };
+// Somebody who opens an address directly (the sign-in's own steps, mostly) reads a sentence, not JSON.
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+const sorry = (res, status, text) => { res.writeHead(status, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }); res.end(`<!doctype html><html lang="en" data-theme="digit"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>That did not work</title><link rel="stylesheet" href="/shared/tokens.css"><link rel="stylesheet" href="/shared/digit.css"><body class="dg-page"><main class="dg-main"><section class="dg-card"><h1 class="dg-h2">That did not work</h1><p>${esc(text)}</p></section></main>`); };
 /** `origins`: other pages of ours that may call this with the person's cookie. */
 export function serve({ port, host = process.env.HOST ?? "127.0.0.1", csp, handler, origins = [] }) {
   const self = `http://${host}:${port}`;
@@ -40,6 +43,7 @@ export function serve({ port, host = process.env.HOST ?? "127.0.0.1", csp, handl
     } catch (e) {
       const known = e instanceof Refused; if (!known) console.error(new Date().toISOString(), req.method, url.pathname, e);
       if (res.headersSent) return res.destroy();
+      if (req.method === "GET" && /text\/html/.test(req.headers.accept ?? "")) return sorry(res, known ? e.status : 500, known ? e.message : "Something went wrong here. It has been logged.");
       json(res, known ? e.status : 500, { error: { code: e.code && known ? e.code : undefined, message: known ? e.message : "Something went wrong here. It has been logged." } });
     }
   });

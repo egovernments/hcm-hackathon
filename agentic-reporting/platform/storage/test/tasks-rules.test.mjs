@@ -97,11 +97,12 @@ test("a deleted file is gone wholly, with everything the task said", async () =>
   mode = "slow"; const { id } = (await call("state", "/tasks", make())).j; const no = await call("state", `/tasks/${id}/delete`, {}); assert.equal(no.status, 409); assert.match(no.j.error.message, /still being made/); mode = "ok"; await until("state", id, "ready");
 });
 test("news of a file reaches its owner only, and ends when they have signed out", async () => {
-  const { taskRoutes } = await import(S.at("storage/lib/tasks.mjs")), tasks = await alone(), a = await person("state"), b = await person("analyst"), T0 = T.timers.length; let out = false;
+  const { taskRoutes } = await import(S.at("storage/lib/tasks.mjs")), tasks = await alone(), a = await person("state"), b = await person("analyst"), T0 = T.timers.length; let out = false, away = false;
   const every = globalThis.setInterval; globalThis.setInterval = (fn, ms) => { T.timers.push({ fn, ms }); return 0; };
-  const listen = async (name) => { const got = { text: "", ended: false }, res = { writeHead() {}, write: (x) => { got.text += x; }, end: () => { got.ended = true; }, on() {} }; await taskRoutes({ tasks, login: "", pages: [], signIn: { current: async () => out && name === "state" ? null : T.signedIn(name) } })({ method: "GET", headers: {} }, res, new URL("http://x/tasks/events")); return got; };
+  const listen = async (name) => { const got = { text: "", ended: false }, res = { writeHead() {}, write: (x) => { got.text += x; }, end: () => { got.ended = true; }, on() {} }; await taskRoutes({ tasks, login: "", pages: [], signIn: { current: async () => { if (away) throw Object.assign(new Error("away"), { status: 503 }); return out && name === "state" ? null : T.signedIn(name); } } })({ method: "GET", headers: {} }, res, new URL("http://x/tasks/events")); return got; };
   try { const [x, y] = [await listen("state"), await listen("analyst")], empty = y.text; const t = tasks.add(a.who, make(), a.signIn); for (let i = 0; i < 100 && t.state !== "ready"; i++) await sleep(5); assert.match(x.text, /"state":"ready"/); assert.equal(y.text, empty); assert.ok(b.who.owner !== a.who.owner);
     const beat = async () => { for (let i = 0; i < 3; i++) for (const h of T.timers.slice(T0)) await h.fn(); }; await beat(); assert.equal(x.ended, false); out = true; await beat(); assert.equal(x.ended, true); assert.match(x.text, /event: signed_out/); assert.equal(y.ended, false); assert.equal(tasks.watchers.size, 1);
     for (let i = 0; i < 5; i++) await listen("analyst"); await assert.rejects(listen("analyst"), { status: 429 });
+    away = true; await beat(); assert.equal(y.ended, true); assert.doesNotMatch(y.text, /signed_out/); assert.equal(tasks.watchers.size, 0); // nobody is told they signed out only because it can't be checked
   } finally { globalThis.setInterval = every; }
 });
