@@ -154,7 +154,20 @@
     "page looks there and in any service record that references the child.",
     "",
     "appliesTo: 'child' is every child with a project beneficiary;",
-    "'dosedChild' is a child whose task is ADMINISTRATION_SUCCESS."
+    "'dosedChild' is a child whose task is ADMINISTRATION_SUCCESS.",
+    "",
+    "save: what Dastak writes into the child's task additionalFields, under the",
+    "question code, in the task create request itself (server/hcm/checklist.ts).",
+    "- from: a field of the child's eligibility entry in the visit result; true",
+    "  is saved as YES and false as NO (invert swaps them). null, unknown or",
+    "  absent is never saved.",
+    "- whenSopCovered: SOP step ids (config/sops/<sop>.json); saved as 'true',",
+    "  the value the reference app stores for a ticked checkbox, only when one",
+    "  of the steps is covered. Never saved as false.",
+    "- A question with shownWhen is saved only when its gate was saved with",
+    "  that value.",
+    "No save: Dastak has nothing to fill it from (ec4: no side-effect answer",
+    "exists in the visit result; ACTION2: Dastak cannot see the child card)."
   ],
   "checklists": [
     {
@@ -163,11 +176,11 @@
       "appliesTo": "child",
       "cite": "FormConfig REGISTRATION, flow CHECKLIST, page eligibilityChecklist; labels from localisation module hcm-registration-CMP-2026-12-22-000685",
       "questions": [
-        { "code": "ec1", "question": "Is the child sick?", "answerType": "Yes/No", "required": true },
-        { "code": "ec2", "question": "Is the child having fever?", "answerType": "Yes/No", "required": true },
-        { "code": "ec3", "question": "Is the child given SPAQ for the first time? (Not administered in the previous cycle)", "answerType": "Yes/No", "required": true },
+        { "code": "ec1", "question": "Is the child sick?", "answerType": "Yes/No", "required": true, "save": { "from": "sick" } },
+        { "code": "ec2", "question": "Is the child having fever?", "answerType": "Yes/No", "required": true, "save": { "from": "fever" } },
+        { "code": "ec3", "question": "Is the child given SPAQ for the first time? (Not administered in the previous cycle)", "answerType": "Yes/No", "required": true, "save": { "from": "spaqRecently", "invert": true } },
         { "code": "ec4", "question": "Is there any side effect to SPAQ which was administered last cycle?", "answerType": "Yes/No", "required": true, "shownWhen": { "code": "ec3", "equals": "NO" } },
-        { "code": "ec5", "question": "Child has taken SP or CTX containing drugs in the past 28 days?", "answerType": "Yes/No", "required": true }
+        { "code": "ec5", "question": "Child has taken SP or CTX containing drugs in the past 28 days?", "answerType": "Yes/No", "required": true, "save": { "from": "spOrCtx28d" } }
       ]
     },
     {
@@ -176,9 +189,9 @@
       "appliesTo": "dosedChild",
       "cite": "FormConfig REGISTRATION, flow DELIVERY, page DeliveryChecklist; labels from localisation module hcm-registration-CMP-2026-12-22-000685",
       "questions": [
-        { "code": "ACTION1", "question": "Give 2 AQ tablets to caregiver", "answerType": "Checkbox", "required": true },
+        { "code": "ACTION1", "question": "Give 2 AQ tablets to caregiver", "answerType": "Checkbox", "required": true, "save": { "whenSopCovered": ["normal.handover"] } },
         { "code": "ACTION2", "question": "Have you written the ID for the child in the child card (to be used in the next cycle)", "answerType": "Checkbox", "required": true },
-        { "code": "ACTION3", "question": "Given health talk on the use of SPAQ on day 2 and day 3", "answerType": "Checkbox", "required": true }
+        { "code": "ACTION3", "question": "Given health talk on the use of SPAQ on day 2 and day 3", "answerType": "Checkbox", "required": true, "save": { "whenSopCovered": ["normal.health_talk"] } }
       ]
     }
   ]
