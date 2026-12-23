@@ -1,6 +1,7 @@
 import { Link, useHref, useNavigate } from "react-router-dom";
-import { SeverityTag, StatusTag, Loader, ErrorState, Button } from "./ui.jsx";
+import { SeverityTag, StatusTag, Loader, ErrorState } from "./ui.jsx";
 import { EmptyFlags } from "./EmptyFlags.jsx";
+import { Pager } from "./Pager.jsx";
 import { areaShort, formatDateTime, plural, timerFor } from "../utils/format.js";
 import { BECAUSE, LEVELS, OPEN_STATUSES, RULE_INFO } from "../utils/constants.js";
 import "../styles/agent.css";
@@ -123,16 +124,15 @@ function FlagRow({ item, now, tz }) {
   );
 }
 
-/** The flag queue: one row per flag, most urgent first or in the engine's suggested order. */
-export function FlagList({ query, now, tz, empty, order, onOrder }) {
-  const { data, error, isLoading, refetch, isPlaceholderData, fetchNextPage, hasNextPage, isFetchingNextPage } = query;
-  // While another filter loads, the old rows would pass for its answer.
-  if (isLoading || isPlaceholderData) return <Loader label="Loading flags" />;
+/** The flag queue: one page of rows, most urgent first or in the engine's suggested order. `onPage` gets the offset to show. */
+export function FlagList({ query, now, tz, empty, order, onOrder, onPage }) {
+  const { data, error, isLoading, refetch, isPlaceholderData } = query;
+  if (isLoading) return <Loader label="Loading flags" />;
   if (error) return <ErrorState error={error} onRetry={refetch} />;
-  const items = data.pages.flatMap((p) => p.Flags || []);
-  const total = data.pages[0]?.TotalCount ?? 0;
+  const items = data.Flags || [];
+  const total = data.TotalCount ?? 0;
   // The engine offers an order only while its AI agent is connected.
-  const offered = !!data.pages[0]?.suggestedOrder && !!onOrder;
+  const offered = !!data.suggestedOrder && !!onOrder;
   const suggested = offered && order === "suggested";
   return (
     <>
@@ -147,7 +147,7 @@ export function FlagList({ query, now, tz, empty, order, onOrder }) {
         </div>
       )}
       {items.length > 0 ? (
-        <div className="fw-table-wrap">
+        <div className="fw-table-wrap" aria-busy={!!isPlaceholderData}>
           <table className="fw-table fw-queue">
             <thead>
               <tr>
@@ -170,10 +170,7 @@ export function FlagList({ query, now, tz, empty, order, onOrder }) {
         <EmptyFlags kind={empty} />
       )}
       {items.length > 0 && (
-        <div className="fw-queue-foot">
-          {hasNextPage && <Button size="small" label={isFetchingNextPage ? "Loading…" : "Show more"} onClick={() => fetchNextPage()} disabled={isFetchingNextPage} />}
-          <span className="fw-num">1–{items.length} of {total}</span>
-        </div>
+        <Pager label="Pages of flags" offset={data.offset || 0} count={items.length} total={total} busy={!!isPlaceholderData} onPage={onPage} />
       )}
     </>
   );

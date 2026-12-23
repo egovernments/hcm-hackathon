@@ -19,6 +19,9 @@ export const SEVERITY = {
   low: { label: "Low", icon: "●" },
 };
 
+/** Flags per page of the list. */
+export const PAGE_SIZE = 20;
+
 /** `title` and `help` head the dialog of a step; `ask` and `askHelp` head the card that offers it. */
 export const ACTIONS = {
   START_REVIEW: {

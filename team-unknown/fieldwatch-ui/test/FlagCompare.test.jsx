@@ -30,7 +30,7 @@ test("the day has the usual line, its legend and its table column only with usua
 test("a new flag says Review, a started one Open, and one you cannot change View", () => {
   const item = (id, status, more) => ({ id, status, title: "t", severity: "high", level: 1, areaPath: "d1/", eventAt: 0, ...more });
   const Flags = [item(1, "NEW"), item(2, "IN_REVIEW"), item(3, "VALIDATED"), item(4, "CLOSED"), item(5, "NEW", { canAct: false })];
-  render(<MemoryRouter><FlagList query={{ data: { pages: [{ Flags, TotalCount: 5 }] } }} now={0} tz="UTC" /></MemoryRouter>);
+  render(<MemoryRouter><FlagList query={{ data: { Flags, TotalCount: 5 } }} now={0} tz="UTC" /></MemoryRouter>);
   expect(screen.getAllByRole("link").map((l) => l.getAttribute("aria-label")).sort()).toEqual(
     ["Open flag #2", "Open flag #3", "Review flag #1", "View flag #4", "View flag #5"]);
 });
@@ -38,7 +38,7 @@ test("a new flag says Review, a started one Open, and one you cannot change View
 test("a click anywhere on a row opens its flag, but not while text is being selected", () => {
   const Where = () => <output>{useLocation().pathname}</output>;
   const Flags = [{ id: 7, status: "NEW", title: "Too fast", severity: "high", level: 1, areaPath: "d1/", eventAt: 0, workerRef: "W-1" }];
-  render(<MemoryRouter><Where /><FlagList query={{ data: { pages: [{ Flags, TotalCount: 1 }] } }} now={0} tz="UTC" /></MemoryRouter>);
+  render(<MemoryRouter><Where /><FlagList query={{ data: { Flags, TotalCount: 1 } }} now={0} tz="UTC" /></MemoryRouter>);
   const selection = vi.spyOn(window, "getSelection").mockReturnValue({ toString: () => "W-1" });
   fireEvent.click(screen.getByText("W-1"));
   expect(screen.getByRole("status").textContent).toBe("/");

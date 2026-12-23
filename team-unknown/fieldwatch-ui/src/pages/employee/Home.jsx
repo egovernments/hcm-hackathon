@@ -1,14 +1,14 @@
 // Home: the flag queue. The day's numbers, the user's areas (folded), the
 // filters and one row per flag; the button opens the flag's own page.
 
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { AiTag, Card } from "../../components/ui.jsx";
 import { FlagFilters, FlagList, toQuery } from "../../components/FlagList.jsx";
 import { DayAdvice } from "../../components/DayAdvice.jsx";
 import { AreaMap, AreaTable } from "../../components/AreaMap.jsx";
 import { useSession } from "../../components/Shell.jsx";
 import { isMissing, useAreas, useBrief, useCampaignNow, useFlagCount, useFlagList, useRules, useSummary } from "../../hooks/fieldwatch/index.js";
-import { RULE_OPTIONS } from "../../utils/constants.js";
+import { PAGE_SIZE, RULE_OPTIONS } from "../../utils/constants.js";
 import { areaShort } from "../../utils/format.js";
 
 const DEFAULT_FILTERS = { view: "open", severity: "", ruleId: "", area: "", escalated: false, order: "suggested" };
@@ -139,10 +139,38 @@ function AreasStrip({ me, areas, counts = [], selectedArea, onSelectArea }) {
   );
 }
 
+/** The page last shown, so coming back from a flag does not start at the first page again. */
+let lastPage = { of: "", offset: 0 };
+
+/** Which page of the list shows. Another user, filter or order starts at the first page. */
+function usePage(userId, criteria) {
+  const of = JSON.stringify([userId, criteria]);
+  const [page, setPage] = useState(lastPage);
+  const show = (offset) => {
+    lastPage = { of, offset };
+    setPage(lastPage);
+  };
+  return [page.of === of ? page.offset : 0, show];
+}
+
 export default function Home() {
   const { me, tz } = useSession();
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
-  const query = useFlagList(toQuery(filters));
+  const criteria = toQuery(filters);
+  const [offset, showOffset] = usePage(me.userId, criteria);
+  const query = useFlagList(criteria, offset);
+  const list = useRef(null);
+  const toListTop = () => list.current?.scrollIntoView({ block: "start" });
+  const showPage = (to) => {
+    showOffset(to);
+    toListTop();
+  };
+  // The last flag of the last page was dealt with: show the page before it.
+  const { data: shown, isPlaceholderData } = query;
+  const pastEnd = offset > 0 && !isPlaceholderData && shown?.Flags?.length === 0;
+  useEffect(() => {
+    if (pastEnd) showOffset(Math.max(0, Math.ceil(shown.TotalCount / PAGE_SIZE) - 1) * PAGE_SIZE);
+  });
   const summary = useSummary();
   const areas = useAreas();
   const rules = useRules();
@@ -175,10 +203,12 @@ export default function Home() {
       <div className="fw-home-stack">
         <AreasStrip me={me} areas={areas} counts={summary.data?.areas} selectedArea={filters.area} onSelectArea={setArea} />
         <FlagFilters filters={filters} onChange={setFilters} onReset={() => setFilters((f) => ({ ...f, severity: "", ruleId: "", area: "" }))} rules={ruleOptions} areas={areaOptions} />
-        <Card className="fw-flush" aria-label="Flag queue">
-          <FlagList query={query} now={now} tz={tz} empty={emptyKind(filters)}
-            order={filters.order} onOrder={(order) => setFilters((f) => ({ ...f, order }))} />
-        </Card>
+        <div ref={list} className="fw-queue-top">
+          <Card className="fw-flush" aria-label="Flag queue">
+            <FlagList query={query} now={now} tz={tz} empty={emptyKind(filters)}
+              order={filters.order} onOrder={(order) => setFilters((f) => ({ ...f, order }))} onPage={showPage} />
+          </Card>
+        </div>
         {/* A report on the last campaign day, so it comes after today's flags. */}
         <DayAdvice areas={summary.data?.areas} onSelectArea={showArea} />
       </div>

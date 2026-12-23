@@ -7,9 +7,7 @@
 import { api, digit } from "../http.js";
 import { ApiError } from "../errors.js";
 import * as session from "./session.js";
-
-/** Flags per page of the list. */
-export const PAGE_SIZE = 50;
+import { PAGE_SIZE } from "../../utils/constants.js";
 
 const oneFlag = async (id) => {
   const { Flags } = await digit("/flag/v1/_search", { Flag: { id: [Number(id)] } }, { limit: 1, offset: 0 });

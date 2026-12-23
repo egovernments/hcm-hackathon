@@ -354,6 +354,12 @@ button.fw-counter[aria-pressed="true"] { background: var(--fw-info-bg); box-shad
 /* the flag queue */
 .fw-queue-bar { margin: 0; padding: 12px 16px; font-size: 14px; }
 .fw-queue-foot { display: flex; align-items: center; justify-content: flex-end; gap: 16px; padding: 12px 16px; font-size: 14px; color: var(--fw-ink-2); }
+.fw-queue-top { scroll-margin-top: calc(var(--fw-top-h) + 12px); }
+.fw-table-wrap[aria-busy="true"] { opacity: 0.55; }
+.fw-pager { display: flex; gap: 8px; }
+.fw-pager button { width: 40px; height: 40px; display: grid; place-items: center; border: 1px solid var(--fw-primary); border-radius: var(--fw-radius); background: var(--fw-surface); color: var(--fw-primary); cursor: pointer; }
+.fw-pager button:hover { background: var(--fw-primary-bg); }
+.fw-pager button[aria-disabled="true"] { border-color: var(--fw-line); background: var(--fw-surface); color: var(--fw-sev-low); cursor: not-allowed; }
 .fw-queue th { border-top: 1px solid var(--fw-line); }
 .fw-table.fw-queue td { padding: 12px 16px; vertical-align: middle; border-bottom-color: var(--fw-line); }
 .fw-table.fw-queue th { padding: 12px 16px; }

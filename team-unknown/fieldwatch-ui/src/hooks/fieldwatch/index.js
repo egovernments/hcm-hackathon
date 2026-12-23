@@ -2,7 +2,7 @@
 // one screen (or a live event) refreshes every view that shows it.
 
 import { useEffect, useRef, useState } from "react";
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { hashKey, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FieldWatchService as S } from "../../services/fieldwatch/FieldWatchService.js";
 import { openStream } from "../../services/fieldwatch/stream.js";
 import { CHANGED_CODES, isCode, isStatus, notBuilt } from "../../services/errors.js";
@@ -112,20 +112,15 @@ export function useLogout() {
 
 // ------------------------------------------------------------------ flags
 
-/** The next page starts at offset + the rows this page had, while that is below TotalCount. */
-export const nextOffset = (last) => {
-  const next = last.offset + (last.Flags?.length ?? 0);
-  return last.Flags?.length && next < last.TotalCount ? next : undefined;
-};
-
-/** `filters` are Flag search criteria (see FieldWatchService.flags). */
-export function useFlagList(filters) {
-  return useInfiniteQuery({
-    queryKey: keys.flags(filters),
-    queryFn: ({ pageParam }) => S.flags(filters, pageParam),
-    initialPageParam: 0,
-    getNextPageParam: nextOffset,
-    placeholderData: keepPreviousData,
+/**
+ * One page of the list. `filters` are Flag search criteria (see FieldWatchService.flags).
+ * While another page loads the old one stays; the rows of another filter never do.
+ */
+export function useFlagList(filters, offset = 0) {
+  return useQuery({
+    queryKey: [...keys.flags(filters), offset],
+    queryFn: () => S.flags(filters, offset),
+    placeholderData: (old, oldQuery) => (hashKey(oldQuery?.queryKey.slice(0, -1) ?? []) === hashKey(keys.flags(filters)) ? old : undefined),
   });
 }
 
