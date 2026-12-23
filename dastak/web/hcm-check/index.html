@@ -29,6 +29,19 @@
       #login { max-width:20rem; margin:20vh auto; display:grid; gap:.75rem; }
       #err { color:var(--bad); min-height:1.2em; }
       [hidden] { display:none !important; }
+      /* Field view: each table scrolls sideways on a phone; long values wrap. */
+      .scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+      .fields { position:sticky; left:0; max-width:calc(100vw - 2.5rem); }
+      .fields h3 { font-size:1rem; margin:1rem 0 .25rem; }
+      .fields h4 { font-size:.95rem; margin:.9rem 0 .25rem; font-weight:600; }
+      .fields table { min-width:22rem; font-size:.85em; }
+      .fields th, .fields td { padding:.3rem .35rem; }
+      .fields td.val { word-break:break-word; overflow-wrap:anywhere; max-width:14rem; }
+      .fields td.path { font-family:ui-monospace,Menlo,monospace; font-size:.85em; word-break:break-all; min-width:7rem; max-width:11rem; }
+      .fields tr.missing td { color:var(--bad); }
+      .fields td.mand { max-width:8.5rem; }
+      .fields .cite { display:block; color:var(--muted); font-size:.8em; }
+      .fields .banner { color:var(--bad); font-weight:600; margin:.25rem 0; }
     </style>
   </head>
   <body>
@@ -48,7 +61,7 @@
 
       <section id="visits">
         <div class="bar"><button id="v-reload">Reload</button><span id="v-note" class="muted"></span></div>
-        <table><thead><tr id="v-head"></tr></thead><tbody id="v-body"></tbody></table>
+        <div class="scroll"><table><thead><tr id="v-head"></tr></thead><tbody id="v-body"></tbody></table></div>
       </section>
 
       <section id="raw" hidden>
@@ -138,7 +151,89 @@
           }
         }
         const t = el('table', null, el('thead', null, el('tr', null, ...['Entity', 'clientReferenceId', 'Found', 'HCM id', 'Status'].map((h) => el('th', { textContent: h })))), el('tbody', null, ...rows));
-        return el('tr', null, el('td', { colSpan: 3 + ENTITIES.length }, t));
+        const fields = el('div', { class: 'fields' }, el('p', { class: 'muted', textContent: 'Loading the fields HCM saved…' }));
+        loadFields(v.visitId, fields);
+        return el('tr', null, el('td', { colSpan: 3 + ENTITIES.length }, el('div', { class: 'fields scroll' }, t), fields));
+      }
+
+      // ---- Field view: GET /api/debug/hcm-fields (read-only) ----
+      const RECORD_NAME = { household: 'household', individual: 'individual', member: 'householdMember', beneficiary: 'projectBeneficiary', task: 'task', referral: 'referral' };
+      const RECORD_LABEL = { household: 'Household', individual: 'Individual', member: 'Household member', beneficiary: 'Project beneficiary', task: 'Task (distribution)', referral: 'Referral' };
+      const tick = (status) => status === 'ok' ? el('span', { class: 'ok', textContent: '✓' }) : status === 'missing' ? el('span', { class: 'bad', textContent: '✗' }) : '';
+      function shown(value, returned) {
+        if (returned === false) return el('span', { class: 'muted', textContent: '(not returned)' });
+        if (value === null) return el('span', { class: 'muted', textContent: 'null' });
+        if (value === '') return el('span', { class: 'muted', textContent: '""' });
+        return typeof value === 'object' ? JSON.stringify(value) : String(value);
+      }
+      function mandatoryCell(f) {
+        const text = f.mandatory === 'Yes' ? `Yes · ${f.sources.join(', ')}` : f.mandatory;
+        const td = el('td', { class: 'mand', title: f.cite || '' }, text);
+        if (f.mandatory === 'Yes' && f.cite) td.append(el('span', { class: 'cite', textContent: f.cite }));
+        return td;
+      }
+      const grid = (heads, rows) => el('div', { class: 'scroll' }, el('table', null,
+        el('thead', null, el('tr', null, ...heads.map((h) => el('th', { textContent: h })))), el('tbody', null, ...rows)));
+
+      function recordTable(r) {
+        const name = RECORD_NAME[r.entity];
+        const head = el('h4', null, `${RECORD_LABEL[r.entity]} `, el('span', { class: 'mono', textContent: r.clientReferenceId }), ' ');
+        if (!r.found) return [head, el('p', { class: 'banner', textContent: 'Not found in HCM.' })];
+        head.append(r.missingCount
+          ? el('span', { class: 'bad', textContent: `✗ ${r.missingCount} mandatory field${r.missingCount === 1 ? '' : 's'} empty` })
+          : el('span', { class: 'ok', textContent: '✓ mandatory fields filled' }));
+        const rows = r.fields.map((f) => el('tr', { class: f.status === 'missing' ? 'missing' : '' },
+          el('td', { class: 'path', textContent: `${name}.${f.path}` }),
+          mandatoryCell(f),
+          el('td', { class: 'val' }, shown(f.value, f.returned)),
+          el('td', null, tick(f.status))));
+        return [head, grid(['Field', 'Mandatory?', 'Value saved', 'Status'], rows)];
+      }
+
+      function checklistTable(c) {
+        const head = el('h4', null, `${c.name}: child `, el('span', { class: 'mono', textContent: c.childRef }));
+        const rows = c.questions.map((q) => el('tr', { class: q.status === 'missing' ? 'missing' : '' },
+          el('td', null, q.question, el('span', { class: 'cite', textContent: `${q.code} · ${q.answerType}` })),
+          el('td', { textContent: q.required }),
+          el('td', { class: 'val' }, q.answer === null
+            ? el('span', { class: 'bad', textContent: 'Not saved in HCM' })
+            : el('span', null, q.answer, el('span', { class: 'cite', textContent: q.savedIn }))),
+          el('td', null, tick(q.status))));
+        const out = [head];
+        if (!c.saved) out.push(el('p', { class: 'banner', textContent: 'Not saved in HCM: no answer to any question is in HCM for this child.' }));
+        out.push(grid(['Question', 'Required?', 'Answer saved in HCM', 'Status'], rows));
+        return out;
+      }
+
+      function serviceTable(s) {
+        const rows = s.questions.map((q) => el('tr', { class: q.status === 'missing' ? 'missing' : '' },
+          el('td', { class: 'path', textContent: q.code }), el('td', { textContent: q.required }),
+          el('td', { class: 'val' }, q.answer === null ? el('span', { class: 'bad', textContent: 'Not saved in HCM' }) : q.answer),
+          el('td', null, tick(q.status))));
+        return [el('h4', null, `${s.definition || 'Checklist'} `, el('span', { class: 'mono', textContent: `on ${s.referenceId || '?'}` })),
+          grid(['Question', 'Required?', 'Answer saved in HCM', 'Status'], rows)];
+      }
+
+      async function loadFields(visitId, box) {
+        try {
+          const res = await fetch(`/api/debug/hcm-fields?visitId=${encodeURIComponent(visitId)}`, { credentials: 'same-origin' });
+          const body = await res.json().catch(() => ({}));
+          if (res.status === 404 && body.error !== 'visit not found') { showLogin(); return; }
+          if (!res.ok) throw new Error(body.error === 'visit not found' ? 'This visit is not in Dastak\'s record.' : 'lookup failed');
+          const parts = [el('h3', { textContent: 'What HCM saved, field by field' })];
+          if (body.lookupFailed.length) parts.push(el('p', { class: 'banner', textContent: `lookup failed: ${body.lookupFailed.join(', ')}` }));
+          parts.push(el('p', { class: 'muted', textContent: 'Mandatory fields that are empty come first in each table, in red. Hover or read the small line for where each rule comes from.' }));
+          for (const r of body.records) parts.push(...recordTable(r));
+          parts.push(el('h3', { textContent: 'Checklists' }));
+          if (!body.checklists.length) parts.push(el('p', { class: 'muted', textContent: 'No child in this visit has a project beneficiary, so no checklist applies.' }));
+          for (const c of body.checklists) parts.push(...checklistTable(c));
+          parts.push(el('h4', { textContent: 'Other checklist (service) records in HCM' }));
+          if (!body.services.length) parts.push(el('p', { class: 'muted', textContent: 'None reference this visit.' }));
+          for (const s of body.services) parts.push(...serviceTable(s));
+          box.replaceChildren(...parts);
+        } catch (e) {
+          box.replaceChildren(el('p', { class: 'banner', textContent: e.message || 'lookup failed' }));
+        }
       }
 
       async function loadVisits() {
@@ -146,7 +241,7 @@
         $('v-body').replaceChildren();
         try {
           const { visits } = await api('/api/debug/hcm-check?limit=20');
-          $('v-note').textContent = visits.length ? `${visits.length} visit(s), newest first. Click a row for detail.` : 'No visits pushed yet from this Dastak instance.';
+          $('v-note').textContent = visits.length ? `${visits.length} visit(s), newest first. Tap a row for what HCM saved, field by field.` : 'No visits pushed yet from this Dastak instance.';
           for (const v of visits) {
             const row = el('tr', { class: 'row', tabIndex: 0 },
               el('td', { class: 'mono', textContent: v.visitId }),

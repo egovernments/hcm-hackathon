@@ -49,7 +49,7 @@ export interface CheckedVisit {
 }
 
 /** The references to look up: what was sent, or for an older row, what HCM acknowledged. */
-function expectedRefs(visit: StoredVisit): Record<SentEntity, string[]> {
+export function expectedRefs(visit: StoredVisit): Record<SentEntity, string[]> {
   const out = Object.fromEntries(SENT_ENTITIES.map((e) => [e, [] as string[]])) as Record<SentEntity, string[]>;
   const sent = SENT_ENTITIES.some((e) => visit.sentRefs?.[e]?.length);
   if (sent) {

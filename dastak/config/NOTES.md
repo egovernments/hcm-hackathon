@@ -7,6 +7,9 @@ knows the real answer, HCM wins.
 - `index.ts` — the shape, the loader (picks the file from `TENANT`), the live
   overlay, and `quantityDue()`.
 - `tenants/kb.json` — the hackathon sandbox tenant.
+- `hcm-fields/<sop>.json` — which HCM fields are mandatory (HCM or the
+  campaign's form config, each cited) and the campaign's checklist questions,
+  for the HCM check page's field view. See `server/debug/NOTES.md`.
 - `supervisor-flags.json` — the supervisor page's flag rules, thresholds,
   plain wording, "why it passed" lines, worker phones (empty: set them on the server, never
   commit one) and map area. See `server/supervisor/NOTES.md`.
