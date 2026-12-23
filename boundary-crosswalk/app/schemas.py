@@ -125,3 +125,39 @@ class TranslateRequest(Signed):
     recordsKind: RecordsKind = "all"
     window: Window | None = None
     pointRadiusMetres: float | None = Radius
+
+
+def _field_names() -> frozenset[str]:
+    names = {"body"}
+    for model in list(globals().values()):
+        if isinstance(model, type) and issubclass(model, BaseModel):
+            for name, field in model.model_fields.items():
+                names.update(filter(None, (name, field.alias)))
+    return frozenset(names)
+
+
+# Every name a request body can legitimately use. Anything else in the place of a rejected
+# value came from the caller and is not repeated back.
+FIELD_NAMES = _field_names()
+_OWN_MESSAGES = {
+    "union_tag_invalid": "kind must be one of boundary, project, campaign",
+    "union_tag_not_found": "kind must be one of boundary, project, campaign",
+}
+
+
+def describe_rejection(errors: list[dict]) -> list[dict]:
+    """What was wrong with a request, without anything the request held. Each entry says
+    where the problem is, what it is and its type. The rejected input and its context are
+    left out: for a body-level error they are the whole body, sign-in token included."""
+    described = []
+    for error in errors:
+        where = [
+            part if isinstance(part, int) or part in FIELD_NAMES else "<key>"
+            for part in error.get("loc", ())
+        ]
+        kind = str(error.get("type", "invalid"))
+        message = _OWN_MESSAGES.get(kind) or str(error.get("msg", "not valid"))
+        described.append(
+            {"loc": where, "message": message.removeprefix("Value error, "), "type": kind}
+        )
+    return described

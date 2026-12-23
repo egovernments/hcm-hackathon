@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.cache import TreeCache
@@ -13,7 +14,13 @@ from app.errors import CrosswalkError
 from app.hcm import HcmSource
 from app.records import Observer, SeedRecords
 from app.records_db import PostgresRecords
-from app.schemas import CompareRequest, FootprintRequest, LocateRequest, TranslateRequest
+from app.schemas import (
+    CompareRequest,
+    FootprintRequest,
+    LocateRequest,
+    TranslateRequest,
+    describe_rejection,
+)
 from app.service import Crosswalk
 from app.settings import Settings, load_settings
 from app.sources import BoundarySource, SeedSource
@@ -42,6 +49,20 @@ def create_app(settings: Settings | None = None, source: BoundarySource | None =
             status_code=error.status,
             content={"error": {"code": error.code, "message": error.message}},
         )
+
+    @app.exception_handler(RequestValidationError)
+    def rejected(request: Request, error: RequestValidationError) -> JSONResponse:
+        """The framework's own answer repeats the rejected input, which for a body-level
+        error is the whole body: the caller's sign-in token and any coordinates. This one
+        says where and why, and nothing of what was sent."""
+        content = {
+            "error": {
+                "code": "INVALID_REQUEST",
+                "message": "the request was not accepted",
+                "details": describe_rejection(error.errors()),
+            }
+        }
+        return JSONResponse(status_code=422, content=content)
 
     @app.get("/health")
     def health() -> dict:
