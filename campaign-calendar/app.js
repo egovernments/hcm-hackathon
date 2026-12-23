@@ -1,6 +1,7 @@
 import http from "node:http";
 import { readFileSync } from "node:fs";
 import { MAX_ENTRIES, MAX_QUESTION, readForm, replyTo } from "./lib/ask.js";
+import { isIn, openDraft, stepOf } from "./lib/ask-add.js";
 import { CATEGORIES, hcmTypeOf } from "./lib/categories.js";
 import { PlanTooLong } from "./lib/claude.js";
 import { COLUMNS, STATUSES, checkEntries, districtFinder, isTemplate, parseCsv, readDate, readLink, readTable, validateCampaign } from "./lib/csv.js";
@@ -232,10 +233,13 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
   const text = (v) => String(v ?? "").trim().slice(0, 300);
 
   /** What the chat needs to check a form and to answer it. */
-  const askContext = (body) => ({
-    campaigns: store.campaigns(), overlaps: withRounds(store.overlaps(config.windowDays), store.rounds(today())), today: today(), windowDays: config.windowDays,
-    find: districtFinder(store.districts()), nameOf: districtName, here: districtExists(String(body.here ?? "")) ? body.here : null, shown: Array.isArray(body.shown) ? body.shown : [],
-  });
+  const askContext = (body, org) => {
+    const campaigns = store.campaigns(), districts = store.districts();
+    return {
+      campaigns, districts, orgs: [...new Set(campaigns.map((c) => c.org))], me: org?.name || null, overlaps: withRounds(store.overlaps(config.windowDays), store.rounds(today())), today: today(), windowDays: config.windowDays,
+      find: districtFinder(districts), nameOf: districtName, here: districtExists(String(body.here ?? "")) ? body.here : null, shown: Array.isArray(body.shown) ? body.shown : [],
+    };
+  };
   const listOf = (v) => (Array.isArray(v) ? v.slice(-MAX_ENTRIES) : []);
 
   /* What HCM's project service adds to a campaign, once it is launched there. */
@@ -490,30 +494,49 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
     },
 
     /** The AI turns the question into a form. Only the question, earlier questions and district names go to it. */
-    "POST /api/ask": async ({ body, ip }) => {
+    "POST /api/ask": async ({ body, ip, org }) => {
       if (!readQuestion) throw new HttpError(503, "Questions are not set up on this server");
       const question = text(body.question);
       if (question.length < 2) throw new HttpError(400, "Type a question");
       if (String(body.question).trim().length > MAX_QUESTION) throw new HttpError(400, `Keep the question under ${MAX_QUESTION} characters`);
       limitAsk(ip); limitAskAll("all");
-      const context = askContext(body);
+      const context = askContext(body, org);
       const history = listOf(body.history).map((h) => ({ question: text(h?.question), form: readForm(h?.form, context) }));
-      const named = ({ ids, district, ...c }) => ({ ...c, ...(district ? { district: districtName(district) } : {}) });
+      const named = ({ ids, district, organisation, ...c }) => ({ ...c, ...(district ? { district: districtName(district) } : {}), ...(organisation ? { organisation: organisation === context.me ? "me" : organisation } : {}) });
+      const open = openDraft(history.map((h) => h.form)), { districts: codes, kept, ...said } = open || {};
+      const adding = open && { ...said, ...(codes ? { districts: codes.map(districtName) } : {}), waiting_for: stepOf(open, context) };
       let raw;
       try {
-        raw = await readQuestion({ question, today: context.today, districts: store.districts(), here: context.here && districtName(context.here), earlier: history.slice(-5).map((h) => ({ question: h.question, form: h.form.checks ? { ...h.form, checks: h.form.checks.map(named) } : h.form })) });
+        raw = await readQuestion({ question, adding, today: context.today, districts: store.districts(), here: context.here && districtName(context.here), earlier: history.slice(-5).map((h) => ({ question: h.question, form: h.form.checks ? { kind: h.form.kind, checks: h.form.checks.map(named) } : ["add", "created"].includes(h.form.kind) ? { kind: h.form.kind } : h.form })) });
       } catch (e) {
         console.error("Question could not be read:", e.status || e.name, e.type || ""); // never the question itself
         throw new HttpError(502, "I could not read your question just now. Try again, or use the filters.");
       }
       store.log("question_asked");
-      return replyTo(readForm(raw, context), context, history.map((h) => h.form));
+      const unused = (Array.isArray(raw?.not_used) ? raw.not_used : []).filter((x) => isIn(x, question)), forms = history.map((h) => h.form);
+      return replyTo(readForm({ ...raw, draft: undefined, unused }, { ...context, question, open }), context, forms);
     },
     /** Answers forms that are already filled in: a suggested question, or a conversation opened again. No AI. */
-    "POST /api/ask/run": ({ body }) => {
-      const context = askContext(body);
+    "POST /api/ask/run": ({ body, org }) => {
+      const context = askContext(body, org);
       const asked = listOf(body.asked).map((f) => readForm(f, context));
-      return { replies: listOf(body.forms).map((f) => readForm(f, context)).map((form, i, all) => replyTo(form, context, [...asked, ...all.slice(0, i)])) };
+      return { replies: listOf(body.forms).map((f) => readForm(f, context)).map((form, i, all) => {
+        // Opened again: a campaign created later in this conversation must not clash with its own draft
+        const made = new Set(all.slice(i).filter((f) => f.kind === "created").map((f) => f.id));
+        return replyTo(form, { ...context, made }, [...asked, ...all.slice(0, i)]);
+      }) };
+    },
+    /** The Create button in the chat. A typed message never comes here. */
+    "POST /api/ask/create": ({ body, org }) => {
+      requireOrg(org);
+      const context = askContext(body, org), form = readForm(body.form, context);
+      if (form.kind !== "add") throw new HttpError(400, "There is no campaign to create");
+      const { kept, ...draft } = form.draft;
+      if (context.campaigns.some((c) => c.orgId === org.id && c.status !== "cancelled" && c.name === draft.name && c.start === draft.start && c.end === draft.end && [...c.districts].sort().join() === [...(draft.districts || [])].sort().join())) throw new HttpError(409, "You already have this campaign in the calendar.");
+      // Something else may have been planned there since the summary was shown
+      if (form.change || stepOf(form.draft, context) !== "ready") return replyTo(form, context);
+      const { id } = saveOne(org, draft);
+      return replyTo({ kind: "created", id }, askContext(body, org));
     },
 
     "POST /api/join": ({ body, ip }) => {

@@ -495,13 +495,14 @@ const loadChat = () => {
 };
 const rowsOf = (entry) => (entry?.reply?.answers || []).flatMap((a) => a.rows);
 
-const askDialog = async () => {
+const askDialog = async (createNow = false) => {
   loadChat();
   fromChat = false;
   const mine = chat; // an answer that arrives after someone signs in or starts again is dropped
   let busy = false;
   const log = el("div", { class: "chat", role: "log" }), next = el("div", { class: "row next" });
-  const input = el("input", { name: "question", required: true, minlength: 2, maxlength: 300, autocomplete: "off", "aria-label": "Your question", placeholder: narrow.matches ? "Ask about a district or date…" : "Ask about a district, date or campaign…" });
+  const hint = narrow.matches ? "Ask about a district or date…" : "Ask about a district, date or campaign…";
+  const input = el("input", { name: "question", required: true, minlength: 2, maxlength: 300, autocomplete: "off", "aria-label": "Your question or answer", placeholder: hint });
   const leave = (open) => { fromChat = true; open(); };
   const link = (c) => el("button", { type: "button", class: "link", onclick: () => leave(() => detailsDialog(c)) }, c.name);
   const line = (row) => {
@@ -510,32 +511,41 @@ const askDialog = async () => {
       found.map((c, i) => [i > 0 && el("br"), link(c), ` (${c.org}), ${range(c.start, c.end)}, ${c.category}${c.status === "planned" ? ", not confirmed yet" : c.status === "cancelled" ? ", cancelled" : ""}`]).flat(),
       el("div", { class: "muted" }, row.note || (found[0] && places(found[0].districts))));
   };
+  /** One line for each place, month and so on. The bar only repeats the number, so screen readers skip it. */
+  const counted = (groups) => {
+    const most = Math.max(...groups.map((g) => g.count), 1), bar = (n) => { const b = el("i", { "aria-hidden": "true" }); b.style.width = `${(100 * n) / most}%`; return b; };
+    const table = (list) => el("ul", { class: "counts" }, list.map((g) => el("li", {}, el("span", {}, g.label), el("span", { class: "track" }, bar(g.count)), el("strong", {}, g.count))));
+    return [table(groups.slice(0, ROWS_SHOWN)), groups.length > ROWS_SHOWN && el("details", {}, el("summary", {}, `Show ${groups.length - ROWS_SHOWN} more`), table(groups.slice(ROWS_SHOWN)))];
+  };
   /** Numbered through the whole reply, so that "the second one" means what people see. */
-  const answer = (a, from) => el("div", {}, el("strong", {}, a.title), a.text && el("p", {}, a.text),
+  const answer = (a, from) => el("div", {}, el("strong", {}, a.title), a.text && el("p", {}, a.text), a.groups?.length > 0 && counted(a.groups),
     a.rows.length > 0 && el("ol", { start: from }, a.rows.slice(0, ROWS_SHOWN).map(line)),
     a.rows.length > ROWS_SHOWN && el("details", {}, el("summary", {}, `Show ${a.rows.length - ROWS_SHOWN} more`), el("ol", { start: from + ROWS_SHOWN }, a.rows.slice(ROWS_SHOWN).map(line))));
   const bubble = ({ question, reply }) => {
     let from = 1;
-    return [el("p", { class: "you" }, question), el("div", { class: "said" }, !reply ? el("p", { class: "muted" }, "Checking the calendar…") : [reply.text && el("p", {}, reply.text), ...reply.answers.map((a) => { const node = answer(a, from); from += a.rows.length; return node; })])];
+    return [el("p", { class: "you" }, question), el("div", { class: "said" }, !reply ? el("p", { class: "muted" }, "Checking the calendar…") : [reply.note && el("p", { class: "warn" }, reply.note), reply.text && el("p", {}, reply.text), reply.card && el("dl", {}, reply.card.flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])), ...reply.answers.map((a) => { const node = answer(a, from); from += a.rows.length; return node; })])];
   };
   const examples = () => {
     const busiest = boot.districts.map((d) => [d.code, campaigns.filter((c) => c.status !== "cancelled" && c.end >= boot.today && c.districts.includes(d.code)).length]).sort((a, b) => b[1] - a[1])[0]?.[0];
     const district = state.district || busiest;
     const form = (check) => ({ kind: "checks", checks: [check] });
-    return [...(district ? [{ label: `What is coming to ${districtName(district)}?`, form: form({ check: "coming", district }) }, { label: `When is ${districtName(district)} free next?`, form: form({ check: "free", district, days: 5 }) }] : []), { label: "Which campaigns could be combined?", form: form({ check: "overlaps", only: "combine" }) }];
+    return [...(district ? [{ label: `What is coming to ${districtName(district)}?`, form: form({ check: "coming", district }) }, { label: `When is ${districtName(district)} free next?`, form: form({ check: "free", district, days: 5 }) }] : []), { label: "Which campaigns could be combined?", form: form({ check: "overlaps", only: "combine" }) }, { label: "Which districts are busiest?", form: form({ check: "count", measure: "campaigns", for_each: "district", order: "most" }) }, { label: "Add a campaign", form: { kind: "add", draft: {} } }];
   };
+  /** The Create button. Whoever is not signed in does that first, and the conversation goes with them. */
+  const create = () => (boot.org ? say("Create campaign", null, true) : leave(() => signInDialog(() => { chat = mine; mine.org = boot.org?.id ?? null; saveChat(); return askDialog(true); })));
   const draw = () => {
     log.replaceChildren(...mine.entries.flatMap(bubble));
     const last = mine.entries.at(-1);
-    next.replaceChildren(...(busy ? [] : (last ? last.reply?.next || [] : examples()).map((s) => el("button", { type: "button", onclick: () => (s.add ? leave(() => needOrg(() => campaignDialog(null, s.add))) : say(s.label, s.form)) }, s.label))));
+    next.replaceChildren(...(busy ? [] : (last ? last.reply?.next || [] : examples()).map((s) => el("button", { type: "button", class: s.create ? "primary" : null, onclick: () => (s.create ? create() : s.add ? leave(() => needOrg(() => campaignDialog(null, s.add))) : say(s.label, s.form)) }, s.label))));
+    input.placeholder = last?.reply?.asks ? "Type your answer…" : hint;
     again.hidden = !mine.entries.length;
     again.disabled = busy;
     if (last) log.children[log.children.length - 2].scrollIntoView({ block: "start" });
   };
   /** Campaigns added since this page last looked must be fetched before they can be named. */
   const known = async (replies) => { if (replies.some((r) => r.answers.some((a) => a.rows.some((row) => row.ids.some((id) => !byId(id)))))) await refresh(); };
-  const say = (question, form = null) => (busy ? null : (mine.pending = send(question, form)));
-  const send = async (question, form) => {
+  const say = (question, form = null, isCreate = false) => (busy ? null : (mine.pending = send(question, form, isCreate)));
+  const send = async (question, form, isCreate) => {
     const before = [...mine.entries], entry = { question };
     busy = true;
     mine.entries.push(entry);
@@ -543,15 +553,15 @@ const askDialog = async () => {
     draw();
     try {
       const shown = rowsOf(before.at(-1)).map((r) => r.ids), here = state.district;
-      const reply = form ? (await api("POST", "/api/ask/run", { forms: [form], asked: before.map((e) => e.form), here })).replies[0]
+      const reply = isCreate ? await api("POST", "/api/ask/create", { form: before.at(-1).form, here }) : form ? (await api("POST", "/api/ask/run", { forms: [form], asked: before.map((e) => e.form), here })).replies[0]
         : await api("POST", "/api/ask", { question, history: before.map((e) => ({ question: e.question, form: e.form })), shown, here });
-      await known([reply]);
+      if (reply.form.kind === "created") { await refresh(); render(); } else await known([reply]);
       Object.assign(entry, { form: reply.form, reply });
       if (chat === mine) saveChat();
     } catch (e) {
       mine.entries = before;
       error.textContent = e.message;
-      if (!form) input.value = question;
+      if (!form && !isCreate) input.value = question;
     } finally { busy = false; if (log.isConnected) { draw(); input.focus({ preventScroll: true }); } }
   };
   const node = form([input], "Ask", (f) => { const question = input.value.trim(); if (question.length < 2 || busy) return; f.reset(); return say(question); });
@@ -560,7 +570,7 @@ const askDialog = async () => {
   node.addEventListener("input", (e) => e.stopPropagation()); // the conversation is kept, so a click outside may close this
   const again = el("button", { type: "button", class: "link", onclick: () => { chat = { org: mine.org, entries: [] }; saveChat(); askDialog(); } }, "Start again");
   openDialog("Ask the calendar",
-    el("p", { class: "muted" }, "Ask about campaigns, dates and overlaps. Claude, an AI service, reads your question; the calendar's own rules write the answer. Do not type personal details. ", again), log, next, node);
+    el("p", { class: "muted" }, "Ask about campaigns, dates and overlaps, or add a campaign. Claude, an AI service, reads your question; the calendar's own rules write the answer. Do not type personal details. ", again), log, next, node);
   if (mine.entries.length) {
     busy = true;
     draw();
@@ -572,7 +582,7 @@ const askDialog = async () => {
     } catch (e) { error.textContent = e.message; }
     busy = false;
   }
-  if (log.isConnected) { draw(); input.focus({ preventScroll: true }); }
+  if (log.isConnected) { draw(); input.focus({ preventScroll: true }); if (createNow && mine.entries.at(-1)?.reply?.next.some((s) => s.create)) say("Create campaign", null, true); }
 };
 
 /* ---------- views ---------- */
@@ -1042,7 +1052,7 @@ try {
   addEventListener("resize", fadeTabs);
   let frame = 0;
   addEventListener("resize", () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { if (!drawMonth || narrow.matches) return; const restoreFocus = rememberFocus(); drawMonth(); restoreFocus(); }); });
-  $("ask").addEventListener("click", askDialog);
+  $("ask").addEventListener("click", () => askDialog());
   // The address holds the view, so this link cannot use it to jump
   document.querySelector(".skip").addEventListener("click", (e) => { e.preventDefault(); $("view").focus(); });
   const outside = (e) => { const r = $("dialog").getBoundingClientRect(); return e.target === $("dialog") && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom); };
