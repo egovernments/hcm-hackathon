@@ -123,8 +123,9 @@ def call(client, model: str, system: str, schema: dict, text: str, effort: str) 
                                         messages=[{"role": "user", "content": text}], **kw)
     except Exception as e:
         return {"seconds": round(time.time() - t, 1), "tokens_in": 0, "tokens_out": 0, "usd": 0, "problems": [f"no answer: {type(e).__name__}"]}, None
-    price = PRICE[model]
-    res = {"seconds": round(time.time() - t, 1), "tokens_in": r.usage.input_tokens, "tokens_out": r.usage.output_tokens,
+    wrote = getattr(r, "model", model)                      # another model may have answered when this one refused
+    price = PRICE.get(wrote, PRICE[model])
+    res = {"model": wrote, "seconds": round(time.time() - t, 1), "tokens_in": r.usage.input_tokens, "tokens_out": r.usage.output_tokens,
            "usd": round((r.usage.input_tokens * price[0] + r.usage.output_tokens * price[1]) / 1e6, 5), "problems": []}
     out = next((b.text for b in r.content if b.type == "text"), None)
     if r.stop_reason != "end_turn" or not out:
@@ -155,7 +156,7 @@ def answer(results, client, model, sheet, sheet_hash, max_suggestions, budget: l
     while budget[0] > 0 and (res is None or (res["answer"] and res["problems"] and res.get("tries", 1) < 2)):     # one more try when the check found a wrong fact
         budget[0] -= 1
         res = {**ask(client(), model, sheet, max_suggestions, start, res and res["problems"]), "tries": 1 if res is None else 2}
-        if res["tokens_out"]:                              # no answer at all is not saved: the next run asks again
+        if res["answer"] or "stop_reason refusal" in res["problems"]:      # no answer, or one that was cut off, is not saved: the next run asks again
             results.save_answer(sheet_hash, model, PROMPT_VERSION, res)
     return res
 
@@ -166,7 +167,7 @@ def apply(rows: list[dict], model: str, res: dict | None, labels: dict) -> str:
         return ""
     short = {label: "Team " + w[:8] for w, label in labels.items()}
     name = lambda text: wording.TEAM.sub(lambda m: short.get(m[0], m[0]), wording.plain(text))
-    by = {r["rank"]: r for r in rows}
+    by, model = {r["rank"]: r for r in rows}, res.get("model") or model
     for a in res["answer"]["actions"]:
         by[a["rank"]].update(ai_action=name(a["action"]), ai_reason=name(a["reason"]), ai_model=model, prompt_version=PROMPT_VERSION)
     for s in res["answer"]["suggestions"]:

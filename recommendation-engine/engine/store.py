@@ -81,10 +81,28 @@ class Results:
                                   "days_in_a_row": s["days_in_a_row"], "evidence": json.dumps(s["evidence"])} for s in sig])
             insert(c, "facility_day", facilities)
             c.execute("UPDATE nba.recommendation SET is_current = recommendation_id = ANY(%s::uuid[]) WHERE campaign_number = %s AND day = %s", ([r["recommendation_id"] for r in rows], *day))
-            insert(c, "recommendation", rows, "ON CONFLICT (recommendation_id) DO UPDATE SET " + ", ".join(f"{k} = excluded.{k}" for k in (rows or [{}])[0] if k != "recommendation_id")
-                   + ", saved_at = now() WHERE NOT EXISTS (SELECT 1 FROM nba.decision d WHERE d.recommendation_id = nba.recommendation.recommendation_id) "
-                     "AND NOT EXISTS (SELECT 1 FROM nba.suggestion s WHERE s.recommendation_id = nba.recommendation.recommendation_id)")
+            self.cards(c, rows)
             self.log(run, "success", len(facilities), len(rows), sum(r["action_by"] == "ai" for r in rows))
+
+    @staticmethod
+    def cards(c, rows):
+        insert(c, "recommendation", rows, "ON CONFLICT (recommendation_id) DO UPDATE SET " + ", ".join(f"{k} = excluded.{k}" for k in (rows or [{}])[0] if k != "recommendation_id")
+               + ", saved_at = now() WHERE NOT EXISTS (SELECT 1 FROM nba.decision d WHERE d.recommendation_id = nba.recommendation.recommendation_id) "
+                 "AND NOT EXISTS (SELECT 1 FROM nba.suggestion s WHERE s.recommendation_id = nba.recommendation.recommendation_id)")
+
+    def save_ai(self, run, rows, facility):
+        """The AI's text for one facility, after the list was saved with the text of the rules. A newer run of the same day may have replaced the list in the meantime: then nothing is written."""
+        with self.pg.transaction(), self.pg.cursor() as c:
+            c.execute("UPDATE nba.facility_day SET summary = %s, summary_by = %s WHERE run_id = %s AND facility = %s", (facility["summary"], facility["summary_by"], run["run_id"], facility["facility"]))
+            if not c.rowcount:
+                raise RuntimeError("a newer run has replaced this list")
+            self.cards(c, rows)
+            c.execute("UPDATE nba.run SET actions = actions + %s, ai_actions = ai_actions + %s WHERE run_id = %s",
+                      (sum(r["source"] == "ai_suggestion" for r in rows), sum(r["action_by"] == "ai" for r in rows), run["run_id"]))
+
+    def note(self, run, text):
+        """The list is fine, but the AI's text is missing for some facilities: the run stays a success and says why."""
+        self.pg.execute("UPDATE nba.run SET error = %s WHERE run_id = %s", (text[:2000], run["run_id"]))
 
     def log(self, run, status, facilities=0, actions=0, ai_actions=0, error=""):
         with self.pg.cursor() as c:
