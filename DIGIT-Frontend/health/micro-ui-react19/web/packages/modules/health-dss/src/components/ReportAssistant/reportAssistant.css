@@ -221,6 +221,12 @@
 .ra-scope .ra-field {
   width: min(24rem, 100%);
 }
+/* The campaign dates sit level with the middle of the drop-down beside them. */
+.ra .ra-scope > .ra-note {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
 .ra-toolbar {
   display: flex;
   flex-wrap: wrap;
