@@ -3,7 +3,7 @@
  * all-countries calendar (/campaigns/:campaignId). Design prototype "#/view/country/…" and "#/view/all".
  */
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { BackLink, Tag } from "@egovernments/digit-ui-components";
 import Assistant from "../../components/Assistant";
 import { countryPath, ROUTES } from "../../config/routes";
@@ -84,9 +84,6 @@ const CalendarPage = () => {
         countryName={countryName}
         openId={campaignId}
       />
-      <footer className="hcal-foot">
-        <Link to={ROUTES.PRIVACY}>{t("SHCC_NAV_PRIVACY")}</Link>
-      </footer>
       <Assistant place={countryKey ? name : null} />
     </div>
   );

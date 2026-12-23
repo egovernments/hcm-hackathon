@@ -20,7 +20,8 @@
 }
 .hcal h1, .hcal h2, .hcal h3, .hcal h4, .hcal input, .hcal select, .hcal button{ font-family: 'Roboto', sans-serif; }
 .hcal *, .hcal *::before, .hcal *::after{ box-sizing: border-box; }
-.hcal h1, .hcal h2, .hcal h3{ margin: 0; color: var(--text); }
+/* DIGIT Button draws its label as h2.digit-button-label and colours it itself (white on primary): leave it alone. */
+.hcal h1, :where(.hcal) h2:not(.digit-button-label), .hcal h3{ margin: 0; color: var(--text); }
 .hcal button{ font: inherit; color: inherit; cursor: pointer; }
 .hcal ul, .hcal ol{ margin: 0; padding: 0; list-style: none; }
 .hcal :focus-visible{ outline: 3px solid var(--teal); outline-offset: 2px; border-radius: 6px; }
@@ -89,8 +90,6 @@
 .hcal-notice p{ margin: 0; color: var(--muted); }
 .hcal-notice strong{ color: var(--text); margin-right: 4px; }
 
-.hcal-foot{ padding: 16px 24px 24px; text-align: center; font-size: 13px; }
-.hcal-foot a{ color: var(--muted); }
 
 /* ---------------- month ---------------- */
 
@@ -171,7 +170,7 @@
 }
 @media (prefers-reduced-motion: reduce) { .hcal *, .hcal *::before, .hcal *::after{ animation: none !important; transition: none !important; } }
 @media print {
-  .hcal-side, .hcal-foot, .hcal-details, .hcal-scrim, .hcal-hover, .hcal-toast{ display: none !important; }
+  .hcal-side, .hcal-details, .hcal-scrim, .hcal-hover, .hcal-toast{ display: none !important; }
   .hcal-shell{ grid-template-columns: 1fr; }
   
 }
