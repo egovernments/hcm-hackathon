@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -15,7 +16,12 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.egov.fieldwatch.alerts.EmailChannel;
 import org.egov.fieldwatch.alerts.SummarySender;
 import org.egov.fieldwatch.checks.Finding;
@@ -35,7 +41,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.web.util.HtmlUtils;
 
 /** The summaries at 07:00 and 19:00 in India. All flags and people are made up. */
-@SpringBootTest(properties = "fieldwatch.environment=Made-up State & UAT")
+@SpringBootTest(properties = "fieldwatch.summary.signature=Made-up State & UAT")
 class SummaryMailTest {
     private static final Instant EVENING = india("2026-01-15T19:00"), MORNING = india("2026-01-16T07:00");
 
@@ -84,11 +90,12 @@ class SummaryMailTest {
         assertThat(sender.send(EVENING, EVENING)).isEqualTo(2);
         String title = rules.rules().stream().filter(r -> r.severity().equals("high")).findFirst().orElseThrow().title();
         assertThat(bodyFor("s@example.org", "FieldWatch - Evening summary, 15 Jan: 2 new, 2 open"))
-                .contains("You have 2 open flag(s) in d1/b1/ waiting for your review.", title + " (1)",
+                .contains("You have 2 open flags in d1/b1/ waiting for your review.", title + " (1)",
                         "Since 15 Jan, 07:00: 2 new (High 1, Medium 1, Low 0) and 0 handled.",
                         "Please check first: 1 past the deadline, 1 due before the next summary.", "not proof of wrongdoing", "Please log in to http")
                 .doesNotContain("W-1", "a1", "b2", "escalated");
-        assertThat(bodyFor("d@example.org", "FieldWatch - Evening summary, 15 Jan: 3 new, 3 open")).doesNotContain("W-");
+        assertThat(bodyFor("d@example.org", "FieldWatch - Evening summary, 15 Jan: 3 new, 3 open"))
+                .contains("No flag in d1/ is waiting for your review. 3 open flags are still with the supervisors below you.").doesNotContain("W-", "Please check first");
         assertThat(sender.send(EVENING.plusSeconds(5), EVENING.plusSeconds(5))).isZero();
     }
 
@@ -124,15 +131,18 @@ class SummaryMailTest {
     }
 
     @Test
-    void onlyHighAndEscalatedFlagsGetAnEmailOfTheirOwn() {
+    void onlyLowFlagsHaveNoEmailOfTheirOwn() {
         raise("high", "W-1", "d1/b1/a1/", "2026-01-15T11:00");
         raise("medium", "W-2", "d1/b1/a1/", "2026-01-15T11:00");
         raise("low", "W-3", "d1/b1/a1/", "2026-01-15T11:00");
         String waiting = "SELECT f.severity || ' ' || o.recipient FROM outbox o JOIN flag f ON f.id = o.flag_id ORDER BY o.id";
-        assertThat(db.sql(waiting).query(String.class).list()).containsExactly("high s@example.org");
+        assertThat(db.sql(waiting).query(String.class).list()).containsExactly("high s@example.org", "medium s@example.org");
         db.sql("UPDATE flag SET ack_due_at = NULL WHERE severity = 'high'").update();
         store.escalate(india("2026-01-15T15:00"));
-        assertThat(db.sql(waiting).query(String.class).list()).containsExactly("high s@example.org", "medium d@example.org");
+        assertThat(db.sql(waiting).query(String.class).list()).containsExactly("high s@example.org", "medium s@example.org", "medium d@example.org");
+        sender.send(EVENING, EVENING);
+        assertThat(bodyFor("d@example.org", "FieldWatch - Evening summary, 15 Jan: 3 new, 3 open")).contains(
+                "You have 1 open flag in d1/ waiting for your review. 2 open flags are still with the supervisors below you.", "1 escalated");
     }
 
     @Test
@@ -164,5 +174,40 @@ class SummaryMailTest {
             verify(email, times(t[1])).sendHtml(any(), any(), any());
         }
         assertThat(db.sql("SELECT state FROM summary_mail").query(String.class).single()).isEqualTo("FAILED");
+    }
+
+    @Test
+    void twoEnginesAtOnceSendEachSummaryOnce() throws Exception {
+        raise("medium", "W-1", "d1/b1/a1/", "2026-01-15T12:00");
+        doAnswer(call -> {
+            Thread.sleep(300); // the mail service is slow, so both engines are at work together, as during a new deployment
+            return null;
+        }).when(email).sendHtml(any(), any(), any());
+        ExecutorService engines = Executors.newFixedThreadPool(2);
+        try {
+            int sent = 0;
+            Callable<Integer> run = () -> sender.send(EVENING, EVENING);
+            for (Future<Integer> engine : engines.invokeAll(List.of(run, run))) sent += engine.get();
+            assertThat(sent).isEqualTo(2);
+        } finally {
+            engines.shutdown();
+        }
+        verify(email, times(1)).sendHtml(eq("s@example.org"), any(), any());
+        verify(email, times(1)).sendHtml(eq("d@example.org"), any(), any());
+    }
+
+    @Test
+    void anEarlierDayAfterALaterOneStillCountsItsFlags() {
+        sender.send(MORNING, MORNING); // a later day was played first in the same database
+        raise("medium", "W-1", "d1/b1/a1/", "2026-01-15T12:00");
+        assertThat(sender.send(EVENING, EVENING)).isEqualTo(2);
+        assertThat(bodyFor("s@example.org", "FieldWatch - Evening summary, 15 Jan: 1 new, 1 open")).contains("Since 15 Jan, 07:00: 1 new ");
+    }
+
+    @Test
+    void aSupervisorHearsOfAFlagBeforeItMovesUp() {
+        raise("medium", "W-1", "d1/b1/a1/", "2026-01-15T08:10");
+        store.escalate(india("2026-01-15T12:10"));
+        assertThat(db.sql("SELECT recipient FROM outbox ORDER BY next_try_at").query(String.class).list()).containsExactly("s@example.org", "d@example.org");
     }
 }

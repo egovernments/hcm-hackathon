@@ -12,13 +12,17 @@ import org.springframework.web.util.HtmlUtils;
 
 /**
  * One summary, as short and plain as the emails of HCM payments: a greeting, a few lines, the link and who sent it. It holds counts, rule
- * titles and area codes, never a worker, a name, a GPS point or child data.
+ * titles and the reader's own areas, never a worker, a GPS point or child data.
  */
 record SummaryMail(Instant slot, Instant since, List<String> areas, Counts counts, List<Kind> kinds) {
     private static final int MOST_AREAS = 3;
 
-    /** late: past its deadline. soon: due before the next summary. closed and dismissed: since the last summary. */
-    record Counts(long raised, long high, long medium, long low, long open, long late, long soon, long escalated, long closed, long dismissed) {
+    /**
+     * raised, closed and dismissed: since the last summary. mine: open, and the reader may decide on it. The other open ones are still with the
+     * supervisors below. late, soon and escalated count only mine: past the deadline, due before the next summary, and moved up a level.
+     */
+    record Counts(long raised, long high, long medium, long low, long open, long mine, long late, long soon, long escalated, long closed,
+                  long dismissed) {
         long handled() {
             return closed + dismissed;
         }
@@ -36,13 +40,12 @@ record SummaryMail(Instant slot, Instant since, List<String> areas, Counts count
     }
 
     /** @param dashboard its address, without a slash at the end */
-    String body(ZoneId zone, String dashboard, String environment) {
+    String body(ZoneId zone, String dashboard, String signature) {
         String link = HtmlUtils.htmlEscape(dashboard) + "/";
         String mostly = kinds.stream().map(k -> HtmlUtils.htmlEscape(k.title()) + " (" + k.flags() + ")").collect(Collectors.joining(", "));
         String first = Stream.of(part(counts.late(), "past the deadline"), part(counts.soon(), "due before the next summary"),
                 part(counts.escalated(), "escalated")).filter(s -> !s.isEmpty()).collect(Collectors.joining(", "));
-        return Stream.of("Dear Supervisor,",
-                "You have " + bold(counts.open()) + " open flag(s) in " + bold(areaList()) + " waiting for your review.",
+        return Stream.of("Dear Supervisor,", waiting(),
                 "Since " + format("d MMM, HH:mm", since, zone) + ": " + bold(counts.raised()) + " new"
                         + detail(counts.raised(), "High", counts.high(), "Medium", counts.medium(), "Low", counts.low()) + " and " + bold(counts.handled())
                         + " handled" + detail(counts.handled(), "Closed", counts.closed(), "Dismissed", counts.dismissed()) + ".",
@@ -50,7 +53,14 @@ record SummaryMail(Instant slot, Instant since, List<String> areas, Counts count
                 first.isEmpty() ? "" : "Please check first: " + first + ".",
                 "A flag is a reason to check, not proof of wrongdoing.",
                 "Please log in to <a href=\"" + link + "\">" + link + "</a> to take action.",
-                "- " + HtmlUtils.htmlEscape(environment)).filter(s -> !s.isEmpty()).map(s -> "<p>" + s + "</p>").collect(Collectors.joining("\n"));
+                "- " + HtmlUtils.htmlEscape(signature)).filter(s -> !s.isEmpty()).map(s -> "<p>" + s + "</p>").collect(Collectors.joining("\n"));
+    }
+
+    private String waiting() {
+        long below = counts.open() - counts.mine();
+        String mine = counts.mine() == 0 ? "No flag in " + bold(areaList()) + " is waiting for your review."
+                : "You have " + bold(counts.mine()) + (counts.mine() == 1 ? " open flag in " : " open flags in ") + bold(areaList()) + " waiting for your review.";
+        return below == 0 ? mine : mine + " " + bold(below) + (below == 1 ? " open flag is" : " open flags are") + " still with the supervisors below you.";
     }
 
     private String areaList() {

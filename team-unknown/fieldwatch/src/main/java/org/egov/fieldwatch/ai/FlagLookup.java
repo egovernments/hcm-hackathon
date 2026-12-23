@@ -165,8 +165,7 @@ class FlagLookup {
     /** What only a question filters by. Everything else is the flag list's own filter. */
     private JdbcClient.StatementSpec select(String columns, String order, Search search, Viewer viewer) {
         Map<String, Object> params = new HashMap<>(Map.of("limit", search.limit(), "now", day.now().atOffset(ZoneOffset.UTC), "user", viewer.userId(),
-                "places", lower(search.areas()).toArray(String[]::new), "ownPaths", viewer.assignments().stream().map(Viewer.Area::path).toArray(String[]::new),
-                "ownLevels", viewer.assignments().stream().map(Viewer.Area::level).toArray(Integer[]::new)));
+                "places", lower(search.areas()).toArray(String[]::new)));
         String where = " WHERE " + VISIBLE + search.filter().conditions(params);
         if (!search.workers().isEmpty()) {
             where += " AND (lower(f.worker_ref) IN (:workers) OR lower(" + WORKER_NAME + ") IN (:workers))";
