@@ -167,6 +167,10 @@ The service reads the analytics store (ClickHouse) through `AnalyticsStorePort`.
 | `report.localization.default-locale` | `REPORT_LOCALIZATION_DEFAULT_LOCALE` | `en_IN`, used when a request names none |
 | `report.localization.batch-size` | `REPORT_LOCALIZATION_BATCH_SIZE` | `1000` codes per query |
 
+### Area picker
+
+`meta/boundaries/_search` returns the direct children of `parentCode` in the campaign's project tree, ordered by code, with labels; without `parentCode` it returns the caller's roots. `ScopeService` checks the parent first: a parent outside the scope answers `OUT_OF_SCOPE` and is audited. `type` is the boundary type of `boundary-hierarchy.json` at that depth, the same value the `boundary_level` filter takes.
+
 ### File store
 
 - `report.filestore.adapter` chooses the adapter: `s3` or `egov`. It has no default; an unset value stops start-up.
