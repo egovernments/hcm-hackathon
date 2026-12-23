@@ -1,5 +1,6 @@
 package org.egov.fieldwatch.api;
 
+import org.egov.fieldwatch.TestSettings;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
@@ -25,7 +26,7 @@ class FlagChangesTest {
                     + "CREATE TABLE flag_event (id bigserial, flag_id bigint, action text); "
                     + "INSERT INTO flag VALUES (1, 'd1/', 'NEW', 1), (2, 'd1/', 'NEW', 1), (3, 'd1/', 'NEW', 1); "
                     + "INSERT INTO flag_event (flag_id, action) VALUES (3, 'RAISED')").update();
-            FlagChanges changes = new FlagChanges(db);
+            FlagChanges changes = new FlagChanges(db, TestSettings.get("fieldwatch.live.look-back", Integer.class));
             changes.startFromNow();
             assertThat(changes.next()).isEmpty();
             try (Connection slow = postgres.getPostgresDatabase().getConnection(); Connection fast = postgres.getPostgresDatabase().getConnection()) {

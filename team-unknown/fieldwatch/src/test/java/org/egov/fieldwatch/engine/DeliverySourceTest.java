@@ -17,6 +17,7 @@ import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
+import org.egov.fieldwatch.TestSettings;
 import org.egov.fieldwatch.checks.Delivery;
 import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.junit.jupiter.api.AfterAll;
@@ -58,7 +59,7 @@ class DeliverySourceTest {
         var properties = new FieldWatchProperties(SALT, ZONE, "aa", "CMP-1", LocalDate.of(2026, 1, 15),
                 List.of("three", "four", "five"), List.of(), 0, 0,
                 "postgresql://postgres:postgres@localhost:" + postgres.getPort() + "/postgres");
-        hcm = new HcmDatabase(properties, new CampaignDay(properties));
+        hcm = new HcmDatabase(properties, new CampaignDay(properties, TestSettings.TUNING), TestSettings.TUNING);
         hcm.rest = Duration.ZERO;
     }
 
@@ -141,7 +142,7 @@ class DeliverySourceTest {
     void aWrongCampaignNumberIsAnErrorNotAnEmptyDay() {
         var properties = new FieldWatchProperties(SALT, ZONE, "aa", "NO-SUCH", LocalDate.of(2026, 1, 15), List.of("three"), List.of(),
                 0, 0, "postgresql://postgres:postgres@localhost:" + postgres.getPort() + "/postgres");
-        HcmDatabase other = new HcmDatabase(properties, new CampaignDay(properties));
+        HcmDatabase other = new HcmDatabase(properties, new CampaignDay(properties, TestSettings.TUNING), TestSettings.TUNING);
         assertThatThrownBy(other::areas).hasMessageContaining("FIELDWATCH_CAMPAIGN").hasMessageNotContaining("NO-SUCH");
         other.close();
     }
@@ -172,7 +173,7 @@ class DeliverySourceTest {
     void aSaltOfSixteenCharactersIsLongEnough() {
         var properties = new FieldWatchProperties("sixteen-letters!", ZONE, "aa", "CMP-1", LocalDate.of(2026, 1, 15), List.of("three"),
                 List.of(), 0, 0, url());
-        HcmDatabase shortest = new HcmDatabase(properties, new CampaignDay(properties));
+        HcmDatabase shortest = new HcmDatabase(properties, new CampaignDay(properties, TestSettings.TUNING), TestSettings.TUNING);
         assertThat(shortest.areas()).containsKey("village");
         shortest.close();
     }
@@ -181,7 +182,7 @@ class DeliverySourceTest {
     void aShortSaltIsRefused() {
         var properties = new FieldWatchProperties("fifteen-letters", ZONE, "aa", "CMP-1", LocalDate.of(2026, 1, 15), List.of("three"),
                 List.of(), 0, 0, "postgresql://postgres:postgres@localhost:" + postgres.getPort() + "/postgres");
-        assertThatThrownBy(new HcmDatabase(properties, new CampaignDay(properties))::areas).hasMessageContaining("FIELDWATCH_SALT");
+        assertThatThrownBy(new HcmDatabase(properties, new CampaignDay(properties, TestSettings.TUNING), TestSettings.TUNING)::areas).hasMessageContaining("FIELDWATCH_SALT");
     }
 
     private static String url() {
@@ -190,7 +191,7 @@ class DeliverySourceTest {
 
     private static HcmDatabase with(String tenant, String campaign, List<String> levels, String url) {
         var properties = new FieldWatchProperties(SALT, ZONE, tenant, campaign, LocalDate.of(2026, 1, 15), levels, List.of(), 0, 0, url);
-        return new HcmDatabase(properties, new CampaignDay(properties));
+        return new HcmDatabase(properties, new CampaignDay(properties, TestSettings.TUNING), TestSettings.TUNING);
     }
 
     @Test
@@ -221,12 +222,12 @@ class DeliverySourceTest {
 
     @Test
     void readsTheAddressTheSandboxGives() {
-        try (HikariDataSource pool = HcmDatabase.open("postgresql://te%40m:p%40ss%2Fw%3Aord+1@db.example:6432/hcm?sslmode=require")) {
+        try (HikariDataSource pool = HcmDatabase.open("postgresql://te%40m:p%40ss%2Fw%3Aord+1@db.example:6432/hcm?sslmode=require", TestSettings.TUNING.hcm())) {
             assertThat(pool.getJdbcUrl()).isEqualTo("jdbc:postgresql://db.example:6432/hcm?sslmode=require");
             assertThat(pool.getUsername()).isEqualTo("te@m");
             assertThat(pool.getPassword()).isEqualTo("p@ss/w:ord+1");
         }
-        try (HikariDataSource pool = HcmDatabase.open("postgres://team:100%@home@db.example/hcm")) {
+        try (HikariDataSource pool = HcmDatabase.open("postgres://team:100%@home@db.example/hcm", TestSettings.TUNING.hcm())) {
             assertThat(pool.getJdbcUrl()).isEqualTo("jdbc:postgresql://db.example/hcm");
             assertThat(pool.getPassword()).isEqualTo("100%@home");
         }
@@ -235,7 +236,7 @@ class DeliverySourceTest {
     /** All teams share the database, so the engine takes few connections and can only read. */
     @Test
     void takesTwoConnectionsAtMostAndOnlyReads() {
-        try (HikariDataSource pool = HcmDatabase.open("postgres://team:x@db.example/hcm")) {
+        try (HikariDataSource pool = HcmDatabase.open("postgres://team:x@db.example/hcm", TestSettings.TUNING.hcm())) {
             assertThat(pool.isReadOnly()).isTrue();
             assertThat(pool.isAutoCommit()).isFalse();
             assertThat(pool.getMaximumPoolSize()).isEqualTo(2);
@@ -246,7 +247,7 @@ class DeliverySourceTest {
 
     @Test
     void aWrongAddressIsRefusedWithoutShowingThePassword() {
-        assertThatThrownBy(() -> HcmDatabase.open("mysql://team:hunter2@db.example/hcm"))
+        assertThatThrownBy(() -> HcmDatabase.open("mysql://team:hunter2@db.example/hcm", TestSettings.TUNING.hcm()))
                 .hasMessageStartingWith("DATABASE_URL must look like").hasMessageNotContaining("hunter2");
     }
 }

@@ -1,11 +1,11 @@
 package org.egov.fieldwatch.engine;
 
-import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BinaryOperator;
 import org.egov.fieldwatch.checks.AreaCoverage;
+import org.egov.fieldwatch.config.TuningProperties;
 import org.springframework.stereotype.Component;
 
 /**
@@ -16,24 +16,19 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class CoverageSource {
-    /** After the campaign day ends. On the real day 16,000 of 410,000 children arrived in these hours. */
-    public static final Duration TIME_TO_SYNC = Duration.ofHours(12);
-    private static final int DAYS_BACK = 20; // rounds are about four weeks apart
-    private static final int REST_DAYS = 3;
-    private static final int BUSY_SHARE = 10;
-
-    // {days} is a number of days before the campaign day.
+    // {days} is a number of days before the campaign day. {sync_ms} is the time phones get to sync after it
+    // (fieldwatch.tuning.coverage.time-to-sync; on the real day 16,000 of 410,000 children arrived in the first 12 hours).
     private static final String VISITS = """
             FROM unnest(:accounts) AS account(id) CROSS JOIN LATERAL (
                 SELECT t.projectid, t.projectbeneficiaryclientreferenceid, t.clientcreatedtime FROM project_task t
                 WHERE t.tenantid = :tenant AND t.createdby = account.id
-                  AND t.createdtime >= :day_start - {days} * 86400000 AND t.createdtime < :day_end + %d -- server time, the indexed column
+                  AND t.createdtime >= :day_start - {days} * 86400000 AND t.createdtime < :day_end + {sync_ms} -- server time, the indexed column
                   AND t.projectid <> '' AND t.projectbeneficiaryclientreferenceid <> ''
                   AND t.status IN ('ADMINISTRATION_SUCCESS', 'BENEFICIARY_REFUSED', 'BENEFICIARY_ABSENT', 'BENEFICIARY_REFERRED')
                   AND t.clientcreatedtime >= :day_start - {days} * 86400000 AND t.clientcreatedtime < :day_end
                   AND t.createdtime >= t.clientcreatedtime
                 OFFSET 0) AS t
-            """.formatted(TIME_TO_SYNC.toMillis());
+            """;
     private static final String PER_DAY =
             "SELECT floor((t.clientcreatedtime - :day_start) / 86400000.0)::int AS day, count(*) AS records " + VISITS + "GROUP BY 1";
     private static final String CHILDREN = "SELECT projectid, count(*) AS children FROM (SELECT DISTINCT t.projectid, "
@@ -47,10 +42,12 @@ public class CoverageSource {
             "SELECT projectid, targetno FROM project_target WHERE beneficiarytype = '{type}' AND isdeleted IS NOT TRUE AND targetno > 0";
 
     private final HcmDatabase hcm;
+    private final TuningProperties.Coverage tuning;
     private List<AreaCoverage> areas;
 
-    CoverageSource(HcmDatabase hcm) {
+    CoverageSource(HcmDatabase hcm, TuningProperties tuning) {
         this.hcm = hcm;
+        this.tuning = tuning.coverage();
     }
 
     /** Every area with a target, also those without a single visit. */
@@ -62,8 +59,8 @@ public class CoverageSource {
     private List<AreaCoverage> load() {
         Map<String, String> paths = hcm.areas();
         Map<Integer, Long> perDay = new HashMap<>();
-        hcm.queryByAccount(within(PER_DAY, DAYS_BACK), HcmDatabase.ALL, (rs, n) -> perDay.put(rs.getInt("day"), rs.getLong("records")));
-        int daysAgo = roundBegan(perDay);
+        hcm.queryByAccount(within(PER_DAY, tuning.daysBack()), HcmDatabase.ALL, (rs, n) -> perDay.put(rs.getInt("day"), rs.getLong("records")));
+        int daysAgo = roundBegan(perDay, tuning);
 
         Map<String, Integer> targets = new HashMap<>(), visited = new HashMap<>();
         // A facility's target is stored again on the communities below it. They share one path, so the largest is the facility's.
@@ -82,19 +79,19 @@ public class CoverageSource {
         return path == null || !HcmDatabase.isWholePath(path) ? null : to.merge(path, value, how);
     }
 
-    private static String within(String sql, int days) {
-        return sql.replace("{days}", String.valueOf(days));
+    private String within(String sql, int days) {
+        return sql.replace("{days}", String.valueOf(days)).replace("{sync_ms}", String.valueOf(tuning.timeToSync().toMillis()));
     }
 
     /**
-     * How many days before the campaign day the round began. Goes back from the last busy day until three quiet days in a row.
-     * A day is busy with at least a tenth of the busiest day's records, so a few test records do not start a round.
+     * How many days before the campaign day the round began. Goes back from the last busy day until rest-days quiet days in a
+     * row. A day is busy with at least 1/busy-share of the busiest day's records, so a few test records do not start a round.
      */
-    static int roundBegan(Map<Integer, Long> recordsPerDay) {
-        long busy = Math.max(1, recordsPerDay.values().stream().mapToLong(Long::longValue).max().orElse(0) / BUSY_SHARE);
+    static int roundBegan(Map<Integer, Long> recordsPerDay, TuningProperties.Coverage tuning) {
+        long busy = Math.max(1, recordsPerDay.values().stream().mapToLong(Long::longValue).max().orElse(0) / tuning.busyShare());
         int first = 0;
-        while (first > -DAYS_BACK && recordsPerDay.getOrDefault(first, 0L) < busy) first--;
-        for (int day = first; day >= -DAYS_BACK && first - day <= REST_DAYS; day--) {
+        while (first > -tuning.daysBack() && recordsPerDay.getOrDefault(first, 0L) < busy) first--;
+        for (int day = first; day >= -tuning.daysBack() && first - day <= tuning.restDays(); day--) {
             if (recordsPerDay.getOrDefault(day, 0L) >= busy) first = day;
         }
         return -first;

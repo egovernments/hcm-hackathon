@@ -13,6 +13,7 @@ import org.egov.fieldwatch.checks.Finding;
 import org.egov.fieldwatch.checks.Rule;
 import org.egov.fieldwatch.checks.RuleBook;
 import org.egov.fieldwatch.config.FieldWatchProperties;
+import org.egov.fieldwatch.config.TuningProperties;
 import org.egov.fieldwatch.store.FindingStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,7 +34,7 @@ public class EngineRunner {
     private final FindingStore store;
     private final DemoSupervisors demo;
     /** Rest after a failed read, because all teams share that database. */
-    Duration pause = Duration.ofMinutes(1);
+    Duration pause;
     /** A check that failed goes last in the next run, so one slow read cannot keep the others waiting. */
     private final Map<String, Instant> failedAt = new HashMap<>();
     private Instant nextLoad = Instant.MIN;
@@ -41,8 +42,9 @@ public class EngineRunner {
     private volatile String state = "not_configured";
 
     EngineRunner(FieldWatchProperties properties, DeliverySource source, HcmDatabase hcm, CampaignDay day, RuleBook rules,
-                 FindingStore store, DemoSupervisors demo) {
+                 FindingStore store, DemoSupervisors demo, TuningProperties tuning) {
         this.properties = properties;
+        this.pause = tuning.engine().retryAfterFailure();
         this.source = source;
         this.hcm = hcm;
         this.day = day;

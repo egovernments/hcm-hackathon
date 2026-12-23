@@ -1,6 +1,8 @@
 package org.egov.fieldwatch.config;
 
+import java.time.Duration;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -13,12 +15,12 @@ import org.springframework.web.filter.CorsFilter;
 @Configuration
 class CorsConfig {
     @Bean
-    FilterRegistrationBean<CorsFilter> corsFilter(FieldWatchProperties properties) {
+    FilterRegistrationBean<CorsFilter> corsFilter(FieldWatchProperties properties, @Value("${fieldwatch.cors-max-age}") Duration maxAge) {
         CorsConfiguration cors = new CorsConfiguration();
         cors.setAllowedOriginPatterns(properties.allowedOrigins());
         cors.setAllowedMethods(List.of("GET", "POST", "PATCH"));
         cors.setAllowedHeaders(List.of("Authorization", "Content-Type"));
-        cors.setMaxAge(3600L);
+        cors.setMaxAge(maxAge);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/api/**", cors);
         FilterRegistrationBean<CorsFilter> bean = new FilterRegistrationBean<>(new CorsFilter(source));

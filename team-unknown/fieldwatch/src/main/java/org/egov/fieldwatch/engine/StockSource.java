@@ -7,6 +7,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.egov.fieldwatch.config.TuningProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -37,7 +38,6 @@ import org.springframework.stereotype.Component;
 @Component
 public class StockSource {
     /** How far back from the campaign day records are read. Longer than any campaign we replay. */
-    static final int LOOKBACK_DAYS = 120;
 
     public enum Kind { ISSUE, RETURN }
 
@@ -56,7 +56,8 @@ public class StockSource {
      */
     public record Shipment(Route route, String workerRef, String areaPath, String product, long quantity, Instant sentAt) {}
 
-    private static final String FROM = ":day_start - " + LOOKBACK_DAYS + " * 86400000::bigint";
+    // {lookback_days} is set from fieldwatch.tuning.stock.lookback-days when the source is made.
+    private static final String FROM = ":day_start - {lookback_days} * 86400000::bigint";
 
     private static final String OPEN_SHIPMENTS = """
             SELECT s.sendertype, s.receivertype, %s AS worker, s.referenceid AS project, s.productvariantid AS product,
@@ -133,19 +134,29 @@ public class StockSource {
                 '$.projectType.cycles[*].deliveries[*].doseCriteria[*].ProductVariants[*] ? (@.quantity.double() > 1)') AS v
             WHERE c.tenantid = :tenant AND c.campaignnumber = :campaign""";
     /** Up to four months of records, so a big state is read in small parts. With 300 accounts one part took over 60 seconds. */
-    private static final int GROUP = 100;
 
     private static final Logger log = LoggerFactory.getLogger(StockSource.class);
 
     private final HcmDatabase hcm;
+    private final int accountsPerQuery;
+    private final String openShipmentsSql;
+    private final String movementsSql;
+    private final String scanReceiptsSql;
+    private final String givenSql;
     private Set<String> notInPacks;
     private Set<String> scanReceived;
     private List<Movement> movements;
     private List<Given> given;
     private List<Shipment> openShipments;
 
-    StockSource(HcmDatabase hcm) {
+    StockSource(HcmDatabase hcm, TuningProperties tuning) {
         this.hcm = hcm;
+        this.accountsPerQuery = tuning.stock().accountsPerQuery();
+        String days = String.valueOf(tuning.stock().lookbackDays());
+        this.openShipmentsSql = OPEN_SHIPMENTS.replace("{lookback_days}", days);
+        this.movementsSql = MOVEMENTS.replace("{lookback_days}", days);
+        this.scanReceiptsSql = SCAN_RECEIPTS.replace("{lookback_days}", days);
+        this.givenSql = GIVEN.replace("{lookback_days}", days);
     }
 
     /** Issues and returns of this campaign's workers, oldest first. */
@@ -169,7 +180,7 @@ public class StockSource {
     private List<Shipment> loadOpenShipments(Map<String, String> areas) {
         Set<String> received = scanReceived();
         List<Shipment> found = new ArrayList<>();
-        hcm.query(OPEN_SHIPMENTS, (rs, n) -> {
+        hcm.query(openShipmentsSql, (rs, n) -> {
             String area = areas.get(rs.getString("project"));
             if (area == null || received.contains(rs.getString("clientreferenceid"))) return null;
             Route route = "STAFF".equals(rs.getString("receivertype")) ? Route.TO_WORKER
@@ -185,7 +196,7 @@ public class StockSource {
     private Set<String> scanReceived() {
         if (scanReceived == null) {
             // A HashSet, because older dispatches have no client reference and an immutable set refuses to look up null.
-            Set<String> refs = new HashSet<>(hcm.query(SCAN_RECEIPTS, (rs, n) -> rs.getString("dispatch")));
+            Set<String> refs = new HashSet<>(hcm.query(scanReceiptsSql, (rs, n) -> rs.getString("dispatch")));
             refs.remove(null);
             scanReceived = Collections.unmodifiableSet(refs);
             if (!scanReceived.isEmpty()) log.info("{} dispatch(es) were received by scanning a QR code", scanReceived.size());
@@ -204,7 +215,7 @@ public class StockSource {
     private List<Movement> loadMovements(Map<String, String> areas) {
         Set<String> skip = notInPacks(), received = scanReceived();
         List<Movement> found = new ArrayList<>();
-        hcm.query(MOVEMENTS + " ORDER BY s.createdtime", (rs, n) -> {
+        hcm.query(movementsSql + " ORDER BY s.createdtime", (rs, n) -> {
             String area = areas.get(rs.getString("project")), product = rs.getString("product");
             if (area != null && !skip.contains(product)) {
                 String status = received.contains(rs.getString("clientreferenceid")) ? "ACCEPTED" : rs.getString("status");
@@ -219,7 +230,7 @@ public class StockSource {
     private List<Given> loadGiven(Map<String, String> areas) {
         Set<String> skip = notInPacks();
         List<Given> found = new ArrayList<>();
-        hcm.queryByAccount(GIVEN, GROUP, (rs, n) -> {
+        hcm.queryByAccount(givenSql, accountsPerQuery, (rs, n) -> {
             String area = areas.get(rs.getString("project")), product = rs.getString("product");
             if (area != null && !skip.contains(product)) {
                 found.add(new Given(rs.getString("worker"), area, product, cycle(rs.getString("cycle")),

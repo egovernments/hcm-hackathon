@@ -13,6 +13,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.egov.fieldwatch.checks.Visit;
+import org.egov.fieldwatch.config.TuningProperties;
 import org.springframework.stereotype.Component;
 
 /**
@@ -24,7 +25,6 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class VisitSource {
-    static final int DAYS_BEFORE = 7;
     private static final Pattern NUMBER = Pattern.compile("\\d{1,4}");
     private static final Map<String, Visit.Result> RESULTS = Map.of(
             "ADMINISTRATION_SUCCESS", Visit.Result.GIVEN, "BENEFICIARY_REFUSED", Visit.Result.REFUSED,
@@ -36,7 +36,7 @@ public class VisitSource {
                   AND t.clientcreatedtime >= :day_start - {before} AND t.clientcreatedtime < :day_end
                   AND t.createdtime >= t.clientcreatedtime
                   AND t.createdtime >= :day_start - {before} AND t.createdtime <= :replay_end -- server time, the indexed column
-            """.replace("{before}", String.valueOf(DAYS_BEFORE * 86_400_000L));
+            """; // {before} is fieldwatch.tuning.visit.days-before in milliseconds, set when the source is made
 
     /** Records of a child id that has more than one, and records with two products. */
     private static final String REPEATED = """
@@ -118,21 +118,23 @@ public class VisitSource {
     private record Row(String record, String child, Visit visit) {}
 
     private final HcmDatabase hcm;
+    private final String before;
     private List<Visit> visits;
 
-    VisitSource(HcmDatabase hcm) {
+    VisitSource(HcmDatabase hcm, TuningProperties tuning) {
         this.hcm = hcm;
+        this.before = String.valueOf(tuning.visit().daysBefore() * 86_400_000L);
     }
 
     /** Oldest phone time first. Read once and kept in memory. */
     public synchronized List<Visit> visits() {
         if (visits == null) {
-            List<Row> twice = read(REGISTERED_TWICE + RECORDS);
+            List<Row> twice = read((REGISTERED_TWICE + RECORDS).replace("{before}", before));
             Map<String, String> children = new HashMap<>();
             twice.forEach(r -> children.putIfAbsent(r.visit().registrationRef(), r.child()));
             Map<String, Row> all = new HashMap<>();
             twice.forEach(r -> all.put(r.record(), r));
-            read(REPEATED + RECORDS).forEach(r -> all.put(r.record(), r)); // a record found by both queries counts once
+            read((REPEATED + RECORDS).replace("{before}", before)).forEach(r -> all.put(r.record(), r)); // a record found by both queries counts once
             visits = all.values().stream()
                     .sorted(Comparator.comparing((Row r) -> r.visit().occurredAt()).thenComparing(r -> r.visit().arrivedAt())
                             .thenComparing(Row::record))

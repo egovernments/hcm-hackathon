@@ -21,11 +21,13 @@ public class FindingStore {
     private final JdbcClient db;
     private final ObjectMapper mapper;
     private final FieldWatchProperties properties;
+    private final Timers timers;
 
-    FindingStore(JdbcClient db, ObjectMapper mapper, FieldWatchProperties properties) {
+    FindingStore(JdbcClient db, ObjectMapper mapper, FieldWatchProperties properties, Timers timers) {
         this.db = db;
         this.mapper = mapper;
         this.properties = properties;
+        this.timers = timers;
     }
 
     public void saveRules(List<Rule> rules) {
@@ -44,8 +46,8 @@ public class FindingStore {
     @Transactional
     public boolean save(Finding f, Instant now) {
         String severity = f.rule().severity();
-        Instant ackDue = Timers.reviewDue(severity, now);
-        Instant closeDue = Timers.closeDue(severity, now, properties.timezone());
+        Instant ackDue = timers.reviewDue(severity, now);
+        Instant closeDue = timers.closeDue(severity, now, properties.timezone());
         Long id = db.sql("""
                 INSERT INTO flag (fingerprint, rule_id, rule_version, severity, tenant, campaign, worker_ref, area_path, day,
                                   measured, threshold, evidence, event_at, detected_at, ack_due_at, close_due_at)
@@ -98,7 +100,7 @@ public class FindingStore {
             boolean waiting = f.status().equals("NEW");
             int level = f.level() + 1;
             db.sql("UPDATE flag SET level = ?, ack_due_at = ?::timestamptz WHERE id = ?")
-                    .params(Arrays.asList(level, waiting ? at(Timers.reviewDue(f.severity(), now)) : null, f.id())).update();
+                    .params(Arrays.asList(level, waiting ? at(timers.reviewDue(f.severity(), now)) : null, f.id())).update();
             db.sql("""
                     INSERT INTO flag_event (flag_id, actor, action, from_status, to_status, note, changes, at)
                     VALUES (?, 'engine', 'ESCALATED', ?, ?, ?, ?::jsonb, ?)""")

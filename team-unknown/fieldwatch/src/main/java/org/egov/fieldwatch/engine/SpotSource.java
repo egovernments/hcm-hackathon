@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import org.egov.fieldwatch.config.TuningProperties;
 import org.springframework.stereotype.Component;
 
 /**
@@ -63,13 +64,14 @@ public class SpotSource {
                    coalesce(p.minutes, 0) AS minutes, s.first_at, s.last_at
             FROM busiest s JOIN everything e USING (worker, projectid) JOIN pace p USING (worker, projectid, place)
             """.formatted(HcmDatabase.hashed("s.worker", "W"));
-    private static final int GROUP = 500;
 
     private final HcmDatabase hcm;
+    private final int accountsPerQuery;
     private List<Spot> spots;
 
-    SpotSource(HcmDatabase hcm) {
+    SpotSource(HcmDatabase hcm, TuningProperties tuning) {
         this.hcm = hcm;
+        this.accountsPerQuery = tuning.spot().accountsPerQuery();
     }
 
     /** One row per worker and area of this campaign. Read once. */
@@ -77,7 +79,7 @@ public class SpotSource {
         if (spots == null) {
             Map<String, String> areas = hcm.areas();
             List<Spot> rows = new ArrayList<>();
-            hcm.queryByAccount(SQL, GROUP, (rs, n) -> {
+            hcm.queryByAccount(SQL, accountsPerQuery, (rs, n) -> {
                 String area = areas.get(rs.getString("projectid"));
                 if (area != null) {
                     rows.add(new Spot(rs.getString("worker"), area, rs.getInt("homes"), rs.getInt("at_spot"), rs.getInt("children"),

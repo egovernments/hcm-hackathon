@@ -9,6 +9,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import org.egov.fieldwatch.TestSettings;
 import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.egov.fieldwatch.engine.SpotSource.Spot;
 import org.junit.jupiter.api.AfterAll;
@@ -51,7 +52,7 @@ class SpotSourceTest {
         var properties = new FieldWatchProperties("made-up-salt-for-tests", ZONE, "aa", "CMP-1", LocalDate.of(2026, 1, 15),
                 List.of("three", "four", "five"), List.of(), 0, 0,
                 "postgresql://postgres:postgres@localhost:" + postgres.getPort() + "/postgres");
-        hcm = new HcmDatabase(properties, new CampaignDay(properties));
+        hcm = new HcmDatabase(properties, new CampaignDay(properties, TestSettings.TUNING), TestSettings.TUNING);
     }
 
     @AfterEach
@@ -91,7 +92,7 @@ class SpotSourceTest {
     }
 
     private static List<Spot> read() {
-        return new SpotSource(hcm).spots();
+        return new SpotSource(hcm, TestSettings.TUNING).spots();
     }
 
     @Test

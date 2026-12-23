@@ -1,5 +1,6 @@
 package org.egov.fieldwatch.checks;
 
+import org.springframework.core.io.ClassPathResource;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
@@ -22,6 +23,7 @@ import org.yaml.snakeyaml.Yaml;
 
 /** The real rules.yaml. Checks that need more data than the deliveries are stand-ins here and have their own tests. */
 class RuleBookTest {
+    private static final ClassPathResource RULES = new ClassPathResource("rules.yaml");
     private final ObjectMapper mapper = new ObjectMapper().setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE);
 
     @Test
@@ -37,7 +39,7 @@ class RuleBookTest {
 
     @Test
     void refusesToStartWhenARuleThatIsOnHasNoCheck() {
-        assertThatThrownBy(() -> new RuleBook(List.of(), mapper)).isInstanceOf(IllegalStateException.class)
+        assertThatThrownBy(() -> new RuleBook(List.of(), mapper, RULES)).isInstanceOf(IllegalStateException.class)
                 .hasMessageMatching("No check named \\S+ for rule \\S+");
     }
 
@@ -92,7 +94,7 @@ class RuleBookTest {
                 checks.computeIfAbsent(rule.check(), RuleBookTest::findsNothing);
             }
         }
-        return new RuleBook(List.copyOf(checks.values()), mapper);
+        return new RuleBook(List.copyOf(checks.values()), mapper, RULES);
     }
 
     private static Check findsNothing(String name) {
