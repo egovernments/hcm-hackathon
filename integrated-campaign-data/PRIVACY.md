@@ -19,3 +19,29 @@ end the token on the server.
 
 **Known limits.** project-factory has older dependencies with published advisories (44 high, none critical, when this
 was written). They were there before this work. CI lists them on every run and fails on critical ones. Access to campaigns follows the platform's existing role checks; this work adds none.
+
+## Boundary crosswalk
+
+**What it reads.** Boundary trees and projects from HCM, with the caller's own sign-in on every request; HCM
+decides who may see them. Its records mode is off unless a setting turns it on. When on, it also reads a read-only
+database, with one query: a count of address records (the addresses of delivery tasks, of individuals and of
+households, or of households only when asked) per boundary code per coordinate rounded to about 110 m, for a named
+set of boundary codes. It reads no rows, names, ids or exact coordinates, and it never writes.
+
+**Aggregates only.** A boundary code's count in a map cell (an H3 cell, about 1 km across) is dropped when it is
+below a minimum, 5 by default (`RECORDS_MIN_COUNT`), so one household or person is never shown alone. The minimum is applied
+before any sum, so every figure returned is a sum of counts that were each at or above it. Before any records
+query the service makes one household search with the caller's own sign-in; if HCM refuses it, no counts are
+returned.
+
+**Nothing stored.** No database and no files of its own. Trees and record counts are held in memory for a limited
+time (15 minutes by default) and are gone when the service stops. Projects are not kept at all. The service has no
+login of its own to HCM; the database connection is given in the environment and is never logged, and neither are
+sign-in tokens, boundary codes from queries or HCM's error text.
+
+**In this repository.** The seed dataset in `boundary-crosswalk/seed/` is made up: places, projects, record counts
+and coordinates (which are in the sea). Nothing from a real environment is committed.
+
+**Known limits.** For a tenant whose data is an imported copy that HCM does not serve, the tree is read from the
+database and the caller is checked against one home tenant named in settings, not against the copied tenant.
+Record counts cover everything filed under a boundary code, not one campaign or date.
