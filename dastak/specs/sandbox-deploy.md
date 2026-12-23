@@ -13,11 +13,11 @@ Reference copy of the organisers' guide (HCM Hackathon Hub, Docs, "Deploy your s
 | Live address | `https://dastak-spare2.hack.digit.org` (first deployed 22 Dec, 18:23). Other services reach it at `http://dastak:8080` |
 | New version | `git pull`, then `hack-deploy dastak --env-file .env` again |
 | Logs | `hack-logs dastak` |
-| Variables the service gets | `HCM_URL`, `DATABASE_URL`, `PORT`, `TEAM` |
+| Variables the service gets | `HCM_URL`, `DATABASE_URL`, `PORT`, `TEAM`; `TEAMDB_URL` set by the team on the server |
 
 Open question for the organisers:
 
-- Whether a service can have storage that survives a redeploy. The guide says SQLite inside the container is lost on every redeploy, which would lose the data only Dastak holds (refusal reasons, recipient names, skip reasons, SOP checks).
+- ~~Whether a service can have storage that survives a redeploy.~~ Answered 23 Dec 2026: the organisers gave the team a permanent Postgres 16 at host `teamdb`, reachable only from deployed services. Dastak uses it through `TEAMDB_URL` (`server/db/backend.ts`); without it, SQLite in the container, lost on every redeploy.
 
 ## 1. What you need
 

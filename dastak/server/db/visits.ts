@@ -18,27 +18,29 @@
  * The full `VisitResult` is kept alongside them, because the four above are
  * only meaningful next to the door they came from.
  *
- * ## It is lost on redeploy, and that is not fine
+ * ## Where it lives
  *
- * `hack-deploy` replaces the container, and the container is where this file
- * lives (`specs/sandbox-deploy.md` §6: "Data a service stores in its container
- * … is lost when the service is deployed again"). `DATABASE_URL` is read-only,
- * so there is nowhere else to put it today. **Everything above is therefore
- * lost on every redeploy**, while the HCM records survive — so after a
- * redeploy the campaign still knows a child was refused, and no longer knows
- * why. `DASTAK_DB_PATH` points this at a mounted volume the day there is one;
- * that is the whole fix and it needs one line.
+ * On the team's permanent Postgres when `TEAMDB_URL` is set (deployed), so it
+ * survives a redeploy. Without it (laptop, tests) it is a SQLite file in the
+ * container, which `hack-deploy` replaces — `DASTAK_DB_PATH` moves the file.
+ * See `server/db/backend.ts`.
  *
  * No frame is ever stored here. Images of real doorways and real children go
  * to the brain and nowhere else — not to disk, not to a log.
  */
 
-import fs from 'node:fs';
-import path from 'node:path';
-
 import type { SkipRecord, VisitCapture, VisitResult } from '../../contracts';
 import { SICK_CHILD_DOSED, sickChildrenDosed } from '../brain/breach';
 import { clientRef, REF_SUFFIX } from '../hcm/refs';
+import {
+  closeStore,
+  openStore,
+  registerSchema,
+  safeReason,
+  sqlitePath,
+  storeError,
+  type BackendKind,
+} from './backend';
 
 // ---------------------------------------------------------------------------
 // What is stored
@@ -104,29 +106,29 @@ export type SentEntity = (typeof SENT_ENTITIES)[number];
 export type SentRefs = Partial<Record<SentEntity, string[]>>;
 
 // ---------------------------------------------------------------------------
-// Where the file lives
+// The table
 // ---------------------------------------------------------------------------
 
-/**
- * The SQLite file.
- *
- * It must sit somewhere writable. The container runs as the unprivileged
- * `node` user with the app tree copied read-ish, so the default is `/tmp`
- * rather than the app directory — a store that cannot be opened at boot is a
- * worse failure than one that is wiped on redeploy, because it is silent.
- */
+/** The SQLite file, when `TEAMDB_URL` is unset. */
 export function visitStorePath(): string {
-  return process.env.DASTAK_DB_PATH ?? path.join(process.env.TMPDIR ?? '/tmp', 'dastak-visits.sqlite');
+  return sqlitePath();
 }
 
-const SCHEMA = `
+/**
+ * The same columns on both backends. Only the coordinate type differs:
+ * Postgres `real` is four bytes, about seven digits, which rounds a longitude
+ * like 77.61912 by a metre; `double precision` is what SQLite's `real` is.
+ */
+export function visitsSchema(kind: BackendKind): string {
+  const coordinate = kind === 'postgres' ? 'double precision' : 'real';
+  return `
   create table if not exists visits (
     visit_id            text primary key,
     kind                text not null,
     worker_id           text not null default '',
     recorded_at         text not null,
-    lat                 real,
-    lng                 real,
+    lat                 ${coordinate},
+    lng                 ${coordinate},
     scenario_id         text,
     hcm_outcome         text,
     skip_reason         text,
@@ -141,80 +143,37 @@ const SCHEMA = `
   );
   create index if not exists visits_recorded_at on visits (recorded_at);
 `;
+}
+
+registerSchema({
+  name: 'visits',
+  sql: visitsSchema,
+  // A SQLite file made before breaches or sent refs were kept has no column
+  // for them. The Postgres table was born with both.
+  async migrate(store) {
+    if (store.kind !== 'sqlite') return;
+    const columns = await store.all<{ name: string }>('pragma table_info(visits)');
+    if (!columns.some((c) => c.name === 'sop_breaches_json')) {
+      await store.exec("alter table visits add column sop_breaches_json text not null default '[]'");
+    }
+    if (!columns.some((c) => c.name === 'sent_refs_json')) {
+      await store.exec("alter table visits add column sent_refs_json text not null default '{}'");
+    }
+  },
+});
 
 // ---------------------------------------------------------------------------
 // The store
 // ---------------------------------------------------------------------------
 
-interface SqliteLike {
-  exec(sql: string): void;
-  prepare(sql: string): {
-    run(...params: unknown[]): unknown;
-    get(...params: unknown[]): unknown;
-    all(...params: unknown[]): unknown[];
-  };
-  close(): void;
-}
-
-let db: SqliteLike | null = null;
-let openError: string | null = null;
-
-/**
- * Open the store, once.
- *
- * `node:sqlite` ships with Node and needs no native build, which is why it is
- * used in preference to `better-sqlite3`: a compiler in the runtime image is a
- * much bigger change than a store. It is still marked experimental, and it is
- * absent before Node 22, so a failure to load is reported and swallowed rather
- * than thrown — losing Dastak's own record is bad, but refusing to file a
- * visit to HCM because a local file would not open is worse.
- */
-export function openVisitStore(): SqliteLike | null {
-  if (db) return db;
-  if (openError) return null;
-
-  try {
-    // Required lazily: on a runtime without node:sqlite this must degrade, not
-    // crash the process at import time.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { DatabaseSync } = require('node:sqlite') as {
-      DatabaseSync: new (path: string) => SqliteLike;
-    };
-    const file = visitStorePath();
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    const opened = new DatabaseSync(file);
-    opened.exec(SCHEMA);
-    // A file made before breaches were kept has no column for them.
-    const columns = opened.prepare('pragma table_info(visits)').all() as Array<{ name: string }>;
-    if (!columns.some((c) => c.name === 'sop_breaches_json')) {
-      opened.exec("alter table visits add column sop_breaches_json text not null default '[]'");
-    }
-    if (!columns.some((c) => c.name === 'sent_refs_json')) {
-      opened.exec("alter table visits add column sent_refs_json text not null default '{}'");
-    }
-    db = opened;
-    return db;
-  } catch (err) {
-    openError = err instanceof Error ? err.message : String(err);
-    console.error(`dastak visit store unavailable (${openError}); visits are filed to HCM anyway`);
-    return null;
-  }
-}
+/** The store with its tables, or null. See `server/db/backend.ts`. */
+export const openVisitStore = openStore;
 
 /** Why the store is unavailable, or null when it is fine. `/api/health` reports this. */
-export function visitStoreError(): string | null {
-  // Opens it if nothing has yet, so the first caller is as often a health
-  // check as a visit, and either way the answer is the same.
-  openVisitStore();
-  return openError;
-}
+export const visitStoreError = storeError;
 
 /** Test seam — a second open in-process would otherwise reuse the first file. */
-export function closeVisitStore(): void {
-  db?.close();
-  db = null;
-  openError = null;
-}
+export const closeVisitStore = closeStore;
 
 /**
  * Save a visit, replacing any earlier record for the same `visitId`.
@@ -223,15 +182,16 @@ export function closeVisitStore(): void {
  * idempotent: a resend is the normal case on a field network, and the second
  * attempt carries the more complete result.
  *
- * Returns false when the store could not be opened. The caller files to HCM
- * either way — the HCM record is the one the campaign is counted from.
+ * Returns false when the store could not be opened or the write failed. The
+ * caller files to HCM either way — the HCM record is the one the campaign is
+ * counted from.
  */
-export function saveVisit(record: StoredVisit): boolean {
-  const store = openVisitStore();
+export async function saveVisit(record: StoredVisit): Promise<boolean> {
+  const store = await openVisitStore();
   if (!store) return false;
 
-  store
-    .prepare(
+  try {
+    await store.run(
       `insert into visits (
          visit_id, kind, worker_id, recorded_at, lat, lng, scenario_id, hcm_outcome,
          skip_reason, skip_spoken_reason, head_name, children_json, sop_json,
@@ -248,27 +208,32 @@ export function saveVisit(record: StoredVisit): boolean {
          hcm_refs_json=excluded.hcm_refs_json,
          sop_breaches_json=excluded.sop_breaches_json,
          sent_refs_json=excluded.sent_refs_json`,
-    )
-    .run(
-      record.visitId,
-      record.kind,
-      record.workerId,
-      record.recordedAt,
-      record.lat,
-      record.lng,
-      record.scenarioId,
-      record.hcmOutcome,
-      record.skipReason,
-      record.skipSpokenReason,
-      record.headName,
-      JSON.stringify(record.children),
-      JSON.stringify(record.sop),
-      record.result ? JSON.stringify(record.result) : null,
-      JSON.stringify(record.hcmRefs),
-      JSON.stringify(record.sopBreaches),
-      JSON.stringify(record.sentRefs),
+      [
+        record.visitId,
+        record.kind,
+        record.workerId,
+        record.recordedAt,
+        record.lat,
+        record.lng,
+        record.scenarioId,
+        record.hcmOutcome,
+        record.skipReason,
+        record.skipSpokenReason,
+        record.headName,
+        JSON.stringify(record.children),
+        JSON.stringify(record.sop),
+        record.result ? JSON.stringify(record.result) : null,
+        JSON.stringify(record.hcmRefs),
+        JSON.stringify(record.sopBreaches),
+        JSON.stringify(record.sentRefs),
+      ],
     );
-  return true;
+    return true;
+  } catch (err) {
+    // The code only: a message can carry a value from the row.
+    console.error(`visit record not saved (${safeReason(err)})`);
+    return false;
+  }
 }
 
 interface VisitRow {
@@ -314,22 +279,30 @@ function toStored(row: VisitRow): StoredVisit {
 }
 
 /** One visit by id, or null — including when the store could not be opened. */
-export function getVisit(visitId: string): StoredVisit | null {
-  const store = openVisitStore();
+export async function getVisit(visitId: string): Promise<StoredVisit | null> {
+  const store = await openVisitStore();
   if (!store) return null;
-  const row = store.prepare('select * from visits where visit_id = ?').get(visitId) as
-    | VisitRow
-    | undefined;
-  return row ? toStored(row) : null;
+  try {
+    const row = await store.get<VisitRow>('select * from visits where visit_id = ?', [visitId]);
+    return row ? toStored(row) : null;
+  } catch (err) {
+    console.error(`visit record not read (${safeReason(err)})`);
+    return null;
+  }
 }
 
 /** The most recent visits, newest first. For the report and for a redeploy audit. */
-export function recentVisits(limit = 50): StoredVisit[] {
-  const store = openVisitStore();
+export async function recentVisits(limit = 50): Promise<StoredVisit[]> {
+  const store = await openVisitStore();
   if (!store) return [];
-  return (
-    store.prepare('select * from visits order by recorded_at desc limit ?').all(limit) as VisitRow[]
-  ).map(toStored);
+  try {
+    return (
+      await store.all<VisitRow>('select * from visits order by recorded_at desc limit ?', [limit])
+    ).map(toStored);
+  } catch (err) {
+    console.error(`visit records not read (${safeReason(err)})`);
+    return [];
+  }
 }
 
 // ---------------------------------------------------------------------------

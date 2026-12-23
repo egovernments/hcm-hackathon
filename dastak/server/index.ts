@@ -12,6 +12,7 @@ import {
 import { mountSupervisor } from './supervisor/route';
 import { voiceTokenHandler } from './voice/route';
 import { WEB_ROOT } from './paths';
+import { closeStore, openStore, storeKind } from './db/backend';
 import { getHcmClient, hcmClientReason, type HcmClient } from './hcm';
 import { errorLogDetail } from './log-detail';
 import { loadDotEnv } from './hcm/env';
@@ -112,6 +113,14 @@ if (require.main === module) {
       console.error(`tenant config for "${tenant}" failed to load:`, err);
     }
 
+    // Dastak's own record: create its tables now, not at the first door. The
+    // kind only, never the URL. Never fatal: a failed Postgres open is retried
+    // at the next visit, and /api/health reports it as teamDb.
+    const kind = storeKind();
+    void openStore().then((store) => {
+      if (store) console.log(`dastak record: ${kind === 'postgres' ? 'team database' : 'SQLite in the container'}, tables ready`);
+    });
+
     // Which HCM client this process will use, and why. Never prints a credential
     // — only which variables are absent.
     const reason = hcmClientReason();
@@ -131,7 +140,9 @@ if (require.main === module) {
   for (const signal of ['SIGTERM', 'SIGINT'] as const) {
     process.on(signal, () => {
       console.log(`${signal} received, shutting down`);
-      server.close(() => process.exit(0));
+      server.close(() => {
+        void closeStore().finally(() => process.exit(0));
+      });
     });
   }
 }

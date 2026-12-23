@@ -357,7 +357,7 @@ export async function confirmVisitHandler(req: Request, res: Response): Promise<
   }
 
   const refs = refsFromVisit(receipt);
-  const stored = saveVisit(visitRecord(capture, result, refs));
+  const stored = await saveVisit(visitRecord(capture, result, refs));
   void recordConfirmed(capture, result, receipt.household?.id || capture.householdId || null);
 
   console.log(`visit ${capture.visitId} filed: ${summarise(receipt)}`);
@@ -401,7 +401,7 @@ export async function skipVisitHandler(req: Request, res: Response): Promise<voi
     return;
   }
 
-  const stored = saveVisit(skipRecord(skip, refsFromSkip(receipt)));
+  const stored = await saveVisit(skipRecord(skip, refsFromSkip(receipt)));
   void recordSkipped(skip, receipt.household?.id || null);
 
   console.log(`skip ${skip.visitId} filed as a closed household`);

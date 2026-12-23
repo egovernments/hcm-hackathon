@@ -31,8 +31,8 @@ writes anything to HCM.
 
 `confirm` writes **HCM first, Dastak's record second.** If only one of the two
 can be written it has to be HCM: that is what the campaign is counted from and
-what another team's service can read, while `db/` is a local file a redeploy
-wipes. A failed local save comes back as `dastakRecordSaved: false` in the
+what another team's service can read, while `db/` is Dastak's own (the team database when deployed, a
+local SQLite file otherwise). A failed save comes back as `dastakRecordSaved: false` in the
 response body and does not stop the visit being filed.
 
 ## Logging

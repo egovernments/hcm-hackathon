@@ -214,14 +214,14 @@ test('a skip keeps whether a reason was given, not the words', async () => {
 });
 
 test('the hooks save to SQLite and fold analyse, confirm and skip together', async () => {
-  closeVisitStore();
+  await closeVisitStore();
   process.env.DASTAK_DB_PATH = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dastak-sup-')), 'v.db');
   try {
     const door = await picture(false);
     await recordAnalysed(capture({ doorwayFrame: door }), result());
     const saved = await recordConfirmed(capture(), result());
     assert.equal(saved?.stage, 'confirmed');
-    assert.equal(getEvidence('v-1')?.doorwayDhash, saved?.doorwayDhash);
+    assert.equal((await getEvidence('v-1'))?.doorwayDhash, saved?.doorwayDhash);
 
     await recordSkipped({
       visitId: 's-1',
@@ -233,11 +233,11 @@ test('the hooks save to SQLite and fold analyse, confirm and skip together', asy
       headName: '',
       hcmOutcome: 'closed',
     });
-    assert.ok(evidenceOnDays(['2026-12-23']).some((e) => e.visitId === 'v-1'));
-    assert.deepEqual(evidenceOnDays(['2000-01-01']), []);
-    assert.equal(getEvidence('s-1')?.skipReasonGiven, false);
+    assert.ok((await evidenceOnDays(['2026-12-23'])).some((e) => e.visitId === 'v-1'));
+    assert.deepEqual(await evidenceOnDays(['2000-01-01']), []);
+    assert.equal((await getEvidence('s-1'))?.skipReasonGiven, false);
   } finally {
-    closeVisitStore();
+    await closeVisitStore();
     delete process.env.DASTAK_DB_PATH;
   }
 });

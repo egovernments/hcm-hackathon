@@ -1,6 +1,8 @@
 import type { Request, Response } from 'express';
 
 import { currentTenantId } from '../config';
+import { pgConfigFor } from './db/pgConfig';
+import { pingTeamDb } from './db/backend';
 import { visitStoreError } from './db/visits';
 import { getHcmClient, hcmClientReason, hcmHost, HcmError } from './hcm';
 
@@ -80,38 +82,6 @@ export async function probeHcm(url: string | undefined): Promise<DepReport> {
   }
 }
 
-/**
- * How to reach the hackathon Postgres: encrypted, certificate not verified.
- *
- * The sandbox serves a self-signed certificate and the Credentials page says
- * SSL mode `require`. Passing `ssl: { rejectUnauthorized: false }` is not
- * enough on its own: `pg` lets whatever it parses from the connection string
- * override that option, and it reads `sslmode=require` as "verify the
- * certificate". So the `ssl*` parameters are removed from the URL first.
- *
- * `sslmode=disable` is the one value kept: it asks for no TLS at all.
- */
-export function pgConfigFor(url: string): {
-  connectionString: string;
-  ssl: false | { rejectUnauthorized: false };
-} {
-  try {
-    const parsed = new URL(url);
-    const disabled = parsed.searchParams.get('sslmode') === 'disable';
-    const sslKeys = [...parsed.searchParams.keys()].filter(
-      (key) => key.startsWith('ssl') || key === 'uselibpqcompat',
-    );
-    for (const key of sslKeys) parsed.searchParams.delete(key);
-    return {
-      connectionString: sslKeys.length ? parsed.toString() : url,
-      ssl: disabled ? false : { rejectUnauthorized: false },
-    };
-  } catch {
-    // An unparseable URL is pg's problem to report, not ours to guess at.
-    return { connectionString: url, ssl: { rejectUnauthorized: false } };
-  }
-}
-
 /** Opens a connection and runs `select 1`. Read-only, so safe to call often. */
 export async function probeDatabase(url: string | undefined): Promise<DepReport> {
   if (!url) return { status: 'not set', detail: 'DATABASE_URL is not set' };
@@ -150,8 +120,17 @@ export async function probeDatabase(url: string | undefined): Promise<DepReport>
  * Reported alongside HCM and Postgres because if it is unreachable, visits
  * still reach HCM and the part only Dastak holds is silently gone.
  */
-export function probeVisitStore(): DepStatus {
-  return visitStoreError() ? 'unreachable' : 'ok';
+export async function probeVisitStore(): Promise<DepStatus> {
+  return (await visitStoreError()) ? 'unreachable' : 'ok';
+}
+
+/**
+ * The team's permanent Postgres (`TEAMDB_URL`), where Dastak's own record
+ * lives when deployed. `not set` on a laptop, where the record is SQLite.
+ * Status only: no host, user or error text.
+ */
+export function probeTeamDb(): Promise<DepStatus> {
+  return pingTeamDb(PROBE_TIMEOUT_MS);
 }
 
 function describe(err: unknown): string {
@@ -164,9 +143,11 @@ function describe(err: unknown): string {
 
 export async function healthHandler(_req: Request, res: Response): Promise<void> {
   try {
-    const [hcm, database] = await Promise.all([
+    const [hcm, database, teamDb, dastakRecord] = await Promise.all([
       probeHcm(process.env.HCM_URL),
       probeDatabase(process.env.DATABASE_URL),
+      probeTeamDb(),
+      probeVisitStore(),
     ]);
 
     res.status(200).json({
@@ -178,7 +159,8 @@ export async function healthHandler(_req: Request, res: Response): Promise<void>
       dependencies: {
         hcm: { status: hcm.status },
         database: { status: database.status },
-        dastakRecord: { status: probeVisitStore() },
+        teamDb: { status: teamDb },
+        dastakRecord: { status: dastakRecord },
       },
     });
   } catch {

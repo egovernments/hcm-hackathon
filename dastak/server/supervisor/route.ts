@@ -93,15 +93,15 @@ function today(): string {
   return localDay(new Date(), loadSupervisorConfig().timezone);
 }
 
-function liveHandler(_req: Request, res: Response): void {
+async function liveHandler(_req: Request, res: Response): Promise<void> {
   const config = loadSupervisorConfig();
   const day = today();
-  const window = evidenceOnDays(daysBefore(day, config.rules.doorway_reused.lookbackDays!));
+  const window = await evidenceOnDays(daysBefore(day, config.rules.doorway_reused.lookbackDays!));
   const onDay = window.filter((e) => dayOf(e, config.timezone) === day);
   res.json(liveView(day, onDay, window, buildingsNow(config.map).buildings, config));
 }
 
-function dayHandler(req: Request, res: Response): void {
+async function dayHandler(req: Request, res: Response): Promise<void> {
   const config = loadSupervisorConfig();
   const asked = typeof req.query['date'] === 'string' ? req.query['date'] : '';
   if (asked && !/^\d{4}-\d{2}-\d{2}$/.test(asked)) {
@@ -109,7 +109,7 @@ function dayHandler(req: Request, res: Response): void {
     return;
   }
   const day = asked || today();
-  const window = evidenceOnDays(daysBefore(day, config.rules.doorway_reused.lookbackDays!));
+  const window = await evidenceOnDays(daysBefore(day, config.rules.doorway_reused.lookbackDays!));
   const onDay = window.filter((e) => dayOf(e, config.timezone) === day);
   res.json(mapView(day, onDay, window, buildingsNow(config.map), config));
 }
@@ -139,7 +139,8 @@ export function mountSupervisor(app: express.Express): void {
   api.get('/session', (_req, res) => {
     res.status(204).end();
   });
-  api.get('/live', liveHandler);
-  api.get('/day', dayHandler);
+  // Express 4 does not catch a rejected handler; hand the error on instead.
+  api.get('/live', (req, res, next) => void liveHandler(req, res).catch(next));
+  api.get('/day', (req, res, next) => void dayHandler(req, res).catch(next));
   app.use('/api/supervisor', api);
 }

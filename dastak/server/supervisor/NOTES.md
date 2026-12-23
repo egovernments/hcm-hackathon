@@ -16,7 +16,7 @@ no", and the SOP check keeps step ids, not the wording.
 | `config.ts` | Loads and checks `config/supervisor-flags.json`: rules, thresholds, the four plain parts of each flag, the "why it passed" lines, worker phones, map area. |
 | `campaign.ts` | Reads age bands, products and SOP step ids from the tenant config the brain uses. Read only: the brain is not changed. |
 | `evidence.ts` | Builds the evidence for one visit: GPS and accuracy, start, end and minutes, dHash and SHA-256, caregiver's voice, scenario, child outcomes with age band and products due and given, pack seen, SOP step ids, breaches. |
-| `store.ts` | `visit_evidence` table in Dastak's SQLite file, one row per visit, merged across analyse, confirm and skip. |
+| `store.ts` | `visit_evidence` table in Dastak's own record (team Postgres with `TEAMDB_URL`, else SQLite), one row per visit, merged across analyse, confirm and skip. |
 | `record.ts` | The three hooks `server/visit/route.ts` calls. They never fail or slow a visit. |
 | `flags.ts` | The eleven flags, each driven by config. |
 | `geo.ts` | Distances in metres; point-to-building distance. |
@@ -141,8 +141,9 @@ from this file, which then only needs to be an override.
 npm test      # includes server/supervisor/*.test.ts and web/supervisor/*.test.js
 ```
 
-Every test is offline: Overpass is replaced by a stub, and SQLite is a temp
-file.
+Every test is offline: Overpass is replaced by a stub, SQLite is a temp
+file, and the Postgres path runs on an in-process fake pool (`store.test.ts`
+runs against both).
 
 ## Status
 
@@ -182,8 +183,9 @@ gains a shape, it can replace the box for both.
   now, later) has not been checked against the WHO SMC field guide yet.
 - **The age shown is the band**, "3-11 months", not the child's months,
   because evidence keeps only the band.
-- **Lost on redeploy**, like everything else in the SQLite file
-  (`server/db/NOTES.md`).
+- **Lost on redeploy only without `TEAMDB_URL`**: on SQLite, like
+  everything else in the file (`server/db/NOTES.md`). Deployed with it, the
+  evidence is on the team Postgres and survives.
 - **The public Overpass server is unreliable**: it returned HTTP 502 during
   testing. The page then shows the cached copy and says so. The cached file
   was fetched on 23 Dec 2026.
