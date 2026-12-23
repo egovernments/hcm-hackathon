@@ -1,12 +1,12 @@
 // What the supervisor knows about a flag, saved without moving it
-// (PATCH /api/flags/{id}/context). Only changed fields are sent; clearing
-// a field sends null.
+// (/flag/v1/_update without workflow). Only changed fields are sent;
+// clearing a field sends null. Context keys stay snake_case.
 
 import { useEffect, useRef, useState } from "react";
 import { Button, Field, Notice, useToast } from "./ui.jsx";
-import { ACTION_TYPES, CONTACT, FINAL_STATUSES } from "../utils/constants.js";
+import { ACTION_TYPES, CONTACT, FINAL_STATUSES, NO_PERSONAL_DETAILS } from "../utils/constants.js";
 import { useUpdateContext } from "../hooks/fieldwatch/index.js";
-import { ApiError } from "../services/errors.js";
+import { FIELD_CODES, fieldName, isCode } from "../services/errors.js";
 
 const KEYS = ["contact_made", "finding", "action_type", "action_due", "outcome", "linked_flag_ids"];
 const fromFlag = (ctx = {}) => ({
@@ -27,12 +27,12 @@ export function ContextForm({ flag, otherFlags = [] }) {
   const [general, setGeneral] = useState(null);
   const dirty = useRef(false);
   const locked = FINAL_STATUSES.includes(flag.status);
-  const readOnly = locked || flag.allowed_actions.length === 0;
+  const readOnly = locked || !flag.allowedActions?.length;
 
   // Follow the server while the user has not typed anything.
   useEffect(() => {
     if (!dirty.current) setValues(fromFlag(flag.context));
-  }, [flag.row_version, flag.context]);
+  }, [flag.rowVersion, flag.context]);
 
   const set = (key, value) => {
     dirty.current = true;
@@ -51,15 +51,15 @@ export function ContextForm({ flag, otherFlags = [] }) {
       context[k] = (Array.isArray(v) ? v.length === 0 : String(v).trim() === "") ? null : typeof v === "string" ? v.trim() : v;
     }
     try {
-      await mutation.mutateAsync({ rowVersion: flag.row_version, context });
+      await mutation.mutateAsync({ flag, context });
       dirty.current = false;
       setGeneral(null);
       toast("Notes saved to the flag.", "success");
     } catch (err) {
-      if (err instanceof ApiError && err.status === 409) {
+      if (isCode(err, "MISMATCHED_ROW_VERSION")) {
         setGeneral({ tone: "warn", text: "Someone else changed this flag first. It has been reloaded and your text is kept. Save again to apply it." });
-      } else if (err instanceof ApiError && err.status === 422) {
-        setErrors(Object.fromEntries(err.fields.map((f) => [f.replace(/^context\./, ""), err.message])));
+      } else if (isCode(err, ...FIELD_CODES)) {
+        setErrors(Object.fromEntries(err.fields.map((f) => [fieldName(f), err.message])));
         setGeneral({ tone: "error", text: err.message });
       } else {
         setGeneral({ tone: "error", text: err.message || "Could not save." });
@@ -81,7 +81,7 @@ export function ContextForm({ flag, otherFlags = [] }) {
             </select>
           )}
         </Field>
-        <Field label="What you found" hint="Up to 500 characters." error={errors.finding}>
+        <Field label="What you found" hint={`Up to 500 characters. ${NO_PERSONAL_DETAILS}`} error={errors.finding}>
           {(p) => <textarea {...p} className="fw-textarea" maxLength={500} value={values.finding} onChange={(e) => set("finding", e.target.value)} />}
         </Field>
         <div className="fw-form-row">
@@ -97,7 +97,7 @@ export function ContextForm({ flag, otherFlags = [] }) {
             {(p) => <input {...p} type="date" className="fw-input" value={values.action_due} onChange={(e) => set("action_due", e.target.value)} />}
           </Field>
         </div>
-        <Field label="Outcome" hint="What changed. Up to 500 characters." error={errors.outcome}>
+        <Field label="Outcome" hint={`What changed. Up to 500 characters. ${NO_PERSONAL_DETAILS}`} error={errors.outcome}>
           {(p) => <textarea {...p} className="fw-textarea" maxLength={500} value={values.outcome} onChange={(e) => set("outcome", e.target.value)} />}
         </Field>
         {otherFlags.length > 0 && (

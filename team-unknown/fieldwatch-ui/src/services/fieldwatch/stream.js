@@ -1,18 +1,49 @@
-import { MOCK_PROFILE, USE_MOCK, apiBase, hasToken } from "../http.js";
+import { USE_MOCK, openDigitStream } from "../http.js";
+
+const RETRY_MS = 5000;
 
 /**
- * Listen for live changes (GET /api/stream). Calls onEvent({ type, data })
- * with type "flag", "clock" or "reset", and onStatus with "live" when the
- * stream is open, "retrying" while it reconnects, or "polling" when there is
- * no stream (not built yet, or refused), so the caller refreshes on a timer.
- * Returns a function that stops listening.
+ * Read server-sent events from a fetch body: "event:flag\ndata:{...}\n\n".
+ * Calls onMessage(type, data) for each complete message.
+ */
+export async function readEvents(body, onMessage) {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return;
+    buffer += decoder.decode(value, { stream: true }).replace(/\r\n?/g, "\n");
+    let end;
+    while ((end = buffer.indexOf("\n\n")) >= 0) {
+      const block = buffer.slice(0, end);
+      buffer = buffer.slice(end + 2);
+      let type = "message";
+      const data = [];
+      for (const line of block.split("\n")) {
+        if (line.startsWith("event:")) type = line.slice(6).trim();
+        else if (line.startsWith("data:")) data.push(line.slice(5).replace(/^ /, ""));
+      }
+      if (!data.length) continue;
+      try {
+        onMessage(type, JSON.parse(data.join("\n")));
+      } catch {
+        // Ignore a malformed message; the next one or the fallback poll catches up.
+      }
+    }
+  }
+}
+
+/**
+ * Listen for live changes (POST /fieldwatch/flag/v1/_stream). Calls
+ * onEvent({ type, data }) with type "flag" (data { id, change, status,
+ * rowVersion }), and in the full mock also "clock" and "reset". Calls
+ * onStatus with "live" when the stream is open, "retrying" while it
+ * reconnects, or "polling" when there is no stream (not built yet, refused,
+ * or 503 TOO_MANY_OPEN), so the caller refreshes on a timer. Returns a
+ * function that stops listening.
  */
 export function openStream(onEvent, onStatus = () => {}) {
-  if (MOCK_PROFILE === "engine") {
-    // The engine has no stream yet.
-    const timer = setTimeout(() => onStatus("polling"), 0);
-    return () => clearTimeout(timer);
-  }
   if (USE_MOCK) {
     let stop = () => {};
     let closed = false;
@@ -27,27 +58,33 @@ export function openStream(onEvent, onStatus = () => {}) {
     };
   }
 
-  if (hasToken()) {
-    // Engine sign-in puts a token in the Authorization header, which
-    // EventSource cannot send, so the engine would refuse the stream.
-    const timer = setTimeout(() => onStatus("polling"), 0);
-    return () => clearTimeout(timer);
-  }
-
-  const source = new EventSource(`${apiBase()}/api/stream`, { withCredentials: true });
-  const relay = (type) => (e) => {
+  const abort = new AbortController();
+  let timer = null;
+  const connect = async (again) => {
+    if (again) onStatus("retrying");
+    let res;
     try {
-      onEvent({ type, data: JSON.parse(e.data) });
+      res = await openDigitStream("/flag/v1/_stream", abort.signal);
     } catch {
-      // Ignore a malformed event; the next one or the fallback poll catches up.
+      if (!abort.signal.aborted) timer = setTimeout(() => connect(true), RETRY_MS);
+      return;
     }
+    // 404 (not built yet), 401, 403 or 503: refresh on a timer instead.
+    if (!res.ok || !res.body) {
+      onStatus("polling");
+      return;
+    }
+    onStatus("live");
+    try {
+      await readEvents(res.body, (type, data) => onEvent({ type, data }));
+    } catch {
+      // Dropped; reconnect below.
+    }
+    if (!abort.signal.aborted) timer = setTimeout(() => connect(true), RETRY_MS);
   };
-  source.addEventListener("flag", relay("flag"));
-  source.addEventListener("clock", relay("clock"));
-  source.addEventListener("reset", relay("reset"));
-  source.onopen = () => onStatus("live");
-  // EventSource reconnects by itself after a dropped connection, but gives up
-  // for good on an HTTP error such as 404 (no stream yet) or 401.
-  source.onerror = () => onStatus(source.readyState === EventSource.CLOSED ? "polling" : "retrying");
-  return () => source.close();
+  connect(false);
+  return () => {
+    abort.abort();
+    clearTimeout(timer);
+  };
 }

@@ -70,7 +70,7 @@ export function Trail({ trail = [], tz, limit }) {
     <ol className="fw-trail">
       {items.map((e, i) => {
         const cls = MOVES.has(e.action) ? "move" : e.action === "EMAIL_FAILED" ? "failed" : ["EMAIL_SENT", "ESCALATED"].includes(e.action) ? "alert" : "";
-        const step = e.from_status && e.to_status ? ` · ${STATUS[e.from_status]?.label} → ${STATUS[e.to_status]?.label}` : "";
+        const step = e.fromStatus && e.toStatus ? ` · ${STATUS[e.fromStatus]?.label} → ${STATUS[e.toStatus]?.label}` : "";
         const changes = e.changes ? Object.keys(e.changes) : [];
         return (
           <li key={`${e.at}-${i}`} className={cls}>
@@ -79,10 +79,10 @@ export function Trail({ trail = [], tz, limit }) {
               <span className="step">{step}</span>
             </div>
             <div className="when">
-              {formatDateTime(e.at, tz)} · {e.actor_label || ACTORS[e.actor] || e.actor}
+              {formatDateTime(e.at, tz)} · {e.actorLabel || ACTORS[e.actor] || e.actor}
             </div>
-            {e.reason_code && <div className="note">Reason: {REASONS[e.reason_code] || e.reason_code}</div>}
-            {e.note && <div className="note">{e.note}</div>}
+            {e.reasonCode && <div className="note">Reason: {REASONS[e.reasonCode] || e.reasonCode}</div>}
+            {e.comments && <div className="note">{e.comments}</div>}
             {changes.length > 0 && (
               <div className="changes">
                 {changes.map((k) => (
@@ -144,7 +144,7 @@ export function ActivityChart({ activity, focusHour, tz }) {
           </tbody>
         </table>
       ) : (
-        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Deliveries per hour for ${activity.worker_ref || "the whole area"}. Peak ${Math.max(...hours.map((h) => h.deliveries))}.`}>
+        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Deliveries per hour for ${activity.workerRef || "the whole area"}. Peak ${Math.max(...hours.map((h) => h.deliveries))}.`}>
           <g className="grid">
             {[0, 1, 2, 3].map((i) => (
               <line key={i} x1={pad.l} x2={W - pad.r} y1={y(step * i)} y2={y(step * i)} />
@@ -192,7 +192,7 @@ export function ActivityChart({ activity, focusHour, tz }) {
           {String(hover.hour).padStart(2, "0")}:00 · {hover.n} deliveries
         </div>
       )}
-      {activity.last_sync_at && <p className="fw-small fw-muted fw-mt">Last sync {formatDateTime(activity.last_sync_at, tz)}</p>}
+      {activity.lastSyncAt && <p className="fw-small fw-muted fw-mt">Last sync {formatDateTime(activity.lastSyncAt, tz)}</p>}
     </div>
   );
 }

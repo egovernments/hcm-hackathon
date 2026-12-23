@@ -1,4 +1,4 @@
-import { EVIDENCE_LABELS, PARAM_LABELS, PARAM_VALUES, ROUND_CLOSED_BY } from "./constants.js";
+import { EVIDENCE_LABELS, METRIC_LABELS, OPS, PARAM_LABELS, PARAM_VALUES, ROUND_CLOSED_BY } from "./constants.js";
 
 const DEFAULT_TZ = "Asia/Kolkata";
 const formatters = new Map();
@@ -8,16 +8,18 @@ const fmt = (tz, opts) => {
   return formatters.get(key);
 };
 
+// Times from the API are epoch ms (evidence keeps ISO strings); new Date() reads both.
+
 /** "10:38" in the campaign's time zone. */
-export function formatTime(iso, tz = DEFAULT_TZ) {
-  if (!iso) return "–";
-  return fmt(tz, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
+export function formatTime(time, tz = DEFAULT_TZ) {
+  if (time == null || time === "") return "–";
+  return fmt(tz, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(time));
 }
 
 /** "12 Jun, 10:38". */
-export function formatDateTime(iso, tz = DEFAULT_TZ) {
-  if (!iso) return "–";
-  return fmt(tz, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
+export function formatDateTime(time, tz = DEFAULT_TZ) {
+  if (time == null || time === "") return "–";
+  return fmt(tz, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(time));
 }
 
 /** "13 Jun 2026" for a YYYY-MM-DD date. */
@@ -39,7 +41,7 @@ export function formatDuration(minutes) {
   return rh ? `${d} day${d > 1 ? "s" : ""} ${rh} h` : `${d} day${d > 1 ? "s" : ""}`;
 }
 
-export const minutesBetween = (fromIso, toIso) => (new Date(toIso) - new Date(fromIso)) / 60000;
+export const minutesBetween = (from, to) => (new Date(to) - new Date(from)) / 60000;
 
 /** 0.667 to "66.7%"; null to "–". */
 export function formatPct(value, digits = 1) {
@@ -54,20 +56,20 @@ export const formatNumber = (n) => (n == null ? "–" : Number(n).toLocaleString
  * Returns { text, tone } where tone is "overdue", "soon" or "calm"; null when no timer runs.
  * Without a campaign clock (the engine has no replay yet) it shows the deadline itself.
  */
-export function timerFor(flag, nowIso, tz = DEFAULT_TZ) {
+export function timerFor(flag, now, tz = DEFAULT_TZ) {
   if (!flag) return null;
-  if (!nowIso) {
-    if (flag.status === "NEW" && flag.ack_due_at) return { text: `Start review by ${formatDateTime(flag.ack_due_at, tz)}`, tone: "calm" };
-    if (flag.close_due_at && !["CLOSED", "DISMISSED"].includes(flag.status)) return { text: `Close by ${formatDateTime(flag.close_due_at, tz)}`, tone: "calm" };
+  if (now == null) {
+    if (flag.status === "NEW" && flag.ackDueAt) return { text: `Start review by ${formatDateTime(flag.ackDueAt, tz)}`, tone: "calm" };
+    if (flag.closeDueAt && !["CLOSED", "DISMISSED"].includes(flag.status)) return { text: `Close by ${formatDateTime(flag.closeDueAt, tz)}`, tone: "calm" };
     return null;
   }
-  if (flag.status === "NEW" && flag.ack_due_at) {
-    const left = minutesBetween(nowIso, flag.ack_due_at);
+  if (flag.status === "NEW" && flag.ackDueAt) {
+    const left = minutesBetween(now, flag.ackDueAt);
     if (left < 0) return { text: `Start review overdue by ${formatDuration(left)}`, tone: "overdue" };
     return { text: `${formatDuration(left)} left to start review`, tone: left <= 10 ? "soon" : "calm" };
   }
-  if (flag.close_due_at && !["CLOSED", "DISMISSED"].includes(flag.status)) {
-    const left = minutesBetween(nowIso, flag.close_due_at);
+  if (flag.closeDueAt && !["CLOSED", "DISMISSED"].includes(flag.status)) {
+    const left = minutesBetween(now, flag.closeDueAt);
     if (left < 0) return { text: `Close overdue by ${formatDuration(left)}`, tone: "overdue" };
     return { text: `${formatDuration(left)} left to close`, tone: left <= 30 ? "soon" : "calm" };
   }
@@ -152,6 +154,46 @@ const singular = (unit) => (unit.endsWith("ies") ? `${unit.slice(0, -3)}y` : uni
 export const paramText = (params, tunable) =>
   paramList(params, tunable).map((p) => `${p.label} ${paramValue(p)}`).join(", ");
 
+/** A code in words: "deliveries_in_window" to "Deliveries in window". */
+const words = (code) => String(code).replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+
+/** "Deliveries in the window over 20" or "Share with no recorded visit over 20%" for one rule condition. */
+export function conditionText(c, unit = "") {
+  const limit = unit === "%" ? `${c.limit}%` : unit ? `${c.limit} ${c.limit === 1 ? singular(unit) : unit}` : String(c.limit);
+  return `${METRIC_LABELS[c.metric] || words(c.metric)} ${OPS[c.op] || c.op} ${limit}`;
+}
+
 /** "AB" for "Aisha Bello". */
 export const initials = (name = "") =>
   name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("") || "?";
+
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * What a rule draft changes against the version that runs, one line each:
+ * "Deliveries in the window over 20 → over 24", "Window length 10 minutes → 15 minutes".
+ * `unitOf(metric)` gives a condition's unit, from the signal catalog.
+ */
+export function ruleChanges(draft, current, unitOf = () => "") {
+  if (!draft || !current) return [];
+  const out = [];
+  const was = current.when || [];
+  const now = draft.when || [];
+  for (const c of now) {
+    const before = was.find((b) => b.metric === c.metric);
+    const after = conditionText(c, unitOf(c.metric));
+    if (!before) out.push(`New condition: ${after}`);
+    else if (before.limit !== c.limit || before.op !== c.op) {
+      out.push(`${conditionText(before, unitOf(c.metric))} → ${after.slice(after.indexOf(OPS[c.op] || c.op))}`);
+    }
+  }
+  for (const b of was) if (!now.some((c) => c.metric === b.metric)) out.push(`No longer checked: ${conditionText(b, unitOf(b.metric))}`);
+  const before = Object.fromEntries(paramList(current.params).map((p) => [p.key, p]));
+  for (const p of paramList(draft.params)) {
+    const b = before[p.key];
+    if (!b || !same(b.value, p.value)) out.push(`${p.label} ${b ? paramValue(b) : "not set"} → ${paramValue(p)}`);
+  }
+  if (draft.severity && draft.severity !== current.severity) out.push(`Severity ${current.severity} → ${draft.severity}`);
+  if (!same(draft.skipWhen || [], current.skipWhen || [])) out.push("When to skip a flag changes");
+  return out;
+}

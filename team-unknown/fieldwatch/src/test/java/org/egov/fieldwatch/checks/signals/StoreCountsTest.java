@@ -1,9 +1,7 @@
 package org.egov.fieldwatch.checks.signals;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -12,9 +10,9 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import org.egov.fieldwatch.TestRules;
+import org.egov.fieldwatch.TestSignals;
 import org.egov.fieldwatch.checks.Finding;
-import org.egov.fieldwatch.engine.WarehouseSource;
-import org.egov.fieldwatch.engine.WarehouseSource.Count;
+import org.egov.fieldwatch.engine.HcmDatabase;
 import org.junit.jupiter.api.Test;
 
 class StoreCountsTest {
@@ -22,18 +20,17 @@ class StoreCountsTest {
     private static final Instant EVENING = Instant.parse("2026-01-15T17:00:00Z");
     private static final Instant MIDNIGHT = Instant.parse("2026-01-16T00:00:00Z");
 
-    private static Count count(String area, String product, long expected, long counted) {
-        return new Count(area, product, expected, counted, EVENING);
+    private static String count(String area, String product, long expected, long counted) {
+        return "{\"area\": \"%s\", \"product\": \"%s\", \"expected\": %d, \"counted\": %d, \"counted_at\": %d}"
+                .formatted(area, product, expected, counted, EVENING.toEpochMilli());
     }
 
-    private static List<Finding> run(Count... counts) {
-        WarehouseSource source = mock(WarehouseSource.class);
-        when(source.counts()).thenReturn(List.of(counts));
-        return run(source, MIDNIGHT);
+    private static List<Finding> run(String... counts) {
+        return run(TestSignals.giving(List.of(counts)), MIDNIGHT);
     }
 
-    private static List<Finding> run(WarehouseSource source, Instant now) {
-        return TestRules.run(new StoreCounts(source), TestRules.real("R-COUNT-01"), "CMP-1", List.of(), now, DAY, ZoneOffset.UTC);
+    private static List<Finding> run(HcmDatabase hcm, Instant now) {
+        return TestRules.run(TestSignals.on(hcm, "store_counts"), TestRules.real("R-COUNT-01"), "CMP-1", List.of(), now, DAY, ZoneOffset.UTC);
     }
 
     @Test
@@ -45,7 +42,7 @@ class StoreCountsTest {
                     assertThat(f.measured()).isEqualByComparingTo(BigDecimal.valueOf(200));
                     assertThat(f.threshold()).isEqualByComparingTo(BigDecimal.TEN);
                     assertThat(f.eventAt()).isEqualTo(EVENING);
-                    assertThat(f.evidence()).containsOnly(Map.entry("packs_in_the_records", 1000L), Map.entry("packs_counted", 1200L),
+                    assertThat(f.evidence()).containsOnly(Map.entry("packs_in_the_records", 1000), Map.entry("packs_counted", 1200),
                             Map.entry("fewer_than_recorded", false), Map.entry("records_below_zero", false),
                             Map.entry("counts_that_differ", 2), Map.entry("counts_that_day", 3));
                 });
@@ -78,10 +75,9 @@ class StoreCountsTest {
 
     @Test
     void waitsUntilTheDayIsOver() {
-        WarehouseSource source = mock(WarehouseSource.class);
-        assertThat(run(source, MIDNIGHT.minusSeconds(1))).isEmpty();
-        verifyNoInteractions(source);
-        when(source.counts()).thenReturn(List.of(count("d1/b1/f1/", "P", 100, 0)));
-        assertThat(run(source, MIDNIGHT)).hasSize(1);
+        HcmDatabase hcm = TestSignals.giving(List.of(count("d1/b1/f1/", "P", 100, 0)));
+        assertThat(run(hcm, MIDNIGHT.minusSeconds(1))).isEmpty();
+        verifyNoInteractions(hcm);
+        assertThat(run(hcm, MIDNIGHT)).hasSize(1);
     }
 }

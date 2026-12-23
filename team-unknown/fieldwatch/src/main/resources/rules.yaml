@@ -4,7 +4,7 @@
 #   when      all of these must hold. The first one gives the flag its measured value and its limit
 #   skip_when no flag when all conditions of any one of these groups hold
 #   subject   in a condition: only for a WORKER, or only for an AREA
-# A new limit or a new rule on an existing signal needs no code. A new measurement is a new Signal class, tested at its limit.
+# A new limit, a new rule and a new measurement need no code: a measurement is one file in the folder signals, see the README.
 # Raise the version whenever a value changes. Flags keep the version that raised them.
 - id: R-RATE-01
   version: 3

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { fillHours, formatEvidence, paramValue, safeEvidence } from "../src/utils/format.js";
+import { conditionText, fillHours, formatDateTime, formatEvidence, paramValue, ruleChanges, safeEvidence } from "../src/utils/format.js";
 
 test("private or nested evidence is held back, known counts are not", () => {
   const { shown, hidden } = safeEvidence({
@@ -38,4 +38,36 @@ test("rule settings that are codes or yes-or-no read as words", () => {
   expect(paramValue({ value: 1, unit: "deliveries" })).toBe("1 delivery");
   expect(paramValue({ value: 2, unit: "days" })).toBe("2 days");
   expect(paramValue({ value: 1, unit: "m" })).toBe("1 m");
+});
+
+test("times come as milliseconds or ISO text, and read the same", () => {
+  const ms = Date.parse("2026-06-12T05:08:00Z");
+  expect(formatDateTime(ms, "Asia/Kolkata")).toBe(formatDateTime("2026-06-12T05:08:00Z", "Asia/Kolkata"));
+  expect(formatDateTime(ms, "Asia/Kolkata")).toMatch(/12 Jun.*10:38/);
+  expect(formatDateTime(null)).toBe("–");
+});
+
+test("a rule condition reads as words with its unit", () => {
+  expect(conditionText({ metric: "deliveries_in_window", op: "GT", limit: 20 }, "deliveries")).toBe("Deliveries in the window over 20 deliveries");
+  expect(conditionText({ metric: "packs", op: "GTE", limit: 1 }, "packs")).toBe("Packs involved at least 1 pack");
+  expect(conditionText({ metric: "uncovered_pct", op: "GT", limit: 20 }, "%")).toBe("Share with no recorded visit over 20%");
+});
+
+test("a rule draft lists only what it changes against the version that runs", () => {
+  const runs = {
+    params: { window_minutes: 10, start_hour: 5 }, severity: "high", skipWhen: [],
+    when: [{ metric: "deliveries_in_window", op: "GT", limit: 20 }, { metric: "packs", op: "GTE", limit: 10 }],
+  };
+  expect(ruleChanges(runs, runs)).toEqual([]);
+  const draft = {
+    ...runs, params: { window_minutes: 15, start_hour: 5 }, severity: "medium",
+    when: [{ metric: "deliveries_in_window", op: "GTE", limit: 24 }],
+  };
+  expect(ruleChanges(draft, runs, (m) => (m === "deliveries_in_window" ? "deliveries" : ""))).toEqual([
+    "Deliveries in the window over 20 deliveries → at least 24 deliveries",
+    "No longer checked: Packs involved at least 10",
+    "Window length 10 minutes → 15 minutes",
+    "Severity high → medium",
+  ]);
+  expect(ruleChanges(draft, null)).toEqual([]);
 });

@@ -3,6 +3,7 @@
 
 import { useId, useState } from "react";
 import { useDayAdvice } from "../hooks/fieldwatch/index.js";
+import { AiTag } from "./ui.jsx";
 import { areaShort } from "../utils/format.js";
 import "../styles/agent.css";
 
@@ -26,7 +27,7 @@ export function DayAdvice({ areas = [], onSelectArea }) {
     setFolded(next);
   };
   const shown = all ? data.Advice : data.Advice.slice(0, SHORT);
-  const nameOf = (path) => areas.find((a) => a.area_path === path)?.name || areaShort(path);
+  const nameOf = (path) => areas.find((a) => a.areaPath === path)?.name || areaShort(path);
   return (
     <section className="fw-card fw-advice" aria-label="Before you start today">
       <h2>
@@ -40,7 +41,7 @@ export function DayAdvice({ areas = [], onSelectArea }) {
         <ul className="fw-advice-list">
           {shown.map((a) => (
             <li key={a.id}>
-              <h3>{a.title} {a.source === "AI" && <span className="fw-tag ai" title="Written by AI from masked totals and checked by the engine. It can be wrong.">AI-written</span>}</h3>
+              <h3>{a.title} {a.source === "AI" && <AiTag title="Written by AI from masked totals and checked by the engine. It can be wrong; you decide." />}</h3>
               <p>{a.message}</p>
               <p><b>This morning:</b> {a.step}</p>
               <button type="button" className="fw-btn link small" onClick={() => onSelectArea(a.areaPath)}>Show flags in {nameOf(a.areaPath)}</button>

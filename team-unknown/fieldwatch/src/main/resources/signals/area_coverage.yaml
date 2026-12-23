@@ -1,0 +1,96 @@
+# How many of the children planned by now were not visited. A round takes round_days days, so after two of five days 40% of the target is
+# expected. Bednet teams visit households, and finish one area before the next, so there an area is judged only when household_round_days
+# have passed. A visit is any recorded result, also when the child was absent or the family refused.
+code: area_coverage
+description: Children or households of an area that were expected by this day of the round and have no visit
+subject: AREA
+# Phones need time to sync. On the real day 16,000 of 410,000 children arrived in the first 12 hours after it.
+hours_after_day: 12
+params:
+  - {name: round_days, description: Days of a round, min: 1, max: 60, default: 5}
+  - {name: household_round_days, description: Days until every area of a bednet round is done, min: 1, max: 60, default: 10}
+metrics:
+  - {name: uncovered_pct, unit: "% of the expected visits", min: 0, max: 100}
+settings:
+  days_back: 20  # the round's first day is searched this many days back. Rounds are about four weeks apart
+  rest_days: 3   # more quiet days in a row than this end the search
+  busy_share: 10 # a day is busy with at least 1/10 of the busiest day's records, so a few test records do not start a round
+
+read:
+  # HCM keeps the round's dates in the project type, but in the hackathon copy they do not match the records.
+  # So the round's first day is found from the records themselves.
+  - name: per_day
+    sql: |
+      SELECT floor((t.clientcreatedtime - :day_start) / 86400000.0)::int AS day, count(*) AS records
+      FROM unnest(:accounts) AS account(id) CROSS JOIN LATERAL (
+          SELECT t.clientcreatedtime FROM project_task t
+          WHERE t.tenantid = :tenant AND t.createdby = account.id
+            AND t.createdtime >= :day_start - :days_back * 86400000::bigint AND t.createdtime < :measured_from -- server time, the indexed column
+            AND t.projectid <> '' AND t.projectbeneficiaryclientreferenceid <> ''
+            AND t.status IN ('ADMINISTRATION_SUCCESS', 'BENEFICIARY_REFUSED', 'BENEFICIARY_ABSENT', 'BENEFICIARY_REFERRED')
+            AND t.clientcreatedtime >= :day_start - :days_back * 86400000::bigint AND t.clientcreatedtime < :day_end
+            AND t.createdtime >= t.clientcreatedtime
+          OFFSET 0) AS t
+      GROUP BY 1
+  # Back from the last busy day, until the next busy day is more than rest_days away. Without any record, as far back as we look.
+  - name: round
+    sql: |
+      SELECT coalesce(-min(day), :days_back) AS days_ago
+      FROM (SELECT day, count(*) FILTER (WHERE gap > :rest_days) OVER (ORDER BY day DESC) AS breaks
+            FROM (SELECT day, lag(day) OVER (ORDER BY day DESC) - day AS gap
+                  FROM (SELECT day, records, max(records) OVER () AS most FROM jsonb_to_recordset(:per_day::jsonb) AS d(day int, records bigint)) AS d
+                  WHERE records >= greatest(1, most / :busy_share)) AS busy) AS islands
+      WHERE breaks = 0
+  # A facility's target is stored again on the communities below it. They share one path, so the largest is the facility's.
+  # Every area with a target is here, also without a single visit. Projects above the area level are left out.
+  - name: targets
+    sql: |
+      SELECT area.path AS area, campaign.households, max(t.targetno) AS target
+      FROM (SELECT coalesce(bool_or(p.additionaldetails #>> '{projectType,beneficiaryType}' = 'HOUSEHOLD'), false) AS households
+            FROM eg_cm_campaign_details c JOIN project p ON p.id = c.projectid
+            WHERE c.tenantid = :tenant AND c.campaignnumber = :campaign) AS campaign
+      JOIN project_target t ON t.beneficiarytype = CASE WHEN campaign.households THEN 'HOUSEHOLD' ELSE 'INDIVIDUAL' END
+      JOIN unnest(:projects, :area_paths) AS area(projectid, path) ON area.projectid = t.projectid
+      WHERE t.isdeleted IS NOT TRUE AND t.targetno > 0 AND area.path !~ '^/|//'
+      GROUP BY 1, 2
+  # Each child once since the round began.
+  - name: visits
+    sql: |
+      SELECT area.path AS area, count(*) AS visited
+      FROM (SELECT DISTINCT t.projectid, t.projectbeneficiaryclientreferenceid
+            FROM unnest(:accounts) AS account(id) CROSS JOIN LATERAL (
+                SELECT t.projectid, t.projectbeneficiaryclientreferenceid FROM project_task t
+                WHERE t.tenantid = :tenant AND t.createdby = account.id
+                  AND t.createdtime >= :day_start - (:round::jsonb -> 0 ->> 'days_ago')::bigint * 86400000
+                  AND t.createdtime < :measured_from -- server time, the indexed column
+                  AND t.projectid <> '' AND t.projectbeneficiaryclientreferenceid <> ''
+                  AND t.status IN ('ADMINISTRATION_SUCCESS', 'BENEFICIARY_REFUSED', 'BENEFICIARY_ABSENT', 'BENEFICIARY_REFERRED')
+                  AND t.clientcreatedtime >= :day_start - (:round::jsonb -> 0 ->> 'days_ago')::bigint * 86400000
+                  AND t.clientcreatedtime < :day_end
+                  AND t.createdtime >= t.clientcreatedtime
+                OFFSET 0) AS t) AS child
+      JOIN unnest(:projects, :area_paths) AS area(projectid, path) USING (projectid)
+      WHERE area.path !~ '^/|//'
+      GROUP BY 1
+
+# Both sides are times the days of the round, to stay in whole numbers. Whole percent, rounded down, so 20.9% still counts as 20%.
+# An area that is on track gives no row.
+measure: |
+  WITH area AS (
+      SELECT t.area, t.households, t.target, coalesce(v.visited, 0) AS visited, (:round::jsonb -> 0 ->> 'days_ago')::bigint + 1 AS round_day,
+             CASE WHEN t.households THEN :household_round_days ELSE :round_days END AS days
+      FROM jsonb_to_recordset(:targets::jsonb) AS t(area text, households boolean, target bigint)
+      LEFT JOIN jsonb_to_recordset(:visits::jsonb) AS v(area text, visited bigint) USING (area)
+  ), expected AS (
+      SELECT *, target * least(round_day, days) AS due, visited * days AS done, CASE WHEN households THEN 'households' ELSE 'children' END AS who
+      FROM area WHERE NOT households OR round_day >= days
+  )
+  SELECT area, :day_end AS at,
+         100 * (due - done) / due AS uncovered_pct,
+         jsonb_build_object(
+           who || '_target', target,
+           who || '_expected', due / days,
+           who || '_visited', visited,
+           'round_day', round_day,
+           'uncovered_pct', 100 * (due - done) / due) AS evidence
+  FROM expected WHERE done < due

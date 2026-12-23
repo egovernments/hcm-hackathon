@@ -83,14 +83,14 @@ curl -s "https://fieldwatch-ui-unknown.hack.digit.org/health"      # the same an
 
 - Java 17 and Spring Boot 3, like the HCM services. We use the newest 3.5 release for its security fixes.
 - Reads HCM's own tables, read only: campaigns, projects and boundaries (`eg_cm_campaign_details`, `project`, `project_address`, `boundary_relationship`), deliveries (`project_task`, `task_resource`, `project_beneficiary`, `household_member`), targets (`project_target`) and stock (`stock`, `product_variant`). Each state has the same tables in its own schema, chosen by the tenant setting.
-- Tenant, campaign, day, time zone and boundary levels are settings. Limits live in a rules file, with a version kept on every flag.
+- Tenant, campaign, day, time zone and boundary levels are settings. Limits live in a rules file, with a version kept on every flag. What is measured lives in files too: one file with the SQL and its settings per check, all run by one class. Four checks work this way, so a check like them needs no code.
 - Alert emails use HCM's existing path: a message on `egov.core.notification.email`, sent by `egov-notification-mail`, unchanged.
 - Sign-in works like HCM's egov-user and gateway: an open login call, a personal token on every other call, a 30-minute lockout, and no shared token. Users carry HCM role codes such as `FIELD_SUPERVISOR` and `DISTRICT_SUPERVISOR`.
 - Planned: rules in MDMS, sign-in through HCM's egov-user, and supervisors from HCM project staff.
 
 ## Tests
 
-Run `mvn verify` in the engine folder. It runs the tests, a linter and a code analysis with security rules. All of them pass, 386 today. They cover the check's limits, the full flag cycle, refused moves, conflicting edits, filters, browser access from the dashboard, an audit trail that cannot be changed, sign-in and lockout, access by area, acting only once escalated, and demo supervisors.
+Run `mvn verify` in the engine folder. It runs the tests, a linter and a code analysis with security rules. All of them pass, 399 today. They cover the check's limits, the full flag cycle, refused moves, conflicting edits, filters, browser access from the dashboard, an audit trail that cannot be changed, sign-in and lockout, access by area, acting only once escalated, and demo supervisors.
 
 Ten of them cover alert timing, digests, retries, escalation and the exact message the HCM mail service reads. We also replayed the real campaign day at high speed for one area, with the released `egov-notification-mail` image and a test inbox: all 69 alerts arrived once.
 

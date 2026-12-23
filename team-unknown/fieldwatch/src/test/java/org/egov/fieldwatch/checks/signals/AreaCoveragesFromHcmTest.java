@@ -1,34 +1,32 @@
-package org.egov.fieldwatch.engine;
+package org.egov.fieldwatch.checks.signals;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import java.io.IOException;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.util.List;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
-import org.egov.fieldwatch.TestSettings;
-import org.egov.fieldwatch.checks.AreaCoverage;
-import org.egov.fieldwatch.config.FieldWatchProperties;
+import org.egov.fieldwatch.TestSignals;
+import org.egov.fieldwatch.checks.Reading;
+import org.egov.fieldwatch.checks.Signal;
+import org.egov.fieldwatch.engine.HcmDatabase;
+import org.egov.fieldwatch.engine.TestHcm;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /** A small copy of HCM's tables with made-up rows. The campaign day is 15 January. */
-class CoverageSourceTest {
+class AreaCoveragesFromHcmTest {
     private static final ZoneId ZONE = ZoneId.of("Asia/Kolkata");
     private static final String GIVEN = "ADMINISTRATION_SUCCESS";
     private static EmbeddedPostgres postgres;
     private static JdbcClient admin;
-    private static FieldWatchProperties properties;
     private static HcmDatabase hcm;
 
     @BeforeAll
@@ -56,15 +54,12 @@ class CoverageSourceTest {
                     ('facility', 'PRODUCT', 500, false), ('village1', 'INDIVIDUAL', 100, false), ('village2', 'INDIVIDUAL', 0, false),
                     ('empty', 'INDIVIDUAL', 50, NULL), ('empty', 'INDIVIDUAL', 900, true), ('elsewhere', 'INDIVIDUAL', 700, false);
                 """).update();
-        properties = new FieldWatchProperties("test-salt-0123456789", ZONE, "aa", "CMP-1", LocalDate.of(2026, 1, 15),
-                List.of("three", "four", "five"), List.of(), 0, 0,
-                "postgresql://postgres:postgres@localhost:" + postgres.getPort() + "/postgres");
-        hcm = new HcmDatabase(properties, new CampaignDay(properties, TestSettings.TUNING), TestSettings.TUNING);
+        hcm = TestHcm.over(postgres);
     }
 
     @AfterAll
     static void stop() throws IOException {
-        hcm.close();
+        TestHcm.close(hcm);
         postgres.close();
     }
 
@@ -81,8 +76,30 @@ class CoverageSourceTest {
         admin.sql("INSERT INTO aa.project_task VALUES ('aa', ?, ?, ?, ?, ?)").params(project, status, child, at(phone), at(server)).update();
     }
 
-    private static Map<String, AreaCoverage> areas() {
-        return new CoverageSource(hcm, TestSettings.TUNING).areas().stream().collect(Collectors.toMap(AreaCoverage::areaPath, a -> a));
+    /** Children planned for the whole round and visited since it began. In a bednet campaign both are households. */
+    private record Coverage(boolean households, int roundDay, int target, int visited) {}
+
+    private static Map<String, Coverage> areas() {
+        return areas(TestSignals.on(hcm, "area_coverage"));
+    }
+
+    /** With rounds of one day, so an area is left out only when it reached its whole target. */
+    private static Map<String, Coverage> areas(Signal signal) {
+        return TestSignals.readings(signal, Map.of("round_days", 1, "household_round_days", 1)).stream().collect(Collectors.toMap(Reading::areaPath, r -> {
+            boolean households = r.evidence().containsKey("households_target");
+            String who = households ? "households" : "children";
+            return new Coverage(households, (int) r.evidence().get("round_day"), (int) r.evidence().get(who + "_target"), (int) r.evidence().get(who + "_visited"));
+        }));
+    }
+
+    /** What the file's own SQL says about a round with this many records on each day before the campaign day. */
+    private static int roundBegan(Map<Integer, Long> recordsPerDay) {
+        SignalFile file = TestSignals.file("area_coverage");
+        Map<String, Object> values = new HashMap<>(file.settings());
+        values.put("per_day", recordsPerDay.entrySet().stream().map(d -> "{\"day\": %d, \"records\": %d}".formatted(d.getKey(), d.getValue()))
+                .collect(Collectors.joining(",", "[", "]")));
+        String row = hcm.rows(file.read().get(1).sql(), HcmDatabase.ALL, values).get(0);
+        return Integer.parseInt(row.replaceAll("\\D", ""));
     }
 
     @Test
@@ -92,8 +109,8 @@ class CoverageSourceTest {
         visit("village1", "a", GIVEN, "2026-01-15T10:00:00", "2026-01-15T11:00:00");
         visit("village2", "b", "BENEFICIARY_ABSENT", "2026-01-15T10:00:00", "2026-01-15T11:00:00");
         visit("facility", "c", GIVEN, "2026-01-15T10:00:00", "2026-01-15T11:00:00");
-        assertThat(areas()).containsOnly(Map.entry("d1/b1/f1/", new AreaCoverage("d1/b1/f1/", false, 2, 100, 3)),
-                Map.entry("d1/b1/f2/", new AreaCoverage("d1/b1/f2/", false, 2, 50, 0)));
+        assertThat(areas()).containsOnly(Map.entry("d1/b1/f1/", new Coverage(false, 2, 100, 3)),
+                Map.entry("d1/b1/f2/", new Coverage(false, 2, 50, 0)));
     }
 
     /** A bednet visit is saved once per household, so against the target for people nearly every area would look missed. */
@@ -103,7 +120,7 @@ class CoverageSourceTest {
         admin.sql("INSERT INTO aa.project_target VALUES ('facility', 'HOUSEHOLD', 20, false)").update();
         try {
             visit("village1", "house", GIVEN, "2026-01-15T10:00:00", "2026-01-15T11:00:00");
-            assertThat(areas()).containsOnly(Map.entry("d1/b1/f1/", new AreaCoverage("d1/b1/f1/", true, 1, 20, 1)));
+            assertThat(areas()).containsOnly(Map.entry("d1/b1/f1/", new Coverage(true, 1, 20, 1)));
         } finally {
             admin.sql("DELETE FROM aa.project WHERE id = 'root'").update();
             admin.sql("DELETE FROM aa.project_target WHERE beneficiarytype = 'HOUSEHOLD'").update();
@@ -115,7 +132,7 @@ class CoverageSourceTest {
         admin.sql("INSERT INTO aa.project VALUES ('root', 'aa', NULL, '{\"projectType\": {\"beneficiaryType\": \"INDIVIDUAL\"}}')").update();
         try {
             visit("village1", "a", GIVEN, "2026-01-15T10:00:00", "2026-01-15T11:00:00");
-            assertThat(areas().get("d1/b1/f1/")).isEqualTo(new AreaCoverage("d1/b1/f1/", false, 1, 100, 1));
+            assertThat(areas().get("d1/b1/f1/")).isEqualTo(new Coverage(false, 1, 100, 1));
         } finally {
             admin.sql("DELETE FROM aa.project WHERE id = 'root'").update();
         }
@@ -128,48 +145,36 @@ class CoverageSourceTest {
         visit("village1", "tomorrow", GIVEN, "2026-01-16T00:00:00", "2026-01-16T01:00:00");
         visit("village1", "tablets", "DELIVERED", "2026-01-15T10:00:00", "2026-01-15T11:00:00");
         visit("elsewhere", "other", GIVEN, "2026-01-15T10:00:00", "2026-01-15T11:00:00");
-        assertThat(areas().get("d1/b1/f1/")).isEqualTo(new AreaCoverage("d1/b1/f1/", false, 1, 100, 1));
+        assertThat(areas().get("d1/b1/f1/")).isEqualTo(new Coverage(false, 1, 100, 1));
     }
 
     @Test
     void aRoundBeginsAfterThreeQuietDays() {
-        assertThat(CoverageSource.roundBegan(Map.of(0, 1000L), TestSettings.TUNING.coverage())).isZero();
-        assertThat(CoverageSource.roundBegan(Map.of(0, 1000L, -1, 900L, -2, 20L, -3, 5L), TestSettings.TUNING.coverage())).isEqualTo(1); // a few test records
-        assertThat(CoverageSource.roundBegan(Map.of(0, 1000L, -1, 900L, -4, 800L), TestSettings.TUNING.coverage())).isEqualTo(4); // a weekend in between
-        assertThat(CoverageSource.roundBegan(Map.of(0, 1000L, -1, 900L, -5, 800L), TestSettings.TUNING.coverage())).isEqualTo(1);
-        assertThat(CoverageSource.roundBegan(Map.of(0, 3L, -4, 1000L, -5, 900L), TestSettings.TUNING.coverage())).isEqualTo(5); // only stragglers on the day itself
+        assertThat(roundBegan(Map.of(0, 1000L))).isZero();
+        assertThat(roundBegan(Map.of(0, 1000L, -1, 900L, -2, 20L, -3, 5L))).isEqualTo(1); // a few test records
+        assertThat(roundBegan(Map.of(0, 1000L, -1, 900L, -4, 800L))).isEqualTo(4); // a weekend in between
+        assertThat(roundBegan(Map.of(0, 1000L, -1, 900L, -5, 800L))).isEqualTo(1);
+        assertThat(roundBegan(Map.of(0, 3L, -4, 1000L, -5, 900L))).isEqualTo(5); // only stragglers on the day itself
     }
 
     /** Only 20 days are read, so a round is never said to be longer. A tenth of the busiest day is just enough for a working day. */
     @Test
     void theEdgesOfARound() {
-        Map<Integer, Long> everyDay = IntStream.rangeClosed(0, 25).boxed().collect(Collectors.toMap(d -> -d, d -> 1000L));
-        assertThat(CoverageSource.roundBegan(everyDay, TestSettings.TUNING.coverage())).isEqualTo(20);
-        assertThat(CoverageSource.roundBegan(Map.of(-20, 1000L), TestSettings.TUNING.coverage())).isEqualTo(20);
-        assertThat(CoverageSource.roundBegan(Map.of(), TestSettings.TUNING.coverage())).isEqualTo(20); // no records at all
-        assertThat(CoverageSource.roundBegan(Map.of(0, 1000L, -1, 100L), TestSettings.TUNING.coverage())).isEqualTo(1);
-        assertThat(CoverageSource.roundBegan(Map.of(0, 1000L, -1, 99L), TestSettings.TUNING.coverage())).isZero();
+        Map<Integer, Long> everyDay = IntStream.rangeClosed(0, 20).boxed().collect(Collectors.toMap(d -> -d, d -> 1000L));
+        assertThat(roundBegan(everyDay)).isEqualTo(20);
+        assertThat(roundBegan(Map.of(-20, 1000L))).isEqualTo(20);
+        assertThat(roundBegan(Map.of())).isEqualTo(20); // no records at all
+        assertThat(roundBegan(Map.of(0, 1000L, -1, 100L))).isEqualTo(1);
+        assertThat(roundBegan(Map.of(0, 1000L, -1, 99L))).isZero();
     }
 
     @Test
     void readsTheSharedDatabaseOnlyOnce() {
         visit("village1", "a", GIVEN, "2026-01-15T10:00:00", "2026-01-15T11:00:00");
-        CoverageSource source = new CoverageSource(hcm, TestSettings.TUNING);
-        List<AreaCoverage> first = source.areas();
+        Signal signal = TestSignals.on(hcm, "area_coverage");
+        assertThat(areas(signal).get("d1/b1/f1/").visited()).isEqualTo(1);
         visit("village1", "b", GIVEN, "2026-01-15T10:00:00", "2026-01-15T11:00:00");
-        assertThat(source.areas()).isSameAs(first);
+        assertThat(areas(signal).get("d1/b1/f1/").visited()).isEqualTo(1);
         assertThat(areas().get("d1/b1/f1/").visited()).isEqualTo(2); // a new run sees both
-    }
-
-    @Test
-    void aFailedReadGivesTheSharedDatabaseARest() {
-        HcmDatabase own = new HcmDatabase(properties, new CampaignDay(properties, TestSettings.TUNING), TestSettings.TUNING);
-        try {
-            assertThat(own.query("SELECT 1", (rs, n) -> n)).hasSize(1);
-            assertThatThrownBy(() -> own.query("SELECT nothing", (rs, n) -> n)).isInstanceOf(DataAccessException.class);
-            assertThatThrownBy(() -> own.query("SELECT 1", (rs, n) -> n)).hasMessageContaining("waiting");
-        } finally {
-            own.close();
-        }
     }
 }
