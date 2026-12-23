@@ -362,6 +362,7 @@ button.fw-counter[aria-pressed="true"] { background: var(--fw-info-bg); box-shad
 .fw-queue .issue { min-width: 200px; }
 .fw-queue td:first-child, .fw-queue td[data-label="Worker"] { white-space: nowrap; }
 .fw-queue .act { text-align: right; }
+.fw-queue tbody tr { cursor: pointer; }
 
 /* ------------------------------------------------------ areas strip */
 .fw-areas { padding: 10px 16px; }
