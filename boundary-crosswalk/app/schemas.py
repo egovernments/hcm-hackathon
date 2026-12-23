@@ -146,6 +146,8 @@ class Target(BaseModel):
 class TranslateRequest(Signed):
     subject: Subject
     target: Target
+    # By shared codes only: list, for each target unit, the leaf units it shares.
+    includeAtoms: bool = False
     mode: Mode = "auto"
     recordsKind: RecordsKind = "all"
     window: Window | None = None

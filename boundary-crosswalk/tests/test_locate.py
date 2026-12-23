@@ -70,3 +70,16 @@ def test_an_unknown_target_level_is_refused_with_the_known_levels(trees):
         translate(facility, trees["LOGISTICS"], "HEALTH_FACILITY")
     assert error.value.status == 422
     assert "DISTRIBUTION_HUB" in error.value.message
+
+
+def test_each_target_unit_can_list_the_leaf_units_it_shares_up_to_an_allowance(trees):
+    district = boundary_footprint(trees["HEALTH"], "D_EAST")  # V01..V06
+    listed = translate(district, trees["LOGISTICS"], "DISTRIBUTION_HUB", atoms_allowed=100)
+    assert {u["code"]: u["atoms"] for u in listed["units"]} == {
+        "HUB_1": ["V01", "V02", "V04"],
+        "HUB_2": ["V03", "V05"],
+        "HUB_3": ["V06"],
+    }
+    capped = translate(district, trees["LOGISTICS"], "DISTRIBUTION_HUB", atoms_allowed=4)
+    assert [len(u["atoms"]) for u in capped["units"]] == [3, 1, 0]
+    assert "atoms" not in translate(district, trees["LOGISTICS"], "DISTRIBUTION_HUB")["units"][0]

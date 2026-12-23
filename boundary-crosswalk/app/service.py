@@ -591,7 +591,8 @@ class Crosswalk:
             return self._translate_by_records(request, call, footprint, target, body)
         if reason:
             return {**body, "reason": reason, "units": []}
-        return {**body, **translate(footprint, target, request.target.boundaryType)}
+        allowed = self.settings.max_atoms_returned if request.includeAtoms else 0
+        return {**body, **translate(footprint, target, request.target.boundaryType, allowed)}
 
     def _translate_by_geometry(
         self, request: TranslateRequest, intended: Footprint, target: Tree, body: dict

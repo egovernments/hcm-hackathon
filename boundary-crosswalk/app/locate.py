@@ -31,14 +31,19 @@ def locate_code(trees: list[Tree], code: str) -> list[dict]:
     return placed
 
 
-def translate(footprint: Footprint, target: Tree, boundary_type: str) -> dict:
-    """The target tree's units at one level that the footprint touches, with both shares."""
+def translate(
+    footprint: Footprint, target: Tree, boundary_type: str, atoms_allowed: int = 0
+) -> dict:
+    """The target tree's units at one level that the footprint touches, with both shares.
+    When atoms are asked for, each unit also lists the leaf units it shares with the
+    footprint, up to the allowance."""
     if not target.codes_at(boundary_type):
         known = ", ".join(target.levels) or "none listed"
         raise invalid(
             f"{target.hierarchy_type} has no boundaries of type {boundary_type} (levels: {known})"
         )
     touched: dict[str, int] = {}
+    held: dict[str, list[str]] = {}
     outside_tree = above_level = 0
     for atom in footprint.atoms:
         if atom not in target.nodes:
@@ -49,6 +54,7 @@ def translate(footprint: Footprint, target: Tree, boundary_type: str) -> dict:
             above_level += 1
         else:
             touched[unit] = touched.get(unit, 0) + 1
+            held.setdefault(unit, []).append(atom)
     size = len(footprint.atoms)
     units = [
         {
@@ -62,6 +68,9 @@ def translate(footprint: Footprint, target: Tree, boundary_type: str) -> dict:
         for unit, shared in touched.items()
     ]
     units.sort(key=lambda row: (-row["sharedUnits"], row["code"]))
+    for row in units if atoms_allowed else []:
+        row["atoms"] = sorted(held[row["code"]])[:atoms_allowed]
+        atoms_allowed -= len(row["atoms"])
     return {
         "units": units,
         "placedUnits": sum(touched.values()),
