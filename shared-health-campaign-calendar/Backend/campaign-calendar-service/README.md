@@ -18,7 +18,10 @@ docker compose up --build
 # Emails: http://localhost:8025 (Mailpit catches every email; nothing leaves your machine)
 ```
 
-Change ports with `APP_HOST_PORT` / `DB_HOST_PORT` (default 8080 / 5433).
+Change ports with `APP_HOST_PORT` / `DB_HOST_PORT` / `MAIL_UI_HOST_PORT` (default 8080 / 5433 / 8025). Stop with
+`docker compose down` (add `-v` to delete the data too). On start the service loads Nigeria's places (37 states, 773
+LGAs, from OpenStreetMap) and, with the `demo` profile that compose uses, the sample campaigns under Demo data.
+Check it works: run the Postman collection below against it (all 106 requests pass).
 
 **Local JDK 17 against your own PostgreSQL:**
 
@@ -35,11 +38,15 @@ Leave out `SPRING_PROFILES_ACTIVE=demo` to get the schema and default rules with
 
 Import `postman/campaign-calendar.postman_collection.json` and set the collection variable `baseUrl`
 (default `http://localhost:8080/campaign-calendar`). It needs the demo data and `CALENDAR_ADMIN_KEY=demo-admin-key`.
-There are 79 requests in 9 folders, each with tests: the area list (it uploads `postman/demo-area-list.csv`:
+There are 106 requests in 13 folders, each with tests: the area list (it uploads `postman/demo-area-list.csv`:
 pick that file if Postman asks), the check with scores, add and sync, partner campaigns by name, the flag
-journey (found, suggest, accept, closed), calendar files, settings per country, the re-check, usage numbers and
-email (sign up, confirm, flag emails to both owners, reminders, unsubscribe) and partner sign-in (refusals, and HCM's
-DIGIT token passing through). It passes with email on or off.
+journey (found, suggest, accept, closed), calendar files, settings per country, the re-check, usage numbers,
+email (sign up, confirm, flag emails to both owners, reminders, unsubscribe), partner sign-in (refusals, and HCM's
+DIGIT token passing through), campaign types with their disease groups, the reason for an edit (kept in the
+history), connectors, and Nigeria's places from OpenStreetMap with HCM codes and partners' names matched to them
+(Jamaare read as Jama'Are, an unknown name picked by the administrator). It passes with email on or off and needs
+no internet: the OpenStreetMap and DHIS2 calls it makes are refused before they go out. Calls that need a partner's
+Google sign-in (delete, profile, DHIS2 programs) are tested for their `401` only.
 It can be run again and again: it cleans up its own campaigns at the end.
 
 From the command line: `npx newman run postman/campaign-calendar.postman_collection.json --working-dir postman`.
@@ -703,6 +710,12 @@ Dates in 2027 (UTC), places by made-up HCM codes (no area list, so compared by c
 | IRS (HCM, CANCELLED) | Nicoadala | 1-20 Feb | ignored |
 
 Moma has 5 campaigns in February 2027, so a check there shows a busy-area notice.
+
+The story the brief's seed asks for: **overlaps flagged**, which the owners mark as a clash or a chance to combine
+(Polio NID with the partner's polio campaign in Moma, 79; the two Measles-Rubella campaigns in Quelimane, 88), campaigns in **different provinces that correctly do not
+clash** (Pemba, Quelimane and Moma), and an **HCM and an external campaign in the same district** (SMC from HCM and
+Vitamin A from DHIS2 in Angoche). These are Mozambique campaigns by HCM code. For Nigeria by place name (HCM codes and
+a partner's names landing on the same LGA), run Postman folder 13: it adds the campaigns and cancels them at the end.
 
 ## Deploy on the HCM sandbox
 
