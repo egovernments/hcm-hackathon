@@ -151,3 +151,8 @@ jobs:
       - run: ruff format --check .
       - run: bandit -q -c pyproject.toml -r app
       - run: pytest -q
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: Tests for the page's wording and drawing logic
+        run: node --test tests/web/*.test.mjs
