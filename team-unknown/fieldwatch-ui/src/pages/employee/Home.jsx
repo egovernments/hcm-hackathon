@@ -12,7 +12,7 @@ import { isMissing, useAreaName, useAreas, useBrief, useCampaignNow, useFlagCoun
 import { PAGE_SIZE, RULE_OPTIONS } from "../../utils/constants.js";
 import { areaShort } from "../../utils/format.js";
 
-const DEFAULT_FILTERS = { view: "open", severity: "", ruleId: "", area: "", escalated: false, order: "suggested" };
+const DEFAULT_FILTERS = { view: "open", severity: "", ruleId: "", area: "", escalated: false };
 /** The one card that is on. Open is split further: high severity and escalated flags have their own. */
 const activeCard = (f) => (f.view !== "open" ? f.view : f.escalated ? "escalated" : f.severity === "high" ? "high" : "open");
 
@@ -154,21 +154,41 @@ function usePage(list, userId, criteria) {
   return [page?.of === of ? page.offset : 0, show];
 }
 
-/** All flags come first. The groups show once chosen. */
-function useWantsGroups(userId) {
-  const [wants, setWants] = useState(() => lastView.groupsFor === userId);
+/** All flags come first. The suggested order and the groups show once chosen. */
+function useListView(userId) {
+  const [view, setView] = useState(() => lastView[userId] || "all");
   const choose = (next) => {
-    lastView.groupsFor = next ? userId : null;
-    setWants(next);
+    lastView[userId] = next;
+    setView(next);
   };
-  return [wants, choose];
+  return [view, choose];
+}
+
+/** One switch for every card. A view that is not possible now stays in its place, greyed out, and says why. */
+function ViewSwitch({ view, onView, noSuggested, noGroups }) {
+  const views = [
+    { key: "all", label: "All flags" },
+    { key: "suggested", label: "Suggested", why: noSuggested },
+    { key: "grouped", label: "Grouped", why: noGroups },
+  ];
+  return (
+    <div className="fw-list-view">
+      <div className="fw-segment" role="group" aria-label="Show flags as">
+        {views.map((v) => (
+          <button key={v.key} type="button" aria-pressed={v.key === view} disabled={!!v.why} title={v.why || undefined} onClick={() => onView(v.key)}>{v.label}</button>
+        ))}
+      </div>
+      {view === "suggested" && <span className="fw-tiny fw-muted">Overdue flags are always on top. No flag is hidden.</span>}
+    </div>
+  );
 }
 
 export default function Home() {
   const { me, tz } = useSession();
   const nameOf = useAreaName();
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
-  const criteria = toQuery(filters);
+  const [wanted, setView] = useListView(me.userId);
+  const criteria = toQuery({ ...filters, order: wanted });
   const [offset, showOffset] = usePage("flags", me.userId, criteria);
   const [groupOffset, showGroupOffset] = usePage("groups", me.userId, { area: filters.area });
   const query = useFlagList(criteria, offset);
@@ -189,17 +209,20 @@ export default function Home() {
   const rules = useRules();
   const brief = useBrief();
   const now = useCampaignNow();
-  const [wantsGroups, setWantsGroups] = useWantsGroups(me.userId);
   // Groups hold open flags of any severity and rule, so another card or filter shows single flags.
   const canGroup = activeCard(filters) === "open" && !filters.severity && !filters.ruleId;
   const groups = useGroups(filters.area, canGroup);
-  const grouped = wantsGroups && canGroup && !isMissing(groups);
+  const grouped = wanted === "grouped" && canGroup && !isMissing(groups);
+  // Whether the engine's AI can order the flags. The last answer counts while the next list loads.
+  const canSuggest = useRef(false);
+  if (query.data) canSuggest.current = !!query.data.suggestedOrder;
+  const view = grouped ? "grouped" : wanted === "suggested" && canSuggest.current ? "suggested" : "all";
 
   const areaOptions = useMemo(() => summary.data?.areas || [], [summary.data]);
   const setArea = (area) => setFilters((f) => ({ ...f, area }));
   // From the report under the list: back up to the flags it asks for.
   const showArea = (area) => {
-    setFilters({ ...DEFAULT_FILTERS, order: filters.order, area });
+    setFilters({ ...DEFAULT_FILTERS, area });
     window.scrollTo({ top: 0 });
   };
   const ruleOptions = rules.data?.map((r) => ({ ruleId: r.id, title: r.title })) || RULE_OPTIONS;
@@ -223,19 +246,14 @@ export default function Home() {
         <FlagFilters filters={filters} onChange={setFilters} onReset={() => setFilters((f) => ({ ...f, severity: "", ruleId: "", area: "" }))} rules={ruleOptions} areas={areaOptions} />
         <div ref={list} className="fw-queue-top">
           <Card className="fw-flush" aria-label="Flag queue">
-            {canGroup && groups.data && (
-              <div className="fw-group-switch">
-                <div className="fw-segment" role="group" aria-label="Show flags as">
-                  <button type="button" aria-pressed={!grouped} onClick={() => setWantsGroups(false)}>All flags</button>
-                  <button type="button" aria-pressed={grouped} onClick={() => setWantsGroups(true)}>Grouped</button>
-                </div>
-              </div>
-            )}
+            <ViewSwitch view={view} onView={setView}
+              noSuggested={!canSuggest.current && "The AI suggests no order now"}
+              noGroups={!canGroup ? "Only for the Open card, without a rule or severity" : isMissing(groups) && "The engine does not group flags yet"} />
             {grouped ? (
               <FlagGroups query={groups} now={now} tz={tz} empty={emptyKind(filters)} offset={groupOffset} onPage={(to) => { showGroupOffset(to); toListTop(); }} />
             ) : (
               <FlagList query={query} now={now} tz={tz} me={me} nameOf={nameOf} empty={emptyKind(filters)}
-                order={filters.order} onOrder={(order) => setFilters((f) => ({ ...f, order }))} onPage={showPage} />
+                order={view} onPage={showPage} />
             )}
           </Card>
         </div>

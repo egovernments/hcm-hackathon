@@ -359,7 +359,8 @@ button.fw-counter[aria-pressed="true"] { background: var(--fw-info-bg); box-shad
 .fw-segment { display: inline-flex; border: 1px solid var(--fw-ink-2); border-radius: var(--fw-radius); overflow: hidden; }
 .fw-segment button { border: 0; background: #fff; padding: 5px 12px; font-size: 14px; cursor: pointer; border-right: 1px solid var(--fw-line); }
 .fw-segment button:last-child { border-right: 0; }
-.fw-segment button:hover { background: var(--fw-surface-2); }
+.fw-segment button:disabled { color: #767d82; background: var(--fw-surface-2); cursor: not-allowed; }
+.fw-segment button:hover:not([aria-pressed="true"]) { background: var(--fw-surface-2); }
 .fw-segment button[aria-pressed="true"] { background: var(--fw-header); color: #fff; }
 
 /* the flag queue */

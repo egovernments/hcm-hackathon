@@ -1,10 +1,11 @@
 // The cards above the flag list are the only place to choose a status.
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ToastProvider } from "../src/components/ui.jsx";
 import App from "../src/App.jsx";
+import { FieldWatchService as S } from "../src/services/fieldwatch/FieldWatchService.js";
 
 afterEach(cleanup);
 // jsdom has neither.
@@ -15,7 +16,7 @@ test("each card's count is the list it opens, and one card is always on", async 
   render(
     <QueryClientProvider client={new QueryClient()}><MemoryRouter><ToastProvider><App /></ToastProvider></MemoryRouter></QueryClientProvider>,
   );
-  fireEvent.click(await screen.findByRole("button", { name: /Aisha Bello/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /Aisha Bello/ }, { timeout: 5_000 })); // the first load of the mock is slow on a busy machine
   const cards = within(await screen.findByRole("group", { name: "Show flags by status" }));
   await waitFor(() => expect(cards.queryAllByText("–")).toEqual([]));
   const buttons = cards.getAllByRole("button");
@@ -45,14 +46,36 @@ test("the list opens on all flags; the groups come second and stay chosen after 
   const chosen = async () => (await views()).map((b) => [b.textContent, b.getAttribute("aria-pressed")]);
   show();
   fireEvent.click(await screen.findByRole("button", { name: /Aisha Bello/ }));
-  expect(await chosen()).toEqual([["All flags", "true"], ["Grouped", "false"]]);
-  fireEvent.click((await views())[1]);
+  expect(await chosen()).toEqual([["All flags", "true"], ["Suggested", "false"], ["Grouped", "false"]]);
+  expect((await views())[1].disabled).toBe(true); // the mock has no AI order
+  fireEvent.click((await views())[2]);
   expect(await screen.findByText("Quick check")).toBeTruthy();
   cleanup();
   show();
-  expect(await chosen()).toEqual([["All flags", "false"], ["Grouped", "true"]]);
+  expect(await chosen()).toEqual([["All flags", "false"], ["Suggested", "false"], ["Grouped", "true"]]);
   fireEvent.click((await views())[0]);
   expect(screen.queryByText("Quick check")).toBeNull();
+});
+
+test("the suggested order is asked for once chosen, on every card, and stays chosen", async () => {
+  sessionStorage.setItem("fw_mock_session", "sup-aisha");
+  const flags = S.flags;
+  const asked = vi.spyOn(S, "flags").mockImplementation(async (...args) => ({ ...(await flags(...args)), suggestedOrder: true }));
+  render(
+    <QueryClientProvider client={new QueryClient()}><MemoryRouter><ToastProvider><App /></ToastProvider></MemoryRouter></QueryClientProvider>,
+  );
+  const button = async () => within(await screen.findByRole("group", { name: "Show flags as" })).getByRole("button", { name: "Suggested" });
+  await waitFor(async () => expect((await button()).disabled).toBe(false));
+  expect(asked.mock.calls.some(([f]) => f.sortBy)).toBe(false); // most urgent first until then
+  fireEvent.click(await button());
+  await screen.findByText(/in the suggested order/);
+  expect(asked.mock.lastCall[0].sortBy).toBe("SUGGESTED");
+  fireEvent.click(within(screen.getByRole("group", { name: "Show flags by status" })).getByRole("button", { name: /Dismissed/ }));
+  await waitFor(() => expect(asked.mock.lastCall[0]).toMatchObject({ status: ["DISMISSED"], sortBy: "SUGGESTED" }));
+  expect((await button()).getAttribute("aria-pressed")).toBe("true");
+  expect(screen.getByRole("button", { name: "Grouped" }).disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "All flags" }));
+  asked.mockRestore();
 });
 
 test("a flag opened from a group shows the way back: flag, group, flags", async () => {

@@ -11,8 +11,8 @@ import { PAGE_SIZE, rowLabel } from "../utils/constants.js";
 import { plural, timerFor } from "../utils/format.js";
 import "../styles/groups.css";
 
-/** Who last looked at groups, so coming back from a flag or a group shows them again. */
-export const lastView = { groupsFor: null };
+/** How each user last looked at the flags ("all", "suggested" or "grouped"), so coming back from a flag or a group shows the same. */
+export const lastView = {};
 
 const LANES = {
   DO_NOW: { label: "Do now", hint: "Due soon, escalated, far above the limit, or often confirmed before" },

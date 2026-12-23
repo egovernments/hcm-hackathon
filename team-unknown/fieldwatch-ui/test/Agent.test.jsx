@@ -55,21 +55,17 @@ test("shows nothing on the first day or with an older engine", async () => {
 const flag = (id, more) => ({ id, title: `Flag ${id}`, severity: "high", status: "NEW", level: 1, areaPath: "d1/", ...more });
 const list = (page, props) => render(<MemoryRouter><FlagList query={{ data: page }} onSelect={() => {}} tz="Asia/Kolkata" {...props} /></MemoryRouter>);
 
-test("says why a flag comes first, and lets the user switch back", () => {
-  const onOrder = vi.fn();
+test("says why a flag comes first in the suggested order", () => {
   list({ TotalCount: 2, suggestedOrder: true, Flags: [flag(1, { priority: "FIRST", because: ["FAR_ABOVE_LIMIT", "OFTEN_CONFIRMED"] }), flag(2, { priority: "NORMAL", because: [] })] },
-    { order: "suggested", onOrder });
+    { order: "suggested" });
   expect(screen.getByText("Look at first")).toBeTruthy();
   expect(screen.getByText("far above the limit · flags like this were often confirmed")).toBeTruthy();
   expect(screen.getByText(/in the suggested order/)).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "By severity" }));
-  expect(onOrder).toHaveBeenCalledWith("urgent");
   expect(toQuery({ view: "open", order: "suggested" }).sortBy).toBe("SUGGESTED");
-  expect(toQuery({ view: "open", order: "urgent" }).sortBy).toBeUndefined();
+  expect(toQuery({ view: "open", order: "all" }).sortBy).toBeUndefined();
 });
 
 test("without the agent the list looks as before", () => {
-  list({ TotalCount: 2, Flags: [flag(1), flag(2)] }, { order: "suggested", onOrder: () => {} });
-  expect(screen.queryByRole("button", { name: "Suggested" })).toBeNull();
+  list({ TotalCount: 2, Flags: [flag(1), flag(2)] }, { order: "suggested" });
   expect(screen.getByText(/most urgent first/)).toBeTruthy();
 });

@@ -128,27 +128,17 @@ function FlagRow({ item, now, tz, me, nameOf }) {
 }
 
 /** The flag queue: one page of rows, most urgent first or in the engine's suggested order. `onPage` gets the offset to show. */
-export function FlagList({ query, now, tz, me, nameOf = areaShort, empty, order, onOrder, onPage }) {
+export function FlagList({ query, now, tz, me, nameOf = areaShort, empty, order, onPage }) {
   const { data, error, isLoading, refetch, isPlaceholderData } = query;
   if (isLoading) return <Loader label="Loading flags" />;
   if (error) return <ErrorState error={error} onRetry={refetch} />;
   const items = data.Flags || [];
   const total = data.TotalCount ?? 0;
-  // The engine offers an order only while its AI agent is connected.
-  const offered = !!data.suggestedOrder && !!onOrder;
-  const suggested = offered && order === "suggested";
+  // The engine has a suggested order only while its AI agent is connected.
+  const suggested = !!data.suggestedOrder && order === "suggested";
   return (
     <>
       <p className="fw-queue-bar" aria-live="polite">{total > 0 ? `${plural(total, "flag")}, ${suggested ? "in the suggested order" : "most urgent first"}` : "0 flags"}</p>
-      {offered && total > 1 && (
-        <div className="fw-list-order">
-          <div className="fw-segment" role="group" aria-label="Order of flags">
-            <button type="button" aria-pressed={suggested} onClick={() => onOrder("suggested")}>Suggested</button>
-            <button type="button" aria-pressed={!suggested} onClick={() => onOrder("urgent")}>By severity</button>
-          </div>
-          <span className="fw-tiny fw-muted">Overdue flags are always on top. No flag is hidden.</span>
-        </div>
-      )}
       {items.length > 0 ? (
         <div className="fw-table-wrap" aria-busy={!!isPlaceholderData}>
           <table className="fw-table fw-queue">

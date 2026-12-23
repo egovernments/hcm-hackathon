@@ -220,7 +220,7 @@ function Group({ group, tz, now }) {
 export default function GroupDetails() {
   const id = Number(useParams().id) || 0;
   const { me, tz } = useSession();
-  useEffect(() => { lastView.groupsFor = me.userId; }, [me.userId]); // Back goes to the groups, also after a reload here
+  useEffect(() => { lastView[me.userId] = "grouped"; }, [me.userId]); // Back goes to the groups, also after a reload here
   const now = useCampaignNow();
   const { data: group, error, isLoading, refetch } = useGroup(id);
   if (isLoading) return <Loader label="Loading group" />;
