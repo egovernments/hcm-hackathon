@@ -12,6 +12,7 @@ from docx.shared import Cm, Emu, Pt, RGBColor
 
 from . import charts, columns, native
 from .charts import BLUE, MUTED, NAVY, ON_WHITE, PALE, TONE, status_tone
+from .docx_contents import contents_field
 from .fmt import cell, number, rich, status_word
 from .model import asked, below, chart_data, chartable, footline, meta, table_of, tone
 from .pdf import kpi
@@ -342,29 +343,24 @@ def render(doc):
               rows.append((s["title"] if len(main) == 1 else f"{s['title']}: {s['columns'][i]['label']}", v + (f"   ({ch})" if ch and i == main[0] else ""), TONE[tn][0] if tn and i == main[0] else None))
       return rows
 
+    def figure_notes(ones):
+        """What a single figure leaves out, as in the PDF."""
+        for x in [x for x in ones if x["note"]]:
+            para(d, f"{x['title']}: {x['note']}", "Report Note")
+
     if built:
         rest = doc["sections"]  # in the author's order, each single figure where it was put
     rows = [] if built else figures(ones)
     if rows:
         d.add_heading("Other key figures" if len(rows) < len(ones) else "Key figures", 1)
         pairs(d, rows, W, "Key figures")
+    figure_notes([] if built else ones)
     first = 2 if rows else 1
     if len(rest) >= 6 and sum(len(s["rows"]) for s in rest) > 90:
         para(d, "Contents", "Report Finding")
         p = d.add_paragraph()
         lines = [f"{i}.  {s['title']}" for i, s in enumerate(rest, first)] + [f"{len(rest)+first}.  How the numbers were worked out"]
-        # A real contents field: Word fills in page numbers when someone updates it.
-        for kind, txt in (("begin", None), (None, ' TOC \\o "1-1" \\h \\z \\u '), ("separate", None)):
-            r = p.add_run()
-            if kind:
-                r._r.append(el("w:fldChar", fldCharType=kind))
-            else:
-                i = OxmlElement("w:instrText"); i.set(qn("xml:space"), "preserve"); i.text = txt; r._r.append(i)
-        for i, l in enumerate(lines):
-            r = p.add_run(l); r.font.size = Pt(9.5)
-            if i < len(lines) - 1:
-                r.add_break()
-        p.add_run()._r.append(el("w:fldChar", fldCharType="end"))
+        contents_field(p, lines, el)
 
     side = "tall"
     def turn(to):
@@ -397,6 +393,7 @@ def render(doc):
             turn("tall")
             heading("Key figures" if len(run) > 1 else run[0]["title"])
             pairs(d, figures(run), W, "Key figures")
+            figure_notes(run)
             d.add_paragraph().paragraph_format.space_after = Pt(4)
             continue
         turn("wide" if s["status"] == "ok" and ck != "map" and (len(table_of(s)[0]) > 9 or len(table_of(s)[0]) > 3 and not columns.size_for(s, TALL / 12700, (8,), needs)) else "tall")

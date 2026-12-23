@@ -115,7 +115,7 @@ def render(doc):
                 ok = [s for s in part if s["status"] == "ok"]
                 bad = [s for s in ok if kpi(s)[3] == "bad"]
                 msg = f"{bad[0]['title']}: {kpi(bad[0])[0]}, {kpi(bad[0])[2].lstrip('▲▼ ')}" if bad else (f"{ok[0]['title']}: {kpi(ok[0])[0]}" if ok else "Headline figures")
-                sl = slide(msg, "Headline figures", "\n".join(s["title"] + ": " + s.get("words", "") for s in part))
+                sl = slide(msg, "Headline figures", "\n".join(f"{s['title']}: {s['note']} {s.get('words', '')}".replace("  ", " ") for s in part))
                 per = min(3, len(part)) if len(part) != 4 else 2
                 rows = -(-len(part) // per)
                 w = (12.1 - .3 * (per - 1)) / per; h = min(2.9 if rows == 1 else 2.4, 5.0 / rows - .2)

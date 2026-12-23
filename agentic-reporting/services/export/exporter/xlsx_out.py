@@ -281,6 +281,7 @@ def render(doc):
                     ws.write_string(r, 2, "", g)
                 d = next((d for d in doc["definitions"] if d["key"] == c["key"]), {})
                 t = d.get("plain") or c["label"]
+                t = f"{t}{'' if t.endswith('.') else '.'} {s['note']}" if s["note"] and i == main[0] else t  # what the figure leaves out
                 ws.write_string(r, 3, t, F(text_wrap=True, bottom=1, bottom_color="#DDE2E5")); ws.set_row(r, 15 * max(1, -(-len(t) // 52)) + 4); r += 1
         r += 1
     for i, h in enumerate(("Sheet", "Rows", "Status", "What it shows")):
