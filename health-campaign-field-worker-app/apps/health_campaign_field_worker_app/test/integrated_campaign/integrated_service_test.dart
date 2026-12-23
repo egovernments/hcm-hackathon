@@ -480,6 +480,50 @@ void main() {
     });
   });
 
+  group('when the head is removed from the family', () {
+    /// Removes the mother's membership and her enrolment, as a sync can.
+    Future<HouseholdVisit> removeHead(IntegratedVisitService service) async {
+      final member = data.members
+          .indexWhere((m) => m.individualClientReferenceId == 'IND-MOTHER');
+      data.members[member] = data.members[member].copyWith(isDeleted: true);
+      final enrolment = data.enrolmentRecords
+          .indexWhere((e) => e.beneficiaryClientReferenceId == 'IND-MOTHER');
+      data.enrolmentRecords[enrolment] =
+          data.enrolmentRecords[enrolment].copyWith(isDeleted: true);
+
+      return (await service.loadHousehold('HH-DEVI'))!;
+    }
+
+    test('the nets the family already got are not offered again', () async {
+      final service = serviceFor('RAMPUR');
+      await service.ensureEnrolled((await service.loadHousehold('HH-DEVI'))!);
+      final before = (await service.loadHousehold('HH-DEVI'))!;
+      final nets = lineOf(before, 'BEDNET', 'HH-DEVI');
+      const entry = DeliveryEntry(quantities: {'PVAR-NET': 3});
+      await service.recordDelivery(before, nets, entry);
+
+      final after = await removeHead(service);
+
+      expect(after.planned.members.map((m) => m.id),
+          isNot(contains('IND-MOTHER')));
+      expect(lineOf(after, 'BEDNET', 'HH-DEVI').status, VisitLineStatus.done);
+      await expectLater(
+        service.recordDelivery(after, nets, entry),
+        throwsA(isA<IntegratedDeliveryException>()),
+      );
+      expect(data.taskRecords, hasLength(1));
+    });
+
+    test('nets not given yet are still offered', () async {
+      final service = serviceFor('RAMPUR');
+      await service.ensureEnrolled((await service.loadHousehold('HH-DEVI'))!);
+
+      final after = await removeHead(service);
+
+      expect(lineOf(after, 'BEDNET', 'HH-DEVI').status, VisitLineStatus.due);
+    });
+  });
+
   group('deliveries saved by the normal screens', () {
     Future<HouseholdVisit> visitAfter(
       String product, {

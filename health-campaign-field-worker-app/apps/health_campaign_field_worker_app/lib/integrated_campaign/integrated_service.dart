@@ -209,14 +209,26 @@ class IntegratedVisitService {
       enrolmentByBeneficiary.putIfAbsent(beneficiaryId, () => enrolment);
     }
 
+    // A family's delivery is saved on the head's enrolment, and must still be
+    // found when that person has since been removed from the family.
+    final householdByEnrolment = {
+      if (perPerson)
+        for (final past
+            in await data.enrolmentsEver(context.projectId, householdIds))
+          past.enrolmentId: past.householdId,
+    };
     final tasks = await data.tasks(
       context.projectId,
-      enrolments.map((e) => e.clientReferenceId).toList(),
+      {
+        ...enrolments.map((e) => e.clientReferenceId),
+        ...householdByEnrolment.keys,
+      }.toList(),
     );
     final householdByBeneficiary = {
       for (final id in householdIds) id: id,
       for (final member in members)
-        member.individualClientReferenceId: member.householdClientReferenceId,
+        if (member.isDeleted != true)
+          member.individualClientReferenceId: member.householdClientReferenceId,
     };
     final beneficiaryByEnrolment = {
       for (final enrolment in enrolments)
@@ -231,7 +243,8 @@ class IntegratedVisitService {
       return ordinaryDeliveries(
         task,
         personId: perPerson ? beneficiaryId : null,
-        householdId: householdByBeneficiary[beneficiaryId],
+        householdId: householdByBeneficiary[beneficiaryId] ??
+            householdByEnrolment[task.projectBeneficiaryClientReferenceId],
       );
     });
     final deliveriesBySubject = <String, List<RecordedDelivery>>{};

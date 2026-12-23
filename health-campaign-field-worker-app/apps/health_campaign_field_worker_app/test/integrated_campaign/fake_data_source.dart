@@ -21,7 +21,10 @@ class FakeIntegratedDataSource implements IntegratedDataSource {
 
   @override
   Future<List<HouseholdMemberModel>> membersOf(List<String> ids) async =>
-      members.where((m) => ids.contains(m.householdClientReferenceId)).toList();
+      members
+          .where((m) =>
+              m.isDeleted != true && ids.contains(m.householdClientReferenceId))
+          .toList();
 
   @override
   Future<List<IndividualModel>> individuals(List<String> ids) async =>
@@ -34,9 +37,27 @@ class FakeIntegratedDataSource implements IntegratedDataSource {
   ) async =>
       enrolmentRecords
           .where((e) =>
+              e.isDeleted != true &&
               e.projectId == projectId &&
               beneficiaryIds.contains(e.beneficiaryClientReferenceId))
           .toList();
+
+  @override
+  Future<List<HouseholdEnrolment>> enrolmentsEver(
+    String projectId,
+    List<String> householdIds,
+  ) async =>
+      [
+        for (final m in members)
+          for (final e in enrolmentRecords)
+            if (householdIds.contains(m.householdClientReferenceId) &&
+                e.projectId == projectId &&
+                e.beneficiaryClientReferenceId == m.individualClientReferenceId)
+              (
+                enrolmentId: e.clientReferenceId,
+                householdId: m.householdClientReferenceId!,
+              ),
+      ];
 
   @override
   Future<List<TaskModel>> tasks(
