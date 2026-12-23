@@ -1,13 +1,13 @@
 {
  "services/export/tests/test_export.py": 2468,
  "services/export/exporter/model.py": 1434,
- "services/share/engine.mjs": 1188,
+ "services/share/engine.mjs": 1195,
  "platform/writer/tests/test_writer.py": 999,
  "ui/app/server/read.mjs": 973,
- "services/share/test/schedule.test.mjs": 930,
+ "services/share/test/schedule.test.mjs": 949,
  "platform/writer/claims/src/claims/claims.ts": 697,
  "ui/app/src/read/test.mjs": 693,
- "services/share/store.mjs": 652,
+ "services/share/store.mjs": 655,
  "ui/app/src/claims/claims.ts": 639,
  "platform/writer/server.py": 613,
  "ui/app/src/read/html.mjs": 599,
@@ -35,5 +35,6 @@
  "platform/access/console/ui/app.js": 431,
  "ui/app/src/lib.ts": 431,
  "platform/writer/writer/outline.py": 424,
- "services/export/exporter/xlsx_out.py": 417
+ "services/export/exporter/xlsx_out.py": 417,
+ "services/share/app.mjs": 415
 }

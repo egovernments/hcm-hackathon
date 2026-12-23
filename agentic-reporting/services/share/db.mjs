@@ -39,6 +39,15 @@ CREATE TABLE IF NOT EXISTS people (id TEXT PRIMARY KEY, tenant TEXT NOT NULL, la
 CREATE TABLE IF NOT EXISTS audit (
   id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, person TEXT NOT NULL, role TEXT NOT NULL, area TEXT, action TEXT NOT NULL,
   outcome TEXT NOT NULL, item_id TEXT, item_title TEXT, item_owner TEXT, detail TEXT NOT NULL DEFAULT '{}');
+-- Which emails their reader has opened (mailbox.mjs). The emails themselves stay on the mail server.
+CREATE TABLE IF NOT EXISTS mail_read (message_id TEXT PRIMARY KEY, at TEXT NOT NULL);
+-- Reports set up by somebody who sees no figures (setup.mjs). Their runs have no place for a figure, a reason or a duration.
+CREATE TABLE IF NOT EXISTS setups (
+  id TEXT PRIMARY KEY, tenant TEXT NOT NULL, owner TEXT NOT NULL, report TEXT NOT NULL, rule TEXT NOT NULL, timezone TEXT NOT NULL, campaign TEXT NOT NULL,
+  roles TEXT NOT NULL, formats TEXT NOT NULL, active INTEGER NOT NULL, next_run_at TEXT, created_at TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS setup_runs (
+  id TEXT PRIMARY KEY, setup_id TEXT NOT NULL, slot TEXT NOT NULL, plan TEXT NOT NULL, open INTEGER NOT NULL, outcome TEXT, attempts INTEGER NOT NULL DEFAULT 0,
+  retry_at TEXT, UNIQUE (setup_id, slot));
 CREATE TRIGGER IF NOT EXISTS audit_no_update BEFORE UPDATE ON audit BEGIN SELECT RAISE(ABORT, 'the audit trail is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS audit_no_delete BEFORE DELETE ON audit BEGIN SELECT RAISE(ABORT, 'the audit trail is append-only'); END;
 `;

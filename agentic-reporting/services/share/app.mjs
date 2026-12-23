@@ -4,6 +4,9 @@ import { openDb, asking, appOf } from "./db.mjs";
 import { markTitle, checkFormula, cleanSpec, makeStore, stampFixed } from "./store.mjs";
 import { makeLens } from "./lens.mjs";
 import { makeMailer } from "./mail.mjs";
+import { makeSetup } from "./setup.mjs";
+import { loadOutgoing } from "./outgoing.mjs";
+import { makeMailbox } from "./mailbox.mjs";
 import { FORMATS, TOGETHER, WAYS, fileName, forFile, makeEngine } from "./engine.mjs";
 import * as P from "./policy.mjs";
 import { makeSignIn } from "./signin.mjs";
@@ -52,7 +55,7 @@ export async function makeApp(cfg = {}) {
   } });
   const signIn = makeSignIn({ mode: cfg.signIn, verify: cfg.verify, people: cfg.people, clock, remember: store.remember, log });
   const lens = cfg.lens ?? makeLens({ base: cfg.lensUrl, now: cfg.dataNow, cataloguePath });
-  const mailer = cfg.mailer ?? makeMailer({ port: cfg.smtpPort });
+  const mailer = cfg.mailer ?? makeMailer({ port: cfg.smtpPort, copy: loadOutgoing({ ...SETTINGS.outgoing, log }) });
   const render = cfg.render ?? makeRender(cfg.exportUrl ?? process.env.EXPORT_URL ?? "http://127.0.0.1:8514");
   engine = makeEngine({ db, store, lens, mailer, render, signIn, clock, link, log, retryFileAfter: cfg.retryFileAfter, connected: cfg.connected ?? SETTINGS.connected, together: cfg.together, tickets: cfg.tickets === undefined ? loadTickets(SETTINGS.tickets) : cfg.tickets });
 
@@ -60,7 +63,8 @@ export async function makeApp(cfg = {}) {
   /** A report that isn't saved: this person already holds its fixed figures. */
   const unsaved = (me, spec) => stampFixed(me, cleanSpec(spec, { checkAudience: false }));
 
-  async function useTemplate(me, id, { values = {}, title, save = false } = {}) {
+  /** `quiet` is ours alone, never from a request: no line in the activity list. */
+  async function useTemplate(me, id, { values = {}, title, save = false } = {}, { quiet = false } = {}) {
     P.mustHaveData(me);
     const t = store.view(me, store.open(me, id, "template"), { full: true });
     const val = (k) => values[k] || t.blanks.find((b) => b.key === k)?.default || "";
@@ -77,7 +81,7 @@ export async function makeApp(cfg = {}) {
     delete spec.titleForPartners; delete spec.titlesForPartners; delete spec.basedOn; if (t.catalogueKey) spec.basedOn = t.catalogueKey; delete spec.id; delete spec.createdBy; delete spec.createdAt;
     if (save && missing.length) throw new Refusal(422, "BLANKS", `Fill in: ${missing.map((m) => m.label).join(" ")}`, { missing });
     const report = save ? store.create(me, "report", { spec, note: `From the template "${t.title}", version ${t.version}` }, { fromTemplate: t.id }) : undefined;
-    if (!save) store.audit(me, "template.use", { item: store.row(t.id), filled: spec.filled });
+    if (!save && !quiet) store.audit(me, "template.use", { item: store.row(t.id), filled: spec.filled });
     return { spec, notes, missing, report };
   }
 
@@ -121,10 +125,24 @@ export async function makeApp(cfg = {}) {
     };
   }
 
+  const tickets = cfg.tickets === undefined ? loadTickets(SETTINGS.tickets) : cfg.tickets, setup = makeSetup({ db, store, lens, mailer, signIn, engine, useTemplate, tickets, clock, log });
+
+  const mailbox = makeMailbox({ db, store, mailer, engine, clock });
+
   // ---- routes: [method, pattern, handler(me, params, body, query)]
   const routes = [];
   const on = (method, path, fn) => routes.push([method, new RegExp(`^${path.replace(/:(\w+)/g, "(?<$1>[^/]+)")}$`), fn]);
   const flag = (v) => v === "1" || v === "true";
+  // Without figures: whoever comes in here comes in nowhere else, and nobody else comes in here.
+  const setupRoutes = [
+    ["GET", /^\/setup\/options$/, (me) => setup.options(me)],
+    ["GET", /^\/setup\/schedules$/, (me) => ({ schedules: setup.list(me) })],
+    ["POST", /^\/setup\/schedules$/, async (me, _, b) => ({ status: 201, schedule: await setup.create(me, b) })],
+    ["POST", /^\/setup\/schedules\/check$/, (me, _, b) => setup.check(me, b)],
+    ["GET", /^\/setup\/schedules\/(?<id>[^/]+)$/, (me, { id }) => ({ schedule: setup.one(me, id) })],
+    ["PATCH", /^\/setup\/schedules\/(?<id>[^/]+)$/, async (me, { id }, b) => ({ schedule: await setup.change(me, id, b) })],
+    ["DELETE", /^\/setup\/schedules\/(?<id>[^/]+)$/, (me, { id }) => { setup.remove(me, id); return { deleted: true }; }],
+  ];
   on("GET", "/me", (me) => ({ me: P.describe(me) }));
   on("GET", "/options", (me) => options(me));
   on("GET", "/areas", async (me, _, __, q) => ({ areas: await areasFor(me, q.get("under")) }));
@@ -187,6 +205,11 @@ export async function makeApp(cfg = {}) {
   on("DELETE", "/schedules/:id", (me, { id }) => { engine.removeSchedule(me, id); return { deleted: true }; });
   on("POST", "/schedules/:id/test", async (me, { id }, b) => ({ run: await engine.testSchedule(me, id, b) }));
   on("GET", "/schedules/:id/runs", (me, { id }) => ({ runs: engine.runs(me, id) }));
+  on("GET", "/mail", (me) => mailbox.list(me));
+  on("GET", "/mail/unread", (me) => mailbox.unread(me));
+  on("GET", "/mail/:mail", (me, { mail }) => mailbox.one(me, mail));
+  on("GET", "/mail/:mail/files/:n", (me, { mail, n }) => mailbox.file(me, mail, n));
+  on("POST", "/mail/:mail/read", (me, { mail }, b) => mailbox.mark(me, mail, b.read));
   on("GET", "/inbox", (me) => ({ for: P.describe(me).label, messages: engine.inbox(me) }));
   on("GET", "/audit", (me, _, __, q) => ({ entries: store.readAudit(me, Object.fromEntries(q)), sees: P.can(me, "audit.all") ? "everyone" : me.role === "state" ? "people in your state" : "you, and your reports" }));
 
@@ -204,8 +227,8 @@ export async function makeApp(cfg = {}) {
   const server = createServer((req, res) => asking.run(appOf(req.headers), async () => {
     const origin = ORIGIN.test(req.headers.origin ?? "") ? { "access-control-allow-origin": req.headers.origin, "access-control-expose-headers": "Content-Disposition, X-Left-Out" } : {};
     let me, url;
-    const how = () => me?.signedIn || !signIn.demo ? {} : { "x-demo-simulation": "roles are simulated, not security" };
-    const send = (status, body) => { res.writeHead(status, { ...HEAD, ...how(), ...origin, "content-type": "application/json; charset=utf-8" }); res.end(JSON.stringify({ ...(me?.signedIn || !signIn.demo ? {} : { simulation: P.SIMULATION }), ...body })); };
+    const how = () => me?.signedIn || me?.setup || !signIn.demo ? {} : { "x-demo-simulation": "roles are simulated, not security" };
+    const send = (status, body) => { res.writeHead(status, { ...HEAD, ...how(), ...origin, "content-type": "application/json; charset=utf-8" }); res.end(JSON.stringify({ ...(me?.signedIn || me?.setup || !signIn.demo ? {} : { simulation: P.SIMULATION }), ...body })); };
     try {
       url = new URL(req.url, "http://x");
       const path = decodeURIComponent(url.pathname).replace(/(.)\/$/, "$1");
@@ -227,11 +250,12 @@ export async function makeApp(cfg = {}) {
         if (x.tenant && x.simulated === false && !(await signIn.refresh(x.tenant))) throw new Refusal(503, "TRY_LATER", "The list of people can't be read right now. Send it again later."); // so it is filed under the right person
         const added = store.addOutside(source, x); return send(added ? 201 : 200, { saved: true, alreadyHere: !added });
       }
-      try { me = await signIn.identify(req.headers); } finally { if (req.headers["x-demo-role"] && !req.headers.authorization) noteDemo(req, path); }
-      if (me.signedIn && !/^\/(me|areas|metrics)$/.test(path)) await signIn.refresh(me.tenant);
-      if (!P.labelsKnown() && P.hasData(me) && P.howFor(me)) await lens.as(me).meta().catch(() => {}); // once after a start: the words for titles made from a question
+      const narrow = /^\/setup(\/|$)/.test(path);
+      try { me = await (narrow ? signIn.identifySetup(req.headers) : signIn.identify(req.headers)); } finally { if (req.headers["x-demo-role"] && !req.headers.authorization) noteDemo(req, path); }
+      if (!narrow && me.signedIn && !/^\/(me|areas|metrics)$/.test(path)) await signIn.refresh(me.tenant);
+      if (!narrow && !P.labelsKnown() && P.hasData(me) && P.howFor(me)) await lens.as(me).meta().catch(() => {}); // once after a start: the words for titles made from a question
       let allowed = false;
-      for (const [method, re, fn] of routes) {
+      for (const [method, re, fn] of narrow ? setupRoutes : routes) {
         const m = re.exec(path); if (!m) continue;
         allowed = true; if (method !== req.method) continue;
         let body = {};
@@ -243,7 +267,7 @@ export async function makeApp(cfg = {}) {
             if (!body || typeof body !== "object" || Array.isArray(body)) throw new Refusal(400, "BAD_JSON", "Send a JSON object.");
           }
         }
-        const { status = 200, ...out } = (await fn(me, m.groups?.id ? { ...m.groups, id: store.ownId(me, m.groups.id) } : m.groups ?? {}, body, url.searchParams)) ?? {};
+        const { status = 200, ...out } = (await fn(me, m.groups?.id && !narrow ? { ...m.groups, id: store.ownId(me, m.groups.id) } : m.groups ?? {}, body, url.searchParams)) ?? {};
         if (out.file) { res.writeHead(200, { ...HEAD, ...origin, "content-type": out.type, "content-length": out.file.length, "content-disposition": `attachment; filename="${out.name}"`, "x-left-out": String(out.notes.length) }); return res.end(out.file); }
         return send(status, out);
       }
@@ -273,9 +297,9 @@ export async function makeApp(cfg = {}) {
     let ready = false;
     const boot = async () => { try { log("templates:", JSON.stringify(await prepareContent())); ready = true; } catch (e) { log("catalogue not ready, trying again shortly:", e.message); } };
     await boot();
-    const timers = [setInterval(() => engine.tick().catch((e) => log("tick:", e)), every), setInterval(() => (ready ? refresh().catch((e) => log("templates:", e.message)) : boot()), 60000)];
-    engine.tick().catch((e) => log("tick:", e));
+    const timers = [setInterval(() => { engine.tick().catch((e) => log("tick:", e)); setup.tick().catch((e) => log(`setup tick: ${e.name}`)); }, every), setInterval(() => (ready ? refresh().catch((e) => log("templates:", e.message)) : boot()), 60000)];
+    engine.tick().catch((e) => log("tick:", e)); setup.tick().catch((e) => log(`setup tick: ${e.name}`));
     return () => { timers.forEach(clearInterval); server.close(); db.close(); };
   }
-  return { server, db, store, engine, lens, useTemplate, refresh, start };
+  return { server, db, store, engine, setup, lens, useTemplate, refresh, start };
 }

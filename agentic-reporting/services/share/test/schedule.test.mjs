@@ -359,7 +359,7 @@ test("no records for the chosen dates: a scheduled report waits, the owner is to
   assert.match((await plan(s, "state", r.id)).body.schedule.ifNoRecords, /every hour until 22:00/);
   await s.goto("2026-12-22T06:00:05Z"); assert.deepEqual(s.sent.map((m) => m.to), ["state@example.org"]);
   const run = async () => (await s.call("state", "GET", "/schedules")).body.schedules[0].lastRun, told = async () => (await s.call("state", "GET", "/inbox")).body.messages.filter((m) => /^No records yet: "Morning"/.test(m.subject));
-  assert.match((await run()).summary, /^Waiting for data\. No records yet for 3 to 5 July 2026 from Belepim; last data 2 July 2026, 19:00\./); assert.deepEqual((await run()).waitingFor.map((x) => x.id), ["district"]);
+  assert.match((await run()).summary, /^Waiting for data\. No records yet for 3 to 5 July 2026 from Belepim; last data 2 July 2026, 7 to 8 pm\./); assert.deepEqual((await run()).waitingFor.map((x) => x.id), ["district"]);
   assert.match((await told())[0].text, /has not been sent to District data officer, Belepim\. We try again every hour until 22:00/);
   await s.goto("2026-12-22T06:30:00Z"); assert.equal((await run()).attempts, 1, "not before the hour"); for (const h of ["07", "08", "09", "10", "11"]) await s.goto(`2026-12-22T${h}:00:06Z`); // more waits than there are tries for a failure
   assert.equal(s.sent.length, 1); assert.equal((await told()).length, 1, "told once"); assert.equal((await run()).status, "running");
@@ -370,7 +370,7 @@ test("still nothing at the end of the day: only a short note, never to partners,
   const s = await setup(); t.after(s.stop); s.data.sites = SITES; s.data.arrived = { "2026-07-02": 6 }; s.data.planned = {};
   const own = await s.make("state", DATED); await plan(s, "state", own.id, { name: "Own", when: { ...morning, waitUntil: "08:30" } });
   await s.goto("2026-12-22T06:00:05Z"); assert.equal(s.sent.length, 0); await s.goto("2026-12-22T07:00:06Z"); assert.equal(s.sent.length, 0); await s.goto("2026-12-22T07:30:06Z"); // 08:30 in Lagos
-  assert.deepEqual(s.sent.map((m) => [m.to, Boolean(m.attachment)]), [["state@example.org", false], ["district@example.org", false]]); assert.match(s.sent[0].subject, /^Coverage by ward: No records yet for 3 to 5 July 2026 from Zemebodor; last data 2 July 2026, 19:00$/); assert.doesNotMatch(s.sent[0].text.replace(/https?:\S+/g, ""), /gap|% of its target|\b0\b/);
+  assert.deepEqual(s.sent.map((m) => [m.to, Boolean(m.attachment)]), [["state@example.org", false], ["district@example.org", false]]); assert.match(s.sent[0].subject, /^Coverage by ward: No records yet for 3 to 5 July 2026 from Zemebodor; last data 2 July 2026, 7 to 8 pm$/); assert.doesNotMatch(s.sent[0].text.replace(/https?:\S+/g, ""), /gap|% of its target|\b0\b/);
   for (let h = 8; h < 21; h++) await s.goto(`2026-12-22T${String(h).padStart(2, "0")}:00:07Z`); await s.goto("2026-12-22T21:00:08Z"); // 22:00 in Lagos
   assert.equal(s.sent.length, 2);
   const box = (await s.call("state", "GET", "/inbox")).body.messages.map((m) => `${m.subject} ${m.text}`); assert.ok(box.some((x) => /no records: "Own".*2 people got a short note/.test(x)));
@@ -389,9 +389,9 @@ test("the time of the last record is on the campaign's clock, not in UTC", async
 test("on demand it always goes, whatever the time, and says how new the data is", async (t) => {
   const s = await setup(); t.after(s.stop); s.data.sites = SITES; s.data.arrived = { "2026-07-02": 6 }; const r = await s.make("state", DATED);
   const x = (await s.call("state", "POST", "/shares", { reportId: r.id, channel: "email", to: ["me", "district"], format: "pdf" })).body.share; assert.deepEqual([x.status, s.sent.length, Boolean(s.sent[1].attachment)], ["sent", 2, true]);
-  assert.match(s.sent[1].text, /No records yet for 3 to 5 July 2026 from Belepim; last data 2 July 2026, 19:00\./);
+  assert.match(s.sent[1].text, /No records yet for 3 to 5 July 2026 from Belepim; last data 2 July 2026, 7 to 8 pm\./);
   const id = (await plan(s, "state", r.id, { to: ["me"] })).body.schedule.id; assert.equal((await s.call("state", "POST", `/schedules/${id}/test`, {})).body.run.status, "sent", "trying a schedule is on demand");
-  s.data.arrived = JULY; await s.fresh(); for (const channel of ["email", "sms", "whatsapp"]) { const { preview } = (await s.call("state", "POST", "/preview", { reportId: r.id, channel, to: ["me"] })).body; assert.match(preview.text, channel === "sms" ? /Data to 5 Jul, 19:00\./ : /Data up to 5 July 2026, 19:00\./, channel); if (channel === "sms") assert.equal(preview.size.parts, 1); }
+  s.data.arrived = JULY; await s.fresh(); for (const channel of ["email", "sms", "whatsapp"]) { const { preview } = (await s.call("state", "POST", "/preview", { reportId: r.id, channel, to: ["me"] })).body; assert.match(preview.text, channel === "sms" ? /Data to 5 Jul, 7 to 8 pm\./ : /Data up to 5 July 2026, 7 to 8 pm\./, channel); if (channel === "sms") assert.equal(preview.size.parts, 1); }
 });
 test("only part of the data is in: it goes, and the first line says so", async (t) => {
   const s = await setup(); t.after(s.stop); s.data.sites = SITES; const r = await s.make("state", DATED), p = await s.make("state", { ...DATED, audience: "partner" });
@@ -434,7 +434,7 @@ test("every month, on a day or the last one, until the end date", async (t) => {
 test("an email with only the link: no file is made, the message is whole, and an outside address is refused", async (t) => {
   const s = await setup(); t.after(s.stop); s.data.sites = SITES; const r = await s.make("state"), p = await s.make("state", { audience: "partner" });
   const x = (await s.call("state", "POST", "/shares", { reportId: r.id, channel: "email", to: ["district"], format: "link" })).body.share; assert.deepEqual([x.summary, x.canTryAgain, x.deliveries[0].attachment.linkOnly, s.calls.length, s.sent[0].attachment], ["Sent.", false, true, 0, null]);
-  assert.match(s.sent[0].text, /Belepim reached 75%[\s\S]*Read the report[^\n]*\/r\/[\s\S]*No file is attached\. The link opens the report with what you may see\.[\s\S]*Data up to 31 August 2026, 19:00/);
+  assert.match(s.sent[0].text, /Belepim reached 75%[\s\S]*Read the report[^\n]*\/r\/[\s\S]*No file is attached\. The link opens the report with what you may see\.[\s\S]*Data up to 31 August 2026, 7 to 8 pm/);
   assert.match((await s.call("state", "POST", "/preview", { reportId: r.id, channel: "email", to: ["me"], format: "link" })).body.preview.text, /No file is attached/);
   assert.equal((await s.call("state", "POST", "/shares", { reportId: p.id, channel: "email", to: ["someone@example.com"], format: "link" })).body.error.code, "LINK_NEEDS_SIGN_IN");
   await plan(s, "state", r.id, { to: ["me"], format: "link" }); await s.goto("2026-12-22T06:00:05Z"); assert.equal(s.sent.length, 2); assert.equal(s.calls.length, 0);
@@ -542,4 +542,16 @@ test("a partner version has no days: whole campaign everywhere, and it says so",
   const a = (await plan(r)).body.schedule, b = (await plan(inner)).body.schedule; assert.match(a.plain, /about the whole campaign, because partners' figures have no days/); assert.ok(!a.when.range); assert.match(b.plain, /the last 3 days with data/);
   assert.equal((await s.call("state", "POST", "/schedules", { reportId: r.id, when: { ...when, type: "condition", condition: { measure: "success_rate", per: "lga", op: "below", value: 0.5 } }, channel: "email", to: ["me"] })).body.error.code, "NO_DAYS_FOR_PARTNERS");
   await s.call("state", "DELETE", `/reports/${r.id}`); assert.deepEqual((await s.call("state", "GET", "/schedules")).body.schedules.map((x) => x.id), [b.id], "a deleted report takes its schedules along");
+});
+
+test("the data's time is the hour of the last visit, in the same words as in the files", async () => {
+  const { niceTime, onTheClock } = await import("../reading.mjs"), at = (utc) => `Data up to ${niceTime(onTheClock(utc, "Africa/Lagos"))}`;
+  assert.equal(at("2026-08-31T16:00"), "Data up to 31 August 2026, 5 to 6 pm"); assert.equal(at("2026-08-31T10:00"), "Data up to 31 August 2026, 11 am to 12 pm"); assert.equal(at("2026-08-31T11:00"), "Data up to 31 August 2026, 12 to 1 pm"); assert.equal(at("2026-08-31T22:00"), "Data up to 31 August 2026, 11 pm to 12 am");
+  assert.equal(niceTime("2026-08-31"), "31 August 2026", "a day without an hour stays a day");
+});
+test("a partner's message names the day of the last visit, never its hour", async (t) => {
+  const s = await setup(); t.after(s.stop); s.data.sites = SITES; const p = await s.make("state", { audience: "partner" });
+  await s.call("state", "POST", "/shares", { reportId: p.id, channel: "email", to: ["partner", "me"], format: "pdf" }); const got = s.sent.find((m) => m.to === "partner@example.org"); assert.ok(got);
+  for (const m of [got.text, got.html]) { assert.match(m, /Data up to 31 August 2026\./); assert.doesNotMatch(m, /\d ?(am|pm)\b/); }
+  for (const channel of ["sms", "whatsapp"]) { await s.call("state", "POST", "/shares", { reportId: p.id, channel, to: ["partner"] }); } const { messages } = (await s.call("partner", "GET", "/inbox")).body; assert.equal(messages.length, 3); for (const m of messages) assert.doesNotMatch(m.text, /\d ?(am|pm)\b/);
 });

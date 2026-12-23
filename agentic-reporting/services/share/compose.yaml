@@ -8,7 +8,7 @@ services:
       - "${BIND:-127.0.0.1}:${INBOX_PORT:-8516}:8025"   # web inbox, private network only
       - "127.0.0.1:${SMTP_PORT:-1025}:1025"      # SMTP in, this machine only
     environment:
-      MP_MAX_MESSAGES: "500"
+      MP_MAX_MESSAGES: "5000"
       MP_SMTP_ALLOWED_RECIPIENTS: '@([a-z0-9-]+\.)*example\.(org|com)$$'
       MP_SMTP_DISABLE_RDNS: "true"
       MP_DISABLE_VERSION_CHECK: "true"

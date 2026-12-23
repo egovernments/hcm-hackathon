@@ -3,7 +3,7 @@
 import { createVerifier, load, SignInError, trusted } from "../../platform/identity/lib/node/index.mjs";
 import * as P from "./policy.mjs";
 import { SETTINGS } from "./config.mjs";
-import { PolicyDown, current, resolveClaims } from "./rules.mjs";
+import { PolicyDown, current, resolveClaims, setupRights } from "./rules.mjs";
 
 const { Refusal } = P;
 export const MODES = ["both", "token", "header"];
@@ -19,6 +19,13 @@ export function toPerson(p, now) {
   // Tenant and sub together: a username can be given to somebody else later.
   return P.withName({ id: `${p.tenant}:${p.sub}`, tenant: p.tenant, username: p.username, role: w.role, area, campaigns: w.campaigns, rows: w.rows, email: p.email ?? null, signedIn: true, rights: { areas: p.areas, campaigns: p.campaigns }, // as Keycloak has them
     label: `${w.label}, ${area === "*" ? w.tenantLabel : P.placeLabel(area)}` }, p.displayName);
+}
+
+/** The same description of a person -> somebody who sets up reports without seeing figures, or null. They have no role here, no area and no sign-in to ask with. */
+function toSetup(p, now) {
+  const w = resolveClaims({ tenant: p.tenant, preferred_username: p.username, realm_access: { roles: p.roles }, areas: p.areas, campaigns: p.campaigns }, now);
+  if (!w.ok || w.version !== "none" || w.rows !== p.dataTenant) return null;
+  const setup = setupRights(w); return setup && { id: `${p.tenant}:${p.sub}`, tenant: p.tenant, role: w.role, area: null, label: `${w.label}, ${w.tenantLabel}`, setup };
 }
 
 /** At most `most` at the same time, answers in order. */
@@ -73,7 +80,16 @@ export function makeSignIn({ mode = SETTINGS.signIn, verify, people, clock = () 
   if (needsToken && !verify) verify = createVerifier({ issuers: trusted(), audience: SETTINGS.audience });
   if (needsToken && !people) people = keycloakPeople();
 
-  async function identify(headers) {
+  async function identify(headers) { const p = await whoAsks(headers); if (!p.token) return p; const me = toPerson(p.p, clock()); remember(me); return P.withToken(me, p.token); }
+  /** The narrow way in for setup.mjs, with a real sign-in only. Everybody it isn't for gets the answer they always got. */
+  async function identifySetup(headers) {
+    if (headers.authorization === undefined) throw new Refusal(401, "SIGN_IN", "Sign in first.");
+    const { p } = await whoAsks(headers), me = toSetup(p, clock()); if (me) { remember(me); return me; }
+    toPerson(p, clock()); throw new Refusal(403, "SETUP_ONLY", "This is only for people who set up reports without seeing figures. You can set yours up in the usual way.");
+  }
+  /** The same person as Keycloak has them now, or null when they may not set anything up any more. Throws when Keycloak can't say. */
+  async function confirmSetup(tenant, id) { const found = await people.one(tenant, id.slice(tenant.length + 1)); const me = found && toSetup(found, clock()); return me ? { ...me, email: found.email } : null; }
+  async function whoAsks(headers) {
     try { current(); } catch (e) { if (e instanceof PolicyDown) throw new Refusal(503, "NO_POLICY", e.message); throw e; }
     if (headers.authorization !== undefined) {
       if (!needsToken) throw new Refusal(401, "SIGN_IN_OFF", "This service is set to demo roles only, so it can't take a sign-in.");
@@ -81,7 +97,7 @@ export function makeSignIn({ mode = SETTINGS.signIn, verify, people, clock = () 
       if (!token) throw new Refusal(401, "NOT_A_TOKEN", "Only Bearer sign-in is accepted.");
       let p;
       try { p = await verify(token); } catch (e) { if (!(e instanceof SignInError)) throw e; log(`sign-in refused: ${e.code}`); throw new Refusal(e.status, e.code, e.message); }
-      const me = toPerson(p, clock()); remember(me); return P.withToken(me, token);
+      return { p, token };
     }
     if (mode === "token") throw new Refusal(401, "SIGN_IN", "Sign in first.");
     return P.identifyDemo(headers);
@@ -113,5 +129,5 @@ export function makeSignIn({ mode = SETTINGS.signIn, verify, people, clock = () 
     let x = null; if (found) try { x = toPerson(found, clock()); remember(x); } catch (e) { if (!(e instanceof Refusal)) throw e; }
     P.setPerson(p.tenant, p.id, x); return x;
   }
-  return { mode, identify, refresh, confirm, demo: mode !== "token", tenants: () => needsToken ? Object.keys(current().data.tenants) : [] };
+  return { mode, identify, identifySetup, confirmSetup, refresh, confirm, demo: mode !== "token", tenants: () => needsToken ? Object.keys(current().data.tenants) : [] };
 }

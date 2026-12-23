@@ -484,6 +484,7 @@ export function makeStore(db, { clock = () => new Date(), link = (id) => id, not
     "template.approve": "approved", "template.request_changes": "asked for changes to", "metric.propose": "proposed the metric", "metric.approve": "approved the metric", "metric.reject": "rejected the metric",
     "chat.save": "asked in the AI chat to save", "chat.template": "asked in the AI chat to make a template", "chat.download": "asked in the AI chat to download", "chat.share": "asked in the AI chat to share", "chat.schedule": "asked in the AI chat to schedule", "bridge.translate": "translated a report between tools:",
     "bridge.draft_from_superset": "started a draft from Superset:", "bridge.file_from_draft": "made a file from the draft", "bridge.draft_from_file": "started a draft from the file", "bridge.publish_to_superset": "published to Superset:",
+    "setup.create": "planned, without seeing figures,", "setup.change": "changed the plan, set up without seeing figures, for", "setup.delete": "removed the plan, set up without seeing figures, for", "setup.run": "planned run, set up without seeing figures, of", "setup.stop": "a plan set up without seeing figures has stopped:",
     "schedule.create": "scheduled", "schedule.change": "changed the schedule of", "schedule.delete": "removed the schedule of", "schedule.test": "test-ran the schedule of", "schedule.run": "scheduled run of",
   };
   function readAudit(p, f = {}) {

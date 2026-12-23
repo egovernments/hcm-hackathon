@@ -136,9 +136,10 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
   }
   const json = (v) => v ? JSON.stringify(v) : null, parse = (v) => v ? JSON.parse(v) : null;
   /** One person's own link. In the simulation it says who is reading; a signed-in person's sign-in says that, and nothing else may. */
-  function linkFor(item, reader, place, version) {
+  function linkFor(item, reader, place, version, campaign) {
     if (reader.outside) return null; // they have no way in
     const q = new URLSearchParams();
+    if (campaign) q.set("campaign", campaign); // a ready report isn't about one campaign by itself
     if (version) q.set("v", version); // the version that was sent, whatever is saved later
     if (place) q.set("place", place.replaceAll("|", "/"));
     if (signIn.demo && reader.tenant === "demo" && !reader.signedIn) q.set("as", reader.id);
@@ -174,8 +175,8 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
   const ABOUT_TARGET = new Set(["target_achievement", "treatment_coverage", "treated", "target", "target_gap", "net_coverage", "nets_distributed", "target_nets", "records", "tasks", "success_rate"]);
   // ---- building one message
   /** Reads the report for this reader: the smaller of both areas, and this reader's rules. */
-  async function prepare(sender, reader, item, { hits, none, condition, version, last } = {}) {
-    const report = titled(reader, store.view(sender, item, { full: true, version }));
+  async function prepare(sender, reader, item, { hits, none, condition, version, last, given } = {}) {
+    const report = titled(reader, given ?? store.view(sender, item, { full: true, version }));
     const reach = P.meet(sender, reader);
     if (reach === undefined) throw new Refusal(422, "NO_SHARED_AREA", "There is no area you both cover.");
     // Two limits apply together: what both roles may see, and the area both cover.
@@ -183,12 +184,14 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
     // "The last 3 days" is worked out now, from the last day with data; otherwise the report has its own dates, or none.
     const span = movingDates(last, report.spec) && spanOf(last, upTo); if (span) report.spec = withRange(report.spec, span, lens.catalogue(), camp0?.id);
     const range = datesOf(report.spec, upTo, camp0), today = localDate(clock(), camp0?.timezone ?? "Africa/Lagos");
-    const came = await reading.arrived(sender, about, camp0, { among, range, only, today });
-    if (came && camp0 && !came.ever && !came.target && reader.id !== sender.id) { // nothing planned and nothing done here, while the campaign does run elsewhere
+    const arrived = await reading.arrived(sender, about, camp0, { among, range, only, today });
+    if (arrived && camp0 && !arrived.ever && !arrived.target && reader.id !== sender.id) { // nothing planned and nothing done here, while the campaign does run elsewhere
       const all = await reading.arrived(sender, sender.area, camp0, { today });
       if (all?.ever || all?.target) throw new Refusal(422, "NO_PART", `${area} has no part in ${camp0.label}.`);
     }
-    const partner = forPartners(reader, report.spec), data = lens.as(reader, { partner }); // the reader's own numbers: what the data service opens to them is the first lock, our own narrowing the second
+    const partner = forPartners(reader, report.spec);
+    // The sender may see hours, a partner only days.
+    const came = partner && arrived?.lastAt ? { ...arrived, lastAt: arrived.lastAt.slice(0, 10) } : arrived, data = lens.as(reader, { partner }); // the reader's own numbers: what the data service opens to them is the first lock, our own narrowing the second
     const scoped = await data.scope(report.spec, { reach, campaigns: campaignsFor(sender, reader), who: [sender, reader] });
     const facts = await M.readFacts(data, scoped, { partner, tenant: sender.tenant });
     const own = facts.length ? [...facts] : null; // the headline comes from the report itself
@@ -398,7 +401,7 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
           const info = { noteOnly: waits || undefined, version: p.report.version, dates: p.dates ?? undefined, figures: p.figures, dataUpTo: p.dataUpTo, area: p.reach, place: p.place ?? undefined, attachment: plan.channel === "email" ? { attached: attachment.ok, name: attachment.name, bytes: attachment.size ?? attachment.bytes?.length, why: attachment.ok && !attachment.but ? undefined : attachment.why, error: attachment.error, files: attachment.list, linkOnly: attachment.linkOnly, away: attachment.away } : undefined };
           if (plan.channel !== "email") { put("simulated", m, info); simulated++; continue; }
           put("sending", m, { ...info, messageId });
-          try { await mailer.send({ to: reader.email, ...m, messageId, attachment: attachment.ok ? attachment : null }); }
+          try { await mailer.send({ to: reader.email, account: reader.signedIn && reader.username ? `${reader.tenant}.${reader.username}` : null, ...m, messageId, attachment: attachment.ok ? attachment : null }); }
           catch (e) { if (e instanceof Refusal || (e.responseCode >= 500 && e.responseCode < 600)) throw e; throw transient(`The test inbox did not take it: ${e.message}`); }
           const inboxId = await mailer.find(messageId).catch(() => null);
           put("sent", m, { ...info, messageId, inboxId }); done++;
@@ -539,9 +542,9 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
   }
   const waitUntil = (rule) => rule.waitUntil ?? (rule.time < WAIT_UNTIL ? WAIT_UNTIL : "23:59");
   const waitText = (rule) => `If there are no records yet for its dates, we try again every hour until ${waitUntil(rule)}. After that, only a short note is sent, and nothing to partners.`;
-  async function cleanWhen(when, item, me, timezone, { draft = false } = {}) { // a draft may name a time that has passed: that is checked when it is switched on
-    P.mustHaveData(me);
-    const spec = store.view(me, item, { full: true }).spec, camp = campaignOf(spec);
+  async function cleanWhen(when, item, me, timezone, { draft = false, spec: given } = {}) { // a draft may name a time that has passed: that is checked when it is switched on
+    if (!given) P.mustHaveData(me);
+    const spec = given ?? store.view(me, item, { full: true }).spec, camp = campaignOf(spec);
     const bad = (code, m) => { throw new Refusal(422, code, m); };
     if (!when || !["daily", "weekly", "monthly", "campaign_days", "end_of_cycle", "condition", "once"].includes(when.type)) bad("WHEN", "Pick when to send: once, daily, weekly, monthly, campaign_days, end_of_cycle or condition.");
     if (!TIME.test(when.time ?? "")) bad("TIME", "Give a time such as 07:00.");
@@ -785,8 +788,10 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
     return db.all("SELECT m.*, i.kind, i.version AS item_version FROM messages m LEFT JOIN items i ON i.id = m.item_id WHERE m.to_key = ? AND m.status IN ('sent','simulated') ORDER BY m.at DESC, m.rowid DESC LIMIT 200", me.id).map((m) => {
       const d = JSON.parse(m.detail);
       return { id: m.id, channel: m.channel, simulated: Boolean(m.simulated), status: m.status, statusLabel: m.channel === "app" ? "In the app" : STATUS[m.status], at: m.at, subject: m.subject, text: m.text, html: m.html, parts: d.parts, size: d.size, attachment: d.attachment ?? null,
-        report: m.item_id ? { id: m.item_id, title: store.titleFor(me, store.row(m.item_id)) } : null, version: m.version, newerVersion: Boolean(m.version && m.item_version > m.version), dates: d.dates ?? null, figures: parse(m.figures), link: m.item_id ? linkFor({ id: m.item_id }, me, parse(m.detail)?.place, m.version) : null, openInTestInbox: d.inboxId ? `${mailer.inbox}/view/${d.inboxId}` : null };
+        report: m.item_id ? { id: m.item_id, title: store.titleFor(me, store.row(m.item_id)) } : null, version: m.version, newerVersion: Boolean(m.version && m.item_version > m.version), dates: d.dates ?? null, figures: parse(m.figures), link: m.item_id ? linkFor({ id: m.item_id }, me, parse(m.detail)?.place, d.campaign ? null : m.version, d.campaign) : null, openInTestInbox: d.inboxId ? `${mailer.inbox}/view/${d.inboxId}` : null };
     });
   }
-  return { forget: reading.forget, tick, execute, preview, prepare, sendNow, createSchedule, changeSchedule, removeSchedule, testSchedule, schedules, runs, checkWhen, inbox, tryAgain, peopleFor, tell, keepFigures, campaigns, campaignsFor, campaignOf, viewRun, localTime };
+  /** For setup.mjs: the same rules for times, files and words. */
+  const tools = { cleanWhen, cleanFormats, attachAll, compose, linkFor, describeRule, whenOf, plainOf, firstRun, waitUntil, LINK_ONLY, notBeforeIf: (yes, rule, tz, camp) => { if (yes) notBefore(rule, nextDay(tz, camp)); } };
+  return { tools, forget: reading.forget, tick, execute, preview, prepare, sendNow, createSchedule, changeSchedule, removeSchedule, testSchedule, schedules, runs, checkWhen, inbox, linkFor, tryAgain, peopleFor, tell, keepFigures, campaigns, campaignsFor, campaignOf, viewRun, localTime };
 }

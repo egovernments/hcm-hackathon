@@ -10,6 +10,10 @@ import { SETTINGS } from "./config.mjs";
 // The compiled file has one "export" for all files but Superset's, so each file asks its own action in the policy as well.
 const FILE_ACTIONS = { pdf: "export_pdf", docx: "export_word", pptx: "export_powerpoint", xlsx: "export_excel", csv: "export_csv", superset: "export_superset", phone: "export_phone", message: "export_message", checklist: "export_checklist" };
 
+/** What somebody may set up without seeing figures. The access owner decides; without their part, or without this action in the policy, nobody may. */
+const asked = await import("../../platform/access/lib/setup.mjs").catch(() => null);
+export const setupRights = (w) => { try { const r = asked?.setupRights(P ?? current(), w); return r?.ok === true && Array.isArray(r.sendTo) && Array.isArray(r.campaigns) ? { sendTo: r.sendTo.filter((x) => x.role !== "partner"), campaigns: r.campaigns } : null; } catch (e) { if (e instanceof PolicyDown) throw e; return null; } };
+
 export class PolicyDown extends Error {}
 const APPLIED = join(ROOT, "compiled/share-rights.json");
 let files = { policy: POLICY_FILE, applied: APPLIED }, P, rights, stamp, cache = new Map();

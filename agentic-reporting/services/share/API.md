@@ -219,3 +219,33 @@ Demo roles, people, places and each campaign's last round are made up. Email goe
 Every figure in a partner version, also in a sentence, an alert or kept with a sent message, is what a partner may see. National and state are asked at `/api/campaign_partner`; there is no other way in when that address says no (`403 NO_PARTNER_FIGURES`). A figure that is kept back reads "Not shown to partners", never 0 and never "No records". One of our own people who receives a partner version sees their own figures, and their file is an internal one.
 
 **What they cover.** Partners' figures have no days, so dates in the report are dropped. `POST /scope` and `GET /reports/:id?scoped=1` (in `scoped`) say so in `covers`: `{ what: "campaign" | "cycle", cycles: ["Cycle 3"], from, to, text: "whole campaign, 2 July to 31 August 2026", instead: { from, to } | null }`. Show `text`, never the report's own dates. `from` and `to` are the campaign's or the cycles' own days, both included, or null where the catalogue has none. `instead` is the range the report asked for. `covers` is null when it isn't a partner version. Emails, SMS, WhatsApp and files say the same, and a title that names certain days isn't shown over such figures.
+
+## The emails somebody got
+
+Only a signed-in person's own. An email counts as theirs when this service sent it to their account and it lies in the mail server with their address as its only recipient. Somebody else's id and an unknown one get the same `404`.
+
+| Call | Gives |
+|---|---|
+| `GET /mail` | `{ unread, emails: [{ id, unread, by, report: { id, title, version, link }, from: { name, address }, subject, at, files }] }`, newest first. `link` is null when the report is no longer shared with them; `files` is a number |
+| `GET /mail/unread` | `{ unread }`, for the header |
+| `GET /mail/:id` | `{ email }` with `text`, `html` and `files: [{ n, name, type, size }]`. Show the `html` only where nothing in it can run |
+| `GET /mail/:id/files/:n` | the file; noted in the activity list |
+| `POST /mail/:id/read` | `{ read: true }` or `{ read: false }` |
+
+With the mail server away: `503 INBOX_AWAY`. Accounts that get no reports: `403`. Copies to real addresses are off; they would need `SHARE_OUTGOING=on` and `state/keys/outgoing.json` with the list of accounts.
+
+## Setting up reports without seeing figures
+
+For the access administrator only, with a real sign-in, and only while the access policy has `setup_without_figures`. They get in nowhere else here (`403 NO_REPORTS`), and nobody else gets in here (`403`). If `GET /setup/options` doesn't answer 200, don't offer it.
+
+| Call | What it does |
+|---|---|
+| `GET /setup/options` | `reports: [{ key, title, answers, for, campaignTypes, parts: [{ title, show, measures }] }]`, `sendTo: [{ role, label }]`, `campaigns`, `formats`, `when`, `conditions: false`. Words from the catalogue; the data service is not asked |
+| `POST /setup/schedules/check` | the body below; gives `plain`, `nextRuns`, `note` |
+| `POST /setup/schedules` | `{ report, campaign, to: ["district"], when, timezone?, formats?, active? }`. `to` takes roles from `sendTo` only. No name, no message, no condition, email only. The first one goes out on the next day at the earliest. `active: false` keeps a draft |
+| `GET /setup/schedules`, `GET /setup/schedules/:id` | their own plans |
+| `PATCH /setup/schedules/:id`, `DELETE /setup/schedules/:id` | change, pause, remove. After a one-time plan has gone out: `409 FINISHED` |
+
+A plan has `status` (`planned`, `under_way`, `done`, `not_run`, `paused`, `ended`) and `lastRun: { plannedFor, status, plain }`. The result shows 45 minutes after the planned time, always, because how long a run took would tell how much there was to send. `done` ("It ran.") says only that: not whether anybody had records, and not whether every mail arrived, because only a reader with records gets one. `not_run` is for what comes before any reader: the service was down, the campaign is over, or whoever set it up may no longer do so. Mails that could not be delivered are in the audit trail as `setup.delivery`, for those who may read everybody's activity. An account with the administrator's own address gets nothing.
+
+Each reader is also the one who asks: at every run their report is worked out with their rights alone, and nothing is worked out for whoever set it up. The link opens the ready report of that name. Before each run Keycloak and the policy are asked whether the administrator may still do this; if not, the plan stops. Partners never get these.

@@ -69,11 +69,11 @@ export const namesOf = (codes) => { const l = codes.map(nameOf); return l.length
 /** Filters for one area, or for several of the same level. */
 const areaOf = (reach, among) => among ? [{ dimension: LEVELS[among[0].split("|").length - 1], op: "in", value: among.map(nameOf) }] : reach === "*" ? [] : reach.split("|").map((value, i) => ({ dimension: LEVELS[i], op: "eq", value }));
 const next = (d) => new Date(Date.parse(`${d}T00:00:00Z`) + 864e5).toISOString().slice(0, 10), before = (d) => new Date(Date.parse(`${d}T00:00:00Z`) - 864e5).toISOString().slice(0, 10);
-/** "31 August 2026, 16:00" */
 /** "2026-08-31T18:00", as the data has it (UTC), on the clock of the campaign's own time zone. A day without a time stays that day. */
 export const onTheClock = (t, zone) => !t || t.length <= 10 ? t : new Intl.DateTimeFormat("sv-SE", { dateStyle: "short", timeStyle: "short", timeZone: zone ?? "Africa/Lagos" }).format(new Date(`${t.slice(0, 16)}Z`)).replace(" ", "T");
-export const niceTime = (t) => !t ? null : `${rangeText({ from: t.slice(0, 10), to: t.slice(0, 10) })}${t.length > 10 ? `, ${t.slice(11, 16)}` : ""}`;
-/** "No records yet for 23 July 2026 from Belepim; last data 22 July 2026, 18:10." */
+/** "31 August 2026, 5 to 6 pm": the hour of the last visit, in the same words as in the files (`words` in export's model.py). The data gives whole hours, so a single clock time would claim too much. */
+export const niceTime = (t) => { if (!t) return null; const day = rangeText({ from: t.slice(0, 10), to: t.slice(0, 10) }); if (t.length <= 10) return day; const h = +t.slice(11, 13), n = (h + 1) % 24, half = (x) => x < 12 ? "am" : "pm", hour = (x) => x % 12 || 12; return `${day}, ${hour(h)}${half(h) === half(n) ? "" : ` ${half(h)}`} to ${hour(n)} ${half(n)}`; };
+/** "No records yet for 23 July 2026 from Belepim; last data 22 July 2026, 6 to 7 pm." */
 export const noRecords = (name, range, lastAt) => `No records yet${range ? ` for ${rangeText(range)}` : ""} from ${name}; ${lastAt ? `last data ${niceTime(lastAt)}` : "nothing has come in before either"}.`;
 
 export function makeReading({ lens, clock = () => new Date(), log = console.log, applyRange }) {
