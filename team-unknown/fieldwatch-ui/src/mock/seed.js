@@ -126,7 +126,7 @@ export function wref(n) {
 // rule's first condition; the mock treats the other conditions as met.
 // Near misses are values that did not fire, so a preview with a lower limit
 // has something to show. R-AREA-01 has no signal (the check was dropped) and
-// stays PAUSED; R-DUP-01 is switched off as RULE_INFO says.
+// stays PAUSED.
 const SME_NOTE = "Starting value from the engine's rules.yaml, still to be agreed with the programme SMEs.";
 const rule = (id, fields) => ({ id, ...RULE_INFO[id], skipWhen: [], reason: SME_NOTE, ...fields });
 const gt = (metric, limit) => ({ metric, op: "GT", limit });
@@ -206,12 +206,12 @@ export const RULES = [
     nearMisses: [18, 15, 12],
   }),
   rule("R-DUP-01", {
-    version: 2,
+    version: 6,
     signal: "child_results",
     params: {},
     when: [gt("repeats", 0)],
-    explanation: "{measured} repeat(s) in one day: records for children who already had one. No repeat is allowed.",
-    innocentReason: "The phone may have saved a record twice, or the family may have moved between two workers.",
+    explanation: "{measured} repeat(s) in one day: children with more than one result in the same cycle. Only one redose is allowed.",
+    innocentReason: "The earlier record may not have been on this worker's phone yet, or the other worker's record may be the wrong one.",
     nearMisses: [],
   }),
 ];

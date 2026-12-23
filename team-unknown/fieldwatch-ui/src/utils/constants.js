@@ -103,7 +103,7 @@ export const RULE_INFO = {
   "R-HOURS-01": { check: "outside_hours", title: "Deliveries at unusual hours", severity: "medium", unit: "deliveries outside 05:00 to 22:00", enabled: true },
   "R-SYNC-01": { check: "late_sync", title: "Records reached the server late, or not at all", severity: "medium", unit: "hours the records were off the server", enabled: true },
   "R-SKIP-01": { check: "coverage_gap", title: "Part of the area may not have been reached", severity: "medium", unit: "% of the expected visits with no record", enabled: true },
-  "R-DUP-01": { check: "duplicate_beneficiary", title: "Same beneficiary recorded more than once", severity: "low", unit: "repeats in one day", enabled: false },
+  "R-DUP-01": { check: "duplicate_beneficiary", title: "Child given the medicine twice in the same round", severity: "low", unit: "repeats in one day", enabled: true },
 };
 /** Filter options when the rules list is not available. */
 export const RULE_OPTIONS = Object.entries(RULE_INFO).map(([ruleId, r]) => ({ ruleId, title: r.title }));
@@ -263,11 +263,19 @@ export const EVIDENCE_LABELS = {
   uncovered_pct: "Share with no recorded visit",
   same_dose_again: "Same dose given again",
   two_strengths_same_day: "Two strengths on the same day",
+  two_strengths_same_cycle: "Two strengths in the same round",
+  other_dose_same_cycle: "Another dose in the same round",
+  other_medicine_same_cycle: "Another medicine in the same round",
+  given_after_not_given: "Given after being refused, absent or not eligible",
+  redose_not_allowed: "Redose that is not allowed",
+  different_result: "Two different results, none of them given",
   given_after_referral: "Given after a referral",
   same_result_twice: "Same result recorded twice",
   not_given_after_given: "Not given after being given",
   repeats_of_own_record: "Repeats of the worker's own record",
   repeats_of_another_worker: "Repeats of another worker's record",
+  other_workers_involved: "Other workers who recorded the same children",
+  other_worker_codes: "Codes of those workers",
   possible_double_registrations: "Possible double registrations",
   beneficiaries_affected: "Beneficiaries affected",
 };
