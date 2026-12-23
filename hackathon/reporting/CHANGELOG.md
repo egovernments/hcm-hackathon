@@ -8,6 +8,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - React project in `frontend/`, set up with the DIGIT UI components, lint, formatting and tests.
 - One API client and hooks for the campaign and the conversation, with tests.
 - Reusable table (50 rows a page), column picker, progress bar, calculation panel and download buttons.
+- Animations for new messages, suggestions, table rows, typing and report generation; off when reduced motion is asked for.
 - New chat screen: campaign summary, suggested questions, preview and report cards, and a fixed question box.
 
 ### Added (data)

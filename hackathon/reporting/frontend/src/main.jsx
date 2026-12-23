@@ -7,6 +7,7 @@ import "@fontsource/roboto/700.css";
 import "@fontsource/roboto-condensed/700.css";
 import "./styles/theme.css";
 import "./styles/app.css";
+import "./styles/animations.css";
 
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
