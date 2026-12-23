@@ -45,8 +45,28 @@ python -m pytest -q                   # engine, API, security and hardening test
 Demo PIN is `niramaya` (override with `DEMO_PIN`; the server logs a warning at start-up while the built-in PIN is in use). Users: `S-1`, `S-2` (supervisors, each sees only their team)
 and `M-1` (campaign manager: all teams, edits rules, controls the replay).
 
-Deploy on the HCM sandbox: `hack-deploy niramaya --port 8080` from this folder (Dockerfile included; state is
-in the container and rebuilt from the seed on every start, which is exactly what the demo needs).
+Deploy on the HCM sandbox: `hack-deploy niramaya --port 8080` from this folder (Dockerfile included).
+
+### Data, restarts and the demo reset
+The application database (flags, audit, dismissals, investigations, rule history, alert outbox, access log) is **application
+history and is never rebuilt on start**. A restart keeps every record; an *empty* database is seeded with the synthetic day once.
+- **Local:** `DB_PATH` defaults to `data/niramaya.db` (git-ignored). To start from a fresh day, stop the server and delete that file,
+  or use the reset below.
+- **Docker:** the image keeps the database at `/data/niramaya.db` on a volume. Use the compose file, which mounts the named volume
+  `niramaya_engine_data`: `DEMO_PIN=... docker compose -f docker-compose.yml up -d --build`. Restarting or recreating the container
+  keeps the data. **Never run `docker compose down -v` or `docker volume rm` for it: that deletes the history.** Any other
+  deployment must mount a persistent directory at the folder of `DB_PATH` (on the organiser sandbox, confirm what `hack-deploy` persists).
+- **Demo reset (destructive, synthetic data only):** the manager's *Reset day* button / `POST /api/replay {"action":"reset"}` wipes
+  every record and reloads the synthetic day. It is **off by default** and works only when `NIRAMAYA_ALLOW_DEMO_RESET` is exactly
+  `1` (anything else, including `true` or a typo, means off) **and** the database carries the synthetic marker written by the seeder.
+  Otherwise the request answers 403 and nothing changes. It never runs at start-up, whatever the setting.
+- A database that already holds records but has no synthetic marker (for example one made by an earlier version) is kept as it is and
+  cannot be reset from the app.
+- **Fail closed on provenance:** a database whose `data_class` is anything other than exactly `synthetic` (for example `real`), or
+  that carries any unexpected metadata, is never seeded, never overwritten and never reset, even if it holds no records; the service
+  refuses to start on it (`ProvenanceError`) and changes nothing.
+- The reset is **all or nothing**: the wipe and the reload are one transaction, so if the reload fails the previous database is left
+  exactly as it was. The first seed of an empty database is all or nothing too.
 
 ## Demo script (about 5 minutes)
 
@@ -65,7 +85,8 @@ in the container and rebuilt from the seed on every start, which is exactly what
 7. **Metrics** tab: median event->flag, median flag->closure, dismissal rate, planted anomalies caught
    (computed by the system), coverage gaps flagged during vs after the shift.
 
-Controls (manager): speed selector, *Reset day* (reseeds everything).
+Controls (manager): speed selector, *Reset day* (reseeds everything; shown only when `NIRAMAYA_ALLOW_DEMO_RESET=1`, see
+"Data, restarts and the demo reset"). Because a restart now keeps the data, the demo is reset with that button, not by restarting.
 
 ## What is implemented
 
@@ -123,8 +144,9 @@ Enforced in code and covered by tests (`tests/test_security.py`, `tests/test_aut
 
 **Not enforced / known limitations:** sign-in is one shared demo PIN for all accounts (a placeholder for DIGIT authentication);
 sessions and the login limiter live in one process's memory; there is **no database-level row security** (team scoping exists only in
-the Python layer); the app serves plain HTTP and needs TLS terminated in front of it; start-up resets the whole database (a demo
-property, incompatible with persistent operation); the Docker image runs as root; the CSP permits inline style attributes; the map
+the Python layer); the app serves plain HTTP and needs TLS terminated in front of it; the engine's own database is still SQLite and
+synthetic (the PostgreSQL port is a later task), and after a restart the replay clock resumes at the last released event and the
+in-memory investigation queue is empty, so a flag that was still waiting for its investigation needs a manual regenerate; the Docker image runs as root; the CSP permits inline style attributes; the map
 loads tiles from OpenStreetMap, which sees the viewer's address and map area. A formal penetration test or dependency audit has **not**
 been performed.
 

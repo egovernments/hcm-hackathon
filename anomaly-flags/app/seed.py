@@ -12,7 +12,7 @@ so records reach the server only at the next sync.
 import random
 
 from . import config as C
-from .db import Db, jd
+from .db import EMPTY, SYNTHETIC, Db, ProvenanceError, jd
 from .geo import haversine_m, offset
 
 DEFAULT_RULES = [
@@ -47,9 +47,25 @@ TEAMS = {
 }
 
 
-def seed(db: Db, rng_seed: int = 42):
+def seed(db: Db, rng_seed: int = 42, wipe: bool = True):
+    """Load the synthetic demo day, ALL OR NOTHING: one transaction, so any failure rolls back to exactly what was there before.
+
+    wipe=False (first start) only adds, and only to a database with no records that is empty or already marked synthetic.
+    wipe=True (the demo reset) first DESTROYS every application record, and only on a database marked synthetic (or empty).
+    Both refuse, with ProvenanceError and no change, on a real, unknown, malformed or inconsistent provenance."""
+    with db.transaction():
+        kind, why = db.provenance()
+        if wipe and kind not in (EMPTY, SYNTHETIC):
+            raise ProvenanceError(f"refusing to wipe: provenance is {kind}" + (f" ({why})" if why else ""))
+        if not wipe and not (kind == EMPTY or (kind == SYNTHETIC and not db.has_data())):
+            raise ProvenanceError(f"refusing to seed: provenance is {kind}" + (f" ({why})" if why else "") + (" and it already holds records" if db.has_data() else ""))
+        if wipe:
+            db.wipe()
+        return _load(db, rng_seed)
+
+
+def _load(db: Db, rng_seed: int):
     rng = random.Random(rng_seed)
-    db.wipe()
     # ---- people: no worker names, codes only (privacy by design) ----
     db.many("INSERT INTO users VALUES(?,?,?,?,?)", [
         ("S-1", "Supervisor A", "supervisor", "+91-90000-00001", "supervisor.a@example.org"),
@@ -231,4 +247,5 @@ def seed(db: Db, rng_seed: int = 42):
     db.many("INSERT INTO events_source(ts,received_ts,worker_id,kind,lat,lon,household_id,beneficiary_id,qty,status,cycle,extra)"
             " VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", ev)
     db.many("INSERT INTO planted VALUES(?,?,?,?,?)", planted)
+    db.init_meta("data_class", "synthetic")     # insert-only: never overwrites an existing marker
     return {"events": len(ev), "planted": len([p for p in planted if not p[4]]), "decoys": len([p for p in planted if p[4]])}

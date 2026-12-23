@@ -1,6 +1,8 @@
 import json
+import logging
 import sqlite3
 import threading
+from contextlib import contextmanager
 from pathlib import Path
 
 SCHEMA = """
@@ -55,12 +57,30 @@ CREATE TABLE IF NOT EXISTS investigations(
 CREATE INDEX IF NOT EXISTS ix_inv_flag ON investigations(flag_id);
 CREATE TABLE IF NOT EXISTS access_log(
   id INTEGER PRIMARY KEY AUTOINCREMENT, ts_wall REAL, actor TEXT, what TEXT, target TEXT);
+-- Provenance of this database. `data_class` = 'synthetic' is written only by the demo seeder; a demo reset is refused on any
+-- database without it, so a database of unknown or real origin can never be wiped by the demo controls.
+CREATE TABLE IF NOT EXISTS app_meta(key TEXT PRIMARY KEY, value TEXT);
 """
 
-TABLES = [
+log = logging.getLogger("anomaly.db")
+
+DATA_TABLES = [
     "users", "teams", "workers", "households", "events_source", "events", "rules", "flags",
     "audit", "dismissals", "outbox", "planted", "config_audit", "access_log", "investigations",
 ]
+TABLES = DATA_TABLES + ["app_meta"]       # what wipe() clears
+
+
+# Provenance of a database, from `provenance()`. Only EMPTY and SYNTHETIC may ever be seeded; only SYNTHETIC may be reset.
+EMPTY = "empty"            # no application rows and no metadata at all
+SYNTHETIC = "synthetic"    # data_class is exactly 'synthetic' (with or without rows)
+UNMARKED = "unmarked"      # application rows but no metadata: made by an earlier version, origin unknown
+FOREIGN = "foreign"        # any other metadata: another data_class, an unexpected key, a NULL or non-text value
+KNOWN_META_KEYS = {"data_class"}
+
+
+class ProvenanceError(Exception):
+    """The database's provenance forbids the operation (seeding or resetting). Nothing was changed."""
 
 
 class Db:
@@ -69,17 +89,79 @@ class Db:
         if path != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         self.lock = threading.RLock()
+        self._tx = False
         self.conn = sqlite3.connect(path, check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA journal_mode=WAL" if path != ":memory:" else "PRAGMA journal_mode=MEMORY")
         self.conn.executescript(SCHEMA)
 
-    def wipe(self):
+    @contextmanager
+    def transaction(self):
+        """Everything inside is ONE transaction: it commits only if the block finishes, and any exception rolls all of it back.
+        The database lock is held throughout, so no other thread sees the intermediate state. A nested use joins the outer one."""
         with self.lock:
+            if self._tx:
+                yield
+                return
+            self._tx = True
+            try:
+                try:
+                    yield
+                    self.conn.commit()          # a failing COMMIT is inside this try, so it is rolled back like any other failure
+                except BaseException:
+                    try:
+                        self.conn.rollback()
+                    except Exception:           # never mask the original error with a rollback error
+                        log.critical("rollback failed after an aborted transaction", exc_info=True)
+                    raise
+            finally:
+                self._tx = False
+
+    def _commit(self):
+        if not self._tx:                  # inside transaction() the commit is deferred to its end
+            self.conn.commit()
+
+    def has_data(self):
+        """True if any application table holds a row. A database is 'empty' only when every one of them is empty."""
+        with self.lock:
+            return any(self.conn.execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone() for t in DATA_TABLES)   # constant table names
+
+    def meta(self, key):
+        r = self.one("SELECT value FROM app_meta WHERE key=?", (key,))
+        return r["value"] if r else None
+
+    def provenance(self):
+        """(kind, detail). Fails closed: anything other than no metadata, or exactly data_class='synthetic', is FOREIGN."""
+        with self.lock:
+            rows = self.conn.execute("SELECT key, value FROM app_meta").fetchall()
+            has = self.has_data()
+        meta = {r["key"]: r["value"] for r in rows}
+        extra = sorted(set(meta) - KNOWN_META_KEYS)
+        if extra:
+            return FOREIGN, "unexpected metadata: " + ", ".join(repr(k)[:40] for k in extra[:5])
+        if "data_class" in meta:
+            v = meta["data_class"]
+            if isinstance(v, str) and v == "synthetic":
+                return SYNTHETIC, ""
+            return FOREIGN, f"data_class is {v!r:.40}, not 'synthetic'"
+        return (UNMARKED, "records but no provenance") if has else (EMPTY, "")
+
+    def init_meta(self, key, value):
+        """Insert-only: writes the key if absent, does nothing if it already has the same value, and REFUSES to change a value."""
+        with self.transaction():                # standalone: commits, or rolls back on refusal (no open transaction left); nested: joins
+            cur = self.conn.execute("INSERT INTO app_meta(key,value) VALUES(?,?) ON CONFLICT(key) DO NOTHING", (key, value))
+            if cur.rowcount == 0 and self.conn.execute("SELECT value FROM app_meta WHERE key=?", (key,)).fetchone()["value"] != value:
+                raise ProvenanceError(f"metadata {key!r} already holds a different value and is not overwritten")
+
+    def wipe(self):
+        """DESTROYS every application record. Only seed(wipe=True), after its provenance check, may call this, and ONLY inside
+        transaction(): called anywhere else it refuses before deleting anything."""
+        with self.lock:
+            if not self._tx:
+                raise RuntimeError("Db.wipe() may only run inside Db.transaction(); nothing was deleted")
             for t in TABLES:
                 self.conn.execute(f"DELETE FROM {t}")
             self.conn.execute("DELETE FROM sqlite_sequence")
-            self.conn.commit()
 
     def all(self, sql, args=()):
         with self.lock:
@@ -93,13 +175,13 @@ class Db:
     def run(self, sql, args=()):
         with self.lock:
             cur = self.conn.execute(sql, args)
-            self.conn.commit()
+            self._commit()
             return cur
 
     def many(self, sql, rows):
         with self.lock:
             self.conn.executemany(sql, rows)
-            self.conn.commit()
+            self._commit()
 
 
 def jd(o):

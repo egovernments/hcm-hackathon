@@ -26,7 +26,18 @@ SHIFT_START, SHIFT_END = ist(8), ist(16, 30)  # rostered field shift
 CAMPAIGN_ID = "SMC-2026-C1"
 CAMPAIGN_NAME = "SMC 2026 - Cycle 1 (synthetic)"
 
+def strict_flag(raw) -> bool:
+    """True only for the exact text "1". Unset, empty, "true", "yes", " 1", "0" and any typo are all False, so a missing or
+    malformed value can never switch on something destructive."""
+    return raw == "1"
+
+
+# The application database (SQLite). It holds flags, audit, dismissals, investigations and rule history: it is application
+# history, never rebuilt on start. Locally this is ./data/niramaya.db; the container image sets /data/niramaya.db on a volume.
 DB_PATH = os.environ.get("DB_PATH", "data/niramaya.db")
+# Permission for the manager's deliberate "Reset day" on a database that was seeded with SYNTHETIC demo data. Off unless the
+# environment says exactly "1". It is never used at start-up: a restart does not reset, whatever this is set to.
+ALLOW_DEMO_RESET = strict_flag(os.environ.get("NIRAMAYA_ALLOW_DEMO_RESET"))
 DEMO_PIN = os.environ.get("DEMO_PIN", "niramaya")  # demo login only; set your own
 DEMO_PIN_IS_DEFAULT = "DEMO_PIN" not in os.environ  # one shared PIN for every account: fine for a local demo, not for anything else
 # Off by default: the sign-in page then asks for a user ID instead of listing every account to anonymous visitors.

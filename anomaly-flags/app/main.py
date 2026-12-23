@@ -16,7 +16,7 @@ from .db import Db, jd, jl
 from .geo import haversine_m
 from .investigation_service import (InvestigationBusy, InvestigationCooldown, InvestigationDisabled,
                                     InvestigationService)
-from .replay import Replay
+from .replay import Replay, ResetRefused
 from .seed import DEFAULT_RULES, seed
 
 log = logging.getLogger("niramaya.app")
@@ -34,7 +34,7 @@ def warn_insecure_defaults():
 @asynccontextmanager
 async def lifespan(_app):
     warn_insecure_defaults()
-    replay.reset()
+    replay.prepare()               # seeds an EMPTY database once; otherwise keeps every record. Never resets.
     replay.start()
     investigations.start()
     yield
@@ -178,7 +178,7 @@ def state(u=Depends(current_user)):
         counts[f["status"]] = counts.get(f["status"], 0) + 1
     return {"user": {k: u[k] for k in ("id", "name", "role")}, "campaign": C.CAMPAIGN_NAME, "sim_now": now,
             "sim_start": C.SIM_START, "sim_end": C.SIM_END, "shift": [C.SHIFT_START, C.SHIFT_END],
-            "speed": replay.speed, "finished": now >= C.SIM_END, "workers": workers, "flags": flags, "counts": counts,
+            "speed": replay.speed, "finished": now >= C.SIM_END, "demo_reset": C.ALLOW_DEMO_RESET, "workers": workers, "flags": flags, "counts": counts,
             "events_received": db.one(f"SELECT COUNT(*) n FROM events WHERE worker_id IN "
                                       f"(SELECT id FROM workers WHERE team_id IN ({ph}))", teams)["n"]}
 
@@ -360,7 +360,11 @@ def replay_ctl(body: Ctl, u=Depends(current_user)):
     sp = body.speed
     ok_speed = sp is not None and math.isfinite(sp) and 0 <= sp <= 3000
     if body.action == "reset" and (sp is None or ok_speed):
-        replay.reset(sp)
+        try:
+            replay.reset(sp)
+        except ResetRefused as e:
+            raise HTTPException(403, str(e))
+        log.warning("DEMO RESET: all application records were replaced by the synthetic day (requested by %s)", u["id"])
     elif body.action == "speed" and ok_speed:
         replay.set_speed(sp)
     elif body.action == "jump" and sp is not None and math.isfinite(sp) and 0 <= sp < 24:  # jump = advance the clock to a sim hour

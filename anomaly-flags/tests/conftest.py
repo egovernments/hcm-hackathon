@@ -2,3 +2,6 @@ import os
 
 # Must be set before `app.config` is imported anywhere, so tests never create or touch a file database.
 os.environ["DB_PATH"] = ":memory:"
+# The existing tests rebuild the synthetic day by calling Replay.reset() on throwaway in-memory databases, which now needs the
+# demo-reset permission. Tests of the refusal itself switch it off explicitly (tests/test_startup_safety.py).
+os.environ["NIRAMAYA_ALLOW_DEMO_RESET"] = "1"

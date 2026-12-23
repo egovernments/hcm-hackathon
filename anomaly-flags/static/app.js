@@ -118,7 +118,7 @@ function drawClock() {
   $("#simmeta").textContent = S.finished ? "day complete" : `${S.speed ? "replay " + S.speed + "x" : "paused"} - ${S.events_received} events`;
   $("#simbar").style.width = Math.max(0, Math.min(100, ((S.sim_now - S.sim_start) / (S.sim_end - S.sim_start)) * 100)) + "%";
   $("#whoami").textContent = `${S.user.name} (${S.user.role})`;
-  $("#ctl").hidden = S.user.role !== "manager"; if (document.activeElement !== $("#speed")) $("#speed").value = String(S.speed);
+  $("#ctl").hidden = S.user.role !== "manager"; $("#reset").hidden = !S.demo_reset; if (document.activeElement !== $("#speed")) $("#speed").value = String(S.speed);
   $("#campaign").textContent = S.campaign;
 }
 
