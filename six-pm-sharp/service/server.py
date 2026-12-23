@@ -205,6 +205,8 @@ def make_handler(settings: Settings, rules: dict, days: Days = None, sessions: S
                 return self._types(method, path.rstrip("/")[len(TYPES):].lstrip("/"))
             if days is not None and (method, path.rstrip("/")) == ("GET", "/api/campaign/summary"):
                 return days.campaign()
+            if days is not None and (method, path.rstrip("/")) == ("GET", "/api/plan"):
+                return days.plan()
             if days is not None and path.rstrip("/") == "/api/campaign/extension":
                 if method == "POST":
                     body = self._body()
@@ -297,6 +299,24 @@ def build(settings: Settings) -> ThreadingHTTPServer:
                      campaign=dict(key=c["campaign_id"], name=c.get("campaign_name", c["campaign_id"]),
                                    type=(settings.campaign_type if main else "") or c.get("project_type", "")),
                      hour_facts_for=lambda day, hour: layer.day_facts(day, as_of_hour=hour), types=types)
+            held = {}
+
+            def plan_info():
+                """Teams, people and the stock issued to each team before Day 1. Read once: it does not change."""
+                if not held:
+                    try:
+                        rows = run(f"SELECT referenceid, sum(quantity) FROM {c['tenant']}.stock "  # noqa: S608 - the schema name is checked when the file is loaded
+                                   "WHERE referenceid = ANY(:ids) AND dateofentry < :cut GROUP BY 1",
+                                   dict(ids=sorted(layer.by_project), cut=read._ms(layer.dates[min(layer.dates)])))
+                        stock = {str(r[0]): int(r[1] or 0) for r in rows}
+                    except Exception:  # noqa: BLE001 - the plan is still shown, with stock marked as not read
+                        stock = None
+                    held.update(name=c.get("campaign_name", c["campaign_id"]), source="postgres", capacity=layer.capacity, days=c["days"], teams=[
+                        dict(id=t["id"], name=t["name"], target=t["target"], people=t.get("staff", 0),
+                             stock_before=None if stock is None else stock.get(t["project_id"], 0)) for t in c["teams"]])
+                return held
+
+            d.plan_for = plan_info
             info = dict(state=c.get("state_name", c["tenant"]), area=c["supervisor"].get("boundary_code", ""), teams=len(c["teams"]),
                         first_day=c["days"][0]["date"], last_day=c["days"][-1]["date"], checked=bool(main or c.get("hand_checked")))
             return d, info
@@ -309,7 +329,7 @@ def build(settings: Settings) -> ThreadingHTTPServer:
     elif settings.data_source == "clickhouse":
         reader = Reader(settings)
         days = Days(shared, rules, facts_for=reader.day_facts, today=reader.today, known_days=reader.days,
-                    live_for=None, allow_reset=settings.demo_reset,
+                    live_for=None, allow_reset=settings.demo_reset, plan_for=None,
                     campaign=dict(key=settings.campaign_number, name=settings.campaign_number, type=settings.campaign_type), hour_facts_for=None, types=types)
         campaigns.add(MAIN, days, state=settings.tenant, area=settings.supervisor_node, teams=None, first_day=None, last_day=None, checked=False)
     else:

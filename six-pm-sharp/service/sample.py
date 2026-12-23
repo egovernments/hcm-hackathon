@@ -52,3 +52,10 @@ def day_facts(day: int, include_late: bool = False) -> dict:
             if t["sync"] == "late":
                 t["done"], t["sync"] = t.pop("late_done"), "ok"
     return facts
+
+
+def plan_info() -> dict:
+    """The sample campaign before Day 1. Made up: one team has no people yet, one is short of people, two are short of stock."""
+    people, stock = dict(T1=5, T2=5, T3=5, T4=4, T5=5, T6=0), dict(T1=400, T2=400, T3=200, T4=400, T5=0, T6=400)
+    teams = [dict(id=t["id"], name=t["name"], target=t["planned"] * 5, people=people[t["id"]], stock_before=stock[t["id"]]) for t in _DAYS[1]["teams"]]
+    return dict(name="Sample campaign", source="sample", capacity=460, days=[dict(day=d, date=None) for d in range(1, 6)], teams=teams)

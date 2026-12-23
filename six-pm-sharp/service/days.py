@@ -5,7 +5,7 @@ from . import evaluate as evaluate_mod
 from . import hourly as hourly_mod
 from . import live as live_mod
 from . import plan as plan_mod
-from . import ruleset, sample
+from . import planning, ruleset, sample
 
 UPWARD = dict(district_supervisor="District supervisor", campaign_manager="Campaign manager")
 MAX_EXTRA_DAYS = 14  # the most days one campaign can be extended by (assumed)
@@ -21,12 +21,13 @@ class Refused(Exception):
 
 class Days:
     def __init__(self, store, rules, facts_for=sample.day_facts, today=sample.TODAY, known_days=sample.days, live_for=live_mod.sample_live, allow_reset=False,
-                 campaign=None, hour_facts_for=hourly_mod.sample_hour_facts, types=None):
+                 campaign=None, hour_facts_for=hourly_mod.sample_hour_facts, types=None, plan_for=sample.plan_info):
         self.store, self.rules, self.facts_for, self.today, self.known_days = store, rules, facts_for, today, known_days
         self.live_for, self.allow_reset = live_for, allow_reset
         # key: which campaign the rule settings belong to. type: which prepared rule set it gets.
         self.campaign_of = campaign or dict(key="sample-smc", name="Sample campaign", type="SMC")
         self.hour_facts_for = hour_facts_for
+        self.plan_for = plan_for  # the campaign as planned before Day 1: teams, people, stock issued. None when the source has none.
         self.types = types  # the administrator's rule sets by campaign type (typesets.TypeSets), when the service keeps them
 
     # the rules of this campaign
@@ -64,6 +65,14 @@ class Days:
             raise Refused("This rule is not part of the set for this campaign type.", 400)
         self.store.reset_rule_settings(self.campaign_of["key"], rule_id)
         return self.rules_config()
+
+    # the plan before Day 1
+    def plan(self):
+        """How the campaign is meant to go, what is not ready before Day 1, and a plan for a day that allows for it."""
+        if self.plan_for is None:
+            raise Refused("The plan before Day 1 is not available on this data source.", 404)
+        info = dict(self.plan_for(), type=self.campaign_of["type"])
+        return dict(planning.build(info), today=self.today, days_known=list(self.known_days()))
 
     # the hourly check
     def check(self, day, hour=None):
