@@ -2,7 +2,7 @@
 
 A campaign of our own for testing: six teams, five days, made-up figures. The tester decides what goes wrong and moves the campaign forward one day at a time. Nothing is read from HCM and nothing is written to it.
 
-Switch it on with `PRACTICE_CAMPAIGN=1`. The page is `/practice.html`; the campaign is also in the campaigns list.
+It is a testing tool, off by default and not part of what a supervisor sees. Switch it on with `PRACTICE_CAMPAIGN=1`. The page is then `/practice.html` (no navigation entry points to it), and the campaign is in the campaigns list.
 
 ## How to use it
 

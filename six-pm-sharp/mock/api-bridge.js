@@ -474,6 +474,7 @@
       await askSignIn();
     }
     showWho();
+    if (window.spsRole) window.spsRole(session);
     if (session && session.role === 'viewer') document.querySelectorAll('a[href^="campaigns.html"]').forEach((a) => { a.style.display = 'none'; });
     planTab();
     real = health.data_source !== 'sample' || CAMP === 'practice'; // the practice campaign has its own days, so it is always read from the service

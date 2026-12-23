@@ -8,7 +8,7 @@
   const here = location.pathname.slice(dir.length) || 'index.html';
   const withCamp = (page) => page + '?embed=1' + (camp ? '&c=' + camp : '');
   const items = [['index.html', 'Supervisor screen', withCamp('./')], ['plan.html', 'Campaign plan', withCamp('plan.html')], ['campaigns.html', 'Campaigns', 'campaigns.html?embed=1'],
-    ['rule-sets.html', 'Rule sets by campaign type', 'rule-sets.html?embed=1'], ['rules.html', 'Rules for this campaign', withCamp('rules.html')], ['practice.html', 'Practice campaign', 'practice.html?embed=1']];
+    ['rule-sets.html', 'Rule sets by campaign type', 'rule-sets.html?embed=1'], ['rules.html', 'Rules for this campaign', withCamp('rules.html')]];
   document.addEventListener('DOMContentLoaded', () => {
     const nav = document.createElement('nav');
     nav.id = 'sps-nav';
@@ -25,9 +25,11 @@
     }
     document.body.prepend(nav);
     // The one who only sees the confirmed plan (the health facility supervisor) gets their own campaign, not the other pages.
-    fetch(dir + 'api/session').then((r) => r.json()).then((who) => {
-      if (who.role === 'viewer' && !(who.roles || []).includes('SYSTEM_ADMINISTRATOR')) nav.querySelectorAll('a').forEach((a) => { if (['campaigns.html', 'rule-sets.html', 'practice.html'].includes(a.dataset.page)) a.remove(); });
-    }).catch(() => {});
+    // In the console the sign-in happens after the page has loaded, so the supervisor screen calls this again once it knows who is signed in.
+    window.spsRole = (who) => {
+      if (who && who.role === 'viewer' && !(who.roles || []).includes('SYSTEM_ADMINISTRATOR')) nav.querySelectorAll('a').forEach((a) => { if (['campaigns.html', 'rule-sets.html'].includes(a.dataset.page)) a.remove(); });
+    };
+    fetch(dir + 'api/session').then((r) => r.json()).then(window.spsRole).catch(() => {});
   });
   // any other link to one of these pages stays framed too
   document.addEventListener('click', (e) => {
