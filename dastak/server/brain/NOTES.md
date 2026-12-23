@@ -115,7 +115,7 @@ a phone. See `docs/reports/2026-12-23-brain-fixes.md`.
   5.6 cannot run without thinking. See `docs/reports/2026-12-23-speed.md`.
 - A two-engine verify mode (fast Haiku 5.5 answer first, Sonnet 5.6 check at
   confirm) was tried and failed the eval gate: the fast engine scored 11/13.
-  It is not in this code. It is parked on branch `dastak-two-engine`, issue
+  It is not in this code. It is parked as commit 1cd1f30 on `dastak-speed`, issue
   #176, which lists what must be fixed before it is used.
 - The household-level `HcmOutcome` has no `absent`: an absent-only visit
   summarises as `closed` and the hcm layer writes Unable to Deliver: absent
