@@ -27,9 +27,9 @@ from writer.improve import NotSent, may_send, offer
 from writer.layout import compile_pdf, finished
 from writer.look import look
 from writer.outline import outline, status
-from writer.person import Unknown, demo, person_of
+from writer.person import ROLES, Unknown, demo, person_of
 from writer.provider import Ledger, ModelProblem, Recorded
-from writer.run import NotAllowed, from_dashboard, make
+from writer.run import APPROVE, NotAllowed, from_dashboard, make
 from writer.types import Brief
 from writer.word import document
 from writer.words import fill
@@ -987,6 +987,27 @@ class Access(unittest.TestCase):
         access.tidy(date(2030, 2, 1))
         self.assertEqual(sorted(p.stem for p in access.DIR.glob("2030*")), ["2030-01-02", "2030-02-01"])
         [p.unlink() for p in access.DIR.glob("2030*")]
+
+
+class Policy(unittest.TestCase):
+    """The writer has its own lists of roles. They must say what platform/access/policy.yaml says."""
+    TEXT = (ROOT.parent / "access/policy.yaml").read_text()
+
+    def part(self, name):
+        """One block at the left edge of the file, such as "roles:". This Python has no YAML reader."""
+        return re.search(rf"^{name}:.*\n((?:(?:[ #].*)?\n)+)", self.TEXT, re.M)[1]
+
+    def who(self, action):
+        return set(re.search(rf"^  {action}:\n(?:    .*\n)*?    who: \[(.*?)\]", self.part("actions"), re.M)[1].split(", "))
+
+    def test_who_approves(self):
+        # the district joins when open question 1 is answered with yes
+        asked = re.search(r"^  district_may_send_to_partners:\n(?:    .*\n)*?    now: (\w+)", self.part("open_questions"), re.M)[1]
+        self.assertEqual(APPROVE, {"partner": self.who("share_with_partners") | ({"district"} if asked == "true" else set()), "internal": self.who("share_by_message")})
+
+    def test_the_roles_that_see_figures(self):
+        found = dict(re.findall(r"^  (\w+):\n(?:    .*\n)*?    version: (\w+)", self.part("roles"), re.M))
+        self.assertEqual(set(ROLES), {r for r, version in found.items() if version != "none"})
 
 
 class Who(unittest.TestCase):

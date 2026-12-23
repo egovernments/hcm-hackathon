@@ -25,9 +25,8 @@ ROOT = Path(__file__).resolve().parent.parent
 RUNS = Path(os.environ.get("WRITER_RUNS", ROOT / "runs"))
 KEEP = int(os.environ.get("WRITER_KEEP", "0"))       # 0: nothing is ever deleted. Only the evaluation, in its own folders, sets a number
 STEPS = ("gather", "find", "outline", "write", "check", "lay out")
-# From platform/access/policy.yaml: share_with_partners, and share_by_message for our own people. The role is simulated here.
+# From platform/access/policy.yaml: share_with_partners, and share_by_message for our own people. A test compares them. The role is simulated here.
 APPROVE = {"partner": {"national", "state"}, "internal": {"national", "state", "district", "analyst"}}
-ROLES = {"national", "state", "district", "supervisor", "partner", "analyst"}
 
 
 class NotAllowed(Exception):
