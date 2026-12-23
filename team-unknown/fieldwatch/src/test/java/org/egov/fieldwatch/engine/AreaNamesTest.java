@@ -58,20 +58,16 @@ class AreaNamesTest {
         admin.sql("INSERT INTO " + table + " VALUES " + """
                     ('fr_IN', 'd1', 'Nord', 'aa', 'hcm-boundary-admin'), ('en_IN', 'd1', ' North ', 'aa', 'hcm-boundary-admin'),
                     ('fr_IN', 'v/1', 'Colline', 'aa', 'hcm-boundary-admin'), ('en_IN', 'b1', 'Not an area', 'aa', 'hcm-common'),
-                    ('en_IN', 'v2', 'Of another state', 'bb', 'hcm-boundary-admin'),
-                    ('fr_IN', 'TENANT_TENANTS_AA', 'Etat', 'aa', 'rainmaker-common'), ('en_IN', 'TENANT_TENANTS_AA', ' Made-up State ', 'aa', 'rainmaker-common'),
-                    ('en_IN', 'TENANT_TENANTS_BB', 'Another state', 'aa', 'rainmaker-common')""").update();
+                    ('en_IN', 'v2', 'Of another state', 'bb', 'hcm-boundary-admin')""").update();
     }
 
     @Test
-    void takesTheSetLanguageFirstAndOnlyTheAreasAndTheNameOfThisState() {
+    void takesTheSetLanguageFirstAndOnlyAreaTextsOfThisState() {
         texts("aa.message");
         assertThat(names.of("d1/")).isNull(); // not loaded yet
-        assertThat(names.ofTenant()).isNull();
         assertThat(names.isSettled()).isFalse();
         names.load();
         assertThat(names.isSettled()).isTrue();
-        assertThat(names.ofTenant()).isEqualTo("Made-up State");
         assertThat(names.of("d1/")).isEqualTo("North");
         assertThat(names.of("d1/b1/v-1/")).isEqualTo("Colline"); // a slash inside a code is a dash in a path
         assertThat(names.of("d1/b1/")).isNull();
@@ -91,7 +87,6 @@ class AreaNamesTest {
     void withoutThatTableThereAreNoNamesAndTheChecksKeepReading() {
         names.load();
         assertThat(names.of("d1/")).isNull();
-        assertThat(names.ofTenant()).isNull();
         assertThat(hcm.query("SELECT 1 AS one", (rs, n) -> rs.getInt("one"))).containsExactly(1); // a failed read would make this one rest
     }
 }

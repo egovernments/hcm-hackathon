@@ -49,26 +49,26 @@ public class SummarySender {
     private final FlagScope scope;
     private final Assignments assignments;
     private final AreaNames names;
+    private final SummaryTemplate template;
     private final EmailChannel email;
     private final SummaryProperties settings;
     private final List<Duration> retry;
     private final int emailsPerRun;
-    private final String dashboard;
     private final ZoneId zone;
     private final String tenant;
     private final String campaign;
 
-    SummarySender(JdbcClient db, FlagScope scope, Assignments assignments, AreaNames names, EmailChannel email, SummaryProperties settings,
-                  AlertProperties alerts, FieldWatchProperties properties) {
+    SummarySender(JdbcClient db, FlagScope scope, Assignments assignments, AreaNames names, SummaryTemplate template, EmailChannel email,
+                  SummaryProperties settings, AlertProperties alerts, FieldWatchProperties properties) {
         this.db = db;
         this.scope = scope;
         this.assignments = assignments;
         this.names = names;
+        this.template = template;
         this.email = email;
         this.settings = settings;
         this.retry = List.copyOf(alerts.retry());
         this.emailsPerRun = alerts.emailsPerRun();
-        this.dashboard = alerts.dashboardUrl().replaceAll("/+$", "");
         this.zone = properties.timezone();
         this.tenant = properties.tenant();
         this.campaign = Objects.toString(properties.campaign(), "");
@@ -91,7 +91,7 @@ public class SummarySender {
                 continue;
             }
             try {
-                email.sendHtml(person.email(), mail.subject(zone), mail.body(zone, dashboard, signature()));
+                email.sendHtml(person.email(), template.subject(mail), template.html(mail));
             } catch (KafkaException e) {
                 if (person.attempts() >= retry.size()) finish(person, slot, "FAILED", null);
                 log.warn("Summary email was not handed over: {}", e.getClass().getSimpleName());
@@ -157,11 +157,7 @@ public class SummarySender {
         List<SummaryMail.Kind> kinds = scope.query(KINDS, viewer).params(period).param("most", settings.rules())
                 .query((rs, n) -> new SummaryMail.Kind(rs.getString("title"), rs.getLong("flags"))).list();
         List<String> areas = viewer.areas().stream().map(path -> Objects.requireNonNullElse(names.of(path), path)).toList();
-        return new SummaryMail(slot, person.since(), areas, counts, kinds);
-    }
-
-    private String signature() {
-        return settings.signature().isEmpty() ? Objects.requireNonNullElse(names.ofTenant(), "FieldWatch") : settings.signature();
+        return new SummaryMail(slot, person.since(), areas, viewer.hasSupervisorsBelow(), counts, kinds);
     }
 
     private static OffsetDateTime utc(Instant time) {

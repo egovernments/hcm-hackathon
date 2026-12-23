@@ -41,7 +41,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.web.util.HtmlUtils;
 
 /** The summaries at 07:00 and 19:00 in India. All flags and people are made up. */
-@SpringBootTest(properties = "fieldwatch.summary.signature=Made-up State & UAT")
+@SpringBootTest
 class SummaryMailTest {
     private static final Instant EVENING = india("2026-01-15T19:00"), MORNING = india("2026-01-16T07:00");
 
@@ -77,8 +77,8 @@ class SummaryMailTest {
     private String bodyFor(String to, String subject) {
         ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
         verify(email).sendHtml(eq(to), eq(subject), body.capture());
-        assertThat(body.getValue()).startsWith("<p>Dear Supervisor,</p>").endsWith("<p>- Made-up State &amp; UAT</p>").doesNotContain("null");
-        return HtmlUtils.htmlUnescape(body.getValue().replaceAll("</?(b|a|p)[^>]*>", "").replaceAll("\\s+", " "));
+        assertThat(body.getValue()).startsWith("<!DOCTYPE html>").contains("Dear Supervisor,", "FieldWatch Team").doesNotContain("null", "{{");
+        return HtmlUtils.htmlUnescape(body.getValue().replaceAll("(?s)<head>.*</head>|<[^>]+>", " ")).replaceAll("[\\s\u00a0]+", " ");
     }
 
     @Test
@@ -90,12 +90,13 @@ class SummaryMailTest {
         assertThat(sender.send(EVENING, EVENING)).isEqualTo(2);
         String title = rules.rules().stream().filter(r -> r.severity().equals("high")).findFirst().orElseThrow().title();
         assertThat(bodyFor("s@example.org", "FieldWatch - Evening summary, 15 Jan: 2 new, 2 open"))
-                .contains("You have 2 open flags in d1/b1/ waiting for your review.", title + " (1)",
-                        "Since 15 Jan, 07:00: 2 new (High 1, Medium 1, Low 0) and 0 handled.",
-                        "Please check first: 1 past the deadline, 1 due before the next summary.", "not proof of wrongdoing", "Please log in to http")
-                .doesNotContain("W-1", "a1", "b2", "escalated");
+                .contains("Evening summary Thursday, 15 January 2026", "2 flags in d1/b1/ are waiting for your review.", title + " 1 ",
+                        "Waiting for your review 2 New since 15 Jan, 07:00 2 High 1, Medium 1 Handled since then 0 ",
+                        "Please check first Past the deadline 1 Due before the next summary 1 ", "not proof of wrongdoing", "Open your flags")
+                .doesNotContain("W-1", "a1", "b2", "Moved up", "below you");
         assertThat(bodyFor("d@example.org", "FieldWatch - Evening summary, 15 Jan: 3 new, 3 open"))
-                .contains("No flag in d1/ is waiting for your review. 3 open flags are still with the supervisors below you.").doesNotContain("W-", "Please check first");
+                .contains("Nothing is waiting for your review. The supervisors below you have 3 open flags in d1/.", "With the supervisors below you 3 ")
+                .doesNotContain("W-", "Please check first");
         assertThat(sender.send(EVENING.plusSeconds(5), EVENING.plusSeconds(5))).isZero();
     }
 
@@ -107,7 +108,7 @@ class SummaryMailTest {
         raise("low", "W-3", "d1/b1/a1/", "2026-01-15T22:00");
         clearInvocations(email);
         assertThat(sender.send(MORNING, MORNING)).isEqualTo(2);
-        assertThat(bodyFor("s@example.org", "FieldWatch - Morning summary, 16 Jan: 1 new, 3 open")).contains("Since 15 Jan, 19:10: 1 new ");
+        assertThat(bodyFor("s@example.org", "FieldWatch - Morning summary, 16 Jan: 1 new, 3 open")).contains("New since 15 Jan, 19:10 1 Low 1 ");
     }
 
     @Test
@@ -116,12 +117,12 @@ class SummaryMailTest {
         finish("W-1", "DISMISSED", "2026-01-15T10:00");
         finish("W-2", "CLOSED", "2026-01-15T11:00");
         sender.send(EVENING, EVENING);
-        assertThat(bodyFor("s@example.org", "FieldWatch - Evening summary, 15 Jan: 3 new, 1 open")).contains("2 handled (Closed 1, Dismissed 1).");
+        assertThat(bodyFor("s@example.org", "FieldWatch - Evening summary, 15 Jan: 3 new, 1 open")).contains("Handled since then 2 Closed 1, Dismissed 1 ");
         finish("W-3", "DISMISSED", "2026-01-15T20:00");
         clearInvocations(email);
         sender.send(MORNING, MORNING); // nothing is new or open, but the last flag was handled
         assertThat(bodyFor("s@example.org", "FieldWatch - Morning summary, 16 Jan: 0 new, 0 open"))
-                .contains("0 new and 1 handled (Closed 0, Dismissed 1).").doesNotContain("Please check first");
+                .contains("Every flag in d1/b1/ has been handled.", "Handled since then 1 Dismissed 1 ").doesNotContain("Please check first", "Most new flags");
     }
 
     private void finish(String worker, String status, String time) {
@@ -142,7 +143,7 @@ class SummaryMailTest {
         assertThat(db.sql(waiting).query(String.class).list()).containsExactly("high s@example.org", "medium s@example.org", "medium d@example.org");
         sender.send(EVENING, EVENING);
         assertThat(bodyFor("d@example.org", "FieldWatch - Evening summary, 15 Jan: 3 new, 3 open")).contains(
-                "You have 1 open flag in d1/ waiting for your review. 2 open flags are still with the supervisors below you.", "1 escalated");
+                "1 flag in d1/ is waiting for your review.", "With the supervisors below you 2 ", "Moved up to you, not handled in time 1 ");
     }
 
     @Test
@@ -201,7 +202,7 @@ class SummaryMailTest {
         sender.send(MORNING, MORNING); // a later day was played first in the same database
         raise("medium", "W-1", "d1/b1/a1/", "2026-01-15T12:00");
         assertThat(sender.send(EVENING, EVENING)).isEqualTo(2);
-        assertThat(bodyFor("s@example.org", "FieldWatch - Evening summary, 15 Jan: 1 new, 1 open")).contains("Since 15 Jan, 07:00: 1 new ");
+        assertThat(bodyFor("s@example.org", "FieldWatch - Evening summary, 15 Jan: 1 new, 1 open")).contains("New since 15 Jan, 07:00 1 ");
     }
 
     @Test

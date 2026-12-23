@@ -294,7 +294,10 @@ many are open. Flags waiting for the reader's own review are counted apart from 
 summary or escalated are named first. It has counts, rule titles and the reader's own areas only, never a worker. It is sent as HTML through `egov-notification-mail`, in English only.
 
 - Low flags are only in the summary. High and medium flags keep an email of their own, because they move up when nobody opens them, and their supervisor must hear of them first.
-- The email is signed with the name HCM's own screens show for the tenant (`TENANT_TENANTS_...` in its translated texts). `FIELDWATCH_SUMMARY_SIGNATURE` replaces it.
+- It has the look of HCM's campaign emails (`project-factory`). The banner, headings, colours, logos, help address, signature and footer are the settings `fieldwatch.mail.*` in
+  `application.properties`, or environment variables such as `FIELDWATCH_MAIL_BANNER_TITLE`. `EMAIL_NOTIFICATION_ID` and `EGOV_LOGO_LINK` are read as in `project-factory`.
+  An empty logo or help address is left out.
+- The layout is `templates/summary-mail.mustache`, which escapes every value. `SPRING_MUSTACHE_PREFIX=file:/some/folder/` takes it from another place.
 - Set the times with `FIELDWATCH_SUMMARY_TIMES=07:00,19:00`. `FIELDWATCH_SUMMARY_ENABLED=false`, or no time at all, switches it off. Low flags then go out grouped at the end of the day.
 - Someone with nothing new, open or handled gets no email.
 - An engine takes a summary in the table `summary_mail` before it sends it, so a restart or two engines at once do not send it twice. If an engine stops halfway, the

@@ -5,7 +5,6 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.egov.fieldwatch.config.FieldWatchProperties;
@@ -15,7 +14,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * Names for the area codes of the campaign and for the tenant, as HCM's own screens show them. HCM keeps them with its other translated texts.
+ * Names for the area codes of the campaign, as the HCM app shows them. HCM keeps them with its other translated texts.
  * Only for reading: no check uses a name, and without names everything still works with codes.
  */
 @Slf4j
@@ -26,8 +25,8 @@ public class AreaNames {
             "SELECT coalesce(has_table_privilege(to_regclass('%s')::oid, 'SELECT'), false) AS readable";
     private static final String NAMES = """
             SELECT DISTINCT ON (code) code, message FROM %s
-            WHERE tenantid = split_part(:tenant, '.', 1) AND btrim(message) <> ''
-                AND (module LIKE 'hcm-boundary-%%' AND replace(code, '/', '-') = ANY(:codes) OR code = :own)
+            WHERE tenantid = split_part(:tenant, '.', 1) AND module LIKE 'hcm-boundary-%%' AND replace(code, '/', '-') = ANY(:codes)
+                AND btrim(message) <> ''
             ORDER BY code, (locale = :locale) DESC, locale""";
 
     private final FieldWatchProperties properties;
@@ -55,7 +54,7 @@ public class AreaNames {
             // Some states have an empty table of their own, which hides the shared one.
             Map<String, String> found = read("message");
             names = Map.copyOf(found.isEmpty() ? read("public.message") : found);
-            log.info("Found {} names of areas and the tenant", names.size());
+            log.info("Found names for {} areas", names.size());
         } catch (HcmDatabase.RestingException e) {
             log.debug("Area names wait: {}", e.getMessage());
         } catch (RuntimeException e) {
@@ -69,7 +68,7 @@ public class AreaNames {
         if (!hcm.query(READABLE.formatted(table), (rs, n) -> rs.getBoolean("readable")).get(0)) return found;
         String[] codes = hcm.areas().values().stream().flatMap(path -> Arrays.stream(path.split("/"))).filter(c -> !c.isEmpty())
                 .distinct().toArray(String[]::new);
-        hcm.query(NAMES.formatted(table), Map.of("codes", codes, "locale", locale, "own", tenantCode()),
+        hcm.query(NAMES.formatted(table), Map.of("codes", codes, "locale", locale),
                 (rs, n) -> found.put(rs.getString("code").replace('/', '-'), rs.getString("message").trim()));
         return found;
     }
@@ -77,16 +76,6 @@ public class AreaNames {
     /** False until the first read has worked or failed. An email cannot be corrected later, so it waits for this. */
     public boolean isSettled() {
         return names != null || !next.equals(Instant.MIN) || !properties.hasSource();
-    }
-
-    private String tenantCode() {
-        return "TENANT_TENANTS_" + properties.tenant().toUpperCase(Locale.ROOT).replace('.', '_');
-    }
-
-    /** The name in the header of HCM's own screens, or null when HCM has none. */
-    public String ofTenant() {
-        Map<String, String> known = names;
-        return known == null ? null : known.get(tenantCode());
     }
 
     /** The name of the smallest area in a path, or null when HCM has none. */
