@@ -25,6 +25,8 @@ from app.api.schemas import (
     LocationOut,
     MoveSettlement,
     PlanOut,
+    PreviewMove,
+    PreviewValue,
     RateOut,
     SetPosition,
     SetRate,
@@ -162,7 +164,7 @@ def move(
 
 @router.post("/plan/locations/{location_id}/preview", response_model=ChangePreviewOut)
 def preview_move(
-    plan: TenantPlan, location_id: LocationId, body: MoveSettlement, db: Db, user: CurrentUser
+    plan: TenantPlan, location_id: LocationId, body: PreviewMove, db: Db, user: CurrentUser
 ) -> ChangePreviewOut:
     """What moving this village would do to the totals (cost too). Changes nothing; refused like the move."""
     totals, _ = preview_change(db, plan, lambda: _move(db, plan, user, location_id, body))
@@ -235,7 +237,7 @@ def change_number(
 
 @router.post("/plan/locations/{location_id}/values/{field}/preview", response_model=ChangePreviewOut)
 def preview_number(
-    *, plan: TenantPlan, location_id: LocationId, field: Name, body: ChangeValue, db: Db, user: CurrentUser
+    *, plan: TenantPlan, location_id: LocationId, field: Name, body: PreviewValue, db: Db, user: CurrentUser
 ) -> ChangePreviewOut:
     """What this change of a number would do to the totals (cost too). Changes nothing; refused like it."""
     totals, _ = preview_change(db, plan, lambda: _change_number(db, plan, user, location_id, field, body))

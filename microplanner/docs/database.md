@@ -1741,7 +1741,8 @@ decision ("transport cost −31,200"), in the package and in the workbook.
 
 **Try it out is calculation only: no table, no row, no lock, no history.** `POST /microplans/{id}/try` takes up
 to 300 changes `{key, location_id, value}` (a rate of the plan; `location_id` empty = the whole plan, else a
-health area), loads the plan's numbers once, runs the formulas in memory with the plan's rates plus the changes,
+health area; `value` null = back to the default, for a health area back to the plan's value), loads the
+plan's numbers once, runs the formulas in memory with the plan's rates plus the changes,
 and returns totals before/after, the health areas that change, and up to 50 sites that change (biggest change of
 `total_cost` first), with the master data's `currency`. Numbers a user set by hand still win; a health area's own
 rate stays when the plan's rate is tried, as in 9.6. A scenario ("Rainy season") lives in the browser only, so it
@@ -1761,7 +1762,7 @@ one to `plan_assumption` like 9.5, one `set_assumption` row per change in `chang
 savepoint, the totals are read, and everything is rolled back, so a preview can't differ from the change and is
 refused the same way. `POST …/plan/locations/{id}/values/{field}/preview` (a number or a vehicle) and
 `POST …/plan/locations/{id}/preview` (a village to another site) return `{totals: [{field, label, unit,
-before, after}]}`, cost included.
+before, after}]}`, cost included. Their `reason` may be left out.
 
 **Vehicles of a site.** `GET …/plan/locations/{site_id}/vehicles`: every vehicle the plan has rates for, with
 the trips and `transport_cost` the site's own formulas give with it (its bales, access, depot distance, the
