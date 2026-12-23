@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 
-import { clearBuildingsCache, fallbackBuildings, loadBuildings, overpassQuery, overpassToGeoJson } from './buildings';
+import {
+  buildingsNow,
+  clearBuildingsCache,
+  fallbackBuildings,
+  loadBuildings,
+  overpassQuery,
+  overpassToGeoJson,
+  setBuildingsFetcher,
+} from './buildings';
 import { loadSupervisorConfig } from './config';
 
 const { map } = loadSupervisorConfig();
@@ -67,4 +75,23 @@ test('Overpass down or empty falls back to the cached file', async () => {
     throw new TypeError('fetch failed');
   }, 0);
   assert.equal(thrown.source, 'cached file');
+});
+
+test('the page never waits: the cached file now, Overpass in the background for next time', async () => {
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  let calls = 0;
+  setBuildingsFetcher(async () => {
+    calls++;
+    await gate;
+    return new Response(JSON.stringify({ elements: [square(9)] }), { status: 200 });
+  });
+  assert.equal(buildingsNow(map, 0).source, 'cached file');
+  assert.equal(buildingsNow(map, 0).source, 'cached file');
+  assert.equal(calls, 1, 'one request in flight at a time');
+  release();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  const live = buildingsNow(map, 1);
+  assert.equal(live.source, 'overpass');
+  assert.equal(live.buildings.features.length, 1);
 });

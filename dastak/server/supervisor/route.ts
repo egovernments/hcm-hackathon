@@ -17,7 +17,7 @@ import path from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
 
 import { WEB_ROOT } from '../paths';
-import { loadBuildings } from './buildings';
+import { buildingsNow } from './buildings';
 import { loadSupervisorConfig, localDay } from './config';
 import { flaggedVisits } from './flags';
 import { dayView, liveItems } from './report';
@@ -100,7 +100,7 @@ function liveHandler(_req: Request, res: Response): void {
   res.json({ day, refreshSeconds: config.liveRefreshSeconds, items: liveItems(flagged, config) });
 }
 
-async function dayHandler(req: Request, res: Response): Promise<void> {
+function dayHandler(req: Request, res: Response): void {
   const config = loadSupervisorConfig();
   const asked = typeof req.query['date'] === 'string' ? req.query['date'] : '';
   if (asked && !/^\d{4}-\d{2}-\d{2}$/.test(asked)) {
@@ -110,8 +110,7 @@ async function dayHandler(req: Request, res: Response): Promise<void> {
   const day = asked || today();
   const window = evidenceOnDays(daysBefore(day, config.rules.doorway_reused.lookbackDays!));
   const onDay = window.filter((e) => dayOf(e, config.timezone) === day);
-  const buildings = await loadBuildings(config.map);
-  res.json(dayView(day, onDay, window, buildings, config));
+  res.json(dayView(day, onDay, window, buildingsNow(config.map), config));
 }
 
 /** Mount the page and the API. Call before the static handler, so a disabled page is a 404. */
@@ -130,8 +129,6 @@ export function mountSupervisor(app: express.Express): void {
     res.status(204).end();
   });
   api.get('/live', liveHandler);
-  api.get('/day', (req, res, next) => {
-    dayHandler(req, res).catch(next);
-  });
+  api.get('/day', dayHandler);
   app.use('/api/supervisor', api);
 }

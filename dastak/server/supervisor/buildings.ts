@@ -114,7 +114,9 @@ export async function loadBuildings(
     if (buildings.features.length === 0) throw new Error('no buildings');
     answer = { buildings, source: 'overpass' };
   } catch (err) {
-    console.error('overpass unavailable, using the cached footprints:', err instanceof Error ? err.name : 'error');
+    // Our own messages ("HTTP 504", "no buildings") or the error's name: never a body.
+    const reason = err instanceof Error ? (err.name === 'Error' ? err.message : err.name) : 'error';
+    console.error(`overpass unavailable (${reason}), using the cached footprints`);
     answer = fallbackBuildings(map);
     // Try Overpass again in five minutes rather than holding the fallback all day.
     memo = { answer, until: now + 5 * 60_000 };
@@ -122,4 +124,22 @@ export async function loadBuildings(
   }
   memo = { answer, until: now + map.cacheMinutes * 60_000 };
   return answer;
+}
+
+let inflight: Promise<BuildingsAnswer> | null = null;
+
+/**
+ * What the page gets without waiting: the last answer while it is fresh,
+ * otherwise the last answer (or the cached file) now, with Overpass asked in
+ * the background for next time. A slow Overpass never holds up the page.
+ */
+export function buildingsNow(map: MapConfig, now: number = Date.now()): BuildingsAnswer {
+  if (memo && memo.until > now) return memo.answer;
+  const stale = memo?.answer;
+  if (!inflight) {
+    inflight = loadBuildings(map, defaultFetcher, now).finally(() => {
+      inflight = null;
+    });
+  }
+  return stale ?? fallbackBuildings(map);
 }
