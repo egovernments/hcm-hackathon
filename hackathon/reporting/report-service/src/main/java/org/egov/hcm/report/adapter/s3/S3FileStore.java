@@ -10,6 +10,7 @@ import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
 import org.egov.hcm.report.adapter.FileStoreConfig;
+import org.egov.hcm.report.adapter.Retries;
 import org.egov.hcm.report.error.ReportException;
 import org.egov.hcm.report.model.ErrorCode;
 import org.egov.hcm.report.port.FileStorePort;
@@ -45,7 +46,7 @@ public class S3FileStore implements FileStorePort, AutoCloseable {
 
         @AssertTrue(message = "report.filestore.s3.connect-timeout must be a positive duration")
         public boolean isConnectTimeoutPositive() {
-            return FileStoreConfig.positive(connectTimeout);
+            return Retries.positive(connectTimeout);
         }
 
         @Override
@@ -57,7 +58,7 @@ public class S3FileStore implements FileStorePort, AutoCloseable {
     private final S3Client s3;
     private final String bucket;
     private final String prefix;
-    private final FileStoreConfig.Runner retry;
+    private final Retries.Runner retry;
 
     public S3FileStore(Settings settings, FileStoreConfig.Settings common) {
         this.retry = common.retry().runner(S3FileStore::transientFailure);

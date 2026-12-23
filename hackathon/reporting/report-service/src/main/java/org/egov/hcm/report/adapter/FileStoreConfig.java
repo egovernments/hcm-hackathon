@@ -13,19 +13,11 @@ import org.egov.hcm.report.model.ErrorCode;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.core.retry.RetryException;
-import org.springframework.core.retry.RetryPolicy;
-import org.springframework.core.retry.RetryTemplate;
-import org.springframework.core.retry.Retryable;
 import org.springframework.validation.annotation.Validated;
 
 @Configuration
 @EnableConfigurationProperties(FileStoreConfig.Settings.class)
 public class FileStoreConfig {
-
-    public static boolean positive(Duration value) {
-        return value == null || (!value.isZero() && !value.isNegative());
-    }
 
     @Validated
     @ConfigurationProperties("report.filestore")
@@ -35,7 +27,7 @@ public class FileStoreConfig {
 
         @AssertTrue(message = "report.filestore.idle-timeout must be a positive duration")
         public boolean isIdleTimeoutPositive() {
-            return positive(idleTimeout);
+            return Retries.positive(idleTimeout);
         }
     }
 
@@ -45,31 +37,12 @@ public class FileStoreConfig {
 
         @AssertTrue(message = "report.filestore.retry.initial-delay must be a positive duration")
         public boolean isInitialDelayPositive() {
-            return positive(initialDelay);
+            return Retries.positive(initialDelay);
         }
 
-        public Runner runner(Predicate<Throwable> transientFailure) {
-            RetryPolicy policy = RetryPolicy.builder()
-                    .maxRetries(attempts - 1L)
-                    .delay(initialDelay)
-                    .multiplier(multiplier)
-                    .predicate(transientFailure)
-                    .build();
-            return new Runner(new RetryTemplate(policy));
-        }
-    }
-
-    public record Runner(RetryTemplate template) {
-
-        public <T> T run(Retryable<T> call) {
-            try {
-                return template.execute(call);
-            } catch (RetryException e) {
-                if (e.getLastException() instanceof ReportException known) {
-                    throw known;
-                }
-                throw new ReportException(ErrorCode.FILESTORE_UNAVAILABLE, "File store unavailable", "The file store did not accept the request", Map.of());
-            }
+        public Retries.Runner runner(Predicate<Throwable> transientFailure) {
+            return Retries.runner(attempts, initialDelay, multiplier, transientFailure,
+                    () -> new ReportException(ErrorCode.FILESTORE_UNAVAILABLE, "File store unavailable", "The file store did not accept the request", Map.of()));
         }
     }
 }

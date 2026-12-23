@@ -191,6 +191,34 @@ The service reads the analytics store (ClickHouse) through `AnalyticsStorePort`.
 - The `egov` reference is the `fileStoreId`; the tenant of the run is sent on upload and download. The standard file store has no delete, so `delete` does nothing there. A retried upload can leave an extra stored copy that cannot be removed.
 - The idle timeout is a socket read timeout on both adapters, so large files may take as long as they keep moving. Uploads are streamed from the file; there is no limit on the time an upload write may block.
 - A missing object (S3, or 404 from `egov`) is not retried; a connection failure, 5xx, 408 or 429 is. After the last try the call fails with `FILESTORE_UNAVAILABLE`.
+## Workflow
+
+The service starts, reads and stops asynchronous runs through `WorkflowPort`. `AirflowWorkflow` is the only implementation and calls the Airflow 3 REST API (v2). Airflow holds no business data: the trigger carries ids only.
+
+| Setting | Environment variable | Meaning |
+|---|---|---|
+| `report.workflow.base-url` | `REPORT_WORKFLOW_BASE_URL` | Base URL of Airflow; required |
+| `report.workflow.username` | `REPORT_WORKFLOW_USERNAME` | Service account for the token call; required |
+| `report.workflow.password` | `REPORT_WORKFLOW_PASSWORD` | Its password; required, never logged |
+| `report.workflow.token-lifetime` | `REPORT_WORKFLOW_TOKEN_LIFETIME` | How long a token is reused before a new one is fetched; keep it below Airflow's token expiry (`[api_auth] jwt_expiration_time`, 24 h by default). Default PT1H |
+| `report.workflow.connect-timeout` | `REPORT_WORKFLOW_CONNECT_TIMEOUT` | Connect time limit (5s) |
+| `report.workflow.idle-timeout` | `REPORT_WORKFLOW_IDLE_TIMEOUT` | Longest wait for a response before a try fails (30s) |
+| `report.workflow.retry.attempts` | `REPORT_WORKFLOW_RETRY_ATTEMPTS` | Total tries per call, first included (3) |
+| `report.workflow.retry.initial-delay` | `REPORT_WORKFLOW_RETRY_INITIAL_DELAY` | Wait before the second try (500ms) |
+| `report.workflow.retry.multiplier` | `REPORT_WORKFLOW_RETRY_MULTIPLIER` | Growth of the wait between tries (2.0) |
+| `report.workflow.dags.<name>` | `REPORT_WORKFLOW_DAG_REPORT_GENERATE`, `REPORT_WORKFLOW_DAG_SCHEDULE_DISPATCH` | DAG id of each logical workflow name; at least one is required |
+
+- A workflow name (`report-generate`, `schedule-dispatch`) maps to a DAG id only through `report.workflow.dags`. A call with an unmapped name fails; no other DAG is guessed.
+- Checked against the Airflow 3.0.6 API spec. Calls: `POST /auth/token` (JSON `username`, `password`, answers `201` with `access_token`); `POST /api/v2/dags/{dag}/dagRuns` with `dag_run_id`, `logical_date: null` and `conf`; `GET` and `PATCH` of `/api/v2/dags/{dag}/dagRuns/{run}`. Every call but the token call carries `Authorization: Bearer`.
+- The token is cached in memory and fetched again after `token-lifetime`, or once after a `401`. A second `401` fails the call.
+- Idempotent trigger: the run key is the Airflow `dag_run_id`. A `409` (run exists) is success and the same key is returned, so a repeated trigger starts at most one run.
+- `state` maps `queued`, `running`, `success`, `failed` to `QUEUED`, `RUNNING`, `SUCCEEDED`, `FAILED`; a missing run or any other state is `UNKNOWN`.
+- `cancel` reads the run first and sets `failed` only on a queued or running run; a missing or finished run is not an error.
+- `conf` keys and values and every run id and run key must be short id-shaped strings (letters, digits, `.`, `_`, `:`, `-`; at most 64, run key 128). Anything else is refused before a call.
+- A connection failure, 5xx, 408 and 429 are retried with backoff, then answer `WORKFLOW_UNAVAILABLE`. A `401` after the refresh, `403`, `404` on trigger (unknown DAG) and other 4xx answer `WORKFLOW_UNAVAILABLE` at once. Logs and errors never hold the token, the password or a response body.
+- The retry runner is shared with the file store (`adapter/Retries`); each adapter gives it its own error to end with.
+- The HTTP client is the JDK client, not the file store's `HttpURLConnection`, which cannot send `PATCH`. Its timeout bounds the wait for each response.
+
 ## Metadata store
 
 Postgres holds the user-owned state. Flyway applies `src/main/resources/db/migration` at start-up. Repositories live in `org.egov.hcm.report.store` and use `JdbcClient` with bound parameters only.

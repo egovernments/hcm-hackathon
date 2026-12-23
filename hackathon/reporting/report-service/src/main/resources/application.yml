@@ -50,6 +50,20 @@ report:
       max-entries: ${REPORT_SCOPE_CACHE_MAX_ENTRIES:10000}
   notifications:
     poll-seconds: ${REPORT_NOTIFICATIONS_POLL_SECONDS:60}
+  workflow:
+    base-url: ${REPORT_WORKFLOW_BASE_URL}
+    username: ${REPORT_WORKFLOW_USERNAME}
+    password: ${REPORT_WORKFLOW_PASSWORD}
+    token-lifetime: ${REPORT_WORKFLOW_TOKEN_LIFETIME:PT1H}
+    connect-timeout: ${REPORT_WORKFLOW_CONNECT_TIMEOUT:5s}
+    idle-timeout: ${REPORT_WORKFLOW_IDLE_TIMEOUT:30s}
+    retry:
+      attempts: ${REPORT_WORKFLOW_RETRY_ATTEMPTS:3}
+      initial-delay: ${REPORT_WORKFLOW_RETRY_INITIAL_DELAY:500ms}
+      multiplier: ${REPORT_WORKFLOW_RETRY_MULTIPLIER:2.0}
+    dags:
+      report-generate: ${REPORT_WORKFLOW_DAG_REPORT_GENERATE}
+      schedule-dispatch: ${REPORT_WORKFLOW_DAG_SCHEDULE_DISPATCH}
   filestore:
     adapter: ${REPORT_FILESTORE_ADAPTER:}
     idle-timeout: ${REPORT_FILESTORE_IDLE_TIMEOUT:60s}

@@ -25,3 +25,10 @@ report:
       bucket: test-bucket
       access-key: test-access
       secret-key: test-secret
+  workflow:
+    base-url: http://unused.invalid
+    username: test-user
+    password: test-secret
+    dags:
+      report-generate: test-report-generate
+      schedule-dispatch: test-schedule-dispatch

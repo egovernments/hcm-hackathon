@@ -10,6 +10,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import org.egov.hcm.report.adapter.FileStoreConfig;
+import org.egov.hcm.report.adapter.Retries;
 import org.egov.hcm.report.error.ReportException;
 import org.egov.hcm.report.model.ErrorCode;
 import org.egov.hcm.report.port.FileStorePort;
@@ -39,7 +40,7 @@ public class EgovFileStore implements FileStorePort {
 
         @AssertTrue(message = "report.filestore.egov.connect-timeout must be a positive duration")
         public boolean isConnectTimeoutPositive() {
-            return FileStoreConfig.positive(connectTimeout);
+            return Retries.positive(connectTimeout);
         }
     }
 
@@ -54,7 +55,7 @@ public class EgovFileStore implements FileStorePort {
 
     private final RestClient http;
     private final Settings settings;
-    private final FileStoreConfig.Runner retry;
+    private final Retries.Runner retry;
 
     public EgovFileStore(Settings settings, FileStoreConfig.Settings common) {
         this.settings = settings;
