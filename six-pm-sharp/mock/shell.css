@@ -126,3 +126,14 @@
 .sps-shell .opt .why{display:none}
 .sps-shell .opt .sgt{font-style:normal;font-size:12px;font-weight:600;background:#DDF0E3;color:#1D5A37;border-radius:5px;padding:1px 7px;margin-left:6px}
 .sps-shell .tm .stp .btn.sq{width:26px;height:26px;padding:0}
+
+/* During the day: the teams so far, nothing else. The estimate is one click away; the evening's notices wait for the evening */
+#sps-sheet[data-view="live"] #sps-flow,#sps-sheet[data-view="live"] .statusline,#sps-sheet[data-view="close"] .statusline{display:none!important}
+#sps-sheet[data-view="live"] #live{grid-template-columns:1fr}
+#sps-sheet[data-view="live"] #lmain>.ph,#sps-sheet[data-view="live"] #lmain .strip,#sps-sheet[data-view="live"] #lmain .kp{display:none}
+#sps-sheet[data-view="live"] #lmain>.pb{display:none}
+#sps-sheet[data-view="live"]:not(.sps-whatif) #lside{display:none}
+#sps-sheet.sps-whatif[data-view="live"] #lmain>.pb{display:block}
+#sps-sheet.sps-whatif[data-view="live"] #lmain .kp{display:grid}
+#sps-whatif{align-self:flex-start;margin-top:4px}
+#sps-whatif[hidden]{display:none}

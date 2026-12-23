@@ -172,9 +172,26 @@
     flag.hidden = !html;
   }
 
+  const liveBox = document.getElementById('live'), what = el('button', {id: 'sps-whatif', className: 'btn', hidden: true});
+  if (liveBox) (document.getElementById('lside') || liveBox).before(what);
+  what.onclick = () => { sheet.classList.toggle('sps-whatif'); window.draw(); };
+
   function received() { // one line on which teams' data is in; the table is one step away
     const show = S.view === 'close';
     let html = '';
+    sheet.dataset.view = S.view;
+    what.hidden = S.view !== 'live';
+    what.textContent = sheet.classList.contains('sps-whatif') ? 'Hide the estimate' : 'If the day continues like this: the estimate and the ways to finish';
+    if (S.view === 'live') {
+      const L = LIVE[S.day] || {off: []}, off = T.filter((t) => L.off.includes(t.id)), n = T.length;
+      html = '<span class="dots">' + T.map((t) => '<i class="' + (L.off.includes(t.id) ? 'none' : 'ok') + '"></i>').join('') + '</span><span class="grow">' +
+        (off.length ? '<b>' + (n - off.length) + ' of ' + n + ' teams sending.</b> ' + esc(off.map((t) => t.n).join(', ')) + (off.length === 1 ? ' has' : ' have') + ' sent nothing today: unknown, not zero.'
+          : '<b>All ' + n + ' teams sending.</b>') + ' Records received before ' + esc(L.at || '14:00') + '.</span>';
+      sync.className = off.length ? 'part' : '';
+      if (sync.dataset.html !== html) { sync.dataset.html = html; sync.innerHTML = html; }
+      sync.hidden = false;
+      return;
+    }
     if (show) {
       const st = T.map((t) => syncOf(t)), none = T.filter((t, i) => st[i] === 'none'), late = st.filter((x) => x === 'late').length, n = T.length;
       const words = ['', 'one', 'two', 'three', 'four', 'five', 'six'], w = (k) => words[k] || String(k);
