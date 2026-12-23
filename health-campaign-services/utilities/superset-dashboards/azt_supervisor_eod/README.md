@@ -83,6 +83,10 @@ python build_dashboard.py             # safe to re-run: updates in place
 On a new Superset instance, delete `chart_ids.json` first. The script prints the supervisor logins it
 created and the facility each one is mapped to.
 
+Every data dataset is limited to one campaign and one round: `AZT_CAMPAIGN_NUMBER` (default
+`CMP-2026-02-12-999001`, synthetic, see [DATA.md](DATA.md)) and `AZT_ROUND` (default 3, the round with
+next-best-action cards). So there is no Round filter, and the Campaign day filter lists that round's 5 days.
+
 **2b. Or import the bundle.** Zip it and import it with *Dashboards → Import* or
 `superset import-dashboards -p azt_supervisor_eod.zip -u admin`:
 

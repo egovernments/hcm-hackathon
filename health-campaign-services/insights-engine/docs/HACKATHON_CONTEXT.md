@@ -462,6 +462,7 @@ Sources, checked against the user's own messages on 2026-12-23: **BRIEF** = the 
 | 2026-12-24 | How: a campaign file with an empty `boundaries` list takes its areas from the campaign's targets and visits in ClickHouse. A team without an area in the file gets the one with most of its visits so far, an estimate, so R11 (records in another team's carré) is weaker there. | CLAUDE |
 | 2026-12-24 | AZT dashboard: only 15 fixed campaign days, the 5 with the most treatments in each round (15–19 Feb 2025, 5–9 Sep 2025, 12–16 Feb 2026); silver keeps every day. | USER |
 | 2026-12-24 | The AZT data has no HCM campaign number, so it gets the synthetic `CMP-2026-02-12-999001`: in silver `campaign_number` of every AZT row, and as a column of every `su_azt_*` mart (from `su_azt_days.sql`). Bronze stays a plain copy of Postgres. Documented in `azt_supervisor_eod/DATA.md`. | USER |
+| 2026-12-24 | AZT dashboards show only round 3 (Feb 2026, the round with next-best-action cards) of campaign `CMP-2026-02-12-999001`: every dataset is limited to it and the Round filter is removed, so the Campaign day filter lists 5 days. | USER |
 
 ### Where we differ from the brief, or may (found 2026-12-23, not decided)
 
