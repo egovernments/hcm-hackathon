@@ -16,6 +16,10 @@ const action = (a: Partial<Action>): Action => ({
 describe("actionWords", () => {
   it.each([
     [action({ field: "population", before: 600, after: 900 }), "Dembe: population 600 → 900"],
+    [
+      action({ place: "Site Beta 1", field: "access", before: "dirt_road", after: "dirt_road" }),
+      "Site Beta 1: access Dirt road (confirmed)",
+    ],
     [action({ command: "add_settlement", place: "Tikem Sud", after: 480 }), "Village Tikem Sud added with 480 people"],
     [
       action({ command: "move_settlement", before: "Site Alpha 1", after: "Site Beta 1" }),

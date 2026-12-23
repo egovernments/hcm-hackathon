@@ -10,6 +10,8 @@ export function actionWords(a: Action): string {
   switch (a.command) {
     case "set_override":
     case "choose_value":
+      // The same value again: the user confirmed what the plan assumed.
+      if (before === after) return `${place}: ${fieldLabel(a.field ?? "").toLowerCase()} ${after} (confirmed)`;
       return `${place}: ${fieldLabel(a.field ?? "").toLowerCase()} ${before} → ${after}`;
     case "set_assumption":
       return `${rateLabel(a.field ?? "")}${a.place ? ` in ${a.place}` : ""}: ${before} → ${after}`;

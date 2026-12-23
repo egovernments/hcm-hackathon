@@ -53,3 +53,20 @@ it("explains the map, also of a kind it does not know", () => {
   expect(mapWords("add_booth").ring).toBe("The place for the camp");
   expect(mapWords("a_new_rule").ring).toBe("The place of this question");
 });
+
+describe("transport suggestion (L9)", () => {
+  it("says the road and the cost count once the plan has costs", () => {
+    const old = reasonOf(
+      makeIssue({ rule: "transport_suggestion", evidence: { current: { vehicle: "motorbike", trips: 12 } } }),
+    );
+    expect(old.source).toContain("We do not know the road");
+    const now = reasonOf(
+      makeIssue({
+        rule: "transport_suggestion",
+        evidence: { current: { vehicle: "motorbike", trips: 12, transport_cost: 46800 } },
+      }),
+    );
+    expect(now.source).toContain("Only vehicles that can use that road are suggested");
+    expect(now.source).not.toContain("We do not know the road");
+  });
+});

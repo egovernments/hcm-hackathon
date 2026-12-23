@@ -220,15 +220,26 @@ textarea.i {
   min-height: 72px;
   padding: 10px 14px;
 }
-label.f {
+label.f,
+div.f {
   display: block;
   font-weight: 600;
   margin-bottom: 18px;
 }
-label.f .i {
+label.f .i,
+div.f .i {
   margin-top: 6px;
 }
-label.f .hint {
+div.f > .muted {
+  display: block;
+  font-weight: 400;
+}
+div.f > strong {
+  display: block;
+  margin-top: 6px;
+}
+label.f .hint,
+div.f .hint {
   display: block;
   font-weight: 400;
   font-size: 15px;

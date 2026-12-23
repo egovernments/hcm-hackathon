@@ -69,17 +69,24 @@ export function reasonOf(issue: Issue, buildings: string | null = null): Reason 
         matters: "A big difference can mean that a village is missing, or that one is counted twice.",
         loss: NOTHING,
       };
-    case "transport_suggestion":
+    case "transport_suggestion": {
+      // From L9 the server also weighs the cost and keeps only vehicles that can use the site's road.
+      const current = e.current as Record<string, unknown> | undefined;
+      const withCost = typeof current?.transport_cost === "number";
       return {
-        source:
-          "Worked out from the bales of this site and how many bales each vehicle carries (a rate of your plan). " +
-          "We do not know the road, or which vehicles are there.",
+        source: withCost
+          ? "Worked out from the bales of this site, how many bales each vehicle carries, what a km costs, the " +
+            "distance from the depot and the road to the site (figures and facts of your plan). Only vehicles that " +
+            "can use that road are suggested. We do not know which vehicles are there."
+          : "Worked out from the bales of this site and how many bales each vehicle carries (a rate of your plan). " +
+            "We do not know the road, or which vehicles are there.",
         estimate: true,
         matters: "Fewer trips save fuel and days. But the vehicle must be there, and the road must be good enough.",
         loss: transport
           ? `The site keeps its ${plural(transport.from.trips, "trip")} by ${codeLabel(transport.from.vehicle).toLowerCase()}.`
           : NOTHING,
       };
+    }
     case "missed_settlement": {
       const each = number(e.people_per_building);
       return {
