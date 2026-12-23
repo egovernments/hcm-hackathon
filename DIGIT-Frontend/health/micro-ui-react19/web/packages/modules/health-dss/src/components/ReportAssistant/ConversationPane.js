@@ -32,15 +32,15 @@ const DateRange = ({ start, end, onUse }) => {
 };
 
 /** The chat side of the assistant: what is understood so far, the thread and the text box. */
-const ConversationPane = ({ report, conversation, campaign, prepared }) => {
+const ConversationPane = ({ report, conversation, campaign }) => {
   const { t } = useTranslation();
-  const { answers, log, prompt, needsDates, complete, answerText, answer, forget, send } = conversation;
+  const { answers, log, prompt, needsDates, answerText, answer, change, send } = conversation;
   const [typed, setTyped] = useState("");
   const end = useRef(null);
 
   useEffect(() => {
     end.current.scrollIntoView({ block: "nearest" });
-  }, [log, prompt, needsDates, prepared]);
+  }, [log, prompt, needsDates]);
 
   const submit = (event) => {
     event.preventDefault();
@@ -51,13 +51,11 @@ const ConversationPane = ({ report, conversation, campaign, prepared }) => {
   return (
     <section className="ra-chat" aria-label={t(RA.CONVERSATION)}>
       <div className="ra-tags">
-        {report.prompts
-          .filter((item) => answers[item.id])
-          .map((item) => (
-            <button key={item.id} type="button" title={t(RA.LETS_CHANGE)} onClick={() => forget(item)}>
-              <span>{t(item.label)}</span> {answerText(item.id)} ✕
-            </button>
-          ))}
+        {report.prompts.map((item) => (
+          <button key={item.id} type="button" title={t(RA.LETS_CHANGE)} onClick={() => change(item)}>
+            <span>{t(item.label)}</span> {answerText(item.id)} ▾
+          </button>
+        ))}
       </div>
       <div className="ra-thread" aria-live="polite">
         {log.map((line, index) => (
@@ -77,14 +75,13 @@ const ConversationPane = ({ report, conversation, campaign, prepared }) => {
             </div>
           </div>
         )}
-        {complete && prepared && <p className="ra-bubble">{t(RA.PREVIEW_READY)}</p>}
         <div ref={end} />
       </div>
       <form className="ra-composer" onSubmit={submit}>
         <TextInput
           id="chat-answer"
           name="chat-answer"
-          placeholder={t(complete ? RA.REFINE_PLACEHOLDER : RA.ANSWER_PLACEHOLDER)}
+          placeholder={t(prompt || needsDates ? RA.ANSWER_PLACEHOLDER : RA.REFINE_PLACEHOLDER)}
           value={typed}
           onChange={(event) => setTyped(event.target.value)}
         />
@@ -107,14 +104,12 @@ ConversationPane.propTypes = {
     log: PropTypes.array,
     prompt: PropTypes.object,
     needsDates: PropTypes.bool,
-    complete: PropTypes.bool,
     answerText: PropTypes.func,
     answer: PropTypes.func,
-    forget: PropTypes.func,
+    change: PropTypes.func,
     send: PropTypes.func,
   }).isRequired,
   campaign: PropTypes.shape({ start: PropTypes.string, end: PropTypes.string }).isRequired,
-  prepared: PropTypes.bool.isRequired,
 };
 
 export default ConversationPane;

@@ -104,9 +104,6 @@ export const SAMPLE_JOBS = [
   { id: "j4", nameKey: RA.REPORT_CHILD, reportId: "child_list", state: "failed", rows: 48000, when: "2026-12-21 09:10" },
 ];
 
-/** The next question still to be answered, or null when the preview can be shown. */
-export const nextPrompt = (report, answers) => report.prompts.find((prompt) => !answers[prompt.id]) || null;
-
 /** Made-up rows for the preview and the sample download. */
 export const sampleRows = (report, count = 6) =>
   Array.from({ length: count }, (_, row) => Object.fromEntries(report.columns.map(({ key, values }) => [key, values[row % values.length]])));

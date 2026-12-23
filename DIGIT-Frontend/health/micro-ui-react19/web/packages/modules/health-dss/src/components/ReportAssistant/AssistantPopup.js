@@ -12,13 +12,13 @@ import ProgressSteps from "./ProgressSteps";
 
 /**
  * The assistant for one report: the conversation on one side, the live preview on the other.
- * Anything already said, or saved in a template, is not asked again.
+ * A preview shows at once with the usual choices; what was said or saved in a template replaces them.
  */
 const AssistantPopup = ({ choice, campaign, onClose, onDownload, onSchedule, onSaveTemplate }) => {
   const { t } = useTranslation();
   const { report } = choice;
   const conversation = useConversation(choice, t);
-  const { answers, columns, setColumns, complete, labelOf, answerText } = conversation;
+  const { answers, columns, setColumns, needsDates, labelOf, answerText } = conversation;
   const [title, setTitle] = useState(choice.name);
   const [prepared, setPrepared] = useState(false);
   const panel = useRef(null);
@@ -32,8 +32,6 @@ const AssistantPopup = ({ choice, campaign, onClose, onDownload, onSchedule, onS
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
-
-  const answered = report.prompts.filter((prompt) => answers[prompt.id]).length;
 
   return (
     <div className="ra-overlay">
@@ -51,18 +49,10 @@ const AssistantPopup = ({ choice, campaign, onClose, onDownload, onSchedule, onS
         </header>
 
         <div className="ra-split">
-          <ConversationPane report={report} conversation={conversation} campaign={campaign} prepared={prepared} />
+          <ConversationPane report={report} conversation={conversation} campaign={campaign} />
           <section className="ra-result" aria-label={t(RA.PREVIEW)}>
-            {!complete && (
-              <div className="ra-waiting">
-                <p>{t(RA.PREVIEW_WAITING)}</p>
-                <p className="ra-note">
-                  {answered} / {report.prompts.length}
-                </p>
-              </div>
-            )}
-            {complete && !prepared && <ProgressSteps onDone={finishPreparing} />}
-            {complete && prepared && (
+            {!prepared && <ProgressSteps onDone={finishPreparing} />}
+            {prepared && (
               <div className="ra-stack">
                 <PreviewEditor
                   report={report}
@@ -74,7 +64,7 @@ const AssistantPopup = ({ choice, campaign, onClose, onDownload, onSchedule, onS
                 />
                 <HowCalculated report={report} answerText={answerText} columnNames={columns.map(labelOf)} rows={rows} />
                 <DeliveryPanel
-                  disabled={!name || columns.length === 0}
+                  disabled={!name || columns.length === 0 || needsDates}
                   rows={rows}
                   onDownload={(format) => onDownload({ report, name, columns, format, rows })}
                   onSchedule={(when) => onSchedule({ name, when, reportId: report.id, columns, rows })}

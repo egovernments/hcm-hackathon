@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { RA } from "../../configs/reportAssistant/keys";
 import { interpret } from "../../services/reportAssistant/mockConversation";
-import { nextPrompt } from "../../services/reportAssistant/mockData";
+import { answerLine, defaultAnswers } from "../../services/reportAssistant/answers";
 
-/** How the assistant starts, depending on how much the user has already said. */
+/** How the assistant starts, depending on whether the user has already asked for something. */
 const opening = ({ sentence, answers }, t) => {
   if (!sentence) return [{ who: "bot", text: t(RA.GREETING) }];
   return [
@@ -18,7 +18,8 @@ const opening = ({ sentence, answers }, t) => {
  */
 const useConversation = (choice, t) => {
   const { report } = choice;
-  const [answers, setAnswers] = useState(choice.answers);
+  const [answers, setAnswers] = useState(() => ({ ...defaultAnswers(report), ...choice.answers }));
+  const [asking, setAsking] = useState(null);
   const [columns, setColumns] = useState(choice.columns || report.columns.map((column) => column.key));
   const [log, setLog] = useState(() => opening(choice, t));
 
@@ -28,14 +29,16 @@ const useConversation = (choice, t) => {
 
   /** An answer picked from the choices. `value` is a translation key, or the text of a date range. */
   const answer = (id, value) => {
-    setAnswers((current) => ({ ...current, [id]: value }));
-    say({ who: "me", text: id === "range" ? value : t(value) });
+    const isRange = id === "range";
+    // A new period replaces any dates chosen before.
+    setAnswers((current) => ({ ...current, ...(id === "period" ? { range: undefined } : {}), [id]: value }));
+    setAsking(null);
+    say({ who: "me", text: answerLine(t(isRange ? RA.A_PERIOD : report.prompts.find((item) => item.id === id).label), isRange ? value : t(value)) });
   };
 
-  /** Forget one answer, so that it is asked again. */
-  const forget = (prompt) => {
-    const dropped = prompt.id === "period" ? [prompt.id, "range"] : [prompt.id];
-    setAnswers((current) => Object.fromEntries(Object.entries(current).filter(([key]) => !dropped.includes(key))));
+  /** Ask one question again. The preview keeps the current answer until a new one is picked. */
+  const change = (prompt) => {
+    setAsking(prompt.id);
     say({ who: "bot", text: `${t(RA.LETS_CHANGE)}: ${t(prompt.label).toLowerCase()}` });
   };
 
@@ -47,16 +50,17 @@ const useConversation = (choice, t) => {
     if (hide.length) changes.push(`${t(RA.REMOVED)} ${hide.map(labelOf).join(", ")}`);
 
     setAnswers((current) => ({ ...current, ...found, ...(found.period ? { range: undefined } : {}) }));
+    setAsking(null);
     if (show.length || hide.length) {
       setColumns((current) => [...current, ...show.filter((key) => !current.includes(key))].filter((key) => !hide.includes(key)));
     }
     say({ who: "me", text }, { who: "bot", text: changes.length ? `${t(RA.DONE)} ${changes.join(" · ")}` : t(RA.NOT_UNDERSTOOD) });
   };
 
-  const prompt = nextPrompt(report, answers);
+  const prompt = report.prompts.find((item) => item.id === asking) || null;
   const needsDates = answers.period === RA.OPT_CUSTOM && !answers.range;
 
-  return { answers, columns, setColumns, log, prompt, needsDates, complete: !prompt && !needsDates, labelOf, answerText, answer, forget, send };
+  return { answers, columns, setColumns, log, prompt, needsDates, labelOf, answerText, answer, change, send };
 };
 
 export default useConversation;
