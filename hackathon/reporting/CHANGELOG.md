@@ -9,6 +9,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - `mocks/`: a Prism mock of the contract, started with one command, and `check_mock.py`, which checks that every call returns each of its named examples.
 - CI lints the contract and checks the mock (`contract` job).
 - `docs/UI-INTEGRATION.md`: which screen calls what, the chat action contract, the run status lifecycle and the error codes.
+- Design: preview returns the chosen columns and a few made-up sample rows; a report request carries an ordered column list; a repeating schedule stops at the campaign end or at an earlier date the user sets; a chat button `ref` travels as `spec.specRef`.
 
 ### Shared documents for the report service
 - `docs/RULEBOOK.md`: rules for security, data, API, configuration, LLM, mocks, tests, git and scoring, with the assumptions register.

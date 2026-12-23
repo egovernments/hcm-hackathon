@@ -30,6 +30,11 @@ What each file and folder here holds. This repository is **public**: never commi
 
 - Rules for `reporting/`: `reporting/docs/RULEBOOK.md`. Read it before changing anything there.
 
+| Folder | What it holds | Notes |
+|---|---|---|
+| `reporting/openapi/` | `report-service.yaml`: the API contract of the report service, with an example on every request and response. | Source of truth for the UI and the Java service. Synthetic examples only. |
+| `reporting/mocks/` | Prism mock of the contract (`docker-compose.yml`, project `hcm-report-mock`) and `check_mock.py`. | Loopback only. See its `README.md`. |
+
 ## Data
 
 - The ClickHouse database `analytics` is a static snapshot with the pre-December 2026 layout. Nothing loads new data and the marts never refresh, so plan on the tables as they are.

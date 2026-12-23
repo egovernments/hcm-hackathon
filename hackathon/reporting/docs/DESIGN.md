@@ -110,6 +110,8 @@ The contract is `hackathon/reporting/openapi/report-service.yaml`.
 
 - Field names are neutral: `contextId` (the campaign number in HCM), `boundaryCode`.
 - Every `_create` accepts an `idempotencyKey`.
+- A report request carries an ordered `columns` list per sheet: the user chooses and reorders columns, and the file follows that order.
+- `reports/_preview` returns the chosen columns and a few made-up sample rows (count from configuration, default 5), marked `synthetic`.
 - Errors use one shape: `ResponseInfo` + `Errors[{code, message, description, params}]`.
 
 ### Chat response contract
@@ -124,6 +126,7 @@ The contract is `hackathon/reporting/openapi/report-service.yaml`.
 
 - Action kinds are an allow-list. The UI renders them; it never parses free text.
 - `ref` is an id held by the server. Clicking calls the normal API, which validates again.
+- For generate, save and schedule the `ref` travels as `spec.specRef`; for open and share it is the run id.
 
 ## 5. Key flows
 
@@ -131,7 +134,7 @@ The contract is `hackathon/reporting/openapi/report-service.yaml`.
 
 1. UI calls `reports/_preview` with a template or spec.
 2. Service resolves scope, validates the spec, estimates rows and plans the output.
-3. Response carries the estimate, the file plan and, if large, the advisory.
+3. Response carries the chosen columns, synthetic sample rows, the estimate, the file plan and, if large, the advisory.
 4. UI calls `reports/_create` with format, locale, timezone and an idempotency key.
 5. Service stores a run as `QUEUED` and triggers the `report_generate` DAG with the run id.
 6. The DAG calls the internal execute endpoint and waits on the run status.
@@ -148,6 +151,8 @@ While running, `stage` is one of `QUERYING`, `WRITING`, `PACKAGING`, `UPLOADING`
 2. The `schedule_dispatcher` DAG asks the service for due schedules at a configured interval.
 3. Each due schedule becomes one run, unique per schedule and due time, then follows the flow above.
 4. `schedules/_cancel` stops future runs. `reports/_cancel` stops a run in flight.
+5. A repeating schedule stops at the campaign end date. The dispatcher reads that date again at each due time, so an extended campaign keeps its schedules.
+6. A user may set an earlier `endDate`, never a later one. The schedule shows `effectiveEndDate` and `endReason`.
 
 Schedule types are a table of "next run" functions: `NOW`, `ONCE`, `DAILY`, `WEEKLY`, `MONTHLY`. A new type is one entry.
 
@@ -444,6 +449,8 @@ Output formats are a registry of writers. A new format is one entry.
 | A-2 | A staff assignment refers to the user's uuid | Config switch for the individual-id variant |
 | A-3 | The demo tenant's assignments carry no boundary codes | District users need an assignment fixture for the demo |
 | A-4 | Reporting marts in the team workspace are not readable by the app account | Demo reads the standard marts and entity tables |
+| A-5 | Five synthetic sample rows are enough for the preview table | Change the configured count |
+| A-6 | A user may end a repeating schedule earlier than the campaign end, never later | Remove `endDate` from the request |
 | O-1 | Address of the DIGIT sandbox | Needed only for integration |
 | O-2 | Demo campaign with district-level rows | Chosen at build step 2.3 |
 | O-3 | Audit retention and storing chat text | Product decision |
