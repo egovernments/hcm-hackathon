@@ -24,6 +24,11 @@ CREATE TABLE IF NOT EXISTS rule_setting (
 CREATE TABLE IF NOT EXISTS alert (
   day INTEGER NOT NULL, key TEXT NOT NULL, hour INTEGER NOT NULL, at TEXT NOT NULL, body TEXT NOT NULL,
   seen INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, key));
+CREATE TABLE IF NOT EXISTS type_setting (
+  campaign_type TEXT NOT NULL, rule_id TEXT NOT NULL, included INTEGER NOT NULL, thresholds TEXT NOT NULL, at TEXT NOT NULL,
+  changed_by TEXT NOT NULL DEFAULT '', PRIMARY KEY (campaign_type, rule_id));
+CREATE TABLE IF NOT EXISTS campaign_type_added (
+  key TEXT PRIMARY KEY, name TEXT NOT NULL, at TEXT NOT NULL, added_by TEXT NOT NULL DEFAULT '');
 """
 
 
@@ -153,6 +158,27 @@ class Store:
             self._write("DELETE FROM rule_setting WHERE campaign = ?", (campaign,))
         else:
             self._write("DELETE FROM rule_setting WHERE campaign = ? AND rule_id = ?", (campaign, rule_id))
+
+    # rule sets by campaign type, as the administrator set them
+    def type_settings(self):
+        out = {}
+        for x in self._rows("SELECT * FROM type_setting"):
+            out.setdefault(x["campaign_type"], {})[x["rule_id"]] = dict(
+                included=bool(x["included"]), thresholds=json.loads(x["thresholds"]), at=x["at"], by=x["changed_by"])
+        return out
+
+    def set_type_settings(self, campaign_type, settings, by=""):
+        """Replace the whole set of one type in one step: {rule id: {included, thresholds}}. Empty means the prepared set."""
+        with closing(self._open()) as c, c:
+            c.execute("DELETE FROM type_setting WHERE campaign_type = ?", (campaign_type,))
+            c.executemany("INSERT INTO type_setting (campaign_type, rule_id, included, thresholds, at, changed_by) VALUES (?,?,?,?,?,?)",
+                          [(campaign_type, rule_id, int(s["included"]), json.dumps(s["thresholds"]), _now(), by) for rule_id, s in settings.items()])
+
+    def added_types(self):
+        return {x["key"]: x["name"] for x in self._rows("SELECT key, name FROM campaign_type_added ORDER BY at, key")}
+
+    def add_type(self, key, name, by=""):
+        self._write("INSERT OR IGNORE INTO campaign_type_added (key, name, at, added_by) VALUES (?,?,?,?)", (key, name, _now(), by))
 
     # alerts raised by the hourly check
     def add_alert(self, day, hour, body):

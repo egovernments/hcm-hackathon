@@ -18,29 +18,36 @@ class Refused(Exception):
 
 class Days:
     def __init__(self, store, rules, facts_for=sample.day_facts, today=sample.TODAY, known_days=sample.days, live_for=live_mod.sample_live, allow_reset=False,
-                 campaign=None, hour_facts_for=hourly_mod.sample_hour_facts):
+                 campaign=None, hour_facts_for=hourly_mod.sample_hour_facts, types=None):
         self.store, self.rules, self.facts_for, self.today, self.known_days = store, rules, facts_for, today, known_days
         self.live_for, self.allow_reset = live_for, allow_reset
         # key: which campaign the rule settings belong to. type: which prepared rule set it gets.
         self.campaign_of = campaign or dict(key="sample-smc", name="Sample campaign", type="SMC")
         self.hour_facts_for = hour_facts_for
+        self.types = types  # the administrator's rule sets by campaign type (typesets.TypeSets), when the service keeps them
 
     # the rules of this campaign
+    def _doc(self):
+        """The rules document this campaign starts from: the file, with the administrator's sets by campaign type."""
+        return self.types.doc() if self.types else self.rules
+
     def _rules(self):
-        return ruleset.effective(self.rules, self.campaign_of["type"], self.store.rule_settings(self.campaign_of["key"]))
+        return ruleset.effective(self._doc(), self.campaign_of["type"], self.store.rule_settings(self.campaign_of["key"]))
 
     def rules_config(self):
-        key, entry = ruleset.type_of(self.rules, self.campaign_of["type"])
-        listed = ruleset.describe(self.rules, self.campaign_of["type"], self.store.rule_settings(self.campaign_of["key"]))
+        doc = self._doc()
+        key, entry = ruleset.type_of(doc, self.campaign_of["type"])
+        listed = ruleset.describe(doc, self.campaign_of["type"], self.store.rule_settings(self.campaign_of["key"]))
         return dict(campaign=self.campaign_of["name"], campaign_type=key, campaign_type_name=entry["name"], rules_version=self.rules["version"],
                     hourly_check=self.hour_facts_for is not None, today=self.today, applies="from the next run and the next hourly check",
-                    rules=listed, on=sum(1 for r in listed if r["enabled"]), off=sum(1 for r in listed if not r["enabled"]))
+                    rules=listed, on=sum(1 for r in listed if r["enabled"]), off=sum(1 for r in listed if not r["enabled"]),
+                    changed=sum(1 for r in listed if r["changed"]))
 
     def set_rule(self, rule_id, body, by=""):
         """Switch one rule on or off, or change its thresholds, for this campaign."""
         current = self.store.rule_settings(self.campaign_of["key"]).get(rule_id)
         try:
-            s = ruleset.clean(self.rules, self.campaign_of["type"], rule_id, body, current)
+            s = ruleset.clean(self._doc(), self.campaign_of["type"], rule_id, body, current)
         except ruleset.SettingRefused as e:
             raise Refused(str(e), 400) from None
         if s["enabled"] and not s["thresholds"]:
@@ -50,7 +57,7 @@ class Days:
         return self.rules_config()
 
     def reset_rules(self, rule_id=None):
-        if rule_id is not None and rule_id not in ruleset.defaults(self.rules, self.campaign_of["type"]):
+        if rule_id is not None and rule_id not in ruleset.defaults(self._doc(), self.campaign_of["type"]):
             raise Refused("This rule is not part of the set for this campaign type.", 400)
         self.store.reset_rule_settings(self.campaign_of["key"], rule_id)
         return self.rules_config()

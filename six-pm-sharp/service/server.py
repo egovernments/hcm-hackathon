@@ -6,20 +6,25 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 from . import rules as rules_mod
+from . import typesets
 from .clickhouse import Reader, ReadError
 from .days import Days, Refused
 from .hcm_auth import SESSION_HOURS, Sessions, SignInFailed
+from .registry import MAIN, Campaigns
 from .settings import Settings
 from .store import Store
 
 DAY = re.compile(r"^/api/days/(\d{1,3})(/[a-z/]*)?$")
 RULE = re.compile(r"^[a-z_]{1,40}$")
+ONE = re.compile(r"^/api/c/([a-z0-9-]{1,40})(/.*)$")  # one of the other campaigns: /api/c/<key>/days/2 ...
+TYPES = "/api/rules/types"
 MAX_BODY = 64 * 1024
 
 
-def make_handler(settings: Settings, rules: dict, days: Days = None, sessions: Sessions = None):
+def make_handler(settings: Settings, rules: dict, days: Days = None, sessions: Sessions = None, campaigns: Campaigns = None, types=None):
     mock_dir = settings.mock_dir.resolve()
     sessions = sessions or Sessions(allowed_roles=settings.login_roles)
+    main_days = days
 
     class Handler(BaseHTTPRequestHandler):
         def _json(self, body, status=200, cookie=None):
@@ -143,7 +148,45 @@ def make_handler(settings: Settings, rules: dict, days: Days = None, sessions: S
             except ReadError as e:
                 return self._json(dict(error=str(e)), 502)
 
+        def _may_set_types(self):
+            """With ADMIN_ROLES set, only a signed-in user holding one of those HCM roles changes a campaign type's rule set."""
+            if not settings.admin_roles:
+                return True
+            return bool(self.user) and bool(set(settings.admin_roles) & set(self.user.get("roles", [])))
+
+        def _types(self, method, rest):
+            if types is None:
+                raise Refused("not found", 404)
+            if method == "GET" and not rest:
+                return dict(types.view(), can_edit=self._may_set_types(), admin_roles=list(settings.admin_roles))
+            if not self._may_set_types():
+                raise Refused("Only a system administrator can change the rule set of a campaign type.", 403)
+            by, body, parts = (self.user or {}).get("id", ""), self._body(), rest.split("/") if rest else []
+            try:
+                if method == "POST" and not parts:
+                    return types.add(body.get("key"), body.get("name"), by)
+                if method == "PUT" and len(parts) == 1:
+                    return types.save(parts[0], body, by)
+                if method == "POST" and len(parts) == 2 and parts[1] == "reset":
+                    return types.reset(parts[0])
+                if method == "POST" and len(parts) == 2 and parts[1] == "copy":
+                    return types.copy(parts[0], body.get("from"), by)
+            except typesets.TypeRefused as e:
+                raise Refused(str(e), 400) from None
+            raise Refused("not found", 404)
+
         def _route(self, method, path, query):
+            days, one = main_days, ONE.match(path)
+            if one:  # another campaign than the main one
+                days, path = (campaigns.get(one.group(1)) if campaigns else None), "/api" + one.group(2)
+                if days is None:
+                    raise Refused("There is no campaign with this key.", 404)
+            elif (method, path.rstrip("/")) == ("GET", "/api/campaigns"):
+                if campaigns is None:
+                    raise Refused("not found", 404)
+                return dict(campaigns=campaigns.listing(with_figures=query.get("figures", ["1"])[0] != "0"))
+            elif path.rstrip("/") == TYPES or path.startswith(TYPES + "/"):
+                return self._types(method, path.rstrip("/")[len(TYPES):].lstrip("/"))
             if days is not None and (method, path.rstrip("/")) == ("GET", "/api/campaign/summary"):
                 return days.campaign()
             if days is not None and path.rstrip("/").startswith("/api/rules/config"):
@@ -198,24 +241,48 @@ def make_handler(settings: Settings, rules: dict, days: Days = None, sessions: S
 
 def build(settings: Settings) -> ThreadingHTTPServer:
     rules = rules_mod.load(settings.rules_path)
+    shared = Store(settings.store_path)  # the main campaign's days, and the rule sets by campaign type for all campaigns
+    campaigns = Campaigns()
+    types = typesets.TypeSets(shared, rules, campaigns.of_types)
+
+    def store_for(slug):
+        return Store(f"{settings.store_path}.{slug}")
+
     if settings.data_source == "postgres":
         from . import campaign as campaign_mod
         from . import live, pg, read
-        c = campaign_mod.load(settings.campaign_path)
-        layer = read.ReadLayer(c, pg.runner(settings))
-        days = Days(Store(settings.store_path), rules, facts_for=layer.day_facts, today=settings.today, known_days=layer.days,
-                    live_for=lambda day: live.postgres_live(layer, day), allow_reset=settings.demo_reset,
-                    campaign=dict(key=c["campaign_id"], name=c.get("campaign_name", c["campaign_id"]), type=settings.campaign_type or c.get("project_type", "")),
-                    hour_facts_for=lambda day, hour: layer.day_facts(day, as_of_hour=hour))
+        run = pg.runner(settings)
+
+        def from_file(path, store, main):
+            c = campaign_mod.load(path)
+            layer = read.ReadLayer(c, run)
+            d = Days(store, rules, facts_for=layer.day_facts, today=min(settings.today, len(layer.dates)), known_days=layer.days,
+                     live_for=lambda day: live.postgres_live(layer, day), allow_reset=settings.demo_reset,
+                     campaign=dict(key=c["campaign_id"], name=c.get("campaign_name", c["campaign_id"]),
+                                   type=(settings.campaign_type if main else "") or c.get("project_type", "")),
+                     hour_facts_for=lambda day, hour: layer.day_facts(day, as_of_hour=hour), types=types)
+            info = dict(state=c.get("state_name", c["tenant"]), area=c["supervisor"].get("boundary_code", ""), teams=len(c["teams"]),
+                        first_day=c["days"][0]["date"], last_day=c["days"][-1]["date"], checked=bool(main or c.get("hand_checked")))
+            return d, info
+
+        days, info = from_file(settings.campaign_path, shared, True)
+        campaigns.add(MAIN, days, **info)
+        for path in sorted(settings.campaigns_dir.glob("*.json")) if settings.campaigns_dir.is_dir() else []:
+            d, info = from_file(path, store_for(path.stem), False)
+            campaigns.add(path.stem, d, **info)
     elif settings.data_source == "clickhouse":
         reader = Reader(settings)
-        days = Days(Store(settings.store_path), rules, facts_for=reader.day_facts, today=reader.today, known_days=reader.days,
+        days = Days(shared, rules, facts_for=reader.day_facts, today=reader.today, known_days=reader.days,
                     live_for=None, allow_reset=settings.demo_reset,
-                    campaign=dict(key=settings.campaign_number, name=settings.campaign_number, type=settings.campaign_type), hour_facts_for=None)
+                    campaign=dict(key=settings.campaign_number, name=settings.campaign_number, type=settings.campaign_type), hour_facts_for=None, types=types)
+        campaigns.add(MAIN, days, state=settings.tenant, area=settings.supervisor_node, teams=None, first_day=None, last_day=None, checked=False)
     else:
-        days = Days(Store(settings.store_path), rules,
-                    campaign=dict(key="sample-smc", name="Sample campaign", type=settings.campaign_type or "SMC"))
+        days = Days(shared, rules, campaign=dict(key="sample-smc", name="Sample campaign", type=settings.campaign_type or "SMC"), types=types)
+        campaigns.add(MAIN, days, state="Sample", area="Sample ward", teams=6, first_day=None, last_day=None, checked=True)
+        # A second made-up campaign of another type, so the rule sets by type can be seen without a database.
+        nets = Days(store_for("sample-bednet"), rules, campaign=dict(key="sample-bednet", name="Sample bed net campaign", type="BEDNET"), types=types)
+        campaigns.add("sample-bednet", nets, state="Sample", area="Sample ward", teams=6, first_day=None, last_day=None, checked=True)
     if settings.hourly_check and days.hour_facts_for is not None:
         from . import hourly
         hourly.start(days)
-    return ThreadingHTTPServer((settings.host, settings.port), make_handler(settings, rules, days))
+    return ThreadingHTTPServer((settings.host, settings.port), make_handler(settings, rules, days, campaigns=campaigns, types=types))
