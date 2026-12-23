@@ -5,7 +5,7 @@ Run these by hand, from `agentic-reporting/`:
 | Check | Command |
 |---|---|
 | Mistakes in the code | `npm ci --prefix ci`, `pip install -r ci/requirements.txt`, then `ci/lint.sh` (needs shellcheck) |
-| Tests of one part | `ci/test.sh data`, or `access`, `share`, `writer`, `export`, `app` |
+| Tests | `./test.sh` for every part, or `ci/test.sh data`, or `access`, `share`, `writer`, `export`, `app` for one |
 | Keys and passwords | `gitleaks dir . --config ci/gitleaks.toml --redact=100` |
 | Known holes in packages | `osv-scanner scan source --config ci/osv-scanner.toml --recursive .` |
 

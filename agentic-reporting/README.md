@@ -94,32 +94,12 @@ Every address is a setting that defaults to this machine: [docs/SETTINGS.md](doc
 
 ## Tests
 
-These are written to need no running service. Install first with `npm ci` in `platform/access`, `services/share`, `platform/identity/lib/node` and `ui/app`.
-
 ```bash
-node --test app/catalogue/anomalies.test.mjs app/catalogue/place-state.test.mjs app/catalogue/compare-years.test.mjs
-node --test platform/access/test/policy.test.mjs platform/access/test/keep.test.mjs
-node --test platform/door/test/tools.test.mjs
-node --test platform/identity/lib/node/test/verify.test.mjs
-node --test services/share/test/*.test.mjs
-node --test platform/writer/claims/test/claims.test.mjs platform/writer/claims/test/swaps.test.mjs
-node --test ui/app/test/claims.test.mjs ui/app/test/swaps.test.mjs ui/app/test/missing.test.mjs ui/app/test/untimed.test.mjs
-node ui/shared/check-contrast.mjs
-cd platform/writer && uv venv -p 3.12 .venv && uv pip install -p .venv -r requirements.txt && .venv/bin/python -m unittest tests.test_writer
+./test.sh            # every test that needs no running service; installs what it needs
+./test.sh writer     # one part: data, access, share, writer, export or app
 ```
 
-The export service's tests mostly need running services. These 15 don't:
-
-```bash
-cd services/export && uv venv -p 3.12 .venv && uv pip install -p .venv -r requirements.txt
-export EXPORT_LENS=http://127.0.0.1:9 EXPORT_URL=http://127.0.0.1:9        # nothing answers there, on purpose
-T=tests.test_export
-.venv/bin/python -m unittest $T.Answer.test_colours_are_the_apps $T.Answer.test_places_with_no_records_come_first \
-  $T.BuiltAndEmpty.test_catalogue_report_keeps_its_summary_on_top $T.DateRanges.test_the_rules_are_the_shared_ones $T.PartnerSource \
-  $T.PartnerWords.test_titles $T.PartnersOwnShare.test_the_rule $T.Safety.test_limits_come_from_the_data \
-  $T.SignIn.test_who_opened_what_is_noted_as_a_claim_until_accepted $T.SignIn.test_without_the_made_up_headers \
-  $T.SmallNumbers.test_every_answer_stays_possible $T.SmallNumbers.test_words_match_the_share_service $T.Supplied.test_random_lists_survive_a_known_total
-```
+What this leaves out, and why, is in [ci/README.md](ci/README.md).
 
 **Not tested from this copy:** the containers (Keycloak, Superset, ClickHouse, storage) with changed address settings, and every browser, sign-in, storage and gateway test that needs them running.
 
