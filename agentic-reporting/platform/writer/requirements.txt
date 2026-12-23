@@ -22,7 +22,7 @@ pillow==13.0.0
 pycparser==3.12
 pydantic==2.14.4
 pydantic-core==2.50.5
-pyjwt==2.10.1
+pyjwt==2.15.1
 pypdfium2==5.16.0
 python-multipart==0.0.37
 referencing==0.37.0
