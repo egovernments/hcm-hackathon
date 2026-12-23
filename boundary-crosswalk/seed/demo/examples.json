@@ -62,6 +62,11 @@
       "va-root": "Vitamin A"
     }
   },
+  "campaigns": [
+    {"rootProjectId": "bn-root", "hierarchyType": "HEALTH"},
+    {"rootProjectId": "smc-root", "hierarchyType": "LOGISTICS"},
+    {"rootProjectId": "va-root", "hierarchyType": "HEALTH"}
+  ],
   "picture": {
     "title": "The same villages, drawn two ways",
     "left": {"hierarchyType": "HEALTH", "level": "HEALTH_FACILITY"},

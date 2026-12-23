@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Boundary crosswalk</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/web/styles.css">
+</head>
+<body>
+  <a class="skip" href="#tools">Skip to the tools</a>
+
+  <header class="top">
+    <div class="top-inner">
+      <p class="brand">Boundary crosswalk</p>
+      <div class="top-right">
+        <label class="field-inline" for="tenant">Data
+          <select id="tenant"></select>
+        </label>
+        <p class="signin-state" id="signin-state">Made-up data needs no sign-in</p>
+      </div>
+    </div>
+  </header>
+
+  <p class="banner" id="banner" role="note" hidden></p>
+
+  <main>
+    <section class="why" aria-labelledby="why-title">
+      <h1 id="why-title">Do different maps of the same ground line up?</h1>
+      <p class="lead">Programmes draw the same ground differently. A village sits under a health
+        facility in one map and under a distribution hub in another. HCM stores both maps but
+        cannot relate them.</p>
+      <div class="picture card" id="picture" aria-live="off">
+        <p class="muted">Loading the two maps…</p>
+      </div>
+    </section>
+
+    <section class="questions" aria-labelledby="questions-title">
+      <h2 id="questions-title">Start with a question</h2>
+      <div class="cards" id="cards"></div>
+    </section>
+
+    <section class="tools" id="tools" aria-labelledby="tools-title">
+      <h2 id="tools-title" class="visually-hidden">Compare areas</h2>
+      <div class="chooser card" id="chooser" aria-labelledby="chooser-title">
+        <h3 id="chooser-title">Choose areas</h3>
+        <p class="muted" id="chooser-help"></p>
+        <ul class="chips" id="chips" aria-label="Chosen areas"></ul>
+        <div class="tabs" role="tablist" aria-label="Where to pick from">
+          <button type="button" role="tab" id="tab-map" aria-controls="panel-map" aria-selected="true">From a map</button>
+          <button type="button" role="tab" id="tab-campaigns" aria-controls="panel-campaigns" aria-selected="false" tabindex="-1">Campaigns</button>
+        </div>
+        <div role="tabpanel" id="panel-map" aria-labelledby="tab-map">
+          <label class="field" for="tree">Map
+            <select id="tree"></select>
+          </label>
+          <nav class="crumbs" id="crumbs" aria-label="Where you are in this map"></nav>
+          <label class="field" for="search">Search this level
+            <input id="search" type="search" autocomplete="off" spellcheck="false">
+          </label>
+          <ul class="rows" id="rows"></ul>
+          <p class="muted" id="rows-note" role="status"></p>
+        </div>
+        <div role="tabpanel" id="panel-campaigns" aria-labelledby="tab-campaigns" hidden>
+          <ul class="rows" id="campaigns"></ul>
+        </div>
+        <div class="recent" id="recent" hidden>
+          <h4>Recently chosen</h4>
+          <ul class="rows" id="recent-rows"></ul>
+        </div>
+        <button type="button" class="primary" id="compare" disabled>Compare these areas</button>
+      </div>
+
+      <div class="result" id="result" tabindex="-1" aria-live="polite" aria-labelledby="result-title">
+        <h3 id="result-title" class="visually-hidden">Result</h3>
+        <div id="result-body"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p id="foot-note">Counts only. No names, households or exact positions are read.</p>
+  </footer>
+
+  <svg class="defs" width="0" height="0" aria-hidden="true" focusable="false"><defs id="patterns"></defs></svg>
+  <script type="module" src="/web/app.js"></script>
+</body>
+</html>
