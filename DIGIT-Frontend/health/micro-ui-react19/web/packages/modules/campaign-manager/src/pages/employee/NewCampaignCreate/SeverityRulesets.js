@@ -110,7 +110,6 @@ const RuleCard = ({ rule, value, error, isOpen, onOpen, onChange, tr }) => {
         <div id={`${ruleId}-details`} style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
           <div style={PART}>
             <h3 style={TITLE}>{tr(K.TRIGGER_SEVERITY)}</h3>
-            {parts.levels && <p style={HINT}>{tr(K.SEVERITY_HELP)}</p>}
             <div style={ROW}>
               <div style={SENTENCE}><Sentence text={when.replace(/[[\]]|\.$/g, "")} field={limitField} /></div>
               <SeveritySelect id={`${ruleId}-severity`} label={`${name}: ${tr(K.TRIGGER_SEVERITY)}`} value={value.severity} severities={choices(value.severity)} onChange={(severity) => onChange({ severity })} tr={tr} />
