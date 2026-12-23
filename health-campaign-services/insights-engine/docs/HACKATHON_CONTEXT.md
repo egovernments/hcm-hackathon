@@ -424,6 +424,8 @@ Sources, checked against the user's own messages on 2026-12-23: **BRIEF** = the 
 | 2026-12-23 | Every try of a run has its own row in `nba.run`, also a failed one; the result of each rule is kept in its `rules` column, so `nba.run_rule` is not made. `nba.run` gets `meeting_at`. A problem that is not known to be solved (no data today, or a precondition not met) is not shown as solved. | USER (JatinS-eGov) confirmed the four tables; these details are CLAUDE, to be confirmed |
 | 2026-12-23 | Where the login name is encrypted, the cards name a team with the same `TM-` code as the Superset dashboards, not `Team ` and the start of the id. So a team has one name in the app, in our tables and in Superset. A readable login is shown as it is. | CLAUDE, asked by bhaswatmandal-egov to show the user name; to be confirmed |
 | 2026-12-23 | An action that the AI wrote gets its own accept or reject on every card. The rule's own action stays once per supervisor and rule version, so this adds to the row about accept / reject above. Answers to an AI text go to the AI only: they do not count in the penalty or for a rule change. | USER (bhaswatmandal-egov), sent to JatinS-eGov; the second sentence about the penalty is CLAUDE |
+| 2026-12-23 | The DAG can be configured with one JSON Airflow Variable, `supervisor_nba_config`. It wins over the environment. `MDMS_SCHEMA_CODE` can be set in either (default `HCM-INSIGHTS.Ruleset`). | USER |
+| 2026-12-23 | Passwords are refused in that variable and stay in the environment, because everyone who can open the Variables page can read it. | CLAUDE |
 
 ### Where we differ from the brief, or may (found 2026-12-23, not decided)
 
