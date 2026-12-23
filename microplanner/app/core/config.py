@@ -74,6 +74,7 @@ class Settings(BaseSettings):
     # WorldPop's GeoTIFF of the country, on this server. Unset: plans are not compared with WorldPop.
     worldpop_file: Path | None = None
     worldpop_year: int | None = Field(default=None, ge=2000, le=2100)
+    max_household_rows: int = Field(default=500_000, gt=0)
 
     # --- Paths to bundled data ---
     profiles_dir: Path = PACKAGE_DIR / "profiles"
