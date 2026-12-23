@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api } from "../api/client";
 import type { BoundaryFound, Microplan, Place, Places as PlacesData } from "../api/types";
-import { Chip, ErrorNote, NotYet, Spinner, useAction, useLoad } from "../components/ui";
+import { Chip, ErrorNote, Spinner, useAction, useLoad } from "../components/ui";
 import { plural } from "../labels";
 import { go } from "../route";
 
@@ -109,10 +109,10 @@ export function Places({ plan, onChange }: { plan: Microplan; onChange: () => Pr
         </div>
         <aside className="side stack">
           <LevelMap plan={plan} levelMap={p.level_map} busy={action.busy} onMatch={(map) => apply(() => api.matchPlaces(plan.id, map))} />
-          <NotYet title="Map of the places">
-            Villages have no coordinates yet: the API returns <code>latitude</code> / <code>longitude</code> as empty,
-            and there is no endpoint to pin a new village.
-          </NotYet>
+          <div className="c pad small">
+            <strong>The map comes after the build.</strong> On the plan screen you can load village outlines, check against
+            buildings, and say where sites and villages are.
+          </div>
         </aside>
       </div>
     </>
