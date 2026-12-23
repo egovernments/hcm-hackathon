@@ -7,6 +7,7 @@ from typing import Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.services.boundary_matching.queries import PlacesView, PlaceView
 from app.services.mapping.queries import MappingView, SheetMappingView
 from app.services.upload.queries import FileView
 
@@ -249,4 +250,79 @@ class MappingOut(BaseModel):
                 FieldOut(field=key, description=c.description, type=c.type, codes=c.values)
                 for key, c in view.fields.items()
             ],
+        )
+
+
+# ---------------------------------------------------------------- HCM boundaries (Ch 6)
+class MatchPlaces(BaseModel):
+    """Which HCM boundary type each level is. Empty: the tool finds out."""
+
+    model_config = ConfigDict(extra="forbid")
+    health_area: str | None = Field(default=None, min_length=1, max_length=NAME_MAX, examples=["PHC"])
+    settlement: str | None = Field(default=None, min_length=1, max_length=NAME_MAX, examples=["Village"])
+
+    def wanted(self) -> dict[str, str]:
+        return self.model_dump(exclude_none=True)
+
+
+class ResolvePlace(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    # Required, so that null ("HCM does not have this place") is always said on purpose.
+    boundary_code: str | None = Field(max_length=NAME_MAX, examples=["TST_B_V2"])
+    note: str | None = Field(default=None, max_length=NOTE_MAX, examples=["New village, not in HCM yet"])
+
+
+class BoundaryFound(BaseModel):
+    code: str
+    name: str
+    boundary_type: str
+    under: str | None  # name of the boundary above it
+
+
+class CandidateOut(BaseModel):
+    code: str
+    name: str
+    score: float
+    under: str | None
+    # Why it was not matched automatically although it looks alike: other number, kind of place or words.
+    differs: Literal["number", "kind", "words"] | None = None
+
+
+class PlaceOut(_FromRow):
+    id: str
+    level: str
+    name_in_file: str
+    parent_match_id: str | None
+    parent_name: str | None = None  # the health area, as written in the file
+    status: str
+    boundary_code: str | None
+    boundary_name: str | None
+    score: float | None
+    candidates: list[CandidateOut]
+    decided_by: str | None
+    decided_at: datetime | None
+    row_count: int
+
+    @classmethod
+    def from_view(cls, view: PlaceView) -> Self:
+        return cls.model_validate(view.match).model_copy(update={"parent_name": view.parent_name})
+
+
+class PlacesOut(BaseModel):
+    ready: bool  # every place of the files is matched or marked as not in HCM
+    needs_matching: bool  # the files or their mapping changed since the last matching: run it (again)
+    level_map: dict[str, str] | None
+    counts: dict[str, int]  # by status, over all pages
+    total: int
+    places: list[PlaceOut]
+
+    @classmethod
+    def from_view(cls, view: PlacesView) -> Self:
+        return cls(
+            ready=view.ready,
+            needs_matching=view.needs_matching,
+            level_map=view.level_map,
+            counts=view.counts,
+            total=view.total,
+            places=[PlaceOut.from_view(p) for p in view.places],
         )

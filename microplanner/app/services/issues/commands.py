@@ -5,7 +5,8 @@
   - key of an **open** issue -> that issue is refreshed (the numbers behind it may have changed)
   - key of an issue the **user** decided -> nothing changes, so a rejected issue never comes back
   - key of an issue the engine closed itself (:func:`sync_issues`) -> open again: the problem is back
-* :func:`decide_issue` records the user's decision and logs it.
+* :func:`decide_issue` records the user's decision and logs it. Issues in :data:`SOLVED_BY_DOING` can't be
+  decided; they close when the work they ask for is done.
 
 Not yet in L0: running ``suggested_fix`` on Accept, and the Edit button (it needs the user's own value).
 Both arrive in L5, once the commands they run (``set_override``, ``set_assumption``...) exist.
@@ -25,9 +26,13 @@ from sqlalchemy.orm import Session
 
 from app.adapters.db.models import Issue, IssueSeverity, IssueStatus, IssueType
 from app.core.errors import ConflictError, NotFoundError
-from app.domain.actor import Actor
+from app.domain.actor import Actor, ActorType
 from app.services.history.change_log import record
 from app.utils.ids import row_id
+
+BOUNDARY_UNMATCHED = "boundary_unmatched"
+# One issue for many open points: waving it away would also hide the points that come later.
+SOLVED_BY_DOING = {BOUNDARY_UNMATCHED: "decide each of its places"}
 
 
 @dataclass(frozen=True)
@@ -154,6 +159,8 @@ def decide_issue(
         raise NotFoundError(f"issue {issue_id!r} not found in microplan {microplan_id!r}")
     if issue.status is not IssueStatus.OPEN:
         raise ConflictError(f"issue {issue_id} was already decided ({issue.status.value})")
+    if issue.rule in SOLVED_BY_DOING and actor.type is ActorType.USER:
+        raise ConflictError(f"this issue closes by itself: {SOLVED_BY_DOING[issue.rule]}")
     before = issue.status
     issue.status = IssueStatus(decision)
     issue.decision_note = note

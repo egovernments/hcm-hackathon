@@ -14,6 +14,7 @@ from app.services.mapping.sheets import (
     active_sheets,
     columns_by_sheet,
     compute_rows,
+    mapping_ready,
     open_points,
     plan_profile,
     usage_of,
@@ -61,9 +62,8 @@ def mapping_view(session: Session, plan: Microplan, *, auto_accept: float) -> Ma
                 open_points=points,
             )
         )
-    statuses = {s.status for s in sheets}
     return MappingView(
-        ready=SheetStatus.USED in statuses and SheetStatus.PENDING not in statuses,
+        ready=mapping_ready(sheets),
         sheets=views,
         values=sorted(
             (v for v in values.values() if v.row_count), key=lambda v: (v.field, -v.row_count, v.raw_value)

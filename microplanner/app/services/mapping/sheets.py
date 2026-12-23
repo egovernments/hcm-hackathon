@@ -55,7 +55,7 @@ def lock_for_mapping(session: Session, microplan_id: str) -> Microplan:
 
 def check_mapping_open(plan: Microplan) -> None:
     if plan.status is not MicroplanStatus.MAPPING_REVIEW:
-        raise ConflictError(f"the mapping cannot change while the plan is {plan.status.value}")
+        raise ConflictError(f"the mapping and the places cannot change while the plan is {plan.status.value}")
 
 
 def active_sheets(session: Session, microplan_id: str) -> list[FileSheet]:
@@ -75,6 +75,12 @@ def active_sheets(session: Session, microplan_id: str) -> list[FileSheet]:
         .order_by(UploadedFile.created_at, UploadedFile.id, FileSheet.sheet_index)
     )
     return list(session.scalars(stmt))
+
+
+def mapping_ready(sheets: Collection[FileSheet]) -> bool:
+    """At least one sheet is in use and none is waiting for the user."""
+    statuses = {s.status for s in sheets}
+    return SheetStatus.USED in statuses and SheetStatus.PENDING not in statuses
 
 
 def get_active_sheet(session: Session, microplan_id: str, sheet_id: str) -> FileSheet:

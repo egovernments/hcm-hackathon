@@ -17,6 +17,7 @@ from app.api.schemas import CODE_MAX, CODE_PATTERN
 from app.core.config import get_settings
 from app.core.errors import NotFoundError
 from app.domain.actor import Actor
+from app.services.boundary_matching.commands import BoundaryTools
 from app.services.mapping.propose import MappingTools
 from app.services.microplans.commands import get_microplan
 
@@ -71,7 +72,7 @@ def tenant_plan(microplan_id: PlanId, db: Db) -> Microplan:
 
 
 def tenant_plan_id(microplan_id: PlanId, request: Request) -> str:
-    """The same check in its own short transaction, for routes that then wait for the AI."""
+    """The same check in its own short transaction, for routes that then wait for the AI or HCM."""
     factory: sessionmaker[Session] = request.app.state.session_factory
     with transaction(factory) as session:
         return tenant_plan(microplan_id, session).id
@@ -85,9 +86,15 @@ def get_mapping_tools(request: Request) -> MappingTools:
     )
 
 
+def get_boundary_tools(request: Request) -> BoundaryTools:
+    state = request.app.state
+    return BoundaryTools(sessions=state.session_factory, boundaries=state.boundaries, settings=get_settings())
+
+
 TenantPlan = Annotated[Microplan, Depends(tenant_plan)]
 Boundaries = Annotated[BoundarySource, Depends(get_boundaries)]
 Files = Annotated[FileStore, Depends(get_file_store)]
 TenantPlanId = Annotated[str, Depends(tenant_plan_id)]
 Tools = Annotated[MappingTools, Depends(get_mapping_tools)]
+BoundaryToolsDep = Annotated[BoundaryTools, Depends(get_boundary_tools)]
 CurrentUser = Annotated[Actor, Depends(current_user)]

@@ -26,6 +26,7 @@ from app.adapters.db.session import make_session_factory, transaction
 from app.adapters.hcm.boundary import BoundarySource, HcmBoundarySource, HcmResponseError
 from app.adapters.llm import LLMProvider, build_llm
 from app.adapters.storage import FileStore, LocalFileStore
+from app.api.routes import boundaries as boundaries_routes
 from app.api.routes import mapping, microplans, pipeline_legacy, uploads
 from app.core.config import ConfigurationError, get_settings
 from app.core.errors import ConflictError, DomainError, InvalidInputError, NotFoundError, TooLargeError
@@ -113,6 +114,7 @@ def create_app(
     app.include_router(microplans.router)
     app.include_router(uploads.router)
     app.include_router(mapping.router)
+    app.include_router(boundaries_routes.router)
     app.include_router(pipeline_legacy.router)
     return app
 

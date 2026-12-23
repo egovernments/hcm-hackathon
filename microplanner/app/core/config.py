@@ -67,6 +67,9 @@ class Settings(BaseSettings):
     max_category_values: int = Field(default=50, gt=0)
     boundary_auto_match: float = 92.0
     boundary_suggest: float = 70.0
+    # A village whose health area is unknown is compared with every village of the plan's area. Above this
+    # many comparisons (about 10 seconds) such villages get no suggestions until the health area is known.
+    max_boundary_comparisons: int = Field(default=5_000_000, gt=0)
 
     # --- Paths to bundled data ---
     profiles_dir: Path = PACKAGE_DIR / "profiles"
