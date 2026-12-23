@@ -55,7 +55,8 @@ class ReportServiceApplicationTests {
         String body = json.writeValueAsString(requestExample("/internal/runs/_execute", null));
         mvc.perform(post("/report-service-internal/v1/internal/runs/_execute").header("Authorization", "Bearer " + credential)
                         .contentType(MediaType.APPLICATION_JSON).content(body))
-                .andExpect(status().isNotImplemented());
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.Errors[0].params.id").isNotEmpty());
         mvc.perform(post("/report-service/v1/internal/runs/_execute").header("Authorization", "Bearer " + credential)
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isNotFound());

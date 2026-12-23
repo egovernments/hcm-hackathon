@@ -358,6 +358,26 @@ Package `org.egov.hcm.report.core.run` connects the query engine, the writers, t
 - Stores the resolved spec as `QUEUED`, audits `REPORT_CREATED` (and `LARGE_REPORT_ACKNOWLEDGED`), then triggers the workflow `report-generate` with the run key `report__<run id>` and the conf `{runId, tenantId}`.
 - A failed trigger is logged with the run id and code; the run stays `QUEUED` and is returned.
 
+`internal/runs/_execute` (`RunExecutor`):
+
+- Answers the run's state at once; the work goes on in the background. A finished run is returned unchanged, so the workflow repeats the call to wait.
+- One caller claims the run. At most `runExecutorThreads` runs work at once in one instance; above that the run stays `QUEUED` until a later call finds a free slot.
+- A working run renews its lease every `heartbeat` and reads the cancel flag at the same time. A `RUNNING` run whose lease ran out (the instance died) is claimed by the next call and starts from the beginning.
+- The owner's roles are read from the user directory and the scope is resolved again. No role, or a scope key other than the stored one, fails the run with `SCOPE_DENIED` or `OUT_OF_SCOPE`.
+- Rows go from the store to the writer one at a time, in windows of the format's row limit. Personal-data columns are masked before the writer unless the role mapping allows them. A conditional column is masked when its condition matches, is empty or is itself a total. When a sheet is split by a hidden personal column its sheets are numbered.
+- Area codes, headers and sheet names become labels when a `LocalizationPort` is present; a missing label, or the label source down, leaves the code.
+- Several files are zipped when the template's `zipParts` is true. Files are stored before the run is `COMPLETED`. On a failure or a cancel, stored files are deleted; the temp directory is always deleted.
+- A retryable failure (analytics store, scope source, export) starts the run again up to `attempts` times; the file store has its own retries. Then the run is `FAILED` with the catalogue code, a short reason and `retryable`.
+
+| Setting | Environment variable | Meaning |
+|---|---|---|
+| `report.run.lease` | `REPORT_RUN_LEASE` | Longest silence before a running run counts as abandoned (PT2M) |
+| `report.run.heartbeat` | `REPORT_RUN_HEARTBEAT` | Time between lease renewals and cancel checks, shorter than the lease (PT5S) |
+| `report.run.attempts` | `REPORT_RUN_ATTEMPTS` | Total tries of a run, first included (3) |
+| `report.run.retry-delay` | `REPORT_RUN_RETRY_DELAY` | Wait before the second try (PT5S) |
+| `report.run.retry-multiplier` | `REPORT_RUN_RETRY_MULTIPLIER` | Growth of the wait between tries (2.0) |
+| `report.run.queued-check-after` | `REPORT_RUN_QUEUED_CHECK_AFTER` | Age at which a queued run is checked against the workflow, and the time between checks (PT1M) |
+
 ## Generator notes
 
 | Contract shape | Generated as | Fix in `pom.xml` |

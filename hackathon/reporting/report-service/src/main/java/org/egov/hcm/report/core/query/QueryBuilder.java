@@ -130,6 +130,15 @@ public class QueryBuilder {
                 + "\nORDER BY v\nLIMIT {slice_limit:UInt64}", build.params, List.of());
     }
 
+    public Query boundaries(ResolvedSpec spec, ResolvedSheet sheet) {
+        Build build = new Build(spec, sheet, null);
+        List<String> fields = sheet.column(SCOPE_COLUMN).orElseThrow().boundaryFields();
+        String codes = fields.subList(spec.scope().level() - 1, Math.min(sheet.boundaryLevel(), fields.size())).stream()
+                .map(field -> "toString(" + field + ")").collect(Collectors.joining(", "));
+        return new Query("SELECT DISTINCT arrayJoin([" + codes + "]) AS v\n" + build.from() + "\nWHERE " + build.where(),
+                build.params, List.of());
+    }
+
     public int maxSlices() {
         return maxSlices;
     }

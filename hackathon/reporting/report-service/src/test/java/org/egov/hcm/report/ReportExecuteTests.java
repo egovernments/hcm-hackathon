@@ -1,0 +1,241 @@
+package org.egov.hcm.report;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import org.dhatim.fastexcel.reader.ReadableWorkbook;
+import org.dhatim.fastexcel.reader.Row;
+import org.egov.hcm.report.core.export.ExportSettings;
+import org.egov.hcm.report.error.ReportException;
+import org.egov.hcm.report.model.ErrorCode;
+import org.egov.hcm.report.port.AnalyticsStorePort;
+import org.egov.hcm.report.port.FileStorePort;
+import org.egov.hcm.report.port.LocalizationPort;
+import org.egov.hcm.report.store.RunRepository;
+import org.egov.hcm.report.store.RunRepository.Run;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+
+@TestPropertySource(properties = {"report.run.heartbeat=PT0.1S", "report.run.retry-delay=PT0.01S",
+        "report.export.temp-dir=target/export-execute-tests"})
+class ReportExecuteTests extends ReportFixture {
+
+    @Value("${report.internal.credential}")
+    String credential;
+
+    @Autowired
+    RunRepository runs;
+
+    @Autowired
+    ExportSettings export;
+
+    @MockitoSpyBean
+    FileStorePort files;
+
+    @MockitoSpyBean
+    AnalyticsStorePort store;
+
+    @MockitoBean
+    LocalizationPort localization;
+
+    @BeforeEach
+    void roles() {
+        doReturn(List.of(DISTRICT)).when(directory).roles(any(), any());
+        doAnswer(call -> Map.of("BND_DISTRICT_A1", "District One", "HCM_REPORT_COLUMN_BENEFICIARY_NAME", "Name of child",
+                "DISTRICT", "District")).when(localization).labels(anyString(), any(), any());
+    }
+
+    @AfterEach
+    void noTempFilesAreLeft() throws Exception {
+        if (Files.exists(export.tempDir())) {
+            for (int i = 0; i < 100 && export.tempDir().toFile().list().length > 0; i++) {
+                Thread.sleep(50);
+            }
+            assertThat(export.tempDir()).isEmptyDirectory();
+        }
+    }
+
+    String create(String role, Map<String, Object> spec) throws Exception {
+        Map<String, Object> body = Map.of("spec", spec, "idempotencyKey", "key-" + UUID.randomUUID(), "acknowledgeLarge", true);
+        return body(call("_create", OWNER, role, body).andExpect(status().isOk())).at("/run/id").asString();
+    }
+
+    String execute(String id) throws Exception {
+        Map<String, Object> body = new HashMap<>(Map.of("RequestInfo", Map.of("apiId", "test-dag"), "tenantId", "tenant.a",
+                "runId", id, "workflowRunId", "report__" + id));
+        return json.readTree(mvc.perform(post("/report-service-internal/v1/internal/runs/_execute")
+                        .header("Authorization", "Bearer " + credential).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(body))).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString()).at("/run/status").asString();
+    }
+
+    Run run(String id) {
+        return runs.findForExecution(UUID.fromString(id), "tenant.a").orElseThrow();
+    }
+
+    Run finished(String id) throws Exception {
+        long end = System.nanoTime() + Duration.ofSeconds(30).toNanos();
+        while (List.of("QUEUED", "RUNNING").contains(run(id).status()) && System.nanoTime() < end) {
+            Thread.sleep(50);
+        }
+        return run(id);
+    }
+
+    Run executed(String role, Map<String, Object> spec) throws Exception {
+        doReturn(List.of(role)).when(directory).roles(any(), any());
+        String id = create(role, spec);
+        assertThat(execute(id)).isIn("RUNNING", "COMPLETED", "FAILED");
+        return finished(id);
+    }
+
+    byte[] content(Run run, int part) throws Exception {
+        try (InputStream in = files.open("tenant.a", run.files().get(part).storeRef())) {
+            return in.readAllBytes();
+        }
+    }
+
+    long storedFiles() {
+        return jdbc.sql("SELECT count(*) FROM report_file").query(Long.class).single();
+    }
+
+    @Test
+    void theFileHoldsTheRowsOfTheScopeWithLabelsAndNamesTheRoleMaySee() throws Exception {
+        Run run = executed(DISTRICT, spec());
+        assertThat(run.status()).isEqualTo("COMPLETED");
+        assertThat(run.writtenRows()).isEqualTo(3);
+        assertThat(run.workflowRunId()).isEqualTo("report__" + run.id());
+        assertThat(run.files()).singleElement().satisfies(f -> {
+            assertThat(f.fileName()).isEqualTo("BENEFICIARY_LIST_CTX-A_BND_DISTRICT_A1.csv");
+            assertThat(f.rows()).isEqualTo(3);
+        });
+        String csv = new String(content(run, 0), StandardCharsets.UTF_8);
+        assertThat(csv.lines()).hasSize(4);
+        assertThat(csv.lines().findFirst().orElseThrow()).contains("District", "Name of child");
+        assertThat(csv).contains("District One", "BEN-1", "BEN-2", "Synthetic Child Latest").doesNotContain("BND_DISTRICT_A1", "BEN-3");
+        assertThat(execute(run.id().toString())).isEqualTo("COMPLETED");
+    }
+
+    @Test
+    void personalDataIsMaskedInTheWrittenWorkbook() throws Exception {
+        Run run = executed(NATIONAL, spec("format", "XLSX"));
+        assertThat(run.status()).isEqualTo("COMPLETED");
+        try (ReadableWorkbook book = new ReadableWorkbook(new ByteArrayInputStream(content(run, 0)))) {
+            List<Row> rows = book.getFirstSheet().read();
+            assertThat(rows).hasSize(6);
+            int last = rows.getFirst().getCellCount() - 1;
+            assertThat(rows.getFirst().getCellText(last)).isEqualTo("Name of child");
+            assertThat(rows.stream().skip(1)).allSatisfy(row -> assertThat(row.getCellText(last)).isEqualTo("****"));
+            assertThat(rows.toString()).doesNotContain("Synthetic Child");
+        }
+    }
+
+    @Test
+    void aSplitCsvIsZipped() throws Exception {
+        Run run = executed(NATIONAL, spec("filters", Map.of(), "sheets", List.of(Map.of("key", "data",
+                "columns", List.of("boundary", "cycle"), "splitBy", "cycle"))));
+        assertThat(run.status()).isEqualTo("COMPLETED");
+        assertThat(run.files()).singleElement().satisfies(f -> {
+            assertThat(f.contentType()).isEqualTo("application/zip");
+            assertThat(f.rows()).isEqualTo(5);
+        });
+        List<String> names = new java.util.ArrayList<>();
+        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(content(run, 0)))) {
+            for (ZipEntry entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
+                names.add(entry.getName());
+            }
+        }
+        assertThat(names).hasSize(2).allMatch(name -> name.endsWith(".csv"));
+    }
+
+    @Test
+    void anOwnerWhoseAccessChangedGetsNoFile() throws Exception {
+        String moved = create(DISTRICT, spec());
+        doReturn(List.of(NATIONAL)).when(directory).roles(any(), any());
+        execute(moved);
+        assertThat(finished(moved).failureCode()).isEqualTo("OUT_OF_SCOPE");
+        String gone = create(DISTRICT, spec());
+        doReturn(List.of()).when(directory).roles(any(), any());
+        execute(gone);
+        Run run = finished(gone);
+        assertThat(run.status()).isEqualTo("FAILED");
+        assertThat(run.failureCode()).isEqualTo("SCOPE_DENIED");
+        assertThat(run.retryable()).isFalse();
+        assertThat(run.files()).isEmpty();
+    }
+
+    @Test
+    void aStoreThatIsDownForAMomentIsTriedAgainAndOneThatStaysDownFailsTheRun() throws Exception {
+        ReportException down = new ReportException(ErrorCode.ANALYTICS_UNAVAILABLE, "Report data is not available right now.", "Test", Map.of());
+        String once = create(DISTRICT, spec());
+        doThrow(down).doCallRealMethod().when(store).stream(any(), any(), any(), any());
+        execute(once);
+        assertThat(finished(once).status()).isEqualTo("COMPLETED");
+        String always = create(DISTRICT, spec());
+        doThrow(down).when(store).stream(any(), any(), any(), any());
+        execute(always);
+        Run run = finished(always);
+        assertThat(run.failureCode()).isEqualTo("ANALYTICS_UNAVAILABLE");
+        assertThat(run.retryable()).isTrue();
+        assertThat(run.failureReason()).isEqualTo("Report data is not available right now.");
+    }
+
+    @Test
+    void aFailedUploadLeavesNoFile() throws Exception {
+        long before = storedFiles();
+        doThrow(new ReportException(ErrorCode.FILESTORE_UNAVAILABLE, "File store unavailable", "Test", Map.of()))
+                .when(files).put(any(), any(), any(), any());
+        Run run = executed(DISTRICT, spec());
+        assertThat(run.failureCode()).isEqualTo("FILESTORE_UNAVAILABLE");
+        assertThat(run.files()).isEmpty();
+        assertThat(storedFiles()).isEqualTo(before);
+    }
+
+    @Test
+    void aCancelDuringTheUploadRemovesTheStoredFile() throws Exception {
+        long before = storedFiles();
+        CountDownLatch uploading = new CountDownLatch(1);
+        CountDownLatch cancelled = new CountDownLatch(1);
+        doAnswer(call -> {
+            Object reference = call.callRealMethod();
+            uploading.countDown();
+            assertThat(cancelled.await(20, TimeUnit.SECONDS)).isTrue();
+            return reference;
+        }).when(files).put(any(), any(), any(), any());
+        String id = create(DISTRICT, spec());
+        execute(id);
+        assertThat(uploading.await(20, TimeUnit.SECONDS)).isTrue();
+        assertThat(execute(id)).isEqualTo("RUNNING");
+        assertThat(runs.requestCancel(UUID.fromString(id), "tenant.a", java.time.Instant.now())).isTrue();
+        cancelled.countDown();
+        assertThat(finished(id).status()).isEqualTo("CANCELLED");
+        verify(files).delete(any(), any());
+        assertThat(storedFiles()).isEqualTo(before);
+    }
+}

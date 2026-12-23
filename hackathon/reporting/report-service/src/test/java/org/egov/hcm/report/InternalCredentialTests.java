@@ -85,11 +85,12 @@ class InternalCredentialTests {
 
     @Test
     void rightCredentialReachesEveryInternalOperation() throws Exception {
-        for (String path : List.of(EXECUTE, "/internal/schedules/_dispatch", "/internal/insights/_refresh")) {
+        for (String path : List.of("/internal/schedules/_dispatch", "/internal/insights/_refresh")) {
             call(INTERNAL + path, "Bearer " + credential, ReportServiceApplicationTests.requestExample(path, null))
                     .andExpect(status().isNotImplemented());
         }
-        execute("bearer " + credential).andExpect(status().isNotImplemented());
+        execute("bearer " + credential).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.Errors[0].params.id").isNotEmpty());
     }
 
     @Test
@@ -136,7 +137,7 @@ class InternalCredentialTests {
     @Test
     void configuredCredentialIsTrimmed() throws Exception {
         InternalCredential guard = new InternalCredential("  " + credential + "\n");
-        HandlerMethod internal = new HandlerMethod(new InternalController(),
+        HandlerMethod internal = new HandlerMethod(new InternalController(null, null),
                 InternalApi.class.getMethod("executeRun", ExecuteRunRequest.class));
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("Authorization", "Bearer " + credential);
