@@ -5,7 +5,7 @@ import { addDays, daysBetween, isDay, readable, readableRange } from "./dates.js
 import { gapBetween, overlapsWith, suggestClearDates } from "./overlaps.js";
 
 export const MAX_QUESTION = 300, MAX_CHECKS = 3, MAX_ENTRIES = 20;
-export const KINDS = ["checks", "unclear", "too_many", "read_only", "unsupported", "unrelated"];
+export const KINDS = ["checks", "add", "unclear", "too_many", "read_only", "unsupported", "unrelated"];
 export const CHECKS = ["coming", "dates", "free", "overlaps", "campaign"];
 const ASK_BACK = {
   district: "Which district do you mean?",
@@ -17,7 +17,7 @@ const ASK_BACK = {
 export const MISSING = Object.keys(ASK_BACK);
 const SAY = {
   too_many: `I can compare ${MAX_CHECKS} at a time. Which ${MAX_CHECKS}?`,
-  read_only: "I can only look things up. To add or change a campaign, use Add campaign or open the campaign. To plan together, use the Overlaps tab.",
+  read_only: "I cannot change anything. To edit or cancel your campaign, open it in the calendar. To plan together or record a decision, use the Overlaps tab.",
   unsupported: "I cannot answer that one. I can list campaigns by district, dates and type, check dates, find clear dates, and find overlaps.",
   unrelated: "I can only answer questions about the campaigns in this calendar.",
 };
@@ -56,15 +56,25 @@ const readCheck = (c, { find, today, shown }) => {
     case "free":
       if (!district) return unclear("district");
       return given({ check: "free", district, start, days: Number.isInteger(c.days) && c.days >= 1 && c.days <= 60 ? c.days : 5 });
-    case "overlaps": return given({ check: "overlaps", district, start, end, category, only, ids });
+    case "overlaps": return given({ check: "overlaps", district, start, end, category, only, ids, open: c.open === true || null });
     default: return ids ? { check: "campaign", ids } : unclear("item");
   }
+};
+
+/** What was said about a campaign to add. Anything that cannot be used is left out: the person fills it in. */
+const readAdd = (c, { find, today }) => {
+  const district = c?.district ? find(c.district) : null;
+  const start = isDay(c?.start) && c.start > today ? c.start : null;
+  const end = start && (isDay(c.end) && c.end >= start && daysBetween(start, c.end) <= 730 ? c.end : start);
+  const typed = tidy(c?.category, 80);
+  return given({ district: typeof district === "string" ? district : null, start, end, category: CATEGORIES.find((x) => x.toLowerCase() === typed.toLowerCase()) || typed || null });
 };
 
 /** Checks a form from the AI model, or one that a browser saved. Neither is trusted. */
 export const readForm = (input, context) => {
   if (!KINDS.includes(input?.kind)) return unclear("question");
   if (input.kind === "unclear") return unclear(MISSING.includes(input.missing) ? input.missing : "question", tidy(input.said, 60) || null);
+  if (input.kind === "add") return { kind: "add", checks: [readAdd(Array.isArray(input.checks) ? input.checks[0] : null, context)] };
   if (input.kind !== "checks") return { kind: input.kind };
   if (!Array.isArray(input.checks) || !input.checks.length) return unclear("question");
   if (input.checks.length > MAX_CHECKS) return { kind: "too_many" };
@@ -115,6 +125,10 @@ const runCheck = (c, { campaigns, overlaps, today, windowDays, nameOf }) => {
     const found = overlaps.filter((o) => (!c.district || o.districts.includes(c.district)) && o.end >= from && (!c.end || o.start <= c.end) && (!c.only || kindOf(o) === c.only)
       && (!c.category || [o.a, o.b].some((x) => x.category.toLowerCase() === c.category.toLowerCase())) && (!c.ids || c.ids.some((id) => o.a.id === id || o.b.id === id))).sort((a, b) => a.start.localeCompare(b.start));
     const isSettled = (o) => Boolean(o.decision) || (c.district ? o.joint.includes(c.district) : o.settled);
+    if (c.open) {
+      const waiting = found.filter((o) => !isSettled(o));
+      return { title, rows: waiting.map((o) => ({ ids: [o.a.id, o.b.id], type: kindOf(o), note: o.reason })), text: waiting.length ? `${plural(waiting.length, "overlap")} without a decision.` : "Every overlap is settled." };
+    }
     const open = found.filter((o) => !isSettled(o)).length;
     const word = c.only === "combine" ? "chance to combine" : c.only === "clash" ? "clash" : "overlap";
     const count = c.only === "combine" ? `${found.length} ${found.length === 1 ? word : "chances to combine"}` : c.only === "clash" ? `${found.length} ${found.length === 1 ? word : "clashes"}` : plural(found.length, word);
@@ -130,14 +144,30 @@ const kindOf = (o) => (o.decision === "clash" ? "clash" : o.type);
 const ask = (label, ...checks) => ({ label, form: { kind: "checks", checks: checks.map(given) } });
 const add = ({ start, end }, c) => ({ label: "Add a campaign on these dates", add: given({ districts: [c.district], start, end, category: c.category }) });
 
+/**
+ * For a message the calendar cannot answer: questions about the district the conversation was on, then
+ * about the busiest ones. Each such reply moves on through the list, so the same three do not come back.
+ */
+const wayBack = ({ campaigns, here, nameOf, today }, asked) => {
+  const count = new Map();
+  campaigns.filter((x) => x.status !== "cancelled" && x.end >= today).forEach((x) => x.districts.forEach((d) => count.set(d, (count.get(d) || 0) + 1)));
+  const busiest = [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([d]) => d);
+  const topic = asked.flatMap((f) => f.checks || []).findLast((c) => c.district)?.district || here;
+  const [first, second] = [...new Set([topic, ...busiest].filter(Boolean))];
+  const coming = (d) => d && ask(`What is coming to ${nameOf(d)}?`, { check: "coming", district: d });
+  const free = (d) => d && ask(`When is ${nameOf(d)} free next?`, { check: "free", district: d, days: 5 });
+  return [
+    coming(first), free(first), topic ? ask(`What overlaps in ${nameOf(topic)}?`, { check: "overlaps", district: topic }) : ask("Which overlaps still need a decision?", { check: "overlaps", open: true }),
+    ask("What is on in the next 2 weeks?", { check: "coming", start: today, end: addDays(today, 13) }), coming(second), ask("Which campaigns could be combined?", { check: "overlaps", only: "combine" }),
+    topic && ask("Which overlaps still need a decision?", { check: "overlaps", open: true }), ask(`What is on in ${nameMonth(nextMonth(today).start)}?`, { check: "coming", ...nextMonth(today) }), free(second),
+  ].filter(Boolean);
+};
+const isLost = (form) => ["read_only", "unsupported", "unrelated"].includes(form.kind) || (form.kind === "unclear" && form.missing === "question");
+
 /** Likely next questions. Each carries its own form, so choosing one does not use the AI. */
-const suggest = (form, answers, { here, nameOf, today }) => {
+const suggest = (form, answers, { nameOf, today }) => {
   const c = form.checks?.at(-1), a = answers.at(-1);
-  if (!c) {
-    if (form.kind === "too_many" || form.kind === "unclear") return [];
-    return here ? [ask(`What is coming to ${nameOf(here)}?`, { check: "coming", district: here }), ask(`When is ${nameOf(here)} free next?`, { check: "free", district: here, days: 5 })]
-      : [ask("What is on this month?", { check: "coming", ...monthOf(today) }), ask("Which campaigns could be combined?", { check: "overlaps", only: "combine" })];
-  }
+  if (!c) return [];
   const { district, start, end, category } = c;
   const name = district && nameOf(district);
   const whenFree = district && ask(`When is ${name} free next?`, { check: "free", district, days: 5 });
@@ -158,11 +188,36 @@ const suggest = (form, answers, { here, nameOf, today }) => {
   return [a.rows.length > 0 && ask("Does it overlap with anything?", { check: "overlaps", ids: c.ids })];
 };
 
+/** Opens the form with what was said, after showing what those dates would meet. Saving stays with the person. */
+const replyToAdd = (form, context) => {
+  const { district, ...rest } = form.checks[0];
+  const answer = district && rest.start ? runCheck({ check: "dates", ...form.checks[0] }, context) : null;
+  const said = [district && context.nameOf(district), rest.start && readableRange(rest.start, rest.end), rest.category].filter(Boolean);
+  const clear = answer?.clear;
+  return {
+    text: `${said.length ? `I can open the form with what you told me: ${said.join(", ")}.` : "I can open the form for you."} Check it, then save it yourself.`, answers: answer ? [answer] : [],
+    next: [{ label: said.length ? "Open the filled-in form" : "Add a campaign", add: given({ ...(district ? { districts: [district] } : {}), ...rest }) },
+      clear && { label: `Use ${readableRange(clear.start, clear.end)} instead`, add: given({ ...rest, districts: [district], ...clear }) }],
+  };
+};
+
 /** The whole reply to one checked form. `asked` holds earlier forms, so a suggestion never repeats one. */
 export const replyTo = (form, context, asked = []) => {
+  const done = new Set([form, ...asked].map((f) => JSON.stringify(f)));
+  const fresh = (list) => list.filter((s) => s && (s.add || !done.has(JSON.stringify(s.form))));
+  const strip = ({ title, text, rows }) => ({ title, text, rows });
+  if (form.kind === "add") {
+    const { text, answers, next } = replyToAdd(form, context);
+    const { district } = form.checks[0], way = wayBack(context, [...asked, form]);
+    return { form, text, answers: answers.map(strip), next: [...fresh(next), ...(answers.length ? [] : fresh(way).filter((s) => s.form.checks[0].check === "free" || (!district && s.form.checks[0].check === "coming")))].slice(0, 3) };
+  }
   const answers = (form.checks || []).map((c) => runCheck(c, context));
   const text = form.kind === "unclear" ? `${form.said ? `“${form.said}” is not a district in this calendar. ` : ""}${ASK_BACK[form.missing]}` : SAY[form.kind] || "";
-  const done = new Set([form, ...asked].map((f) => JSON.stringify(f)));
-  const next = suggest(form, answers, context).filter((s) => s && (s.add || !done.has(JSON.stringify(s.form)))).slice(0, 3);
-  return { form, text, answers: answers.map(({ title, text, rows }) => ({ title, text, rows })), next };
+  let next = suggest(form, answers, context);
+  if (isLost(form)) {
+    const way = wayBack(context, asked), since = asked.findLastIndex((f) => f.checks?.some((c) => c.district)); // a new district starts the list again
+    const from = (3 * asked.slice(since + 1).filter(isLost).length) % way.length;
+    next = [...way.slice(from), ...way.slice(0, from)];
+  }
+  return { form, text, answers: answers.map(strip), next: fresh(next).slice(0, 3) };
 };
