@@ -2,7 +2,7 @@
 
 The supervisor dashboard for **FieldWatch**, hackathon use case 05 (Field
 Activity & Anomaly Flags), Team Unknown. It shows flags worth checking, walks
-each flag from *New* to *Closed* or *Dismissed* with an audit trail, lets the
+each flag from *Raised* to *Closed* or *Dismissed* with an audit trail, lets the
 campaign manager change rules without code, and shows how fast flags are handled.
 
 The engine (Spring Boot and Postgres, reading ClickHouse) is in

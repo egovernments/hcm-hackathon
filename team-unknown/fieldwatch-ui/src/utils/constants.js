@@ -2,7 +2,7 @@
 // stays neutral ("worth checking", never an accusation) across screens.
 
 export const STATUS = {
-  NEW: { label: "New", hint: "raised by a rule" },
+  NEW: { label: "Raised", hint: "by a rule" },
   IN_REVIEW: { label: "In review", hint: "picked up" },
   VALIDATED: { label: "Validated", hint: "data checked" },
   ACTION: { label: "Action", hint: "check-in under way" },
@@ -46,9 +46,8 @@ export const ACTIONS = {
   },
 };
 export const ACTION_ORDER = ["START_REVIEW", "CONFIRM", "RECORD_ACTION", "CLOSE", "DISMISS"];
-const MAIN_ACTION = { NEW: "START_REVIEW", IN_REVIEW: "CONFIRM", VALIDATED: "RECORD_ACTION", ACTION: "CLOSE" };
-/** A list row's button: the main button of the page it opens, or View when there is nothing to do there. */
-export const rowLabel = (status, canAct) => (canAct !== false && ACTIONS[MAIN_ACTION[status]]?.label) || "View";
+/** A list row's button: Start review on a new flag the user may review, Open on every other. */
+export const rowLabel = (status, canAct) => (status === "NEW" && canAct !== false ? ACTIONS.START_REVIEW.label : "Open");
 
 export const TRAIL_ACTION = {
   CREATED: "Raised",

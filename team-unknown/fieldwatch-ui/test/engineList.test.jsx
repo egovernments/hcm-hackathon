@@ -32,9 +32,9 @@ test("numbers and the closing deadline come from a search by id; who may act fro
   expect(full).toHaveBeenCalledTimes(1);
   expect(full).toHaveBeenCalledWith([1, 2]);
   expect((await line(1)).getByText(/^Close by/)).toBeTruthy();
-  expect((await line(1)).getByRole("link").textContent).toBe("Validate");
+  expect((await line(1)).getByRole("link").textContent).toBe("Open");
   expect((await line(1)).queryByText("Read only")).toBeNull();
-  expect((await line(2)).getByRole("link").textContent).toBe("View"); // it has not reached level 2
+  expect((await line(2)).getByRole("link").textContent).toBe("Open"); // it has not reached level 2
   expect((await line(2)).getByText("Read only")).toBeTruthy();
   expect((await line(2)).getByText("Made-up block")).toBeTruthy();
 });

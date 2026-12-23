@@ -40,12 +40,12 @@ test("the day's times are clock times at the start of an hour, and the flagged h
   expect(times(22, hours.slice(-2))).toEqual(["21:00", "22:00", "23:00"]);
 });
 
-test("a row's button names the flag's next step, as its page does, and View when there is none", () => {
+test("a row's button is Start review on a new flag the user may review, and Open on every other", () => {
   const item = (id, status, more) => ({ id, status, title: "t", severity: "high", level: 1, areaPath: "d1/", eventAt: 0, ...more });
   const Flags = [item(1, "NEW"), item(2, "IN_REVIEW"), item(3, "VALIDATED"), item(4, "CLOSED"), item(5, "NEW", { canAct: false }), item(6, "ACTION")];
   render(<MemoryRouter><FlagList query={{ data: { Flags, TotalCount: 6 } }} now={0} tz="UTC" /></MemoryRouter>);
   expect(screen.getAllByRole("link").map((l) => l.getAttribute("aria-label")).sort()).toEqual(
-    ["Close: flag #6", "Record action: flag #3", "Start review: flag #1", "Validate: flag #2", "View: flag #4", "View: flag #5"]);
+    ["Open: flag #2", "Open: flag #3", "Open: flag #4", "Open: flag #5", "Open: flag #6", "Start review: flag #1"]);
 });
 
 test("a click anywhere on a row opens its flag, but not while text is being selected", () => {

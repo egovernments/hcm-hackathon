@@ -161,9 +161,9 @@ test("history is newest first, hides a step that goes nowhere, and folds the old
   render(<Trail trail={trail} limit={2} />);
   const items = () => screen.getAllByRole("listitem").map((li) => li.textContent);
   expect(items()).toHaveLength(2);
-  expect(items()[0]).toContain("New → In review");
+  expect(items()[0]).toContain("Raised → In review");
   expect(items()[1]).toContain("Escalated");
-  expect(items()[1]).not.toContain("New → New");
+  expect(items()[1]).not.toContain("Raised → Raised");
   fireEvent.click(screen.getByRole("button", { name: "Show all 3 entries" }));
   expect(items()[2]).toContain("Raised");
 });
