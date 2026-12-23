@@ -30,6 +30,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Workflow port: `trigger` (idempotent on the run key), `state` and `cancel`, with an Airflow 3 adapter; DAG ids, token lifetime, timeouts and retries come from configuration, the trigger carries ids only, and an unreachable engine answers `WORKFLOW_UNAVAILABLE`. Tests run against WireMock.
 - Schedule timing: one table of next-run functions for `NOW`, `ONCE`, `DAILY`, `WEEKLY` and `MONTHLY`, computed in the schedule's own timezone and returned in UTC, with the daylight-saving, month-end and end-date rules covered by tests.
 - Airflow `report_generate` DAG: runs one report by calling the internal execute endpoint and waiting, without holding a worker, until the run is terminal; a failed run fails the task without Airflow retries.
+- Airflow `schedule_dispatcher` DAG: every few minutes asks the service to turn due schedules into runs; logs only counts, retries when the service is down, and does not retry a refused call.
 
 ### Contract and mock for the UI developer
 - `openapi/report-service.yaml`: the API contract, DIGIT style, with a named example on every request and response and a fixed error-code catalogue. `openapi/redocly.yaml` makes a wrong example a lint error.

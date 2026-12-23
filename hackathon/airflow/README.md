@@ -34,6 +34,7 @@ On the server: `hack-list` shows whether the service runs, `hack-logs airflow` s
 
 | DAG | Starts | What it does |
 |---|---|---|
+| `schedule_dispatcher` | Every `schedule_dispatcher_interval_s` (default 5 minutes), no catch-up, one run at a time | Calls `POST /internal/schedules/_dispatch` with `dueBefore` = now (UTC) and `limit`; logs only the counts dispatched, ended and suspended. |
 | `report_generate` | Only when the report service triggers it (`conf`: `runId`, `tenantId`) | Calls `POST /internal/runs/_execute`, repeating the call every poll interval (task in `reschedule` mode, so no worker slot is held) until the run is `COMPLETED` or `CANCELLED`. `FAILED` fails the task without retry. |
 
 Both DAGs read the Connection `report_service_internal` (`dags/report_service_client.py`): `host`, `schema` (http or https) and `port` give the service, `extra.base_path` its internal base path, `password` the service credential sent as a Bearer token. Calls that fail to connect or answer 5xx are retried with backoff; a 4xx fails without retry. Logs carry run ids, statuses and counts only.
@@ -50,6 +51,8 @@ Variables are read from the environment at parse time, so set them as `AIRFLOW_V
 | `report_generate_max_active_runs` | 4 | Reports running at once |
 | `report_generate_poll_interval_s` | 15 | Seconds between status calls |
 | `report_generate_timeout_s` | 7200 | Longest wait for one run |
+| `schedule_dispatcher_interval_s` | 300 | Seconds between dispatcher runs |
+| `schedule_dispatcher_limit` | 100 | Most schedules per call (1 to 1000) |
 
 Tests run inside the image:
 ```bash
