@@ -64,5 +64,3 @@
   .sf-actions { margin: auto -24px 0; padding: 16px 24px 20px; }
 }
 @media (prefers-reduced-motion: reduce) { .sf-panel { animation: none; } .sf-bar span, .sf-art * { transition: none; } }
-/* Kalenda's button sits above the card's pinned button wherever the two could meet. */
-@media (max-width: 1400px) { body:has(.sf-actions) { --ca-lift: 124px; } }

@@ -6,6 +6,7 @@
  */
 import { useCallback, useEffect, useRef } from "react";
 import { BreadCrumb, Button, Toast } from "@egovernments/digit-ui-components";
+import ButtonBar from "../../components/ButtonBar";
 import { ROUTES } from "../../config/routes";
 import { useConsoleText } from "./useConsole";
 import "./add.css";
@@ -164,7 +165,7 @@ const AddLayout = ({
           >
             {children}
           </form>
-          <div className="ac-bar">
+          <ButtonBar className="ac-bar">
             <Button
               variation="secondary"
               size="medium"
@@ -173,7 +174,7 @@ const AddLayout = ({
               onClick={onBack}
             />
             <div className="ac-bar-end">{primary}</div>
-          </div>
+          </ButtonBar>
         </section>
         {aside}
       </div>

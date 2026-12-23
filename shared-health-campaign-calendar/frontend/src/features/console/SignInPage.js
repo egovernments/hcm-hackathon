@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertCard, Button, ErrorMessage, Loader } from "@egovernments/digit-ui-components";
+import ButtonBar from "../../components/ButtonBar";
 import { getConfig } from "../../config/appConfig";
 import { ROUTES } from "../../config/routes";
 import { calendarApi } from "../../services/calendarApi";
@@ -110,7 +111,7 @@ const SignInPage = () => {
               </div>
             )}
             {/* The main action, pinned to the bottom as on every step. */}
-            <div className="sf-actions">
+            <ButtonBar className="sf-actions">
               <Button
                 variation="primary"
                 label={t("SHCC_CS_CONTINUE_WITH_GOOGLE")}
@@ -118,7 +119,7 @@ const SignInPage = () => {
                 style={{ width: "100%" }}
                 onClick={continueWithGoogle}
               />
-            </div>
+            </ButtonBar>
           </>
         )}
       </div>

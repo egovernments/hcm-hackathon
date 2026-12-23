@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button, Dropdown, Loader, TextInput } from "@egovernments/digit-ui-components";
+import ButtonBar from "../../components/ButtonBar";
 import { masterData } from "../../config/masterData";
 import { ROUTES } from "../../config/routes";
 import { namesOnly } from "../../localization/enDigitLibrary";
@@ -414,7 +415,7 @@ const SetupSteps = ({ me }) => {
         )}
 
         {/* The main action stays pinned to the bottom of the form. */}
-        <div className="sf-actions">
+        <ButtonBar className="sf-actions">
           {state === "failed" && (
             <p className="sf-error" role="alert">
               {t("SHCC_SU_SAVE_FAILED")}
@@ -429,7 +430,7 @@ const SetupSteps = ({ me }) => {
               onClick={() => onNext()}
             />
           )}
-        </div>
+        </ButtonBar>
       </form>
     </SetupFrame>
   );
