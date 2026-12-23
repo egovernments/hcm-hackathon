@@ -95,7 +95,8 @@ Answer in the compact JSON form: short keys and codes only, as the schema descri
 8. ph: n is the number of children the photos or transcript show being given today's dose, null if it cannot be told. u is true only when photos were sent and none shows the medicine packs clearly; false when there are no photos.
 
 HOW TO JUDGE STEPS
-- A step that does not apply is covered: dosing, day 2-3 handover and health talk steps when nothing was delivered; eligibility questions for a child who was refused, absent, or held before any dosing.
+- A step that does not apply is covered: the health talk when nothing was delivered; eligibility questions for a child who was refused, absent, or held before any dosing.
+- A step about giving today's dose, watching it or handing over tablets is covered ONLY when a child has st d. With no child dosed, mark it m.
 - "Do not dose the sick child" is missed only if the transcript shows a sick or feverish child WAS dosed.
 - "Record the referral" is covered only when the worker says the referral is recorded with one of the reasons. Advising the family to visit a clinic is NOT a recorded referral.
 - A child who vomited within 30 minutes and was re-dosed, watched, counts as delivered.

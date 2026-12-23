@@ -13,6 +13,8 @@
  *  - a child under five with no dose, refusal, referral or absence said is
  *    blocking, and absent needs the transcript's word for it (merge.ts);
  *  - round 2+ can only supply facts, never take them back (merge.ts);
+ *  - a step about a given dose is never listed when no child was dosed, and
+ *    confirm refuses a result that lists one as covered;
  *  - no dose instruction is spoken in a household with a sick child;
  *  - a sick child who was dosed blocks until a referral is recorded;
  *  - read-back order: "N things to fix.", every "Must fix:" line, then
@@ -100,6 +102,9 @@ function stepReports(
       ...s.requiredActions.map((step) => ({ step, kind: 'action' as const })),
       ...s.messages.map((step) => ({ step, kind: 'message' as const })),
     ].flatMap(({ step, kind }) => {
+      // "Dose given, watched" cannot stand beside a child who is absent,
+      // refused or not yet dosed: with no dose, the step is not part of the visit.
+      if (step.speakOnlyIf === 'dose_given' && !facts.dosed.size) return [];
       if (breaches.length && step.whenSickChildDosed) {
         return [{ step, kind, status: 'missed' as const, silent: true }];
       }
@@ -294,6 +299,26 @@ export function memberCountLine(
   return mustFix(config, line);
 }
 
+/**
+ * True when the SOP list contradicts the delivery lines: a step about a given
+ * dose is marked covered, and no child was dosed.
+ */
+export function sopContradictsDelivery(
+  result: Pick<VisitResult, 'sop' | 'delivery'>,
+  config: BrainTenantConfig,
+): boolean {
+  const delivery = Array.isArray(result.delivery) ? result.delivery : [];
+  if (delivery.some((d) => d?.status === 'delivered')) return false;
+  const doseSteps = new Set(
+    config.sopScenarios
+      .flatMap((s) => [...s.requiredActions, ...s.messages])
+      .filter((step) => step.speakOnlyIf === 'dose_given')
+      .map((step) => step.item),
+  );
+  const sop = Array.isArray(result.sop) ? result.sop : [];
+  return sop.some((s) => s?.status === 'covered' && doseSteps.has(s.item));
+}
+
 /** Why a result may not be written to HCM, as lines for the earphone. */
 export function filingBlockers(result: VisitResult, config: BrainTenantConfig): string[] {
   const gaps = Array.isArray(result.gaps) ? result.gaps : [];
@@ -318,6 +343,7 @@ export function filingBlockers(result: VisitResult, config: BrainTenantConfig): 
     .map((d) => d.individualIndex)
     .filter((i) => !eligibility.some((e) => e?.individualIndex === i && typeof e.fever === 'boolean'));
   lines.push(...feverLines(unasked, result.individuals, eligibility, config));
+  if (sopContradictsDelivery(result, config)) lines.push(config.lines.visit.notClear.spoken);
   lines.push(...breachLines(sickChildrenDosed(result), result.individuals, config));
   return [...new Set(lines)];
 }

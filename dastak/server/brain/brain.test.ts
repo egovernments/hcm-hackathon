@@ -23,7 +23,7 @@ import { buildCompactSchema, parseCompactOutput, toCompact } from './compact';
 import { loadBrainConfig } from './config';
 import { prepareFrames, sampleFrames } from './frames';
 import { buildSystemPrompt, cachedSystem } from './prompt';
-import { filingBlockers, toVisitResult } from './rules';
+import { filingBlockers, sopContradictsDelivery, toVisitResult } from './rules';
 import { parseModelOutput, type RawModelResult } from './schema';
 import { setTimingSink, type RoundTiming } from './timing';
 
@@ -112,6 +112,7 @@ test('parseModelOutput clamps confidence into 0..1', () => {
 // ---------------------------------------------------------------------------
 
 const allSteps = config.sopScenarios.flatMap((s) => [...s.requiredActions, ...s.messages]);
+const stepItem = (id: string) => allSteps.find((s) => s.id === id)!.item;
 const spokenOf = (result: VisitResult) => result.gaps.map((g) => g.spoken);
 const missed = (...ids: string[]) =>
   ids.map((id) => ({ id, status: 'missed' as const, quote: '' }));
@@ -684,6 +685,37 @@ test('confirm refuses a dose for a child whose fever was never answered', () => 
   assert.deepEqual(filingBlockers({ ...clear, eligibility: [] }, config), [ASK_BOTH]);
   const wellOnly = [{ individualIndex: 1, sick: false, fever: null, spaqRecently: null }];
   assert.deepEqual(filingBlockers({ ...clear, eligibility: wellOnly }, config), [ASK_FEVER]);
+});
+
+// ---------------------------------------------------------------------------
+// The SOP list may not contradict the delivery lines
+// ---------------------------------------------------------------------------
+
+test('absent but "dose given" covered: the step is dropped, and confirm refuses such a result', () => {
+  const said = 'Family: Sunita Devi and our son Aarav. Aarav is at school.';
+  const raw = withLine({ status: 'absent', absentQuote: 'Aarav is at school' });
+  raw.sop = ['normal.watch_dose', 'normal.handover', 'normal.health_talk'].map((id) => ({
+    id,
+    status: 'covered' as const,
+    quote: '',
+  }));
+  const result = run(raw, undefined, said);
+  assert.deepEqual(result.sop.map((s) => s.item), [stepItem('normal.health_talk')]);
+  assert.equal(result.allClear, true);
+
+  // The 15:25 visit's result, as the phone held it: refused at confirm.
+  const contradictory = {
+    ...result,
+    sop: [{ item: stepItem('normal.watch_dose'), kind: 'action' as const, status: 'covered' as const }],
+  };
+  assert.equal(sopContradictsDelivery(contradictory, config), true);
+  assert.deepEqual(filingBlockers(contradictory, config), [config.lines.visit.notClear.spoken]);
+});
+
+test('a dose step stays in the list when a child was dosed', () => {
+  const result = run(makeRaw({ sop: missed('normal.watch_dose') }));
+  assert.equal(result.sop[0]!.item, stepItem('normal.watch_dose'));
+  assert.equal(sopContradictsDelivery(result, config), false);
 });
 
 test('toVisitResult normalises products to the configured names and keeps eligibility', () => {
