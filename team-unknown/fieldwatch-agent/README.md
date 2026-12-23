@@ -28,7 +28,7 @@ Each answer has `X-Agent-Model`, `X-Agent-Input-Tokens` and `X-Agent-Output-Toke
 | `POST /fieldwatch-agent/advice/v1/_create` | Advice for the day, per area |
 | `POST /fieldwatch-agent/rule/v1/_suggest` | Rules for the next campaign |
 | `POST /fieldwatch-agent/insight/v1/_create` | Insights for the dashboard |
-| `GET /fieldwatch-agent/health` | `200 ready` or `503 not_ready`, with the provider |
+| `GET /health` | `200 ready` or `503 not_ready`, with the provider |
 
 ## Run it
 
