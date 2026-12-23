@@ -17,7 +17,7 @@ export const lastView = { groupsFor: null };
 const LANES = {
   DO_NOW: { label: "Do now", hint: "Due soon, escalated, far above the limit, or often confirmed before" },
   QUICK_CHECK: { label: "Quick check", hint: "Flags like these were often dismissed before" },
-  CAN_WAIT: { label: "Can wait", hint: "Nothing urgent yet" },
+  CAN_WAIT: { label: "Can wait", hint: "Not urgent, and past decisions on flags like these show no clear pattern" },
 };
 
 /** "21 to 44", or null when the flags come from different rules. */
