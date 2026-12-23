@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
+from app.dates import Period, iso
 from app.errors import not_found
 from app.tree import Tree
 
@@ -34,6 +35,8 @@ class Footprint:
     code: str | None = None
     boundary_type: str | None = None
     findings: tuple[Finding, ...] = ()
+    period: Period | None = None  # when the subject is active; None for a boundary
+    details: dict = field(default_factory=dict)
 
     def describe(self) -> dict:
         body = {
@@ -45,16 +48,15 @@ class Footprint:
             "units": len(self.atoms),
             "source": self.source,
         }
-        return {key: value for key, value in body.items() if value is not None}
+        body = {key: value for key, value in body.items() if value is not None}
+        body.update(self.details)
+        if self.period is not None:
+            body["activeFrom"], body["activeTo"] = iso(self.period[0]), iso(self.period[1])
+        return body
 
 
-def boundary_footprint(tree: Tree, code: str, label: str | None = None) -> Footprint:
-    """Children win: a node's footprint is the union of its leaf descendants."""
-    node = tree.nodes.get(code)
-    if node is None:
-        raise not_found(f"boundary {code} is not in hierarchy type {tree.hierarchy_type}")
-    label = label or f"{tree.hierarchy_type}:{code}"
-    atoms = tree.leaves_of(code)
+def tree_findings(tree: Tree, atoms: frozenset[str], label: str) -> list[Finding]:
+    """What the tree itself says about a set of its leaves."""
     findings = []
     ragged = atoms & tree.ragged_leaves
     if ragged:
@@ -75,6 +77,16 @@ def boundary_footprint(tree: Tree, code: str, label: str | None = None) -> Footp
                 label,
             )
         )
+    return findings
+
+
+def boundary_footprint(tree: Tree, code: str, label: str | None = None) -> Footprint:
+    """Children win: a node's footprint is the union of its leaf descendants."""
+    node = tree.nodes.get(code)
+    if node is None:
+        raise not_found(f"boundary {code} is not in hierarchy type {tree.hierarchy_type}")
+    label = label or f"{tree.hierarchy_type}:{code}"
+    atoms = tree.leaves_of(code)
     return Footprint(
         label=label,
         kind="boundary",
@@ -84,5 +96,5 @@ def boundary_footprint(tree: Tree, code: str, label: str | None = None) -> Footp
         hierarchy_type=tree.hierarchy_type,
         code=code,
         boundary_type=node.boundary_type,
-        findings=tuple(findings),
+        findings=tuple(tree_findings(tree, atoms, label)),
     )
