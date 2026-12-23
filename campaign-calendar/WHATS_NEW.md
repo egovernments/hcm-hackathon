@@ -1,0 +1,68 @@
+# What is new: before and after
+
+Eleven additions to the calendar, each with an example. Names and numbers in the examples are made up.
+
+## From HCM's own data
+
+These need the HCM connection, and a user who may read HCM's project, staff and facility services. They work for campaigns already launched in HCM, and are read about once an hour. A part that this user may not read is left out, and the rest still works.
+
+### 1. Dates changed after launch
+- **Before:** HCM saves these on its project, not on the campaign, so the calendar kept the old dates. *A bednet round moved from 10 to 17 March in HCM. The calendar still said 10 March.*
+- **After:** the calendar moves it too, and tells the people who follow the district. *"Bednet round 2 moved. New dates: 17 to 21 March. Before: 10 to 14 March."*
+- **Where:** everywhere. If only one district has other dates, the campaign's details list them under **Different dates**.
+
+### 2. How many people an overlap affects
+- **Before:** every overlap looked equally important. *"Clash in Bellary: Polio and Bednets."*
+- **After:** the card says how many each campaign plans to reach, and the meeting agenda puts the largest first. *"To reach here: Polio, 25,000 people; Bednets, 40,000 households."*
+- **Where:** **Overlaps**, **Meeting**, campaign details. The two numbers are never added up, because they may be the same people.
+
+### 3. Shared health workers
+- **Before:** a general warning. *"They compete for the same health workers."*
+- **After:** a number. *"12 health workers are assigned to both campaigns."*
+- **Where:** **Overlaps** and **Meeting**. Both campaigns must be in HCM. Only the number is kept, never names, and only the two organisations and coordinators see it.
+
+### 4. Shared stores
+- **Before:** nobody knew until the store was full.
+- **After:** the overlap names the store. *"Both use Bellary store."*
+- **Where:** **Overlaps**, for the same people as number 3.
+
+### 5. A campaign that may run late
+- **Before:** the next campaign found out on its first day.
+- **After:** a warning once a campaign is halfway through its days and well behind its target. *"Polio round may run late: 40% of the target reached in Bellary, with 1 day left."*
+- **Where:** campaign details, **My district** and **Overlaps**, for its owner, coordinators, and organisations whose campaigns meet it. Campaigns with several rounds are left out, because the same people are counted more than once.
+
+## In the calendar itself
+
+These work without HCM.
+
+### 6. Update plans from the reminder email
+- **Before:** the email said "Sign in, open the campaign, choose Still correct". *Many people do not have the access code at hand.*
+- **After:** a link in the email opens their own plans, with no login. *One press on **Still correct**, or new dates and **Save new dates**. The page says at once if the new dates clash.*
+- **Where:** the reminder email. The link works for 30 days, and only for that organisation's plans.
+
+### 7. "These dates will not work here"
+- **Before:** a district could only receive news. *An officer who knew about school exams had to find a phone number.*
+- **After:** the officer chooses the campaign and a reason, with no login. The planner is told and changes the dates, or says why they stay, and the officer hears the answer. *"These dates will not work in Bellary: school exams or holidays. Exams until 30 January."*
+- **Where:** the link in every district alert, or **Dates will not work** in a campaign's details when signed in. It shows on the campaign and in **Meeting**. The officer's email address is never shown. It goes away when the dates change.
+
+### 8. Untangle clashes
+- **Before:** the calendar listed clashes, and people worked out by hand what to move. *Moving one campaign often caused a new clash.*
+- **After:** one button suggests the fewest moves. *"Moving 1 campaign would bring the open clashes from 1 to 0. Net top-up: 28 Jan – 2 Feb → 5 Feb – 10 Feb (8 days later)."*
+- **Where:** **Untangle clashes** on **Overlaps** and **Meeting**. It only suggests: the owner saves the new dates, and others can send the suggestion.
+
+### 9. No time to recover
+- **Before:** **District load** coloured busy weeks, but not a long run of them. *Four campaigns in a row, one each week, never turned red.*
+- **After:** a plain warning. *"Bellary: 4 campaigns from 21 Jan to 20 Feb, with no free week in between."*
+- **Where:** **District load** and **My district**. It appears for three or more campaigns over at least four weeks, without a free week.
+
+### 10. Share on WhatsApp
+- **Before:** people took a screenshot or typed the overlap again.
+- **After:** **Share on WhatsApp** opens WhatsApp with the message ready: both campaigns, their dates, the reason and a link. The person chooses who gets it.
+- **Where:** every open overlap, and every suggestion in **Untangle clashes**. The link in the message works for others only when the calendar has a public address.
+
+### 11. Who to tell
+- **Before:** a coordinator had to know who works where, and who is trained for what. *For a medicine round in Bellary, a person trained only for bednets could be called.*
+- **After:** for an HCM campaign, the calendar lists the workers in the area by their past campaigns, each with a reason. *"Basavaraj H. · Bellary. Same type of campaign: assigned to Deworming day, Feb 2026."* Nothing has to be typed.
+- **Similar work counts:** someone from a malaria medicine (SMC) round is also suggested for deworming, because both give medicine by mouth. *Before: only an exact match would find them. After: "Similar work: assigned to SMC round 2, Jul 2026."* For a new type, such as paracetamol, a coordinator chooses the kind of work once.
+- **Help from nearby:** workers from other districts are listed with their distance. *Before: every other district in one list, whatever the distance. After: "Siddappa K. · Bellary North · about 20 km away", and the rest under **further away**.*
+- **Where:** **Who to tell** in the details of an HCM campaign, for coordinators only. It uses sample workers and past campaigns, and it saves the message. A worker with an email address is also sent it.

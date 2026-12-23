@@ -32,19 +32,29 @@ No real partner has tested these stories yet.
 | 18 | District officer | Follow several districts at once | Proposed |
 | 19 | District officer, field supervisor | Phone messages | Proposed |
 | 20 | Partner, administrator | Replace a lost access code | Proposed |
-| 21 | Partner planner | Excel import | Proposed |
+| 21 | Partner planner | Import the plan I already have: email, Excel, Word or PDF | Built |
 | 22 | Health facility in-charge | Printable district notice | Proposed |
 | 23 | Administrator | Weekly clean-up list | Proposed |
 | 24 | Partner planner | Microplan link | Built |
 | 25 | Partner planner | Create a draft in HCM from the calendar | Built |
 | 26 | District officer, partner planner | Ask the calendar in plain words | Built |
+| 27 | Coordinator | See people affected, shared workers and stores, from HCM | Built |
+| 28 | Partner planner | Hear that a campaign before mine may run late | Built |
+| 29 | Partner planner | Confirm or change my dates from the reminder email | Built |
+| 30 | District officer | Say that dates will not work here | Built |
+| 31 | Coordinator | Get the fewest date changes that settle a month's clashes | Built |
+| 32 | District officer | See when a district gets no time to recover | Built |
+| 33 | Anyone | Share an overlap on WhatsApp | Built |
+| 34 | Coordinator | Tell the right workers in the area | Partly built |
+| 35 | Health worker, surveillance officer | Report something unusual in my area | Proposed |
+| 36 | Health worker | Told when a campaign is launched in my area | Proposed |
 
 ## Built
 
 ### 1. All campaigns in one calendar
 **Story:** As a programme manager, I want every planned campaign in one view, so that I do not have to chase spreadsheets and emails.
 **Based on:** Brief: campaign plans sit in separate systems, so no one has a shared view.
-**Feature:** HCM campaigns arrive automatically; partners add theirs by form or CSV.
+**Feature:** HCM campaigns arrive automatically; partners add theirs by form or from a plan they already have.
 
 ### 2. Check dates before saving
 **Story:** As a partner planner, I want to know about overlaps while I choose dates, so that I can move or join before anything is booked.
@@ -64,7 +74,7 @@ No real partner has tested these stories yet.
 ### 5. Meeting agenda
 **Story:** As a coordinator, I want a ready agenda, so that the meeting is spent deciding rather than collecting updates.
 **Based on:** Brief: one shared schedule to run coordination meetings from. Source: India's immunisation drive uses a monthly District Task Force chaired by the District Magistrate ([guidelines, section 8.1](https://nhm.gov.in/New_Updates_2018/NHM_Components/Immunization/Guildelines_for_immunization/Mission_Indradhanush_Guidelines.pdf)).
-**Feature:** Meeting page with decide now, decide next and already decided; prints or saves as PDF. Coordinators with a contact email also get a weekly list of undecided overlaps.
+**Feature:** Meeting page with decide now, decide next and already decided; prints or saves as PDF. An agreed date change stays on the agenda until the dates really change. Coordinators with a contact email also get a weekly list of open overlaps.
 
 ### 6. "Still correct" and stale-plan reminders
 **Story:** As anyone reading the calendar, I want to know the dates were checked recently, so that I can trust them.
@@ -73,7 +83,7 @@ No real partner has tested these stories yet.
 
 ### 7. District load
 **Story:** As a programme manager, I want to see where campaigns pile up, so that routine care does not suffer.
-**Based on:** Brief: Cameroon's Far North hosted nine campaigns in one year; in the busiest periods antenatal care fell about 70%.
+**Based on:** Brief: Cameroon's Far North hosted nine campaigns in one year; during its intensive campaigns antenatal care fell about 70%.
 **Feature:** Campaigns per district per week, with three or more marked. It counts campaigns, not staff or vehicles.
 
 ### 8. Joint round: link campaigns, do not merge them
@@ -85,6 +95,11 @@ No real partner has tested these stories yet.
 
 **Feature:** Choose the districts, what is shared, joint dates, a lead and a reply date. The other side accepts or declines; a coordinator answers for HCM campaigns. More campaigns can join and any side can leave. If a campaign changes later, including in HCM, the others are asked to look again.
 **Limit:** do not promise savings. Tanzania's joint campaign cost US$7.19m against US$6.04m separately, partly because services were added ([study](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC5014249/)).
+
+### 21. Import the plan I already have
+**Story:** As a partner planner, I want to hand over the plan I already keep, so that I see my campaigns and their clashes before I do any work.
+**Based on:** The brief's hypothesis: partners take part only if it is useful to them straight away. Source: WHO Health Cluster guidance says to collect only what is essential, and that partner reporting tools are generally Excel or Google Sheets ([guidance](https://healthcluster.who.int/docs/librariesprovider16/meeting-reports/3w-4w-tool4747fa5e-256a-4ae5-89eb-37960d278ae4.pdf)).
+**Feature:** Paste an email, or choose an Excel, Word, PDF or CSV file. Claude lists the campaigns in it, the partner corrects them and sees overlaps, and joins only to publish. Sending the plan again moves campaigns instead of copying them. Files in our template need no AI.
 
 ### 24. Microplan link
 **Story:** As a partner planner, I want to point my joint round partners to our microplan, so that they can plan with it without another copy being made.
@@ -100,6 +115,11 @@ No real partner has tested these stories yet.
 **Story:** As a district officer, I want to type "is 1 to 3 February free in Bellary?" and get an answer, so that I do not have to learn the filters.
 **Based on:** Our view. The brief asks for a calendar anyone can use; it does not ask for a chat.
 **Feature:** Claude reads the question and fills in a form. Our own rules answer it, so an answer can only name campaigns that are in the calendar. It suggests the next question, remembers the conversation in that browser tab, declines other subjects, and changes nothing.
+
+### 34. Tell the right workers in the area
+**Story:** As a coordinator, I want to tell the workers in the area who were assigned to the same or similar work before, so that a medicine campaign does not call first on people who only handed out bednets.
+**Based on:** The gap today: HCM assigns workers to a campaign, and only people who follow a district hear about it from the calendar. HCM keeps each past assignment as project staff. When a worker is created there, only their role is stored as a skill, so past work says more.
+**Feature:** For HCM campaigns only, **Who to tell** puts workers from the same type of campaign first, then the same kind of work, then everyone else in the area, with a reason for each. A coordinator chooses the kind of work once for a new campaign type. Workers in other districts are listed with their distance, within a limit the person can change. A person checks the list. Partners never see it. Partly built: it uses sample workers and past campaigns, and sends the message only to a worker who has an email address. Still needed: reading employees and project staff from HCM, translating their boundary to a calendar district, attendance to show who took part, text or voice messages, and a way to opt out.
 
 ## Proposed
 
@@ -163,11 +183,6 @@ No real partner has tested these stories yet.
 **Based on:** The gap today: a lost code cannot be recovered. Source: NIST control AC-2 asks for shared credentials to be changed when someone leaves the group ([copy of the control](https://csf.tools/reference/nist-sp-800-53/r5/ac/ac-2/)).
 **Feature:** A one-time link to the organisation's confirmed contact email. It creates a new code and cancels the old one.
 
-### 21. Excel import
-**Story:** As a partner planner, I want to upload the spreadsheet I already keep, so that I do not enter plans twice.
-**Based on:** Source: WHO Health Cluster guidance says to collect only what is essential, and that partner reporting tools are generally Excel or Google Sheets ([guidance](https://healthcluster.who.int/docs/librariesprovider16/meeting-reports/3w-4w-tool4747fa5e-256a-4ae5-89eb-37960d278ae4.pdf)).
-**Feature:** Accept .xlsx in the same import and check as CSV. The brief accepts either, so CSV already meets it.
-
 ### 22. Printable district notice
 **Story:** As a facility in-charge, I want one page showing what is coming and when, so that I can protect routine services.
 **Based on:** Source: in Mali, campaigns interrupted routine vaccination in 67% of 18 surveyed facilities ([study summary](https://pmc.ncbi.nlm.nih.gov/articles/PMC4168598)).
@@ -177,6 +192,16 @@ No real partner has tested these stories yet.
 **Story:** As the administrator, I want one list of what needs fixing, so that the calendar stays trustworthy.
 **Based on:** Source: the same WHO Health Cluster guidance describes merging entries, querying errors and continuous follow-up as part of the job.
 **Feature:** Stale plans, campaigns with no district, emails that failed and likely duplicates.
+
+### 35. Report something unusual in my area
+**Story:** As a surveillance officer, I want early word from workers in the field, so that I can check a possible problem sooner.
+**Based on:** Our view. We found no disease surveillance feature in the HCM code here. HCM does record side effects and referrals, but for people in a campaign.
+**Feature:** A message to workers (story 34) carries a link: what was seen, where, when and roughly how many. No patient names. Counts per district appear next to the campaigns. It is a signal for a person to check, not a diagnosis, and a health authority must own the follow-up. Needs story 34 first.
+
+### 36. Told when a campaign is launched in my area
+**Story:** As a health worker, I want to know when a campaign starts where I work, so that I can prepare and answer questions, even if I am not assigned to it.
+**Based on:** The gap today: HCM assigns workers to a campaign, and only people who follow a district hear about it from the calendar.
+**Feature:** When HCM shows a campaign as launched, the workers registered in its districts get one message. It must include workers registered at a lower level, such as a village. Email is optional in HCM's employee records, so text messages may be needed too. Limited by role, with a way to opt out. Needs story 34 with real workers first.
 
 ## Who can do what (proposed)
 

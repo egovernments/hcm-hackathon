@@ -1,5 +1,7 @@
 # Three-minute demo
 
+Everything worth showing, with what to click and say, is in [DEMO_CHECKLIST.md](DEMO_CHECKLIST.md).
+
 ## Before you start
 
 - Follow **one district** from the phone you will hold up, confirm, and let the first email arrive.
@@ -16,7 +18,7 @@
 | 0:45 | **Add campaign** in the followed district, on dates near a campaign you could combine with | Before we save, it shows who else is there and why. We can join their dates or avoid them. Choose **Join these dates** and save. |
 | 1:25 | Hold up the phone | This district officer has never logged in. |
 | 1:50 | Coordinator opens **Meeting**, opens the overlap, chooses **Plan a joint round**; the partner accepts in a second browser | This is the weekly meeting: what to decide, who decides, by when. The campaigns are linked, not merged, and each keeps its own results. |
-| 2:20 | **District load** | Red weeks are where routine care suffers. |
+| 2:20 | **District load** | Red weeks are worth a look. When intensive campaigns came to the Far North of Cameroon, outpatient visits fell 18%. |
 | 2:40 | **Impact** | We measure whether overlaps are acted on in time. It is useful to the first partner who joins. |
 
 ## Questions to expect

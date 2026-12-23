@@ -1,6 +1,6 @@
 # Shared campaign calendar
 
-One calendar for every health campaign in a district, whichever tool it was planned in. Campaigns from HCM appear on their own. Other organisations add theirs by form or spreadsheet. When two land in the same district at the same time, the calendar says so and explains why, and a district officer who never logs in hears about it by email or in their own calendar.
+One calendar for every health campaign in a district, whichever tool it was planned in. Campaigns from HCM appear on their own. Other organisations add theirs by form, or by pasting the plan they already have. When two land in the same district at the same time, the calendar says so and explains why, and a district officer who never logs in hears about it by email or in their own calendar.
 
 ## Run it
 
@@ -29,6 +29,15 @@ Set `HCM_EXCLUDE_NAMES` to leave out HCM campaigns by name, for example `test`.
 
 The page header says when HCM was last read. Reading changes nothing in HCM. The only thing the calendar ever writes there is a draft that a coordinator chooses to create, described next.
 
+### What HCM knows about launched campaigns
+
+About once an hour the calendar also reads HCM's project service (`HCM_PROJECT_PATH`, normally `health-project`): how many people or households a campaign plans to reach in each district, how many workers and which stores two campaigns share, and how far a running campaign has come. Dates changed after launch come from there too, every 10 minutes.
+
+- Everyone sees the number to be reached. Shared workers and stores are for coordinators and the two organisations. Progress is for coordinators, the owner, and organisations whose campaigns meet it.
+- Worker ids are compared in memory. Only the number is saved.
+- "May run late" means that at least half of the days have gone, and the share reached is 20 points or more behind. Campaigns with several rounds of doses are left out. Visits still on a phone are not counted.
+- If the HCM user may not read one of these, that part is left out.
+
 ### Create a draft in HCM
 
 A partner that decides to run its campaign in HCM does not have to type it again.
@@ -50,7 +59,19 @@ The **Calendar** tab opens to everyone, signed in or not, with every organisatio
 
 Every campaign, from any source, has the same fields: name, category, districts, start and end date, organisation, status (planned, confirmed, completed or cancelled) and source system. Any category is accepted.
 
-Spreadsheet import reads CSV, which Excel and Google Sheets both save. Columns: `reference, name, category, districts, start_date, end_date, status, source_system, microplan_link`. Rows with errors are listed and skipped. Importing the same references again updates those campaigns; without references, the name, start date and districts identify a campaign. If two states have a district with the same name, write `Name (State)`. A file can hold 200 rows and an organisation 300 campaigns.
+## Add many campaigns at once
+
+**Import** takes the plan an organisation already has. It needs no login until something is published.
+
+1. Paste an email or a plan, or choose a file: Excel (`.xlsx`), Word (`.docx`), PDF or CSV, up to 4 MB.
+2. The calendar lists the campaigns it found, each with the plan's own words, its overlaps, and what is missing. "Ballari" is matched to Bellary, and "the week after" becomes dates. What was worked out is marked to be checked, and what the plan does not say is asked, not guessed.
+3. A person corrects the rows, unticks what is not theirs, and publishes. New organisations join at that point.
+
+Sending a plan again updates it. A row is matched to the organisation's own campaign by reference, or by name, start and districts, or by name in a shared district when the start moved by up to 60 days. The list says so ("Updates your campaign. It was 7 Mar 2027"), and the person can choose **It is a new one instead**.
+
+**The template** (`reference, name, category, districts, start_date, end_date, status, source_system, microplan_link`, as Excel or CSV) is read without AI. Dates are day first, unless the file can only be month first. If two states have a district with the same name, write `Name (State)`. A file can hold 200 rows and an organisation 300 campaigns.
+
+**Anything else** is read by Claude, which needs the same key as [Ask AI](#ask-the-calendar). It is sent the plan, today's date, and the names of districts and campaign types, never what is in the calendar. The server does not keep the plan. Claude's list is checked by the same rules as the form, and nothing is saved until a person publishes it. It reads up to 50 campaigns, 60,000 characters or about 30 PDF pages at a time. Each plan is a paid call, limited to 8 in 10 minutes for one address and `PLAN_DAILY_LIMIT` (100) a day in total.
 
 ## How overlaps are found
 
@@ -60,6 +81,10 @@ Spreadsheet import reads CSV, which Excel and Google Sheets both save. Columns: 
 - Anything else: a clash over health workers and households.
 
 These are fixed rules, not AI. The chat only reads questions; it does not decide what overlaps. The two organisations, or a coordinator, make the decision. "No problem" is cleared if the dates or districts change.
+
+**Untangle clashes** suggests the fewest date changes that settle a month's open clashes. It takes the move that settles most first, prefers dates that are not confirmed, and picks the nearest dates that clash with nothing. Campaigns that have started or are in a joint round stay. It changes nothing: owners save their own dates.
+
+A district has **no time to recover** when three or more campaigns follow each other for at least four weeks without a free week.
 
 After signing in, an organisation sees its own overlaps and meeting list first, and can choose "All" in the Organisation filter. Coordinators see all.
 
@@ -86,7 +111,12 @@ Who hears what by email:
 |---|---|
 | Follower of a district | New overlaps, campaigns starting within 14 days, and when a campaign they were told about moves or is cancelled |
 | Organisation, once it adds a contact email | New overlaps with its campaigns, decisions others record about them, joint round proposals, replies and changes, what became of a request for an HCM draft, and a reminder about plans not checked for 14 days that start within 30 |
-| Coordinator, once it adds a contact email | Also requests for a draft in HCM, and a weekly list of undecided overlaps whose second campaign starts within 21 days |
+| Coordinator, once it adds a contact email | Also requests for a draft in HCM, and a weekly list of open overlaps whose second campaign starts within 21 days |
+
+Two pages open from an email, without a login:
+
+- `/plans`, from the reminder about old plans: an organisation confirms or changes its dates. The link works for 30 days and only for its own campaigns. Whoever holds the email can use it, so do not forward it.
+- `/reply`, from a district alert: a follower says that a campaign's dates will not work there, and why. The owner, or a coordinator for HCM campaigns, is told and changes the dates or answers. Everyone sees the reason and the note, never the address. It goes away when the dates change.
 
 An organisation's contact email appears only in alerts to organisations whose campaigns overlap with it, so they can talk.
 
@@ -118,9 +148,22 @@ claude mcp add campaign-calendar -e CALENDAR_URL=http://localhost:8080 -- node /
 
 Then ask, for example, "What is coming to Bellary in January?"
 
+## Who to tell
+
+A coordinator can open **Who to tell** in the details of a campaign that is in HCM. It lists workers by the campaigns they were assigned to before. Partners see HCM campaigns, but never this button or a worker's name, and the server refuses them too. Partner campaigns do not have it, because their workers are not in HCM.
+
+1. Nothing has to be typed: the campaign already has its districts and type. The same type of campaign comes first, then the same **kind of work**: giving medicine by mouth, giving injections, handing out items, or checking children. So someone from a malaria medicine (SMC) round is also suggested for deworming. The table is in `lib/workers.js`, and a health expert should check it.
+2. Fixed rules pick the workers, not AI, and each one has a reason. Someone who ran the store gave no medicine, so they are listed as having managed supplies. Everyone else in the area is still listed. Workers from other districts with the same or similar work come below: nearby first, then further away, with the same type before similar work and then by distance. Nearby means within 100 km, which the person can change to 50 or 200. It is a straight line between approximate map points, so roads are longer. A district without a map point shows no distance, and those in the same state come first.
+3. For a campaign type the calendar does not know, such as paracetamol, the coordinator chooses its kind of work once.
+4. A person ticks the names, checks the message and saves it. If the dates change later, the campaign shows how many workers have the old ones.
+
+An assignment does not prove that someone took part, and past work does not prove training. The screen says so.
+
+**Workers and their past campaigns are sample data.** The calendar records who was chosen and what the message says. A worker with an email address is also sent the message, when email is set up. The sample workers have none, so nothing goes out for them. An address is never shown on a page. HCM keeps assignments as project staff (`/staff/v1/_search`): a person, a project and dates. The project holds the campaign type and area. Reading them is not built yet. `npm run seed:workers` adds 30 made-up workers, their past campaigns, and approximate map points for the districts it knows, to an existing calendar. Map points are not read from HCM yet, where they are optional. Without workers, the button is hidden. Assigning workers to a campaign stays in HCM.
+
 ## What is measured
 
-The **Impact** tab and `/api/metrics` show partner organisations with campaigns, the share of campaigns from outside HCM, the share of partner campaigns added, changed or checked in the last 14 days, overlaps acted on before the campaign date, feed downloads, email subscribers, alerts sent, imports, and questions typed to the calendar. An overlap counts as acted on when someone records a decision, or when a campaign is moved or cancelled so that the two no longer meet.
+The **Impact** tab and `/api/metrics` show partner organisations with campaigns, the share of campaigns from outside HCM, the share of partner campaigns added, changed or checked in the last 14 days, overlaps acted on before the campaign date, feed downloads, email subscribers, alerts sent, imports, questions typed to the calendar, plans updated from an email, and how often a district said that dates will not work. An overlap counts as acted on when it is marked as no problem, when a joint round is agreed, or when a campaign is moved or cancelled so that the two no longer meet. Recording **Needs a date change** is not enough: the overlap stays open, on the calendar and on the meeting agenda, until the dates change.
 
 ## Who can do what
 
@@ -145,15 +188,18 @@ This repo also adds a calendar page to the HCM web app, for administrators who c
 
 - Anyone can join under a new organisation name. A real rollout needs someone to approve organisations.
 - Coordinators are created by the seed script only. Overlaps between two HCM campaigns need one, because nobody signs in as HCM.
+- **Who to tell** uses sample workers and sample past campaigns. Before real ones are loaded, check that every coordinator may see HCM staff.
+- Districts come from one HCM boundary hierarchy (`HCM_HIERARCHY_TYPE`). A campaign or worker recorded in another hierarchy cannot be matched to them yet.
 - A lost access code cannot be recovered.
 - HCM drafts without a boundary appear on the calendar but cannot be checked for overlaps.
-- Dates changed later on an HCM project, not on the campaign itself, are not read.
+- If HCM has other dates for one district only, they are shown in the campaign's details, but overlaps use the campaign's own dates.
+- Anyone who confirms an email address can follow a district and say that dates will not work there.
 - Everything is stored in one SQLite file, so run one server. Behind a reverse proxy, set `TRUST_PROXY=true`.
 - The interface is in English only.
 
 ## Example data
 
-`npm run seed` fills an empty calendar with made-up districts and organisations, and prints an access code for each one, once. In a container, run `node seed/seed.js`. With HCM settings it uses the real districts, and only the partner campaigns are made up.
+`npm run seed` fills an empty calendar with made-up districts and organisations, adds the sample workers for **Who to tell**, and prints an access code for each one, once. In a container, run `node seed/seed.js`. With HCM settings it uses the real districts, and only the partner campaigns are made up.
 
 ### A short tour
 

@@ -1,0 +1,127 @@
+# Demo checklist
+
+Everything worth showing, so nothing is forgotten. The timed script is in [DEMO.md](DEMO.md). Before and after for the newest points: [WHATS_NEW.md](WHATS_NEW.md).
+
+Tick a point when it is in the demo, on a slide, or ready as an answer.
+
+## If you remember only five things
+
+1. **HCM campaigns appear on their own**, next to partners who use other tools.
+2. **Paste an email, get checked campaigns.** AI reads the plan, a person reviews it, then publishes.
+3. **Every overlap is explained**: a clash, or a chance to combine, with the reason and clear dates.
+4. **It ends in a decision**: a joint round both sides agree to, or a date change that stays open until the dates really move.
+5. **People who never log in still find out**, by email or in their own calendar.
+
+## Before you start
+
+- [ ] The page header says when HCM was last read. If it says "Not connected to HCM.", the `HCM_*` settings are missing: fix them and restart.
+- [ ] **Import** reads a pasted plan and **Ask AI** answers a typed question. Both need the Claude key, credit on it, and the network.
+- [ ] A phone follows one district, has confirmed, and has received one alert. Links in the email open on the phone only if `PUBLIC_URL` is a public address.
+- [ ] Two browsers: one signed in as a partner, one as the coordinator. Access codes at hand, never on screen.
+- [ ] Every campaign name on the calendar is one you are happy to show.
+- [ ] One full run-through today, and screenshots of each step in case the network fails.
+- [ ] Say that the partner organisations are made up.
+
+## Must show
+
+### 1. One calendar, filled by HCM
+- [ ] **Show:** **Calendar**, January 2027. Point at one HCM bar and one partner bar.
+- **Say:** "Nobody typed the HCM campaigns. They are read through HCM's APIs every 10 minutes. The others come from partners who use other tools."
+
+### 2. Import: from an email to checked campaigns
+- [ ] **Show:** signed out, choose **Import**, paste this, choose **Read my plan**:
+
+  > Hi all, our plan for next quarter: Vitamin A in Ballari 11-15 March, deworming the week after. We also want a measles catch-up in Chitradurga, dates to be decided. Thanks
+
+- **Point at:**
+  - three campaigns, each with the plan's own words beside it
+  - "Ballari" became Bellary, and "the week after" became 18 to 22 March, marked to be checked
+  - the measles row asks for dates; it does not guess them
+  - Vitamin A clashes with an HCM bednet campaign, found before anything was saved
+- **Say:** "AI reads the plan. Our rules check it. A person publishes it."
+- [ ] **Also say:** it takes Excel, Word, PDF and CSV too. It needs no login until you publish. Sending the plan again updates the campaigns instead of making copies.
+
+### 3. Overlaps that explain themselves
+- [ ] **Show:** **Overlaps**. One **Clash**, one **Chance to combine**.
+- **Say:** "Same campaign type means people reached twice. Types that can share a visit are a chance to combine. Anything else competes for the same health workers. The rules are fixed, so the answer is always the same."
+
+### 4. A warning before you save
+- [ ] **Show:** **Add campaign**: Deworming, Bellary, 1 to 5 February 2027. The overlaps, the reasons and the nearest clear dates appear before saving. Choose **Join these dates** to run with Vitamin A round 1. The button appears only for a chance to combine, not for a clash.
+- **Say:** "The cheapest time to fix a clash is before it exists."
+
+### 5. A decision, not just a warning
+- [ ] **Show:** **Overlaps**, "Vitamin A round 1" (21 to 25 January; there are two with this name) with "Nutrition screening week", then **Plan a joint round**. Accept it in the second browser.
+- **Say:** "The campaigns are linked, not merged. Each keeps its own team, dates and results."
+- [ ] **Also say:** "Needs a date change" does not close an overlap. It stays open until the dates really move.
+
+- [ ] **Show:** **Untangle clashes**, January 2027: "Moving 1 campaign would bring the open clashes from 1 to 0."
+- **Say:** "It does not only find the problem. It suggests the smallest change that fixes it, and people decide."
+
+### 6. Alerts without a login
+- [ ] **Show:** the phone with the alert, then **My district** and **Tell me about changes**.
+- **Say:** "This district officer has never signed in. They can also add the calendar to Google, Outlook or Apple."
+- [ ] **Show:** the link in the alert, "Will some of these dates not work?". Choose a campaign and "School exams or holidays". It appears on the campaign and in **Meeting**.
+- **Say:** "The district does not only receive news. It can answer, without an account."
+
+### 7. Ask AI
+- [ ] **Show:** choose **Ask AI** and type "Is 11 to 15 March 2027 free in Bellary for Vitamin A?", then choose the suggested clear dates.
+- **Say:** "Claude only turns the question into a form. Our rules write the answer, so it cannot invent a campaign."
+
+## Show if there is time
+
+- [ ] **Meeting:** the agenda writes itself: what to decide now and next, who decides, by when, and dates still to change. **Print or save as PDF**.
+- [ ] **Draft in HCM:** a partner chooses **Ask to run this in HCM**, and the coordinator chooses **Create draft in HCM**. Nobody types it twice, and it stays one campaign. This writes a real draft in HCM, so use one that already exists on stage.
+- [ ] **Ask AI fills the form:** type "Add a polio campaign in Bellary 5 to 9 April 2027". It opens the form filled in; a person saves it.
+- [ ] **Ask AI compares:** type "Which campaigns could be combined in January?"
+- [ ] **Who to tell:** sign in as a coordinator, open an HCM campaign and choose **Who to tell**. Workers in the area who were assigned to the same type of campaign come first, then similar work, each with a reason; open the lists below to see the others. **Say:** "We don't ask for skills. Past campaigns show who has done this work. Someone from a malaria medicine round is also suggested for deworming, because both give medicine by mouth. Our rules pick, and a person decides. These are sample workers. The message is saved, and emailed to a worker who has an address."
+- [ ] **Who to tell, partners:** open the same campaign as a partner. The campaign is there; the button and the names are not. **Say:** "Health workers' names stay with the HCM team."
+- [ ] **Who to tell, nearby first:** open the **nearby** list. Workers from other districts are shown with their distance, the same type of campaign first and then the nearest; change 100 km to 50 or 200. **Say:** "If the district has too few people, help comes from next door, not from the other end of the state." Distances are approximate and in a straight line.
+- [ ] **District load:** how busy each district is, week by week, and which districts have no time to recover.
+- [ ] **People affected, shared workers, shared stores, running late:** on the overlap card. They need HCM connected and campaigns launched there, so check first which ones have data.
+- [ ] **Reminder email:** a partner presses **Still correct**, or changes the dates, without signing in.
+- [ ] **Share on WhatsApp:** on an overlap. The message is ready, and the person chooses who gets it.
+- [ ] **Impact:** campaigns from outside HCM, overlaps acted on in time, how fresh the plans are.
+- [ ] **Filters:** district, category, organisation, source, status and dates, on both **Month** and **List**. The address keeps them, so a view can be shared as a link.
+- [ ] **My district:** what is coming to one place, on a phone.
+- [ ] **Still correct:** one click tells everyone a plan was checked today. Old plans get a reminder by email.
+
+## Keep ready for questions
+
+- [ ] **AI assistants:** `mcp.js` lets an assistant such as Claude Code ask what is coming and check dates. It is read-only.
+- [ ] **Inside HCM too:** the HCM web app has its own **Campaign calendar** page, for people who create campaigns there.
+- [ ] **What the AI sees:** a question or a plan, today's date, and the names of districts and campaign types, plus for questions the last few questions and the district on screen. Never the calendar's campaigns, organisations or emails.
+- [ ] **AI switched off:** the calendar, overlaps, alerts and the import template still work.
+- [ ] **HCM changes later:** the next read updates our copy, and a joint round that no longer fits asks for another look.
+- [ ] **Privacy:** a microplan link is seen only by its owner, coordinators and the sides that accepted a joint round.
+- [ ] **Quality:** 76 automated tests, run on every push. Two packages to install, one file of data.
+- [ ] **Any deployment:** districts come from HCM's own boundary tree, not from our code.
+
+## What comes next (say it as a plan, it is not built)
+
+**Real workers are told, and can report back.**
+
+- [ ] **Today:** **Who to tell** picks workers by area and past campaigns, from sample data, saves the message, and emails it to workers who have an address.
+- [ ] **Today, for everyone else:** an officer hears about a campaign only if they follow the district.
+- [ ] **Step 1, real workers:** read employees and their past assignments (project staff) from HCM. Each employee already has a boundary there. Attendance could later show who really took part.
+- [ ] **Step 2, send it:** by text, voice or email, whichever suits the worker, with a way to opt out.
+- [ ] **Tell them at launch:** a campaign is launched for Bellary, and the health workers registered in Bellary get a message with its name and dates, even if they are not assigned to it.
+- [ ] **Step 3, let them answer:** the message has a link to report something unusual, such as "many children with fever in my village".
+- [ ] **Step 4, show the signal:** the coordinator sees "6 fever reports in Bellary this week" next to the campaigns planned there.
+- [ ] **Why it is realistic:** HCM already stores an area for each worker, and the calendar already sees when a campaign is launched.
+- [ ] **What is missing:** a filter by area in HCM's employee search, contact details for every worker, and a health authority that owns the reports.
+- [ ] **If asked about different boundary hierarchies:** the same district can have another code in another hierarchy. Each code would be linked once to a calendar district, suggested by name and state, and checked by a person.
+- [ ] **Say it carefully:** reports are an early signal for a person to check, not a diagnosis or an outbreak alert.
+
+## Do not claim
+
+- That the partner organisations or their campaigns are real.
+- That money or lives were saved. We measure overlaps acted on, nothing more.
+- That a joint round moves dates or changes HCM. It does not.
+- That the list of types that combine is medical advice. It is a starting point for discussion.
+- That it reads scanned PDFs. We have not tested one.
+- That organisations are approved. Today anyone can join under a free name.
+- That it is the first campaign calendar. See the answer in [DEMO.md](DEMO.md).
+- That it works in other languages. The screens are in English only.
+- That the workers in **Who to tell** or their past campaigns are real, that they come from HCM, or that a message reached all of them. Only a worker with an email address is sent one.
+- That an assigned worker took part, or is trained. Past work only suggests experience.
+- That we do disease surveillance. It is an idea for later.
