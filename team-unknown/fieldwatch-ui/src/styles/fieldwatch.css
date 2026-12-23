@@ -302,10 +302,17 @@ fieldset.fw-field { border: 0; padding: 0; margin: 0 0 14px; }
 @keyframes fw-spin { to { transform: rotate(360deg); } }
 
 /* ------------------------------------------------------------ toast */
-.fw-toasts { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 2000; display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; }
-.fw-toast { background: var(--fw-ink); color: #fff; padding: 10px 16px; border-radius: var(--fw-radius-card); box-shadow: var(--fw-shadow-raised); font-size: 15px; max-width: min(560px, 92vw); pointer-events: auto; animation: fw-rise 0.2s ease-out; }
-.fw-toast.error { background: var(--fw-error); }
-.fw-toast.success { background: var(--fw-success); }
+.fw-toasts { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 2000; width: min(800px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+.fw-toast { --tone: var(--fw-header); display: flex; align-items: center; gap: 8px; min-height: 54px; padding: 8px 6px 8px 12px; background: var(--tone); color: #fff; border: 1px solid transparent; border-radius: var(--fw-radius-card); box-shadow: var(--fw-shadow-raised); font-size: 18px; font-weight: 500; line-height: 1.35; pointer-events: auto; animation: fw-rise 0.2s ease-out; }
+.fw-toast.error { --tone: var(--fw-error); }
+.fw-toast.success { --tone: var(--fw-success); }
+.fw-toast > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.fw-toast svg { flex: none; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; }
+.fw-toast > svg circle { fill: #fff; stroke: none; }
+.fw-toast > svg path { stroke: var(--tone); stroke-linecap: round; stroke-linejoin: round; }
+.fw-toast button { flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; background: none; border: 0; border-radius: var(--fw-radius); color: inherit; cursor: pointer; }
+.fw-toast button:hover { background: rgba(255, 255, 255, 0.16); }
+.fw-toast button:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
 @keyframes fw-rise { from { opacity: 0; transform: translateY(8px); } }
 
 /* ------------------------------------------------------------ modal */
@@ -770,6 +777,7 @@ button.fw-counter[aria-pressed="true"] { background: var(--fw-info-bg); box-shad
 }
 @media (max-width: 420px) {
   .fw-user-text { display: none; }
+  .fw-toast { font-size: 16px; }
   .fw-segment button { padding: 5px 9px; }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -175,20 +175,41 @@ export function Modal({ title, description, onClose, children, footer }) {
 
 const ToastContext = createContext(() => {});
 
+/** A filled white disc with the sign cut out: tick, "!" or "i". */
+const TOAST_SIGN = {
+  success: "M7 12.4l3.4 3.4L17.2 9",
+  error: "M12 6.5v7M12 17v.01",
+  info: "M12 11v6.5M12 7v.01",
+};
+
+const ToastIcon = ({ tone }) => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <circle cx="12" cy="12" r="10" />
+    <path d={TOAST_SIGN[tone] || TOAST_SIGN.info} />
+  </svg>
+);
+
 export function ToastProvider({ children }) {
   const [toasts, setToasts] = useState([]);
+  const close = useCallback((id) => setToasts((t) => t.filter((x) => x.id !== id)), []);
   const show = useCallback((message, tone = "info") => {
     const id = Math.random().toString(36).slice(2);
     setToasts((t) => [...t, { id, message, tone }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), tone === "error" ? 7000 : 4000);
-  }, []);
+    setTimeout(() => close(id), tone === "error" ? 7000 : 4000);
+  }, [close]);
   return (
     <ToastContext.Provider value={show}>
       {children}
       <div className="fw-toasts" role="status" aria-live="polite">
         {toasts.map((t) => (
           <div key={t.id} className={`fw-toast ${t.tone}`}>
-            {t.message}
+            <ToastIcon tone={t.tone} />
+            <span>{t.message}</span>
+            <button type="button" aria-label="Close message" onClick={() => close(t.id)}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 5l14 14M19 5L5 19" />
+              </svg>
+            </button>
           </div>
         ))}
       </div>
