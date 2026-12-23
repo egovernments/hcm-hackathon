@@ -703,42 +703,43 @@ const wontWorkDialog = (c) => {
 /* ---------- who to tell ---------- */
 /** A straight line between two approximate points, so never more exact than ten kilometres. */
 const kmText = (km) => (km === null ? "distance not known" : km < 10 ? "less than 10 km away" : `about ${Math.round(km / 10) * 10} km away`);
+const TASKS = { oral: "give medicine by mouth", injection: "give injections", items: "hand out items", screening: "check children" };
 /** Workers by the campaigns they were assigned to before. A person checks the list, and nothing is saved until they press the button. */
 const whoToTellDialog = async (c) => {
-  let found;
+  let found, thinking = false;
   const find = async (within) => { found = await api("POST", "/api/workers/find", { campaign: c.id, within }); };
   try { await find(); } catch (e) { toast(e.message); return; }
   const picked = new Map(); // what the person ticked or unticked, kept while the list changes
-  const results = el("div", { "aria-live": "polite" }), wants = el("div"), send = el("button", { class: "primary" });
+  const results = el("div", { "aria-live": "polite" }), send = el("button", { class: "primary" });
   const everyone = () => [...found.match, ...found.nearby, ...found.further, ...found.others];
   const isPicked = (w) => picked.get(w.id) ?? (found.match.includes(w) && (!w.told || w.told.outdated));
   const count = () => { const n = everyone().filter(isPicked).length; send.textContent = n ? `Tell ${plural(n, "worker")}` : "Tell workers"; send.disabled = !n; };
   const change = (work) => async (e) => { touched = true; try { await work(e.target.value); draw(); } catch (x) { toast(x.message); } };
   const month = (d) => new Intl.DateTimeFormat("en-GB", { month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(d));
   const FIT = { same: "Same type of campaign", similar: "Similar work", supplies: "Managed supplies", other: "Different work" };
-  const why = (w) => (w.because ? `${FIT[w.fit]}: assigned to ${w.because.name}, ${month(w.because.start)}, as ${w.because.role.toLowerCase()}${w.past > 1 ? `, and to ${w.past - 1} more` : ""}` : "No past campaign on record");
+  const why = (w) => (w.because ? `${w.fit === "other" && !found.kind ? "Past work" : FIT[w.fit]}: assigned to ${w.because.name}, ${month(w.because.start)}, as ${w.because.role.toLowerCase()}${w.past > 1 ? `, and to ${w.past - 1} more` : ""}` : "No past campaign on record");
   const row = (w) => el("li", {}, el("label", { class: "tick" }, el("input", { type: "checkbox", checked: isPicked(w), onchange: (e) => { touched = true; picked.set(w.id, e.target.checked); count(); } }),
     el("span", {}, el("strong", {}, w.name), ` · ${districtName(w.district)}${w.km === undefined ? "" : ` · ${kmText(w.km)}`}`, el("br"), `${why(w)}.`, w.told && el("span", { class: w.told.outdated ? "warn" : "clear" }, w.told.outdated ? " Has the old dates." : ` ${w.told.emailed ? "Emailed" : "Message saved"} on ${date(new Date(w.told.at).toISOString().slice(0, 10))}.`))));
   const group = (list, title) => list.length > 0 && el("details", {}, el("summary", {}, title), el("ul", { class: "people" }, list.map(row)));
   const area = c.districts.length === 1 ? districtName(c.districts[0]) : `these ${c.districts.length} districts`;
+  const listOf = (list) => [list.length > 0 && el("ul", { class: "people" }, list.slice(0, 5).map(row)), group(list.slice(5), `Show ${list.length - 5} more`)];
+  /** Every distance at once, each with the number of workers it finds. */
+  const distanceBar = ({ ranges, within, nearby, further }) => {
+    const reached = (km) => [...nearby, ...further].filter((w) => w.km !== null && w.km <= km).length;
+    return el("fieldset", { class: "distance", "aria-label": "How far away" }, ranges.map((km) => el("label", {},
+      el("input", { type: "radio", name: "within", value: km, checked: km === within, onchange: async (e) => { await change((v) => find(Number(v)))(e); results.querySelector(".distance :checked")?.focus(); } }),
+      el("strong", {}, `${km} km`), el("span", {}, plural(reached(km), "worker")))));
+  };
   const draw = () => {
-    const { match, nearby, further, others, within, ranges, kind, known } = found, suits = kind ? "the same or similar work" : "the same work";
-    wants.replaceChildren(...[
-      known ? el("p", { class: "muted" }, `Similar work means ${boot.kinds[kind].toLowerCase()}.`)
-        : el("div", { class: "chips" }, el("strong", {}, "Kind of work"), select([...(kind ? [] : [["", "Choose one"]]), ...Object.entries(boot.kinds)], kind || "", { "aria-label": "Kind of work", onchange: change(async (k) => { if (k) { await api("POST", "/api/workers/kind", { campaign: c.id, kind: k }); await find(found.within); } }) })),
-      !kind && el("p", { class: "warn" }, `“${c.category}” is new here. Choose its kind of work to find people with similar past work. It is remembered for the next campaign of this type.`),
-      ranges.length > 0 && el("div", { class: "chips" }, el("strong", {}, "Nearby"), select(ranges.map((km) => [km, `Within ${km} km`]), within, { "aria-label": "Nearby means", onchange: change((km) => find(Number(km))) })),
-    ].filter(Boolean));
+    const { match, nearby, further, others, ranges, kind } = found, task = kind ? TASKS[kind] : "this type of campaign", away = nearby.length + further.length;
+    const title = match.length ? `${plural(match.length, "worker")} in ${area} ${match.length === 1 ? "was" : "were"} assigned to ${task} before` : kind ? `No one in ${area} was assigned to ${task} before` : `Choose who to tell in ${area}`;
     results.replaceChildren(...[
-      el("h3", {}, match.length ? `${plural(match.length, "worker")} in ${area} ${match.length === 1 ? "was" : "were"} assigned to ${suits} before` : `No one in ${area} was assigned to ${suits} before`),
-      !match.length && nearby.length + further.length > 0 && el("p", { class: "muted" }, `Workers from ${nearby.length ? "nearby" : "other"} districts could help. Open the list below.`),
-      match.length > 0 && el("ul", { class: "people" }, match.slice(0, 5).map(row)),
-      group(match.slice(5), `Show ${match.length - 5} more`),
-      group(nearby, `${nearby.length} nearby with ${suits}`),
-      group(further, `${further.length} ${ranges.length ? "further away" : "in other areas"} with ${suits}`),
-      group(others, `${others.length} more in ${area}, with other work or none yet`),
+      el("h3", {}, thinking ? "Looking for people with similar past work…" : title),
+      ...listOf(match),
+      ...(match.length || kind || thinking ? [group(others, `${others.length} more in ${area}, with other work or none yet`)] : listOf(others)),
+      ...(away ? [el("h3", { class: "apart" }, ranges.length ? "Nearby workers" : "Workers in other areas"), ranges.length > 0 && distanceBar(found), ranges.length > 0 && !nearby.length && el("p", { class: "muted" }, "No one this close. Choose a longer distance."), ...listOf(nearby), group(further, `${further.length} ${ranges.length ? "further away" : "in other areas"}`)] : []),
       el("p", { class: "muted" }, "Assigned does not always mean they took part. Check their training before they start."),
-    ].filter(Boolean));
+    ].flat().filter(Boolean));
     count();
   };
   const where = c.districts.length > 4 ? `${c.districts.length} districts` : new Intl.ListFormat("en-GB").format(c.districts.map(districtName));
@@ -751,8 +752,13 @@ const whoToTellDialog = async (c) => {
       await refresh(); render(); detailsDialog(byId(c.id)); toast([`Message saved for ${plural(r.count, "worker")}`, r.emailed && `${r.emailed} emailed`, r.failed && `${r.failed} could not be emailed`].filter(Boolean).join(", "));
     } catch (e) { error.textContent = e.message; count(); }
   });
+  thinking = found.canSuggest;
   draw();
-  openDialog("Who to tell", el("p", {}, `${c.name} · ${range(c.start, c.end)}`), wants, results, field("Message", message), error,
+  if (thinking) (async () => {
+    try { await api("POST", "/api/workers/suggest", { campaign: c.id }); if (thinking) await find(found.within); } catch { /* everyone in the area is listed instead */ }
+    if (thinking) { thinking = false; draw(); }
+  })();
+  openDialog("Who to tell", el("p", {}, `${c.name} · ${range(c.start, c.end)}`), results, field("Message", message), error,
     el("div", { class: "row publish" }, send, el("button", { type: "button", onclick: () => detailsDialog(byId(c.id) || c) }, "Back")));
 };
 const toldText = ({ count, at, outdated }) => [count && `Message saved for ${plural(count, "worker")} on ${date(new Date(at).toISOString().slice(0, 10))}`, outdated && `${plural(outdated, "worker")} ${outdated === 1 ? "has" : "have"} the old dates`].filter(Boolean).join(". ");
