@@ -4,21 +4,25 @@
     {
       "code": "ADD",
       "name": "Add campaign to DIGIT Campaign Calendar",
+      "labelKey": "SHCC_USE_ADD",
       "active": true
     },
     {
       "code": "FOLLOW",
       "name": "Get updates on upcoming campaigns",
+      "labelKey": "SHCC_USE_FOLLOW",
       "active": true
     },
     {
       "code": "SEE",
       "name": "See campaigns in my countries",
+      "labelKey": "SHCC_USE_SEE",
       "active": true
     },
     {
       "code": "PLAN",
       "name": "Plan my campaign dates",
+      "labelKey": "SHCC_USE_PLAN",
       "active": true
     }
   ]

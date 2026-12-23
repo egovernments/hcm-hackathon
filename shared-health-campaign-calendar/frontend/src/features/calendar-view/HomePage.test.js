@@ -101,20 +101,21 @@ describe("HeroGlobe", () => {
     expect(screen.getByRole("button", { name: "SHCC_DISEASE_OTHER_SHORT" })).toBeInTheDocument();
   });
 
-  it("tells what runs in a country today and later when it is hovered", () => {
-    showGlobe();
+  it("groups a hovered country's campaigns under running today, coming up and finished, each disease with its count", () => {
+    showGlobe({
+      campaigns: [...campaigns, { ...campaigns[0], id: "old", rounds: [{ s: today - 60, e: today - 50 }] }],
+    });
     fireEvent.click(screen.getByRole("button", { name: "hover Nigeria" }));
     const card = document.querySelector(".pl-tipcard");
     expect(card).toHaveTextContent("Nigeria · SHCC_N_CAMPAIGNS_MANY");
-    expect(card).toHaveTextContent("SHCC_RUNNING_TODAY");
-    expect(card).toHaveTextContent("SHCC_LATER");
-    expect(card).toHaveTextContent("SHCC_DISEASE_MALARIA_SHORT ×2");
+    expect([...card.querySelectorAll(".pl-tip-grp")].map((g) => g.textContent)).toEqual(["SHCC_RUNNING_TODAY", "SHCC_COMING_UP", "SHCC_FINISHED"]);
+    expect(card).toHaveTextContent("SHCC_GLOBE_TIP_ROW");
   });
 
-  it("calls the rest coming up or done when nothing runs today", () => {
+  it("leaves out a group with nothing in it", () => {
     showGlobe({ campaigns: campaigns.slice(1) });
     fireEvent.click(screen.getByRole("button", { name: "hover Nigeria" }));
-    expect(document.querySelector(".pl-tipcard")).toHaveTextContent("SHCC_COMING_UP_OR_DONE");
+    expect([...document.querySelectorAll(".pl-tip-grp")].map((g) => g.textContent)).not.toContain("SHCC_RUNNING_TODAY");
   });
 
   it("opens a country picked on the globe, and leaves the globe out when the map failed", () => {

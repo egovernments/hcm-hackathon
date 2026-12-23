@@ -1,213 +1,224 @@
 /**
- * Many campaigns from a .csv or .xlsx (design prototype "Upload a CSV or Excel file"). Picking the file checks it
- * (POST /v1/campaign/_validate, nothing saved) and shows each row's result; then the partner adds it
- * (POST /v1/campaign/_import), which makes the same checks again.
+ * "Upload a CSV or Excel file" (design prototype Connect.tsx, file): many campaigns at once, one per row. Choosing
+ * the file checks it (POST /v1/campaign/_validate, nothing saved) and lists each row; Publish then adds the rows
+ * that can be added (POST /v1/campaign/_import, which makes the same checks again).
  */
 import { useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
+import { Button, Tag } from "@egovernments/digit-ui-components";
 import { ROUTES } from "../../config/routes";
 import { calendarApi } from "../../services/calendarApi";
 import { track, EVENTS } from "../../telemetry";
-import {
-  Button,
-  Card,
-  CardText,
-  ErrorMessage,
-  Footer,
-  Loader,
-  TableBody,
-  TableCell,
-  TableHeader,
-  TableMain,
-  TableRow,
-  Tag,
-} from "@egovernments/digit-ui-components";
-import { Icon } from "./icons";
+import AddLayout, { ErrMsg, ErrorToast, focusFirstError } from "./AddLayout";
+import { AddIcon } from "./addIcons";
 import { authed } from "./session";
 import { MINE_KEY, useConsoleText } from "./useConsole";
 
 const MAX_BYTES = 2 * 1024 * 1024;
-const ACTION_KEY = {
-  WOULD_ADD: "SHCC_CS_ROW_WOULD_ADD",
-  ADDED: "SHCC_CS_ROW_ADDED",
-  ALREADY_IN_CALENDAR: "SHCC_CS_ROW_ALREADY",
-  FAILED: "SHCC_CS_ROW_FAILED",
+const ROW_TAG = {
+  WOULD_ADD: ["SHCC_AC_ROW_WOULD_ADD", "success"],
+  ADDED: ["SHCC_AC_ROW_ADDED", "success"],
+  ALREADY_IN_CALENDAR: ["SHCC_AC_ROW_ALREADY", "monochrome"],
+  FAILED: ["SHCC_AC_ROW_FAILED", "error"],
 };
 
-export const wouldAdd = (result) => (result?.results || []).filter((r) => r.action === "WOULD_ADD").length;
+/** Rows of a checked file that would be added. */
+export const wouldAdd = (result) =>
+  (result?.results || []).filter((r) => r.action === "WOULD_ADD");
 
-const TAG_TYPE = { WOULD_ADD: "success", ADDED: "success", ALREADY_IN_CALENDAR: "monochrome" };
-
-const Rows = ({ result }) => {
-  const { t } = useConsoleText();
+const Rows = ({ rows }) => {
+  const { t, n } = useConsoleText();
   return (
-    <div className="cs-table-wrap">
-      <TableMain className="cs-table">
-        <TableHeader>
-          <TableRow>
-            <TableCell isHeader>{t("SHCC_CS_ROW")}</TableCell>
-            <TableCell isHeader>{t("SHCC_CS_FIELD_NAME")}</TableCell>
-            <TableCell isHeader>{t("SHCC_CS_RESULT")}</TableCell>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {(result.results || []).map((r) => (
-            <TableRow key={r.row} className={r.action === "FAILED" ? "is-failed" : undefined}>
-              <TableCell columnType="custom" cellData={r.row} />
-              <TableCell columnType="custom" cellData={r.campaignName || "—"} />
-              <TableCell
-                columnType="custom"
-                cellData={
-                  <>
-                    <Tag className="cs-row-st" type={TAG_TYPE[r.action] || "error"} label={t(ACTION_KEY[r.action] || "SHCC_CS_ROW_FAILED")} />
-                    {r.flags > 0 && <span className="cs-t-sub">{t("SHCC_CS_ROW_FLAGS", { count: r.flags })}</span>}
-                    {(r.errors || []).map((e, i) => (
-                      <span key={i} className="cs-t-sub cs-t-err">
-                        {e.message || e.code}
-                      </span>
-                    ))}
-                  </>
-                }
-              />
-            </TableRow>
-          ))}
-        </TableBody>
-      </TableMain>
-    </div>
+    <ul className="ac-rev-list">
+      {rows.map((r) => {
+        const [key, type] = ROW_TAG[r.action] || ROW_TAG.FAILED;
+        return (
+          <li key={r.row}>
+            <strong>
+              {r.campaignName || t("SHCC_AC_ROW_N", { n: r.row })}
+            </strong>
+            <span>{t("SHCC_AC_ROW_N", { n: r.row })}</span>
+            {r.flags > 0 && <span>{n(r.flags, "SHCC_AC_FLAGS")}</span>}
+            {(r.errors || []).map((e, i) => (
+              <span key={i} className="ac-row-err">
+                {e.message || e.code}
+              </span>
+            ))}
+            <Tag type={type} label={t(key)} />
+          </li>
+        );
+      })}
+    </ul>
   );
 };
 
 const FileImport = ({ onBack }) => {
   const { t } = useConsoleText();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const input = useRef(null);
+  const result = useRef(null);
   const [file, setFile] = useState(null);
   const [checked, setChecked] = useState(null);
-  const [added, setAdded] = useState(null);
   const [state, setState] = useState("idle"); // idle | checking | adding
   const [error, setError] = useState("");
+  const [errors, setErrors] = useState({});
 
   const pick = async (f) => {
     setFile(f || null);
     setChecked(null);
-    setAdded(null);
     setError("");
+    setErrors({});
     if (!f) return;
     if (f.size > MAX_BYTES) {
-      setError(t("SHCC_CS_FILE_TOO_BIG"));
+      setError(t("SHCC_AC_FILE_TOO_BIG"));
       return;
     }
     setState("checking");
     try {
-      const res = await authed((token) => calendarApi.validateCampaignFile(f, token));
+      const res = await authed((token) =>
+        calendarApi.validateCampaignFile(f, token),
+      );
       setChecked(res);
       track(EVENTS.CAMPAIGN_FILE_IMPORTED, { outcome: "checked" });
+      window.setTimeout(() => result.current?.focus(), 0);
     } catch (e) {
-      setError(e?.message || t("SHCC_CS_FILE_FAILED"));
+      setError(e?.message || t("SHCC_AC_FILE_FAILED"));
     } finally {
       setState("idle");
     }
   };
 
-  const addAll = async () => {
+  /** Continue asks for a file; once it is checked, Publish adds what can be added. */
+  const onContinue = () => {
+    let e = {};
+    if (!checked) e = { file: ["SHCC_AC_ERR_FILE"] };
+    else if (!wouldAdd(checked).length)
+      e = { file: ["SHCC_AC_ERR_FILE_NOTHING"] };
+    setErrors(e);
+    if (Object.keys(e).length) return focusFirstError(e);
+    publish();
+  };
+
+  const publish = async () => {
     setState("adding");
     setError("");
     try {
-      const res = await authed((token) => calendarApi.importCampaignFile(file, token));
-      setAdded(res);
+      const res = await authed((token) =>
+        calendarApi.importCampaignFile(file, token),
+      );
       track(EVENTS.CAMPAIGN_FILE_IMPORTED, { outcome: "added" });
       await queryClient.invalidateQueries({ queryKey: MINE_KEY });
       await queryClient.invalidateQueries({ queryKey: ["calendar-campaigns"] });
+      const added = (res?.results || []).filter((r) => r.action === "ADDED");
+      navigate(ROUTES.MY_CAMPAIGNS, {
+        state: {
+          added:
+            added
+              .map((r) => r.campaignName)
+              .filter(Boolean)
+              .join(", ") || file.name,
+          addedId: added[0]?.campaignId || null,
+        },
+      });
     } catch (e) {
       track(EVENTS.CAMPAIGN_FILE_IMPORTED, { outcome: "failed" });
-      setError(e?.message || t("SHCC_CS_FILE_FAILED"));
-    } finally {
+      setError(e?.message || t("SHCC_AC_FILE_FAILED"));
       setState("idle");
     }
   };
 
-  const count = wouldAdd(checked);
+  const rows = checked?.results || [];
 
   return (
-    <div className="cs-add">
-      <h1 tabIndex={-1}>{t("SHCC_CS_FILE_TITLE")}</h1>
-      <CardText className="cs-lead">{t("SHCC_CS_FILE_LEAD")}</CardText>
-
-      <Card className="cs-box cs-step" role="region" aria-labelledby="cs-file-h">
-        <h2 id="cs-file-h">{t("SHCC_CS_FILE_YOURS")}</h2>
-        <p className="cs-hint">
-          {t("SHCC_CS_FILE_HINT")}{" "}
-          <a className="cs-link" href={calendarApi.importTemplateUrl()} download>
-            <Icon name="download" size={16} />
-            {t("SHCC_CS_FILE_TEMPLATE")}
+    <AddLayout
+      screen="file"
+      title={t("SHCC_AC_TITLE_FILE")}
+      lead={t("SHCC_AC_LEAD_FILE")}
+      onBack={onBack}
+      primary={
+        <Button
+          variation="primary"
+          size="medium"
+          label={t(
+            state === "adding"
+              ? "SHCC_AC_PUBLISHING"
+              : checked
+                ? "SHCC_AC_PUBLISH"
+                : "SHCC_AC_CONTINUE",
+          )}
+          onClick={onContinue}
+          isDisabled={state !== "idle"}
+        />
+      }
+    >
+      <section className="ac-box" aria-labelledby="ac-file-h">
+        <h2 id="ac-file-h">{t("SHCC_AC_YOUR_FILE")}</h2>
+        <p className="ac-box-lead">
+          {t("SHCC_AC_FILE_HINT")}{" "}
+          <a className="ac-a" href={calendarApi.importTemplateUrl()} download>
+            {t("SHCC_AC_FILE_TEMPLATE")}
           </a>
         </p>
-        <div className="cs-file">
-          <Icon name="upload" size={24} />
-          <strong>{file ? file.name : t("SHCC_CS_FILE_NONE")}</strong>
+        <div
+          className={`ac-drop${errors.file ? " has-error" : ""}`}
+          id="ac-file-wrap"
+        >
+          <span className="ac-drop-ic" aria-hidden="true">
+            <AddIcon name="cloudUpload" size={28} />
+          </span>
+          <p className="ac-drop-text">
+            <strong>{file ? file.name : t("SHCC_AC_FILE_NONE")}</strong>
+            <span>{t("SHCC_AC_FILE_TYPES")}</span>
+          </p>
           {/* A plain file input behind a DIGIT Button: FileUpload calls onUpload again each time its own list
-              changes, which would check (and could add) a file twice. */}
+              changes, which would check a file twice. */}
           <input
             ref={input}
-            id="cs-file-in"
+            id="ac-file"
             type="file"
             accept=".csv,.xlsx"
-            className="cs-sr"
-            aria-label={t("SHCC_CS_FILE_INPUT")}
+            className="ma-sr"
+            tabIndex={-1}
+            aria-label={t("SHCC_AC_FILE_INPUT")}
             onChange={(e) => pick(e.target.files?.[0])}
           />
           <Button
             variation="secondary"
+            size="medium"
             icon="FileUpload"
-            label={t(file ? "SHCC_CS_FILE_OTHER" : "SHCC_CS_FILE_CHOOSE")}
+            label={t(file ? "SHCC_AC_FILE_OTHER" : "SHCC_AC_FILE_CHOOSE")}
             onClick={() => input.current?.click()}
             isDisabled={state !== "idle"}
           />
         </div>
-        {state === "checking" && <Loader loaderText={t("SHCC_CS_FILE_CHECKING")} />}
-        {error && <ErrorMessage message={error} showIcon />}
-      </Card>
-
-      {checked && !added && (
-        <Card className="cs-box cs-step" role="region" aria-labelledby="cs-check-h">
-          <h2 id="cs-check-h">{t("SHCC_CS_FILE_CHECKED")}</h2>
-          <p role="status">
-            {t("SHCC_CS_FILE_SUMMARY", { rows: checked.rows ?? 0, add: count, already: checked.alreadyInCalendar ?? 0, failed: checked.failed ?? 0 })}
-          </p>
-          <Rows result={checked} />
-        </Card>
+        {errors.file && <ErrMsg id="ac-file-error" error={errors.file} />}
+        <p
+          ref={result}
+          tabIndex={-1}
+          className={`ac-status${checked ? " is-ok" : ""}`}
+          role="status"
+        >
+          {state === "checking" && t("SHCC_AC_READING", { file: file?.name })}
+          {checked &&
+            t("SHCC_AC_FILE_FOUND", {
+              file: file?.name,
+              rows: checked.rows ?? rows.length,
+              add: wouldAdd(checked).length,
+              already: checked.alreadyInCalendar ?? 0,
+              failed: checked.failed ?? 0,
+            })}
+        </p>
+        {error && <ErrorToast title={t("SHCC_AC_FILE_FAILED_TITLE")} text={error} onClose={() => setError("")} />}
+      </section>
+      {checked && rows.length > 0 && (
+        <section className="ac-box" aria-labelledby="ac-rows-h">
+          <h2 id="ac-rows-h">{t("SHCC_AC_FILE_ROWS")}</h2>
+          <Rows rows={rows} />
+        </section>
       )}
-
-      {added && (
-        <Card className="cs-box cs-step" role="region" aria-labelledby="cs-added-h">
-          <h2 id="cs-added-h">{t("SHCC_CS_FILE_DONE")}</h2>
-          <p role="status">
-            {t("SHCC_CS_FILE_DONE_SUMMARY", { added: added.added ?? 0, already: added.alreadyInCalendar ?? 0, failed: added.failed ?? 0 })}
-          </p>
-          <Rows result={added} />
-          <Link className="cs-btn-primary" to={ROUTES.MY_CAMPAIGNS}>
-            {t("SHCC_CS_GO_TO_MINE")}
-          </Link>
-        </Card>
-      )}
-
-      <Footer
-        className="cs-footer"
-        actionFields={[
-          <Button key="back" variation="secondary" icon="ArrowBack" label={t("SHCC_CS_BACK")} onClick={onBack} />,
-          checked && !added && (
-            <Button
-              key="add"
-              variation="primary"
-              label={state === "adding" ? t("SHCC_CS_FILE_ADDING") : t("SHCC_CS_FILE_ADD", { count })}
-              onClick={addAll}
-              isDisabled={!count || state !== "idle"}
-            />
-          ),
-        ].filter(Boolean)}
-      />
-    </div>
+    </AddLayout>
   );
 };
 

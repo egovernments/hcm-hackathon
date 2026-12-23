@@ -1,239 +1,330 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import ManualForm, { SimilarAlert } from "./ManualForm";
-import { getToken, setToken } from "./session";
-import { MINE_KEY, useAreaCountries, useCampaignTypes } from "./useConsole";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import ManualForm from "./ManualForm";
+import { setToken } from "./session";
+import { MINE_KEY, useAreaCountries } from "./useConsole";
 import { calendarApi } from "../../services/calendarApi";
 import { track } from "../../telemetry";
 import { renderAt } from "../../../tests/features/console/helpers";
 
-jest.mock("../../services/calendarApi", () => ({ calendarApi: { checkCampaign: jest.fn(), addToCalendar: jest.fn() } }));
-jest.mock("../../telemetry", () => ({ track: jest.fn(), EVENTS: { CAMPAIGN_ADDED: "campaign_added" } }));
+jest.mock("../../services/calendarApi", () => ({
+  calendarApi: {
+    checkCampaign: jest.fn(),
+    addToCalendar: jest.fn(),
+    listAreas: jest.fn(),
+  },
+}));
+jest.mock("../../telemetry", () => ({
+  track: jest.fn(),
+  EVENTS: { CAMPAIGN_ADDED: "campaign_added" },
+}));
 jest.mock("./useConsole", () => ({
   ...jest.requireActual("./useConsole"),
-  useCampaignTypes: jest.fn(),
   useAreaCountries: jest.fn(),
 }));
 
 const onBack = jest.fn();
-const open = (props = {}) => renderAt(<ManualForm organisation="Helping Hands" onBack={onBack} {...props} />, { path: "/my/add" });
-const type = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const open = () =>
+  renderAt(<ManualForm organisation="Sample Org" onBack={onBack} />, {
+    path: "/my/add",
+  });
 const click = (name) => fireEvent.click(screen.getByRole("button", { name }));
 const heading = () => screen.getByRole("heading", { level: 1 });
-// The type is a DIGIT Dropdown (a <select> of option indexes in the test stub): pick the first type.
-const pickType = () => fireEvent.change(screen.getByLabelText("SHCC_CS_FIELD_TYPE"), { target: { value: "0" } });
+const alerts = () => screen.queryAllByRole("alert").map((a) => a.textContent);
+// DIGIT Dropdowns are <select>s of option indexes in the test stub.
+const choose = (label, index = 0) =>
+  fireEvent.change(screen.getByLabelText(label), {
+    target: { value: String(index) },
+  });
+const choosePolio = () => {
+  const polio = within(screen.getByLabelText("SHCC_AC_DISEASE"))
+    .getAllByRole("option")
+    .findIndex((o) => o.textContent === "SHCC_DISEASE_POLIO");
+  choose("SHCC_AC_DISEASE", polio - 1);
+  choose("SHCC_AC_CAMPAIGN_TYPE", 0);
+};
+// Questions that must be answered say so after their label ("* (required)").
+const field = (label) => screen.getByLabelText(new RegExp(`^${label}\\b`));
+const typeIn = (label, value) =>
+  fireEvent.change(field(label), { target: { value } });
 
-/** Fills every step and stops at the review. */
-const fillAll = () => {
-  type("SHCC_CS_FIELD_NAME", " Polio round 2 ");
-  pickType();
-  click("SHCC_CS_CONTINUE");
-  type("SHCC_CS_FIELD_START", "2027-03-01");
-  type("SHCC_CS_FIELD_END", "2027-03-05");
-  click("SHCC_CS_CONTINUE");
-  type("SHCC_CS_FIELD_COUNTRY", "Nigeria");
-  click("SHCC_CS_CONTINUE");
-  fireEvent.click(screen.getByLabelText(/SHCC_CS_STAGE_CONFIRMED/));
-  click("SHCC_CS_CONTINUE");
+const NIGERIA = { key: "nigeria", name: "Nigeria", path: "Nigeria", level: 0 };
+const ABIA = {
+  key: "nigeria/abia",
+  name: "Abia",
+  path: "Nigeria / Abia",
+  level: 1,
+};
+
+/** Type, When (in the future) and Where, stopping at Stage. */
+const toStage = async ({ start = "2099-03-01", end = "2099-03-05" } = {}) => {
+  choosePolio();
+  click("SHCC_AC_CONTINUE");
+  typeIn("SHCC_AC_START", start);
+  typeIn("SHCC_AC_END", end);
+  click("SHCC_AC_CONTINUE");
+  choose("SHCC_AC_COUNTRY", 0);
+  fireEvent.click(await screen.findByRole("checkbox", { name: "Abia" }));
+  click("SHCC_AC_CONTINUE");
 };
 
 describe("ManualForm", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    jest.useRealTimers();
     setToken("tok");
-    useCampaignTypes.mockReturnValue({ data: [{ code: "POLIO", name: "Polio vaccination" }], isError: false });
-    useAreaCountries.mockReturnValue({ data: [], isLoading: false });
+    useAreaCountries.mockReturnValue({ data: [NIGERIA], isLoading: false });
+    calendarApi.listAreas.mockImplementation((parent) =>
+      Promise.resolve({ Areas: parent === "nigeria" ? [ABIA] : [] }),
+    );
   });
 
-  it("asks one question a screen, checking each before moving on", () => {
+  it("shows the four steps and asks for disease, then type", () => {
     open();
-    expect(screen.getByText("SHCC_CS_STEP_OF")).toBeInTheDocument();
-    expect(heading()).toHaveTextContent("SHCC_CS_STEP_DETAILS");
-    expect(screen.getByLabelText("SHCC_CS_FIELD_ORGANISATION")).toHaveValue("Helping Hands");
-    expect(screen.queryByLabelText("SHCC_CS_ID_DHIS2")).toBeNull();
-    click("SHCC_CS_CONTINUE");
-    expect(screen.getAllByRole("alert").map((a) => a.textContent)).toEqual(["SHCC_CS_ERR_NAME", "SHCC_CS_ERR_TYPE"]);
-    type("SHCC_CS_FIELD_NAME", "Round");
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(
+      expect.arrayContaining([
+        "SHCC_AC_STEP_TYPE",
+        "SHCC_AC_STEP_WHEN",
+        "SHCC_AC_STEP_WHERE",
+        "SHCC_AC_STEP_STAGE",
+      ]),
+    );
+    expect(heading()).toHaveTextContent("SHCC_AC_TITLE_TYPE");
+    expect(screen.getByLabelText("SHCC_AC_CAMPAIGN_TYPE")).toBeDisabled();
+    click("SHCC_AC_CONTINUE");
+    expect(alerts()).toEqual(["SHCC_AC_ERR_DISEASE", "SHCC_AC_ERR_TYPE"]);
+    choosePolio();
+    expect(alerts()).toEqual([]);
   });
 
-  it("goes back to the choice of method from the first screen", () => {
+  it("moves focus to the first field with an error", async () => {
+    jest.useFakeTimers();
     open();
-    click("SHCC_CS_BACK");
-    expect(onBack).toHaveBeenCalled();
+    click("SHCC_AC_CONTINUE");
+    act(() => jest.runAllTimers());
+    expect(screen.getByLabelText("SHCC_AC_DISEASE")).toHaveFocus();
   });
 
-  it("adds and removes activities", () => {
+  it("goes back to the start from the first step, and to the step before after that", () => {
     open();
-    type("SHCC_CS_FIELD_NAME", "Round");
-    pickType();
-    click("SHCC_CS_CONTINUE");
-    type("SHCC_CS_FIELD_START", "2027-03-01");
-    type("SHCC_CS_FIELD_END", "2027-03-05");
-    click("SHCC_CS_ADD_ACTIVITY");
-    const activity = screen.getByRole("group", { name: "SHCC_CS_ACTIVITY_N" });
-    expect(within(activity).getAllByLabelText("SHCC_CS_FIELD_START")[0]).toHaveValue("2027-03-01");
-    click("SHCC_CS_CONTINUE");
-    expect(screen.getByRole("alert")).toHaveTextContent("SHCC_CS_ERR_STEP_WHAT");
-    fireEvent.change(within(activity).getByLabelText("SHCC_CS_ACTIVITY_WHAT"), { target: { value: "Door to door" } });
-    fireEvent.change(within(activity).getByLabelText("SHCC_CS_FIELD_START"), { target: { value: "2027-03-02" } });
-    fireEvent.change(within(activity).getByLabelText("SHCC_CS_FIELD_END"), { target: { value: "2027-03-03" } });
-    click("SHCC_CS_ADD_ACTIVITY");
-    expect(screen.getAllByRole("group", { name: "SHCC_CS_ACTIVITY_N" })).toHaveLength(2);
-    fireEvent.click(screen.getAllByRole("button", { name: /SHCC_CS_REMOVE_ACTIVITY/ })[1]);
-    click("SHCC_CS_CONTINUE");
-    expect(heading()).toHaveTextContent("SHCC_CS_STEP_WHERE");
-    click("SHCC_CS_BACK");
-    expect(screen.getByLabelText("SHCC_CS_ACTIVITY_WHAT")).toHaveValue("Door to door");
+    click("SHCC_AC_BACK");
+    expect(onBack).toHaveBeenCalledTimes(1);
+    choosePolio();
+    click("SHCC_AC_CONTINUE");
+    expect(heading()).toHaveTextContent("SHCC_AC_TITLE_WHEN");
+    click("SHCC_AC_BACK");
+    expect(heading()).toHaveTextContent("SHCC_AC_TITLE_TYPE");
   });
 
-  it("asks for the stage", () => {
+  it("opens only finished steps from the stepper", () => {
     open();
-    type("SHCC_CS_FIELD_NAME", "Round");
-    pickType();
-    click("SHCC_CS_CONTINUE");
-    type("SHCC_CS_FIELD_START", "2027-03-01");
-    type("SHCC_CS_FIELD_END", "2027-03-05");
-    click("SHCC_CS_CONTINUE");
-    type("SHCC_CS_FIELD_COUNTRY", "Nigeria");
-    click("SHCC_CS_CONTINUE");
-    click("SHCC_CS_CONTINUE");
-    expect(screen.getByRole("alert")).toHaveTextContent("SHCC_CS_ERR_STAGE");
+    choosePolio();
+    click("SHCC_AC_CONTINUE");
+    click("SHCC_AC_STEP_STAGE");
+    expect(heading()).toHaveTextContent("SHCC_AC_TITLE_WHEN");
+    click("SHCC_AC_STEP_TYPE");
+    expect(heading()).toHaveTextContent("SHCC_AC_TITLE_TYPE");
   });
 
-  it("opens a finished step again from the stepper, but not one still ahead", () => {
+  it("shows the summary once disease and type are chosen", () => {
     open();
-    type("SHCC_CS_FIELD_NAME", "Round");
-    pickType();
-    click("SHCC_CS_CONTINUE");
-    click("SHCC_CS_STEP_STAGE");
-    expect(heading()).toHaveTextContent("SHCC_CS_STEP_DATES");
-    click("SHCC_CS_STEP_DETAILS");
-    expect(heading()).toHaveTextContent("SHCC_CS_STEP_DETAILS");
-    expect(screen.getByLabelText("SHCC_CS_FIELD_NAME")).toHaveValue("Round");
+    expect(screen.queryByText("SHCC_AC_SUMMARY")).toBeNull();
+    choosePolio();
+    const side = screen.getByRole("complementary");
+    expect(within(side).getByText("SHCC_AC_SUMMARY")).toBeInTheDocument();
+    expect(within(side).getByText("SHCC_AC_SUM_CAMPAIGN")).toBeInTheDocument();
+    expect(within(side).queryByText("SHCC_AC_SUM_DATES")).toBeNull();
   });
 
-  it("reviews, lets the partner change an answer, then publishes", async () => {
-    calendarApi.checkCampaign.mockResolvedValue({ results: [] });
-    calendarApi.addToCalendar.mockResolvedValue({ action: "ADDED" });
-    const { queryClient } = open();
-    queryClient.setQueryData(MINE_KEY, []);
-    fillAll();
-    expect(heading()).toHaveTextContent("SHCC_CS_STEP_REVIEW");
-    expect(screen.getByText("Polio vaccination")).toBeInTheDocument();
-    expect(screen.getByText("SHCC_CS_WHOLE_COUNTRY_SHORT")).toBeInTheDocument();
-    expect(screen.getByText("SHCC_CS_STAGE_CONFIRMED")).toBeInTheDocument();
-
-    fireEvent.click(screen.getAllByRole("button", { name: /SHCC_CS_CHANGE/ })[0]);
-    expect(heading()).toHaveTextContent("SHCC_CS_STEP_DETAILS");
-    type("SHCC_CS_FIELD_ORGANISATION", "");
-    click("SHCC_CS_BACK_TO_REVIEW");
-    expect(heading()).toHaveTextContent("SHCC_CS_STEP_REVIEW");
-
-    await act(async () => click("SHCC_CS_PUBLISH"));
-    const details = {
-      campaignName: "Polio round 2",
-      projectType: "POLIO",
-      startDate: Date.UTC(2027, 2, 1, 12),
-      endDate: Date.UTC(2027, 2, 5, 12),
-      areas: [{ path: ["Nigeria"] }],
-      sourceSystem: "MANUAL",
-      stage: "CONFIRMED",
-    };
-    expect(calendarApi.checkCampaign).toHaveBeenCalledWith(details, "tok");
-    expect(calendarApi.addToCalendar).toHaveBeenCalledWith(details, "tok");
-    expect(track).toHaveBeenCalledWith("campaign_added", { source: "manual", campaign_type: "POLIO" });
-    expect(queryClient.getQueryState(MINE_KEY).isInvalidated).toBe(true);
-    expect(screen.getByTestId("where")).toHaveTextContent("/my/campaigns");
-  });
-
-  it("goes back to a step left unfinished from the review", async () => {
+  it("checks the dates and the events inside them", () => {
     open();
-    fillAll();
-    fireEvent.click(screen.getAllByRole("button", { name: /SHCC_CS_CHANGE/ })[3]);
-    type("SHCC_CS_FIELD_START", "");
-    click("SHCC_CS_BACK");
-    expect(heading()).toHaveTextContent("SHCC_CS_STEP_REVIEW");
-    expect(screen.getAllByText("—").length).toBeGreaterThan(0);
-    await act(async () => click("SHCC_CS_PUBLISH"));
-    expect(heading()).toHaveTextContent("SHCC_CS_STEP_DATES");
-    expect(screen.getByRole("alert")).toHaveTextContent("SHCC_CS_ERR_START");
-    expect(calendarApi.checkCampaign).not.toHaveBeenCalled();
-  });
+    choosePolio();
+    click("SHCC_AC_CONTINUE");
+    click("SHCC_AC_CONTINUE");
+    expect(alerts()).toEqual(["SHCC_AC_ERR_START", "SHCC_AC_ERR_END"]);
+    typeIn("SHCC_AC_START", "2099-03-10");
+    typeIn("SHCC_AC_END", "2099-03-01");
+    // An end before the start is not taken.
+    expect(field("SHCC_AC_END")).toHaveValue("");
+    typeIn("SHCC_AC_END", "2099-03-20");
 
-  it("shows overlapping campaigns, and publishes anyway when asked", async () => {
-    calendarApi.checkCampaign.mockResolvedValue({
-      results: [{ clashId: "k", strength: "STRONG", matchScore: 92, reason: "Same area", otherCampaign: { campaignName: "Measles", organisationName: "UNICEF", startDate: Date.UTC(2027, 2, 2, 12), endDate: Date.UTC(2027, 2, 4, 12) } }],
+    click("SHCC_AC_ADD_EVENTS");
+    expect(screen.getByText("SHCC_AC_EVENT_TRAINING")).toBeInTheDocument();
+    fireEvent.change(screen.getAllByLabelText("SHCC_AC_EVENT_START_OF")[0], {
+      target: { value: "2099-03-01" },
     });
-    calendarApi.addToCalendar.mockResolvedValue({});
-    open();
-    fillAll();
-    await act(async () => click("SHCC_CS_PUBLISH"));
-    const alert = screen.getByRole("alertdialog");
-    expect(alert).toHaveTextContent("Measles");
-    expect(alert).toHaveTextContent("SHCC_CS_MATCH_STRONG");
-    expect(calendarApi.addToCalendar).not.toHaveBeenCalled();
-    await act(async () => click("SHCC_CS_PUBLISH_ANYWAY"));
-    expect(calendarApi.addToCalendar).toHaveBeenCalled();
+    fireEvent.change(screen.getAllByLabelText("SHCC_AC_EVENT_END_OF")[0], {
+      target: { value: "2099-03-02" },
+    });
+    click("SHCC_AC_CONTINUE");
+    expect(alerts()).toEqual(["SHCC_AC_ERR_EVENT_OUTSIDE"]);
+
+    click("SHCC_AC_REMOVE_EVENTS");
+    expect(screen.queryByText("SHCC_AC_EVENT_TRAINING")).toBeNull();
+    click("SHCC_AC_CONTINUE");
+    expect(heading()).toHaveTextContent("SHCC_AC_TITLE_WHERE");
   });
 
-  it("goes back to edit from the overlap warning", async () => {
-    calendarApi.checkCampaign.mockResolvedValue({ results: [{ strength: "GOOD" }] });
+  it("adds the partner's own event and asks for its name", () => {
     open();
-    fillAll();
-    await act(async () => click("SHCC_CS_PUBLISH"));
-    click("SHCC_CS_GO_BACK_EDIT");
+    choosePolio();
+    click("SHCC_AC_CONTINUE");
+    typeIn("SHCC_AC_START", "2099-03-01");
+    typeIn("SHCC_AC_END", "2099-03-20");
+    click("SHCC_AC_ADD_EVENTS");
+    click("SHCC_AC_ADD_OWN_EVENT");
+    const name = screen.getByLabelText("SHCC_AC_EVENT_NAME");
+    fireEvent.change(screen.getAllByLabelText("SHCC_AC_EVENT_START_OF")[3], {
+      target: { value: "2099-03-02" },
+    });
+    click("SHCC_AC_CONTINUE");
+    expect(alerts()).toEqual(["SHCC_AC_ERR_EVENT_NAME"]);
+    fireEvent.change(name, { target: { value: "Mop-up" } });
+    expect(alerts()).toEqual([]);
+    // Each row can be removed.
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "SHCC_AC_REMOVE_EVENT" })[3],
+    );
+    expect(screen.queryByLabelText("SHCC_AC_EVENT_NAME")).toBeNull();
+  });
+
+  it("asks for a country and a Level 1 boundary", async () => {
+    open();
+    choosePolio();
+    click("SHCC_AC_CONTINUE");
+    typeIn("SHCC_AC_START", "2099-03-01");
+    typeIn("SHCC_AC_END", "2099-03-05");
+    click("SHCC_AC_CONTINUE");
+    click("SHCC_AC_CONTINUE");
+    expect(alerts()).toEqual(["SHCC_AC_ERR_COUNTRY"]);
+    choose("SHCC_AC_COUNTRY", 0);
+    expect(screen.getByText("SHCC_AC_BOUNDARIES_IN")).toBeInTheDocument();
+    // Level 1 is asked for even while its list is loading.
+    click("SHCC_AC_CONTINUE");
+    expect(alerts()).toEqual(["SHCC_AC_ERR_FIRST_LEVEL"]);
+    await screen.findByRole("checkbox", { name: "Abia" });
+    click("SHCC_AC_CONTINUE");
+    expect(alerts()).toEqual(["SHCC_AC_ERR_FIRST_LEVEL"]);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Abia" }));
+    click("SHCC_AC_CONTINUE");
+    expect(heading()).toHaveTextContent("SHCC_AC_TITLE_STAGE");
+  });
+
+  it("asks for the stage, and publishes when nothing overlaps", async () => {
+    calendarApi.checkCampaign.mockResolvedValue({ results: [] });
+    calendarApi.addToCalendar.mockResolvedValue({ Campaign: { id: "new-1" } });
+    const { queryClient } = open();
+    const invalidate = jest.spyOn(queryClient, "invalidateQueries");
+    await toStage();
+    expect(
+      screen.getByRole("button", { name: "SHCC_AC_PUBLISH" }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText(/SHCC_AC_STAGE_ONGOING/)).toBeDisabled();
+    click("SHCC_AC_PUBLISH");
+    expect(alerts()).toEqual(["SHCC_AC_ERR_STAGE"]);
+    fireEvent.click(screen.getByLabelText(/SHCC_AC_STAGE_CONFIRMED/));
+    click("SHCC_AC_PUBLISH");
+    await waitFor(() =>
+      expect(screen.getByTestId("where")).toHaveTextContent("/my/campaigns"),
+    );
+
+    const sent = calendarApi.addToCalendar.mock.calls[0][0];
+    expect(sent).toMatchObject({
+      projectType: "POLIO",
+      areas: [{ path: ["Nigeria", "Abia"] }],
+      stage: "CONFIRMED",
+      sourceSystem: "MANUAL",
+      organisationName: "Sample Org",
+    });
+    expect(sent.campaignName).toBeTruthy();
+    expect(calendarApi.checkCampaign.mock.calls[0][0]).toEqual(sent);
+    expect(track).toHaveBeenCalledWith("campaign_added", {
+      source: "manual",
+      campaign_type: "POLIO",
+    });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: MINE_KEY });
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: ["calendar-campaigns"],
+    });
+  });
+
+  it("makes Ongoing the only stage once the campaign has started", async () => {
+    calendarApi.checkCampaign.mockResolvedValue({ results: [] });
+    calendarApi.addToCalendar.mockResolvedValue({ Campaign: { id: "new-1" } });
+    open();
+    await toStage({ start: "2020-01-01", end: "2099-01-01" });
+    expect(screen.getByText("SHCC_AC_LEAD_STAGE_STARTED")).toBeInTheDocument();
+    expect(screen.getByLabelText(/SHCC_AC_STAGE_ONGOING/)).toBeChecked();
+    expect(screen.getByLabelText(/SHCC_AC_STAGE_PLANNED/)).toBeDisabled();
+    click("SHCC_AC_PUBLISH");
+    await waitFor(() => expect(calendarApi.addToCalendar).toHaveBeenCalled());
+    expect(calendarApi.addToCalendar.mock.calls[0][0].stage).toBe("CONFIRMED");
+  });
+
+  it("shows overlapping campaigns first: the cross goes back to edit, Add My Campaign Anyway adds", async () => {
+    calendarApi.checkCampaign.mockResolvedValue({
+      results: [
+        {
+          matchScore: 80,
+          sharedBoundaryCount: 1,
+          match: { suggestion: ["Agree on dates together."] },
+          overlaps: [{ days: 3 }],
+          otherCampaign: {
+            id: "o1",
+            campaignName: "Other round",
+            projectType: "POLIO",
+            organisationName: "Another Org",
+            startDate: 1,
+            endDate: 2,
+          },
+        },
+      ],
+    });
+    calendarApi.addToCalendar.mockResolvedValue({ Campaign: { id: "new-1" } });
+    open();
+    await toStage();
+    fireEvent.click(screen.getByLabelText(/SHCC_AC_STAGE_PLANNED/));
+    click("SHCC_AC_PUBLISH");
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveAccessibleName("SHCC_AC_OV_TITLE_SINGLE");
+    expect(calendarApi.addToCalendar).not.toHaveBeenCalled();
+
+    click("SHCC_AC_OV_CLOSE");
     expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(heading()).toHaveTextContent("SHCC_CS_STEP_DETAILS");
+    expect(heading()).toHaveTextContent("SHCC_AC_TITLE_STAGE");
+
+    click("SHCC_AC_PUBLISH");
+    await screen.findByRole("alertdialog");
+    click("SHCC_AC_ADD_ANYWAY");
+    await waitFor(() =>
+      expect(screen.getByTestId("where")).toHaveTextContent("/my/campaigns"),
+    );
   });
 
-  it("adds even when the overlap check fails", async () => {
-    calendarApi.checkCampaign.mockRejectedValue(Object.assign(new Error("down"), { status: 500 }));
-    calendarApi.addToCalendar.mockRejectedValue(Object.assign(new Error("dup"), { code: "CAMPAIGN_ALREADY_IN_CALENDAR" }));
+  it("says when the campaign is already on the calendar", async () => {
+    calendarApi.checkCampaign.mockResolvedValue({ results: [] });
+    calendarApi.addToCalendar.mockRejectedValue(
+      Object.assign(new Error("dup"), {
+        code: "CAMPAIGN_ALREADY_IN_CALENDAR",
+        status: 400,
+      }),
+    );
     open();
-    fillAll();
-    await act(async () => click("SHCC_CS_PUBLISH"));
-    expect(calendarApi.addToCalendar).toHaveBeenCalled();
-    expect(screen.getByRole("alert")).toHaveTextContent("SHCC_CS_ALREADY_IN_CALENDAR");
-    expect(screen.getByRole("button", { name: "SHCC_CS_PUBLISH" })).toBeEnabled();
-  });
-
-  it("shows the service's reason when adding fails", async () => {
-    calendarApi.checkCampaign.mockResolvedValue(null);
-    calendarApi.addToCalendar.mockRejectedValueOnce(new Error("End date is after the plan")).mockRejectedValueOnce({});
-    open();
-    fillAll();
-    await act(async () => click("SHCC_CS_PUBLISH"));
-    expect(screen.getByRole("alert")).toHaveTextContent("End date is after the plan");
-    await act(async () => click("SHCC_CS_PUBLISH"));
-    expect(screen.getByRole("alert")).toHaveTextContent("SHCC_CS_ADD_FAILED");
-  });
-
-  it("stops when the sign-in has expired", async () => {
-    calendarApi.checkCampaign.mockRejectedValue(Object.assign(new Error("expired"), { status: 401 }));
-    open();
-    fillAll();
-    await act(async () => click("SHCC_CS_PUBLISH"));
-    expect(getToken()).toBeNull();
-    expect(calendarApi.addToCalendar).not.toHaveBeenCalled();
-  });
-
-  it("marks a campaign from another platform, and asks for its id there", () => {
-    useCampaignTypes.mockReturnValue({ data: undefined, isError: true });
-    open({ platform: "DHIS2" });
-    expect(screen.getByText("SHCC_CS_FROM_PLATFORM_NOTE")).toBeInTheDocument();
-    expect(screen.getByText("SHCC_CS_TYPES_FAILED")).toBeInTheDocument();
-    type("SHCC_CS_ID_DHIS2", "IpHINAT79UW");
-    expect(screen.getByLabelText("SHCC_CS_ID_DHIS2")).toHaveValue("IpHINAT79UW");
-  });
-});
-
-describe("SimilarAlert", () => {
-  it("names campaigns with little detail plainly", () => {
-    render(<SimilarAlert results={[{ otherCampaign: { campaignNumber: "CMP-9" } }, {}]} onEdit={jest.fn()} onPublish={jest.fn()} busy />);
-    expect(screen.getByText("CMP-9")).toBeInTheDocument();
-    expect(screen.getByText("SHCC_CS_A_CAMPAIGN")).toBeInTheDocument();
-    expect(screen.getAllByText("SHCC_CS_MATCH_GOOD")).toHaveLength(2);
-    expect(screen.getByRole("button", { name: "SHCC_CS_PUBLISH_ANYWAY" })).toBeDisabled();
-    expect(screen.getByRole("heading", { name: "SHCC_CS_SIMILAR_TITLE" })).toHaveFocus();
+    await toStage();
+    fireEvent.click(screen.getByLabelText(/SHCC_AC_STAGE_PLANNED/));
+    click("SHCC_AC_PUBLISH");
+    // A red toast for about 6 seconds: the error belongs to no one field.
+    jest.useFakeTimers();
+    expect(await screen.findByText("SHCC_AC_ADD_FAILED_TITLE. SHCC_AC_ALREADY")).toBeInTheDocument();
+    act(() => {
+      jest.advanceTimersByTime(6500);
+    });
+    expect(screen.queryByText("SHCC_AC_ADD_FAILED_TITLE. SHCC_AC_ALREADY")).toBeNull();
+    jest.useRealTimers();
   });
 });

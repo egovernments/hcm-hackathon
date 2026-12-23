@@ -1,118 +1,132 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import AreaPicker from "./AreaPicker";
+import { emptyDraft } from "./addCampaign";
 import { useAreaCountries } from "./useConsole";
 import { calendarApi } from "../../services/calendarApi";
 
-jest.mock("../../services/calendarApi", () => ({ calendarApi: { searchAreas: jest.fn() } }));
+jest.mock("../../services/calendarApi", () => ({
+  calendarApi: { listAreas: jest.fn() },
+}));
 jest.mock("./useConsole", () => ({
   ...jest.requireActual("./useConsole"),
   useAreaCountries: jest.fn(),
 }));
 
-const Harness = ({ start = "", errors = {} }) => {
-  const [country, setCountry] = useState(start);
-  const [areas, setAreas] = useState([]);
+const area = (key, path) => ({ key, name: path.split(" / ").pop(), path });
+const X = area("x", "X");
+const Y = area("y", "Y");
+const NORTH = area("x/north", "X / North");
+const SOUTH = area("x/south", "X / South");
+const N1 = area("x/north/one", "X / North / One");
+const TREE = { x: [NORTH, SOUTH], "x/north": [N1] };
+
+let draft;
+const Harness = ({ errors = {} }) => {
+  const [d, setD] = useState(emptyDraft);
+  draft = d;
   return (
-    <>
-      <AreaPicker country={country} areas={areas} onCountry={setCountry} onAreas={setAreas} errors={errors} />
-      <output data-testid="areas">{areas.join("|")}</output>
-    </>
+    <AreaPicker
+      draft={d}
+      errors={errors}
+      onChange={(patch) => setD((x) => ({ ...x, ...patch }))}
+    />
   );
 };
-
-const NIGERIA = { key: "ng", name: "Nigeria", path: "Nigeria" };
-const JOS = { key: "jos", name: "Jos North", level: 3, levelName: "LGA", path: "Nigeria / Plateau / Jos North" };
-
-const search = async (text) => {
-  fireEvent.change(screen.getByLabelText("SHCC_CS_PLACES_IN"), { target: { value: text } });
-  await act(async () => {
-    jest.advanceTimersByTime(300);
+const open = (props) =>
+  render(
+    <QueryClientProvider
+      client={
+        new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      }
+    >
+      <Harness {...props} />
+    </QueryClientProvider>,
+  );
+const country = (index) =>
+  fireEvent.change(screen.getByLabelText("SHCC_AC_COUNTRY"), {
+    target: { value: String(index) },
   });
-};
 
-describe("AreaPicker with the calendar's area list", () => {
+describe("AreaPicker", () => {
   beforeEach(() => {
-    jest.useFakeTimers();
     jest.clearAllMocks();
-    useAreaCountries.mockReturnValue({ data: [NIGERIA], isLoading: false });
-  });
-  afterEach(() => jest.useRealTimers());
-
-  it("picks a country, then finds and adds places by name", async () => {
-    calendarApi.searchAreas.mockResolvedValue({ Areas: [NIGERIA, JOS, { key: "x", name: "No path" }] });
-    render(<Harness />);
-    expect(screen.queryByLabelText("SHCC_CS_PLACES_IN")).toBeNull();
-    // The country is a DIGIT Dropdown (a <select> of option indexes in the test stub).
-    fireEvent.change(screen.getByLabelText("SHCC_CS_FIELD_COUNTRY"), { target: { value: "0" } });
-    expect(screen.getByText("SHCC_CS_WHOLE_COUNTRY")).toBeInTheDocument();
-
-    await search("j");
-    expect(calendarApi.searchAreas).not.toHaveBeenCalled();
-    await search("jos");
-    expect(calendarApi.searchAreas).toHaveBeenCalledWith("Nigeria", "jos");
-    const add = screen.getByRole("button", { name: /Jos North/ });
-    expect(screen.getByText("LGA · Nigeria / Plateau / Jos North")).toBeInTheDocument();
-    fireEvent.click(add);
-    expect(screen.getByTestId("areas")).toHaveTextContent("Nigeria / Plateau / Jos North");
-    expect(add).toBeDisabled();
-
-    fireEvent.click(screen.getByRole("button", { name: "SHCC_CS_REMOVE_PLACE" }));
-    expect(screen.getByTestId("areas")).toHaveTextContent("");
+    useAreaCountries.mockReturnValue({ data: [X, Y], isLoading: false });
+    calendarApi.listAreas.mockImplementation((parent) =>
+      Promise.resolve({ Areas: TREE[parent] || [] }),
+    );
   });
 
-  it("says when nothing matches, or the search failed", async () => {
-    calendarApi.searchAreas.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error("down"));
-    render(<Harness start="Nigeria" />);
-    await search("zz");
-    expect(screen.getByText("SHCC_CS_PLACES_NONE")).toBeInTheDocument();
-    await search("zzz");
-    expect(screen.getByRole("alert")).toHaveTextContent("SHCC_CS_PLACES_FAILED");
+  it("lists the boundaries under each level picked", async () => {
+    open();
+    country(0);
+    expect(draft.country).toEqual({ key: "x", name: "X" });
+    const level1 = await screen.findByRole("group", { name: "SHCC_AC_LEVEL" });
+    expect(
+      within(level1)
+        .getAllByRole("checkbox")
+        .map((c) => c.parentElement.textContent),
+    ).toEqual(["North", "South"]);
+
+    fireEvent.click(within(level1).getByRole("checkbox", { name: "North" }));
+    expect(draft.picks).toEqual([[NORTH]]);
+    expect(
+      await screen.findByRole("checkbox", { name: "One" }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: "One" }));
+    expect(draft.picks).toEqual([[NORTH], [N1]]);
+
+    // Dropping North drops what was picked under it.
+    fireEvent.click(screen.getByRole("checkbox", { name: "North" }));
+    expect(draft.picks).toEqual([]);
+    expect(screen.queryByRole("checkbox", { name: "One" })).toBeNull();
   });
 
-  it("shows that it is searching", async () => {
-    calendarApi.searchAreas.mockReturnValue(new Promise(() => {}));
-    render(<Harness start="Nigeria" />);
-    await search("jos");
-    expect(screen.getAllByRole("status").some((s) => s.textContent === "SHCC_CS_SEARCHING...")).toBe(true);
+  it("clears the boundaries when the country changes", async () => {
+    open();
+    country(0);
+    fireEvent.click(await screen.findByRole("checkbox", { name: "South" }));
+    expect(draft.picks).toEqual([[SOUTH]]);
+    country(1);
+    expect(draft).toMatchObject({
+      country: { key: "y", name: "Y" },
+      picks: [],
+    });
   });
 
-  it("shows a country error", () => {
-    render(<Harness errors={{ country: "SHCC_CS_ERR_COUNTRY" }} />);
-    expect(screen.getByRole("alert")).toHaveTextContent("SHCC_CS_ERR_COUNTRY");
-  });
-});
-
-describe("AreaPicker without an area list", () => {
-  beforeEach(() => useAreaCountries.mockReturnValue({ data: undefined, isLoading: false }));
-
-  it("takes a typed country and typed places", () => {
-    render(<Harness />);
-    expect(screen.getByText("SHCC_CS_NO_AREA_LIST")).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("SHCC_CS_FIELD_COUNTRY"), { target: { value: "Chad " } });
-    const place = screen.getByLabelText("SHCC_CS_PLACES_IN");
-    const addPlace = screen.getByRole("button", { name: "SHCC_CS_ADD_PLACE" });
-    fireEvent.click(addPlace);
-    expect(screen.getByTestId("areas")).toHaveTextContent("");
-    fireEvent.change(place, { target: { value: "Logone" } });
-    fireEvent.click(addPlace);
-    fireEvent.change(place, { target: { value: "chad / Mayo-Kebbi" } });
-    fireEvent.click(addPlace);
-    fireEvent.change(place, { target: { value: "Logone" } });
-    fireEvent.click(addPlace);
-    expect(screen.getByTestId("areas")).toHaveTextContent("Chad / Logone|chad / Mayo-Kebbi");
-    expect(place).toHaveValue("");
+  it("shows the Level 1 error", async () => {
+    open({ errors: { "level-0": ["SHCC_AC_ERR_FIRST_LEVEL"] } });
+    country(0);
+    await screen.findByRole("checkbox", { name: "North" });
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "SHCC_AC_ERR_FIRST_LEVEL",
+    );
   });
 
-  it("marks a typed country that is missing", () => {
-    render(<Harness errors={{ country: "SHCC_CS_ERR_COUNTRY" }} />);
-    expect(screen.getByRole("alert")).toHaveTextContent("SHCC_CS_ERR_COUNTRY");
-    expect(screen.getByLabelText("SHCC_CS_FIELD_COUNTRY")).toHaveAttribute("aria-invalid", "true");
+  it("says when boundaries cannot be loaded", async () => {
+    calendarApi.listAreas.mockRejectedValue(new Error("down"));
+    open();
+    country(0);
+    expect(await screen.findByText("SHCC_AC_AREAS_FAILED")).toBeInTheDocument();
   });
 
-  it("does not say there is no list while still loading", () => {
+  it("lets the country be typed without an area list", () => {
+    useAreaCountries.mockReturnValue({ data: [], isLoading: false });
+    open();
+    expect(screen.getByText("SHCC_AC_NO_AREA_LIST")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/^SHCC_AC_COUNTRY\b/), {
+      target: { value: "Somewhere" },
+    });
+    expect(draft.country).toEqual({ key: "", name: "Somewhere" });
+    expect(calendarApi.listAreas).not.toHaveBeenCalled();
+  });
+
+  it("shows a loader while the countries load", () => {
     useAreaCountries.mockReturnValue({ data: [], isLoading: true });
-    render(<Harness />);
-    expect(screen.queryByText("SHCC_CS_NO_AREA_LIST")).toBeNull();
+    open();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "SHCC_AC_LOADING_PLACES",
+    );
   });
 });

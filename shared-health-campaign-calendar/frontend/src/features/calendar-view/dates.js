@@ -75,8 +75,15 @@ export const fmtLong = (n, locale) =>
   formatter(locale, { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(fromDay(n));
 
 /** "Mon, 1 Mar 2027", for the Date field. */
-export const fmtField = (n, locale) =>
-  formatter(locale, { weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(fromDay(n));
+export const fmtField = (n, locale) => {
+  // "Wed, 23 Dec 2026" in every English: the browser's own order would give "Wed, 23 Dec, 2026" or "Wed, Dec 23, 2026".
+  const p = Object.fromEntries(
+    formatter(locale, { weekday: "short", day: "numeric", month: "short", year: "numeric" })
+      .formatToParts(fromDay(n))
+      .map((x) => [x.type, x.value]),
+  );
+  return `${p.weekday}, ${p.day} ${p.month} ${p.year}`;
+};
 
 /** "March 2027" */
 export const fmtMonth = (n, locale) => formatter(locale, { month: "long", year: "numeric" }).format(fromDay(n));

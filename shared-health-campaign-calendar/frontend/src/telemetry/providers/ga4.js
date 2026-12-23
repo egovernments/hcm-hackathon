@@ -3,13 +3,15 @@
  *
  * - The gtag.js script is not loaded until consent is granted, so no request reaches
  *   Google and no _ga cookie is set before the person accepts.
- * - Page views are sent by hand on each route change (single-page app), so the
- *   automatic page_view is switched off.
+ * - Page views are Google Analytics' own: the first one when gtag.js starts, and the
+ *   rest from the stream's Enhanced measurement ("Page changes based on browser history
+ *   events", on by default), which sees each route change. Sending them here as well
+ *   would count every page twice, so page() sends nothing.
  * - Advertising features and Google signals are off: this is product telemetry only.
  */
 const GA_COOKIE_PREFIXES = ["_ga", "_gid", "_gat"];
 
-const removeGaCookies = () => {
+export const removeGaCookies = () => {
   document.cookie.split(";").forEach((cookie) => {
     const name = cookie.split("=")[0].trim();
     if (GA_COOKIE_PREFIXES.some((prefix) => name.startsWith(prefix))) {
@@ -45,7 +47,6 @@ export const createGa4Provider = ({ measurementId, debug = false }) => {
     });
     gtag("js", new Date());
     gtag("config", measurementId, {
-      send_page_view: false,
       allow_google_signals: false,
       allow_ad_personalization_signals: false,
       // GA4 turns DebugView on whenever debug_mode is present, even as false, so only add it when wanted.
@@ -70,13 +71,8 @@ export const createGa4Provider = ({ measurementId, debug = false }) => {
         removeGaCookies();
       }
     },
-    page({ path, title }) {
-      if (!granted || !loaded) return;
-      gtag("event", "page_view", {
-        page_path: path,
-        page_location: window.location.origin + path,
-        page_title: title,
-      });
+    page() {
+      // Counted by Google Analytics itself; see the note at the top.
     },
     event(name, params) {
       if (!granted || !loaded) return;

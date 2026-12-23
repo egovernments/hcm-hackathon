@@ -61,9 +61,9 @@ describe("App routing", () => {
     expect(window.location.pathname).toBe("/");
   });
 
-  it.each(["/nowhere", "/onboarding", "/my-campaigns"])("shows not found for %s, with a way home", async (path) => {
+  it.each(["/nowhere", "/onboarding", "/my-campaigns"])("opens the globe page for the unknown address %s", async (path) => {
     await openAt(path);
-    expect(await screen.findByText("SHCC_NOT_FOUND")).toBeInTheDocument();
-    expect(screen.getByText("SHCC_BACK_HOME").getAttribute("href")).toBe("/");
+    await screen.findByText("HOME");
+    expect(window.location.pathname).toBe("/");
   });
 });

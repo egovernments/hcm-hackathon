@@ -1,31 +1,75 @@
-/* Kalenda, the calendar's helper (prototype planner.css, "pl-assist"). DIGIT colours: #C84C0E, #0B4B66, #505A5F. */
+/* Kalenda, the calendar's helper (prototype planner.css, "pl-assist" and "kl-"). DIGIT colours: #C84C0E, #0B4B66, #505A5F.
+   The DIGIT Buttons inside (Send, Listen, See all) keep their own look; only their wrappers are placed here.
+   Kalenda's own buttons are under ".kal" so they outrank the calendar's "buttons inherit their colour" rule. */
 .kal { position: fixed; right: 24px; bottom: 24px; z-index: 45; display: flex; flex-direction: column; align-items: flex-end; gap: 12px; font-family: "Roboto", sans-serif; }
 .kal-sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.kal-open { display: inline-flex; align-items: center; gap: 10px; height: 56px; padding: 0 22px 0 6px; border: 0; border-radius: 28px; background: #c84c0e; box-shadow: 0 10px 28px rgba(200, 76, 14, .35); font: 700 16px "Roboto", sans-serif; color: #fff !important; cursor: pointer; transition: transform .15s, background .15s; }
-.kal-open:hover { background: #a33e0b; transform: translateY(-1px); }
-.kal-open:focus-visible { outline: 3px solid #0b4b66; outline-offset: 3px; }
-.kal-open .kal-bud { box-shadow: 0 0 0 2px #fff; }
+.kal .kal-open { display: inline-flex; align-items: center; gap: 10px; height: 56px; padding: 0 22px 0 6px; border: 0; border-radius: 28px; background: #c84c0e; box-shadow: 0 10px 28px rgba(200, 76, 14, .35); font: 700 16px "Roboto", sans-serif; color: #fff; cursor: pointer; transition: transform .15s, background .15s; }
+.kal .kal-open[hidden] { display: none; }
+.kal .kal-open:hover { background: #a33e0b; transform: translateY(-1px); }
+.kal .kal-open:focus-visible { outline: 3px solid #0b4b66; outline-offset: 3px; }
+.kal .kal-open .kal-bud { box-shadow: 0 0 0 2px #fff; }
 
-.kal-ask { width: min(400px, calc(100vw - 48px)); padding: 16px; border: 1px solid #d6d5d4; border-radius: 8px; background: #fff; box-shadow: 0 12px 32px rgba(0, 0, 0, .16); animation: kal-pop .25s ease-out; }
-.kal-ask-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
-.kal-ask h2 { display: block; margin: 0; font: 700 16px/1.14 "Roboto", sans-serif; color: #0b4b66; }
-.kal-ask-role { display: block; margin-top: 2px; font-size: 14px; color: #505a5f; }
-.kal-ask-close { margin-left: auto; }
-.kal-ask-close:hover { background: #f3f3f3; }
-.kal-ask-close:focus-visible { outline: 2px solid #0b4b66; outline-offset: 1px; }
+/* The chat: a tall panel with a fixed head and question row, and the messages scrolling between them. */
+.kal-ask { display: flex; flex-direction: column; width: min(400px, calc(100vw - 48px)); height: min(640px, calc(100vh - 108px)); overflow: hidden; border: 1px solid #d6d5d4; border-radius: 8px; background: #fff; box-shadow: 0 12px 32px rgba(0, 0, 0, .16); animation: kal-pop .25s ease-out; }
+.kal-ask-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 14px 12px 14px 16px; border-bottom: 1px solid #e5e5e5; }
+.kal-who { flex: 1; min-width: 0; }
+.kal-who h2 { display: block; margin: 0; font: 700 16px/1.14 "Roboto", sans-serif; color: #0b4b66; }
+.kal-ask-role { display: block; margin-top: 2px; font-size: 13px; line-height: 1.3; color: #505a5f; }
+.kal .kal-icon { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 4px; background: none; color: #505a5f; cursor: pointer; }
+.kal .kal-icon:hover { background: #f3f3f3; }
+.kal .kal-icon:focus-visible { outline: 2px solid #0b4b66; outline-offset: 1px; }
 
-.kal-chat { display: flex; flex-direction: column; gap: 8px; max-height: 300px; overflow-y: auto; margin-bottom: 12px; }
-.kal-msg { max-width: 85%; margin: 0; padding: 10px 12px; font-size: 14px; line-height: 1.37; animation: kal-pop .25s ease-out; }
-.kal-msg.is-bot { align-self: flex-start; border-radius: 4px 12px 12px 12px; background: #f3f7f9; color: #363636; }
-.kal-msg.is-me { align-self: flex-end; border-radius: 12px 4px 12px 12px; background: #0b4b66; color: #fff; }
+.kal-chat { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 16px; overflow-y: auto; }
+.kal-msg { max-width: 88%; margin: 0; padding: 10px 12px; font-size: 14px; line-height: 1.4; animation: kal-pop .25s ease-out; }
+.kal-msg.is-bot { align-self: flex-start; border-radius: 4px 12px 12px 12px; background: #f3f3f3; color: #363636; }
+.kal-msg.is-me { align-self: flex-end; border-radius: 12px 4px 12px 12px; background: #c84c0e; color: #fff; }
+.kal-msg.is-reading { background: #fbeee8; box-shadow: inset 3px 0 0 #c84c0e; }
+.kal-word { padding: 0 1px; border-radius: 2px; background: #c84c0e; color: #fff; }
+
+/* Suggested questions: blue chips. */
 .kal-suggest { display: flex; flex-wrap: wrap; gap: 6px; }
+.kal .kal-suggest button { padding: 6px 12px; border: 1px solid #0b4b66; border-radius: 16px; background: #fff; font: 500 14px "Roboto", sans-serif; color: #0b4b66; cursor: pointer; text-align: left; }
+.kal .kal-suggest button:hover { background: #e8f0f3; }
+.kal .kal-suggest button:focus-visible { outline: 2px solid #0b4b66; outline-offset: 2px; }
 .kal-typing { display: flex; gap: 4px; align-items: center; }
 .kal-typing i { width: 6px; height: 6px; border-radius: 50%; background: #505a5f; animation: kal-dot 1s infinite; }
 .kal-typing i:nth-of-type(2) { animation-delay: .15s; }
 .kal-typing i:nth-of-type(3) { animation-delay: .3s; }
 
-.kal-ask-row { display: flex; gap: 8px; }
-.kal-ask-row input:focus { outline: 2px solid #0b4b66; outline-offset: 1px; }
+/* One answer: its card of dated rows, then Listen and the thumbs. */
+.kal-answer { display: flex; flex-direction: column; gap: 8px; }
+.kal-card { border: 1px solid #d6d5d4; border-radius: 8px; background: #fff; overflow: hidden; }
+.kal-card-head { display: flex; justify-content: space-between; gap: 8px; padding: 8px 12px; border-bottom: 1px solid #e5e5e5; background: #f3f3f3; font-size: 13px; color: #505a5f; }
+.kal-card-head strong { font-weight: 700; color: #363636; }
+.kal-days, .kal-days ul, .kal-orgs { margin: 0; padding: 0; list-style: none; }
+.kal-days > li { display: grid; grid-template-columns: 64px 1fr; gap: 8px; padding: 10px 12px; border-bottom: 1px solid #e5e5e5; }
+.kal-date { display: flex; flex-direction: column; font-size: 12px; color: #505a5f; }
+.kal-date strong { font-size: 14px; font-weight: 700; color: #0b4b66; }
+.kal-days ul { display: flex; flex-direction: column; gap: 10px; }
+.kal-days ul li { display: flex; gap: 8px; align-items: flex-start; }
+.kal-ic { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 4px; }
+.kal-days ul li > span:last-child { display: flex; flex-direction: column; font-size: 12px; color: #505a5f; }
+.kal-days ul li strong { font-size: 14px; font-weight: 700; color: #363636; }
+.kal-orgs li { display: flex; justify-content: space-between; gap: 8px; padding: 10px 12px; border-bottom: 1px solid #e5e5e5; font-size: 14px; color: #363636; }
+.kal-orgs li span:last-child { font-size: 13px; color: #505a5f; white-space: nowrap; }
+.kal-all { display: flex; padding: 10px 12px; }
+.kal-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.kal-tools-end { display: inline-flex; gap: 2px; }
+.kal .kal-tool { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 4px; background: none; color: #505a5f; cursor: pointer; }
+.kal .kal-tool:hover { background: #f3f3f3; color: #363636; }
+.kal .kal-tool.is-on { color: #c84c0e; }
+.kal .kal-tool:focus-visible { outline: 2px solid #0b4b66; outline-offset: 1px; }
+
+/* The question: our own field with the microphone inside it; Send is a DIGIT primary Button. */
+.kal-ask-row { flex: none; display: flex; align-items: center; gap: 8px; padding: 12px 16px 16px; border-top: 1px solid #e5e5e5; background: #fff; }
+.kal-field { position: relative; flex: 1; min-width: 0; }
+.kal-field input { box-sizing: border-box; width: 100%; height: 44px; padding: 0 44px 0 12px; border: 1px solid #c84c0e; border-radius: 4px; background: #fff; font: 400 16px "Roboto", sans-serif; color: #363636; }
+.kal-field input::placeholder { color: #707070; }
+.kal-field input:focus { outline: 2px solid #0b4b66; outline-offset: 1px; }
+.kal .kal-mic { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 4px; background: none; color: #505a5f; cursor: pointer; }
+.kal .kal-mic:hover { background: #f3f3f3; }
+.kal .kal-mic.is-on { background: #fbeee8; color: #c84c0e; }
+.kal .kal-mic:focus-visible { outline: 2px solid #0b4b66; outline-offset: 1px; }
 
 /* helper face */
 .kal-bud { flex: none; display: block; border-radius: 50%; overflow: visible; }
@@ -39,15 +83,10 @@
 @keyframes kal-dot { 0%, 60%, 100% { opacity: .3; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
 
 @media (max-width: 560px) {
-  .kal-open > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .kal-open { padding: 0 6px; }
+  .kal .kal-open > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .kal .kal-open { padding: 0 6px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .kal-bud-blink, .kal-bud.is-waving .kal-bud-hand, .kal-msg, .kal-typing i, .kal-ask { animation: none; }
+  .kal .kal-open { transition: none; }
 }
-
-/* DIGIT TextInput and Buttons inside the chat: the field takes the row, the buttons keep their own width. */
-.kal-ask-row .digit-text-input-field { flex: 1; min-width: 0; margin: 0; }
-.kal-ask-row .digit-button-primary,
-.kal-ask-close.digit-button-teritiary,
-.kal-suggest .digit-button-secondary { width: auto; min-width: 0; }

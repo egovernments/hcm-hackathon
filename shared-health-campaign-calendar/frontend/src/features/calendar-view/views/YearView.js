@@ -14,6 +14,12 @@ const YearView = ({ year, today, list, onDay }) => {
   );
   return (
     <div className="hcal-year">
+      <div className="hcal-heat-key is-top" aria-hidden="true">
+        {t("SHCC_HEAT_FEWER")} <i className="l1" />
+        <i className="l2" />
+        <i className="l3" />
+        <i className="l4" /> {t("SHCC_HEAT_MORE")}
+      </div>
       <div className="hcal-year-grid">
         {Array.from({ length: 12 }, (_, m) => {
           const name = monthName(m, locale);
@@ -25,7 +31,7 @@ const YearView = ({ year, today, list, onDay }) => {
             <div key={m} className={`hcal-ym${inMonth === 0 ? " is-off" : ""}`}>
               <div className="hcal-ym-head">
                 <h2>{name}</h2>
-                <span>{n(inMonth, "SHCC_N_CAMPAIGNS")}</span>
+                <span>{inMonth ? n(inMonth, "SHCC_N_CAMPAIGNS") : t("SHCC_NO_DATA")}</span>
               </div>
               <div className="hcal-ym-grid">
                 {[0, 1, 2, 3, 4, 5, 6].map((wd) => (
@@ -55,12 +61,6 @@ const YearView = ({ year, today, list, onDay }) => {
             </div>
           );
         })}
-      </div>
-      <div className="hcal-heat-key" aria-hidden="true">
-        {t("SHCC_HEAT_FEWER")} <i className="l1" />
-        <i className="l2" />
-        <i className="l3" />
-        <i className="l4" /> {t("SHCC_HEAT_MORE")}
       </div>
     </div>
   );

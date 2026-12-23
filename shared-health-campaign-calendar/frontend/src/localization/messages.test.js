@@ -12,8 +12,8 @@ const sourceFiles = (dir) =>
   fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) return sourceFiles(full);
-    // The message files themselves (en.js, en.console.js) and the tests do not count as using a key.
-    return entry.name.endsWith(".js") && !/^en(\.\w+)?\.js$/.test(entry.name) && !entry.name.endsWith(".test.js") ? [full] : [];
+    // The message files themselves (en.js, en.console.js, fr.js…) and the tests do not count as using a key.
+    return entry.name.endsWith(".js") && !/^[a-z]{2}(\.\w+)?\.js$/.test(entry.name) && !entry.name.endsWith(".test.js") ? [full] : [];
   });
 
 describe("bundled English messages", () => {
@@ -80,5 +80,25 @@ describe("English for the DIGIT components' own keys", () => {
       expect(key).not.toMatch(/^SHCC_/);
       expect(message.trim()).not.toBe("");
     });
+  });
+});
+
+describe.each([
+  ["French", require("./fr").default],
+  ["Portuguese", require("./pt").default],
+  ["Kiswahili", require("./sw").default],
+])("%s messages", (language, messages) => {
+  const english = { ...enDigitLibrary, ...en };
+  const placeholders = (text) => (String(text).match(/{{\s*\w+\s*}}/g) || []).map((p) => p.replace(/\s/g, "")).sort();
+
+  it("have exactly the English keys", () => {
+    expect(Object.keys(messages).sort()).toEqual(Object.keys(english).sort());
+  });
+
+  it("have real text with the same placeholders as the English", () => {
+    const wrong = Object.keys(english).filter(
+      (key) => typeof messages[key] !== "string" || !messages[key].trim() || placeholders(messages[key]).join() !== placeholders(english[key]).join()
+    );
+    expect(wrong).toEqual([]);
   });
 });

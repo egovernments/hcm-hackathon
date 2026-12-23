@@ -1,5 +1,8 @@
 import { render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import HistoryList, { historyKey } from "./HistoryList";
+
+const show = (ui) => render(<MemoryRouter>{ui}</MemoryRouter>);
 
 describe("HistoryList", () => {
   it("names each kind of change", () => {
@@ -12,27 +15,30 @@ describe("HistoryList", () => {
   });
 
   it("says so when there is no history", () => {
-    render(<HistoryList items={[]} empty="Nothing yet" />);
+    show(<HistoryList items={[]} empty="Nothing yet" />);
     expect(screen.getByText("Nothing yet")).toBeInTheDocument();
   });
 
-  it("lists the changes, with the fields changed and the day", () => {
+  it("lists the changes with the fields changed and the day, marks new ones and links to the country", () => {
     const items = [
-      { kind: "CAMPAIGN", action: "UPDATED", changes: { startDate: {}, endDate: {} }, time: Date.UTC(2027, 0, 5, 12), campaign: { name: "Round 1" } },
+      { kind: "CAMPAIGN", action: "UPDATED", changes: { startDate: {}, endDate: {} }, time: Date.UTC(2027, 0, 5, 12), campaign: { name: "Round 1", countryKey: "kenya" } },
       { kind: "FLAG", toStatus: "OPEN", campaign: { intervention: "Polio vaccination" } },
       { kind: "CAMPAIGN", action: "UPDATED", time: Date.UTC(2027, 0, 4, 12) },
     ];
-    const { container } = render(<HistoryList items={items} withCampaign />);
-    expect(screen.getAllByText(/^SHCC_CS_HISTORY_(UPDATED|FLAG)$/)).toHaveLength(3);
-    expect(screen.getByText("Round 1")).toBeInTheDocument();
+    const { container } = show(<HistoryList items={items} withCampaign isNew={(h) => h.time === Date.UTC(2027, 0, 5, 12)} />);
+    expect(screen.getAllByText(/^SHCC_CS_HISTORY_(UPDATED|FLAG)/)).toHaveLength(3);
+    expect(screen.getAllByText("Round 1")).toHaveLength(2); // and in the View link, for screen readers
     expect(screen.getByText("Polio vaccination")).toBeInTheDocument();
     expect(screen.getAllByText("SHCC_CS_HISTORY_FIELDS")).toHaveLength(1);
     expect(container.querySelectorAll("em")).toHaveLength(2);
     expect(container.querySelectorAll(".is-flag")).toHaveLength(1);
+    expect(container.querySelectorAll(".is-unread")).toHaveLength(1);
+    expect(screen.getByText(/SHCC_CS_NEW_ITEM/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "SHCC_CS_VIEW Round 1" })).toHaveAttribute("href", "/country/kenya");
   });
 
   it("leaves out the campaign unless asked", () => {
-    render(<HistoryList items={[{ kind: "CAMPAIGN", action: "CREATED", campaign: { name: "Round 1" } }]} />);
+    show(<HistoryList items={[{ kind: "CAMPAIGN", action: "CREATED", campaign: { name: "Round 1" } }]} />);
     expect(screen.queryByText("Round 1")).toBeNull();
   });
 });

@@ -1,69 +1,75 @@
 import { act, fireEvent, screen } from "@testing-library/react";
 import ProfilePage from "./ProfilePage";
+import { loadProfile } from "./profileStore";
 import { getToken, setToken } from "./session";
-import { ME_KEY } from "./useConsole";
-import { calendarApi } from "../../services/calendarApi";
 import { ME, renderAt } from "../../../tests/features/console/helpers";
 
-jest.mock("../../services/calendarApi", () => ({ calendarApi: { setOrganisation: jest.fn() } }));
+const FULL = { ...ME, organisationType: "NGO" };
+const open = (me = FULL, profile = { name: "", language: "en", country: "KEN", logo: "" }) =>
+  renderAt(<ProfilePage />, { path: "/my/profile", context: { me, profile } });
+const detail = (label) => screen.getByText(label).nextElementSibling;
 
-const open = (me = ME) => renderAt(<ProfilePage />, { path: "/my/profile", context: { me } });
-const orgInput = () => screen.getByLabelText("SHCC_CS_FIELD_ORGANISATION");
-const save = () => act(async () => fireEvent.click(screen.getByRole("button", { name: "SHCC_CS_SAVE" })));
+/** Picks a file in the hidden logo input and lets FileReader finish. */
+const pickLogo = async (file) => {
+  const input = screen.getByLabelText("SHCC_CS_LOGO_FILE");
+  await act(async () => {
+    fireEvent.change(input, { target: { files: [file] } });
+    await new Promise((r) => setTimeout(r, 20));
+  });
+};
 
 describe("ProfilePage", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    window.localStorage.clear();
     setToken("tok");
   });
 
-  it("shows the partner's name, email and organisation", () => {
+  it("shows the organisation, its type and the details given when joining", () => {
     open();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("SHCC_CS_NAV_PROFILE");
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Amina Okafor");
-    expect(screen.getByText("someone@example.org")).toBeInTheDocument();
-    expect(orgInput()).toHaveValue("Helping Hands");
+    expect(screen.getByRole("heading", { level: 2, name: "Helping Hands" })).toBeInTheDocument();
+    expect(screen.getByText("HH")).toBeInTheDocument();
+    expect(detail("SHCC_CS_FIELD_ORG_NAME")).toHaveTextContent("Helping Hands");
+    expect(detail("SHCC_CS_FIELD_ORG_TYPE")).toHaveTextContent("SHCC_ORG_TYPE_NGO");
+    expect(detail("SHCC_CS_FIELD_YOUR_NAME")).toHaveTextContent("Amina Okafor");
+    expect(detail("SHCC_CS_FIELD_EMAIL")).toHaveTextContent("someone@example.org");
+    expect(detail("SHCC_CS_FIELD_LANGUAGE")).toHaveTextContent("English");
+    expect(detail("SHCC_CS_FIELD_COUNTRY")).toHaveTextContent("Kenya"); // kept in this browser
     expect(document.title).toBe("SHCC_CS_NAV_PROFILE · SHCC_APP_TITLE");
+  });
+
+  it("uses the name the partner chose, and says what was not given", () => {
+    open({ ...ME, organisation: "", organisationType: null }, { name: "Mina", language: "en", country: "", logo: "" });
+    expect(detail("SHCC_CS_FIELD_YOUR_NAME")).toHaveTextContent("Mina");
+    expect(detail("SHCC_CS_FIELD_ORG_TYPE")).toHaveTextContent("SHCC_CS_NOT_GIVEN");
+    expect(detail("SHCC_CS_FIELD_COUNTRY")).toHaveTextContent("SHCC_CS_NOT_GIVEN");
+    expect(screen.getByRole("heading", { level: 2, name: "SHCC_CS_MY_ORGANISATION" })).toBeInTheDocument();
   });
 
   it("waits for the partner", () => {
     open(null);
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("SHCC_CS_LOADING");
-    expect(screen.getByText("—")).toBeInTheDocument();
-    expect(orgInput()).toHaveValue("");
+    expect(detail("SHCC_CS_FIELD_EMAIL")).toHaveTextContent("SHCC_CS_NOT_GIVEN");
   });
 
-  it("needs an organisation", async () => {
-    open({ ...ME, organisation: null });
-    await save();
-    expect(screen.getByRole("alert")).toHaveTextContent("SHCC_CS_ORG_REQUIRED");
-    expect(orgInput()).toHaveAttribute("aria-invalid", "true");
-    expect(calendarApi.setOrganisation).not.toHaveBeenCalled();
-  });
-
-  it("saves the organisation", async () => {
-    calendarApi.setOrganisation.mockResolvedValue({ User: { ...ME, organisation: "UNICEF" } });
-    const { queryClient } = open();
-    fireEvent.change(orgInput(), { target: { value: " UNICEF " } });
-    await save();
-    expect(calendarApi.setOrganisation).toHaveBeenCalledWith("tok", "UNICEF");
-    expect(screen.getByRole("status")).toHaveTextContent("SHCC_CS_ORG_SAVED");
-    expect(queryClient.getQueryData(ME_KEY).organisation).toBe("UNICEF");
-  });
-
-  it("keeps the new organisation when the service sends no user back", async () => {
-    calendarApi.setOrganisation.mockResolvedValue({});
-    const { queryClient } = open();
-    fireEvent.change(orgInput(), { target: { value: "UNICEF" } });
-    await save();
-    expect(queryClient.getQueryData(ME_KEY)).toEqual({ ...ME, organisation: "UNICEF" });
-  });
-
-  it("says when saving failed", async () => {
-    calendarApi.setOrganisation.mockRejectedValue(new Error("down"));
+  it("keeps a logo in this browser", async () => {
     open();
-    await save();
-    expect(screen.getByRole("alert")).toHaveTextContent("SHCC_CS_ORG_FAILED");
+    expect(screen.getByRole("button", { name: "SHCC_CS_ADD_LOGO" })).toBeInTheDocument();
+    await pickLogo(new File(["<svg/>"], "logo.svg", { type: "image/svg+xml" }));
+    expect(loadProfile(ME.id).logo).toMatch(/^data:image\/svg\+xml/);
+    expect(screen.getByText("SHCC_CS_LOGO_SAVED")).toBeInTheDocument();
+  });
+
+  it("shows the logo and offers to change it", () => {
+    open(FULL, { name: "", language: "en", logo: "data:image/png;base64,AAAA" });
+    expect(document.querySelector(".cs-avatar img")).toHaveAttribute("src", "data:image/png;base64,AAAA");
+    expect(screen.getByRole("button", { name: "SHCC_CS_CHANGE_LOGO" })).toBeInTheDocument();
+  });
+
+  it("refuses a file that is not an image", async () => {
+    open();
+    await pickLogo(new File(["x"], "notes.txt", { type: "text/plain" }));
+    expect(loadProfile(ME.id).logo).toBe("");
+    expect(screen.getByText("SHCC_CS_LOGO_BAD")).toBeInTheDocument();
   });
 
   it("signs out", () => {

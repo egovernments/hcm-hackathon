@@ -58,11 +58,22 @@ export const calendarApi = {
 
   // The Google ID token from Google's sign-in button, once. Answers { token, tokenType, expiresAt, User }.
   signInWithGoogle: (idToken) => request("/v1/auth/google", { method: "POST", body: { idToken } }),
-  // { User: { id, email, name, organisation } }
+  // { User: { id, email, name, organisation, organisationType, uses } }
   getMe: (token) => request("/v1/auth/me", { token }),
   setOrganisation: (token, organisation) => request("/v1/auth/me", { method: "POST", body: { organisation }, token }),
+  // Any of { organisation, organisationType (OrganisationTypes code), uses: [PartnerUses codes] }; a field left out is kept.
+  updateMe: (token, profile) => request("/v1/auth/me", { method: "POST", body: profile, token }),
   // A campaign's changes and its flags' steps, newest first: { History: [...], totalCount }.
   getCampaignHistory: (id, limit = 20) => request(`/v1/campaign/${encodeURIComponent(id)}/history?limit=${limit}`),
+  // The audit log, newest first. Criteria: entityType (CAMPAIGN...), entityId, actions (["DELETED"]), fromDate,
+  // toDate, limit (1-200), offset. Answers { AuditEntries: [{ entityId, action, changes, actorUserId, time }], totalCount }.
+  searchAudit: (criteria) => request("/v1/audit/_search", { method: "POST", body: { RequestInfo: {}, SearchCriteria: criteria } }),
+  // Changes a campaign the partner added: the whole CampaignDetails again (with its id), and why (kept in its history).
+  updateCampaign: (details, reason, token) =>
+    request("/v1/campaign/syncToCalendar", { method: "POST", body: { RequestInfo: {}, CampaignDetails: details, reason }, token }),
+  // Takes a campaign the partner added off the calendar. campaign: { id, sourceSystem }; reason is kept in its history.
+  deleteCampaign: (campaign, reason, token) =>
+    request("/v1/campaign/_delete", { method: "POST", body: { RequestInfo: {}, Campaign: campaign, reason }, token }),
 
   /* ---------- adding campaigns ---------- */
 
@@ -82,4 +93,16 @@ export const calendarApi = {
   validateCampaignFile: (file, token) => request("/v1/campaign/_validate", { method: "POST", form: fileForm(file), token }),
   importCampaignFile: (file, token) => request("/v1/campaign/_import", { method: "POST", form: fileForm(file), token }),
   importTemplateUrl: () => url("/v1/campaign/import-template.csv"),
+
+  /* ---------- other platforms (DHIS2) ---------- */
+
+  // { Platforms: [{ platform: "DHIS2", supported: true }, ...] }
+  listConnectors: () => request("/v1/connectors"),
+  // body: { Connection: { url, username, password } or { url, token }, fromDate, toDate, programs: [{ id, campaignType,
+  // campaignName, startDate, endDate }] }.
+  // _find only checks and saves nothing; _publish adds the programs given. Both answer a ConnectorResult.
+  findOnPlatform: (platform, body, token) =>
+    request(`/v1/connectors/${encodeURIComponent(platform)}/_find`, { method: "POST", body: { RequestInfo: {}, ...body }, token }),
+  publishFromPlatform: (platform, body, token) =>
+    request(`/v1/connectors/${encodeURIComponent(platform)}/_publish`, { method: "POST", body: { RequestInfo: {}, ...body }, token }),
 };

@@ -21,7 +21,7 @@ const HoverCard = ({ c, x, y, today, countryName }) => {
       style={{ left, width: WIDTH, top: below ? y + 16 : undefined, bottom: below ? undefined : window.innerHeight - y + 16, "--c": d.colour }}
     >
       <div className="hcal-hover-top">
-        <OrgBadge name={c.organisation} size="md" />
+        <OrgBadge campaign={c} size="md" />
         <span className="hcal-hover-when">{when}</span>
       </div>
       <strong>{title}</strong>
@@ -33,7 +33,7 @@ const HoverCard = ({ c, x, y, today, countryName }) => {
         {fmtRange(sp.s, sp.e, locale)}
         {c.rounds.length > 1 ? ` · ${n(c.rounds.length, "SHCC_N_ROUNDS")}` : ""}
       </span>
-      <span className="hcal-muted">{[c.areas?.join(", "), countryName(c.countryKey)].filter(Boolean).join(", ")}</span>
+      <span className="hcal-muted">{countryName(c.countryKey)}</span>
       <SourceTag source={c.source} />
     </div>
   );

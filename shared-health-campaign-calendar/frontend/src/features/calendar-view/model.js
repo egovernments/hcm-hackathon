@@ -132,11 +132,19 @@ export const STATUS_LABEL = Object.freeze({
   completed: "SHCC_STATUS_COMPLETED",
 });
 
+/**
+ * Who a campaign is shown as run by. The calendar service sends no organisationName for campaigns from
+ * HCM Console, so those are shown as DIGIT HCM's (with the DIGIT logo); any other campaign without one is
+ * "Organisation not given". DIGIT_HCM_ORG is only a filter key, never shown.
+ */
+export const DIGIT_HCM_ORG = "@digit-hcm";
+export const orgKey = (c) => c.organisation || (c.source === "hcm" ? DIGIT_HCM_ORG : "");
+
 /** Keeps campaigns that match every filter. Empty filters match everything. */
 export const filterCampaigns = (list, { query = "", organisations = [], sources = [], countries = [], disease = "all" } = {}, describe = () => "") => {
   const needle = query.trim().toLowerCase();
   return list.filter((c) => {
-    if (organisations.length && !organisations.includes(c.organisation)) return false;
+    if (organisations.length && !organisations.includes(orgKey(c))) return false;
     if (sources.length && !sources.includes(c.source)) return false;
     if (countries.length && !countries.includes(c.countryKey)) return false;
     if (disease !== "all" && c.disease !== disease) return false;

@@ -651,9 +651,35 @@ const Footer = ({ actionFields = [], children, className }) =>
     children,
   );
 
+// Like the real BreadCrumb: a list of links (internalLink goes through the router), the last crumb plain text.
+const BreadCrumb = ({ crumbs = [], className }) => {
+  const { Link } = require("react-router-dom");
+  const shown = crumbs.filter((c) => c.show !== false);
+  return h(
+    "nav",
+    { "aria-label": "breadcrumb", className },
+    h(
+      "ol",
+      null,
+      shown.map((c, i) =>
+        h(
+          "li",
+          { key: i },
+          i < shown.length - 1 && (c.internalLink || c.externalLink)
+            ? c.internalLink
+              ? h(Link, { to: c.internalLink }, c.content)
+              : h("a", { href: c.externalLink }, c.content)
+            : h("span", { "aria-current": i === shown.length - 1 ? "page" : undefined }, c.content),
+        ),
+      ),
+    ),
+  );
+};
+
 module.exports = {
   AlertCard,
   BackLink,
+  BreadCrumb,
   Button,
   Card,
   CardHeader: Box("h3"),

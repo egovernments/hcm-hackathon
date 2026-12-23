@@ -122,10 +122,10 @@ describe("calendarApi for partners", () => {
     await calendarApi.getMe("tok");
     expect(lastCall().url).toBe("/campaign-calendar/v1/auth/me");
     expect(lastCall().options.headers).toEqual({ Accept: "application/json", Authorization: "Bearer tok" });
-    await calendarApi.setOrganisation("tok", "UNICEF");
+    await calendarApi.setOrganisation("tok", "Partner Org");
     expect(lastCall().options.method).toBe("POST");
     expect(lastCall().options.headers.Authorization).toBe("Bearer tok");
-    expect(lastCall().body).toEqual({ organisation: "UNICEF" });
+    expect(lastCall().body).toEqual({ organisation: "Partner Org" });
   });
 
   it("searches the partner's own campaigns with their token", async () => {

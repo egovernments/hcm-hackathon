@@ -13,7 +13,8 @@ const DEFAULTS = {
   // Google OAuth client id (type "Web application") for partner sign-in. Empty: sign-in is off.
   GOOGLE_CLIENT_ID: "",
   GA_MEASUREMENT_ID: "",
-  TELEMETRY_REQUIRE_CONSENT: true,
+  GTM_CONTAINER_ID: "",
+  TELEMETRY_REQUIRE_CONSENT: false,
   TELEMETRY_BACKEND_URL: "",
   TELEMETRY_DEBUG: false,
 };

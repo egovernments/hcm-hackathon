@@ -1,5 +1,5 @@
-import { Tag } from "@egovernments/digit-ui-components";
-import { STATUS_LABEL } from "./model";
+import { BASENAME } from "../../config/appConfig";
+import { DIGIT_HCM_ORG, STATUS_LABEL, orgKey } from "./model";
 import { useCalendarText } from "./text";
 
 const BADGE_COLOURS = ["#0B4B66", "#8A3B12", "#0F7B5F", "#1F6FA8", "#5A4A9C", "#A3245F", "#4B5154", "#9A5200"];
@@ -18,36 +18,35 @@ const colourFor = (name) => {
   return BADGE_COLOURS[h % BADGE_COLOURS.length];
 };
 
-/** The organisation that runs a campaign, as initials on a colour of its own. */
-export const OrgBadge = ({ name, size = "md", label = false }) => (
-  <span className={`hcal-logo hcal-logo--${size}`} style={{ "--org": colourFor(name) }} title={name || undefined}>
-    <span aria-hidden="true">{name ? initials(name) : "?"}</span>
-    {label && <span className="hcal-sr">{name}</span>}
-  </span>
-);
-
-/** Where a campaign is planned, as a DIGIT Tag (no icon), coloured by platform. */
-export const SourceTag = ({ source, prefix = false }) => {
-  const { t, source: label, sourceShort } = useCalendarText();
+/**
+ * The organisation that runs a campaign, as initials on a colour of its own. HCM Console campaigns that
+ * name no organisation show the DIGIT logo (see orgKey). Decorative: the name is in the text next to it.
+ */
+export const OrgBadge = ({ campaign, size = "md" }) => {
+  const { organisation } = useCalendarText();
+  const name = campaign.organisation;
+  if (orgKey(campaign) === DIGIT_HCM_ORG) {
+    return (
+      <span className={`hcal-logo hcal-logo--${size} hcal-logo--digit`} title={organisation(campaign)}>
+        <img src={`${BASENAME}/digit-logo.png`} alt="" />
+      </span>
+    );
+  }
   return (
-    <Tag
-      className={`hcal-src hcal-src--${source}`}
-      type="monochrome"
-      stroke
-      label={prefix ? t("SHCC_SOURCE_PREFIX", { source: sourceShort(source) }) : label(source)}
-    />
+    <span className={`hcal-logo hcal-logo--${size}`} style={{ "--org": colourFor(name) }} title={organisation(campaign)}>
+      <span aria-hidden="true">{name ? initials(name) : "?"}</span>
+    </span>
   );
 };
 
-/** A campaign's status as a DIGIT Tag: a running campaign is the success style, every other status the plain one. */
+/** Where a campaign is planned, as the prototype's small pill, coloured by platform. */
+export const SourceTag = ({ source, prefix = false }) => {
+  const { t, source: label, sourceShort } = useCalendarText();
+  return <span className={`hcal-src hcal-src--${source}`}>{prefix ? t("SHCC_SOURCE_PREFIX", { source: sourceShort(source) }) : label(source)}</span>;
+};
+
+/** A campaign's status as the prototype's small pill: green while running, then planned, confirmed, completed. */
 export const StatusTag = ({ status }) => {
   const { t } = useCalendarText();
-  return (
-    <Tag
-      className={`hcal-status hcal-status--${status}`}
-      type={status === "ongoing" ? "success" : "monochrome"}
-      showIcon={status === "ongoing"}
-      label={t(STATUS_LABEL[status])}
-    />
-  );
+  return <span className={`hcal-status hcal-status--${status}`}>{t(STATUS_LABEL[status])}</span>;
 };

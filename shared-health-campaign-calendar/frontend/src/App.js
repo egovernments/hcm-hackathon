@@ -1,7 +1,6 @@
 import { lazy, Suspense } from "react";
-import { BrowserRouter, Link, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useTranslation } from "react-i18next";
 import { Loader } from "@egovernments/digit-ui-components";
 import PublicShell from "./components/PublicShell";
 import { BASENAME } from "./config/appConfig";
@@ -17,20 +16,12 @@ const ConsoleHome = lazy(() => import("./features/console/ConsoleHome"));
 const MyCampaignsPage = lazy(() => import("./features/console/MyCampaignsPage"));
 const AddCampaignPage = lazy(() => import("./features/console/AddCampaignPage"));
 const ProfilePage = lazy(() => import("./features/console/ProfilePage"));
+const ChangeLogPage = lazy(() => import("./features/console/ChangeLogPage"));
+const SetupPage = lazy(() => import("./features/console/SetupPage"));
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 60_000, refetchOnWindowFocus: false, retry: 1 } },
 });
-
-const NotFound = () => {
-  const { t } = useTranslation();
-  return (
-    <main className="shcc-page">
-      <h1>{t("SHCC_NOT_FOUND")}</h1>
-      <Link to={ROUTES.HOME}>{t("SHCC_BACK_HOME")}</Link>
-    </main>
-  );
-};
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
@@ -47,14 +38,19 @@ const App = () => (
 
             {/* Signed-in partners. The shell sends anyone not signed in to the sign-in page. */}
             <Route path={ROUTES.SIGN_IN} element={<SignInPage />} />
+            {/* First sign-in: language, name, organisation, logo and uses, before the console. */}
+            <Route path={ROUTES.MY_SETUP} element={<SetupPage />} />
             <Route element={<ConsoleShell />}>
               <Route path={ROUTES.MY_HOME} element={<ConsoleHome />} />
               <Route path={ROUTES.MY_CAMPAIGNS} element={<MyCampaignsPage />} />
               <Route path={ROUTES.MY_ADD} element={<AddCampaignPage />} />
               <Route path={ROUTES.MY_PROFILE} element={<ProfilePage />} />
+              <Route path={ROUTES.MY_CHANGES} element={<ChangeLogPage />} />
+              <Route path={ROUTES.MY_CHANGES_ONE} element={<ChangeLogPage />} />
             </Route>
 
-            <Route path="*" element={<NotFound />} />
+            {/* As in the prototype, an address the site does not know opens the globe page. */}
+            <Route path="*" element={<Navigate to={ROUTES.HOME} replace />} />
           </Route>
           <Route path={ROUTES.CALENDAR} element={<Navigate to={ROUTES.HOME} replace />} />
         </Routes>

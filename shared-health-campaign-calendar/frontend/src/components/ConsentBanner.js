@@ -16,7 +16,7 @@ const ConsentBanner = () => {
   };
 
   return (
-    <div className="shcc-consent" role="region" aria-label="Analytics consent">
+    <div className="shcc-consent" role="region" aria-label={t("SHCC_CONSENT_LABEL")}>
       <p className="shcc-consent__text">{t("SHCC_CONSENT_TEXT")}</p>
       <div className="shcc-consent__actions">
         <Button variation="secondary" label={t("SHCC_CONSENT_DECLINE")} onClick={() => decide(false)} />

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { campaign, day } from "../../../tests/features/calendar-view/fixtures";
 
@@ -44,6 +44,7 @@ const openAt = (path) => {
         <Route path="/all" element={<><CalendarPage /><Where /></>} />
         <Route path="/campaigns/:campaignId" element={<><CalendarPage /><Where /></>} />
         <Route path="/" element={<Where />} />
+        <Route path="/my/*" element={<Where />} />
       </Routes>
     </MemoryRouter>
   );
@@ -52,36 +53,43 @@ const openAt = (path) => {
 beforeEach(() => track.mockClear());
 
 describe("CalendarPage", () => {
-  it("shows one country's campaigns, organisations and what runs today", () => {
+  it("shows one country's campaigns and what runs today, with the country picked in the filter", () => {
     openAt("/country/nigeria");
     const h1 = screen.getByRole("heading", { level: 1, name: "Nigeria" });
     expect(h1).toHaveFocus();
     expect(document.title).toBe("Nigeria · SHCC_APP_TITLE");
     const stats = screen.getByRole("list", { name: "SHCC_SUMMARY" });
-    expect(stats).toHaveTextContent("SHCC_N_CAMPAIGNS_MANY");
-    expect(stats).toHaveTextContent("SHCC_N_ORGANISATIONS_MANY");
-    expect(stats).toHaveTextContent("SHCC_N_RUNNING_TODAY_ONE");
-    expect(screen.queryByRole("combobox", { name: "SHCC_FILTER_COUNTRY" })).not.toBeInTheDocument();
-    expect(screen.getByRole("combobox", { name: "SHCC_CHANGE_COUNTRY" })).toHaveValue("2");
+    expect(within(stats).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["SHCC_N_CAMPAIGNS_MANY", "SHCC_N_RUNNING_TODAY_ONE"]);
+    const countries = screen.getByRole("group", { name: "SHCC_FILTER_COUNTRY" });
+    expect(within(countries).getByRole("checkbox", { name: "Nigeria" })).toBeChecked();
+    // As in the prototype, the header has no country switch.
+    expect(within(screen.getByRole("banner")).queryByRole("combobox")).not.toBeInTheDocument();
   });
 
-  it("shows every country's campaigns on the all-countries page, with the country filter", () => {
+  it("shows every country's campaigns on the all-countries page, with how many countries", () => {
     openAt("/all");
     expect(screen.getByRole("heading", { level: 1, name: "SHCC_ALL_COUNTRIES_TITLE" })).toBeInTheDocument();
-    expect(screen.getByRole("list", { name: "SHCC_SUMMARY" })).toHaveTextContent("SHCC_N_COUNTRIES_MANY");
-    expect(screen.getByRole("combobox", { name: "SHCC_FILTER_COUNTRY" })).toBeInTheDocument();
-    expect(screen.getByRole("combobox", { name: "SHCC_CHANGE_COUNTRY" })).toHaveValue("0");
+    const stats = screen.getByRole("list", { name: "SHCC_SUMMARY" });
+    expect(within(stats).getAllByRole("listitem")).toHaveLength(3);
+    expect(stats).toHaveTextContent("SHCC_N_COUNTRIES_MANY");
+    expect(within(screen.getByRole("group", { name: "SHCC_FILTER_COUNTRY" })).getAllByRole("checkbox").some((b) => b.checked)).toBe(false);
   });
 
-  it("switches country from the header, records it, and goes to all countries", () => {
+  it("opens more countries together from the filter, records each new one, and goes to all countries when none is left", () => {
     openAt("/country/nigeria");
-    const box = screen.getByRole("combobox", { name: "SHCC_CHANGE_COUNTRY" });
-    fireEvent.change(box, { target: { value: "1" } });
+    const box = () => screen.getByRole("group", { name: "SHCC_FILTER_COUNTRY" });
+    const chadBox = within(box()).getByRole("checkbox", { name: "Chad" });
+    chadBox.focus();
+    fireEvent.click(chadBox);
     expect(track).toHaveBeenCalledWith(EVENTS.COUNTRY_SELECTED, { country_code: "chad" });
-    expect(screen.getByTestId("where")).toHaveTextContent("/country/chad");
-    track.mockClear();
-    fireEvent.change(screen.getByRole("combobox", { name: "SHCC_CHANGE_COUNTRY" }), { target: { value: "0" } });
-    expect(track).not.toHaveBeenCalled();
+    expect(track).not.toHaveBeenCalledWith(EVENTS.COUNTRY_SELECTED, { country_code: "nigeria" });
+    expect(screen.getByTestId("where")).toHaveTextContent("/country/nigeria,chad");
+    expect(screen.getByRole("heading", { level: 1, name: "Nigeria, Chad" })).toBeInTheDocument();
+    // The filter keeps the focus: the heading is not focused again.
+    expect(screen.getByRole("heading", { level: 1 })).not.toHaveFocus();
+    expect(within(box()).getByRole("checkbox", { name: "Chad" })).toHaveFocus();
+    fireEvent.click(within(box()).getByRole("checkbox", { name: "Nigeria" }));
+    fireEvent.click(within(box()).getByRole("checkbox", { name: "Chad" }));
     expect(screen.getByTestId("where")).toHaveTextContent("/all");
   });
 
@@ -89,14 +97,37 @@ describe("CalendarPage", () => {
     openAt("/country/atlantis");
     expect(screen.getByRole("heading", { level: 1, name: "Atlantis" })).toBeInTheDocument();
     expect(screen.getByText("SHCC_NONE_IN_COUNTRY")).toBeInTheDocument();
-    const back = screen.getByRole("button", { name: "CS_COMMON_BACK" });
-    expect(back).toHaveTextContent("SHCC_BACK");
-    fireEvent.click(back);
+    fireEvent.click(screen.getByRole("button", { name: "SHCC_BACK" }));
     expect(screen.getByTestId("where")).toHaveTextContent(/^\/$/);
+  });
+
+  describe("Back for a signed-in partner", () => {
+    beforeEach(() => window.sessionStorage.setItem("shcc-partner-token", "token"));
+    afterEach(() => window.sessionStorage.clear());
+
+    it("returns to the console page they came from", () => {
+      window.sessionStorage.setItem("shcc-prev", "/my/campaigns");
+      openAt("/country/nigeria");
+      fireEvent.click(screen.getByRole("button", { name: "SHCC_BACK" }));
+      expect(screen.getByTestId("where")).toHaveTextContent(/^\/my\/campaigns$/);
+    });
+
+    it("goes to Home, never the public globe, when they came from a public page", () => {
+      window.sessionStorage.setItem("shcc-prev", "/");
+      openAt("/country/nigeria");
+      fireEvent.click(screen.getByRole("button", { name: "SHCC_BACK" }));
+      expect(screen.getByTestId("where")).toHaveTextContent(/^\/my$/);
+    });
   });
 
   it("opens the campaign the address names", () => {
     openAt("/campaigns/c2");
     expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("opens a campaign passed by the link on a country page (My Campaigns' See It on the Calendar)", () => {
+    openAt({ pathname: "/country/nigeria", state: { openId: "c2" } });
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByTestId("where")).toHaveTextContent("/country/nigeria");
   });
 });

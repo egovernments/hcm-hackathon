@@ -23,9 +23,13 @@ var globalConfigs = (function () {
     // "Open in HCM Console" goes to our console build on the same host.
     HCM_CONSOLE_URL: "/console",
 
-    // --- Telemetry: off on the sandbox ---
+    // --- Telemetry ---
+    // Google Tag Manager container; its Google Analytics tag (G-H62L9W4QK7) counts the visits.
+    // GA_MEASUREMENT_ID stays empty: setting both would count every page twice.
     GA_MEASUREMENT_ID: "",
-    TELEMETRY_REQUIRE_CONSENT: true,
+    GTM_CONTAINER_ID: "GTM-W8NM265Q",
+    // false: analytics is always on and no consent banner is shown.
+    TELEMETRY_REQUIRE_CONSENT: false,
     TELEMETRY_BACKEND_URL: "",
     TELEMETRY_DEBUG: false,
   };

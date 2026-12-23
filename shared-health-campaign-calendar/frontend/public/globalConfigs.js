@@ -23,8 +23,8 @@ var globalConfigs = (function () {
     // Where the calendar's campaigns come from: "api" (campaign-calendar-service) or "sample"
     // (made-up campaigns for demos, labelled as sample on the page).
     CALENDAR_DATA_SOURCE: "api",
-    // HCM Console base URL, used for a campaign's "Open in HCM Console" link.
-    HCM_CONSOLE_URL: "https://unified-qa.digit.org/workbench-ui",
+    // HCM Console address that a campaign's "Open in HCM" link opens (its home page, as is).
+    HCM_CONSOLE_URL: "https://console-exceptionhandlers.hack.digit.org/console",
     // Google OAuth client id for partner sign-in (the same one the calendar service has in GOOGLE_CLIENT_IDS).
     // Add this site's address to its authorised JavaScript origins. Empty turns partner sign-in off.
     // The sandbox client id (public, not a secret); the same one the deployed calendar uses.
@@ -32,9 +32,14 @@ var globalConfigs = (function () {
 
     // --- Telemetry ---
     // Google Analytics 4 measurement ID, e.g. "G-XXXXXXXXXX". Empty turns Google Analytics off.
+    // Use this OR GTM_CONTAINER_ID, not both, or every page is counted twice.
     GA_MEASUREMENT_ID: "",
-    // When true, Google Analytics loads only after the person accepts the consent banner.
-    TELEMETRY_REQUIRE_CONSENT: true,
+    // Google Tag Manager container ID, e.g. "GTM-XXXXXXX". Empty turns Tag Manager off.
+    // This container's Google Analytics tag (G-H62L9W4QK7) counts the page views.
+    GTM_CONTAINER_ID: "GTM-W8NM265Q",
+    // false: analytics is always on and no consent banner is shown.
+    // true: Google Analytics and Tag Manager load only after the person accepts the consent banner.
+    TELEMETRY_REQUIRE_CONSENT: false,
     // Optional first-party sink for anonymous events (the calendar backend). Empty turns it off.
     TELEMETRY_BACKEND_URL: "",
     // Logs every event to the browser console, and turns on GA4 DebugView.

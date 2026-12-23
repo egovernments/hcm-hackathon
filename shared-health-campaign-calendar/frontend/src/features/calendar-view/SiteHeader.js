@@ -1,19 +1,34 @@
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Button, Dropdown } from "@egovernments/digit-ui-components";
+import { Button } from "@egovernments/digit-ui-components";
 import { BASENAME } from "../../config/appConfig";
 import { ROUTES } from "../../config/routes";
 import { useCalendarText } from "./text";
-import { namesOnly } from "../../localization/enDigitLibrary";
+
+// Phone width: the medium button's whole label does not fit beside the logo there, so it is small.
+const NARROW = "(max-width: 480px)";
+const narrowNow = () => typeof window.matchMedia === "function" && window.matchMedia(NARROW).matches;
+const useNarrow = () => {
+  const [narrow, setNarrow] = useState(narrowNow);
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return undefined;
+    const query = window.matchMedia(NARROW);
+    const update = () => setNarrow(query.matches);
+    query.addEventListener?.("change", update);
+    return () => query.removeEventListener?.("change", update);
+  }, []);
+  return narrow;
+};
 
 /**
- * The public pages' header (design prototype "#/view"): the calendar's name (home), a country switch on
- * calendar pages, and one button, "Add Campaign to Calendar". Adding needs a partner, so the button goes to
+ * The public pages' header (design prototype "#/view"): the calendar's name (home) and one button,
+ * "Add Campaign to Calendar". Adding needs a partner, so the button goes to
  * sign-in; once signed in, the partner lands on the console's Add Campaign page.
- * countryPicker: { options: [{ key, name }], selected, onPick } or null.
  */
-const SiteHeader = ({ countryPicker = null }) => {
+const SiteHeader = () => {
   const { t } = useCalendarText();
   const navigate = useNavigate();
+  const narrow = useNarrow();
   return (
     <header className="pl-top" id="pl-top">
       <Link className="hcal-brand" to={ROUTES.HOME} aria-label={t("SHCC_HOME_LINK")}>
@@ -22,23 +37,10 @@ const SiteHeader = ({ countryPicker = null }) => {
         <span className="hcal-brand-name">{t("SHCC_APP_TITLE")}</span>
       </Link>
       <div className="pl-top-right">
-        {countryPicker && (
-          <div className="pl-top-country">
-            <Dropdown
-              option={countryPicker.options}
-              optionKey="name"
-              selected={countryPicker.selected}
-              select={(o) => countryPicker.onPick(o.key)}
-              isSearchable
-              ariaLabel={t("SHCC_CHANGE_COUNTRY")}
-              t={namesOnly(t)}
-            />
-          </div>
-        )}
         <Button
           className="pl-login"
           variation="primary"
-          size="small"
+          size={narrow ? "small" : "medium"}
           icon="Add"
           label={t("SHCC_ADD_CAMPAIGN")}
           onClick={() => navigate(ROUTES.SIGN_IN, { state: { from: ROUTES.MY_ADD } })}
