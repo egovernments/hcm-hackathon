@@ -135,6 +135,12 @@ Resolution (`ScopeResolver`, DESIGN section 6):
 - Resolves the caller's scope for `criteria.contextId`; a resolution error is answered as is. A role without the `AUDIT` feature answers `FEATURE_NOT_ALLOWED` with `params.feature`.
 - Returns only events of the caller's tenant, campaign and own scope key, newest first, filtered by `actor`, `actions`, `objectId`, `from` and `to` (both inclusive), paged by `limit` and `offset`, with `totalCount`.
 - `detail` and the correlation id are stored but never returned. The search itself is not audited: the contract has no audit action for it.
+`meta/datasets/_search`:
+
+- Lists the datasets read by the templates allowed for the caller's mapped roles (all of them, since no campaign is named), filtered by `criteria.codes`, in the order the templates name them, paged with `limit` and `offset`.
+- Columns are only those the sheets of those templates show, measures included; filters are the union of those templates' filters. Codes only, never labels.
+- `personalData` is true for a personal-data column, a conditional one (with `personalDataWhen`) and a looked-up one. `masked` is true for such a column unless every mapped role of the caller sees personal data. A `list` column is shown as `string`, the contract having no list type.
+- `access.minBoundaryLevel` is not applied here, because no scope exists without a campaign; the spec resolver applies it on the scope of each run.
 
 ## Analytics store
 

@@ -39,6 +39,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Household coverage builder: households, people and nets registered against those delivered, per area.
 - Registration anomalies builder: per-user bursts above a threshold and the busiest location square, scoped on both tables.
 - Test: every enabled template resolves, builds and runs on the synthetic schema for a national and a district role, split and pivot values included.
+- `meta/datasets/_search` lists the datasets, columns and filters the caller's roles may use, with personal-data and masking flags, codes only.
 
 ### Contract and mock for the UI developer
 - `openapi/report-service.yaml`: the API contract, DIGIT style, with a named example on every request and response and a fixed error-code catalogue. `openapi/redocly.yaml` makes a wrong example a lint error.

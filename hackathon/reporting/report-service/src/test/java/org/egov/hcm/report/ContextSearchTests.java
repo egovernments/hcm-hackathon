@@ -166,11 +166,4 @@ class ContextSearchTests {
         assertForbidden(search(request(DISTRICT_A1, "DISTRICT_SUPERVISOR", "tenant.b", "CTX-A")), "SCOPE_DENIED");
         assertForbidden(search(request(null, null, "tenant.a", "CTX-A")), "SCOPE_DENIED");
     }
-
-    @Test
-    void otherMetaOperationsAreNotBuiltYet() throws Exception {
-        mvc.perform(post("/report-service/v1/meta/datasets/_search").contentType(MediaType.APPLICATION_JSON)
-                        .content(json.writeValueAsString(ReportServiceApplicationTests.requestExample("/meta/datasets/_search", null))))
-                .andExpect(status().isNotImplemented());
-    }
 }
