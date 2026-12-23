@@ -94,6 +94,14 @@ export function describeRecord(record, tasks) {
   return { code, cycle: Number(fields.cycleIndex ?? 1), dose: Number(fields.doseIndex ?? 1), status: record.status, time: record.actualEndDate ?? record.auditDetails?.createdTime ?? 0 };
 }
 
+/** The first dose rule that fits the person, or the attributes that were missing to tell. */
+function matchDose(delivery, member, now) {
+  const attributes = { age: ageInMonths(member.dateOfBirth, now), gender: member.gender };
+  const checks = (delivery.doseCriteria ?? []).map((criteria) => ({ criteria, ...evaluateCondition(criteria.condition, attributes) }));
+  const matched = checks.find((check) => check.match);
+  return matched ? { products: matched.criteria.ProductVariants ?? [] } : { unknown: [...new Set(checks.flatMap((check) => check.unknown))] };
+}
+
 /**
  * What to do for one person and one task today:
  * due | done | ineligible | waiting (next dose later) | closed (task or round not running today)
@@ -115,11 +123,9 @@ export function nextStep(task, member, records, now) {
     if (previous && startOfDay(now) < startOfDay(previous.time + waitDays * DAY)) {
       return { state: "waiting", from: startOfDay(previous.time + waitDays * DAY) };
     }
-    const attributes = { age: ageInMonths(member.dateOfBirth, now), gender: member.gender };
-    const checks = (delivery.doseCriteria ?? []).map((criteria) => ({ criteria, ...evaluateCondition(criteria.condition, attributes) }));
-    const matched = checks.find((check) => check.match);
-    if (!matched) return { state: "ineligible", unknown: [...new Set(checks.flatMap((check) => check.unknown))] };
-    return { state: "due", cycle: Number(cycle.id), dose: Number(delivery.id), deliveryStrategy: delivery.deliveryStrategy ?? "DIRECT", products: matched.criteria.ProductVariants ?? [], attempt: attempts[0] ?? null };
+    const { products, unknown } = matchDose(delivery, member, now);
+    if (!products) return { state: "ineligible", unknown };
+    return { state: "due", cycle: Number(cycle.id), dose: Number(delivery.id), deliveryStrategy: delivery.deliveryStrategy ?? "DIRECT", products, attempt: attempts[0] ?? null };
   }
   return previous ? { state: "done", time: previous.time } : { state: "closed" };
 }

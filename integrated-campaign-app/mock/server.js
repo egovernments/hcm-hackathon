@@ -118,8 +118,8 @@ export async function createDigitMock({ now = Date.now() } = {}) {
         if (!user || form.get("password") !== DEMO_PASSWORD) return reply(400, { error: "invalid_request", error_description: "Invalid login credentials" });
         const token = randomUUID();
         tokens.set(token, user);
-        const { boundaries, ...userInfo } = user;
-        return reply(200, { access_token: token, UserRequest: userInfo });
+        const { uuid, userName, name, tenantId } = user;
+        return reply(200, { access_token: token, UserRequest: { uuid, userName, name, tenantId } });
       }
       const body = JSON.parse(raw);
       const user = tokens.get(body.RequestInfo?.authToken);
