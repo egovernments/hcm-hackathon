@@ -206,7 +206,7 @@ const replyToAdd = (form, context) => {
 export const replyTo = (form, context, asked = []) => {
   const done = new Set([form, ...asked].map((f) => JSON.stringify(f)));
   const fresh = (list) => list.filter((s) => s && (s.add || !done.has(JSON.stringify(s.form))));
-  const strip = ({ title, text, rows }) => ({ title, text, rows });
+  const strip = ({ title, text, rows, free }) => ({ title, text, rows, ...(free ? { free } : {}) });
   if (form.kind === "add") {
     const { text, answers, next } = replyToAdd(form, context);
     const { district } = form.checks[0], way = wayBack(context, [...asked, form]);

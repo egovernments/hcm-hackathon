@@ -16,6 +16,8 @@ const findDistrict = ({ districts }, asked) => {
 const text = { type: "string" };
 const district = { ...text, description: "District name, for example Bellary" };
 const day = { ...text, description: "YYYY-MM-DD" };
+const MAX_DAYS = 60;
+const isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().startsWith(v);
 const show = (c) => ({ name: c.name, organisation: c.org, category: c.category, start: c.start, end: c.end, status: c.status, source: c.source });
 
 const tools = {
@@ -41,6 +43,32 @@ const tools = {
       const boot = await api("/api/bootstrap");
       if (![start, end].every((v) => /^\d{4}-\d{2}-\d{2}$/.test(v)) || end < start) throw new Error("Give start and end as YYYY-MM-DD, with the end on or after the start");
       return api("/api/check", { districts: [findDistrict(boot, name).code], category, start, end });
+    },
+  },
+  find_free_dates: {
+    description: "Finds the next dates in a district with no other campaign on them or close to them. Saves nothing.",
+    inputSchema: { type: "object", properties: { district, days: { type: "integer", minimum: 1, maximum: MAX_DAYS, description: "How many days in a row are needed. 5 if not given" }, from: { ...day, description: "Earliest day, YYYY-MM-DD. Tomorrow if not given" } }, required: ["district"] },
+    run: async ({ district: name, days = 5, from }) => {
+      const boot = await api("/api/bootstrap"), d = findDistrict(boot, name);
+      if (!Number.isInteger(days) || days < 1 || days > MAX_DAYS) throw new Error(`Give days as a whole number from 1 to ${MAX_DAYS}`);
+      if (from !== undefined && !isDay(from)) throw new Error("Give from as YYYY-MM-DD");
+      const { answers: [found] } = (await api("/api/ask/run", { forms: [{ kind: "checks", checks: [{ check: "free", district: d.code, days, start: from }] }] })).replies[0];
+      return { district: d.name, days, free: found.free ?? null, answer: found.text };
+    },
+  },
+  list_open_clashes: {
+    description: "Lists clashes between campaigns that are not over and still need a decision or a date change, soonest first. For one district, or for all of them.",
+    inputSchema: { type: "object", properties: { district } },
+    run: async ({ district: name }) => {
+      const boot = await api("/api/bootstrap"), d = name === undefined ? null : findDistrict(boot, name), places = new Map(boot.districts.map((x) => [x.code, x.name]));
+      const byId = new Map((await api("/api/campaigns")).campaigns.map((c) => [c.id, c]));
+      // The same reading as the Overlaps page: "needs a date change" makes it a clash, and a joint round settles only its own districts
+      const isOpen = (o) => (o.decision === "clash" || o.type === "clash") && o.decision !== "dismissed" && !(d ? o.joint.includes(d.code) : o.settled);
+      const clashes = (await api("/api/overlaps")).overlaps.filter((o) => o.end >= boot.today && (!d || o.districts.includes(d.code)) && isOpen(o)).sort((a, b) => a.start.localeCompare(b.start));
+      return {
+        district: d?.name ?? "All districts", count: clashes.length,
+        clashes: clashes.map((o) => ({ districts: o.districts.map((x) => places.get(x) || x), campaigns: [o.a, o.b].map((id) => show(byId.get(id))), reason: o.reason, state: o.waiting ? "A date change was agreed, but the dates have not changed yet" : "No decision yet" })),
+      };
     },
   },
 };
