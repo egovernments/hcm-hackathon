@@ -21,9 +21,17 @@ docker compose up -d db          # Postgres + PostGIS on localhost:5433
 uv run alembic upgrade head      # create the tables
 
 uv run pytest                    # uses its own database, microplanner_test
-uv run python scripts/demo_L0.py # the current layer's demo (its own database, microplanner_demo)
+uv run python scripts/demo_L1.py # the current layer's demo (its own database, microplanner_demo)
 
 uv run uvicorn app.api.main:app --reload   # http://localhost:8000/docs
+```
+
+Uploaded files are kept in `var/uploads/` (`MP_STORAGE_DIR`). Upload a file and read its rows:
+
+```bash
+curl -H "X-User-Id: u_91c2" -F "file=@tests/fixtures/messy_microplan.csv" \
+    http://localhost:8000/microplans/<plan id>/files
+curl "http://localhost:8000/microplans/<plan id>/sheets/<sheet id>/rows?limit=100"
 ```
 
 The original in-memory pipeline still runs end to end while the layers replace it:

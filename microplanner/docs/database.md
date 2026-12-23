@@ -310,10 +310,10 @@ The rows inside a tab aren't read yet. That's Chapter 3.
 | `id` | text | `F1` | |
 | `microplan_id` | → `microplan.id` | `mp_7f3a` | |
 | `original_name` | text | messy_microplan.csv | The name on the user's computer |
-| `file_type` | enum `csv` / `xlsx` | csv | Which reader opens it (`app/adapters/file_readers/`) |
-| `size_bytes` | int | 412 | |
-| `sha256` | text | `9c1e…a7` | Fingerprint of the exact bytes |
-| `storage_path` | text | uploads/mp_7f3a/F1.csv | Where the bytes are kept |
+| `file_type` | enum `csv` / `xlsx` | csv | Which reader opens it (`app/adapters/file_readers/`). Empty for any other type |
+| `size_bytes` | int | 392 | |
+| `sha256` | text | `58d4…d1` | Fingerprint of the exact bytes |
+| `storage_path` | text | uploads/mp_7f3a/F1.csv | Where the bytes are kept. Empty when `failed`: those bytes are not kept |
 | `status` | enum | `opened` | `received` → `opened`, or `failed` |
 | `error_message` | text | | Only when `failed` |
 | `replaces_file_id` | → `uploaded_file.id` | | Set when this is a corrected version of an earlier file |
@@ -324,15 +324,17 @@ The rows inside a tab aren't read yet. That's Chapter 3.
 
 | id | microplan_id | original_name | file_type | sha256 | status | error_message | replaces_file_id |
 |---|---|---|---|---|---|---|---|
-| **`F1`** | mp_7f3a | messy_microplan.csv | csv | 9c1e…a7 | opened | | |
+| **`F1`** | mp_7f3a | messy_microplan.csv | csv | 58d4…d1 | opened | | |
 | `F2` | mp_7f3a | photo_of_register.jpg | — | 44d0…12 | failed | Only .csv and .xlsx are supported | |
 | `F7` | mp_2b10 | ha_beta_2025.xlsx | xlsx | b3f9…0c | opened | | |
 | `F8` | mp_2b10 | ha_beta_2025_fixed.xlsx | xlsx | 51aa…e4 | opened | | F7 |
 
 What each row shows:
 - **`F1`**: our example. Everything from Chapter 3 on comes from it.
-- **`F2`**: a failed upload is still recorded, so the user sees the reason. It has no sheets.
-- **`F7` / `F8`**: `F8` corrects `F7`. `F7` is kept for history but no longer used.
+- **`F2`**: a failed upload is still recorded, so the user sees the reason. It has no sheets, and its bytes are
+  not kept: a photo of a register could show names (D8).
+- **`F7` / `F8`**: `F8` corrects `F7`. `F7` is kept for history but no longer used. A file has at most one
+  corrected version (the next correction replaces `F8`), and a failed upload never retires the old file.
 
 ---
 
@@ -459,7 +461,7 @@ v3 had two tables, `ingest_record` (kept) and `excluded_row` (skipped). One tabl
 | `microplan_id` | → `microplan.id` | mp_7f3a | | A |
 | `file_sheet_id` | → `file_sheet.id` | S1 | Which sheet | A |
 | `row_number` | int | 5 | As in Excel: the first row is 1 | A |
-| `raw_cells` | jsonb | `{"C":"Kalgoa 2","D":"831","F":"2"}` | Non-empty cells by column letter, exactly as typed | A |
+| `raw_cells` | jsonb | `{"C":"Kalgoa 2","D":"831","F":"2"}` | Non-empty cells by column letter, exactly as typed. A csv holds only text; numbers in an xlsx stay numbers (`831`) and dates become ISO text | A |
 | `status` | enum | `kept` | `pending` → `kept` / `skipped` | B |
 | `skip_reason` | enum | | `above_header`, `header`, `empty`, `subtotal`, `no_settlement_or_population` | B |
 | `clean_values` | jsonb | see below | Standard field → clean value. Only on `kept` rows | B |
@@ -1817,6 +1819,7 @@ Every check in every chapter writes into this **one table**, so the user has one
 
 | Raised by | `rule` | Example | Type |
 |---|---|---|---|
+| Ch 2 upload | `formula_without_value` | Cell B2 holds a formula but no saved result, so it reads as blank | problem |
 | Ch 5 values | `value_no_code` | "bicycle" has no transport code (old plan) | problem |
 | Ch 6 matching | `boundary_unmatched` | New Settlement isn't in HCM | problem |
 | Ch 7 tree | `duplicate_settlement` | the same village twice in a file | problem |
@@ -2006,7 +2009,8 @@ The other tables hold the plan **as it is now**. `change_log` holds **how it got
 | Command | Who usually | Writes to |
 |---|---|---|
 | `create_microplan` | user | `microplan` (Ch 1) |
-| `receive_files` | user | `uploaded_file`, `file_sheet`, `sheet_row` (Ch 2–3) |
+| `receive_files` | user | `uploaded_file`, `file_sheet`, `sheet_row` (Ch 2–3). One row per file |
+| `change_status` | whoever caused it | `microplan.status` (Ch 1) |
 | `map_column` / `map_value` | agent, then user | `column_mapping`, `value_mapping` (Ch 4–5) |
 | `confirm_mapping` | user | the same, `is_confirmed = true` |
 | `resolve_boundary` | system or user | `boundary_match` (Ch 6) |
@@ -2038,6 +2042,9 @@ The other tables hold the plan **as it is now**. `change_log` holds **how it got
 | 13 | user u_91c2 | set_override | location_value (Site Alpha 1) | transport_mode | motorbike → tricycle | iss_05 | |
 | 14 | system engine | recalculate | location_value (Site Alpha 1) | trips | 13 → 2 | | after seq 13 |
 | 15 | user u_91c2 | decide_issue | issue iss_07 | status | open → rejected | iss_07 | "A market, nobody lives there" |
+
+Every status move is logged too, as its own `change_status` row (e.g. `draft → mapping_review` right after
+seq 2). Those rows are left out of the table above to keep the story short.
 
 This matches what the code's pipeline records today: `receive_files → resolve_boundary → create_plan_from_ingest → recalculate → decide_issue → set_override → … → recalculate`.
 

@@ -2,7 +2,8 @@
 // The story behind every table, with sample rows: database.md (chapter numbers below).
 // Conventions: text ids with a table prefix (mp_..., iss_...); microplan_id on every table except
 // campaign_template; enums are text + CHECK; timestamps are timestamptz; no personal data (D8).
-// Built so far: L0 (campaign_template, microplan, issue, change_log). The rest is the agreed design.
+// Built so far: L0 (campaign_template, microplan, issue, change_log) and L1 (uploaded_file, file_sheet,
+// sheet_row). The rest is the agreed design.
 
 Project microplanner {
   database_type: 'PostgreSQL'
@@ -45,15 +46,19 @@ Table uploaded_file {
   id text [pk]
   microplan_id text [not null, ref: > microplan.id]
   original_name text [not null]
-  file_type text [not null, note: 'csv | xlsx']
+  file_type text [note: 'csv | xlsx; empty for any other type (failed)']
   size_bytes int [not null]
   sha256 text [not null, note: 'same bytes uploaded twice -> warn']
-  storage_path text [not null]
+  storage_path text [note: 'empty when failed: those bytes are not kept']
   status text [not null, note: 'received | opened | failed']
   error_message text [note: 'only when failed']
   replaces_file_id text [ref: > uploaded_file.id, note: 'a corrected version of an earlier file']
   uploaded_by text [not null]
-  created_at timestamptz [not null, default: `now()`]
+  created_at timestamptz [not null, default: `clock_timestamp()`]
+  indexes {
+    (microplan_id, sha256)
+    replaces_file_id [unique, note: 'only where status = opened']
+  }
 }
 
 Table file_sheet {
