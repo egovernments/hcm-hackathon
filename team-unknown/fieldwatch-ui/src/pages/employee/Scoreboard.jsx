@@ -200,7 +200,7 @@ export default function Scoreboard() {
       <Card aria-labelledby="area-h">
         <div className="fw-card-head">
           <h2 id="area-h" className="fw-section-title">{me.level > 1 ? "District summary" : "Your areas"}</h2>
-          <span className="fw-small fw-muted">Coverage gaps are open “part of the area may not have been reached” flags.</span>
+          <span className="fw-small fw-muted">Coverage gaps are open “families in this area may have been missed” flags.</span>
         </div>
         <ByArea rows={data.byArea || []} />
       </Card>

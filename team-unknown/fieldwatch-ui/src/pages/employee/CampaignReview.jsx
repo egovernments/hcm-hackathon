@@ -234,8 +234,8 @@ function NextRound({ rows, nameOf, asOf }) {
     <Card aria-labelledby="cr-next-h">
       <Head id="cr-next-h" title="Areas to follow up next round" onCsv={list.length ? csv : null} />
       <p className="fw-small fw-muted">
-        Most confirmed problems first, then flags still open, coverage gaps and escalations. Coverage gaps are open “part of the area may
-        not have been reached” flags, so they are also counted as still open.
+        Most confirmed problems first, then flags still open, coverage gaps and escalations. Coverage gaps are open “families in this
+        area may have been missed” flags, so they are also counted as still open.
       </p>
       {list.length === 0 ? (
         <p className="fw-muted fw-small">No area has anything to follow up.</p>

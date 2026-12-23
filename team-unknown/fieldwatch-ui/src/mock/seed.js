@@ -173,7 +173,7 @@ export const RULES = [
     version: 1,
     signal: "open_shipments",
     params: {},
-    when: [gte("days_open", 3)],
+    when: [{ ...gte("days_open", 3), subject: "WORKER" }, { ...gte("days_open", 7), subject: "AREA" }],
     explanation: "Stock was sent {measured} days ago and nobody confirmed that it arrived. The limit is {threshold} days.",
     innocentReason: "It arrived, but nobody confirmed it in the app.",
     nearMisses: [2.5, 2, 1.5],
@@ -214,6 +214,33 @@ export const RULES = [
     innocentReason: "The earlier record may not have been on this worker's phone yet, or the other worker's record may be the wrong one.",
     nearMisses: [],
   }),
+  rule("R-SPOT-01", {
+    version: 2,
+    signal: "worker_spots",
+    params: {},
+    when: [gt("homes_at_spot", 20), gt("spot_share_pct", 50)],
+    explanation: "{measured} homes were recorded at one spot, more than half of this worker's day. The limit is {threshold}.",
+    innocentReason: "The medicine may have been given at a fixed point such as a school, or families came together there.",
+    nearMisses: [19, 17, 15],
+  }),
+  rule("R-AGE-01", {
+    version: 2,
+    signal: "age_changes",
+    params: { minutes_before: 10, tolerance_months: 1 },
+    when: [gt("children_changed", 4)],
+    explanation: "This worker changed the age of {measured} children up to {minutes_before} minutes before giving them the medicine. The limit is {threshold}.",
+    innocentReason: "The ages may have been wrong in an earlier round, and the worker corrected them.",
+    nearMisses: [4, 3, 2],
+  }),
+  rule("R-COUNT-01", {
+    version: 2,
+    signal: "store_counts",
+    params: {},
+    when: [gt("difference_packs", 10), gt("difference_pct", 5)],
+    explanation: "The count in this warehouse differs by {measured} packs from the records. Up to {threshold} packs are allowed.",
+    innocentReason: "A delivery or a return may not be recorded yet, or boxes were counted instead of packs.",
+    nearMisses: [9, 6, 4],
+  }),
 ];
 
 /**
@@ -245,6 +272,13 @@ export const SIGNALS = [
     metrics: [metric("uncovered_pct", "%", 1, 100)],
   },
   { code: "child_results", subject: "WORKER", params: [], metrics: [metric("repeats", "repeats", 0, 50)] },
+  { code: "worker_spots", subject: "WORKER", params: [], metrics: [metric("homes_at_spot", "homes", 1, 1000), metric("spot_share_pct", "%", 0, 100)] },
+  {
+    code: "age_changes", subject: "WORKER",
+    params: [int("minutes_before", 1, 120, 10), int("tolerance_months", 0, 12, 1)],
+    metrics: [metric("children_changed", "children", 0, 500)],
+  },
+  { code: "store_counts", subject: "AREA", params: [], metrics: [metric("difference_packs", "packs", 0, 100000), metric("difference_pct", "%", 0, 100)] },
 ];
 
 export const RULE_BY_ID = Object.fromEntries(RULES.map((r) => [r.id, r]));

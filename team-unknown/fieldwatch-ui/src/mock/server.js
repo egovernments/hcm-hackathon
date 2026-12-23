@@ -530,6 +530,15 @@ function evidence(f) {
       const visited = Math.round(expected * (1 - m / 100));
       return { children_target: target, children_expected: expected, children_visited: visited, round_day: roundDay, uncovered_pct: m };
     }
+    case "one_spot":
+      return {
+        homes_at_the_spot: m, homes_that_day: m + (h % 8), deliveries_at_the_spot: m * 2, first_at: iso(f.eventAt - m * 2 * MIN), last_at: iso(f.eventAt),
+        usual_share_in_block_pct: 22, minutes_between_homes: 2, homes_same_worker_registered_there: 0,
+      };
+    case "age_change":
+      return { changed_to_younger: m - 1, changed_to_older: 1, usual_seconds_from_change_to_dose: 40 + (h % 30), deliveries_today: 40 + (h % 20), first_at: iso(f.eventAt - 2 * HOUR) };
+    case "store_count":
+      return { packs_in_the_records: 240, packs_counted: 240 - m, fewer_than_recorded: true, records_below_zero: false, counts_that_day: 1 };
     case "duplicate_beneficiary":
       return { same_dose_again: m, repeats_of_own_record: m, repeats_of_another_worker: 0, possible_double_registrations: 0, beneficiaries_affected: m };
     default:

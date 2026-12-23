@@ -118,24 +118,30 @@ export const CHECKS = {
   late_sync: "Late sync",
   coverage_gap: "Coverage gap",
   duplicate_beneficiary: "Duplicate beneficiary",
+  one_spot: "Recorded at one spot",
+  age_change: "Age changed before the dose",
+  store_count: "Store count differs",
 };
 
 /**
- * The nine rules as the engine's rules.yaml names them (team branch `unknown`,
+ * The twelve rules as the engine's rules.yaml names them (team branch `unknown`,
  * 23 Dec 2026), with its `enabled`. Screens use this while /rule/v1/_search
  * is not built (filter options, a flag's check and unit, the rules table),
  * and the mock builds its rules from it.
  */
 export const RULE_INFO = {
-  "R-RATE-01": { check: "delivery_rate", title: "Unusually many deliveries in a short time", severity: "high", unit: "deliveries in 10 min", enabled: true },
-  "R-AREA-01": { check: "outside_area", title: "Deliveries far from the assigned area", severity: "high", unit: "% of deliveries far from the area centre", enabled: false },
-  "R-LOAD-01": { check: "load_mismatch", title: "More stock given out than received", severity: "high", unit: "% more given out or returned than received", enabled: true },
-  "R-LOAD-02": { check: "load_mismatch", title: "Stock not given out or returned after the round", severity: "medium", unit: "% of received stock neither given out nor returned", enabled: true },
+  "R-RATE-01": { check: "delivery_rate", title: "Visits recorded faster than a person can make them", severity: "high", unit: "deliveries in 10 min", enabled: true },
+  "R-AREA-01": { check: "outside_area", title: "Most visits were far outside the worker's area", severity: "high", unit: "% of deliveries far from the area centre", enabled: false },
+  "R-LOAD-01": { check: "load_mismatch", title: "Worker gave out more than they received", severity: "high", unit: "% more given out or returned than received", enabled: true },
+  "R-LOAD-02": { check: "load_mismatch", title: "Leftover stock never came back", severity: "medium", unit: "% of received stock neither given out nor returned", enabled: true },
   "R-LOAD-03": { check: "unconfirmed_shipment", title: "Medicine sent, but nobody confirmed it arrived", severity: "medium", unit: "days since the stock was sent", enabled: true },
-  "R-HOURS-01": { check: "outside_hours", title: "Deliveries at unusual hours", severity: "medium", unit: "deliveries outside 05:00 to 22:00", enabled: true },
-  "R-SYNC-01": { check: "late_sync", title: "Records reached the server late, or not at all", severity: "medium", unit: "hours the records were off the server", enabled: true },
-  "R-SKIP-01": { check: "coverage_gap", title: "Part of the area may not have been reached", severity: "medium", unit: "% of the expected visits with no record", enabled: true },
+  "R-HOURS-01": { check: "outside_hours", title: "Home visits recorded at night", severity: "medium", unit: "deliveries outside 05:00 to 22:00", enabled: true },
+  "R-SYNC-01": { check: "late_sync", title: "Worker's records missing for a day or more", severity: "medium", unit: "hours the records were off the server", enabled: true },
+  "R-SKIP-01": { check: "coverage_gap", title: "Families in this area may have been missed", severity: "medium", unit: "% of the expected visits with no record", enabled: true },
   "R-DUP-01": { check: "duplicate_beneficiary", title: "Child given the medicine twice in the same round", severity: "low", unit: "repeats in one day", enabled: true },
+  "R-SPOT-01": { check: "one_spot", title: "Many homes recorded without moving", severity: "medium", unit: "homes recorded at one spot", enabled: true },
+  "R-AGE-01": { check: "age_change", title: "Ages changed just before the medicine was given", severity: "high", unit: "children whose age was changed", enabled: true },
+  "R-COUNT-01": { check: "store_count", title: "Stock on the shelf does not match the records", severity: "medium", unit: "packs between the count and the records", enabled: true },
 };
 /** Filter options when the rules list is not available. */
 export const RULE_OPTIONS = Object.entries(RULE_INFO).map(([ruleId, r]) => ({ ruleId, title: r.title }));
@@ -186,6 +192,8 @@ export const PARAM_LABELS = {
   round_days: { label: "Days in a round", unit: "days" },
   household_round_days: { label: "Days in a household round", unit: "days" },
   max_repeats: { label: "Repeats allowed in a day", unit: "repeats" },
+  minutes_before: { label: "Longest time from the change to the dose", unit: "minutes" },
+  tolerance_months: { label: "Months an age may differ from an earlier round", unit: "months" },
 };
 
 /** Names for what a rule's conditions measure (a signal's metrics). */
@@ -199,6 +207,14 @@ export const METRIC_LABELS = {
   hours_without_sync: "Hours without a sync",
   uncovered_pct: "Share with no recorded visit",
   repeats: "Repeats in one day",
+  share_outside_pct: "Share of deliveries far from the area",
+  homes_at_spot: "Homes recorded at one spot",
+  spot_share_pct: "Share of the day's homes at that spot",
+  children_changed: "Children whose age was changed",
+  given_over_received_packs: "Packs given out above what was received",
+  not_returned_packs: "Packs neither given out nor returned",
+  difference_packs: "Packs between the count and the records",
+  difference_pct: "Share of the packs in the records",
 };
 
 /** "over" or "at least", for a condition's op. */
@@ -312,6 +328,22 @@ export const EVIDENCE_LABELS = {
   other_worker_codes: "Codes of those workers",
   possible_double_registrations: "Possible double registrations",
   beneficiaries_affected: "Beneficiaries affected",
+  first_at: "First one",
+  last_at: "Last one",
+  homes_at_the_spot: "Homes at the spot",
+  homes_that_day: "Homes that day",
+  deliveries_at_the_spot: "Deliveries at the spot",
+  usual_share_in_block_pct: "Usual share at one spot in the block",
+  minutes_between_homes: "Minutes between homes",
+  homes_same_worker_registered_there: "Homes the same worker registered there",
+  changed_to_younger: "Changed to a younger age",
+  changed_to_older: "Changed to an older age",
+  usual_seconds_from_change_to_dose: "Usual seconds from the change to the dose",
+  packs_in_the_records: "Packs in the records",
+  packs_counted: "Packs counted",
+  fewer_than_recorded: "Fewer than the records say",
+  records_below_zero: "Records are below zero",
+  counts_that_day: "Counts in the area that day",
 };
 
 /** Why the AI agent suggests to look at a flag first or later. The engine has checked that each reason is true. */

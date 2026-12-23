@@ -157,10 +157,16 @@ export const paramText = (params, tunable) =>
 /** A code in words: "deliveries_in_window" to "Deliveries in window". */
 const words = (code) => String(code).replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 
+/** Two conditions of a rule may measure the same, one for workers and one for areas, each with its own limit. */
+export const sameCondition = (a, b) => a.metric === b.metric && (a.subject ?? null) === (b.subject ?? null);
+const SUBJECTS = { days_open: { WORKER: " to or from a worker", AREA: " between two stores" } };
+/** Who a condition is for, to follow its words; empty when it is for all. */
+export const subjectText = (c) => (c.subject ? SUBJECTS[c.metric]?.[c.subject] ?? { WORKER: " for a worker", AREA: " for an area" }[c.subject] ?? "" : "");
+
 /** "Deliveries in the window over 20" or "Share with no recorded visit over 20%" for one rule condition. */
 export function conditionText(c, unit = "") {
   const limit = unit === "%" ? `${c.limit}%` : unit ? `${c.limit} ${c.limit === 1 ? singular(unit) : unit}` : String(c.limit);
-  return `${METRIC_LABELS[c.metric] || words(c.metric)} ${OPS[c.op] || c.op} ${limit}`;
+  return `${METRIC_LABELS[c.metric] || words(c.metric)}${subjectText(c)} ${OPS[c.op] || c.op} ${limit}`;
 }
 
 // What a condition measures, to follow "More than 20" or "At least 3%".
@@ -175,6 +181,13 @@ const PHRASES = {
   hours_without_sync: () => "hours without a sync",
   uncovered_pct: () => "of expected visits missing",
   repeats: () => "repeats in one day",
+  share_outside_pct: () => "of deliveries far from the area centre",
+  homes_at_spot: () => "homes recorded at one spot",
+  spot_share_pct: () => "of the worker's homes that day at that spot",
+  children_changed: (p) => `children whose age was changed up to ${p.minutes_before} minutes before the medicine`,
+  not_returned_packs: () => "packs",
+  difference_packs: () => "packs between the count and the records",
+  difference_pct: () => "of the packs in the records",
 };
 
 /**
@@ -187,9 +200,11 @@ export function ruleSentence(rule, unitOf = () => "") {
     const phrase = PHRASES[c.metric]?.(rule.params || {});
     if (!phrase || !["GT", "GTE"].includes(c.op) || phrase.includes("undefined")) return conditionText(c, unitOf(c.metric));
     if (c.op === "GT" && c.limit === 0) return `Any ${phrase}`;
-    return `${c.op === "GT" ? "More than" : "At least"} ${c.limit}${c.metric.endsWith("_pct") ? "%" : ""} ${phrase}`;
+    return `${c.op === "GT" ? "More than" : "At least"} ${c.limit}${c.metric.endsWith("_pct") ? "%" : ""} ${phrase}${subjectText(c)}`;
   });
-  return `${parts.map((t, i) => (i ? t[0].toLowerCase() + t.slice(1) : t)).join(", and ")}.`;
+  // Conditions for different subjects never meet, so either one flags.
+  const joint = rule.when.length > 1 && rule.when.every((c) => c.subject) ? ", or " : ", and ";
+  return `${parts.map((t, i) => (i ? t[0].toLowerCase() + t.slice(1) : t)).join(joint)}.`;
 }
 
 /** "AB" for "Aisha Bello". */
@@ -209,14 +224,14 @@ export function ruleChanges(draft, current, unitOf = () => "") {
   const was = current.when || [];
   const now = draft.when || [];
   for (const c of now) {
-    const before = was.find((b) => b.metric === c.metric);
+    const before = was.find((b) => sameCondition(b, c));
     const after = conditionText(c, unitOf(c.metric));
     if (!before) out.push(`New condition: ${after}`);
     else if (before.limit !== c.limit || before.op !== c.op) {
       out.push(`${conditionText(before, unitOf(c.metric))} → ${after.slice(after.indexOf(OPS[c.op] || c.op))}`);
     }
   }
-  for (const b of was) if (!now.some((c) => c.metric === b.metric)) out.push(`No longer checked: ${conditionText(b, unitOf(b.metric))}`);
+  for (const b of was) if (!now.some((c) => sameCondition(b, c))) out.push(`No longer checked: ${conditionText(b, unitOf(b.metric))}`);
   const before = Object.fromEntries(paramList(current.params).map((p) => [p.key, p]));
   for (const p of paramList(draft.params)) {
     const b = before[p.key];
