@@ -20,19 +20,29 @@ function Kpi({ label, value, sub }) {
 
 const minutes = (m) => (m == null ? "–" : formatDuration(m));
 
+// The engine's dismissal_rate is dismissed / (confirmed + dismissed): flags not
+// yet confirmed or dismissed are left out, so say the same count here.
+const decided = (x) => (x.confirmed ?? 0) + (x.dismissed ?? 0);
+
+function rateSub(c) {
+  const n = decided(c);
+  if (!n) return "No flag is confirmed or dismissed yet.";
+  return `${c.dismissed} of ${plural(n, "confirmed or dismissed flag")} ${c.dismissed === 1 ? "was a false alarm" : "were false alarms"}. Falls after tuning.`;
+}
+
 function ByRule({ rows }) {
   const used = rows.filter((r) => r.flags > 0);
   if (!used.length) return <p className="fw-muted fw-small">No flags yet.</p>;
   return (
     <div role="list" aria-label="Dismissal rate per rule">
       {used.map((r) => (
-        <div key={r.rule_id} className="fw-hbar" role="listitem" title={`${r.title}: ${r.dismissed} of ${r.flags} dismissed`}>
+        <div key={r.rule_id} className="fw-hbar" role="listitem" title={`${r.title}: ${r.dismissed} of ${plural(decided(r), "confirmed or dismissed flag")} dismissed`}>
           <span>{r.title}</span>
           <span className="track" aria-hidden="true">
             <span style={{ width: `${(r.dismissal_rate || 0) * 100}%` }} />
           </span>
           <span className="fw-num fw-small">
-            {formatPct(r.dismissal_rate, 0)} <span className="fw-muted">({r.dismissed}/{r.flags})</span>
+            {formatPct(r.dismissal_rate, 0)} {decided(r) > 0 && <span className="fw-muted">({r.dismissed}/{decided(r)})</span>}
           </span>
         </div>
       ))}
@@ -118,7 +128,7 @@ export default function Scoreboard() {
         <Kpi label="Median time from event to flag" value={minutes(c.median_event_to_flag_min)} sub={`Over ${plural(c.flags_raised, "flag")}. Lower is better.`} />
         <Kpi label="Median time from flag to review" value={minutes(c.median_flag_to_review_min)} sub="Until a supervisor starts review. Lower is better." />
         <Kpi label="Median time from flag to close" value={minutes(c.median_flag_to_close_min)} sub={`Over ${plural(c.closed, "closed flag")}. Lower is better.`} />
-        <Kpi label="Dismissal rate" value={formatPct(c.dismissal_rate)} sub={`${c.dismissed} of ${plural(c.flags_raised, "flag")} ${c.dismissed === 1 ? "was a false alarm" : "were false alarms"}. Falls after tuning.`} />
+        <Kpi label="Dismissal rate" value={formatPct(c.dismissal_rate)} sub={rateSub(c)} />
         <Kpi label="Escalated" value={c.escalated ?? "–"} sub="Flags that went up a level because nobody acted in time." />
       </div>
       <Notice tone="info">

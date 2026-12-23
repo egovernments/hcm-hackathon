@@ -32,6 +32,7 @@ const WAIT = { high: 30 * MIN, medium: 4 * HOUR, low: null };
 const MAX_LEVEL = { high: 3, medium: 2, low: 1 };
 const SEVERITY_RANK = { high: 0, medium: 1, low: 2 };
 const FINAL = new Set(["CLOSED", "DISMISSED"]);
+const CONFIRMED = new Set(["VALIDATED", "ACTION", "CLOSED"]);
 const STATUSES = ["NEW", "IN_REVIEW", "VALIDATED", "ACTION", "CLOSED", "DISMISSED"];
 const REASONS = ["BULK_ENTRY", "GPS_ERROR", "APPROVED_HOURS", "SHARED_DEVICE", "AREA_CHANGED", "THRESHOLD_TOO_STRICT", "OTHER"];
 const THRESHOLD_REASONS = new Set(["THRESHOLD_TOO_STRICT", "BULK_ENTRY", "GPS_ERROR"]);
@@ -80,6 +81,14 @@ const median = (values) => {
   return +(s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2).toFixed(1);
 };
 const ratio = (a, b) => (b ? +(a / b).toFixed(3) : null);
+// As in the engine: dismissal_rate is dismissed / (confirmed + dismissed).
+// Flags not yet confirmed or dismissed are left out, so the rate is null
+// until one is decided. A confirmed flag that is not closed is also open.
+function decided(flags) {
+  const confirmed = flags.filter((f) => CONFIRMED.has(f.status)).length;
+  const dismissed = flags.filter((f) => f.status === "DISMISSED").length;
+  return { confirmed, dismissed, dismissal_rate: ratio(dismissed, confirmed + dismissed) };
+}
 const blank = (v) => v === undefined || v === null || (typeof v === "string" && v.trim() === "");
 
 // ------------------------------------------------------------------ state
@@ -646,8 +655,7 @@ function ruleStats(user, rule) {
     flags: flags.length,
     open: flags.filter((f) => !FINAL.has(f.status)).length,
     closed: flags.filter((f) => f.status === "CLOSED").length,
-    dismissed: dismissed.length,
-    dismissal_rate: ratio(dismissed.length, flags.length),
+    ...decided(flags),
     dismiss_reasons: reasons,
   };
 }
@@ -798,18 +806,16 @@ function draftRule(user, text) {
 // no recall or precision; SMEs review a sample of flags instead.
 function metricsBlock(flags) {
   const closed = flags.filter((f) => f.status === "CLOSED");
-  const dismissed = flags.filter((f) => f.status === "DISMISSED");
   const reviewed = flags.filter((f) => f.reviewed_at);
   return {
     flags_raised: flags.length,
     open: flags.filter((f) => !FINAL.has(f.status)).length,
     closed: closed.length,
-    dismissed: dismissed.length,
+    ...decided(flags),
     escalated: flags.filter((f) => f.level > 1).length,
     median_event_to_flag_min: median(flags.map((f) => (f.detected_at - f.event_at) / MIN)),
     median_flag_to_review_min: median(reviewed.map((f) => (f.reviewed_at - f.detected_at) / MIN)),
     median_flag_to_close_min: median(closed.map((f) => (f.closed_at - f.detected_at) / MIN)),
-    dismissal_rate: ratio(dismissed.length, flags.length),
   };
 }
 
@@ -818,10 +824,8 @@ function metrics(user) {
   const byRule = [...db.rules.values()].map((rule) => {
     const mine = flags.filter((f) => f.rule_id === rule.rule_id);
     const closed = mine.filter((f) => f.status === "CLOSED");
-    const dismissed = mine.filter((f) => f.status === "DISMISSED");
     return {
-      rule_id: rule.rule_id, title: rule.title, flags: mine.length, closed: closed.length, dismissed: dismissed.length,
-      dismissal_rate: ratio(dismissed.length, mine.length),
+      rule_id: rule.rule_id, title: rule.title, flags: mine.length, closed: closed.length, ...decided(mine),
       median_flag_to_close_min: median(closed.map((f) => (f.closed_at - f.detected_at) / MIN)),
     };
   });
@@ -829,11 +833,9 @@ function metrics(user) {
     const here = flags.filter((f) => f.area_path === a.area_path);
     const open = here.filter((f) => !FINAL.has(f.status));
     const closed = here.filter((f) => f.status === "CLOSED");
-    const dismissed = here.filter((f) => f.status === "DISMISSED");
     return {
       area_path: a.area_path, name: a.name, supervisor_label: supervisorOf(a.area_path)?.display_name || "Unassigned",
-      open: open.length, closed: closed.length, dismissed: dismissed.length, escalated: open.filter((f) => f.level > 1).length,
-      dismissal_rate: ratio(dismissed.length, here.length),
+      open: open.length, closed: closed.length, ...decided(here), escalated: open.filter((f) => f.level > 1).length,
       coverage_gaps: open.filter((f) => ruleOf(f).check === "coverage_gap").length,
       median_flag_to_close_min: median(closed.map((f) => (f.closed_at - f.detected_at) / MIN)),
     };
