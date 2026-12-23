@@ -26,11 +26,39 @@ export const LIMITS = {
   latest_start: { type: "time" },
 };
 
+// What the engine knows about each check: the numbers a condition may use and the {placeholders} a text may use. The same as RULES in
+// recommendation-engine/engine/ruleset.py (a test compares them).
+export const FACTS = {
+  TEAMS_NOT_SYNCED: ["waiting", "teams", "synced_pct"],
+  COVERAGE_BELOW_PLAN: ["given", "target", "plan", "short", "end_short", "team_days", "per_team", "unreached", "unreached_n", "unreached_pct", "missed", "late_teams", "spare", "spare_team"],
+  NO_DELIVERIES: ["given", "expected", "missing", "facility_given", "spare", "spare_team"],
+  MISSED_CHILDREN: ["missed", "registered", "pct"],
+  REFUSALS_TODAY: ["refused", "visits", "pct"],
+  REFUSALS_TO_DATE: ["refused", "visits", "pct"],
+  REPEAT_DELIVERIES: ["repeats", "children", "pct"],
+  MANY_ENTRIES_PER_MINUTE: ["minutes", "most", "visits", "burst_records"],
+  OUTSIDE_ASSIGNED_AREA: ["outside", "visits", "pct"],
+  LATE_FIRST_DELIVERY: ["first", "limit", "visits"],
+  LATE_SYNC: ["hours", "records"],
+  STOCK_RECON_GAP: ["gap", "counted", "expected", "product"],
+  STOCK_WASTAGE: ["lost", "moved", "pct", "product"],
+};
+export const COMMON_FACTS = ["day", "days_left", "days_in_a_row", "coverage", "forecast"];
+export const TEXT_FACTS = ["n", "total", "places", "who", "today"];
+
 // A limit this screen does not know is not shown and stays as it is.
 export const limitsOf = (rule) => Object.keys(rule.params).filter((name) => LIMITS[name]);
 
 // The standard action, then the ones used when a cause is known.
 export const plansOf = (rule) => [{ id: "standard", plan: rule }, ...(rule.plansByCause || []).map((plan) => ({ id: plan.id, plan }))];
+
+// "At least {min_count} refusals[, and at least {min_rate}% of the visits]" with the values filled in. A part in [ ] is left out when its value
+// is 0, because it then says nothing. A value that is being typed is shown as a dash.
+export const sentenceOf = (text, values) => {
+  const fill = (part) => part.replace(/\{(\w+)\}/g, (_, name) => (String(values[name] ?? "").trim() === "" ? "\u2013" : values[name]));
+  const isZero = (part) => [...part.matchAll(/\{(\w+)\}/g)].some(([, name]) => String(values[name]).trim() !== "" && Number(values[name]) === 0);
+  return fill(text.replace(/\[([^\]]*)\]/g, (_, part) => (isZero(part) ? "" : part)));
+};
 
 const round = (number) => Number(number.toFixed(6));
 const shown = (name, value) => (LIMITS[name].scale ? String(round(value * LIMITS[name].scale)) : value);
