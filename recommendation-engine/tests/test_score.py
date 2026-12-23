@@ -64,15 +64,15 @@ def test_feedback_changes_the_plan_but_never_the_severity_or_priority():
     d, other = data(given=200, history=OLD), "IN_X_1_2_2"
     row = lambda *f, **k: (lambda r: (r["severity"], r["priority"], name(r)))(coverage(d, fb=fb(*f), **k))
     plan = full("not-reached")
-    assert row() == ("high", 100, "not-reached")
-    assert row(decided("REJECTED", plan=plan)) == ("high", 100, "not-reached-and-more-time")                        # said by this facility: offer another plan
-    assert row(decided("REJECTED", facility="IN_Y_9_1_1", plan=plan)) == ("high", 100, "not-reached")                      # one voice from another LGA
-    assert row(decided("REJECTED", 9, facility=other, plan=plan)) == ("high", 100, "not-reached-and-more-time")      # said by many others
-    assert row(decided("ACCEPTED", plan=plan), decided("REJECTED", plan=plan)) == ("high", 100, "not-reached")       # the newest answer comes first
-    assert row(decided("SUGGESTED", plan=plan, code=None), decided("REJECTED", plan=plan, code="NO_RESOURCES")) == ("high", 100, "not-reached-and-more-time")      # a suggestion does not take the rejection back
-    assert row(decided("REJECTED", plan=plan, code="NO_RESOURCES")) == ("high", 100, "not-reached-and-more-time")
-    assert row(decided("REJECTED", plan=plan, code="NO_RESOURCES", day="2026-02-12")) == ("high", 100, "not-reached")       # two days ago: try again
-    assert row(decided("REJECTED", plan=plan, code="ALREADY_DONE")) == ("high", 100, "not-reached")
+    assert row() == ("high", 60, "not-reached")
+    assert row(decided("REJECTED", plan=plan)) == ("high", 60, "not-reached-and-more-time")                        # said by this facility: offer another plan
+    assert row(decided("REJECTED", facility="IN_Y_9_1_1", plan=plan)) == ("high", 60, "not-reached")                      # one voice from another LGA
+    assert row(decided("REJECTED", 9, facility=other, plan=plan)) == ("high", 60, "not-reached-and-more-time")      # said by many others
+    assert row(decided("ACCEPTED", plan=plan), decided("REJECTED", plan=plan)) == ("high", 60, "not-reached")       # the newest answer comes first
+    assert row(decided("SUGGESTED", plan=plan, code=None), decided("REJECTED", plan=plan, code="NO_RESOURCES")) == ("high", 60, "not-reached-and-more-time")      # a suggestion does not take the rejection back
+    assert row(decided("REJECTED", plan=plan, code="NO_RESOURCES")) == ("high", 60, "not-reached-and-more-time")
+    assert row(decided("REJECTED", plan=plan, code="NO_RESOURCES", day="2026-02-12")) == ("high", 60, "not-reached")       # two days ago: try again
+    assert row(decided("REJECTED", plan=plan, code="ALREADY_DONE")) == ("high", 60, "not-reached")
 
 
 def test_a_problem_stays_when_its_only_plan_is_rejected():
@@ -107,7 +107,7 @@ def test_ai_gets_the_facts_of_the_plan_it_is_shown_and_feedback_on_its_own_sugge
     r, F = rows(data(given=200, history=OLD), fb=f)
     sheet = evaluate.fact_sheet(FAC, r, F, DAY, f)
     i = next(x for x in sheet["issues"] if x["rule"] == "COVERAGE_BELOW_PLAN")
-    assert i["suitability"] == 0.8 and i["priority"] == 100 and len(i["other_plans"]) == 2 and "warning" not in i
+    assert i["suitability"] == 0.8 and i["priority"] == 60 and len(i["other_plans"]) == 2 and "warning" not in i
     assert sheet["past_feedback"]["COVERAGE_BELOW_PLAN"]["reasons"] == {"UNSUITABLE_ACTION": 8}
     assert sheet["past_feedback"]["AI_SUGGESTION"]["examples"][0]["reason"] == "They have no phone"
 

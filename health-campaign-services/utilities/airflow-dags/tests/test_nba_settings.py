@@ -30,8 +30,15 @@ def test_an_empty_value_does_not_blank_the_environment():
     assert env == {"MDMS_SCHEMA_CODE": "a"}
 
 
-@pytest.mark.parametrize("name", ["CLICKHOUSE_PASSWORD", "INSIGHTS_DB_PASSWORD", "INSIGHTS_DATABASE_URL", "MDMS_SCHEMA"])
-def test_secrets_and_unknown_names_are_refused_without_showing_the_value(name):
+def test_the_variable_can_hold_the_passwords_and_only_their_names_are_returned():
+    env = {"CLICKHOUSE_PASSWORD": "old"}
+    names = apply({"CLICKHOUSE_PASSWORD": "synthetic-a", "INSIGHTS_DB_PASSWORD": "synthetic-b"}, env)
+    assert names == ["CLICKHOUSE_PASSWORD", "INSIGHTS_DB_PASSWORD"]
+    assert env == {"CLICKHOUSE_PASSWORD": "synthetic-a", "INSIGHTS_DB_PASSWORD": "synthetic-b"}
+
+
+@pytest.mark.parametrize("name", ["INSIGHTS_DATABASE_URL", "MDMS_SCHEMA"])
+def test_unknown_names_are_refused_without_showing_the_value(name):
     env = {}
     with pytest.raises(ValueError, match=name) as error:
         apply({name: "do-not-print"}, env)

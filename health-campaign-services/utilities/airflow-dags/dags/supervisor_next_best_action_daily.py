@@ -4,6 +4,8 @@
 
 - Engine: health-campaign-services/insights-engine, used as it is (python package `engine`).
   Rules: MDMS schema MDMS_SCHEMA_CODE (default HCM-INSIGHTS.Ruleset), one record per campaign, else the DEFAULT record.
+  In HCM.NBA_RULES, shared with recommendation-engine, only the records INSIGHTS.<campaign number> and INSIGHTS.DEFAULT.
+  The rules of every campaign are read from the tenant MDMS_TENANT_ID; when it is not set, from the campaign's own tenant.
   sqlgen.py turns each rule into a ClickHouse query.
 - Results: the nba tables of recommendation-engine (recommendation, facility_day, signal, run), which the app service and
   Superset read. run_engine inserts them straight into Postgres in one transaction (supervisor_next_best_action/db_store.py),
@@ -18,11 +20,11 @@
 - A rule with a mistake fails alone (run ends PARTIAL); the run fails only when no rule could run.
 - Manual run: trigger with conf {"campaign_number": "CMP-...", "day": "2026-12-22"}: no meeting-time window.
 
-Settings (env, see supervisor_next_best_action/.env.example; all but the passwords can also be set in the Airflow Variable
+Settings (env, see supervisor_next_best_action/.env.example; all of them, passwords too, can also be set in the Airflow Variable
 supervisor_nba_config, one JSON object that wins over env, see supervisor_next_best_action/settings.py): MDMS_SEARCH_URL, CLICKHOUSE_URL, CLICKHOUSE_USER,
 CLICKHOUSE_PASSWORD, CLICKHOUSE_DATABASE; Postgres (reads and inserts, schema nba; the app service's database):
 INSIGHTS_DB_HOST, INSIGHTS_DB_PORT, INSIGHTS_DB_NAME, INSIGHTS_DB_USER, INSIGHTS_DB_PASSWORD, or one INSIGHTS_DATABASE_URL;
-optional MDMS_SCHEMA_CODE, NBA_DEFAULT_TIMEZONE. The tables come from recommendation-engine/engine/postgres_tables.sql, applied before the first run.
+optional MDMS_SCHEMA_CODE, MDMS_TENANT_ID, NBA_DEFAULT_TIMEZONE. The tables come from recommendation-engine/engine/postgres_tables.sql, applied before the first run.
 The engine folder is deployed at /opt/airflow/insights-engine.
 Pool ch_analytics (made once): the team may run 4 ClickHouse queries at a time; the engine runs one at a time.
 """
@@ -177,9 +179,9 @@ def supervisor_next_best_action_daily():
         try:
             store = DbStore(run_id, reads, campaign.data["campaignType"], _database())
             status = run(campaign, lambda: ruleset.from_mdms(campaign.tenant, campaign.number), retrying(clickhouse.query), store)
+            saved = store.save()        # a failed run is saved too: its rule rows say why. It still needs the reads.
         finally:
             reads.close()
-        saved = store.save()            # a failed run is saved too: its rule rows say why, for the readiness log
         if status == "FAILED":
             raise AirflowFailException(f"{campaign.number} {c['day']}: every rule failed; see nba.run")
         print(f"run {run_id}: {status}, {saved['cards']} cards from {saved['checks']} checks saved")

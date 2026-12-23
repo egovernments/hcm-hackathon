@@ -59,7 +59,7 @@ def signals(f: dict, rules: dict, day: str) -> tuple[list[dict], dict]:
     def fac(code):
         return F.setdefault(code, {"given_today": 0, "given_total": 0, "visits_today": 0, "refused_today": 0, "not_given_other_today": 0, "night": 0,
                                    "by_day": Counter(), "target": target.get(code, 0), "teams": [], "silent": [], "late_records": 0,
-                                   "missed": 0, "registered": 0, "missed_areas": [], "unreached": [], "idle": [], "repeats": 0, "children_today": 0, "synced": [], "waiting": []})
+                                   "missed": 0, "registered": 0, "missed_areas": [], "unreached": [], "idle": [], "repeats": 0, "children_today": 0, "synced": [], "waiting": [], "not_unusual": set()})
 
     def fire(rid, facility, area="", worker="", **ev):
         if rid in P:
@@ -74,6 +74,21 @@ def signals(f: dict, rules: dict, day: str) -> tuple[list[dict], dict]:
             x = fac(code)
             x["by_day"][r["day"]] += r["given"]; x["given_total"] += r["given"]
             x["repeats"] += r["repeats"]; x["children_today"] += r["children_today"]
+    clock = lambda t: int(t[:2]) * 60 + int(t[3:5])
+    worse = {      # how bad each team is, for the rules where only the unusual teams count
+        "MANY_ENTRIES_PER_MINUTE": lambda w: w["burst_minutes"], "OUTSIDE_ASSIGNED_AREA": lambda w: w["outside"] / w["visits"],
+        "LATE_SYNC": lambda w: w["lag_hours"], "LATE_FIRST_DELIVERY": lambda w: clock(w["first_given"])}
+    enough = {k: P[k]["min_records"] for k in ("LATE_SYNC", "LATE_FIRST_DELIVERY") if k in P}      # few records say nothing about a team
+    seen = [w for w in f["worker_day"] if w["visits"] and fac_of.get(w["project_id"])]
+    above = {k: score.unusual_above([worse[k](w) for w in seen if w["visits"] >= enough.get(k, 1) and (w["given"] or k != "LATE_FIRST_DELIVERY")]) for k in score.UNUSUAL if k in P}
+
+    def fire_unusual(rid, w, code, **ev):
+        """Over the limit, but like most teams of the campaign: not a problem of this team. It is not solved either, see checked()."""
+        if rid in P and worse[rid](w) > above[rid]:
+            fire(rid, code, w["area"], w["worker"], **ev, **({"unusual": True} if above[rid] > float("-inf") else {}))
+        else:
+            F[code]["not_unusual"].add(rid)
+
     today, totals = [], defaultdict(int)
     for r in f["area_day"]:
         code = fac_of.get(r["project_id"])
@@ -164,17 +179,16 @@ def signals(f: dict, rules: dict, day: str) -> tuple[list[dict], dict]:
 
         # --- team rules
         for w in x["teams"]:
-            a = (code, w["area"], w["worker"])
             p = P.get("MANY_ENTRIES_PER_MINUTE")
             if p and w["burst_minutes"] >= p["min_burst_minutes"]:
-                fire("MANY_ENTRIES_PER_MINUTE", *a, minutes=w["burst_minutes"], most=w["max_in_minute"], visits=w["visits"], burst_records=w["burst_records"])
+                fire_unusual("MANY_ENTRIES_PER_MINUTE", w, code, minutes=w["burst_minutes"], most=w["max_in_minute"], visits=w["visits"], burst_records=w["burst_records"])
             if rate(P.get("OUTSIDE_ASSIGNED_AREA"), w["outside"], w["visits"]):
-                fire("OUTSIDE_ASSIGNED_AREA", *a, outside=w["outside"], visits=w["visits"], pct=round(100 * w["outside"] / w["visits"]))
+                fire_unusual("OUTSIDE_ASSIGNED_AREA", w, code, outside=w["outside"], visits=w["visits"], pct=round(100 * w["outside"] / w["visits"]))
             p = P.get("LATE_SYNC")
             if p and w["visits"] >= p["min_records"] and w["lag_hours"] * 3600 > p["max_p50_lag_s"]:
-                fire("LATE_SYNC", *a, hours=w["lag_hours"], records=w["visits"])
+                fire_unusual("LATE_SYNC", w, code, hours=w["lag_hours"], records=w["visits"])
             if start and w["given"] and w["visits"] >= start["min_records"] and w["first_given"] > start["latest_start"]:
-                fire("LATE_FIRST_DELIVERY", *a, first=w["first_given"], limit=start["latest_start"], visits=w["visits"])
+                fire_unusual("LATE_FIRST_DELIVERY", w, code, first=w["first_given"], limit=start["latest_start"], visits=w["visits"])
 
     for code, r in today:
         if rate(P.get("REFUSALS_TODAY"), r["refused"], r["visits"]):
@@ -193,9 +207,10 @@ def signals(f: dict, rules: dict, day: str) -> tuple[list[dict], dict]:
 
 
 def checked(x: dict, run: dict, rules: dict, day: str) -> dict:
-    """rule -> the last day its check covers for this facility. A rule that is switched off, or a facility whose teams have not synced, was not checked: no problem found says nothing."""
+    """rule -> the last day its check covers for this facility. A rule that is switched off, or a facility whose teams have not synced, was not checked: no problem found says nothing.
+    The same for a team that is over the limit but not unusual today: yesterday's problem is not solved then."""
     until = str(date.fromisoformat(day) - timedelta(days=1)) if run["partial"] else day
-    return {r["ruleId"]: until if r["ruleId"] in UP_TO_YESTERDAY else day for r in rules["rules"] if r.get("enabled", True) and x["judged"]}
+    return {r["ruleId"]: until if r["ruleId"] in UP_TO_YESTERDAY else day for r in rules["rules"] if r.get("enabled", True) and x["judged"] and r["ruleId"] not in x["not_unusual"]}
 
 
 def plan_id(plan: dict) -> str:
@@ -225,21 +240,22 @@ def actions(sig: list[dict], F: dict, rules: dict, previous: dict, feedback: Fee
             ev = {**part[0]["evidence"], **({stake: total} if stake else {}), "day": run["judged_day"], "days_left": run["days_left"], "days_in_a_row": streak, "today": "so far" if run["partial"] else "today",
                   "coverage": x["coverage"], "forecast": x["forecast"], "n": n, "total": total, "who": _list(workers, team_label)}
             ev["places"] = _list(part[0]["evidence"].get("places") or areas)
-            severity = next((v["severity"] for v in rule.get("levels", []) if _holds(v["when"], ev)), rule["severity"])
+            importance, at_least = rule["severity"], next((v["severity"] for v in rule.get("levels", []) if _holds(v["when"], ev)), None)
             note, share = " Counted up to yesterday, because today's records are still arriving." if run["partial"] and rid in UP_TO_YESTERDAY else "", seen_in[rid] / everyone
             if rule.get("lowerWhenTargetMet") and x["target"] and x["given_total"] >= x["target"]:
-                severity = "low"
+                importance, at_least = "low", None
             if "lowerWhenCommon" in rule and share > rule["lowerWhenCommon"]:
-                severity, note = "low", note + f" Seen in {round(100 * share)}% of facilities today, so it is not only a local problem."
+                importance, at_least, note = "low", None, note + f" Seen in {round(100 * share)}% of facilities today, so it is not only a local problem."
             fits = [v for v in rule.get("plansByCause", []) if _holds(v["when"], ev)] + [{**rule, "id": "standard"}]
             sizes = [score.size(rid, s["evidence"], rule["params"]) for s in part]
             big = min(sum(sizes) if rid == "NO_DELIVERIES" else max(sizes), 2)          # communities without a visit add up, rates do not
+            priority = max(score.priority(importance, big, streak, S), S["weights"][at_least] if at_least else 0)      # the severity that the campaign's rule sets for this case is the least it gets
             say = lambda text, e: text.format(**{k: _fmt(v) for k, v in e.items()})
             by[code].append({
-                "facility": code, "rule": rid, "severity": severity, "areas": areas, "workers": workers, "places": n, "children": total if stake else 0,
+                "facility": code, "rule": rid, "severity": score.severity(priority, S), "importance": importance, "at_least": at_least, "areas": areas, "workers": workers, "places": n, "children": total if stake else 0,
                 "issue": say(rule.get("groupIssue") or rule["issue"], ev) if n > 1 else say(rule["issue"], ev),
                 "detail": "; ".join(say(rule["detail"], {**ev, **s["evidence"]}).rstrip(".") for s in part[:3]) + (f"; and {n - 3} more" if n > 3 else "") + "." + note,
-                "priority": score.priority(severity, big, streak, S), "size": round(big, 2),
+                "priority": priority, "size": round(big, 2),
                 "fits": [{"id": plan_id(v), "action": say(v["planOfAction"], ev), "effect": v["effect"], "teamHours": v["teamHours"]} for v in fits],
                 "days_in_a_row": streak, "source": "rule", "ai_action": "", "ai_reason": "", "ai_model": "", "prompt_version": "",
                 "evidence": [{k: s[k] for k in ("area", "worker", "days_in_a_row", "evidence")} for s in part]})

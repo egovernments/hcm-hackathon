@@ -28,10 +28,11 @@ Postgres is the only place where our results are kept. The Airflow job `supervis
 The formulas come from the product specification. All numbers are in MDMS (`penalty`, and `effect` and `teamHours` of each plan).
 
 ```
-priority of a problem = weight of its severity x size x days factor                     at most 100
-   weight: critical 100, high 60, medium 30, low 10
+priority of a problem = importance x size x days factor                                 at most 100
+   importance: from the severity of the rule in MDMS: critical 100, high 60, medium 30, low 10
    size:   how many times over the rule's limit, at most 2
    days:   +10% for each more day in a row, at most +30%
+severity of a problem = the highest severity whose number the priority reaches: 100 critical, 60 high, 30 medium, else low
 score of a plan       = priority x effect - 3 x team hours - penalty
    priority: the highest of the same group (coverage, no deliveries and missed children are one group; refusals are one)
    effect:   share of the problem the plan may solve, 0 to 1
@@ -39,6 +40,8 @@ penalty of a plan     = 10 x (1 - suitability) + shown again (0, 2 or 5) + wrong
    suitability: (4 + accepted) / (5 + accepted + unsuitable). Answers of the same facility count fully, the same LGA 2/3, others 1/3
 ```
 
+- So the severity in MDMS is the importance of the rule, and the list shows the severity of the problem. A medium rule that is twice over its limit gives a high problem. When the rule sets a special severity for a case (`levels`), the problem gets at least that one. `nba.recommendation.score_parts` keeps the importance and the size.
+- How a team works (`MANY_ENTRIES_PER_MINUTE`, `OUTSIDE_ASSIGNED_AREA`, `LATE_FIRST_DELIVERY`, `LATE_SYNC`) is a problem only when the team is over the limit **and** unusual: more than 2 standard deviations worse than the average team of the campaign that day. With fewer than 30 teams only the limit counts. The other rules use only the limit: when most facilities are behind the plan, none of them is unusual, and all of them need help.
 - The plan with the best score is used. Problems of one severity are sorted by score. Without feedback every plan has the same suitability (0.8), so the rules decide.
 - Each supervisor answers a version of a rule once, so one supervisor counts once per version. An action that the AI wrote is answered on its own card. Those answers go to the AI only: they do not count in the penalty or for a rule change.
 - Only the reason `UNSUITABLE_ACTION` counts against a plan. `NO_RESOURCES` leaves the plan out for one day, `WRONG_TIME` costs points for one day. The points for "shown again" and "wrong time" are not used for critical problems. The AI sees all reasons.
