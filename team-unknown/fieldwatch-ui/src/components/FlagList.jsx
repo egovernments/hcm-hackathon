@@ -3,7 +3,7 @@ import { SeverityTag, StatusTag, Loader, ErrorState } from "./ui.jsx";
 import { EmptyFlags } from "./EmptyFlags.jsx";
 import { Pager } from "./Pager.jsx";
 import { areaShort, formatDateTime, plural, timerFor } from "../utils/format.js";
-import { BECAUSE, LEVELS, OPEN_STATUSES, RULE_INFO } from "../utils/constants.js";
+import { BECAUSE, LEVELS, OPEN_STATUSES, RULE_INFO, rowLabel } from "../utils/constants.js";
 import "../styles/agent.css";
 
 /** The statuses behind each card above the list. */
@@ -85,9 +85,7 @@ function FlagRow({ item, now, tz }) {
   };
   const timer = timerFor(item, now, tz);
   const m = measureText(item);
-  // "Review" starts the work on a new flag; after that you open it to go on.
-  const canAct = OPEN_STATUSES.includes(item.status) && item.canAct !== false;
-  const label = !canAct ? "View" : item.status === "NEW" ? "Review" : "Open";
+  const label = rowLabel(item.status, item.canAct);
   return (
     <tr className={item.severity === "high" ? "alert" : undefined} onClick={openFlag}>
       <td data-label="Flag">
@@ -116,7 +114,7 @@ function FlagRow({ item, now, tz }) {
       <td data-label="Worker">{item.workerName || item.workerRef || "Whole area"}</td>
       <td data-label="Due">{timer ? <span className={`fw-timer ${timer.tone}`}>{timer.text}</span> : "–"}</td>
       <td className="act">
-        <Link className="fw-btn small" to={`/flags/${item.id}`} aria-label={`${label} flag #${item.id}`}>
+        <Link className="fw-btn small" to={`/flags/${item.id}`} aria-label={`${label}: flag #${item.id}`}>
           {label}
         </Link>
       </td>

@@ -59,8 +59,8 @@ test("a group's line opens its page, with the sample first, and a lone flag link
   expect((await line(/Lone flag/)).getAttribute("href")).toBe("/flags/99");
   expect(screen.queryByText("Can wait")).toBeNull();
   expect(within(await line(/Lone flag/)).queryByText("Group")).toBeNull(); // only real groups are marked
-  expect(within(await line(/Lone flag/)).getByText("Review")).toBeTruthy();
-  expect(within(await line(/^Group Made-up rule/)).getByText("Review (21)")).toBeTruthy();
+  expect(within(await line(/Lone flag/)).getByText("Start review")).toBeTruthy();
+  expect(within(await line(/^Group Made-up rule/)).getByText("Start review (21)")).toBeTruthy();
   fireEvent.click(await line(/^Group Made-up rule/));
   expect(await screen.findByRole("heading", { level: 1, name: "Made-up rule" })).toBeTruthy();
   expect(screen.getByText("Look at these 5 of 21 first")).toBeTruthy();

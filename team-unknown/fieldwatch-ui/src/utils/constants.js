@@ -29,8 +29,8 @@ export const ACTIONS = {
     ask: "Look at this flag", askHelp: "Compare the numbers with the possible innocent reason. If it still looks unusual, start the review.",
   },
   CONFIRM: {
-    label: "Confirm", title: "Confirm what you found", help: "The data checks out and something needs following up.",
-    ask: "What did you find?", askHelp: "Confirm when the data checks out and something needs following up.",
+    label: "Validate", title: "Validate what you found", help: "The data checks out and something needs following up.",
+    ask: "What did you find?", askHelp: "Validate when the data checks out and something needs following up.",
   },
   RECORD_ACTION: {
     label: "Record action", title: "Record the action you are taking", help: "Say what you are doing about it and by when.",
@@ -46,6 +46,9 @@ export const ACTIONS = {
   },
 };
 export const ACTION_ORDER = ["START_REVIEW", "CONFIRM", "RECORD_ACTION", "CLOSE", "DISMISS"];
+const MAIN_ACTION = { NEW: "START_REVIEW", IN_REVIEW: "CONFIRM", VALIDATED: "RECORD_ACTION", ACTION: "CLOSE" };
+/** A list row's button: the main button of the page it opens, or View when there is nothing to do there. */
+export const rowLabel = (status, canAct) => (canAct !== false && ACTIONS[MAIN_ACTION[status]]?.label) || "View";
 
 export const TRAIL_ACTION = {
   CREATED: "Raised",
@@ -56,7 +59,7 @@ export const TRAIL_ACTION = {
   EMAIL_FAILED: "Email failed",
   ESCALATED: "Escalated",
   START_REVIEW: "Review started",
-  CONFIRM: "Confirmed",
+  CONFIRM: "Validated",
   RECORD_ACTION: "Action recorded",
   CLOSE: "Closed",
   DISMISS: "Dismissed",

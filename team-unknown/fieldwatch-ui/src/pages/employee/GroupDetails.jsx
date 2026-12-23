@@ -20,7 +20,7 @@ const ASK = {
   CLOSE: [ACTIONS.CLOSE.ask, "Close the flags when you know how it turned out."],
   DISMISS: ["Are they false alarms?", "You can dismiss these flags with a reason."],
 };
-const DONE = { START_REVIEW: "Review started on", CONFIRM: "Confirmed", RECORD_ACTION: "Action recorded on", CLOSE: "Closed", DISMISS: "Dismissed" };
+const DONE = { START_REVIEW: "Review started on", CONFIRM: "Validated", RECORD_ACTION: "Action recorded on", CLOSE: "Closed", DISMISS: "Dismissed" };
 const SKIPPED = {
   CHANGED: "changed while you were looking",
   MOVE_NOT_ALLOWED: "not at this step",

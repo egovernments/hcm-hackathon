@@ -7,7 +7,7 @@
 .fw-groups ul { list-style: none; margin: 0; padding: 0; }
 .fw-groups .lane > ul > li { border-top: 1px solid var(--fw-line-2); }
 .fw-groups .DO_NOW > ul > li { box-shadow: inset 3px 0 0 var(--fw-error); }
-.fw-groups .line { display: grid; grid-template-columns: minmax(0, 1fr) 72px 90px 210px 104px; gap: 12px; align-items: center; width: 100%; padding: 10px 16px; border: 0; background: none; color: inherit; text-align: left; text-decoration: none; cursor: pointer; }
+.fw-groups .line { display: grid; grid-template-columns: minmax(0, 1fr) 72px 90px 190px 156px; gap: 12px; align-items: center; width: 100%; padding: 10px 16px; border: 0; background: none; color: inherit; text-align: left; text-decoration: none; cursor: pointer; }
 /* A group stands out from the single flags between the groups. */
 .fw-groups .lane > ul > li.group { background: var(--fw-info-bg); border-top-color: var(--fw-line); }
 .fw-tag.group { background: var(--fw-header); color: #fff; margin-right: 4px; }

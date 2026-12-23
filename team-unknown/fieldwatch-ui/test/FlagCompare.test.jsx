@@ -27,12 +27,12 @@ test("the day has the usual line, its legend and its table column only with usua
   expect(screen.getAllByRole("row").map((r) => r.textContent)).toEqual(["HourDeliveriesUsual nearby", "09:0035", "10:0080"]);
 });
 
-test("a new flag says Review, a started one Open, and one you cannot change View", () => {
+test("a row's button names the flag's next step, as its page does, and View when there is none", () => {
   const item = (id, status, more) => ({ id, status, title: "t", severity: "high", level: 1, areaPath: "d1/", eventAt: 0, ...more });
-  const Flags = [item(1, "NEW"), item(2, "IN_REVIEW"), item(3, "VALIDATED"), item(4, "CLOSED"), item(5, "NEW", { canAct: false })];
-  render(<MemoryRouter><FlagList query={{ data: { Flags, TotalCount: 5 } }} now={0} tz="UTC" /></MemoryRouter>);
+  const Flags = [item(1, "NEW"), item(2, "IN_REVIEW"), item(3, "VALIDATED"), item(4, "CLOSED"), item(5, "NEW", { canAct: false }), item(6, "ACTION")];
+  render(<MemoryRouter><FlagList query={{ data: { Flags, TotalCount: 6 } }} now={0} tz="UTC" /></MemoryRouter>);
   expect(screen.getAllByRole("link").map((l) => l.getAttribute("aria-label")).sort()).toEqual(
-    ["Open flag #2", "Open flag #3", "Review flag #1", "View flag #4", "View flag #5"]);
+    ["Close: flag #6", "Record action: flag #3", "Start review: flag #1", "Validate: flag #2", "View: flag #4", "View: flag #5"]);
 });
 
 test("a click anywhere on a row opens its flag, but not while text is being selected", () => {

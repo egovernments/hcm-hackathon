@@ -98,13 +98,13 @@ test("Dismiss opens a dialog, and Cancel leaves the flag as it is", () => {
 
 test("a live change under an open dialog keeps the typed text and stops the step", () => {
   const { rerender } = render(page({ status: "IN_REVIEW", allowedActions: ["CONFIRM", "DISMISS"] }));
-  fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+  fireEvent.click(screen.getByRole("button", { name: "Validate" }));
   fireEvent.change(screen.getByLabelText(/What you found/), { target: { value: "My text" } });
   rerender(page({ status: "VALIDATED", rowVersion: 2, allowedActions: ["RECORD_ACTION", "DISMISS"] }));
   const dialog = within(screen.getByRole("dialog"));
   expect(dialog.getByLabelText(/What you found/).value).toBe("My text");
   expect(dialog.getByText(/no longer possible/)).toBeTruthy();
-  expect(dialog.getByRole("button", { name: "Confirm" }).disabled).toBe(true);
+  expect(dialog.getByRole("button", { name: "Validate" }).disabled).toBe(true);
 });
 
 test("history is newest first, hides a step that goes nowhere, and folds the older part", () => {
