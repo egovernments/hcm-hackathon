@@ -167,12 +167,14 @@ no extra HCM call.
 | `ec5` | SP or CTX in the past 28 days | `eligibility.spOrCtx28d`, once the brain sends it | every child with a task |
 | `ACTION1` | Give 2 AQ tablets to caregiver | SOP `normal.handover` covered → `true` | dosed child |
 | `ACTION2` | Child's ID on the child card | Dastak cannot see it: never saved | — |
-| `ACTION3` | Health talk on SPAQ days 2 and 3 | SOP `normal.health_talk` covered → `true` | dosed child |
+| `ACTION3` | Health talk on SPAQ days 2 and 3 | SOP `normal.health_talk` or `away.health_talk` covered → `true` | dosed child |
 
 A null or unknown answer is left out, never saved as `NO`; a checkbox is only
-ever saved ticked. A referred child has no task, so its answers are not
-saved. `npm run test:hcm` writes visit `s1-smoke-0001-chk` and reads the
-answers back.
+ever saved ticked, as `true` (the reference app's value). A referred child
+has no task: its eligibility answers go on the referral's `additionalFields`
+instead, in the referral create request. `npm run test:hcm` writes visits
+`s1-smoke-0001-chk` (dosed and refused) and `s1-smoke-0001-chkr` (referred)
+and reads the answers back.
 
 `writeSkip` follows the reference app's `closeHouseholdRegistration`
 transformer exactly: household (`memberCount: 2`, the reference app's own

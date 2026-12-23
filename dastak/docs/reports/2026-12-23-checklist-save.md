@@ -36,7 +36,24 @@
 
 ## Not done / open
 
-- A **referred** child has no task, so its eligibility answers are not saved. Saving them would
-  need either the referral's additionalFields or a task.
 - ec4 needs a side-effect answer from the brain; ec5 needs `spOrCtx28d`.
 - Values follow the reference app: a ticked box is saved as `true`, not `YES`.
+
+## Follow-up, same PR
+
+- **The failing live check is not caused by this branch.** "A failed HCM write tells the phone
+  nothing about HCM" fails the same way on plain `origin/dastak` (f501632), run in a temporary
+  worktree. Cause: `/api/visit/confirm` and `/api/visit/skip` now log failures in the house format
+  (`step=create household status=400 code=VALIDATION_ERROR`, a timeout as `code=TIMEOUT`;
+  `server/log-detail.ts`). The check still expects the older wording (`create household: HTTP 400
+  VALIDATION_ERROR`, `secret-host timed out`). The server is right; the check is stale. Left for a
+  separate fix.
+- **Referred children:** their eligibility answers now go on the referral's `additionalFields`,
+  in the referral create request. There is no task and no extra call. The check page reads them
+  from there (`referral.additionalFields[ec1]`). Live: visit `s1-smoke-0001-chkr` read back
+  ec1 YES, ec2 NO, ec3 YES, with no task.
+- **ACTION3** also counts the head-away visit's step "Give the health talk and ask the adult to
+  pass it on" (`away.health_talk`).
+- Delivery checkboxes stay `true`.
+- Reruns: lint, typecheck and `npm test` pass (452 passed, 2 skipped). `npm run test:hcm`: 72
+  passed, 1 failed (the stale check above).
