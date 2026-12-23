@@ -96,11 +96,12 @@ Commits `09deef8`, `44fdb80`, `9c97f9d`. All under `W/packages/modules/campaign-
 | `src/utils/i18nKeyConstants.js` | `I18N_KEYS.SEVERITY_RULESETS.*`, `CAMPAIGN_CREATE.HCM_SEVERITY_RULESETS_{HEADING,DESC,BUTTON}` |
 | `severity-rulesets-i18n-en.json` | English strings for upload to localization; also the page's fallback texts |
 
-**Status: reads and writes the campaign's ruleset in MDMS** (schema `HCM.NBA_RULES`, used by `recommendation-engine/`; not the `insights-engine/` format). Form, create and update checked in a browser with the AZT defaults and stand-in ruleset calls; the engine's `check()` accepts the saved result. Not yet saved to a real MDMS in this format: the sandbox has no default record.
+**Status: reads and writes the campaign's ruleset in MDMS** (schema `HCM.NBA_RULES`, used by `recommendation-engine/`; not the `insights-engine/` format). Create and update work on the sandbox with an MR-DN campaign; the engine's `check()` accepts a ruleset made by the page's code (tested with the AZT defaults).
 - Default rules belong to a campaign type: `<type>.DEFAULT`. The campaign's own copy is `<type>.<campaign number>`.
-- Load: find the campaign's type in project-factory, then its own record, else an unsaved copy of the type's default. No default for the type: the page says so. Save: `_create` the copy, or `_update` it with the ruleset `version` + 1. The default is never changed here.
+- Load: find the campaign's type in project-factory, then its own record, else an unsaved copy of the type's default. No default for the type: the page says so. The first save makes the campaign's own record, also when nothing was changed. Save: `_create` the copy, or `_update` it with the ruleset `version` + 1. The default is never changed here.
 - Editable per rule: on/off, severity, limits, the standard action and the action for each known cause (the "next best action" texts). An action may only use the placeholders it already had.
-- A changed rule gets `version` + 1 if it has one (per-rule versions are only on branch `the-daily-dozen-app-api` so far).
+- A changed rule gets `version` + 1: supervisors answer each version of a rule once.
+- The campaign's dates and status are copied at the first save only. Later changes are filled in by `engine/autofill.py`, which does not write to a shared environment.
 - If someone saved a newer version meanwhile, nothing is saved and the page says so.
 - Logic: `src/utils/severityRulesets.js`; `copyForCampaign` must stay like `fill()` in `recommendation-engine/engine/autofill.py`. Test, from the module folder: `node --test src/utils/severityRulesets.test.mjs` (reads the engine's AZT file). No CI job runs it yet.
 - Needs in the tenant's MDMS: the schema, one default record per campaign type (only AZT has a file), and create/update rights for the role.
